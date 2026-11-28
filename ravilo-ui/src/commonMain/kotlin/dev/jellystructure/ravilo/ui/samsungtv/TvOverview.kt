@@ -47,13 +47,12 @@ data class TvCard(
     val action: CardAction get() = when (request?.state) {
         null -> if (tv != null) CardAction.SET_UP else CardAction.NONE
         "REQUESTED" -> CardAction.WITHDRAW
-        // Ask again needs the TV on this Wi-Fi to read its id, so a request the scan did not find has no action beyond Withdraw (FR-10 item 4).
-        "REJECTED" -> if (tv != null) CardAction.ASK_AGAIN else CardAction.NONE
+        // FR-16 — a card the scan did not find still has its button: the tap looks for the TV first.
+        "REJECTED" -> CardAction.ASK_AGAIN
         "READY" -> {
             val installed = (onTv as? InstalledRavilo.Version)?.version
             val latest = latest
             when {
-                tv == null && candidates.isEmpty() -> CardAction.NONE
                 installed != null && latest != null && installed >= latest -> CardAction.UP_TO_DATE
                 installed != null && latest != null -> CardAction.UPDATE
                 else -> CardAction.INSTALL
@@ -61,6 +60,9 @@ data class TvCard(
         }
         else -> CardAction.NONE
     }
+
+    /** FR-16 — no TV answered for this card and none could be told apart for it, so a tap on its button looks for the TV first. */
+    val unfound: Boolean get() = tv == null && candidates.isEmpty()
 }
 
 private fun Badge.rank() = ordinal   // FR-10c: Approved/Ready, Waiting, Not approved, Not set up

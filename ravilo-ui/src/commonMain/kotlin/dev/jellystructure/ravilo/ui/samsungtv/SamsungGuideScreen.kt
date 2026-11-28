@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -577,7 +579,9 @@ private fun OverviewCard(ov: GuideScreen.Overview, card: TvCard, guide: SamsungG
     val showVersions = card.big && (card.tv != null || ov.scanning) && !notFound
     val shape = RoundedCornerShape(if (card.big) 18.dp else 14.dp)
     Column(
+        // FR-16 — a tap on the body runs the card's own action; the buttons inside take their own taps first.
         modifier.fillMaxWidth().background(colors.card, shape).border(1.dp, hairline(), shape)
+            .pointerInput(card) { detectTapGestures { guide.tap(card) } }
             .padding(start = if (card.big) 16.dp else 14.dp, end = if (card.big) 16.dp else 14.dp, top = if (card.big) 15.dp else 13.dp, bottom = if (card.big) 16.dp else 12.dp),
     ) {
         CardHead(card)

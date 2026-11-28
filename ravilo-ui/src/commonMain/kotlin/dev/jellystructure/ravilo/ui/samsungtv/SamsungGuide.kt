@@ -264,8 +264,43 @@ class SamsungGuide(
         }
     }
 
-    /** *Ask again* on a Rejected card the scan found: FR-3's steps for that TV. An unfound card has no such action (FR-10 item 4). */
-    fun askAgain(card: TvCard) { if (card.action == CardAction.ASK_AGAIN) setUp(card) }
+    /** *Ask again* on a Rejected card: FR-3's steps for that TV. A card the scan did not find looks for its TV first (FR-16). */
+    fun askAgain(card: TvCard) {
+        val r = card.request
+        if (card.action != CardAction.ASK_AGAIN || r == null) return
+        if (!card.unfound) { setUp(card); return }
+        go {
+            val tv = lookFor(r) ?: return@go noTv()
+            chosen = tv
+            _screen.value = GuideScreen.Step1(tv, remote)
+        }
+    }
+
+    /** FR-16 — a tap on a card's body runs the card's own button, and never *Withdraw* or *Reinstall*. */
+    fun tap(card: TvCard) = when (card.action) {
+        CardAction.INSTALL, CardAction.UPDATE -> install(card)
+        CardAction.SET_UP -> setUp(card)
+        CardAction.ASK_AGAIN -> askAgain(card)
+        else -> {}
+    }
+
+    private fun noTv() { _screen.value = GuideScreen.Problem("samsungtv.problem.tv_silent", emptyMap(), Target.OVERVIEW) }
+
+    /**
+     * FR-16 — the TV a request belongs to when the overview's scan did not pair them: scan the /24 again, take the one TV that matches
+     * the row's `model` and `name`, else read the id of each TV whose `developerIP` is this phone and take the one the row names
+     * (which also covers a TV renamed since its request). Null when none is found.
+     */
+    private suspend fun lookFor(r: SamsungTvRequest): SamsungTv? {
+        val phone = platform.phoneAddress() ?: return null
+        _screen.value = GuideScreen.Searching
+        val found = scan().map(FoundTv::tv)
+        val named = found.filter { it.matches(r) }
+        named.singleOrNull()?.let { return it }
+        return named.ifEmpty { found }.filter { it.developerIp == phone }.firstOrNull { c ->
+            try { platform.sdb.readDuid(c.ip) == r.duid } catch (e: SdbException) { false }
+        }
+    }
 
     /**
      * *Install on TV*, *Update* and *Reinstall* on a card (FR-15): the checks and the install run for **that card's request**. A
@@ -276,7 +311,7 @@ class SamsungGuide(
         val tvs = listOfNotNull(card.tv) + card.candidates
         go {
             val tv = when (tvs.size) {
-                0 -> return@go
+                0 -> lookFor(r) ?: return@go noTv()   // FR-16 — the scan did not pair this card with a TV, so look again
                 1 -> tvs[0]
                 else -> tvs.firstOrNull { c -> runCatching { platform.sdb.readDuid(c.ip) }.getOrNull() == r.duid }
                     ?: run { _screen.value = GuideScreen.Problem("samsungtv.problem.wrong_tv", emptyMap(), Target.OVERVIEW); return@go }

@@ -84,6 +84,8 @@ class GuideScreenshotsTest {
         "31-ov-update-and-notsetup" to ov(TvCard(living, ready, on("1.70")), TvCard(bedroom, null)),
         "32-ov-next-release" to ov(TvCard(living, row(1, living, "APPROVED"), InstalledRavilo.Unknown)),
         "33-ov-not-found" to ov(TvCard(bedroom, null), TvCard(null, ready), found = 1),
+        // DEB-6188 (FR-16): a Ready TV the finished scan did not find keeps *Install on TV* and says what to do.
+        "33a-ov-ready-not-found" to ov(TvCard(null, ready), found = 0),
         "34-ov-no-wifi" to ov(TvCard(null, ready), wifi = false),
         "35-ov-approved-and-waiting" to ov(TvCard(living, ready, on("1.71")), TvCard(bedroom, row(2, bedroom, "REQUESTED"))),
         "36-ov-request-sent" to ov(TvCard(living, ready, on("1.71")), TvCard(bedroom, row(2, bedroom, "REQUESTED")), sent = true),

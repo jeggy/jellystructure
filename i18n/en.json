@@ -329,7 +329,7 @@
   "samsungtv.ov.up_to_date": "Up to date",
   "samsungtv.ov.reinstall": "Reinstall",
   "samsungtv.ov.update_to": "Update to {v}",
-  "samsungtv.ov.not_found": "Not found on this Wi‑Fi",
+  "samsungtv.ov.not_found": "Not found on this Wi‑Fi. Turn the TV on: standby isn't enough.",
   "samsungtv.ov.set_up": "Set up this TV",
   "samsungtv.ov.found_one": "1 TV found on this Wi‑Fi",
   "samsungtv.ov.found_n": "{n} TVs found on this Wi‑Fi",

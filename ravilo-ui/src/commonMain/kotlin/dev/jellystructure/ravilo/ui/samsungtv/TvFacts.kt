@@ -42,13 +42,13 @@ data class SamsungTv(
         // `UE55RU7445`: size, then the year letter (R), then the series. A QLED `QE65QN90DAT`: size, Q, the series, then the year letter (D).
         private val qledCode = Regex("^[A-Z]{2}\\d{2}Q[A-Z]?\\d+([A-Z])")
         private val plainCode = Regex("^[A-Z]{2}\\d{2}([A-Z])[A-Z]\\d")
-        private val years = mapOf('N' to 2018, 'R' to 2019, 'T' to 2020, 'A' to 2021, 'B' to 2022, 'C' to 2023, 'D' to 2024, 'F' to 2025, 'H' to 2026)
+        private val years = mapOf('K' to 2016, 'M' to 2017, 'N' to 2018, 'R' to 2019, 'T' to 2020, 'A' to 2021, 'B' to 2022, 'C' to 2023, 'D' to 2024, 'F' to 2025, 'H' to 2026)
 
         fun modelYear(model: String): Int? = model.uppercase().let { m -> (qledCode.find(m) ?: plainCode.find(m)) }?.groupValues?.get(1)?.single()?.let(years::get)
 
         /** The Tizen release a model year shipped with. */
         fun tizenFor(year: Int): String = when (year) {
-            2018 -> "4.0"; 2019 -> "5.0"; 2020 -> "5.5"; 2021 -> "6.0"; 2022 -> "6.5"; 2023 -> "7.0"; 2024 -> "8.0"; 2025 -> "9.0"
+            2016 -> "2.4"; 2017 -> "3.0"; 2018 -> "4.0"; 2019 -> "5.0"; 2020 -> "5.5"; 2021 -> "6.0"; 2022 -> "6.5"; 2023 -> "7.0"; 2024 -> "8.0"; 2025 -> "9.0"
             else -> if (year > 2025) "10.0" else "unknown"
         }
     }

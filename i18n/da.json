@@ -320,7 +320,7 @@
   "samsungtv.ov.up_to_date": "Opdateret",
   "samsungtv.ov.reinstall": "Installer igen",
   "samsungtv.ov.update_to": "Opdater til {v}",
-  "samsungtv.ov.not_found": "Ikke fundet på dette Wi‑Fi",
+  "samsungtv.ov.not_found": "Ikke fundet på dette Wi‑Fi. Tænd for TV’et: standby er ikke nok.",
   "samsungtv.ov.set_up": "Sæt dette TV op",
   "samsungtv.ov.found_one": "1 TV fundet på dette Wi‑Fi",
   "samsungtv.ov.found_n": "{n} TV fundet på dette Wi‑Fi",

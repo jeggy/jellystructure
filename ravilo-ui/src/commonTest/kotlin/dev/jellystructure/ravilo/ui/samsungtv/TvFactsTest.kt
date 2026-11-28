@@ -30,6 +30,13 @@ class TvFactsTest {
         assertNull(SamsungTv.parse("1.2.3.4", """{"hello":1}"""))
     }
 
+    // DEB-6188 (FR-16, DEB-4843 FR-4) — the 2016 and 2017 ranges were missing, so a 2017 set was sent as `unknown`.
+    @Test fun the2016And2017RangesHaveAYearAndATizenVersion() {
+        assertEquals(2017, SamsungTv.modelYear("UE40MU6192")); assertEquals("3.0", SamsungTv.parse("1.2.3.4", body("UE40MU6192"))!!.tizenVersion)
+        assertEquals(2016, SamsungTv.modelYear("UE48KU6000")); assertEquals("2.4", SamsungTv.parse("1.2.3.4", body("UE48KU6000"))!!.tizenVersion)
+        assertFalse(SamsungTv.parse("1.2.3.4", body("UE40MU6192"))!!.appSettingsMenu)
+    }
+
     @Test fun unknownModelGetsTheShortPath() {
         val tv = SamsungTv.parse("1.2.3.4", body("Tizen-Emulator"))!!
         assertNull(tv.year); assertEquals("unknown", tv.tizenVersion); assertFalse(tv.appSettingsMenu)

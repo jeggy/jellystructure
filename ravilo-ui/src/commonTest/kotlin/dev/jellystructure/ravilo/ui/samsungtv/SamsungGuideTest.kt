@@ -235,6 +235,7 @@ class GuideTest {
         val first = assertIs<GuideScreen.Overview>(g.screen.value)
         assertTrue(first.scanning); assertEquals(Badge.APPROVED, first.cards.single().badge); assertEquals(null, first.cards.single().tv)
         assertFalse(first.notFound(first.cards.single()))   // nothing is "not found" before the scan ends
+        assertEquals(CardAction.INSTALL, first.cards.single().action)   // FR-16: but the Ready card has its button from the first frame
         gate.complete(Unit); advanceUntilIdle()
         val done = assertIs<GuideScreen.Overview>(g.screen.value)
         assertFalse(done.scanning); assertEquals("192.168.1.9", done.cards.single().tv?.ip)
@@ -242,9 +243,12 @@ class GuideTest {
 
     @Test fun withoutWifiTheOverviewIsTheServerRowsAndNoScan() = runTest {
         val phone = Phone(address = null)
-        val (_, ov) = opened(phone, row("READY", duid, wgt))
+        val (g, ov) = opened(phone, row("READY", duid, wgt))
         assertFalse(ov.wifi); assertFalse(ov.scanning); assertFalse(ov.notFound(ov.cards.single()))
-        assertEquals(CardAction.NONE, ov.cards.single().action)
+        assertEquals(CardAction.INSTALL, ov.cards.single().action)   // FR-16: a Ready card has its button even with nothing to scan
+        g.tap(ov.cards.single()); advanceUntilIdle()
+        val p = assertIs<GuideScreen.Problem>(g.screen.value)   // no Wi-Fi, so no TV is found
+        assertEquals("samsungtv.problem.tv_silent", p.key); assertEquals(Target.OVERVIEW, p.back)
     }
 
     // ─── FR-10 — which TV a request belongs to ────────────────────────────────────────────────────────────────
@@ -295,16 +299,21 @@ class GuideTest {
         assertEquals(listOf(true, true, false, false), cards.map { it.tv != null })
     }
 
-    @Test fun anUnfoundRejectedCardHasNoActionAndAFoundOneHasAskAgain() = runTest {
+    @Test fun anUnfoundRejectedCardHasAskAgainThatLooksForTheTvFirst() = runTest {
         val unfound = TvCard(null, row("REJECTED", duid).copy(decisionNote = "No"))
-        assertEquals(CardAction.NONE, unfound.action); assertEquals("No", unfound.request?.decisionNote)
+        assertEquals(CardAction.ASK_AGAIN, unfound.action); assertEquals("No", unfound.request?.decisionNote)
         val foundCard = TvCard(SamsungTv("1.1.1.1", "UE55RU7445", "Living", "5.0", true, null), row("REJECTED", duid))
         assertEquals(CardAction.ASK_AGAIN, foundCard.action)
-        // askAgain on the unfound card does nothing; on the found card it goes to step 1 for that TV.
+        // On the found card it goes straight to step 1 for that TV; on the unfound one it scans, finds the TV by name, and then does the same.
         val g = guide(Phone(), Backend(mutableListOf(row("REJECTED", duid)))); g.open(); advanceUntilIdle()
         val ov = assertIs<GuideScreen.Overview>(g.screen.value)
-        g.askAgain(unfound); advanceUntilIdle(); assertEquals(ov, g.screen.value)
         g.askAgain(ov.cards.single()); assertIs<GuideScreen.Step1>(g.screen.value)
+        g.askAgain(unfound); advanceUntilIdle()
+        assertEquals("192.168.1.9", assertIs<GuideScreen.Step1>(g.screen.value).tv.ip)
+        // With no TV answering it is the one-sentence problem, back to the overview.
+        val silent = Phone(tv = null); val (g2, _) = opened(silent, row("REJECTED", duid))
+        g2.askAgain(unfound); advanceUntilIdle()
+        assertEquals("samsungtv.problem.tv_silent", assertIs<GuideScreen.Problem>(g2.screen.value).key)
     }
 
     // ─── FR-11 — the version the TV says it has ───────────────────────────────────────────────────────────────
@@ -498,6 +507,66 @@ class GuideTest {
         assertEquals("samsungtv.problem.not_covered", assertIs<GuideScreen.Problem>(g.screen.value).key)
         assertEquals(1, phone.fake.connections)   // only the id read; nothing was pushed
     }
+
+    // ─── DEB-6188 (FR-16) — a Ready TV the scan did not find still has a button, and the tap looks for the TV ─────
+
+    /** A Ready row whose `model` and `name` are not the TV on the Wi-Fi's, so the overview's scan cannot pair them. */
+    private fun renamed(state: String = "READY") = row(state, duid, wgt).copy(model = "QE43Q60B", name = "Bedroom")
+
+    @Test fun anUnfoundReadyCardKeepsInstallAfterTheScanAndSaysItWasNotFound() = runTest {
+        val (_, ov) = opened(Phone(tv = null), row("READY", duid, wgt))
+        assertTrue(ov.notFound(ov.cards.single())); assertEquals(CardAction.INSTALL, ov.cards.single().action)
+    }
+
+    @Test fun installOnAnUnfoundCardFindsTheTvByNameOnTheSecondScan() = runTest {
+        val phone = Phone(); val (g, _) = opened(phone, row("READY", duid, wgt))
+        phone.tv = null; g.refresh(); advanceUntilIdle()   // the TV was in standby when the overview scanned
+        val missed = assertIs<GuideScreen.Overview>(g.screen.value)
+        assertTrue(missed.notFound(missed.cards.single())); assertEquals(CardAction.INSTALL, missed.cards.single().action)
+        phone.tv = tvBody()   // it is on now
+        g.install(missed.cards.single()); advanceUntilIdle()
+        assertIs<GuideScreen.Done>(g.screen.value); assertEquals(1, phone.downloads)
+    }
+
+    @Test fun installOnAnUnfoundCardFindsAnotherNamedTvByItsId() = runTest {
+        val phone = Phone(); val (g, _) = opened(phone, renamed())
+        val card = assertIs<GuideScreen.Overview>(g.screen.value).cards.single { it.request != null }
+        assertTrue(card.unfound)
+        g.install(card); advanceUntilIdle()   // the TV's developerIP is this phone and its id is the row's
+        assertIs<GuideScreen.Done>(g.screen.value); assertEquals(1, phone.downloads)
+    }
+
+    @Test fun aTvWhoseIdIsAnotherRowsIsNotTakenForTheUnfoundCard() = runTest {
+        val phone = Phone(answers = mapOf("0 getduid" to "AAAAAAAAAAAAA")); val (g, _) = opened(phone, renamed())
+        g.install(assertIs<GuideScreen.Overview>(g.screen.value).cards.single { it.request != null }); advanceUntilIdle()
+        assertEquals("samsungtv.problem.tv_silent", assertIs<GuideScreen.Problem>(g.screen.value).key); assertEquals(0, phone.downloads)
+    }
+
+    @Test fun installWithNoTvFoundIsTheSilentTvProblemBackToTheOverview() = runTest {
+        val phone = Phone(tv = null); val (g, ov) = opened(phone, row("READY", duid, wgt))
+        g.install(ov.cards.single()); advanceUntilIdle()
+        val p = assertIs<GuideScreen.Problem>(g.screen.value)
+        assertEquals("samsungtv.problem.tv_silent", p.key); assertEquals(Target.OVERVIEW, p.back); assertEquals(0, phone.downloads)
+        g.back(p.back); advanceUntilIdle(); assertIs<GuideScreen.Overview>(g.screen.value)
+    }
+
+    @Test fun theBodyOfACardRunsItsOwnActionAndNeverWithdrawOrReinstall() = runTest {
+        // Requested: the action is Withdraw, and a body tap does nothing.
+        val b = Backend(mutableListOf(row("REQUESTED", duid))); val g = guide(Phone(), b); g.open(); advanceUntilIdle()
+        val ov = assertIs<GuideScreen.Overview>(g.screen.value)
+        g.tap(ov.cards.single()); advanceUntilIdle()
+        assertEquals(1, b.rows.size); assertEquals(ov, g.screen.value)
+        // Approved and up to date: nothing either; Ready: Install on TV.
+        val phone = Phone(); val (g2, ov2) = opened(phone, row("APPROVED", duid))
+        g2.tap(ov2.cards.single()); advanceUntilIdle(); assertEquals(ov2, g2.screen.value); assertEquals(0, phone.downloads)
+        val upToDate = TvCard(SamsungTv("1.1.1.1", "UE55RU7445", "Living", "5.0", true, null), row("READY", duid, wgt).copy(readyFromRelease = "v1.71"), on("1.71"))
+        assertEquals(CardAction.UP_TO_DATE, upToDate.action)
+        g2.tap(upToDate); advanceUntilIdle(); assertEquals(ov2, g2.screen.value); assertEquals(0, phone.downloads)   // a body tap never runs Reinstall
+        val (g3, ov3) = opened(Phone(), row("READY", duid, wgt)); g3.tap(ov3.cards.single()); advanceUntilIdle()
+        assertIs<GuideScreen.Done>(g3.screen.value)
+    }
+
+    private fun on(v: String) = InstalledRavilo.Version(RaviloVersion.parse(v)!!)
 
     companion object {
         fun row(state: String, duid: String, wgt: String? = null) = SamsungTvRequest(

@@ -320,7 +320,7 @@
   "samsungtv.ov.up_to_date": "Dagført",
   "samsungtv.ov.reinstall": "Legg á aftur",
   "samsungtv.ov.update_to": "Dagfør til {v}",
-  "samsungtv.ov.not_found": "Ikki funnið á hesum Wi‑Fi",
+  "samsungtv.ov.not_found": "Ikki funnið á hesum Wi‑Fi. Tendra sjónvarpið: standby er ikki nóg.",
   "samsungtv.ov.set_up": "Set hetta sjónvarpið upp",
   "samsungtv.ov.found_one": "1 sjónvarp funnið á hesum Wi‑Fi",
   "samsungtv.ov.found_n": "{n} sjónvørp funnin á hesum Wi‑Fi",
