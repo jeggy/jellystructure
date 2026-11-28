@@ -451,6 +451,12 @@ private fun HomeLoaded(
         contentPadding = PaddingValues(bottom = 240.dp + (if (lineActive) FOCUS_DETAIL_LINE_HEIGHT else 0.dp)),
         modifier = Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus },
     ) {
+        // DEB-5837 (FR-5) — a feed with no hero, no channel and no row (On Now counts as a row) says so, under the bar.
+        if (!hasHero && !hasChannels && feed.rows.isEmpty() && liveTvChannels.isEmpty()) item(key = "empty") {
+            Box(Modifier.fillParentMaxHeight().padding(top = RaviloDimens.appBarHeight)) {
+                dev.jellystructure.ravilo.ui.components.EmptyState(str("home.empty"), body = str("home.empty_body"))
+            }
+        }
         // Hero carousel
         if (hasHero) {
             item(key = "hero") {

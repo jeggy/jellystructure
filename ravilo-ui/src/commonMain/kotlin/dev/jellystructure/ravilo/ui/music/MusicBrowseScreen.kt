@@ -59,6 +59,7 @@ import dev.jellystructure.ravilo.ui.components.AppBar
 import dev.jellystructure.ravilo.ui.components.MusicGlyph
 import dev.jellystructure.ravilo.ui.components.MusicIcon
 import dev.jellystructure.ravilo.ui.components.OnReselect
+import dev.jellystructure.ravilo.ui.components.EmptyState
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.screens.HandsetSheet
 import dev.jellystructure.ravilo.ui.seams.reportTextFieldFocus
@@ -554,6 +555,8 @@ internal fun LazyListScope.listChip(
             }
         }
         l == null -> item(key = "list-$chip-$genre") { MusicBrowseLoading(chip, gridWidth, desk, minHeight) }
+        // DEB-5837 (FR-5) — the server answered a genre's list with nothing.
+        l.albums.isEmpty() && l.artists.isEmpty() && l.tracks.isEmpty() -> item(key = "list-$chip-$genre") { Box(Modifier.fillMaxWidth().height(minHeight)) { EmptyState(str("music.empty_list")) } }
         chip == "albums" -> gridRows(l.albums, gridWidth, desk, 2, 12.dp, "$chip-$genre", { paged.more() }, fade) { a, w -> AlbumCardView(a, w, onOpen = { onOpenAlbum(a.id) }, showYear = true) }
         chip == "artists" -> gridRows(l.artists, gridWidth, desk, 3, 12.dp, "$chip-$genre", { paged.more() }, fade) { a, w -> ArtistCardView(a, w) { onOpenArtist(a.id) } }
         else -> itemsIndexed(l.tracks, key = { i, t -> "t-$i-${t.id}" }) { i, t ->

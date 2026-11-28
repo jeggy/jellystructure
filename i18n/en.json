@@ -374,6 +374,12 @@
   "browse.title_one": "1 title",
   "browse.mylist_empty_hint": "Add a title with {button} on its page.",
   "browse.empty_channel": "Nothing in this collection yet.",
+  "browse.empty_none": {"text": "Nothing here yet.", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
+  "browse.reset_filters": {"text": "Reset filters", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
+  "home.empty": {"text": "Nothing to watch here yet", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
+  "home.empty_body": {"text": "When titles are added for this profile, they show up here.", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
+  "browse.mylist_empty_title": {"text": "Your list is empty", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
+  "music.empty_list": {"text": "Nothing here yet.", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
   "browse.facet.genre": {
     "text": "Genre",
     "note": "R187 — the generic browse page's facet bar / popovers / sort."

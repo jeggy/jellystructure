@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
 import dev.jellystructure.ravilo.ui.focus.chipFocusRing
+import dev.jellystructure.ravilo.ui.components.EmptyState
 import dev.jellystructure.ravilo.ui.components.PageTitle
 import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetryingOrMoveNative
@@ -354,12 +355,12 @@ fun BrowseScreen(
                         modifier = Modifier.padding(horizontal = raviloHPad),
                     )
                     // R364 (FR-R364-3) — an empty My List says how a title gets there, naming the button by its own label.
+                    // DEB-5837 (FR-5) — as the one empty look, title over the hint.
                     if (kind == BrowseKind.MY_LIST && s.results.total == 0) {
-                        Text(
-                            str("browse.mylist_empty_hint", mapOf("button" to "+ ${str("nav.my_list")}")),
-                            color = colors.textSecondary,
-                            fontSize = 16.sp,
-                            modifier = Modifier.padding(horizontal = raviloHPad, vertical = 4.dp),
+                        EmptyState(
+                            str("browse.mylist_empty_title"),
+                            body = str("browse.mylist_empty_hint", mapOf("button" to "+ ${str("nav.my_list")}")),
+                            modifier = Modifier.weight(1f),
                         )
                     }
                     Spacer(Modifier.height(12.dp))

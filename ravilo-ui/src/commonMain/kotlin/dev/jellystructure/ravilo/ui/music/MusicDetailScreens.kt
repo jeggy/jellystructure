@@ -546,6 +546,10 @@ fun MusicArtistScreen(
                             }
                         }
                     }
+                    // DEB-5837 (FR-5) — an artist the server answered with no albums, singles or top tracks.
+                    if (d.groups.isEmpty() && d.topTracks.isEmpty() && d.singlesUnder.isEmpty()) item(key = "empty") {
+                        Box(Modifier.fillMaxWidth().height(200.dp)) { dev.jellystructure.ravilo.ui.components.EmptyState(str("music.empty_list")) }
+                    }
                     d.groups.forEach { g ->
                         item(key = "g-" + g.type) {
                             Column {

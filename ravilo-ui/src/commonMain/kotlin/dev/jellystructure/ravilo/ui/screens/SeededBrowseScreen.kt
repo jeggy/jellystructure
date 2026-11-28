@@ -2,6 +2,8 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
 import dev.jellystructure.ravilo.ui.focus.chipFocusRing
+import dev.jellystructure.ravilo.ui.components.EmptyAction
+import dev.jellystructure.ravilo.ui.components.EmptyState
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.components.PageTitle
 import dev.jellystructure.ravilo.ui.focus.GridFocus
@@ -488,6 +490,7 @@ fun SeededBrowseScreen(
     val facetChipFRs = remember { BrowseFacetKey.entries.associateWith { FocusRequester() } }
     val sortChipFR = remember { FocusRequester() }
     val resetChipFR = remember { FocusRequester() }
+    val emptyResetFR = remember { FocusRequester() }   // DEB-5837 (FR-5) — the empty grid's own Reset filters button
     val firstFacetFR = facetChipFRs.getValue(BrowseFacetKey.GENRE)
     // R361/R362 — the grid's focus bookkeeping, hoisted so the facet bar's Down can aim at a real tile.
     val gridFocus = rememberGridFocus(gridState)
@@ -658,7 +661,8 @@ fun SeededBrowseScreen(
                             restoreItemIndex = store.focusItemIndex,
                             onRestoreResolved = { store.focusItemKey = null },
                             // An empty grid on return: the facet bar (the grid's own empty state shows), else the bar.
-                            onEmpty = { requestFocusRetrying(scope, if (showFacetBar) firstFacetFR else navBarFR) },
+                            onEmpty = { requestFocusRetrying(scope, if (store.hasActiveFilters) emptyResetFR else if (showFacetBar) firstFacetFR else navBarFR) },
+                            emptyAction = if (store.hasActiveFilters) EmptyAction(str("browse.reset_filters"), emptyResetFR) { store.resetFilters() } else null,
                             onItemSelect = { card ->
                                 store.focusItemKey = card.id
                                 store.focusItemIndex = filtered.indexOfFirst { it.card.id == card.id }.coerceAtLeast(0)
@@ -1140,6 +1144,8 @@ private fun BrowseCardGrid(
     onRestoreResolved: () -> Unit = {},
     /** R361 — a return or a refresh left nothing to focus in the grid. */
     onEmpty: () -> Unit = {},
+    /** DEB-5837 (FR-5) — what an empty grid offers: Reset filters when filters are set, nothing otherwise. */
+    emptyAction: EmptyAction? = null,
     // R257 (FR-R257-1) — hand focus to the first cell once, when the first non-empty result composes.
     focusFirstOnLoad: Boolean = false,
     // R190 §C — a person-scoped Seerr row, appended after every grid item as one full-width span (not
@@ -1179,9 +1185,7 @@ private fun BrowseCardGrid(
     }
     val cols = if (LocalPortrait.current) LocalPortraitGridColumns.current else LocalGridColumns.current
     if (items.isEmpty() && seerrOverflow.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(str("browse.empty"), color = RaviloTheme.colors.textSecondary, fontSize = 15.sp, fontFamily = Sora)
-        }
+        EmptyState(str(if (emptyAction != null) "browse.empty" else "browse.empty_none"), action = emptyAction)
         return
     }
     LazyVerticalGrid(
