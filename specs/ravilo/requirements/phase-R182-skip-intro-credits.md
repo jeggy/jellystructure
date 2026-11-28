@@ -264,3 +264,9 @@ FR-RV-SKIP1-2's *"auto-advances if untouched"* now has one exception. When the c
 not start: the player pauses and the card asks *Are you still watching?* with *Continue watching* and *Back*. Never
 more than two buttons still holds. Unanswered for 30 minutes, the player closes as Back would. The rule and its
 inputs are [`are-you-still-watching.md`](are-you-still-watching.md) FR-1 to FR-4.
+
+## Amendment 2026-11-28 (DEB-6167) — the ask comes after ten episodes, not three
+
+The 2026-11-27 amendment's *"3rd next episode"* now reads *10th*: ten episodes start by themselves, and the countdown
+that would start the 11th asks. The 90-minute TV clock and the 30-minute close are unchanged. See
+[`are-you-still-watching.md`](are-you-still-watching.md), amendment 2026-11-28.

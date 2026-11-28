@@ -182,3 +182,9 @@ next episode started with no sender command or remote press, and at least 90 min
 pauses and the card says *Are you still watching?* and *Press play to keep watching*; a play continues. Unanswered for
 30 minutes, the receiver goes idle. The app (FR-R384-2) and the Samsung app (FR-R384-4) follow the same rule. See
 [`are-you-still-watching.md`](are-you-still-watching.md) FR-1, FR-3, FR-4 and FR-6.
+
+## Amendment 2026-11-28 (DEB-6167) — the ask comes after ten episodes, not three
+
+The 2026-11-27 amendment's *"3rd next episode"* now reads *10th*: ten episodes start by themselves, and the countdown
+that would start the 11th asks. The 90-minute TV clock and the 30-minute close are unchanged. See
+[`are-you-still-watching.md`](are-you-still-watching.md), amendment 2026-11-28.

@@ -2413,3 +2413,9 @@ still restreams with `hls_only = true`, carrying that track. The ticket already 
 **Proof (QA, owed).** The one start again on `tizen-emulator` (direct, `direct_play = 1`, `first_frame_ms` near 1 785). The
 emulator's device record (take 61 Mb/s) keeps the video copy, so the two *our ladder* answers — a restream after a pick, and a
 start with a real non-default AAC — need a throttled relay.
+
+## Amendment 2026-11-28 (DEB-6167) — the ask comes after ten episodes, not three
+
+The 2026-11-27 amendment's *"3rd next episode"* now reads *10th*: ten episodes start by themselves, and the countdown
+that would start the 11th asks. The 90-minute TV clock and the 30-minute close are unchanged. See
+[`are-you-still-watching.md`](are-you-still-watching.md), amendment 2026-11-28.

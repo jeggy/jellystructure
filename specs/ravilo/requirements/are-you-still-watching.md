@@ -179,3 +179,26 @@ One engineer. Each slice ≤ ~200 changed lines.
    today's state) and the wire contract test. Follows slice 5.
 
 Slices 2–6 follow slice 1. Slice 3 follows slice 2.
+
+## Amendment 2026-11-28 (DEB-6167) — ten episodes, not three
+
+> Owner, on DEB-6167: *"After three episodes in a row the player asks Are you still watching? … I dont like this.
+> Lets change it to 10 episodes"*.
+
+FR-1's count moves from three to ten, on every player at once: `STILL_WATCHING_EPISODES = 10`. Episodes 1 to 10 start
+by themselves; the auto-advance that would start the 11th asks. Nothing else in FR-1 to FR-8 moves:
+
+- The TV-class clock stays: on Android TV, Samsung and Chromecast the ask also needs 90 minutes since the last input
+  (`STILL_WATCHING_TV_MS`). Ten episodes almost always pass it; ten very short ones in under 90 minutes still play on.
+- An unanswered ask still closes after 30 minutes (FR-4). Input still zeroes the count (FR-2).
+- Still no setting. The rule stays one constant in `:shared`, so the three players cannot disagree.
+- No wire change: the Cast `still_watching` field (FR-7) is unchanged, and an old phone, receiver or Samsung app keeps
+  its own built-in three until it is updated. The Cast receiver moves with the backend image; the apps with a release.
+
+This departs from Netflix's three (*Why*): the owner prefers a longer run before the question.
+
+**Acceptance, as amended.** Items 1, 2, 3 and 6 read *ten* where they say three: on a TV, episodes 2 to 10 start by
+themselves and the 11th asks, provided 90 minutes have passed; one press during episode 10 pushes the ask ten episodes
+on; on a phone, ten untouched episodes ask at the end of the 10th. The proofs are the existing tests with the count
+moved: `StillWatchingTest`, `StillWatchingInputTest`, and the `toThirdCard` helpers in
+`tests/e2e/ravilo-screen-credits.spec.ts` and `tests/e2e/cast-receiver.spec.ts`.
