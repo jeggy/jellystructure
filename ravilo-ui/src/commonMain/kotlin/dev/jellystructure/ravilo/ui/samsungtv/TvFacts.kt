@@ -15,6 +15,9 @@ data class SamsungTv(
     val developerMode: Boolean,
     val developerIp: String?,
 ) {
+    /** What a card or screen draws: the name as the TV spelled it, with its HTML entities decoded. [name] stays raw, because FR-10's match and the request carry the raw text. */
+    val displayName: String get() = decodeHtmlEntities(name)
+
     /** The model year, read from the letter after the screen size (`UE55RU7445` → R → 2019); null when the code does not parse. */
     val year: Int? get() = modelYear(model)
 
@@ -52,6 +55,22 @@ data class SamsungTv(
             else -> if (year > 2025) "10.0" else "unknown"
         }
     }
+}
+
+private val entity = Regex("&(?:#(\\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(amp|lt|gt|quot|apos|nbsp));")
+
+/** `:8001/api/v2/` HTML-escapes a TV's name (`[TV] Jogvan&apos;s TV`). One pass, so `&amp;lt;` reads `&lt;` and not `<`; an unknown or out-of-range entity stays as written. */
+internal fun decodeHtmlEntities(text: String): String = if ('&' !in text) text else entity.replace(text) { m ->
+    val (dec, hex, named) = m.destructured
+    when {
+        named.isNotEmpty() -> mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to "\u00A0").getValue(named)
+        else -> (if (dec.isNotEmpty()) dec.toInt() else hex.toInt(16)).takeIf { it in 1..0x10FFFF && it !in 0xD800..0xDFFF }
+            ?.let { buildString { appendCodePointCompat(it) } } ?: m.value
+    }
+}
+
+private fun StringBuilder.appendCodePointCompat(cp: Int) {
+    if (cp < 0x10000) append(cp.toChar()) else { val v = cp - 0x10000; append((0xD800 + (v shr 10)).toChar()); append((0xDC00 + (v and 0x3FF)).toChar()) }
 }
 
 /** DEB-4843 (FR-2) — the phone's own subnet, and only it. */

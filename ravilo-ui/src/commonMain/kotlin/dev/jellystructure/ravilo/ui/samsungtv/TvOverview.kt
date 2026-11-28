@@ -24,6 +24,8 @@ data class TvCard(
     val candidates: List<SamsungTv> = emptyList(),
 ) {
     val name: String get() = tv?.name ?: request?.name.orEmpty()
+    /** What the card draws; [name] stays as the TV sent it. */
+    val displayName: String get() = decodeHtmlEntities(name)
     val model: String get() = tv?.model ?: request?.model.orEmpty()
 
     val badge: Badge get() = when (request?.state) {

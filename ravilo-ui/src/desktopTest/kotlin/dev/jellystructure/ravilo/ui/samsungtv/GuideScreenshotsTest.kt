@@ -194,4 +194,15 @@ class GuideScreenshotsTest {
             }
         }
     }
+
+    /** The TV's own answer is HTML-escaped; the card draws the name decoded (an invented name, not the household's). */
+    @Test fun `an escaped TV name is drawn decoded`() {
+        val dir = shots()
+        val escaped = found("192.168.1.9", "[TV] Sam&apos;s &amp; Co TV", "UE50TU7105")
+        for ((themeName, colors) in themes) {
+            render(dir, "56-ov-escaped-name", themeName, colors, ov(TvCard(escaped, row(1, escaped, "READY", "v1.71"), on("1.71")))) {
+                onNodeWithText("[TV] Sam's & Co TV").assertIsDisplayed()
+            }
+        }
+    }
 }
