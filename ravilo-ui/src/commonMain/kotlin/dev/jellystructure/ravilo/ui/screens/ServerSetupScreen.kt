@@ -99,9 +99,13 @@ private fun withoutHiddenEnds(text: String): String = text.trim(::isHiddenChar).
  * DEB-5002 (FR-1, FR-2) — remove invisible characters around an address before
  * checking its scheme. A typed HTTP scheme remains the LAN escape hatch.
  */
+private val inviteLinkOrigin = Regex("""https://([^/?#@\s]+)/join(?:[?#].*)?""", RegexOption.IGNORE_CASE)
+
 internal fun serverUrlFromAddress(text: String): String? {
     val address = withoutHiddenEnds(text)
     if (address.isEmpty()) return null
+    // DEB-5850 (FR-4) — a pasted invite link gives its own origin; only https and only the path /join, and a query never supplies a host.
+    inviteLinkOrigin.matchEntire(address)?.let { return "https://${it.groupValues[1]}" }
     val hasScheme = address.startsWith("http://", ignoreCase = true) ||
         address.startsWith("https://", ignoreCase = true)
     return if (hasScheme) address else "https://$address"

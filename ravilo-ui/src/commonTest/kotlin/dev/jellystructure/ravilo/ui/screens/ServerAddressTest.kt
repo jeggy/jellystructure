@@ -16,6 +16,21 @@ class ServerAddressTest {
         assertEquals("https://jelly.example.net", serverUrlFromAddress("jelly.example.net\uFEFF"))
     }
 
+    @Test fun `a pasted invite link gives its own origin`() {
+        assertEquals("https://h.example", serverUrlFromAddress("https://h.example/join"))
+        assertEquals("https://h.example", serverUrlFromAddress("https://h.example/join?x=1"))
+        assertEquals("https://h.example:8443", serverUrlFromAddress(" https://h.example:8443/join "))
+    }
+
+    @Test fun `an invite link query never supplies the host`() {
+        assertEquals("https://h.example", serverUrlFromAddress("https://h.example/join?s=other.example"))
+        assertEquals("http://h.example/join", serverUrlFromAddress("http://h.example/join"))
+    }
+
+    @Test fun `a non-join path is as before`() {
+        assertEquals("https://h.example/other", serverUrlFromAddress("https://h.example/other"))
+    }
+
     @Test fun `hidden characters only leave Connect disabled`() {
         assertNull(serverUrlFromAddress(" \t\u200B\uFEFF"))
         assertNull(serverUrlFromAddress("/"))
