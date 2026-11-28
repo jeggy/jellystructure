@@ -95,12 +95,13 @@ internal fun isLineBreakChar(c: Char): Boolean = c == '\r' || c == '\n' || c.cod
 /** FR-1 — the text with hidden characters dropped at both ends, then any trailing `/`. */
 private fun withoutHiddenEnds(text: String): String = text.trim(::isHiddenChar).trimEnd('/')
 
+/** DEB-5850 (FR-4) — `https://<host>[:port]/join`, with or without a query or fragment; the capture is the origin. */
+private val inviteLinkOrigin = Regex("""https://([^/?#@\s]+)/join(?:[?#].*)?""", RegexOption.IGNORE_CASE)
+
 /**
  * DEB-5002 (FR-1, FR-2) — remove invisible characters around an address before
  * checking its scheme. A typed HTTP scheme remains the LAN escape hatch.
  */
-private val inviteLinkOrigin = Regex("""https://([^/?#@\s]+)/join(?:[?#].*)?""", RegexOption.IGNORE_CASE)
-
 internal fun serverUrlFromAddress(text: String): String? {
     val address = withoutHiddenEnds(text)
     if (address.isEmpty()) return null
