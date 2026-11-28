@@ -2243,7 +2243,7 @@ fun RaviloApp(
                 val sid = r.session?.id
                 if (r.loadHere && castId != null && sid != null) castController.startLoad(castId, sid, a.itemId, a.title, null, null, null, lang)
                 r.session?.let { s -> push(Dest.Remote(destDisplayName(stack.lastOrNull()), s.id)) }
-            }, onRefused = { reason -> println("R370: play there refused: $reason"); a.playHere() })
+            }, onRefused = { reason -> a.playHere(); dev.jellystructure.ravilo.ui.music.playOnRefusedToast(reason, a.elsewhere.target.name, lang, playingHere = true) })
         }
 
         /** R369 — the remote's extra parts; R371 (volume) and R372 (Move to…, Play here) fill them. */

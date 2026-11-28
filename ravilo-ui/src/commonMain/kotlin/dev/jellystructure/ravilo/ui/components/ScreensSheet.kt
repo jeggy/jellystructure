@@ -227,6 +227,7 @@ fun ScreensSheet(
     onSessionPlayPause: ((dev.jellystructure.shared.tv.SessionView) -> Unit)? = null,
 ) {
     val sessionsState = rememberSessionsState()
+    val sheetLang = dev.jellystructure.ravilo.ui.i18n.LocalLang.current
     var devices by remember { mutableStateOf<List<RemoteDevice>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var tier2Open by remember { mutableStateOf(ScreensSheetPrefs.tier2Open()) }
@@ -311,7 +312,7 @@ fun ScreensSheet(
             is SheetTap.Start -> {
                 onClose()
                 dev.jellystructure.ravilo.ui.sessions.PlayOnStore.start(tap.request, onStarted = { r -> r.session?.let { onOpenSession(it) } },
-                    onRefused = { reason -> println("R370: start on ${row.name} refused: $reason") })
+                    onRefused = { reason -> dev.jellystructure.ravilo.ui.music.playOnRefusedToast(reason, row.name, sheetLang) })
             }
             SheetTap.NothingLoaded -> nothingToStartShown.value = true
             // FR-R380-16 — the sheet is listing something live on this device: neither hint, and nothing else. The

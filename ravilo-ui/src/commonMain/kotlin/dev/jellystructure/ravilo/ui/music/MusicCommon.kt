@@ -51,6 +51,7 @@ import dev.jellystructure.ravilo.ui.components.MusicIcon
 import dev.jellystructure.ravilo.ui.components.PlayingBars
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.i18n.t
+import dev.jellystructure.ravilo.ui.seams.sessionLog
 import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.components.LoadErrorKind
 import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
@@ -532,6 +533,21 @@ fun writeFailedToast(t: Throwable?, lang: String = "en", onSignIn: (() -> Unit)?
     val plan = writeFailedToastFor(t, isTvPlatform)
     val action = if (plan.signInAction && onSignIn != null) t("action.sign_in", lang) to onSignIn else null
     MusicToasts.show(t(plan.key, lang), action)
+}
+
+/** DEB-5835 (FR-10) — the string key for why a *Play on another screen* was refused; [playingHere] is the fallback's line. */
+fun playOnRefusedKey(reason: String, playingHere: Boolean = false): String =
+    if (playingHere) "screens.refused_playing_here" else when (reason) {
+        "busy" -> "screens.refused_busy"
+        "forbidden" -> "screens.refused_forbidden"
+        "unreachable" -> "screens.refused_unreachable"
+        else -> "screens.refused_failed"
+    }
+
+/** DEB-5835 (FR-10) — the one toast for a refused start; [device] is the screen's name as the sheet lists it. */
+fun playOnRefusedToast(reason: String, device: String, lang: String = "en", playingHere: Boolean = false) {
+    sessionLog("play on $device refused: $reason")
+    MusicToasts.show(t(playOnRefusedKey(reason, playingHere), lang, mapOf("device" to device)))
 }
 
 @Composable
