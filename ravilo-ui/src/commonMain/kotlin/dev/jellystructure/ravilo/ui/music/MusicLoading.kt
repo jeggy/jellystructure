@@ -207,8 +207,8 @@ internal fun AudiobookShelfLoading(minHeight: Dp) {
  * Worked out from the loader's own [MusicLoader.lastFailure] (R280).
  */
 @Composable
-internal fun MusicLoadFailed(failure: Throwable?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MusicLoadFailed(failure: Throwable?, onRetry: () -> Unit, modifier: Modifier = Modifier, takeFocus: Boolean = true) {
     Box(modifier.fillMaxSize().testTag("music-load-failed")) {
-        dev.jellystructure.ravilo.ui.components.LoadErrorState(dev.jellystructure.ravilo.ui.components.loadErrorKindOf(failure), onRetry = onRetry)
+        dev.jellystructure.ravilo.ui.components.LoadErrorState(dev.jellystructure.ravilo.ui.components.loadErrorKindOf(failure), onRetry = onRetry, takeFocus = takeFocus)
     }
 }

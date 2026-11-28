@@ -33,7 +33,13 @@ class SeerrSearchStore(private val apiClient: TvApiClient) {
     val state: StateFlow<SeerrSearchState> = _state.asStateFlow()
     private var debounceJob: Job? = null
 
+    private var lastQuery = ""
+
+    /** DEB-5835 (FR-4) — Retry on a failed search asks the same query again. */
+    fun retry() = onQuery(lastQuery)
+
     fun onQuery(query: String) {
+        lastQuery = query
         debounceJob?.cancel()
         if (query.isBlank()) {
             _state.value = SeerrSearchState.Loaded(SeerrSearchResults(""))

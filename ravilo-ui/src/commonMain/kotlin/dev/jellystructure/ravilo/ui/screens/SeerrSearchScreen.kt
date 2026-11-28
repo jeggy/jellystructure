@@ -203,6 +203,7 @@ fun SeerrSearchScreen(
 
         val label = when {
             query.isEmpty()                                  -> str("request.search_hint")
+            state is SeerrSearchState.Error                  -> ""   // DEB-5835 FR-4 — a failure draws no count and no "No results"
             items.isEmpty() && state is SeerrSearchState.Loaded -> str("search.empty", mapOf("query" to query))
             state is SeerrSearchState.Loading && items.isEmpty() -> ""   // DEB-5837 FR-2 — a first query says nothing; the skeleton waits below
             else                                              -> str("search.results", mapOf("count" to items.size.toString()))
@@ -219,6 +220,9 @@ fun SeerrSearchScreen(
         if (state is SeerrSearchState.Loading && items.isEmpty()) dev.jellystructure.ravilo.ui.components.SearchLoadingGrid(
             if (LocalPortrait.current) LocalPortraitGridColumns.current else LocalGridColumns.current,
         )
+        (state as? SeerrSearchState.Error)?.let { e ->
+            dev.jellystructure.ravilo.ui.components.LoadErrorState(e.kind, onRetry = { store.retry() }, takeFocus = false)
+        }
         if (items.isNotEmpty()) {
             // R174 — server-configured items per row; portrait viewports use the smaller portrait count.
             val cols = if (LocalPortrait.current) LocalPortraitGridColumns.current else LocalGridColumns.current

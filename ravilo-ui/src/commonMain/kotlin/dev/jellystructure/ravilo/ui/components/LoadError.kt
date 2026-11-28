@@ -178,6 +178,8 @@ fun LoadErrorState(
     /** DEB-5835 (FR-3) — a surface with a sentence of its own for [LoadErrorKind.GENERIC] (the live player's *Couldn't tune*). */
     genericTitleKey: String? = null,
     genericBodyKey: String? = null,
+    /** DEB-5835 (FR-4) — false on a search, so a failure never pulls focus or the keyboard off the field. */
+    takeFocus: Boolean = true,
 ) {
     val colors = RaviloTheme.colors
     val title = loadErrorTitleKey(kind, genericTitleKey)
@@ -199,7 +201,7 @@ fun LoadErrorState(
     val secondaryFR = remember { FocusRequester() }
     // The Mac's Retry under its Open Settings: its own requester, so Home's `extraAction` keeps [secondaryFR].
     val macRetryFR = remember { FocusRequester() }
-    LaunchedEffect(kind) { runCatching { primaryFR.requestFocus() } }
+    LaunchedEffect(kind) { if (takeFocus) runCatching { primaryFR.requestFocus() } }
     // The chain has to close both ways. The first cut of this drew Home's Sign out with an Up back to
     // Retry and gave Retry no Down — so the second action was reachable only by never leaving it.
     val openApps = LocalOpenApps.current.takeIf { offerApps && kind == LoadErrorKind.UNREACHABLE }

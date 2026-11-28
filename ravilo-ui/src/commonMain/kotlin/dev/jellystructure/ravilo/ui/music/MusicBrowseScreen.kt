@@ -214,13 +214,18 @@ class MusicBrowseStore(private val api: TvApiClient, private val snapshots: User
     private val _results = MutableStateFlow<Load<MusicSearch>?>(null)
     val results: StateFlow<Load<MusicSearch>?> = _results
     private var searchJob: Job? = null
+    /** DEB-5835 (FR-4) — why the last search failed, for the cause [MusicLoadFailed] names. */
+    var searchFailure: Throwable? = null
+        private set
+    fun retrySearch() = onQuery(query.value)
     fun onQuery(q: String) {
         query.value = q
         searchJob?.cancel()
         if (q.isBlank()) { _results.value = null; return }
         searchJob = scope.launch {
             delay(250)
-            _results.value = runCatching { Load.Ready(api.searchMusic(q)) }.getOrElse { Load.Failed }
+            _results.value = runCatching { Load.Ready(api.searchMusic(q)) }
+                .getOrElse { searchFailure = it; Load.Failed }
         }
     }
     fun setSort(chip: String, sort: String) { sorts.value = sorts.value + (chip to sort) }
@@ -317,7 +322,9 @@ fun MusicBrowseScreen(
             if (query.isNotBlank()) {
                 // DEB-5837 FR-2 — a first query waits as the first group's rows; a later one keeps the results shown.
                 if (results == null) item(key = "search-skeleton") { dev.jellystructure.ravilo.ui.components.MusicSearchLoadingRows() }
-                else searchResults(results, query, expanded, { expanded = it }, onOpenAlbum, onOpenArtist, onTrackMore)
+                else if (results is Load.Failed) item(key = "search-failed") {
+                    MusicLoadFailed(store.searchFailure, onRetry = store::retrySearch, takeFocus = false)
+                } else searchResults(results, query, expanded, { expanded = it }, onOpenAlbum, onOpenArtist, onTrackMore)
             } else {
                 if (!deskFamily) item(key = "chips") {
                     LazyRow(contentPadding = PaddingValues(horizontal = raviloHPad), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {

@@ -137,7 +137,13 @@ class SearchStore internal constructor(private val search: suspend (String) -> S
     // grid scrolled back to the top) instead of on the tile that was pressed.
     internal val returnTarget = SearchReturnTarget()
 
+    private var lastQuery = ""
+
+    /** DEB-5835 (FR-4) — Retry on a failed search asks the same query again. */
+    fun retry() = onQuery(lastQuery)
+
     fun onQuery(query: String) {
+        lastQuery = query
         debounceJob?.cancel()
         if (query.isBlank()) {
             scope.launch { loadSuggestions() }
@@ -431,6 +437,7 @@ fun SearchScreen(
         }
         val label = when {
             query.isEmpty()                              -> str("search.suggestions_label")
+            state is SearchState.Error                   -> ""   // DEB-5835 FR-4 — a failure draws no count and no "No results"
             items.isEmpty() && state is SearchState.Loaded -> str("search.empty", mapOf("query" to query))
             state is SearchState.Loading && items.isEmpty() -> ""   // DEB-5837 FR-2 — a first query says nothing; the skeleton waits below
             // Bug fix: "1 results" read wrong — found during general mobile exploration testing.
@@ -447,6 +454,9 @@ fun SearchScreen(
         Spacer(Modifier.height(12.dp))
 
         if (state is SearchState.Loading && items.isEmpty()) dev.jellystructure.ravilo.ui.components.SearchLoadingGrid(cols)
+        (state as? SearchState.Error)?.let { e ->
+            dev.jellystructure.ravilo.ui.components.LoadErrorState(e.kind, onRetry = { store.retry() }, takeFocus = false)
+        }
         if (items.isNotEmpty()) {
             LazyVerticalGrid(
                 // R337 — a computer's grid takes as many of its own tiles as fit.
