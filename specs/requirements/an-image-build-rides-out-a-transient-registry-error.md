@@ -319,3 +319,79 @@ dependency requests only what changed.
   for that very key. `actions/cache` hashes the *path* into the cache version, and the save named `/tmp/gradle-dep-seed-new`
   while every restore names `/tmp/gradle-dep-seed`. The export is now moved onto `/tmp/gradle-dep-seed` before the save, and
   `scripts/test-gradle-dep-seed.sh` fails when the two paths differ. Restoring the FR-8 promise, not a change to it.
+
+## Amendment, 2026-11-29 — the runner's Android unit tests start without their Robolectric jars (DEB-6209)
+
+> CI watch (DEB-6207 → DEB-6209): Publish `46174375192` (`720f70bde`, 2026-11-28 18:59Z) and `46195712671`
+> (`6416c68c3`, 22:15Z) failed `ci / android-release` in `:ravilo-ui:syncRobolectricAndroidAll`. Central answered
+> `429 Too Many Requests` for `org.robolectric:android-all-instrumented:14-robolectric-10818077-i7` (jar). Run
+> `46184496499` (`ac9aa6c32`, 20:08Z) passed between them, and neither failing commit touches the build. This is the
+> DEB-4745 signature again.
+
+**What the three logs show (read 2026-11-29).**
+
+- **Both reds started without the jars.** At 18:59Z `setup-gradle` restored the job's `gradle-home` entry but logged
+  `Did not restore dependencies with key gradle-dependencies-v1-f96d459…`. At 22:15Z it logged `Gradle User Home cache
+  not found. Will initialize empty.` In both, the task asked Central for the jars, and Central refused within
+  1.5 minutes. The green at 20:08Z restored both halves, and then saved `f96d459…` again, so it also downloaded part
+  of its dependency set. Its log does not show whether that part was the jars. It passed because Central answered
+  at that moment, not because the jars were carried.
+- **The jars depend on an entry that is often evicted.** `setup-gradle` saves a new `gradle-home` entry, and new
+  `gradle-dependencies` bundles of 225–455 MB, on every run of every job that uses it. All of them share the repository's
+  10 GB Actions cache with the buildx layers, `~/.konan`, FR-8's 1.18 GB carried set and the release's caches. A release
+  cut writes several GB at once (v1.75 wrote a 776 MB flatpak entry and about 2 GB of `buildkit-blob-*` between 21:06Z
+  and 21:39Z), and the oldest entries are evicted to make room. A restore that loses either half of the pair is a cold
+  start for these jars. The eviction is inferred from the timing, not logged by GitHub.
+- **FR-8's carried set does not hold them.** FR-7 keeps `robolectricAndroidAll_*` out of the image fetch step, so
+  `gradle-dep-seed-*` never contains `android-all-instrumented`. FR-7 says the runner-side jobs "do not use the fetch
+  step, so DEB-4745's offline Robolectric jars are unaffected". That holds only while `setup-gradle`'s entries survive.
+- **Only `ci / android-release` resolves them.** It is the only job that runs `:ravilo-ui:testDebugUnitTest` and
+  `:ravilo-player:testDebugUnitTest`. `unit` runs `linuxX64Test`, and the deploy and macOS workflows run no Android unit
+  test. Their versions (7.0, 14 and 15 in `ravilo-ui`, 14 and 15 in `ravilo-player`) are literals in the two
+  `build.gradle.kts` files, not in the version catalog.
+
+**FR-9 — The runner's Android unit tests do not ask Central for the Robolectric jars they already had.** Every job that
+runs a task that depends on `syncRobolectricAndroidAll` restores the `android-all-instrumented` jars from a set it
+carries for that purpose, before Gradle starts. Today that is `ci / android-release`. The set does not depend on
+`setup-gradle`'s Gradle-home entries. If the set holds every jar the build declares, the job makes no request to
+`repo.maven.apache.org` (or any other repository) for `org.robolectric:android-all-instrumented`, even when the
+Gradle home was restored empty or partly.
+- The set is keyed on the list of `android-all-instrumented` versions the build declares, not on a commit. A change to
+  the list starts from the previous set, and only the changed jar is downloaded.
+- A missing or evicted set falls back to today's behaviour: Gradle downloads the jars under its own retry, and the run
+  passes or fails as it does now. A missing set never fails the job by itself.
+- The set is written only by runs on `main`, and only when its key had no set. A pull request run reads it but never
+  writes it, as in FR-8.
+- Robolectric still runs offline (`robolectric.offline=true`, DEB-4745), and its jars still come only through Gradle's
+  resolution. Their checksums are the ones Gradle already checks.
+- FR-5 holds: `actions/cache` only.
+
+**FR-10 — The jars are stored once.** An entry that `setup-gradle` saves does not also contain the
+`android-all-instrumented` jars. They are about 419 MB, and a `gradle-dependencies` bundle that `android-release` saves
+after downloading them carries a second copy. That duplicate adds to the eviction pressure in the second finding above. If excluding them breaks
+FR-9's fallback, keep the duplicate and say so in the build note.
+
+**Recommended approach (the build's call).**
+1. **One list.** Move the `android-all-instrumented` versions into one file that both build scripts read (the version
+   catalog, or a small file next to it). The cache key is that file's hash.
+2. **The carried set.** The set is the module's own `files-2.1/org.robolectric/android-all-instrumented` directory
+   plus whatever metadata Gradle needs to resolve it with no request. Point `GRADLE_RO_DEP_CACHE` at it, as FR-8's
+   recommended approach first proposed. Read-only is correct here, unlike FR-8's case: the set is written whole on a
+   key miss and never grows by delta. Before relying on it, check against Gradle 9.2.1 that a partial `modules-2`
+   (one module's files plus its `metadata-2.107` descriptors) resolves with no request. Acceptance 12 is that check.
+   If it does not, save the jars as plain files keyed on the list, and have the sync task copy from that directory
+   when every jar in it matches a SHA-256 committed beside the list. Resolve the configuration only for a jar that
+   is missing.
+3. **FR-10:** `setup-gradle`'s `gradle-home-cache-excludes` with the module's `files-2.1` path.
+
+**Acceptance, added.**
+12. **A restored set asks Central nothing.** On a runner or locally: with an empty Gradle home and the carried set in
+    place, run `:ravilo-ui:syncRobolectricAndroidAll :ravilo-player:syncRobolectricAndroidAll` with `repo.maven.apache.org`
+    and `repo1.maven.org` resolved to a closed port. Both tasks pass, and the synced directories hold every declared jar.
+    With the set missing and the real repository, the same tasks still pass.
+13. **The key follows the list.** A change that adds or bumps one version misses the key, restores the previous set
+    through the prefix, and downloads only that jar. A change elsewhere in either `build.gradle.kts` hits the key.
+14. **Watched.** The CI watch records whether the set was restored on each `android-release` `429` sighting. If a run
+    that restored the set still requests an `android-all-instrumented` jar from a repository, FR-9 is broken and that
+    run is a bug against this spec. If every such run had no set (evicted or a new key), the
+    mirror decision from the 2026-11-28 amendment goes to the owner, with these runs added to its measurements.
