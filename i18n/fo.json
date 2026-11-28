@@ -182,6 +182,10 @@
   "detail.episodes": "Partar",
   "detail.cast": "Leikarar og framleiðsla",
   "detail.another": "Eitt annað",
+  "detail.no_episodes": {
+    "text": "Eingir tættir at spæla enn.",
+    "note": "DEB-5835 (FR-9) — a series with no episode draws this line in place of Play. Draft — the shipped table wins wherever a string already exists."
+  },
   "detail.kicker_surprise": "YVIRRASKAN",
   "surprise.none": "Tú hevur sæð alt her",
   "detail.director": "Leikstjóri",

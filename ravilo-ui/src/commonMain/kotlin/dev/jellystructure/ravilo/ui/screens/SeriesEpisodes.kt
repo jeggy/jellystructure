@@ -24,6 +24,20 @@ internal fun seriesFinished(counted: List<Episode>, overlay: Map<String, CardPla
     counted.isNotEmpty() && counted.all { overlay[it.id]?.played == true }
 
 /**
+ * DEB-5835 (FR-9) — what Play plays: the resume target when there is one, else the first episode of the shown season, else the
+ * first episode of the first season that has one. Returns the episode id and the position in [seasons] of the season holding it
+ * (played from its own season, the `sIdx` rule), or null when no season has an episode — the series then draws no Play.
+ */
+internal fun seriesPlayTarget(seasons: List<Season>, shownIdx: Int, resumeEpId: String?): Pair<String, Int>? {
+    val epId = resumeEpId
+        ?: seasons.getOrNull(shownIdx)?.episodes?.firstOrNull()?.id
+        ?: seasons.firstNotNullOfOrNull { it.episodes.firstOrNull()?.id }
+        ?: return null
+    val sIdx = seasons.indexOfFirst { s -> s.episodes.any { it.id == epId } }.takeIf { it >= 0 } ?: shownIdx
+    return epId to sIdx
+}
+
+/**
  * R350 (FR-R350-3) — which season the page opens on: the season holding [primaryId], the episode the primary
  * button plays (the Continue Watching episode, one in progress, the first unwatched counted episode, or S01E01 on
  * a finished series — [primaryEpisodeId]). It used to be the first season with anything unwatched, so a series

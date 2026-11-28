@@ -194,6 +194,7 @@ fun SeriesDetailScreen(
 internal object SeriesDetailTags {
     const val PLAY = "series-play"
     const val ANOTHER = "series-another"   // DEB-4280
+    const val NO_EPISODES = "series-no-episodes"   // DEB-5835 (FR-9)
     const val RAIL = "series-rail"
     const val SHUFFLE_CHIP = "series-shuffle-chip"
     fun card(id: String) = "series-card-$id"
@@ -918,27 +919,27 @@ internal fun SeriesDetailLoaded(
                         }
                         // Fixed min-width: sized for the longest "Resume · SNNEN" label so swapping
                         // Play→Resume never shifts the "My List" button (no-flicker rule).
-                        RaviloButton(
+                        // DEB-5835 (FR-9) — no episode anywhere: no Play, the line instead, focus on My List.
+                        val playTarget = seriesPlayTarget(detail.seasons, selectedSeasonIdx, resumeEpId)
+                        if (playTarget != null) RaviloButton(
                             label = playLabel,
                             focusRequester = playFR,
                             style = ButtonStyle.PRIMARY,
                             modifier = Modifier.widthIn(min = 220.dp).testTag(SeriesDetailTags.PLAY),
                             onSelect = {
-                                val epId = resumeEpId ?: episodes.firstOrNull()?.id
-                                if (epId != null) {
-                                    // resumeEpId is computed across all seasons, so it may not live in the
-                                    // currently-shown season. Play it from *its own* season so the player's
-                                    // episode index and the next-episode target (nextEpId) are correct —
-                                    // otherwise buildEpisodeContext's indexOfFirst misses and silently plays
-                                    // that season's first episode instead.
-                                    val sIdx = detail.seasons.indexOfFirst { s -> s.episodes.any { it.id == epId } }
-                                        .takeIf { it >= 0 } ?: selectedSeasonIdx
-                                    val seasonEps = detail.seasons.getOrNull(sIdx)?.episodes ?: episodes
-                                    // R343 (FR-R343-4) — Start over plays S01E01 from 0:00 with `start_over`.
-                                    returnTarget?.remember(SeriesReturnFocus.Play(selectedSeasonIdx, ListScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)))   // R350 (FR-R350-2)
-                                    onPlay(buildEpisodeContext(detail, sIdx, seasonEps, epId, overlay, lang).copy(startOver = startOverNow))
-                                }
+                                val (epId, sIdx) = playTarget
+                                // The target may not live in the shown season: play it from *its own* season so the
+                                // player's episode index and nextEpId are right (buildEpisodeContext's indexOfFirst).
+                                val seasonEps = detail.seasons.getOrNull(sIdx)?.episodes ?: episodes
+                                // R343 (FR-R343-4) — Start over plays S01E01 from 0:00 with `start_over`.
+                                returnTarget?.remember(SeriesReturnFocus.Play(selectedSeasonIdx, ListScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)))   // R350 (FR-R350-2)
+                                onPlay(buildEpisodeContext(detail, sIdx, seasonEps, epId, overlay, lang).copy(startOver = startOverNow))
                             },
+                        ) else Text(
+                            str("detail.no_episodes"),
+                            color = colors.textSecondary,
+                            fontSize = 15.sp,
+                            modifier = Modifier.testTag(SeriesDetailTags.NO_EPISODES),
                         )
                         // DEB-3984 (FR-12) — Surprise me's next title; this page is replaced, so one Back still leaves the run.
                         if (onAnother != null) RaviloButton(
@@ -955,6 +956,7 @@ internal fun SeriesDetailLoaded(
                         val favorite = overlay[detail.card.id]?.favorite == true
                         RaviloButton(
                             label = if (favorite) "− ${str("nav.my_list")}" else "+ ${str("nav.my_list")}",
+                            focusRequester = if (playTarget == null) playFR else null,   // DEB-5835 (FR-9) — with no Play, focus lands here
                             style = ButtonStyle.GHOST,
                             onSelect = { onMarkFavorite(!favorite) },
                         )

@@ -182,6 +182,10 @@
   "detail.episodes": "Episoder",
   "detail.cast": "Medvirkende",
   "detail.another": "En mere",
+  "detail.no_episodes": {
+    "text": "Ingen afsnit at afspille endnu.",
+    "note": "DEB-5835 (FR-9) — a series with no episode draws this line in place of Play. Draft — the shipped table wins wherever a string already exists."
+  },
   "detail.kicker_surprise": "OVERRASKELSE",
   "surprise.none": "Du har set det hele",
   "detail.director": "Instruktør",
