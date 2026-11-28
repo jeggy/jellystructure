@@ -367,3 +367,23 @@ screen.
     draws the Standard bar and never collapses.
 16. The Live TV guide and the music player keep the 60 dp bar. The phone, the desktop app and the web app in a
     desktop browser are unchanged.
+
+## Amendment 2026-11-28 — FR-18 and acceptance 16 name no music page (DEB-6124)
+
+Task: DEB-6124, from QA DEB-5588. FR-18 and acceptance 16 above name music browse, music listen and the music player
+as TV pages. A TV never draws any of them. Launch never opens music mode on a TV (the `!isTvPlatform` guard on the
+remembered mode in `RaviloApp`), and music mode needs `listeningLayout = handset || desktop`, so `MusicBrowse`,
+`MusicListen` and the music player screens are unreachable on a TV. The only music surface a TV has is R380's
+`TvNowPlaying`, which draws no bar. Those lines promised something no device can show, so they are dropped, not kept
+as a promise. A future TV music mode would be its own spec and would decide its own bar there.
+
+**FR-18 (amended).** The third bullet, "Music browse and music listen…", is struck. In the paragraph under the list,
+"the Live TV guide and the music player screens, which pass `scrolled = true`" reads "the Live TV guide, which passes
+`scrolled = true`". `TvNowPlaying` joins "the playing destinations draw no bar".
+
+**Acceptance 16 (amended).** 16. The Live TV guide keeps the 60 dp bar. The phone, the desktop app and the web app in a
+desktop browser are unchanged.
+
+**No code change.** FR-15 gates the collapse on `isTvPlatform`, so the music lists' existing `scrolled` predicate is
+inert on the phone and the desktop, and the music pages never compose on a TV. Nothing is removed and nothing is
+added. The wire is unchanged.
