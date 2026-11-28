@@ -449,6 +449,8 @@
   "signout.all_sub_one": "Ritar teg út og gloymir ambætaran. Næstu ferð byrjar Ravilo av nýggjum.",
   "signout.yes_all": "Rita øll út",
   "toast.signed_out_all": "Øll eru ritað út",
+  "toast.not_saved": "Kundi ikki goyma tað. Einki er broytt.",
+  "toast.not_saved_offline": "Kundi ikki røkka til servaran. Einki er broytt.",
   "action.cancel": "Angra",
   "player.audio_subs": "Ljóð & undirtekstir",
   "player.pip": "Mynd í mynd",

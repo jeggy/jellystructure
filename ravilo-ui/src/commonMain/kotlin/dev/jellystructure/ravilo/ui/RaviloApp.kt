@@ -3972,6 +3972,12 @@ fun RaviloApp(
                 dev.jellystructure.ravilo.ui.music.MusicToastHost(40.dp)
             }
         }
+        // DEB-5835 (FR-5) — the wide web layout is none of the three: it drew no toast host.
+        if (!handset && !desktop && !isTvPlatform) {
+            Box(Modifier.fillMaxSize().safeAreaPadding(includeIme = false)) {
+                dev.jellystructure.ravilo.ui.music.MusicToastHost(40.dp)
+            }
+        }
         if (handset || desktop) {
             Box(Modifier.fillMaxSize().safeAreaPadding(includeIme = false)) {
                 dev.jellystructure.ravilo.ui.music.MusicToastHost(

@@ -50,6 +50,10 @@ import dev.jellystructure.ravilo.ui.components.MusicGlyph
 import dev.jellystructure.ravilo.ui.components.MusicIcon
 import dev.jellystructure.ravilo.ui.components.PlayingBars
 import dev.jellystructure.ravilo.ui.i18n.str
+import dev.jellystructure.ravilo.ui.i18n.t
+import dev.jellystructure.ravilo.ui.isTvPlatform
+import dev.jellystructure.ravilo.ui.components.LoadErrorKind
+import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
 import dev.jellystructure.ravilo.ui.screens.HandsetSheet
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -502,6 +506,24 @@ object MusicToasts {
     private var n = 0L
     fun show(text: String, action: Pair<String, () -> Unit>? = null) { _action.value = action; _msg.value = text to ++n }
     fun hide(id: Long) { if (_msg.value?.second == id) { _msg.value = null; _action.value = null } }
+}
+
+/** DEB-5835 (FR-5) — what a write that did not happen says: the string key, and whether the toast carries Sign in. */
+data class WriteFailedToast(val key: String, val signInAction: Boolean)
+
+/** Pure: the cause picks the line. A TV shows the reauth line alone; the next page load offers Sign in. */
+fun writeFailedToastFor(t: Throwable?, isTv: Boolean): WriteFailedToast = when (loadErrorKindOf(t)) {
+    LoadErrorKind.REAUTH -> WriteFailedToast("error.load.reauth.title", signInAction = !isTv)
+    LoadErrorKind.UNREACHABLE, LoadErrorKind.MAC_INSTALL_PLACE, LoadErrorKind.MAC_LOCAL_NETWORK ->
+        WriteFailedToast("toast.not_saved_offline", signInAction = false)
+    else -> WriteFailedToast("toast.not_saved", signInAction = false)
+}
+
+/** DEB-5835 (FR-5) — the one toast for a change that did not happen. [onSignIn] is FR-1's route. */
+fun writeFailedToast(t: Throwable?, lang: String = "en", onSignIn: (() -> Unit)? = null) {
+    val plan = writeFailedToastFor(t, isTvPlatform)
+    val action = if (plan.signInAction && onSignIn != null) t("action.sign_in", lang) to onSignIn else null
+    MusicToasts.show(t(plan.key, lang), action)
 }
 
 @Composable

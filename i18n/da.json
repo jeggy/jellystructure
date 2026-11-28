@@ -449,6 +449,8 @@
   "signout.all_sub_one": "Logger dig ud og glemmer serveren. Næste gang starter Ravilo forfra.",
   "signout.yes_all": "Log alle ud",
   "toast.signed_out_all": "Alle er logget ud",
+  "toast.not_saved": "Kunne ikke gemme det. Intet er ændret.",
+  "toast.not_saved_offline": "Kunne ikke nå serveren. Intet er ændret.",
   "action.cancel": "Annuller",
   "player.audio_subs": "Lyd & undertekster",
   "player.pip": "Billede i billede",
