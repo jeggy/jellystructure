@@ -238,3 +238,17 @@ The rules for the strings:
 - the `fo` overview at the 200 % font setting, with a badge dropped to its own line.
 
 The owner signs those screenshots off on DEB-5905 before the build merges to `main` (FR-9's gate). **No wire change.**
+
+## Amendment — 2026-11-28 (DEB-5905): a TV's name wraps, it is never cut short
+
+QA DEB-6009 on the lab phone, at the 200 % font setting, saw a big card read *[TV] Lab S…* with *APPROVED* beside it. Real Samsung sets name themselves *[TV] …* by default, so at large font most real names would be cut short. The round drew it the other way: in `samsung-tv-overview.css` the name is a block that wraps (`.stv-nm .t`), and its `REPORT.md` lists a truncated name (*Living R…*) as a defect it fixed.
+
+**FR-10b, clarified.**
+- **The name wraps, and is never truncated.** On every card it uses as many lines as it needs, with no ellipsis.
+- **The badge rule is unchanged.** It sits beside the name while the name column keeps at least 130 sp, and otherwise drops to its own line under the model code.
+- **The model code** stays one line. It is short, and JetBrains Mono.
+
+**Verification.**
+- `GuideScreenshotsTest` gains a big card named *[TV] Living Room Samsung TV* at 200 %, in `fo`, light and dark. The whole name shows.
+- A `SamsungGuideTest` or Compose test asserts that a name of 40 characters at 200 % is drawn whole.
+
