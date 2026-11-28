@@ -442,7 +442,7 @@ fun BookMenuSheet(visible: Boolean, d: AudiobookDetail, started: Boolean, finish
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 14.dp)) {
             if (started) BookSheetRow(str("ab.start_over"), MusicIcon.PREVIOUS) {
                 onDismiss()
-                scope.launch { runCatching { api.setAudiobookFinished(d.id, false) }; resumeBook(api, d.id, fromStart = true); store.refresh(d.id) }
+                scope.launch { runCatching { api.setAudiobookFinished(d.id, false) }.exceptionOrNull()?.let { writeFailedToast(it) }; resumeBook(api, d.id, fromStart = true); store.refresh(d.id) }
             }
             // FR-R332-1 — the same row, the other way: the lit check is the state, the words are what a tap does.
             BookSheetRow(str(if (finished) "ab.mark_unfinished" else "ab.mark_finished"), MusicIcon.CHECK, lit = finished) {
@@ -450,7 +450,7 @@ fun BookMenuSheet(visible: Boolean, d: AudiobookDetail, started: Boolean, finish
                 scope.launch {
                     // FR-R332-2 — nothing plays: the engine lets go of the book, and the page reads *Start* again.
                     if (MusicEngine.state.value.book?.id == d.id) MusicEngine.clear()
-                    runCatching { api.setAudiobookFinished(d.id, !finished) }
+                    runCatching { api.setAudiobookFinished(d.id, !finished) }.exceptionOrNull()?.let { writeFailedToast(it) }
                     store.refresh(d.id)
                 }
             }

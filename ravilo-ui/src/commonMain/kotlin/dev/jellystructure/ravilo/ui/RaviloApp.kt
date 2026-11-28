@@ -1876,8 +1876,14 @@ fun RaviloApp(
         val musicFavoriteRemoved = str("music.my_list_removed")
         fun setMusicFavorite(t: dev.jellystructure.shared.tv.MusicTrackItem, fav: Boolean) {
             dev.jellystructure.ravilo.ui.music.MusicFavorites.set(t.id, fav)
-            dev.jellystructure.ravilo.ui.music.MusicToasts.show(if (fav) musicFavoriteAdded else musicFavoriteRemoved)
-            configScope.launch { runCatching { apiClient.setMusicFavorite(t.id, fav) } }
+            configScope.launch {
+                val failure = runCatching { apiClient.setMusicFavorite(t.id, fav) }.exceptionOrNull()
+                if (failure == null) dev.jellystructure.ravilo.ui.music.MusicToasts.show(if (fav) musicFavoriteAdded else musicFavoriteRemoved)
+                else {
+                    dev.jellystructure.ravilo.ui.music.MusicFavorites.set(t.id, !fav)
+                    dev.jellystructure.ravilo.ui.music.writeFailedToast(failure)
+                }
+            }
         }
 
         // R245/R265 — one sender per app (composed: the platform Chromecast SDK where one exists, plus

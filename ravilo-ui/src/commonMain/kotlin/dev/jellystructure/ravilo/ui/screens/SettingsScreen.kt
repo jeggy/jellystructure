@@ -88,7 +88,10 @@ sealed class SettingsState {
     data class Error(val message: String, val kind: LoadErrorKind = LoadErrorKind.GENERIC) : SettingsState()
 }
 
-class SettingsStore(private val apiClient: TvApiClient) {
+class SettingsStore(
+    private val apiClient: TvApiClient,
+    private val onWriteFailed: (Throwable?) -> Unit = { dev.jellystructure.ravilo.ui.music.writeFailedToast(it) },
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<SettingsState>(SettingsState.Loading)
     val state: StateFlow<SettingsState> = _state.asStateFlow()
@@ -112,11 +115,21 @@ class SettingsStore(private val apiClient: TvApiClient) {
         }
     }
 
+    /** DEB-5835 (FR-7) — a failed write puts the config back to [before] (unless a newer change moved it on) and says so. */
+    private fun write(before: RaviloConfig, after: RaviloConfig, undo: () -> Unit = {}, call: suspend () -> Unit) {
+        scope.launch {
+            val failure = runCatching { call() }.exceptionOrNull() ?: return@launch
+            if ((_state.value as? SettingsState.Loaded)?.config == after) _state.value = SettingsState.Loaded(before)
+            undo()
+            onWriteFailed(failure)
+        }
+    }
+
     fun saveSkin(skin: Skin) {
         val cur = (_state.value as? SettingsState.Loaded)?.config ?: return
         val updated = cur.copy(viewerSkinOverride = skin)
         _state.value = SettingsState.Loaded(updated)
-        scope.launch { runCatching { apiClient.putViewerSettings(skin = skin) } }
+        write(cur, updated) { apiClient.putViewerSettings(skin = skin) }
     }
 
     /**
@@ -131,7 +144,7 @@ class SettingsStore(private val apiClient: TvApiClient) {
             themeLight = light ?: cur.themeLight, themeDark = dark ?: cur.themeDark,
         )
         _state.value = SettingsState.Loaded(updated)
-        scope.launch { runCatching { apiClient.putViewerSettings(theme = theme, themeFollow = follow, themeLight = light, themeDark = dark) } }
+        write(cur, updated) { apiClient.putViewerSettings(theme = theme, themeFollow = follow, themeLight = light, themeDark = dark) }
         return updated
     }
 
@@ -139,14 +152,14 @@ class SettingsStore(private val apiClient: TvApiClient) {
         val cur = (_state.value as? SettingsState.Loaded)?.config ?: return
         val updated = cur.copy(showContinueProgress = v)
         _state.value = SettingsState.Loaded(updated)
-        scope.launch { runCatching { apiClient.putViewerSettings(showContinueProgress = v) } }
+        write(cur, updated) { apiClient.putViewerSettings(showContinueProgress = v) }
     }
 
     fun saveAutoplayNext(v: Boolean) {
         val cur = (_state.value as? SettingsState.Loaded)?.config ?: return
         val updated = cur.copy(autoplayNext = v)
         _state.value = SettingsState.Loaded(updated)
-        scope.launch { runCatching { apiClient.putViewerSettings(autoplayNext = v) } }
+        write(cur, updated) { apiClient.putViewerSettings(autoplayNext = v) }
     }
 
     /** R161: a per-user viewer override, resolved server-side (R162) against the admin override then
@@ -158,8 +171,9 @@ class SettingsStore(private val apiClient: TvApiClient) {
         _state.value = SettingsState.Loaded(updated)
         // R279 — remembered device-wide the moment it is chosen, not only when the config push comes
         // back: choosing a language and then signing out must not drop the screen back to English.
+        val was = LastLanguage.read()
         LastLanguage.remember(lang)
-        scope.launch { runCatching { apiClient.putViewerSettings(uiLanguage = lang) } }
+        write(cur, updated, undo = { was?.let { LastLanguage.remember(it) } }) { apiClient.putViewerSettings(uiLanguage = lang) }
     }
 
     /** R161 — "Unpair this TV". Delegates to [unpairAllSessions] (also used by R170's avatar

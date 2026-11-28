@@ -345,8 +345,14 @@ fun AppLanguageScreen(
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                val was = LastLanguage.read()
                                 LastLanguage.remember(lang.code)
-                                scope.launch { runCatching { apiClient.putViewerSettings(uiLanguage = lang.code) } }
+                                scope.launch {
+                                    runCatching { apiClient.putViewerSettings(uiLanguage = lang.code) }.exceptionOrNull()?.let {
+                                        was?.let { prev -> LastLanguage.remember(prev) }
+                                        dev.jellystructure.ravilo.ui.music.writeFailedToast(it)
+                                    }
+                                }
                                 onBack()
                             }
                             .padding(horizontal = 16.dp),

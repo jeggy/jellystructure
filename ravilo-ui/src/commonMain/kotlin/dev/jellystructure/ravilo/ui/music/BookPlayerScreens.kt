@@ -263,7 +263,7 @@ internal fun FinishedRow(api: TvApiClient, store: AudiobookStore?, d: AudiobookD
     Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(str("ab.finished"), color = colors.accentSecondary, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk, modifier = Modifier.weight(1f))
         PillButton(str("ab.start_over"), MusicIcon.PLAY, primary = true) {
-            scope.launch { runCatching { api.setAudiobookFinished(d.id, false) }; MusicEngine.playBook(d.copy(position = null), 0, 0L); store?.refresh(d.id) }
+            scope.launch { runCatching { api.setAudiobookFinished(d.id, false) }.exceptionOrNull()?.let { writeFailedToast(it) }; MusicEngine.playBook(d.copy(position = null), 0, 0L); store?.refresh(d.id) }
         }
     }
 }
@@ -397,7 +397,8 @@ internal fun AddBookmarkSheet(visible: Boolean, api: TvApiClient, d: AudiobookDe
             Spacer(Modifier.height(4.dp))
             val save = {
                 scope.launch {
-                    if (runCatching { api.addAudiobookBookmark(d.id, at, note.trim().ifBlank { null }) }.isSuccess) MusicToasts.show(added)
+                    val failure = runCatching { api.addAudiobookBookmark(d.id, at, note.trim().ifBlank { null }) }.exceptionOrNull()
+                    if (failure == null) MusicToasts.show(added) else writeFailedToast(failure)
                     onDismiss()
                 }
                 Unit
