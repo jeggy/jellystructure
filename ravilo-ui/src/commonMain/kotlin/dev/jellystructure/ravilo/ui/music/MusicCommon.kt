@@ -255,7 +255,7 @@ fun TrackRow(
     val frame = if (desk) {
         Modifier.fillMaxWidth().heightIn(min = if (showCover) 44.dp else 38.dp).clip(RoundedCornerShape(8.dp))
             .then(if (striped) Modifier.background(colors.fg.copy(alpha = 0.025f)) else Modifier).deskHover().tap(onPlay).padding(start = 10.dp)
-    } else Modifier.fillMaxWidth().heightIn(min = 54.dp).tap(onPlay).padding(vertical = 4.dp)
+    } else Modifier.fillMaxWidth().heightIn(min = 54.dp).tap(onPlay).padding(vertical = PHONE_TRACK_ROW_PAD)
     Row(frame, verticalAlignment = Alignment.CenterVertically) {
         val lead = if (desk) 24.dp else 28.dp
         when {
@@ -292,7 +292,7 @@ fun TrackRow(
         Spacer(Modifier.width(8.dp))
         if (t.hasLyrics) { MusicGlyph(MusicIcon.LYRICS, colors.textDim, if (desk) 13.dp else 15.dp); Spacer(Modifier.width(8.dp)) }
         Text(fmtLen(t.durationMs), color = colors.textDim, fontSize = if (desk) 12.sp else 12.5.sp, fontFamily = Sora)
-        Box(Modifier.size(if (desk) 34.dp else 40.dp).moreTap(onMore), contentAlignment = Alignment.Center) { MusicGlyph(MusicIcon.MORE, colors.textSecondary, if (desk) 16.dp else 18.dp, description = str("music.more")) }
+        Box(Modifier.size(if (desk) 34.dp else PHONE_TOUCH_TARGET).moreTap(onMore), contentAlignment = Alignment.Center) { MusicGlyph(MusicIcon.MORE, colors.textSecondary, if (desk) 16.dp else 18.dp, description = str("music.more")) }
     }
 }
 
@@ -309,6 +309,14 @@ fun Modifier.moreTap(onMore: () -> Unit): Modifier {
         onMore()
     }
 }
+
+/**
+ * DEB-5838 (FR-6) — a phone's "more" takes a touch of at least 48 × 48 dp, the glyph drawn as before, centred in it.
+ * The row's 54 dp minimum less [PHONE_TRACK_ROW_PAD] twice leaves exactly this much, so the row is no taller than it was
+ * with the old 40 dp box and 4 dp padding.
+ */
+internal val PHONE_TOUCH_TARGET = 48.dp
+internal val PHONE_TRACK_ROW_PAD = 3.dp
 
 /** R373 (FR-R373-6) — the desktop's version-chip column on a song row (three chips and *Bonus*). */
 val DESK_CHIP_COLUMN = 188.dp

@@ -115,6 +115,12 @@ for a new phone install (R338 D5).
 - On the desktop layout (a mouse) the drawn size is the target, as today.
 - Other targets under 48 dp (subtitle size chips 36 dp, Cast 40 dp, R244's 46 dp player buttons) are not changed here.
 
+> **Amendment, 2026-11-28 (DEB-5838, answered on the task's card).** The 24 dp "more" box named above is the *desktop*
+> queue panel's row, where the drawn size stays the target. The phone's queue row is `TrackRow`, whose "more" was 40 dp:
+> that is the music target, now 48 × 48 dp (the row's vertical padding goes from 4 to 3 dp so the row stays 54 dp).
+> **The episode mark-watched chip is dropped from this FR:** a 48 dp touch needs its layout cell to grow, and the owner's
+> side said no. It stays as drawn.
+
 ### FR-7 — Reduced motion keeps the hero still
 
 - **When `LocalReducedMotion` is true:** the hero does not auto-advance, has no Ken Burns drift (scale 1.0), and changes
