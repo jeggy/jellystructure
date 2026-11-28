@@ -1899,7 +1899,7 @@ fun RaviloApp(
                 if (top is Dest.Apps && top.signedOut) { pop(); return@collect }
                 when (homeRequestAction(stack.size, top is Dest.Home || top is Dest.MusicListen, top is Dest.Login || top is Dest.ProfilePicker)) {
                     HomeRequestAction.Ignore -> {}
-                    HomeRequestAction.ScrollToTop -> if (!backToTop.consumeBack()) reselectTick++
+                    HomeRequestAction.ScrollToTop -> if (!backToTop.consumeHome()) reselectTick++
                     HomeRequestAction.ResetToHome -> {
                         val home = homeDest(destDisplayName(top))
                         // DEB-5891 — the kept Home store holds the scroll and the tile the viewer left from; Home comes up at the top.

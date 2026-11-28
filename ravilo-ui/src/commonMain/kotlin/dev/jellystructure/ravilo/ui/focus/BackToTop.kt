@@ -48,6 +48,15 @@ fun Modifier.backToTopOnBack(
     onBackToTop: () -> Unit,
 ): Modifier {
     if (isTvPlatform) {
+        // DEB-6109 (DEB-4909, FR-3) — a Home press inside Ravilo lands where Back would: top of the page, focus on a top target.
+        val homeRegistry = LocalBackToTop.current
+        val homeEntry = remember { BackToTopEntry() }
+        homeEntry.atTop = atTop
+        homeEntry.onBackToTop = onBackToTop
+        DisposableEffect(homeRegistry, homeEntry) {
+            homeRegistry.registerHome(homeEntry)
+            onDispose { homeRegistry.releaseHome(homeEntry) }
+        }
         return this.onKeyEvent { ev ->
             if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
             if (ev.key != Key.Back && ev.key != Key.Escape && ev.key != Key.Backspace) return@onKeyEvent false
@@ -88,6 +97,22 @@ class BackToTopEntry internal constructor() {
  */
 class BackToTopRegistry {
     private var current: BackToTopEntry? = null
+    private var homeCurrent: BackToTopEntry? = null
+
+    /** The TV's page, registered only for [consumeHome]: Back reaches the TV through the key-event path, never [consumeBack]. */
+    fun registerHome(entry: BackToTopEntry) { homeCurrent = entry }
+
+    fun releaseHome(entry: BackToTopEntry) { if (homeCurrent === entry) homeCurrent = null }
+
+    /**
+     * DEB-6109 (FR-3) — Home pressed inside Ravilo at a stack root: scroll to the top AND move focus to the top target,
+     * even when already scrolled to 0 with focus further down. False when no page declared a top (the caller scrolls).
+     */
+    fun consumeHome(): Boolean {
+        val entry = homeCurrent ?: return consumeBack()
+        entry.onBackToTop()
+        return true
+    }
 
     fun register(entry: BackToTopEntry) { current = entry }
 
