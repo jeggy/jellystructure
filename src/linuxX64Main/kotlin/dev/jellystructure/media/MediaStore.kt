@@ -81,7 +81,11 @@ class MediaStore(
     private val db: JellystructureDb,
     private val jsTagStore: JsTagStore,
     private val configStore: ConfigStore,
+    // Pins the whole-second clock of the `createdAt`/`updatedAt` insert stamp; a test sets it so titles seeded in a loop
+    // tie on recency. Null (prod) reads the wall clock.
+    private val pinnedNowSec: (() -> Long)? = null,
 ) {
+    private fun nowSec(): Long = pinnedNowSec?.invoke() ?: (nowMs() / 1000)
     private val json = Json { ignoreUnknownKeys = true }
     private fun ageRatingCascade(): List<String> = configStore.current.metadata.ageRatingCascade
 
@@ -214,7 +218,7 @@ class MediaStore(
     // discarding it once `updatedAt` is decided, so callers can bump [feedVersionAtomic] on the exact
     // same signal rather than recomputing (or skipping) their own notion of "did this write matter".
     private fun stampTimestamps(fresh: MediaItem, old: MediaItem?): Pair<MediaItem, Boolean> {
-        val now = nowMs() / 1000
+        val now = nowSec()
         val createdAt = old?.createdAt ?: now
         val changed = old == null || contentSignature(old) != contentSignature(fresh)
         val updatedAt = if (changed) now else (old.updatedAt ?: now)
@@ -228,7 +232,7 @@ class MediaStore(
         if (ep.seasonNumber != null && ep.episodeNumber != null) "${ep.seasonNumber}:${ep.episodeNumber}" else ep.filename
 
     private fun stampEpisodeCreatedAt(fresh: List<dev.jellystructure.model.Episode>, old: List<dev.jellystructure.model.Episode>?): List<dev.jellystructure.model.Episode> {
-        val now = nowMs() / 1000
+        val now = nowSec()
         val oldByKey = old?.associateBy { episodeKey(it) } ?: emptyMap()
         return fresh.map { ep -> ep.copy(createdAt = oldByKey[episodeKey(ep)]?.createdAt ?: ep.createdAt ?: now) }
     }

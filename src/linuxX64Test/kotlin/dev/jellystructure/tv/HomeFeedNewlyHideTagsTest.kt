@@ -53,7 +53,7 @@ class HomeFeedNewlyHideTagsTest {
         val db = createDatabase(dbPath)
         val configStore = ConfigStore("/tmp/jellystructure-test-newlyhide-$suffix.toml")
         val jsTagStore = JsTagStore("/tmp/jellystructure-test-newlyhide-$suffix-tags.json")
-        mediaStore = MediaStore(db, jsTagStore, configStore)
+        mediaStore = MediaStore(db, jsTagStore, configStore, pinnedNowSec = { 1_700_000_000L })
         val tvEventBus = TvEventBus(CoroutineScope(SupervisorJob()))
         configService = RaviloConfigService(db, tvEventBus)
         val artwork = ArtworkDownloader(TmdbClient(configStore), Screengrabber())
@@ -65,8 +65,8 @@ class HomeFeedNewlyHideTagsTest {
         for (suffix in listOf("", "-wal", "-shm")) runCatching { platform.posix.remove("$dbPath$suffix") }
     }
 
-    /** The store stamps `createdAt` itself on insert, so every seeded title ties on recency and a row lists them by
-     *  title, ascending. The expectations below follow that; the ids are chosen so the order is easy to read. */
+    /** The store stamps `createdAt` itself on insert, and setUp pins its clock, so every seeded title ties on recency
+     *  however long seeding takes and a row lists them by title, ascending. The expectations below follow that; the ids are chosen so the order is easy to read. */
     private fun item(id: String, kind: MediaKind = MediaKind.MOVIE, tags: List<String> = emptyList()) = MediaItem(
         id = id, title = id, year = 2020, kind = kind, path = "/lib/$id", tmdbId = null,
         originalLanguage = null, posterPath = null, overview = null, tracks = emptyList(), issueCount = 0,
