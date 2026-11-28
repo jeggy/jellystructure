@@ -252,3 +252,38 @@ QA DEB-6009 on the lab phone, at the 200 % font setting, saw a big card read *[T
 - `GuideScreenshotsTest` gains a big card named *[TV] Living Room Samsung TV* at 200 %, in `fo`, light and dark. The whole name shows.
 - A `SamsungGuideTest` or Compose test asserts that a name of 40 characters at 200 % is drawn whole.
 
+
+## Amendment — 2026-11-28 (DEB-6188): a Ready TV the scan didn't find still has a button
+
+The owner, on DEB-6128, with both his TVs Ready on v1.75: *"nothing happens when tapping on the new design cards. I've been spamming both the new and old samsung TV requests in there and nothing happens in either case."*
+
+**What happened.** The phone did what this spec says. A Ready request whose TV the scan didn't find gets FR-10 item 4's card: *Not found on this Wi‑Fi*, no version and no button. FR-15 adds that the guide never asks for an address. The card body isn't a tap target, so all the viewer can do is tap *Search again*, which repeats the same scan. Both of his rows hold the `model` and `name` his TVs reported when each request was sent, so a TV that answers the scan pairs with its row. Two Ready cards with nothing to press therefore mean the scan didn't reach either TV. A set in standby doesn't answer `:8001`, and the card never says that. The lab (DEB-6009) never had a real phone on a real network with two real sets.
+
+**FR-16 · A request's card always has an action, except an Approved card waiting for a release.** This replaces FR-10 item 4's *no button* and FR-15's last line for Ready and Rejected rows.
+- **Ready, not found.** The card keeps *Not found on this Wi‑Fi* and gets the found card's *Install on TV*: the same button, in the same place. A tap looks for that TV before FR-7 runs:
+  1. It scans the phone's /24 again (FR-2).
+  2. A TV that matches the row (FR-10, *Which TV a request belongs to*) is the TV.
+  3. If none matches, the phone reads the DUID over `sdb` (FR-5) from each TV it found whose `developerIP` is this phone. The one whose DUID equals the row's `duid` is the TV. This also covers a TV renamed since its request.
+  4. With the TV found, FR-7 runs as it does from a found card.
+  5. With none found, it shows FR-4's *TV not answering* problem, the shipped `samsungtv.problem.tv_silent`, and one button back to the overview, which scans again.
+- **Rejected, not found.** *Ask again* gets the same look-first step, then FR-3's steps for that TV. It gets the same problem if the TV isn't found.
+- **Requested** keeps *Withdraw* whether or not it was found. **Approved** keeps *Comes with the next Ravilo release* and no button, because there is nothing to install yet.
+- **The not-found line says what to do.** *Not found on this Wi‑Fi* becomes *Not found on this Wi‑Fi. Turn the TV on: standby isn't enough.* (`samsungtv.ov.not_found`, en/da/fo).
+- **The card body is a tap target for its own action.** A tap on the card runs the card's button: *Install on TV*, *Update*, *Set up this TV* or *Ask again*. It never runs *Withdraw* or *Reinstall*, and it does nothing on an Approved card or an up-to-date one. The same holds for the button and the body while the overview's scan is still running: a Ready card has its button from the first frame, and a tap then acts as on an unfound card, so the look-first step runs its own scan. Nothing acts on the server's row alone.
+- **Still no address entry.** FR-2's one-subnet rule and FR-15's *never asks for an address* stand. A TV on another subnet stays out of reach. If the owner's case turns out to be that, address entry is a question for him and not part of this amendment.
+
+**FR-4, restored.** The model-year table lacks 2016 (`K`) and 2017 (`M`), so a 2017 set's request is sent with Tizen version *unknown*, although its code parses. `K` → 2016 → `2.4` and `M` → 2017 → `3.0`, which is the oldest range R189 targets. The step-1 path is unchanged: both years take the older, shorter path.
+
+**What it changes elsewhere.**
+- **No design round.** Nothing new is drawn. The button is the shipped *Install on TV* and the problem is the shipped one-sentence screen. `GuideScreenshotsTest` gains one state, a Ready card not found, with its button and the new line, in light and dark. It goes on the build task for the owner to see. It is not a gate, because the owner is waiting on this fix to install on his new TV.
+- **Verification.** `:ravilo-ui:desktopTest` covers these:
+  - `TvOverviewTest`: an unfound Ready card's action is `INSTALL`; an unfound Rejected card's is `ASK_AGAIN`; an Approved card's is still `NONE`.
+  - `SamsungGuideTest`, with a fake platform:
+    - *Install on TV* on an unfound card, where the second scan finds the TV by name, reaches FR-7's download;
+    - the same, where the TV is found only by DUID, reaches the download too;
+    - with no TV found, the tap lands on `samsungtv.problem.tv_silent` with the overview as its target;
+    - a body tap on a Requested card withdraws nothing.
+  - The `modelYear` table returns 2017 for `UE40MU6192` and 2016 for a `K` code.
+- **On a device.** QA runs this on a real phone on the home Wi‑Fi with a real Ready set. The set is in standby, then on: the button gives the sentence, then the install. This is the leg DEB-6009 couldn't run.
+
+**No wire change.**
