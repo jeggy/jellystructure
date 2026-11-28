@@ -2,11 +2,13 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.components.LoadErrorKind
 import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
+import dev.jellystructure.ravilo.ui.music.writeFailedToast
 import dev.jellystructure.shared.tv.CardPlayState
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.MovieDetail
 import dev.jellystructure.shared.tv.SeriesDetail
 import dev.jellystructure.shared.tv.TvApiClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,7 +30,47 @@ sealed class SeriesDetailState {
     data class Error(val message: String, val kind: LoadErrorKind = LoadErrorKind.GENERIC) : SeriesDetailState()
 }
 
-class MovieDetailStore(private val apiClient: TvApiClient) {
+/**
+ * DEB-5835 (FR-6) — a detail toggle shows its new state at once and takes it back when the server does not agree.
+ * [pending] holds the controls awaiting an answer: a second press on one of them is ignored. [optimistic] patches the
+ * overlay before the write; on success [onServer] takes the server's answer (and publishes), on failure the overlay
+ * keys go back to exactly what they held and [onFailed] says why (FR-5's toast).
+ */
+internal fun CoroutineScope.optimisticToggle(
+    pending: MutableSet<String>,
+    key: String,
+    overlay: MutableStateFlow<Map<String, CardPlayState>>,
+    touched: List<String>,
+    optimistic: (CardPlayState?) -> CardPlayState,
+    write: suspend () -> Map<String, CardPlayState>?,
+    onFailed: (Throwable?) -> Unit,
+    onServer: (Map<String, CardPlayState>) -> Unit,
+) {
+    if (!pending.add(key)) return
+    val before = overlay.value
+    overlay.value = before + touched.associateWith { optimistic(before[it]) }
+    launch {
+        val result = try { Result.success(write()) } catch (e: CancellationException) { pending.remove(key); throw e } catch (e: Throwable) { Result.failure(e) }
+        pending.remove(key)
+        val answer = result.getOrNull()
+        if (answer != null) {
+            overlay.value += answer
+            onServer(answer)
+        } else {
+            // Back to what each key held before the press: put it back, or remove it if it held nothing.
+            overlay.value = overlay.value.toMutableMap().also { m ->
+                touched.forEach { id -> before[id]?.let { m[id] = it } ?: m.remove(id) }
+            }
+            onFailed(result.exceptionOrNull())
+        }
+    }
+}
+
+class MovieDetailStore(
+    private val apiClient: TvApiClient,
+    private val onWriteFailed: (Throwable?) -> Unit = { writeFailedToast(it) },
+) {
+    private val pendingToggles = HashSet<String>()
     /** DEB-5839 (FR-1) — the control that opened a cast face, a related title or a genre chip, so Back lands on it. */
     val returnTarget = DetailReturnTarget()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -110,25 +152,34 @@ class MovieDetailStore(private val apiClient: TvApiClient) {
     /** R142: mark this movie played/unplayed; patch the overlay from the server-returned authoritative state. */
     fun setPlayed(played: Boolean) {
         val id = currentId ?: return
-        scope.launch {
-            runCatching { apiClient.setPlayed(id, played) }.getOrNull()?.let {
-                _playstateOverlay.value += it
-                WatchedBus.publish(it)  // R147: flip this title's tiles on Home/Browse/Search instantly
-            }
-        }
+        scope.optimisticToggle(
+            pendingToggles, "played:$id", _playstateOverlay, listOf(id),
+            optimistic = { (it ?: CardPlayState()).copy(played = played) },
+            write = { apiClient.setPlayed(id, played) },
+            onFailed = onWriteFailed,
+            onServer = { WatchedBus.publish(it) },  // R147: flip this title's tiles on Home/Browse/Search instantly
+        )
     }
 
     /** Bug fix — "My List": the button existed with no write-through behind it at all. Same
      *  read-after-write pattern as [setPlayed]. */
     fun setFavorite(favorite: Boolean) {
         val id = currentId ?: return
-        scope.launch {
-            runCatching { apiClient.setFavorite(id, favorite) }.getOrNull()?.let { _playstateOverlay.value += (id to it) }
-        }
+        scope.optimisticToggle(
+            pendingToggles, "favorite:$id", _playstateOverlay, listOf(id),
+            optimistic = { (it ?: CardPlayState()).copy(favorite = favorite) },
+            write = { apiClient.setFavorite(id, favorite)?.let { mapOf(id to it) } },
+            onFailed = onWriteFailed,
+            onServer = {},
+        )
     }
 }
 
-class SeriesDetailStore(private val apiClient: TvApiClient) {
+class SeriesDetailStore(
+    private val apiClient: TvApiClient,
+    private val onWriteFailed: (Throwable?) -> Unit = { writeFailedToast(it) },
+) {
+    private val pendingToggles = HashSet<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** 309 (FR-309-6) — the speed test and the early encode of the episode Play would play. */
     val prewarm = DetailPrewarm(apiClient)
@@ -227,20 +278,25 @@ class SeriesDetailStore(private val apiClient: TvApiClient) {
 
     /** R142: toggle one episode's played state; patch the overlay from the server result. */
     fun setEpisodePlayed(episodeId: String, played: Boolean, episodeIds: List<String> = emptyList()) {
-        scope.launch {
-            runCatching { apiClient.setPlayed(episodeId, played, episodeIds) }.getOrNull()?.let {
-                _playstateOverlay.value += it
-                WatchedBus.publish(it)  // R147: also flips the series tile if this completes/uncompletes it
-            }
-        }
+        scope.optimisticToggle(
+            pendingToggles, "played:$episodeId", _playstateOverlay, listOf(episodeId) + episodeIds,
+            optimistic = { (it ?: CardPlayState()).copy(played = played) },
+            write = { apiClient.setPlayed(episodeId, played, episodeIds) },
+            onFailed = onWriteFailed,
+            onServer = { WatchedBus.publish(it) },  // R147: also flips the series tile if this completes/uncompletes it
+        )
     }
 
     /** Bug fix — "My List": My List/Favorite is series-level, not per-episode — always writes
      *  [currentId] (the series' own id), same read-after-write pattern as [setEpisodePlayed]. */
     fun setFavorite(favorite: Boolean) {
         val id = currentId ?: return
-        scope.launch {
-            runCatching { apiClient.setFavorite(id, favorite) }.getOrNull()?.let { _playstateOverlay.value += (id to it) }
-        }
+        scope.optimisticToggle(
+            pendingToggles, "favorite:$id", _playstateOverlay, listOf(id),
+            optimistic = { (it ?: CardPlayState()).copy(favorite = favorite) },
+            write = { apiClient.setFavorite(id, favorite)?.let { mapOf(id to it) } },
+            onFailed = onWriteFailed,
+            onServer = {},
+        )
     }
 }
