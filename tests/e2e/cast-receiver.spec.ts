@@ -272,13 +272,14 @@ test.describe("Chromecast receiver (R297, R299)", () => {
   });
 });
 
-// DEB-5843 (FR-1, FR-4, FR-6, FR-7) — "Are you still watching?" on the Chromecast receiver. Three unattended auto-advances and 90 minutes
+// DEB-5843 (FR-1, FR-4, FR-6, FR-7) — "Are you still watching?" on the Chromecast receiver. Ten unattended auto-advances and 90 minutes
 // since the last sender command or PLAY / PAUSE / SEEK; the clock is Playwright's, so the 90 and the 30 minutes are jumped. The backend is
 // answered by the test (no scan, no Jellyfin): this proves what the receiver decides, draws and sends, not what a Chromecast's CAF does.
 test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast receiver", () => {
   const MIN = 60_000;
+  const STILL_WATCHING_EPISODES = 10;   // mirrors shared/.../StillWatching.kt
   const API = APP_URL;
-  const episodes = Array.from({ length: 8 }, (_, i) => ({ id: `ep-${i + 1}`, title: `Reel ${i + 1}`, kicker: `S1 · E${i + 1}`, credits_start_ms: 80_000 }));
+  const episodes = Array.from({ length: STILL_WATCHING_EPISODES + 2 }, (_, i) => ({ id: `ep-${i + 1}`, title: `Reel ${i + 1}`, kicker: `S1 · E${i + 1}`, credits_start_ms: 80_000 }));
 
   async function openSeries(page: import("@playwright/test").Page) {
     await page.clock.install();
@@ -316,11 +317,11 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
     await load(page, req.customData);
   }
 
-  /** Episode 1 from a sender, then episodes 2 and 3 by the countdown, standing at episode 3's card with [quietMinutes] gone since. */
-  async function toThirdCard(page: any, quietMinutes: number) {
+  /** Episode 1 from a sender, then episodes 2 to 10 by the countdown, standing at episode 10's card with [quietMinutes] gone since. */
+  async function toTenthCard(page: any, quietMinutes: number) {
     await openSeries(page);
     expect(await first(page)).not.toBeNull();
-    for (const n of [1, 2]) {
+    for (let n = 1; n < STILL_WATCHING_EPISODES; n++) {
       await timeAt(page, 81);
       await expect(page.locator("#nextup")).toHaveClass(/\bon\b/);
       await page.clock.runFor(8_000);   // skip_secs 6, then the tick
@@ -331,72 +332,72 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
     await page.clock.fastForward(quietMinutes * MIN);
   }
 
-  test("episodes 2 and 3 start by themselves and, 90 minutes on, the 4th asks: paused, no buttons, nothing advances, the senders are told", async ({ page }) => {
-    test.setTimeout(90_000);
-    await toThirdCard(page, 91);
+  test("episodes 2 to 10 start by themselves and, 90 minutes on, the 11th asks: paused, no buttons, nothing advances, the senders are told", async ({ page }) => {
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91);
     await page.clock.runFor(8_000);
     await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
     await expect(page.locator("#nu-c")).toHaveText("Press play to keep watching");
-    await expect(page.locator("#nu-t")).toHaveText("Reel 4");
+    await expect(page.locator("#nu-t")).toHaveText(`Reel ${STILL_WATCHING_EPISODES + 1}`);
     await expect(page.locator("#nextup")).toHaveClass(/\bon\b/);
     expect(await calls(page)).toContain("pause");
-    expect((await loads(page)).length, "the 4th episode did not load").toBe(2);
+    expect((await loads(page)).length, "the 11th episode did not load").toBe(STILL_WATCHING_EPISODES - 1);
     const status = (await sentOf(page, "status")).at(-1);
     expect(status.still_watching, "the status says the ask is up").toBe(true);
     expect(status.nextup_secs ?? null, "and carries no countdown").toBeNull();
     await page.clock.runFor(60_000);
-    expect((await loads(page)).length, "and it waits").toBe(2);
+    expect((await loads(page)).length, "and it waits").toBe(STILL_WATCHING_EPISODES - 1);
   });
 
-  test("three short episodes do not ask: the 4th loads by itself", async ({ page }) => {
-    test.setTimeout(90_000);
-    await toThirdCard(page, 0);
+  test("ten short episodes do not ask: the 11th loads by itself", async ({ page }) => {
+    test.setTimeout(150_000);
+    await toTenthCard(page, 0);
     await page.clock.runFor(8_000);
-    await expect.poll(async () => (await loads(page)).length).toBe(3);
+    await expect.poll(async () => (await loads(page)).length).toBe(STILL_WATCHING_EPISODES);
     await expect(page.locator("#nu-k")).not.toHaveText("Are you still watching?");
   });
 
   test("a PLAY from the TV remote or a sender continues; a PAUSE is only input", async ({ page }) => {
-    test.setTimeout(90_000);
-    await toThirdCard(page, 91);
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91);
     await page.clock.runFor(8_000);
     await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
     expect(await page.evaluate(() => (window as any).__castIntercept("PAUSE")), "a PAUSE goes through").toBe("same");
-    expect((await loads(page)).length).toBe(2);
+    expect((await loads(page)).length).toBe(STILL_WATCHING_EPISODES - 1);
     expect(await page.evaluate(() => (window as any).__castIntercept("PLAY")), "a PLAY is taken by the receiver").toBeNull();
-    await expect.poll(async () => (await loads(page)).length).toBe(3);
-    expect((await loads(page))[2].customData.item_id).toBe("ep-4");
+    await expect.poll(async () => (await loads(page)).length).toBe(STILL_WATCHING_EPISODES);
+    expect((await loads(page))[STILL_WATCHING_EPISODES - 1].customData.item_id).toBe(`ep-${STILL_WATCHING_EPISODES + 1}`);
   });
 
   test("a sender's next or nextup_play continues too", async ({ page }) => {
-    test.setTimeout(90_000);
-    await toThirdCard(page, 91);
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91);
     await page.clock.runFor(8_000);
     await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
     await page.evaluate(() => (window as any).__castCommand({ type: "nextup_play" }));
-    await expect.poll(async () => (await loads(page)).length).toBe(3);
+    await expect.poll(async () => (await loads(page)).length).toBe(STILL_WATCHING_EPISODES);
   });
 
   test("a sender's nextup_cancel ends at the idle view", async ({ page }) => {
-    test.setTimeout(90_000);
-    await toThirdCard(page, 91);
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91);
     await page.clock.runFor(8_000);
     await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
     await page.evaluate(() => (window as any).__castCommand({ type: "nextup_cancel" }));
     await expect.poll(async () => (await sentOf(page, "ended")).length).toBeGreaterThan(0);
     await expect(page.locator("#nextup")).not.toHaveClass(/\bon\b/);
-    expect((await loads(page)).length).toBe(2);
+    expect((await loads(page)).length).toBe(STILL_WATCHING_EPISODES - 1);
   });
 
   test("an ask left alone for 30 minutes ends at the idle view", async ({ page }) => {
-    test.setTimeout(90_000);
-    await toThirdCard(page, 91);
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91);
     await page.clock.runFor(8_000);
     await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
     await page.clock.fastForward(31 * MIN);
     await page.clock.runFor(1_000);
     await expect.poll(async () => (await sentOf(page, "ended")).length).toBeGreaterThan(0);
     await expect(page.locator("#nextup")).not.toHaveClass(/\bon\b/);
-    expect((await loads(page)).length).toBe(2);
+    expect((await loads(page)).length).toBe(STILL_WATCHING_EPISODES - 1);
   });
 });

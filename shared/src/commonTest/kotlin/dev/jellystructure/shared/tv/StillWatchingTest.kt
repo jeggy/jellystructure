@@ -9,31 +9,30 @@ import kotlin.test.assertTrue
 class StillWatchingTest {
     private val min = 60_000L
 
+    private val n = STILL_WATCHING_EPISODES
+
     @Test
-    fun `episodes 1 2 and 3 play on their own and the 4th asks`() {
+    fun `the first episodes play on their own and the next one asks`() {
         val s = StillWatching(tvClass = false)
         s.onInput(0L)
-        assertFalse(s.decide(20 * min), "1 -> 2")
-        assertFalse(s.decide(40 * min), "2 -> 3")
-        assertTrue(s.decide(60 * min), "3 -> 4 asks")
+        repeat(n - 1) { assertFalse(s.decide((it + 1) * 6 * min), "advance ${it + 1}") }
+        assertTrue(s.decide(n * 6 * min), "the ask")
     }
 
     @Test
     fun `an ask does not count as an advance`() {
         val s = StillWatching(tvClass = false)
-        repeat(2) { s.decide(0L) }
+        repeat(n - 1) { s.decide(0L) }
         assertTrue(s.decide(0L))
         assertTrue(s.decide(0L))
-        assertEquals(2, s.unattended)
+        assertEquals(n - 1, s.unattended)
     }
 
     @Test
     fun `a TV needs 90 minutes since the last input as well`() {
         val s = StillWatching(tvClass = true)
         s.onInput(0L)
-        assertFalse(s.decide(20 * min))
-        assertFalse(s.decide(40 * min))
-        assertFalse(s.decide(60 * min), "three short episodes in an hour do not ask on a TV")
+        repeat(n) { assertFalse(s.decide((it + 1) * 6 * min), "short episodes inside an hour do not ask on a TV") }
         assertFalse(s.decide(89 * min))
         assertTrue(s.decide(90 * min))
     }
@@ -42,33 +41,29 @@ class StillWatchingTest {
     fun `phone web and desktop ignore the clock`() {
         val s = StillWatching(tvClass = false)
         s.onInput(0L)
-        assertFalse(s.decide(1L))
-        assertFalse(s.decide(2L))
-        assertTrue(s.decide(3L))
+        repeat(n - 1) { assertFalse(s.decide(it + 1L)) }
+        assertTrue(s.decide(n.toLong()))
     }
 
     @Test
     fun `input zeroes the count and the clock`() {
         val s = StillWatching(tvClass = true)
         s.onInput(0L)
-        repeat(2) { s.decide(10 * min) }
+        repeat(n - 1) { s.decide(10 * min) }
         s.onInput(100 * min)
         assertEquals(0, s.unattended)
         assertEquals(100 * min, s.lastInputMs)
-        assertFalse(s.decide(120 * min))
-        assertFalse(s.decide(140 * min))
+        repeat(n - 1) { assertFalse(s.decide((120 + it) * min)) }
         assertFalse(s.decide(160 * min), "only 60 minutes since the input")
         assertTrue(s.decide(190 * min))
     }
 
     @Test
-    fun `one input during the third episode pushes the ask three episodes on`() {
+    fun `one input during the last unattended episode pushes the ask a full run on`() {
         val s = StillWatching(tvClass = false)
-        assertFalse(s.decide(0L))
-        assertFalse(s.decide(0L))
+        repeat(n - 1) { assertFalse(s.decide(0L)) }
         s.onInput(0L)
-        assertFalse(s.decide(0L))
-        assertFalse(s.decide(0L))
+        repeat(n - 1) { assertFalse(s.decide(0L)) }
         assertTrue(s.decide(0L))
     }
 

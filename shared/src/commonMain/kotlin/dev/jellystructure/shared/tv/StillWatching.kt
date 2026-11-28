@@ -5,12 +5,12 @@ package dev.jellystructure.shared.tv
  * The three players (`ravilo-ui`, the Samsung app, the Chromecast receiver) all call this one rule.
  *
  * It counts unattended auto-advances: next episodes started by a countdown running out since the viewer's last input.
- * The ask is due when this advance would be the [STILL_WATCHING_EPISODES]th unattended one (episodes 1, 2 and 3 played,
- * the 4th asks). A TV-class player also needs [STILL_WATCHING_TV_MS] since the last input; elsewhere the count alone decides.
+ * The ask is due when this advance would be the [STILL_WATCHING_EPISODES]th unattended one (episodes 1 to 10 played,
+ * the 11th asks). A TV-class player also needs [STILL_WATCHING_TV_MS] since the last input; elsewhere the count alone decides.
  */
-const val STILL_WATCHING_EPISODES = 3
+const val STILL_WATCHING_EPISODES = 10
 
-/** On a TV-class player the ask also needs this long since the last input: three short episodes do not ask on a TV. */
+/** On a TV-class player the ask also needs this long since the last input: ten short episodes do not ask on a TV. */
 const val STILL_WATCHING_TV_MS = 90L * 60_000L
 
 /** An ask nobody answers for this long closes the player as Back would (FR-4). */
