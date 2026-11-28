@@ -1,28 +1,28 @@
 {
-  "version": "1.73",
-  "tag": "v1.73",
-  "published_at": "2026-11-25T15:20:02Z",
-  "url": "https://github.com/jeggy/jellystructure/releases/tag/v1.73",
+  "version": "1.74",
+  "tag": "v1.74",
+  "published_at": "2026-11-28T15:48:36Z",
+  "url": "https://github.com/jeggy/jellystructure/releases/tag/v1.74",
   "assets": {
     "android": {
-      "name": "ravilo-android-1.73.apk",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.73/ravilo-android-1.73.apk",
-      "size": 13820287
+      "name": "ravilo-android-1.74.apk",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.74/ravilo-android-1.74.apk",
+      "size": 13902207
     },
     "linux": {
-      "name": "ravilo-linux-1.73.flatpak",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.73/ravilo-linux-1.73.flatpak",
-      "size": 73725904
+      "name": "ravilo-linux-1.74.flatpak",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.74/ravilo-linux-1.74.flatpak",
+      "size": 74167912
     },
     "mac": {
-      "name": "ravilo-mac-1.73.dmg",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.73/ravilo-mac-1.73.dmg",
-      "size": 94890297
+      "name": "ravilo-mac-1.74.dmg",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.74/ravilo-mac-1.74.dmg",
+      "size": 95317751
     },
     "tizen": {
-      "name": "ravilo-tizen-1.73.wgt",
-      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.73/ravilo-tizen-1.73.wgt",
-      "size": 609287
+      "name": "ravilo-tizen-1.74.wgt",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.74/ravilo-tizen-1.74.wgt",
+      "size": 709998
     }
   }
 }
