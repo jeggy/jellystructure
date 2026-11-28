@@ -287,3 +287,31 @@ The owner, on DEB-6128, with both his TVs Ready on v1.75: *"nothing happens when
 - **On a device.** QA runs this on a real phone on the home Wi‑Fi with a real Ready set. The set is in standby, then on: the button gives the sentence, then the install. This is the leg DEB-6009 couldn't run.
 
 **No wire change.**
+
+## Amendment — 2026-11-29 (DEB-6204): the overview always offers *Add another TV*
+
+The owner, on DEB-6204: *"There's no way to get the guidelines again, if i were to add one more tv."*
+
+**What happened.** The phone does what FR-14 says. A viewer with any request opens on *Your Samsung TVs*, and the only way back into FR-2's intro and FR-3's steps is *Set up this TV* on a *Not set up* card. That card exists only for a TV the scan found, so a new TV that is still in its box, in standby or off the phone's Wi‑Fi has no card and no way in. The intro's outline of the four steps is never shown again after the first request.
+
+**FR-17 · *Add another TV* on the overview.**
+- The overview's footer gets a third line under *n TVs found on this Wi‑Fi* and *Search again*: the quiet link *Add another TV* (`samsungtv.ov.add`). It is there whatever the scan found, with no Wi‑Fi too, and while the scan is still running.
+- A tap opens FR-2's intro, with its four-line outline and *Start*, exactly as a viewer with no request sees it. Without Wi‑Fi it is the intro's no-Wi‑Fi sentence, as FR-2 says.
+- From the intro, *Start* runs FR-2's scan. The list of TVs found leaves out every TV that already has a card on the overview (FR-10, *Which TV a request belongs to*), because that card has its own button. When nothing is left, it is FR-2's none-found sentence, *Turn the TV on and connect this phone to the same Wi-Fi*, with *Try again*.
+- Picking a TV runs steps 1–4 for it (FR-3, FR-13), and step 4 returns to the overview as FR-15 says. A failed check goes where FR-15 says.
+- *Back* from the intro opened this way returns to the overview, not out of the guide.
+- The server's ten-active-request cap (DEB-4842 FR-1) still answers `409`, and that is FR-15's refused send. The phone never hides the link because of the count.
+
+**What it changes elsewhere.**
+- **FR-8:** one new key, `samsungtv.ov.add`: en *Add another TV*, da *Tilføj endnu et tv*, fo *Legg eitt sjónvarp aftrat*. It is compiled in by `generateRaviloStrings`, so no installed client reads it from the server.
+- **No design round.** The link is the shipped `QuietLink` in the shipped footer, and the intro is the shipped screen. `GuideScreenshotsTest` gains the overview footer with the link, light and dark, and the `fo` footer at 200 %. Those pictures go on the build task for the owner to see. They are not a gate.
+- **Verification.** `:ravilo-ui:desktopTest` covers these:
+  - `SamsungGuideTest`, with a fake platform:
+    - *Add another TV* from an overview with one Ready row opens the intro with its outline;
+    - its *Start*, with the scan finding the Ready TV and one new TV, lists only the new TV;
+    - with the scan finding only the Ready TV, it lands on the none-found sentence;
+    - *Back* from that intro returns to the overview;
+    - a request sent from that path returns to the overview with *Request sent*.
+  - A Compose test: the link is on the overview with no Wi‑Fi and while the scan runs.
+
+**No wire change.**
