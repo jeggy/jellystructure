@@ -606,7 +606,7 @@ private fun CardHead(card: TvCard) {
         val beside = maxWidth - badgeWidth - 10.dp >= with(density) { 130.sp.toDp() }
         val name: @Composable (Modifier) -> Unit = { m ->
             Column(m) {
-                Text(card.name, color = colors.text, fontSize = if (card.big) 18.5.sp else 17.sp, lineHeight = if (card.big) 24.sp else 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.name, color = colors.text, fontSize = if (card.big) 18.5.sp else 17.sp, lineHeight = if (card.big) 24.sp else 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
                 if (card.model.isNotBlank()) Text(card.model, color = colors.textDim, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.24.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }

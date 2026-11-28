@@ -11,7 +11,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.platform.LocalDensity
@@ -108,7 +114,7 @@ class GuideScreenshotsTest {
         override suspend fun withdraw(id: Long) = error("not used")
     }
 
-    private fun render(dir: File, name: String, themeName: String, colors: dev.jellystructure.ravilo.ui.theme.RaviloColors, screen: GuideScreen, locale: String = "en", fontScale: Float = 1f) {
+    private fun render(dir: File, name: String, themeName: String, colors: dev.jellystructure.ravilo.ui.theme.RaviloColors, screen: GuideScreen, locale: String = "en", fontScale: Float = 1f, check: ComposeUiTest.() -> Unit = {}) {
         val guide = SamsungGuide(stub, backend, CoroutineScope(Dispatchers.Unconfined))
         runComposeUiTest {
             setContent {
@@ -125,6 +131,7 @@ class GuideScreenshotsTest {
                     }
                 }
             }
+            check()
             val file = File(dir, "$name-$themeName.png")
             ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
             assertTrue(file.length() > 1000, "$file is empty")
@@ -166,6 +173,23 @@ class GuideScreenshotsTest {
             render(dir, "52-ov-fo-200", themeName, colors, two, locale = "fo", fontScale = 2f)
             render(dir, "53-ov-update-fo-200", themeName, colors, update, locale = "fo", fontScale = 2f)
             render(dir, "54-ov-update-en-200", themeName, colors, update, fontScale = 2f)
+        }
+    }
+
+    /** DEB-6114 (FR-10b) — a long TV name wraps on its card at the 200 % font setting and is never cut short. */
+    @Test fun `a long TV name wraps in full at the largest font`() {
+        val dir = shots()
+        val longName = "[TV] Living Room Samsung TV"
+        val long = ov(TvCard(found("192.168.1.9", longName, "UE50TU7105"), ready, on("1.71")))
+        for ((themeName, colors) in themes) {
+            render(dir, "55-ov-long-name-fo-200", themeName, colors, long, locale = "fo", fontScale = 2f) {
+                val node = onNodeWithText(longName).also { it.assertIsDisplayed() }
+                val results = mutableListOf<TextLayoutResult>()
+                node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+                val layout = results.single()
+                assertTrue(!layout.hasVisualOverflow, "the name is cut short")
+                assertTrue(layout.lineCount >= 2, "the name should wrap at 200 %, was ${layout.lineCount} line(s)")
+            }
         }
     }
 }
