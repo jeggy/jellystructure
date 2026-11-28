@@ -82,3 +82,11 @@ The event carries only `requested`, the count of rows in `REQUESTED`. It carries
 **Verification.** `:linuxX64Test`: each of FR-9's four writes publishes one event with the right count, a refused or unchanged write publishes none, and the list carries `requested`. The page is built in the existing Wasm CI job. QA checks that a request sent from the phone appears on an open page without *Refresh*, and that the menu count rises with the request and falls with its decision.
 
 **Wire.** These changes are additive: a new admin push event and a new field on the admin list. The viewer routes and every DTO an installed phone reads are unchanged. An old admin page ignores the event.
+
+## Amendment — 2026-11-28 (DEB-6184): the distributor certificate expires 2027-11-28
+
+The distributor certificate was re-issued on 2026-11-28 (DEB-6170, `SamsungCertificate-Ravilo-3`). v1.75's `.wgt` is signed with it and its `notAfter` is 2027-11-28, verified on DEB-6172; the author certificate is unchanged (2027-09-18). So the distributor date in FR-3's `certificates` and in FR-5's warning is **2027-11-28**, not 2027-11-16. FR-3 and FR-5 above read 2027-11-16 as shipped in v1.74 and earlier.
+
+**No wire change.** Same field, new value. The 60-day warning threshold is unchanged.
+
+**Verification.** `:linuxX64Test`: `samsungCertificateStatus` answers `distributor_expires_on` `2027-11-28`, and its days left reach 0 at that date.

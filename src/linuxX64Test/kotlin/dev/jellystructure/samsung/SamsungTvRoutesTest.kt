@@ -44,6 +44,13 @@ class SamsungTvRoutesTest {
         assertEquals(61, samsungCertificateStatus(author - 61L * 86_400).authorDaysLeft)
         assertEquals(0, samsungCertificateStatus(author).authorDaysLeft)
     }
+    @Test fun distributorCertificateExpiresOnTheReissuedDate() {
+        val distributor = kotlin.time.Instant.parse("2027-11-28T00:00:00Z").epochSeconds
+        val status = samsungCertificateStatus(distributor - 60L * 86_400)
+        assertEquals("2027-11-28", status.distributorExpiresOn)
+        assertEquals(60, status.distributorDaysLeft)
+        assertEquals(0, samsungCertificateStatus(distributor).distributorDaysLeft)
+    }
     private val json = Json { ignoreUnknownKeys = true }
     @Test fun viewerOwnershipDecisionAndReadinessUseTheSignedPackage() = testApplication {
         val path = "/tmp/jellystructure-test-samsung-${getpid()}.db"

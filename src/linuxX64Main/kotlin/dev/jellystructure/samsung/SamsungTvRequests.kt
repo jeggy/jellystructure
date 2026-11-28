@@ -133,5 +133,5 @@ class SamsungTvRequests(private val db: JellystructureDb, private val clock: () 
 
 fun samsungCertificateStatus(now: Long = Clock.System.now().epochSeconds): SamsungTvCertificateStatus {
     fun days(date: String): Int = ((Instant.parse("${date}T00:00:00Z").epochSeconds - now) / 86_400L).toInt()
-    return SamsungTvCertificateStatus("2027-09-18", days("2027-09-18"), "2027-11-16", days("2027-11-16"))
+    return SamsungTvCertificateStatus("2027-09-18", days("2027-09-18"), "2027-11-28", days("2027-11-28"))
 }
