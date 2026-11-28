@@ -2389,3 +2389,27 @@ set is 5.0, and no newer Samsung is on the board. The field read will show any f
 
 **Release gate.** No Samsung `.wgt` that carries DEB-5629 (it proves the set's path and so opens direct play there) is
 released before piece 1 is on prod.
+
+## Amendment 2026-11-28, second (DEB-6154) — the app treats a remembered copy of the default as the default
+
+QA on DEB-6103 (Tizen 5.0 emulator, `ravilo-tizen-1.74.wgt` from `88470fcb7`, prod `v1.73-212-g88470fcb7`): a viewer with AAC
+remembered starts a file whose default is E-AC-3 and whose AAC is an added copy of it (314). The server answered
+`directPlay = true`, as the previous amendment asks, and the app then restreamed `audio=7 hls_only`. The play was no longer
+direct (QoE `direct_play = 0`, `first_frame_ms` 3 191–5 249 against 1 785 for the direct start).
+
+The cause is in the app's own check, not the server's: *no restream when nothing changes* compared the remembered track's
+position with the file's default position, and a copy is a different position carrying the same audio. DEB-6102's e2e covered
+a remembered real second track, not a remembered copy.
+
+**FR-44, amended — the app's comparison.** On a direct play, a remembered audio whose ticket entry is a copy of the file's
+default (`copy_of` = the default track's stream `index`) is the audio the ticket already carries. The app makes **no
+restream** for it, and the picker marks the default's row as playing. Any other remembered track that is not the default
+still restreams with `hls_only = true`, carrying that track. The ticket already lists `copy_of`; **no wire change**.
+
+**Proof (CI).** `ravilo-screen` e2e, with the fake AVPlay (`ravilo-screen-qoe.spec.ts`):
+- a remembered AAC copy of an E-AC-3 default, on a direct ticket: no restream and no `setSelectTrack`;
+- a remembered second AAC track that is **not** a copy of the default: one restream, `hls_only = true`, carrying that track.
+
+**Proof (QA, owed).** The one start again on `tizen-emulator` (direct, `direct_play = 1`, `first_frame_ms` near 1 785). The
+emulator's device record (take 61 Mb/s) keeps the video copy, so the two *our ladder* answers — a restream after a pick, and a
+start with a real non-default AAC — need a throttled relay.

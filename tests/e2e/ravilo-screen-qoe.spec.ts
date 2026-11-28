@@ -723,6 +723,34 @@ test.describe("DEB-5503 — a direct play on AVPlay", () => {
     await expect(page.locator("#failed")).not.toHaveClass(/\bon\b/);
   });
 
+  // DEB-6154 (DEB-5503, FR-44) — QA DEB-6103: the server answered direct for an AAC copy of the default, and the app restreamed anyway.
+  test("FR-44: a remembered audio that is jellystructure's added copy of the default stays direct — no restream", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ravilo.screen.tracks.viewer", JSON.stringify({ global: { audio: "eng", audioVariant: "plain||1" } })));
+    const withCopy = { ...direct, audio: [
+      { index: 1, language: "eng", label: "English", codec: "eac3", channels: 6, is_default: true },
+      { index: 4, language: "eng", label: "English Stereo", codec: "aac", channels: 2, copy_of: 1 },
+    ] };
+    const seen = await boot(page, ladder, withCopy);
+    await page.evaluate(() => (window as any).__avplay.setAudioTracks(2));
+    await openAndPlay(page);
+    await page.waitForTimeout(2_000);
+    expect(seen.restreams, "the copy is the default's audio: the direct start stands").toHaveLength(0);
+    expect(selects(await calls(page))).toEqual([]);
+  });
+
+  test("FR-44: a remembered audio that is a real second track of the same language still restreams as hls_only", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ravilo.screen.tracks.viewer", JSON.stringify({ global: { audio: "eng", audioVariant: "plain||1" } })));
+    const second = { ...direct, audio: [
+      { index: 1, language: "eng", label: "English", codec: "eac3", channels: 6, is_default: true },
+      { index: 4, language: "eng", label: "English Stereo", codec: "aac", channels: 2 },
+    ] };
+    const seen = await boot(page, ladder, second);
+    await page.evaluate(() => (window as any).__avplay.setAudioTracks(2));
+    await openAndPlay(page);
+    await expect.poll(() => seen.restreams.length, { timeout: 10_000 }).toBe(1);
+    expect(seen.restreams[0]).toMatchObject({ item_id: "m1", audio_stream_index: 4, capabilities: { hls_only: true } });
+  });
+
   test("FR-44: a one-track file with a remembered pick makes no select and no restream", async ({ page }) => {
     await remember(page, "dan");
     const one = { ...direct, audio: [{ index: 1, language: "eng", label: "English", codec: "eac3", channels: 6, is_default: true }] };

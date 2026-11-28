@@ -648,6 +648,14 @@ private class Screen(private val serverUrl: String) {
     /** DEB-5503 (FR-44) — the audio that plays on a ticket before anyone picks: a transcode's own, or the file's default on a direct play. */
     private fun currentAudioPos(t: StreamTicket): Int = if (t.directPlay) defaultAudioPos(t) else receiverSelectedAudio(t)
 
+    /**
+     * DEB-6154 (DEB-5503, FR-44) — on a direct play, a remembered track that jellystructure added as a copy of the file's default
+     * ([dev.jellystructure.shared.tv.AudioTrack.copyOf] = the default's stream index) is the audio the file already plays, and the server
+     * answered direct for exactly that reason: restreaming for it would trade the direct start for our ladder.
+     */
+    private fun isCopyOfPlayingAudio(t: StreamTicket, pos: Int): Boolean =
+        t.directPlay && t.audio.getOrNull(pos)?.copyOf?.let { it == t.audio.getOrNull(currentAudioPos(t))?.index } == true
+
     private fun defaultAudioPos(t: StreamTicket): Int = t.audio.indexOfFirst { it.isDefault }.takeIf { it >= 0 } ?: 0
 
     /** DEB-5917 (FR-44) — a restream for audio on a direct play asks as a device that plays HLS only, so the answer is our ladder and never the same file again. */
@@ -673,6 +681,7 @@ private class Screen(private val serverUrl: String) {
         val global = ScreenTrackMemory.global(user)
         val audioPos = (rememberedAudioIndex(series, audioInputs(t)) ?: rememberedAudioIndex(global, audioInputs(t)))
             ?.takeIf { it != currentAudioPos(t) && t.audio.size > 1 }   // DEB-5917 — a file with one audio track never restreams for audio
+            ?.takeUnless { isCopyOfPlayingAudio(t, it) }   // DEB-6154 — an added copy of the track already playing is the same audio
         val subPos = rememberedSubtitleIndex(series, subtitleInputs(t)) ?: rememberedSubtitleIndex(global, subtitleInputs(t))
         val pick = subPos?.let { receiverSubPick(t, it) }
         val burn = (pick as? ReceiverSubPick.Burn)?.streamIndex
