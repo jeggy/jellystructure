@@ -658,3 +658,20 @@ FR-10 says *what* a title's Refresh ▾ and Checks card do. These are the decisi
 - **Intro & credits applies to a film too.** FR-10.1 reads *(series)*, but the engine detects a film's credits, the pictures draw the item in the film menu, and today's card already lists it for a film. It is listed for films and series.
 - **The buttons that were their own code.** *Re-pull ▸ From TMDB* is Metadata & artwork's TMDB part; *From Jellyfin…* is unchanged (it re-discovers identity, not a feature's part); *Save → disk* is the NFO write with **no** Jellyfin refresh (`POST /api/media/{id}/nfo` refreshes Jellyfin only when asked with `?refresh=true`); *Sync Jellyfin* (and the Checks card's Jellyfin ↻) is `sync_jellyfin` forced for the title; the IMDb re-sync and the trailer re-fetch are the IMDb part and the trailer step of TMDB metadata. Each route keeps its path and its answer so an open page keeps working.
 - **What cannot be proved in CI.** That Refresh ▾ and the Checks card look like `title-film`, `title-series`, `title-series-menu`, `title-row-pop`, `title-phone` and `title-light` in both themes, and that each item does what it says on a real film and a real series. The `linuxX64Test` cases prove the step functions are the ones called, `item_step_run` is written, *Save → disk* posts no Jellyfin refresh, and the menu's reasons; Playwright proves the menu, the season choice and a pushed row; the likeness and the prod run are the QA task.
+
+## Amendment 2026-11-29 — what the QA of slice 5 settled (DEB-6334)
+
+The prod pass of a title's Refresh ▾ and Checks card found four places where the build reads differently from FR-10. Each is a fix to what FR-10
+already says; these are the decisions it left open.
+
+- **One season of File health queues that season's files only, and leaves out Sound in step when they are all measured** (FR-10.1, FR-10.3). The
+  menu and the run read the same plan: a part the menu says it skips is not queued, and *skips 1* in the menu means one part fewer in the answer.
+- **A queued part's line counts its own jobs.** *Read files end to end · queued 5 jobs*, never the feature's total repeated on every part's line
+  (FR-12.1: a count the server sends is true for the line it is on).
+- ***Season sync ▸ Season metadata only* is Metadata & artwork's TMDB part for that season**, the same run as Refresh ▾ ▸ Metadata & artwork ▸ One
+  season. It records TMDB metadata in `item_step_run`, so the Metadata & artwork row moves (FR-10.2, FR-10.5). *Season sync* with its episodes stays
+  Find new & changed.
+- **A Checks-card row says *next due* once.** The value under *Next due*, and after *next* on the phone, is the date alone (*6 Dec*, *2027*, *due
+  now*), as `title-film` and `title-phone` draw it. The server sends it; `nextDue` keeps its whole phrase for a page that still reads it.
+- **The title page holds at 412 px while the damaged-file banner shows** (Acceptance 8): its buttons wrap instead of pushing the page sideways. The
+  banner is phase 254's (FR-254-11); only its width at 412 px is settled here.
