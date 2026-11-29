@@ -801,6 +801,10 @@
     "text": "Brúka {address}",
     "note": "Draft Faroese — review before release."
   },
+  "setup.from_invite": {
+    "text": "Úr tíni innbjóðing. Kanna adressuna, og bind so í.",
+    "note": "Draft Faroese — review before release."
+  },
   "action.watch_now": {
     "text": "Hygg nú",
     "note": "Draft Faroese — review before release."

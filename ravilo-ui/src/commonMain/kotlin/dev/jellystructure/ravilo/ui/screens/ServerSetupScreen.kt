@@ -72,6 +72,8 @@ object ServerSetupTags {
     const val HIDDEN_MARKS = "setup-hidden-marks"
     /** DEB-5013 (FR-5) — the *Use <address>* button. */
     const val FIX = "setup-fix"
+    /** DEB-5850 (FR-6) — the *From your invite* line above the address. */
+    const val FROM_INVITE = "setup-from-invite"
     /** DEB-4912 (FR-12) — the way to Apps, drawn only while the TV's home-screen hook is on. */
     const val APPS = "setup-apps"
 }
@@ -161,9 +163,12 @@ fun ServerSetupScreen(
     // R349 (FR-R349-8) — the address this device used until *Wrong server?*, so a one-letter typo is one edit away.
     // Empty on a first run and after *Everyone on this TV* (R340 forgets the server on purpose).
     initialAddress: String = "",
+    // DEB-5850 (FR-6) — [initialAddress] came from an invite link: one line above the field says so, until the viewer edits the address.
+    fromInvite: Boolean = false,
 ) {
     val colors = RaviloTheme.colors
     var host by remember { mutableStateOf(addressForEditing(initialAddress)) }
+    var inviteLine by remember { mutableStateOf(fromInvite) }
 
     // DEB-5013 (FR-6) — a hidden character inside the address is never connected to silently: while the warning
     // shows there is no URL to connect to, so Connect, OK on it and the keyboard's Go all do nothing.
@@ -230,6 +235,7 @@ fun ServerSetupScreen(
             val addressShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)
             // The warning belongs to the field: 10 dp from it, while the column's own gap is 20 (FR-4's measurements).
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (inviteLine) FromInviteNotice()
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -246,7 +252,7 @@ fun ServerSetupScreen(
             ) {
             TextField(
                 value = host,
-                onValueChange = { host = it },
+                onValueChange = { host = it; inviteLine = false },
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(fieldFR)
@@ -293,7 +299,7 @@ fun ServerSetupScreen(
                     fixFR = fixFR,
                     onUp = { addressFR.requestFocus() },
                     onDown = { connectFR.requestFocus() },
-                    onFix = { host = warning.fixed; connectFR.requestFocus() },
+                    onFix = { host = warning.fixed; inviteLine = false; connectFR.requestFocus() },
                 )
             }
             }
@@ -356,6 +362,28 @@ fun ServerSetupScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * DEB-5850 (FR-6) — round DEB-5861's *From your invite* line: information, not a warning, so it takes the accent rather than the warning colour.
+ * The same rail, size (13.5 sp Sora 600) and 10 dp gap to the field as the hidden-character sentence below it, which sits in the same column.
+ */
+@Composable
+private fun FromInviteNotice() {
+    val colors = RaviloTheme.colors
+    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(ServerSetupTags.FROM_INVITE)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(colors.accent, RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(11.dp))
+        Text(
+            str("setup.from_invite"),
+            color = colors.accent,
+            fontFamily = Sora,
+            fontSize = 13.5.sp,
+            lineHeight = (13.5 * 1.35).sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

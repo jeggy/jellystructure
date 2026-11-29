@@ -864,6 +864,10 @@
     "text": "Use {address}",
     "note": "DEB-5013 — the button that replaces the address with its cleaned form; {address} is that address, set in a monospace face. Keep the placeholder."
   },
+  "setup.from_invite": {
+    "text": "From your invite. Check the address, then connect.",
+    "note": "DEB-5850 FR-6, FR-8 — the line above the server address when it was filled in from an invite link; stays through a failed check until the address is edited."
+  },
   "action.watch_now": {
     "text": "Watch Now",
     "note": "R279 — the primary button on a Discover detail for something already in the library. Distinct from action.play, which is the library's own hero button."

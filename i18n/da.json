@@ -801,6 +801,10 @@
     "text": "Brug {address}",
     "note": "Draft Danish — review before release."
   },
+  "setup.from_invite": {
+    "text": "Fra din invitation. Tjek adressen, og forbind så.",
+    "note": "Draft Danish — review before release."
+  },
   "action.watch_now": {
     "text": "Se nu",
     "note": "Draft Danish — review before release."

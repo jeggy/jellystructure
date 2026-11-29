@@ -1,6 +1,9 @@
 package dev.jellystructure.ravilo.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -8,6 +11,7 @@ import androidx.compose.runtime.setValue
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.screens.MultiTokenStore
 import dev.jellystructure.ravilo.ui.screens.ServerSetupScreen
+import dev.jellystructure.ravilo.ui.screens.ServerInviteInbox
 import dev.jellystructure.ravilo.ui.screens.serverUrlFromAddress
 import dev.jellystructure.shared.tv.TvApiClient
 
@@ -120,6 +124,11 @@ fun RaviloRoot() {
     // R349 (FR-R349-8) — the address in use before *Wrong server?*, offered back in the setup field (kept in memory
     // only; *Everyone on this TV* forgets it on purpose, R340).
     var lastAddress by remember { mutableStateOf("") }
+    // DEB-5850 (FR-5, FR-6) — the address an invite link carried. Taken once, and only while no address is saved; it fills the setup field and
+    // nothing is saved until Connect. Read here as well as collected below so a link that opened the app is in the field on its first frame.
+    var invite by remember { mutableStateOf(ServerInviteInbox.takeFor(baseUrl)) }
+    val offered by ServerInviteInbox.origin.collectAsState()
+    LaunchedEffect(offered, baseUrl) { if (offered != null) ServerInviteInbox.takeFor(baseUrl)?.let { invite = it } }
 
     if (baseUrl.isEmpty()) {
         // DEB-4912 (FR-12) — no server yet, so no navigation stack either: Apps opens in place of the setup screen and Back returns to it.
@@ -131,15 +140,19 @@ fun RaviloRoot() {
         ) {
         androidx.compose.foundation.layout.Box {
             if (appsOpen && appsModel != null) dev.jellystructure.ravilo.ui.apps.AppsFlow(appsModel, onExit = { appsOpen = false }, topBar = null, backHintKey = "apps.back_to_setup")
-            else ServerSetupScreen(
-                notice = if (signedOutEveryone) str("toast.signed_out_all") else null,
-                initialAddress = lastAddress,
-                onUrlSaved = { url ->
-                    saveBaseUrl(url)
-                    signedOutEveryone = false
-                    baseUrl = url
-                },
-            )
+            else key(invite) {
+                ServerSetupScreen(
+                    notice = if (signedOutEveryone) str("toast.signed_out_all") else null,
+                    initialAddress = invite ?: lastAddress,
+                    fromInvite = invite != null,
+                    onUrlSaved = { url ->
+                        saveBaseUrl(url)
+                        signedOutEveryone = false
+                        invite = null
+                        baseUrl = url
+                    },
+                )
+            }
             // R337 — GNOME's window is drawn by Ravilo, here too: without these the first screen a new viewer sees could
             // be neither moved nor closed (seen in the Fedora container, 2026-09-30). Nothing on any other platform.
             dev.jellystructure.ravilo.ui.seams.DesktopTitleStrip()

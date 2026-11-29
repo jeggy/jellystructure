@@ -128,6 +128,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="dev.jellystructure.ravilo" android:path="/signin" />
+                <!-- DEB-5850 (FR-5) — an invite link's address, which only fills the setup field. -->
+                <data android:scheme="dev.jellystructure.ravilo" android:path="/join" />
             </intent-filter>
         </activity>
     </application>

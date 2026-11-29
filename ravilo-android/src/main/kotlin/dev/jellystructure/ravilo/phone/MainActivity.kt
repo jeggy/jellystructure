@@ -9,6 +9,7 @@ import dev.jellystructure.ravilo.player.RaviloExtractorsFactory
 import dev.jellystructure.ravilo.player.RaviloRenderers
 import dev.jellystructure.ravilo.ui.RaviloAppContext
 import dev.jellystructure.ravilo.ui.RaviloRoot
+import dev.jellystructure.ravilo.ui.screens.ServerInviteInbox
 import dev.jellystructure.ravilo.ui.screens.TvLinkInbox
 import dev.jellystructure.ravilo.ui.screens.ssoReturnFromQuery
 import dev.jellystructure.ravilo.ui.screens.ssoReturnInbox
@@ -48,6 +49,8 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) offerTvLink(intent)
         // DEB-2233 (FR-11) — single sign-on's return, the same way: only a fresh launch carries one.
         if (savedInstanceState == null) offerSsoReturn(intent)
+        // DEB-5850 (FR-5) — an invite link's address, the same way.
+        if (savedInstanceState == null) offerServerInvite(intent)
 
         setContent {
             RaviloRoot()
@@ -60,11 +63,12 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         offerTvLink(intent)
         offerSsoReturn(intent)
+        offerServerInvite(intent)
     }
 
     /** `dev.jellystructure.ravilo:/signin?attempt=…&h=…` (the manifest's filter has matched the scheme and path) is the hand-off for the attempt the sign-in screen holds. */
     private fun offerSsoReturn(intent: Intent?) {
-        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == "dev.jellystructure.ravilo" } ?: return
+        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.scheme == "dev.jellystructure.ravilo" && it.path == "/signin" } ?: return
         ssoReturnInbox.offer(ssoReturnFromQuery("?" + uri.encodedQuery.orEmpty(), "attempt"))
     }
 
@@ -72,5 +76,14 @@ class MainActivity : FragmentActivity() {
     private fun offerTvLink(intent: Intent?) {
         val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
         TvLinkInbox.offer(tvCodeFromLocation(uri.path.orEmpty(), "?" + uri.encodedQuery.orEmpty()))
+    }
+
+    /**
+     * DEB-5850 (FR-5, FR-5a) — `dev.jellystructure.ravilo:/join?s=<origin>`, or `/join` on the App Link host, hands its `s` to the setup screen. The inbox keeps it only
+     * if it is an `https` origin; nothing is saved until the viewer presses Connect.
+     */
+    private fun offerServerInvite(intent: Intent?) {
+        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.takeIf { it.path == "/join" } ?: return
+        ServerInviteInbox.offer(uri.getQueryParameter("s"))
     }
 }

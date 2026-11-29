@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -235,6 +236,34 @@ class KeyboardFormTest {
         render(keyboardDown) { ServerSetupScreen(onUrlSaved = {}, initialAddress = "https://media.example.org/") }
         focusedAndShown(ServerSetupTags.CONNECT)
         rule.onNodeWithTag(ServerSetupTags.ADDRESS_FIELD).assertTextContains("media.example.org")
+    }
+
+    // DEB-5850 (FR-6) — an address that came from an invite link.
+
+    @Test fun `server setup from an invite shows the line and the host and starts on Connect, saving nothing`() {
+        val saved = mutableListOf<String>()
+        render(keyboardDown) { ServerSetupScreen(onUrlSaved = saved::add, initialAddress = "https://media.example.org", fromInvite = true) }
+        rule.onNodeWithTag(ServerSetupTags.FROM_INVITE).assertIsDisplayed()
+        rule.onNodeWithTag(ServerSetupTags.ADDRESS_FIELD).assertTextContains("media.example.org")
+        focusedAndShown(ServerSetupTags.CONNECT)
+        org.junit.Assert.assertEquals(emptyList<String>(), saved)
+        press(Key.DirectionCenter)
+        org.junit.Assert.assertEquals(listOf("https://media.example.org"), saved)
+    }
+
+    @Test fun `server setup without an invite shows no from-invite line`() {
+        render(keyboardDown) { ServerSetupScreen(onUrlSaved = {}, initialAddress = "https://media.example.org") }
+        rule.onNodeWithTag(ServerSetupTags.FROM_INVITE).assertDoesNotExist()
+    }
+
+    @Test fun `the from-invite line goes when the viewer edits the address`() {
+        render(keyboardDown) { ServerSetupScreen(onUrlSaved = {}, initialAddress = "https://media.example.org", fromInvite = true) }
+        rule.onNodeWithTag(ServerSetupTags.FROM_INVITE).assertIsDisplayed()
+        press(Key.DirectionUp); focusedAndShown(ServerSetupTags.ADDRESS)
+        press(Key.DirectionCenter)
+        rule.onNodeWithTag(ServerSetupTags.ADDRESS_FIELD).performTextInput("x")
+        rule.waitForIdle()
+        rule.onNodeWithTag(ServerSetupTags.FROM_INVITE).assertDoesNotExist()
     }
 
     // DEB-5013 (FR-4 to FR-6) — the hidden-character warning on a TV.
