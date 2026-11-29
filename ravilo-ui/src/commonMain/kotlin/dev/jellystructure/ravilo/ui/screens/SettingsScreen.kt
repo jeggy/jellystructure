@@ -125,11 +125,11 @@ class SettingsStore(
         }
     }
 
-    fun saveSkin(skin: Skin) {
+    fun saveSkin(skin: Skin, onUndo: (Skin) -> Unit = {}) {
         val cur = (_state.value as? SettingsState.Loaded)?.config ?: return
         val updated = cur.copy(viewerSkinOverride = skin)
         _state.value = SettingsState.Loaded(updated)
-        write(cur, updated) { apiClient.putViewerSettings(skin = skin) }
+        write(cur, updated, undo = { onUndo(cur.effectiveSkin()) }) { apiClient.putViewerSettings(skin = skin) }
     }
 
     /**
@@ -137,14 +137,14 @@ class SettingsStore(
      * follows the returned config) and confirmed by the server's push. Returns the updated config, or null when
      * Settings has not loaded.
      */
-    fun saveTheme(theme: String? = null, follow: Boolean? = null, light: String? = null, dark: String? = null): RaviloConfig? {
+    fun saveTheme(theme: String? = null, follow: Boolean? = null, light: String? = null, dark: String? = null, onUndo: (RaviloConfig) -> Unit = {}): RaviloConfig? {
         val cur = (_state.value as? SettingsState.Loaded)?.config ?: return null
         val updated = cur.copy(
             theme = theme ?: cur.theme, themeFollow = follow ?: cur.themeFollow,
             themeLight = light ?: cur.themeLight, themeDark = dark ?: cur.themeDark,
         )
         _state.value = SettingsState.Loaded(updated)
-        write(cur, updated) { apiClient.putViewerSettings(theme = theme, themeFollow = follow, themeLight = light, themeDark = dark) }
+        write(cur, updated, undo = { onUndo(cur) }) { apiClient.putViewerSettings(theme = theme, themeFollow = follow, themeLight = light, themeDark = dark) }
         return updated
     }
 
@@ -533,7 +533,7 @@ fun DesktopSettingsPanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Skin.entries.forEach { skin ->
                         DeskChoice(skin.name.lowercase().replaceFirstChar { it.uppercaseChar() }, config.effectiveSkin() == skin) {
-                            store.saveSkin(skin); onSkinChange(skin)
+                            store.saveSkin(skin, onSkinChange); onSkinChange(skin)
                         }
                     }
                 }
@@ -658,7 +658,7 @@ private fun GnomePreferences(
     val colors = RaviloTheme.colors
     val ui = dev.jellystructure.ravilo.ui.theme.SystemUiFont
     fun save(theme: String? = null, follow: Boolean? = null, light: String? = null, dark: String? = null) {
-        store.saveTheme(theme, follow, light, dark)?.let(onThemeChange)
+        store.saveTheme(theme, follow, light, dark, onUndo = onThemeChange)?.let(onThemeChange)
     }
     @Composable
     fun themeDot(id: String) {
@@ -685,7 +685,7 @@ private fun GnomePreferences(
             } else {
                 // A server from before R338: the three skins.
                 AdwCombo(str("theme.one"), null, Skin.entries.map { it.name to it.name.lowercase().replaceFirstChar { c -> c.uppercaseChar() } }, config.effectiveSkin().name) { name ->
-                    Skin.entries.firstOrNull { it.name == name }?.let { store.saveSkin(it); onSkinChange(it) }
+                    Skin.entries.firstOrNull { it.name == name }?.let { store.saveSkin(it, onSkinChange); onSkinChange(it) }
                 }
             }
         }
@@ -1174,7 +1174,7 @@ private fun SettingsContent(
                             onRight = { if (i < Skin.entries.lastIndex) skinFRs[i + 1].requestFocus() },
                             onUp = goTop,
                             onDown = { langFRs[0].requestFocus() },
-                            onSelect = { store.saveSkin(skin); onSkinChange(skin) },
+                            onSelect = { store.saveSkin(skin, onSkinChange); onSkinChange(skin) },
                         )
                         .padding(horizontal = 24.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
@@ -1561,7 +1561,7 @@ private fun ThemeSection(
     val drawnLight = dev.jellystructure.ravilo.ui.theme.LocalRaviloTheme.current.isLight
     val drawn = dev.jellystructure.ravilo.ui.theme.LocalRaviloTheme.current.id
     fun save(theme: String? = null, follow: Boolean? = null, light: String? = null, dark: String? = null) {
-        store.saveTheme(theme, follow, light, dark)?.let(onThemeChange)
+        store.saveTheme(theme, follow, light, dark, onUndo = onThemeChange)?.let(onThemeChange)
     }
     class ThemeRow(val caption: String?, val ids: List<String>, val active: String?, val pick: (String) -> Unit)
     val rows: List<ThemeRow> = when {
@@ -1655,7 +1655,7 @@ private fun DeskThemeSection(config: RaviloConfig, store: SettingsStore, entryFR
     val drawnLight = dev.jellystructure.ravilo.ui.theme.LocalRaviloTheme.current.isLight
     val drawnId = dev.jellystructure.ravilo.ui.theme.LocalRaviloTheme.current.id
     fun save(theme: String? = null, follow: Boolean? = null, light: String? = null, dark: String? = null) {
-        store.saveTheme(theme, follow, light, dark)?.let(onThemeChange)
+        store.saveTheme(theme, follow, light, dark, onUndo = onThemeChange)?.let(onThemeChange)
     }
     val ui = dev.jellystructure.ravilo.ui.theme.SystemUiFont
     Text(str("settings.appearance"), color = colors.textSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, fontFamily = ui)

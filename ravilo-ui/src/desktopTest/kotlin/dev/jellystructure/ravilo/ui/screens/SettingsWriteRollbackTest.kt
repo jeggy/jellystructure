@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import dev.jellystructure.ravilo.i18n.LastLanguage
 import dev.jellystructure.shared.tv.RaviloConfig
 import dev.jellystructure.shared.tv.RaviloWireJson
+import dev.jellystructure.shared.tv.Skin
 import dev.jellystructure.shared.tv.TvApiClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -71,12 +72,43 @@ class SettingsWriteRollbackTest {
     }
 
     @Test
+    fun failedThemeWriteHandsTheOriginalConfigToTheUndo() {
+        val server = serve(acceptWrites = false)
+        try {
+            val s = store(server)
+            val original = config(s)
+            var undone: RaviloConfig? = null
+            s.saveTheme(theme = "other-theme-name", onUndo = { undone = it })
+            waitFor { failures.get() == 1 }
+            assertEquals(original.theme, undone?.theme)
+        } finally { server.stop(0) }
+    }
+
+    @Test
+    fun failedSkinWriteHandsTheOriginalSkinToTheUndo() {
+        val server = serve(acceptWrites = false)
+        try {
+            val s = store(server)
+            val original = config(s).effectiveSkin()
+            val other = Skin.entries.first { it != original }
+            var undone: Skin? = null
+            s.saveSkin(other) { undone = it }
+            waitFor { failures.get() == 1 }
+            assertEquals(original, undone)
+        } finally { server.stop(0) }
+    }
+
+    @Test
     fun acceptedWriteKeepsTheValueAndSaysNothing() {
         val server = serve(acceptWrites = true)
         try {
             val s = store(server)
+            var undos = 0
+            s.saveTheme(theme = "other-theme-name", onUndo = { undos++ })
+            s.saveSkin(Skin.entries.first { it != config(s).effectiveSkin() }) { undos++ }
             s.saveAutoplayNext(false)
             runBlocking { delay(500) }
+            assertEquals(0, undos)
             assertEquals(false, config(s).autoplayNext)
             assertEquals(0, failures.get())
         } finally { server.stop(0) }
