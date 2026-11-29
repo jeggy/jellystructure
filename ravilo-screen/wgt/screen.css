@@ -1,4 +1,11 @@
-    html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+    /* DEB-5852 (FR-2) — Android TV's two faces, packed in the widget (fonts/, from design/app/fonts by syncScreenReceiver) and never fetched. Sora is
+       the text, Space Grotesk the titles, headings and the wordmark, as Typography.kt has them. `fallback` shows the system face after 100 ms and
+       swaps once the file arrives; a face that fails to load leaves the system face. Nothing waits on either. */
+    @font-face { font-family: "Sora"; font-style: normal; font-weight: 100 800; font-display: fallback; src: url("fonts/sora.woff2") format("woff2"); }
+    @font-face { font-family: "Space Grotesk"; font-style: normal; font-weight: 300 700; font-display: fallback; src: url("fonts/space-grotesk.woff2") format("woff2"); }
+    html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: "Sora", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+    .shell-brand, .auth-brand, #shell-body .home-heading, .hero-title, #shell-body .detail-title, .channel-name { font-family: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    #setup input, #setup button { font-family: inherit; }
     #video { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; background: #000; object-fit: contain; z-index: 0; }
     /* DEB-4845 — AVPlay draws on a plane BEHIND the page, so while a stream is open the page itself must be see-through:
        an opaque html/body (or the <video> the AVPlay path never uses) is a black picture with sound. The chrome

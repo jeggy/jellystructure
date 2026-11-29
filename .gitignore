@@ -29,6 +29,7 @@ cast-receiver/ravilo-cast.js.map
 ravilo-screen/wgt/ravilo-screen.js
 ravilo-screen/wgt/ravilo-screen.js.map
 ravilo-screen/wgt/flags/
+ravilo-screen/wgt/fonts/
 
 # Tests
 tests/test-results

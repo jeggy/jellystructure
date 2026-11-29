@@ -4,7 +4,9 @@
 # `flags/<cc>.png` from the widget and never fetches a flag from the server.
 #   check-tizen-assets.sh                  checks ravilo-screen/wgt, and that ravilo-ui holds the source PNG for every flag the table names
 #   check-tizen-assets.sh --packed <dir>   checks that <dir>/flags/<cc>.png exists for every flag the table names (a built widget)
-#   check-tizen-assets.sh --selftest       plants a placeholder icon, a missing mark and a missing flag and expects the guard to fail
+# DEB-5852 (FR-2) — and the two fonts Android TV is set in: fonts/sora.woff2 and fonts/space-grotesk.woff2 packed, 64 KB together at most, and
+# screen.css loading each with `font-display: fallback` from the widget's own files (never a URL).
+#   check-tizen-assets.sh --selftest       plants a placeholder icon, a missing mark, a missing flag and a missing, oversize or fetched font and expects the guard to fail
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -56,6 +58,27 @@ check_sources() {
     [[ -s $dir/flag_$cc.png ]] || { echo "$dir/flag_$cc.png is missing: the language table maps a language to '$cc'" >&2; missing=1; }
   done <<< "$ccs"
   return $missing
+}
+
+# check_fonts <dir holding fonts/ and screen.css> — both faces packed, at most 64 KB together, and loaded from the widget with font-display: fallback.
+FONT_BUDGET_BYTES=65536
+check_fonts() {
+  local dir="$1" font total=0 size
+  for font in sora space-grotesk; do
+    [[ -s $dir/fonts/$font.woff2 ]] || { echo "$dir/fonts/$font.woff2 is missing: the shell is set in Sora and Space Grotesk" >&2; return 1; }
+    size=$(stat -c %s "$dir/fonts/$font.woff2")
+    total=$((total + size))
+    grep -qE "url\(\"?fonts/$font\.woff2\"?\)" "$dir/screen.css" || { echo "$dir/screen.css does not load fonts/$font.woff2 from the widget" >&2; return 1; }
+  done
+  if (( total > FONT_BUDGET_BYTES )); then
+    echo "the two fonts weigh $total bytes; FR-2's budget is $FONT_BUDGET_BYTES" >&2
+    return 1
+  fi
+  [[ $(grep -c 'font-display: *fallback' "$dir/screen.css") -ge 2 ]] || { echo "$dir/screen.css: each @font-face needs font-display: fallback (text is never held for a font)" >&2; return 1; }
+  if grep -E "@font-face|src: *url" "$dir/screen.css" | grep -qE 'url\(["]?(https?:)?//'; then
+    echo "$dir/screen.css fetches a font from the network; the faces load from the widget's own files" >&2
+    return 1
+  fi
 }
 
 # check_wgt <wgt dir>
@@ -111,13 +134,29 @@ if [[ ${1:-} == --selftest ]]; then
   check_sources "$fixture/drawable" "$fixture/table.kt"
   printf 'nothing here\n' > "$fixture/empty.kt"
   if check_flags "$fixture" "$fixture/empty.kt" 2>/dev/null; then echo 'Tizen assets guard accepted a table it could not read' >&2; exit 1; fi
-  echo 'Tizen assets guard rejects a placeholder icon, a missing mark, a non-image mark and a flag the table names that is not packed'
+  # FR-2 — a font that is not packed, too heavy, or not loaded `fallback` from the widget.
+  mkdir -p "$fixture/fonts"
+  printf '@font-face { font-family: "Sora"; font-display: fallback; src: url("fonts/sora.woff2") format("woff2"); }\n@font-face { font-family: "Space Grotesk"; font-display: fallback; src: url("fonts/space-grotesk.woff2") format("woff2"); }\n' > "$fixture/screen.css"
+  printf 'x' > "$fixture/fonts/sora.woff2"
+  if check_fonts "$fixture" 2>/dev/null; then echo 'Tizen assets guard accepted a font that is not packed' >&2; exit 1; fi
+  head -c 40000 /dev/zero > "$fixture/fonts/sora.woff2"; head -c 30000 /dev/zero > "$fixture/fonts/space-grotesk.woff2"
+  if check_fonts "$fixture" 2>/dev/null; then echo 'Tizen assets guard accepted fonts over the 64 KB budget' >&2; exit 1; fi
+  head -c 20000 /dev/zero > "$fixture/fonts/sora.woff2"
+  check_fonts "$fixture"
+  sed -i 's/font-display: fallback/font-display: swap/' "$fixture/screen.css"
+  if check_fonts "$fixture" 2>/dev/null; then echo 'Tizen assets guard accepted a font that is not font-display: fallback' >&2; exit 1; fi
+  sed -i 's/font-display: swap/font-display: fallback/' "$fixture/screen.css"
+  check_fonts "$fixture"
+  printf '@font-face { font-family: "Sora"; font-display: fallback; src: url("https://fonts.example/sora.woff2"); }\n' >> "$fixture/screen.css"
+  if check_fonts "$fixture" 2>/dev/null; then echo 'Tizen assets guard accepted a font fetched from the network' >&2; exit 1; fi
+  echo 'Tizen assets guard rejects a placeholder icon, a missing mark, a non-image mark, a flag the table names that is not packed, and a font that is missing, oversize or not loaded fallback from the widget'
   exit 0
 fi
 
 if [[ ${1:-} == --packed ]]; then
   check_flags "${2:?usage: check-tizen-assets.sh --packed <dir>}" "$table"
-  echo "Widget at $2 packs a flag for every country code the language table names"
+  check_fonts "$2"
+  echo "Widget at $2 packs a flag for every country code the language table names, and Sora and Space Grotesk within 64 KB"
   exit 0
 fi
 
@@ -125,4 +164,5 @@ check_wgt "$root/ravilo-screen/wgt"
 check_sources "$sources" "$table"
 # A built widget (syncScreenReceiver has run) must carry them too.
 [[ ! -d $root/ravilo-screen/wgt/flags ]] || check_flags "$root/ravilo-screen/wgt" "$table"
+[[ ! -d $root/ravilo-screen/wgt/fonts ]] || check_fonts "$root/ravilo-screen/wgt"
 echo "Tizen widget carries the 512x288 icon, a packed Ravilo mark and a flag for every language the table names"

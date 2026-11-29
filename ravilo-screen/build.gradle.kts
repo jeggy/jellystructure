@@ -48,5 +48,11 @@ tasks.register<Copy>("syncScreenReceiver") {
         rename("flag_(.*)", "$1")
         into("flags")
     }
+    // DEB-5852 (FR-2) — Android TV's two faces, the variable fonts the admin and the design sheets already ship, packed as fonts/<name>.woff2
+    // from that one source; no second copy is committed. scripts/check-tizen-assets.sh --packed proves both are here and under the 64 KB budget.
+    from(rootProject.layout.projectDirectory.dir("design/app/fonts")) {
+        include("sora.woff2", "space-grotesk.woff2")
+        into("fonts")
+    }
     into(rootProject.layout.projectDirectory.dir("ravilo-screen/wgt"))
 }

@@ -386,6 +386,38 @@ test.describe("Tizen Home draws Android TV's sizes at 2 px per dp (DEB-5852, FR-
   });
 });
 
+// DEB-5852 (FR-2) — the shell is set in Sora and Space Grotesk, loaded from the widget's own files; a face that fails leaves the system face.
+test.describe("Tizen the shell is set in Android TV's two faces (DEB-5852, FR-2)", () => {
+  const families = (page: Page) => page.evaluate(async () => {
+    await document.fonts.ready;
+    return Array.from(document.fonts).map(face => ({ family: face.family.replace(/["']/g, ""), status: face.status }));
+  });
+
+  test("document.fonts loads both from fonts/ on the widget's origin, a tile title is Sora and a row heading Space Grotesk", async ({ page }) => {
+    const asked: string[] = [];
+    page.on("request", request => { if (/\.woff2?(\?|$)/.test(request.url())) asked.push(request.url()); });
+    await boot(page, wideFeed(1, 3));
+    await expect.poll(async () => (await families(page)).filter(face => face.status === "loaded").map(face => face.family).sort()).toEqual(["Sora", "Space Grotesk"]);
+    expect(asked.sort()).toEqual([`${SCREEN_URL}/fonts/sora.woff2`, `${SCREEN_URL}/fonts/space-grotesk.woff2`]);   // nothing from the network
+    expect(await page.locator("#home-row-0-tile-0 .tile-title").evaluate(e => getComputedStyle(e).fontFamily)).toMatch(/^"?Sora"?,/);
+    expect(await page.locator(".home-heading").first().evaluate(e => getComputedStyle(e).fontFamily)).toMatch(/^"?Space Grotesk"?,/);
+    // Both faces say font-display: fallback, and the system face stays in the stack behind them.
+    const rules = await page.evaluate(() => Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules))
+      .filter(rule => rule instanceof CSSFontFaceRule).map(rule => (rule as CSSFontFaceRule).style.getPropertyValue("font-display")));
+    expect(rules).toEqual(["fallback", "fallback"]);
+    expect(await page.locator("body").evaluate(e => getComputedStyle(e).fontFamily)).toContain("system-ui");
+  });
+
+  test("a face that fails to load leaves the system face, and Home draws anyway", async ({ page }) => {
+    await page.route(/\/fonts\//, route => route.abort());
+    await boot(page, wideFeed(1, 3));
+    await expect(page.locator("#home-row-0-tile-0 .tile-title")).toBeVisible();
+    await expect(page.locator("#home-row-0-tile-0 .tile-title")).toHaveText("Story 0-0");
+    expect((await families(page)).every(face => face.status === "error")).toBe(true);
+    expect(await page.locator("#home-row-0-tile-0 .tile-title").evaluate(e => getComputedStyle(e).fontFamily)).toContain("system-ui");
+  });
+});
+
 // DEB-5487 FR-38 — the hero is Android TV's carousel. The page runs on Playwright's fake clock, so "2 s" is what the test says.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 const heroFeed = (count: number, autoAdvance: number, rows = 1, extra: object = {}) => ({
