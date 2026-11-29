@@ -645,7 +645,7 @@ fun Route.tvRoutes(
         }
         val ids = raw.split(",").map { it.trim() }.filter { it.isNotBlank() }
         val result: Map<String, CardPlayState> = playstateAnswer(device.jellyfinUserId, detailService.getPlaystate(device, ids), ids, homeFeedService.continueEpisodes(device),
-            newestEpisodes = homeFeedService.newestEpisodes(device, ids))
+            newestEpisodes = homeFeedService.newestEpisodes(device, ids), continueFlags = homeFeedService.continueFlags(device, ids))
         call.respond(result)
     }
 
@@ -940,6 +940,8 @@ fun Route.tvRoutes(
         // A finished episode must leave (and its successor enter) the Continue row now, not in 5 minutes.
         homeFeedService.invalidatePlaystate(device, req.episodeIds.firstOrNull() ?: req.itemId)  // see /tv/playback/stop; DEB-3955 (FR-230-8)
     }
+
+    continueHiddenRoute(homeFeedService, detailService)   // DEB-5840 (FR-4)
 
     // Bug fix — "My List" write-through: the detail screens' "+ My List" button had no backend call
     // behind it at all (only a read path existed, for the My List browse grid's own filter).
@@ -1772,15 +1774,27 @@ internal fun playstateAnswer(
     continueEpisodes: Map<String, String>,
     nowMs: Long = dev.jellystructure.tv.StartOverHolds.clockMs(),
     newestEpisodes: Map<String, String> = emptyMap(),
+    continueFlags: Map<String, dev.jellystructure.tv.HomeFeedService.ContinueFlags> = emptyMap(),
 ): Map<String, CardPlayState> {
     val held = dev.jellystructure.tv.StartOverHolds
-    return withContinueEpisodes(
+    return withContinueFlags(withContinueEpisodes(
         held.overlay(userId, playstate, askedIds, nowMs),
         askedIds,
         // DEB-2916 (FR-5) — on a newest-first series Play plays the newest, for every viewer: it outranks the Continue
         // pointer and a stale Start-over hold alike.
         continueEpisodes + held.continueEpisodes(userId, nowMs) + newestEpisodes,
-    )
+    ), continueFlags)
+}
+
+/** DEB-5840 (FR-5) — [flags] (asked id → in the viewer's Continue row, or hidden from it) laid over the answer, only on an id that has one. */
+internal fun withContinueFlags(
+    playstate: Map<String, CardPlayState>,
+    flags: Map<String, dev.jellystructure.tv.HomeFeedService.ContinueFlags>,
+): Map<String, CardPlayState> {
+    if (flags.isEmpty()) return playstate
+    val out = playstate.toMutableMap()
+    for ((id, f) in flags) out[id] = (out[id] ?: CardPlayState()).copy(inContinue = f.inContinue, continueHidden = f.hidden)
+    return out
 }
 
 /**

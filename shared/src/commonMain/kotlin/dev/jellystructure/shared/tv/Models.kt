@@ -828,6 +828,11 @@ data class CardPlayState(
     /** R306 (FR-R306-5) — on a series' own entry only: the episode that series' Continue Watching entry
      *  points at (in progress, or next up), so its page resumes what the row shows. Absent otherwise. */
     @SerialName("continue_episode_id") val continueEpisodeId: String? = null,
+    /** DEB-5840 (FR-5) — the id is a movie or series in the viewer's own Continue Watching list and is not hidden from it. An app
+     *  that predates this never reads it; a backend that predates it never sends `true`, so the More control never appears there. */
+    @SerialName("in_continue") val inContinue: Boolean = false,
+    /** DEB-5840 (FR-5) — the id is in the viewer's Continue Watching list and the viewer removed it from the row. */
+    @SerialName("continue_hidden") val continueHidden: Boolean = false,
 )
 
 /** Phase 150: the client-facing mirror of `dev.jellystructure.model.Stinger` — a mid/post-credits
@@ -1879,6 +1884,14 @@ data class PlayedRequest(
     @SerialName("item_id") val itemId: String,
     val played: Boolean,
     @SerialName("episode_ids") val episodeIds: List<String> = emptyList(),
+)
+
+/** DEB-5840 (FR-4) — the body of `PUT /api/tv/continue/hidden`: take a movie or series out of the viewer's Continue Watching row
+ *  ([hidden] true) or put it back (false). The answer is the item's [CardPlayState]. Progress is untouched either way. */
+@Serializable
+data class ContinueHiddenRequest(
+    @SerialName("item_id") val itemId: String,
+    val hidden: Boolean,
 )
 
 // Bug fix — Ravilo's "My List" write-through (the button existed on both detail screens with no

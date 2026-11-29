@@ -120,4 +120,5 @@ val WIRE_ROOTS: List<WireRoot> = listOf(
     WireRoot("SupportPostRequest", WireDir.REQUEST, SupportPostRequest.serializer()),
     WireRoot("SupportReadRequest", WireDir.REQUEST, SupportReadRequest.serializer()),
     WireRoot("RecentSearchRequest", WireDir.REQUEST, RecentSearchRequest.serializer()),
+    WireRoot("ContinueHiddenRequest", WireDir.REQUEST, ContinueHiddenRequest.serializer()),
 )

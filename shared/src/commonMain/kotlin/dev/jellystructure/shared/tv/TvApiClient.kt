@@ -615,6 +615,20 @@ class TvApiClient(
         return json.decodeFromString(r.bodyAsText())
     }
 
+    /**
+     * DEB-5840 (FR-4) — take [itemId] (a movie or a series) out of the viewer's own Continue Watching row, or put it back. Answers the
+     * item's playstate with `in_continue` / `continue_hidden` as the server now holds them. Call it only when the playstate said the
+     * item is in the row or hidden from it: an old backend has no such route and answers 200 text/html (FR-5).
+     */
+    suspend fun setContinueHidden(itemId: String, hidden: Boolean): CardPlayState {
+        val r = client.put("$baseUrl/api/tv/continue/hidden") {
+            auth()
+            jsonBody(json.encodeToString(ContinueHiddenRequest(itemId, hidden)))
+        }
+        r.assertSuccess()
+        return json.decodeFromString(r.bodyAsText())
+    }
+
     // Bug fix — "My List" write-through (see FavoriteRequest's doc comment). Null on a 404 (item not
     // visible to this device) — the caller should treat that like any other failed write.
     suspend fun setFavorite(itemId: String, favorite: Boolean): CardPlayState? {

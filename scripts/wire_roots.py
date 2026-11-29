@@ -36,7 +36,7 @@ REQUESTS =['CastRedeemRequest', 'FavoriteRequest', 'LiveTvStopRequest', 'LiveTvT
     'MusicPlaylistCreate', 'MusicPlaylistAdd', 'MusicPlaylistMove', 'MusicPlaylistRename',
     'AudiobookProgressRequest', 'AudiobookSpeedRequest', 'AudiobookFinishedRequest', 'AudiobookBookmarkRequest',
     'SessionCommandRequest', 'SessionQueueReport', 'SessionStartRequest', 'SessionMembersReport', 'CastHandoffRequest', 'SessionMoveRequest',
-    'SupportPostRequest', 'SupportReadRequest', 'RecentSearchRequest']
+    'SupportPostRequest', 'SupportReadRequest', 'RecentSearchRequest', 'ContinueHiddenRequest']
 
 src = ''.join(open(f).read() for f in glob.glob(sys.argv[1] + '/shared/src/commonMain/kotlin/**/*.kt', recursive=True))
 def has(n):   # a @Serializable class in package dev.jellystructure.shared.tv

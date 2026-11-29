@@ -906,6 +906,44 @@ class HomeFeedService(
     /** DEB-2916 (FR-5) — per asked series Jellyfin id that is newest first, its newest episode (what Play plays). */
     suspend fun newestEpisodes(device: DeviceData, seriesJellyfinIds: Collection<String>): Map<String, String> = mediaStore.newestEpisodeIds(seriesJellyfinIds, device)
 
+    /** DEB-5840 (FR-5) — where a title stands in one viewer's Continue Watching row. */
+    data class ContinueFlags(val inContinue: Boolean = false, val hidden: Boolean = false)
+
+    /**
+     * DEB-5840 (FR-5) — for each asked id that is a movie or series in the viewer's canonical list: in the row, or hidden from it.
+     * A memory read of the cached list and the hidden set, so `GET /tv/playstate` costs no more. An id not in the list is absent.
+     */
+    fun continueFlags(device: DeviceData, askedIds: Collection<String>): Map<String, ContinueFlags> {
+        if (askedIds.isEmpty()) return emptyMap()
+        val byId = canonicalContinueList(device).mapNotNull { e -> e.mediaItem.jellyfinId?.let { normalizeGuid(it) to e } }.toMap()
+        if (byId.isEmpty()) return emptyMap()
+        val rows = continueHidden?.rowsFor(device.jellyfinUserId).orEmpty()
+        return askedIds.mapNotNull { id ->
+            val e = byId[normalizeGuid(id)] ?: return@mapNotNull null
+            val hidden = e.isHiddenBy(rows)
+            id to ContinueFlags(inContinue = !hidden, hidden = hidden)
+        }.toMap()
+    }
+
+    /**
+     * DEB-5840 (FR-4) — hides or restores [itemId] for the device's viewer and answers where it stands now. Makes no Jellyfin call and
+     * no playstate refresh. An id that is not in the canonical list is not stored (restoring one deletes any row it has); after a
+     * change the viewer's feed, rail and channel caches go and their devices are told (the tail of [invalidatePlaystate]).
+     */
+    fun setContinueHidden(device: DeviceData, itemId: String, hidden: Boolean): ContinueFlags {
+        val store = continueHidden ?: return ContinueFlags()
+        val userId = device.jellyfinUserId
+        val key = normalizeGuid(itemId)
+        val entry = canonicalContinueList(device).firstOrNull { e -> e.mediaItem.jellyfinId?.let { normalizeGuid(it) } == key }
+        val had = store.rowsFor(userId).containsKey(key)
+        if (hidden && entry != null) store.hide(userId, key, entry.lastActivityAt)
+        else if (!hidden && had) store.restore(userId, key)
+        else return continueFlags(device, listOf(itemId))[itemId] ?: ContinueFlags()
+        dropFeedCaches(userId)
+        tvEventBus.notifyHomeChanged(userId)
+        return continueFlags(device, listOf(itemId))[itemId] ?: ContinueFlags()
+    }
+
     /** DEB-5840 (FR-4) — drops what was built from the list this user's hidden set filters: their feed, channel rail and channel pages. */
     internal fun dropFeedCaches(userId: String) {
         feedCache.remove(userId)
