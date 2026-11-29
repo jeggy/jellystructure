@@ -2471,3 +2471,12 @@ lower number.
   arrives, not by version. They are unproven on 3.0 until the owner's set plays.
 
 **No wire change.** `config.xml` is unchanged; its `required_version` is already `2.4`.
+
+## Amendment 2026-11-29 (DEB-5852) — the shell's lengths, type and focus ring are Android TV's, at 2 px per dp
+
+[`ravilo-on-samsung-looks-like-ravilo-on-android-tv.md`](ravilo-on-samsung-looks-like-ravilo-on-android-tv.md) changes how
+the shell is *drawn*, not what it does. Every length in `ravilo-screen/wgt/screen.css` that copied an Android TV dp as a CSS
+px becomes that dp times two (a poster tile 310 x 464, not 176 x 265), the shell is set in Sora and Space Grotesk, and the
+focus ring is Android TV's. The feature list stays this spec's: Discover, Live TV, browse filters, trailers and themes are
+still out. FR-14's animation rule (opacity and transform only) and the 5 s cold start hold, and the Chromium 47 CSS floor of
+the amendment above holds for every rule it adds. No wire change, no new viewer text.
