@@ -49,4 +49,50 @@ class SearchReturnTargetTest {
         t.remember(visit = 2, itemId = "e", index = 4)
         assertNull(t.takeIndex(visit = 3, ids = listOf("a")), "another visit: nothing")
     }
+
+    // DEB-5842 (FR-4) — Back from a person's page lands on the face, and only the People group reads it.
+    @Test fun aFaceIsFoundWhereverItMovedAndTheTitlesDoNotTakeIt() {
+        val t = SearchReturnTarget()
+        t.rememberPerson(visit = 2, personId = "p3", index = 2)
+        assertNull(t.takeIndex(visit = 2, ids = listOf("p3", "x")), "the title grid does not read a face")
+        assertEquals(0, t.takePersonIndex(visit = 2, ids = listOf("p3", "p1", "p2")), "the face is still there, wherever it moved")
+        assertNull(t.takePersonIndex(visit = 2, ids = listOf("p3")), "read once")
+    }
+
+    @Test fun aGoneFaceLandsOnTheOneNowAtItsIndexElseTheLast() {
+        val t = SearchReturnTarget()
+        t.rememberPerson(visit = 2, personId = "p9", index = 1)
+        assertEquals(1, t.takePersonIndex(visit = 2, ids = listOf("a", "b", "c")))
+        t.rememberPerson(visit = 2, personId = "p9", index = 5)
+        assertEquals(2, t.takePersonIndex(visit = 2, ids = listOf("a", "b", "c")))
+        t.rememberPerson(visit = 2, personId = "p9", index = 1)
+        assertNull(t.takePersonIndex(visit = 2, ids = emptyList()))
+    }
+
+    @Test fun aTitleIsNotTakenByThePeopleGroupAndAnotherVisitForgetsAFace() {
+        val t = SearchReturnTarget()
+        t.remember(visit = 4, itemId = "t1", index = 0)
+        assertNull(t.takePersonIndex(visit = 4, ids = listOf("t1")), "the People group does not read a title")
+        assertEquals(0, t.takeIndex(visit = 4, ids = listOf("t1")))
+        t.rememberPerson(visit = 4, personId = "p1", index = 0)
+        assertNull(t.takePersonIndex(visit = 5, ids = listOf("p1")), "another visit: nothing")
+        assertNull(t.takePersonIndex(visit = 4, ids = listOf("p1")), "and it is forgotten")
+    }
+
+    // DEB-5842 (FR-4) — "No results" only when titles, genres and people are all empty.
+    @Test fun noResultsLineOnlyWhenNothingAtAllWasFound() {
+        assertEquals(true, searchEmptyLineShown(loaded = true, queryEmpty = false, titles = 0, genres = 0, people = 0))
+        assertEquals(false, searchEmptyLineShown(loaded = true, queryEmpty = false, titles = 0, genres = 0, people = 2), "a person and no title")
+        assertEquals(false, searchEmptyLineShown(loaded = true, queryEmpty = false, titles = 0, genres = 1, people = 0), "a genre and no title")
+        assertEquals(false, searchEmptyLineShown(loaded = true, queryEmpty = false, titles = 3, genres = 0, people = 0))
+        assertEquals(false, searchEmptyLineShown(loaded = false, queryEmpty = false, titles = 0, genres = 0, people = 0), "not while it is loading")
+        assertEquals(false, searchEmptyLineShown(loaded = true, queryEmpty = true, titles = 0, genres = 0, people = 0), "the empty field shows suggestions")
+    }
+
+    @Test fun theRoleLineKeyIsOnlyForAKnownKind() {
+        assertEquals("search.person_actor", searchPersonRoleKey("acting"))
+        assertEquals("search.person_director", searchPersonRoleKey("directing"))
+        assertNull(searchPersonRoleKey("producing"), "an app that does not know a value shows no role line")
+        assertNull(searchPersonRoleKey(null))
+    }
 }

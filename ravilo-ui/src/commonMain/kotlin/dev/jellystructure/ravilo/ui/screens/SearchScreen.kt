@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -67,6 +69,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import dev.jellystructure.ravilo.ui.LocalGridColumns
 import dev.jellystructure.ravilo.ui.LocalPortrait
 import dev.jellystructure.ravilo.ui.LocalPortraitGridColumns
+import dev.jellystructure.ravilo.ui.components.CastCircle
 import dev.jellystructure.ravilo.ui.components.Tile
 import dev.jellystructure.ravilo.ui.focus.backToTopOnBack
 import dev.jellystructure.ravilo.ui.isTvPlatform
@@ -95,6 +98,7 @@ import kotlinx.coroutines.launch
 internal object SearchTags {
     const val FIELD = "search-field"
     const val CLEAR = "search-clear"   // R365 (FR-R365-1)
+    const val PEOPLE = "search-people"   // DEB-5842 (FR-4) — the People group's heading
 }
 
 sealed class SearchState {
@@ -103,22 +107,47 @@ sealed class SearchState {
     data class Error(val message: String, val kind: LoadErrorKind = LoadErrorKind.GENERIC) : SearchState()
 }
 
-/** R295 (FR-R295-1) — which result was opened on which visit of Search; read once, on the way back. */
+/** R295 (FR-R295-1) — which result was opened on which visit of Search; read once, on the way back.
+ *  DEB-5842 (FR-4) — a face in the People group is remembered the same way, and only its own group reads it back. */
 internal class SearchReturnTarget {
-    private var target: Triple<Long, String, Int>? = null
+    private class Target(val visit: Long, val id: String, val index: Int, val person: Boolean)
+    private var target: Target? = null
     /** R361 — [index] is where the result sat in the list when it was opened. */
-    fun remember(visit: Long, itemId: String, index: Int = 0) { target = Triple(visit, itemId, index) }
+    fun remember(visit: Long, itemId: String, index: Int = 0) { target = Target(visit, itemId, index, person = false) }
+    /** DEB-5842 (FR-4) — a face in the People group was opened; [index] is where it sat in the row. */
+    fun rememberPerson(visit: Long, personId: String, index: Int = 0) { target = Target(visit, personId, index, person = true) }
     /** The id to land on when [visit] is the visit it was opened from, else null. Forgets either way. */
-    fun take(visit: Long): String? = target?.takeIf { it.first == visit }?.second.also { target = null }
+    fun take(visit: Long): String? = target?.takeIf { it.visit == visit }?.id.also { target = null }
     /** R361 (FR-R361-6) — the index to land on: the opened result if it is still in [ids], else the result now at
-     *  its index (`fallbackIndex`), else null (no results, or another visit). Forgets either way. */
-    fun takeIndex(visit: Long, ids: List<String>): Int? {
-        val t = target?.takeIf { it.first == visit }
+     *  its index (`fallbackIndex`), else null (no results, or another visit). Forgets either way, except that a
+     *  remembered face is left for [takePersonIndex] on the same visit. */
+    fun takeIndex(visit: Long, ids: List<String>): Int? = takeIn(visit, ids, person = false)
+    /** DEB-5842 (FR-4) — the same for the People group: the face if it is still in [ids], else the face now at its index. */
+    fun takePersonIndex(visit: Long, ids: List<String>): Int? = takeIn(visit, ids, person = true)
+
+    private fun takeIn(visit: Long, ids: List<String>, person: Boolean): Int? {
+        val t = target ?: return null
+        // The other group's target stays for the other group's read of this same visit; a stale visit is dropped by either.
+        if (t.visit == visit && t.person != person) return null
         target = null
-        if (t == null) return null
-        val found = ids.indexOf(t.second)
-        return if (found >= 0) found else fallbackIndex(t.third, ids.size)
+        if (t.visit != visit) return null
+        val found = ids.indexOf(t.id)
+        return if (found >= 0) found else fallbackIndex(t.index, ids.size)
     }
+}
+
+/**
+ * DEB-5842 (FR-4) — *No results for "…"* shows only when the titles, the genres and the people are all empty: a search
+ * that found a person and no title is not a search that found nothing. Counts are of what the page draws.
+ */
+internal fun searchEmptyLineShown(loaded: Boolean, queryEmpty: Boolean, titles: Int, genres: Int, people: Int): Boolean =
+    loaded && !queryEmpty && titles == 0 && genres == 0 && people == 0
+
+/** DEB-5842 (FR-4) — the key of the role line for a hit's `known_for`; null for a value this app does not know (no line). */
+internal fun searchPersonRoleKey(knownFor: String?): String? = when (knownFor) {
+    "acting" -> "search.person_actor"
+    "directing" -> "search.person_director"
+    else -> null
 }
 
 class SearchStore internal constructor(private val search: suspend (String) -> SearchResults) {
@@ -191,6 +220,9 @@ fun SearchScreen(
     onFocusInputConsumed: () -> Unit = {},
     /** R325 (FR-R325-5) — a genre chip opens Browse seeded to it; null hides the group (no navigation available). */
     onOpenGenre: ((dev.jellystructure.shared.tv.SearchGenreHit) -> Unit)? = null,
+    /** DEB-5842 (FR-4) — a face in the People group opens that person's page; the role line is what the face showed
+     *  (null when the app does not know the hit's `known_for`). Null hides the group (no navigation available). */
+    onOpenPerson: ((dev.jellystructure.shared.tv.SearchPersonHit, String?) -> Unit)? = null,
     /** R337 — the desktop sidebar's search text: the page has no field of its own then. Null everywhere else. */
     externalQuery: String? = null,
 ) {
@@ -223,6 +255,12 @@ fun SearchScreen(
     // the list. Resolved once, when the page is composed again.
     val returnIndex = remember { store.returnTarget.takeIndex(visit, items.map { it.id }) }
     var inGrid by remember { mutableStateOf(returnIndex != null) }
+    // DEB-5842 (FR-4) — the same for a face in the People group: the page is composed from the store's last answer, so the
+    // row is there on the first frame and the face can take focus.
+    val peopleHits = (state as? SearchState.Loaded)?.results?.people.orEmpty()
+    val returnPersonIndex = remember { store.returnTarget.takePersonIndex(visit, peopleHits.map { it.id }) }
+    var inPeople by remember { mutableStateOf(returnPersonIndex != null) }
+    val returnPersonFR = remember { FocusRequester() }
 
     val gridFR = remember { FocusRequester() }
     val textFieldFR = remember { FocusRequester() }
@@ -258,18 +296,19 @@ fun SearchScreen(
     // Focus the field on screen entry (a TV: no keyboard until OK, R350) — unless this is Back from a result, which
     // lands on that result (R295 FR-R295-1). A phone takes no focus either way; it only keeps its place in the grid.
     LaunchedEffect(Unit) {
-        if (!handset && returnIndex == null) awaitFieldReady()   // R350 re-test — see OkToEdit
+        if (!handset && returnIndex == null && returnPersonIndex == null) awaitFieldReady()   // R350 re-test — see OkToEdit
         when {
             handset -> Unit
             returnIndex != null -> requestFocusRetrying(scope, returnFR)
+            returnPersonIndex != null -> requestFocusRetrying(scope, returnPersonFR)
             else -> focusInput(!keyboardOnOk)
         }
     }
 
     // Return focus to the text field when leaving the results grid (Up/Left from its edge) — R350: on a TV the
     // keyboard waits for OK.
-    LaunchedEffect(inGrid) {
-        if (!inGrid && !handset) { awaitFieldReady(); focusInput(!keyboardOnOk) }
+    LaunchedEffect(inGrid, inPeople) {
+        if (!inGrid && !inPeople && !handset) { awaitFieldReady(); focusInput(!keyboardOnOk) }
     }
 
     // FR-R277-2 — the bottom bar's own Search item, tapped while already here.
@@ -414,7 +453,7 @@ fun SearchScreen(
                 cursorBrush = SolidColor(colors.accent),
                 decorationBox = { innerTextField ->
                     if (query.isEmpty()) {
-                        Text(str("search.placeholder"), color = colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
+                        Text(str(if (onOpenPerson != null) "search.placeholder_people" else "search.placeholder"), color = colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
                     }
                     innerTextField()
                 },
@@ -435,10 +474,41 @@ fun SearchScreen(
             }
             Spacer(Modifier.height(16.dp))
         }
+        // DEB-5842 (FR-4) — the actors and directors the query names, under the genres and above the titles. A face is a
+        // CastCircle (the detail page's), opening R190's person page; a row on a phone scrolls, and Back lands on the face.
+        val showPeople = peopleHits.isNotEmpty() && onOpenPerson != null && query.isNotEmpty()
+        if (showPeople) {
+            Text(str("search.people"), color = colors.textSecondary, fontSize = if (desk) 13.sp else 16.sp, fontFamily = sora, modifier = Modifier.padding(horizontal = raviloHPad).testTag(SearchTags.PEOPLE))
+            Spacer(Modifier.height(8.dp))
+            LazyRow(
+                state = rememberLazyListState(initialFirstVisibleItemIndex = returnPersonIndex ?: 0),
+                contentPadding = PaddingValues(horizontal = raviloHPad),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                items(peopleHits.size, key = { i -> peopleHits[i].id }) { i ->
+                    val hit = peopleHits[i]
+                    val roleKey = searchPersonRoleKey(hit.knownFor)
+                    val roleLine = roleKey?.let { str(it) }
+                    val count = if (hit.count == 1) str("search.person_title_one") else str("search.person_titles", mapOf("count" to hit.count.toString()))
+                    CastCircle(
+                        person = dev.jellystructure.shared.tv.Person(
+                            id = hit.id, name = hit.name, role = listOfNotNull(roleLine, count).joinToString(" · "), imageUrl = hit.imageUrl,
+                        ),
+                        focusRequester = if (i == returnPersonIndex) returnPersonFR else null,
+                        onSelect = { store.returnTarget.rememberPerson(visit, hit.id, i); inPeople = true; onOpenPerson?.invoke(hit, roleLine) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
         val label = when {
             query.isEmpty()                              -> str("search.suggestions_label")
             state is SearchState.Error                   -> ""   // DEB-5835 FR-4 — a failure draws no count and no "No results"
-            items.isEmpty() && state is SearchState.Loaded -> str("search.empty", mapOf("query" to query))
+            // DEB-5842 (FR-4) — only when the genres and the people the page draws are empty too.
+            searchEmptyLineShown(state is SearchState.Loaded, query.isEmpty(), items.size,
+                if (genreHits.isNotEmpty() && onOpenGenre != null) genreHits.size else 0, if (showPeople) peopleHits.size else 0) ->
+                str("search.empty", mapOf("query" to query))
+            items.isEmpty() && state is SearchState.Loaded -> ""   // a person or a genre was found, no title: no "No results" line
             state is SearchState.Loading && items.isEmpty() -> ""   // DEB-5837 FR-2 — a first query says nothing; the skeleton waits below
             // Bug fix: "1 results" read wrong — found during general mobile exploration testing.
             items.size == 1                              -> str("search.result_one")

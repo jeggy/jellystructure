@@ -2939,6 +2939,10 @@ fun RaviloApp(
                     externalQuery = if (deskSidebarShown) deskQuery else null,   // R337 — the sidebar's field
                     // R325 (FR-R325-5) — a genre chip opens Browse seeded to it, R221's contract.
                     onOpenGenre = { hit -> openGenreBrowse(listOf(hit.label), searchTitle, dest.displayName) },
+                    // DEB-5842 (FR-4) — a face opens R190's person page; the breadcrumb is Search and the role line is the one the face showed.
+                    onOpenPerson = { hit, roleLine ->
+                        openPersonBrowse(dev.jellystructure.shared.tv.Person(id = hit.id, name = hit.name, role = roleLine, imageUrl = hit.imageUrl), searchTitle, dest.displayName)
+                    },
                 )
             }
 
