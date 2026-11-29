@@ -393,6 +393,34 @@ class GuideTest {
         g.open(); advanceUntilIdle(); assertFalse(assertIs<GuideScreen.Overview>(g.screen.value).sent)
     }
 
+    // ─── DEB-6204 (FR-17) — Add another TV ───────────────────────────────────────────────────────────────────
+
+    private val bedroom get() = row("READY", "AAAAAAAAAAAAA", wgt).copy(model = "QE43Q60B", name = "Bedroom")
+
+    @Test fun addAnotherOpensTheIntroListsOnlyTheNewTvAndSendsFromThere() = runTest {
+        val b = Backend(mutableListOf(bedroom)); val g = guide(Phone(), b); g.open(); advanceUntilIdle()
+        g.addAnother(); advanceUntilIdle()
+        assertEquals(GuideScreen.Intro(wifi = true, fromOverview = true), g.screen.value)
+        g.find(); advanceUntilIdle()
+        val pick = assertIs<GuideScreen.Pick>(g.screen.value)
+        assertEquals(listOf("192.168.1.9"), pick.tvs.map { it.ip })
+        g.choose(pick.tvs[0]); g.next(); g.next(); g.next(); advanceUntilIdle()
+        g.sendRequest(); advanceUntilIdle()
+        assertTrue(assertIs<GuideScreen.Overview>(g.screen.value).sent); assertEquals(2, b.rows.size)
+    }
+
+    @Test fun addAnotherLeavesOutATvThatAlreadyHasACardAndSaysNoneFoundWhenNothingIsLeft() = runTest {
+        val g = guide(Phone(), Backend(mutableListOf(row("READY", duid, wgt)))); g.open(); advanceUntilIdle()
+        g.addAnother(); advanceUntilIdle(); g.find(); advanceUntilIdle()
+        assertEquals(GuideScreen.NotFound, g.screen.value)
+    }
+
+    @Test fun backFromTheIntroOpenedByAddAnotherIsTheOverview() = runTest {
+        val g = guide(Phone(), Backend(mutableListOf(bedroom))); g.open(); advanceUntilIdle()
+        g.addAnother(); advanceUntilIdle(); g.refresh(); advanceUntilIdle()
+        assertIs<GuideScreen.Overview>(g.screen.value)
+    }
+
     @Test fun aRefusedSendIsNeverShownAsSent() = runTest {
         val b = Backend(mutableListOf(row("READY", "AAAAAAAAAAAAA", wgt).copy(model = "QE43Q60B", name = "Bedroom"))).also { it.fail = true }
         val g = guide(Phone(), b); g.open(); advanceUntilIdle()

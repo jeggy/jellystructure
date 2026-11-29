@@ -178,6 +178,17 @@ class GuideScreenshotsTest {
         }
     }
 
+    /** DEB-6204 (FR-17) — *Add another TV* is in the footer in light and dark, in `fo` at 200 %, with no Wi-Fi and while the scan runs. */
+    @Test fun `the overview footer always carries Add another TV`() {
+        val dir = shots()
+        val two = overviews.first { it.first == "35-ov-approved-and-waiting" }.second as GuideScreen.Overview
+        val states = listOf("60-ov-add" to two, "61-ov-add-scanning" to two.copy(scanning = true), "62-ov-add-nowifi" to two.copy(wifi = false, found = 0))
+        for ((themeName, colors) in themes) {
+            for ((name, screen) in states) render(dir, name, themeName, colors, screen) { onNodeWithText("Add another TV").assertIsDisplayed() }
+            render(dir, "63-ov-add-fo-200", themeName, colors, two, locale = "fo", fontScale = 2f) { onNodeWithText("Legg eitt sjónvarp aftrat").assertIsDisplayed() }
+        }
+    }
+
     /** DEB-6114 (FR-10b) — a long TV name wraps on its card at the 200 % font setting and is never cut short. */
     @Test fun `a long TV name wraps in full at the largest font`() {
         val dir = shots()

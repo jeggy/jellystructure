@@ -84,6 +84,7 @@ const val SAMSUNG_CARD_TAG = "samsung-card"
 const val SAMSUNG_CARD_ACTION_TAG = "samsung-card-action"
 const val SAMSUNG_CARD_REINSTALL_TAG = "samsung-card-reinstall"
 const val SAMSUNG_OVERVIEW_SEARCH_TAG = "samsung-overview-search"
+const val SAMSUNG_OVERVIEW_ADD_TAG = "samsung-overview-add"
 /** DEB-5504 (FR-13) — `-keys` / `-nokeys` on the two cards of the question and on the two tabs of the instruction. */
 const val SAMSUNG_GUIDE_REMOTE_CARD_TAG = "samsung-guide-remote-card"
 const val SAMSUNG_GUIDE_REMOTE_TAB_TAG = "samsung-guide-remote-tab"
@@ -103,7 +104,7 @@ fun SamsungGuideScreen(guide: SamsungGuide, onBack: () -> Unit) {
         if (ov != null) OverviewPage(ov, guide, onBack) else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("‹", color = colors.text, fontSize = 26.sp,
-                    modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onBack).padding(horizontal = 10.dp, vertical = 4.dp))
+                    modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { if ((screen as? GuideScreen.Intro)?.fromOverview == true) guide.refresh() else onBack() }).padding(horizontal = 10.dp, vertical = 4.dp))
             }
             Column(
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
@@ -124,7 +125,7 @@ internal fun GuideBody(screen: GuideScreen, guide: SamsungGuide) {
         is GuideScreen.Intro -> Page(
             null, "samsungtv.intro.title", art = Art.TV,
             body = if (s.wifi) "samsungtv.intro.body" else "samsungtv.intro.nowifi",
-            cta = if (s.wifi) "samsungtv.intro.start" else "samsungtv.retry", onCta = { if (s.wifi) guide.find() else guide.open() },
+            cta = if (s.wifi) "samsungtv.intro.start" else "samsungtv.retry", onCta = { if (s.wifi) guide.find() else if (s.fromOverview) guide.addAnother() else guide.open() },
             outline = if (s.wifi) listOf("samsungtv.intro.s1", "samsungtv.intro.s2", "samsungtv.intro.s3", "samsungtv.intro.s4") else null,
         )
         is GuideScreen.Pick -> Page(
@@ -520,7 +521,7 @@ internal fun OverviewPage(ov: GuideScreen.Overview, guide: SamsungGuide, onBack:
                 ov.cards.forEachIndexed { i, card -> OverviewCard(ov, card, guide, Modifier.testTag("$SAMSUNG_CARD_TAG-$i")) }
                 if (ov.scanning) Box(Modifier.fillMaxWidth().height(72.dp).background(colors.fg.copy(alpha = 0.05f), RoundedCornerShape(14.dp)))
             }
-            if (!ov.scanning) OverviewFooter(ov, guide)
+            OverviewFooter(ov, guide)
         }
     }
 }
@@ -571,7 +572,7 @@ private fun ScanLine() {
 @Composable
 private fun OverviewFooter(ov: GuideScreen.Overview, guide: SamsungGuide) {
     val colors = RaviloTheme.colors
-    Row(
+    if (!ov.scanning) Row(
         Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 44.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -586,6 +587,8 @@ private fun OverviewFooter(ov: GuideScreen.Overview, guide: SamsungGuide) {
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) { guide.refresh() }.padding(horizontal = 4.dp, vertical = 12.dp),
         )
     }
+    // DEB-6204 (FR-17) — always there: whatever the scan found, with no Wi-Fi, and while it runs.
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { QuietLink("samsungtv.ov.add", Modifier.testTag(SAMSUNG_OVERVIEW_ADD_TAG)) { guide.addAnother() } }
 }
 
 /** FR-10b — one card: the big card for an Approved or Ready TV, a small one for every other. */

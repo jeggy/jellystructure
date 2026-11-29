@@ -55,7 +55,8 @@ enum class Remote { KEYS, NOKEYS }
 /** One screen of the guide. Everything the screen shows is in the value; nothing is derived in the composable. */
 sealed interface GuideScreen {
     data object Loading : GuideScreen
-    data class Intro(val wifi: Boolean) : GuideScreen
+    /** [fromOverview] (DEB-6204, FR-17): opened by *Add another TV*, so Back returns to the overview. */
+    data class Intro(val wifi: Boolean, val fromOverview: Boolean = false) : GuideScreen
     data object Searching : GuideScreen
     data class Pick(val tvs: List<SamsungTv>) : GuideScreen
     data object NotFound : GuideScreen
@@ -110,6 +111,8 @@ class SamsungGuide(
     private var sent = false
     /** Where a failed check sends a viewer who has no TV chosen from a card: the overview if they have requests, else the scan. */
     private var home = Target.FIND
+    /** DEB-6204 (FR-17) — the requests whose TVs the scan's list leaves out, set while a viewer adds another TV; null otherwise. */
+    private var hidden: List<SamsungTvRequest>? = null
 
     private fun go(block: suspend () -> Unit) {
         job?.cancel()
@@ -134,6 +137,7 @@ class SamsungGuide(
      * withdrawn or gone has none, and gets the intro.
      */
     private suspend fun showOverview() {
+        hidden = null
         val rows = backend.list().filter { it.state != "WITHDRAWN" }
         val wifi = platform.phoneAddress() != null
         if (rows.isEmpty()) { home = Target.FIND; _screen.value = GuideScreen.Intro(wifi); return }
@@ -147,11 +151,18 @@ class SamsungGuide(
     /** *Search again* on the overview, and the footer's *Try again* with no Wi-Fi. */
     fun refresh() = go { showOverview() }
 
+    /** *Add another TV* (DEB-6204, FR-17): FR-2's intro, with the overview still home; the scan then leaves out every TV that has a card. */
+    fun addAnother() = go {
+        val rows = backend.list().filter { it.state != "WITHDRAWN" }
+        hidden = rows
+        _screen.value = GuideScreen.Intro(platform.phoneAddress() != null, fromOverview = true)
+    }
+
     /** *Start*, *Try again* and the first button of every flow that needs the TV located. */
     fun find() = go {
         if (platform.phoneAddress() == null) { _screen.value = GuideScreen.Intro(wifi = false); return@go }
         _screen.value = GuideScreen.Searching
-        val tvs = scan().map(FoundTv::tv)
+        val tvs = scan().map(FoundTv::tv).filter { tv -> hidden?.none { tv.matches(it) } ?: true }
         _screen.value = when {
             tvs.isEmpty() -> GuideScreen.NotFound
             else -> GuideScreen.Pick(tvs)
