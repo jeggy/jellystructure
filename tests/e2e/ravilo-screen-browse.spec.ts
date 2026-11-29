@@ -165,6 +165,27 @@ test("a grid's first row keeps the page at its top and a later row rests 248 px 
   await expect.poll(() => layoutTop("#browse-tile-0"), { timeout: 4000 }).toBeCloseTo(natural, 0);
 });
 
+// DEB-5852 (FR-1) — a grid keeps six columns, so its tiles grow with the 1920 px page and keep the poster's 2:3 shape.
+test("Tizen a grid keeps six columns and its posters their 2:3 shape at 1920 x 1080 (DEB-5852, FR-1)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route("**/api/tv/browse?**", route => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ query: "", items: Array.from({ length: 18 }, (_, i) => card(`movie-${i}`)), total: 18 }) }));
+  await boot(page);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#browse-tile-0.focused")).toBeVisible();
+  const grid = await page.evaluate(() => {
+    const tiles = Array.from(document.querySelectorAll<HTMLElement>(".browse-grid .home-tile"));
+    const lefts = new Set(tiles.map(tile => tile.offsetLeft));
+    const art = tiles[0].querySelector<HTMLElement>(".tile-art")!;
+    return { columns: lefts.size, width: art.offsetWidth, height: art.offsetHeight, radius: getComputedStyle(art).borderTopLeftRadius };
+  });
+  expect(grid.columns).toBe(6);
+  expect(grid.width).toBeGreaterThan(240);
+  expect(Math.abs(grid.height - grid.width * 1.5)).toBeLessThanOrEqual(1);
+  expect(grid.radius).toBe("24px");
+});
+
 // DEB-5698 (DEB-5685 FR-64) — a long grid grows by appending and draws only the rows near the focus; boxes of the same height hold the rest.
 test.describe("a long grid stays light (DEB-5685 FR-64)", () => {
   const PAGES = 10;

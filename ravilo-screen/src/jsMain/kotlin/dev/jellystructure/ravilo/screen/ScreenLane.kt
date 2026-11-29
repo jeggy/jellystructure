@@ -15,7 +15,7 @@ internal object ScreenLane {
     /** Where the focused row's tiles start, from the top of the screen (Android TV's `EdgeBand.HOME`, 124 dp at scale 2). */
     const val LINE_PX = 248.0
     /** The left gutter a rail moves a cut tile to: the body's inset. */
-    const val GUTTER_PX = 72.0
+    const val GUTTER_PX = 96.0
     const val FOCUS_SCALE = 1.10
     /** The ring is 4 px and grows with the tile. */
     private const val RING_PX = 5.0

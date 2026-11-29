@@ -280,6 +280,7 @@ test("Tizen the focused tile grows to 1.10 and the tile it left goes back (DEB-5
 });
 
 test("Tizen a rail moves only when the new tile would be cut: to the gutter at the start, just fully visible at the end (DEB-5487, FR-41)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });   // DEB-5852: the page the widget draws, where five tiles show
   await boot(page, wideFeed(2, 20));
   await page.keyboard.press("ArrowDown");
   const width = page.viewportSize()!.width;
@@ -312,7 +313,7 @@ test("Tizen a rail moves only when the new tile would be cut: to the gutter at t
   await expect(page.locator(`#home-row-0-tile-${tile}`)).toHaveClass(/focused/);
   await page.waitForTimeout(350);
   expect(await trackShift(page, 0)).toBe(shifted);
-  // Left until a tile is cut at the start: the rail moves and that tile comes to the 72 px gutter.
+  // Left until a tile is cut at the start: the rail moves and that tile comes to the 96 px gutter.
   let moved = false;
   for (let i = 0; i < 19 && !moved; i++) {
     tile--;
@@ -322,7 +323,67 @@ test("Tizen a rail moves only when the new tile would be cut: to the gutter at t
     moved = await trackShift(page, 0) !== shifted;
   }
   expect(moved).toBe(true);
-  expect(await layoutLeft(page, `#home-row-0-tile-${tile}`)).toBeCloseTo(72, 0);
+  expect(await layoutLeft(page, `#home-row-0-tile-${tile}`)).toBeCloseTo(96, 0);
+});
+
+// DEB-5852 (FR-1) — every shell length is Android TV's dp at 2 px per dp, on the 1920 x 1080 page.
+test.describe("Tizen Home draws Android TV's sizes at 2 px per dp (DEB-5852, FR-1)", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const box = (page: Page, selector: string) => page.locator(selector).evaluate(element => {
+    const style = getComputedStyle(element);
+    return { width: (element as HTMLElement).offsetWidth, height: (element as HTMLElement).offsetHeight, radius: style.borderTopLeftRadius, font: style.fontSize };
+  });
+
+  test("a poster tile is 310 x 464 with 24 px corners, and five show across", async ({ page }) => {
+    await boot(page, wideFeed(2, 12));
+    const art = await box(page, "#home-row-0-tile-0 .tile-art");
+    expect(art).toMatchObject({ width: 310, height: 464, radius: "24px" });
+    const across = await page.locator("#home-row-0-tile-0").evaluate(first => {
+      const tiles = Array.from(first.parentElement!.children) as HTMLElement[];
+      return tiles.filter(tile => tile.getBoundingClientRect().right <= window.innerWidth).length;
+    });
+    expect(across).toBeGreaterThanOrEqual(5);
+    expect(across).toBeLessThanOrEqual(6);
+  });
+
+  test("a landscape tile is 512 x 288, a square tile 360 x 360", async ({ page }) => {
+    await boot(page, wideFeed(1, 4, "LANDSCAPE"));
+    expect(await box(page, "#home-row-0-tile-0 .tile-art")).toMatchObject({ width: 512, height: 288, radius: "24px" });
+  });
+
+  test("a square tile is 360 x 360", async ({ page }) => {
+    await boot(page, wideFeed(1, 4, "SQUARE"));
+    expect(await box(page, "#home-row-0-tile-0 .tile-art")).toMatchObject({ width: 360, height: 360 });
+  });
+
+  test("a tile title is 36 px, a row heading 32 px, the rail gap 32 px, the gutter 96 px", async ({ page }) => {
+    await boot(page, wideFeed(2, 8));
+    expect((await box(page, "#home-row-0-tile-0 .tile-title")).font).toBe("36px");
+    expect((await box(page, ".home-heading >> nth=0")).font).toBe("32px");
+    const [first, second] = await page.locator("#home-row-0-tile-0, #home-row-0-tile-1").evaluateAll(
+      tiles => tiles.map(tile => (tile as HTMLElement).offsetLeft));
+    expect(second - first).toBe(310 + 32);
+    expect(await layoutLeft(page, "#home-row-0-tile-0")).toBeCloseTo(96, 0);
+  });
+
+  // The hero's backdrop is asked for too; only the row's tiles (r0-t*) say what a tile asks for.
+  const tileImages = async (page: Page, shape: string) => {
+    const asked: string[] = [];
+    await page.route(/\/api\/tv\/image\//, route => { asked.push(route.request().url()); return route.abort(); });
+    await boot(page, wideFeed(1, 3, shape));
+    await expect.poll(() => asked.filter(url => url.includes("r0-t")).length).toBeGreaterThan(0);
+    return asked.filter(url => url.includes("r0-t"));
+  };
+
+  test("a landscape tile asks the proxy for w=640 (R96, Android TV's own width)", async ({ page }) => {
+    const asked = await tileImages(page, "LANDSCAPE");
+    expect(asked.every(url => /-backdrop\?w=640$/.test(url))).toBe(true);
+  });
+
+  test("a poster tile asks for the poster as it is, no width", async ({ page }) => {
+    const asked = await tileImages(page, "POSTER");
+    expect(asked.every(url => /-poster$/.test(url))).toBe(true);
+  });
 });
 
 // DEB-5487 FR-38 — the hero is Android TV's carousel. The page runs on Playwright's fake clock, so "2 s" is what the test says.
@@ -536,10 +597,10 @@ test.describe("Tizen tile badges and row counts (DEB-5640 FR-52)", () => {
     const [frame, quality, watched] = await Promise.all(
       [".tile-frame", ".badge-quality", ".badge-watched"].map(s => done.locator(s).evaluate(e => e.getBoundingClientRect().toJSON())));
     expect(quality.right).toBeLessThanOrEqual(frame.right);
-    expect(frame.right - quality.right).toBeLessThan(16);
-    expect(frame.bottom - quality.bottom).toBeLessThan(16);
-    expect(watched.top - frame.top).toBeLessThan(16);
-    expect(frame.right - watched.right).toBeLessThan(16);
+    expect(frame.right - quality.right).toBeLessThan(24);   // DEB-5852: Android TV's 8 dp inset at 2 px per dp
+    expect(frame.bottom - quality.bottom).toBeLessThan(24);   // DEB-5852: Android TV's 8 dp inset at 2 px per dp
+    expect(watched.top - frame.top).toBeLessThan(24);   // DEB-5852: Android TV's 8 dp inset at 2 px per dp
+    expect(frame.right - watched.right).toBeLessThan(24);   // DEB-5852: Android TV's 8 dp inset at 2 px per dp
   });
 
   test("a card outside Continue Watching puts next_up_label under its title", async ({ page }) => {

@@ -147,7 +147,7 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
         val artUrl = if (shape == TileShape.LANDSCAPE) card.backdropUrl ?: card.posterUrl
             else card.posterUrl ?: card.backdropUrl
         if (artUrl.isNullOrBlank()) art.appendChild(fallback(card.title))
-        else art.setAttribute("data-art-url", absoluteUrl(artUrl))
+        else art.setAttribute("data-art-url", absoluteUrl(if (shape == TileShape.LANDSCAPE) sized(artUrl, LANDSCAPE_IMAGE_W) else artUrl))
         frame.appendChild(art)
         // The badges sit beside the art, not in it: FR-42's image slots empty the art holder when a tile leaves the screen.
         val code = if (isContinue && card.seasonNumber != null && card.episodeNumber != null)
@@ -223,6 +223,10 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
         return img
     }
 
+    /** DEB-5852 (FR-1, R96) — a landscape tile asks the proxy for what Android TV's `tileRequestedWidth` asks for, so one cache key. */
+    private fun sized(url: String, width: Int): String =
+        if (!url.startsWith("/api/tv/image/")) url else url + (if ('?' in url) "&" else "?") + "w=$width"
+
     private fun absoluteUrl(url: String): String = if (url.startsWith("/")) serverUrl.trimEnd('/') + url else url
 
     private fun node(tag: String, className: String): HTMLElement =
@@ -245,5 +249,6 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
         fun tileId(row: Int, tile: Int) = "home-row-$row-tile-$tile"
         fun channelId(index: Int) = "home-channel-$index"
         private const val IMAGE_CAP = 60
+        private const val LANDSCAPE_IMAGE_W = 640
     }
 }

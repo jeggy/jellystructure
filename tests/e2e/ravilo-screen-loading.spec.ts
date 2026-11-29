@@ -91,7 +91,7 @@ test.describe("DEB-4893 — Home and a channel's feed (FR-20)", () => {
     const body = await box(page.locator("#shell-body"));
     const heroBox = await box(hero);
     near(heroBox.height, 1080 * 0.56);                                   // 56 vh
-    near(heroBox.width, body.width - 144);                               // the full width of the page
+    near(heroBox.width, body.width - 192);   // DEB-5852: the 96 px gutters                               // the full width of the page
     expect(await hero.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(22, 25, 34)");   // #161922
 
     await expect(skeleton.locator(".home-section")).toHaveCount(2);
@@ -99,8 +99,8 @@ test.describe("DEB-4893 — Home and a channel's feed (FR-20)", () => {
       const bar = await box(section.locator(".skel-heading"));
       near(bar.width, 240); near(bar.height, 26);
       const art = await box(section.locator(".tile-art").first());
-      near(art.width, 176); near(art.height, 265);
-      expect(await section.locator(".tile-art").first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("11px");
+      near(art.width, 310); near(art.height, 464);   // DEB-5852 FR-1: the real tile's size
+      expect(await section.locator(".tile-art").first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
       const caption = await box(section.locator(".skel-caption").first());
       near(caption.width, 130); near(caption.height, 18);
       expect(await section.locator(".home-tile").count()).toBeGreaterThanOrEqual(9);   // as many as fill the width
@@ -246,7 +246,7 @@ test.describe("DEB-4893 — a title's page (FR-20)", () => {
     const [long, short] = [await box(skeleton.locator(".skel-line-long")), await box(skeleton.locator(".skel-line-short"))];
     near(long.height, 21); near(short.height, 21);
     near(long.width / column.width, 0.8, 0.01); near(short.width / column.width, 0.6, 0.01);
-    near(column.width / (await box(page.locator("#shell-body"))).width, 0.62, 0.06);
+    near(column.width / ((await box(page.locator("#shell-body"))).width - 192), 0.62, 0.02);   // of the 96 px gutters' inside (DEB-5852)
     const primary = page.locator("#shell-page-target");
     await expect(primary).toHaveClass(/focused/);                        // the ring is on the primary button's block
     const second = await box(skeleton.locator(".skel-btn-second"));

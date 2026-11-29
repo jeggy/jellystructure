@@ -752,6 +752,7 @@ test.describe("DEB-5394 FR-35 — a title's page starts the encode Play would us
 
 // DEB-5631 (DEB-5621 FR-7 amended) — a title's page draws `detail.cast` as a row of faces: Android TV's CastCircle in DOM.
 test.describe("DEB-5631 FR-7 — a title's page shows its cast", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });   // DEB-5852: the set's own page, where Android TV's 640 px episode cards sit three across
   const TMDB = "https://img.test";
   const people = [
     { id: "101", name: "Ada Quill", role: "Lead", image_url: `${TMDB}/ada.jpg` },
@@ -818,7 +819,8 @@ test.describe("DEB-5631 FR-7 — a title's page shows its cast", () => {
     expect(after).toBe(true);
     // Play, the season pills, an episode, its watched toggle (DEB-5651, FR-53), then the cast.
     for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
-    await expect(page.locator("#detail-cast-0")).toHaveClass(/focused/);
+    // DEB-5852: the toggle is now 640 px wide, so the face nearest under its middle takes focus, not necessarily the first.
+    await expect(page.locator(".detail-face.focused")).toHaveCount(1);
     await page.keyboard.press("ArrowUp");
     await expect(page.locator(".detail-ep-toggle.focused")).toHaveCount(1);
   });
@@ -973,7 +975,7 @@ test.describe("DEB-5651 FR-53 — episode tiles", () => {
     const overview = tile(page, 0).locator(".detail-ep-overview");
     await expect(overview).toHaveText(long);
     const box = await overview.evaluate((e) => ({ h: e.getBoundingClientRect().height, line: parseFloat(getComputedStyle(e).lineHeight) }));
-    expect(box.h).toBeLessThanOrEqual(box.line * 2 + 6);
+    expect(box.h).toBeLessThanOrEqual(box.line * 2 + 12);   // two lines and the 8 px above them (DEB-5852: 2 px per dp); a third line is 36 px more
     // A runtime of 0 and no date, no overview: no facts line, no overview.
     await expect(tile(page, 1).locator(".detail-ep-facts")).toHaveCount(0);
     await expect(tile(page, 1).locator(".detail-ep-overview")).toHaveCount(0);

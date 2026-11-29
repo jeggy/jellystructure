@@ -243,7 +243,7 @@
     #profile-menu .profile-choice { min-height: 0; width: 310px; text-align: left; }
 
     /* DEB-4658 FR-5/FR-14 — server-ordered Home feed. No Chromium 63-incompatible layout features. */
-    #shell-body { height: calc(100% - 92px); box-sizing: border-box; overflow-y: auto; padding: 18px 72px 70px; }
+    #shell-body { height: calc(100% - 92px); box-sizing: border-box; overflow-y: auto; padding: 18px 96px 70px; }
     .home-feed { padding-bottom: 80px; }
     /* DEB-5487 FR-38 — the hero is one target holding every slide stacked. A slide fades in over 600 ms and out over 400 ms
        (opacity only); its backdrop drifts 1.0 -> 1.05 over 9 s by transform, snapping back only after the fade-out, and does
@@ -265,44 +265,48 @@
     .hero-kicker { color: #3fb6f5; text-transform: uppercase; font-size: 18px; letter-spacing: 2px; font-weight: 700; }
     .hero-title { font-size: 54px; font-weight: 700; line-height: 1.12; }
     .hero-synopsis { font-size: 20px; color: rgba(255,255,255,.72); line-height: 1.4; margin-top: 16px; }
-    .home-section { margin-top: 34px; }
-    .home-heading { margin: 0 0 18px; font-size: 26px; font-weight: 650; }
+    .home-section { margin-top: 72px; }
+    #shell-body .home-heading { margin: 0 0 20px; font-size: 32px; font-weight: 650; }   /* the id keeps Settings' `#shell-body h2` from winning */
     /* DEB-5487 FR-39/FR-41 — the page and its rails move by transform (opacity and transform only, FR-14), never by scrolling.
        A rail clips edge to edge and leaves 40 px round a tile (Android TV's row padding) for the grown tile and its ring; the
        negative margins keep the layout it had with 5 px. EASE is Android TV's cubic-bezier(.22,.61,.36,1). */
     #shell-body.lane { overflow: hidden; }
     .lane-page { position: relative; transition: transform .22s cubic-bezier(.22,.61,.36,1); }
-    .home-rail, .detail-rail { position: relative; overflow: hidden; margin: -35px -72px; padding: 40px 72px; }
+    /* DEB-5852 (FR-1) — Android TV's row: 40 px above and below the tiles (trackPadV 20 dp) and the 96 px gutter (screenPadH 48 dp); a Home
+       rail keeps all of it, a title page's rail keeps 5 px of the 40 so the sections under it stay where they were. */
+    .home-rail, .detail-rail { position: relative; overflow: hidden; margin: 0 -96px; padding: 40px 96px; }
+    .detail-rail { margin: -35px -96px; }
     .rail-track { position: relative; display: flex; transition: transform .22s cubic-bezier(.22,.61,.36,1); }
-    .rail-track > * + * { margin-left: 18px; }
+    .rail-track > * + * { margin-left: 32px; }
     .home-tile, .home-channel, .detail-ep { transition: transform .2s cubic-bezier(.22,.61,.36,1); }
     .home-tile.focused, .home-channel.focused, .detail-ep.focused { transform: scale(1.1); }
-    .home-channel { box-sizing: border-box; flex: 0 0 250px; height: 138px; border-radius: 13px; background: #202431; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18px; }
-    .home-channel img { max-width: 80%; max-height: 78px; object-fit: contain; }
-    .channel-name { font-size: 21px; font-weight: 650; }
-    .home-channel img + .channel-name { margin-top: 10px; }
-    .home-tile { box-sizing: border-box; flex: 0 0 176px; min-width: 0; }
-    .home-tile.tile-landscape { flex-basis: 288px; }
-    .home-tile.tile-square { flex-basis: 205px; }
-    .tile-art { width: 100%; height: 265px; border-radius: 11px; background: #202431; overflow: hidden; }
-    .tile-landscape .tile-art { height: 162px; }
-    .tile-square .tile-art { height: 205px; }
+    .home-channel { box-sizing: border-box; flex: 0 0 448px; height: 188px; border-radius: 26px; background: #202431; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 36px; }
+    .home-channel img { max-width: 80%; max-height: 112px; object-fit: contain; }
+    .channel-name { font-size: 32px; font-weight: 650; }
+    .home-channel img + .channel-name { margin-top: 12px; }
+        /* DEB-5852 (FR-1) — Tile.kt's sizes at 2 px per dp: poster 155 x 232 dp, landscape 256 x 144, square 180; the corner is the theme's tileRadius, 12 dp. */
+    .home-tile { box-sizing: border-box; flex: 0 0 310px; min-width: 0; }
+    .home-tile.tile-landscape { flex-basis: 512px; }
+    .home-tile.tile-square { flex-basis: 360px; }
+    .tile-art { width: 100%; height: 464px; border-radius: 24px; background: #202431; overflow: hidden; }
+    .tile-landscape .tile-art { height: 288px; }
+    .tile-square .tile-art { height: 360px; }
     .tile-art img { width: 100%; height: 100%; object-fit: cover; }
     /* DEB-5690 FR-55 — a row's See all: a tile of the row's size, no picture holder. */
-    .tile-see-all { box-sizing: border-box; width: 100%; height: 265px; border-radius: 11px; background: #202431; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-    .tile-landscape .tile-see-all { height: 162px; }
-    .tile-square .tile-see-all { height: 205px; }
-    .see-all-arrow { font-size: 36px; font-weight: 600; color: #7b6ef0; }
-    .see-all-label { margin-top: 6px; font-size: 20px; font-weight: 600; }
+    .tile-see-all { box-sizing: border-box; width: 100%; height: 464px; border-radius: 24px; background: #202431; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .tile-landscape .tile-see-all { height: 288px; }
+    .tile-square .tile-see-all { height: 360px; }
+    .see-all-arrow { font-size: 52px; font-weight: 600; color: #7b6ef0; }
+    .see-all-label { margin-top: 12px; font-size: 28px; font-weight: 600; }
     .home-tile.focused .tile-see-all { background: #2b3040; }
     /* DEB-5693 (FR-62) — no art, or art that failed: the title's first two letters over a gradient from its own colour. */
-    .tile-letters { width: 100%; height: 100%; line-height: 265px; text-align: center; font-size: 32px; font-weight: 700; color: rgba(255,255,255,.7); }
-    .tile-landscape .tile-letters { line-height: 162px; }
-    .tile-square .tile-letters { line-height: 205px; }
+    .tile-letters { width: 100%; height: 100%; line-height: 464px; text-align: center; font-size: 64px; font-weight: 700; color: rgba(255,255,255,.7); }
+    .tile-landscape .tile-letters { line-height: 288px; }
+    .tile-square .tile-letters { line-height: 360px; }
     /* A watched tile is dimmed at rest and full when focused, as Android TV's scrim is (opacity only, FR-14). */
     .tile-watched .tile-art { opacity: .62; transition: opacity .2s ease-out; }
     .tile-watched.focused .tile-art { opacity: 1; }
-    .tile-title { font-size: 18px; font-weight: 600; padding: 10px 2px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tile-title { font-size: 36px; font-weight: 600; padding: 16px 4px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .home-channel.focused, .home-tile.focused .tile-art, .home-tile.focused .tile-see-all { box-shadow: 0 0 0 4px #8e82ff; }
     .hero-logo { display: block; max-width: 430px; max-height: 140px; object-fit: contain; object-position: left bottom; }
     .hero-badge { display: inline-block; margin-top: 14px; padding: 6px 12px; border-radius: 7px; background: rgba(0,0,0,.62); font-size: 17px; }
@@ -311,17 +315,17 @@
 
     /* DEB-4660 FR-7 — a title's page. Margins, never flex gap (FR-13). */
     .detail { position: relative; min-height: 100%; }
-    .detail-backdrop { position: absolute; top: -18px; right: -72px; left: -72px; height: 62vh; overflow: hidden; background: #161922; }
+    .detail-backdrop { position: absolute; top: -18px; right: -96px; left: -96px; height: 62vh; overflow: hidden; background: #161922; }
     .detail-backdrop img { width: 100%; height: 100%; object-fit: cover; }
-    .home-heading-count { margin-left: 12px; font-size: 20px; font-weight: 500; color: rgba(255,255,255,.45); }
+    .home-heading-count { margin-left: 16px; font-size: 26px; font-weight: 500; color: rgba(255,255,255,.45); }
     .detail-backdrop:after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(0deg, #0a0c13 4%, rgba(10,12,19,.55) 60%, rgba(10,12,19,.85)); }
     .detail-head { position: relative; z-index: 1; padding-top: 7vh; text-shadow: 0 2px 8px #000; }
     .detail-head > .detail-synopsis, .detail-head > .detail-meta, .detail-head > .detail-genres, .detail-head > .detail-next { max-width: 62%; }
     .detail-logo { display: block; max-width: 520px; max-height: 160px; object-fit: contain; object-position: left bottom; }
-    #shell-body .detail-title { font-size: 56px; line-height: 1.1; margin: 0; }
+    #shell-body .detail-title { font-size: 68px; line-height: 1.1; margin: 0; }
     #shell-body .detail-title.hidden { display: none; }
-    .detail-meta { display: flex; align-items: center; margin-top: 18px; font-size: 22px; color: rgba(255,255,255,.72); }
-    .detail-meta > * + * { margin-left: 18px; }
+    .detail-meta { display: flex; align-items: center; margin-top: 16px; font-size: 30px; color: rgba(255,255,255,.72); }
+    .detail-meta > * + * { margin-left: 24px; }
     .detail-badge { display: inline-flex; border: 1px solid rgba(255,255,255,.2); border-radius: 7px; overflow: hidden; font-size: 17px; font-weight: 800; }
     .detail-badge-region { padding: 3px 9px; background: rgba(255,255,255,.12); color: rgba(255,255,255,.72); }
     .detail-badge-code { padding: 3px 11px; background: #3a4150; color: #fff; }
@@ -329,14 +333,14 @@
     .detail-badge-code[data-tier="2"] { background: #d9b32a; color: #1c1600; }
     .detail-badge-code[data-tier="3"] { background: #d9722a; }
     .detail-badge-code[data-tier="4"] { background: #c23a3a; }
-    .detail-overview { font-size: 21px; line-height: 1.45; color: rgba(255,255,255,.72); margin: 18px 0 0; max-height: 6.1em; overflow: hidden; }
+    .detail-overview { font-size: 28px; line-height: 1.45; color: rgba(255,255,255,.72); margin: 18px 0 0; max-height: 6.1em; overflow: hidden; }
     /* DEB-5699 FR-56 — the rest of Android TV's header: the IMDb chip and the ✓ chip on the meta line, the genres, the next-airing line, and the overview as a
        focus target (the ring is FR-38's: a box-shadow, so the page does not move). Margins, never flex gap (FR-13). */
-    .detail-imdb { display: inline-flex; align-items: center; font-size: 20px; }
-    .detail-imdb-tag { padding: 2px 8px; border-radius: 5px; background: #f5c518; color: #0a0c13; font-size: 15px; font-weight: 800; }
+    .detail-imdb { display: inline-flex; align-items: center; font-size: 30px; }
+    .detail-imdb-tag { padding: 4px 16px; border-radius: 10px; background: #f5c518; color: #0a0c13; font-size: 20px; font-weight: 800; }
     .detail-imdb-rating { margin-left: 10px; font-weight: 700; color: #fff; }
-    .detail-imdb-votes { margin-left: 8px; font-size: 18px; color: rgba(255,255,255,.45); }
-    .detail-watched-chip { font-size: 20px; font-weight: 600; color: #2dd49a; }
+    .detail-imdb-votes { margin-left: 16px; font-size: 26px; color: rgba(255,255,255,.45); }
+    .detail-watched-chip { font-size: 28px; font-weight: 600; color: #2dd49a; }
     .detail-genres { margin-top: 12px; font-size: 20px; color: rgba(255,255,255,.72); }
     .detail-genre-more { margin-left: 10px; color: rgba(255,255,255,.45); }
     .detail-next { display: flex; align-items: center; margin-top: 12px; font-size: 19px; color: rgba(255,255,255,.72); }
@@ -346,7 +350,7 @@
     .detail-synopsis.open .detail-overview { max-height: none; }
     .detail-synopsis.focused { box-shadow: 0 0 0 4px #8e82ff; }
     .detail-synopsis.focused .detail-overview { color: #fff; }
-    .detail-more { margin-top: 4px; font-size: 16px; font-weight: 600; color: rgba(255,255,255,.45); }
+    .detail-more { margin-top: 8px; font-size: 22px; font-weight: 600; color: rgba(255,255,255,.45); }
     .detail-synopsis.focused .detail-more { color: #3fb6f5; }
     .detail-more.hidden { display: none; }
     .detail-season-check { margin-left: 10px; color: #2dd49a; }
@@ -358,50 +362,50 @@
     .detail-actions { display: flex; margin-top: 28px; }   /* one row: Left and Right only move within a row */
     /* DEB-5640 FR-52 — Android TV's corner badges (Tile.kt): episode/upcoming top-left, ✓ top-right, picture quality bottom-right. */
     .tile-frame { position: relative; }
-    .tile-badge { position: absolute; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: #fff; }
-    .badge-start { top: 8px; left: 8px; }
-    .badge-end { top: 8px; right: 8px; }
-    .badge-episode { padding: 3px 8px; border-radius: 4px; background: rgba(0,0,0,.6); letter-spacing: .3px; }
-    .badge-upcoming { padding: 4px 8px; border-radius: 4px; background: #7b6ef0; }
-    .badge-watched { width: 28px; height: 28px; max-width: none; border-radius: 14px; background: #2dd49a; line-height: 28px; text-align: center; }
-    .badge-quality { right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.62); font-size: 13px; letter-spacing: .5px; }
-    .tile-sub { font-size: 15px; color: rgba(255,255,255,.72); padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .detail-btn { font-size: 23px; font-weight: 650; padding: 14px 30px; margin: 0 14px 12px 0; border-radius: 11px; background: rgba(255,255,255,.12); color: #fff; text-shadow: none; }
+    .tile-badge { position: absolute; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; font-weight: 700; color: #fff; }
+    .badge-start { top: 16px; left: 16px; }
+    .badge-end { top: 16px; right: 16px; }
+    .badge-episode { padding: 4px 12px; border-radius: 8px; background: rgba(0,0,0,.6); letter-spacing: .6px; }
+    .badge-upcoming { padding: 6px 12px; border-radius: 8px; background: #7b6ef0; }
+    .badge-watched { width: 48px; height: 48px; max-width: none; border-radius: 24px; background: #2dd49a; line-height: 48px; text-align: center; }
+    .badge-quality { right: 16px; bottom: 20px; padding: 4px 12px; border-radius: 12px; background: rgba(0,0,0,.62); font-size: 22px; letter-spacing: 1px; }
+    .tile-sub { font-size: 28px; color: rgba(255,255,255,.72); padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .detail-btn { font-size: 30px; font-weight: 650; padding: 16px 36px; margin: 0 16px 12px 0; border-radius: 20px; background: rgba(255,255,255,.12); color: #fff; text-shadow: none; }
     .detail-btn.primary { background: linear-gradient(90deg, #7b6ef0, #3fb6f5); color: #fff; }
     .detail-btn.cur { box-shadow: inset 0 0 0 2px #7b6ef0; }
     .detail-btn.focused { box-shadow: 0 0 0 4px #8e82ff; background: rgba(255,255,255,.22); }
     .detail-btn.primary.focused { background: linear-gradient(90deg, #7b6ef0, #3fb6f5); }
     .detail-episodes { position: relative; z-index: 1; margin-top: 30px; }
     .detail-seasons { display: flex; flex-wrap: wrap; padding: 5px; }
-    .detail-ep { box-sizing: border-box; flex: 0 0 288px; min-width: 0; }
-    .detail-ep-art { position: relative; width: 100%; height: 162px; border-radius: 11px; background: #202431; overflow: hidden; }
+    .detail-ep { box-sizing: border-box; flex: 0 0 640px; min-width: 0; }
+    .detail-ep-art { position: relative; width: 100%; height: 360px; border-radius: 24px; background: #202431; overflow: hidden; }
     .detail-ep-art img { width: 100%; height: 100%; object-fit: cover; }
     .detail-ep-art .tile-progress { position: absolute; left: 0; right: 0; bottom: 0; margin-top: 0; }
-    .detail-ep-check { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; line-height: 30px; border-radius: 50%; text-align: center; background: #7b6ef0; font-size: 19px; font-weight: 700; }
-    .detail-ep-code { font-size: 16px; font-weight: 700; letter-spacing: 1px; color: #3fb6f5; padding: 10px 2px 0; }
+    .detail-ep-check { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; line-height: 44px; border-radius: 50%; text-align: center; background: #7b6ef0; font-size: 24px; font-weight: 700; }
+    .detail-ep-code { font-size: 26px; font-weight: 700; letter-spacing: 1px; color: #3fb6f5; padding: 20px 4px 0; }
     .detail-ep.focused .detail-ep-art { box-shadow: 0 0 0 4px #8e82ff; }
     /* DEB-5651 (FR-53) — what an episode tile says: the facts line, the overview clamped to two lines (as #ov-showname does, so Chromium 63 draws it),
        the ribbon on the art, the season's count above the rail and the toggle rail under it (same 288 px columns, so each toggle sits under its tile). */
-    .detail-ep-facts { font-size: 15px; color: rgba(255,255,255,.72); padding: 2px 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .detail-ep-overview { font-size: 15px; line-height: 20px; max-height: 40px; color: rgba(255,255,255,.72); padding: 4px 2px 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-    .detail-ep-ribbon { position: absolute; left: 0; bottom: 0; padding: 4px 12px; border-radius: 0 9px 0 0; background: #7b6ef0; font-size: 15px; font-weight: 700; }
-    .detail-ep-count { font-size: 19px; color: rgba(255,255,255,.72); padding: 8px 5px 0; }
+    .detail-ep-facts { font-size: 26px; color: rgba(255,255,255,.72); padding: 6px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .detail-ep-overview { font-size: 26px; line-height: 36px; max-height: 72px; color: rgba(255,255,255,.72); padding: 8px 4px 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .detail-ep-ribbon { position: absolute; left: 0; bottom: 0; padding: 8px 20px; border-radius: 0 16px 0 0; background: #7b6ef0; font-size: 22px; font-weight: 700; }
+    .detail-ep-count { font-size: 28px; color: rgba(255,255,255,.72); padding: 8px 5px 0; }
     .detail-ep-toggles { margin-top: -25px; }
-    .detail-ep-toggle { box-sizing: border-box; flex: 0 0 288px; min-width: 0; padding: 8px 14px; border-radius: 9px; background: rgba(255,255,255,.12); font-size: 19px; font-weight: 650; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .detail-ep-toggle { box-sizing: border-box; flex: 0 0 640px; min-width: 0; padding: 12px 20px; border-radius: 20px; background: rgba(255,255,255,.12); font-size: 28px; font-weight: 650; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .detail-ep-toggle.on { color: #3fb6f5; }
     .detail-ep-toggle.focused { box-shadow: 0 0 0 4px #8e82ff; background: rgba(255,255,255,.22); }
     /* DEB-5631 (FR-7 amended) — the cast row: Android TV's CastCircle in DOM. The photo's holder is a .tile-art (FR-42's image cap counts
        it); the initials sit under it, so a person with no photo, or an image that fails, shows them on the plain circle. */
     .detail-cast { position: relative; z-index: 1; margin-top: 30px; }
-    .detail-face { box-sizing: border-box; flex: 0 0 150px; min-width: 0; text-align: center; transition: transform .2s cubic-bezier(.22,.61,.36,1); }
+    .detail-face { box-sizing: border-box; flex: 0 0 200px; min-width: 0; text-align: center; transition: transform .2s cubic-bezier(.22,.61,.36,1); }
     .detail-face.focused { transform: scale(1.1); }
-    .face-photo { position: relative; width: 108px; height: 108px; margin: 0 auto; border-radius: 50%; background: #202431; overflow: hidden; }
-    .face-initials { position: absolute; top: 0; right: 0; bottom: 0; left: 0; line-height: 108px; font-size: 33px; font-weight: 700; color: rgba(255,255,255,.72); }
+    .face-photo { position: relative; width: 144px; height: 144px; margin: 0 auto; border-radius: 50%; background: #202431; overflow: hidden; }
+    .face-initials { position: absolute; top: 0; right: 0; bottom: 0; left: 0; line-height: 144px; font-size: 44px; font-weight: 700; color: rgba(255,255,255,.72); }
     .face-photo .face-art { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: auto; height: auto; border-radius: 50%; background: none; }
     .detail-face.focused .face-photo { box-shadow: 0 0 0 4px #8e82ff; }
-    .face-name { font-size: 19px; font-weight: 600; padding: 12px 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.72); }
+    .face-name { font-size: 26px; font-weight: 600; padding: 16px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.72); }
     .detail-face.focused .face-name { color: #fff; }
-    .face-role { font-size: 16px; padding: 2px 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.72); opacity: .8; }
+    .face-role { font-size: 22px; padding: 2px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.72); opacity: .8; }
     /* DEB-5649 (FR-51) — More like this: Home's poster tiles in a detail rail, the page's last row. */
     .detail-related { position: relative; z-index: 1; margin-top: 30px; padding-bottom: 60px; }
     /* DEB-4659 FR-6 — six-column TV browse grid, using Home's tile treatment. */
@@ -412,8 +416,14 @@
     .browse-crumb { margin: 30px 0 0; color: rgba(255,255,255,.72); font-size: 18px; }
     .browse-crumb + .browse-heading { margin-top: 6px; }
     .browse-role { margin: 6px 0 0; color: rgba(255,255,255,.72); font-size: 19px; }
-    .browse-grid { display: flex; flex-wrap: wrap; margin: 18px -9px 0; }
-    .browse-grid .home-tile { flex: 0 0 calc(16.666% - 18px); margin: 0 9px 30px; }
+    .browse-grid { display: flex; flex-wrap: wrap; margin: 18px -16px 0; }
+    .browse-grid .home-tile { flex: 0 0 calc(16.666% - 32px); margin: 0 16px 40px; }
+    /* DEB-5852 (FR-1) — a grid keeps six columns, so its tiles grow with the page: the holder keeps its shape by padding, not by a fixed height. */
+    .browse-grid .tile-art { position: relative; height: 0; padding-bottom: 150%; }
+    .browse-grid .tile-landscape .tile-art { padding-bottom: 56.25%; }
+    .browse-grid .tile-square .tile-art { padding-bottom: 100%; }
+    .browse-grid .tile-art > * { position: absolute; top: 0; left: 0; }
+    .browse-grid .tile-letters { display: flex; align-items: center; justify-content: center; line-height: normal; }
     /* DEB-5698 (FR-64): the box that holds the place of a grid row out of range; its height is set when its tiles go. */
     .browse-grid .browse-gap { flex: 0 0 100%; margin: 0; }
     /* DEB-4662 FR-8 — the search field is a real input; the results reuse the browse grid. */
@@ -450,7 +460,7 @@
     .skel-heading { width: 240px; height: 26px; margin-bottom: 18px; }
     .skel-rail { display: flex; overflow: hidden; padding: 5px; }
     .skel-rail > * + * { margin-left: 18px; }
-    .skel-rail .home-tile { flex: 0 0 176px; }
+    .skel-rail .home-tile { flex: 0 0 310px; }
     .skel-caption { width: 130px; height: 18px; margin: 10px 2px 2px; }
     .skel-count { width: 200px; height: 22px; margin-top: 8px; }
     .skeleton-grid .browse-grid { overflow: hidden; height: calc(100vh - 290px); }
