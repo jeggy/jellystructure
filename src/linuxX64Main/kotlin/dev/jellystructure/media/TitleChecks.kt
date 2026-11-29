@@ -3,6 +3,11 @@ package dev.jellystructure.media
 import dev.jellystructure.config.AppConfig
 import dev.jellystructure.config.FileCheckSteps
 import dev.jellystructure.config.PipelineStep
+import dev.jellystructure.config.ProcessingFeatures
+import dev.jellystructure.config.featureOn
+import dev.jellystructure.config.partOn
+import dev.jellystructure.config.processingOrDerived
+import dev.jellystructure.config.processingSteps
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.needsRecommendationSignals
@@ -35,6 +40,10 @@ data class StepCheckDto(
     @SerialName("refresh_blocked") val refreshBlocked: Boolean = false,
     @SerialName("refresh_blocked_why") val refreshBlockedWhy: String? = null,
     val files: List<FileCheckRowDto> = emptyList(),
+    /** DEB-2198 (FR-10.4) — the feature this row is (or a sub-row belongs to): `find`, `metadata`, `segments`, `health`, `subtitles`, `direct_play`. */
+    val feature: String? = null,
+    /** DEB-2198 — set on File health's three sub-rows: the feature row they sit under. Null on every feature row. */
+    val parent: String? = null,
 )
 
 @Serializable
@@ -70,9 +79,11 @@ class TitleChecks(
     fun forItem(item: MediaItem, config: AppConfig): TitleChecksDto {
         val nowMs = store.nowMs()
         val currentYear = yearFromEpochMs(nowMs)
-        val configured = config.scan.pipeline.ifEmpty { effectivePipeline(config) }
-        val steps = cardSteps(configured)
-        val scanStep = steps.first()
+        // DEB-2198 (FR-10.4) — one row per feature that applies to this title (FR-303), every step with its switch read from Settings ▸ Processing.
+        val processing = config.processingOrDerived()
+        val optionsOf = config.processingSteps().associateBy { it.step }
+        fun opts(step: String) = optionsOf[step] ?: PipelineStep(step = step, enabled = false)
+        val scanStep = opts("scan_files")
         val runs = stepRuns?.forItem(item.id) ?: emptyMap()
         val active = db.mediaJobQueries.activeFileChecksForItem(item.id, FileCheckSchedule.JOB_TYPES).executeAsList()
             .mapNotNull { it.dedupe_key }.toSet()
@@ -89,46 +100,131 @@ class TitleChecks(
             else -> dueLine(nextScanMs, nowMs)
         }
 
-        return TitleChecksDto(steps.map { step ->
-            val label = STEP_LABELS[step.step] ?: step.step
-            val run = runs[step.step]
-            fun off() = !step.enabled
-            when (step.step) {
-                "scan_files" -> StepCheckDto(
-                    step = step.step, label = label, enabled = true,
-                    lastAt = lastScanMs?.div(1000), last = lastScanMs?.let { dayText(it, nowMs) } ?: "not yet",
-                    outcome = lastScanMs?.let { StepRunStore.OK }, nextDueAt = nextScanMs?.div(1000), nextDue = nextScanText, action = "sync",
-                )
-                FileCheckSteps.VERIFY, FileCheckSteps.LENGTHS -> fileStep(item, step, label, active, nowMs, currentYear)
-                FileCheckSteps.SUBTITLES -> subtitleStep(item, step, label, active, nowMs)
-                FileCheckSteps.AVSYNC -> avSyncStep(item, step, label, active, nowMs)
-                else -> StepCheckDto(
-                    step = step.step, label = label, enabled = step.enabled,
-                    lastAt = run?.ran_at, last = run?.ran_at?.let { dayText(it * 1000, nowMs) } ?: "not yet",
-                    outcome = run?.outcome, detail = run?.detail,
-                    nextDueAt = if (off()) null else nextScanMs?.takeIf { dueWithScan(step, item) }?.div(1000),
-                    nextDue = when {
-                        off() -> "off"
-                        step.step == "sync_jellyfin" -> "when its NFO changes"
-                        step.step == "detect_segments" && step.scope != "all" -> "when a marker is missing"
-                        step.step == "pull_tmdb" && step.scope != "all" && item.tmdbId != null && !item.needsRecommendationSignals() -> "only while unmatched"
-                        step.step == "fetch_artwork" && step.scope != "all" -> "when artwork is missing"
-                        step.step == "sync_imdb_ratings" && item.imdbId.isNullOrBlank() -> "no IMDb id"
-                        nextScanText == "every run" || nextScanText == "never" -> nextScanText
-                        else -> "$nextScanText, with the next scan"
-                    },
-                    action = ACTIONS[step.step],
-                )
-            }
-        })
+        val rows = mutableListOf<StepCheckDto>()
+        val names = ProcessingFeatures.ALL.associate { it.id to it.name }
+        // Find new & changed — `scan_files` reads the scan's own `last_examined_at`.
+        rows += StepCheckDto(
+            step = "scan_files", label = names.getValue(ProcessingFeatures.FIND), enabled = true,
+            lastAt = lastScanMs?.div(1000), last = lastScanMs?.let { dayText(it, nowMs) } ?: "not yet",
+            outcome = lastScanMs?.let { StepRunStore.OK }, nextDueAt = nextScanMs?.div(1000), nextDue = nextScanText,
+            action = ProcessingFeatures.FIND, feature = ProcessingFeatures.FIND,
+        )
+        rows += metadataRow(item, processing, runs, nextScanMs, nextScanText, nowMs, names.getValue(ProcessingFeatures.METADATA))
+        if (item.kind != dev.jellystructure.model.MediaKind.MUSIC_VIDEO) {
+            rows += segmentsRow(item, opts("detect_segments"), processing.segments.enabled, runs["detect_segments"], nextScanMs, nextScanText, nowMs, names.getValue(ProcessingFeatures.SEGMENTS))
+            val verify = fileStep(item, opts(FileCheckSteps.VERIFY), "Read files end to end", active, nowMs, currentYear).copy(parent = ProcessingFeatures.HEALTH, feature = ProcessingFeatures.HEALTH, enabled = processing.partOn(FileCheckSteps.VERIFY))
+            val lengths = fileStep(item, opts(FileCheckSteps.LENGTHS), "Track lengths", active, nowMs, currentYear).copy(parent = ProcessingFeatures.HEALTH, feature = ProcessingFeatures.HEALTH, enabled = processing.partOn(FileCheckSteps.LENGTHS))
+            val avSync = avSyncStep(item, opts(FileCheckSteps.AVSYNC), STEP_LABELS.getValue(FileCheckSteps.AVSYNC), active, nowMs).copy(parent = ProcessingFeatures.HEALTH, feature = ProcessingFeatures.HEALTH)
+            rows += healthRow(listOf(verify, lengths, avSync), processing.health.enabled, names.getValue(ProcessingFeatures.HEALTH))
+            rows += verify; rows += lengths; rows += avSync
+            rows += subtitlesRow(item, opts(FileCheckSteps.SUBTITLES), processing.subtitles.enabled, runs["prewarm_subtitles"], active, nowMs, names.getValue(ProcessingFeatures.SUBTITLES))
+            directPlayRow(item, names.getValue(ProcessingFeatures.DIRECT_PLAY), nowMs)?.let { rows += it }
+        }
+        return TitleChecksDto(rows)
     }
 
-    private fun dueWithScan(step: PipelineStep, item: MediaItem): Boolean = when (step.step) {
-        "sync_jellyfin" -> false
-        "detect_segments", "fetch_artwork" -> step.scope == "all"
-        "pull_tmdb" -> step.scope == "all" || item.tmdbId == null || item.needsRecommendationSignals()  // Phase 269
-        "sync_imdb_ratings" -> !item.imdbId.isNullOrBlank()
-        else -> true
+    /** Metadata & artwork — one row for its parts and telling Jellyfin: the latest *last ran*, the worst outcome, and what changed (FR-10.4). */
+    private fun metadataRow(
+        item: MediaItem, p: dev.jellystructure.config.ProcessingConfig, runs: Map<String, dev.jellystructure.db.Item_step_run>,
+        nextScanMs: Long?, nextScanText: String, nowMs: Long, label: String,
+    ): StepCheckDto {
+        val steps = ProcessingFeatures.feature(ProcessingFeatures.METADATA)!!.parts.map { it.step } + ProcessingFeatures.TELL_JELLYFIN
+        val mine = steps.mapNotNull { runs[it] }
+        val on = p.featureOn(ProcessingFeatures.METADATA)
+        val lastSec = mine.maxOfOrNull { it.ran_at }
+        val outcome = when {
+            mine.isEmpty() -> null
+            mine.any { it.outcome == StepRunStore.FAILED } -> StepRunStore.FAILED
+            mine.any { it.outcome == StepRunStore.CHANGED } -> StepRunStore.CHANGED
+            mine.all { it.outcome == StepRunStore.SKIPPED } -> StepRunStore.SKIPPED
+            else -> StepRunStore.OK
+        }
+        val detail = mine.filter { it.outcome == StepRunStore.CHANGED || it.outcome == StepRunStore.FAILED || it.outcome == StepRunStore.SKIPPED }
+            .joinToString(" · ") { "${ProcessingFeatures.partName(it.step) ?: STEP_LABELS[it.step] ?: it.step}: ${it.detail ?: it.outcome}" }.ifEmpty { null }
+        return StepCheckDto(
+            step = ProcessingFeatures.METADATA, label = label, enabled = on,
+            lastAt = lastSec, last = lastSec?.let { dayText(it * 1000, nowMs) } ?: "not yet",
+            outcome = outcome, detail = detail,
+            nextDueAt = if (on) nextScanMs?.div(1000) else null,
+            nextDue = when {
+                !on -> "off"
+                nextScanText == "every run" || nextScanText == "never" -> nextScanText
+                else -> "$nextScanText, with the next scan"
+            },
+            action = ProcessingFeatures.METADATA, feature = ProcessingFeatures.METADATA,
+        )
+    }
+
+    private fun segmentsRow(
+        item: MediaItem, step: PipelineStep, on: Boolean, run: dev.jellystructure.db.Item_step_run?,
+        nextScanMs: Long?, nextScanText: String, nowMs: Long, label: String,
+    ) = StepCheckDto(
+        step = "detect_segments", label = label, enabled = on,
+        lastAt = run?.ran_at, last = run?.ran_at?.let { dayText(it * 1000, nowMs) } ?: "not yet",
+        outcome = run?.outcome, detail = run?.detail,
+        nextDueAt = if (on && step.scope == "all") nextScanMs?.div(1000) else null,
+        nextDue = when {
+            !on -> "off"
+            step.scope != "all" -> "when a marker is missing"
+            nextScanText == "every run" || nextScanText == "never" -> nextScanText
+            else -> "$nextScanText, with the next scan"
+        },
+        action = ProcessingFeatures.SEGMENTS, feature = ProcessingFeatures.SEGMENTS,
+    )
+
+    /** File health's own row: the latest of its three parts, the worst of their states; the parts are the sub-rows under it. */
+    private fun healthRow(parts: List<StepCheckDto>, on: Boolean, label: String): StepCheckDto {
+        val live = parts.filter { it.enabled }
+        val lastAt = parts.mapNotNull { it.lastAt }.maxOrNull()
+        val outcome = when {
+            live.any { it.outcome == "finding" } -> "finding"
+            live.any { it.outcome == "partial" } -> "partial"
+            live.any { it.outcome == "clean" } -> "clean"
+            else -> null
+        }
+        val soonest = live.mapNotNull { it.nextDueAt }.minOrNull()
+        return StepCheckDto(
+            step = ProcessingFeatures.HEALTH, label = label, enabled = on && live.isNotEmpty(),
+            lastAt = lastAt, last = parts.firstOrNull { it.lastAt == lastAt && lastAt != null }?.last ?: "not yet",
+            outcome = outcome, nextDueAt = soonest,
+            nextDue = when {
+                !on || live.isEmpty() -> "off"
+                live.any { it.nextDue == "queued" } -> "queued"
+                else -> live.firstOrNull { it.nextDueAt == soonest && soonest != null }?.nextDue ?: live.first().nextDue
+            },
+            action = ProcessingFeatures.HEALTH, feature = ProcessingFeatures.HEALTH,
+        )
+    }
+
+    /** Subtitles: the check's per-file line, with the pre-warm's own last run folded into what it says. */
+    private fun subtitlesRow(
+        item: MediaItem, step: PipelineStep, on: Boolean, prewarm: dev.jellystructure.db.Item_step_run?, active: Set<String>, nowMs: Long, label: String,
+    ): StepCheckDto {
+        val check = subtitleStep(item, step, label, active, nowMs)
+        val warmed = prewarm?.let { "pre-warmed ${dayText(it.ran_at * 1000, nowMs)}" }
+        return check.copy(
+            enabled = on, feature = ProcessingFeatures.SUBTITLES, action = ProcessingFeatures.SUBTITLES,
+            detail = listOfNotNull(warmed, check.detail).joinToString(" · ").ifEmpty { null },
+            lastAt = listOfNotNull(check.lastAt, prewarm?.ran_at).maxOrNull(),
+            last = listOfNotNull(check.lastAt, prewarm?.ran_at).maxOrNull()?.let { dayText(it * 1000, nowMs) } ?: "not yet",
+        )
+    }
+
+    /** Make files play directly — a row only for a title whose files have a repair to offer or a record of one (FR-303). */
+    private fun directPlayRow(item: MediaItem, label: String, nowMs: Long): StepCheckDto? {
+        val service = dev.jellystructure.filefix.FileFixService.current ?: return null
+        val rows = service.title(item.id).rows
+        if (rows.isEmpty()) return null
+        val waiting = rows.count { it.canAdd }
+        val on = dev.jellystructure.filefix.FixKind.entries.any { service.enabled(it) }
+        return StepCheckDto(
+            step = ProcessingFeatures.DIRECT_PLAY, label = label, enabled = on,
+            last = "not yet",
+            outcome = if (rows.any { it.state == "failed" }) StepRunStore.FAILED else if (rows.any { it.canRemove }) StepRunStore.OK else null,
+            detail = if (waiting > 0) "$waiting repair${if (waiting == 1) "" else "s"} waiting for you" else null,
+            nextDue = if (on) "every minute" else "off",
+            action = ProcessingFeatures.DIRECT_PLAY, feature = ProcessingFeatures.DIRECT_PLAY,
+        )
     }
 
     /** FR-261-10 — a file step's line (its latest check, its worst state, its earliest next due) and its files. */

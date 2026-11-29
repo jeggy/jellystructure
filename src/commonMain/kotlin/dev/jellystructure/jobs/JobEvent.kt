@@ -90,6 +90,11 @@ sealed class JobEvent {
     @Serializable @SerialName("processing_run")
     data class ProcessingRunChanged(val run: dev.jellystructure.model.ActivityRun) : JobEvent()
 
+    /** DEB-2198 (DEB-1664, FR-10.5) — work a person started for one title has finished, or an inline refresh of it has: an open title page asks
+     *  `GET /api/media/{id}/checks` again and moves its rows. Carries the title's id and nothing else. Never sent for the whole-library run's jobs (FR-12.2's rule). */
+    @Serializable @SerialName("title_checks")
+    data class TitleChecksChanged(val itemId: String) : JobEvent()
+
     /** DEB-2498 (FR-285-18) — a Dashboard overview build landed; an open Dashboard asks `GET /api/dashboard` again. Carries no data. */
     @Serializable @SerialName("dashboard_updated")
     data class DashboardUpdated(val computedAt: Long = 0) : JobEvent()

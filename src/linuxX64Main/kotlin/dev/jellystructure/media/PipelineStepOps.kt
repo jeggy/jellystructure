@@ -197,11 +197,12 @@ object PipelineStepOps {
 
     /** `sync_jellyfin` — full Jellyfin refresh when this item has an unsynced NFO change. Returns true
      *  when a refresh was performed. */
-    suspend fun syncJellyfin(item: MediaItem, store: MediaStore, jellyfinClient: JellyfinClient, cfg: AppConfig): Boolean {
-        if ((item.nfoWrittenAt ?: 0L) <= (item.jfSyncedAt ?: 0L)) return false
+    suspend fun syncJellyfin(item: MediaItem, store: MediaStore, jellyfinClient: JellyfinClient, cfg: AppConfig, force: Boolean = false, recursive: Boolean = false): Boolean {
+        // DEB-2198 (FR-10.2) — [force]: a title's own Sync Jellyfin / Checks ↻ tells Jellyfin whether or not the NFO changed since it last read it.
+        if (!force && (item.nfoWrittenAt ?: 0L) <= (item.jfSyncedAt ?: 0L)) return false
         if (cfg.apiKeys.jellyfinUrl.isBlank() || cfg.apiKeys.jellyfinToken.isBlank()) return false
         val jid = item.jellyfinId ?: return false
-        val ok = jellyfinClient.refreshItem(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, jid, full = true)
+        val ok = jellyfinClient.refreshItem(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, jid, full = true, recursive = recursive)
         // Phase 153 (FR-SCAN2-7) — a series-level refresh is not assumed to re-resolve a child episode's
         // numbering, so refresh each unnumbered episode's OWN item. This is the exact call verified live
         // to turn IndexNumber=null into the right number (and to restore the series to Jellyfin's NextUp)

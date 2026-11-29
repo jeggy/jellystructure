@@ -129,7 +129,25 @@ data class StepCheck(
     @SerialName("refresh_blocked") val refreshBlocked: Boolean = false,
     @SerialName("refresh_blocked_why") val refreshBlockedWhy: String? = null,
     val files: List<FileCheckRow> = emptyList(),
+    // DEB-2198 (FR-10.4) — the feature a row is, and for File health's three sub-rows the feature row they sit under.
+    val feature: String? = null, val parent: String? = null,
 )
+
+/** DEB-2198 (FR-10.1) — mirrors dev.jellystructure.media.RefreshMenuDto: the title's Refresh ▾ menu, every word the server's. */
+@Serializable
+data class RefreshMenu(val items: List<RefreshItem> = emptyList(), val seasons: List<RefreshSeason> = emptyList(), val note: String = "")
+
+@Serializable
+data class RefreshItem(val feature: String, val name: String, val hint: String? = null, val live: Boolean = true, val reason: String? = null, val skips: Int = 0)
+
+@Serializable
+data class RefreshSeason(val season: Int, val name: String)
+
+@Serializable
+data class RefreshPart(val part: String, val name: String, val outcome: String, val detail: String? = null)
+
+@Serializable
+data class RefreshResult(val feature: String, val name: String, val ran: List<RefreshPart> = emptyList(), val skipped: List<RefreshPart> = emptyList(), val sentence: String = "", val queued: Boolean = false)
 
 @Serializable
 data class FileCheckRow(
@@ -511,9 +529,9 @@ object MediaApi {
         httpClient.get("/api/media/$id/nfo/writable").body<NfoWritableResult>()
     }.getOrNull()
 
-    /** [refresh] false is the Save → Jellyfin chain's: its last step, `/jellyfin-refresh`, refreshes once (DEB-5540, FR-2). */
-    suspend fun writeNfo(id: String, refresh: Boolean = true): Pair<NfoWriteResult?, String?> = runCatching {
-        val response = httpClient.post("/api/media/$id/nfo" + if (refresh) "" else "?refresh=false")
+    /** Writes the NFO to disk and tells Jellyfin nothing — *Save → disk* (DEB-2198, FR-10.2). [refresh] true also refreshes the title in Jellyfin once. */
+    suspend fun writeNfo(id: String, refresh: Boolean = false): Pair<NfoWriteResult?, String?> = runCatching {
+        val response = httpClient.post("/api/media/$id/nfo" + if (refresh) "?refresh=true" else "?refresh=false")
         if (response.status == HttpStatusCode.OK) {
             Pair(response.body<NfoWriteResult>(), null)
         } else {
@@ -785,6 +803,21 @@ object MediaApi {
         else runCatching { KJson.parseToJsonElement(response.bodyAsText()).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
             ?: "Could not flag them (${response.status.value})."
     }.getOrElse { "Could not reach the server." }
+
+    /** DEB-2198 (FR-10.1) — the title's Refresh ▾ menu; [season] asks it for one season of a series. */
+    suspend fun getRefreshMenu(id: String, season: Int? = null): RefreshMenu? = runCatching {
+        httpClient.get("/api/media/$id/refresh" + if (season != null) "?season=$season" else "").body<RefreshMenu>()
+    }.getOrNull()
+
+    /** DEB-2198 (FR-10.1–3) — one feature for this title. The result, or the server's sentence for why it did not run (a 409 carries its reason). */
+    suspend fun refreshTitle(id: String, feature: String, season: Int? = null): Pair<RefreshResult?, String?> = runCatching {
+        val response = httpClient.post("/api/media/$id/refresh/$feature") {
+            setBody(if (season != null) """{"season":$season}""" else "{}")
+            contentType(ContentType.Application.Json)
+        }
+        if (response.status.isSuccess()) Pair(response.body<RefreshResult>(), null)
+        else Pair(null, runCatching { KJson.parseToJsonElement(response.bodyAsText()).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull() ?: "It did not run (${response.status.value}).")
+    }.getOrElse { Pair(null, "Could not reach the server.") }
 
     /** Phase 261 (FR-261-10/11) — the title page's Checks card. */
     suspend fun getTitleChecks(id: String): TitleChecks? = runCatching {

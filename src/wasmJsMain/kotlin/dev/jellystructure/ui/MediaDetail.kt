@@ -830,6 +830,10 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
             </div>
           </span>""" else ""
           }}
+          <span class="menu-wrap pfx" id="refresh-menu">
+            <span class="btn sm primary menu-btn" id="refresh-menu-btn">Refresh <span class="caret">▾</span></span>
+            <div class="menu pf-menu" id="refresh-menu-body"><div class="mh">Loading…</div></div>
+          </span>
           <span class="menu-wrap" id="repull-menu">
             <span class="btn sm ghost menu-btn">Re-pull <span class="caret">▾</span></span>
             <div class="menu">
@@ -1126,6 +1130,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         scope.launch { handleWriteNfo(item.id, refresh = true, scope = scope) }
     }
     wirePagebarMenus()
+    wireRefreshMenu(item, scope, container)   // DEB-2198 (FR-10.1)
 
     // Artwork tab (Phase 47) is built lazily by loadArtworkTab() on first show / tab switch.
 
@@ -3388,14 +3393,94 @@ private suspend fun loadFileIntegrity(item: MediaItem, scope: CoroutineScope) {
 // merged into it. One block per file with findings: what, what a viewer experiences, who is affected, the
 // suggested fix with its command. Unchecked files get nothing here — 254's one quiet line already covers
 // them, and its Check now runs both checks (FR-255-6).
+/** DEB-2198 (FR-10.5) — the open title page's Checks card moves when the server says work for this title finished. Carries nothing but the id; the page asks again. */
+object TitleChecksLive {
+    private var itemId: String? = null
+    private var reload: (() -> Unit)? = null
+    fun watch(id: String, onChange: () -> Unit) { itemId = id; reload = onChange }
+    fun event(id: String) { if (id == itemId) reload?.invoke() }
+}
+
+/** The feature ids a Checks row's ↻ and a Refresh ▾ item share (FR-10): the server's route takes them as they are. */
+private val FEATURE_ACTIONS = setOf("find", "metadata", "segments", "health", "subtitles", "direct_play")
+
 /**
- * Phase 261 (FR-261-10/11) — the Overview's *Checks* card: one line per pipeline step for this title, in
- * pipeline order — *Verify files · 3 Aug · clean · next due 2031*. Every word and date is the server's
- * (`GET /api/media/{id}/checks`); this only lays them out. The two file steps open to their files, a series
- * grouped per season. A ↻ appears only where the title already has that action.
+ * DEB-2198 (DEB-1664, FR-10.1–3) — Refresh ▾ in the title's header: the features that apply to this title, each with the server's own reason when it cannot run
+ * and what it would leave out. A series chooses the whole series or one season. Every word is `GET /api/media/{id}/refresh`; the page composes none of it.
+ */
+private fun wireRefreshMenu(item: MediaItem, scope: CoroutineScope, container: Element) {
+    val btn = document.getElementById("refresh-menu-btn") as? HTMLElement ?: return
+    val body = document.getElementById("refresh-menu-body") as? HTMLElement ?: return
+    var season: Int? = null
+    var chooseSeason = false
+    var reload: () -> Unit = {}   // set below: drawing a menu can ask for it again (a season was chosen)
+
+    fun draw(menu: dev.jellystructure.api.RefreshMenu) {
+        val seasonScope = if (menu.seasons.isEmpty()) "" else """<div class="scope"><div class="mh" style="padding:0 0 7px">What to refresh</div>
+            <span class="seg"><span data-scope="whole" class="${if (!chooseSeason) "on" else ""}">Whole series</span><span data-scope="season" class="${if (chooseSeason) "on" else ""}">One season</span></span>
+            ${if (chooseSeason) """<select class="select" id="refresh-season" style="margin-top:8px;width:100%;">${menu.seasons.joinToString("") { s -> """<option value="${s.season}"${if (s.season == season) " selected" else ""}>${s.name.esc()}</option>""" }}</select>""" else ""}
+          </div>"""
+        val noun = if (item.kind == MediaKind.TV_SHOW) "series" else "film"
+        val items = menu.items.joinToString("") { it ->
+            val line = it.reason ?: it.hint
+            """<div class="menu-item${if (it.live) "" else " dis"}" data-feature="${it.feature.esc()}"${if (it.live) "" else """ aria-disabled="true" title="${(it.reason ?: "").esc()}""""}>
+                 <div>${it.name.esc()}${line?.let { l -> """<span class="mi-sub">${l.esc()}</span>""" } ?: ""}</div>
+                 ${if (it.skips > 0) """<span class="badge flat">skips ${it.skips}</span>""" else ""}
+               </div>"""
+        }
+        body.innerHTML = """$seasonScope<div class="mh">Run now, for this $noun</div>$items<div class="mfoot">${menu.note.esc()} <a href="/activity" id="refresh-activity-link">Activity →</a></div>"""
+        // Open beside the button, but never off the right edge at 412 px: the menu is placed from the button, which the page bar may put right of centre.
+        body.style.removeProperty("right"); body.style.removeProperty("left")
+        if (body.getBoundingClientRect().right > kotlinx.browser.window.innerWidth - 8) { body.style.setProperty("left", "auto"); body.style.setProperty("right", "0") }
+        body.querySelector("#refresh-activity-link")?.addEventListener("click") { e -> e.preventDefault(); closeAllPagebarMenus(); App.navigate("/activity") }
+        val segs = body.querySelectorAll(".seg span")
+        for (i in 0 until segs.length) (segs.item(i) as? HTMLElement)?.addEventListener("click") { ev ->
+            ev.stopPropagation()
+            chooseSeason = (segs.item(i) as HTMLElement).getAttribute("data-scope") == "season"
+            if (chooseSeason && season == null) season = menu.seasons.firstOrNull()?.season
+            if (!chooseSeason) season = null
+            reload()
+        }
+        (body.querySelector("#refresh-season") as? HTMLElement)?.addEventListener("click") { it.stopPropagation() }
+        (body.querySelector("#refresh-season") as? HTMLElement)?.addEventListener("change") { ev ->
+            ev.stopPropagation()
+            season = ((ev.target as? org.w3c.dom.HTMLSelectElement)?.value)?.toIntOrNull()
+            reload()
+        }
+        val rows = body.querySelectorAll(".menu-item[data-feature]")
+        for (i in 0 until rows.length) {
+            val row = rows.item(i) as? HTMLElement ?: continue
+            if (row.classList.contains("dis")) { row.addEventListener("click") { ev -> ev.stopPropagation() }; continue }
+            row.addEventListener("click") {
+                val feature = row.getAttribute("data-feature") ?: return@addEventListener
+                closeAllPagebarMenus()
+                scope.launch {
+                    val (result, error) = MediaApi.refreshTitle(item.id, feature, season)
+                    showDetailMsg(result?.sentence ?: error ?: "It did not run.", result != null)
+                    // Find and Metadata & artwork change what the page shows (title, artwork, ratings): the page reads the title again.
+                    if (result != null && (feature == "find" || feature == "metadata")) renderMediaDetail(container, scope, item.id)
+                }
+            }
+        }
+    }
+    suspend fun load() {
+        val menu = MediaApi.getRefreshMenu(item.id, season)
+        if (menu == null) body.innerHTML = """<div class="mh">Could not load what can be refreshed.</div>""" else draw(menu)
+    }
+    reload = { scope.launch { load() } }
+    btn.addEventListener("click") { reload() }
+}
+
+/**
+ * Phase 261 (FR-261-10/11), DEB-2198 (FR-10.4–5) — the Overview's *Checks* card: one row per feature that applies to this title (`GET /api/media/{id}/checks`),
+ * File health's three parts as sub-rows, a chip, *last ran*, *next due* and ↻. Every word and date is the server's; this only lays them out. A ↻ runs its row's
+ * Refresh item, and the row moves from the server's push (`title_checks`) when the work finishes, never from anything this page works out. A ↻ that cannot act
+ * is shown, disabled, with its reason: a popover beside it, and at phone width a line under its row (FR-11).
  */
 private suspend fun loadChecksCard(item: MediaItem, scope: CoroutineScope) {
     val card = document.getElementById("checks-card") as? HTMLElement ?: return
+    TitleChecksLive.watch(item.id) { scope.launch { loadChecksCard(item, scope) } }
+    card.classList.add("pfx")
     val checks = MediaApi.getTitleChecks(item.id)
     if (checks == null) {
         card.innerHTML = """<div class="row center"><h4 style="margin:0;">Checks</h4></div><div class="tiny muted" style="margin-top:8px;">Could not load what this title has been checked against.</div>"""
@@ -3414,59 +3499,89 @@ private suspend fun loadChecksCard(item: MediaItem, scope: CoroutineScope) {
              ${when (f.state) {
                  "unchecked" -> badge(null)
                  // FR-317-41 — measured and settled, so neither *not yet* nor a finding: the neutral chip.
-                 "cant_tell" -> """<span class="badge">can't tell</span>"""
-                 "skipped" -> """<span class="badge">skipped</span>"""
+                 "cant_tell" -> """<span class="badge flat">can't tell</span>"""
+                 "skipped" -> """<span class="badge flat">skipped</span>"""
                  else -> badge(f.state)
              }}
              <span class="muted">${f.nextDue.esc()}</span>
              ${f.detail?.let { """<span style="flex-basis:100%;padding-left:84px;color:var(--bad);">${it.esc()}</span>""" } ?: ""}
            </div>"""
     val isTvShow = item.kind == MediaKind.TV_SHOW
-    val lines = checks.steps.joinToString("") { st ->
-        val act = st.action?.takeIf { st.enabled }?.let {
-            if (st.refreshBlocked) {
-                // FR-317-41 — blocked, not hidden: it keeps its place, is disabled, and the server's sentence
-                // opens beside it on hover, focus or tap. No `chk-act` class, so no click ever runs it.
-                val why = st.refreshBlockedWhy.orEmpty().esc()
-                """<span class="chk-act-wrap"><span class="btn sm ghost chk-blocked" tabindex="0" role="button" aria-disabled="true" aria-label="Run it for this title now (unavailable)" style="padding:2px 8px;">↻</span><span class="chk-pop" role="tooltip">$why</span></span>"""
-            } else {
-                """<span class="btn sm ghost chk-act" data-action="$it" title="Run it for this title now" style="padding:2px 8px;">↻</span>"""
-            }
-        } ?: ""
-        val files = if (st.files.isEmpty()) "" else {
-            val body = if (isTvShow) st.files.groupBy { it.season }.entries.sortedBy { it.key ?: -1 }.joinToString("") { (season, rows) ->
-                """<div class="tiny" style="margin:6px 0 2px;"><b>${season?.let { "S${it.toString().padStart(2, '0')}" } ?: "Specials"}</b> <span class="muted">· ${rows.size} file${if (rows.size != 1) "s" else ""}</span></div>""" +
-                    rows.joinToString("") { fileRow(it) }
-            } else st.files.joinToString("") { fileRow(it) }
-            """<details style="margin:2px 0 6px 0;"><summary class="tiny muted" style="cursor:pointer;">${st.files.size} file${if (st.files.size != 1) "s" else ""}</summary>$body</details>"""
+    /** The ↻: live, or disabled with the server's reason (a feature that is off, FR-317-41's blocked re-measure). */
+    fun rerun(st: dev.jellystructure.api.StepCheck): String {
+        val why = when {
+            st.refreshBlocked -> st.refreshBlockedWhy.orEmpty()
+            !st.enabled && st.action != null -> "Off in Settings — nothing in it runs."
+            else -> null
         }
-        """<div style="border-bottom:1px dashed var(--line);padding:6px 0;${if (!st.enabled) "opacity:.55;" else ""}">
-             <div class="row center" style="gap:10px;flex-wrap:wrap;">
-               <b style="min-width:150px;font-size:.86rem;">${st.label.esc()}</b>
-               <span class="tiny muted" style="min-width:84px;">${st.last.esc()}</span>
-               ${if (st.enabled) badge(st.outcome) else """<span class="badge">off</span>"""}
-               <span class="tiny">${st.nextDue.esc()}</span>
-               ${st.detail?.let { """<span class="tiny muted" title="${it.esc()}" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.esc()}</span>""" } ?: ""}
-               <span class="spacer"></span>
-               $act
-             </div>
-             $files
+        return when {
+            why != null -> """<div class="rr-wrap"><span class="rr dis" tabindex="0" role="button" aria-disabled="true" aria-label="Run it for this title now (unavailable)" data-why="${why.esc()}">↻</span></div>"""
+            st.action == null -> """<div class="rr-wrap"></div>"""
+            else -> """<div class="rr-wrap"><span class="rr chk-act" tabindex="0" role="button" data-action="${st.action.esc()}" title="Run it for this title now" aria-label="Run ${st.label.esc()} for this title now">↻</span></div>"""
+        }
+    }
+    fun filesOf(st: dev.jellystructure.api.StepCheck): String {
+        if (st.files.isEmpty()) return ""
+        val body = if (isTvShow) st.files.groupBy { it.season }.entries.sortedBy { it.key ?: -1 }.joinToString("") { (season, rows) ->
+            """<div class="tiny" style="margin:6px 0 2px;"><b>${season?.let { "S${it.toString().padStart(2, '0')}" } ?: "Specials"}</b> <span class="muted">· ${rows.size} file${if (rows.size != 1) "s" else ""}</span></div>""" +
+                rows.joinToString("") { fileRow(it) }
+        } else st.files.joinToString("") { fileRow(it) }
+        return """<details style="margin:2px 0 6px 0;"><summary class="tiny muted" style="cursor:pointer;">${st.files.size} file${if (st.files.size != 1) "s" else ""}</summary>$body</details>"""
+    }
+    fun row(st: dev.jellystructure.api.StepCheck): String {
+        val chip = when {
+            !st.enabled -> """<span class="badge">off</span>"""
+            st.outcome == "skipped" -> """<span class="badge flat">skipped</span>"""
+            else -> badge(st.outcome)
+        }
+        val bad = st.outcome == "finding" || st.outcome == "failed"
+        val why = st.detail?.let { """<div class="why${if (bad) " bad" else ""}">${it.esc()}</div>""" } ?: ""
+        return """<div class="chk-row"${if (!st.enabled) """ style="opacity:.6;"""" else ""}>
+             <div class="n-wrap"><div class="n">${st.label.esc()} $chip</div>$why${filesOf(st)}
+               <div class="when-ph">Last ran ${st.last.esc()} · next ${st.nextDue.esc()}</div></div>
+             <div class="when"><b>Last ran</b>${st.last.esc()}</div>
+             <div class="when"><b>Next due</b>${st.nextDue.esc()}</div>
+             ${rerun(st)}
            </div>"""
     }
-    card.innerHTML = """<div class="row center"><h4 style="margin:0;">Checks</h4><span class="spacer"></span><span class="tiny muted">what this title has been checked against, and when</span></div>
-        <hr class="dash" style="margin:10px 0 4px;">$lines"""
-    val blocked = card.querySelectorAll(".chk-blocked")
+    val top = checks.steps.filter { it.parent == null }
+    val lines = top.joinToString("") { st ->
+        val subs = checks.steps.filter { it.parent == st.feature && it.parent != null && st.parent == null && st.step == st.feature }
+        row(st) + if (subs.isEmpty()) "" else """<div class="chk-sub">${subs.joinToString("") { row(it) }}</div>"""
+    }
+    card.innerHTML = """<div class="row center"><h4 style="margin:0;" class="fill">Checks</h4><span class="spacer"></span><span class="tiny muted">The same features, for this title</span></div>
+        <div class="chk" style="margin-top:10px;border-top:1px solid var(--line);">$lines</div>"""
+
+    // A disabled ↻'s reason: a popover beside it on hover, focus and tap — and at phone width (≤ 640 px) a line under its row, which a popover has no room for.
+    val blocked = card.querySelectorAll(".rr.dis")
     for (i in 0 until blocked.length) {
         val btn = blocked.item(i) as? HTMLElement ?: continue
-        val pop = btn.nextElementSibling as? HTMLElement ?: continue
-        fun show(on: Boolean) { if (on) pop.classList.add("open") else pop.classList.remove("open") }
-        btn.addEventListener("mouseenter") { show(true) }
-        btn.addEventListener("mouseleave") { show(false) }
-        btn.addEventListener("focus") { show(true) }
-        btn.addEventListener("blur") { show(false) }
-        // A tap only ever opens: a touch browser has already opened it with mouseenter/focus by the time `click`
-        // fires, so a toggle here would close it again. A tap elsewhere closes it through blur/mouseleave.
-        btn.addEventListener("click") { show(true) }
+        val why = btn.getAttribute("data-why").orEmpty()
+        val wrap = btn.parentElement as? HTMLElement ?: continue
+        val rowEl = btn.closest(".chk-row") as? HTMLElement
+        fun narrow() = kotlinx.browser.window.innerWidth <= 640
+        fun show(on: Boolean) {
+            if (narrow()) {
+                val line = rowEl?.querySelector(".n-wrap")
+                line?.querySelector(".rr-reason")?.remove()
+                if (on) {
+                    val el = document.createElement("div"); el.className = "why rr-reason"; el.textContent = why
+                    line?.appendChild(el)
+                }
+            } else {
+                wrap.querySelector(".pf-pop")?.remove()
+                if (on) {
+                    val pop = document.createElement("div"); pop.className = "pf-pop"; pop.setAttribute("role", "tooltip"); pop.textContent = why
+                    wrap.appendChild(pop)
+                }
+            }
+        }
+        btn.addEventListener("mouseenter") { if (!narrow()) show(true) }
+        btn.addEventListener("mouseleave") { if (!narrow()) show(false) }
+        btn.addEventListener("focus") { if (!narrow()) show(true) }
+        btn.addEventListener("blur") { if (!narrow()) show(false) }
+        // A tap opens it; at phone width a second tap closes the line, as the line has no hover to leave.
+        btn.addEventListener("click") { show(if (narrow()) rowEl?.querySelector(".rr-reason") == null else true) }
     }
     val buttons = card.querySelectorAll(".chk-act")
     for (i in 0 until buttons.length) {
@@ -3475,22 +3590,20 @@ private suspend fun loadChecksCard(item: MediaItem, scope: CoroutineScope) {
             val action = btn.getAttribute("data-action") ?: return@addEventListener
             btn.textContent = "…"
             scope.launch {
-                when (action) {
-                    "sync" -> MediaApi.syncMedia(item.id)
-                    "sync_metadata" -> MediaApi.syncMedia(item.id, "series")
-                    "fetch_artwork" -> MediaApi.fetchArtwork(item.id)
-                    "write_nfo" -> MediaApi.writeNfo(item.id)
-                    "jellyfin_refresh" -> MediaApi.jellyfinRefresh(item.id)
-                    "sync_imdb" -> MediaApi.syncImdbRating(item.id)
-                    "check_verify" -> MediaApi.checkFileIntegrity(item.id, check = "verify", force = true)
-                    "check_lengths" -> MediaApi.checkFileIntegrity(item.id, check = "lengths", force = true)
-                    "check_subtitles" -> MediaApi.checkFileIntegrity(item.id, check = "subtitles", force = true)
-                    "check_avsync" -> MediaApi.checkFileIntegrity(item.id, check = "avsync", force = true)   // Phase 317
+                when {
+                    action in FEATURE_ACTIONS -> {
+                        val (result, error) = MediaApi.refreshTitle(item.id, action)
+                        showDetailMsg(result?.sentence ?: error ?: "It did not run.", result != null)
+                    }
+                    action == "check_verify" -> MediaApi.checkFileIntegrity(item.id, check = "verify", force = true)
+                    action == "check_lengths" -> MediaApi.checkFileIntegrity(item.id, check = "lengths", force = true)
+                    action == "check_avsync" -> MediaApi.checkFileIntegrity(item.id, check = "avsync", force = true)   // Phase 317
                 }
+                // The server asks again through its push when queued work finishes; this is the answer to the click itself.
                 loadChecksCard(item, scope)
-                if (action == "check_subtitles") loadSubtitleVerdicts(item, scope)
-                if (action == "check_avsync") loadAvSync(item)
-                if (action == "check_verify") loadTimeline(item)   // DEB-3637 — the same read
+                if (action == "subtitles") loadSubtitleVerdicts(item, scope)
+                if (action == "check_avsync" || action == "health") loadAvSync(item)
+                if (action == "check_verify" || action == "health") loadTimeline(item)   // DEB-3637 — the same read
             }
         }
     }
@@ -4743,8 +4856,8 @@ private suspend fun handleWriteNfo(id: String, refresh: Boolean = false, scope: 
     face?.setAttribute("disabled", "true"); face?.textContent = "Writing…"
 
     // DEB-5540 (FR-2) — in the Save → Jellyfin chain the NFO and artwork steps do not refresh; the one
-    // /jellyfin-refresh at its end does.
-    val (result, error) = MediaApi.writeNfo(id, refresh = !refresh)
+    // /jellyfin-refresh at its end does. DEB-2198 (FR-10.2) — and *Save → disk* writes the files and tells Jellyfin nothing.
+    val (result, error) = MediaApi.writeNfo(id)
 
     if (result != null) {
         // The NFO raw tab re-fetches the on-disk files when activated (Phase 44), so no need to

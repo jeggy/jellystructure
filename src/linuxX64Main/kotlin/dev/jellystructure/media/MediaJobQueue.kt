@@ -850,6 +850,10 @@ class MediaJobQueue(
         }
 
         recordStepRun(row, outcome)
+        // DEB-2198 (FR-10.5) — a title page's Checks card moves when the work a PERSON started for it finishes. A background job (deferWhilePlaying) is the
+        // whole-library run's, thousands of them, and sends nothing (FR-12.2); a requeue in place is not a finish.
+        if (row.defer_while_playing == 0L && row.type in TITLE_CARD_JOB_TYPES && !(outcome is Requeue && outcome.inPlace))
+            broadcaster.broadcast(JobEvent.TitleChecksChanged(row.media_id))
         // FR-317-29 — the busy run belongs to a row that is still going round; anything terminal (and a
         // cancel from outside this lane's own branch is one) ends it, so the count can never be inherited.
         if (!(outcome is Requeue && outcome.inPlace)) avSyncBusyRun -= row.id
@@ -1818,6 +1822,10 @@ class MediaJobQueue(
         const val QUEUE_EMPTIED_TYPE = "queue_emptied"
         /** Phase 314 — a file every device can play directly: one file, one kind (FileFixService). */
         const val FILE_FIX_JOB = "file_fix"
+
+        /** DEB-2198 (FR-10.5) — the job types a title's Checks card shows a row for; one of them finishing for a person's click moves that card. */
+        val TITLE_CARD_JOB_TYPES: Set<String> = FileCheckSchedule.JOB_TYPES.toSet() +
+            setOf("segments_movie", "segments_season", "segments_episodes", "prewarm_subtitles", FILE_FIX_JOB)
     }
 }
 

@@ -237,6 +237,8 @@ fun Route.mediaRoutes(
         processingRuns = processingRuns,
         jellyfinCollections = jellyfinCollections,
     )
+    // DEB-2198 (DEB-1664, FR-10) — a title's Refresh ▾ and the per-title buttons that used to carry their own code.
+    val titleRefresh = dev.jellystructure.media.TitleRefresh(pipelineDeps)
     route("/media") {
         get {
             val kindStr = call.request.queryParameters["kind"]
@@ -601,10 +603,11 @@ fun Route.mediaRoutes(
                             // exactly like pushToJellyfin already does, or DriftEvaluator's
                             // jfSyncedAt < nfoWrittenAt predicate reports "Jellyfin hasn't re-read it yet"
                             // forever about a refresh that happened seconds earlier on this same request.
-                            // DEB-5540 (FR-2) — Save → Jellyfin sends `refresh=false` here: it ends in one
-                            // /jellyfin-refresh, not one refresh per step. Called on its own this still refreshes once.
+                            // DEB-2198 (DEB-1664, FR-10.2) — *Save → disk* writes the files and stops there (its menu has always said "no Jellyfin
+                            // refresh"): telling Jellyfin is Metadata & artwork's own step, which runs after the NFO files on its own. Only a caller that
+                            // asks (`?refresh=true`) gets the one title refresh; Save → Jellyfin ends in /jellyfin-refresh instead (DEB-5540, FR-2).
                             val cfg = configStore.current
-                            if (call.request.queryParameters["refresh"] != "false" && !item.jellyfinId.isNullOrBlank() && cfg.apiKeys.jellyfinUrl.isNotBlank()) {
+                            if (call.request.queryParameters["refresh"] == "true" && !item.jellyfinId.isNullOrBlank() && cfg.apiKeys.jellyfinUrl.isNotBlank()) {
                                 val refreshOk = jellyfinClient.refreshTitle(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, item.jellyfinId, item.kind == MediaKind.TV_SHOW)
                                 if (refreshOk) {
                                     store.updateOne((store.get(id) ?: item).copy(jfSyncedAt = nowEpochSec()))
@@ -1795,7 +1798,8 @@ fun Route.mediaRoutes(
             call.respond(enriched)
         }
 
-        // POST /api/media/{id}/sync — targeted full rescan for one item (no ScanTracker transitions)
+        // POST /api/media/{id}/sync — Find new & changed for this one title (DEB-2198, FR-10.2): its files re-read, nothing written to the NFO and
+        // nothing told to Jellyfin (those are Metadata & artwork's parts). `scope:"series"` is the metadata alone — the TMDB part's step function.
         post("/{id}/sync") {
             val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
@@ -1805,60 +1809,55 @@ fun Route.mediaRoutes(
             }
             @Serializable data class SyncReq(val scope: String = "episodes")
             val req = runCatching { call.receive<SyncReq>() }.getOrDefault(SyncReq())
-            // Phase 196 (FR-196-2) — only the branches that actually re-probe the files on disk may
-            // advance the freshness clock. `rescanMetadata` (the "series" scope, and every music video)
-            // re-fetches TMDB without reading a single file, so it must not.
-            val reExaminesFiles = when (item.kind) {
-                MediaKind.MOVIE -> true
-                MediaKind.TV_SHOW -> req.scope != "series"
-                MediaKind.MUSIC_VIDEO -> false
+            // A series' "series" scope and every music video re-fetch TMDB without reading a file: that is the TMDB part, not discovery.
+            val metadataOnly = item.kind == MediaKind.MUSIC_VIDEO || (item.kind == MediaKind.TV_SHOW && req.scope == "series")
+            if (metadataOnly) {
+                val part = titleRefresh.runPart(item, "pull_tmdb", configStore.current)
+                if (part == null || store.get(id)?.tmdbId == null) return@post call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "sync failed — file not found or no TMDB match"))
+            } else when (val r = titleRefresh.run(item, dev.jellystructure.config.ProcessingFeatures.FIND, null, configStore.current)) {
+                is dev.jellystructure.media.TitleRefresh.Outcome.Done -> {}
+                is dev.jellystructure.media.TitleRefresh.Outcome.Failed -> return@post call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "sync failed — file not found or no TMDB match"))
+                is dev.jellystructure.media.TitleRefresh.Outcome.Refused -> return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to r.reason))
             }
-            val updated = when (item.kind) {
-                MediaKind.MOVIE -> scanner.syncMovie(item)
-                MediaKind.TV_SHOW -> when (req.scope) {
-                    "series" -> scanner.rescanMetadata(item)
-                    else -> scanner.syncSeriesEpisodes(item)
-                }
-                // Phase 171 (reverses Phase 168): a music video can have a real TMDB match now, so
-                // route this through the same metadata-only rescan TV_SHOW's "series" scope uses —
-                // no per-file re-probe path exists for music videos (out of scope; filename parsing
-                // doesn't need a fresh ffprobe to redo), but a manually-set or freshly-searched tmdbId
-                // should actually get fetched, not silently dropped.
-                MediaKind.MUSIC_VIDEO -> scanner.rescanMetadata(item)
-            }?.let { artwork.stampHasStill(it) }
-            if (updated == null) {
-                call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "sync failed — file not found or no TMDB match"))
-                return@post
-            }
-            val enriched = sonarrEnrich?.enrichOne(updated) ?: updated
-            store.updateOne(enriched, examined = reExaminesFiles)
-            broadcaster.broadcast(JobEvent.ItemScanned("sync-$id", enriched))
-            mediaHistory.record(id, "sync", "kind=${item.kind.name.lowercase()} scope=${req.scope}")
-            pushToJellyfin(enriched, artwork, configStore, jellyfinClient, appScope, store, arrRescan)
-            call.respond(enriched)
+            call.respond(store.get(id) ?: item)
         }
 
-        // POST /api/media/{id}/trailer/refetch — Phase 130: re-run TMDB /videos + selection for this
-        // title only (no probe/re-scan of anything else). No usable video ⇒ trailer becomes null.
+        // GET /api/media/{id}/refresh — DEB-2198 (FR-10.1): the title's Refresh ▾ menu, every reason built here. `?season=n` asks it for one season of a series.
+        get("/{id}/refresh") {
+            val id = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.BadRequest)
+            val item = store.resolve(id) ?: return@get call.respond(HttpStatusCode.NotFound)
+            call.respond(titleRefresh.menu(item, call.request.queryParameters["season"]?.toIntOrNull(), configStore.current))
+        }
+
+        // POST /api/media/{id}/refresh/{feature} — DEB-2198 (FR-10.1–3): that feature's parts for this one title, through the engine's step functions.
+        // A feature that cannot run for the title answers 409 with the sentence the disabled menu item shows (FR-11).
+        post("/{id}/refresh/{feature}") {
+            val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            val feature = call.parameters["feature"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+            val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
+            val req = runCatching { call.receive<dev.jellystructure.media.RefreshRequest>() }.getOrDefault(dev.jellystructure.media.RefreshRequest())
+            if (feature == dev.jellystructure.config.ProcessingFeatures.FIND && scanTracker.running) {
+                return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "A scan is running. Wait for it, or cancel it on Now."))
+            }
+            when (val r = titleRefresh.run(item, feature, req.season, configStore.current)) {
+                is dev.jellystructure.media.TitleRefresh.Outcome.Done -> call.respond(if (r.result.queued) HttpStatusCode.Accepted else HttpStatusCode.OK, r.result)
+                is dev.jellystructure.media.TitleRefresh.Outcome.Refused -> call.respond(HttpStatusCode.Conflict, mapOf("error" to r.reason))
+                is dev.jellystructure.media.TitleRefresh.Outcome.Failed -> call.respond(HttpStatusCode.InternalServerError, mapOf("error" to r.reason))
+            }
+        }
+
+        // POST /api/media/{id}/trailer/refetch — Phase 130, DEB-2198 (FR-10.2): the TMDB part's own step function (its metadata pull re-selects the
+        // trailer; no usable video ⇒ the trailer becomes null), so what the automatic run does for a title is what this button does.
         post("/{id}/trailer/refetch") {
             val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
-            val tmdbId = item.tmdbId
-            if (tmdbId == null) {
+            if (item.tmdbId == null) {
                 call.respond(HttpStatusCode.BadRequest, mapOf("error" to "item has no TMDB id"))
                 return@post
             }
-            val video = if (item.kind == MediaKind.MOVIE) tmdbClient.getMovieVideos(tmdbId, item.originalLanguage.orEmpty())
-                else tmdbClient.getTvVideos(tmdbId, item.originalLanguage.orEmpty())
-            val trailer = video?.let { v ->
-                val site = if (v.site.equals("Vimeo", ignoreCase = true)) "vimeo" else "youtube"
-                val thumb = if (site == "vimeo") tmdbClient.resolveVimeoThumb(v.key) else null
-                MediaTrailer(site = site, key = v.key, name = v.name, thumb = thumb)
-            }
-            val updated = item.copy(trailer = trailer)
-            store.updateOne(updated)
-            mediaHistory.record(id, "trailer_refetch", if (trailer != null) "site=${trailer.site} key=${trailer.key}" else "no usable video")
-            call.respond(updated)
+            titleRefresh.runPart(item, "pull_tmdb", configStore.current)
+            mediaHistory.record(id, "trailer_refetch", (store.get(id)?.trailer)?.let { "site=${it.site} key=${it.key}" } ?: "no usable video")
+            call.respond(store.get(id) ?: item)
         }
 
         // DELETE /api/media/{id}/trailer — Phase 130: Clear — an explicit operator action, not
@@ -1872,22 +1871,18 @@ fun Route.mediaRoutes(
             call.respond(updated)
         }
 
-        // POST /api/media/{id}/imdb-rating/sync — Phase 131: manual per-title re-sync against
-        // imdbapi.dev. A failed/absent lookup leaves the previous stored rating intact.
+        // POST /api/media/{id}/imdb-rating/sync — Phase 131, DEB-2198 (FR-10.2): the IMDb part's step function. A failed/absent lookup leaves the previous
+        // stored rating intact, and the run is recorded for the Checks card like the automatic run's.
         post("/{id}/imdb-rating/sync") {
             val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
-            val imdbId = item.imdbId
-            if (imdbId.isNullOrBlank()) {
+            if (item.imdbId.isNullOrBlank()) {
                 call.respond(HttpStatusCode.BadRequest, mapOf("error" to "item has no IMDb id"))
                 return@post
             }
-            val fetched = imdbClient.getRating(imdbId)
-            val updated = if (fetched != null)
-                item.copy(imdbRating = dev.jellystructure.model.ImdbRating(fetched.aggregateRating, fetched.voteCount, dev.jellystructure.nowEpochSec()))
-            else item
-            if (fetched != null) store.updateOne(updated)
-            mediaHistory.record(id, "imdb_rating_sync", if (fetched != null) "rating=${fetched.aggregateRating} votes=${fetched.voteCount}" else "no rating returned")
+            val part = titleRefresh.runPart(item, "sync_imdb_ratings", configStore.current)
+            val updated = store.get(id) ?: item
+            mediaHistory.record(id, "imdb_rating_sync", updated.imdbRating?.takeIf { part?.outcome == dev.jellystructure.media.StepRunStore.CHANGED }?.let { "rating=${it.aggregateRating} votes=${it.voteCount}" } ?: "no rating returned")
             call.respond(updated)
         }
 
@@ -1907,34 +1902,26 @@ fun Route.mediaRoutes(
             }
             @Serializable data class SeasonSyncReq(val scope: String = "episodes")
             val req = runCatching { call.receive<SeasonSyncReq>() }.getOrDefault(SeasonSyncReq())
-            val (syncedItem, synced) = scanner.syncSeason(item, seasonNumber, probeFiles = req.scope != "season")
-            val updatedItem = artwork.stampHasStill(syncedItem)
-            store.updateOne(updatedItem)
-            broadcaster.broadcast(JobEvent.ItemScanned("sync-$id-s$seasonNumber", updatedItem))
-            mediaHistory.record(id, "season_sync", "season=$seasonNumber scope=${req.scope} synced=$synced")
-            pushToJellyfin(updatedItem, artwork, configStore, jellyfinClient, appScope, store, arrRescan)
+            // DEB-2198 (FR-10.2) — Find new & changed for one season (its files), or that season's metadata alone; nothing written to the NFO or told to Jellyfin.
+            val synced = titleRefresh.findSeason(item, seasonNumber, probeFiles = req.scope != "season")
             call.respond(mapOf("synced" to synced))
         }
 
-        // POST /api/media/{id}/repull — re-fetch TMDB metadata without re-probing the file
+        // POST /api/media/{id}/repull — re-fetch TMDB metadata without re-probing the file. DEB-2198 (FR-10.2): Metadata & artwork for this title
+        // (its TMDB, artwork and NFO parts, then telling Jellyfin if the NFO changed); with those switched off, the TMDB part alone, as it always was.
         route("/{id}/repull") {
             post {
                 val id = call.parameters["id"]
                     ?: return@post call.respond(HttpStatusCode.BadRequest)
                 val item = store.resolve(id)
                     ?: return@post call.respond(HttpStatusCode.NotFound)
-
-                val updated = scanner.rescanMetadata(item)
-                if (updated == null) {
+                if (!titleRefresh.repull(item, configStore.current)) {
                     Logger.warn("Re-pull TMDB failed for $id (no TMDB match or API error)")
                     call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "TMDB fetch failed — no match found"))
                     return@post
                 }
-
-                val enriched = sonarrEnrich?.enrichOne(updated) ?: updated
-                store.updateOne(enriched)
+                val enriched = store.get(id) ?: item
                 Logger.info("Re-pulled TMDB for '$id': title='${enriched.title}' tmdbId=${enriched.tmdbId} episodes=${enriched.episodes.size}")
-                pushToJellyfin(enriched, artwork, configStore, jellyfinClient, appScope, store, arrRescan)
                 call.respond(enriched)
             }
         }

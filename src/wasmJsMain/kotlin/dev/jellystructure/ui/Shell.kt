@@ -473,6 +473,8 @@ private fun connectDockSocket() {
                 is JobEvent.DashboardUpdated -> MainScope().launch { refreshDashboardFromServer() }
                 // DEB-5909 (DEB-5905, FR-9, FR-10) — the menu count is the event's, and an open Samsung TV requests page reads the list again.
                 is JobEvent.SamsungTvRequestsChanged -> SamsungLive.event(event)
+                // DEB-2198 (FR-10.5) — work a person started for a title finished: an open title page asks for its Checks again.
+                is JobEvent.TitleChecksChanged -> TitleChecksLive.event(event.itemId)
                 else -> {}
             }
         }

@@ -494,8 +494,13 @@ fun Route.trackRoutes(
             // DEB-5540 (FR-1, FR-3) — the title's own refresh, once (a series recursively, so its tvshow.nfo and
             // episode NFOs are re-read) and no /Library/Refresh: on this Jellyfin that call cancels a running scan.
             // A title Jellyfin has no id for waits on the one coalesced library refresh instead.
-            val ok = if (!jellyfinId.isNullOrBlank()) {
-                jellyfinClient.refreshTitle(config.apiKeys.jellyfinUrl, config.apiKeys.jellyfinToken, jellyfinId, item?.kind == MediaKind.TV_SHOW)
+            // DEB-2198 (FR-10.2) — the Jellyfin part's own step function, forced for this title (a person asked, so it does not wait for an
+            // NFO change), recorded in `item_step_run` so the Checks card's row moves.
+            val ok = if (!jellyfinId.isNullOrBlank() && item != null) {
+                val synced = dev.jellystructure.media.PipelineStepOps.syncJellyfin(item, store, jellyfinClient, config, force = true, recursive = item.kind == MediaKind.TV_SHOW)
+                mediaJobQueue.stepRuns?.record(id, "sync_jellyfin", if (synced) dev.jellystructure.media.StepRunStore.OK else dev.jellystructure.media.StepRunStore.FAILED, if (synced) null else "Jellyfin did not answer")
+                broadcaster.broadcast(dev.jellystructure.jobs.JobEvent.TitleChecksChanged(id))
+                synced
             } else {
                 jellyfinClient.requestLibraryRefresh(config.apiKeys.jellyfinUrl, config.apiKeys.jellyfinToken)
             }

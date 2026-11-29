@@ -4,6 +4,7 @@ import dev.jellystructure.auth.JellyfinClient
 import dev.jellystructure.auth.SessionData
 import dev.jellystructure.auth.SessionKey
 import dev.jellystructure.config.ConfigStore
+import dev.jellystructure.config.processingOrDerived
 import dev.jellystructure.db.createDatabase
 import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.media.ArtworkDownloader
@@ -26,7 +27,12 @@ import dev.jellystructure.torrent.QBittorrentClient
 import dev.jellystructure.torrent.SeedingGuard
 import dev.jellystructure.torrent.SeedingSnapshot
 import dev.jellystructure.tv.RaviloConfigService
+import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.ApplicationCallPipeline
@@ -113,11 +119,21 @@ class AdminSaveRefreshTest {
 
     private fun requests() = calls.value
 
+    private lateinit var testDb: dev.jellystructure.db.JellystructureDb
+    private val http = Json { ignoreUnknownKeys = true }
+
+    /** Metadata & artwork with only the NFO files on — no TMDB, artwork or IMDb call can leave this machine (DEB-2198). */
+    private fun nfoOnly(configStore: ConfigStore) {
+        val p = configStore.current.processingOrDerived()
+        runBlocking { configStore.update(configStore.current.copy(processing = p.copy(metadata = p.metadata.copy(tmdb = false, artwork = false, imdb = false, drift = false, rescanArr = false)))) }
+    }
+
     private fun app(
         debounceMs: Long = 60_000,
         block: suspend io.ktor.server.testing.ApplicationTestBuilder.(MediaStore, JellyfinClient, ConfigStore) -> Unit,
     ) = testApplication {
         val db = createDatabase("$dir/test.db")
+        testDb = db
         val configStore = ConfigStore("$dir/config.toml")
         configStore.update(configStore.current.copy(apiKeys = configStore.current.apiKeys.copy(jellyfinUrl = jellyfinUrl, jellyfinToken = "tok")))
         val jellyfin = JellyfinClient(libraryRefreshDebounce = debounceMs.milliseconds, libraryRefreshScanPoll = 50.milliseconds)
@@ -128,7 +144,7 @@ class AdminSaveRefreshTest {
         val tmdb = TmdbClient(configStore)
         val artwork = ArtworkDownloader(tmdb, Screengrabber())
         val segments = MediaSegmentStore(db)
-        val queue = MediaJobQueue(db, store, broadcaster, jellyfin, configStore, history, seeding, null, scope)
+        val queue = MediaJobQueue(db, store, broadcaster, jellyfin, configStore, history, seeding, null, scope, stepRuns = dev.jellystructure.media.StepRunStore(db))
         val scanner = Scanner(configStore, tmdb, jellyfin, JsTagStore("$dir/tags2.json"), store = store)
         val imdb = dev.jellystructure.imdb.ImdbClient(dir)
         val dirty = DirtyItemStore(db)
@@ -178,13 +194,95 @@ class AdminSaveRefreshTest {
         assertTrue(sent.single().startsWith("POST /Items/jf-film/Refresh?") && "Recursive" !in sent.single(), sent.toString())
     }
 
+    // DEB-2198 (DEB-1664, FR-10.2) — Save → disk writes the files and posts nothing to Jellyfin; a caller that asks gets the one title refresh.
     @Test
-    fun `an NFO write on its own still refreshes its series once and recursively`() = app { store, _, _ ->
+    fun `Save to disk posts no Jellyfin refresh`() = app { store, _, _ ->
         runBlocking { store.addOrUpdate(item("show", MediaKind.TV_SHOW, "jf-show")) }
-        client.post("/api/media/show/nfo")
+        assertEquals(HttpStatusCode.OK, client.post("/api/media/show/nfo").status)
+        assertEquals(HttpStatusCode.OK, client.post("/api/media/show/nfo?refresh=false").status)
+        assertEquals(emptyList(), requests(), "no Items refresh and no Library refresh")
+    }
+
+    @Test
+    fun `an NFO write that asks for it still refreshes its series once and recursively`() = app { store, _, _ ->
+        runBlocking { store.addOrUpdate(item("show", MediaKind.TV_SHOW, "jf-show")) }
+        client.post("/api/media/show/nfo?refresh=true")
         val sent = requests()
         assertEquals(1, sent.size, sent.toString())
         assertTrue("Recursive=true" in sent.single(), sent.toString())
+    }
+
+    // DEB-2198 (FR-10.1–3, FR-10.5) — a title's Refresh ▸ Metadata & artwork is the engine's step functions, and writes `item_step_run`.
+    @Test
+    fun `Refresh Metadata and artwork runs the NFO step and telling Jellyfin and records both and names what it left out`() = app { store, _, cfg ->
+        nfoOnly(cfg)
+        runBlocking { store.addOrUpdate(item("film", MediaKind.MOVIE, "jf-film")) }
+        val response = client.post("/api/media/film/refresh/metadata")
+        assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+        val result = http.decodeFromString(dev.jellystructure.media.RefreshResultDto.serializer(), response.bodyAsText())
+        assertEquals(listOf("write_nfo", "sync_jellyfin"), result.ran.map { it.part })
+        assertEquals(listOf("pull_tmdb", "fetch_artwork", "sync_imdb_ratings", "detect_drift", "rescan_arr"), result.skipped.map { it.part })
+        assertTrue(result.skipped.first().detail!!.contains("Off in Settings"), result.skipped.toString())
+        // item_step_run, as the automatic run writes it.
+        val rows = testDb.itemStepRunQueries.forItem("film").executeAsList().associateBy { it.step }
+        assertEquals("changed", rows["write_nfo"]?.outcome, rows.toString())
+        assertEquals("ok", rows["sync_jellyfin"]?.outcome, rows.toString())
+        // The one Jellyfin call is the Jellyfin step's, for this title, and never a library refresh.
+        val sent = requests()
+        assertEquals(1, sent.size, sent.toString())
+        assertTrue(sent.single().startsWith("POST /Items/jf-film/Refresh?"), sent.toString())
+        // The Checks card's Metadata & artwork row moved with it.
+        val checks = http.decodeFromString(dev.jellystructure.media.TitleChecksDto.serializer(), client.get("/api/media/film/checks").bodyAsText())
+        val row = checks.steps.single { it.step == "metadata" }
+        assertEquals("changed", row.outcome)
+        assertEquals("metadata", row.feature)
+        assertTrue(row.detail!!.contains("NFO files"), row.detail)
+    }
+
+    @Test
+    fun `a second Refresh with nothing new writes no NFO and tells Jellyfin nothing`() = app { store, _, cfg ->
+        nfoOnly(cfg)
+        runBlocking { store.addOrUpdate(item("film", MediaKind.MOVIE, "jf-film")) }
+        client.post("/api/media/film/refresh/metadata")
+        val before = requests().size
+        val again = http.decodeFromString(dev.jellystructure.media.RefreshResultDto.serializer(), client.post("/api/media/film/refresh/metadata").bodyAsText())
+        assertEquals(before, requests().size, "the NFO is unchanged, so Jellyfin is not told again")
+        assertEquals("ok", again.ran.single { it.part == "write_nfo" }.outcome)
+        assertTrue(again.ran.none { it.part == "sync_jellyfin" })
+    }
+
+    @Test
+    fun `the menu lists the features that apply with a reason for one that cannot run`() = app { store, _, cfg ->
+        nfoOnly(cfg)
+        runBlocking { store.addOrUpdate(item("film", MediaKind.MOVIE, "jf-film")) }
+        val menu = http.decodeFromString(dev.jellystructure.media.RefreshMenuDto.serializer(), client.get("/api/media/film/refresh").bodyAsText())
+        assertEquals(listOf("find", "metadata", "segments", "health", "subtitles", "direct_play"), menu.items.map { it.feature })
+        val metadata = menu.items.single { it.feature == "metadata" }
+        assertTrue(metadata.live && metadata.skips == 5, metadata.toString())
+        assertTrue(metadata.hint!!.startsWith("Runs one of its six parts"), metadata.hint)
+        // Intro & credits is off in a fresh install: shown, disabled, and says so (FR-11).
+        val segments = menu.items.single { it.feature == "segments" }
+        assertEquals(false, segments.live); assertEquals("Off in Settings.", segments.reason)
+        assertTrue(menu.seasons.isEmpty() && menu.note.contains("Recommendations"))
+    }
+
+    @Test
+    fun `a feature that cannot run for the title answers 409 with its reason and an unknown one is refused`() = app { store, _, cfg ->
+        nfoOnly(cfg)
+        runBlocking { store.addOrUpdate(item("film", MediaKind.MOVIE, "jf-film")) }
+        val off = client.post("/api/media/film/refresh/segments")
+        assertEquals(HttpStatusCode.Conflict, off.status)
+        assertTrue(off.bodyAsText().contains("Off in Settings"), off.bodyAsText())
+        assertEquals(HttpStatusCode.Conflict, client.post("/api/media/film/refresh/music").status)
+        assertEquals(emptyList(), requests())
+    }
+
+    @Test
+    fun `Sync Jellyfin on a title is the Jellyfin step forced and the Checks card row records it`() = app { store, _, _ ->
+        runBlocking { store.addOrUpdate(item("film", MediaKind.MOVIE, "jf-film")) }
+        assertEquals(HttpStatusCode.OK, client.post("/api/media/film/jellyfin-refresh").status)
+        assertEquals(1, requests().size, requests().toString())
+        assertEquals("ok", testDb.itemStepRunQueries.forItem("film").executeAsList().single { it.step == "sync_jellyfin" }.outcome)
     }
 
     @Test
