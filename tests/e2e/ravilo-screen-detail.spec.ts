@@ -568,7 +568,7 @@ test.describe("DEB-4889 FR-19 — a title's page shows its audio and subtitle la
     expect(await page.locator(".detail-meta + .detail-langs + .detail-synopsis").count()).toBe(1);
     await expect(page.locator(".detail-langs .shell-target")).toHaveCount(0);
     const size = await flags(page, 0).first().evaluate((el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return [r.width, r.height, s.borderTopLeftRadius, s.borderTopWidth]; });
-    expect(size).toEqual([39, 27, "3px", "1px"]);
+    expect(size).toEqual([52, 36, "6px", "1px"]);   // DEB-6300 (DEB-5852 FR-1): Android TV's 26 x 18 dp flag at 2 px per dp
   });
 
   test("five and five flags with both +N fit the header's column and never clip", async ({ page }) => {
