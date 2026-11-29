@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Age-rating overrides &mdash; frames</title>
+<!-- The production admin system, LINKED rather than copied: wf.css carries the tokens, the
+     components and the three self-hosted woff2 (its @font-face URLs resolve next to the CSS
+     file, so the faces come from design/app/fonts/ with no copy and no network reference);
+     app.css carries the `.override` card shell; detail.css carries the cascade trace
+     (`.rc-trace` / `.rc-tr`), the certification chip (`.cert lvl-N`) and the popover idiom the
+     picker follows; metadata.css carries the Age ratings tab's ladder, chips, `.mono-cert`
+     and the age stepper option `age` reuses.
+
+     This round's own stylesheet comes last, so it extends the shipped system and never
+     precedes it. Everything it adds is named `ar-*` and is written to be promoted by hand
+     into detail.css (the card, the picker) and metadata.css (the tab's section). No new
+     stylesheet, as the brief asks.
+
+     Parameterised, one document for every picture:
+         ?set=card | phone | tab
+         &theme=dark | light
+     Rendered at 980x1200 for `card`, 480x1200 for `phone` (which is where the admin's
+     <=640px tier applies and the picker becomes a panel in the flow) and 1520x1200 for `tab`.
+
+     Opened by hand in a browser this page works exactly as the renderer sees it. -->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/detail.css">
+<link rel="stylesheet" href="../../app/metadata.css">
+<link rel="stylesheet" href="age-rating-overrides.css">
+</head>
+<body class="canvas">
+<div class="canvas-head">
+  <h1>Age-rating overrides &mdash; the title page&rsquo;s card, and the titles with no rating</h1>
+  <p>Round <span class="mono-id">age-rating-overrides</span>, <b>2026-11-29</b>. Admin only. An operator gives a
+    title an age rating when TMDB has none or has a wrong one, without leaving jellystructure &mdash; an override
+    <b>held here</b>, not a TMDB edit. Two surfaces: the <b>Age rating</b> card in the title page&rsquo;s left rail,
+    and a new section on <b>Metadata &rarr; Age ratings</b> listing every title that resolves to no rating.</p>
+  <p>Every rating, age, tier and reason in these pictures is computed by
+    <span class="mono-id">agerating-data.js</span>&rsquo;s transcription of the product&rsquo;s own
+    <span class="mono-id">CertificationResolver</span> &mdash; the cascade walk, the <span class="mono-id">lvl-N</span>
+    chip colour and the stand-in age map, in which <b>6</b> and <b>9</b> are deliberately unmapped. Nothing is written
+    out by hand beside it, so the pictures agree with each other by construction. Stand-in data only; the library
+    is 412 titles and 23 of them have no rating.</p>
+</div>
+<div id="frames"></div>
+
+<script src="agerating-data.js"></script>
+<script src="agerating-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var AR = window.AR, K = window.ARK, T = AR.T;
+  var Q = new URLSearchParams(location.search);
+  var set = Q.get('set') || 'card';
+  var theme = Q.get('theme') === 'light' ? 'light' : 'dark';
+  if (set === 'phone') document.body.classList.add('ph');
+  var klass = set === 'phone' ? 'ph' : (set === 'tab' ? 'tab' : 'rail');
+
+  /* A frame: [id, caption, note, build, opts]. `opts.light === false` means the frame is NOT
+     part of the recommended option, so the light pass skips it: the brief asks for light and
+     dark on the recommendation and dark only for the others. */
+  var ALL = {};
+
+  /* =====================================================================================
+     THE CARD — decision 1, option `code` (a region and one of its codes). RECOMMENDED.
+     ===================================================================================== */
+  ALL.card = [
+    ['code-from-tmdb', 'Control &middot; the card as it ships today',
+     'No override, TMDB has <span class="mono-id">US PG-13</span> and <span class="mono-id">GB 12A</span>, the cascade takes US. ' +
+     'This is the shipped card with <b>one</b> thing added &mdash; <i>Set an age rating…</i> &mdash; and it is here so the other ' +
+     'frames can be diffed against it. Nothing else about the card, the trace or the wording moves.',
+     function () { return K.card({ t: T.aquarium }); }],
+
+    ['code-unrated', '(a) Unrated &middot; TMDB has nothing',
+     '<i>Pebble &amp; Fern: The Lost Kite</i>. The card now renders in this state, where today it renders not at all. ' +
+     'The band states the consequence in the product&rsquo;s own words &mdash; <b>treated as 18</b>, hidden from kids profiles ' +
+     '&mdash; in the amber the tab already uses for the same fact, with the word in the header badge as well as the tint. ' +
+     'The cascade rows stay, dimmed, under a heading that says what they add up to: five regions walked, no certification ' +
+     'in any of them. One action.',
+     function () { return K.card({ t: T.lostKite }); }],
+
+    ['code-picker', '(b) Setting it &middot; the picker open',
+     'Region first &mdash; the cascade&rsquo;s own five regions, DK preselected because it is first on the cascade &mdash; then that ' +
+     'region&rsquo;s scale as chips, each carrying the age your map gives it. The result is stated before anything is saved ' +
+     '(<b>0, all ages</b>), and so is what it overrides. The popover is 306&nbsp;px over a 240&nbsp;px rail, which is exactly ' +
+     'what the shipped metadata-language picker does on the card two above this one.',
+     function () { return K.card({ t: T.lostKite, picker: { region: 'DK', code: 'A', title: T.lostKite } }); }, { pick: true }],
+
+    ['code-saving', '(b) Setting it &middot; the server has not answered yet',
+     'The admin renders server-pushed state only (constitution invariant 4), so the rating appears when the server confirms ' +
+     'it &mdash; not when the button is pressed. The control is shown disabled and says what is happening. Drawn because a ' +
+     'round that skips this state invites an optimistic implementation.',
+     function () { return K.card({ t: T.lostKite, phase: 'saving' }); }],
+
+    ['code-error', '(b) Setting it &middot; the save failed',
+     'What happened and what to do, in the interface&rsquo;s voice, and the one sentence that matters: <b>nothing changed</b>. ' +
+     'The button keeps its place and becomes <i>Try again</i>. This is the only frame in the round that uses ' +
+     '<span class="mono-id">--bad</span>.',
+     function () { return K.card({ t: T.lostKite, phase: 'error' }); }],
+
+    ['code-set-here', '(c) Set here &middot; DK A saved',
+     'The band carries the code, the age and the label; the line under it says it was set in jellystructure and that re-scans ' +
+     'and TMDB pulls never overwrite it &mdash; the same promise, in the same words, that the shipped metadata-language ' +
+     'override makes. Who and when sit in the band. <i>TMDB has</i> says plainly that TMDB has nothing. Two actions, ' +
+     '<i>Change…</i> and <i>Clear override</i>, in the order the language card uses. The foot names the NFO value, because ' +
+     'that is how Jellyfin comes to agree.',
+     function () { return K.card({ t: T.lostKite, ov: { region: 'DK', code: 'A' } }); }],
+
+    ['code-override-tmdb', '(d) Override over a TMDB rating',
+     '<i>The Aquarium Night Shift</i>, override <span class="mono-id">DK 11</span>. TMDB&rsquo;s <span class="mono-id">US PG-13</span> ' +
+     'is shown <b>replaced</b>, not hidden: struck through, with what it resolved to and where in the cascade it came from, ' +
+     'and one action that puts it back. The cascade trace stays below it, dimmed, under <i>Cascade would pick</i> &mdash; again ' +
+     'the language card&rsquo;s own idiom for the same relationship.',
+     function () { return K.card({ t: T.aquarium, ov: { region: 'DK', code: '11' } }); }],
+
+    ['code-tmdb-later', '(e) TMDB later disagrees &middot; the lean, a note',
+     '<i>Pebble &amp; Fern and the Night Pirates</i> has an override of <span class="mono-id">DK 7</span> and TMDB has since gained ' +
+     '<span class="mono-id">DK A</span>. The override still applies and the card says so in those words: <b>nothing changes by ' +
+     'itself</b>. Amber, not red &mdash; a disagreement is not an error. One action switches to TMDB&rsquo;s, which is the same ' +
+     'thing as clearing the override.',
+     function () { return K.card({ t: T.nightPirates, ov: { region: 'DK', code: '7' }, later: T.nightPirates.tmdb }); }],
+
+    ['code-tmdb-later-alt', '(e) TMDB later disagrees &middot; drawn beside it, as two rows',
+     '<b>The shape this round recommends for (e).</b> The same facts as two rows &mdash; <i>In use</i> and <i>From TMDB</i> &mdash; ' +
+     'each with its code and its age. It makes &ldquo;nothing changes by itself&rdquo; <b>structural</b> rather than a sentence: ' +
+     'the operator sees two candidates and which one is in force, and the switch is the second row&rsquo;s action. It costs one ' +
+     'more component and it reads as a choice rather than a warning, which is what it is.',
+     function () { return K.card({ t: T.nightPirates, ov: { region: 'DK', code: '7' }, later: T.nightPirates.tmdb, cmp: true }); }],
+
+    ['code-unmapped', '(f) The override&rsquo;s code is not on your scale',
+     'An override of <span class="mono-id">NO 9</span>. <b>9</b> has no row in the age map, so the title resolves to 18 and is still ' +
+     'hidden from kids profiles &mdash; the override is saved and in force, and it is not yet doing what the operator wanted. ' +
+     'The band shows 18 in amber beside the code, the note says why, and the link goes to the tab where <b>9</b> is already ' +
+     'listed under <i>Unmapped certifications</i>.',
+     function () { return K.card({ t: T.lostKite, ov: { region: 'NO', code: '9' } }); }],
+
+    ['code-picker-unmapped', '(f) The picker flags it first',
+     'Better still: the picker already knows. Norway&rsquo;s scale is drawn with <b>6</b> and <b>9</b> dashed and labelled ' +
+     '<i>not on your scale</i>, and choosing 9 turns the result line amber and says what will happen. The operator can still ' +
+     'choose it &mdash; a code the country really uses is not an invalid answer &mdash; but nothing is a surprise after saving.',
+     function () { return K.card({ t: T.lostKite, picker: { region: 'NO', code: '9', title: T.lostKite } }); }, { pick: true }],
+
+    ['code-cleared', '(g) Cleared',
+     'The card is back to (a) exactly, with the admin&rsquo;s own toast. <b>No confirmation and no undo</b>, which is the ' +
+     'brief&rsquo;s lean and this round agrees: setting it again is one press of the button already in frame, and a confirm ' +
+     'dialog on a reversible, one-step action is a dialog an operator learns to dismiss without reading.',
+     function () { return K.card({ t: T.lostKite, cleared: true }); }],
+
+    ['code-series', '(i) A series',
+     '<i>Kelp &amp; Kettle</i> in state (c). The override is per series and the card says so; episodes are not drawn and have ' +
+     'nothing of their own. The card is otherwise identical &mdash; one page serves movies and series, and this state does not ' +
+     'make it two.',
+     function () { return K.card({ t: T.kelp, ov: { region: 'DK', code: 'A' }, series: true }); }],
+
+    /* ---------------------------------------------------------------- decision 1, option `age` */
+    ['age-unrated', '(a) under option <b>age</b> &middot; a bare 0&ndash;18',
+     'Decision 1&rsquo;s other option, and this frame is <b>pixel-identical to (a)</b> above &mdash; deliberately, because the two ' +
+     'options do not differ until something is set. The card can say everything about the <i>state</i> that option ' +
+     '<span class="mono-id">code</span> says &mdash; what is missing, and that it is treated as 18. What it cannot say is what the ' +
+     'rating <b>is</b>, because there is no code: no chip, nothing to strike through when TMDB disagrees, and nothing for the ' +
+     'NFO to carry. The whole of the difference is in the next frame.',
+     function () { return K.card({ t: T.lostKite, opt: 'age' }); }, { light: false }],
+
+    ['age-picker', '(b) under option <b>age</b> &middot; the stepper',
+     'The tab&rsquo;s own <span class="mono-id">.age-step</span> stepper, reused as it stands, so this option adds almost no CSS ' +
+     'at all &mdash; its real cost is in the sentence under it. <span class="mono-id">&lt;mpaa&gt;</span> stays empty, so Jellyfin ' +
+     'keeps seeing no rating for a title the operator has just rated, and the override cannot flow through the cascade, the ' +
+     'age map or the NFO the way every other rating in the system does.',
+     function () { return K.card({ t: T.lostKite, opt: 'age', picker: { opt: 'age', age: 0, title: T.lostKite } }); },
+     { light: false, pick: true }]
+  ];
+
+  /* =====================================================================================
+     (h) THE PHONE WIDTH — 412 px. The admin has a mobile layout and the rail stacks.
+     ===================================================================================== */
+  ALL.phone = [
+    ['code-phone-picker', '(h) 412&nbsp;px &middot; the picker',
+     'At the admin&rsquo;s narrow tier the picker stops being a popover and becomes a <b>panel in the flow</b>: a 306&nbsp;px ' +
+     'popover at 412&nbsp;px would cover the very lines the card uses to explain itself, which is the defect round 8 shipped ' +
+     'and PROCESS.md still carries. Pushing costs a scroll; hiding costs the explanation. Region chips and code chips wrap; ' +
+     'nothing is a column one word wide.',
+     function () { return K.card({ t: T.lostKite, picker: { region: 'DK', code: 'A', title: T.lostKite } }); }],
+
+    ['code-phone-set-here', '(h) 412&nbsp;px &middot; set here',
+     'State (c) at phone width. The band, the two micro-headings and the two full-width actions all hold; the longest line in ' +
+     'the card is the NFO sentence and it wraps to two.',
+     function () { return K.card({ t: T.lostKite, ov: { region: 'DK', code: 'A' } }); }]
+  ];
+
+  /* =====================================================================================
+     THE TAB — decision 3, option `list` (ticked titles). RECOMMENDED.
+     ===================================================================================== */
+  ALL.tab = [
+    ['list-all', '(j) The list &middot; 23 titles',
+     'A section on the existing tab, <b>below the Normalized scale ladder and above Certification mappings</b> &mdash; the ' +
+     'brief&rsquo;s lean, and it reads right: the ladder is the summary, this is the exception to it, and the mappings below are ' +
+     'reference. Each row carries the poster, the title, the year, the kind and <b>why</b>, and the reason is derived from the ' +
+     'raw TMDB map rather than typed: 21 have nothing, 2 have a rating the cascade cannot reach. The two reasons are a filter. ' +
+     'The ladder gains one chip, <b>23 no rating</b>, beside the <i>2 unmapped</i> chip it already has &mdash; same component, ' +
+     'one rung further along the same idea.',
+     function () { return K.tab({}); }],
+
+    ['list-selected', '(k) Seven ticked',
+     'The seven <i>Pebble &amp; Fern</i> films. The bar names the count and carries one primary action; the ladder is left out of ' +
+     'this frame so the selection is what the picture is about.',
+     function () { return K.tab({ sel: 7, ladder: false }); }],
+
+    ['list-picker', '(k) The same picker, for seven titles',
+     '<b>The same component as the card&rsquo;s</b>, as a panel rather than a popover, with the count in its heading and in its ' +
+     'button. The result line is the one preview in the round that speaks for more than one title, and it says what it ' +
+     'overrides: none of the seven has a TMDB rating.',
+     function () { return K.tab({ sel: 7, ladder: false, picker: { region: 'DK', code: 'A' } }); }],
+
+    ['list-applied', '(l) After applying',
+     'The seven have left the list, which is now 16, and the confirmation says what was set and what it means in Ravilo. The ' +
+     'ladder&rsquo;s <b>0+</b> rung has gained them &mdash; 81 items, <i>incl. 7 set here</i> &mdash; which is this round&rsquo;s answer to ' +
+     'the brief&rsquo;s question about the chips: an override counts, and says that it counts. The <i>no rating</i> chip has ' +
+     'dropped to 16.',
+     function () { return K.tab({ applied: { region: 'DK', code: 'A', n: 7 } }); }],
+
+    ['list-sethere', '(l) Where the overrides went',
+     'The second view of the same section: every rating set in jellystructure, in one place, each with its code, its age, who ' +
+     'set it and when, and a <i>Clear</i> that puts the title back in the first view. This is what stops an override being ' +
+     'something you can only find by remembering which title it was on.',
+     function () { return K.tab({ view: 'set', applied: { region: 'DK', code: 'A', n: 7 }, ladder: false }); }],
+
+    ['list-empty', '(m) Nothing is unrated',
+     'One sentence, no table, and the ladder&rsquo;s <i>no rating</i> chip is gone rather than showing a zero. Not an apology and ' +
+     'not an invitation either &mdash; there is nothing here to do.',
+     function () { return K.tab({ view: 'empty' }); }],
+
+    ['collection-bulk', '(n) Decision 3&rsquo;s other option &middot; by collection or studio',
+     'A scope row above the list: <i>ticked titles</i>, <i>a collection</i> or <i>a studio</i>. Selecting ' +
+     '<i>Pebble &amp; Fern Collection</i> ticks its seven and says how many of them are unrated, and the Apply button names the ' +
+     'scope rather than a number alone. It is one control more and it answers &ldquo;all of these&rdquo; in one gesture &mdash; but the ' +
+     'ticks it produces are the same ticks option <span class="mono-id">list</span> produces by hand, so it is an <b>addition</b> ' +
+     'to that option and not an alternative to it.',
+     function () { return K.tab({ scope: 'collection', ladder: false, picker: { region: 'DK', code: 'A' } }); }, { light: false }]
+  ];
+
+  /* ------------------------------------------------------------------------------- render */
+  var frames = (ALL[set] || []).filter(function (fr) {
+    return theme === 'dark' || !(fr[4] && fr[4].light === false);
+  });
+  var sfx = theme === 'light' ? '-light' : '';
+
+  document.getElementById('frames').innerHTML = frames.map(function (fr) {
+    var id = fr[0] + sfx;
+    return '<div class="cap"><h2>' + fr[1] + '</h2><div class="mono-id">agerating-' + id + '.png</div>' +
+      '<p>' + fr[2] + '</p></div>' +
+      '<div class="shot"><div class="frame ' + klass + (fr[4] && fr[4].pick ? ' pick' : '') + '" id="' + id + '"' +
+      (theme === 'light' ? ' data-theme="light"' : '') + '>' + fr[3]() + '</div></div>';
+  }).join('');
+})();
+</script>
+</body>
+</html>

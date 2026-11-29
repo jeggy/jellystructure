@@ -1,0 +1,301 @@
+/* age-rating-overrides.css — round `age-rating-overrides`, 2026-11-29.
+
+   Two parts, and only the second is product:
+
+   1. THE CANVAS the frames sit on. It dresses a screenshot page and the admin never sees it.
+      Host backdrop is light gray, so any text directly on it is dark ink (PROCESS.md).
+   2. THE NEW COMPONENTS, named `ar-*`. Every one of them is written to be promoted by hand
+      into `design/app/detail.css` (the card and its picker) or `design/app/metadata.css`
+      (the tab's section) as an ADDITION. No new stylesheet: both files already ship, both are
+      already linked by the real wasmJs app, and `.ar-` collides with nothing in any served
+      sheet (checked against wf.css, app.css, detail.css, metadata.css, ai.css, dashboard.css,
+      editions.css, music.css, processing.css, seeding.css, segments.css, suggestions.css,
+      support.css, versions.css and flags.css — the prefix is unused).
+
+   What is DELIBERATELY NOT HERE, because the shipped system already has it: the card shell
+   (`.override`, app.css), the cascade trace (`.rc-trace` / `.rc-tr use|skip|rest`, detail.css),
+   the certification chip (`.cert lvl-N`, detail.css), the popover-above-the-card lift
+   (wf.css's `:has()` list), the ladder and its chips (`.age-ladder` / `.age-chip`,
+   metadata.css), the age stepper (`.age-step`, metadata.css — option `age` reuses it as it
+   stands) and every button, badge, chip, note and seg. The card in these pictures is the
+   shipped card with rows added to it.
+
+   ONE CANVAS SUBSTITUTION, and it is reported: `--blur: none` inside a frame. `backdrop-filter`
+   IS production CSS (wf.css gives every `.card`, `.box` and `.override`-adjacent surface
+   `var(--blur)`) and the canvas rule forbids it because it breaks the screenshot render. The
+   live admin keeps its glass; these pictures show the flat fill it resolves to. `.toast`'s
+   one-shot `toast-in` is also switched off, so the one frame that draws a toast draws it
+   settled rather than mid-animation.
+
+   No network reference of any kind: the three faces resolve to design/app/fonts/ through
+   wf.css's own @font-face, and nothing here loads an image. */
+
+/* ================================================================= 1. the canvas */
+html, body.canvas {
+  margin: 0;
+  background: #e9eaef;
+  color: #12141b;
+  font-family: 'Sora', system-ui, sans-serif;
+}
+.canvas-head { padding: 28px 28px 4px; max-width: 1180px; }
+.canvas-head h1 { font-family: 'Space Grotesk', sans-serif; font-size: 1.6rem; margin: 0 0 .35em; color: #12141b; }
+.canvas-head p { color: #262a35; margin: 0 0 .6em; font-size: .95rem; line-height: 1.55; }
+.canvas-head .mono-id { font-family: 'JetBrains Mono', monospace; font-size: .86em; color: #12141b; }
+.cap { padding: 26px 28px 8px; max-width: 1180px; }
+.cap h2 { font-family: 'Space Grotesk', sans-serif; font-size: 1.02rem; margin: 0 0 .2em; color: #12141b; }
+.cap .mono-id { font-family: 'JetBrains Mono', monospace; font-size: .78rem; color: #262a35; }
+.cap p { color: #262a35; font-size: .88rem; margin: .3em 0 0; line-height: 1.5; }
+.shot { padding: 0 28px 10px; }
+body.ph .cap, body.ph .canvas-head { padding-left: 14px; padding-right: 14px; }
+body.ph .shot { padding: 0 0 10px; }
+
+/* a frame is one region of the admin page, on the page's own background */
+.frame {
+  --blur: none;                                  /* canvas substitution, see the header */
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Sora', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  border: 1px solid rgba(18,20,27,.18);
+  border-radius: 10px;
+  position: relative;
+  padding: 20px 24px 24px;
+}
+/* the shipped aurora wash is `position: fixed` on body::before and cannot be scoped to a
+   frame; drawn here as the same two radial stops, static, no filter, no animation */
+.frame::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0; border-radius: 10px;
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.16), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.14), transparent 55%);
+}
+.frame > * { position: relative; z-index: 1; }
+
+/* the title page's LEFT RAIL is 240px wide and `flex:none` (media.html). The picker is a
+   306px popover that deliberately overhangs it, exactly as the shipped language picker
+   does — so a rail frame is drawn wider than the rail to show that overhang honestly
+   rather than clipping it out of the picture. */
+.frame.rail { width: 452px; }
+.frame.rail .ar-rail { width: 240px; }
+/* A frame whose picker is open reserves the room the popover needs. The popover is
+   `position:absolute` and contributes no height, so without this it paints over the NEXT
+   frame in the document and the element screenshot of that frame catches it — which is
+   exactly what the first render of this round did. Canvas only; the live page has a rail
+   below the card and needs nothing. */
+.frame.pick { padding-bottom: 540px; }
+.frame.ph { width: 412px; padding: 14px; border-radius: 0; }
+.frame.tab { width: 1440px; }
+.frame .toast { animation: none; position: static; display: inline-flex; transform: none; margin-top: 14px; }
+
+/* ================================================================= 2. the new components */
+
+/* ---------------------------------------------------------------------------------------
+   THE AGE RATING CARD — additions for design/app/detail.css.
+
+   The card shell stays `.override` (app.css): one of three variant classes says which kind
+   of state it is in, and each variant also carries its own WORD in the header badge, so the
+   difference between "no rating", "from TMDB" and "set here" never rests on a tint.
+     .ar-none  nothing resolves — the warn tint the tab already uses for the same fact
+     .ar-set   a rating set in jellystructure — the accent border `.override.chosen` uses
+               for the metadata-language override, because it is the same kind of thing
+     (no class) resolved from TMDB through the cascade — the shipped card, untouched
+   --------------------------------------------------------------------------------------- */
+.ar-wrap { position: relative; }                       /* the picker's anchor */
+
+/* A CORRECTION TO A SHIPPED RULE, found by looking at this round's first render and
+   reported rather than quietly carried: `.cert` (detail.css) is an inline-flex of two
+   spans with no `flex` of its own, so wherever it is a FLEX CHILD it is allowed to shrink
+   — and at the title page's 240px rail it does. In the first render `DK A` lost its code
+   half entirely (the chip read `DK` and nothing else) and `US PG-13` was clipped to `P 13`
+   INSIDE THE SHIPPED CASCADE TRACE, which is live today on any title whose cascade lands on
+   a long region name. One property fixes both; `white-space` keeps a two-part code whole. */
+.cert { flex: none; }
+.cert .cert-rg, .cert .cert-code { white-space: nowrap; }
+.override.ar-none { border-color: rgba(245,181,66,.45); background: var(--warn-soft); }
+.override.ar-set { border-color: rgba(123,110,240,.45); }
+
+/* the band: what Ravilo uses, stated once, at the top of the card */
+.ar-band { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding: 9px 11px;
+  border-radius: 9px; background: var(--fill-2); border: 1px solid var(--line-2); }
+.ar-band.set { background: var(--hi-soft); border-color: rgba(123,110,240,.42); }
+.ar-band.none { background: rgba(245,181,66,.10); border-color: rgba(245,181,66,.42); }
+.ar-band .ar-age { font-family: 'JetBrains Mono', monospace; font-size: 1.15rem; font-weight: 700; line-height: 1.1; }
+.ar-band.none .ar-age, .ar-band .ar-age.gate { color: var(--warn); }
+.ar-band .ar-bt { min-width: 0; }
+.ar-band .ar-bt b { display: block; font-size: .82rem; line-height: 1.3; }
+.ar-band .ar-bt .tiny { display: block; color: var(--ink-soft); }
+
+/* an uppercase micro-heading over a block, the same one the language card uses over its
+   dimmed trace (`.mlang-trace-hd`); named here because this card is not about language */
+.ar-hd { font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim);
+  font-family: 'JetBrains Mono', monospace; margin: 12px 0 7px; }
+
+/* a line the card has to say about its own state. Tint by meaning, word first. */
+.ar-note { display: flex; gap: 9px; align-items: flex-start; margin-top: 10px; padding: 9px 11px;
+  border-radius: 9px; font-size: .78rem; line-height: 1.5; border: 1px solid transparent; }
+.ar-note .ar-ic { flex: none; font-size: .9rem; line-height: 1.3; }
+.ar-note.warn { background: var(--warn-soft); border-color: rgba(245,181,66,.4); }
+.ar-note.warn .ar-ic { color: var(--warn); }
+.ar-note.bad { background: var(--bad-soft); border-color: rgba(255,111,97,.4); }
+.ar-note.bad .ar-ic { color: var(--bad); }
+.ar-note.ok { background: var(--ok-soft); border-color: rgba(45,212,154,.4); }
+.ar-note.ok .ar-ic { color: var(--ok); }
+.ar-note.info { background: var(--info-soft); border-color: rgba(63,182,245,.4); }
+.ar-note.info .ar-ic { color: var(--info); }
+.ar-note b { color: var(--ink); }
+
+/* what was replaced: the cascade's own answer, struck through and named as replaced.
+   The strike is drawn over the chip rather than as text-decoration, because `.cert`'s
+   code half is white-on-colour and a line-through inside it reads as part of the badge. */
+.ar-was { position: relative; display: inline-flex; vertical-align: middle; flex: none; }
+.ar-was::after { content: ''; position: absolute; left: -2px; right: -2px; top: 50%;
+  height: 2px; background: var(--ink-soft); border-radius: 2px; }
+/* secondary, not invisible: the trace rows inside carry their own .55/.4 opacity, and the
+   first render multiplied the two into something nobody could read */
+.ar-dim { opacity: .62; }
+
+/* the cascade walk when NOTHING matched: five rows that all say "no certification" is five
+   wrapped lines of the same sentence at 240px. The heading says what they add up to and the
+   strip says which regions were walked, in the order they were walked. */
+.ar-walk { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; padding: 10px 11px;
+  border-radius: 9px; background: var(--bg-2); border: 1px solid var(--line); }
+.ar-walk .rc-cc { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: .66rem;
+  padding: 2px 6px; border-radius: 5px; background: var(--fill-3); color: var(--ink-soft);
+  text-decoration: line-through; }
+.ar-arrow { color: var(--ink-dim); font-size: .78rem; }
+
+/* state (e)'s alternative shape: the two ratings as two rows, one marked in use */
+/* `overflow:hidden` so the in-use row's full-bleed tint is clipped to the box's own radius */
+.ar-cmp { margin-top: 10px; border: 1px solid var(--line-2); border-radius: 9px; padding: 2px 11px;
+  background: var(--fill-2); overflow: hidden; }
+.ar-cmp-r { display: flex; align-items: center; gap: 9px; padding: 9px 0; }
+.ar-cmp-r + .ar-cmp-r { border-top: 1px dashed var(--line); }
+.ar-cmp-r .ar-src { font-size: .72rem; color: var(--ink-soft); min-width: 62px; }
+.ar-cmp-r .ar-to { font-family: 'JetBrains Mono', monospace; font-size: .8rem; font-weight: 700; margin-left: auto; }
+.ar-cmp-r.use { background: var(--hi-soft); margin: 0 -11px; padding: 9px 11px; }
+.ar-cmp-r.use .ar-src { color: var(--acc-ink); font-weight: 600; }
+
+/* ---------------------------------------------------------------------------------------
+   THE PICKER — one component, three places: the card's popover, the phone's inline panel,
+   and the tab's bulk panel. Region first (the cascade's own regions, first preselected),
+   then that region's codes as chips, then the age the map gives the chosen code. The
+   preview is read from the age map the server sent; nothing here computes a rating.
+
+   `.ar-menu` is a popover and its surface is `var(--fill)` with the shipped menu's border,
+   radius and shadow — never a `.card` or a `.box` (wf.css's note). Promotion adds
+   `.ar-menu.open` to wf.css's `:is(.card,.box,.rav-tab-section):has(…)` list, which is the
+   one-token wf.css edit this round implies and the report names it.
+   --------------------------------------------------------------------------------------- */
+.ar-menu { position: absolute; z-index: 40; left: 0; top: calc(100% + 6px); width: 306px;
+  background: var(--fill); border: 1px solid var(--line-2); border-radius: 13px;
+  box-shadow: 0 26px 60px rgba(0,0,0,.55); overflow: hidden; display: none; }
+.ar-menu.open { display: block; }
+.ar-mhd { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.ar-mhd b { font-size: .86rem; }
+.ar-msec { padding: 11px 12px; }
+.ar-msec + .ar-msec { border-top: 1px solid var(--line); }
+.ar-msec > .ar-hd { margin-top: 0; }
+.ar-rgs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ar-rg { font-family: 'JetBrains Mono', monospace; font-size: .7rem; font-weight: 700; letter-spacing: .02em;
+  padding: 4px 9px; border-radius: 7px; background: var(--fill-3); color: var(--ink-soft);
+  border: 1px solid transparent; cursor: pointer; }
+.ar-rg:hover { color: var(--ink); }
+.ar-rg.on { background: var(--hi-soft); color: var(--acc-ink); border-color: var(--hi); }
+.ar-sys { font-size: .72rem; color: var(--ink-soft); margin-top: 7px; }
+.ar-codes { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
+.ar-code { min-width: 54px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 6px 9px; border-radius: 9px; background: var(--fill-2); border: 1px solid var(--line-2); cursor: pointer; }
+.ar-code:hover { border-color: var(--hi); }
+.ar-code b { font-family: 'JetBrains Mono', monospace; font-size: .84rem; font-weight: 700; }
+.ar-code i { font-style: normal; font-size: .62rem; color: var(--ink-soft); }
+.ar-code.on { background: var(--hi-soft); border-color: var(--hi); }
+.ar-code.on b { color: var(--acc-ink); }
+.ar-code.nomap { border-style: dashed; border-color: rgba(245,181,66,.55); }
+.ar-code.nomap i { color: var(--warn); }
+.ar-prev { display: flex; align-items: center; gap: 9px; font-size: .82rem; }
+.ar-prev .ar-age { font-family: 'JetBrains Mono', monospace; font-size: 1.05rem; font-weight: 700; }
+.ar-prev.gate .ar-age { color: var(--warn); }
+.ar-mft { display: flex; gap: 8px; padding: 11px 12px; border-top: 1px solid var(--line); }
+.ar-mft .btn { flex: 1; justify-content: center; }
+/* the narrow tier: the admin's phone layout. A 306px popover at 412px would cover the very
+   lines the card uses to explain itself, so it becomes a panel in the flow and pushes
+   instead of hiding (the round-8 lesson, PROCESS.md). */
+@media (max-width: 640px) {
+  .ar-menu { position: static; width: 100%; margin-top: 8px; border-radius: var(--radius-s); box-shadow: none; }
+}
+
+/* ---------------------------------------------------------------------------------------
+   TITLES WITH NO AGE RATING — additions for design/app/metadata.css. A section on the
+   existing Age ratings tab, between the Normalized scale ladder and Certification mappings.
+   --------------------------------------------------------------------------------------- */
+.ar-sec { margin-top: 26px; }
+.ar-filters { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin: 11px 0; }
+.ar-list { display: flex; flex-direction: column; gap: 6px; }
+.ar-row { display: grid; grid-template-columns: 20px 34px minmax(0,440px) 84px minmax(0,1fr) auto;
+  gap: 13px; align-items: center; padding: 8px 13px; border-radius: var(--radius-s);
+  background: var(--fill-2); border: 1px solid var(--line); }
+.ar-row.on { background: var(--hi-soft); border-color: rgba(123,110,240,.5); }
+.ar-row.go { cursor: pointer; }
+.ar-row.go:hover { border-color: var(--hi); }
+.ar-po { width: 34px; height: 50px; border-radius: 5px; display: flex; align-items: center; justify-content: center;
+  font-family: 'JetBrains Mono', monospace; font-size: .6rem; font-weight: 600; color: rgba(255,255,255,.82);
+  border: 1px solid var(--line-2); }
+.ar-tnm { font-size: .88rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-tnm i { font-style: normal; font-weight: 400; color: var(--ink-soft); }
+.ar-why { font-size: .76rem; color: var(--ink-soft); min-width: 0; }
+.ar-why b { color: var(--ink); font-weight: 600; }
+.ar-why .mono-cert { font-size: .7rem; padding: 1px 6px; min-width: 0; }
+.ar-go { font-size: .78rem; color: var(--acc-ink); white-space: nowrap; }
+.ar-chk { width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line-2);
+  background: var(--fill); display: inline-flex; align-items: center; justify-content: center;
+  font-size: .68rem; color: transparent; cursor: pointer; }
+.ar-chk.on { background: var(--hi); border-color: transparent; color: #fff; }
+.ar-chk.some { background: var(--hi-soft); border-color: var(--hi); color: var(--acc-ink); }
+
+/* the action bar a selection raises. Sticky to the foot of the scroll in production; a
+   frame shows it where it sits. */
+.ar-bulk { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; margin-top: 11px;
+  padding: 11px 14px; border-radius: var(--radius-s); background: var(--fill);
+  border: 1px solid var(--hi); box-shadow: var(--shadow-s); position: relative; }
+.ar-bulk .ar-n { font-size: .88rem; font-weight: 600; }
+.ar-bulk .ar-wrap { margin-left: auto; }
+/* the same picker, as a panel rather than a popover, for a bulk set */
+/* right-aligned under the bar, because the button that opens it is at the bar's right end */
+.ar-menu.ar-panel { position: static; width: 460px; display: block; margin: 11px 0 0 auto; box-shadow: none; }
+
+.ar-empty { padding: 18px 20px; border-radius: var(--radius-s); background: var(--fill-2);
+  border: 1px solid var(--line); font-size: .88rem; color: var(--ink); }
+
+/* the scope row of the other bulk option (collection / studio) */
+.ar-scope { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 11px 0;
+  padding: 11px 14px; border-radius: var(--radius-s); background: var(--fill-2); border: 1px solid var(--line-2); }
+.ar-scope .ar-sel { display: flex; align-items: center; gap: 9px; }
+
+/* the ladder's own chip for the count this section owns. Same component as the tab's
+   existing amber "2 unmapped" chip, one rung further along the same idea. */
+.age-chip.ar-nochip b { color: var(--warn); }
+
+/* ---------------------------------------------------------------------------------------
+   THE LIGHT THEME. `--warn` (#f5b542) is tuned for the dark surfaces and is too pale to be
+   read as ink on a light one — which is why wf.css already overrides `.badge.warn` to
+   #9a6a06 under [data-theme="light"] and nothing else. Every amber TEXT this round
+   introduces takes that same value, and so does the tab's existing `2 unmapped` ladder chip,
+   which has the same problem today and would otherwise sit beside the new chip looking
+   different. The second of those is a SHIPPED correction and the report names it.
+   --------------------------------------------------------------------------------------- */
+[data-theme="light"] .ar-band.none .ar-age,
+[data-theme="light"] .ar-band .ar-age.gate,
+[data-theme="light"] .ar-prev.gate .ar-age,
+[data-theme="light"] .ar-code.nomap i,
+[data-theme="light"] .ar-note.warn .ar-ic,
+[data-theme="light"] .age-chip.warn b { color: #9a6a06; }
+
+/* the narrow tier for the section: the reason moves under the title and the kind badge
+   goes with it, so nothing is a column one word wide (the round-9 lesson). */
+@media (max-width: 860px) {
+  .ar-row { grid-template-columns: 20px 34px minmax(0,1fr) auto; row-gap: 4px; }
+  .ar-row .ar-kind { grid-column: 3; }
+  .ar-row .ar-why { grid-column: 3 / span 2; }
+  .ar-menu.ar-panel { width: 100%; }
+}
