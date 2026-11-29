@@ -353,7 +353,7 @@ check "$PROCCSS" "the drill-in chevron appears in the one-pane face only (.sd-tw
 check "$PROCCSS" "step two does not print the feature name twice (.sd-one-pane h3)" \
   ".pfx .sd-one-pane .sd-pane-head h3 { display: none; }"
 check "$PROCCSS" "a feature off in Settings is inert in the RIGHT pane too (.sd-parts.off)" \
-  ".pfx .sd-parts.off { opacity: .55; }"
+  ".pfx .sd-parts.off .sd-one .n { color: var(--ink-soft); }"
 check "$PROCCSS" "the queues-work legend sits once, under both panes (.sd-legend)" \
   ".pfx .sd-legend { padding: 14px 20px 0; flex: none; }"
 check "$PROCCSS" "a partly-ticked feature's own tick state (.tick.part)" \
@@ -380,6 +380,33 @@ check "$PROCCSS" "the toast's queued and cancelled variants (.pf-toast.warn)" \
   ".pfx .pf-toast.warn { border-left-color: var(--warn); }"
 check "$PROCCSS" "the loading skeleton row (.sk-row)" \
   ".pfx .sk-row { display: grid;"
+# DEB-6348 (2026-11-29, FR-11 / FR-12.1) — legible dim text. Every one of these is a hand edit that a
+# copy of ANY other file over this one would put straight back to 1.75 : 1, and none of them changes
+# a layout, so no other guard and no rendered diff would notice. The rule they all serve: information
+# text is --ink-soft, never --ink-dim, and nothing that holds a reason sentence carries an opacity.
+check "$PROCCSS" "a feature's own reason reads (.pf-why is --ink-soft, not --ink-dim)" \
+  ".pfx .pf-name .pf-why { display: block; font-weight: 400; font-size: .78rem; color: var(--ink-soft);"
+check "$PROCCSS" "an unmapped feature recedes by its NAME — the row carries no opacity (.pf-row.inert)" \
+  ".pfx .pf-row.inert .pf-name { color: var(--ink-soft); }"
+check "$PROCCSS" "the dialog's n of m counts read (.pick .c, .sd-pane-head .c)" \
+  ".pfx .sd-two .pick .c { font-size: .72rem; color: var(--ink-soft);"
+check "$PROCCSS" "Schedule's column heads read (.sched th)" \
+  ".pfx .sched th { text-align: left; font-size: .64rem; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--ink-soft); font-weight: 700; padding: 0 10px 9px 0; }"
+check "$PROCCSS" "a value as old as the last push still reads (.pf-stale, FR-7.4)" \
+  ".pfx .pf-stale { color: var(--ink-soft); }"
+check "$PROCCSS" "a disabled Refresh ▾ item dims its NAME, never its reason (.menu-item.dis)" \
+  ".pfx .pf-menu .menu-item.dis { color: var(--ink-soft); }"
+check "$PROCCSS" "…and the icon carries the only opacity left on it" \
+  ".pfx .pf-menu .menu-item.dis .mi-ic { opacity: .45; }"
+# Two uppercase micro-labels share a two-line fragment to the character, so each of these names its
+# own selector: a check that matched either one would go green on half a regression.
+check "$PROCCSS" "the re-check interval label reads (.pf-age > span:first-child)" \
+  ".pfx .pf-age > span:first-child { font-size: .64rem; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--ink-soft); font-weight: 700; }"
+check "$PROCCSS" "LAST RAN / NEXT DUE read in the Checks card (.chk-row .when b)" \
+  ".pfx .chk-row .when b { display: block; font-size: .64rem; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--ink-soft); font-weight: 700; }"
 # The light-theme twins. --ok/--warn/--bad/--info are not re-tinted per theme, so each of these is
 # the difference between the shipped colour and a pale mint or amber on white.
 check "$PROCCSS" "light theme: a failing check's reason" \

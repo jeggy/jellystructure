@@ -53,6 +53,21 @@
    `[data-theme="light"]` override at the bottom of this file, with wf.css's own
    light values (#128a5f / #9a6a06 / #c23b2d / #1f7fb8). Backgrounds, borders
    and dots use the tokens directly and need none.
+
+   2026-11-29, DEB-6348 (FR-11, FR-12.1), from round `processing-dim-legibility`
+   and Óluva's prod QA on DEB-6334: NO INFORMATION TEXT IN THIS FILE IS DRAWN IN
+   `--ink-dim`, AND NO CONTAINER HOLDING A REASON SENTENCE CARRIES AN `opacity`.
+   `--ink-dim` is a translucent ink and reaches 1.73–1.75 : 1 on light and
+   2.30–2.44 : 1 on dark, against AA's 4.5 : 1 for text this size; `opacity` on
+   a container multiplies every descendant and is applied after the colour, so
+   a reason inside one cannot be repainted legible. Every reason, count and
+   label is `--ink-soft` — what `.wf-table th` and `.sc-cols` already use — and
+   the floor across these surfaces is 4.53 : 1 (a selected `.pick`'s `--hi-soft`
+   tint, dark). A disabled thing recedes by its NAME, not by its container.
+   The four remaining `--ink-dim` uses are non-text — `.pf-chev`, `.tick.lock`,
+   `.lane .dot`, `.pick .go` — and are a separate open question.
+   `--ink-dim` ITSELF IS NOT TOUCHED: it is admin-wide, in wf.css, and changing
+   it is its own decision.
    ============================================================================ */
 
 /* ---------- Settings ▸ Processing: the feature row ---------- */
@@ -62,15 +77,18 @@
 .pfx .pf-head { display: grid; grid-template-columns: 44px minmax(0, 1.25fr) minmax(0, 1fr) auto 26px;
   align-items: center; gap: 14px; padding: 15px 4px; }
 .pfx .pf-name { font-weight: 600; font-size: .98rem; min-width: 0; }
-.pfx .pf-name .pf-why { display: block; font-weight: 400; font-size: .78rem; color: var(--ink-dim); margin-top: 2px; }
+.pfx .pf-name .pf-why { display: block; font-weight: 400; font-size: .78rem; color: var(--ink-soft); margin-top: 2px; }
 .pfx .pf-when { font-size: .82rem; color: var(--ink-soft); min-width: 0; }
 .pfx .pf-when b { color: var(--ink); font-weight: 600; }
 .pfx .pf-chev { color: var(--ink-dim); text-align: center; font-size: .8rem; }
 .pfx .pf-row.open .pf-chev { color: var(--ink-soft); transform: rotate(180deg); }
 .pfx .pf-body { padding: 2px 4px 20px 62px; display: flex; flex-direction: column; gap: 16px; }
 /* a feature switched off, and a feature with no library mapped: shown and explained, never hidden */
-.pfx .pf-row.off .pf-name, .pfx .pf-row.off .pf-when { color: var(--ink-dim); }
-.pfx .pf-row.inert { opacity: .72; }
+.pfx .pf-row.off .pf-name, .pfx .pf-row.off .pf-when { color: var(--ink-soft); }
+/* DEB-6348 (FR-11) — a feature with no library mapped draws NO switch at all, so the row's whole
+   disabled signal used to be `opacity: .72` — which also halved the one sentence saying what to do
+   about it (1.48 : 1 on light). The name carries the recession instead and `.pf-why` reads. */
+.pfx .pf-row.inert .pf-name { color: var(--ink-soft); }
 
 /* a part inside an expanded feature */
 .pfx .pf-part { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: start; gap: 14px;
@@ -81,7 +99,7 @@
 .pfx .pf-ages { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .pfx .pf-age { display: flex; flex-direction: column; gap: 4px; }
 .pfx .pf-age > span:first-child { font-size: .64rem; text-transform: uppercase; letter-spacing: .06em;
-  color: var(--ink-dim); font-weight: 700; }
+  color: var(--ink-soft); font-weight: 700; }
 /* the label above a re-check interval, NOT a .select — round 1 had `.pf-age span` uppercasing the
    shipped .select's own text, which is why this is `> span:first-child` and not `span`. */
 .pfx .pf-age .select { min-width: 118px; font-size: .8rem; padding: 6px 10px; }
@@ -171,23 +189,27 @@
 .pfx .sd-two .pick .tick { margin-top: 1px; }
 .pfx .sd-two .pick .n { font-weight: 500; }
 .pfx .sd-two .pick.on .n { font-weight: 600; }
-.pfx .sd-two .pick .c { font-size: .72rem; color: var(--ink-dim); margin-top: 2px;
+.pfx .sd-two .pick .c { font-size: .72rem; color: var(--ink-soft); margin-top: 2px;
   font-variant-numeric: tabular-nums; }
 .pfx .sd-two .pick .c .q { color: var(--info); }
-.pfx .sd-two .pick.off .n, .pfx .sd-two .pick.off .c { color: var(--ink-dim); }
+.pfx .sd-two .pick.off .n, .pfx .sd-two .pick.off .c { color: var(--ink-soft); }
 
 .pfx .sd-pane-head { display: flex; align-items: baseline; gap: 12px; }
 .pfx .sd-pane-head h3 { font-size: 1.04rem; margin: 0; flex: 1; min-width: 0; }
-.pfx .sd-pane-head .c { font-size: .74rem; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.pfx .sd-pane-head .c { font-size: .74rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .pfx .sd-lede { font-size: .8rem; color: var(--ink-soft); margin: 6px 0 14px; }
 .pfx .sd-parts { display: flex; flex-direction: column; }
-/* a feature that is off in Settings is inert in the RIGHT pane too, not only on the left */
-.pfx .sd-parts.off { opacity: .55; }
+/* A feature that is off in Settings is inert in the RIGHT pane too, not only on the left. DEB-6348
+   (FR-11): the inertness is on each part's NAME, never on the pane. `opacity` on the container
+   multiplies every descendant and is applied after the colour, so at .55 it took the part's own
+   "Off in Settings — …, so it cannot be ticked for one scan either" down to 2.34 : 1 on light and no
+   repaint inside could lift it. The part ticks are already `.tick.dis` from the markup. */
+.pfx .sd-parts.off .sd-one .n { color: var(--ink-soft); }
 .pfx .sd-one { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; align-items: start;
   padding: 10px 0; border-top: 1px dashed var(--line); }
 .pfx .sd-one:first-child { border-top: none; }
 .pfx .sd-one .n { font-size: .86rem; }
-.pfx .sd-none { font-size: .82rem; color: var(--ink-dim); padding: 8px 0; }
+.pfx .sd-none { font-size: .82rem; color: var(--ink-soft); padding: 8px 0; }
 /* the queues-work legend, once, under both panes — the panes themselves must not repeat it */
 .pfx .sd-legend { padding: 14px 20px 0; flex: none; }
 
@@ -221,10 +243,10 @@
 /* Schedule, as a table at desktop width */
 .pfx .sched { width: 100%; border-collapse: collapse; font-size: .86rem; }
 .pfx .sched th { text-align: left; font-size: .64rem; text-transform: uppercase; letter-spacing: .07em;
-  color: var(--ink-dim); font-weight: 700; padding: 0 10px 9px 0; }
+  color: var(--ink-soft); font-weight: 700; padding: 0 10px 9px 0; }
 .pfx .sched td { padding: 12px 10px 12px 0; border-top: 1px solid var(--line); vertical-align: top; }
 .pfx .sched td.num { font-variant-numeric: tabular-nums; }
-.pfx .sched tr.off td { color: var(--ink-dim); }
+.pfx .sched tr.off td { color: var(--ink-soft); }
 .pfx .sched .acts { display: flex; gap: 7px; justify-content: flex-end; }
 .pfx .sched .f { font-weight: 600; color: var(--ink); }
 .pfx .sched .sub { font-size: .76rem; color: var(--ink-soft); margin-top: 3px; }
@@ -238,7 +260,7 @@
 .pfx .sched-card .r1 .f { font-size: .92rem; font-weight: 600; flex: 1 1 auto; min-width: 0; }
 .pfx .sched-card .kv { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 2px 10px; font-size: .78rem;
   color: var(--ink-soft); margin-top: 8px; }
-.pfx .sched-card .kv dt { color: var(--ink-dim); text-transform: uppercase; font-size: .64rem; font-weight: 700;
+.pfx .sched-card .kv dt { color: var(--ink-soft); text-transform: uppercase; font-size: .64rem; font-weight: 700;
   letter-spacing: .06em; padding-top: 2px; }
 .pfx .sched-card .kv dd { margin: 0; }
 .pfx .sched-card .acts { display: flex; gap: 8px; margin-top: 10px; }
@@ -246,7 +268,7 @@
 /* History's log of one run. It names features, never steps. */
 .pfx .logbox { font-family: 'JetBrains Mono', monospace; font-size: .76rem; color: var(--ink-soft);
   display: flex; flex-direction: column; gap: 6px; }
-.pfx .logbox .run { color: var(--ink-dim); }
+.pfx .logbox .run { color: var(--ink-soft); }
 .pfx .logbox b { color: var(--ink); font-weight: 500; }
 
 /* Empty's one confirmation */
@@ -259,19 +281,25 @@
 .pfx .pf-offline { display: flex; align-items: center; gap: 11px; padding: 11px 14px; border-radius: var(--radius-s);
   background: var(--warn-soft); border: 1px solid rgba(245,181,66,.4); color: var(--warn);
   font-size: .84rem; margin-bottom: 18px; }
-.pfx .pf-stale { color: var(--ink-dim); }
+.pfx .pf-stale { color: var(--ink-soft); }
 
 /* ---------- a title page: Refresh ▾ and the Checks card ---------- */
 /* The menu rides wf.css's .menu-wrap / .menu, so it opens and closes on the shipped behaviour;
    only what is different about this one is here. */
 .pfx .menu.pf-menu { left: 0; right: auto; width: 330px; padding: 7px; }
-.pfx .pf-menu .mh { font-size: .62rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-dim);
+.pfx .pf-menu .mh { font-size: .62rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-soft);
   font-weight: 700; padding: 9px 10px 5px; }
 /* `white-space: normal` is the one thing that has to be undone: a shipped .menu-item is a one-line
    command and never wraps, and these carry a sentence of their own under the feature name. */
 .pfx .pf-menu .menu-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px;
   align-items: center; font-size: .88rem; white-space: normal; }
-.pfx .pf-menu .menu-item.dis { opacity: .55; }
+/* An item that can do nothing new: shown, disabled, and its reason readable. DEB-6348 (FR-11) —
+   `opacity: .55` here took `.mi-sub`, the sentence saying WHY, to 2.34 : 1 on light, which is the
+   faintest text on the page and what the prod QA found. The dimming is the name receding from
+   --ink to --ink-soft plus the icon's own opacity; the sentence is left undivided, and the
+   suppressed hover is what already says the item is not pressable. */
+.pfx .pf-menu .menu-item.dis { color: var(--ink-soft); }
+.pfx .pf-menu .menu-item.dis .mi-ic { opacity: .45; }
 .pfx .pf-menu .menu-item.dis:hover { background: transparent; }
 .pfx .pf-menu .mfoot { border-top: 1px solid var(--line); margin-top: 6px; padding: 10px 10px 6px;
   font-size: .76rem; color: var(--ink-soft); }
@@ -290,7 +318,7 @@
 .pfx .chk-row .why.bad { color: var(--bad); }
 .pfx .chk-row .when { font-size: .78rem; color: var(--ink-soft); }
 .pfx .chk-row .when b { display: block; font-size: .64rem; text-transform: uppercase; letter-spacing: .06em;
-  color: var(--ink-dim); font-weight: 700; }
+  color: var(--ink-soft); font-weight: 700; }
 /* one feature's own checks, indented under it */
 .pfx .chk-sub { padding-left: 18px; border-left: 2px solid var(--line); margin-left: 4px; }
 /* last-ran and next-due, folded under the name at narrow widths. It sits inside `.n-wrap`, so it is
