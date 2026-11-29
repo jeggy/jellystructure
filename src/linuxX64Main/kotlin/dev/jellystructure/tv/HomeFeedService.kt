@@ -97,6 +97,8 @@ class HomeFeedService(
     var clearlogoInk: dev.jellystructure.media.ClearlogoInk? = null
     /** Phase 269 — set by Main; null in tests (= no *Recommended* row is ever built). */
     var recommendations: RecommendationService? = null
+    /** DEB-5840 (FR-1) — the titles each viewer took out of their own Continue Watching; set by Main, null in tests that build none (= nothing is hidden). */
+    var continueHidden: ContinueHiddenStore? = null
     private val json = Json { encodeDefaults = true }
 
     // Phase R86-A: stale-while-revalidate home feed cache per Jellyfin user.
@@ -130,6 +132,8 @@ class HomeFeedService(
     /** Phase 229 (FR-229-5) — test seam only: stands in for [buildCanonicalContinueList]'s four Jellyfin
      *  fetches as (item, progress %, last activity). `null` result = a failed build, exactly as R231 defines it. */
     internal var continueSourceForTest: (suspend (DeviceData) -> List<Triple<MediaItem, Float, Long>>?)? = null
+    /** DEB-5840 — test seam only: the episode a seeded entry points at (R306), by the entry's jellyfinId; none by default. */
+    internal var continueEpisodeForTest: (String) -> String? = { null }
     private fun continueStamp(userId: String): Long = continueListCache[userId]?.stamp ?: 0L
     /** Phase 269 — the cached feed also holds the viewer's *Recommended* row, so a rebuild of their list
      *  must discard it like a new Continue list does. Both stamps only ever grow, so their sum changes
@@ -525,7 +529,7 @@ class HomeFeedService(
         val cascade = configStore.current.metadata.ageRatingCascade
         // DEB-1264 (FR-4): the tag filter applies here too, or a collection counts as non-empty for a title its own row hides.
         fun continueRowNonEmpty(hideTags: List<String>): Boolean {
-            val canonical = canonicalContinueList(device)
+            val canonical = visibleContinueList(device)
             return canonical.any { it.mediaItem.matchesChannel(channelCfg, heroIds) && !it.mediaItem.hiddenBy(hideTags) }
         }
 
@@ -595,7 +599,8 @@ class HomeFeedService(
                     CHANNEL_ORDER_CONTINUE -> if (sys.cont.show) {
                         // R219 (FR-R219-6): the row and continueWatchingAll's See-all must apply this exact same
                         // filter, or the two silently disagree about membership — see the model note in the spec.
-                        val canonical = canonicalContinueList(device)
+                        // DEB-5840 (FR-2): the viewer's own removals leave first, so a hidden title never takes a slot.
+                        val canonical = visibleContinueList(device)
                         // DEB-1264 (FR-4): tag filter after the channel filter, before the cap; Home's list does not apply here (FR-3).
                         val cont = canonical.filter { it.mediaItem.matchesChannel(channelFilter!!, heroIds) && !it.mediaItem.hiddenBy(sys.cont.hideTags) }.capped()
                         if (cont.cards.isNotEmpty()) result.add(Row("continue", "Continue Watching", RowKind.CONTINUE, cont.cards, seedTotalCount = cont.total))
@@ -623,7 +628,7 @@ class HomeFeedService(
                     // channel when there is one — Home's `channelFilter` is null, so this is a no-op
                     // there. Previously unfiltered in every inherit-mode case (R202 FR-RV-R2-1): correct
                     // on Home, wrong on a channel page, which is what R233's live report hit.
-                    val canonical = canonicalContinueList(device)
+                    val canonical = visibleContinueList(device)   // DEB-5840 (FR-2)
                     val filtered = if (channelFilter != null) canonical.filter { it.mediaItem.matchesChannel(channelFilter, heroIds) } else canonical
                     // DEB-1264 (FR-3/FR-4): this row's own list — Home's, for a Same as Home collection too.
                     val cont = filtered.filter { !it.mediaItem.hiddenBy(rowCfg.hideTags) }.capped()
@@ -865,7 +870,7 @@ class HomeFeedService(
     // Phase 205 (FR-205-1) — no longer fetches a tvToken or the whole library; canonicalContinueList is
     // a pure cache read now.
     suspend fun continueWatchingAll(device: DeviceData, channelId: String?): List<MediaCard> {
-        val canonical = canonicalContinueList(device)
+        val canonical = visibleContinueList(device)   // DEB-5840 (FR-2)
         val config = configService.getConfig(device.jellyfinUserId)
         val channelCfg = channelId?.let { id -> config.channels.find { it.id == id } }
         val scoped = if (channelCfg != null) {
@@ -901,6 +906,29 @@ class HomeFeedService(
     /** DEB-2916 (FR-5) — per asked series Jellyfin id that is newest first, its newest episode (what Play plays). */
     suspend fun newestEpisodes(device: DeviceData, seriesJellyfinIds: Collection<String>): Map<String, String> = mediaStore.newestEpisodeIds(seriesJellyfinIds, device)
 
+    /** DEB-5840 (FR-4) — drops what was built from the list this user's hidden set filters: their feed, channel rail and channel pages. */
+    internal fun dropFeedCaches(userId: String) {
+        feedCache.remove(userId)
+        channelRailCache.remove(userId)
+        channelContentCache.removeIf { key, _ -> key.first == userId }
+    }
+
+    /**
+     * DEB-5840 (FR-2) — the canonical list without what this viewer took out of their own row: a view-stage filter that runs before the
+     * cap on every Continue view. [continueEpisodes] deliberately keeps reading [canonicalContinueList]: a hidden
+     * series' own page still resumes the episode it was on.
+     */
+    private fun visibleContinueList(device: DeviceData): List<ContinueEntry> {
+        val list = canonicalContinueList(device)
+        val rows = continueHidden?.rowsFor(device.jellyfinUserId)?.takeIf { it.isNotEmpty() } ?: return list
+        return list.filter { e -> !e.isHiddenBy(rows) }
+    }
+
+    private fun ContinueEntry.isHiddenBy(rows: Map<String, ContinueHiddenStore.Hidden>): Boolean {
+        val row = mediaItem.jellyfinId?.let { rows[normalizeGuid(it)] } ?: return false
+        return lastActivityAt <= row.threshold
+    }
+
     private fun canonicalContinueList(device: DeviceData): List<ContinueEntry> {
         val cached = continueListCache[device.jellyfinUserId] ?: return emptyList()
         val allowedHash = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
@@ -913,7 +941,7 @@ class HomeFeedService(
     internal suspend fun refreshContinueListFor(device: DeviceData) {
         continueSourceForTest?.let { source ->
             val allowed = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
-            val built = source(device)?.map { (mi, pct, ts) -> ContinueEntry(mi, mi.toMediaCard(progressPct = pct), ts) } ?: return
+            val built = source(device)?.map { (mi, pct, ts) -> ContinueEntry(mi, mi.toMediaCard(progressPct = pct), ts, mi.jellyfinId?.let(continueEpisodeForTest)) } ?: return
             storeContinueList(device.jellyfinUserId, built, allowed)
             return
         }
@@ -937,6 +965,16 @@ class HomeFeedService(
         val unchanged = prev != null && prev.allowedHash == allowedHash && prev.list.size == built.size &&
             prev.list.indices.all { prev.list[it].card == built[it].card && prev.list[it].lastActivityAt == built[it].lastActivityAt }
         val stamp = if (unchanged) prev.stamp else ++continueStampSeq
+        // DEB-5840 (FR-3) — a hidden title whose activity has moved past its threshold is back in the row by the filter above;
+        // the row has done its job. One that has left the list (finished, or past R219's day 8) is kept.
+        continueHidden?.let { store ->
+            val rows = store.rowsFor(userId)
+            if (rows.isNotEmpty()) for (e in built) {
+                val id = e.mediaItem.jellyfinId ?: continue
+                val row = rows[normalizeGuid(id)] ?: continue
+                if (e.lastActivityAt > row.threshold) store.restore(userId, id)
+            }
+        }
         continueListCache[userId] = ContinueListEntry(built, nowMs(), mediaStore.feedVersion, allowedHash, stamp)
     }
 
@@ -961,6 +999,7 @@ class HomeFeedService(
     fun forgetUser(normalisedUserId: String) {
         continueListCache.removeIf { k, _ -> normalizeGuid(k) == normalisedUserId }
         anchorDateBySeries.removeIf { k, _ -> normalizeGuid(k) == normalisedUserId }
+        continueHidden?.forget(normalisedUserId)   // DEB-5840 — the rows themselves went with GoneUserRemoval's transaction
     }
 
     /** Returns how many recently-seen users still have no list at all (FR-230-4's fast retry). */
