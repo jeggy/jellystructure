@@ -1043,6 +1043,22 @@ data class SearchResults(
     val total: Int = items.size,
     /** R325 (FR-R325-5) — the viewer's genres the query names, as their own result group above the titles. */
     val genres: List<SearchGenreHit> = emptyList(),
+    /** DEB-5842 (FR-2) — the actors and directors the query names, as their own result group under the genres. Additive:
+     *  an installed app ignores it. Empty for a blank or short query. */
+    val people: List<SearchPersonHit> = emptyList(),
+)
+
+/** DEB-5842 (FR-2) — one person a search matched. [id] is the TMDB id as a string (the same as [Person.id]), [imageUrl]
+ *  the TMDB w185 face, [knownFor] the plain string `"acting"` or `"directing"` (a `String`, not an enum, because
+ *  `RaviloWireJson` decodes enums strictly; an app that does not know a value shows no role line) and [count] how many
+ *  of this viewer's titles credit them. */
+@Serializable
+data class SearchPersonHit(
+    val id: String,
+    val name: String,
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("known_for") val knownFor: String? = null,
+    val count: Int = 0,
 )
 
 /** R325 (FR-R325-5) — one genre a search matched: its TMDB id (null for a hand-added genre), the label in the

@@ -112,6 +112,8 @@ class MediaStore(
     // genre buckets instead of scanning the whole library per open. Built on first use, invalidated on
     // any write — same pattern as jellyfinIdIndex.
     private val genreIndexCache = AtomicReference<Map<String, List<MediaItem>>?>(null)
+    // DEB-5842 (FR-8) — the viewer search's index of actors and directors; dropped wherever genreIndexCache is.
+    private val searchPeopleCache = AtomicReference<dev.jellystructure.tv.PeopleIndex?>(null)
 
     // Phase 88: decoded-library cache — skip JSON deserialisation on every read path.
     // Invalidated synchronously on every write (upsertItem). Rebuilt lazily on next allItems() call.
@@ -339,6 +341,7 @@ class MediaStore(
             allItemsMutex.withLock { allItemsCache = null }
             jellyfinIdIndex.value = null
             genreIndexCache.value = null
+            searchPeopleCache.value = null
         }
         if (changed.isNotEmpty() || labelsChanged) feedVersionAtomic.incrementAndGet()
         return changed.size
@@ -390,6 +393,7 @@ class MediaStore(
         allItemsMutex.withLock { allItemsCache = null }
         jellyfinIdIndex.value = null
         genreIndexCache.value = null
+        searchPeopleCache.value = null
         if (changed > 0) feedVersionAtomic.incrementAndGet()
         return changed
     }
@@ -505,6 +509,7 @@ class MediaStore(
                 upsertItemDbOnly(GenreCatalog.normalize(merged), examined = true)  // Phase 271
             }
         }
+        searchPeopleCache.value = null  // DEB-5842 (FR-8) — a rescan can change any credit
         // Phase 204 — this is a wholesale delete-all + reinsert (see the comment above), not the
         // incremental per-item hot path stampTimestamps' `changed` signal exists for. One conservative
         // bump per call is correct and cheap: this path already forces a full allItemsCache invalidate
@@ -836,6 +841,11 @@ class MediaStore(
         return byId.values.sortedByDescending { it.recencyKey() }.take(limit)
     }
 
+    /** DEB-5842 (FR-8) — every credited actor and director of the library, reduced for the viewer search. Built once
+     *  after a change to the store, never per request; the caller filters by what its viewer may see. */
+    internal suspend fun peopleIndex(): dev.jellystructure.tv.PeopleIndex =
+        searchPeopleCache.value ?: dev.jellystructure.tv.PeopleIndex.build(allItems()).also { searchPeopleCache.value = it }
+
     private suspend fun buildGenreIndex(): Map<String, List<MediaItem>> {
         val map = HashMap<String, MutableList<MediaItem>>()
         for (item in allItems()) {
@@ -895,6 +905,7 @@ class MediaStore(
             peopleIndexCache.value = null
             jellyfinIdIndex.value  = null
             genreIndexCache.value  = null
+            searchPeopleCache.value = null
             for (t in twins) {
                 db.mediaQueries.deleteById(t.id)
                 println("[INFO] MediaStore: removed stale duplicate ${t.id} → replaced by ${item.id}")
@@ -1040,6 +1051,7 @@ class MediaStore(
         peopleIndexCache.value = null
         jellyfinIdIndex.value  = null
         genreIndexCache.value  = null
+        searchPeopleCache.value = null
         libraryVersionAtomic.incrementAndGet()
         // Phase 204 — a title disappearing is a real content change for anyone's Home/Continue feed
         // (the card it backed can no longer be shown), unlike the metadata-only writes stampTimestamps
@@ -1283,6 +1295,7 @@ class MediaStore(
         peopleIndexCache.value = null
         jellyfinIdIndex.value  = null
         genreIndexCache.value  = null
+        searchPeopleCache.value = null
         upsertItemDbOnly(item, examined)
     }
 

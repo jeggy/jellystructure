@@ -280,9 +280,14 @@ class BrowseService(
                 .filter { g -> g.name.lowercase().let { n -> n == q || n.startsWith(q) || n.split(' ').any { w -> w.startsWith(q) && q.length >= 3 } } }
                 .map { SearchGenreHit(id = it.id, label = it.name, count = it.count) }
         }
+        // DEB-5842 (FR-1, FR-2) — the actors and directors the query names, from the prebuilt index, filtered by what
+        // this viewer may see. Three characters or more; titles keep their two.
+        val peopleHits = if (query.trim().length < PeopleIndex.MIN_PEOPLE_QUERY_LEN) emptyList() else {
+            mediaStore.peopleIndex().match(SearchQuery(query), { all.mapTo(HashSet(all.size * 2)) { it.id } }).map { it.toHit() }
+        }
         // Phase 205 (FR-205-1) — PlaystateCache read, no Jellyfin call (see browseByQuery's doc above).
         val ps = PlaystateCache.get(device.jellyfinUserId)
-        return SearchResults(query = query, items = cards.map { it.withPlaystate(ps) }, genres = genreHits)
+        return SearchResults(query = query, items = cards.map { it.withPlaystate(ps) }, genres = genreHits, people = peopleHits)
     }
 
     /**
@@ -459,18 +464,34 @@ internal class SearchQuery(query: String) {
     private val joined = words.joinToString(" ")
     private val compact = words.joinToString("")
 
-    fun matches(title: String): Boolean {
-        val t = title.lowercase()
-        if (raw.isNotEmpty() && t.contains(raw)) return true
+    /** DEB-5842 (FR-3) — the query as its words joined by one space, the form [SearchText.joined] is compared with. */
+    val normalized: String get() = joined
+
+    /** DEB-5842 (FR-3) — the query's words, in order. */
+    val queryWords: List<String> get() = words
+
+    fun matches(title: String): Boolean = matches(SearchText(title))
+
+    /** The same rules on a text that was reduced to its words once, so a long list is not re-tokenised per query. */
+    fun matches(text: SearchText): Boolean {
+        if (raw.isNotEmpty() && text.lower.contains(raw)) return true
         if (words.isEmpty()) return false
-        val tw = searchWords(t)
-        if (tw.joinToString(" ").contains(joined)) return true
-        if (compact.length >= 3 && tw.joinToString("").contains(compact)) return true
-        return words.all { w -> tw.any { it.startsWith(w) } }
+        if (text.joined.contains(joined)) return true
+        if (compact.length >= 3 && text.compact.contains(compact)) return true
+        return words.all { w -> text.words.any { it.startsWith(w) } }
     }
 }
 
-private fun searchWords(s: String): List<String> {
+/** DEB-5842 — a title or a name reduced for [SearchQuery]: lower-cased, its words, the words joined by one space, and the
+ *  words with no space. Built once per name by the people index (FR-8), per call for a title. */
+internal class SearchText(s: String) {
+    val lower: String = s.lowercase()
+    val words: List<String> = searchWords(lower)
+    val joined: String = words.joinToString(" ")
+    val compact: String = words.joinToString("")
+}
+
+internal fun searchWords(s: String): List<String> {
     val out = mutableListOf<String>()
     val cur = StringBuilder()
     for (c in s) {
