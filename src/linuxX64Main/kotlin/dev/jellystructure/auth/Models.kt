@@ -289,6 +289,20 @@ data class JellyfinItemDetail(
     @SerialName("MediaStreams") val mediaStreams: List<JellyfinMediaStream> = emptyList(),
     /** Phase 314c — the item's versions (one per video file Jellyfin groups as this film); one for most items. */
     @SerialName("MediaSources") val mediaSources: List<JellyfinMediaSourceInfo> = emptyList(),
+    /** DEB-5849 (FR-2) — the preview sheets Jellyfin made: media source id → tile width → how they are cut. Absent when it made none. */
+    @SerialName("Trickplay") val trickplay: Map<String, Map<String, JellyfinTrickplayInfo>>? = null,
+)
+
+/** DEB-5849 (FR-2) — one width of an item's preview sheets. Jellyfin's `TileWidth`/`TileHeight` are tiles per row and column, not pixels. */
+@Serializable
+data class JellyfinTrickplayInfo(
+    @SerialName("Width") val width: Int = 0,
+    @SerialName("Height") val height: Int = 0,
+    @SerialName("TileWidth") val tileWidth: Int = 0,
+    @SerialName("TileHeight") val tileHeight: Int = 0,
+    @SerialName("ThumbnailCount") val thumbnailCount: Int = 0,
+    /** Milliseconds between two tiles. */
+    @SerialName("Interval") val interval: Long = 0,
 )
 
 @Serializable

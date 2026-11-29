@@ -1519,6 +1519,7 @@ class PlaybackService(
             mediaSourceId = mediaSourceId,
             // DEB-2205 (FR-4) — a direct play tells a client that watches its own decode health how big its stream is.
             streamBps = if (!needsTranscode && capabilities.reportsDecodeHealth) fileStreamBpsOf(jellyfinId) else null,
+            scrubPreviews = scrubPreviewsOf(itemDetail, jellyfinId, mediaSourceId),   // DEB-5849 (FR-2)
         ), negotiatedCaps, jellyfinBase, jellyfinId, token, identity, jellyfinPlaySessionId, abandoned = startResult.stopAlreadyArrived, device = device,
             sourceVideoBps = source?.videoBitrate(), measuredBps = measuredBps, take = take,
             sourceVideoCodec = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.codec,
@@ -1713,7 +1714,8 @@ class PlaybackService(
         val file = localFileOf(jellyfinId) ?: return none("file not on this server's disk")
         val subs = buildSubtracks(itemDetail, jellyfinId, jellyfinBase, token, embedContainerSubs = false, hlsSubtitles = caps.hlsOnly && caps.hlsSubtitles)
         val ticketLike = StreamTicket(jellyfinBaseUrl = jellyfinBase, accessToken = "", itemId = jellyfinId, container = "mkv", directPlay = false,
-            hlsUrl = master, startPositionMs = startPositionMs, subtitles = subs, audio = audio, trickplayUrl = null, expiresAt = nowMs() + TICKET_TTL_MS)
+            hlsUrl = master, startPositionMs = startPositionMs, subtitles = subs, audio = audio, trickplayUrl = null, expiresAt = nowMs() + TICKET_TTL_MS,
+            scrubPreviews = scrubPreviewsOf(itemDetail, jellyfinId, chooseMediaSource(itemDetail?.mediaSources.orEmpty(), null, decodesDolbyVisionEl(caps))))   // DEB-5849 (FR-2)
         // R291 (FR-R291-13) — the same offer the play will make, or the warm plan would differ from the play's and
         // adoptPrewarm would throw the warm encode away on every cast.
         val (plan, why) = encoder.planFor(withReceiverRenditions(target.kind, caps), target.kind, file.first, file.encoderMs, file.tracks, audio, carriedAudioIndex(master, askedAudio),
@@ -2663,6 +2665,7 @@ class PlaybackService(
             audioStreamIndex = carriedAudioIndex(transcodingUrl, askedAudio),
             versions = ticketVersions(itemDetail?.mediaSources.orEmpty(), chosenSource),   // phase 314c
             mediaSourceId = chosenSource,
+            scrubPreviews = scrubPreviewsOf(itemDetail, jellyfinId, chosenSource),   // DEB-5849 (FR-2)
         ).let { withRenditions(it, capabilities, jellyfinBase, jellyfinId, token, identity, playbackInfo?.playSessionId, abandoned = startResult.stopAlreadyArrived, device = device,
             sourceVideoBps = playbackInfo?.mediaSources?.firstOrNull()?.videoBitrate(), measuredBps = measuredBps, take = take,
             // 313d (FR-313-6) — the picked image subtitle's place among the file's own subtitle streams.
@@ -2745,6 +2748,7 @@ class PlaybackService(
             versions = ticketVersions(itemDetail?.mediaSources.orEmpty(), chosenSource),   // phase 314c
             mediaSourceId = chosenSource,
             streamBps = if (!needsTranscode && capabilities.reportsDecodeHealth) fileStreamBpsOf(jellyfinId) else null,   // DEB-2205 (FR-4)
+            scrubPreviews = scrubPreviewsOf(itemDetail, jellyfinId, chosenSource),   // DEB-5849 (FR-2)
         ).let { withRenditions(it, negotiatedCaps, jellyfinBase, jellyfinId, token, identity, playbackInfo?.playSessionId, abandoned = startResult.stopAlreadyArrived, device = device,
             sourceVideoBps = source?.videoBitrate(), measuredBps = measuredBps, take = ladderTake,
             sourceVideoCodec = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.codec,

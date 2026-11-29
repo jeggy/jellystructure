@@ -464,6 +464,7 @@ data class StreamTicket(
     @SerialName("start_position_ms") val startPositionMs: Long = 0,
     val subtitles: List<SubTrack> = emptyList(),
     val audio: List<AudioTrack> = emptyList(),
+    /** Retired in favour of [scrubPreviews] (DEB-5849, FR-1): no reader, null at every site, absent from the wire. Stays so the DTO keeps its shape. */
     @SerialName("trickplay_url") val trickplayUrl: String? = null,
     @SerialName("expires_at") val expiresAt: Long,
     /**
@@ -517,6 +518,25 @@ data class StreamTicket(
     /** DEB-2205 (FR-4) — on a direct play, the file's whole stream bitrate (bits/s: size × 8 / length, what Jellyfin weighs, FR-309-15),
      *  so the player can compare it with its own bandwidth estimate. Null on a transcode and from an older server. Additive. */
     @SerialName("stream_bps") val streamBps: Long? = null,
+    /** DEB-5849 (FR-1) — the pictures a scrub can show: where the sheets are and how they are cut. Null when the title has none
+     *  (and from an older server); a client then shows the time only. Additive: an older client ignores the key. */
+    @SerialName("scrub_previews") val scrubPreviews: ScrubPreviews? = null,
+)
+
+/**
+ * DEB-5849 (FR-1) — a title's preview sheets: grids of [width] x [height] pixel tiles, [columns] x [rows] to a sheet, [count]
+ * tiles in all, one every [intervalMs]. [url] is a path on this server with a literal `{sheet}` for the sheet's index
+ * (FR-3's route). `ScrubPreviewTile` (FR-5) says which tile a position falls on.
+ */
+@Serializable
+data class ScrubPreviews(
+    val url: String,
+    val width: Int,
+    val height: Int,
+    val columns: Int,
+    val rows: Int,
+    val count: Int,
+    @SerialName("interval_ms") val intervalMs: Long,
 )
 
 @Serializable

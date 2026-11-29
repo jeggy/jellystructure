@@ -17,6 +17,20 @@ class SessionWireTest {
         assertNull(t.sessionId)
     }
 
+    // DEB-5849 (FR-1) — the preview descriptor is optional both ways: an older server's ticket has none, and a key the reader does not know inside it is ignored.
+    @Test fun aStreamTicketFromAnOlderServerHasNoScrubPreviews() {
+        val t = lenient.decodeFromString(StreamTicket.serializer(),
+            """{"jellyfin_base_url":"http://x","access_token":"","item_id":"i","container":"mkv","direct_play":true,"hls_url":null,"expires_at":1}""")
+        assertNull(t.scrubPreviews)
+    }
+
+    @Test fun aScrubPreviewsDescriptorDecodesAndIgnoresAnUnknownKeyInsideIt() {
+        val t = lenient.decodeFromString(StreamTicket.serializer(),
+            """{"jellyfin_base_url":"http://x","access_token":"","item_id":"i","container":"mkv","direct_play":true,"hls_url":null,"expires_at":1,
+               "scrub_previews":{"url":"/api/tv/previews/i/s/320/{sheet}.jpg","width":320,"height":180,"columns":10,"rows":10,"count":19,"interval_ms":10000,"future":true}}""")
+        assertEquals(ScrubPreviews("/api/tv/previews/i/s/320/{sheet}.jpg", 320, 180, 10, 10, 19, 10_000), t.scrubPreviews)
+    }
+
     @Test fun aRequestWithASessionIdDecodesWhereUnknownKeysAreIgnored() {
         val text = Json.encodeToString(PlaybackProgressRequest.serializer(), PlaybackProgressRequest("i", 5, sessionId = "ps-1"))
         assertTrue("\"session_id\":\"ps-1\"" in text)

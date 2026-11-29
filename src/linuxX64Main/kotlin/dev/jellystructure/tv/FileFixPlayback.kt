@@ -1,11 +1,13 @@
 package dev.jellystructure.tv
 
+import dev.jellystructure.auth.JellyfinItemDetail
 import dev.jellystructure.auth.JellyfinMediaSourceInfo
 import dev.jellystructure.auth.JellyfinMediaStream
 import dev.jellystructure.filefix.DV_VERSION_LABEL
 import dev.jellystructure.filefix.JellyfinAudio
 import dev.jellystructure.filefix.copySourcesOf
 import dev.jellystructure.shared.tv.AudioTrack
+import dev.jellystructure.shared.tv.ScrubPreviews
 import dev.jellystructure.shared.tv.VideoVersion
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -152,4 +154,24 @@ internal fun parseByteRange(header: String?, size: Long): LongRange? {
             if (start > end || start >= size) null else start..end
         }
     }
+}
+
+/**
+ * DEB-5849 (FR-2) — the ticket's preview descriptor, read off the item detail the play already fetched. It takes the entry of the
+ * ticket's own media source ([mediaSourceId], or the only source when the ticket names none), never another cut's; the width is 320
+ * if offered, else the largest below it, else the smallest. No entry, a zero count, interval or grid → null (the time shows alone).
+ */
+internal fun scrubPreviewsOf(detail: JellyfinItemDetail?, jellyfinId: String, mediaSourceId: String?): ScrubPreviews? {
+    val byWidth = detail?.trickplay
+    if (byWidth.isNullOrEmpty()) return null
+    val source = mediaSourceId ?: detail.mediaSources.firstOrNull()?.id ?: byWidth.keys.singleOrNull() ?: return null
+    val widths = byWidth[source]?.mapNotNull { (w, info) -> w.toIntOrNull()?.let { it to info } }?.sortedBy { it.first }
+    if (widths.isNullOrEmpty()) return null
+    val (width, info) = widths.lastOrNull { it.first <= 320 } ?: widths.first()
+    if (info.thumbnailCount <= 0 || info.interval <= 0 || info.tileWidth <= 0 || info.tileHeight <= 0 || info.width <= 0 || info.height <= 0) return null
+    return ScrubPreviews(
+        url = "/api/tv/previews/$jellyfinId/$source/$width/{sheet}.jpg",
+        width = info.width, height = info.height, columns = info.tileWidth, rows = info.tileHeight,
+        count = info.thumbnailCount, intervalMs = info.interval,
+    )
 }
