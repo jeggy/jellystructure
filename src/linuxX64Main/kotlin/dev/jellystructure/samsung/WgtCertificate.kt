@@ -104,7 +104,9 @@ internal object WgtCertificate {
         }
         val month = rest.take(2).toInt(); val day = rest.substring(2, 4).toInt()
         if (month !in 1..12 || day !in 1..31) return null
-        return "${year.toString().padStart(4, '0')}-${rest.take(2)}-${rest.substring(2, 4)}"
+        val date = "${year.toString().padStart(4, '0')}-${rest.take(2)}-${rest.substring(2, 4)}"
+        // 02-31 passes the range check; the admin page parses this date, so reject one that is not a calendar day.
+        return date.takeIf { runCatching { kotlin.time.Instant.parse("${it}T00:00:00Z") }.isSuccess }
     }
 
     /** Uses the central directory: signed WGTs may have a data descriptor after each local file header. */
