@@ -855,6 +855,49 @@ test.describe("DEB-5631 FR-7 — a title's page shows its cast", () => {
   });
 });
 
+// DEB-5852 (FR-4) — Android TV's controls and badge colours.
+test.describe("DEB-5852 FR-4 — a title's page wears Android TV's colours", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const css = (page: Page, selector: string, pseudo?: string) => page.locator(selector).first().evaluate(
+    (element, p) => { const s = getComputedStyle(element, p || undefined); return { color: s.color, background: s.backgroundColor, image: s.backgroundImage, opacity: s.opacity }; }, pseudo ?? null);
+
+  test("the primary button is a solid dim accent at rest and the accent when focused, label in onAccent, no gradient", async ({ page }) => {
+    await boot(page);
+    await openPage(page);
+    await page.waitForTimeout(350);
+    const focused = await css(page, "#detail-play");
+    const layer = await css(page, "#detail-play", "::before");
+    expect(focused.image).toBe("none");
+    expect(focused.color).toBe("rgb(255, 255, 255)");
+    expect(layer).toMatchObject({ opacity: "1", background: "rgb(123, 110, 240)" });     // the accent arrives as one layer's opacity
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#detail-list")).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    const rest = await css(page, "#detail-play");
+    expect(rest).toMatchObject({ background: "rgb(60, 44, 138)", image: "none", color: "rgb(255, 255, 255)" });
+    expect((await css(page, "#detail-play", "::before")).opacity).toBe("0");
+  });
+
+  test("a rating badge takes its tier's colour (tier 2 is amber with dark text), sized at 2 px per dp", async ({ page }) => {
+    await boot(page);
+    await openPage(page);
+    const code = await css(page, ".detail-badge-code");
+    expect(code).toMatchObject({ background: "rgb(214, 154, 42)", color: "rgb(26, 18, 4)" });
+    expect(await page.locator(".detail-badge-code").evaluate(e => getComputedStyle(e).fontSize)).toBe("28px");
+  });
+
+  test("an episode's watched mark is green, on the art's bottom-right", async ({ page }) => {
+    await boot(page, { series: seriesDetail({}), playstate: { sr1: state(), s1e1: state({ played: true }) } });
+    await openPage(page);
+    const check = page.locator("#detail-ep-0 .detail-ep-check");
+    await expect(check).toHaveText("✓");
+    await expect(check).toHaveCSS("background-color", "rgb(45, 212, 154)");
+    const [art, mark] = await Promise.all([page.locator("#detail-ep-0 .detail-ep-art"), check].map(l => l.evaluate(e => e.getBoundingClientRect().toJSON())));
+    expect(art.right - mark.right).toBeCloseTo(16, 0);
+    expect(art.bottom - mark.bottom).toBeCloseTo(16, 0);
+  });
+});
+
 // DEB-5649 (DEB-5640 FR-51) — a title's page ends in Android TV's More like this row.
 test.describe("DEB-5649 FR-51 — a title's page ends in More like this", () => {
   test.use({ viewport: { width: 1920, height: 1080 } });   // the set's own screen: the lab's trap lived in its pixels

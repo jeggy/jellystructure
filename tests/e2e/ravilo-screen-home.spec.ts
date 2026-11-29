@@ -53,6 +53,18 @@ test.describe("Continue Watching progress follows show_continue_progress (DEB-56
     await expect(page.locator("#home-row-1-tile-1 .tile-progress-fill")).toHaveAttribute("style", /width: 70%/);
   });
 
+  // DEB-5852 (FR-4): Tile.kt's progress is 8 px, the accent violet over progressBg, drawn on the foot of the art.
+  test("the bar is 8 px in the accent violet and sits on the art's last 8 px", async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await config(page, { show_continue_progress: true });
+    await boot(page, withProgress);
+    const bar = page.locator("#home-row-1-tile-1 .tile-progress");
+    await expect(bar).toHaveCSS("height", "8px");
+    await expect(page.locator("#home-row-1-tile-1 .tile-progress-fill")).toHaveCSS("background-color", "rgb(123, 110, 240)");
+    const [art, track] = await Promise.all([page.locator("#home-row-1-tile-1 .tile-art"), bar].map(l => l.evaluate(e => e.getBoundingClientRect().toJSON())));
+    expect(Math.abs(track.bottom - art.bottom)).toBeLessThanOrEqual(1.5);
+  });
+
   test("false: no tile has a bar", async ({ page }) => {
     await config(page, { show_continue_progress: false });
     await boot(page, withProgress);
@@ -439,6 +451,14 @@ test.describe("Tizen the focus ring is Android TV's and moves by opacity only (D
     expect(wearing.shadow).toMatch(INSIDE_6);
     expect(wearing.radius).toBe("26px");
   });
+});
+
+// DEB-5852 (FR-4) — Android TV's text inks on the shell.
+test("Tizen the shell's text is Android TV's inks: a heading and a focused title #F3F4FB, a caption #AEB4CB", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await boot(page, { ...wideFeed(2, 6), rows: wideFeed(2, 6).rows.map(row => ({ ...row, items: row.items.map(item => ({ ...item, next_up_label: "Up next" })) })) });
+  expect(await page.locator(".home-heading").first().evaluate(e => getComputedStyle(e).color)).toBe("rgb(243, 244, 251)");
+  expect(await page.locator("#home-row-0-tile-0 .tile-sub").evaluate(e => getComputedStyle(e).color)).toBe("rgb(174, 180, 203)");
 });
 
 // DEB-5852 (FR-2) — the shell is set in Sora and Space Grotesk, loaded from the widget's own files; a face that fails leaves the system face.

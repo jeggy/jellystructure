@@ -2,6 +2,28 @@ import { test, expect } from "@playwright/test";
 
 const SCREEN_URL = process.env.RAVILO_SCREEN_CAST_URL ?? "http://localhost:8092";
 
+// DEB-5852 (FR-5) — Android TV's top bar at 2 px per dp: 120 px, solid in the background colour, no gradient.
+test("Tizen the top bar is 120 px, solid #0A0C13, with the 52 px mark, 44 px wordmark and 30 px tabs (DEB-5852, FR-5)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route("**/api/tv/home", route => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ heroes: [], channels: [], rows: [], tile_shape: "POSTER", hero_height_pct: 48 }) }));
+  await page.addInitScript(() => {
+    localStorage.setItem("ravilo.screen.serverUrl", "http://app:9505");
+    localStorage.setItem("ravilo.screen.profiles", JSON.stringify([{ userId: "viewer", displayName: "Test Viewer", token: "test-token" }]));
+  });
+  await page.goto(SCREEN_URL);
+  await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
+  const bar = page.locator(".shell-bar");
+  await expect(bar).toHaveCSS("height", "120px");
+  await expect(bar).toHaveCSS("background-color", "rgb(10, 12, 19)");
+  await expect(bar).toHaveCSS("background-image", "none");
+  expect(await page.locator(".shell-brand .brand-mark").evaluate(e => (e as HTMLElement).offsetWidth)).toBe(52);
+  await expect(page.locator(".shell-brand")).toHaveCSS("font-size", "44px");
+  await expect(page.locator("#nav-movies")).toHaveCSS("font-size", "30px");
+  expect(await page.locator("#nav-profile").evaluate(e => (e as HTMLElement).offsetWidth)).toBe(80);
+  expect(await page.locator("#shell-body").evaluate(e => (e as HTMLElement).getBoundingClientRect().top)).toBe(120);
+});
+
 // The shell's entry point precedes the sign-in piece. A remembered receiver token is enough to
 // exercise its router without deriving or faking a server feed; piece 2 replaces this boot bridge.
 test("Tizen shell moves spatially across the bar and Back restores each page's focus (DEB-4656 FR-4)", async ({ page }) => {

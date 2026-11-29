@@ -19,7 +19,7 @@
     /* DEB-4818 — the real mark, packed in the .wgt (no fetch: the setup screen shows before a server is known). */
     .mark { display: block; width: 64px; height: 64px; margin-bottom: 26px; }
     .sentence { font-size: 30px; color: rgba(255,255,255,.72); font-weight: 500; }
-    .kicker { font-size: 18px; letter-spacing: 3px; color: #00a4dc; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; }
+    .kicker { font-size: 18px; letter-spacing: 3px; color: #3fb6f5; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; }
     .title { font-size: 44px; font-weight: 700; letter-spacing: -.8px; }
     .sub { font-size: 22px; color: rgba(255,255,255,.45); margin-top: 14px; }
     .pulse { display: flex;  margin-bottom: 34px; }
@@ -27,16 +27,16 @@
     .pulse i:nth-child(2) { animation-delay: .2s; } .pulse i:nth-child(3) { animation-delay: .4s; }
     @keyframes pulse { 0%, 80%, 100% { opacity: .25; transform: scale(.85); } 40% { opacity: 1; transform: scale(1); } }
     .sweep { width: 280px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; margin-top: 34px; }
-    .sweep i { display: block; width: 40%; height: 100%; background: linear-gradient(90deg, #7b6ef0, #00a4dc); animation: sweep 1.6s infinite linear; }
+    .sweep i { display: block; width: 40%; height: 100%; background: #7b6ef0; animation: sweep 1.6s infinite linear; }
     @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
     #idle-code { font-variant-numeric: tabular-nums; font-size: 64px; font-weight: 700; letter-spacing: 8px; margin-top: 22px; color: #fff; }
     #idle-code:empty { display: none; }
     #idle-server { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 15px; color: rgba(255,255,255,.45); margin-top: 14px; }
     /* R269 — the receiver's one exception to no-navigation: server setup, shown only with no address stored. */
     #setup input { font-size: 26px; padding: 14px 18px; width: 480px; max-width: 80vw; border-radius: 10px; border: 2px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; text-align: center; outline: none; }
-    #setup input:focus { border-color: #00a4dc; box-shadow: 0 0 0 4px #8e82ff; }
-    #setup button:focus { outline: none; box-shadow: 0 0 0 4px #8e82ff; }
-    #setup button { margin-top: 22px; font-size: 20px; font-weight: 700; padding: 14px 40px; border-radius: 999px; border: none; background: linear-gradient(90deg, #7b6ef0, #00a4dc); color: #fff; cursor: pointer; }
+    #setup input:focus { border-color: #3fb6f5; box-shadow: 0 0 0 4px #8e82ff; }
+    #setup button:focus { outline: none; box-shadow: 0 0 0 4px #8e82ff; background: #7b6ef0; }
+    #setup button { margin-top: 22px; font-size: 20px; font-weight: 700; padding: 14px 40px; border-radius: 999px; border: none; background: #3c2c8a; color: #fff; cursor: pointer; }
     #setupHint { font-size: 16px; color: rgba(255,255,255,.45); margin-top: 16px; max-width: 480px; }
     /* paused / seeked overlay */
     /* R285 (FR-R285-3) — drawn text subtitles. Above the video, BELOW the chrome (#overlay, z 2) and
@@ -171,42 +171,43 @@
     #failed { background: rgba(4,5,9,.94); }
 
     /* DEB-4656 FR-4 — the full app shell shares Ravilo TV's ink, accent and ring. */
-    #shell { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; display: none; background: #0a0c13; color: #fff; }
+    #shell { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; display: none; background: #0a0c13; color: #F3F4FB; }
     #shell.on { display: block; }
-    .shell-bar { height: 92px; display: flex; align-items: center; padding: 0 64px; background: linear-gradient(180deg, rgba(0,0,0,.55), transparent); }
-    .shell-brand { display: flex; align-items: center; font-size: 30px; font-weight: 700; margin-right: 48px; }
+    /* DEB-5852 (FR-5) — Android TV's Standard top bar at 2 px per dp (AppBarGeometry): 120 px, solid in the background colour, the 52 px mark and 44 px
+       wordmark, 30 px tabs in 24 x 12 pills 36 px apart, an 80 px avatar. Its slim state on scroll is not copied: it animates height. */
+    .shell-bar { height: 120px; display: flex; align-items: center; padding: 0 96px; background: #0a0c13; }
+    .shell-brand { display: flex; align-items: center; font-size: 44px; font-weight: 700; letter-spacing: -2px; margin-right: 72px; }
     /* DEB-4833 FR-18 — every brand spot carries the packed mark before the wordmark, as the Android TV top bar does. */
-    .brand-mark { display: block; width: 44px; height: 44px; margin-right: 14px; }
+    .brand-mark { display: block; width: 52px; height: 52px; margin-right: 16px; }
     .shell-nav { display: flex; align-items: center; }
     .shell-target { outline: none; cursor: pointer; }
     /* DEB-5697 (FR-61) — the line under the bar while Home shows its saved feed and the network has not answered: Android TV's StaleContentBanner (a pill of text-secondary on the surface). */
-    #shell-saved { position: absolute; top: 88px; left: 50%; z-index: 2; margin-left: -300px; width: 600px; box-sizing: border-box; padding: 8px 20px; border-radius: 22px; background: rgba(20,23,34,.9); color: rgba(255,255,255,.72); font-size: 20px; text-align: center; pointer-events: none; }
+    #shell-saved { position: absolute; top: 116px; left: 50%; z-index: 2; margin-left: -300px; width: 600px; box-sizing: border-box; padding: 8px 20px; border-radius: 22px; background: rgba(20,23,34,.9); color: #AEB4CB; font-size: 20px; text-align: center; pointer-events: none; }
     #shell-saved[hidden] { display: none; }
-    .shell-nav .shell-target { padding: 9px 20px; border-radius: 11px; color: rgba(255,255,255,.72); font-size: 21px; margin-right: 8px; }
-    .shell-nav .shell-target.cur { color: #fff; font-weight: 600; }
+    .shell-nav .shell-target { padding: 12px 24px; border-radius: 22px; color: #AEB4CB; font-size: 30px; margin-right: 36px; }
+    .shell-nav .shell-target.cur { color: #F3F4FB; font-weight: 600; }
     .shell-nav .shell-target.focused { background: #fff; color: #0a0c13; }
-    #nav-profile { margin-left: auto; width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(120deg, #7b6ef0, #3fb6f5); color: #fff; text-align: center; line-height: 44px; font-size: 0; }
-    #nav-profile::first-letter { font-size: 22px; }
-    #nav-profile.focused { box-shadow: 0 0 0 4px #8e82ff; }
+    #nav-profile { margin-left: auto; width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(120deg, #7b6ef0, #3fb6f5); color: #fff; text-align: center; line-height: 80px; font-size: 0; }
+    #nav-profile::first-letter { font-size: 28px; }
     #shell-body { padding: 90px 72px; }
     .shell-placeholder { font-size: 48px; font-weight: 700; display: inline-block; padding: 16px 24px; border-radius: 14px; }
     .shell-placeholder.focused { box-shadow: 0 0 0 4px #8e82ff; }
     /* DEB-4663 FR-11 — Settings: language, server, about. Margins, never flex gap (FR-13). */
     #shell-body h1 { font-size: 44px; margin: 0 0 8px; }
-    #shell-body h2 { font-size: 24px; font-weight: 600; color: rgba(255,255,255,.72); margin: 34px 0 14px; }
+    #shell-body h2 { font-size: 24px; font-weight: 600; color: #AEB4CB; margin: 34px 0 14px; }
     .set-choices { display: flex; flex-wrap: wrap; }
-    .set-choice { font-size: 24px; padding: 14px 26px; margin: 0 14px 12px 0; border-radius: 11px; background: rgba(255,255,255,.08); color: #fff; }
+    .set-choice { font-size: 24px; padding: 14px 26px; margin: 0 14px 12px 0; border-radius: 11px; background: rgba(255,255,255,.08); color: #F3F4FB; }
     .set-choice.cur { border: 2px solid #7b6ef0; padding: 12px 24px; }
-    .set-choice.focused { box-shadow: 0 0 0 4px #8e82ff; background: rgba(255,255,255,.16); }
+    .set-choice.focused { background: rgba(255,255,255,.16); }
     /* DEB-5632 — a playback switch: its label, and a track whose knob sits right while it is on. */
-    .set-switch { display: flex; align-items: center; justify-content: space-between; width: 720px; font-size: 24px; padding: 14px 26px; margin: 0 0 12px; border-radius: 11px; background: rgba(255,255,255,.08); color: #fff; }
-    .set-switch.focused { box-shadow: 0 0 0 4px #8e82ff; background: rgba(255,255,255,.16); }
+    .set-switch { display: flex; align-items: center; justify-content: space-between; width: 720px; font-size: 24px; padding: 14px 26px; margin: 0 0 12px; border-radius: 11px; background: rgba(255,255,255,.08); color: #F3F4FB; }
+    .set-switch.focused { background: rgba(255,255,255,.16); }
     .set-switch-track { position: relative; width: 64px; height: 32px; border-radius: 16px; background: rgba(255,255,255,.25); flex: none; }
     .set-switch-track::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; }
     .set-switch.on .set-switch-track { background: #7b6ef0; }
     .set-switch.on .set-switch-track::after { left: 36px; }
     #set-server-address { font-size: 26px; margin-bottom: 14px; }
-    #set-server-note { font-size: 19px; color: rgba(255,255,255,.45); }
+    #set-server-note { font-size: 19px; color: #6B7290; }
     .set-version { font-size: 24px; margin-bottom: 8px; }
     .set-version b { font-weight: 600; margin-left: 18px; }
     .pulse i + i { margin-left: 14px; }
@@ -214,7 +215,7 @@
     .pkr > * + * { margin-left: 14px; }
 
     /* DEB-4657 FR-2/FR-3 — DOM sign-in and profiles, inside the Chromium 63 CSS floor. */
-    .auth-screen { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 6; display: none; background: #0a0c13; color: #fff; }
+    .auth-screen { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 6; display: none; background: #0a0c13; color: #F3F4FB; }
     .auth-screen.on { display: block; }
     .auth-brand { position: absolute; left: 48px; top: 28px; display: flex; align-items: center; font-weight: 700; font-size: 25px; }
     .auth-brand .brand-mark { width: 36px; height: 36px; margin-right: 12px; }
@@ -224,22 +225,22 @@
     #signin-qr { flex: none; margin-right: 36px; background: #fff; border-radius: 10px; overflow: hidden; }
     #signin-qr canvas { display: block; }
     .auth-code-copy { text-align: left; }
-    .auth-label { color: rgba(255,255,255,.72); text-transform: uppercase; font-size: 15px; letter-spacing: 1px; }
+    .auth-label { color: #AEB4CB; text-transform: uppercase; font-size: 15px; letter-spacing: 1px; }
     #signin-code { font-family: ui-monospace, monospace; font-size: 76px; font-weight: 700; letter-spacing: 7px; }
-    .auth-tv { color: rgba(255,255,255,.72); font-size: 18px; margin-top: 16px; }
-    .auth-tv strong { color: #fff; margin-left: 12px; }
-    .auth-button, .profile-choice { background: rgba(255,255,255,.08); color: #fff; border: 2px solid transparent; border-radius: 11px; padding: 14px 24px; font: inherit; font-size: 22px; cursor: pointer; }
+    .auth-tv { color: #AEB4CB; font-size: 18px; margin-top: 16px; }
+    .auth-tv strong { color: #F3F4FB; margin-left: 12px; }
+    .auth-button, .profile-choice { background: rgba(255,255,255,.08); color: #F3F4FB; border: 2px solid transparent; border-radius: 11px; padding: 14px 24px; font: inherit; font-size: 22px; cursor: pointer; }
     .auth-button:focus, .profile-choice:focus, .profile-choice.focused { outline: none; border-color: #8e82ff; background: rgba(255,255,255,.16); }
     #signin-password-instead { margin-top: 30px; }
     #signin-wrong-server { margin-top: 40px; }
-    #signin-server { color: rgba(255,255,255,.72); font-size: 16px; margin-top: 10px; }
+    #signin-server { color: #AEB4CB; font-size: 16px; margin-top: 10px; }
     #signin-retry { display: none; margin-top: 30px; margin-left: 12px; }
-    .auth-hint { color: rgba(255,255,255,.72); font-size: 18px; margin-top: 24px; min-height: 24px; }
+    .auth-hint { color: #AEB4CB; font-size: 18px; margin-top: 24px; min-height: 24px; }
     #signin-form { display: none; max-width: 540px; margin: 0 auto; text-align: left; }
     #signin-code-only { display: none; max-width: 620px; margin: 0 auto; }
     #signin-code-only-button { margin-top: 24px; }
     #signin-form label { display: block; margin: 18px 0 7px; font-size: 18px; }
-    #signin-form input { box-sizing: border-box; width: 100%; padding: 14px 18px; font: inherit; font-size: 24px; border: 2px solid rgba(255,255,255,.2); border-radius: 10px; color: #fff; background: rgba(255,255,255,.07); }
+    #signin-form input { box-sizing: border-box; width: 100%; padding: 14px 18px; font: inherit; font-size: 24px; border: 2px solid rgba(255,255,255,.2); border-radius: 10px; color: #F3F4FB; background: rgba(255,255,255,.07); }
     #signin-form input:focus { outline: none; border-color: #8e82ff; }
     .auth-actions { display: flex; justify-content: center; margin-top: 24px; }
     .auth-actions button + button { margin-left: 14px; }
@@ -250,7 +251,7 @@
     #profile-menu .profile-choice { min-height: 0; width: 310px; text-align: left; }
 
     /* DEB-4658 FR-5/FR-14 — server-ordered Home feed. No Chromium 63-incompatible layout features. */
-    #shell-body { height: calc(100% - 92px); box-sizing: border-box; overflow-y: auto; padding: 18px 96px 70px; }
+    #shell-body { height: calc(100% - 120px); box-sizing: border-box; overflow-y: auto; padding: 18px 96px 70px; }
     .home-feed { padding-bottom: 80px; }
     /* DEB-5487 FR-38 — the hero is one target holding every slide stacked. A slide fades in over 600 ms and out over 400 ms
        (opacity only); its backdrop drifts 1.0 -> 1.05 over 9 s by transform, snapping back only after the fade-out, and does
@@ -271,9 +272,9 @@
     .hero-copy { position: absolute; z-index: 1; left: 5%; bottom: 12%; max-width: 55%; text-shadow: 0 2px 8px #000; }
     .hero-kicker { color: #3fb6f5; text-transform: uppercase; font-size: 18px; letter-spacing: 2px; font-weight: 700; }
     .hero-title { font-size: 54px; font-weight: 700; line-height: 1.12; }
-    .hero-synopsis { font-size: 20px; color: rgba(255,255,255,.72); line-height: 1.4; margin-top: 16px; }
+    .hero-synopsis { font-size: 20px; color: #AEB4CB; line-height: 1.4; margin-top: 16px; }
     .home-section { margin-top: 72px; }
-    #shell-body .home-heading { margin: 0 0 20px; font-size: 32px; font-weight: 650; }   /* the id keeps Settings' `#shell-body h2` from winning */
+    #shell-body .home-heading { margin: 0 0 20px; font-size: 32px; font-weight: 650; color: #F3F4FB; }   /* the id keeps Settings' `#shell-body h2` from winning */
     /* DEB-5487 FR-39/FR-41 — the page and its rails move by transform (opacity and transform only, FR-14), never by scrolling.
        A rail clips edge to edge and leaves 40 px round a tile (Android TV's row padding) for the grown tile and its ring; the
        negative margins keep the layout it had with 5 px. EASE is Android TV's cubic-bezier(.22,.61,.36,1). */
@@ -328,58 +329,69 @@
     .detail-face::after { right: auto; bottom: auto; left: 28px; width: 144px; height: 144px; border-radius: 50%; }
     .detail-synopsis::after { border-radius: 16px; }
     .detail-ep-toggle::after { border-radius: 20px; }
+    /* Buttons, settings choices and the avatar keep their own look (a 4 px ring just outside, and the primary's accent fill), and the same rule:
+       the ring is an ::after layer and the primary's fill an ::before layer under its label, each shown by a 200 ms opacity fade, nothing else moves. */
+    .detail-btn, .set-choice, .set-switch, #nav-profile { position: relative; z-index: 0; }
+    .detail-btn::after, .set-choice::after, .set-switch::after, #nav-profile::after { content: ""; position: absolute; top: -4px; right: -4px; bottom: -4px; left: -4px;
+      border-radius: inherit; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 4px #8e82ff; transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
+    .detail-btn.primary::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit; background: #7b6ef0; opacity: 0;
+      transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
+    .detail-btn.focused::after, .set-choice.focused::after, .set-switch.focused::after, #nav-profile.focused::after, .detail-btn.primary.focused::before { opacity: 1; }
     .home-tile.focused .tile-frame::after, .home-tile.focused .tile-see-all::after, .home-channel.focused::after, .detail-ep.focused::after,
     .detail-face.focused::after, .detail-synopsis.focused::after, .detail-ep-toggle.focused::after { opacity: 1; }
     .hero-logo { display: block; max-width: 430px; max-height: 140px; object-fit: contain; object-position: left bottom; }
     .hero-badge { display: inline-block; margin-top: 14px; padding: 6px 12px; border-radius: 7px; background: rgba(0,0,0,.62); font-size: 17px; }
-    .tile-progress { height: 4px; background: rgba(255,255,255,.28); margin-top: 6px; }
-    .tile-progress-fill { height: 100%; background: #3fb6f5; }
+    /* DEB-5852 (FR-4) — Tile.kt's progress: 8 px (4 dp) on the foot of the art, the accent over progressBg. It sits after the frame in the DOM and is drawn
+       over the art's last 8 px by its negative margin, so the title does not move. */
+    .tile-progress { position: relative; height: 8px; margin-top: -8px; overflow: hidden; border-radius: 0 0 24px 24px; background: rgba(123,110,240,.2); }
+    .tile-progress-fill { height: 100%; background: #7b6ef0; }
 
     /* DEB-4660 FR-7 — a title's page. Margins, never flex gap (FR-13). */
     .detail { position: relative; min-height: 100%; }
     .detail-backdrop { position: absolute; top: -18px; right: -96px; left: -96px; height: 62vh; overflow: hidden; background: #161922; }
     .detail-backdrop img { width: 100%; height: 100%; object-fit: cover; }
-    .home-heading-count { margin-left: 16px; font-size: 26px; font-weight: 500; color: rgba(255,255,255,.45); }
+    .home-heading-count { margin-left: 16px; font-size: 26px; font-weight: 500; color: #6B7290; }
     .detail-backdrop:after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(0deg, #0a0c13 4%, rgba(10,12,19,.55) 60%, rgba(10,12,19,.85)); }
     .detail-head { position: relative; z-index: 1; padding-top: 7vh; text-shadow: 0 2px 8px #000; }
     .detail-head > .detail-synopsis, .detail-head > .detail-meta, .detail-head > .detail-genres, .detail-head > .detail-next { max-width: 62%; }
     .detail-logo { display: block; max-width: 520px; max-height: 160px; object-fit: contain; object-position: left bottom; }
     #shell-body .detail-title { font-size: 68px; line-height: 1.1; margin: 0; }
     #shell-body .detail-title.hidden { display: none; }
-    .detail-meta { display: flex; align-items: center; margin-top: 16px; font-size: 30px; color: rgba(255,255,255,.72); }
+    .detail-meta { display: flex; align-items: center; margin-top: 16px; font-size: 30px; color: #AEB4CB; }
     .detail-meta > * + * { margin-left: 24px; }
-    .detail-badge { display: inline-flex; border: 1px solid rgba(255,255,255,.2); border-radius: 7px; overflow: hidden; font-size: 17px; font-weight: 800; }
-    .detail-badge-region { padding: 3px 9px; background: rgba(255,255,255,.12); color: rgba(255,255,255,.72); }
-    .detail-badge-code { padding: 3px 11px; background: #3a4150; color: #fff; }
-    .detail-badge-code[data-tier="1"] { background: #2f8f4e; }
-    .detail-badge-code[data-tier="2"] { background: #d9b32a; color: #1c1600; }
-    .detail-badge-code[data-tier="3"] { background: #d9722a; }
-    .detail-badge-code[data-tier="4"] { background: #c23a3a; }
-    .detail-overview { font-size: 28px; line-height: 1.45; color: rgba(255,255,255,.72); margin: 18px 0 0; max-height: 6.1em; overflow: hidden; }
+    /* DEB-5852 (FR-4) — CertBadge.kt: its tier colours (0 green, 1 blue, 2 amber with dark text, 3 orange, 4 red), 11 / 14 sp at 2 px per dp. */
+    .detail-badge { display: inline-flex; border: 2px solid rgba(255,255,255,.18); border-radius: 14px; overflow: hidden; font-size: 28px; font-weight: 800; }
+    .detail-badge-region { padding: 4px 16px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); font-size: 22px; font-weight: 700; }
+    .detail-badge-code { padding: 4px 18px; background: #2e9e6b; color: #fff; }
+    .detail-badge-code[data-tier="1"] { background: #3a9bd6; }
+    .detail-badge-code[data-tier="2"] { background: #d69a2a; color: #1a1204; }
+    .detail-badge-code[data-tier="3"] { background: #e0792f; }
+    .detail-badge-code[data-tier="4"] { background: #d64541; }
+    .detail-overview { font-size: 28px; line-height: 1.45; color: #AEB4CB; margin: 18px 0 0; max-height: 6.1em; overflow: hidden; }
     /* DEB-5699 FR-56 — the rest of Android TV's header: the IMDb chip and the ✓ chip on the meta line, the genres, the next-airing line, and the overview as a
        focus target (the ring is FR-38's: a box-shadow, so the page does not move). Margins, never flex gap (FR-13). */
     .detail-imdb { display: inline-flex; align-items: center; font-size: 30px; }
     .detail-imdb-tag { padding: 4px 16px; border-radius: 10px; background: #f5c518; color: #0a0c13; font-size: 20px; font-weight: 800; }
-    .detail-imdb-rating { margin-left: 10px; font-weight: 700; color: #fff; }
-    .detail-imdb-votes { margin-left: 16px; font-size: 26px; color: rgba(255,255,255,.45); }
+    .detail-imdb-rating { margin-left: 10px; font-weight: 700; color: #F3F4FB; }
+    .detail-imdb-votes { margin-left: 16px; font-size: 26px; color: #6B7290; }
     .detail-watched-chip { font-size: 28px; font-weight: 600; color: #2dd49a; }
-    .detail-genres { margin-top: 12px; font-size: 20px; color: rgba(255,255,255,.72); }
-    .detail-genre-more { margin-left: 10px; color: rgba(255,255,255,.45); }
-    .detail-next { display: flex; align-items: center; margin-top: 12px; font-size: 19px; color: rgba(255,255,255,.72); }
+    .detail-genres { margin-top: 12px; font-size: 20px; color: #AEB4CB; }
+    .detail-genre-more { margin-left: 10px; color: #6B7290; }
+    .detail-next { display: flex; align-items: center; margin-top: 12px; font-size: 19px; color: #AEB4CB; }
     .detail-next-dot { width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: #7b6ef0; }
     .detail-synopsis { margin-top: 18px; padding: 6px 10px; margin-left: -10px; border-radius: 8px; }
     .detail-synopsis .detail-overview { margin: 0; }
     .detail-synopsis.open .detail-overview { max-height: none; }
-    .detail-synopsis.focused .detail-overview { color: #fff; }
-    .detail-more { margin-top: 8px; font-size: 22px; font-weight: 600; color: rgba(255,255,255,.45); }
+    .detail-synopsis.focused .detail-overview { color: #F3F4FB; }
+    .detail-more { margin-top: 8px; font-size: 22px; font-weight: 600; color: #6B7290; }
     .detail-synopsis.focused .detail-more { color: #3fb6f5; }
     .detail-more.hidden { display: none; }
     .detail-season-check { margin-left: 10px; color: #2dd49a; }
     .detail-about { position: relative; z-index: 1; margin-top: 30px; }
     .about-grid { display: flex; flex-wrap: wrap; margin-top: 8px; }
     .about-row { box-sizing: border-box; width: 50%; padding: 0 24px 14px 0; }
-    .about-label { font-size: 15px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,.45); }
-    .about-value { margin-top: 2px; font-size: 19px; color: rgba(255,255,255,.72); }
+    .about-label { font-size: 15px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #6B7290; }
+    .about-value { margin-top: 2px; font-size: 19px; color: #AEB4CB; }
     .detail-actions { display: flex; margin-top: 28px; }   /* one row: Left and Right only move within a row */
     /* DEB-5640 FR-52 — Android TV's corner badges (Tile.kt): episode/upcoming top-left, ✓ top-right, picture quality bottom-right. */
     .tile-frame { position: relative; }
@@ -390,26 +402,26 @@
     .badge-upcoming { padding: 6px 12px; border-radius: 8px; background: #7b6ef0; }
     .badge-watched { width: 48px; height: 48px; max-width: none; border-radius: 24px; background: #2dd49a; line-height: 48px; text-align: center; }
     .badge-quality { right: 16px; bottom: 20px; padding: 4px 12px; border-radius: 12px; background: rgba(0,0,0,.62); font-size: 22px; letter-spacing: 1px; }
-    .tile-sub { font-size: 28px; color: rgba(255,255,255,.72); padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .detail-btn { font-size: 30px; font-weight: 650; padding: 16px 36px; margin: 0 16px 12px 0; border-radius: 20px; background: rgba(255,255,255,.12); color: #fff; text-shadow: none; }
-    .detail-btn.primary { background: linear-gradient(90deg, #7b6ef0, #3fb6f5); color: #fff; }
+    .tile-sub { font-size: 28px; color: #AEB4CB; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .detail-btn { font-size: 30px; font-weight: 650; padding: 16px 36px; margin: 0 16px 12px 0; border-radius: 20px; background: rgba(255,255,255,.12); color: #F3F4FB; text-shadow: none; }
+    .detail-btn.primary { background: #3c2c8a; color: #fff; }
     .detail-btn.cur { box-shadow: inset 0 0 0 2px #7b6ef0; }
-    .detail-btn.focused { box-shadow: 0 0 0 4px #8e82ff; background: rgba(255,255,255,.22); }
-    .detail-btn.primary.focused { background: linear-gradient(90deg, #7b6ef0, #3fb6f5); }
+    .detail-btn.focused { background: rgba(255,255,255,.22); }
+    .detail-btn.primary.focused { background: #3c2c8a; }   /* the accent arrives by the ::before layer's fade, so the fill under it does not change */
     .detail-episodes { position: relative; z-index: 1; margin-top: 30px; }
     .detail-seasons { display: flex; flex-wrap: wrap; padding: 5px; }
     .detail-ep { box-sizing: border-box; flex: 0 0 640px; min-width: 0; }
     .detail-ep-art { position: relative; width: 100%; height: 360px; border-radius: 24px; background: #202431; overflow: hidden; }
     .detail-ep-art img { width: 100%; height: 100%; object-fit: cover; }
     .detail-ep-art .tile-progress { position: absolute; left: 0; right: 0; bottom: 0; margin-top: 0; }
-    .detail-ep-check { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; line-height: 44px; border-radius: 50%; text-align: center; background: #7b6ef0; font-size: 24px; font-weight: 700; }
+    .detail-ep-check { position: absolute; bottom: 16px; right: 16px; width: 44px; height: 44px; line-height: 44px; border-radius: 50%; text-align: center; background: #2dd49a; font-size: 24px; font-weight: 700; }
     .detail-ep-code { font-size: 26px; font-weight: 700; letter-spacing: 1px; color: #3fb6f5; padding: 20px 4px 0; }
     /* DEB-5651 (FR-53) — what an episode tile says: the facts line, the overview clamped to two lines (as #ov-showname does, so Chromium 63 draws it),
        the ribbon on the art, the season's count above the rail and the toggle rail under it (same 288 px columns, so each toggle sits under its tile). */
-    .detail-ep-facts { font-size: 26px; color: rgba(255,255,255,.72); padding: 6px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .detail-ep-overview { font-size: 26px; line-height: 36px; max-height: 72px; color: rgba(255,255,255,.72); padding: 8px 4px 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .detail-ep-facts { font-size: 26px; color: #AEB4CB; padding: 6px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .detail-ep-overview { font-size: 26px; line-height: 36px; max-height: 72px; color: #AEB4CB; padding: 8px 4px 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .detail-ep-ribbon { position: absolute; left: 0; bottom: 0; padding: 8px 20px; border-radius: 0 16px 0 0; background: #7b6ef0; font-size: 22px; font-weight: 700; }
-    .detail-ep-count { font-size: 28px; color: rgba(255,255,255,.72); padding: 8px 5px 0; }
+    .detail-ep-count { font-size: 28px; color: #AEB4CB; padding: 8px 5px 0; }
     .detail-ep-toggles { margin-top: -25px; }
     .detail-ep-toggle { box-sizing: border-box; flex: 0 0 640px; min-width: 0; padding: 12px 20px; border-radius: 20px; background: rgba(255,255,255,.12); font-size: 28px; font-weight: 650; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .detail-ep-toggle.on { color: #3fb6f5; }
@@ -420,21 +432,21 @@
     .detail-face { box-sizing: border-box; flex: 0 0 200px; min-width: 0; text-align: center; transition: transform .2s cubic-bezier(.22,.61,.36,1); }
     .detail-face.focused { transform: scale(1.1); }
     .face-photo { position: relative; width: 144px; height: 144px; margin: 0 auto; border-radius: 50%; background: #202431; overflow: hidden; }
-    .face-initials { position: absolute; top: 0; right: 0; bottom: 0; left: 0; line-height: 144px; font-size: 44px; font-weight: 700; color: rgba(255,255,255,.72); }
+    .face-initials { position: absolute; top: 0; right: 0; bottom: 0; left: 0; line-height: 144px; font-size: 44px; font-weight: 700; color: #AEB4CB; }
     .face-photo .face-art { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: auto; height: auto; border-radius: 50%; background: none; }
-    .face-name { font-size: 26px; font-weight: 600; padding: 16px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.72); }
-    .detail-face.focused .face-name { color: #fff; }
-    .face-role { font-size: 22px; padding: 2px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,255,255,.72); opacity: .8; }
+    .face-name { font-size: 26px; font-weight: 600; padding: 16px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #AEB4CB; }
+    .detail-face.focused .face-name { color: #F3F4FB; }
+    .face-role { font-size: 22px; padding: 2px 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #AEB4CB; opacity: .8; }
     /* DEB-5649 (FR-51) — More like this: Home's poster tiles in a detail rail, the page's last row. */
     .detail-related { position: relative; z-index: 1; margin-top: 30px; padding-bottom: 60px; }
     /* DEB-4659 FR-6 — six-column TV browse grid, using Home's tile treatment. */
     .browse-page { padding-bottom: 80px; }
     .browse-heading { margin-top: 30px; }
-    .browse-count, .browse-empty { color: rgba(255,255,255,.72); font-size: 19px; }
+    .browse-count, .browse-empty { color: #AEB4CB; font-size: 19px; }
     /* DEB-5631 (FR-49) — a person page: the breadcrumb above the name, the role line under it (R187 FR-RV-BROWSE1-3). */
-    .browse-crumb { margin: 30px 0 0; color: rgba(255,255,255,.72); font-size: 18px; }
+    .browse-crumb { margin: 30px 0 0; color: #AEB4CB; font-size: 18px; }
     .browse-crumb + .browse-heading { margin-top: 6px; }
-    .browse-role { margin: 6px 0 0; color: rgba(255,255,255,.72); font-size: 19px; }
+    .browse-role { margin: 6px 0 0; color: #AEB4CB; font-size: 19px; }
     .browse-grid { display: flex; flex-wrap: wrap; margin: 18px -16px 0; }
     .browse-grid .home-tile { flex: 0 0 calc(16.666% - 32px); margin: 0 16px 40px; }
     /* DEB-5852 (FR-1) — a grid keeps six columns, so its tiles grow with the page: the holder keeps its shape by padding, not by a fixed height. */
@@ -446,9 +458,9 @@
     /* DEB-5698 (FR-64): the box that holds the place of a grid row out of range; its height is set when its tiles go. */
     .browse-grid .browse-gap { flex: 0 0 100%; margin: 0; }
     /* DEB-4662 FR-8 — the search field is a real input; the results reuse the browse grid. */
-    .search-field { box-sizing: border-box; display: block; width: 100%; margin-top: 18px; padding: 14px 20px; font: inherit; font-size: 28px; color: #fff; background: rgba(255,255,255,.08); border: 2px solid transparent; border-radius: 12px; outline: none; }
+    .search-field { box-sizing: border-box; display: block; width: 100%; margin-top: 18px; padding: 14px 20px; font: inherit; font-size: 28px; color: #F3F4FB; background: rgba(255,255,255,.08); border: 2px solid transparent; border-radius: 12px; outline: none; }
     .search-field.focused { box-shadow: 0 0 0 4px #8e82ff; background: rgba(255,255,255,.16); }
-    .search-hint { color: rgba(255,255,255,.72); font-size: 19px; }
+    .search-hint { color: #AEB4CB; font-size: 19px; }
 
     /* DEB-4893 (DEB-4889 FR-19) — a title's page shows its audio and subtitle languages as flags: Android TV's
        AudioSubtitleFlagLine at this page's scale. Margins between siblings, never flex gap (FR-13). The line is facts, not a target. */
@@ -497,12 +509,13 @@
     .skel-btn-primary { width: 240px; }
     .skel-btn-second { width: 200px; }
     .skel-btn.focused, .detail-btn.skel-btn.focused { background: #202431; box-shadow: 0 0 0 4px #8e82ff; }
+    .detail-btn.skel-btn::after { display: none; }
 
     /* A load that failed replaces the skeleton: the page's own type, a title, a body line, one focused Retry. */
     .load-failure { padding-top: 40px; }
-    #shell-body .load-failure-title { font-size: 36px; font-weight: 700; color: #fff; margin: 0 0 12px; }
+    #shell-body .load-failure-title { font-size: 36px; font-weight: 700; color: #F3F4FB; margin: 0 0 12px; }
     #shell-body .load-failure-title + .load-failure-retry { margin-top: 28px; }
-    .load-failure-body { font-size: 22px; color: rgba(255,255,255,.72); margin: 0 0 28px; }
+    .load-failure-body { font-size: 22px; color: #AEB4CB; margin: 0 0 28px; }
 
     /* Content that replaces a skeleton fades in over 220 ms; a hero or backdrop image fades in over its surface block (opacity only). */
     .arrive { animation: arrive-fade .22s ease-out; }
