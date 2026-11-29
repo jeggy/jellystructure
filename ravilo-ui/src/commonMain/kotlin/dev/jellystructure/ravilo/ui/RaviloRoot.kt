@@ -109,6 +109,10 @@ expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)
 @Composable
 expect fun rememberExitAction(): () -> Unit
 
+/** DEB-5850 (FR-7) — Connect's check: a Ravilo server answers `/api/health` here, within 8 s. Not on Ravilo Web (CORS). */
+internal suspend fun probeServer(url: String): Boolean =
+    kotlinx.coroutines.withTimeoutOrNull(8_000L) { createTvApiClient(url) { null }.healthOk() } ?: false
+
 /** DEB-5002 (FR-3) — repair an old saved address on its first startup read. */
 internal fun cleanSavedBaseUrl(saved: String, persist: (String) -> Unit): String {
     val clean = serverUrlFromAddress(saved).orEmpty()
@@ -145,6 +149,7 @@ fun RaviloRoot() {
                     notice = if (signedOutEveryone) str("toast.signed_out_all") else null,
                     initialAddress = invite ?: lastAddress,
                     fromInvite = invite != null,
+                    probe = if (isWebPlatform) null else ::probeServer,
                     onUrlSaved = { url ->
                         saveBaseUrl(url)
                         signedOutEveryone = false

@@ -122,6 +122,15 @@ class TvApiClient(
         json.parseToJsonElement(r.bodyAsText()).jsonObject["version"]?.jsonPrimitive?.content?.trim()?.ifBlank { null }
     }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
 
+    /**
+     * DEB-5850 (FR-7) — is there a server here: `GET /api/health` answers 200 with `"status":"ok"` in its JSON body, as the Samsung app's own setup checks
+     * (`ScreenSetup.kt`). Anything else — no answer, a refusal, a page that is not ours — is false, and says nothing about why (R280).
+     */
+    suspend fun healthOk(): Boolean = runCatching {
+        val r = client.get("$baseUrl/api/health") { identify() }
+        r.status.value == 200 && json.parseToJsonElement(r.bodyAsText()).jsonObject["status"]?.jsonPrimitive?.content == "ok"
+    }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else false }
+
     // ─── Single sign-on (DEB-2233, FR-8, FR-9, FR-11) — all three are open, no token ─────────────────────────────────
 
     /** `GET /api/tv/login/providers` — the names to show as *Sign in with ‹name›*. `[]` when there is none; a failed read is also `[]`,

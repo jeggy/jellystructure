@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.isTvPlatform
@@ -74,6 +76,8 @@ object ServerSetupTags {
     const val FIX = "setup-fix"
     /** DEB-5850 (FR-6) — the *From your invite* line above the address. */
     const val FROM_INVITE = "setup-from-invite"
+    /** DEB-5850 (FR-7) — the *There's no Ravilo server at that address* line under the address after a failed check. */
+    const val NOT_FOUND = "setup-not-found"
     /** DEB-4912 (FR-12) — the way to Apps, drawn only while the TV's home-screen hook is on. */
     const val APPS = "setup-apps"
 }
@@ -165,6 +169,9 @@ fun ServerSetupScreen(
     initialAddress: String = "",
     // DEB-5850 (FR-6) — [initialAddress] came from an invite link: one line above the field says so, until the viewer edits the address.
     fromInvite: Boolean = false,
+    // DEB-5850 (FR-7) — is there a Ravilo server at this address (an https/http origin)? Connect saves only on true. Null saves at once: Ravilo Web, whose
+    // cross-origin probe would meet CORS and report a working server as missing.
+    probe: (suspend (String) -> Boolean)? = null,
 ) {
     val colors = RaviloTheme.colors
     var host by remember { mutableStateOf(addressForEditing(initialAddress)) }
@@ -176,7 +183,27 @@ fun ServerSetupScreen(
     val fullUrl = if (warning == null) serverUrlFromAddress(host) else null
     val canConnect = fullUrl != null
 
+    // DEB-5850 (FR-7) — one check at a time; the text stays whatever it answers, and Connect stays where the viewer was.
+    val scope = rememberCoroutineScope()
+    var trying by remember { mutableStateOf(false) }
+    var notFound by remember { mutableStateOf(false) }
+
     val connectFR = remember { FocusRequester() }
+    val connect: () -> Unit = connect@{
+        val url = fullUrl ?: return@connect
+        if (trying) return@connect
+        if (probe == null) { onUrlSaved(url); return@connect }
+        trying = true
+        notFound = false
+        scope.launch {
+            val found = try { probe(url) } finally { trying = false }
+            if (found) onUrlSaved(url) else {
+                // Only the text that was checked gets the line: an edit made while it waited is a new address.
+                notFound = serverUrlFromAddress(host) == url
+                runCatching { connectFR.requestFocus() }
+            }
+        }
+    }
     val fixFR = remember { FocusRequester() }
     // DEB-4912 (FR-12) — with the TV's home-screen hook on, Apps is one press away from here: Wi-Fi settings and the stock home stay reachable.
     val openApps = dev.jellystructure.ravilo.ui.components.LocalOpenApps.current
@@ -252,7 +279,7 @@ fun ServerSetupScreen(
             ) {
             TextField(
                 value = host,
-                onValueChange = { host = it; inviteLine = false },
+                onValueChange = { host = it; inviteLine = false; notFound = false },
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(fieldFR)
@@ -269,14 +296,14 @@ fun ServerSetupScreen(
                     .onFocusChanged { if (it.isFocused) keyboardController?.show() else if (editing) editing = false },
                 singleLine = true,
                 label = { Text(str("setup.server_label")) },
-                placeholder = { Text("192.168.1.1:8097") },
+                placeholder = { Text(str("setup.server_example")) },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     autoCorrectEnabled = false,   // R348 (FR-R348-4) — an address is not prose
                     imeAction = ImeAction.Go,
                 ),
                 keyboardActions = KeyboardActions(
-                    onGo = { fullUrl?.let(onUrlSaved) },
+                    onGo = { connect() },
                 ),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = colors.surfaceVariant,
@@ -299,9 +326,10 @@ fun ServerSetupScreen(
                     fixFR = fixFR,
                     onUp = { addressFR.requestFocus() },
                     onDown = { connectFR.requestFocus() },
-                    onFix = { host = warning.fixed; inviteLine = false; connectFR.requestFocus() },
+                    onFix = { host = warning.fixed; inviteLine = false; notFound = false; connectFR.requestFocus() },
                 )
             }
+            if (notFound) NotFoundNotice()
             }
 
             Spacer(Modifier.height(4.dp))
@@ -313,6 +341,7 @@ fun ServerSetupScreen(
                     .fillMaxWidth()
                     .background(
                         when {
+                            trying -> colors.accentDim   // FR-7 — the dimmed fill is the second signal beside the words
                             connectFocused -> colors.accent
                             canConnect -> colors.accentDim
                             else -> colors.surfaceVariant
@@ -325,7 +354,7 @@ fun ServerSetupScreen(
                         focusRequester = connectFR,
                         onFocused = { connectFocused = true },
                         onBlurred = { connectFocused = false },
-                        onSelect = { fullUrl?.let(onUrlSaved) },
+                        onSelect = connect,
                         onUp = { (if (warning != null) fixFR else addressFR).requestFocus() },   // R349 (FR-R349-3); DEB-5013 (FR-5)
                         onDown = if (openApps != null) ({ appsFR.requestFocus() }) else null,   // DEB-4912 (FR-12)
                     )
@@ -334,8 +363,8 @@ fun ServerSetupScreen(
             ) {
                 Text(
                     // R279 — the same string the Tizen receiver's own setup screen draws.
-                    str("receiver.setup_connect"),
-                    color = if (connectFocused) colors.onAccent else if (canConnect) colors.text else colors.textSecondary,
+                    str(if (trying) "receiver.setup_trying" else "receiver.setup_connect"),
+                    color = if (connectFocused && !trying) colors.onAccent else if (canConnect) colors.text else colors.textSecondary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -378,6 +407,28 @@ private fun FromInviteNotice() {
         Text(
             str("setup.from_invite"),
             color = colors.accent,
+            fontFamily = Sora,
+            fontSize = 13.5.sp,
+            lineHeight = (13.5 * 1.35).sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * DEB-5850 (FR-7) — the not-found line: an error, so the error colour and the same rail, size and 10 dp gap as the lines beside it. No status code, no
+ * protocol (R280), and nothing that tells a typo from a server that is off.
+ */
+@Composable
+private fun NotFoundNotice() {
+    val colors = RaviloTheme.colors
+    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(ServerSetupTags.NOT_FOUND)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(colors.bad, RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(11.dp))
+        Text(
+            str("receiver.setup_not_found"),
+            color = colors.bad,
             fontFamily = Sora,
             fontSize = 13.5.sp,
             lineHeight = (13.5 * 1.35).sp,

@@ -801,6 +801,10 @@
     "text": "Brúka {address}",
     "note": "Draft Faroese — review before release."
   },
+  "setup.server_example": {
+    "text": "ravilo.example.com",
+    "note": "Not translated — an example address."
+  },
   "setup.from_invite": {
     "text": "Úr tíni innbjóðing. Kanna adressuna, og bind so í.",
     "note": "Draft Faroese — review before release."
