@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- DEB-2233 (FR-7) — the phone's App Link for `https://<host>/tv`, merged over the main manifest only when the build is given
+<!-- DEB-2233 (FR-7), DEB-5850 (FR-5a) — the phone's App Link for `https://<host>/tv` and `https://<host>/join` (the invite page's Android
+     button, which opens the app where it is installed and Ravilo Web where it is not), merged over the main manifest only when the build is given
      `-PraviloAppLinkHost=<host>` (ravilo-android/build.gradle.kts). Without the property nothing here is read: no filter is
      declared and the phone activity keeps its launch mode. singleTask so a link opened while the app runs reaches that
      instance through onNewIntent rather than starting a second one. -->
@@ -13,6 +14,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${raviloAppLinkHost}" android:path="/tv" />
+                <data android:scheme="https" android:host="${raviloAppLinkHost}" android:path="/join" />
             </intent-filter>
         </activity>
     </application>
