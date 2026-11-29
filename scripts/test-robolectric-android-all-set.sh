@@ -37,5 +37,8 @@ check "ci.yml hands the set to Gradle and turns a download on an exact hit into 
 check "android-release's setup-gradle keeps the jars out of its Gradle-home entries (FR-10)" \
   "awk '/^  android-release:/{j=1} j&&/gradle-home-cache-excludes/{f=1} f&&/files-2.1\\/org.robolectric\\/android-all-instrumented/{ok=1} END{exit !ok}' $wf"
 
+check "ci.yml fills a missing set from the mirror before Gradle, and the script checks every jar's SHA-256" \
+  "grep -q 'scripts/fetch-robolectric-android-all.sh /tmp/robolectric-android-all-set' $wf && grep -q 'sha256sum' scripts/fetch-robolectric-android-all.sh"
+
 [ $fail -eq 0 ] && echo "ok: the Robolectric android-all set is wired"
 exit $fail

@@ -177,6 +177,12 @@ jobs:
           path: /tmp/robolectric-android-all-set
           key: robolectric-android-all-${{ hashFiles('gradle/robolectric-android-all.txt') }}
           restore-keys: robolectric-android-all-
+      - name: Fetch the Robolectric android-all jars the set lacks
+        # Google's mirror of Central, each jar checked against the list's SHA-256 (scripts/fetch-robolectric-android-all.sh). The first
+        # run with a set to carry has none to restore and Central answered it 429; a failure here leaves Gradle's download as the fallback.
+        if: steps.robolectric-set.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: ./scripts/fetch-robolectric-android-all.sh /tmp/robolectric-android-all-set
       - uses: gradle/actions/setup-gradle@v4
         with:
           # FR-10 — the jars are carried above; a Gradle-home entry that held them too stored a second copy.
