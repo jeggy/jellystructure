@@ -283,7 +283,7 @@ fun openWorkbench(
     wbBaseRoot = baseQuery?.toWbGroup()
     wbLockedCount = null
     wbRowsContext = rowsContext
-    wbOrderOpen(orderRow, orderCollectionName)
+    wbOrderOpen(orderRow, orderCollectionName, scope)
     wbApplyLabel = applyLabel
     wbOnApply = onApply
     wbChannelMode = channelMode

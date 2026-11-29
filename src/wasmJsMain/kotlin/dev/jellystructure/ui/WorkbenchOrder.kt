@@ -1,5 +1,6 @@
 package dev.jellystructure.ui
 
+import dev.jellystructure.api.MediaApi
 import dev.jellystructure.model.sizeBytes
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.franchisesOf
@@ -11,6 +12,8 @@ import dev.jellystructure.shared.tv.RowOrder
 import dev.jellystructure.shared.tv.RowSort
 import kotlinx.browser.document
 import kotlinx.browser.window
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.w3c.dom.HTMLElement
 import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.events.Event
@@ -37,13 +40,20 @@ private var ordSearch = ""
 private var ordDragId: String? = null
 private var ordSplit = false                      // DEB-2837 (FR-6.6) — "One row per franchise"
 private var ordFilmsPossible = true               // the row's Include (with the collection's) can hold films
+private var ordScope: CoroutineScope? = null
+// DEB-6225 (FR-225-9) — what a stale pin is: its catalogue entry by id, null = gone from the library altogether.
+// A stale pin is by definition not among [ordMatches], so the editor asks the catalogue once per id (the media
+// route takes a Jellyfin id) and a re-render never asks again.
+private val ordStaleItems = mutableMapOf<String, MediaItem?>()
+private val ordStaleAsked = mutableSetOf<String>()
 
 private fun idOf(m: MediaItem) = m.jellyfinId ?: m.id
 private fun words() = RowOrder.directionWords(ordBy, ordDesc)
 private fun keyLabel(by: String) = when (by) { "title" -> "Title"; "year" -> "Release year"; "size" -> "Size"; "rating" -> "Rating"; else -> "Date added" }
 
-internal fun wbOrderOpen(row: RowConfig?, collectionName: String?) {
+internal fun wbOrderOpen(row: RowConfig?, collectionName: String?, scope: CoroutineScope? = null) {
     ordActive = row != null
+    ordScope = scope; ordStaleItems.clear(); ordStaleAsked.clear()
     val s = row?.sort ?: RowSort()
     ordBy = s.by.takeIf { it in RowOrder.KEYS } ?: "added"; ordDesc = s.descending
     ordPins = row?.pinned.orEmpty().distinct().toMutableList()
@@ -90,6 +100,31 @@ private fun ordShowToast() {
     window.setTimeout({ (document.getElementById("wb-order-toast") as? HTMLElement)?.let { if (it.textContent == msg) it.style.opacity = "0" }; null }, 3200)
 }
 
+/** Asks the catalogue for each stale pin not yet asked (one lookup each; a 404 = no longer in the library) and
+ *  re-renders when one lands, unless the editor was reopened on another row meanwhile. */
+private fun ordResolveStale(ids: List<String>) {
+    val scope = ordScope ?: return
+    for (id in ids) {
+        if (!ordStaleAsked.add(id)) continue
+        scope.launch {
+            val found = MediaApi.get(id)
+            if (!ordActive || id !in ordStaleAsked) return@launch
+            ordStaleItems[id] = found
+            wbOrderRender()
+        }
+    }
+}
+
+/** FR-225-9's note for one stale pin; none while its lookup is still out, so an id is never printed. */
+private fun staleNote(id: String): String? {
+    if (!ordStaleItems.containsKey(id)) return null
+    val m = ordStaleItems[id]
+    val where = ordScopeName?.let { " in <b>${it.esc()}</b>" } ?: ""
+    val lead = if (m == null) "A hand-picked title that is no longer in the library no longer matches this row$where."
+        else "<b>${m.title.esc()}</b> is hand-picked but no longer matches this row$where."
+    return """<div class="note warn" style="margin-top:8px"><span class="tiny">$lead It stays in your list and is skipped on the TV until it matches again, or you release it.</span></div>"""
+}
+
 private fun thumb(m: MediaItem): String =
     if (!m.posterPath.isNullOrBlank()) """<img src="${posterSrc(m.posterPath, "https://image.tmdb.org/t/p/w185")}" alt="">""" else """<div class="wb-noimg">${m.title.take(2).esc()}</div>"""
 
@@ -99,6 +134,7 @@ internal fun wbOrderRender() {
     val byId = ordMatches.associateBy(::idOf)
     val livePins = ordPins.filter { it in byId }
     val stale = ordPins.filter { it !in byId }
+    ordResolveStale(stale)
     val atCeiling = ordPins.size >= ordLimit
     fun seg(sel: String, extraHand: Boolean) = buildString {
         append("""<span class="seg">""")
@@ -111,7 +147,11 @@ internal fun wbOrderRender() {
         ordPins.forEachIndexed { i, id ->
             val m = byId[id]
             if (m != null) append("""<div class="wbo-tile pin" draggable="true" data-id="${id.esc()}" title="${m.title.esc()}"><b class="wbo-n">${i + 1}</b>${thumb(m)}<span class="wbo-x" data-unpin="${id.esc()}">✕</span></div>""")
-            else append("""<div class="wbo-tile pin stale" data-id="${id.esc()}" title="No longer matches this row"><b class="wbo-n">${i + 1}</b><div class="wb-noimg">?</div><span class="wbo-x" data-unpin="${id.esc()}">✕</span></div>""")
+            else {
+                val known = ordStaleItems[id]   // null while asked or when gone: today's ? tile
+                val tip = known?.let { "${it.title} — no longer matches this row" } ?: "No longer matches this row"
+                append("""<div class="wbo-tile pin stale" data-id="${id.esc()}" title="${tip.esc()}"><b class="wbo-n">${i + 1}</b>${if (known != null) thumb(known) else """<div class="wb-noimg">?</div>"""}<span class="wbo-x" data-unpin="${id.esc()}">✕</span></div>""")
+            }
         }
         if (ordPins.isEmpty()) append("""<span class="tiny muted" style="align-self:center;padding:0 8px">Click a title to hand-pick it →</span>""")
         append("""</div><div class="wbo-seam"><span>then ${if (ordBy == "title") "title " else ""}${words()}</span></div><div class="wbo-zone rest" data-zone="rest">""")
@@ -129,7 +169,7 @@ internal fun wbOrderRender() {
             append("</div>")
         }
         append("""<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><span class="tiny muted">Then the rest by</span>${seg("rest", true)}<button class="btn sm ghost" id="wbo-dir2" type="button">${words()}</button></div>""")
-        for (id in stale) append("""<div class="note warn" style="margin-top:8px"><span class="tiny">A hand-pick (<span class="mono">${id.take(8).esc()}…</span>) no longer matches this row${ordScopeName?.let { " in <b>${it.esc()}</b>" } ?: ""}. It stays in your list and is skipped on the TV until it matches again, or you release it.</span></div>""")
+        for (id in stale) staleNote(id)?.let { append(it) }
     }
     val splitSwitch = if (!ordFilmsPossible) "" else """<label class="wbo-split"><input type="checkbox" id="wbo-split"${if (ordSplit) " checked" else ""}> <b>One row per franchise</b> <span class="tiny muted">Each film series gets its own row, in release order.</span></label>"""
     host.innerHTML = """
