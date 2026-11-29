@@ -148,4 +148,63 @@ test.describe.serial("Playing now — Ended today fold and the playing count", (
   test("the count says what is playing and what is paused", async () => {
     await expect(page.locator("#ses-count")).toHaveText("1 playing · 2 paused");
   });
+
+  // DEB-5850 (FR-2) — Invite a viewer. `GET /api/tv/admin/invite` is stubbed: the sheet draws exactly what the route answers (FR-1 is the
+  // backend's own test), and this stack has no public address to answer with.
+  let invite: { url: string | null; address: string | null } = { url: "https://jelly.example.test/join", address: "jelly.example.test" };
+
+  async function openInvite() {
+    await page.goto("/#/dashboard");
+    await openUsersPage(page);
+    await page.route("**/api/tv/admin/invite", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(invite) }));
+    await page.locator("#users-invite-btn").click();
+    await expect(page.locator("#inv-sheet")).toBeVisible();
+  }
+
+  test("the invite sheet shows the route's link, a QR with a drawn matrix, the TV line and the account line", async () => {
+    await openInvite();
+    await expect(page.locator("#inv-link")).toHaveText("https://jelly.example.test/join");
+    const qr = page.locator("#inv-qr svg");
+    await expect(qr).toBeVisible();
+    const drawn = await qr.evaluate((svg) => {
+      const cells = Number(svg.getAttribute("viewBox")!.split(" ")[2]);
+      return { cells, dark: (svg.querySelector("path")!.getAttribute("d") ?? "").length > 0 };
+    });
+    expect(drawn.dark).toBe(true);
+    expect((drawn.cells - 8 - 17) % 4).toBe(0); // 17 + 4 × version modules, plus the four-module quiet zone each side
+    await expect(page.locator(".inv-tv")).toContainText("On a TV, open Ravilo and type jelly.example.test");
+    await expect(page.locator(".inv-lines")).toContainText("must exist on this server first");
+    await expect(page.locator("#inv-sheet")).not.toContainText("Jellyfin");
+  });
+
+  test("Copy reads Copied for a moment and then Copy again", async () => {
+    await expect(page.locator("#inv-copy")).toHaveText("Copy");
+    await page.locator("#inv-copy").click();
+    await expect(page.locator("#inv-copy")).toHaveText("Copied");
+    await expect(page.locator("#inv-copy")).toHaveText("Copy", { timeout: 4_000 });
+  });
+
+  test("a sixty character host draws a larger code", async () => {
+    const host = "a-very-long-server-name-for-a-household-media-library.example.org".slice(0, 60);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#inv-sheet")).toHaveCount(0);
+    invite = { url: `https://${host}/join`, address: host };
+    await page.locator("#users-invite-btn").click();
+    await expect(page.locator("#inv-link")).toHaveText(`https://${host}/join`);
+    const cells = Number(await page.locator("#inv-qr svg").getAttribute("viewBox").then((v) => v!.split(" ")[2]));
+    expect(cells).toBeGreaterThan(8 + 29); // above version 3
+  });
+
+  test("with no public address there is no link, no QR and no Copy, and a way to Settings", async () => {
+    await page.keyboard.press("Escape");
+    invite = { url: null, address: null };
+    await page.locator("#users-invite-btn").click();
+    await expect(page.locator("#inv-sheet")).toContainText("Set the Public address in Settings");
+    await expect(page.locator("#inv-link")).toHaveCount(0);
+    await expect(page.locator("#inv-qr")).toHaveCount(0);
+    await expect(page.locator("#inv-copy")).toHaveCount(0);
+    await expect(page.locator("#inv-settings")).toHaveAttribute("href", "#/settings?tab=connections");
+    await page.locator("#inv-settings").click();
+    await expect(page.locator("#inv-sheet")).toHaveCount(0);
+  });
 });

@@ -37,6 +37,10 @@ data class AdminConfigResponse(
     @SerialName("isGlobal") val isGlobal: Boolean = false,
 )
 
+/** DEB-5850 (FR-1) — `GET /api/tv/admin/invite`. */
+@Serializable
+data class RaviloInvite(val url: String? = null, val address: String? = null)
+
 // Phase 143 — GET /tv/admin/overview response shapes (Users & devices Settings tab).
 @Serializable
 data class OverviewDevice(
@@ -283,6 +287,9 @@ object RaviloApi {
         val r = httpClient.delete("/api/tv/admin/channel-logos/$storedName")
         if (!r.status.isSuccess()) error(runCatching { r.body<Map<String, kotlinx.serialization.json.JsonElement>>()["error"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } }.getOrNull() ?: "HTTP ${r.status.value}")
     }
+
+    /** DEB-5850 (FR-1) — the invite link and the address to type on a TV; both null while the public address is unset. */
+    suspend fun getInvite(): RaviloInvite = httpClient.get("/api/tv/admin/invite").body()
 
     // Phase 143 — Users & Devices Settings tab.
     suspend fun getOverview(): List<OverviewUser> =

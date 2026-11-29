@@ -106,6 +106,15 @@ class QrEncoderTest {
         assertEquals("København — Tórshavn ✓", readBack(QrEncoder.encode("København — Tórshavn ✓")))
     }
 
+    /** DEB-5850 (FR-2) — the invite sheet's link with a 60-character host: a larger version, and it decodes back to the link. */
+    @Test
+    fun `an invite link with a sixty character host reads back`() {
+        val link = "https://" + "a-very-long-server-name-for-a-household-media-library.example.org".take(60) + "/join"
+        val m = QrEncoder.encode(link)
+        assertTrue(m.size > QrEncoder.encode("https://media.example.org/join").size)
+        assertEquals(link, readBack(m))
+    }
+
     // ─── A decoder, written to share nothing with the encoder but the function-module map ───────────────────────────
 
     private val exp = IntArray(512)
