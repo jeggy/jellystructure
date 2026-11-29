@@ -2519,3 +2519,44 @@ Munin and Claude Top, and it reaches every viewer of the prod hostname. It goes 
 then into its own amendment.
 
 **No wire change.**
+
+## Amendment 2026-11-29 (DEB-5503) — the Samsung's report carries its start spans
+
+**Where things stand.**
+- QA's third run (DEB-6103) and its follow-up (DEB-6158, after DEB-6154's `720f70bde`) pass on Tizen 5.0:
+  - the 1.73 `.wgt` never direct-plays;
+  - an added copy of the default stays direct;
+  - a pick during a direct play closes the player and restreams once, with no `setSelectTrack`, and the page keeps
+    answering;
+  - a real second track starts on our ladder.
+- v1.74 and v1.75 shipped after DEB-6101 reached prod.
+
+**The first field reads.** The household's set has run 1.75 since 2026-11-28 23:22Z, and its path is now proven
+(`proven_bps` 5.8 Mb/s, take 7.6 Mb/s). Its first two direct plays, on 2026-11-29, showed a first frame after **13 153 and
+11 096 ms**. Over the same days, its ladder starts showed one after a median of 4.4 s, on a 2.4 Mb/s start rung, and the
+emulator's direct starts after 1.7–1.9 s. Two starts prove nothing, but they point the wrong way.
+
+The split that would say where the time goes (request, `open` to prepared, prepared to first frame) exists only as FR-37's
+console line, which no one reads on a viewer's set.
+
+**FR-25, amended — the report carries the spans.** `PlaybackQoeReport` gains four nullable fields, which only add to the
+wire:
+- `start_request_ms`: the start's request;
+- `open_to_prepared_ms`: `open()` to `prepareAsync` success;
+- `start_seek_ms`: a direct play's seek before `play()` (FR-44), or null when there was none;
+- `prepared_to_first_frame_ms`: prepared to FR-25's first frame, with the seek taken out.
+
+They are the values FR-37's line prints. The report sends them only with the item's first-frame report. The console line
+stays.
+
+The server stores them in four new nullable `playback_qoe` columns of the same names. A report without them, from any
+client or an older `.wgt`, writes null. Nothing else reads them.
+
+**Proof (CI).**
+- `ravilo-screen` e2e, with the fake AVPlay: a direct start's first-frame report carries all four fields, and a ladder
+  start's `start_seek_ms` is null.
+- `linuxX64Test`: a report with the fields stores them, and a report without them stores null. The migration replays.
+
+**Field read.** It goes on as planned, from the first direct play (2026-11-29 11:32Z). It is read early, at ten direct
+starts that carry the spans. If the direct median is above the ladder median, the trade-off goes to the owner: a faster
+start on our ladder's lower start rung, or a slower start of the file at full quality.
