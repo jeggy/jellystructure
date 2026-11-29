@@ -600,3 +600,47 @@ FR-3.2's four *Find* modes, the 2026-10-29 amendment's per-part picker with *Mon
 days/weeks/months/years, ordinal weekdays and *last day of the month*. Music and Audiobooks gain a `schedule` key,
 carried over once from `interval` (FR-5 there). Every feature is due by that spec's FR-2.3 rule, so a *Find* fire
 missed while the backend was down runs once when it comes back.
+
+## Amendment 2026-11-29 — what slice 4 fixed where this file was silent (DEB-2197)
+
+Activity ▸ Now · Schedule · History (FR-7, FR-8, FR-12.2). Where a picture and this file disagree, this file wins; the places that happens are named.
+
+- **Routes (FR-9.1).** `GET /api/processing/activity` seeds Now and Schedule (every feature's summary and the run card); `GET /api/processing/history` and
+  `GET /api/processing/history/{runId}` seed History and open a run's log; `POST /api/processing/{feature}/run` is *Run now*; `POST /api/processing/{feature}/empty`
+  is *Empty*, by job type (FR-8.3). `POST /api/jobs/empty` (by lane) and `GET /api/jobs` stay for one release, for anything that still calls them; Activity calls neither.
+  A feature that queues no work answers *Empty* with `404 {error, reason}`; a feature that cannot run answers *Run now* with `409 {error, reason}`, the sentence the disabled
+  button shows.
+- **What is pushed (FR-12.2).** Two `/ws` events: `processing_feature` (one feature's summary) and `processing_run` (the run card). The server looks at the summary twice a second,
+  only while an admin is connected, and sends a feature's summary only when it differs from the one it last sent **and** that send is at least a second old; a change held
+  back by the gap is sent, newest value only, once the gap has passed. Nothing is built while nobody listens. The summary carries counts, never per-file rows: the waiting
+  count is one `GROUP BY` over job types. Because the sentences contain *12 min ago*, a feature's summary changes (and is sent) about once a minute with nothing else happening.
+  A first `GET` seeds the page; the socket is opened first, and a feature an event has already updated while the `GET` was in flight keeps the event's value.
+- **Offline (FR-7.4).** When the socket drops, the page keeps what it last had, marks every value as old, disables every control with *Reconnecting…*, and re-seeds from the
+  `GET` when the socket is back. The one number the admin composes is the age of the last push (*40 s ago*): it is the page's own connection fact, not server state.
+- **Empty is on all four queue features and always shown (FR-11).** The pictures hide *Empty* when nothing waits and draw none on Make files play directly. Here it is on
+  Intro & credits, File health, Subtitles and Make files play directly, disabled with *Nothing is waiting for it.* when nothing waits. It removes only that feature's
+  waiting jobs, by type (`MediaJobQueue.emptyFeature`): Intro & credits' types are its detection jobs and waveforms; File health's are read-files, track-lengths and
+  sound-in-step; Subtitles' are pre-warm and check-fit; Make files play directly's is the file fix. What runs is left alone. One `queue_emptied` record is the History entry.
+  The confirmation is one dialog per feature, its three sentences built on the server from the count as last pushed.
+- **Run now (FR-8.2).** Make files play directly queues the next planned repair (as its one-minute tick would; the queue holds it while a TV plays). Recommendations &
+  suggestions, Music and Audiobooks run that feature alone, with no discovery (the scheduler's own feature run, FR-3.3). Find new & changed runs as its schedule would, so a
+  title it finds gets every enabled feature (FR-3.1). Metadata & artwork, Intro & credits, File health and Subtitles run discovery, then that feature over the titles that are due.
+  A run that is already going, and not waiting for a TV, disables every *Run now* but Make files play directly's with *A scan is running. Wait for it, or cancel it on Now.*
+  What a *Run now* leaves out is not a person's untick, so History lists no skipped parts for it.
+- **Holding.** A feature is *holding* when *Wait while someone is watching* is on, a device is playing, work of that feature waits and none of it is running. It says
+  *{device} is playing*. That is the same rule the queue's claim applies, read at the level of a feature rather than a row.
+- **The run card (FR-7.2).** Its line per feature comes from the steps the engine already broadcasts, kept in memory for the last few runs, and from what the run queued. A
+  restart empties it; the card then shows the run's title and state with no lines. *Run anyway* (FR-178-4) is on the card while the run waits for a TV, and *Continue scan*
+  (FR-15) with its reason on a cancelled run, both unchanged in what they do.
+- **History (FR-8.4).** The runs index gains `skipped` (product names) and `outcome` (`finished` | `cancelled` | `failed`), added with defaults. A run recorded before this has no
+  outcome and reads as finished. Each run's log lines are filed under the product name of the feature they belong to; a line that belongs to no step has no name. The log's
+  *Clear log* and *Errors only* stay.
+- **Pacing and AI (FR-7.5).** Unchanged, including how they read: the Pacing card still reads `GET /api/health` and the AI card `GET /api/ai/jobs` on their own cadence. They
+  are the only repeating reads Activity makes, and neither is part of FR-12.2's run, queue or feature state; pushing them is a separate piece if the owner wants it.
+  Acceptance 7 is therefore read as: no periodic `GET /api/jobs`, `/api/scan/status` or `/api/processing*`.
+- **Jobs & workers goes (FR-14.5).** The view, its three-queue explanatory note, the lane cards, the flat Queue and Recent lists, and the *Empty queues…* panel leave the admin.
+  The Playback quality card, which lived on that view, moves to the bottom of Now beside Pacing and AI. The *Scan console* (overall progress card, workers list, step chips) goes with
+  it: the run card is what says what a run is doing.
+- **What cannot be proved in CI.** That Now, Schedule (table and cards), History, the Empty confirmation and the offline state look like `act-now`, `act-now-phone`, `act-sched`,
+  `act-sched-phone`, `act-hist`, `act-empty`, `act-cancel` and `act-offline` in both themes. Playwright proves the tabs, that a pushed summary reaches the page, that no periodic
+  `GET /api/jobs` is made, that the controls disable offline and that 412 px has no horizontal overflow; the likeness is on the QA task.
