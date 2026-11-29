@@ -6,6 +6,7 @@ import dev.jellystructure.auth.DeviceIdentityRegistry
 import dev.jellystructure.auth.DeviceKey
 import dev.jellystructure.auth.JellyfinClient
 import dev.jellystructure.config.ConfigStore
+import dev.jellystructure.ops.SpinLock
 import dev.jellystructure.server.routes.liveTvRoutes
 import dev.jellystructure.shared.tv.ClientCapabilities
 import dev.jellystructure.shared.tv.LiveTvStreamTicket
@@ -64,10 +65,17 @@ class RadioRelayTest {
     private val wire = Json { ignoreUnknownKeys = true }
 
     /** What the broadcaster saw: one entry per request, its headers lower-cased. */
-    private class Seen { val requests = mutableListOf<Pair<String, Map<String, String>>>() }
+    private class Seen {
+        private val lock = SpinLock()
+        private val requests = mutableListOf<Pair<String, Map<String, String>>>()
+        fun add(uri: String, headers: Map<String, String>) = lock.withLock { requests += uri to headers }
+        fun clear() = lock.withLock { requests.clear() }
+        fun last() = lock.withLock { requests.last() }
+    }
 
     private var openPath = "/up/finite"
     private var lsSeq = 0
+    private val closesLock = SpinLock()
     private val closes = mutableListOf<String>()
     private val seen = Seen()
     private val clients = mutableListOf<Job>()
@@ -85,11 +93,11 @@ class RadioRelayTest {
     private class Harness(val service: LiveTvService, val appBase: String, val upBase: String, val scope: CoroutineScope, val restart: suspend () -> LiveTvService)
 
     private fun harness(body: suspend Harness.() -> Unit) = runBlocking {
-        DeviceIdentityRegistry.clear(); closes.clear(); seen.requests.clear(); openPath = "/up/finite"
+        DeviceIdentityRegistry.clear(); closesLock.withLock { closes.clear() }; seen.clear(); openPath = "/up/finite"
         val broadcaster = embeddedServer(CIO, port = 0, host = "127.0.0.1") {
             routing {
                 fun io.ktor.server.application.ApplicationCall.note() {
-                    seen.requests += request.local.uri to request.headers.entries().associate { it.key.lowercase() to it.value.joinToString(",") }
+                    seen.add(request.local.uri, request.headers.entries().associate { it.key.lowercase() to it.value.joinToString(",") })
                 }
                 get("/up/finite") {
                     call.note()
@@ -129,7 +137,7 @@ class RadioRelayTest {
                     val path = if (openPath.startsWith("/up/")) "$upBase$openPath" else openPath
                     call.respondText("""{"MediaSource":{"Id":"ms1","Path":"$path","LiveStreamId":"ls-${++lsSeq}"}}""", ContentType.Application.Json)
                 }
-                post("/LiveStreams/Close") { closes += Regex("\"LiveStreamId\":\"([^\"]+)\"").find(call.receiveText())?.groupValues?.get(1).orEmpty(); call.respond(HttpStatusCode.NoContent) }
+                post("/LiveStreams/Close") { val closed = Regex("\"LiveStreamId\":\"([^\"]+)\"").find(call.receiveText())?.groupValues?.get(1).orEmpty(); closesLock.withLock { closes += closed }; call.respond(HttpStatusCode.NoContent) }
             }
         }.start(wait = false)
         val jfBase = "http://127.0.0.1:${jellyfin.engine.resolvedConnectors().first().port}"
@@ -220,7 +228,7 @@ class RadioRelayTest {
     @Test fun `the broadcaster is never sent Icy-MetaData nor Jellyfin's token`() = harness {
         val ticket = tune(device("a"))
         OutboundHttp.client.get(url(ticket)).readRawBytes()
-        val relayed = seen.requests.last().second
+        val relayed = seen.last().second
         assertFalse("icy-metadata" in relayed, "no in-band metadata is asked for: $relayed")
         assertFalse("authorization" in relayed, "Jellyfin's token goes to Jellyfin only")
     }
@@ -264,7 +272,7 @@ class RadioRelayTest {
         openPath = "/up/endless"
         val ticket = tune(device("a"))
         val (first, s1) = hold(url(ticket)); val (_, s2) = hold(url(ticket))
-        assertEquals(200, s1.await()); assertEquals(200, s2.await())
+        assertEquals(200, s1.await(), "first connection"); assertEquals(200, s2.await(), "second connection")
         assertEquals(503, OutboundHttp.client.get(url(ticket)).status.value)
         first.cancel()
         var admitted = false
@@ -283,7 +291,7 @@ class RadioRelayTest {
             val ticket = tune(device("d$i"))
             repeat(2) { statuses += hold(url(ticket)).second }
         }
-        for (s in statuses) assertEquals(200, s.await())
+        statuses.forEachIndexed { i, s -> assertEquals(200, s.await(), "held connection ${i + 1} of 32") }
         assertEquals(503, OutboundHttp.client.get(url(tune(device("late")))).status.value, "32 are open; the 33rd is refused")
     }
 
