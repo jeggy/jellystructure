@@ -65,6 +65,8 @@ jobs:
         run: ./scripts/test-retry-transient.sh
       - name: The image build fetches no test-only dependency and starts from the carried set (DEB-5992)
         run: ./scripts/test-gradle-dep-seed.sh
+      - name: The Android unit tests take their Robolectric jars from the carried set (DEB-6209)
+        run: ./scripts/test-robolectric-android-all-set.sh
       - name: The images cross-build linuxArm64 (DEB-1490)
         run: ./scripts/check-arm64-images.sh
       - name: The A/V sync sidecar builds from pinned weights and stops only itself (DEB-3118)
@@ -164,7 +166,22 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # DEB-6209 FR-9 — the Robolectric android-all jars (~419 MB) come from a set carried as plain files, not from
+      # setup-gradle's Gradle-home entries (an evicted entry was a cold start, and a cold start got Central's 429). The key is
+      # gradle/robolectric-android-all.txt, so a bumped version restores the previous set by prefix and downloads only its jar.
+      # A miss leaves the directory empty and Gradle downloads, as before. Only main writes the set.
+      - name: Restore the carried Robolectric android-all jars
+        id: robolectric-set
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/robolectric-android-all-set
+          key: robolectric-android-all-${{ hashFiles('gradle/robolectric-android-all.txt') }}
+          restore-keys: robolectric-android-all-
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # FR-10 — the jars are carried above; a Gradle-home entry that held them too stored a second copy.
+          gradle-home-cache-excludes: |
+            caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
       - name: Throwaway debug keystore
         # The release signingConfig falls back to ~/.android/debug.keystore when no real keystore is
         # configured (ravilo-android/build.gradle.kts) — a fresh runner has none. This APK is only ever
@@ -177,7 +194,28 @@ jobs:
         # R294 — :ravilo-player's tests run the vendored MatroskaExtractor over the committed MKV
         # fixtures (stock Media3 must still fail on them, the patched copy must not) and fail the build
         # the moment Media3 moves off the version the copy was taken from.
+        # DEB-6209 — an exact hit on the set's key holds every jar the list names, so a download then is FR-9 broken: it fails
+        # the build (ROBOLECTRIC_ANDROID_ALL_REQUIRE_SET) instead of asking Central. A miss or a prefix hit falls back to it.
+        env:
+          ROBOLECTRIC_ANDROID_ALL_SET: /tmp/robolectric-android-all-set
+          ROBOLECTRIC_ANDROID_ALL_REQUIRE_SET: ${{ steps.robolectric-set.outputs.cache-hit == 'true' }}
         run: ./gradlew :ravilo-ui:testDebugUnitTest :ravilo-player:testDebugUnitTest :ravilo-android:assembleRelease --no-daemon
+      - name: Carry the Robolectric android-all jars
+        if: github.ref == 'refs/heads/main' && steps.robolectric-set.outputs.cache-hit != 'true'
+        continue-on-error: true
+        # Written whole, from the jars the build just synced; a pull request never writes it. The path is the one the restore
+        # names (actions/cache hashes the path into the version).
+        run: |
+          rm -rf /tmp/robolectric-android-all-set && mkdir -p /tmp/robolectric-android-all-set
+          cp ravilo-ui/build/robolectric-android-all/*.jar ravilo-player/build/robolectric-android-all/*.jar /tmp/robolectric-android-all-set/
+          ls -l /tmp/robolectric-android-all-set
+      - name: Save the Robolectric android-all set
+        if: github.ref == 'refs/heads/main' && steps.robolectric-set.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/robolectric-android-all-set
+          key: robolectric-android-all-${{ hashFiles('gradle/robolectric-android-all.txt') }}
       - name: The Mac app's Kotlin (R328 FR-R328-1)
         # Unit tests and a compile only — Compose Desktop's window needs a display, which the runner has not.
         # The Swift library and the .dmg are macOS-only (R331); this catches a broken desktop source set on

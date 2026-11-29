@@ -1,0 +1,7 @@
+# DEB-6209 FR-9 — the Robolectric android-all jars the Android unit tests run against: <version> <sha256 of the jar>.
+# The one list both :ravilo-ui and :ravilo-player read (gradle/robolectric-android-all.gradle.kts), and the key of the
+# set ci.yml carries (hashFiles of this file). Adding or bumping a line misses the key, restores the previous set by
+# prefix and downloads only the changed jar. The sha256 is Maven Central's own (<jar>.sha256).
+7.0.0_r1-robolectric-r1-i7 57dc8d57a5d69adacf3aa4306aefbf147bd1621da347e20f3cf1f41c88a5dd49
+14-robolectric-10818077-i7 3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701
+15-robolectric-12650502-i7 33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
