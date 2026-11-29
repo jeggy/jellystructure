@@ -353,4 +353,37 @@ class ConditionEvaluatorTest {
         assertEquals("Alphacollection", franchiseDisplayName("Alphacollection"), "a whole word")
         assertNull(franchiseDisplayName("Collection")); assertNull(franchiseDisplayName(" - Collection")); assertNull(franchiseDisplayName(null)); assertNull(franchiseDisplayName("  "))
     }
+
+    // ─── DEB-6223: media_item ───────────────────────────────────────────────────
+
+    private fun titled(id: String, jf: String, kind: MediaKind = MediaKind.MOVIE, audio: List<String> = emptyList()) =
+        item(id = id, kind = kind, tracks = audio.mapIndexed { i, l -> Track(i, "0:a:$i", TrackKind.AUDIO, "aac", l, null, i == 0, false) }).copy(jellyfinId = jf)
+
+    @Test fun mediaItemIsAnyOfMatchesOnlyThatFilmAndThatSeries() {   // FR-1
+        val g = one(cond("media_item", "is_any_of", listOf("jf-a")))
+        assertTrue(eval(titled("a", "jf-a"), g)); assertFalse(eval(titled("b", "jf-b"), g))
+        assertTrue(eval(titled("s", "jf-a", MediaKind.TV_SHOW), g)); assertFalse(eval(titled("s2", "jf-s2", MediaKind.TV_SHOW), g))
+    }
+
+    @Test fun mediaItemIsNoneOfMatchesEveryOtherTitle() {   // FR-1
+        val g = one(cond("media_item", "is_none_of", listOf("jf-a")))
+        assertFalse(eval(titled("a", "jf-a"), g)); assertTrue(eval(titled("b", "jf-b"), g))
+    }
+
+    @Test fun mediaItemMatchesByRowIdToo() {   // FR-1
+        assertTrue(eval(titled("slug-a", "jf-a"), one(cond("media_item", "is_any_of", listOf("slug-a")))))
+    }
+
+    @Test fun mediaItemUnknownIdMatchesNothingOrEverything() {   // FR-2
+        assertFalse(eval(titled("a", "jf-a"), one(cond("media_item", "is_any_of", listOf("gone")))))
+        assertTrue(eval(titled("a", "jf-a"), one(cond("media_item", "is_none_of", listOf("gone")))))
+    }
+
+    @Test fun anExceptionKeepsOneTitleOfAnExcludedLanguage() {   // FR-1, the DEB-6223 shape
+        val g = ConditionGroup(QueryJoin.AND, children = listOf(ConditionGroup(QueryJoin.OR, not = true, children = listOf(
+            ConditionGroup(QueryJoin.AND, children = listOf(
+                cond("audio_language", "is_any_of", listOf("fao")), cond("media_item", "is_none_of", listOf("jf-x"))))))))
+        assertTrue(eval(titled("x", "jf-x", audio = listOf("fao", "dan")), g))
+        assertFalse(eval(titled("y", "jf-y", audio = listOf("fao")), g))
+    }
 }

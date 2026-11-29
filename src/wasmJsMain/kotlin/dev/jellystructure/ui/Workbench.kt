@@ -9,6 +9,7 @@ import dev.jellystructure.api.NarrowedFacets
 import dev.jellystructure.api.TrackFacetItem
 import dev.jellystructure.api.RaviloApi
 import dev.jellystructure.api.TrackFacets
+import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
 import dev.jellystructure.model.MediaPage
 import dev.jellystructure.shared.tv.ChannelLogo
@@ -112,6 +113,7 @@ private fun condSummary(c: WbCond): String {
             val names = wbItemsFor(c.facet).associate { it.value to (it.label ?: it.value) }
             c.values.joinToString("\", \"") { names[it] ?: it }.let { if (it.isBlank()) "…" else "\"$it\"" }
         }
+        "media_item" -> c.values.joinToString("\", \"") { wbTitleName(it) }.let { if (it.isBlank()) "…" else "\"$it\"" }
         "metadata_language" -> c.values.joinToString("\", \"") { if (it == "automatic") "Automatic" else it.uppercase() }
             .let { if (it.isBlank()) "…" else "\"$it\"" }
         else -> c.values.joinToString("\", \"").let { if (it.isBlank()) "…" else "\"$it\"" }
@@ -137,7 +139,7 @@ internal fun groupSummary(g: WbGroup, top: Boolean): String {
 }
 
 private val WB_GROUPS = listOf(
-    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "franchise" to "Franchise"),
+    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "franchise" to "Franchise", "media_item" to "Media item"),
     "Audio track" to listOf("audio_language" to "Audio language", "audio_codec" to "Audio codec", "track_title" to "Audio track title"),
     "People" to listOf("cast_crew" to "Cast or crew"),
     "Ravilo layout" to listOf("hero_item" to "Hero item"),
@@ -164,6 +166,48 @@ private var wbMeta: MetaFacets? = null
 private var wbTrack: TrackFacets? = null
 private var wbNarrowed: NarrowedFacets? = null  // R127: facet counts narrowed to the channel scope
 private var wbScope: CoroutineScope? = null
+
+// DEB-6223 (FR-3, FR-4) — the `media_item` picker: a title's "Name (year)" by id, null = no longer in the library
+// (FR-2); the search text and its hits per condition path. Cached so a re-render never refetches.
+private val wbTitleNames = mutableMapOf<String, String?>()
+private val wbTitleAsked = mutableSetOf<String>()
+private val wbTitleQuery = mutableMapOf<String, String>()
+private val wbTitleHits = mutableMapOf<String, List<MediaItem>>()
+private fun wbTitleLabel(m: MediaItem) = m.year?.let { "${m.title} ($it)" } ?: m.title
+private fun wbTitleId(m: MediaItem) = m.jellyfinId ?: m.id
+private fun wbTitleName(id: String): String = wbTitleNames[id] ?: "a removed title"
+
+/** Looks up the names of chosen ids not yet known (one fetch each, a 404 = gone) and re-renders when one lands. */
+private fun wbResolveTitles(ids: List<String>) {
+    val scope = wbScope ?: return
+    for (id in ids) {
+        if (wbTitleNames.containsKey(id) || !wbTitleAsked.add(id)) continue
+        scope.launch { wbTitleNames[id] = MediaApi.get(id)?.let(::wbTitleLabel); wbRenderBlocks(); wbRenderSummary() }
+    }
+}
+
+/** The search runs over the owning collection's scope (its query and Include), not the row's own matches. */
+private fun wbSearchTitles(p: String, text: String) {
+    val scope = wbScope ?: return
+    wbTitleQuery[p] = text
+    if (text.length < 2) { wbTitleHits.remove(p); wbRenderBlocks(); focusTitleSearch(p); return }
+    scope.launch {
+        val include = if (wbBaseRoot != null) wbBaseInclude else wbInclude
+        val page = MediaApi.list(
+            kind = when (include) { "movies" -> MediaKind.MOVIE; "series" -> MediaKind.TV_SHOW; "musicvideos" -> MediaKind.MUSIC_VIDEO; else -> null },
+            search = text, pageSize = 12, query = wbBaseRoot?.toSharedGroup()?.takeIf { it.isLive() },
+        )
+        if (wbTitleQuery[p] != text) return@launch   // a newer keystroke owns the box
+        val items = page?.items ?: emptyList()
+        items.forEach { wbTitleNames[wbTitleId(it)] = wbTitleLabel(it) }
+        wbTitleHits[p] = items
+        wbRenderBlocks(); focusTitleSearch(p)
+    }
+}
+
+private fun focusTitleSearch(p: String) {
+    (document.querySelector("#wb-blocks .wb-tsearch[data-path=\"$p\"]") as? HTMLInputElement)?.let { it.focus(); it.setSelectionRange(it.value.length, it.value.length) }
+}
 private var wbOnApply: ((ConditionGroup, String) -> Unit)? = null
 private var wbTitle = ""
 private var wbApplyLabel = "Apply"
@@ -490,6 +534,20 @@ private fun renderCondRow(c: WbCond, path: List<Int>): String {
                 }
             }
         }
+        // DEB-6223 (FR-3) — chosen titles first, then the search hits; ids never show, only "Name (year)".
+        "media_item" -> {
+            wbResolveTitles(c.values)
+            val chosen = c.values.joinToString("") { id ->
+                val name = wbTitleNames[id]
+                val gone = wbTitleNames.containsKey(id) && name == null
+                """<span class="wb-vchip on${if (gone) " muted" else ""}" data-path="$p" data-v="${id.esc()}">${(if (gone) "A title no longer in the library" else name ?: "…").esc()} ✕</span>"""
+            }
+            val hits = (wbTitleHits[p] ?: emptyList()).filter { wbTitleId(it) !in c.values }.joinToString("") {
+                """<span class="wb-vchip" data-path="$p" data-v="${wbTitleId(it).esc()}">${wbTitleLabel(it).esc()}</span>"""
+            }
+            """<input class="input wb-tsearch" data-path="$p" placeholder="Search titles…" autocomplete="off" value="${(wbTitleQuery[p] ?: "").esc()}" style="display:block;width:100%;margin-bottom:8px">""" +
+                """<div class="wb-vchips">$chosen$hits</div>"""
+        }
         "studio", "network" -> {
             // DEB-2859: no .take(N) cap — the generic branch cut prod's studios to the 80 most
             // common, so every single-title studio (a hand-set one included) could never be picked.
@@ -730,6 +788,11 @@ private fun wbWireCondRows() {
                 else wbRowsContext.firstOrNull { it.id == rid }?.let { c.rows.add(it) }
                 wbRenderBlocks(); wbRefreshPreview()
             } }
+    }
+    document.querySelectorAll("#wb-blocks .wb-tsearch").let { els ->
+        for (i in 0 until els.length) { val el = els.item(i) as? HTMLInputElement ?: continue
+            el.addEventListener("input") { wbSearchTitles(el.getAttribute("data-path") ?: return@addEventListener, el.value.trim()) }
+        }
     }
     // Tag search: pure client-side chip filtering, no re-render (all tags are already loaded) —
     // typing narrows visibility of .wb-vchip within this condition's own .wb-vsection groups.

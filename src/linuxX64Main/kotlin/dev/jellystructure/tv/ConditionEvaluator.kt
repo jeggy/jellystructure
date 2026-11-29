@@ -133,6 +133,11 @@ object ConditionEvaluator {
             "cast_crew"      -> setMatch(facets.castCrew, vals, c.op)
             "franchise"      -> setMatch(facets.franchise, vals, c.op)
             "metadata_language" -> setMatch(facets.metadataLanguage, vals, c.op)
+            // DEB-6223 (FR-1, FR-2) — exact match on the Jellyfin id or the row id; an id not in the library matches nothing.
+            "media_item" -> {
+                val any = c.values.any { it == item.jellyfinId || it == item.id }
+                if (c.op == "is_none_of") !any else any
+            }
             // DEB-2837 (FR-2) — an inclusive year range; a title with no year matches no range.
             "year" -> {
                 val (from, to) = c.yearBounds()
