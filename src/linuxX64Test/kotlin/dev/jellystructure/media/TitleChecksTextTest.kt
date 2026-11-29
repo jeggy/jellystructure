@@ -37,6 +37,7 @@ class TitleChecksTextTest {
         assertEquals("3 Oct", TitleChecks.dueValue(TitleChecks.dueLine(now + 7 * DAY, now)))
         assertEquals("due now", TitleChecks.dueValue(TitleChecks.dueLine(now - DAY, now)))
         assertEquals("queued", TitleChecks.dueValue("queued"))
+        assertEquals("with the next run", TitleChecks.dueValue("next run"))   // never *next next run* on the phone line
     }
     // ── Phase 303 — the card lists only the steps done to a title ──
 

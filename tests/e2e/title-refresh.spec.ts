@@ -80,7 +80,8 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
     for (const s of checks.steps) {
       expect(typeof s.next_due_value).toBe("string");
       expect(s.next_due_value).not.toContain("next due");
-      expect(s.next_due).toContain(s.next_due_value);   // the phrase stays for a page that still reads it
+      expect(s.next_due_value).not.toMatch(/^next /);   // the phone line is *next <value>*
+      if (s.next_due.startsWith("next due ")) expect(s.next_due).toBe(`next due ${s.next_due_value}`);   // the phrase stays for a page that still reads it
     }
     await page.goto(`/#/media/${id}`);
     await page.reload();

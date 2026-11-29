@@ -571,8 +571,11 @@ class TitleChecks(
         /** The card's whole phrase: *due now*, or *next due 3 Oct* / *next due 2031*. */
         internal fun dueLine(dueMs: Long, nowMs: Long): String = dueText(dueMs, nowMs).let { if (it == "due now") it else "next due $it" }
 
-        /** The phrase's value alone — *next due 3 Oct* is *3 Oct*; a phrase that does not lead with it (*due now*, *queued*, *off*) is its own value. */
-        internal fun dueValue(phrase: String): String = phrase.removePrefix("next due ")
+        /**
+         * The phrase's value alone — *next due 3 Oct* is *3 Oct*. A phrase that leads with *next* too (*next run*) is *with the next run*, so the
+         * phone's *… · next <value>* and the desktop's *Next due* column never repeat the word; the rest (*due now*, *queued*, *off*) are their own value.
+         */
+        internal fun dueValue(phrase: String): String = if (phrase == "next run") "with the next run" else phrase.removePrefix("next due ")
 
         /** *due now* when it has passed; *3 Oct* this year; a later year alone (*2031*) — the card's "next due 2031". */
         internal fun dueText(dueMs: Long, nowMs: Long): String {
