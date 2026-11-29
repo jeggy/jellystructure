@@ -51,7 +51,7 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
     expect(menu.items.map((i: any) => i.feature)).toEqual(FEATURES);
     expect(menu.items.find((i: any) => i.feature === "find").live).toBe(true);
     expect(menu.note).toContain("Recommendations are built for the whole library");
-    expect(menu.seasons).toEqual([]);
+    expect(menu.seasons ?? []).toEqual([]);   // the server leaves out a field that holds its default
     // A disabled item carries the server's sentence; a live one carries none.
     for (const item of menu.items) expect(item.live ? item.reason ?? null : typeof item.reason).toBe(item.live ? null : "string");
     const music = await page.request.post(`/api/media/${id}/refresh/music`);

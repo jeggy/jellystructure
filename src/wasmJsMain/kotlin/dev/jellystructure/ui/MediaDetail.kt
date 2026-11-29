@@ -3431,7 +3431,11 @@ private fun wireRefreshMenu(item: MediaItem, scope: CoroutineScope, container: E
         body.innerHTML = """$seasonScope<div class="mh">Run now, for this $noun</div>$items<div class="mfoot">${menu.note.esc()} <a href="/activity" id="refresh-activity-link">Activity →</a></div>"""
         // Open beside the button, but never off the right edge at 412 px: the menu is placed from the button, which the page bar may put right of centre.
         body.style.removeProperty("right"); body.style.removeProperty("left")
-        if (body.getBoundingClientRect().right > kotlinx.browser.window.innerWidth - 8) { body.style.setProperty("left", "auto"); body.style.setProperty("right", "0") }
+        val rect = body.getBoundingClientRect()
+        val wrapLeft = (body.parentElement as? HTMLElement)?.getBoundingClientRect()?.left ?: rect.left
+        val screen = kotlinx.browser.window.innerWidth.toDouble()
+        val fitted = rect.left.coerceAtMost(screen - 8 - rect.width).coerceAtLeast(8.0)   // inside the screen with an 8 px margin, whichever side the button sits
+        if (fitted != rect.left) { body.style.setProperty("right", "auto"); body.style.setProperty("left", "${fitted - wrapLeft}px") }
         body.querySelector("#refresh-activity-link")?.addEventListener("click") { e -> e.preventDefault(); closeAllPagebarMenus(); App.navigate("/activity") }
         val segs = body.querySelectorAll(".seg span")
         for (i in 0 until segs.length) (segs.item(i) as? HTMLElement)?.addEventListener("click") { ev ->
