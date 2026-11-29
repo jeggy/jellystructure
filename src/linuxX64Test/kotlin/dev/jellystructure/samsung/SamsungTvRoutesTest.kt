@@ -45,11 +45,19 @@ class SamsungTvRoutesTest {
         assertEquals(0, samsungCertificateStatus(author).authorDaysLeft)
     }
     @Test fun distributorCertificateExpiresOnTheReissuedDate() {
-        val distributor = kotlin.time.Instant.parse("2027-11-28T00:00:00Z").epochSeconds
+        val distributor = kotlin.time.Instant.parse("2027-11-29T00:00:00Z").epochSeconds
         val status = samsungCertificateStatus(distributor - 60L * 86_400)
-        assertEquals("2027-11-28", status.distributorExpiresOn)
+        assertEquals("2027-09-18", status.authorExpiresOn)
+        assertEquals("2027-11-29", status.distributorExpiresOn)
         assertEquals(60, status.distributorDaysLeft)
         assertEquals(0, samsungCertificateStatus(distributor).distributorDaysLeft)
+    }
+    @Test fun certificateDatesPassedInReplaceTheFallbacks() {
+        val date = kotlin.time.Instant.parse("2028-01-10T00:00:00Z").epochSeconds
+        val status = samsungCertificateStatus(date - 5L * 86_400, "2028-01-10", "2028-01-10")
+        assertEquals("2028-01-10", status.distributorExpiresOn)
+        assertEquals(5, status.distributorDaysLeft)
+        assertEquals(0, samsungCertificateStatus(date, "2028-01-10", "2028-01-10").authorDaysLeft)
     }
     private val json = Json { ignoreUnknownKeys = true }
     @Test fun viewerOwnershipDecisionAndReadinessUseTheSignedPackage() = testApplication {

@@ -15,6 +15,9 @@ import platform.zlib.inflateEnd
 import platform.zlib.inflateInit2
 import platform.zlib.z_stream
 
+/** FR-12: `notAfter` (UTC, `YYYY-MM-DD`) of the distributor and author leaf certificates; null when unreadable. */
+class WgtExpiries(val distributor: String?, val author: String?)
+
 /** DEB-4842 FR-4: read only the distributor signature's leaf certificate from a Tizen ZIP package. */
 internal object WgtCertificate {
     private const val MAX_PACKAGE = 20 * 1024 * 1024
@@ -42,6 +45,66 @@ internal object WgtCertificate {
             if (uri.startsWith(DUID_URI)) uri.removePrefix(DUID_URI).takeIf { it.matches(duid) }?.let(ids::add)
         }
         return ids
+    }
+
+    fun expiries(packageBytes: ByteArray): WgtExpiries {
+        if (packageBytes.size !in 22..MAX_PACKAGE) return WgtExpiries(null, null)
+        return WgtExpiries(notAfter(packageBytes, "signature1.xml"), notAfter(packageBytes, "author-signature.xml"))
+    }
+
+    private fun notAfter(packageBytes: ByteArray, entry: String): String? {
+        val xml = zipEntry(packageBytes, entry)?.decodeToString() ?: return null
+        val encoded = certificate.find(xml)?.groupValues?.get(1) ?: return null
+        val der = decodeBase64(encoded) ?: return null
+        return notAfterOf(der)
+    }
+
+    private class Tlv(val tag: Int, val start: Int, val end: Int)
+
+    private fun ByteArray.tlv(at: Int): Tlv? {
+        if (at < 0 || at + 2 > size) return null
+        val tag = this[at].toInt() and 255
+        val first = this[at + 1].toInt() and 255
+        var pos = at + 2
+        var length = first
+        if (first >= 0x80) {
+            val count = first and 0x7f
+            if (count !in 1..3 || pos + count > size) return null
+            length = 0
+            repeat(count) { length = (length shl 8) or (this[pos++].toInt() and 255) }
+        }
+        val end = pos.toLong() + length
+        if (end > size) return null
+        return Tlv(tag, pos, end.toInt())
+    }
+
+    /** Certificate SEQUENCE { TBSCertificate SEQUENCE { [0] version?, serial, sigAlg, issuer, validity SEQUENCE { notBefore, notAfter } } }. */
+    private fun notAfterOf(der: ByteArray): String? {
+        val cert = der.tlv(0)?.takeIf { it.tag == 0x30 } ?: return null
+        val tbs = der.tlv(cert.start)?.takeIf { it.tag == 0x30 } ?: return null
+        var at = tbs.start
+        val head = der.tlv(at) ?: return null
+        if (head.tag == 0xA0) at = head.end
+        repeat(3) { at = (der.tlv(at) ?: return null).end } // serial, signature algorithm, issuer
+        val validity = der.tlv(at)?.takeIf { it.tag == 0x30 } ?: return null
+        val before = der.tlv(validity.start) ?: return null
+        val after = der.tlv(before.end)?.takeIf { it.end <= validity.end } ?: return null
+        val text = der.copyOfRange(after.start, after.end).decodeToString()
+        val (year, rest) = when (after.tag) {
+            0x17 -> {
+                if (!text.matches(Regex("\\d{12}Z"))) return null
+                val yy = text.take(2).toInt()
+                (if (yy < 50) 2000 + yy else 1900 + yy) to text.substring(2)
+            }
+            0x18 -> {
+                if (!text.matches(Regex("\\d{14}Z"))) return null
+                text.take(4).toInt() to text.substring(4)
+            }
+            else -> return null
+        }
+        val month = rest.take(2).toInt(); val day = rest.substring(2, 4).toInt()
+        if (month !in 1..12 || day !in 1..31) return null
+        return "${year.toString().padStart(4, '0')}-${rest.take(2)}-${rest.substring(2, 4)}"
     }
 
     /** Uses the central directory: signed WGTs may have a data descriptor after each local file header. */

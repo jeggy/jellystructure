@@ -46,10 +46,14 @@ class SamsungTvRelease(
     private var etag: String? = null
     private var nextCheckAt = 0L
     private var verified: Triple<String, String, Set<String>>? = null
+    private var verifiedExpiries: WgtExpiries? = null
     private var status = SamsungTvReleaseStatus()
     fun status(): SamsungTvReleaseStatus = status
     /** (tag, wgt url, covered DUIDs) of the last verified release; null until a check has succeeded. */
     fun verifiedRelease(): Triple<String, String, Set<String>>? = verified
+
+    /** FR-12: certificate notAfter dates of the last verified package; null until a check has succeeded. */
+    fun verifiedExpiries(): WgtExpiries? = verifiedExpiries
 
     suspend fun refresh(): SamsungTvReleaseStatus = mutex.withLock {
         val now = clock()
@@ -78,6 +82,7 @@ class SamsungTvRelease(
             val covered = WgtCertificate.deviceIds(packageResponse.body) ?: error("Invalid Tizen package signature")
             requests.reconcile(tag, url, covered)
             verified = Triple(tag, url, covered)
+            verifiedExpiries = WgtCertificate.expiries(packageResponse.body)
             etag = metadata.etag
             status = SamsungTvReleaseStatus(tag, now, null)
         } catch (e: kotlinx.coroutines.CancellationException) {

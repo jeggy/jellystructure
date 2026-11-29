@@ -60,7 +60,7 @@ internal fun Route.samsungTvRoutes(requests: SamsungTvRequests, release: Samsung
         val rows = requests.all()
         call.respond(SamsungTvAdminList(
             rows.map { it.admin(names[it.accountId] ?: it.accountId) },
-            release.status(), samsungCertificateStatus(), rows.count { it.state == "REQUESTED" },
+            release.status(), release.verifiedExpiries().let { samsungCertificateStatus(distributorExpiresOn = it?.distributor, authorExpiresOn = it?.author) }, rows.count { it.state == "REQUESTED" },
         ))
     }
     post("/samsung-tv/requests/{id}/decision") {

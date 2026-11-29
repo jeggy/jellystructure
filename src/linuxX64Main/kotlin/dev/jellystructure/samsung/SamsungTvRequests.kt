@@ -131,7 +131,13 @@ class SamsungTvRequests(private val db: JellystructureDb, private val clock: () 
     private fun validNote(value: String): Boolean = value.length <= 500 && value.none { it.code < 32 || it.code == 127 }
 }
 
-fun samsungCertificateStatus(now: Long = Clock.System.now().epochSeconds): SamsungTvCertificateStatus {
+fun samsungCertificateStatus(
+    now: Long = Clock.System.now().epochSeconds,
+    distributorExpiresOn: String? = null,
+    authorExpiresOn: String? = null,
+): SamsungTvCertificateStatus {
     fun days(date: String): Int = ((Instant.parse("${date}T00:00:00Z").epochSeconds - now) / 86_400L).toInt()
-    return SamsungTvCertificateStatus("2027-09-18", days("2027-09-18"), "2027-11-28", days("2027-11-28"))
+    val author = authorExpiresOn ?: "2027-09-18"
+    val distributor = distributorExpiresOn ?: "2027-11-29"
+    return SamsungTvCertificateStatus(author, days(author), distributor, days(distributor))
 }
