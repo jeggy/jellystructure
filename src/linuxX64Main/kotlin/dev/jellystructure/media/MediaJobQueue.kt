@@ -1343,7 +1343,11 @@ class MediaJobQueue(
 
     /** Phase 261 — Check now's answer: how many files it looked at, rows it queued, waiting rows it raised. */
     @kotlinx.serialization.Serializable
-    data class TitleChecks(val files: Int, val queued: Int, val promoted: Int)
+    data class TitleChecks(
+        val files: Int, val queued: Int, val promoted: Int,
+        /** DEB-6347 (FR-10.3) — each job type's own queued + raised count, so a part's line says what it queued and not the whole run's. Not on the wire. */
+        @kotlinx.serialization.Transient val byType: Map<String, Int> = emptyMap(),
+    )
 
     /** FR-254-6 / FR-255-6 via FR-261-1 — an operator's Check now: the same per-file rows, first in the lane,
      *  never deferred. Without [force], each check takes only the files it has no current result for. */
@@ -1351,6 +1355,7 @@ class MediaJobQueue(
         val units = FileCheckSchedule.units(item)
         var queued = 0; var promoted = 0
         val touched = mutableSetOf<String>()
+        val byType = mutableMapOf<String, Int>()
         for (jobType in jobTypes) {
             val stored = storedChecks(jobType) ?: continue
             for (unit in units) {
@@ -1362,13 +1367,13 @@ class MediaJobQueue(
                     if (row != null && row.size == stamp.size && row.mtime == stamp.mtime) continue
                 }
                 when (enqueueFileCheck(jobType, unit, FileCheckSchedule.PRIORITY_OPERATOR, defer = false)) {
-                    FileEnqueue.INSERTED -> { queued++; touched += unit.path }
-                    FileEnqueue.PROMOTED -> { promoted++; touched += unit.path }
+                    FileEnqueue.INSERTED -> { queued++; byType[jobType] = (byType[jobType] ?: 0) + 1; touched += unit.path }
+                    FileEnqueue.PROMOTED -> { promoted++; byType[jobType] = (byType[jobType] ?: 0) + 1; touched += unit.path }
                     FileEnqueue.ALREADY_QUEUED -> touched += unit.path
                 }
             }
         }
-        return TitleChecks(touched.size, queued, promoted)
+        return TitleChecks(touched.size, queued, promoted, byType)
     }
 
     /** FR-254-10/11 — replace each damaged file from its clean copy, or (only where the operator chose

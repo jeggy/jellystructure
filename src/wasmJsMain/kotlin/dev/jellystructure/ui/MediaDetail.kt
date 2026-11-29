@@ -3318,7 +3318,7 @@ private suspend fun loadFileIntegrity(item: MediaItem, scope: CoroutineScope) {
     banner.innerHTML = """
     <div style="background:var(--bad-soft);border:1px solid var(--bad);border-radius:6px;padding:10px 14px;display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">
       <span class="badge bad" style="flex:none;margin-top:1px;">⚠ Damaged file${if (damaged.size != 1) "s" else ""}</span>
-      <div style="flex:1;min-width:200px;">
+      <div style="flex:1;min-width:min(200px,100%);">
         <b style="font-size:.9rem;">${what.esc()}.</b>
         <div class="tiny muted" style="margin-top:5px;line-height:1.6;">
           Reading ${if (isTvShow) "these files" else "it"} end to end found spots that cannot be read: data in the middle of the file was overwritten.
@@ -3328,8 +3328,8 @@ private suspend fun loadFileIntegrity(item: MediaItem, scope: CoroutineScope) {
           ${if (noSource.isNotEmpty()) "${noSource.size} ${if (noSource.size != 1) "have" else "has"} no clean copy jellystructure can find: re-download ${if (noSource.size != 1) "them" else "it"} in Sonarr/Radarr (delete the file, search again), or make ${if (noSource.size != 1) "them" else "it"} playable by discarding the damaged moments — that loss is permanent." else ""}
         </div>
         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-          ${if (withSource.isNotEmpty()) """<button id="integrity-replace-btn" class="btn sm bad">Replace from clean copy (${withSource.size})</button>""" else ""}
-          ${if (noSource.isNotEmpty()) """<button id="integrity-lossy-btn" class="btn sm ghost">Make playable, losing the damaged moments (${noSource.size})</button>""" else ""}
+          ${if (withSource.isNotEmpty()) """<button id="integrity-replace-btn" class="btn sm bad" style="white-space:normal;max-width:100%;height:auto;text-align:left;">Replace from clean copy (${withSource.size})</button>""" else ""}
+          ${if (noSource.isNotEmpty()) """<button id="integrity-lossy-btn" class="btn sm ghost" style="white-space:normal;max-width:100%;height:auto;text-align:left;">Make playable, losing the damaged moments (${noSource.size})</button>""" else ""}
         </div>
         <div class="tiny muted" style="margin-top:10px;">Or run it yourself — each file's exact command:</div>
         $rows
@@ -3539,12 +3539,13 @@ private suspend fun loadChecksCard(item: MediaItem, scope: CoroutineScope) {
             else -> badge(st.outcome)
         }
         val bad = st.outcome == "finding" || st.outcome == "failed"
+        val due = (st.nextDueValue ?: st.nextDue).esc()   // the server's value alone — *next due* is the label's, said once (FR-10.4)
         val why = st.detail?.let { """<div class="why${if (bad) " bad" else ""}">${it.esc()}</div>""" } ?: ""
         return """<div class="chk-row"${if (!st.enabled) """ style="opacity:.6;"""" else ""}>
              <div class="n-wrap"><div class="n">${st.label.esc()} $chip</div>$why${filesOf(st)}
-               <div class="when-ph">Last ran ${st.last.esc()} · next ${st.nextDue.esc()}</div></div>
+               <div class="when-ph">Last ran ${st.last.esc()} · next $due</div></div>
              <div class="when"><b>Last ran</b>${st.last.esc()}</div>
-             <div class="when"><b>Next due</b>${st.nextDue.esc()}</div>
+             <div class="when"><b>Next due</b>$due</div>
              ${rerun(st)}
            </div>"""
     }

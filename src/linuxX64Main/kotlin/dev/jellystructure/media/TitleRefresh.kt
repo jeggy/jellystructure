@@ -234,7 +234,7 @@ class TitleRefresh(private val deps: PipelineDeps) {
         val scanner = deps.scanner
         val updated = when (item.kind) {
             MediaKind.MOVIE -> scanner.syncMovie(item)
-            MediaKind.TV_SHOW -> if (season != null) { findSeason(item, season, probeFiles = true); out += RefreshPartDto("scan_files", ProcessingFeatures.feature(ProcessingFeatures.FIND)!!.name, StepRunStore.OK); return null } else scanner.syncSeriesEpisodes(item)
+            MediaKind.TV_SHOW -> if (season != null) { findSeason(item, season); out += RefreshPartDto("scan_files", ProcessingFeatures.feature(ProcessingFeatures.FIND)!!.name, StepRunStore.OK); return null } else scanner.syncSeriesEpisodes(item)
             // A music video has no per-file re-probe (Phase 171): the re-read is its metadata.
             MediaKind.MUSIC_VIDEO -> scanner.rescanMetadata(item)
         }?.let { deps.artworkDownloader.stampHasStill(it) } ?: return "File not found, or no TMDB match."
@@ -246,13 +246,13 @@ class TitleRefresh(private val deps: PipelineDeps) {
         return null
     }
 
-    /** One season of a series re-read. [probeFiles] false is the season's metadata only (the old *Season ▸ metadata only*). Answers how many episodes it synced; a file-reading run moves the title's *last examined* date (FR-196-2). */
-    suspend fun findSeason(item: MediaItem, season: Int, probeFiles: Boolean): Int {
-        val (synced, n) = deps.scanner.syncSeason(item, season, probeFiles)
+    /** One season of a series re-read, its files and metadata. Answers how many episodes it synced; it moves the title's *last examined* date (FR-196-2). The season's metadata alone is [seasonMetadata]. */
+    suspend fun findSeason(item: MediaItem, season: Int): Int {
+        val (synced, n) = deps.scanner.syncSeason(item, season, probeFiles = true)
         val updated = deps.artworkDownloader.stampHasStill(synced)
-        store.updateOne(updated, examined = probeFiles)
+        store.updateOne(updated, examined = true)
         deps.broadcaster.broadcast(JobEvent.ItemScanned("sync-${item.id}-s$season", updated))
-        deps.mediaHistory.record(item.id, "season_sync", "season=$season probe=$probeFiles synced=$n (Refresh ▾)")
+        deps.mediaHistory.record(item.id, "season_sync", "season=$season probe=true synced=$n (Refresh ▾)")
         deps.broadcaster.broadcast(JobEvent.TitleChecksChanged(item.id))
         return n
     }
@@ -275,13 +275,15 @@ class TitleRefresh(private val deps: PipelineDeps) {
      * engine's own outcome words. No switch is read here: [run] decides which parts run, and the old per-title buttons (Re-pull,
      * the IMDb re-sync, the trailer re-fetch) have always worked with the part's switch off.
      */
-    private suspend fun metadataPart(current: MediaItem, step: String, name: String, season: Int?, cfg: AppConfig, out: MutableList<RefreshPartDto>) {
+    private suspend fun metadataPart(current: MediaItem, step: String, name: String, season: Int?, cfg: AppConfig, out: MutableList<RefreshPartDto>): Int {
         val item = current
         val opts = cfg.processingSteps().firstOrNull { it.step == step }
+        var episodes = 0
         when (step) {
             "pull_tmdb" -> {
                 if (season != null) {
-                    val (synced, _) = deps.scanner.syncSeason(current, season, probeFiles = false)
+                    val (synced, n) = deps.scanner.syncSeason(current, season, probeFiles = false)
+                    episodes = n
                     store.updateOne(deps.artworkDownloader.stampHasStill(synced))
                 } else PipelineStepOps.pullTmdb(current, deps.scanner, store, deps.dirtyItemStore)
                 if (store.get(item.id)?.tmdbId == null) { ran(item, step, StepRunStore.SKIPPED, "no TMDB match"); out += RefreshPartDto(step, name, StepRunStore.SKIPPED, "no TMDB match") }
@@ -322,6 +324,21 @@ class TitleRefresh(private val deps: PipelineDeps) {
             }
             "rescan_arr" -> { deps.arrRescan?.let { PipelineStepOps.rescanArr(current, it) }; ran(item, step); out += RefreshPartDto(step, name, StepRunStore.OK) }
         }
+        return episodes
+    }
+
+    /**
+     * *Season sync ▸ Season metadata only* (DEB-6347, FR-10.2, FR-10.5): Metadata & artwork's TMDB part for one season, the run
+     * [metadataPart] does for *Refresh ▾ ▸ Metadata & artwork ▸ One season*, so `item_step_run` `pull_tmdb` moves with it. It works
+     * with the part's switch off, as the old button did. Answers how many episodes it synced.
+     */
+    suspend fun seasonMetadata(item: MediaItem, season: Int, cfg: AppConfig): Int {
+        val out = mutableListOf<RefreshPartDto>()
+        val n = metadataPart(store.get(item.id) ?: item, "pull_tmdb", ProcessingFeatures.partName("pull_tmdb") ?: "pull_tmdb", season, cfg, out)
+        store.get(item.id)?.let { deps.broadcaster.broadcast(JobEvent.ItemScanned("sync-${item.id}-s$season", it)) }
+        deps.mediaHistory.record(item.id, "season_sync", "season=$season probe=false synced=$n (Refresh ▾)")
+        deps.broadcaster.broadcast(JobEvent.TitleChecksChanged(item.id))
+        return n
     }
 
     /** The old per-title buttons that were one part (*Re-pull ▸ From TMDB*'s metadata, the IMDb re-sync, the trailer re-fetch): that part's step function, nothing around it. */
@@ -387,7 +404,8 @@ class TitleRefresh(private val deps: PipelineDeps) {
     private suspend fun runChecks(item: MediaItem, plan: FeaturePlan, season: Int?, out: MutableList<RefreshPartDto>): String? {
         val types = plan.parts.filter { it.skip == null }.mapNotNull { FileCheckSchedule.jobTypeFor(it.step) }
         val r = queue.enqueueTitleChecks(scoped(item, season), force = true, jobTypes = types)
-        for (part in plan.parts.filter { it.skip == null }) out += RefreshPartDto(part.step, part.name, StepRunStore.OK, queuedWords(r.queued + r.promoted, 0))
+        // FR-10.3 — each line counts its own jobs; the run's total is on no line.
+        for (part in plan.parts.filter { it.skip == null }) out += RefreshPartDto(part.step, part.name, StepRunStore.OK, queuedWords(r.byType[FileCheckSchedule.jobTypeFor(part.step)] ?: 0, 0))
         return null
     }
 

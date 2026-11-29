@@ -124,6 +124,8 @@ data class StepCheck(
     @SerialName("last_at") val lastAt: Long? = null, val last: String = "not yet",
     val outcome: String? = null, val detail: String? = null,
     @SerialName("next_due_at") val nextDueAt: Long? = null, @SerialName("next_due") val nextDue: String = "",
+    // DEB-6347 (FR-10.4) — the row's value alone (*6 Dec*, *2027*, *due now*): [nextDue] keeps its whole phrase.
+    @SerialName("next_due_value") val nextDueValue: String? = null,
     val action: String? = null,
     // FR-317-41 — the ↻ is drawn disabled, with this sentence, when the server says re-measuring cannot help.
     @SerialName("refresh_blocked") val refreshBlocked: Boolean = false,

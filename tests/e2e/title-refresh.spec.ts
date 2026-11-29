@@ -74,6 +74,23 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
     await expect(card.locator(".chk-sub .chk-row")).toHaveCount(3);
   });
 
+  test("a row says next due once: the server's value is the date alone, under the page's own label (DEB-6347, FR-10.4)", async () => {
+    test.skip(!id, "no film in the library yet");
+    const checks = await (await page.request.get(`/api/media/${id}/checks`)).json();
+    for (const s of checks.steps) {
+      expect(typeof s.next_due_value).toBe("string");
+      expect(s.next_due_value).not.toContain("next due");
+      expect(s.next_due).toContain(s.next_due_value);   // the phrase stays for a page that still reads it
+    }
+    await page.goto(`/#/media/${id}`);
+    await page.reload();
+    const card = page.locator("#checks-card.pfx");
+    await expect(card.locator(".chk-row").first()).toBeVisible({ timeout: 20_000 });
+    // The phone line reads *next <date>*, the desktop cell holds the date alone: neither repeats the label.
+    for (const t of await card.locator(".when-ph").allTextContents()) expect(t).not.toMatch(/next next|next due/i);
+    for (const t of await card.locator(".when", { has: page.locator("b", { hasText: "Next due" }) }).allTextContents()) expect(t.replace(/^Next due/i, "")).not.toMatch(/next due/i);
+  });
+
   test("Refresh lists the features, a disabled one says why, and a ↻ runs its feature and asks the card again", async () => {
     test.skip(!id, "no film in the library yet");
     await page.goto(`/#/media/${id}`);

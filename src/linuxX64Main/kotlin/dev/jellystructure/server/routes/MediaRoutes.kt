@@ -1903,7 +1903,9 @@ fun Route.mediaRoutes(
             @Serializable data class SeasonSyncReq(val scope: String = "episodes")
             val req = runCatching { call.receive<SeasonSyncReq>() }.getOrDefault(SeasonSyncReq())
             // DEB-2198 (FR-10.2) — Find new & changed for one season (its files), or that season's metadata alone; nothing written to the NFO or told to Jellyfin.
-            val synced = titleRefresh.findSeason(item, seasonNumber, probeFiles = req.scope != "season")
+            // DEB-6347 — the metadata alone is Metadata & artwork's TMDB part for the season, so its Checks row moves.
+            val synced = if (req.scope == "season") titleRefresh.seasonMetadata(item, seasonNumber, configStore.current)
+            else titleRefresh.findSeason(item, seasonNumber)
             call.respond(mapOf("synced" to synced))
         }
 

@@ -32,6 +32,8 @@ data class StepCheckDto(
     val detail: String? = null,
     @SerialName("next_due_at") val nextDueAt: Long? = null,
     @SerialName("next_due") val nextDue: String,
+    /** DEB-6347 (FR-10.4) — [nextDue] without its *next due* lead (*6 Dec*, *2027*, *due now*): what sits under the page's own *Next due* label. [nextDue] keeps its phrase for a page that still reads it. */
+    @SerialName("next_due_value") val nextDueValue: String? = null,
     /** The existing per-title action this line's ↻ runs, or null — the card never invents one (FR-261-10). */
     val action: String? = null,
     /** FR-317-41 — the ↻ stays in its place but is disabled: every file it would re-measure already has a
@@ -120,7 +122,7 @@ class TitleChecks(
             rows += subtitlesRow(item, opts(FileCheckSteps.SUBTITLES), processing.subtitles.enabled, runs["prewarm_subtitles"], active, nowMs, names.getValue(ProcessingFeatures.SUBTITLES))
             directPlayRow(item, names.getValue(ProcessingFeatures.DIRECT_PLAY), nowMs)?.let { rows += it }
         }
-        return TitleChecksDto(rows)
+        return TitleChecksDto(rows.map { it.copy(nextDueValue = dueValue(it.nextDue)) })
     }
 
     /** Metadata & artwork — one row for its parts and telling Jellyfin: the latest *last ran*, the worst outcome, and what changed (FR-10.4). */
@@ -568,6 +570,9 @@ class TitleChecks(
 
         /** The card's whole phrase: *due now*, or *next due 3 Oct* / *next due 2031*. */
         internal fun dueLine(dueMs: Long, nowMs: Long): String = dueText(dueMs, nowMs).let { if (it == "due now") it else "next due $it" }
+
+        /** The phrase's value alone — *next due 3 Oct* is *3 Oct*; a phrase that does not lead with it (*due now*, *queued*, *off*) is its own value. */
+        internal fun dueValue(phrase: String): String = phrase.removePrefix("next due ")
 
         /** *due now* when it has passed; *3 Oct* this year; a later year alone (*2031*) — the card's "next due 2031". */
         internal fun dueText(dueMs: Long, nowMs: Long): String {

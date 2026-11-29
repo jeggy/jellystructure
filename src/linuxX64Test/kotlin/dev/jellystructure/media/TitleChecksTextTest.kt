@@ -32,6 +32,11 @@ class TitleChecksTextTest {
         // The card prints the server's whole phrase — *Verify files · 3 Aug · clean · next due 2031*.
         assertEquals("next due 2031", TitleChecks.dueLine(now + 5 * 365 * DAY, now))
         assertEquals("due now", TitleChecks.dueLine(now - DAY, now))
+        // DEB-6347 (FR-10.4) — the row's value is the date alone, so the page's own *Next due* label is the only one.
+        assertEquals("2031", TitleChecks.dueValue(TitleChecks.dueLine(now + 5 * 365 * DAY, now)))
+        assertEquals("3 Oct", TitleChecks.dueValue(TitleChecks.dueLine(now + 7 * DAY, now)))
+        assertEquals("due now", TitleChecks.dueValue(TitleChecks.dueLine(now - DAY, now)))
+        assertEquals("queued", TitleChecks.dueValue("queued"))
     }
     // ── Phase 303 — the card lists only the steps done to a title ──
 
