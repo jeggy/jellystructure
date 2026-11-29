@@ -95,20 +95,34 @@ test.describe("DEB-4893 — Home and a channel's feed (FR-20)", () => {
     expect(await hero.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(22, 25, 34)");   // #161922
 
     await expect(skeleton.locator(".home-section")).toHaveCount(2);
+    // DEB-5852 (FR-6): each block is the size of what replaces it. Read the skeleton's now, the feed's after it arrives.
+    const blocks = await skeleton.locator(".home-section").first().evaluate((section) => {
+      const size = (selector: string) => { const e = section.querySelector<HTMLElement>(selector)!; return { w: e.offsetWidth, h: e.offsetHeight }; };
+      return { heading: size(".skel-heading"), art: size(".tile-art"), caption: size(".skel-caption"), tile: size(".home-tile") };
+    });
     for (const section of await skeleton.locator(".home-section").all()) {
       const bar = await box(section.locator(".skel-heading"));
-      near(bar.width, 240); near(bar.height, 26);
+      near(bar.width, 360); near(bar.height, 40);
       const art = await box(section.locator(".tile-art").first());
       near(art.width, 310); near(art.height, 464);   // DEB-5852 FR-1: the real tile's size
       expect(await section.locator(".tile-art").first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("24px");
       const caption = await box(section.locator(".skel-caption").first());
-      near(caption.width, 130); near(caption.height, 18);
+      near(caption.width, 310); near(caption.height, 64);
       expect(await section.locator(".home-tile").count()).toBeGreaterThanOrEqual(9);   // as many as fill the width
     }
 
     held.release();
     await expect(page.locator("#shell-body .home-feed")).toBeVisible();
     await expect(page.locator(".skeleton")).toHaveCount(0);              // removed in the same frame the content drew
+    const real = await page.evaluate(() => {
+      const section = Array.from(document.querySelectorAll<HTMLElement>("#shell-body .home-section")).find((candidate) => candidate.querySelector(".tile-title"))!;   // the channels row has no tile
+      const size = (selector: string) => { const e = section.querySelector<HTMLElement>(selector)!; return { w: e.offsetWidth, h: e.offsetHeight }; };
+      return { heading: size(".home-heading"), art: size(".tile-art"), title: size(".tile-title"), tile: size(".home-tile") };
+    });
+    expect(real.art).toEqual(blocks.art);                                // the skeleton's block is the tile's art, to the pixel
+    expect(real.heading.h).toBe(blocks.heading.h);                       // the heading's line box, the caption's line box and the tile's width
+    expect(real.title.h).toBe(blocks.caption.h);
+    expect(real.tile.w).toBe(blocks.tile.w);
     await expect(page.locator("#home-hero")).toHaveClass(/focused/);   // focus is on the real target
     expect((await animationOf(page.locator("#shell-body .home-feed"))).name).toBe("arrive-fade");
     expect((await animationOf(page.locator("#shell-body .home-feed"))).duration).toBe("0.22s");
@@ -240,18 +254,18 @@ test.describe("DEB-4893 — a title's page (FR-20)", () => {
     await expectOnePulsingLayer(skeleton);
     const backdrop = skeleton.locator(".detail-backdrop");
     expect(await backdrop.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(22, 25, 34)");
-    const title = await box(skeleton.locator(".skel-title")); near(title.width, 560); near(title.height, 56);
-    const meta = await box(skeleton.locator(".skel-meta")); near(meta.width, 320); near(meta.height, 22);
+    const title = await box(skeleton.locator(".skel-title")); near(title.width, 700); near(title.height, 76);
+    const meta = await box(skeleton.locator(".skel-meta")); near(meta.width, 420); near(meta.height, 52);
     const column = await box(skeleton.locator(".skel-overview"));
     const [long, short] = [await box(skeleton.locator(".skel-line-long")), await box(skeleton.locator(".skel-line-short"))];
-    near(long.height, 21); near(short.height, 21);
+    near(long.height, 40); near(short.height, 40);
     near(long.width / column.width, 0.8, 0.01); near(short.width / column.width, 0.6, 0.01);
     near(column.width / ((await box(page.locator("#shell-body"))).width - 192), 0.62, 0.02);   // of the 96 px gutters' inside (DEB-5852)
     const primary = page.locator("#shell-page-target");
     await expect(primary).toHaveClass(/focused/);                        // the ring is on the primary button's block
     const second = await box(skeleton.locator(".skel-btn-second"));
     const first = await box(primary);
-    near(first.width, 240); near(second.width, 200);
+    near(first.width, 320); near(second.width, 260);
     const skeletonButtonHeight = first.height;
 
     held.release();

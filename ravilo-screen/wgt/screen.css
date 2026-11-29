@@ -274,7 +274,7 @@
     .hero-title { font-size: 54px; font-weight: 700; line-height: 1.12; }
     .hero-synopsis { font-size: 20px; color: #AEB4CB; line-height: 1.4; margin-top: 16px; }
     .home-section { margin-top: 72px; }
-    #shell-body .home-heading { margin: 0 0 20px; font-size: 32px; font-weight: 650; color: #F3F4FB; }   /* the id keeps Settings' `#shell-body h2` from winning */
+    #shell-body .home-heading { margin: 0 0 20px; font-size: 32px; line-height: 40px; font-weight: 650; color: #F3F4FB; }   /* the id keeps Settings' `#shell-body h2` from winning */
     /* DEB-5487 FR-39/FR-41 — the page and its rails move by transform (opacity and transform only, FR-14), never by scrolling.
        A rail clips edge to edge and leaves 40 px round a tile (Android TV's row padding) for the grown tile and its ring; the
        negative margins keep the layout it had with 5 px. EASE is Android TV's cubic-bezier(.22,.61,.36,1). */
@@ -314,7 +314,7 @@
     /* A watched tile is dimmed at rest and full when focused, as Android TV's scrim is (opacity only, FR-14). */
     .tile-watched .tile-art { opacity: .62; transition: opacity .2s ease-out; }
     .tile-watched.focused .tile-art { opacity: 1; }
-    .tile-title { font-size: 36px; font-weight: 600; padding: 16px 4px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tile-title { font-size: 36px; line-height: 44px; font-weight: 600; padding: 16px 4px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* DEB-5852 (FR-3) — Android TV's focus ring: 6 px drawn INSIDE the edge on the corner radius, in the ring colour, with the theme's glow (focusGlow,
        #7B6EF0 at 55 %, 48 px blur). It is one ::after layer, drawn once with both shadows and never animated: only its opacity moves, 200 ms on
        EASE in and out, while the target scales by transform. No box-shadow, border or size changes on a key (the constitution's draw-only rule).
@@ -355,9 +355,9 @@
     .detail-head { position: relative; z-index: 1; padding-top: 7vh; text-shadow: 0 2px 8px #000; }
     .detail-head > .detail-synopsis, .detail-head > .detail-meta, .detail-head > .detail-genres, .detail-head > .detail-next { max-width: 62%; }
     .detail-logo { display: block; max-width: 520px; max-height: 160px; object-fit: contain; object-position: left bottom; }
-    #shell-body .detail-title { font-size: 68px; line-height: 1.1; margin: 0; }
+    #shell-body .detail-title { font-size: 68px; line-height: 76px; margin: 0; }
     #shell-body .detail-title.hidden { display: none; }
-    .detail-meta { display: flex; align-items: center; margin-top: 16px; font-size: 30px; color: #AEB4CB; }
+    .detail-meta { display: flex; align-items: center; min-height: 52px; margin-top: 16px; font-size: 30px; color: #AEB4CB; }
     .detail-meta > * + * { margin-left: 24px; }
     /* DEB-5852 (FR-4) — CertBadge.kt: its tier colours (0 green, 1 blue, 2 amber with dark text, 3 orange, 4 red), 11 / 14 sp at 2 px per dp. */
     .detail-badge { display: inline-flex; border: 2px solid rgba(255,255,255,.18); border-radius: 14px; overflow: hidden; font-size: 28px; font-weight: 800; }
@@ -367,7 +367,7 @@
     .detail-badge-code[data-tier="2"] { background: #d69a2a; color: #1a1204; }
     .detail-badge-code[data-tier="3"] { background: #e0792f; }
     .detail-badge-code[data-tier="4"] { background: #d64541; }
-    .detail-overview { font-size: 28px; line-height: 1.45; color: #AEB4CB; margin: 18px 0 0; max-height: 6.1em; overflow: hidden; }
+    .detail-overview { font-size: 28px; line-height: 40px; color: #AEB4CB; margin: 18px 0 0; max-height: 6.1em; overflow: hidden; }
     /* DEB-5699 FR-56 — the rest of Android TV's header: the IMDb chip and the ✓ chip on the meta line, the genres, the next-airing line, and the overview as a
        focus target (the ring is FR-38's: a box-shadow, so the page does not move). Margins, never flex gap (FR-13). */
     .detail-imdb { display: inline-flex; align-items: center; font-size: 30px; }
@@ -488,26 +488,30 @@
     .skel-bar { border-radius: 7px; }
     .skel-hero { box-sizing: border-box; border-radius: 14px; background: #161922; }
     .skel-hero.focused { box-shadow: 0 0 0 4px #8e82ff; }
-    .skel-heading { width: 240px; height: 26px; margin-bottom: 18px; }
-    .skel-rail { display: flex; overflow: hidden; padding: 5px; }
-    .skel-rail > * + * { margin-left: 18px; }
+    /* DEB-5852 (FR-6) — every block takes the size of what replaces it, so nothing jumps when content arrives: a tile's art is the real .tile-art
+       (310 x 464, 24 px corners), and a bar is the real line's box with the bar drawn inside it (a transparent border, the fill clipped to the padding box). */
+    .skel-heading, .skel-caption, .skel-title, .skel-meta, .skel-line { box-sizing: border-box; border: solid transparent; background-clip: padding-box; }
+    .skel-heading, .skel-title, .skel-meta, .skel-line { border-radius: 15px; }   /* the fill's own corner is this less the border: 7 px */
+    .skel-caption { border-radius: 29px; }
+    .skel-heading { width: 360px; height: 40px; border-width: 4px 0; margin-bottom: 20px; }
+    .skel-rail { display: flex; overflow: hidden; margin: 0 -96px; padding: 40px 96px; }
+    .skel-rail > * + * { margin-left: 32px; }
     .skel-rail .home-tile { flex: 0 0 310px; }
-    .skel-caption { width: 130px; height: 18px; margin: 10px 2px 2px; }
+    .skel-caption { width: 100%; height: 64px; border-width: 22px 4px 14px; }
     .skel-count { width: 200px; height: 22px; margin-top: 8px; }
     .skeleton-grid .browse-grid { overflow: hidden; height: calc(100vh - 290px); }
     .skel-backdrop { background: #161922; }
-    .skel-title { width: 560px; height: 56px; }
-    .skel-meta { width: 320px; height: 22px; margin-top: 18px; }
+    .skel-title { width: 700px; height: 76px; border-width: 8px 0; }
+    .skel-meta { width: 420px; height: 52px; border-width: 10px 0; margin-top: 16px; }
     .skel-overview { width: 62%; margin-top: 18px; }
-    .skel-line { height: 21px; }
-    .skel-line + .skel-line { margin-top: 10px; }
+    .skel-line { height: 40px; border-width: 6px 0; }
     .skel-line-long { width: 80%; }
     .skel-line-short { width: 60%; }
     /* A skeleton button is a real .detail-btn, so it has its height; the zero-width space gives it one line of text height with no text. */
-    .skel-btn { border-radius: 11px; background: #202431; box-shadow: none; padding-left: 0; padding-right: 0; }
+    .skel-btn { border-radius: 20px; background: #202431; box-shadow: none; padding-left: 0; padding-right: 0; }
     .skel-btn::before { content: "\200b"; }
-    .skel-btn-primary { width: 240px; }
-    .skel-btn-second { width: 200px; }
+    .skel-btn-primary { width: 320px; }
+    .skel-btn-second { width: 260px; }
     .skel-btn.focused, .detail-btn.skel-btn.focused { background: #202431; box-shadow: 0 0 0 4px #8e82ff; }
     .detail-btn.skel-btn::after { display: none; }
 
