@@ -144,7 +144,7 @@ fun renderActivity(container: Element, scope: CoroutineScope, query: Map<String,
         listOf("now", "schedule", "history").forEach { v -> (container.querySelector("#view-$v") as? HTMLElement)?.style?.display = if (!support && v == view) "" else "none" }
         (container.querySelector("#act-sub") as? HTMLElement)?.style?.display = if (support) "none" else ""
         Router.updateQuery(mapOf("view" to if (view == "now") null else view), replace = true)
-        if (!support) live.showTab(view)
+        live.showTab(view)   // also for Support log: ActivityLive must know no feature view is the open one, or a push would show Now again
     }
     live.selectTab = { select(it) }
 
@@ -154,7 +154,8 @@ fun renderActivity(container: Element, scope: CoroutineScope, query: Map<String,
     }
 
     live.start("now")
-    if (initial != "now") select(initial)
+    // Support log is only selected once the AI page says it is offered (below); until then, and without a key, the page stays on Now.
+    if (initial != "now" && initial != "support") select(initial)
 
     // DEB-1500 (FR-12) — *Support log* is a view of its own, shown only while the AI page lists Support.
     scope.launch {

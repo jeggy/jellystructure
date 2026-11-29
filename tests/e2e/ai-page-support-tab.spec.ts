@@ -603,7 +603,7 @@ test.describe.serial("AI page — Support as a tab (DEB-1500)", () => {
         const log = page.locator("#view-support");
         await expect(log.locator(".tk-lg")).toHaveCount(4, { timeout: 15_000 });
         await expect(page.locator("#viewseg-support")).toHaveText("Support log");
-        await expect(page.locator("#view-console")).toBeHidden();
+        await expect(page.locator("#view-now")).toBeHidden();
         const first = log.locator(".tk-lg").first();
         await expect(first).toContainText("Hallur");
         await expect(first).toContainText("flagged it as abuse");
@@ -633,11 +633,11 @@ test.describe.serial("AI page — Support as a tab (DEB-1500)", () => {
         await expect(log.locator(".tk-lg")).toHaveCount(5);
         await expect(log.locator(".tk-lg").first()).toContainText("resolved it");
 
-        // No key: the AI page has no tabs, and the log is not offered; ?view=support stays on the console.
+        // No key: the AI page has no tabs, and the log is not offered; ?view=support stays on Now.
         lane.tabs = null;
         await page.reload();
         expect(await hash(page)).toBe("#/activity?view=support");
-        await expect(page.locator("#view-console")).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator("#view-now")).toBeVisible({ timeout: 15_000 });
         await expect(page.locator("#viewseg-support")).toBeHidden();
         await expect(page.locator("#view-support")).toBeHidden();
       });
