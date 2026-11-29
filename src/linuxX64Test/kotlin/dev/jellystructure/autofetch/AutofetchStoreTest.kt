@@ -114,6 +114,8 @@ class AutofetchStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS music_js_tag", 0)
         raw.execute(null, "DROP TABLE IF EXISTS samsung_tv_requests", 0)
         raw.execute(null, "DROP TABLE IF EXISTS known_failure", 0)
+        // …and DEB-5503's 104 adds four playback_qoe columns, which a replay would add twice.
+        for (c in listOf("start_request_ms", "open_to_prepared_ms", "start_seek_ms", "prepared_to_first_frame_ms")) raw.execute(null, "ALTER TABLE playback_qoe DROP COLUMN $c", 0)
         raw.execute(null, "DROP TABLE IF EXISTS recent_search", 0)
         raw.execute(null, "DROP TABLE IF EXISTS continue_hidden", 0)
         raw.execute(null, "PRAGMA user_version = $MIGRATION_ROBOTS", 0)
