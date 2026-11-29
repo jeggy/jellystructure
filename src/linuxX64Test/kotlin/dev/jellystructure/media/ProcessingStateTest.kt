@@ -174,7 +174,7 @@ class ProcessingStateTest {
     fun `last ran next and waiting are computed on the server`() {
         val inp = ProcessingInputs(
             now, lastRan = mapOf(ProcessingFeatures.MUSIC to now - 600L, ProcessingFeatures.FIND to now - 7_200L),
-            queuedJobTypes = listOf("verify_file", "verify_file", "check_subtitles", "segments_season"),
+            queuedByType = mapOf("verify_file" to 2, "check_subtitles" to 1, "segments_season" to 1),
             directPlay = listOf("Stereo for everything" to true), deferred = true,
         )
         val v = view(inp = inp)

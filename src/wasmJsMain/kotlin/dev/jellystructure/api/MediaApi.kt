@@ -111,50 +111,8 @@ data class NfoWritableResult(val writable: Boolean, val path: String, val error:
 // Phase 117: one row per triage issue type (always present, even at 0 — the Dashboard breakdown
 // renders every type). `instances` is episode/track-level for untagged/missingStill, title-level
 // for the rest; `titles` is always how many Library rows the type will show.
-// Phase 109 — media worker (ffmpeg remux) job queue, mirrors dev.jellystructure.jobs.MediaJobSnapshot.
-// Phase 164 — widened for the two-lane queue: `lane` distinguishes "media" (concurrency-1 FIFO) from
-// "segments" (concurrency N, off the pipeline's critical path).
-@Serializable
-data class MediaJobSnapshot(
-    val id: String, val type: String, val mediaId: String, val label: String, val state: String,
-    val enqueuedBy: String, val createdAt: Long, val startedAt: Long? = null, val finishedAt: Long? = null,
-    val error: String? = null, val fileCount: Int = 1, val filesDone: Int = 0, val pct: Double = 0.0, val speed: String? = null,
-    val etaSeconds: Long? = null, val lane: String = "media",
-)
-
-// Phase 164 — one worker-line summary chip's worth of data, mirrors dev.jellystructure.jobs.LaneSummary.
-@Serializable
-data class LaneSummary(
-    val lane: String, val runningCount: Int, val queuedCount: Int, val doneToday: Int, val configuredWorkers: Int,
-)
-
-@Serializable
-data class JobsSummary(
-    val busy: Boolean, val doneToday: Int, val lanes: List<LaneSummary> = emptyList(),
-    val running: List<MediaJobSnapshot> = emptyList(),
-    val queued: List<MediaJobSnapshot> = emptyList(), val recent: List<MediaJobSnapshot> = emptyList(),
-    // Phase 261 (FR-261-2) — per-file checks as one line each; `queued`/`recent` no longer carry their rows.
-    val groups: List<JobGroup> = emptyList(),
-)
-
-/** Phase 261 (FR-261-2) — mirrors dev.jellystructure.media.JobGroup: *Verify files · 2,261 waiting · 41 done today · 1 finding*. */
-@Serializable
-data class JobGroup(
-    val type: String, val label: String,
-    /** Phase 317 (FR-317-14) — the lane the group's rows ride, so the row badges itself. Defaults to
-     *  `segments`, which is what every group was badged before the field existed. */
-    val lane: String = "segments",
-    val waiting: Int = 0, val running: List<MediaJobSnapshot> = emptyList(),
-    @SerialName("done_today") val doneToday: Int = 0, @SerialName("failed_today") val failedToday: Int = 0,
-    @SerialName("findings_today") val findingsToday: Int = 0,
-)
-
-/** Phase 261 — `GET /api/jobs/groups/{type}`: the expanded group line. */
-@Serializable
-data class JobGroupRows(
-    val running: List<MediaJobSnapshot> = emptyList(), val queued: List<MediaJobSnapshot> = emptyList(),
-    val recent: List<MediaJobSnapshot> = emptyList(),
-)
+// DEB-2197 — the Jobs & workers view, and with it this file's copies of MediaJobSnapshot, LaneSummary, JobsSummary, JobGroup and JobGroupRows, are gone (FR-14.5);
+// Activity reads the shared `dev.jellystructure.model.Activity*` types instead.
 
 /** Phase 261 (FR-261-10/11) — mirrors dev.jellystructure.media.TitleChecksDto; every date and state is the server's. */
 @Serializable
@@ -179,14 +137,6 @@ data class FileCheckRow(
     val state: String, @SerialName("checked_at") val checkedAt: Long? = null, val checked: String = "not yet",
     @SerialName("next_due_at") val nextDueAt: Long? = null, @SerialName("next_due") val nextDue: String = "",
     val detail: String? = null,
-)
-
-/** Phase 260 (FR-260-1) — `POST /api/jobs/empty`'s answer. */
-@Serializable
-data class EmptyQueuesResponse(
-    val removed: Map<String, Int> = emptyMap(),
-    @SerialName("kept_running") val keptRunning: List<MediaJobSnapshot> = emptyList(),
-    val lanes: List<LaneSummary> = emptyList(),
 )
 
 @Serializable
@@ -836,36 +786,10 @@ object MediaApi {
             ?: "Could not flag them (${response.status.value})."
     }.getOrElse { "Could not reach the server." }
 
-    suspend fun getJobsSummary(): JobsSummary? = runCatching {
-        httpClient.get("/api/jobs").body<JobsSummary>()
-    }.getOrNull()
-
-    /** Phase 261 (FR-261-2) — one per-file group's rows, fetched only when its line is expanded. */
-    suspend fun getJobGroup(type: String, limit: Int = 100): JobGroupRows? = runCatching {
-        httpClient.get("/api/jobs/groups/$type?limit=$limit").body<JobGroupRows>()
-    }.getOrNull()
-
     /** Phase 261 (FR-261-10/11) — the title page's Checks card. */
     suspend fun getTitleChecks(id: String): TitleChecks? = runCatching {
         httpClient.get("/api/media/$id/checks").body<TitleChecks>()
     }.getOrNull()
-
-    /** Phase 260 (FR-260-1) — null on any failure (400/401/network); the panel then says so and re-polls. */
-    suspend fun emptyQueues(queues: List<String>): EmptyQueuesResponse? = runCatching {
-        val response = httpClient.post("/api/jobs/empty") {
-            contentType(ContentType.Application.Json)
-            setBody(mapOf("queues" to queues))
-        }
-        if (response.status.value in 200..299) response.body<EmptyQueuesResponse>() else null
-    }.getOrNull()
-
-    suspend fun cancelJob(id: String): Boolean = runCatching {
-        httpClient.post("/api/jobs/$id/cancel").status.value in 200..299
-    }.getOrDefault(false)
-
-    suspend fun retryJob(id: String): Boolean = runCatching {
-        httpClient.post("/api/jobs/$id/retry").status.value in 200..299
-    }.getOrDefault(false)
 
     suspend fun getTriageItems(): List<TriageItem> = runCatching {
         httpClient.get("/api/triage").body<List<TriageItem>>()

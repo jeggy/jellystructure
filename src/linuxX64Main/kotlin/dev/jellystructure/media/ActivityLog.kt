@@ -52,6 +52,10 @@ data class ActivityLogPage(val entries: List<ActivityEntry>, val total: Int)
 data class RunRecord(
     val runId: String, val trigger: String, val startedAt: Long, val finishedAt: Long? = null,
     val scope: String = "library", val type: String? = null,
+    /** DEB-2197 (FR-8.4) — the parts the run skipped, by product name; added, defaulted. */
+    val skipped: List<String> = emptyList(),
+    /** DEB-2197 (FR-8.4) — `finished` | `cancelled` | `failed`; null while it runs, or for a run recorded before this field existed. */
+    val outcome: String? = null,
 )
 
 /** 93g: a run plus the event/error counts derived from the (retained) activity entries. */
@@ -60,6 +64,7 @@ data class RunSummary(
     val runId: String, val trigger: String, val startedAt: Long, val finishedAt: Long? = null,
     val events: Int = 0, val errors: Int = 0,
     val scope: String = "library", val type: String? = null,
+    val skipped: List<String> = emptyList(), val outcome: String? = null,
 )
 
 class ActivityLog(
@@ -102,18 +107,18 @@ class ActivityLog(
     }
 
     // 93g — runs index for the Activity run picker. Phase 135: scope/type descriptors (FR-135-4).
-    suspend fun startRun(runId: String, trigger: String, runScope: String = "library", runType: String? = null) {
+    suspend fun startRun(runId: String, trigger: String, runScope: String = "library", runType: String? = null, skipped: List<String> = emptyList()) {
         mutex.withLock {
-            runs.addLast(RunRecord(runId, trigger, epochSeconds(), scope = runScope, type = runType))
+            runs.addLast(RunRecord(runId, trigger, epochSeconds(), scope = runScope, type = runType, skipped = skipped))
             if (runs.size > MAX_RUNS) runs.removeFirst()
         }
         scope.launch { persistRuns() }
     }
 
-    suspend fun finishRun(runId: String) {
+    suspend fun finishRun(runId: String, outcome: String? = null) {
         mutex.withLock {
             val i = runs.indexOfLast { it.runId == runId }
-            if (i >= 0) runs[i] = runs[i].copy(finishedAt = epochSeconds())
+            if (i >= 0) runs[i] = runs[i].copy(finishedAt = epochSeconds(), outcome = outcome)
         }
         scope.launch { persistRuns() }
     }
@@ -123,7 +128,7 @@ class ActivityLog(
         val byRun = entries.groupBy { it.runId }
         runs.reversed().map { r ->
             val es = byRun[r.runId].orEmpty()
-            RunSummary(r.runId, r.trigger, r.startedAt, r.finishedAt, es.size, es.count { it.level == "ERROR" }, r.scope, r.type)
+            RunSummary(r.runId, r.trigger, r.startedAt, r.finishedAt, es.size, es.count { it.level == "ERROR" }, r.scope, r.type, r.skipped, r.outcome)
         }
     }
 

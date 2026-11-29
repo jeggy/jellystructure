@@ -754,6 +754,41 @@ class MediaJobQueue(
         return EmptyQueuesResult(removed, kept)
     }
 
+    /** DEB-2197 (FR-12.2) — waiting jobs per job type, as counts: the per-feature summary never reads rows (9 600 waiting file checks are one number). */
+    fun queuedCounts(): Map<String, Int> = queries.queuedCountsByType().executeAsList().associate { it.type to it.n.toInt() }
+
+    /** DEB-2197 (FR-7.3) — what is running right now among [types], for the *running · X* line of one feature. */
+    fun runningOfTypes(types: Collection<String>): List<MediaJobSnapshot> =
+        if (types.isEmpty()) emptyList() else queries.listRunningByTypes(types).executeAsList().map { toSnapshot(it) }
+
+    /** DEB-2197 (FR-8.4) — the Empty entries History lists beside the runs, newest first. */
+    fun emptiedRecords(limit: Int = 20): List<MediaJobSnapshot> = queries.listEmptiedRecords(limit.toLong()).executeAsList().map { toSnapshot(it) }
+
+    /**
+     * DEB-2197 (DEB-1664, FR-8.3) — empty the WAITING jobs of one processing feature, by job type, not by lane. The file-checks lane holds
+     * intro detection, waveforms and the file checks together, so emptying File health must leave Intro & credits' jobs where they are; a lane
+     * cannot say that and a type can. What runs finishes (FR-260-3), nothing is undone on disk (a waiting job has touched no file), and one
+     * `queue_emptied` record is the feature's History entry. [recordLane] is only the lane the record is filed under.
+     */
+    suspend fun emptyFeature(featureName: String, types: Set<String>, recordLane: String, by: String): EmptyFeatureResult {
+        val now = epochSeconds()
+        var removed = 0
+        var kept: List<MediaJobSnapshot> = emptyList()
+        val typeList = types.toList()
+        queries.transaction {
+            kept = queries.listRunningByTypes(typeList).executeAsList().map { toSnapshot(it) }
+            queries.emptyTypes(finished_at = now, types = typeList)
+            removed = queries.changes().executeAsOne().toInt()
+            if (removed > 0) queries.insertRecord(
+                id = "mj-${genId()}", type = QUEUE_EMPTIED_TYPE, media_id = "", label = featureEmptiedLabel(featureName, removed), params = "{}",
+                enqueued_by = by, created_at = now, started_at = now, finished_at = now, file_count = removed.toLong(), lane = recordLane,
+                speed = kept.firstOrNull()?.let { "kept the running job — ${it.label}" },
+            )
+        }
+        if (removed > 0) Logger.info("jobs: $by emptied $featureName ($removed waiting); ${kept.size} running job(s) untouched", "jobs")
+        return EmptyFeatureResult(removed, kept)
+    }
+
     private fun snapshotRowOf(id: String): Media_job? = queries.findById(id).executeAsOneOrNull()
 
     /** Phase 262 (FR-262-1) — should a job that asked to defer actually wait for playback right now? The
@@ -1814,6 +1849,12 @@ data class EmptyQueuesResult(
     val removed: Map<String, Int>,
     @kotlinx.serialization.SerialName("kept_running") val keptRunning: List<MediaJobSnapshot>,
 )
+
+/** DEB-2197 (FR-8.3) — what emptying one feature did: how many waiting jobs it removed, and the running ones it left alone. */
+data class EmptyFeatureResult(val removed: Int, val keptRunning: List<MediaJobSnapshot>)
+
+/** DEB-2197 (FR-8.4) — the feature's History entry: *Emptied File health · 9600 waiting removed*. Pure, so the wording is tested. */
+internal fun featureEmptiedLabel(featureName: String, removed: Int): String = "Emptied $featureName · $removed waiting removed"
 
 /** Phase 260 (FR-260-6) — the Recent record's own sentence: *Emptied the segments queue · 6 waiting intro &
  *  credits detections removed*. Pure, so the wording is tested rather than eyeballed. */

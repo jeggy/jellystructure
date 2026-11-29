@@ -22,7 +22,16 @@ class WsBroadcaster {
         sessions.remove(session)
     }
 
+    /** DEB-2197 (FR-12.2) — in-process readers of the event stream (the run card follows the steps through it). Called before the frames go out, so they must stay cheap and never throw. */
+    private val observers = mutableListOf<(JobEvent) -> Unit>()
+
+    fun observe(observer: (JobEvent) -> Unit) { observers += observer }
+
+    /** DEB-2197 (FR-12.2) — whether anyone is listening; the Activity summary is not even built while nobody is. */
+    suspend fun hasSubscribers(): Boolean = mutex.withLock { sessions.isNotEmpty() }
+
     suspend fun broadcast(event: JobEvent) {
+        for (o in observers) runCatching { o(event) }
         val text = json.encodeToString(event)
         val frame = Frame.Text(text)
         val active = mutex.withLock { sessions.toList() }

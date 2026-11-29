@@ -47,6 +47,8 @@ import dev.jellystructure.media.Scanner
 import dev.jellystructure.media.RESUME_NO_RECORD
 import dev.jellystructure.media.ScanTracker
 import dev.jellystructure.media.StartedRun
+import dev.jellystructure.model.ActivityRefusal
+import dev.jellystructure.model.ActivityRunStarted
 import dev.jellystructure.model.Episode
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
@@ -2131,6 +2133,40 @@ fun Route.mediaRoutes(
         call.respond(HttpStatusCode.Accepted, ScanRunStarted("started", jobId, scope?.libraryId ?: "all", selection.skippedNames, selection.skippedText, selection.skippedNote))
     }
 
+    // DEB-2197 (DEB-1664, FR-8.2) — *Run now* on one feature, from Activity ▸ Schedule or Queued work: that feature, now, over what is due.
+    // A feature that cannot run (off in Settings, no library mapped) answers 409 with the server's reason, the same sentence the disabled button shows (FR-11).
+    //  - Make files play directly has no engine step: it queues the next planned repair, as the one-minute tick would.
+    //  - Recommendations & suggestions, Music and Audiobooks are whole-library: a run of that feature alone, no discovery (the scheduler's feature run, FR-3.3).
+    //  - Find new & changed runs as its schedule would, so a title it finds gets every enabled feature (FR-3.1).
+    //  - Every other feature is a normal run with the other features' parts left out: discovery, then that feature over the titles that are due.
+    post("/processing/{feature}/run") {
+        val id = call.parameters["feature"] ?: return@post call.respond(HttpStatusCode.BadRequest)
+        val feature = ProcessingFeatures.feature(id) ?: return@post call.respond(HttpStatusCode.NotFound, ActivityRefusal("no such feature", "There is no such feature."))
+        val cfg = configStore.current
+        val view = ProcessingViews.build(cfg, processingInputs(configStore, processingRuns, mediaJobQueue, scanTracker)).features.first { it.id == id }
+        if (!view.canRun) {
+            val reason = if (!view.enabled) "Off in Settings — nothing would run. Switch it on there and it runs by itself." else view.reason ?: "It cannot run now."
+            return@post call.respond(HttpStatusCode.Conflict, ActivityRefusal("cannot run", reason))
+        }
+        if (id == ProcessingFeatures.DIRECT_PLAY) {
+            queueDirectPlayNow(mediaJobQueue, scanTracker)
+            return@post call.respond(HttpStatusCode.Accepted, ActivityRunStarted("started", "Queued the next repair for ${feature.name}. It waits for a TV to stop playing."))
+        }
+        if (scanTracker.running && !scanTracker.deferred) {
+            return@post call.respond(HttpStatusCode.Conflict, ActivityRefusal("scan already running", "A scan is running. Wait for it, or cancel it on Now."))
+        }
+        if (scanTracker.running) scanTracker.cancelRun(appScope)
+        val wholeLibrary = id in setOf(ProcessingFeatures.SUGGESTIONS, ProcessingFeatures.MUSIC, ProcessingFeatures.AUDIOBOOKS)
+        val skipSteps = if (wholeLibrary || id == ProcessingFeatures.FIND) emptySet()
+        else ProcessingFeatures.ALL.filter { it.id != id }.flatMap { it.partIds }.toSet()
+        val jobId = scanTracker.startNew()
+        launchScanRun(
+            jobId, "manual", scanTracker, appScope, configStore, pipelineDeps, skipSteps = skipSteps,
+            onlyFeatures = if (wholeLibrary) setOf(id) else null, skipNames = emptyList(),   // what a *Run now* leaves out is not a person's untick, so History names none
+        )
+        call.respond(HttpStatusCode.Accepted, ActivityRunStarted("started", "Started ${feature.name}.", jobId))
+    }
+
     // Phase 265 (FR-265-5) — what a manual run would execute right now, in order: the pre-run dialog's list.
     get("/pipeline/plan") {
         call.respond(pipelinePlanRows(configStore.current))
@@ -2522,7 +2558,7 @@ internal fun launchScanRun(
         dev.jellystructure.media.finishOnOperatorCancel(scanTracker, jobId, { pipelineDeps.broadcaster.broadcast(it) }) { runTagged(
             jobId, triggerKind, if (runsPipeline) "pipeline" else "library",
             if (runsPipeline) (if (plan.full) "full" else "normal") else null,
-            startMsg, scanTracker,
+            startMsg, scanTracker, skipped = plan.record.skippedNames,
         ) {
             if (plan.queueDirectPlay) queueDirectPlayNow(pipelineDeps.mediaJobQueue, scanTracker)
             runPipeline(RunTarget.Library(plan.libraryId, resumeSkipIds), pipeline, jobId, scanTracker, pipelineDeps, fullRun = plan.full, deferEligible = deferEligible, byHand = triggerKind == "manual", askAi = askAi, discover = !plan.featuresOnly)

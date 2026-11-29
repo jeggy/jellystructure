@@ -81,6 +81,15 @@ sealed class JobEvent {
     @Serializable @SerialName("samsung_tv_requests")
     data class SamsungTvRequestsChanged(val requested: Int) : JobEvent()
 
+    /** DEB-2197 (DEB-1664, FR-12.2) — one feature's Activity summary changed (what is running, how many wait, holding or not). Sent at most once a second
+     *  per feature and never while the summary is unchanged; Activity renders it and keeps no arithmetic of its own. A first `GET` seeds the page, a reconnect re-seeds it. */
+    @Serializable @SerialName("processing_feature")
+    data class ProcessingFeatureChanged(val feature: dev.jellystructure.model.ActivityFeature) : JobEvent()
+
+    /** DEB-2197 (FR-7.2, FR-12.2) — the run card changed: the one line per feature, its state and what *Cancel run* may do. Same throttle. */
+    @Serializable @SerialName("processing_run")
+    data class ProcessingRunChanged(val run: dev.jellystructure.model.ActivityRun) : JobEvent()
+
     /** DEB-2498 (FR-285-18) — a Dashboard overview build landed; an open Dashboard asks `GET /api/dashboard` again. Carries no data. */
     @Serializable @SerialName("dashboard_updated")
     data class DashboardUpdated(val computedAt: Long = 0) : JobEvent()

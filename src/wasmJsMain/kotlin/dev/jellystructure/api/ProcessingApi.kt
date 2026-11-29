@@ -8,6 +8,13 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import dev.jellystructure.model.ActivityEmptied
+import dev.jellystructure.model.ActivityHistory
+import dev.jellystructure.model.ActivityRefusal
+import dev.jellystructure.model.ActivityRunLog
+import dev.jellystructure.model.ActivityRunStarted
+import dev.jellystructure.model.ActivityView
+import io.ktor.client.request.delete
 import kotlinx.serialization.Serializable
 
 // DEB-1664 (FR-12) — `GET /api/processing`: the nine features with every value and every sentence built on the server.
@@ -118,6 +125,20 @@ sealed class ScanStart {
     data object Failed : ScanStart()
 }
 
+/** What a *Run now* came to (FR-8.2): started, refused with the server's reason (FR-11), or not answered at all. */
+sealed class RunNowResult {
+    data class Started(val text: String) : RunNowResult()
+    data class Refused(val reason: String) : RunNowResult()
+    data object Failed : RunNowResult()
+}
+
+/** What an *Empty* came to (FR-8.3): done, with the server's sentence and the feature's new summary, refused with a reason, or not answered at all. */
+sealed class EmptyResult {
+    data class Done(val emptied: ActivityEmptied) : EmptyResult()
+    data class Refused(val reason: String) : EmptyResult()
+    data object Failed : EmptyResult()
+}
+
 object ProcessingApi {
     suspend fun get(): ProcessingView? = runCatching { httpClient.get("/api/processing").body<ProcessingView>() }.getOrNull()
 
@@ -138,4 +159,42 @@ object ProcessingApi {
             else -> ScanStart.Failed
         }
     }.getOrDefault(ScanStart.Failed)
+
+    // DEB-2197 (FR-7, FR-8, FR-12.2) — Activity. A first `GET` seeds the page and a reconnect asks again; after that the server pushes.
+
+    suspend fun activity(): ActivityView? = runCatching {
+        val response = httpClient.get("/api/processing/activity")
+        if (response.status == HttpStatusCode.OK) response.body<ActivityView>() else null
+    }.getOrNull()
+
+    suspend fun history(): ActivityHistory? = runCatching {
+        val response = httpClient.get("/api/processing/history")
+        if (response.status == HttpStatusCode.OK) response.body<ActivityHistory>() else null
+    }.getOrNull()
+
+    suspend fun runLog(runId: String): ActivityRunLog? = runCatching {
+        val response = httpClient.get("/api/processing/history/${encodeURIComponent(runId)}")
+        if (response.status == HttpStatusCode.OK) response.body<ActivityRunLog>() else null
+    }.getOrNull()
+
+    suspend fun runNow(feature: String): RunNowResult = runCatching {
+        val response = httpClient.post("/api/processing/${encodeURIComponent(feature)}/run")
+        when (response.status) {
+            HttpStatusCode.Accepted -> RunNowResult.Started(response.body<ActivityRunStarted>().text)
+            HttpStatusCode.Conflict -> RunNowResult.Refused(response.body<ActivityRefusal>().reason)
+            else -> RunNowResult.Failed
+        }
+    }.getOrDefault(RunNowResult.Failed)
+
+    suspend fun empty(feature: String): EmptyResult = runCatching {
+        val response = httpClient.post("/api/processing/${encodeURIComponent(feature)}/empty")
+        when (response.status) {
+            HttpStatusCode.OK -> EmptyResult.Done(response.body<ActivityEmptied>())
+            HttpStatusCode.Conflict -> EmptyResult.Refused(response.body<ActivityRefusal>().reason)
+            else -> EmptyResult.Failed
+        }
+    }.getOrDefault(EmptyResult.Failed)
+
+    /** *Clear log* (the log's own control, unchanged): empties the retained activity entries and the runs index. */
+    suspend fun clearLog(): Boolean = runCatching { httpClient.delete("/api/activity/log").status.value in 200..299 }.getOrDefault(false)
 }

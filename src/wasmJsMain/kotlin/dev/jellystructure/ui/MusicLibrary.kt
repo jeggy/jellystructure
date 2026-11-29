@@ -656,7 +656,7 @@ internal fun muOpenConvert(scope: CoroutineScope, req: MusicConvertRequest, afte
             <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px;"><span class="btn ghost" data-m="no">Keep as they are</span><span class="btn primary" data-m="go">Convert ${plan.songs}</span></div>""") {
             scope.launch {
                 val r = MusicApi.convert(req)
-                muToast(if (r?.job != null) "Convert job queued · ${muPlural(r.songs, "file")} · Activity → Jobs & workers" else "The job didn't start")
+                muToast(if (r?.job != null) "Convert job queued · ${muPlural(r.songs, "file")} · see Activity" else "The job didn't start")
                 after()
             }
         }

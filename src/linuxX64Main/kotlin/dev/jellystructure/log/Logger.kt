@@ -41,10 +41,10 @@ object Logger {
     /** 93g: open a run in the runs index (for the Activity run picker).
      *  Phase 135 (FR-135-4): [trigger] = manual/scheduled/startup, [scope] = library/pipeline,
      *  [type] = normal/full (pipeline-only). */
-    suspend fun startRun(runId: String, trigger: String, scope: String = "library", type: String? = null) =
-        activityLog?.startRun(runId, trigger, scope, type)
-    /** 93g: mark a run finished in the runs index. */
-    suspend fun finishRun(runId: String) = activityLog?.finishRun(runId)
+    suspend fun startRun(runId: String, trigger: String, scope: String = "library", type: String? = null, skipped: List<String> = emptyList()) =
+        activityLog?.startRun(runId, trigger, scope, type, skipped)
+    /** 93g: mark a run finished in the runs index. DEB-2197: [outcome] is `finished` | `cancelled` | `failed`, for History. */
+    suspend fun finishRun(runId: String, outcome: String? = null) = activityLog?.finishRun(runId, outcome)
 
     @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
     private suspend fun emit(level: String, category: String, msg: String, mediaId: String?) {

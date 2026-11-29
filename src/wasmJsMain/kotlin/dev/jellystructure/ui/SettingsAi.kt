@@ -221,7 +221,7 @@ private fun renderAiJob(key: String) {
         "Spent this month: ${usd(job.spentThisMonthMicroUsd)}" + (limit?.let { " of ${usd((it * 1_000_000).toLong())}" } ?: "") +
             (if (job.pending) " · a batch is out, waiting for Anthropic" else "") +
             // Phase 272 — what waits (and why, if the limit held it back); the Activity card has the rest.
-            (if (job.waiting > 0) " · ${job.waiting} waiting (Activity ▸ Jobs & workers)" else "") +
+            (if (job.waiting > 0) " · ${job.waiting} waiting (Activity)" else "") +
             (job.heldBack?.let { " · $it" } ?: "")
     // Phase 272 (FR-272-17) — the time is the browser's own; the server sends the instant, not a clock string.
     (document.getElementById("ai-$key-last") as? HTMLElement)?.textContent =

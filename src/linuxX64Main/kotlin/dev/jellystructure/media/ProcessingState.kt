@@ -165,7 +165,8 @@ data class ProcessingView(
 class ProcessingInputs(
     val nowSec: Long,
     val lastRan: Map<String, Long> = emptyMap(),
-    val queuedJobTypes: List<String> = emptyList(),
+    /** Waiting jobs per job type — counts, never rows (DEB-2197, FR-12.2: 9 600 waiting file checks are one number). */
+    val queuedByType: Map<String, Int> = emptyMap(),
     /** The file-fix kinds with whether each is switched on (database rows, FR-2.2). */
     val directPlay: List<Pair<String, Boolean>> = emptyList(),
     val lastBuilt: Map<String, Long> = emptyMap(),
@@ -217,7 +218,7 @@ object ProcessingViews {
                     },
                 )
             }
-            val waiting = JOB_TYPES[f.id]?.let { types -> inp.queuedJobTypes.count { it in types } } ?: 0
+            val waiting = JOB_TYPES[f.id]?.let { types -> types.sumOf { inp.queuedByType[it] ?: 0 } } ?: 0
             val running = inp.runActive && inp.activeStep?.let { ProcessingFeatures.featureOfStep(it) } == f.id
             val canRun = locked || (on && !unmapped)
             val state = when {

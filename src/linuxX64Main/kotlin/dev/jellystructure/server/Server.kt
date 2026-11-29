@@ -235,6 +235,8 @@ fun startServer(
     samsungRelease: dev.jellystructure.samsung.SamsungTvRelease? = null,
     // DEB-1664 (FR-9) — when each processing feature last ran.
     processingRuns: dev.jellystructure.media.ProcessingRuns? = null,
+    // DEB-2197 (DEB-1664, FR-12) — what Activity shows and the pushes that keep it current.
+    processingActivity: dev.jellystructure.server.routes.ProcessingActivityService? = null,
     // DEB-2476 (DEB-2474, FR-12) — Auto-fetch's engine and routes; null in contexts that build none.
     autofetch: dev.jellystructure.autofetch.AutofetchRuntime? = null,
     // DEB-4074 (DEB-4032, FR-3) — Jellyfin's collections; a scan these routes start re-reads them.
@@ -691,7 +693,7 @@ fun startServer(
                 jellyfinRoutes(configStore, jellyfinClient, mediaStore)
                 mediaRoutes(mediaStore, scanner, artworkDownloader, tmdbClient, appScope, scanTracker, broadcaster, jellyfinClient, configStore, mediaHistory, scanDispatcher, seedingGuard, seedingSnapshot, raviloConfigService, logoDownloader, arrRescan, sonarrEnrich, mediaJobQueue, imdbClient, fingerprintService, mediaSegmentStore, realtimeIngest, dirtyItemStore, imageProxyService = imageProxyService, musicPipeline = musicPipeline, processingRuns = processingRuns, jsTagStore = jsTagStore, jellyfinCollections = jellyfinCollections)
                 jellyfinCollections?.let { jellyfinCollectionsRoutes(it, mediaStore, configStore, jellyfinClient) }   // DEB-4075 (DEB-4032, FR-5..FR-7)
-                processingRoutes(configStore, processingRuns, mediaJobQueue, scanTracker, mediaStore)   // DEB-1664 (FR-9)
+                processingRoutes(configStore, processingRuns, mediaJobQueue, scanTracker, mediaStore, processingActivity)   // DEB-1664 (FR-9)
                 activityRoutes(activityLog)
                 aiRoutes(configStore, jellyfinClient, deviceService)   // Phase 270; DEB-2826 (FR-1.7)
                 aiPageRoutes({ configStore.current }, { suggestionService?.available() == true })   // DEB-1253 (FR-2)

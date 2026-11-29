@@ -842,6 +842,9 @@ fun main() = runBlocking {
             delay(3_600_000L)
         }
     }
+    // DEB-2197 (DEB-1664, FR-12.2) — Activity's per-feature summary: built on the server, pushed when it changes, at most once a second per feature.
+    val processingActivity = dev.jellystructure.server.routes.ProcessingActivityService(configStore, processingRuns, mediaJobQueue, scanTracker, activityLog, broadcaster)
+    dev.jellystructure.media.ActivityPublisher.over(broadcaster, { processingActivity.view() }, { kotlinx.datetime.Clock.System.now().toEpochMilliseconds() }).start(rootScope)
     val shutdown = startServer(
         configStore, sessionService, raviloDeviceService, raviloConfigService, channelLogoStore, homeFeedService, browseService, detailService, playbackService, jellyfinClient, mediaStore, scanner,
         artworkDownloader, tmdbClient, scanTracker, mediaHistory, activityLog, broadcaster,
@@ -864,6 +867,7 @@ fun main() = runBlocking {
         samsungRequests = samsungRequests,
         samsungRelease = samsungRelease,
         processingRuns = processingRuns,
+        processingActivity = processingActivity,
         autofetch = autofetchRuntime,
         jellyfinCollections = jellyfinCollections,
     )
@@ -1072,21 +1076,25 @@ suspend fun runTagged(
     jobId: String, trigger: String, scope: String, type: String?,
     startMsg: String, scanTracker: ScanTracker? = null,
     stepPlan: List<String> = listOf("scan_files"),
+    // DEB-2197 (FR-8.4) — the parts the run skipped, by product name, so History can show them.
+    skipped: List<String> = emptyList(),
     block: suspend () -> Unit,
 ) {
     scanTracker?.setDescriptors(trigger, scope, type)
     scanTracker?.setStepPlan(stepPlan)
-    Logger.startRun(jobId, trigger, scope, type)
+    Logger.startRun(jobId, trigger, scope, type, skipped)
     withContext(RunContext(jobId)) {
         Logger.info(startMsg, "scan")
+        var outcome = "finished"
         try {
             block()
             Logger.info("✓ Run finished", "scan")
         } catch (e: Throwable) {
-            if (e is kotlinx.coroutines.CancellationException) { Logger.warn("Run cancelled", "scan"); throw e }
+            if (e is kotlinx.coroutines.CancellationException) { outcome = "cancelled"; Logger.warn("Run cancelled", "scan"); throw e }
+            outcome = "failed"
             Logger.error("Run failed: ${e.message}", "scan")
         } finally {
-            Logger.finishRun(jobId)
+            Logger.finishRun(jobId, outcome)
         }
     }
 }

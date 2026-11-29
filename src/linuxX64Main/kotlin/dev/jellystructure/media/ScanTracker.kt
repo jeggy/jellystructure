@@ -109,6 +109,10 @@ class ScanTracker(private val db: JellystructureDb, private val persistToDb: Boo
     private var _runScope: String? = null
     private var _type: String? = null
 
+    /** DEB-2197 (FR-7.2) — when the run stopped (finished or cancelled), epoch seconds, for the run card's *… 2 min ago*; null while it runs. In memory only. */
+    @Volatile var endedAtSec: Long? = null
+        private set
+
     fun setActiveStep(step: String?) { _activeStep = step }
 
     // DEB-1664 (FR-5.10) — what this run put on a queue, counted where it queues, for the finished toast. Replaced whole, never edited
@@ -126,6 +130,16 @@ class ScanTracker(private val db: JellystructureDb, private val persistToDb: Boo
             val n = notes.sumOf { it.count }
             "$n ${if (n == 1) notes.first().singular else notes.first().plural} queued for ${queuedFeaturePhrase(key.first)}"
         }
+
+    /** DEB-2197 (FR-7.2) — what this run put on one feature's queue, for the run card's line: *Queued 37 episodes*. Null when it queued nothing there. */
+    fun queuedFor(featureId: String): String? {
+        val mine = queuedNotes.filter { it.feature == featureId }
+        if (mine.isEmpty()) return null
+        return "Queued " + mine.groupBy { it.singular }.values.joinToString(", ") { notes ->
+            val n = notes.sumOf { it.count }
+            "$n ${if (n == 1) notes.first().singular else notes.first().plural}"
+        }
+    }
 
     private fun queuedFeaturePhrase(id: String) =
         if (id == dev.jellystructure.config.ProcessingFeatures.DIRECT_PLAY) "making files play directly"
@@ -254,6 +268,7 @@ class ScanTracker(private val db: JellystructureDb, private val persistToDb: Boo
         _stepPlan = emptyList()
         activeItemsMap.clear()
         _status = "RUNNING"
+        endedAtSec = null
         _jobId = jobId
         _startedAt = epochSeconds()
         clearDeferred()
@@ -275,6 +290,7 @@ class ScanTracker(private val db: JellystructureDb, private val persistToDb: Boo
         _stepPlan = emptyList()
         activeItemsMap.clear()
         _status = "RUNNING"
+        endedAtSec = null
         clearDeferred()
         if (persistToDb) db.scanStateQueries.upsertState(
             status = "RUNNING",
@@ -301,6 +317,7 @@ class ScanTracker(private val db: JellystructureDb, private val persistToDb: Boo
         if (_status == "RUNNING") {
             cancelRequested = true
             _status = "CANCELLED"
+            endedAtSec = epochSeconds()
             clearDeferred()
             if (persistToDb) db.scanStateQueries.upsertState(
                 status = "CANCELLED",
@@ -351,6 +368,7 @@ class ScanTracker(private val db: JellystructureDb, private val persistToDb: Boo
 
     fun complete() {
         _status = "COMPLETE"
+        endedAtSec = epochSeconds()
         activeWorkers.value = 0
         runJob = null
         clearDeferred()

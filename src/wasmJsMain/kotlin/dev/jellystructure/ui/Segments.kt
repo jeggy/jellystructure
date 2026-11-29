@@ -144,8 +144,8 @@ private fun toast(msg: String) {
  *  rather than silently starting a second run. */
 private fun redetectToast(subject: String, result: dev.jellystructure.api.SegmentRedetectResult): String = when {
     !result.ok -> "Couldn't queue detection for $subject — try again"
-    result.enqueued > 0 && result.deduped > 0 -> "Queued detection for $subject (${result.deduped} already queued) — see Activity ▸ Jobs &amp; workers"
-    result.enqueued > 0 -> "Queued detection for $subject — see Activity ▸ Jobs &amp; workers"
+    result.enqueued > 0 && result.deduped > 0 -> "Queued detection for $subject (${result.deduped} already queued) — see Activity"
+    result.enqueued > 0 -> "Queued detection for $subject — see Activity"
     else -> "Already queued for $subject"
 }
 
@@ -783,7 +783,7 @@ private fun wireWaveform(data: SegmentTrimResponse, scope: CoroutineScope) {
         trimEnvelope = env
         // Phase 223 (FR-223-7) — the zoom strip is a track whether or not the envelope exists, so the lanes
         // are always rendered; only the full lane carries the "not yet" hint.
-        if (env == null) document.getElementById("seg-wave")?.innerHTML = """<span class="sxhint" style="padding:0 6px">waveform not computed yet — queued in the background (Activity ▸ Jobs &amp; workers); reopen this title in a few minutes</span>"""
+        if (env == null) document.getElementById("seg-wave")?.innerHTML = """<span class="sxhint" style="padding:0 6px">waveform not computed yet — queued in the background (see Activity); reopen this title in a few minutes</span>"""
         renderWaveformLanes()
     }
 }

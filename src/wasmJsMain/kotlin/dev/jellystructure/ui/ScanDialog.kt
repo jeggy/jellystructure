@@ -358,6 +358,9 @@ internal object ScanToasts {
 
     fun problem(message: String) { show("warn", "▮", "<div>${message.esc()}</div>", 6_000) }
 
+    /** DEB-2197 — a plain confirmation in the server's words (*Started Metadata & artwork.*), for Activity's *Run now* and *Empty*. */
+    fun notice(message: String) { show("", "✓", "<div>${message.esc()}</div>", 5_000) }
+
     /**
      * *Continue scan*, from either door (DEB-2544, FR-15.4): the resumed run keeps the cancelled run's job id, and a person in this browser
      * started it, so its own *Finished* must toast, a second *Scan cancelled* included. Armed before the POST, so a run that ends at once is

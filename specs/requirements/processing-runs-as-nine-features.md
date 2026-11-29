@@ -608,8 +608,8 @@ Activity ▸ Now · Schedule · History (FR-7, FR-8, FR-12.2). Where a picture a
 - **Routes (FR-9.1).** `GET /api/processing/activity` seeds Now and Schedule (every feature's summary and the run card); `GET /api/processing/history` and
   `GET /api/processing/history/{runId}` seed History and open a run's log; `POST /api/processing/{feature}/run` is *Run now*; `POST /api/processing/{feature}/empty`
   is *Empty*, by job type (FR-8.3). `POST /api/jobs/empty` (by lane) and `GET /api/jobs` stay for one release, for anything that still calls them; Activity calls neither.
-  A feature that queues no work answers *Empty* with `404 {error, reason}`; a feature that cannot run answers *Run now* with `409 {error, reason}`, the sentence the disabled
-  button shows.
+  A feature that queues no work answers *Empty* with `409 {error, reason}`, and a feature that cannot run answers *Run now* with `409 {error, reason}`, the sentence the disabled
+  button shows; an id that is no feature is `404` for both (the server's own not-found body replaces whatever a 404 carried, which is why a refusal with a reason is a 409).
 - **What is pushed (FR-12.2).** Two `/ws` events: `processing_feature` (one feature's summary) and `processing_run` (the run card). The server looks at the summary twice a second,
   only while an admin is connected, and sends a feature's summary only when it differs from the one it last sent **and** that send is at least a second old; a change held
   back by the gap is sent, newest value only, once the gap has passed. Nothing is built while nobody listens. The summary carries counts, never per-file rows: the waiting

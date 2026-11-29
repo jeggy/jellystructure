@@ -153,6 +153,24 @@ emptyLane:
 UPDATE media_job SET state = 'cancelled', finished_at = :finished_at, error = 'emptied'
 WHERE lane = :lane AND state = 'queued';
 
+-- DEB-2197 (DEB-1664, FR-8.3) — Empty by FEATURE: only the waiting rows of the given job types, whatever lane they ride. The file-checks
+-- lane holds intro detection, waveforms and the file checks together, so a lane is too coarse; a type is not. Conditional on `queued`,
+-- as the lane form is, so a row a worker claimed a moment ago is left alone.
+emptyTypes:
+UPDATE media_job SET state = 'cancelled', finished_at = :finished_at, error = 'emptied'
+WHERE type IN :types AND state = 'queued';
+
+-- DEB-2197 (FR-8.4) — History lists an Empty as one entry beside the runs: the synthetic record `emptyFeature` writes.
+listEmptiedRecords:
+SELECT * FROM media_job WHERE type = 'queue_emptied' ORDER BY COALESCE(finished_at, created_at) DESC LIMIT :max_rows;
+
+listRunningByTypes:
+SELECT * FROM media_job WHERE type IN :types AND state = 'running' ORDER BY started_at ASC;
+
+-- DEB-2197 (FR-12.2) — the per-feature summary reads counts, never rows: 9 600 waiting file checks are one number here.
+queuedCountsByType:
+SELECT type, COUNT(*) AS n FROM media_job WHERE state = 'queued' GROUP BY type;
+
 -- Phase 260 (FR-260-6) — the synthetic `queue_emptied` record: already finished when inserted; file_count
 -- carries how many were removed, speed the "kept the running job — …" clause (164's precedent for detail text).
 insertRecord:
