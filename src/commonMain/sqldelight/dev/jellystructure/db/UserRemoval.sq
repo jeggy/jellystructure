@@ -15,6 +15,7 @@ UNION SELECT replace(lower(user_id), '-', '') FROM suggestion_viewer
 UNION SELECT replace(lower(user_id), '-', '') FROM audiobook_progress
 UNION SELECT replace(lower(user_id), '-', '') FROM audiobook_bookmark
 UNION SELECT replace(lower(user_id), '-', '') FROM recent_search
+UNION SELECT replace(lower(user_id), '-', '') FROM continue_hidden
 UNION SELECT replace(lower(jellyfin_user_id), '-', '') FROM dashboard_visit
 UNION SELECT replace(lower(jellyfin_user_id), '-', '') FROM playback_outbox
 UNION SELECT replace(lower(user_id), '-', '') FROM ai_viewer
@@ -72,6 +73,9 @@ DELETE FROM audiobook_bookmark WHERE replace(lower(user_id), '-', '') = :key;
 
 deleteRecentSearchesFor:
 DELETE FROM recent_search WHERE replace(lower(user_id), '-', '') = :key;
+
+deleteContinueHiddenFor:
+DELETE FROM continue_hidden WHERE replace(lower(user_id), '-', '') = :key;
 
 deleteDashboardVisitFor:
 DELETE FROM dashboard_visit WHERE replace(lower(jellyfin_user_id), '-', '') = :key;

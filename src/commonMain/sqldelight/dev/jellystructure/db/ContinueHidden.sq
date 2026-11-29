@@ -1,0 +1,20 @@
+-- DEB-5840 (FR-1) — a title (a movie, or a whole series — never an episode) a viewer took out of their own Continue Watching row.
+-- `user_id` is the Jellyfin user id in its normalised form (32 hex digits). `activity_at` is the entry's lastActivityAt when it was
+-- hidden, `hidden_at` the server clock; the title comes back once a play moves its activity past the later of the two (FR-3).
+-- Keep this CREATE TABLE and 105.sqm identical. Nothing here is Jellyfin playstate (FR-R219-1's "no persisted copy" holds).
+CREATE TABLE continue_hidden (
+    user_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    activity_at INTEGER NOT NULL,
+    hidden_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, item_id)
+);
+
+put:
+INSERT OR REPLACE INTO continue_hidden(user_id, item_id, activity_at, hidden_at) VALUES (:user_id, :item_id, :activity_at, :hidden_at);
+
+remove:
+DELETE FROM continue_hidden WHERE user_id = :user_id AND item_id = :item_id;
+
+forUser:
+SELECT item_id, activity_at, hidden_at FROM continue_hidden WHERE user_id = :user_id;

@@ -45,7 +45,7 @@ The backend stores it, per Jellyfin user. A Ravilo profile is a Jellyfin user, s
 profile agrees.
 
 - New table `continue_hidden(user_id TEXT, item_id TEXT, activity_at INTEGER, hidden_at INTEGER,
-  PRIMARY KEY(user_id, item_id))` in a new migration `103.sqm`.
+  PRIMARY KEY(user_id, item_id))` in a new migration `105.sqm` (103 and 104 were taken by DEB-5842 and DEB-5503 before this slice began; 2026-11-29).
 - `item_id` is the Jellyfin id of the movie or the **series**, never an episode. Hiding a series hides its resume card
   and its next-up card alike.
 - `activity_at` is the entry's `lastActivityAt` (R219 §4) at the moment of hiding. `hidden_at` is the server clock.
@@ -198,7 +198,7 @@ On a backend with this change and a test user with at least three Continue entri
 
 One engineer. Slices in order. Slices 1–4 need no design. Slices 5–7 port the round's option C (owner, 2026-11-27).
 
-1. **Store (FR-1).** `src/commonMain/sqldelight/dev/jellystructure/db/103.sqm`, `ContinueHidden.sq`, a
+1. **Store (FR-1).** `src/commonMain/sqldelight/dev/jellystructure/db/105.sqm`, `ContinueHidden.sq`, a
    `tv/ContinueHiddenStore.kt` (in-memory, write-through), the delete in `tv/GoneUserRemoval.kt` and
    `UserRemoval.sq`, and the `DROP TABLE IF EXISTS` in the two migration-replay tests. Proof:
    `JAVA_HOME=~/.jdks/jbr-21.0.11 ./gradlew linuxX64Test --tests '*ContinueHiddenStoreTest*' --console=plain`, and the

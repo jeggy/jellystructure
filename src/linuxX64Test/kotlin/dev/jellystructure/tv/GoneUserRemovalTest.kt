@@ -72,6 +72,7 @@ class GoneUserRemovalTest {
         "ai_order" to { id -> db.aiQueries.putOrder(id, "scope", 0L, "item", "why", 1L) },
         "suggestion_viewer" to { id -> db.suggestionsQueries.putViewer(id, "scope", 0L, 1L, "{}") },
         "recent_search" to { id -> db.recentSearchQueries.put(id, "harbour", "Harbour", 1L) },
+        "continue_hidden" to { id -> db.continueHiddenQueries.put(id, "item", 1L, 2L) },
         "audiobook_progress" to { id -> db.audiobooksQueries.putProgress(id, "book", 0L, 0L, 1.0, 1L, null) },
         "audiobook_bookmark" to { id -> db.audiobooksQueries.addBookmark(id, "book", 5L, null, 1L) },
         "dashboard_visit" to { id -> db.dashboardQueries.mark(id, 1L) },

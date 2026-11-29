@@ -115,6 +115,7 @@ class AutofetchStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS samsung_tv_requests", 0)
         raw.execute(null, "DROP TABLE IF EXISTS known_failure", 0)
         raw.execute(null, "DROP TABLE IF EXISTS recent_search", 0)
+        raw.execute(null, "DROP TABLE IF EXISTS continue_hidden", 0)
         raw.execute(null, "PRAGMA user_version = $MIGRATION_ROBOTS", 0)
         raw.close()
         val again = AutofetchStore(createDatabase(path))

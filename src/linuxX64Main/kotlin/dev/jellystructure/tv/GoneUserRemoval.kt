@@ -72,6 +72,7 @@ class GoneUserRemoval(
             q.deleteApprovedSigninCodesFor(key)
             q.deleteBehaviourFor(key)
             q.deleteRecentSearchesFor(key)   // DEB-5842 (FR-6)
+            q.deleteContinueHiddenFor(key)   // DEB-5840 (FR-1)
             q.deleteConfigFor(key)
             q.deleteRecommendationsFor(key)
             db.aiQueries.deleteOrderForUser(key)

@@ -1,0 +1,8 @@
+-- DEB-5840 (FR-1) — a title a viewer took out of their own Continue Watching row. Keep this CREATE TABLE and ContinueHidden.sq identical.
+CREATE TABLE continue_hidden (
+    user_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    activity_at INTEGER NOT NULL,
+    hidden_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, item_id)
+);
