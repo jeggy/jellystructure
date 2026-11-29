@@ -264,6 +264,10 @@ class PlayerStore(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** DEB-5849 (FR-4) — one preview sheet's bytes; null for a play from a download (nothing here reaches the server) and on any failure. */
+    suspend fun scrubSheet(previews: dev.jellystructure.shared.tv.ScrubPreviews, sheet: Int): ByteArray? =
+        if (local != null) null else apiClient.previewSheet(previews.url, sheet)
+
     // Bug fix: the stop must outlive the store. `scope` is cancelled by close() the moment the owner
     // drops this store (e.g. an auto-advance to the next episode swaps in a new one), and a stop that
     // was launched into `scope` would be cancelled mid-flight — leaving the Jellyfin session "playing"

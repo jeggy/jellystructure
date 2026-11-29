@@ -74,6 +74,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,6 +145,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
+import androidx.compose.ui.graphics.ImageBitmap
+import dev.jellystructure.ravilo.ui.seams.ScrubPreviewFrame
+import dev.jellystructure.ravilo.ui.seams.ScrubPreviewSheets
+import dev.jellystructure.ravilo.ui.seams.decodeScrubSheet
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -890,7 +897,18 @@ private fun PlayerHandsetChromeHost(s: PlayerScreenState) = with(s) {
 
 @Composable
 private fun PlayerTvChromeHost(s: PlayerScreenState) = with(s) {
+    // DEB-5849 (FR-4, FR-6) — the preview sheets of this play: nothing is fetched until the first scrub step, the decoded sheets are
+    // freed when the chrome hides, and a ticket without a descriptor (an older server, a title with none, a download) draws no tile.
+    val previews = (sessionState as? PlayerSessionState.Ready)?.ticket?.scrubPreviews
+    val sheetScope = rememberCoroutineScope()
+    val sheets = remember(previews, store) {
+        previews?.let { p -> ScrubPreviewSheets<ImageBitmap>(p, sheetScope) { n -> withContext(Dispatchers.Default) { store.scrubSheet(p, n)?.let(::decodeScrubSheet) } } }
+    }
+    DisposableEffect(sheets) { onDispose { sheets?.release() } }
+    LaunchedEffect(sheets, chromeVisible) { if (!chromeVisible) sheets?.release() }
+    LaunchedEffect(sheets, scrubbing, scrubPos) { if (scrubbing) sheets?.aim(scrubPos) }
     PlayerChrome(
+        scrubPreview    = sheets?.let { h -> { ms -> h.frameAt(ms) } },
         colors          = RaviloTheme.colors,
         itemTitle       = itemTitle,
         itemKicker      = itemKicker,
@@ -1101,6 +1119,8 @@ private fun PlayerChrome(
     bufferedMs: Long,
     scrubbing: Boolean,
     scrubPos: Long,
+    /** DEB-5849 (FR-6) — the picture above the bar while scrubbing; null when the ticket has no preview descriptor. */
+    scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)? = null,
     isPlaying: Boolean,
     focus: PlFocus,
     hasNextEp: Boolean,
@@ -1210,6 +1230,7 @@ private fun PlayerChrome(
                 scrubPos   = scrubPos,
                 barFocused = focus == PlFocus.SEEK_BAR,
                 isSeeking  = seekMomentActive,
+                scrubPreview = scrubPreview,   // DEB-5849 (FR-6)
                 // R157 (FR-R157-2.3) — click-to-seek / drag-to-scrub; forwarded from PlayerScreen,
                 // which owns the actual scrub state and commitScrub().
                 onSeekStart = onSeekStart,
@@ -1282,7 +1303,7 @@ private fun PlayerChrome(
 // ─── Seek row ─────────────────────────────────────────────────────────────────
 
 @Composable
-private fun SeekRow(
+internal fun SeekRow(
     colors: RaviloColors,
     positionMs: Long,
     durationMs: Long,
@@ -1297,6 +1318,9 @@ private fun SeekRow(
     // which — like the design's tile — sits right where the viewer is already looking while a seek
     // resolves, and never blanks the transport.
     isSeeking: Boolean = false,
+    // DEB-5849 (FR-6) — what the picture above the bar shows for a scrub position; null (no descriptor on the ticket) draws no
+    // tile and leaves the time label exactly as it was.
+    scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)? = null,
     onSeekStart: (Long) -> Unit = {},
     onSeekDrag: (Long) -> Unit = {},
     onSeekEnd: () -> Unit = {},
@@ -1337,6 +1361,9 @@ private fun SeekRow(
                 onSeekDrag  = onSeekDrag,
                 onSeekEnd   = onSeekEnd,
             )
+            if (scrubbing && scrubPreview != null && durationMs > 0) {
+                ScrubPreviewTileOverlay(colors, scrubPreview(scrubPos), (scrubPos.toFloat() / durationMs).coerceIn(0f, 1f), scrubPos.toTimestamp())
+            }
         }
         if (durationMs > 0) {
             Text(

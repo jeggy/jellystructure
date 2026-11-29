@@ -509,6 +509,17 @@ class TvApiClient(
         bytes * 8_000L / ms
     }.getOrNull()
 
+    /**
+     * DEB-5849 (FR-4) — one preview sheet of a title: [ScrubPreviews.url] with its `{sheet}` replaced by [sheet], read as bytes with
+     * this device's token. Null on any failure or any answer but 200 (a title without sheets, a sheet past the last, an older
+     * server): the scrub then shows the time only. Never throws.
+     */
+    suspend fun previewSheet(url: String, sheet: Int): ByteArray? = runCatching {
+        val r = client.get("$baseUrl${url.replace("{sheet}", sheet.toString())}") { auth() }
+        if (r.status != HttpStatusCode.OK) return@runCatching null
+        r.bodyAsBytes().takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
     /** 309 (FR-309-6) — start the encode Play would start (the viewer has been on the detail page > 2 s). */
     suspend fun prewarmPlayback(req: PrewarmRequest): PrewarmResult? = runCatching {
         val r = client.post("$baseUrl/api/tv/playback/prewarm") {
