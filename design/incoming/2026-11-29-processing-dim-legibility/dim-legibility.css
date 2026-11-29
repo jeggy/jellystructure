@@ -1,0 +1,95 @@
+/* dim-legibility.css — round `processing-dim-legibility`, 2026-11-29.
+
+   THE PROPOSED CHANGE TO design/app/processing.css, AND NOTHING ELSE.
+
+   frames.html links the production file and then, for `?v=after` only, this one. Every rule below is
+   an existing production rule restated with one declaration changed, so the overlay is how the
+   `after` pictures are taken; at promotion each declaration is edited IN PLACE in
+   design/app/processing.css and this file becomes a no-op. It is the round's record of what changed,
+   not a copy of a production file and not a file to promote wholesale.
+
+   WHY. Most of the information-carrying text on the four processing surfaces is drawn in
+   `--ink-dim`, which is a translucent ink: rgba(221,225,236,.32) dark, rgba(15,17,26,.25) light.
+   Composited on the surfaces it actually sits on it reaches 2.43–2.51 : 1 in the dark theme and
+   1.73–1.75 : 1 in the light one, against the 4.5 : 1 that WCAG 2 AA asks for text this size. A
+   reason sentence or an `n of m` count nobody can read is FR-11 and FR-12.1 broken in the paint.
+
+   `--ink-soft` is the answer in every case: it is what `.wf-table th` and `.sc-cols` already use for
+   the same kind of label, so this is the house value rather than a new one, and it clears 4.5 : 1 on
+   every surface in both themes. Its floor across all five surfaces these rules land on is 4.77 : 1
+   (dark, on `--fill-3`); on the surfaces that actually carry them it is 5.35 : 1 (dark, on a card).
+
+   `--ink-dim` IS NOT TOUCHED. It is an admin-wide token in wf.css and changing it is a separate
+   question (Bárður, DEB-6348). Nothing here is outside design/app/processing.css.
+
+   THE SECOND HALF IS NOT A COLOUR. Three rules dim a whole container with `opacity`, which
+   multiplies every descendant — including the sentence that explains why the thing is disabled. At
+   `opacity: .55` an `--ink-soft` reason reaches 2.34 : 1 in the light theme, and no colour change
+   inside the container can lift it, because the opacity is applied after the colour. So the dimming
+   moves off the container and onto the name and the glyph, which is what the owner's shown-and-
+   disabled rule is actually about: a disabled thing looks disabled, and its reason reads.
+
+   WHAT DELIBERATELY STAYS DIM. `.pf-chev`, `.tick.lock`, `.lane .dot` and `.sd-two .pick .go` are
+   glyphs and a dot, not text, and they stay exactly as they are — each one's meaning is also in a
+   sentence or a count beside it. They are below 1.4.11's 3 : 1 for a non-text indicator and that is
+   measured and reported on the task, because which of them is an affordance and which is decoration
+   is a drawing decision, not a legibility fix.
+
+   `.btn.dis`, `.toggle.dis` and `.rr.dis` also stay: their own label or glyph is the text of an
+   inactive component, which 1.4.3 exempts, and the reason that explains each of them is a sibling
+   (`.pf-pop`, the row's own line) and outside the opacity.
+*/
+
+/* ---------- 1 · information text: --ink-dim → --ink-soft ---------- */
+
+/* Settings ▸ Processing — the reason under a feature name (FR-11), 1.75 → 5.77 light / 5.35 dark */
+.pfx .pf-name .pf-why { color: var(--ink-soft); }
+/* a feature switched off keeps its name recessed from --ink, and now readably so */
+.pfx .pf-row.off .pf-name, .pfx .pf-row.off .pf-when { color: var(--ink-soft); }
+/* the uppercase label above a re-check interval */
+.pfx .pf-age > span:first-child { color: var(--ink-soft); }
+
+/* the Scan dialog — the left row's `n of m`, which at 412 px is the ONLY thing that says a feature
+   is partly unticked, and the same count in the pane head */
+.pfx .sd-two .pick .c { color: var(--ink-soft); }
+.pfx .sd-two .pick.off .n, .pfx .sd-two .pick.off .c { color: var(--ink-soft); }
+.pfx .sd-pane-head .c { color: var(--ink-soft); }
+/* "No parts to tick — the whole feature is the one tick on the left." */
+.pfx .sd-none { color: var(--ink-soft); }
+
+/* Activity — Schedule's column heads, an off row, a Schedule card's keys, a run line in the log,
+   and a value that is as old as the last push (FR-7.4) */
+.pfx .sched th { color: var(--ink-soft); }
+.pfx .sched tr.off td { color: var(--ink-soft); }
+.pfx .sched-card .kv dt { color: var(--ink-soft); }
+.pfx .logbox .run { color: var(--ink-soft); }
+.pfx .pf-stale { color: var(--ink-soft); }
+
+/* a title page — the menu's own headings ("What to refresh", "Run now, for this series"), and the
+   uppercase LAST RAN / NEXT DUE labels in the Checks card */
+.pfx .pf-menu .mh { color: var(--ink-soft); }
+.pfx .chk-row .when b { color: var(--ink-soft); }
+
+/* ---------- 2 · a disabled control, with its reason still readable ---------- */
+
+/* Refresh ▾: an item that can do nothing new. The item's own opacity goes; the NAME recedes from
+   --ink to --ink-soft (10.93 → 5.49 dark, 17.36 → 5.96 light, still clearly quieter than the live
+   items above and below it), the icon keeps a dimming of its own, and `.mi-sub` — the sentence
+   saying why — is left at wf.css's --ink-soft, undivided: 2.34 → 5.96 light, 2.69 → 5.49 dark.
+   The suppressed hover is what already says the item is not pressable. */
+.pfx .pf-menu .menu-item.dis { opacity: 1; color: var(--ink-soft); }
+.pfx .pf-menu .menu-item.dis .mi-ic { opacity: .45; }
+
+/* The Scan dialog's right pane for a feature that is off in Settings. The pane is inert in both
+   panes, which is the DEB-2193 decision and stays; what changes is that each part's name carries
+   the recession instead of the container, so the "Off in Settings — …, so it cannot be ticked for
+   one scan either" line under it reads. The part ticks are already `.tick.dis` from the markup, so
+   they keep their .4 without this rule naming them. */
+.pfx .sd-parts.off { opacity: 1; }
+.pfx .sd-parts.off .sd-one .n { color: var(--ink-soft); }
+
+/* Settings: a feature with no library mapped. It draws NO switch at all, so the row's whole signal
+   was the .72 — which also halved the one sentence telling you to map a library. The name recedes,
+   the flat "Not mapped" badge stays, and `.pf-why` reads at full strength. */
+.pfx .pf-row.inert { opacity: 1; }
+.pfx .pf-row.inert .pf-name { color: var(--ink-soft); }
