@@ -17,6 +17,7 @@ import dev.jellystructure.shared.tv.ClientCapabilities
 import dev.jellystructure.shared.tv.PlaybackQoeReport
 import dev.jellystructure.shared.tv.isDeliveryStall
 import dev.jellystructure.shared.tv.playbackFinished
+import dev.jellystructure.shared.tv.ScrubPreviews
 import dev.jellystructure.shared.tv.StreamTicket
 import dev.jellystructure.shared.tv.SubTrack
 import dev.jellystructure.auth.withJellyfinToken
@@ -1090,6 +1091,34 @@ class PlaybackService(
     /** DEB-2205 (FR-6) — our own WebVTT of every embedded text subtitle (null in tests that never serve one). */
     var embeddedSubtitles: EmbeddedSubtitleCache? = null
 
+    /** DEB-5849 (FR-3) — the preview-sheet cache behind `GET /api/tv/previews/…`; null (tests) answers 404 to every sheet. */
+    var scrubPreviews: ScrubPreviewService? = null
+
+    /** DEB-5849 (FR-2) — [scrubPreviewsOf] for a ticket, remembering the cut it chose so the sheet route knows its count and interval. */
+    private fun scrubPreviewsFor(detail: JellyfinItemDetail?, jellyfinId: String, mediaSourceId: String?): ScrubPreviews? {
+        val pick = pickScrubPreview(detail, mediaSourceId) ?: return null
+        scrubPreviews?.note(jellyfinId, pick.source, pick.width, pick.info)
+        return pick.toWire(jellyfinId)
+    }
+
+    /**
+     * DEB-5849 (FR-3) — one preview sheet of [jellyfinId]'s [source] at [width], or null (the route answers 404): the title is not
+     * visible to [device], the media server made no such sheets, or [sheet] is past the last one. The same visibility gate as a start.
+     */
+    suspend fun scrubPreviewSheet(device: DeviceData, jellyfinId: String, source: String, width: Int, sheet: Int): Pair<ByteArray, String>? {
+        try { requireVisible(device, jellyfinId) } catch (_: PlaybackForbiddenException) { return null }
+        val cache = scrubPreviews ?: return null
+        val info = cache.known(jellyfinId, source, width) ?: run {
+            // A ticket from before a restart: read the sheets' shape off the item once, as a start would.
+            val base = configStore.current.apiKeys.jellyfinUrl.trimEnd('/')
+            val token = jellyfinClient.tvTokenForClient(base, device) ?: return null
+            val found = jellyfinClient.getItemDetail(base, token, device.jellyfinUserId, jellyfinId)?.trickplay?.get(source)?.get(width.toString()) ?: return null
+            cache.note(jellyfinId, source, width, found)
+            found
+        }
+        return cache.sheet(jellyfinId, source, width, sheet, info)
+    }
+
     /**
      * DEB-2205 (FR-6) — `GET /api/tv/subtitles/{item}/{containerIndex}.vtt`: the cached WebVTT of one embedded text track, or
      * [EmbeddedSubtitleCache.Lookup.Pending] after starting that file's pass. The same visibility gate as a start.
@@ -1519,7 +1548,7 @@ class PlaybackService(
             mediaSourceId = mediaSourceId,
             // DEB-2205 (FR-4) — a direct play tells a client that watches its own decode health how big its stream is.
             streamBps = if (!needsTranscode && capabilities.reportsDecodeHealth) fileStreamBpsOf(jellyfinId) else null,
-            scrubPreviews = scrubPreviewsOf(itemDetail, jellyfinId, mediaSourceId),   // DEB-5849 (FR-2)
+            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, mediaSourceId),   // DEB-5849 (FR-2)
         ), negotiatedCaps, jellyfinBase, jellyfinId, token, identity, jellyfinPlaySessionId, abandoned = startResult.stopAlreadyArrived, device = device,
             sourceVideoBps = source?.videoBitrate(), measuredBps = measuredBps, take = take,
             sourceVideoCodec = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.codec,
@@ -1715,7 +1744,7 @@ class PlaybackService(
         val subs = buildSubtracks(itemDetail, jellyfinId, jellyfinBase, token, embedContainerSubs = false, hlsSubtitles = caps.hlsOnly && caps.hlsSubtitles)
         val ticketLike = StreamTicket(jellyfinBaseUrl = jellyfinBase, accessToken = "", itemId = jellyfinId, container = "mkv", directPlay = false,
             hlsUrl = master, startPositionMs = startPositionMs, subtitles = subs, audio = audio, trickplayUrl = null, expiresAt = nowMs() + TICKET_TTL_MS,
-            scrubPreviews = scrubPreviewsOf(itemDetail, jellyfinId, chooseMediaSource(itemDetail?.mediaSources.orEmpty(), null, decodesDolbyVisionEl(caps))))   // DEB-5849 (FR-2)
+            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, chooseMediaSource(itemDetail?.mediaSources.orEmpty(), null, decodesDolbyVisionEl(caps))))   // DEB-5849 (FR-2)
         // R291 (FR-R291-13) — the same offer the play will make, or the warm plan would differ from the play's and
         // adoptPrewarm would throw the warm encode away on every cast.
         val (plan, why) = encoder.planFor(withReceiverRenditions(target.kind, caps), target.kind, file.first, file.encoderMs, file.tracks, audio, carriedAudioIndex(master, askedAudio),
@@ -2665,7 +2694,7 @@ class PlaybackService(
             audioStreamIndex = carriedAudioIndex(transcodingUrl, askedAudio),
             versions = ticketVersions(itemDetail?.mediaSources.orEmpty(), chosenSource),   // phase 314c
             mediaSourceId = chosenSource,
-            scrubPreviews = scrubPreviewsOf(itemDetail, jellyfinId, chosenSource),   // DEB-5849 (FR-2)
+            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, chosenSource),   // DEB-5849 (FR-2)
         ).let { withRenditions(it, capabilities, jellyfinBase, jellyfinId, token, identity, playbackInfo?.playSessionId, abandoned = startResult.stopAlreadyArrived, device = device,
             sourceVideoBps = playbackInfo?.mediaSources?.firstOrNull()?.videoBitrate(), measuredBps = measuredBps, take = take,
             // 313d (FR-313-6) — the picked image subtitle's place among the file's own subtitle streams.
@@ -2748,7 +2777,7 @@ class PlaybackService(
             versions = ticketVersions(itemDetail?.mediaSources.orEmpty(), chosenSource),   // phase 314c
             mediaSourceId = chosenSource,
             streamBps = if (!needsTranscode && capabilities.reportsDecodeHealth) fileStreamBpsOf(jellyfinId) else null,   // DEB-2205 (FR-4)
-            scrubPreviews = scrubPreviewsOf(itemDetail, jellyfinId, chosenSource),   // DEB-5849 (FR-2)
+            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, chosenSource),   // DEB-5849 (FR-2)
         ).let { withRenditions(it, negotiatedCaps, jellyfinBase, jellyfinId, token, identity, playbackInfo?.playSessionId, abandoned = startResult.stopAlreadyArrived, device = device,
             sourceVideoBps = source?.videoBitrate(), measuredBps = measuredBps, take = ladderTake,
             sourceVideoCodec = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.codec,

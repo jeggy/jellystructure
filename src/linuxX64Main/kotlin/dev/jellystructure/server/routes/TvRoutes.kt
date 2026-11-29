@@ -1586,6 +1586,9 @@ fun Route.tvRoutes(
         }
     }
 
+    // DEB-5849 (FR-3) — a title's preview sheets, behind the visibility gate.
+    scrubPreviewRoute(playbackService)
+
     // Phase 313 (FR-313-7) — our own encoder's variants: `v/<rung>` and `a/<audio position>`, each a VOD playlist of
     // the whole file in 2 s segments made on demand, its init segment (fMP4) and its segments, streamed from the file.
     for (kind in listOf("v", "a")) {

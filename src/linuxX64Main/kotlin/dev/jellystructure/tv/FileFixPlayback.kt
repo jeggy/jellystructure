@@ -2,6 +2,7 @@ package dev.jellystructure.tv
 
 import dev.jellystructure.auth.JellyfinItemDetail
 import dev.jellystructure.auth.JellyfinMediaSourceInfo
+import dev.jellystructure.auth.JellyfinTrickplayInfo
 import dev.jellystructure.auth.JellyfinMediaStream
 import dev.jellystructure.filefix.DV_VERSION_LABEL
 import dev.jellystructure.filefix.JellyfinAudio
@@ -156,12 +157,22 @@ internal fun parseByteRange(header: String?, size: Long): LongRange? {
     }
 }
 
+/** DEB-5849 (FR-2) — the entry of an item's preview sheets a ticket uses: [source] is the media source, [width] the sheet width's key. */
+internal data class ScrubPick(val source: String, val width: Int, val info: JellyfinTrickplayInfo) {
+    fun toWire(jellyfinId: String) = ScrubPreviews(
+        url = "/api/tv/previews/$jellyfinId/$source/$width/{sheet}.jpg",
+        width = info.width, height = info.height, columns = info.tileWidth, rows = info.tileHeight,
+        count = info.thumbnailCount, intervalMs = info.interval,
+    )
+}
+
 /**
- * DEB-5849 (FR-2) — the ticket's preview descriptor, read off the item detail the play already fetched. It takes the entry of the
- * ticket's own media source ([mediaSourceId], or the only source when the ticket names none), never another cut's; the width is 320
- * if offered, else the largest below it, else the smallest. No entry, a zero count, interval or grid → null (the time shows alone).
+ * DEB-5849 (FR-2) — which of an item's preview sheets a ticket uses, read off the item detail the play already fetched. It takes the
+ * entry of the ticket's own media source ([mediaSourceId], or the only source when the ticket names none), never another cut's; the
+ * width is 320 if offered, else the largest below it, else the smallest. No entry, a zero count, interval or grid → null (the time
+ * shows alone).
  */
-internal fun scrubPreviewsOf(detail: JellyfinItemDetail?, jellyfinId: String, mediaSourceId: String?): ScrubPreviews? {
+internal fun pickScrubPreview(detail: JellyfinItemDetail?, mediaSourceId: String?): ScrubPick? {
     val byWidth = detail?.trickplay
     if (byWidth.isNullOrEmpty()) return null
     val source = mediaSourceId ?: detail.mediaSources.firstOrNull()?.id ?: byWidth.keys.singleOrNull() ?: return null
@@ -169,9 +180,8 @@ internal fun scrubPreviewsOf(detail: JellyfinItemDetail?, jellyfinId: String, me
     if (widths.isNullOrEmpty()) return null
     val (width, info) = widths.lastOrNull { it.first <= 320 } ?: widths.first()
     if (info.thumbnailCount <= 0 || info.interval <= 0 || info.tileWidth <= 0 || info.tileHeight <= 0 || info.width <= 0 || info.height <= 0) return null
-    return ScrubPreviews(
-        url = "/api/tv/previews/$jellyfinId/$source/$width/{sheet}.jpg",
-        width = info.width, height = info.height, columns = info.tileWidth, rows = info.tileHeight,
-        count = info.thumbnailCount, intervalMs = info.interval,
-    )
+    return ScrubPick(source, width, info)
 }
+
+internal fun scrubPreviewsOf(detail: JellyfinItemDetail?, jellyfinId: String, mediaSourceId: String?): ScrubPreviews? =
+    pickScrubPreview(detail, mediaSourceId)?.toWire(jellyfinId)

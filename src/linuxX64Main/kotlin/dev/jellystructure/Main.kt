@@ -435,6 +435,7 @@ fun main() = runBlocking {
     // DEB-2205 (FR-6) — every embedded text subtitle as WebVTT, extracted by us (not Jellyfin's index-keyed cache).
     val embeddedSubtitleCache = dev.jellystructure.tv.EmbeddedSubtitleCache("$dataDir/subtitles/embedded", rootScope)
     playbackService.embeddedSubtitles = embeddedSubtitleCache
+    playbackService.scrubPreviews = dev.jellystructure.tv.ScrubPreviewService(dataDir, configStore)   // DEB-5849 (FR-3)
     val mediaJobQueue = dev.jellystructure.media.MediaJobQueue(db, mediaStore, broadcaster, jellyfinClient, configStore, mediaHistory, seedingGuard, arrRescan, rootScope, mediaSegmentStore, fingerprintService, artworkService = imageProxyService, fileIntegrity = fileIntegrity, trackCoverage = trackCoverage, stepRuns = stepRuns, subtitleChecks = subtitleChecks, avSync = avSync, embeddedSubtitles = embeddedSubtitleCache)
     // DEB-3642 — the playback plan reads the file checks (ghost tracks, a broken header), and a rescued start queues its own check.
     playbackService.fileChecks = dev.jellystructure.media.StoredFileChecks(fileIntegrity, mediaJobQueue, { mediaStore.allItems() }, rootScope, trackCoverage)
