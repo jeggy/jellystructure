@@ -195,6 +195,16 @@ class JellyfinAdvisorServiceTest {
     }
 
     @Test
+    fun theExtractionRowSaysWhatRaviloViewersLoseWhenItIsTurnedOff() {
+        // DEB-5849 (FR-8) — Ravilo draws these pictures while scrubbing, so the row no longer says it never shows one.
+        val disk = JellyfinAdvisorService.DeviceInfo("sda", rotational = true, scheduler = "mq-deadline", readAheadKb = 128, maxSectorsKb = 1280, maxHwSectorsKb = 32767)
+        val row = JellyfinAdvisorService.perLibraryFindings(library("t", "Titles", JellyfinLibraryOptions(enableTrickplayImageExtraction = true)), disk, emptyList())
+            .single { it.id == "trickplay_t" }
+        assertTrue("Ravilo" in row.tradeoff && "only the time" in row.tradeoff, row.tradeoff)
+        assertFalse("never shows" in row.tradeoff || "nothing changes" in row.tradeoff, row.tradeoff)
+    }
+
+    @Test
     fun aPendingRestartNamesEachPluginOnce() {
         val plugins = listOf(
             JellyfinPluginInfo(name = "Moonbase", version = "2.1.0.0", status = "Superseded"),

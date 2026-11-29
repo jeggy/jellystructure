@@ -222,8 +222,8 @@ object JellyfinAdvisorService {
                 navigationPath = path,
                 fieldLabel = "\"Enable trickplay image extraction\" (OptionExtractTrickplayImage)",
                 recommendation = "Leave it on if anyone scrubs with Jellyfin's own apps or apps built on Jellyfin; turn it off if nobody does.",
-                // FR-246-12 — PlaybackService hardcodes trickplayUrl = null.
-                tradeoff = "Turning it off: Jellyfin's own apps lose the scrub previews for this library. Ravilo never shows one — it sends no trickplay URL at all — so nothing changes there.",
+                // DEB-5849 (FR-8) — Ravilo draws these sheets while scrubbing (a ticket's scrub_previews), so off costs it the picture too.
+                tradeoff = "Turning it off: Jellyfin's own apps lose the scrub previews for this library, and so does Ravilo — it shows only the time while scrubbing this library's titles.",
             )
         }
         // (d)
