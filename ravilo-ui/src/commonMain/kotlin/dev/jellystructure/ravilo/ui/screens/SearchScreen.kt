@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -103,6 +104,8 @@ internal object SearchTags {
     const val FIELD = "search-field"
     const val CLEAR = "search-clear"   // R365 (FR-R365-1)
     const val PEOPLE = "search-people"   // DEB-5842 (FR-4) — the People group's heading
+    const val RECENT = "search-recent"   // DEB-5842 (FR-7) — the Recent searches heading
+    const val RECENT_CLEAR = "search-recent-clear"   // DEB-5842 (FR-7) — its Clear
 }
 
 sealed class SearchState {
@@ -147,19 +150,20 @@ internal class SearchReturnTarget {
 internal fun searchEmptyLineShown(loaded: Boolean, queryEmpty: Boolean, titles: Int, genres: Int, people: Int): Boolean =
     loaded && !queryEmpty && titles == 0 && genres == 0 && people == 0
 
-/** DEB-5842 (FR-5) — where D-pad focus is on the Search page, in page order: the field, the genres (R325), the people, the titles. */
-internal enum class SearchZone { FIELD, GENRES, PEOPLE, TITLES }
+/** DEB-5842 (FR-5, FR-7) — where D-pad focus is on the Search page, in page order: the field, the recent searches (empty field only), the genres (R325), the people, the titles. */
+internal enum class SearchZone { FIELD, RECENT, GENRES, PEOPLE, TITLES }
 
-private fun searchZones(genres: Boolean, people: Boolean, titles: Boolean): List<SearchZone> =
-    listOfNotNull(SearchZone.FIELD, SearchZone.GENRES.takeIf { genres }, SearchZone.PEOPLE.takeIf { people }, SearchZone.TITLES.takeIf { titles })
+private fun searchZones(recent: Boolean, genres: Boolean, people: Boolean, titles: Boolean): List<SearchZone> =
+    listOfNotNull(SearchZone.FIELD, SearchZone.RECENT.takeIf { recent }, SearchZone.GENRES.takeIf { genres },
+        SearchZone.PEOPLE.takeIf { people }, SearchZone.TITLES.takeIf { titles })
 
 /** DEB-5842 (FR-5) — Down: the next group the page draws below [from]; null at the last (nothing moves). */
-internal fun searchZoneBelow(from: SearchZone, genres: Boolean, people: Boolean, titles: Boolean): SearchZone? =
-    searchZones(genres, people, titles).let { z -> z.getOrNull(z.indexOf(from) + 1) }
+internal fun searchZoneBelow(from: SearchZone, recent: Boolean, genres: Boolean, people: Boolean, titles: Boolean): SearchZone? =
+    searchZones(recent, genres, people, titles).let { z -> z.getOrNull(z.indexOf(from) + 1) }
 
 /** DEB-5842 (FR-5) — Up: the group the page draws above [from]; null at the field (nothing moves). */
-internal fun searchZoneAbove(from: SearchZone, genres: Boolean, people: Boolean, titles: Boolean): SearchZone? =
-    searchZones(genres, people, titles).let { z -> z.getOrNull(z.indexOf(from) - 1) }
+internal fun searchZoneAbove(from: SearchZone, recent: Boolean, genres: Boolean, people: Boolean, titles: Boolean): SearchZone? =
+    searchZones(recent, genres, people, titles).let { z -> z.getOrNull(z.indexOf(from) - 1) }
 
 /**
  * DEB-5842 (FR-6) — the query to remember when a result is opened or the keyboard's Search is pressed: the one the results on
@@ -260,11 +264,23 @@ class SearchStore internal constructor(
         }
         debounceJob = scope.launch {
             delay(250)
-            _state.value = SearchState.Loading
-            _state.value = runCatching {
-                SearchState.Loaded(search(query), query)
-            }.getOrElse { SearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
+            runQuery(query)
         }
+    }
+
+    /** DEB-5842 (FR-7) — search [query] at once, with no 250 ms wait: a recent search was chosen, not typed. */
+    fun runNow(query: String) {
+        lastQuery = query
+        debounceJob?.cancel()
+        if (query.isBlank()) { scope.launch { loadSuggestions() }; return }
+        debounceJob = scope.launch { runQuery(query) }
+    }
+
+    private suspend fun runQuery(query: String) {
+        _state.value = SearchState.Loading
+        _state.value = runCatching {
+            SearchState.Loaded(search(query), query)
+        }.getOrElse { SearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
     }
 
     private suspend fun loadSuggestions() {
@@ -305,6 +321,10 @@ fun SearchScreen(
     onOpenPerson: ((dev.jellystructure.shared.tv.SearchPersonHit, String?) -> Unit)? = null,
     /** R337 — the desktop sidebar's search text: the page has no field of its own then. Null everywhere else. */
     externalQuery: String? = null,
+    /** DEB-5842 (FR-7) — the signed-in user's id: the recent searches fetched for one profile are never shown to another. */
+    profileKey: String? = null,
+    /** DEB-5842 (FR-7) — set where the field is not this page's own (the desktop sidebar's): a recent search fills it. Null otherwise. */
+    onQueryChange: ((String) -> Unit)? = null,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -347,6 +367,12 @@ fun SearchScreen(
     val genreHits = (state as? SearchState.Loaded)?.results?.genres.orEmpty()
     val genresDrawn = genreHits.isNotEmpty() && onOpenGenre != null && query.isNotEmpty()
     val peopleDrawn = peopleHits.isNotEmpty() && onOpenPerson != null && query.isNotEmpty()
+    // DEB-5842 (FR-7) — the recent searches, fetched each time the page opens; the page draws without them and adds the group when
+    // the answer arrives. Only with the field empty.
+    val recents by store.recents.collectAsState()
+    val recentFR = remember { FocusRequester() }
+    val recentDrawn = query.isEmpty() && recents.isNotEmpty()
+    LaunchedEffect(profileKey) { store.openRecents(profileKey) }
 
     val gridFR = remember { FocusRequester() }
     val textFieldFR = remember { FocusRequester() }
@@ -401,15 +427,15 @@ fun SearchScreen(
         }
         zone = target
         keyboardController?.hide()
-        val fr = when (target) { SearchZone.GENRES -> genresFR; SearchZone.PEOPLE -> peopleFR; else -> gridFR }
+        val fr = when (target) { SearchZone.RECENT -> recentFR; SearchZone.GENRES -> genresFR; SearchZone.PEOPLE -> peopleFR; else -> gridFR }
         scope.launch { runCatching { fr.requestFocus() } }
     }
     // DEB-5842 (FR-6) — remember the query the visible results belong to; fire and forget, a failure is dropped.
     fun recordSearch() { recordableQuery(store.state.value)?.let(store::record) }
     fun moveDown(from: SearchZone): Boolean =
-        searchZoneBelow(from, genresDrawn, peopleDrawn, items.isNotEmpty())?.let { enter(it); true } ?: false
+        searchZoneBelow(from, recentDrawn, genresDrawn, peopleDrawn, items.isNotEmpty())?.let { enter(it); true } ?: false
     fun moveUp(from: SearchZone): Boolean =
-        searchZoneAbove(from, genresDrawn, peopleDrawn, items.isNotEmpty())?.let { enter(it); true } ?: false
+        searchZoneAbove(from, recentDrawn, genresDrawn, peopleDrawn, items.isNotEmpty())?.let { enter(it); true } ?: false
 
     // Return focus to the text field when leaving the results grid (Up/Left from its edge) — R350: on a TV the
     // keyboard waits for OK.
@@ -609,6 +635,39 @@ fun SearchScreen(
             }
             Spacer(Modifier.height(16.dp))
         }
+        // DEB-5842 (FR-7) — Recent searches above the suggestions, in R325's chip style. OK on a chip fills the field and searches at
+        // once (and records it again, so it moves to the top); Clear empties the account's list when the server answers.
+        if (recentDrawn) {
+            Text(str("search.recent"), color = colors.textSecondary, fontSize = if (desk) 13.sp else 16.sp, fontFamily = sora,
+                modifier = Modifier.padding(horizontal = raviloHPad).testTag(SearchTags.RECENT))
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth()
+                    .focusRequester(recentFR).focusRestorer()
+                    .onFocusChanged { if (it.hasFocus) zone = SearchZone.RECENT }
+                    .searchRowKeys(onUp = { moveUp(SearchZone.RECENT) }, onDown = { moveDown(SearchZone.RECENT) })
+                    .horizontalScroll(rememberScrollState()).padding(horizontal = raviloHPad),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                recents.forEach { r ->
+                    SearchGenreChip(r.query, null) {
+                        // The chip leaves the page once the field is not empty: focus goes to the field first, as Clear does (R365).
+                        enter(SearchZone.FIELD)
+                        query = r.query
+                        onQueryChange?.invoke(r.query)
+                        store.runNow(r.query)
+                        store.record(r.query)
+                    }
+                }
+                Text(
+                    str("search.recent_clear"), color = colors.accent, fontSize = 14.sp, fontFamily = sora,
+                    modifier = Modifier.testTag(SearchTags.RECENT_CLEAR)
+                        .dpadFocusable(onSelect = { enter(SearchZone.FIELD); store.clearRecents() })
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+        }
         val label = when {
             query.isEmpty()                              -> str("search.suggestions_label")
             state is SearchState.Error                   -> ""   // DEB-5835 FR-4 — a failure draws no count and no "No results"
@@ -703,7 +762,7 @@ private fun Modifier.searchRowKeys(onUp: () -> Boolean, onDown: () -> Boolean): 
 /** R325 (FR-R325-5) — one genre chip in the search results: the label and how many titles carry it. Focusable for
  *  the D-pad (the grid below stays reachable with Down) and tappable on a phone. */
 @Composable
-private fun SearchGenreChip(label: String, count: Int, onSelect: () -> Unit) {
+private fun SearchGenreChip(label: String, count: Int?, onSelect: () -> Unit) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
     val shape = RoundedCornerShape(18.dp)
@@ -713,7 +772,8 @@ private fun SearchGenreChip(label: String, count: Int, onSelect: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(label, color = if (focused) colors.onAccent else colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
-        Text(count.toString(), color = if (focused) colors.onAccent.copy(0.8f) else colors.textDim, fontSize = 14.sp, fontFamily = Sora)
+        Text(label, color = if (focused) colors.onAccent else colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+        if (count != null) Text(count.toString(), color = if (focused) colors.onAccent.copy(0.8f) else colors.textDim, fontSize = 14.sp, fontFamily = Sora)
     }
 }

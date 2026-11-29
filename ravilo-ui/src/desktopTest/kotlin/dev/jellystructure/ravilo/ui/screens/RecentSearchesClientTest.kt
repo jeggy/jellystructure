@@ -158,6 +158,25 @@ class RecentSearchesClientTest {
         }
     }
 
+    // ── FR-7: a chosen recent search skips the debounce ──
+
+    @Test fun `a chosen recent search runs at once while a typed one waits 250 ms`() = runBlocking {
+        val asked = CopyOnWriteArrayList<Long>()
+        val store = SearchStore(search = { q -> if (q.isNotBlank()) asked += System.nanoTime(); SearchResults(q, emptyList()) }, recentApi = null)
+        delay(100)   // the suggestions the store loads when it is built
+        val t0 = System.nanoTime()
+        store.runNow("chosen")
+        settle { asked.isNotEmpty() }
+        val chosenMs = (asked.first() - t0) / 1_000_000
+        assertTrue(chosenMs < 150, "a chosen search ran after $chosenMs ms")
+        asked.clear()
+        val t1 = System.nanoTime()
+        store.onQuery("typed")
+        settle { asked.isNotEmpty() }
+        val typedMs = (asked.first() - t1) / 1_000_000
+        assertTrue(typedMs >= 240, "a typed search waited only $typedMs ms")
+    }
+
     // ── what is recorded ──
 
     private fun card(id: String) = MediaCard(id = id, kind = MediaKind.MOVIE, title = id, year = 2020, genre = null, rating = null, posterUrl = null, backdropUrl = null)

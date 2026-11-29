@@ -2937,6 +2937,8 @@ fun RaviloApp(
                     focusInputOnEntry = dest.focusInput,
                     onFocusInputConsumed = { replaceTop(dest.copy(focusInput = false)) },
                     externalQuery = if (deskSidebarShown) deskQuery else null,   // R337 — the sidebar's field
+                    profileKey = activeUserId,   // DEB-5842 (FR-7) — the recent searches are this profile's
+                    onQueryChange = if (deskSidebarShown) { q -> deskSearch(q) } else null,   // a recent search fills the sidebar's field
                     // R325 (FR-R325-5) — a genre chip opens Browse seeded to it, R221's contract.
                     onOpenGenre = { hit -> openGenreBrowse(listOf(hit.label), searchTitle, dest.displayName) },
                     // DEB-5842 (FR-4) — a face opens R190's person page; the breadcrumb is Search and the role line is the one the face showed.

@@ -99,8 +99,8 @@ class SearchReturnTargetTest {
     // DEB-5842 (FR-5) — the D-pad order is the page order: field, genres, people, titles; a group that is not drawn is skipped.
     @Test fun downGoesToTheFirstGroupDrawnAndUpComesBackTheSameWay() {
         val z = SearchZone.entries
-        fun below(f: SearchZone, g: Boolean, p: Boolean, t: Boolean) = searchZoneBelow(f, g, p, t)
-        fun above(f: SearchZone, g: Boolean, p: Boolean, t: Boolean) = searchZoneAbove(f, g, p, t)
+        fun below(f: SearchZone, g: Boolean, p: Boolean, t: Boolean, r: Boolean = false) = searchZoneBelow(f, r, g, p, t)
+        fun above(f: SearchZone, g: Boolean, p: Boolean, t: Boolean, r: Boolean = false) = searchZoneAbove(f, r, g, p, t)
         // everything drawn
         assertEquals(SearchZone.GENRES, below(SearchZone.FIELD, true, true, true))
         assertEquals(SearchZone.PEOPLE, below(SearchZone.GENRES, true, true, true))
@@ -121,6 +121,12 @@ class SearchReturnTargetTest {
         assertEquals(SearchZone.GENRES, above(SearchZone.TITLES, true, false, true))
         assertEquals(SearchZone.TITLES, below(SearchZone.FIELD, false, false, true))
         assertNull(below(SearchZone.FIELD, false, false, false), "an empty page: Down does nothing")
-        assertEquals(4, z.size)
+        // DEB-5842 (FR-7) — the empty field: recent searches, then the suggestions
+        assertEquals(SearchZone.RECENT, below(SearchZone.FIELD, false, false, true, r = true))
+        assertEquals(SearchZone.TITLES, below(SearchZone.RECENT, false, false, true, r = true))
+        assertEquals(SearchZone.RECENT, above(SearchZone.TITLES, false, false, true, r = true))
+        assertEquals(SearchZone.FIELD, above(SearchZone.RECENT, false, false, true, r = true))
+        assertEquals(SearchZone.TITLES, below(SearchZone.FIELD, false, false, true), "no recent searches: as before")
+        assertEquals(5, z.size)
     }
 }

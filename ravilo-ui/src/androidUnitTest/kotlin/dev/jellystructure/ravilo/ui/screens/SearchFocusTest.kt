@@ -264,8 +264,9 @@ class SearchFocusTest {
         rule.waitForIdle()
     }
 
+    /** The focused node shows [text] itself (a bare Text such as Clear) or holds a child that does (a chip, a face). */
     private fun focusedHas(text: String) =
-        rule.onNode(isFocused() and hasAnyDescendant(hasText(text, substring = true)), useUnmergedTree = true).assertExists()
+        rule.onNode(isFocused() and (hasText(text, substring = true) or hasAnyDescendant(hasText(text, substring = true))), useUnmergedTree = true).assertExists()
 
     @Test fun `Down from the field goes genres then people then the titles, and Up comes back the same way`() {
         renderWithGroups(listOf(genre), listOf(actor, director))
@@ -313,5 +314,101 @@ class SearchFocusTest {
         focusedHas("Stand-in Actor")
         press(Key.DirectionDown)       // nothing below the people
         focusedHas("Stand-in Actor")
+    }
+
+    // ── DEB-5842 (FR-7) — recent searches on the empty field ──
+
+    private class FakeRecents(var list: List<String>) : RecentSearchesApi {
+        val recorded = mutableListOf<String>()
+        var cleared = 0
+        private fun now() = dev.jellystructure.shared.tv.RecentSearches(list.mapIndexed { i, q -> dev.jellystructure.shared.tv.RecentSearch(q, 1000L - i) })
+        override suspend fun list() = now()
+        override suspend fun record(query: String): dev.jellystructure.shared.tv.RecentSearches { recorded += query; list = listOf(query) + list.filter { it != query }; return now() }
+        override suspend fun clear(): dev.jellystructure.shared.tv.RecentSearches { cleared++; list = emptyList(); return now() }
+    }
+
+    private val searched = mutableListOf<String>()
+
+    private fun renderWithRecents(api: FakeRecents) {
+        init()
+        val store = SearchStore(
+            search = { q -> searched += q; SearchResults(q, cards) },
+            recentApi = api,
+        )
+        rule.setContent { Host { SearchScreen(store = store, onBack = {}, onItemSelect = {}, profileKey = "ann") } }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Recent searches"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+    }
+
+    @Test fun `the empty field draws the recent searches above the suggestions`() {
+        renderWithRecents(FakeRecents(listOf("harbour lights", "second one")))
+        rule.onNode(hasText("harbour lights"), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("second one"), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("Suggestions"), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag(SearchTags.RECENT_CLEAR, useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun `with no recent searches the page is what it was`() {
+        init()
+        val store = SearchStore(search = { q -> SearchResults(q, cards) }, recentApi = FakeRecents(emptyList()))
+        rule.setContent { Host { SearchScreen(store = store, onBack = {}, onItemSelect = {}, profileKey = "ann") } }
+        waitForResults()
+        rule.onNodeWithTag(SearchTags.RECENT, useUnmergedTree = true).assertDoesNotExist()
+        press(Key.DirectionDown)
+        tileFocused("Stand-in 1")
+    }
+
+    @Test fun `Down from the field goes to the recent searches then the suggestions, and Up comes back`() {
+        renderWithRecents(FakeRecents(listOf("harbour lights", "second one")))
+        press(Key.DirectionDown)
+        focusedHas("harbour lights")
+        press(Key.DirectionRight)
+        focusedHas("second one")
+        press(Key.DirectionRight)
+        focusedHas("Clear")
+        press(Key.DirectionDown)
+        tileFocused("Stand-in 1")
+        press(Key.DirectionUp)
+        focusedHas("Clear")        // focusRestorer: back to where the row was left
+        press(Key.DirectionUp)
+        field.assertIsFocused()
+        assertFalse(keyboardUp())
+    }
+
+    @Test fun `OK on a recent search fills the field, searches it and records it again`() {
+        val api = FakeRecents(listOf("harbour lights", "second one"))
+        renderWithRecents(api)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        focusedHas("second one")
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { "second one" in searched }
+        field.assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("second one")))
+        field.assertIsFocused()
+        assertFalse(keyboardUp(), "choosing a chip never raises the keyboard")
+        rule.waitUntil(5_000) { api.recorded == listOf("second one") }
+        rule.onNodeWithTag(SearchTags.RECENT, useUnmergedTree = true).assertDoesNotExist()   // the field is not empty any more
+    }
+
+    @Test fun `OK on Clear empties the group and the account's list`() {
+        val api = FakeRecents(listOf("harbour lights"))
+        renderWithRecents(api)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        focusedHas("Clear")
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { api.cleared == 1 }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Recent searches"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        field.assertIsFocused()
+        assertFalse(keyboardUp())
+    }
+
+    @Test fun `Back from the recent searches leaves Search in one press`() {
+        renderWithRecents(FakeRecents(listOf("harbour lights")))
+        press(Key.DirectionDown)
+        focusedHas("harbour lights")
+        press(Key.Back)
+        assertEquals(1, backs)
     }
 }
