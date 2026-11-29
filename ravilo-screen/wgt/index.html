@@ -72,6 +72,8 @@
   </script>
   <!-- DEB-4727 — AbortController is missing before Chromium 66; the bundle's fetch engine needs it. -->
   <script src="abort-polyfill.js"></script>
+  <!-- DEB-6206 — the `u` regex flag is missing before Chromium 50; Kotlin/JS's Regex always passes it. Only where it throws, this drops it. -->
+  <script src="regexp-u-shim.js"></script>
   <script src="ravilo-screen.js"></script>
 </body>
 </html>

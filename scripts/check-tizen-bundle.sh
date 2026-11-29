@@ -9,6 +9,7 @@ widget="$root/ravilo-screen/wgt"
 acorn() { npm exec --yes --package=acorn@8.17.0 -- acorn --ecma5 "$@" > /dev/null; }
 acorn "$bundle"
 acorn "$widget/abort-polyfill.js"
+acorn "$widget/regexp-u-shim.js"
 # index.html's inline scripts: every <script> without a src, parsed on its own.
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

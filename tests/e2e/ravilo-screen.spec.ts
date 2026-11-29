@@ -69,6 +69,32 @@ test("the shell bar and the auth screens carry the packed Ravilo mark, not plain
   }
 });
 
+test("the Tizen receiver starts on an engine whose RegExp rejects the u flag (DEB-6206, DEB-4654 FR-13)", async ({ page }) => {
+  test.setTimeout(30_000);
+
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+  // Chromium 47 (Tizen 3.0) has no `u` (50): `new RegExp(x, "gu")` throws. Installed before any page script runs, so
+  // regexp-u-shim.js is what has to make the bundle's first line survive; without it the screen stays black.
+  await page.addInitScript(() => {
+    const Real = window.RegExp;
+    const Old = function (pattern: unknown, flags?: string) {
+      if (flags !== undefined && String(flags).includes("u")) {
+        throw new SyntaxError(`Invalid flags supplied to RegExp constructor '${flags}'`);
+      }
+      return new Real(pattern as string, flags);
+    } as unknown as RegExpConstructor;
+    Old.prototype = Real.prototype;
+    window.RegExp = Old;
+  });
+
+  await page.goto(SCREEN_URL, { waitUntil: "domcontentloaded", timeout: 10_000 });
+  await expect(page.locator("#setup")).toHaveClass(/\bon\b/);
+  await expect(page.locator("#setupTitle")).toHaveText("Where is Ravilo?");
+  expect(await page.evaluate(() => new RegExp("a", "gu").flags)).toBe("g");
+  expect(pageErrors).toEqual([]);
+});
+
 test("the Tizen widget sends its setup probe without AbortController (DEB-4727, FR-13)", async ({ page }) => {
   test.setTimeout(30_000);
 

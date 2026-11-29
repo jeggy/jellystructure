@@ -81,6 +81,12 @@ check_fonts() {
   fi
 }
 
+# check_shim <dir holding index.html> — DEB-6206: regexp-u-shim.js is packed and index.html loads it (ordering is check-tizen-abort.sh's job).
+check_shim() {
+  [[ -s $1/regexp-u-shim.js ]] || { echo "$1/regexp-u-shim.js is missing: Chromium 47 has no RegExp u flag" >&2; return 1; }
+  grep -q 'src="regexp-u-shim.js"' "$1/index.html" || { echo "$1/index.html does not load regexp-u-shim.js" >&2; return 1; }
+}
+
 # check_wgt <wgt dir>
 check_wgt() {
   local dir="$1" icon size src
@@ -149,6 +155,12 @@ if [[ ${1:-} == --selftest ]]; then
   check_fonts "$fixture"
   printf '@font-face { font-family: "Sora"; font-display: fallback; src: url("https://fonts.example/sora.woff2"); }\n' >> "$fixture/screen.css"
   if check_fonts "$fixture" 2>/dev/null; then echo 'Tizen assets guard accepted a font fetched from the network' >&2; exit 1; fi
+  # DEB-6206 — the u-flag shim, packed and loaded.
+  if check_shim "$fixture" 2>/dev/null; then echo 'Tizen assets guard accepted a widget with no regexp shim' >&2; exit 1; fi
+  echo '// stub' > "$fixture/regexp-u-shim.js"
+  if check_shim "$fixture" 2>/dev/null; then echo 'Tizen assets guard accepted an index.html that does not load the regexp shim' >&2; exit 1; fi
+  printf '<script src="regexp-u-shim.js"></script>\n' > "$fixture/index.html"
+  check_shim "$fixture"
   echo 'Tizen assets guard rejects a placeholder icon, a missing mark, a non-image mark, a flag the table names that is not packed, and a font that is missing, oversize or not loaded fallback from the widget'
   exit 0
 fi
@@ -156,11 +168,13 @@ fi
 if [[ ${1:-} == --packed ]]; then
   check_flags "${2:?usage: check-tizen-assets.sh --packed <dir>}" "$table"
   check_fonts "$2"
-  echo "Widget at $2 packs a flag for every country code the language table names, and Sora and Space Grotesk within 64 KB"
+  check_shim "$2"
+  echo "Widget at $2 packs a flag for every country code the language table names, Sora and Space Grotesk within 64 KB, and regexp-u-shim.js"
   exit 0
 fi
 
 check_wgt "$root/ravilo-screen/wgt"
+check_shim "$root/ravilo-screen/wgt"
 check_sources "$sources" "$table"
 # A built widget (syncScreenReceiver has run) must carry them too.
 [[ ! -d $root/ravilo-screen/wgt/flags ]] || check_flags "$root/ravilo-screen/wgt" "$table"
