@@ -241,4 +241,77 @@ class SearchFocusTest {
         press(Key.DirectionRight)
         field.assertIsFocused()
     }
+
+    // ── DEB-5842 (FR-5) — the People group in the D-pad order ──
+
+    private val genre = dev.jellystructure.shared.tv.SearchGenreHit(id = 18, label = "Stand-in Genre", count = 5)
+    private val actor = dev.jellystructure.shared.tv.SearchPersonHit("p1", "Stand-in Actor", null, "acting", 2)
+    private val director = dev.jellystructure.shared.tv.SearchPersonHit("p2", "Stand-in Director", null, "directing", 1)
+
+    /** A page whose answer to a typed query carries genres and people as asked; the empty field shows plain suggestions. */
+    private fun renderWithGroups(genres: List<dev.jellystructure.shared.tv.SearchGenreHit>, people: List<dev.jellystructure.shared.tv.SearchPersonHit>, titles: List<MediaCard> = cards) {
+        init()
+        val store = SearchStore { q -> if (q.isBlank()) SearchResults(q, cards) else SearchResults(q, titles, genres = genres, people = people) }
+        rule.setContent {
+            Host { SearchScreen(store = store, onBack = {}, onItemSelect = {}, onOpenGenre = {}, onOpenPerson = { _, _ -> }) }
+        }
+        waitForResults()
+        press(Key.DirectionCenter)
+        field.performTextInput("Stand")
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(hasText("Stand-in Actor"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.waitForIdle()
+    }
+
+    private fun focusedHas(text: String) =
+        rule.onNode(isFocused() and hasAnyDescendant(hasText(text, substring = true)), useUnmergedTree = true).assertExists()
+
+    @Test fun `Down from the field goes genres then people then the titles, and Up comes back the same way`() {
+        renderWithGroups(listOf(genre), listOf(actor, director))
+        press(Key.DirectionDown)
+        focusedHas("Stand-in Genre")
+        press(Key.DirectionDown)
+        focusedHas("Stand-in Actor")
+        press(Key.DirectionRight)
+        focusedHas("Stand-in Director")
+        press(Key.DirectionLeft)
+        focusedHas("Stand-in Actor")
+        press(Key.DirectionDown)
+        tileFocused("Stand-in 1")
+        assertFalse(keyboardUp())
+        press(Key.DirectionUp)
+        focusedHas("Stand-in Actor")
+        press(Key.DirectionUp)
+        focusedHas("Stand-in Genre")
+        press(Key.DirectionUp)
+        field.assertIsFocused()
+        assertFalse(keyboardUp(), "D-pad focus coming back never opens the keyboard")
+    }
+
+    @Test fun `with people and no genres Down from the field goes straight to the people`() {
+        renderWithGroups(emptyList(), listOf(actor))
+        press(Key.DirectionDown)
+        focusedHas("Stand-in Actor")
+        press(Key.DirectionUp)
+        field.assertIsFocused()
+    }
+
+    @Test fun `Back from the people row leaves Search in one press`() {
+        renderWithGroups(emptyList(), listOf(actor))
+        press(Key.DirectionDown)
+        focusedHas("Stand-in Actor")
+        press(Key.Back)
+        assertEquals(1, backs, "one Back leaves, as from the results")
+        assertFalse(keyboardUp(), "and never raises the keyboard on the way")
+    }
+
+    @Test fun `a person and no title shows the people and no No results line`() {
+        renderWithGroups(emptyList(), listOf(actor), titles = emptyList())
+        rule.onNode(hasText("No results", substring = true), useUnmergedTree = true).assertDoesNotExist()
+        press(Key.DirectionDown)
+        focusedHas("Stand-in Actor")
+        press(Key.DirectionDown)       // nothing below the people
+        focusedHas("Stand-in Actor")
+    }
 }

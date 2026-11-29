@@ -52,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -142,6 +144,20 @@ internal class SearchReturnTarget {
  */
 internal fun searchEmptyLineShown(loaded: Boolean, queryEmpty: Boolean, titles: Int, genres: Int, people: Int): Boolean =
     loaded && !queryEmpty && titles == 0 && genres == 0 && people == 0
+
+/** DEB-5842 (FR-5) — where D-pad focus is on the Search page, in page order: the field, the genres (R325), the people, the titles. */
+internal enum class SearchZone { FIELD, GENRES, PEOPLE, TITLES }
+
+private fun searchZones(genres: Boolean, people: Boolean, titles: Boolean): List<SearchZone> =
+    listOfNotNull(SearchZone.FIELD, SearchZone.GENRES.takeIf { genres }, SearchZone.PEOPLE.takeIf { people }, SearchZone.TITLES.takeIf { titles })
+
+/** DEB-5842 (FR-5) — Down: the next group the page draws below [from]; null at the last (nothing moves). */
+internal fun searchZoneBelow(from: SearchZone, genres: Boolean, people: Boolean, titles: Boolean): SearchZone? =
+    searchZones(genres, people, titles).let { z -> z.getOrNull(z.indexOf(from) + 1) }
+
+/** DEB-5842 (FR-5) — Up: the group the page draws above [from]; null at the field (nothing moves). */
+internal fun searchZoneAbove(from: SearchZone, genres: Boolean, people: Boolean, titles: Boolean): SearchZone? =
+    searchZones(genres, people, titles).let { z -> z.getOrNull(z.indexOf(from) - 1) }
 
 /** DEB-5842 (FR-4) — the key of the role line for a hit's `known_for`; null for a value this app does not know (no line). */
 internal fun searchPersonRoleKey(knownFor: String?): String? = when (knownFor) {
@@ -254,13 +270,19 @@ fun SearchScreen(
     // R295 (FR-R295-1) — Back from a result: the index of the tile that was opened, if it is still in
     // the list. Resolved once, when the page is composed again.
     val returnIndex = remember { store.returnTarget.takeIndex(visit, items.map { it.id }) }
-    var inGrid by remember { mutableStateOf(returnIndex != null) }
     // DEB-5842 (FR-4) — the same for a face in the People group: the page is composed from the store's last answer, so the
     // row is there on the first frame and the face can take focus.
     val peopleHits = (state as? SearchState.Loaded)?.results?.people.orEmpty()
     val returnPersonIndex = remember { store.returnTarget.takePersonIndex(visit, peopleHits.map { it.id }) }
-    var inPeople by remember { mutableStateOf(returnPersonIndex != null) }
     val returnPersonFR = remember { FocusRequester() }
+    // DEB-5842 (FR-5) — where D-pad focus is, in page order. Back from a person's page starts on the face it left.
+    var zone by remember { mutableStateOf(when { returnIndex != null -> SearchZone.TITLES; returnPersonIndex != null -> SearchZone.PEOPLE; else -> SearchZone.FIELD }) }
+    val genresFR = remember { FocusRequester() }
+    val peopleFR = remember { FocusRequester() }
+    // What the page draws, which the D-pad order follows (FR-5): the genre chips and the people row appear only with a query.
+    val genreHits = (state as? SearchState.Loaded)?.results?.genres.orEmpty()
+    val genresDrawn = genreHits.isNotEmpty() && onOpenGenre != null && query.isNotEmpty()
+    val peopleDrawn = peopleHits.isNotEmpty() && onOpenPerson != null && query.isNotEmpty()
 
     val gridFR = remember { FocusRequester() }
     val textFieldFR = remember { FocusRequester() }
@@ -305,10 +327,28 @@ fun SearchScreen(
         }
     }
 
+    // DEB-5842 (FR-5) — enter a group by key: the FIELD is reached through [zone] (its effect below puts focus there and,
+    // on a TV, leaves the keyboard down); a group is entered through its own requester, with the keyboard hidden.
+    fun enter(target: SearchZone) {
+        if (target == SearchZone.FIELD) {
+            // The zone's effect puts focus on the field when it changes; when it did not (a stale zone), do it here.
+            if (zone == SearchZone.FIELD) focusInput(!keyboardOnOk) else zone = SearchZone.FIELD
+            return
+        }
+        zone = target
+        keyboardController?.hide()
+        val fr = when (target) { SearchZone.GENRES -> genresFR; SearchZone.PEOPLE -> peopleFR; else -> gridFR }
+        scope.launch { runCatching { fr.requestFocus() } }
+    }
+    fun moveDown(from: SearchZone): Boolean =
+        searchZoneBelow(from, genresDrawn, peopleDrawn, items.isNotEmpty())?.let { enter(it); true } ?: false
+    fun moveUp(from: SearchZone): Boolean =
+        searchZoneAbove(from, genresDrawn, peopleDrawn, items.isNotEmpty())?.let { enter(it); true } ?: false
+
     // Return focus to the text field when leaving the results grid (Up/Left from its edge) — R350: on a TV the
     // keyboard waits for OK.
-    LaunchedEffect(inGrid, inPeople) {
-        if (!inGrid && !inPeople && !handset) { awaitFieldReady(); focusInput(!keyboardOnOk) }
+    LaunchedEffect(zone) {
+        if (zone == SearchZone.FIELD && !handset) { awaitFieldReady(); focusInput(!keyboardOnOk) }
     }
 
     // FR-R277-2 — the bottom bar's own Search item, tapped while already here.
@@ -337,9 +377,9 @@ fun SearchScreen(
             // while the keyboard is up still closes it (the system's own handling, before the app sees the key).
             // The phone keeps Back-to-top: a scrolled grid scrolls back first.
             .backToTopOnBack(
-                atTop = { !inGrid || isTvPlatform },
+                atTop = { zone != SearchZone.TITLES || isTvPlatform },
                 onBackToTop = {
-                    inGrid = false
+                    zone = SearchZone.FIELD
                     scope.launch { runCatching { gridState.animateScrollToItem(0) } }
                 },
             ),
@@ -433,22 +473,14 @@ fun SearchScreen(
                             clearFR.tryRequestFocus()
                             return@onPreviewKeyEvent true
                         }
-                        if (ev.key == Key.DirectionDown && items.isNotEmpty()) {
-                            inGrid = true
-                            scope.launch { runCatching { gridFR.requestFocus() } }
-                            keyboardController?.hide()
-                            true
-                        } else false
+                        // DEB-5842 (FR-5) — Down goes to the first group the page draws: the genres, the people, the titles.
+                        if (ev.key == Key.DirectionDown) moveDown(SearchZone.FIELD) else false
                     },
                 textStyle = TextStyle(color = colors.text, fontSize = 16.sp, fontFamily = sora),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    if (items.isNotEmpty()) {
-                        inGrid = true
-                        scope.launch { runCatching { gridFR.requestFocus() } }
-                        keyboardController?.hide()
-                    }
+                    if (items.isNotEmpty()) enter(SearchZone.TITLES)
                 }),
                 cursorBrush = SolidColor(colors.accent),
                 decorationBox = { innerTextField ->
@@ -462,12 +494,15 @@ fun SearchScreen(
         Spacer(Modifier.height(if (externalQuery != null) 4.dp else 24.dp))
 
         // R325 (FR-R325-5) — the viewer's genres the query names, as their own group above the titles.
-        val genreHits = (state as? SearchState.Loaded)?.results?.genres.orEmpty()
-        if (genreHits.isNotEmpty() && onOpenGenre != null && query.isNotEmpty()) {
+        if (genresDrawn && onOpenGenre != null) {
             Text(str("search.genres"), color = colors.textSecondary, fontSize = if (desk) 13.sp else 16.sp, fontFamily = sora, modifier = Modifier.padding(horizontal = raviloHPad))
             Spacer(Modifier.height(8.dp))
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = raviloHPad),
+                Modifier.fillMaxWidth()
+                    .focusRequester(genresFR).focusRestorer()
+                    .onFocusChanged { if (it.hasFocus) zone = SearchZone.GENRES }
+                    .searchRowKeys(onUp = { moveUp(SearchZone.GENRES) }, onDown = { moveDown(SearchZone.GENRES) })
+                    .horizontalScroll(rememberScrollState()).padding(horizontal = raviloHPad),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 genreHits.forEach { g -> SearchGenreChip(g.label, g.count) { onOpenGenre(g) } }
@@ -476,12 +511,16 @@ fun SearchScreen(
         }
         // DEB-5842 (FR-4) — the actors and directors the query names, under the genres and above the titles. A face is a
         // CastCircle (the detail page's), opening R190's person page; a row on a phone scrolls, and Back lands on the face.
-        val showPeople = peopleHits.isNotEmpty() && onOpenPerson != null && query.isNotEmpty()
+        val showPeople = peopleDrawn
         if (showPeople) {
             Text(str("search.people"), color = colors.textSecondary, fontSize = if (desk) 13.sp else 16.sp, fontFamily = sora, modifier = Modifier.padding(horizontal = raviloHPad).testTag(SearchTags.PEOPLE))
             Spacer(Modifier.height(8.dp))
             LazyRow(
                 state = rememberLazyListState(initialFirstVisibleItemIndex = returnPersonIndex ?: 0),
+                modifier = Modifier
+                    .focusRequester(peopleFR).focusRestorer()
+                    .onFocusChanged { if (it.hasFocus) zone = SearchZone.PEOPLE }
+                    .searchRowKeys(onUp = { moveUp(SearchZone.PEOPLE) }, onDown = { moveDown(SearchZone.PEOPLE) }),
                 contentPadding = PaddingValues(horizontal = raviloHPad),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -495,7 +534,7 @@ fun SearchScreen(
                             id = hit.id, name = hit.name, role = listOfNotNull(roleLine, count).joinToString(" · "), imageUrl = hit.imageUrl,
                         ),
                         focusRequester = if (i == returnPersonIndex) returnPersonFR else null,
-                        onSelect = { store.returnTarget.rememberPerson(visit, hit.id, i); inPeople = true; onOpenPerson?.invoke(hit, roleLine) },
+                        onSelect = { store.returnTarget.rememberPerson(visit, hit.id, i); onOpenPerson?.invoke(hit, roleLine) },
                     )
                 }
             }
@@ -542,9 +581,9 @@ fun SearchScreen(
                         if (ev.type != KeyEventType.KeyDown || desk) return@onPreviewKeyEvent false
                         when (ev.key) {
                             Key.DirectionUp ->
-                                if (focusedGridIdx < cols) { inGrid = false; true } else false
+                                if (focusedGridIdx < cols) { moveUp(SearchZone.TITLES); true } else false
                             Key.DirectionLeft ->
-                                if (focusedGridIdx % cols == 0) { inGrid = false; true } else false
+                                if (focusedGridIdx % cols == 0) { zone = SearchZone.FIELD; true } else false
                             else -> false
                         }
                     },
@@ -567,7 +606,7 @@ fun SearchScreen(
                         qualityBadge = card.qualityBadge,   // R325
                         downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(card.id),   // DEB-4071 (FR-8)
                         focusRequester = if (i == returnIndex) returnFR else null,
-                        onFocused = { focusedGridIdx = i; inGrid = true },
+                        onFocused = { focusedGridIdx = i; zone = SearchZone.TITLES },
                         onSelect = { store.returnTarget.remember(visit, card.id, i); onItemSelect(card) },
                         scrollLongTitle = isTvPlatform,   // DEB-2204 FR-6
                     )
@@ -581,6 +620,16 @@ fun SearchScreen(
     }
 }
 
+
+/** DEB-5842 (FR-5) — Up and Down on a row of the page (the genre chips, the faces) move between the groups; Left and Right stay
+ *  the row's own. Only on a key the focused child did not take, so it adds nothing per item. */
+private fun Modifier.searchRowKeys(onUp: () -> Boolean, onDown: () -> Boolean): Modifier = onKeyEvent { ev ->
+    if (ev.type != KeyEventType.KeyDown) false else when (ev.key) {
+        Key.DirectionUp -> onUp()
+        Key.DirectionDown -> onDown()
+        else -> false
+    }
+}
 
 /** R325 (FR-R325-5) — one genre chip in the search results: the label and how many titles carry it. Focusable for
  *  the D-pad (the grid below stays reachable with Down) and tappable on a phone. */

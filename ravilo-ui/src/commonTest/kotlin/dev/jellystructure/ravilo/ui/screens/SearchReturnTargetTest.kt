@@ -95,4 +95,32 @@ class SearchReturnTargetTest {
         assertNull(searchPersonRoleKey("producing"), "an app that does not know a value shows no role line")
         assertNull(searchPersonRoleKey(null))
     }
+
+    // DEB-5842 (FR-5) — the D-pad order is the page order: field, genres, people, titles; a group that is not drawn is skipped.
+    @Test fun downGoesToTheFirstGroupDrawnAndUpComesBackTheSameWay() {
+        val z = SearchZone.entries
+        fun below(f: SearchZone, g: Boolean, p: Boolean, t: Boolean) = searchZoneBelow(f, g, p, t)
+        fun above(f: SearchZone, g: Boolean, p: Boolean, t: Boolean) = searchZoneAbove(f, g, p, t)
+        // everything drawn
+        assertEquals(SearchZone.GENRES, below(SearchZone.FIELD, true, true, true))
+        assertEquals(SearchZone.PEOPLE, below(SearchZone.GENRES, true, true, true))
+        assertEquals(SearchZone.TITLES, below(SearchZone.PEOPLE, true, true, true))
+        assertNull(below(SearchZone.TITLES, true, true, true), "nothing below the titles")
+        assertEquals(SearchZone.PEOPLE, above(SearchZone.TITLES, true, true, true))
+        assertEquals(SearchZone.GENRES, above(SearchZone.PEOPLE, true, true, true))
+        assertEquals(SearchZone.FIELD, above(SearchZone.GENRES, true, true, true))
+        assertNull(above(SearchZone.FIELD, true, true, true), "nothing above the field")
+        // people only
+        assertEquals(SearchZone.PEOPLE, below(SearchZone.FIELD, false, true, true))
+        assertEquals(SearchZone.FIELD, above(SearchZone.PEOPLE, false, true, true))
+        // people and no title: Down from the field reaches the people, and from them nothing is below
+        assertEquals(SearchZone.PEOPLE, below(SearchZone.FIELD, false, true, false))
+        assertNull(below(SearchZone.PEOPLE, false, true, false))
+        // genres only, titles only, and nothing at all
+        assertEquals(SearchZone.TITLES, below(SearchZone.GENRES, true, false, true))
+        assertEquals(SearchZone.GENRES, above(SearchZone.TITLES, true, false, true))
+        assertEquals(SearchZone.TITLES, below(SearchZone.FIELD, false, false, true))
+        assertNull(below(SearchZone.FIELD, false, false, false), "an empty page: Down does nothing")
+        assertEquals(4, z.size)
+    }
 }
