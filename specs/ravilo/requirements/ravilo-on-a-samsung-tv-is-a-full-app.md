@@ -2480,3 +2480,42 @@ px becomes that dp times two (a poster tile 310 x 464, not 176 x 265), the shell
 focus ring is Android TV's. The feature list stays this spec's: Discover, Live TV, browse filters, trailers and themes are
 still out. FR-14's animation rule (opacity and transform only) and the 5 s cold start hold, and the Chromium 47 CSS floor of
 the amendment above holds for every rule it adds. No wire change, no new viewer text.
+
+## Amendment 2026-11-29, second (DEB-6206) — the `u` regex flag needs a shim on Chromium 47, and the TLS chain is unproven on 3.0
+
+QA ran the Chromium 47 build on the lab's Tizen 3.0 emulator (`lab-tizen-3`, DEB-6220, Turið, 2026-11-29). Ravilo
+still stays black. The first console error is `Uncaught SyntaxError: Invalid flags supplied to RegExp constructor 'gu'`,
+from `ravilo-screen.js` line 2. With the flag stripped in a scratch copy, the setup screen draws and nothing else
+errors.
+
+**Measured on `main` at `6c31b423c` (Bárður).** The bundle parses as ES5 (the first amendment of this date holds).
+Its regex literals carry only `g` or no flag. But **12 `new RegExp(…)` calls pass a `u` flag**: `"gu"` ×6, `"gui"`
+×2, `"u"` ×2, `"ui"` ×1, all from Kotlin/JS's `kotlin.text.Regex`, which always adds `u`. The `u` flag arrived in
+Chromium 50. No call passes `y` (sticky, 49). Babel can't rewrite these, because the flags are built at runtime.
+
+**FR-13 gains:**
+- **A shim, `regexp-u-shim.js`, loads before `ravilo-screen.js`** in `index.html`, next to `abort-polyfill.js`, and
+  is written in ES5. It probes once (`new RegExp('', 'u')` in a `try`). Only where that throws, it replaces
+  `window.RegExp` with a wrapper that drops `u` from the flags string and calls the original.
+  - The wrapper keeps `RegExp.prototype`, so `instanceof RegExp` still holds, and it copies the static members.
+  - On an engine that has `u` (Tizen 5.0 and later), it changes nothing.
+  - Dropping `u` only changes a pattern that needs it: `\u{…}`, `\p{…}`, or a class over characters outside the
+    BMP. Ravilo's 27 patterns use none of those: their only non-ASCII characters are BMP letters such as `á`, which match
+    the same without `u`. So that's accepted. The `y` flag is not handled; the guard below keeps it out.
+- **The guard.** `scripts/check-tizen-abort.sh`, or a sibling in the same shape, runs the shim in Node against a
+  stand-in `RegExp` that throws on `u`. It checks that `"gu"`, `"gui"`, `"u"` and `"ui"` lose only the `u`, that
+  `instanceof` holds, and that on a `RegExp` that accepts `u` the shim does nothing. When the bundle contains a `u`
+  flag argument, it checks the load order in `index.html`. It fails if the bundle passes a `y` flag. Its
+  `--selftest` plants a widget without the shim.
+- **Proof** is the lab 3.0 emulator: QA re-runs DEB-6220's plan from step 3. No CI cell can run Chromium 47.
+
+**TLS on a 2017 set: unproven, and not this file's to fix.** With a server address stored, the 3.0 emulator's
+requests fail with `net::ERR_INSECURE_RESPONSE`. Prod and the demo serve Let's Encrypt's new chain: leaf → `YE1` →
+`Root YE` → `ISRG Root X2`, cross-signed by `ISRG Root X1`. So a TV needs ISRG Root X1 in its own trust store, and
+the emulator image (November 2017) lacks it. The owner's 40" has later firmware and is the real answer; his TV's own
+browser on the server address is a fair proxy. If his set lacks the root too, the fix is on the server, not in the
+app (for example a certificate from an issuer whose root a 2017 set already trusts). That is an estate change, for
+Munin and Claude Top, and it reaches every viewer of the prod hostname. It goes to the owner as its own question,
+then into its own amendment.
+
+**No wire change.**
