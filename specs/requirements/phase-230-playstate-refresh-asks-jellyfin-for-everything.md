@@ -11,7 +11,8 @@
 Backend-only (`PlaystateCache.kt`, `HomeFeedService.kt`, `PlaybackService.kt`, `Main.kt`). No wire
 change. Amends **205** FR-205-2 (the refresh cadence) and **211** (the id set) without undoing either.
 Written from production measurements on 2026-09-17. The 2026-11-08 amendment (DEB-3955, below) adds
-FR-230-7 to FR-230-9 and touches `TvRoutes.kt` too.
+FR-230-7 to FR-230-9 and touches `TvRoutes.kt` too. The 2026-11-29 amendment (DEB-6307, below) makes
+a My List write a mark for FR-230-7 and FR-230-9.
 
 ## Measured (production, 2026-09-17 ~15:45, no playback running)
 
@@ -132,3 +133,41 @@ as `episodeIds` and restores that.
 6. On a TV: mark five episodes of one season watched in a row. Leave the page, come back, switch
    seasons and back again. All five stay ticked the whole time. Untick two and the same holds. Mark
    a multi-episode card and every episode in it is ticked.
+
+## Amendment (2026-11-29, DEB-6307) — a My List press stays pressed
+
+**What QA saw** (DEB-6140, Ravilo Web on prod). On a film's page, press Mark Watched, then My List
+about 1.5–1.8 s later. My List flips, the server answers 200, and then the control flips back with no
+toast. Jellyfin holds the new value. The page now disagrees with the server, so the next press sends
+the same value again and seems to do nothing. With no Mark Watched before it, the press held (4 runs).
+
+**Why.** FR-230-7 and FR-230-9 name the played marks only. `PUT /tv/favorite` (`setFavorite`) writes
+to Jellyfin and answers with what it read back, but it writes nothing into `PlaystateCache`. The Mark
+Watched before it ends in a `home_changed` push, and the open page re-reads `GET /tv/playstate` on that
+push (R343 FR-R343-12), which answers from the cache. That answer still carries the old `favorite`, and
+it replaces the page's overlay. Five reads over 4.8 s after a favourite write all still answered the
+old value. A favourite write is the viewer's own write, the same as a tick, and gets the same two rules.
+
+- **FR-230-7 also covers My List.** `PUT /tv/favorite` writes the `CardPlayState` it read back from
+  Jellyfin (`setFavorite`'s return) into `PlaystateCache` with `patch`, before the route answers. When
+  the read-back finds nothing (the route's 404), nothing is patched.
+- **FR-230-9 also covers My List.** `setFavorite` calls `noteMarkLanded(uid, [id])` once the Jellyfin
+  write has completed and before the read-back. A refresh whose read began before that moment does not
+  merge the id's value over the cache, and does not push it.
+- **FR-230-8 does not apply to My List.** The favourite route calls no `invalidatePlaystate` and sends
+  no `home_changed`. A favourite moves nothing in Continue, and the My List grid reads Jellyfin's
+  favourites directly (`BrowseService`), not this cache. A push would only make every open page re-read
+  for no change and put a targeted refresh at Jellyfin on every press.
+
+**Unchanged:** the wire, the client, the route's answer and its 404. Installed clients get the fix,
+because it is the server's re-read answer that changes.
+
+**Acceptance (amendment).**
+
+7. `linuxX64Test`. With the cache holding `favorite=true` for a film, `setFavorite(false)` and then a
+   `PlaystateCache.get` before any refresh answer `favorite=false`. The same holds the other way.
+8. `linuxX64Test`. A refresh whose read began before `setFavorite(false)` landed, and returns
+   `favorite=true`, leaves the id at `favorite=false` in the cache and leaves it out of its push. A
+   read that began after the write replaces the value.
+9. On Ravilo Web: on a film's page press Mark Watched, then My List at 1.5 s, and again at 1.8 s. My
+   List stays pressed. `GET /api/tv/playstate` and Jellyfin's `IsFavorite` both agree with it.
