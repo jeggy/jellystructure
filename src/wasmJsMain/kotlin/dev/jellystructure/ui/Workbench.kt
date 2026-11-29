@@ -1076,6 +1076,7 @@ private fun injectWorkbenchStyles() {
         .wb-vchips { display:flex; flex-wrap:wrap; gap:6px; max-height:120px; overflow:auto; }
         .wb-vchip { display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:18px; border:1px solid var(--line-2); background:var(--fill-2); color:var(--ink); cursor:pointer; font-size:.76rem; }
         .wb-vchip.on { background:var(--hi); border-color:transparent; color:#fff; }
+        .wb-vchip.on.muted { background:var(--fill-2); border:1px dashed var(--line-2); color:var(--ink-soft); }   /* DEB-6223 FR-2: a gone title reads muted, not chosen */
         .wb-vcount { font-size:.66rem; line-height:1; padding:1px 6px; border-radius:99px; background:var(--fill-2); border:1px solid var(--line); color:var(--ink-soft); }
         .wb-vchip.on .wb-vcount { background:rgba(255,255,255,.18); border-color:transparent; color:#fff; }
         .wb-vgroup { width:100%; font-size:.66rem; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft); margin:6px 0 2px; }
