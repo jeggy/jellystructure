@@ -141,6 +141,9 @@
   "action.mark_watched": "Merk sum sætt",
   "action.watched": "Sætt",
   "action.trailer": "Trailer",
+  "action.more": {"text": "Meira", "note": "DEB-5840 FR-7 — draft Faroese, review before release."},
+  "action.continue_remove": {"text": "Tak burtur úr Halt fram at síggja", "note": "DEB-5840 FR-7 — draft Faroese, review before release."},
+  "action.continue_restore": {"text": "Vís í Halt fram at síggja", "note": "DEB-5840 FR-7 — draft Faroese, review before release."},
   "action.more_info": "Meira kunning",
   "action.add_list": "Legg í mín lista",
   "action.remove_list": "Tak úr mínum lista",
@@ -460,6 +463,8 @@
   "toast.signed_out_all": "Øll eru ritað út",
   "toast.not_saved": "Kundi ikki goyma tað. Einki er broytt.",
   "toast.not_saved_offline": "Kundi ikki røkka til servaran. Einki er broytt.",
+  "toast.continue_removed": {"text": "Tikið burtur úr Halt fram at síggja", "note": "DEB-5840 FR-7 — draft Faroese, review before release."},
+  "toast.continue_restored": {"text": "Aftur í Halt fram at síggja", "note": "DEB-5840 FR-7 — draft Faroese, review before release."},
   "request.reason.not_allowed": {
     "text": "Hendan vangin kann ikki biðja um titlar.",
     "note": "DEB-5835 (FR-8) — a Request the profile may not make. Draft — the shipped table wins wherever a string already exists."

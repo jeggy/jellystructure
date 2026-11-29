@@ -141,6 +141,9 @@
   "action.mark_watched": "Marker som set",
   "action.watched": "Set",
   "action.trailer": "Trailer",
+  "action.more": {"text": "Mere", "note": "DEB-5840 FR-7 — draft Danish, review before release."},
+  "action.continue_remove": {"text": "Fjern fra Fortsæt med at se", "note": "DEB-5840 FR-7 — draft Danish, review before release."},
+  "action.continue_restore": {"text": "Vis i Fortsæt med at se", "note": "DEB-5840 FR-7 — draft Danish, review before release."},
   "action.more_info": "Mere info",
   "action.add_list": "Tilføj til min liste",
   "action.remove_list": "Fjern fra min liste",
@@ -460,6 +463,8 @@
   "toast.signed_out_all": "Alle er logget ud",
   "toast.not_saved": "Kunne ikke gemme det. Intet er ændret.",
   "toast.not_saved_offline": "Kunne ikke nå serveren. Intet er ændret.",
+  "toast.continue_removed": {"text": "Fjernet fra Fortsæt med at se", "note": "DEB-5840 FR-7 — draft Danish, review before release."},
+  "toast.continue_restored": {"text": "Tilbage i Fortsæt med at se", "note": "DEB-5840 FR-7 — draft Danish, review before release."},
   "request.reason.not_allowed": {
     "text": "Denne profil kan ikke anmode om titler.",
     "note": "DEB-5835 (FR-8) — a Request the profile may not make. Draft — the shipped table wins wherever a string already exists."
