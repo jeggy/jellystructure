@@ -173,6 +173,25 @@ class MovieDetailStore(
             onServer = {},
         )
     }
+
+    /** DEB-5840 — test seam: the overlay a page reads after its playstate arrives. */
+    internal fun seedOverlayForTest(id: String, playstate: CardPlayState) { _playstateOverlay.value = _playstateOverlay.value + (id to playstate) }
+
+    /**
+     * DEB-5840 (FR-6) — take this film out of the viewer's Continue Watching row ([hidden] true) or put it back. Like Mark Watched
+     * under DEB-5835 FR-6: the page shows the new state at once, a second press is ignored until the server answers, the answer
+     * replaces it, and a failure puts it back and says why. [onSaved] runs on a success only (the page's toast).
+     */
+    fun setContinueHidden(hidden: Boolean, onSaved: () -> Unit = {}) {
+        val id = currentId ?: return
+        scope.optimisticToggle(
+            pendingToggles, "continue:$id", _playstateOverlay, listOf(id),
+            optimistic = { (it ?: CardPlayState()).copy(inContinue = !hidden, continueHidden = hidden) },
+            write = { mapOf(id to apiClient.setContinueHidden(id, hidden)) },
+            onFailed = onWriteFailed,
+            onServer = { onSaved() },
+        )
+    }
 }
 
 class SeriesDetailStore(
@@ -297,6 +316,18 @@ class SeriesDetailStore(
             write = { apiClient.setFavorite(id, favorite)?.let { mapOf(id to it) } },
             onFailed = onWriteFailed,
             onServer = {},
+        )
+    }
+
+    /** DEB-5840 (FR-6) — as [MovieDetailStore.setContinueHidden]: the hide is on the series, never an episode (FR-1). */
+    fun setContinueHidden(hidden: Boolean, onSaved: () -> Unit = {}) {
+        val id = currentId ?: return
+        scope.optimisticToggle(
+            pendingToggles, "continue:$id", _playstateOverlay, listOf(id),
+            optimistic = { (it ?: CardPlayState()).copy(inContinue = !hidden, continueHidden = hidden) },
+            write = { mapOf(id to apiClient.setContinueHidden(id, hidden)) },
+            onFailed = onWriteFailed,
+            onServer = { onSaved() },
         )
     }
 }

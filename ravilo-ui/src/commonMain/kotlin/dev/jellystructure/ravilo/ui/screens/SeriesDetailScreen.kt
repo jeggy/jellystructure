@@ -86,6 +86,9 @@ import dev.jellystructure.ravilo.ui.components.DetailSynopsis
 import dev.jellystructure.ravilo.ui.components.GenreChipRow
 import dev.jellystructure.ravilo.ui.components.ImdbChip
 import dev.jellystructure.ravilo.ui.components.MultiEpisodeCard
+import dev.jellystructure.ravilo.ui.components.DetailMoreControl
+import dev.jellystructure.ravilo.ui.components.continueMoreItem
+import dev.jellystructure.ravilo.ui.music.MusicToasts
 import dev.jellystructure.ravilo.ui.components.RaviloButton
 import dev.jellystructure.ravilo.ui.components.SeasonPicker
 import dev.jellystructure.ravilo.ui.components.Tile
@@ -144,6 +147,7 @@ fun SeriesDetailScreen(
     onAnotherFocused: () -> Unit = {},
 ) {
     val colors = RaviloTheme.colors
+    val lang = LocalLang.current   // DEB-5840 — the `⋯` item's toast
     LaunchedEffect(itemId) { store.load(itemId, card) }
     val state by store.state.collectAsState()
     val openingCard by store.openingCard.collectAsState()   // DEB-5839 (FR-4) — the tile's card, for the first load only
@@ -173,6 +177,9 @@ fun SeriesDetailScreen(
                 onMarkEpisode = { epId, played -> store.setEpisodePlayed(epId, played) },
                 onMarkGroup = { epId, played, ids -> store.setEpisodePlayed(epId, played, ids) },
                 onMarkFavorite = { favorite -> store.setFavorite(favorite) },
+                onContinueHidden = { hide ->
+                    store.setContinueHidden(hide) { MusicToasts.show(t(if (hide) "toast.continue_removed" else "toast.continue_restored", lang)) }
+                },
                 onRelatedSelect = onRelatedSelect,
                 onCastSelect = onCastSelect,
                 onGenreSelect = onGenreSelect,
@@ -383,6 +390,8 @@ internal fun SeriesDetailLoaded(
     /** R179 §C.1 — a multi-episode card's toggle: the entry episode and every id in the card's group. */
     onMarkGroup: (String, Boolean, List<String>) -> Unit = { id, played, _ -> onMarkEpisode(id, played) },
     onMarkFavorite: (Boolean) -> Unit,
+    /** DEB-5840 (FR-6) — the `⋯` item: true takes the series out of Continue Watching, false puts it back. */
+    onContinueHidden: (Boolean) -> Unit = {},
     onRelatedSelect: (MediaCard) -> Unit,
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
     onGenreSelect: ((genres: List<String>, sourceTitle: String) -> Unit)?,
@@ -973,6 +982,8 @@ internal fun SeriesDetailLoaded(
                                 onSelect = { showTrailer = true },
                             )
                         }
+                        // DEB-5840 (FR-6) — the last control: absent unless the series is in the viewer's Continue Watching or hidden from it.
+                        DetailMoreControl(continueMoreItem(overlay[detail.card.id]), onSelect = { onContinueHidden(it.hide) }, testTagPrefix = "series-more")
                     }
                 }
             }

@@ -73,7 +73,12 @@ import dev.jellystructure.ravilo.ui.components.DetailLoadingShell
 import dev.jellystructure.ravilo.ui.components.DetailSynopsis
 import dev.jellystructure.ravilo.ui.components.GenreChipRow
 import dev.jellystructure.ravilo.ui.components.ImdbChip
+import dev.jellystructure.ravilo.ui.components.DetailMoreControl
+import dev.jellystructure.ravilo.ui.components.continueMoreItem
+import dev.jellystructure.ravilo.ui.music.MusicToasts
 import dev.jellystructure.ravilo.ui.components.RaviloButton
+import dev.jellystructure.ravilo.ui.i18n.LocalLang
+import dev.jellystructure.ravilo.ui.i18n.t
 import dev.jellystructure.ravilo.ui.components.Tile
 import dev.jellystructure.ravilo.ui.components.TitleLogoOrText
 import dev.jellystructure.ravilo.ui.components.TrailerOverlay
@@ -125,6 +130,7 @@ fun MovieDetailScreen(
     onAnotherFocused: () -> Unit = {},
 ) {
     val colors = RaviloTheme.colors
+    val lang = LocalLang.current   // DEB-5840 — the `⋯` item's toast
     LaunchedEffect(itemId) { store.load(itemId, card) }
     val state by store.state.collectAsState()
     val openingCard by store.openingCard.collectAsState()   // DEB-5839 (FR-4) — the tile's card, for the first load only
@@ -151,6 +157,9 @@ fun MovieDetailScreen(
                 onPlay = onPlay,
                 onMarkPlayed = { played -> store.setPlayed(played) },
                 onMarkFavorite = { favorite -> store.setFavorite(favorite) },
+                onContinueHidden = { hide ->
+                    store.setContinueHidden(hide) { MusicToasts.show(t(if (hide) "toast.continue_removed" else "toast.continue_restored", lang)) }
+                },
                 onRelatedSelect = onRelatedSelect,
                 onCastSelect = onCastSelect,
                 onGenreSelect = onGenreSelect,
@@ -175,6 +184,8 @@ internal fun MovieDetailLoaded(
     onPlay: (MovieDetail) -> Unit,
     onMarkPlayed: (Boolean) -> Unit,
     onMarkFavorite: (Boolean) -> Unit,
+    /** DEB-5840 (FR-6) — the `⋯` item: true takes the film out of Continue Watching, false puts it back. */
+    onContinueHidden: (Boolean) -> Unit = {},
     onRelatedSelect: (MediaCard) -> Unit,
     onCastSelect: ((dev.jellystructure.shared.tv.Person, sourceTitle: String) -> Unit)?,
     onGenreSelect: ((genres: List<String>, sourceTitle: String) -> Unit)?,
@@ -526,6 +537,8 @@ internal fun MovieDetailLoaded(
                             modifier = Modifier.widthIn(min = 150.dp),
                             onSelect = onAnother,
                         )
+                        // DEB-5840 (FR-6) — the last control: absent unless the title is in the viewer's Continue Watching or hidden from it.
+                        DetailMoreControl(continueMoreItem(ps), onSelect = { onContinueHidden(it.hide) }, testTagPrefix = "movie-more")
                     }
                     // DEB-4070 — why a download is waiting or failed (FR-6, FR-7), or that this viewer may not download (FR-2).
                     if (downloadPanel != null) {
