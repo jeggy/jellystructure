@@ -1,5 +1,7 @@
 package dev.jellystructure.ravilo.ui.samsungtv
 
+import kotlinx.coroutines.awaitCancellation
+
 /** A fake TV `sdbd`: answers the handshake, shell commands from [answers], and a sync push; wedges on a second OPEN per connection. */
 class FakeSdbTv(private val answers: Map<String, String>) : SdbDialer {
     val commands = mutableListOf<String>()
@@ -7,6 +9,10 @@ class FakeSdbTv(private val answers: Map<String, String>) : SdbDialer {
     var wedged = false
     val pushed = mutableMapOf<String, ByteArray>()
     var refusePush = false
+    /** What a refused push says after its `FAIL` tag; null is a bare tag. */
+    var pushFailMessage: String? = null
+    /** Shell commands the TV takes and never answers, so the client's timeout is what ends them. */
+    val silent = mutableSetOf<String>()
 
     override suspend fun dial(host: String, port: Int): SdbTransport {
         connections++
@@ -21,6 +27,7 @@ class FakeSdbTv(private val answers: Map<String, String>) : SdbDialer {
         private var stream = ByteArray(0)
         private var pushPath: String? = null
         private var pushData = ByteArray(0)
+        private var mute = false
 
         override suspend fun write(bytes: ByteArray) {
             inbox += bytes
@@ -49,6 +56,7 @@ class FakeSdbTv(private val answers: Map<String, String>) : SdbDialer {
                     if (service == "sync:") { sync = true; return }
                     val command = service.removePrefix("shell:")
                     commands += command
+                    if (command in silent) { mute = true; return }
                     reply(SdbWire.WRTE, 7, a0, (answers[command] ?: "").encodeToByteArray())
                     reply(SdbWire.CLSE, 7, a0)
                 }
@@ -67,7 +75,8 @@ class FakeSdbTv(private val answers: Map<String, String>) : SdbDialer {
                 if (tag == "DONE") {
                     stream = stream.copyOfRange(8, stream.size)
                     pushPath?.let { pushed[it] = pushData }
-                    reply(SdbWire.WRTE, 7, local, (if (refusePush) "FAIL" else "OKAY").encodeToByteArray() + SdbWire.le32(0))
+                    val message = if (refusePush) pushFailMessage?.encodeToByteArray() ?: ByteArray(0) else ByteArray(0)
+                    reply(SdbWire.WRTE, 7, local, (if (refusePush) "FAIL" else "OKAY").encodeToByteArray() + SdbWire.le32(message.size) + message)
                     return
                 }
                 if (stream.size < 8 + n) return
@@ -78,6 +87,7 @@ class FakeSdbTv(private val answers: Map<String, String>) : SdbDialer {
         }
 
         override suspend fun readFully(n: Int): ByteArray {
+            if (outbox.size < n && mute) awaitCancellation()
             if (outbox.size < n) throw SdbException("the TV closed the connection")
             return outbox.copyOfRange(0, n).also { outbox = outbox.copyOfRange(n, outbox.size) }
         }

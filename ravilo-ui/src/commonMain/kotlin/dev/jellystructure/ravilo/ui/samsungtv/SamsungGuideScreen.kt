@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -177,7 +178,7 @@ internal fun GuideBody(screen: GuideScreen, guide: SamsungGuide) {
             },
             ctaVars = when (s.back) { Target.STEP1 -> mapOf("n" to "1"); Target.STEP2 -> mapOf("n" to "2"); Target.STEP3 -> mapOf("n" to "3"); else -> emptyMap() },
             onCta = { guide.back(s.back) },
-        )
+        ) { s.tvSaid?.let { TvSaid(it) } }
     }
 }
 
@@ -251,6 +252,22 @@ private fun Page(
         else Text(rich(str(trouble), colors.text), color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, fontFamily = Sora, textAlign = TextAlign.Center)
     }
     Spacer(Modifier.height(32.dp))
+}
+
+/** DEB-6206 (FR-18) — *The TV said:* and the TV's answer verbatim, in the guide's small text, selectable so it can be copied. */
+@Composable
+private fun TvSaid(answer: String) {
+    val colors = RaviloTheme.colors
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(str("samsungtv.problem.tv_said"), color = colors.textDim, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        SelectionContainer {
+            Text(
+                answer.ifEmpty { str("samsungtv.problem.no_answer") }, color = colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp,
+                fontFamily = if (answer.isEmpty()) Sora else FontFamily.Monospace, textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 /** `**bold**` runs, nothing else. */

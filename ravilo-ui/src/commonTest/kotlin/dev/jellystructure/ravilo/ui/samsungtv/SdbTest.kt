@@ -68,4 +68,60 @@ class SdbTest {
         val tv = FakeSdbTv(emptyMap()).also { it.refusePush = true }
         assertFailsWith<SdbException> { client(tv).push("10.0.0.5", "/x", ByteArray(5)) }
     }
+
+    // ─── DEB-6206 (FR-18) — each step's failure is told apart and carries what the TV said ───
+
+    private val installCommand = "0 vd_appinstall RaviloScrn /home/owner/share/tmp/sdk_tools/RaviloScrn.wgt"
+    private val launchCommand = "0 was_execute RaviloScrn.RaviloScrn"
+    private suspend fun failure(tv: FakeSdbTv) =
+        assertFailsWith<SdbException> { client(tv).install("10.0.0.5", ByteArray(10), "RaviloScrn", "RaviloScrn.RaviloScrn") }
+
+    @Test fun aRefusedPushIsTheSendStepWithTheTvsMessage() = runTest {
+        val tv = FakeSdbTv(emptyMap()).also { it.refusePush = true; it.pushFailMessage = "no space left on device" }
+        val e = failure(tv)
+        assertEquals(SdbStep.SEND, e.step); assertEquals("no space left on device", e.answer)
+        assertEquals(1, tv.connections)   // never reached the install
+    }
+
+    @Test fun aRefusedPushWithNoMessageCarriesTheTag() = runTest {
+        val e = failure(FakeSdbTv(emptyMap()).also { it.refusePush = true })
+        assertEquals(SdbStep.SEND, e.step); assertEquals("FAIL", e.answer)
+    }
+
+    @Test fun anInstallWithoutCompletedIsTheInstallStepWithTheAnswer() = runTest {
+        val e = failure(FakeSdbTv(mapOf(installCommand to "installing\nFailed[118, -12]\n")))
+        assertEquals(SdbStep.INSTALL, e.step); assertEquals("installing\nFailed[118, -12]\n", e.answer)
+    }
+
+    @Test fun aLaunchWithoutLaunchedIsTheLaunchStepAfterTheInstall() = runTest {
+        val tv = FakeSdbTv(mapOf(installCommand to "install completed", launchCommand to "app not found"))
+        val e = failure(tv)
+        assertEquals(SdbStep.LAUNCH, e.step); assertEquals("app not found", e.answer)
+        assertEquals(3, tv.connections)
+    }
+
+    @Test fun anInstallThatNeverAnswersTimesOutAsTheInstallStepWithNoAnswer() = runTest {
+        val tv = FakeSdbTv(mapOf(installCommand to "install completed")).also { it.silent += installCommand }
+        val e = failure(tv)   // the exception, not a cancellation that would strand the screen
+        assertEquals(SdbStep.INSTALL, e.step); assertNull(e.answer)
+    }
+
+    @Test fun aPushThatNeverAnswersTimesOutAsTheSendStep() = runTest {
+        val client = SdbClient(object : SdbDialer {
+            override suspend fun dial(host: String, port: Int) = object : SdbTransport {
+                override suspend fun write(bytes: ByteArray) {}
+                override suspend fun readFully(n: Int): ByteArray = kotlinx.coroutines.awaitCancellation()
+                override fun close() {}
+            }
+        }, pause = {})
+        val e = assertFailsWith<SdbException> { client.install("10.0.0.5", ByteArray(10), "RaviloScrn", "RaviloScrn.RaviloScrn") }
+        assertEquals(SdbStep.SEND, e.step); assertNull(e.answer)
+    }
+
+    @Test fun theTailKeepsTheLastNonEmptyLinesAndCutsAt300() {
+        assertEquals("a\nb\nc", tvAnswerTail("a\n\nb  \r\n\nc\n"))
+        assertEquals("", tvAnswerTail(null)); assertEquals("", tvAnswerTail("  \n\n"))
+        val long = tvAnswerTail("x".repeat(250) + "\n" + "y".repeat(250))
+        assertEquals(300, long.length); assertTrue(long.endsWith("y".repeat(250)))
+    }
 }

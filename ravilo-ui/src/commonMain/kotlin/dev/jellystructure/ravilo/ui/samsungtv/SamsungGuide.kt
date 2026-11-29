@@ -81,8 +81,11 @@ sealed interface GuideScreen {
     }
     data class Installing(val stage: Stage, val fraction: Float?) : GuideScreen
     data class Done(val request: SamsungTvRequest) : GuideScreen
-    /** One sentence ([key] with [vars]) and one button, [back], to the step that fixes it. */
-    data class Problem(val key: String, val vars: Map<String, String>, val back: Target) : GuideScreen
+    /**
+     * One sentence ([key] with [vars]) and one button, [back], to the step that fixes it. A non-null [tvSaid] (DEB-6206, FR-18)
+     * adds *The TV said:* and the TV's answer under the sentence; an empty one is a TV that said nothing.
+     */
+    data class Problem(val key: String, val vars: Map<String, String>, val back: Target, val tvSaid: String? = null) : GuideScreen
 
     enum class Stage { DOWNLOADING, SENDING, INSTALLING }
 }
@@ -176,8 +179,15 @@ class SamsungGuide(
     fun choose(tv: SamsungTv) {
         job?.cancel()
         chosen = tv
-        _screen.value = GuideScreen.Step1(tv, remote)
+        // FR-19 — a 2016 set is below the TV app's floor: no steps, no request.
+        _screen.value = if (tooOld(tv.model)) tooOldProblem() else GuideScreen.Step1(tv, remote)
     }
+
+    /** FR-19 — a model code that reads as a 2016 set; an unreadable one (year unknown) is not too old. */
+    private fun tooOld(model: String?) = model != null && SamsungTv.modelYear(model) == TOO_OLD_YEAR
+
+    /** FR-19 — its one button goes back to where the viewer came from: the overview if they have requests, else the scan. */
+    private fun tooOldProblem() = GuideScreen.Problem("samsungtv.problem.too_old", emptyMap(), home)
 
     /** *Set up this TV* on a *Not set up* card (FR-15): FR-3's steps for that TV, not a scan of every TV. */
     fun setUp(card: TvCard) { card.tv?.let(::choose) }
@@ -235,6 +245,7 @@ class SamsungGuide(
     /** Step 4: read the TV's id over `sdb`, send the request, and go home to the overview, which shows the server's answer (FR-15). */
     fun sendRequest() {
         val tv = chosen ?: return find()
+        if (tooOld(tv.model)) { job?.cancel(); _screen.value = tooOldProblem(); return }   // FR-19 — never a request for a 2016 set
         go {
             _screen.value = GuideScreen.Ask(tv, busy = true)
             val duid = try { platform.sdb.readDuid(tv.ip) } catch (e: SdbException) {
@@ -268,6 +279,7 @@ class SamsungGuide(
     fun askAgain(card: TvCard) {
         val r = card.request
         if (card.action != CardAction.ASK_AGAIN || r == null) return
+        if (tooOld(r.model)) { job?.cancel(); _screen.value = tooOldProblem(); return }
         if (!card.unfound) { setUp(card); return }
         go {
             val tv = lookFor(r) ?: return@go noTv()
@@ -308,6 +320,7 @@ class SamsungGuide(
      */
     fun install(card: TvCard) {
         val r = card.request ?: return
+        if (tooOld(r.model) || tooOld(card.tv?.model)) { job?.cancel(); _screen.value = tooOldProblem(); return }   // FR-19 — no download, no push
         val tvs = listOfNotNull(card.tv) + card.candidates
         go {
             val tv = when (tvs.size) {
@@ -317,6 +330,7 @@ class SamsungGuide(
                     ?: run { _screen.value = GuideScreen.Problem("samsungtv.problem.wrong_tv", emptyMap(), Target.OVERVIEW); return@go }
             }
             chosen = tv
+            if (tooOld(tv.model)) { _screen.value = tooOldProblem(); return@go }
             checkThenInstall(tv, r)
         }
     }
@@ -354,8 +368,15 @@ class SamsungGuide(
                 }
             }
         } catch (e: SdbException) {
-            platform.log("samsung guide: install failed: ${e.message}")
-            _screen.value = GuideScreen.Problem("samsungtv.problem.install", emptyMap(), Target.STEP3); return
+            platform.log("samsung guide: install failed at ${e.step}: ${e.message}: ${e.answer?.trim()?.take(500)}")
+            val said = tvAnswerTail(e.answer)
+            // FR-18 — the launch comes after the install: the package is on the TV, so that is Done, not a failure.
+            val problem = when (e.step) {
+                SdbStep.LAUNCH -> null
+                SdbStep.SEND -> GuideScreen.Problem("samsungtv.problem.send", emptyMap(), Target.OVERVIEW, said)
+                else -> GuideScreen.Problem("samsungtv.problem.install", emptyMap(), Target.STEP3, said)
+            }
+            if (problem != null) { _screen.value = problem; return }
         }
         // FR-11 — what this phone installed is the version to show when the TV's own answer is not known.
         r.readyFromRelease?.let { platform.rememberInstalledTag(r.duid, it) }
@@ -368,5 +389,13 @@ class SamsungGuide(
     companion object {
         const val PACKAGE_ID = "RaviloScrn"
         const val APP_ID = "RaviloScrn.RaviloScrn"
+        /** FR-19 — Tizen 2.4, the one model year below the TV app's engine floor (DEB-6206). */
+        private const val TOO_OLD_YEAR = 2016
     }
 }
+
+private const val TV_SAID_MAX = 300
+
+/** FR-18 — the TV's answer as the problem screen shows it: its last non-empty lines, cut to [TV_SAID_MAX] characters; empty when it said nothing. */
+internal fun tvAnswerTail(answer: String?): String =
+    answer.orEmpty().lines().map { it.trimEnd() }.filter { it.isNotBlank() }.joinToString("\n").takeLast(TV_SAID_MAX).trim()

@@ -205,4 +205,19 @@ class GuideScreenshotsTest {
             }
         }
     }
+
+    /** DEB-6206 (FR-18, FR-19) — the install problem with the TV's answer, with none, and the `fo` too-old screen at 200 %. */
+    @Test fun `the install problem shows the TV's answer and a 2016 TV is told it is too old`() {
+        val dir = shots()
+        val said = "Failed[118, -12]"
+        for ((themeName, colors) in themes) {
+            render(dir, "60-problem-install-tv-said", themeName, colors, GuideScreen.Problem("samsungtv.problem.install", emptyMap(), Target.STEP3, said)) {
+                onNodeWithText(said).assertIsDisplayed(); onNodeWithText("The TV said:").assertIsDisplayed()
+            }
+            render(dir, "61-problem-send-no-answer", themeName, colors, GuideScreen.Problem("samsungtv.problem.send", emptyMap(), Target.OVERVIEW, "")) {
+                onNodeWithText("(no answer)").assertIsDisplayed()
+            }
+            render(dir, "62-problem-too-old-fo-200", themeName, colors, GuideScreen.Problem("samsungtv.problem.too_old", emptyMap(), Target.OVERVIEW), locale = "fo", fontScale = 2f)
+        }
+    }
 }

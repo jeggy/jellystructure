@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** DEB-4843 (FR-2–FR-7, FR-9) — every transition of the guide, every auto-check branch, the returning-user shortcut. */
@@ -37,10 +38,12 @@ class GuideTest {
         val tvIp: String = "192.168.1.9",
         val answers: Map<String, String> = mapOf("0 getduid" to duid),
         var covers: Set<String>? = setOf(duid),
+        installAnswer: String = "install completed",
+        launchAnswer: String = "launched",
     ) : SamsungTvPlatform {
         val fake = FakeSdbTv(answers + mapOf(
-            "0 vd_appinstall RaviloScrn /home/owner/share/tmp/sdk_tools/RaviloScrn.wgt" to "install completed",
-            "0 was_execute RaviloScrn.RaviloScrn" to "launched",
+            "0 vd_appinstall RaviloScrn /home/owner/share/tmp/sdk_tools/RaviloScrn.wgt" to installAnswer,
+            "0 was_execute RaviloScrn.RaviloScrn" to launchAnswer,
         ))
         var downloads = 0
         /** What the TV answers for `…/applications/RaviloScrn.RaviloScrn`; null = nothing answered. */
@@ -506,6 +509,75 @@ class GuideTest {
         g.install(ov.cards.single()); advanceUntilIdle()
         assertEquals("samsungtv.problem.not_covered", assertIs<GuideScreen.Problem>(g.screen.value).key)
         assertEquals(1, phone.fake.connections)   // only the id read; nothing was pushed
+    }
+
+    // ─── DEB-6206 (FR-18, FR-19) — a failed install says which step and what the TV said; a 2016 TV is told it is too old ───
+
+    private val installCommand = "0 vd_appinstall RaviloScrn /home/owner/share/tmp/sdk_tools/RaviloScrn.wgt"
+
+    @Test fun aRefusedPushIsTheSendProblemWithTheTvsMessage() = runTest {
+        val phone = Phone().also { it.fake.refusePush = true; it.fake.pushFailMessage = "no space left on device" }
+        val (g, ov) = opened(phone, row("READY", duid, wgt)); g.install(ov.cards.single()); advanceUntilIdle()
+        assertEquals(GuideScreen.Problem("samsungtv.problem.send", emptyMap(), Target.OVERVIEW, "no space left on device"), g.screen.value)
+        assertEquals(2, phone.fake.connections)   // the id read and the push; nothing was installed
+    }
+
+    @Test fun aFailedInstallIsTheInstallProblemWithTheLastLinesCutAt300() = runTest {
+        val noisy = "first line\n" + "x".repeat(280) + "\n\nFailed[118, -12]\n"
+        val phone = Phone(installAnswer = noisy)
+        val (g, ov) = opened(phone, row("READY", duid, wgt)); g.install(ov.cards.single()); advanceUntilIdle()
+        val p = assertIs<GuideScreen.Problem>(g.screen.value)
+        assertEquals("samsungtv.problem.install", p.key); assertEquals(Target.STEP3, p.back)
+        assertEquals(300, p.tvSaid?.length); assertTrue(p.tvSaid!!.endsWith("\nFailed[118, -12]"))
+        assertFalse("first line" in p.tvSaid!!)
+    }
+
+    @Test fun aFailedLaunchIsDoneWithTheInstalledTagKept() = runTest {
+        val phone = Phone(launchAnswer = "app not found")
+        val (g, ov) = opened(phone, row("READY", duid, wgt).copy(readyFromRelease = "v1.71")); g.install(ov.cards.single()); advanceUntilIdle()
+        assertIs<GuideScreen.Done>(g.screen.value)
+        assertEquals("v1.71", phone.tags[duid])
+    }
+
+    @Test fun anInstallThatNeverAnswersIsTheInstallProblemWithNoAnswer() = runTest {
+        val phone = Phone().also { it.fake.silent += installCommand }
+        val (g, ov) = opened(phone, row("READY", duid, wgt)); g.install(ov.cards.single()); advanceUntilIdle()
+        assertEquals(GuideScreen.Problem("samsungtv.problem.install", emptyMap(), Target.STEP3, ""), g.screen.value)   // empty: the screen says *(no answer)*
+    }
+
+    @Test fun aTvFromTwentySixteenPickedFromTheListIsTooOldAndNoRequestIsSent() = runTest {
+        val b = Backend(); val phone = Phone(tv = tvBody().replace("UE55RU7445", "UE55KU7445")); val g = guide(phone, b)
+        g.open(); advanceUntilIdle(); g.find(); advanceUntilIdle()
+        g.choose(assertIs<GuideScreen.Pick>(g.screen.value).tvs[0])
+        assertEquals(GuideScreen.Problem("samsungtv.problem.too_old", emptyMap(), Target.FIND), g.screen.value)
+        g.next(); assertIs<GuideScreen.Problem>(g.screen.value)   // no step to move on to
+        g.sendRequest(); advanceUntilIdle()
+        assertNull(b.created); assertEquals(0, phone.fake.connections)
+    }
+
+    @Test fun aReady2016RowsInstallOnTvIsTooOldWithNoDownloadAndNoPush() = runTest {
+        val phone = Phone(tv = tvBody().replace("UE55RU7445", "UE55KU7445"))
+        val (g, ov) = opened(phone, row("READY", duid, wgt).copy(model = "UE55KU7445"))
+        g.install(ov.cards.single()); advanceUntilIdle()
+        assertEquals(GuideScreen.Problem("samsungtv.problem.too_old", emptyMap(), Target.OVERVIEW), g.screen.value)
+        assertEquals(0, phone.downloads); assertEquals(0, phone.fake.connections); assertTrue(phone.fake.pushed.isEmpty())
+    }
+
+    @Test fun aNotSetUp2016CardIsTooOldToo() = runTest {
+        val phone = Phone(tv = tvBody().replace("UE55RU7445", "UE55KU7445"))
+        val (g, ov) = opened(phone, row("READY", "AAAAAAAAAAAAA", wgt))   // another TV's request; this one has no card of its own
+        g.setUp(ov.cards.first { it.badge == Badge.NOT_SET_UP }); advanceUntilIdle()
+        assertEquals("samsungtv.problem.too_old", assertIs<GuideScreen.Problem>(g.screen.value).key)
+    }
+
+    @Test fun a2017TvTakesTheNormalPath() = runTest {
+        val phone = Phone(tv = tvBody().replace("UE55RU7445", "UE55MU7445"))
+        val g = guide(phone, Backend()); g.find(); advanceUntilIdle()
+        g.choose(assertIs<GuideScreen.Pick>(g.screen.value).tvs[0])
+        assertIs<GuideScreen.Step1>(g.screen.value)
+        val (g2, ov) = opened(phone, row("READY", duid, wgt).copy(model = "UE55MU7445", name = "Living"))
+        g2.install(ov.cards.single()); advanceUntilIdle()
+        assertIs<GuideScreen.Done>(g2.screen.value)
     }
 
     // ─── DEB-6188 (FR-16) — a Ready TV the scan did not find still has a button, and the tap looks for the TV ─────

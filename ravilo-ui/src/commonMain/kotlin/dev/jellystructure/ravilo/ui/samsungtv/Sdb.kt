@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.samsungtv
 
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 
@@ -23,7 +24,14 @@ fun interface SdbDialer {
     suspend fun dial(host: String, port: Int): SdbTransport
 }
 
-class SdbException(message: String) : Exception(message)
+/** DEB-6206 (FR-18) — the three steps of an install, told apart so the phone can say which one failed. */
+enum class SdbStep { SEND, INSTALL, LAUNCH }
+
+/**
+ * [step] is the install step that failed, null outside an install. [answer] is what the TV said there, verbatim: null when it said
+ * nothing (a timeout, a closed connection), so the screen can say so.
+ */
+class SdbException(message: String, val step: SdbStep? = null, val answer: String? = null) : Exception(message)
 
 internal class SdbPacket(val command: Int, val arg0: Int, val arg1: Int, val data: ByteArray = ByteArray(0))
 
@@ -135,6 +143,9 @@ class SdbClient(
                 log("sdb $what: connected, ${s.handshake().take(200)}")
                 try { block(s) } finally { s.close() }
             }
+        } catch (e: TimeoutCancellationException) {
+            // A timeout is the step's failure, not a cancellation: left alone it would end the guide's job and strand its screen.
+            throw SdbException("the TV did not answer $what in time")
         } finally {
             t.close()
         }
@@ -161,10 +172,15 @@ class SdbClient(
                 onProgress(at.toLong())
             }
             s.write("DONE".encodeToByteArray() + SdbWire.le32(0))
-            val reply = s.read(atLeast = 8)
+            var reply = s.read(atLeast = 8)
+            if (reply.size < 8) throw SdbException("the TV closed the connection")
             val tag = reply.copyOfRange(0, 4).decodeToString()
-            log("sdb push $remotePath -> $tag (${bytes.size} bytes)")
-            if (tag != "OKAY") throw SdbException("the TV refused the file")
+            // A FAIL carries its message after the length; the tag alone is what there is when it has none.
+            val messageLength = SdbWire.readLe32(reply, 4).coerceIn(0, 4096)
+            if (tag != "OKAY" && messageLength > 0 && reply.size < 8 + messageLength) reply += s.read(atLeast = 8 + messageLength - reply.size)
+            val message = if (tag == "OKAY") "" else reply.copyOfRange(8, minOf(reply.size, 8 + messageLength)).decodeToString().trim()
+            log("sdb push $remotePath -> $tag${if (message.isEmpty()) "" else " $message"} (${bytes.size} bytes)")
+            if (tag != "OKAY") throw SdbException("the TV refused the file", answer = message.ifEmpty { tag })
         }
 
     /** The TV's device id: the first 8–32 character run of capitals and digits in the answer. */
@@ -173,18 +189,31 @@ class SdbClient(
         return DuidParse.first(answer) ?: throw SdbException("this TV did not give its ID")
     }
 
-    /** Push, wait, `vd_appinstall`, wait, launch — each on its own connection. Each step's answer text is checked. */
+    /**
+     * Push, wait, `vd_appinstall`, wait, launch — each on its own connection. Each step's answer text is checked. A failure is an
+     * [SdbException] whose [SdbException.step] says which step and whose [SdbException.answer] is what the TV said there. A
+     * [SdbStep.LAUNCH] failure comes after the package is installed.
+     */
     suspend fun install(host: String, wgt: ByteArray, packageId: String, appId: String, onStage: (Stage, Long) -> Unit = { _, _ -> }) {
         val remote = "$TV_TMP/$packageId.wgt"
         onStage(Stage.SENDING, 0)
-        push(host, remote, wgt, { onStage(Stage.SENDING, it) })
+        inStep(SdbStep.SEND) { push(host, remote, wgt, { onStage(Stage.SENDING, it) }) }
         pause()
         onStage(Stage.INSTALLING, 0)
-        val installed = shell(host, "0 vd_appinstall $packageId $remote", timeoutMs = 240_000)
-        if (!installed.contains("install completed")) throw SdbException("the TV did not finish installing")
+        inStep(SdbStep.INSTALL) {
+            val installed = shell(host, "0 vd_appinstall $packageId $remote", timeoutMs = 240_000)
+            if (!installed.contains("install completed")) throw SdbException("the TV did not finish installing", answer = installed)
+        }
         pause()
-        val launched = shell(host, "0 was_execute $appId", timeoutMs = 60_000)
-        if (!launched.contains("launched")) throw SdbException("the TV did not open the app")
+        inStep(SdbStep.LAUNCH) {
+            val launched = shell(host, "0 was_execute $appId", timeoutMs = 60_000)
+            if (!launched.contains("launched")) throw SdbException("the TV did not open the app", answer = launched)
+        }
+    }
+
+    /** Names [step] on whatever [SdbException] [block] throws, keeping its message and answer. */
+    private suspend fun inStep(step: SdbStep, block: suspend () -> Unit) {
+        try { block() } catch (e: SdbException) { throw if (e.step != null) e else SdbException(e.message ?: "", step, e.answer) }
     }
 
     enum class Stage { SENDING, INSTALLING }

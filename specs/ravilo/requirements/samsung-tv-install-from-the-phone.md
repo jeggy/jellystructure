@@ -337,7 +337,7 @@ The owner, on DEB-6206: *"didn't work to install on the other tizen tv."* His se
 - An unreadable model code (year *unknown*) is unchanged. The phone doesn't guess.
 
 **What it changes elsewhere.**
-- **FR-8:** three new keys, compiled in by `generateRaviloStrings`:
+- **FR-8:** three new keys, compiled in by `generateRaviloStrings`, and a fourth, `samsungtv.problem.no_answer`, the *(no answer)* of FR-18's timeout (en *(no answer)* · da *(intet svar)* · fo *(einki svar)*; added with the build, DEB-6216):
   - `samsungtv.problem.send`: en *The TV didn't take the file. Restart it and try again.* · da *TV’et tog ikke imod filen. Genstart det og prøv igen.* · fo *Sjónvarpið tók ikki ímóti fíluni. Start tað umaftur og royn aftur.*
   - `samsungtv.problem.tv_said`: en *The TV said:* · da *TV’et svarede:* · fo *Sjónvarpið svaraði:*
   - `samsungtv.problem.too_old`: en *This TV is too old for Ravilo. It needs a Samsung TV from 2017 or later.* · da *Dette TV er for gammelt til Ravilo. Det kræver et Samsung-TV fra 2017 eller nyere.* · fo *Hetta sjónvarpið er ov gamalt til Ravilo. Tað krevur eitt Samsung-sjónvarp frá 2017 ella nýggjari.*
