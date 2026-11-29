@@ -2424,14 +2424,17 @@ class PlaybackService(
         val uid = device.jellyfinUserId
         if (favorite) jellyfinClient.markFavorite(base, token, uid, jellyfinId)
         else jellyfinClient.unmarkFavorite(base, token, uid, jellyfinId)
+        PlaystateCache.noteMarkLanded(uid, listOf(jellyfinId))   // DEB-6307 (FR-230-9) — after the write, before the read-back
         val jf = jellyfinClient.getUserDataBulk(base, token, uid, listOf(jellyfinId)).firstOrNull() ?: return null
         val ud = jf.userData ?: return null
-        return CardPlayState(
+        val state = CardPlayState(
             resumeMs  = ud.playbackPositionTicks / TICKS_PER_MS,
             played    = ud.played && !(jf.type == "Series" && jf.recursiveItemCount == 0),
             playedPct = (ud.playedPercentage?.toFloat() ?: 0f) / 100f,
             favorite  = ud.isFavorite,
         )
+        PlaystateCache.patch(uid, mapOf(jellyfinId to state))   // DEB-6307 (FR-230-7) — no invalidatePlaystate: a favourite moves nothing in Continue
+        return state
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────

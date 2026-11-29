@@ -57,6 +57,7 @@ class PlaybackStopIntegrationTest {
         var psidSeq = 0
         var position = mutableMapOf<String, Long>()             // item → ticks Jellyfin holds
         var played = mutableMapOf<String, Boolean>()
+        var favorite = mutableMapOf<String, Boolean>()
         /** When set: this many ms after a user-data write for the item, a stray stop at 0 resets the place. */
         var strayStopAfterMs: Long? = null
     }
@@ -81,9 +82,10 @@ class PlaybackStopIntegrationTest {
                 get("/Items") {
                     val ids = (call.request.queryParameters["Ids"] ?: call.request.queryParameters["ids"]).orEmpty().split(',').filter { it.isNotBlank() }
                     val snap = fake.lock.withLock { ids.associateWith { (fake.position[it] ?: 0L) to (fake.played[it] ?: false) } }
+                    val favs = fake.lock.withLock { ids.associateWith { fake.favorite[it] ?: false } }
                     val rows = ids.joinToString(",") { id ->
                         val (pos, pl) = snap.getValue(id)
-                        """{"Id":"$id","Type":"Episode","UserData":{"PlaybackPositionTicks":$pos,"Played":$pl}}"""
+                        """{"Id":"$id","Type":"Episode","UserData":{"PlaybackPositionTicks":$pos,"Played":$pl,"IsFavorite":${favs.getValue(id)}}}"""
                     }
                     call.respondText("""{"Items":[$rows],"TotalRecordCount":${ids.size}}""", ContentType.Application.Json)
                 }
@@ -123,6 +125,14 @@ class PlaybackStopIntegrationTest {
                 post("/UserPlayedItems/{id}") {
                     val id = call.parameters["id"]!!
                     fake.lock.withLock { fake.played[id] = true; fake.position[id] = 0L; fake.markedPlayed += id }
+                    call.respondText("{}", ContentType.Application.Json)
+                }
+                post("/UserFavoriteItems/{id}") {
+                    fake.lock.withLock { fake.favorite[call.parameters["id"]!!] = true }
+                    call.respondText("{}", ContentType.Application.Json)
+                }
+                delete("/UserFavoriteItems/{id}") {
+                    fake.lock.withLock { fake.favorite[call.parameters["id"]!!] = false }
                     call.respondText("{}", ContentType.Application.Json)
                 }
                 delete("/UserPlayedItems/{id}") {
@@ -299,5 +309,23 @@ class PlaybackStopIntegrationTest {
             assertEquals(1, w.size, "one position write: $w")
             assertTrue("\"PlaybackPositionTicks\":0" in w.single().second && "\"Played\"" !in w.single().second, w.single().second)
         }
+    }
+
+    /** DEB-6307 (FR-230-7, FR-230-9) — a My List press is the cache's answer at once, and an older refresh read cannot undo it. */
+    @Test
+    fun `a favourite write is the playstate cache's answer at once and an older read cannot undo it`() = rig("cache-fav") {
+        val tv = device("phone-cache-fav")
+        val uid = tv.jellyfinUserId
+        PlaystateCache.replaceForTest(uid, mapOf("film-a" to dev.jellystructure.shared.tv.CardPlayState(favorite = true)))
+        assertEquals(false, service.setFavorite(tv, "film-a", false)?.favorite)
+        assertEquals(false, PlaystateCache.get(uid)["film-a"]?.favorite)
+        assertEquals(true, service.setFavorite(tv, "film-a", true)?.favorite)
+        assertEquals(true, PlaystateCache.get(uid)["film-a"]?.favorite)
+        service.setFavorite(tv, "film-a", false)
+        // a refresh whose read began before the write, still carrying favorite=true: dropped for that id
+        val stale = mapOf("film-a" to dev.jellystructure.shared.tv.CardPlayState(favorite = true))
+        assertEquals(emptySet(), PlaystateCache.withoutPreMarkReads(uid, stale, began = 0L).keys)
+        // a read that began after the write replaces it
+        assertEquals(setOf("film-a"), PlaystateCache.withoutPreMarkReads(uid, stale, began = Long.MAX_VALUE).keys)
     }
 }
