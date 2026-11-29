@@ -56,7 +56,7 @@ data class AcquisitionRecord(
     val episodesDone: Int = 0,                        // series only
     val firstAvailable: Boolean = false,             // series only
     val itemId: String? = null,                       // library id once AVAILABLE
-    val reason: String? = null,                       // FAILED detail
+    val reason: String? = null,                       // FAILED detail — English text for the admin and installed apps; Ravilo draws [reasonCode] instead
     val retryable: Boolean = false,
     val eta: String? = null,
     val downloadRate: String? = null,
@@ -68,4 +68,8 @@ data class AcquisitionRecord(
     // Phase 139 — true when [language] resolved to a `strict` intent and the title isn't AVAILABLE yet:
     // the UI shows "waiting for a <label> release" + a Change-language action instead of a generic stall.
     val languageStrictWaiting: Boolean = false,
+    // DEB-5835 (FR-8) — why a Request was refused, as a code the client words in the viewer's language:
+    // `not_allowed`, `not_set_up`, `language_not_set_up`, `request_failed`. Null on every other record,
+    // and from an older server; an unknown value draws no line.
+    val reasonCode: String? = null,
 )

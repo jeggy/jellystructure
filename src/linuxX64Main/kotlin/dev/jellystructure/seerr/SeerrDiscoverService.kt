@@ -199,7 +199,7 @@ class SeerrDiscoverService(
             .map { toDiscoverEntry(it, libByTmdb) }
     }
 
-    suspend fun getEntry(mediaType: String, tmdbId: Int, userId: String? = null, isKids: Boolean = false, device: DeviceData? = null): DiscoverDetail? {
+    suspend fun getEntry(mediaType: String, tmdbId: Int, userId: String? = null, isKids: Boolean = false, device: DeviceData? = null, isAdmin: Boolean = false): DiscoverDetail? {
         val seerr = seerr() ?: return null
         val lib = library(device)
         if (tmdbId in lib.hidden) return null   // DEB-2518 (FR-4) — as the held title's own detail answers
@@ -209,6 +209,7 @@ class SeerrDiscoverService(
         val appLang = userId?.let { raviloConfigService.getConfig(it).uiLanguage }
         fun List<SeerrGenre>.labelled() = map { g -> g.id?.let { GenreCatalog.label(it, appLang) } ?: g.name }
         val (languages, defaultLanguage) = requestLanguageService?.optionsFor(viewerDefault, isKids) ?: (emptyList<dev.jellystructure.shared.tv.RequestLanguageOption>() to null)
+        val canRequest = userId?.let { mayRequest(it, isAdmin) }   // DEB-5835 (FR-8) — the rule request() applies
         return if (mediaType == "tv") {
             val d = seerrClient.tvDetails(seerr.url, seerr.apiKey, tmdbId) ?: return null
             val entry = RequestEntry(
@@ -226,6 +227,7 @@ class SeerrDiscoverService(
                 cast = d.credits.cast.map(::toPerson),
                 languages = languages,
                 defaultLanguage = defaultLanguage,
+                canRequest = canRequest,
             )
         } else {
             val d = seerrClient.movieDetails(seerr.url, seerr.apiKey, tmdbId) ?: return null
@@ -244,6 +246,7 @@ class SeerrDiscoverService(
                 cast = d.credits.cast.map(::toPerson),
                 languages = languages,
                 defaultLanguage = defaultLanguage,
+                canRequest = canRequest,
             )
         }
     }
@@ -286,15 +289,18 @@ class SeerrDiscoverService(
         return profileId?.let { it to intent.label }
     }
 
+    /** DEB-5835 (FR-8) — the one rule for who may request: an admin, or a profile whose Discover config allows it. */
+    private fun mayRequest(userId: String, isAdmin: Boolean): Boolean =
+        isAdmin || raviloConfigService.getConfig(userId).discover.canRequest
+
     suspend fun request(userId: String, isAdmin: Boolean, mediaType: String, tmdbId: Int, title: String, language: String? = null, isKids: Boolean = false, choice: RequestChoice? = null): AcquisitionRecord {
         val mediaKind = if (mediaType == "tv") MediaKind.SERIES else MediaKind.MOVIE
         val itemKey = "tmdb:$tmdbId"
-        val d = raviloConfigService.getConfig(userId).discover
-        if (!(isAdmin || d.canRequest)) {
-            return AcquisitionRecord(itemKey, mediaKind, AcquisitionStatus.FAILED, tmdbId, title, reason = "not allowed to request — ask the owner", retryable = false)
+        if (!mayRequest(userId, isAdmin)) {
+            return AcquisitionRecord(itemKey, mediaKind, AcquisitionStatus.FAILED, tmdbId, title, reason = "not allowed to request — ask the owner", reasonCode = "not_allowed", retryable = false)
         }
         val seerr = seerr()
-            ?: return AcquisitionRecord(itemKey, mediaKind, AcquisitionStatus.FAILED, tmdbId, title, reason = "Seerr not configured", retryable = true)
+            ?: return AcquisitionRecord(itemKey, mediaKind, AcquisitionStatus.FAILED, tmdbId, title, reason = "Seerr not configured", reasonCode = "not_set_up", retryable = true)
 
         val langSvc = requestLanguageService
         val viewerDefault = raviloConfigService.getBehaviourOverlay(userId).requestLanguage
@@ -312,6 +318,7 @@ class SeerrDiscoverService(
             return AcquisitionRecord(
                 itemKey, mediaKind, AcquisitionStatus.FAILED, tmdbId, title,
                 reason = "\"${resolvedIntent.label}\" isn't set up in Radarr/Sonarr yet — ask the admin to check Settings ▸ Download tools ▸ Request languages",
+                reasonCode = "language_not_set_up",
                 retryable = true,
             )
         }
@@ -324,7 +331,7 @@ class SeerrDiscoverService(
         if (seerrUserId == null) Logger.warn("Seerr: couldn't resolve/provision a Seerr account for Jellyfin user $userId — request will be unattributed", "seerr")
         val result = seerrClient.createRequest(seerr.url, seerr.apiKey, mediaType, tmdbId, profileId, tagIds, seerrUserId,
             serverId = choice?.serverId, rootFolder = choice?.rootFolder, is4k = choice?.is4k == true)
-            ?: return AcquisitionRecord(itemKey, mediaKind, AcquisitionStatus.FAILED, tmdbId, title, reason = "Seerr request failed", retryable = true)
+            ?: return AcquisitionRecord(itemKey, mediaKind, AcquisitionStatus.FAILED, tmdbId, title, reason = "Seerr request failed", reasonCode = "request_failed", retryable = true)
         // Bug fix: this used to save unconditionally *before* createRequest, so a failed Seerr call
         // (network hiccup, Seerr-side rejection, etc.) still left a local "you requested this" row —
         // jellystructure then treated the title as permanently "in progress" on the Request tab even

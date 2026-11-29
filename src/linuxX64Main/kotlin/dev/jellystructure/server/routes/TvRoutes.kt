@@ -1042,7 +1042,7 @@ fun Route.tvRoutes(
         val device = call.attributes[DeviceKey]
         val mediaType = call.parameters["mediaType"] ?: return@get call.respond(HttpStatusCode.BadRequest)
         val tmdbId = call.parameters["tmdbId"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
-        val detail = seerrDiscoverService?.getEntry(mediaType, tmdbId, device.jellyfinUserId, device.isKids, device) ?: return@get call.respond(HttpStatusCode.NotFound)
+        val detail = seerrDiscoverService?.getEntry(mediaType, tmdbId, device.jellyfinUserId, device.isKids, device, device.isAdmin) ?: return@get call.respond(HttpStatusCode.NotFound)
         call.respond(detail)
     }
 

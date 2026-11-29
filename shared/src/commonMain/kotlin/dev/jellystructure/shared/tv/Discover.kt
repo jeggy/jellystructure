@@ -82,6 +82,9 @@ data class DiscoverDetail(
     // what actually backs the Request-press screen.
     val languages: List<RequestLanguageOption> = emptyList(),
     val defaultLanguage: String? = null,
+    // DEB-5835 (FR-8) — whether this viewer may request (the rule `request()` applies: admin, or the
+    // profile's `discover.canRequest`). Null from an older server, which the client reads as "today".
+    val canRequest: Boolean? = null,
 )
 
 /** Phase 56/R49 — the WS `acquisition_changed` payload envelope (record inline). */
