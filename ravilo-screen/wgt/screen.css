@@ -269,10 +269,11 @@
     .hero-dot { width: 16px; height: 16px; border-radius: 8px; background: rgba(255,255,255,.72); opacity: .35; transition: opacity .3s linear; }
     .hero-dot + .hero-dot { margin-left: 16px; }
     .hero-dot.on { width: 56px; background: #7b6ef0; opacity: 1; }
-    .hero-copy { position: absolute; z-index: 1; left: 5%; bottom: 12%; max-width: 55%; text-shadow: 0 2px 8px #000; }
-    .hero-kicker { color: #3fb6f5; text-transform: uppercase; font-size: 18px; letter-spacing: 2px; font-weight: 700; }
-    .hero-title { font-size: 54px; font-weight: 700; line-height: 1.12; }
-    .hero-synopsis { font-size: 20px; color: #AEB4CB; line-height: 1.4; margin-top: 16px; }
+    .hero-copy { position: absolute; z-index: 1; left: 5%; bottom: 12%; max-width: 1120px; text-shadow: 0 2px 8px #000; }
+    /* DEB-5852 (FR-1) — HeroCarousel.kt at 2 px per dp: the kicker 11 sp, the title 34 / 40 sp (TitleLogo's default), the synopsis 14 sp / 20 sp, the logo 300 x 80 dp. */
+    .hero-kicker { color: #3fb6f5; text-transform: uppercase; font-size: 22px; letter-spacing: 2px; font-weight: 700; }
+    .hero-title { font-size: 68px; font-weight: 700; line-height: 80px; letter-spacing: -1px; }
+    .hero-synopsis { font-size: 28px; color: #AEB4CB; line-height: 40px; margin-top: 20px; }
     .home-section { margin-top: 72px; }
     #shell-body .home-heading { margin: 0 0 20px; font-size: 32px; line-height: 40px; font-weight: 650; color: #F3F4FB; }   /* the id keeps Settings' `#shell-body h2` from winning */
     /* DEB-5487 FR-39/FR-41 — the page and its rails move by transform (opacity and transform only, FR-14), never by scrolling.
@@ -339,7 +340,7 @@
     .detail-btn.focused::after, .set-choice.focused::after, .set-switch.focused::after, #nav-profile.focused::after, .detail-btn.primary.focused::before { opacity: 1; }
     .home-tile.focused .tile-frame::after, .home-tile.focused .tile-see-all::after, .home-channel.focused::after, .detail-ep.focused::after,
     .detail-face.focused::after, .detail-synopsis.focused::after, .detail-ep-toggle.focused::after { opacity: 1; }
-    .hero-logo { display: block; max-width: 430px; max-height: 140px; object-fit: contain; object-position: left bottom; }
+    .hero-logo { display: block; max-width: 600px; max-height: 160px; object-fit: contain; object-position: left bottom; }
     .hero-badge { display: inline-block; margin-top: 14px; padding: 6px 12px; border-radius: 7px; background: rgba(0,0,0,.62); font-size: 17px; }
     /* DEB-5852 (FR-4) — Tile.kt's progress: 8 px (4 dp) on the foot of the art, the accent over progressBg. It sits after the frame in the DOM and is drawn
        over the art's last 8 px by its negative margin, so the title does not move. */

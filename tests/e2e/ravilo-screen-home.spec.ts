@@ -358,6 +358,16 @@ test.describe("Tizen Home draws Android TV's sizes at 2 px per dp (DEB-5852, FR-
     expect(across).toBeLessThanOrEqual(6);
   });
 
+  test("the hero's type is HeroCarousel's at 2 px per dp: title 68 / 80, synopsis 28 / 40, kicker 22", async ({ page }) => {
+    await boot(page, wideFeed(1, 3));
+    const hero = page.locator("#home-hero .hero-slide.on");
+    await expect(hero.locator(".hero-title")).toHaveCSS("font-size", "68px");
+    await expect(hero.locator(".hero-title")).toHaveCSS("line-height", "80px");
+    await expect(hero.locator(".hero-synopsis")).toHaveCSS("font-size", "28px");
+    await expect(hero.locator(".hero-synopsis")).toHaveCSS("line-height", "40px");
+    await expect(hero.locator(".hero-kicker")).toHaveCSS("font-size", "22px");
+  });
+
   test("a landscape tile is 512 x 288, a square tile 360 x 360", async ({ page }) => {
     await boot(page, wideFeed(1, 4, "LANDSCAPE"));
     expect(await box(page, "#home-row-0-tile-0 .tile-art")).toMatchObject({ width: 512, height: 288, radius: "24px" });
