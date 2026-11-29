@@ -26,6 +26,7 @@ import dev.jellystructure.shared.tv.rememberedAudioIndex
 import dev.jellystructure.shared.tv.rememberedSubtitleIndex
 import dev.jellystructure.shared.tv.variantSignatureAt
 import dev.jellystructure.shared.tv.RaviloConfig
+import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import dev.jellystructure.shared.tv.ScreenStatus
 import dev.jellystructure.shared.tv.ScreenTrack
 import dev.jellystructure.shared.tv.StreamTicket
@@ -76,6 +77,10 @@ internal const val SERVER_URL_KEY = "ravilo.screen.serverUrl"
 internal const val CODE_ONLY_SERVER_KEY = "ravilo.screen.codeOnlyServer"
 internal const val SETUP_PREFILL_KEY = "ravilo.screen.serverUrl.prefill"
 private const val PROGRESS_EVERY_MS = 10_000L
+/** DEB-5849 (FR-7) — the scrub tile at Android TV's 296 x 166 dp, 2 px to the dp (screen.css `#ov-trick`), with its 2 dp edge. */
+private const val SCRUB_TILE_W = 592.0
+private const val SCRUB_TILE_H = 332.0
+private const val SCRUB_TILE_EDGE = 4.0
 /** DEB-5694 (FR-63) — the waits before each try: a stop is sent up to three times (1 s, then 2 s apart), a lost play's stream asked for again at once and at 2 s, 4 s and 8 s. */
 private val STOP_RETRY_WAITS_MS = longArrayOf(0, 1_000, 2_000)
 private val RESTREAM_RETRY_WAITS_MS = longArrayOf(0, 2_000, 4_000, 8_000)
@@ -182,6 +187,9 @@ private class Screen(private val serverUrl: String) {
     private var chromeUp = false
     private var chromeFocus = ChromeFocus.PLAY
     private var scrubMs: Long? = null
+    /** DEB-5849 (FR-7) — the preview sheets of the ticket playing; nothing is fetched before the first scrub step. */
+    private val scrubPreview = ScreenScrubPreview { previews, sheet -> api.previewSheet(previews.url, sheet) }
+        .also { it.onChange = { if (chromeUp && scrubMs != null) paintChrome(full = false) } }
     private var skipReturn: ChromeFocus? = null
     private var chromeWakeAt = 0L
     // R264 (FR-R264-3) — what the push said about the title: its intro/credits and what plays next.
@@ -260,6 +268,7 @@ private class Screen(private val serverUrl: String) {
             override fun onPlayerEvent(type: String, data: String?) = qoe.playerEvent(type, data)
             override fun onViewerAction() = qoe.viewerAction()
             override fun onPrepared(openToPreparedMs: Long) = qoe.prepared(openToPreparedMs)
+            override fun onStartSeeked(seekMs: Long) = qoe.startSeeked(seekMs)
             override fun onStreamCompleted() { onFinished() }
             override fun onError(detail: String) {
                 console.error("Ravilo screen: backend error: $detail")
@@ -297,7 +306,7 @@ private class Screen(private val serverUrl: String) {
     private fun idle() {
         nextWarm.cancel()   // FR-36 — Back, a stop, Home, hiding the app and a refused start all end here: a viewer who leaves leaves nothing running
         qoe.end()   // FR-25 — the item's final report, whichever way it ended (Back, stop, the stream's end, hiding the app)
-        loaded = false; playing = false; buffering = false; itemId = null; title = null; kicker = null; artUrl = null; ticket = null
+        loaded = false; playing = false; buffering = false; itemId = null; title = null; kicker = null; artUrl = null; ticket = null; scrubPreview.release()
         attempt = null; askingAgain = false; recovering = false; recoveredAt = null
         reopen = Reopen.NONE; reopenAsk = null
         startedFromTv = false
@@ -1693,6 +1702,8 @@ private class Screen(private val serverUrl: String) {
     private fun hideChrome() {
         chromeUp = false
         scrubMs = null
+        scrubPreview.release()   // DEB-5849 (FR-4) — the decoded sheets and their blob URLs go with the controls
+        el("ov-trick").classList.remove("on")
         el("overlay").classList.remove("on")
         el("cues").classList.remove("lift")
         el("skip").classList.remove("foc")
@@ -1727,6 +1738,32 @@ private class Screen(private val serverUrl: String) {
         val at = pct(scrub ?: pos)
         el("ov-thumb").style.left = at
         if (scrub != null) { el("ov-scrub").style.left = at; setText("ov-scrub", hms(scrub)) }
+        paintScrubTile(scrub, dur)
+    }
+
+    /**
+     * DEB-5849 (FR-7) — the picture of where the scrub will land, above the time chip. [scrub] null: the tile is hidden (and `#ov-seek.scrub`
+     * hides it too). The sheet is a blob URL as `background-image`; the tile is its FR-5 rectangle in pixels (`background-position`), scaled
+     * as a whole to the drawn size and centred, so a tile shorter than 16:9 is letterboxed, never stretched. Hidden until its sheet has loaded.
+     */
+    private fun paintScrubTile(scrub: Long?, dur: Long) {
+        val trick = el("ov-trick")
+        scrubPreview.use(ticket?.scrubPreviews)
+        val frame = if (scrub != null && dur > 0) { scrubPreview.aim(scrub); scrubPreview.frameAt(scrub) } else ScrubPreviewFrame.None
+        if (frame !is ScrubPreviewFrame.Ready<String> || scrub == null) { trick.classList.remove("on"); return }
+        val t = frame.tile
+        val scale = minOf((SCRUB_TILE_W - 2 * SCRUB_TILE_EDGE) / t.width, (SCRUB_TILE_H - 2 * SCRUB_TILE_EDGE) / t.height)
+        val pic = el("ov-trick-pic").style
+        pic.backgroundImage = "url(${frame.sheet})"
+        pic.width = "${t.width}px"
+        pic.height = "${t.height}px"
+        pic.backgroundPosition = "-${t.x}px -${t.y}px"
+        pic.transform = "translate(${((SCRUB_TILE_W - 2 * SCRUB_TILE_EDGE) - t.width * scale) / 2}px, ${((SCRUB_TILE_H - 2 * SCRUB_TILE_EDGE) - t.height * scale) / 2}px) scale($scale)"
+        // Centred on the scrub position and kept inside the bar's two ends.
+        val track = (el("ov-track") as HTMLElement).offsetWidth
+        val x = (track * scrub.toDouble() / dur - SCRUB_TILE_W / 2).coerceIn(0.0, maxOf(0.0, track - SCRUB_TILE_W))
+        trick.style.left = "${x}px"
+        trick.classList.add("on")
     }
 
     /**

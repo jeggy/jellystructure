@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.jellystructure.ravilo.ui.seams.ScrubPreviewFrame
+import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import kotlin.math.roundToInt
 

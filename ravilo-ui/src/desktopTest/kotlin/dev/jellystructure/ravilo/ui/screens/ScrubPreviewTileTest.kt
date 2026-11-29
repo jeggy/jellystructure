@@ -21,7 +21,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import dev.jellystructure.ravilo.ui.seams.ScrubPreviewFrame
+import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.shared.tv.ScrubPreviewTile
 import kotlin.test.Test

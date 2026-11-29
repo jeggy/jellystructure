@@ -72,6 +72,11 @@
     #ov-seek.foc #ov-thumb { display: block; }
     #ov-scrub { display: none; position: absolute; bottom: 60px; left: 0; padding: 4px 14px; border-radius: 10px; background: #fff; color: #0a0c13; font-size: 24px; font-weight: 700; font-style: normal; transform: translateX(-50%); }
     #ov-seek.scrub #ov-scrub { display: block; }
+    /* DEB-5849 (FR-7) — the picture of where a scrub lands: Android TV's tile (296 x 166 dp, radius 12, a 2 dp edge) at 2 px per dp, above the time chip.
+       Shown only once its sheet has loaded (the bundle adds .on); the picture is a blob URL background, moved by background-position and scaled whole. */
+    #ov-trick { display: none; position: absolute; bottom: 120px; left: 0; width: 592px; height: 332px; box-sizing: border-box; overflow: hidden; border-radius: 24px; border: 4px solid rgba(255,255,255,.55); background: #0a0c13; box-shadow: 0 36px 96px rgba(0,0,0,.7); }
+    #ov-seek.scrub #ov-trick.on { display: block; }
+    #ov-trick-pic { position: absolute; top: 0; left: 0; background-repeat: no-repeat; transform-origin: 0 0; }
     #ov-row { display: flex; align-items: center; margin-top: 12px; }
     #ov-row > * + * { margin-left: 20px; }
     #ov-gap { flex: 1; }

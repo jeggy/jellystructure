@@ -61,7 +61,7 @@ const ANONYMOUS_ROUTES = new Set(["/Users/AuthenticateByName", "/Users/Authentic
 // with, and how many playback stops it reported. Not part of Jellyfin's API — the `__mock/` prefix
 // says so. Anonymous because the spec's Playwright request context carries no Jellyfin credential.
 let lastPlaybackInfo = null;
-const stats = { playbackInfo: 0, playing: 0, stopped: 0 };
+const stats = { playbackInfo: 0, playing: 0, stopped: 0, trickplay: 0 };
 // A subtitle file (`/Videos/{id}/{msid}/Subtitles/{index}/0/Stream.vtt`) — measured on the household's
 // 12.1.0, 2026-09-24: 200 text/vtt with NO credential, 200 with a wrong `apikey=`, and
 // `Access-Control-Allow-Origin: *` on every answer (an OPTIONS preflight: 204, same header). The TV
@@ -153,6 +153,8 @@ const TRACKS_ITEM_STREAMS = [
   { Type: "Subtitle", Index: 3, Codec: "subrip", Language: "eng", DisplayTitle: "English", IsTextSubtitleStream: true },
   { Type: "Subtitle", Index: 4, Codec: "hdmv_pgs_subtitle", Language: "dan", DisplayTitle: "Dansk" },
 ];
+// DEB-5849 — the bytes of a (tiny) JPEG: the backend keeps what answers with an image content type; no test decodes it.
+const TRICKPLAY_SHEET = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oACAEBAAA/APv8/9k=", "base64");
 const TRACKS_ITEM_VTT = "WEBVTT\n\n1\n00:00:00.000 --> 01:00:00.000\nMock subtitle line\n";
 
 function sendText(res, status, type, body) {
@@ -279,7 +281,18 @@ const server = http.createServer(async (req, res) => {
       RunTimeTicks: 60_000_000_0, // 60s, arbitrary — nothing plays a real stream in this suite
       UserData: { PlaybackPositionTicks: 0, Played: false, IsFavorite: false },
       MediaStreams: itemMatch[1] === TRACKS_ITEM_ID ? TRACKS_ITEM_STREAMS : [],
+      // DEB-5849 — 12.1's preview sheets on ONE item: media source id -> width -> how the sheets are cut. Six tiles, one every 10 s,
+      // 10 x 10 to a sheet, so the 60 s item is one sheet. Every other item has none (a scrub shows the time only).
+      ...(itemMatch[1] === TRACKS_ITEM_ID ? { Trickplay: { [TRACKS_ITEM_ID]: { "320": { Width: 320, Height: 180, TileWidth: 10, TileHeight: 10, ThumbnailCount: 6, Interval: 10000, Bandwidth: 2638 } } } } : {}),
     });
+  }
+  // DEB-5849 — a preview sheet. Counted, so a test can say how many the player asked for and when.
+  const trickplayMatch = path.match(/^\/Videos\/([^/]+)\/Trickplay\/(\d+)\/(\d+)\.jpg$/);
+  if (method === "GET" && trickplayMatch) {
+    if (trickplayMatch[1] !== TRACKS_ITEM_ID || trickplayMatch[3] !== "0") return send(res, 404, { error: "no such sheet" });
+    stats.trickplay += 1;
+    res.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": TRICKPLAY_SHEET.length });
+    return res.end(TRICKPLAY_SHEET);
   }
   if (method === "GET" && path === "/__mock/last-playback-info") return send(res, 200, lastPlaybackInfo ?? {});
   if (method === "GET" && path === "/__mock/stats") return send(res, 200, stats);

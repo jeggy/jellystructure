@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.seams
 
+import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import dev.jellystructure.shared.tv.ScrubPreviews
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

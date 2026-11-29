@@ -146,7 +146,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import androidx.compose.ui.graphics.ImageBitmap
-import dev.jellystructure.ravilo.ui.seams.ScrubPreviewFrame
+import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import dev.jellystructure.ravilo.ui.seams.ScrubPreviewSheets
 import dev.jellystructure.ravilo.ui.seams.decodeScrubSheet
 import kotlinx.coroutines.Dispatchers

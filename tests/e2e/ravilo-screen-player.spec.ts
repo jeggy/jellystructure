@@ -12,6 +12,7 @@ import { fakeAvPlayInitScript, ownSignInBucket, avplayCalls, waitForAvplayCall, 
 const SCREEN_URL = process.env.RAVILO_SCREEN_CAST_URL ?? "http://localhost:8092";
 const JF_USER = process.env.JELLYFIN_USER ?? "admin";
 const JF_PASS = process.env.JELLYFIN_PASS ?? "password";
+const JF_URL = process.env.JELLYFIN_URL ?? "http://localhost:8096";
 const R252 = { "x-ravilo-platform": "phone", "x-ravilo-version": "9.99" };
 
 test.describe("R264 — the TV remote drives the receiver's own player", () => {
@@ -132,13 +133,13 @@ test.describe("R264 — the TV remote drives the receiver's own player", () => {
 
 test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's control bar and keys", () => {
   /** Big Buck Bunny playing on a freshly paired fake-AVPlay TV; the fake's stream is 60 s long, so a scrub step is 5 s. */
-  async function playing(page: Page, request: APIRequestContext, phoneDevice: string) {
+  async function playing(page: Page, request: APIRequestContext, phoneDevice: string, title = "Big Buck Bunny") {
     await page.addInitScript(fakeAvPlayInitScript);
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
     const { phoneToken, screenId } = await bootAndSignIn(page, request, phoneDevice);
     const auth = { authorization: `Bearer ${phoneToken}` };
-    const itemId = await scannedItemId(request, phoneToken, "Big Buck Bunny", { username: JF_USER, password: JF_PASS });
+    const itemId = await scannedItemId(request, phoneToken, title, { username: JF_USER, password: JF_PASS });
     const play = await request.post("/api/remote/play", { headers: auth, data: { device_id: screenId, jellyfin_item_id: itemId, start_position_ms: 0 } });
     expect(play.status(), await play.text()).toBe(202);
     const opened = await waitForAvplayCall(page, "open");
@@ -148,6 +149,50 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     return { pageErrors };
   }
   const calls = async (page: Page, name: string, from: number) => (await avplayCalls(page)).slice(from).filter((c) => c[0] === name);
+
+  // DEB-5849 (FR-7) — the picture of where a scrub lands. The mock media server gives Big Buck Bunny one sheet of six tiles, one every 10 s;
+  // Sintel has none. A sheet is counted where the media server answers it, so "no request before" and "once" are read from the source.
+  const sheetsAsked = async (request: APIRequestContext) => (await (await request.get(`${JF_URL}/__mock/stats`)).json()).trickplay as number;
+  const clock = (text: string | null) => { const p = (text ?? "").trim().split(":").map(Number); return p.reduceRight((ms, v, i) => ms + v * 1000 * 60 ** (p.length - 1 - i), 0); };
+
+  test("the first arrow step on the bar shows the tile with the step's background-position, no sheet is asked for before it, and Back hides it", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    const asked0 = await sheetsAsked(request);
+    await playing(page, request, "e2e-player-phone-5849-a");
+    await page.keyboard.press("ArrowUp");                    // hidden: acts, focus Play → the seek bar
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bfoc\b/);
+    await page.waitForTimeout(700);
+    expect(await sheetsAsked(request) - asked0, "Play and the controls coming up ask for no sheet").toBe(0);
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
+    await expect(page.locator("#ov-trick"), "hidden until its sheet has loaded, then shown").toHaveClass(/\bon\b/, { timeout: 15_000 });
+    const where = async () => page.evaluate(() => getComputedStyle(document.getElementById("ov-trick-pic")!).backgroundPosition.replace(/-0px/g, "0px"));
+    const tileOf = async () => { const n = Math.min(Math.floor(clock(await page.locator("#ov-scrub").textContent()) / 10_000), 5); return `${-(n % 10) * 320}px ${-Math.floor(n / 10) * 180}px`.replace(/-0px/g, "0px"); };
+    expect(await where(), "the tile of the scrub position, in pixels of the sheet").toBe(await tileOf());
+    const box = await page.locator("#ov-trick").boundingBox();
+    expect(box!.width).toBeCloseTo(592, 0);
+    expect(box!.height).toBeCloseTo(332, 0);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(where).toBe(await tileOf());
+    expect(await sheetsAsked(request) - asked0, "one sheet, and the second step is inside it").toBe(1);
+    await page.keyboard.press("Escape");                     // Back closes the scrub
+    await expect(page.locator("#ov-seek")).not.toHaveClass(/\bscrub\b/);
+    await expect(page.locator("#ov-trick")).toBeHidden();
+  });
+
+  test("a title with no preview pictures shows the time only", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    const asked0 = await sheetsAsked(request);
+    await playing(page, request, "e2e-player-phone-5849-b", "Sintel");
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bfoc\b/);
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
+    await expect(page.locator("#ov-scrub")).toHaveText(/\d/);
+    await page.waitForTimeout(1_000);
+    await expect(page.locator("#ov-trick")).toBeHidden();
+    expect(await sheetsAsked(request) - asked0).toBe(0);
+  });
 
   test("OK on hidden controls pauses and shows them with Play focused; the bar is built once with its seven parts", async ({ page, request }) => {
     test.setTimeout(150_000);
