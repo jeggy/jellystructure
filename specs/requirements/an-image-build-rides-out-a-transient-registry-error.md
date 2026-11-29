@@ -371,6 +371,11 @@ Gradle home was restored empty or partly.
 after downloading them carries a second copy. That duplicate adds to the eviction pressure in the second finding above. If excluding them breaks
 FR-9's fallback, keep the duplicate and say so in the build note.
 
+**FR-9, first run (2026-11-29).** The first `main` run with the set has nothing to restore, and a failed Gradle sync skips the
+save, so the set could never seed itself while Central answered 429. A job with no exact-key set therefore fills it before Gradle
+from Google's read-only mirror of Central (`scripts/fetch-robolectric-android-all.sh`), keeping a jar only when its SHA-256 is
+the one the list names. A mirror failure is not fatal: Gradle's download remains the fallback.
+
 **Recommended approach (the build's call).**
 1. **One list.** Move the `android-all-instrumented` versions into one file that both build scripts read (the version
    catalog, or a small file next to it). The cache key is that file's hash.
