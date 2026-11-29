@@ -40,6 +40,8 @@ private const val FACETS_TTL_MS = 5 * 60_000L
 private fun nowMs(): Long = time(null) * 1000L
 // Bug fix: shorter queries fall back to the suggestions path instead of a full-library contains-scan.
 private const val MIN_SEARCH_LEN = 2
+/** DEB-5842 (FR-3) — how many titles a search lists, whether they matched by title or came with a full name. */
+private const val SEARCH_RESULT_LIMIT = 100
 
 class BrowseService(
     private val mediaStore: MediaStore,
@@ -267,7 +269,7 @@ class BrowseService(
                 item.originalTitle?.let(q::matches) == true ||
                 item.titlesByLang.values.any(q::matches)
             }.sortedByDescending { it.recencyKey() }
-                .take(100)
+                .take(SEARCH_RESULT_LIMIT)
                 .map { it.toMediaCard(lang) }
                 .distinctBy { it.id }
                 .toList()
@@ -282,12 +284,38 @@ class BrowseService(
         }
         // DEB-5842 (FR-1, FR-2) — the actors and directors the query names, from the prebuilt index, filtered by what
         // this viewer may see. Three characters or more; titles keep their two.
-        val peopleHits = if (query.trim().length < PeopleIndex.MIN_PEOPLE_QUERY_LEN) emptyList() else {
-            mediaStore.peopleIndex().match(SearchQuery(query), { all.mapTo(HashSet(all.size * 2)) { it.id } }).map { it.toHit() }
+        val peopleMatches = if (query.trim().length < PeopleIndex.MIN_PEOPLE_QUERY_LEN) emptyList() else {
+            // Not capped here: FR-3 needs to know whether exactly one person is named by the whole name.
+            mediaStore.peopleIndex().match(SearchQuery(query), { all.mapTo(HashSet(all.size * 2)) { it.id } }, limit = Int.MAX_VALUE)
         }
+        val peopleHits = peopleMatches.take(PeopleIndex.PEOPLE_LIMIT).map { it.toHit() }
+        // DEB-5842 (FR-3) — a full name brings that person's titles in after the title matches, newest first.
+        val withPerson = personTitles(SearchQuery(query), peopleMatches)?.let { ids ->
+            val have = cards.mapTo(HashSet()) { it.id }
+            val extra = all.asSequence().filter { it.id in ids && it.id !in have }
+                .sortedByDescending { it.recencyKey() }
+                .map { it.toMediaCard(lang) }
+                .distinctBy { it.id }
+                .toList()
+            (cards + extra).take(SEARCH_RESULT_LIMIT)
+        } ?: cards
         // Phase 205 (FR-205-1) — PlaystateCache read, no Jellyfin call (see browseByQuery's doc above).
         val ps = PlaystateCache.get(device.jellyfinUserId)
-        return SearchResults(query = query, items = cards.map { it.withPlaystate(ps) }, genres = genreHits, people = peopleHits)
+        return SearchResults(query = query, items = withPerson.map { it.withPlaystate(ps) }, genres = genreHits, people = peopleHits)
+    }
+
+    /**
+     * DEB-5842 (FR-3) — the ids of the titles to add to the grid, or null. The query equals one person's whole name
+     * (as [searchWords] reads it), or is two or more words that each equal one of that name's words, and exactly one
+     * person matches like that: two people with the same name add nothing (the people row tells them apart).
+     */
+    private fun personTitles(q: SearchQuery, matches: List<PeopleIndex.Match>): Set<String>? {
+        val words = q.queryWords
+        if (words.isEmpty()) return null
+        val whole = matches.filter { m ->
+            m.entry.text.joined == q.normalized || (words.size >= 2 && words.all { it in m.entry.text.words })
+        }
+        return whole.singleOrNull()?.titleIds
     }
 
     /**

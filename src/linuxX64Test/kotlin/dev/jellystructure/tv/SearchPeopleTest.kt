@@ -34,6 +34,9 @@ class SearchPeopleTest {
     private lateinit var service: BrowseService
     private lateinit var mediaStore: MediaStore
 
+    /** The store's insert clock, in whole seconds: a title added later is newer (`recencyKey` is `createdAt`). */
+    private var clockSec = 1_000L
+
     private val libA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     private val libB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
@@ -49,7 +52,7 @@ class SearchPeopleTest {
         val db = createDatabase(dbPath)
         val configStore = ConfigStore("/tmp/jellystructure-test-searchpeople-$suffix.toml")
         val jsTagStore = JsTagStore("/tmp/jellystructure-test-searchpeople-$suffix-tags.json")
-        mediaStore = MediaStore(db, jsTagStore, configStore)
+        mediaStore = MediaStore(db, jsTagStore, configStore, pinnedNowSec = { clockSec })
         val tvEventBus = TvEventBus(CoroutineScope(SupervisorJob()))
         val configService = RaviloConfigService(db, tvEventBus)
         val artwork = ArtworkDownloader(TmdbClient(configStore), Screengrabber())
@@ -200,6 +203,66 @@ class SearchPeopleTest {
         val r = service.search(device(), "pendragon")
         assertEquals(listOf("Pendragon Road"), r.items.map { it.title })
         assertEquals(listOf("95"), r.people.map { it.id })
+    }
+
+    // ── FR-3: a full name brings that person's titles into the grid ──────────────────────────────────────────────
+
+    private suspend fun titles(q: String, d: DeviceData = device()) = service.search(d, q).items.map { it.title }
+
+    @Test
+    fun `a full name brings the titles they act in or directed after the title matches newest first`() = runBlocking {
+        clockSec = 100; mediaStore.addOrUpdate(item("p-old", cast = listOf(actor(200, "Tess Corvane"))).copy(title = "Old One"))
+        clockSec = 200; mediaStore.addOrUpdate(item("p-dir", crew = listOf(director(200, "Tess Corvane"))).copy(title = "Directed One"))
+        clockSec = 300; mediaStore.addOrUpdate(item("p-new", cast = listOf(actor(200, "Tess Corvane"))).copy(title = "New One"))
+        clockSec = 400; mediaStore.addOrUpdate(item("other", cast = listOf(actor(201, "Ulf Else"))).copy(title = "Unrelated"))
+        // a title whose own name matches the query comes first, in today's order
+        clockSec = 1; mediaStore.addOrUpdate(item("by-title").copy(title = "The Tess Corvane Story"))
+
+        assertEquals(listOf("The Tess Corvane Story", "New One", "Directed One", "Old One"), titles("Tess Corvane"))
+        assertEquals(listOf("The Tess Corvane Story", "New One", "Directed One", "Old One"), titles("corvane tess"),
+            "two words that each equal one of the name's words")
+    }
+
+    @Test
+    fun `a single word that is not the whole name adds no titles`() = runBlocking {
+        mediaStore.addOrUpdate(item("w1", cast = listOf(actor(210, "Vale Hargreave"))).copy(title = "Some Film"))
+        assertEquals(emptyList(), titles("hargreave"))
+        assertEquals(listOf("210"), people("hargreave").map { it.id }, "the people row still has them")
+    }
+
+    @Test
+    fun `a one-word name is the whole name`() = runBlocking {
+        mediaStore.addOrUpdate(item("w2", cast = listOf(actor(211, "Cher Wrenfield"), actor(212, "Wrenfield"))).copy(title = "Solo Film"))
+        // 212's whole name is the single word; 211 only contains it. Exactly one person matches like that.
+        assertEquals(listOf("Solo Film"), titles("wrenfield"))
+    }
+
+    @Test
+    fun `two people with the same name add nothing`() = runBlocking {
+        mediaStore.addOrUpdate(item("x1", cast = listOf(actor(220, "Yara Dellmont"))).copy(title = "First Film"))
+        mediaStore.addOrUpdate(item("x2", cast = listOf(actor(221, "Yara Dellmont"))).copy(title = "Second Film"))
+        assertEquals(emptyList(), titles("Yara Dellmont"))
+        assertEquals(2, people("Yara Dellmont").size)
+    }
+
+    @Test
+    fun `a title is never listed twice`() = runBlocking {
+        mediaStore.addOrUpdate(item("z1", cast = listOf(actor(230, "Zane Albrecht")), crew = listOf(director(230, "Zane Albrecht")))
+            .copy(title = "Zane Albrecht Returns"))
+        assertEquals(listOf("Zane Albrecht Returns"), titles("Zane Albrecht"))
+    }
+
+    @Test
+    fun `the grid stays capped at 100 titles`() = runBlocking {
+        for (i in 0 until 130) mediaStore.addOrUpdate(item("big$i", cast = listOf(actor(240, "Aldo Busybody"))).copy(title = "Film $i"))
+        assertEquals(100, titles("Aldo Busybody").size)
+    }
+
+    @Test
+    fun `the person's titles are only the ones this viewer may see`() = runBlocking {
+        mediaStore.addOrUpdate(item("v1", lib = libA, cast = listOf(actor(250, "Bea Ferncastle"))).copy(title = "Visible"))
+        mediaStore.addOrUpdate(item("v2", lib = libB, cast = listOf(actor(250, "Bea Ferncastle"))).copy(title = "Hidden"))
+        assertEquals(listOf("Visible"), titles("Bea Ferncastle", device(allowed = setOf(libA))))
     }
 
     @Test
