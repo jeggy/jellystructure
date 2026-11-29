@@ -46,6 +46,7 @@ ALLOWED="
   screens/PlayerIdent.kt                        1
   screens/RadioNowPlaying.kt                    6   # DEB-2658 — the audio layout draws its own dark gradient in every skin: plate ring and glyph, initials, the LIVE dot and badge on red, the stopped panel's ring
   screens/PlayerScreen.kt                       74
+  screens/ScrubPreviewTile.kt                   2   # DEB-5849 (FR-6) — the tile's edge and the time under it, over the video and the tile's own fixed dark fill (the drawn .pl-trick)
   screens/ProfileScreen.kt                      1
   screens/SettingsScreen.kt                     4
   screens/TvApproveScreen.kt                    2   # DEB-2325 — the label on the accent-gradient button and the initials on the gradient avatar
