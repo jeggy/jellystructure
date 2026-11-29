@@ -85,6 +85,8 @@ import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
 import dev.jellystructure.shared.tv.MediaCard
+import dev.jellystructure.shared.tv.RecentSearch
+import dev.jellystructure.shared.tv.RecentSearches
 import dev.jellystructure.shared.tv.SearchResults
 import dev.jellystructure.shared.tv.TvApiClient
 import kotlinx.coroutines.CoroutineScope
@@ -159,6 +161,15 @@ internal fun searchZoneBelow(from: SearchZone, genres: Boolean, people: Boolean,
 internal fun searchZoneAbove(from: SearchZone, genres: Boolean, people: Boolean, titles: Boolean): SearchZone? =
     searchZones(genres, people, titles).let { z -> z.getOrNull(z.indexOf(from) - 1) }
 
+/**
+ * DEB-5842 (FR-6) — the query to remember when a result is opened or the keyboard's Search is pressed: the one the results on
+ * the page belong to (never a partial query the debounce skipped past), and only when it found something. Null otherwise.
+ */
+internal fun recordableQuery(state: SearchState): String? =
+    (state as? SearchState.Loaded)
+        ?.takeIf { it.query.isNotBlank() && (it.results.items.isNotEmpty() || it.results.genres.isNotEmpty() || it.results.people.isNotEmpty()) }
+        ?.query?.trim()
+
 /** DEB-5842 (FR-4) — the key of the role line for a hit's `known_for`; null for a value this app does not know (no line). */
 internal fun searchPersonRoleKey(knownFor: String?): String? = when (knownFor) {
     "acting" -> "search.person_actor"
@@ -166,13 +177,66 @@ internal fun searchPersonRoleKey(knownFor: String?): String? = when (knownFor) {
     else -> null
 }
 
-class SearchStore internal constructor(private val search: suspend (String) -> SearchResults) {
-    constructor(apiClient: TvApiClient) : this({ q -> apiClient.search(q) })
+/** DEB-5842 (FR-10) — the three calls behind the recent searches; a seam so the store can be tested without a server. */
+internal interface RecentSearchesApi {
+    suspend fun list(): RecentSearches
+    suspend fun record(query: String): RecentSearches
+    suspend fun clear(): RecentSearches
+}
+
+class SearchStore internal constructor(
+    private val search: suspend (String) -> SearchResults,
+    private val recentApi: RecentSearchesApi?,
+) {
+    /** A store with no recent searches behind it: what a test of the results alone builds. */
+    internal constructor(search: suspend (String) -> SearchResults) : this(search, null)
+    constructor(apiClient: TvApiClient) : this({ q -> apiClient.search(q) }, object : RecentSearchesApi {
+        override suspend fun list() = apiClient.recentSearches()
+        override suspend fun record(query: String) = apiClient.recordRecentSearch(query)
+        override suspend fun clear() = apiClient.clearRecentSearches()
+    })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<SearchState>(SearchState.Loaded(
         SearchResults("", emptyList()), ""
     ))
     val state: StateFlow<SearchState> = _state.asStateFlow()
+
+    // DEB-5842 (FR-6, FR-7) — the viewer's recent searches as the server last said, held in memory for one profile and
+    // never written to disk. A failed or undecodable answer is an empty list, and nothing is logged about it.
+    private val _recents = MutableStateFlow<List<RecentSearch>>(emptyList())
+    val recents: StateFlow<List<RecentSearch>> = _recents.asStateFlow()
+    private var recentsProfile: String? = null
+
+    /**
+     * DEB-5842 (FR-7) — the Search page opened: fetch the list for [profile] (the signed-in user's id). The page draws without it
+     * and adds the group when the answer arrives. A list held for another profile is dropped first, so it is never shown to this one.
+     */
+    fun openRecents(profile: String?) {
+        val api = recentApi ?: return
+        if (profile != recentsProfile) { _recents.value = emptyList(); recentsProfile = profile }
+        scope.launch {
+            // An answer that does not decode (an old server's `200 text/html`) or a failure reads as an empty list.
+            val items = runCatching { api.list().items }.getOrDefault(emptyList())
+            if (profile == recentsProfile) _recents.value = items
+        }
+    }
+
+    /** DEB-5842 (FR-6) — [query] was acted on: a result opened from it, or the keyboard's Search with results. Fire and forget;
+     *  a failure is dropped silently. The server's answer is the updated list. */
+    fun record(query: String) {
+        val api = recentApi ?: return
+        val q = query.trim()
+        if (q.isEmpty()) return
+        val profile = recentsProfile
+        scope.launch { runCatching { api.record(q) }.onSuccess { if (profile == recentsProfile) _recents.value = it.items } }
+    }
+
+    /** DEB-5842 (FR-7) — *Clear*: the group goes when the server answers; if the call fails it stays and nothing else changes. */
+    fun clearRecents() {
+        val api = recentApi ?: return
+        val profile = recentsProfile
+        scope.launch { runCatching { api.clear() }.onSuccess { if (profile == recentsProfile) _recents.value = emptyList() } }
+    }
 
     private var debounceJob: kotlinx.coroutines.Job? = null
 
@@ -340,6 +404,8 @@ fun SearchScreen(
         val fr = when (target) { SearchZone.GENRES -> genresFR; SearchZone.PEOPLE -> peopleFR; else -> gridFR }
         scope.launch { runCatching { fr.requestFocus() } }
     }
+    // DEB-5842 (FR-6) — remember the query the visible results belong to; fire and forget, a failure is dropped.
+    fun recordSearch() { recordableQuery(store.state.value)?.let(store::record) }
     fun moveDown(from: SearchZone): Boolean =
         searchZoneBelow(from, genresDrawn, peopleDrawn, items.isNotEmpty())?.let { enter(it); true } ?: false
     fun moveUp(from: SearchZone): Boolean =
@@ -480,7 +546,10 @@ fun SearchScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    if (items.isNotEmpty()) enter(SearchZone.TITLES)
+                    if (items.isNotEmpty()) {
+                        recordSearch()   // DEB-5842 (FR-6) — the keyboard's Search with results
+                        enter(SearchZone.TITLES)
+                    }
                 }),
                 cursorBrush = SolidColor(colors.accent),
                 decorationBox = { innerTextField ->
@@ -505,7 +574,7 @@ fun SearchScreen(
                     .horizontalScroll(rememberScrollState()).padding(horizontal = raviloHPad),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                genreHits.forEach { g -> SearchGenreChip(g.label, g.count) { onOpenGenre(g) } }
+                genreHits.forEach { g -> SearchGenreChip(g.label, g.count) { recordSearch(); onOpenGenre(g) } }
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -534,7 +603,7 @@ fun SearchScreen(
                             id = hit.id, name = hit.name, role = listOfNotNull(roleLine, count).joinToString(" · "), imageUrl = hit.imageUrl,
                         ),
                         focusRequester = if (i == returnPersonIndex) returnPersonFR else null,
-                        onSelect = { store.returnTarget.rememberPerson(visit, hit.id, i); onOpenPerson?.invoke(hit, roleLine) },
+                        onSelect = { recordSearch(); store.returnTarget.rememberPerson(visit, hit.id, i); onOpenPerson?.invoke(hit, roleLine) },
                     )
                 }
             }
@@ -607,7 +676,7 @@ fun SearchScreen(
                         downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(card.id),   // DEB-4071 (FR-8)
                         focusRequester = if (i == returnIndex) returnFR else null,
                         onFocused = { focusedGridIdx = i; zone = SearchZone.TITLES },
-                        onSelect = { store.returnTarget.remember(visit, card.id, i); onItemSelect(card) },
+                        onSelect = { recordSearch(); store.returnTarget.remember(visit, card.id, i); onItemSelect(card) },
                         scrollLongTitle = isTvPlatform,   // DEB-2204 FR-6
                     )
                 }

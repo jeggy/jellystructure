@@ -238,6 +238,30 @@ class TvApiClient(
         return json.decodeFromString<SearchResults>(r.bodyAsText())
     }
 
+    // ─── Recent searches, kept on the account (DEB-5842, FR-10) ──────────────────────────────
+
+    /** The viewer's last ten searches, newest first. Throws on a failure and on an answer that does not decode (an old server
+     *  answers an absent `/api` route with `200 text/html`); the caller reads either as an empty list (FR-7). */
+    suspend fun recentSearches(): RecentSearches {
+        val r = client.get("$baseUrl/api/tv/search/recent") { auth() }
+        r.assertSuccess()
+        return json.decodeFromString(r.bodyAsText())
+    }
+
+    /** Records [query] for the viewer and answers the updated list. The query goes in the body, never in a URL (FR-11). */
+    suspend fun recordRecentSearch(query: String): RecentSearches {
+        val r = client.post("$baseUrl/api/tv/search/recent") { auth(); jsonBody("""{"query":${query.jsonStr()}}""") }
+        r.assertSuccess()
+        return json.decodeFromString(r.bodyAsText())
+    }
+
+    /** Empties the viewer's list on the server, so every device of the profile shows none next time. Throws on a failure. */
+    suspend fun clearRecentSearches(): RecentSearches {
+        val r = client.delete("$baseUrl/api/tv/search/recent") { auth() }
+        r.assertSuccess()
+        return json.decodeFromString(r.bodyAsText())
+    }
+
     suspend fun getFacets(kind: String? = null): BrowseFacets {
         val r = client.get("$baseUrl/api/tv/facets") {
             auth()
