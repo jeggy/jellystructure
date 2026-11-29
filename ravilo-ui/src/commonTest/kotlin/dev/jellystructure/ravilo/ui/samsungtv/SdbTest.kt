@@ -93,6 +93,13 @@ class SdbTest {
         assertEquals(SdbStep.INSTALL, e.step); assertEquals("installing\nFailed[118, -12]\n", e.answer)
     }
 
+    /** A real Tizen 3.0 answer (the lab's 3.0 emulator, certificate that does not name the TV): no reason text, only the code. */
+    @Test fun aTizen30InstallFailureKeepsTheFailedCodeAndTheCmdRetLine() = runTest {
+        val answer = "was_install_app return WAS_TRUE\napp_id[RaviloScrn] install start\napp_id[RaviloScrn] installing[8]\napp_id[RaviloScrn] installing[22]\napp_id[RaviloScrn] install failed[118]\ncmd_ret:0\n"
+        val e = failure(FakeSdbTv(mapOf(installCommand to answer)))
+        assertEquals(SdbStep.INSTALL, e.step); assertEquals(answer, e.answer)
+    }
+
     @Test fun aLaunchWithoutLaunchedIsTheLaunchStepAfterTheInstall() = runTest {
         val tv = FakeSdbTv(mapOf(installCommand to "install completed", launchCommand to "app not found"))
         val e = failure(tv)

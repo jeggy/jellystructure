@@ -560,6 +560,14 @@ class GuideTest {
         assertFalse("first line" in p.tvSaid!!)
     }
 
+    @Test fun aTizen30InstallFailureShowsTheFailedCodeAndTheCmdRetLine() = runTest {
+        val phone = Phone(installAnswer = "was_install_app return WAS_TRUE\napp_id[RaviloScrn] install start\napp_id[RaviloScrn] installing[8]\napp_id[RaviloScrn] installing[22]\napp_id[RaviloScrn] install failed[118]\ncmd_ret:0\n")
+        val (g, ov) = opened(phone, row("READY", duid, wgt)); g.install(ov.cards.single()); advanceUntilIdle()
+        val p = assertIs<GuideScreen.Problem>(g.screen.value)
+        assertEquals("samsungtv.problem.install", p.key)
+        assertTrue(p.tvSaid!!.endsWith("install failed[118]\ncmd_ret:0"), p.tvSaid)
+    }
+
     @Test fun aFailedLaunchIsDoneWithTheInstalledTagKept() = runTest {
         val phone = Phone(launchAnswer = "app not found")
         val (g, ov) = opened(phone, row("READY", duid, wgt).copy(readyFromRelease = "v1.71")); g.install(ov.cards.single()); advanceUntilIdle()
