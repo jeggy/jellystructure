@@ -1,0 +1,8 @@
+-- DEB-5842 (FR-6) — a viewer's last ten searches, kept on the account. Keep this CREATE TABLE and RecentSearch.sq identical.
+CREATE TABLE recent_search (
+    user_id TEXT NOT NULL,
+    query_key TEXT NOT NULL,
+    query TEXT NOT NULL,
+    searched_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, query_key)
+);

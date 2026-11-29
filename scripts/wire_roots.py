@@ -26,6 +26,7 @@ RESPONSES = ['AccountPasswordResult', 'AccountPhotoResult', 'AcquisitionChangedE
     # R370 — places, starts, loads, the relay
     'TargetList', 'PlaybackTarget', 'SessionStartResponse', 'SessionLoadEnvelope', 'CastRelayLoadEnvelope',
     # 320 — the support lane
+    'RecentSearches',
     'SupportTicketRow', 'SupportTicketList', 'SupportMessageView', 'SupportThread', 'SupportUnread', 'SupportChangedEnvelope']
 REQUESTS =['CastRedeemRequest', 'FavoriteRequest', 'LiveTvStopRequest', 'LiveTvTuneRequest', 'LiveTvHeartbeatRequest', 'MarkRequest',
     'PlaybackProgressRequest', 'PlaybackQoeReport', 'PlaybackRestreamRequest', 'PlaybackStartRequest',
@@ -35,7 +36,7 @@ REQUESTS =['CastRedeemRequest', 'FavoriteRequest', 'LiveTvStopRequest', 'LiveTvT
     'MusicPlaylistCreate', 'MusicPlaylistAdd', 'MusicPlaylistMove', 'MusicPlaylistRename',
     'AudiobookProgressRequest', 'AudiobookSpeedRequest', 'AudiobookFinishedRequest', 'AudiobookBookmarkRequest',
     'SessionCommandRequest', 'SessionQueueReport', 'SessionStartRequest', 'SessionMembersReport', 'CastHandoffRequest', 'SessionMoveRequest',
-    'SupportPostRequest', 'SupportReadRequest']
+    'SupportPostRequest', 'SupportReadRequest', 'RecentSearchRequest']
 
 src = ''.join(open(f).read() for f in glob.glob(sys.argv[1] + '/shared/src/commonMain/kotlin/**/*.kt', recursive=True))
 def has(n):   # a @Serializable class in package dev.jellystructure.shared.tv

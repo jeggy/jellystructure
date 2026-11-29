@@ -73,6 +73,7 @@ val WIRE_ROOTS: List<WireRoot> = listOf(
     WireRoot("SessionStartResponse", WireDir.RESPONSE, SessionStartResponse.serializer()),
     WireRoot("SessionLoadEnvelope", WireDir.RESPONSE, SessionLoadEnvelope.serializer()),
     WireRoot("CastRelayLoadEnvelope", WireDir.RESPONSE, CastRelayLoadEnvelope.serializer()),
+    WireRoot("RecentSearches", WireDir.RESPONSE, RecentSearches.serializer()),
     WireRoot("SupportTicketRow", WireDir.RESPONSE, SupportTicketRow.serializer()),
     WireRoot("SupportTicketList", WireDir.RESPONSE, SupportTicketList.serializer()),
     WireRoot("SupportMessageView", WireDir.RESPONSE, SupportMessageView.serializer()),
@@ -118,4 +119,5 @@ val WIRE_ROOTS: List<WireRoot> = listOf(
     WireRoot("SessionMoveRequest", WireDir.REQUEST, SessionMoveRequest.serializer()),
     WireRoot("SupportPostRequest", WireDir.REQUEST, SupportPostRequest.serializer()),
     WireRoot("SupportReadRequest", WireDir.REQUEST, SupportReadRequest.serializer()),
+    WireRoot("RecentSearchRequest", WireDir.REQUEST, RecentSearchRequest.serializer()),
 )

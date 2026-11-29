@@ -1,0 +1,30 @@
+-- DEB-5842 (FR-6) — a viewer's last ten searches, kept on the account: one row per user and lower-cased query, so a repeated
+-- query is the same row. `user_id` is the Jellyfin user id in its normalised form (32 hex digits). Keep this CREATE TABLE and
+-- 103.sqm identical. Nothing in the admin reads this table, and nothing logs a `query`.
+CREATE TABLE recent_search (
+    user_id TEXT NOT NULL,
+    query_key TEXT NOT NULL,
+    query TEXT NOT NULL,
+    searched_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, query_key)
+);
+
+-- INSERT OR REPLACE gives a repeated query a new rowid, which is what orders two writes inside one millisecond.
+put:
+INSERT OR REPLACE INTO recent_search(user_id, query_key, query, searched_at) VALUES (:user_id, :query_key, :query, :searched_at);
+
+-- FR-6 — the cap: everything but the user's newest ten goes. Runs in the same transaction as put.
+trim:
+DELETE FROM recent_search WHERE user_id = :user_id AND query_key NOT IN (
+    SELECT query_key FROM recent_search WHERE user_id = :user_id ORDER BY searched_at DESC, rowid DESC LIMIT 10
+);
+
+newest:
+SELECT query, searched_at FROM recent_search WHERE user_id = :user_id ORDER BY searched_at DESC, rowid DESC LIMIT 10;
+
+clear:
+DELETE FROM recent_search WHERE user_id = :user_id;
+
+-- What the table holds for a user, whatever the list shows: the cap's proof reads this, not the LIMITed list.
+countFor:
+SELECT COUNT(*) FROM recent_search WHERE user_id = :user_id;

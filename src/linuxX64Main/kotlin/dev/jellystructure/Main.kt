@@ -857,6 +857,7 @@ fun main() = runBlocking {
         singleSignOnService = singleSignOnService,
         devicePolicyReconciler = devicePolicyReconciler,
         goneUserRemoval = goneUserRemoval,
+        recentSearchStore = dev.jellystructure.tv.RecentSearchStore(db),   // DEB-5842 (FR-10)
         filterTagCheck = filterTagCheck,
         unfilteredSsoAccounts = unfilteredSsoAccounts,
         playPushResolver = playPushResolver,

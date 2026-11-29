@@ -1066,6 +1066,21 @@ data class SearchPersonHit(
 @Serializable
 data class SearchGenreHit(val id: Int? = null, val label: String, val count: Int = 0)
 
+/** DEB-5842 (FR-10) — `GET|POST|DELETE /api/tv/search/recent`: the viewer's last ten searches, newest first, kept on the
+ *  account. Additive: an installed app never calls these routes. */
+@Serializable
+data class RecentSearches(val items: List<RecentSearch> = emptyList())
+
+@Serializable
+data class RecentSearch(
+    val query: String = "",
+    @SerialName("searched_at") val searchedAt: Long = 0L,
+)
+
+/** DEB-5842 (FR-10) — the body of `POST /api/tv/search/recent`. The query travels here, never in a URL (FR-11). */
+@Serializable
+data class RecentSearchRequest(val query: String = "")
+
 // ─── Live events (R33) ──────────────────────────────────────────────────────────
 
 /**
