@@ -168,9 +168,10 @@ private fun DetailContent(
                     Text(statusText, color = discoverStatusColor(a.status, colors.accent), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            a.reason?.takeIf { a.status == AcquisitionStatus.FAILED }?.let {
+            // DEB-5835 (FR-8) — the line for the server's code, in the viewer's language; the English `reason` is never drawn.
+            requestReasonKey(a.reasonCode)?.takeIf { a.status == AcquisitionStatus.FAILED }?.let {
                 Spacer(Modifier.height(2.dp))
-                Text(it, color = colors.textSecondary, fontSize = 13.sp)
+                Text(str(it), color = colors.textSecondary, fontSize = 13.sp)
             }
             // Phase 139 §D — switch a still-waiting strict request to a different language.
             if (a.languageStrictWaiting && detail.hasLanguageChoice()) {
@@ -245,11 +246,14 @@ private fun PrimaryAction(
             a.status == AcquisitionStatus.REQUESTED || a.status == AcquisitionStatus.IMPORTING -> {
             RaviloButton(discoverStatusLabel(a, LocalLang.current) ?: str("discover.working"), focusRequester = fr, style = ButtonStyle.GHOST)
         }
-        a.status == AcquisitionStatus.FAILED -> {
-            RaviloButton(str("discover.retry_request"), focusRequester = fr, onSelect = { requestWithLanguage { lang -> store.request(lang) } })
-        }
-        else -> {
-            RaviloButton(str("action.request"), focusRequester = fr, onSelect = { requestWithLanguage { lang -> store.request(lang) } })
+        else -> when (requestButtonFor(a, detail.canRequest)) {
+            RequestButton.RETRY ->
+                RaviloButton(str("discover.retry_request"), focusRequester = fr, onSelect = { requestWithLanguage { lang -> store.request(lang) } })
+            RequestButton.STATUS ->
+                RaviloButton(discoverStatusLabel(a, LocalLang.current) ?: str("discover.working"), focusRequester = fr, style = ButtonStyle.GHOST)
+            RequestButton.NOT_ALLOWED -> RaviloButton(str("request.not_allowed"), focusRequester = fr, style = ButtonStyle.GHOST)
+            RequestButton.REQUEST ->
+                RaviloButton(str("action.request"), focusRequester = fr, onSelect = { requestWithLanguage { lang -> store.request(lang) } })
         }
     }
 }

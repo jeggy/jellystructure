@@ -460,6 +460,26 @@
   "toast.signed_out_all": "Alle er logget ud",
   "toast.not_saved": "Kunne ikke gemme det. Intet er ændret.",
   "toast.not_saved_offline": "Kunne ikke nå serveren. Intet er ændret.",
+  "request.reason.not_allowed": {
+    "text": "Denne profil kan ikke anmode om titler.",
+    "note": "DEB-5835 (FR-8) — a Request the profile may not make. Draft — the shipped table wins wherever a string already exists."
+  },
+  "request.reason.not_set_up": {
+    "text": "Anmodninger er ikke tilgængelige lige nu.",
+    "note": "DEB-5835 (FR-8) — no request service is set up. Draft — the shipped table wins wherever a string already exists."
+  },
+  "request.reason.language": {
+    "text": "Det sprog kan ikke anmodes endnu.",
+    "note": "DEB-5835 (FR-8) — the chosen language has no profile behind it. Draft — the shipped table wins wherever a string already exists."
+  },
+  "request.reason.failed": {
+    "text": "Anmodningen gik ikke igennem.",
+    "note": "DEB-5835 (FR-8) — the request service refused it. Draft — the shipped table wins wherever a string already exists."
+  },
+  "request.not_allowed": {
+    "text": "Anmodninger er slået fra for denne profil",
+    "note": "DEB-5835 (FR-8) — the GHOST button where Request would stand. Draft — the shipped table wins wherever a string already exists."
+  },
   "screens.refused_busy": "{device} er optaget lige nu.",
   "screens.refused_forbidden": "{device} kan ikke afspille det.",
   "screens.refused_unreachable": "Kunne ikke nå {device}.",

@@ -460,6 +460,26 @@
   "toast.signed_out_all": "Øll eru ritað út",
   "toast.not_saved": "Kundi ikki goyma tað. Einki er broytt.",
   "toast.not_saved_offline": "Kundi ikki røkka til servaran. Einki er broytt.",
+  "request.reason.not_allowed": {
+    "text": "Hendan vangin kann ikki biðja um titlar.",
+    "note": "DEB-5835 (FR-8) — a Request the profile may not make. Draft — the shipped table wins wherever a string already exists."
+  },
+  "request.reason.not_set_up": {
+    "text": "Umbønir eru ikki tøkar júst nú.",
+    "note": "DEB-5835 (FR-8) — no request service is set up. Draft — the shipped table wins wherever a string already exists."
+  },
+  "request.reason.language": {
+    "text": "Tað málið kann ikki biðjast um enn.",
+    "note": "DEB-5835 (FR-8) — the chosen language has no profile behind it. Draft — the shipped table wins wherever a string already exists."
+  },
+  "request.reason.failed": {
+    "text": "Umbønin fór ikki ígjøgnum.",
+    "note": "DEB-5835 (FR-8) — the request service refused it. Draft — the shipped table wins wherever a string already exists."
+  },
+  "request.not_allowed": {
+    "text": "Umbønir eru slignar fyri hesa vangan",
+    "note": "DEB-5835 (FR-8) — the GHOST button where Request would stand. Draft — the shipped table wins wherever a string already exists."
+  },
   "screens.refused_busy": "{device} er upptikin júst nú.",
   "screens.refused_forbidden": "{device} kann ikki spæla hetta.",
   "screens.refused_unreachable": "Kundi ikki røkka {device}.",

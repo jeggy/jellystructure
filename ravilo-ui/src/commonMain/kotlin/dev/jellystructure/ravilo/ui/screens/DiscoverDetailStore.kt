@@ -2,9 +2,12 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.components.LoadErrorKind
 import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
+import dev.jellystructure.ravilo.ui.music.writeFailedToast
+import dev.jellystructure.shared.tv.AcquisitionStatus
 import dev.jellystructure.shared.tv.AcquisitionRecord
 import dev.jellystructure.shared.tv.DiscoverDetail
 import dev.jellystructure.shared.tv.TvApiClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,6 +15,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/** DEB-5835 (FR-8) — the line under a failed Request, from the server's [AcquisitionRecord.reasonCode]; the English `reason`
+ *  is never drawn. Null (no code, an older server, an unknown value) draws no line. */
+internal fun requestReasonKey(code: String?): String? = when (code) {
+    "not_allowed" -> "request.reason.not_allowed"
+    "not_set_up" -> "request.reason.not_set_up"
+    "language_not_set_up" -> "request.reason.language"
+    "request_failed" -> "request.reason.failed"
+    else -> null
+}
+
+/** DEB-5835 (FR-8) — what stands where Request stands: the button that sends, Retry (only when the server says it can be
+ *  sent again), the non-pressable status label (so focus still has somewhere to land), or "Requests are off". */
+internal enum class RequestButton { REQUEST, RETRY, STATUS, NOT_ALLOWED }
+
+/** [canRequest] is [DiscoverDetail.canRequest]: null from an older server, which reads as today. */
+internal fun requestButtonFor(a: AcquisitionRecord, canRequest: Boolean?): RequestButton = when {
+    a.status == AcquisitionStatus.FAILED -> if (a.retryable) RequestButton.RETRY else RequestButton.STATUS
+    canRequest == false -> RequestButton.NOT_ALLOWED
+    else -> RequestButton.REQUEST
+}
 
 sealed class DiscoverDetailState {
     data object Loading : DiscoverDetailState()
@@ -33,7 +57,10 @@ class DiscoverDetailStore(
     private val mediaType: String,
     private val tmdbId: Int,
     private val onLocalAcquisition: (AcquisitionRecord) -> Unit = {},
+    /** DEB-5835 (FR-8) — a request that got no answer: FR-5's toast. The button stays, so the press can be repeated. */
+    private val onRequestFailed: (Throwable?) -> Unit = { writeFailedToast(it) },
 ) {
+    private val requesting = MutableStateFlow(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<DiscoverDetailState>(DiscoverDetailState.Loading)
     val state: StateFlow<DiscoverDetailState> = _state.asStateFlow()
@@ -55,14 +82,16 @@ class DiscoverDetailStore(
 
     /** Phase 139 — [language] is the viewer's explicit pick from [dev.jellystructure.ravilo.ui.components.RequestLanguagePicker];
      *  null lets the server resolve it (per-viewer default → kids default → catalog default) — the
-     *  no-popup path when the catalog has 0-1 languages. */
+     *  no-popup path when the catalog has 0-1 languages. A second press while one is in flight is ignored (DEB-5835, FR-8). */
     fun request(language: String? = null) {
         val cur = (_state.value as? DiscoverDetailState.Loaded)?.detail ?: return
+        if (!requesting.compareAndSet(false, true)) return
         scope.launch {
-            runCatching { apiClient.requestDiscover(mediaType, tmdbId, cur.entry.title, language) }.getOrNull()?.let {
-                applyAcquisition(it)
-                onLocalAcquisition(it)
-            }
+            try {
+                runCatching { apiClient.requestDiscover(mediaType, tmdbId, cur.entry.title, language) }
+                    .onSuccess { applyAcquisition(it); onLocalAcquisition(it) }
+                    .onFailure { if (it is CancellationException) throw it; onRequestFailed(it) }
+            } finally { requesting.value = false }
         }
     }
 
