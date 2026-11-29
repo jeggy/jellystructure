@@ -1,0 +1,7 @@
+-- DEB-5503 (FR-25) — where the time to a first frame went, from a Samsung's first-frame report: the start's request, open() to
+-- prepareAsync success, a direct play's seek before play() (NULL = none) and prepared to the first frame with that seek taken out.
+-- NULL = any other report, any other client, or an older .wgt. Must stay byte-for-byte in sync with PlaybackQoe.sq's CREATE TABLE.
+ALTER TABLE playback_qoe ADD COLUMN start_request_ms INTEGER;
+ALTER TABLE playback_qoe ADD COLUMN open_to_prepared_ms INTEGER;
+ALTER TABLE playback_qoe ADD COLUMN start_seek_ms INTEGER;
+ALTER TABLE playback_qoe ADD COLUMN prepared_to_first_frame_ms INTEGER;

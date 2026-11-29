@@ -109,6 +109,8 @@ internal class ScreenQoe(
     private var startRequestMs: Long? = null
     private var openToPreparedMs: Long? = null
     private var preparedAtMs = -1L
+    // DEB-5503 (FR-25) — a direct play's FR-44 seek before play(), timed on its own; null = none (a transcode, or a seek that was never asked).
+    private var startSeekMs: Long? = null
     private var lastPlayTimeMs = -1L
     private var viewerActionAtMs = -1L
     private var paused = false
@@ -164,6 +166,9 @@ internal class ScreenQoe(
         preparedAtMs = clock()
     }
 
+    /** DEB-5503 (FR-25) — a direct play's seek before `play()` answered [ms] after it was asked. */
+    fun startSeeked(ms: Long) { if (itemId != null) startSeekMs = ms }
+
     /** The same item opened again (a restream): its first wait is its start, and its counts stay. [streamBps]: the new stream's, when it is a direct play. */
     fun restreamed(streamBps: Long? = null) {
         if (itemId == null) return
@@ -176,7 +181,7 @@ internal class ScreenQoe(
     private fun resetLoad() {
         loadAtMs = clock()
         firstFrameAtMs = -1L
-        startRequestMs = null; openToPreparedMs = null; preparedAtMs = -1L
+        startRequestMs = null; openToPreparedMs = null; preparedAtMs = -1L; startSeekMs = null
         lastPlayTimeMs = -1L
         viewerActionAtMs = -1L
         paused = false
@@ -384,17 +389,19 @@ internal class ScreenQoe(
             val firstOfItem = firstFrameMs == null
             if (firstOfItem) firstFrameMs = firstFrameAtMs - loadAtMs
             logStartSpans()
-            if (firstOfItem) postReport(null)   // DEB-5621 (FR-25) — the first frame opens a hold the server can close; a restream's first frame is not the item's
+            if (firstOfItem) postReport(null, withStartSpans = true)   // DEB-5621 (FR-25) — the first frame opens a hold the server can close; a restream's first frame is not the item's
         }
         if (recoveryAtMs >= 0 && moved) finishRecovery(clock())   // FR-32 — the stream a freeze asked for is moving
     }
 
     /** DEB-5394 (FR-37) — one console line per start, the item's id and three spans in ms (`-` = the step did not happen). Nothing else. */
     private fun logStartSpans() {
-        val sinceOpen = openToPreparedMs
-        val toFirstFrame = if (preparedAtMs >= 0) (firstFrameAtMs - preparedAtMs).toString() else "-"
-        console.log("Ravilo screen: start-spans item=$itemId request=${startRequestMs ?: "-"} open_to_prepared=${sinceOpen ?: "-"} prepared_to_first_frame=$toFirstFrame")
+        console.log("Ravilo screen: start-spans item=$itemId request=${startRequestMs ?: "-"} open_to_prepared=${openToPreparedMs ?: "-"} prepared_to_first_frame=${preparedToFirstFrameMs() ?: "-"}")
     }
+
+    /** DEB-5503 (FR-25) — prepared to this load's first frame with a direct play's start seek taken out; null = it never prepared (a restream) or has no frame yet. */
+    private fun preparedToFirstFrameMs(): Long? =
+        if (preparedAtMs >= 0 && firstFrameAtMs >= 0) (firstFrameAtMs - preparedAtMs - (startSeekMs ?: 0L)).coerceAtLeast(0L) else null
 
     /** `onevent`: a bitrate or resolution change is a rung switch; its direction is the playing bitrate against the last known. */
     fun playerEvent(type: String, data: String?) {
@@ -442,7 +449,8 @@ internal class ScreenQoe(
         return counted
     }
 
-    private fun postReport(failure: Int?) {
+    /** [withStartSpans]: the item's first-frame report carries where its start's time went (DEB-5503, FR-25); no other report does. */
+    private fun postReport(failure: Int?, withStartSpans: Boolean = false) {
         val id = itemId ?: return
         playSincePostMs = 0L
         post(PlaybackQoeReport(
@@ -463,6 +471,10 @@ internal class ScreenQoe(
             frozenMs = frozenMs,
             sessionRebufferCount = sessionRebufferCount,
             sessionRebufferMs = sessionRebufferMs,
+            startRequestMs = startRequestMs.takeIf { withStartSpans },
+            openToPreparedMs = openToPreparedMs.takeIf { withStartSpans },
+            startSeekMs = startSeekMs.takeIf { withStartSpans },
+            preparedToFirstFrameMs = preparedToFirstFrameMs().takeIf { withStartSpans },
         ))
     }
 }

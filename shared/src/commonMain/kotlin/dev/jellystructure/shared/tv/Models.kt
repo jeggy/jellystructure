@@ -278,6 +278,13 @@ data class PlaybackQoeReport(
     /** DEB-2205 (FR-4) — this direct play was left because its path could not carry it: the file's stream bitrate, which the
      *  server writes as `stalled_bps` (24 h hold, FR-309-1) beside the stall that would otherwise have said so. Additive. */
     @SerialName("stalled_bps") val stalledBps: Long? = null,
+    /** DEB-5503 (FR-25) — where the time to this item's first frame went, on the first-frame report only (a Samsung's AVPlay): the
+     *  start's request, `open()` to `prepareAsync` success, a direct play's FR-44 seek before `play()` (null = none), and prepared to
+     *  the first frame with that seek taken out. Null on every other report and every other client. Additive. */
+    @SerialName("start_request_ms") val startRequestMs: Long? = null,
+    @SerialName("open_to_prepared_ms") val openToPreparedMs: Long? = null,
+    @SerialName("start_seek_ms") val startSeekMs: Long? = null,
+    @SerialName("prepared_to_first_frame_ms") val preparedToFirstFrameMs: Long? = null,
 )
 
 /** R381 (FR-R381-3) — one counted stall: a wait after this item's first frame that no seek, track switch, variant

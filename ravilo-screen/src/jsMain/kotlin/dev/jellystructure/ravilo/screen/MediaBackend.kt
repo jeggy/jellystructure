@@ -69,6 +69,8 @@ interface MediaBackendListener {
     fun onPlayerEvent(type: String, data: String?) {}
     /** DEB-5394 (FR-37) — `prepareAsync` succeeded [openToPreparedMs] after `open()` began (AVPlay only; `<video>` has no such step). */
     fun onPrepared(openToPreparedMs: Long) {}
+    /** DEB-5503 (FR-25) — a direct play's seek before `play()` (FR-44) answered [seekMs] after it was asked (AVPlay only; a transcode seeks nothing here). */
+    fun onStartSeeked(seekMs: Long) {}
     /** DEB-5024 (FR-25) — the viewer's own seek, pause or resume: the wait right after it is theirs, not a stall. */
     fun onViewerAction() {}
 }
@@ -123,7 +125,9 @@ class AvPlayBackend(private val serverUrl: String) : MediaBackend {
                     // DEB-5503 (FR-44) — AVPlay's seekTo(0) fails or does nothing, so a start at 0 seeks to 1 000 ms; play follows the seek's answer, a failed seek included.
                     val startPlaying = { runCatching { WebApisGlobal.avplay.play() }; listener?.onPlaying(); Unit }
                     val at = if (startPositionMs > 0) startPositionMs else DIRECT_START_AT_ZERO_MS
-                    val seeking = runCatching { WebApisGlobal.avplay.seekTo(at.toInt(), { startPlaying() }, { startPlaying() }) }
+                    val seekAskedAtMs = Date.now()   // DEB-5503 (FR-25) — the start's seek is timed on its own, so the report can take it out of prepared-to-first-frame
+                    val seeked = { listener?.onStartSeeked((Date.now() - seekAskedAtMs).toLong()); startPlaying() }
+                    val seeking = runCatching { WebApisGlobal.avplay.seekTo(at.toInt(), { seeked() }, { seeked() }) }
                     if (seeking.isFailure) startPlaying()
                 } else {
                     if (startPositionMs > 0) WebApisGlobal.avplay.seekTo(startPositionMs.toInt()); WebApisGlobal.avplay.play(); listener?.onPlaying()

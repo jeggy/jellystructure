@@ -579,6 +579,28 @@ test.describe("DEB-5503 — a direct play on AVPlay", () => {
     expect(c.find((x) => x[0] === "seekTo")![1]).toBe(1_000);
   });
 
+  test("FR-25: a direct start's first-frame report carries all four start spans, and a later report carries none", async ({ page }) => {
+    const seen = await boot(page, ladder, direct);
+    await openAndPlay(page);
+    await expect.poll(() => seen.firstFrame.length).toBe(1);
+    const spans = ["start_request_ms", "open_to_prepared_ms", "start_seek_ms", "prepared_to_first_frame_ms"];
+    for (const k of spans) expect(seen.firstFrame[0][k], k).toEqual(expect.any(Number));
+    expect(seen.firstFrame[0].direct_play).toBe(true);
+    // A report that is not the first frame's (the one a stall makes) says nothing of the start.
+    const ap = avplay(page);
+    await ap.wait(1_500);
+    await expect.poll(() => seen.qoe.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+    for (const k of spans) expect(seen.qoe[0][k], k).toBeUndefined();
+  });
+
+  test("FR-25: a ladder start's first-frame report has a null start_seek_ms and the other three spans", async ({ page }) => {
+    const seen = await boot(page);
+    await openAndPlay(page);
+    await expect.poll(() => seen.firstFrame.length).toBe(1);
+    expect(seen.firstFrame[0].start_seek_ms ?? null).toBeNull();
+    for (const k of ["start_request_ms", "open_to_prepared_ms", "prepared_to_first_frame_ms"]) expect(seen.firstFrame[0][k], k).toEqual(expect.any(Number));
+  });
+
   test("FR-44: a resume point is the seek", async ({ page }) => {
     await boot(page, ladder, { ...direct, start_position_ms: 42_000 });
     await openAndPlay(page);

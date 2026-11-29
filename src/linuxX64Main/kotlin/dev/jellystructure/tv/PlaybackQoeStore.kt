@@ -100,6 +100,9 @@ class PlaybackQoeStore(private val db: JellystructureDb) {
         // INSERT OR REPLACE rewrites the whole row: the encoder's summary, written when its job stopped, is read back and kept.
         val summaryJson = queries.encoderSummaryOf(deviceId, report.itemId, playSessionId).executeAsOneOrNull()?.encoder_summary
             ?: takePending(pendingKey(deviceId, report.itemId, playSessionId))?.toJson()
+        // DEB-5503 (FR-25) — the spans ride the first-frame report only; the rewrite a later report (a stall, the last one) makes keeps
+        // what an earlier one stored, a field it does carry wins, and a play that never sent them stays null.
+        val spans = queries.startSpansOf(deviceId, report.itemId, playSessionId).executeAsOneOrNull()
         queries.upsertQoe(
             device_id = deviceId,
             jellyfin_id = report.itemId,
@@ -139,6 +142,10 @@ class PlaybackQoeStore(private val db: JellystructureDb) {
             frozen_count = report.frozenCount.toLong(),
             frozen_ms = report.frozenMs,
             rendered_frames = report.renderedFrames,
+            start_request_ms = report.startRequestMs ?: spans?.start_request_ms,
+            open_to_prepared_ms = report.openToPreparedMs ?: spans?.open_to_prepared_ms,
+            start_seek_ms = report.startSeekMs ?: spans?.start_seek_ms,
+            prepared_to_first_frame_ms = report.preparedToFirstFrameMs ?: spans?.prepared_to_first_frame_ms,
         )
     }
 
