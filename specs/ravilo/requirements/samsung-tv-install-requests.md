@@ -90,3 +90,15 @@ The distributor certificate was re-issued on 2026-11-28 (DEB-6170, `SamsungCerti
 **No wire change.** Same field, new value. The 60-day warning threshold is unchanged.
 
 **Verification.** `:linuxX64Test`: `samsungCertificateStatus` answers `distributor_expires_on` `2027-11-28`, and its days left reach 0 at that date.
+
+## Amendment — 2026-11-29 (DEB-6231): both certificate dates are read from the release package
+
+The distributor certificate was re-issued again on 2026-11-29 (DEB-6226, `Ravilo-4`, adding the lab Tizen 3.0 emulator). Its `notAfter` is 2027-11-29, a day after DEB-6184's hard-coded 2027-11-28. Every re-issue moves the date, and a date written into the code is wrong from the first release signed after it. So the dates in FR-3's `certificates` and FR-5's warning are no longer constants.
+
+**FR-12 · The certificate dates come from the verified release.** When FR-4's release check verifies a package, it also reads `notAfter` from the leaf certificate of `signature1.xml` (the distributor, the same certificate whose device ids it already reads) and of `author-signature.xml` (the author). `distributor_expires_on` and `author_expires_on` are those dates in UTC as `YYYY-MM-DD`, and days left are computed from them as today. Both UTCTime and GeneralizedTime are read. A 304 revalidation keeps the dates of the last verified package.
+- **Before any check has succeeded**, or when a package's date can't be read, the field answers a built-in fallback: author 2027-09-18 and distributor 2027-11-29. An unreadable date never fails the release check, which still decides on device ids alone.
+- The fallback is only a floor for a fresh server. A re-issue no longer needs a code change or an amendment.
+
+**No wire change.** The fields, types and the 60-day threshold are FR-3's and FR-5's.
+
+**Verification.** `:linuxX64Test`. The public v1.70 fixture (`src/linuxX64Test/resources/samsung/ravilo-tizen-v1.70.wgt`) reads distributor `2027-11-16` and author `2027-09-18`. A package whose signature lacks either certificate falls back to the built-in date for that field, and its device ids are read as before. `samsungCertificateStatus` with no verified release answers the fallbacks. Days left reach 0 at the date read.
