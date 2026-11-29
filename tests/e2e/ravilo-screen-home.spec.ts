@@ -304,8 +304,8 @@ test("Tizen a rail moves only when the new tile would be cut: to the gutter at t
     const rect = element.getBoundingClientRect();
     return { left: rect.left, right: rect.right };
   });
-  expect(box.right + 4).toBeLessThanOrEqual(width);       // the ring is 4 px and has grown with the tile
-  expect(box.right + 4).toBeGreaterThan(width - 20);      // and the rail moved no further than it had to
+  expect(box.right).toBeLessThanOrEqual(width);           // DEB-5852 FR-3: the ring is drawn inside the tile, so the grown tile is all it needs
+  expect(box.right).toBeGreaterThan(width - 20);          // and the rail moved no further than it had to
   // Left onto a tile that is fully visible: the rail stays where it is.
   const shifted = await trackShift(page, 0);
   tile--;
@@ -383,6 +383,61 @@ test.describe("Tizen Home draws Android TV's sizes at 2 px per dp (DEB-5852, FR-
   test("a poster tile asks for the poster as it is, no width", async ({ page }) => {
     const asked = await tileImages(page, "POSTER");
     expect(asked.every(url => /-poster$/.test(url))).toBe(true);
+  });
+});
+
+// DEB-5852 (FR-3) — the focus ring is Android TV's: 6 px inside the edge, a glow, one ::after layer that only fades.
+test.describe("Tizen the focus ring is Android TV's and moves by opacity only (DEB-5852, FR-3)", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const ring = (page: Page, selector: string) => page.locator(selector).evaluate(element => {
+    const style = getComputedStyle(element, "::after");
+    return { opacity: style.opacity, shadow: style.boxShadow, radius: style.borderTopLeftRadius, property: style.transitionProperty,
+      duration: style.transitionDuration, timing: style.transitionTimingFunction, content: style.content };
+  });
+  const INSIDE_6 = /inset/;
+
+  test("a focused tile shows a 6 px inside ring with the glow; the layer is the same when it is not, only opacity differs", async ({ page }) => {
+    await boot(page, wideFeed(2, 8));
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    const focused = await ring(page, "#home-row-0-tile-0 .tile-frame");
+    const resting = await ring(page, "#home-row-0-tile-1 .tile-frame");
+    expect(focused.opacity).toBe("1");
+    expect(resting.opacity).toBe("0");
+    expect(focused.shadow).toBe(resting.shadow);                      // drawn once: no shadow is animated
+    expect(focused.shadow).toMatch(INSIDE_6);
+    expect(focused.shadow).toContain("rgb(142, 130, 255) 0px 0px 0px 6px inset");
+    expect(focused.shadow).toContain("rgba(123, 110, 240, 0.55) 0px 0px 48px 0px");
+    expect(focused.radius).toBe("24px");
+    // Only opacity fades on the ring, only transform moves on the tile, each over 200 ms on EASE.
+    expect([focused.property, focused.duration, focused.timing]).toEqual(["opacity", "0.2s", "cubic-bezier(0.22, 0.61, 0.36, 1)"]);
+    const tile = await page.locator("#home-row-0-tile-0").evaluate(e => ({ property: getComputedStyle(e).transitionProperty, duration: getComputedStyle(e).transitionDuration }));
+    expect(tile).toEqual({ property: "transform", duration: "0.2s" });
+    // The old outside box-shadow ring is gone from the art itself.
+    expect(await page.locator("#home-row-0-tile-0 .tile-art").evaluate(e => getComputedStyle(e).boxShadow)).toBe("none");
+  });
+
+  test("focus moves: the ring leaves one tile and arrives on the next, with only opacity changing", async ({ page }) => {
+    await boot(page, wideFeed(2, 8));
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#home-row-0-tile-1")).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    expect((await ring(page, "#home-row-0-tile-1 .tile-frame")).opacity).toBe("1");
+    expect((await ring(page, "#home-row-0-tile-0 .tile-frame")).opacity).toBe("0");
+  });
+
+  test("a channel button wears the ring, as a tile does", async ({ page }) => {
+    await boot(page, homeFeed);
+    const channel = page.locator("#home-channel-0");
+    for (let i = 0; i < 5 && !(await channel.getAttribute("class"))!.includes("focused"); i++) await page.keyboard.press("ArrowDown");
+    await expect(channel).toHaveClass(/focused/);
+    await page.waitForTimeout(350);
+    const wearing = await ring(page, "#home-channel-0");
+    expect(wearing.opacity).toBe("1");
+    expect(wearing.shadow).toMatch(INSIDE_6);
+    expect(wearing.radius).toBe("26px");
   });
 });
 

@@ -824,6 +824,35 @@ test.describe("DEB-5631 FR-7 — a title's page shows its cast", () => {
     await page.keyboard.press("ArrowUp");
     await expect(page.locator(".detail-ep-toggle.focused")).toHaveCount(1);
   });
+
+  // DEB-5852 (FR-3): a face, a range toggle and an episode card wear the same inside ring, drawn once and shown by opacity alone.
+  test("a face, an episode's toggle and an episode card wear Android TV's ring; the one not focused does not", async ({ page }) => {
+    await photos(page);
+    await boot(page, { series: seriesDetail({ cast: people }) });
+    await openPage(page);
+    const layer = (selector: string) => page.locator(selector).first().evaluate(element => {
+      const style = getComputedStyle(element, "::after");
+      return { opacity: style.opacity, shadow: style.boxShadow, property: style.transitionProperty, duration: style.transitionDuration };
+    });
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+    await expect(page.locator(".detail-face.focused")).toHaveCount(1);
+    await page.waitForTimeout(350);
+    const face = await layer(".detail-face.focused");
+    expect(face).toMatchObject({ opacity: "1", property: "opacity", duration: "0.2s" });
+    expect(face.shadow).toContain("rgb(142, 130, 255) 0px 0px 0px 6px inset");
+    expect((await layer(".detail-face:not(.focused)")).opacity).toBe("0");
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator(".detail-ep-toggle.focused")).toHaveCount(1);
+    await page.waitForTimeout(350);
+    expect((await layer(".detail-ep-toggle.focused")).opacity).toBe("1");
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator(".detail-ep.focused")).toHaveCount(1);
+    await page.waitForTimeout(350);
+    const episode = await layer(".detail-ep.focused");
+    expect(episode).toMatchObject({ opacity: "1", property: "opacity" });
+    expect((await layer(".detail-ep:not(.focused)")).opacity).toBe("0");
+    expect(await page.locator(".detail-ep.focused .detail-ep-art").evaluate(e => getComputedStyle(e).boxShadow)).toBe("none");
+  });
 });
 
 // DEB-5649 (DEB-5640 FR-51) — a title's page ends in Android TV's More like this row.

@@ -17,8 +17,8 @@ internal object ScreenLane {
     /** The left gutter a rail moves a cut tile to: the body's inset. */
     const val GUTTER_PX = 96.0
     const val FOCUS_SCALE = 1.10
-    /** The ring is 4 px and grows with the tile. */
-    private const val RING_PX = 5.0
+    /** DEB-5852 (FR-3): the ring is drawn inside the tile and grows with it, so only the grow itself is room; the glow may be cut at the rail's edge. */
+    private const val RING_PX = 0.0
     private const val TY = "data-ty"
     private const val TX = "data-tx"
 
