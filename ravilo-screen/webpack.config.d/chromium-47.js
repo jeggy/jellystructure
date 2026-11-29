@@ -1,6 +1,7 @@
-// DEB-4674 FR-13: Kotlin/JS 2.3 emits ES2020 syntax that Tizen 5.0's Chromium 63
-// cannot parse. Transform every input module, including bundled npm packages, before
-// webpack emits the production widget. The ES2017 parse guard checks the final file.
+// DEB-4674 FR-13, lowered by DEB-6217: Kotlin/JS 2.3 emits ES2020 syntax that Tizen 3.0's
+// Chromium 47 cannot parse (no destructuring, no let outside strict mode). Transform every
+// input module, including bundled npm packages, down to ES5 before webpack emits the
+// production widget. The ES5 parse guard checks the final file.
 config.module = config.module || {};
 config.module.rules = config.module.rules || [];
 config.module.rules.push({
@@ -11,9 +12,9 @@ config.module.rules.push({
             babelrc: false,
             configFile: false,
             presets: [['@babel/preset-env', {
-                targets: { chrome: '63' },
+                targets: { chrome: '47' },
+                forceAllTransforms: true,
                 modules: false,
-                bugfixes: true,
                 useBuiltIns: false,
             }]],
         },
@@ -21,18 +22,20 @@ config.module.rules.push({
 });
 // Webpack's own bootstrap must obey the same syntax floor as its input modules.
 config.output = config.output || {};
-// The default UMD wrapper passes globalThis before application code runs. Chromium 63
+// The default UMD wrapper passes globalThis before application code runs. Chromium 47
 // has self but not globalThis, so use the browser global for webpack's bootstrap.
 config.output.globalObject = 'self';
 config.output.environment = Object.assign({}, config.output.environment, {
-    arrowFunction: true,
-    asyncFunction: true,
+    arrowFunction: false,
+    asyncFunction: false,
     bigIntLiteral: false,
-    const: true,
-    destructuring: true,
+    const: false,
+    destructuring: false,
     dynamicImport: false,
-    forOf: true,
+    forOf: false,
+    globalThis: false,
+    methodShorthand: false,
     module: false,
     optionalChaining: false,
-    templateLiteral: true,
+    templateLiteral: false,
 });
