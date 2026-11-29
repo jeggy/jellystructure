@@ -315,3 +315,43 @@ The owner, on DEB-6204: *"There's no way to get the guidelines again, if i were 
   - A Compose test: the link is on the overview with no Wi‑Fi and while the scan runs.
 
 **No wire change.**
+
+## Amendment — 2026-11-29 (DEB-6206): a 2017 TV installs, a failed install says what the TV said, and a 2016 TV is told it is too old
+
+The owner, on DEB-6206: *"didn't work to install on the other tizen tv."* His second TV is a 2017 set (Tizen 3.0). Its request is Ready, the package names its DUID, and the phone stopped on *The TV didn't finish installing*.
+
+**What happened.** Two things.
+- **The TV app couldn't run there anyway.** `ravilo-on-a-samsung-tv-is-a-full-app.md` FR-13 set the engine floor at Chromium 63 (2019, Tizen 5.0), while this guide took requests from 2016 and 2017 sets. The DEB-6188 amendment's *"the oldest range R189 targets"* was R189's aim, not what FR-13 shipped. The owner chose to bring 2017 sets in (DEB-6206, 2026-11-29, card *Make Ravilo run on 2017 TVs*). The floor moves to Chromium 47 in that spec's amendment of the same date. Tizen 3.0 is now the oldest supported set, and the FR-4 restore stands as written.
+- **The phone hides which step failed.** `SdbClient.install` throws on a refused push, on a `vd_appinstall` answer without `install completed`, and on a `was_execute` answer without `launched`. FR-7 shows all three as `samsungtv.problem.install`. The TV's answer goes only to logcat, which neither the owner nor the team can read from his phone. So the next 2017 install would fail just as silently.
+
+**FR-18 · A failed install says which step failed, and what the TV said.**
+- **A refused push** (the sync reply isn't `OKAY`) gets its own sentence, `samsungtv.problem.send`: *The TV didn't take the file. Restart it and try again.* Its button goes back to the overview.
+- **A `vd_appinstall` answer without `install completed`** keeps `samsungtv.problem.install` and its *Go back to step 3*.
+- **A `was_execute` answer without `launched`** is not a failure. The package is installed by then. The phone shows FR-7's Done screen (*Ravilo is on your TV*, *find it under Apps*), keeps the installed tag (FR-11), and logs the answer.
+- **The TV's own answer.** Under the sentence on both problem screens above, a small label `samsungtv.problem.tv_said` (*The TV said:*), then the TV's answer verbatim: the last non-empty lines of the answer, at most 300 characters, in the guide's small text, selectable so it can be copied. For a refused push it is the sync reply's message, and with no message it is the four-letter tag. Nothing else on the screen changes.
+- **A step that times out** counts as that step's failure, with the screen above and *(no answer)* as the TV's answer. It is never a screen left on *Installing*.
+
+**FR-19 · A 2016 TV is told it is too old.** A Tizen 2.4 set (model year 2016) is below the TV app's floor.
+- When the TV picked from FR-2's list, or the TV behind a *Not set up* card, has model year 2016 (FR-4's table), the phone shows `samsungtv.problem.too_old`: *This TV is too old for Ravilo. It needs a Samsung TV from 2017 or later.* It sends no request, and its one button goes back where the viewer came from.
+- An existing request whose `model` gives 2016 has its card's button (FR-16's *Install on TV*, *Ask again* and the rest) open that same screen. It never pushes a package.
+- An unreadable model code (year *unknown*) is unchanged. The phone doesn't guess.
+
+**What it changes elsewhere.**
+- **FR-8:** three new keys, compiled in by `generateRaviloStrings`:
+  - `samsungtv.problem.send`: en *The TV didn't take the file. Restart it and try again.* · da *TV’et tog ikke imod filen. Genstart det og prøv igen.* · fo *Sjónvarpið tók ikki ímóti fíluni. Start tað umaftur og royn aftur.*
+  - `samsungtv.problem.tv_said`: en *The TV said:* · da *TV’et svarede:* · fo *Sjónvarpið svaraði:*
+  - `samsungtv.problem.too_old`: en *This TV is too old for Ravilo. It needs a Samsung TV from 2017 or later.* · da *Dette TV er for gammelt til Ravilo. Det kræver et Samsung-TV fra 2017 eller nyere.* · fo *Hetta sjónvarpið er ov gamalt til Ravilo. Tað krevur eitt Samsung-sjónvarp frá 2017 ella nýggjari.*
+- **No design round.** These are the shipped problem screen and its shipped text styles. `GuideScreenshotsTest` gains the install problem with a TV answer, light and dark, and the `fo` too-old screen at 200 %. Those pictures go on the build task for the owner to see. They are not a gate.
+- **Verification.** `:ravilo-ui:desktopTest` covers these:
+  - `SdbClientTest` against the fake TV: a push `FAIL` with a message, an install answer without `install completed`, a launch answer without `launched`, and an install that never answers. Each is told apart, and the answer is carried.
+  - `SamsungGuideTest`:
+    - a refused push → `samsungtv.problem.send` with the message;
+    - a failed install → `samsungtv.problem.install` with the answer's last lines, cut at 300 characters;
+    - a failed launch → Done, with the installed tag kept;
+    - a timed-out install → the install problem with *(no answer)*;
+    - a 2016 TV picked from the list → `samsungtv.problem.too_old`, with no request sent;
+    - a Ready 2016 row's *Install on TV* → `too_old`, with no download and no push;
+    - a 2017 TV → the normal path.
+- **On a device:** the owner's 2017 TV, after the TV app's DEB-6206 build ships. This is the only Tizen 3.0 set we can reach.
+
+**No wire change.**

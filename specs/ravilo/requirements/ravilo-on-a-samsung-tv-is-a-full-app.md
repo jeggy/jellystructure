@@ -2419,3 +2419,55 @@ start with a real non-default AAC — need a throttled relay.
 The 2026-11-27 amendment's *"3rd next episode"* now reads *10th*: ten episodes start by themselves, and the countdown
 that would start the 11th asks. The 90-minute TV clock and the 30-minute close are unchanged. See
 [`are-you-still-watching.md`](are-you-still-watching.md), amendment 2026-11-28.
+
+## Amendment 2026-11-29 (DEB-6206) — the engine floor is Chromium 47, so a 2017 set runs Ravilo
+
+The owner's second TV is a 2017 set on Tizen 3.0, with Chromium 47. The phone guide took its request, the owner
+approved it, and the release covers its DUID. The install failed (DEB-6206), and even an install that worked would not
+have drawn: FR-13's floor is Chromium 63. The owner chose to bring 2017 sets in (DEB-6206, 2026-11-29, card *Make
+Ravilo run on 2017 TVs*). **FR-13's floor becomes Chromium 47 (Tizen 3.0).** Everything else in FR-13 stands at the
+lower number.
+
+**Measured on v1.75's shipped `.wgt` (Bárður, 2026-11-29).**
+- `screen.css` has 122 `var(--…)` uses of 8 custom properties. All 8 are set once in `:root` and never changed at
+  runtime. Chromium 47 has no custom properties (49), so today none of those declarations applies.
+- One `filter: drop-shadow(…)` is unprefixed (53).
+- `ravilo-screen.js` parses as ES2015 but not as ES5. It holds 79 arrow functions, 19 `const`, 6 `let`, 20 method
+  shorthands and 1 array destructuring, some of them in webpack's own wrapper. Chromium 47 has no destructuring and
+  no `let` outside strict mode (both 49).
+- No `URLSearchParams`, `IntersectionObserver`, `ResizeObserver`, `Object.entries`/`values`, `padStart`,
+  `.finally(` or `prepend`/`replaceWith` appears. `globalThis` and `BigInt` are behind existing guards or
+  `typeof` checks.
+- `index.html`'s inline scripts and `abort-polyfill.js` already parse as ES5.
+
+**FR-13, as of this amendment.**
+- **The bundle** parses as **ES5**. Babel's `preset-env` turns every transform on, and webpack's
+  `output.environment` turns every ES2015 feature off. The means is the build piece's choice; ES5 is the outcome.
+  `scripts/check-tizen-bundle.sh` parses with `acorn --ecma5` instead of `--ecma2017`. It also parses
+  `abort-polyfill.js` and the inline scripts of `index.html`.
+- **Web APIs.** The app's code and the bundled libraries call no web API newer than Chromium 47. Two more to avoid,
+  besides `AbortController` (66, polyfilled) and `ResizeObserver` (64): `URLSearchParams` (49) and
+  `IntersectionObserver` (51). Also `Object.entries`/`values` (54), `String.prototype.padStart` (57),
+  `Promise.prototype.finally` (63), and `ParentNode.prepend` and `ChildNode.replaceWith` (54).
+  - The bundle guard fails on any of these names in the built bundle. None is there today.
+  - The DOM's `append` (54) can't be told apart from a `StringBuilder.append` by a grep. A code review and the
+    owner's set catch it.
+- **The CSS** uses no custom property. The 8 colours are written as values in `ravilo-screen/wgt/screen.css`
+  itself, with no build step.
+  - Every `filter:` has a `-webkit-filter:` twin in the same rule.
+  - Nothing newer than Chromium 47 is used: no `display: grid` (57), no `position: sticky` (56), no
+    `:focus-within` (60). That is on top of FR-13's existing list.
+  - `scripts/check-tizen-engine.sh` fails on `var(--`, on a custom-property definition, on those three, and on a
+    `filter:` without a twin. Its `--selftest` plants one of each.
+- **FR-14 is unchanged.** Its numbers are for the 2019 RU7445. A 2017 set has no target. The owner reports what he
+  sees, and a slowness worth fixing becomes its own amendment.
+- **FR-16.** No Tizen 3.0 emulator exists in the lab. The lowered build is checked for regressions on the Tizen 5.0
+  and 10 emulators: it starts, signs in by code and plays one title. The only Tizen 3.0 proof is the owner's own
+  2017 set, through the phone's *Install on TV* (`samsung-tv-install-from-the-phone.md` FR-18 shows the TV's answer
+  if the install fails again).
+- **What is not decided here.** The owner's set has not yet said why the install failed. If the TV refuses the
+  package itself (a certificate, or a `config.xml` value), that is a new amendment, after FR-18 shows the answer.
+  AVPlay, sign-in by code and the CORS path (DEB-4719) are expected to behave as on 5.0: the server answers by what
+  arrives, not by version. They are unproven on 3.0 until the owner's set plays.
+
+**No wire change.** `config.xml` is unchanged; its `required_version` is already `2.4`.
