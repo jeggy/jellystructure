@@ -15,6 +15,7 @@ import dev.jellystructure.media.MediaHistory
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.Scanner
 import dev.jellystructure.media.ScanTracker
+import dev.jellystructure.server.routes.invitePageRoute
 import dev.jellystructure.server.routes.samsungDirectPlayRoutes
 import dev.jellystructure.server.routes.activityRoutes
 import dev.jellystructure.server.routes.publishRoutes
@@ -946,6 +947,9 @@ fun startServer(
 
             // DEB-2233 (FR-10) — where the identity provider returns the viewer's browser. The path is the plugin's, the origin ours.
             singleSignOnService?.let { singleSignOnReturnRoute(it) }
+
+            // DEB-5850 (FR-3) — the invite link's landing page, ahead of the admin console's catch-all below.
+            invitePageRoute(configStore)
 
             // Phase 218 (FR-218-1) — the Chromecast receiver, served under /cast/** exactly like the
             // Ravilo web app below. The X-Ravilo-Cast header is what FR-218-5's reachability check looks
