@@ -403,7 +403,7 @@ private suspend fun withServerHideTags(saved: RaviloConfig): RaviloConfig {
             if (stored == null || rows == null) c
             else c.copy(rows = rows.copy(system = rows.system.copy(
                 cont = rows.system.cont.copy(hideTags = stored.cont.hideTags),
-                newly = rows.system.newly.copy(hideTags = stored.newly.hideTags),
+                newly = rows.system.newly.copy(hideTags = stored.newly.hideTags, title = stored.newly.title),  // DEB-6513 (FR-6)
             )))
         },
     )
@@ -1148,7 +1148,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
         val off = " off"
         when (token) {
             CHANNEL_ORDER_CONTINUE -> """<div class="cfg-row hascond${if (!contShow) off else ""}" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px;${if (!contShow) "opacity:.5" else ""}">$grabHtml<span class="badge ok" style="flex:none;font-size:.65rem">system</span><div style="flex:1;min-width:0"><div class="nm">Continue Watching</div><div class="src">In-progress titles from this collection</div></div><span class="toggle${if (contShow) " on" else ""}" data-systog="continue" style="cursor:pointer;flex:none"></span>${hideTagsMountHtml("collection-continue")}</div>"""
-            CHANNEL_ORDER_NEWLY -> """<div class="cfg-row hascond${if (!newlyShow) off else ""}" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px;${if (!newlyShow) "opacity:.5" else ""}">$grabHtml<span class="badge ok" style="flex:none;font-size:.65rem">system</span><div style="flex:1;min-width:0"><div class="nm">Newly Added</div><div class="src">Newest titles in this collection${if (newlyMerge) " · combined" else " · Movies + Series"}</div></div><span class="toggle${if (newlyShow) " on" else ""}" data-systog="newly" style="cursor:pointer;flex:none"></span>${hideTagsMountHtml("collection-newly")}<label class="cf-sysmerge" style="flex-basis:100%;display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:.82rem;cursor:pointer"><span class="toggle${if (newlyMerge) " on" else ""}" data-sysmerge style="cursor:pointer;flex:none"></span>Merge movies &amp; series into one Newly Added row</label></div>"""
+            CHANNEL_ORDER_NEWLY -> """<div class="cfg-row hascond${if (!newlyShow) off else ""}" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px;${if (!newlyShow) "opacity:.5" else ""}">$grabHtml<span class="badge ok" style="flex:none;font-size:.65rem">system</span><div style="flex:1;min-width:0"><input class="input" style="width:100%;max-width:220px;font-size:.84rem;padding:3px 8px;height:auto" placeholder="Newly Added" maxlength="60" value="${(chSys.newly.title ?: "").htmlEsc()}" data-sysnewly-title><div class="src" style="margin-top:3px">Newest titles in this collection${if (newlyMerge) " · combined" else " · Movies + Series"}</div></div><span class="toggle${if (newlyShow) " on" else ""}" data-systog="newly" style="cursor:pointer;flex:none"></span>${hideTagsMountHtml("collection-newly")}<label class="cf-sysmerge" style="flex-basis:100%;display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:.82rem;cursor:pointer"><span class="toggle${if (newlyMerge) " on" else ""}" data-sysmerge style="cursor:pointer;flex:none"></span>Merge movies &amp; series into one Newly Added row</label></div>"""
             else -> rowsCustomItems.indexOfFirst { it.id == token }.let { i -> if (i < 0) "" else chItemRowHtml(i, rowsCustomItems[i], pos) }
         }
     }.joinToString("")
@@ -1332,6 +1332,11 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
                 }
             }
         }
+    }
+    // DEB-6513 (FR-6) — the Newly Added row's own name; clearing the input writes null (today's titles).
+    container.querySelector("[data-sysnewly-title]")?.addEventListener("change") { _ ->
+        val input = container.querySelector("[data-sysnewly-title]") as? HTMLInputElement ?: return@addEventListener
+        mutateSystem { it.copy(newly = it.newly.copy(title = input.value.trim().ifBlank { null })) }
     }
     container.querySelector("[data-sysmerge]")?.addEventListener("click") { _ ->
         mutateSystem { it.copy(newly = it.newly.copy(merge = !it.newly.merge)) }

@@ -61,7 +61,7 @@ const storedRows = async (page: Page) => {
 test.describe.serial("A Custom collection's rows in one order (editor)", () => {
   let page: Page;
   const labels = async () => page.locator("#ch-rows-list > .cfg-row").evaluateAll((els) =>
-    els.map((e) => (e.querySelector(".nm")?.textContent ?? (e.querySelector("input[data-row-ch-title]") as HTMLInputElement)?.value ?? "").trim()));
+    els.map((e) => (e.querySelector(".nm")?.textContent ?? (e.querySelector("input[data-row-ch-title]") as HTMLInputElement)?.value ?? (e.querySelector("input[data-sysnewly-title]") as HTMLInputElement)?.placeholder ?? "").trim()));
 
   test.beforeAll(async ({ browser }: { browser: Browser }) => {
     page = await browser.newPage();

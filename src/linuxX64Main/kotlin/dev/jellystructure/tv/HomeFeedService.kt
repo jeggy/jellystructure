@@ -605,7 +605,7 @@ class HomeFeedService(
                         val cont = canonical.filter { it.mediaItem.matchesChannel(channelFilter!!, heroIds) && !it.mediaItem.hiddenBy(sys.cont.hideTags) }.capped()
                         if (cont.cards.isNotEmpty()) result.add(Row("continue", "Continue Watching", RowKind.CONTINUE, cont.cards, seedTotalCount = cont.total))
                     }
-                    CHANNEL_ORDER_NEWLY -> if (sys.newly.show) addNewlyAddedRows(result, all, merge = sys.newly.merge, hideTags = sys.newly.hideTags)  // DEB-5003 (FR-3)
+                    CHANNEL_ORDER_NEWLY -> if (sys.newly.show) addNewlyAddedRows(result, all, merge = sys.newly.merge, titlePrefix = sys.newly.title, hideTags = sys.newly.hideTags)  // DEB-5003 (FR-3), DEB-6513 (FR-3)
                     else -> for (rowCfg in enabledItems.filter { it.id == token }) {
                         if (rowCfg.kind == RowKind.RECOMMENDED) buildRecommendedRow(rowCfg, device, all, channelFilter)?.let { result.add(it) }
                         else result.addAll(buildFilterRows(rowCfg, all, heroIds, channelFilter))

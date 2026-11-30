@@ -210,7 +210,8 @@ class RaviloConfigService(
                 rows = c.rows?.let { rc -> rc.copy(
                     items = rc.items.map { it.copy(query = it.query?.pruned(), pinned = it.pinned.distinct(), hideTags = tidyHideTags(it.hideTags)) },
                     system = rc.system.copy(cont = rc.system.cont.copy(hideTags = tidyHideTags(rc.system.cont.hideTags)),  // DEB-1264 (FR-1)
-                        newly = rc.system.newly.copy(hideTags = tidyHideTags(rc.system.newly.hideTags))),  // DEB-5003 (FR-1)
+                        newly = rc.system.newly.copy(hideTags = tidyHideTags(rc.system.newly.hideTags),  // DEB-5003 (FR-1)
+                            title = rc.system.newly.title?.trim()?.take(60)?.ifBlank { null })),  // DEB-6513 (FR-2)
                 ) },
             )
         },

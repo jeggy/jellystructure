@@ -1347,6 +1347,8 @@ data class SystemNewly(
     /** DEB-5003 (FR-1) — titles carrying one of these tags (whole name, case-insensitive) are left out of this
      *  Custom collection's Newly Added rows. Home's list does not apply here. */
     @SerialName("hide_tags") val hideTags: List<String> = emptyList(),
+    /** DEB-6513 (FR-1) — the admin's own name for this Custom collection's Newly Added row; `null` = today's titles. */
+    @SerialName("title") val title: String? = null,
 )
 
 @Serializable
