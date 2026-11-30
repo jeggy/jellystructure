@@ -495,3 +495,53 @@ subtitles). This text says what the build decided where the file did not, so QA 
 - **Landscape on a phone** keeps FR-R322-6's full-screen page, so its header draws the back; portrait draws none inside the tab.
 - **Retired:** `MusicPlayingScreen`, `BookPlayingScreen`, `DeskPlaying` and `DeskBookPlaying`, with the helpers only they used.
   `LyricsView`, the book's seek bars, strip, transport and sheets are the same code, now drawn by the remote.
+
+## Amendment 2026-12-01 — a song reached through the server keeps its own facts (DEB-2185)
+
+Bárður reviewed slice 3 (DEB-2225, `5983bc923`) against the owner's answer on this task:
+
+> Owner, 2026-10-23: *"all missing functionality needs to be added to the cast remote, so it's not a cast remote anymore,
+> it's a remote session remote"*
+
+Acceptance 8 reads *local and remote music are the same screen*. The 2026-11-25 amendment drops seven parts from a song
+or a book reached only through the server, because `SessionDetail` carries no track facts. That reason holds for two of
+the seven. The other five belong to the item that is playing, and the remote already has the item's id:
+`SessionDetail.queue[queueIndex - queueOffset].id`. This app reads those facts for its own queue, by id, through the
+calls it already makes (`getLyrics`, `setFavorite`, the item's versions and its track menu). So no wire field is needed.
+
+**Amended (supersedes the 2026-11-25 bullet *FR-3 on a place reached only through the server*):**
+
+- **Present on the server road, read by the remote from the playing item's id.** They act under the viewer's own
+  account, exactly as on this device:
+  - ♥, level with the title;
+  - the version chips and *Bonus* (R344/R373). A tap on a chip plays that version at the place through the existing
+    `jump` or a fresh load. If the place can do neither, the chips show and are not tappable;
+  - ⋯, the track menu. Items that act on the library (♥, *Add to playlist*, *Go to album*, *Go to artist*) work here.
+    Items that act on this device's own queue (*Play next*, *Add to queue*) are absent unless the place offers the op;
+  - lyrics, synced to the position the remote already draws;
+  - the cover's swipe, wherever the place offers `next` / `previous`.
+
+  The facts follow the item. When `queue_index` moves, the remote reads the new item's facts, and while they load the
+  part is absent, never showing the last song's.
+- **Still absent on the server road.** Both need something the place has to report, so they are additive and come
+  with a follow-up:
+  - ***Playing from {context}*.** The app holding the queue reports it as an optional `playing_from` (string) on
+    `SessionQueueReport`, and the server passes it through on `SessionDetail`. Absent = no line: an older app, or a
+    receiver that does not know it. This is additive under FR-14.
+  - ***Up next*'s reorder.** A new op `move_queue` (`from`, `to`), offered only by an app whose queue supports it, and
+    absent otherwise (FR-5.3). This is additive under FR-14.
+- **Someone else's song** (FR-8, view-only) shows ♥ and lyrics as read-only facts. It has no ⋯ and no version taps.
+- **Unchanged:** a song or a book this app holds (`LocalMusicRemote`), the speakers rule and the no-subtitles rule of
+  2026-10-27, and a station's own page.
+
+**Acceptance (added).**
+
+- 13. On the Mac, play an album, and open it on the Pixel from *Playing everywhere*. The remote shows ♥, the version
+  chips (on a track that has them), ⋯ and lyrics, the same as the Mac's own remote for that song. A ♥ set on the Pixel
+  shows on the Mac's own remote within one item refresh. Swiping the cover skips the song on the Mac.
+- 14. Same setup, with a backend and Mac build carrying `playing_from`: the Pixel shows *Playing from {album}*. Against
+  an older Mac build it shows no line. Dragging a song in *Up next* reorders it on the Mac.
+
+*(Tests: a pure test that the server driver's `MusicFace` for `music` takes ♥, chips, ⋯ and lyrics from the playing
+item's id and drops them when `queue_index` moves until the new item's facts arrive; `WireCompatTest` for
+`playing_from` and `move_queue`; device check: QA.)*
