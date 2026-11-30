@@ -301,6 +301,7 @@ internal class ScreenShell(
 
     private fun render() {
         val current = entries.last()
+        body.classList.toggle("settings", current.name == ScreenSettings.ROUTE)   // DEB-6630 — Settings' page padding is 160 px, the others' 96
         if (current.name == ScreenSettings.ROUTE) {
             ScreenSettings.render(body, serverUrl, playback, onLanguage = { render() }, onChangeServer = onChangeServer)
         } else if (current.detail != null) {

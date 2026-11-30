@@ -59,7 +59,8 @@ test("Search and a person page are Android TV's at 2x (DEB-5852 FR-1)", async ({
     <div class="search-bar"><input class="shell-target search-field" value="x"><div class="shell-target detail-btn search-clear">Clear</div></div>
     <div class="search-hint">Try</div></div></div>`);
   expect(await px(page, ".browse-heading", "font-size")).toBe("56px");
-  expect(await px(page, ".browse-count", "font-size")).toBe("32px");
+  expect(await px(page, ".browse-count", "font-size")).toBe("28px");   // DEB-6630: 14 sp
+  expect(await px(page, ".browse-role", "font-size")).toBe("28px");
   expect((await box(page, ".search-field")).h).toBe(120);
   expect(await px(page, ".search-field", "font-size")).toBe("32px");
   expect(await px(page, ".search-field", "border-top-left-radius")).toBe("28px");
@@ -100,4 +101,45 @@ test("the sign-in code screen is Android TV's at 2x, with and without a QR (DEB-
 test("the password form's heading stays login.title's 20 sp (DEB-6628, DEB-5852 FR-1)", async ({ page }) => {
   await mount(page, codeScreen("", true));
   expect(await px(page, "#size-probe #signin-title", "font-size")).toBe("40px");
+});
+
+// DEB-6630 (DEB-5852 FR-1, FR-2; DEB-4654 FR-3) — the Samsung shell against Android TV on the same engine, after the DEB-6341 side-by-side.
+test("page titles are Space Grotesk, as Android TV's (DEB-6630, DEB-5852 FR-2)", async ({ page }) => {
+  await mount(page, `<div id="shell-body" style="height:auto;padding:0"><h1 class="set-title">Settings</h1><h1 class="browse-heading">Name</h1></div>
+    <div class="auth-screen on" style="position:static;display:block;height:auto"><div class="auth-center" style="position:static;transform:none"><h1 id="profile-picker-title">Who</h1><h1 id="plain">Sign in</h1></div></div>`);
+  for (const selector of ["#size-probe .set-title", "#size-probe .browse-heading", "#size-probe #profile-picker-title"])
+    expect(await px(page, selector, "font-family")).toContain("Space Grotesk");
+  expect(await px(page, "#size-probe #plain", "font-family")).not.toContain("Space Grotesk");   // the sign-in heading is not a page title
+});
+
+test("Settings' left edge is 160 px, every other page's 96 (DEB-6630, DEB-5852 FR-1)", async ({ page }) => {
+  await mount(page, `<div id="shell-body" class="settings" style="height:auto"></div><div id="shell-body" style="height:auto"></div>`);
+  const padding = (nth: number) => page.locator("#size-probe #shell-body").nth(nth).evaluate(element => getComputedStyle(element).paddingLeft);
+  expect(await padding(0)).toBe("160px");
+  expect(await padding(1)).toBe("96px");
+});
+
+test("the load failure is centred, with a compact 94 px Retry under 24 dp (DEB-6630, DEB-5852 FR-1)", async ({ page }) => {
+  await mount(page, `<div id="shell-body" style="height:600px;padding:0;overflow:visible"><div class="load-failure"><h2 class="load-failure-title">Title</h2><p class="load-failure-body">Body</p>
+    <div class="shell-target detail-btn load-failure-retry">Retry</div></div></div>`);
+  const retry = await page.locator("#size-probe .load-failure-retry").evaluate(element => { const r = element.getBoundingClientRect(); return { x: r.x, w: r.width, h: r.height, top: r.top }; });
+  expect(retry.h).toBe(94);
+  expect(retry.w).toBeLessThan(260);   // not the 1712 px the page was
+  expect(Math.abs(retry.x + retry.w / 2 - 864)).toBeLessThanOrEqual(1);   // the probe is 1728 wide, so its middle is 864
+  const body = await page.locator("#size-probe .load-failure-body").evaluate(element => element.getBoundingClientRect().bottom);
+  expect(Math.round(retry.top - body)).toBe(48);   // 24 dp
+  expect(await px(page, "#size-probe .load-failure", "text-align")).toBe("center");
+});
+
+test("the profile picker's tile is a 192 px round face with the initial and a 28 px name (DEB-6630, DEB-4654 FR-3)", async ({ page }) => {
+  await mount(page, `<section id="profile-picker" class="auth-screen on" style="position:static;display:block;height:auto"><div class="auth-center" style="position:static;transform:none">
+    <div id="profile-picker-body" class="profile-choices"><button class="profile-choice profile-tile focused"><span class="profile-face" data-initial="AB"></span><span class="profile-name">Ada Bee</span></button>
+    <button class="profile-choice profile-tile"><span class="profile-face profile-plus"></span><span class="profile-name">Add user</span></button></div></div></section>`);
+  expect(await box(page, "#size-probe .profile-face")).toEqual({ w: 192, h: 192 });
+  expect(await px(page, "#size-probe .profile-face", "border-top-left-radius")).toBe("50%");
+  expect(await px(page, "#size-probe .profile-name", "font-size")).toBe("28px");
+  expect(await page.locator("#size-probe .profile-plus").evaluate(element => getComputedStyle(element, "::before").content)).toBe('"+"');
+  expect(await page.locator("#size-probe .profile-face").first().evaluate(element => getComputedStyle(element, "::before").content)).toBe('"AB"');
+  expect(await page.locator("#size-probe .profile-face").first().evaluate(element => getComputedStyle(element, "::after").opacity)).toBe("1");   // the ring on the focused tile
+  expect(await page.locator("#size-probe .profile-face").nth(1).evaluate(element => getComputedStyle(element, "::after").opacity)).toBe("0");
 });
