@@ -54,6 +54,10 @@ class ProfileUpdateLineTest {
             }
         }
         rule.waitForIdle()
+        // The My List read goes through a real OkHttp client the test clock does not wait for: until its 404 lands the
+        // section is a ~170 dp placeholder row, after it a one-line sentence, and the page above shifts by the difference.
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Nothing here yet", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
     }
 
     @Test fun `no notice, no line`() {
