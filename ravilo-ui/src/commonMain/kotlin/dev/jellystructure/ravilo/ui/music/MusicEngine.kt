@@ -110,6 +110,11 @@ expect object MusicEngine {
     fun retry()
     fun skip()
     fun currentPositionMs(): Long
+    /**
+     * FR-R386-13 — the update restart: save the queue and place now, and report a book's place to the server and wait for
+     * it, rather than waiting for the 10-second save. A no-op where the engine saves on its own.
+     */
+    suspend fun saveNow()
     /** FR-R322-9 — *Even out volume*. */
     fun setEvenVolume(on: Boolean)
     /** R337 (FR-R337-6) — the desktop bar's volume slider, 0..1; the phone has hardware keys (a no-op there). */

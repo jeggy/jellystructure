@@ -8,6 +8,8 @@ import dev.jellystructure.ravilo.ui.components.MacDiagnosis
 import dev.jellystructure.ravilo.ui.components.MacInstallState
 import dev.jellystructure.ravilo.ui.components.SoftwareUpdate
 import dev.jellystructure.ravilo.ui.components.SoftwareUpdateActions
+import dev.jellystructure.ravilo.ui.components.UpdateResume
+import dev.jellystructure.ravilo.ui.music.MusicEngine
 import dev.jellystructure.ravilo.ui.i18n.t
 import dev.jellystructure.ravilo.ui.raviloBaseUrl
 import dev.jellystructure.shared.raviloVersion
@@ -54,6 +56,7 @@ data class UpdateStatus(
 object UpdateCheck {
     private val json = Json { ignoreUnknownKeys = true }
     private val prefs by lazy { PrefsFile("update") }
+    @Volatile private var startedIn: CoroutineScope? = null
 
     private val _status = MutableStateFlow(UpdateStatus())
     val status: StateFlow<UpdateStatus> = _status
@@ -89,11 +92,26 @@ object UpdateCheck {
         feedForSparkle()?.let(MacUpdater::checkWithWindow)
     }
 
-    /** *Restart to update*: Sparkle installs the downloaded update and relaunches. */
+    /**
+     * *Restart to update*: whatever plays, Sparkle installs the downloaded update and relaunches. First the music engine
+     * saves its queue and place and the resume record is written (FR-R386-13); the cast, if any, is never touched.
+     */
     fun restartToUpdate() {
         if (!DesktopPaths.isMac || placeThatCannotUpdate() != null) return
-        MacUpdater.installAndRelaunch()
+        val scope = startedIn
+        if (scope == null) { MacUpdater.installAndRelaunch(); return }
+        scope.launch(Dispatchers.Main) {   // the music engine is driven from the main thread
+            runCatching { UpdateResume.beforeHandover { MusicEngine.saveNow() } }.getOrNull()?.let { println(it) }
+            handedOver = true
+            MacUpdater.installAndRelaunch()
+        }
     }
+
+    /** Set once the install was asked for: a quit that arrives after it is Sparkle's terminate (FR-R386-4, amendment 1). */
+    @Volatile private var handedOver = false
+
+    /** The Mac's quit handler ran. When it follows the hand-over, `ravilo.log` records that Sparkle's terminate came through it. */
+    fun noteQuitHandler() { if (handedOver) println("update: install terminate arrived through the quit handler") }
 
     /** The `version` field of `/api/health`, or null when the server cannot be asked. */
     fun parseHealth(body: String): String? = runCatching {
@@ -178,6 +196,7 @@ object UpdateCheck {
     }
 
     fun start(scope: CoroutineScope): Job = scope.launch {
+        startedIn = scope
         var askedUrl = ""
         var nextAt = 0L
         var sparkleStarted = false

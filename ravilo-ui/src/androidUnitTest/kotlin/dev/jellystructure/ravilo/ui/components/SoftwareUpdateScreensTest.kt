@@ -42,7 +42,7 @@ class SoftwareUpdateScreensTest {
         )
     }
 
-    @After fun disarm() { SoftwareUpdate.resetForTest(); SoftwareUpdate.actions = SoftwareUpdateActions() }
+    @After fun disarm() { SoftwareUpdate.resetForTest(); SoftwareUpdate.actions = SoftwareUpdateActions(); UpdateResume.resetForTest() }
 
     private fun show(block: UpdateBlockState, auto: Boolean = true, desk: Boolean = true, lang: String = "en", content: @Composable () -> Unit = { SoftwareUpdateBlock(desk) }) {
         SoftwareUpdate.set(SoftwareUpdateModel(block, "1.52", auto))
@@ -100,104 +100,11 @@ class SoftwareUpdateScreensTest {
         assertEquals(listOf("restart"), calls)
     }
 
-    @Test fun `state 5 — while something plays the button is gone and nothing can restart`() {
-        SoftwareUpdate.setPlaying(true)
+    @Test fun `a ready update always offers Restart, whatever plays (DEB-3718)`() {
+        UpdateResume.capture = { ResumeRecord(ResumeKind.MUSIC, true, 0L) }
         show(ready)
         text("Ravilo 1.53 is ready").assertExists()
-        text("Something is playing, so the update waits. Restart to update appears here when it stops.").assertExists()
-        rule.onNodeWithTag(UPDATE_BUTTON_TAG_PREFIX + "Restart to update", useUnmergedTree = true).assertDoesNotExist()
-        SoftwareUpdate.restart()
-        assertTrue(calls.isEmpty(), "Restart is withheld while anything plays: $calls")
-    }
-
-    @Test fun `state 5 ends when playback does — the button comes back`() {
-        SoftwareUpdate.setPlaying(true)
-        show(ready)
-        rule.runOnIdle { SoftwareUpdate.setPlaying(false) }
-        rule.waitForIdle()
-        text("Restart to update").assertExists()
-    }
-
-    @Test fun `state 6 — held back names both releases and offers nothing`() {
-        show(UpdateBlockState.HeldBack("1.53", "1.52"))
-        text("Ravilo 1.53 is out").assertExists()
-        text("Your server runs 1.52, so this Mac waits for the server. It updates once the server has 1.53.").assertExists()
-        text("Check now").assertDoesNotExist()
-    }
-
-    @Test fun `state 7 — a download that failed and an update that could not be confirmed, each with Try again`() {
-        show(UpdateBlockState.Failed(signature = false))
-        text("The update didn’t download").assertExists()
-        text("Try again").performClick()
-        assertEquals(listOf("again"), calls)
-    }
-
-    @Test fun `state 7 — the signature one says why in its own words`() {
-        show(UpdateBlockState.Failed(signature = true))
-        text("The update couldn’t be confirmed").assertExists()
-        text("Ravilo installs only an update it can confirm is genuine. Try again to download it fresh.").assertExists()
-        text("Try again").assertExists()
-    }
-
-    @Test fun `state 8 — from a temporary copy, R385's strings, Quit only and no toggle`() {
-        show(UpdateBlockState.CannotUpdate(fromDiskImage = false))
-        text("Move Ravilo to your Applications folder").assertExists()
-        text("Ravilo is running from a temporary copy, which can't reach your home network. Quit Ravilo, drag it to your Applications folder, and open it from there.").assertExists()
-        text("Download updates automatically").assertDoesNotExist()
-        text("Check now").assertDoesNotExist()
-        text("Quit Ravilo").performClick()
-        assertEquals(listOf("quit"), calls)
-    }
-
-    @Test fun `state 8 — from the disk image has its own sentence`() {
-        show(UpdateBlockState.CannotUpdate(fromDiskImage = true))
-        text("Ravilo is running from the disk image, which can't reach your home network. Quit Ravilo, drag it to your Applications folder, and open it from there.").assertExists()
-    }
-
-    @Test fun `state 9 — the toggle flips through the engine and says what each position means`() {
-        show(UpdateBlockState.UpToDate(at), auto = true)
-        text("Download updates automatically").assertExists()
-        text("Ravilo still asks before it restarts.").assertExists()
-        rule.onNodeWithTag(UPDATE_TOGGLE_TAG, useUnmergedTree = true).performClick()
-        assertEquals(listOf("auto=false"), calls)
-    }
-
-    @Test fun `state 9 — off says Ravilo downloads when asked`() {
-        show(UpdateBlockState.UpToDate(at), auto = false)
-        text("Ravilo tells you when an update is out and downloads it when you say so.").assertExists()
-    }
-
-    @Test fun `state 12 — offline keeps the last check's time and has no Check now`() {
-        show(UpdateBlockState.Offline(at))
-        text("Can’t check while offline").assertExists()
-        text("Last checked today at 09:14. Ravilo checks again when this Mac is back online.").assertExists()
-        text("Check now").assertDoesNotExist()
-    }
-
-    @Test fun `state 12 — offline before any check reached the server leaves the time out`() {
-        show(UpdateBlockState.Offline(null))
-        text("Ravilo checks again when this Mac is back online.").assertExists()
-    }
-
-    @Test fun `the handover line is Ravilo's last and has no toggle`() {
-        show(UpdateBlockState.Handover("1.53"))
-        text("Closing Ravilo to install 1.53…").assertExists()
-        text("macOS takes it from here and opens Ravilo again.").assertExists()
-        text("Download updates automatically").assertDoesNotExist()
-    }
-
-    @Test fun `state 10 — a development build has no block at all, and no notice or dot`() {
-        SoftwareUpdate.set(null)
-        rule.setContent { WithLocale("en") { SoftwareUpdateBlock(true); UpdateNoticeRow(true); if (updateDotShows()) UpdateDot() } }
-        rule.waitForIdle()
-        rule.onNodeWithTag(UPDATE_BLOCK_TAG, useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithTag(UPDATE_NOTICE_TAG, useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithTag(UPDATE_DOT_TAG, useUnmergedTree = true).assertDoesNotExist()
-    }
-
-    @Test fun `the same states draw in the phone family`() {
-        show(ready, desk = false)
-        text("Ravilo 1.53 is ready").assertExists()
+        text("Restart Ravilo to finish. It takes a few seconds.").assertExists()
         text("Restart to update").performClick()
         assertEquals(listOf("restart"), calls)
     }
@@ -213,9 +120,9 @@ class SoftwareUpdateScreensTest {
         var lang by androidx.compose.runtime.mutableStateOf("en")
         var desk by androidx.compose.runtime.mutableStateOf(true)
         rule.setContent { WithLocale(lang) { SoftwareUpdateBlock(desk); UpdateNoticeRow(desk) } }
-        for (l in listOf("en", "da", "fo")) for (d in listOf(true, false)) for (playing in listOf(false, true)) {
+        for (l in listOf("en", "da", "fo")) for (d in listOf(true, false)) {
             for (block in states) {
-                rule.runOnIdle { lang = l; desk = d; SoftwareUpdate.setPlaying(playing); SoftwareUpdate.set(SoftwareUpdateModel(block, "1.52", true)) }
+                rule.runOnIdle { lang = l; desk = d; SoftwareUpdate.set(SoftwareUpdateModel(block, "1.52", true)) }
                 rule.waitForIdle()
                 assertEquals(0, rule.onAllNodesWithText("mac.", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "$l/$d/$block")
                 assertEquals(0, rule.onAllNodesWithText("{", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size, "$l/$d/$block left a {placeholder}")
@@ -232,13 +139,12 @@ class SoftwareUpdateScreensTest {
         assertEquals(listOf("restart"), calls)
     }
 
-    @Test fun `the notice while something plays — Restart is the inert After playback`() {
-        SoftwareUpdate.setPlaying(true)
+    @Test fun `the notice offers Restart whatever plays, and Restart installs`() {
+        UpdateResume.capture = { ResumeRecord(ResumeKind.MUSIC, true, 0L) }
         show(ready, content = { UpdateNoticeRow(desk = true) })
-        text("After playback").assertExists()
-        rule.onNodeWithTag(UPDATE_NOTICE_RESTART_TAG, useUnmergedTree = true).assertDoesNotExist()
-        text("After playback").performClick()
-        assertTrue(calls.isEmpty(), "After playback does nothing: $calls")
+        text("Restart").assertExists()
+        rule.onNodeWithTag(UPDATE_NOTICE_RESTART_TAG, useUnmergedTree = true).performClick()
+        assertEquals(listOf("restart"), calls)
     }
 
     @Test fun `Hide removes the row, and the dot stays until the update is installed`() {

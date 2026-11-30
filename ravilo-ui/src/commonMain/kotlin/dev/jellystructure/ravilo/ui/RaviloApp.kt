@@ -1671,11 +1671,25 @@ fun RaviloApp(
         // A session touched since this app's own player was last used takes the slot; using the player takes it back.
         val musicLinkedNow by dev.jellystructure.ravilo.ui.music.MusicCast.linked.collectAsState()
         val musicLinkedPlace by dev.jellystructure.ravilo.ui.music.MusicCast.deviceName.collectAsState()
-        // R386 (FR-R386-4, state 5) — while a film plays here or on a speaker or TV this app casts to, while a song plays, or
-        // while a cast this app controls is linked, an update that is ready waits: the notice and the block read this.
+        // A film or a station on screen, a song playing, or a linked cast: what DEB-5851's check and the web toast keep clear of.
+        // It no longer holds the Mac's update back (DEB-3718): *Restart* is offered whatever plays.
         val updateTop = stack.lastOrNull()
         val updatePlaying = updateTop is Dest.Player || updateTop is Dest.LiveTv || updateTop is Dest.Remote || musicState.playing || musicLinkedNow
-        LaunchedEffect(updatePlaying) { dev.jellystructure.ravilo.ui.components.SoftwareUpdate.setPlaying(updatePlaying) }
+        // FR-R386-13 — what the Mac's *Restart to update* writes down, read at the press; and, after the next start's
+        // sign-in, what that record says to put back (once).
+        DisposableEffect(Unit) {
+            dev.jellystructure.ravilo.ui.components.UpdateResume.capture = {
+                dev.jellystructure.ravilo.ui.components.resumeRecordFor(
+                    stack.lastOrNull(), dev.jellystructure.ravilo.ui.music.MusicEngine.state.value,
+                    dev.jellystructure.ravilo.ui.music.MusicCast.linked.value, Clock.System.now().toEpochMilliseconds())
+            }
+            onDispose { dev.jellystructure.ravilo.ui.components.UpdateResume.capture = { null } }
+        }
+        LaunchedEffect(activeUserId) {
+            val uid = activeUserId ?: return@LaunchedEffect
+            if (!isMacPlatform) return@LaunchedEffect
+            dev.jellystructure.ravilo.ui.components.resumeAfterUpdate(apiClient, uid, Clock.System.now().toEpochMilliseconds())?.let { println(it) }
+        }
         // DEB-5851 (FR-2) — Android TV, the phone and Linux ask the server's version once a day; never over a play. The Mac
         // has its own check (R386) and the web its service worker (FR-8).
         val clientUpdatePlayer = remember { kotlinx.coroutines.flow.MutableStateFlow(false) }

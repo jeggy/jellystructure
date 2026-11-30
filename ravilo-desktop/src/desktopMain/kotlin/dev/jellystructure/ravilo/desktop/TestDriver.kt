@@ -215,17 +215,13 @@ internal object TestDriver {
             }
             "cmd" -> { AppCommands.send(AppCommand.valueOf(parts[1])); "ok" }
             // R386 — the update block's states on a build that has none (a development build shows no block, state 10):
-            // `update ready`, `update ready-playing`, `update off`… Only what is drawn changes; nothing is checked or installed.
+            // `update ready`, `update off`… Only what is drawn changes; nothing is checked or installed.
             "update" -> {
                 val name = parts.getOrNull(1).orEmpty()
                 when {
                     !dev.jellystructure.ravilo.ui.desktop.UpdateCheck.preview(name) ->
                         "err unknown state '$name' — ${dev.jellystructure.ravilo.ui.desktop.UpdatePreview.names.joinToString(" ")} off"
-                    else -> {
-                        // State 5 is the same update with something playing: the seam stands in for the player.
-                        dev.jellystructure.ravilo.ui.components.SoftwareUpdate.setPlaying(name == "ready-playing")
-                        "ok"
-                    }
+                    else -> "ok"
                 }
             }
             // Nothing is heard from here on, and the volume the person set is left as it is (shown and remembered).

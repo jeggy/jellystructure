@@ -17,9 +17,9 @@ class SoftwareUpdateStringsTest {
     private val languages = SUPPORTED_LANGUAGES.map { it.code }
     private val newKeys = listOf(
         "title", "version", "uptodate", "checked", "checked_on", "check_now", "checking", "downloading", "progress", "dl_sub", "ready", "ready_sub",
-        "restart", "whats_new", "wait_sub", "held", "held_sub", "fail_dl", "fail_dl_sub", "fail_ver", "fail_ver_sub", "try_again", "offline",
+        "restart", "whats_new", "held", "held_sub", "fail_dl", "fail_dl_sub", "fail_ver", "fail_ver_sub", "try_again", "offline",
         "offline_sub", "offline_sub_on", "offline_sub_never", "auto", "auto_on", "auto_off", "closing", "closing_sub", "notice", "notice_restart",
-        "notice_wait", "hide", "about", "row_version", "row_server", "menu_check",
+        "hide", "about", "row_version", "row_server", "menu_check",
     ).map { "mac.update.$it" }
 
     /** What FR-R386-10 reuses instead of restating. */
@@ -52,6 +52,10 @@ class SoftwareUpdateStringsTest {
         assertEquals("Check for Updates…", t("mac.update.menu_check", "en"))
         assertEquals("Søg efter opdateringer…", t("mac.update.menu_check", "da"))
         assertEquals("Leita eftir dagføringum…", t("mac.update.menu_check", "fo"))
+    }
+
+    @Test fun `the state-5 strings are gone from every table (DEB-3718)`() {
+        for (key in listOf("mac.update.wait_sub", "mac.update.notice_wait")) for (lang in languages) assertEquals(key, t(key, lang), "'$key' is still in '$lang'")
     }
 
     @Test fun `placeholders are filled and none is left behind`() {

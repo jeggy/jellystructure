@@ -20,7 +20,7 @@ object UpdatePreview {
 
     /** The names `update <state>` takes — the round's frame names, so a frame and its screen are found by the same word. */
     val names = listOf(
-        "up-to-date", "checking", "downloading", "downloading-progress", "offer", "toggle-off", "toggle-on", "ready", "ready-playing", "held-back",
+        "up-to-date", "checking", "downloading", "downloading-progress", "offer", "toggle-off", "toggle-on", "ready", "held-back",
         "failed-download", "failed-verify", "cannot-update-temporary-copy", "cannot-update-disk-image", "dev-build", "offline", "handover",
     )
 
@@ -34,7 +34,7 @@ object UpdatePreview {
             "downloading" -> true to m(UpdateBlockState.Downloading("1.53", -1, -1))
             "downloading-progress" -> true to m(UpdateBlockState.Downloading("1.53", 41_000_000, 94_000_000))
             "offer" -> true to m(UpdateBlockState.Offer("1.53"), auto = false)
-            "ready", "ready-playing" -> true to m(UpdateBlockState.Ready("1.53", UpdateView.notesUrl("1.53")))
+            "ready" -> true to m(UpdateBlockState.Ready("1.53", UpdateView.notesUrl("1.53")))
             "held-back" -> true to m(UpdateBlockState.HeldBack("1.53", "1.52"))
             "failed-download" -> true to m(UpdateBlockState.Failed(signature = false))
             "failed-verify" -> true to m(UpdateBlockState.Failed(signature = true))

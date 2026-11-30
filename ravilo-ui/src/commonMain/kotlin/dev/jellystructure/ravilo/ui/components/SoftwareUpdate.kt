@@ -23,7 +23,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -58,7 +57,7 @@ sealed interface UpdateBlockState {
     data class Downloading(val version: String, val bytes: Long, val total: Long) : UpdateBlockState
     /** State 3's offer form, the toggle off: **Download** hands over to Sparkle's window (D9). */
     data class Offer(val version: String) : UpdateBlockState
-    /** States 4 and 5 — [SoftwareUpdate.playing] decides whether *Restart to update* shows. [notesUrl] is the tag's release page. */
+    /** State 4 — *Restart to update* is always offered, whatever plays (DEB-3718). [notesUrl] is the tag's release page. */
     data class Ready(val version: String, val notesUrl: String) : UpdateBlockState
     /** State 6. */
     data class HeldBack(val latest: String, val server: String) : UpdateBlockState
@@ -103,17 +102,12 @@ object SoftwareUpdate {
     /** Installed once, at start-up, by the platform that has the updater. */
     var actions: SoftwareUpdateActions = SoftwareUpdateActions()
 
-    /** True while anything plays or casts (a film, music, a cast session this Mac controls): *Restart to update* is withheld (state 5). */
-    private val _playing = MutableStateFlow(false)
-    val playing: StateFlow<Boolean> = _playing.asStateFlow()
-    fun setPlaying(on: Boolean) { _playing.value = on }
-
     /** FR-R386-8 / D10 — *Hide* removes the row until the next launch. The dot stays until the update is installed. */
     private val _rowHidden = MutableStateFlow(false)
     val rowHidden: StateFlow<Boolean> = _rowHidden.asStateFlow()
     fun hideRow() { _rowHidden.value = true }
     /** Tests only: a launch starts with the row showing. */
-    internal fun resetForTest() { _rowHidden.value = false; _playing.value = false; _model.value = null; _aboutRequested.value = false }
+    internal fun resetForTest() { _rowHidden.value = false; _model.value = null; _aboutRequested.value = false }
 
     /** FR-R386-9 — *Check for Updates…* asks Settings to show About; the Settings page takes the request when it draws. */
     private val _aboutRequested = MutableStateFlow(false)
@@ -124,8 +118,8 @@ object SoftwareUpdate {
     /** The Ready state's version, or null — the one condition of the notice's dot and row (FR-R386-8). */
     fun readyVersion(model: SoftwareUpdateModel?): String? = (model?.block as? UpdateBlockState.Ready)?.version
 
-    /** *Restart to update*, and the notice's *Restart*, do exactly this — and never while something plays (state 5). */
-    fun restart() { if (!_playing.value) actions.restart() }
+    /** *Restart to update*, and the notice's *Restart*, do exactly this — whatever plays (DEB-3718; FR-R386-13 resumes it). */
+    fun restart() { actions.restart() }
 }
 
 // ───────────────────────────────── drawing ─────────────────────────────────
@@ -142,17 +136,6 @@ private fun accInk(): Color {
     return androidx.compose.ui.graphics.lerp(colors.accent, if (colors.isLight) Color.Black else Color.White, if (colors.isLight) 0.2f else 0.55f)
 }
 
-/** `border: 1px dashed` — Compose's [border] has no dash, and state 5 is drawn dashed: nothing there can be pressed. */
-private fun Modifier.dashedBorder(width: androidx.compose.ui.unit.Dp, color: Color, corner: androidx.compose.ui.unit.Dp): Modifier = this.drawBehind {
-    val w = width.toPx()
-    drawRoundRect(
-        color = color, topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
-        size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner.toPx()),
-        style = androidx.compose.ui.graphics.drawscope.Stroke(width = w, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx()))),
-    )
-}
-
 private enum class Tone { NEUTRAL, OK, DOWNLOAD, BAD, WARN, READY }
 
 /** One block's worth of sentences, picked from the state — a pure function, so the strings can be tested without drawing. */
@@ -165,29 +148,26 @@ internal class BlockText(val title: String, val sub: String?)
 @Composable
 fun SoftwareUpdateBlock(desk: Boolean, modifier: Modifier = Modifier) {
     val model by SoftwareUpdate.model.collectAsState()
-    val playing by SoftwareUpdate.playing.collectAsState()
     val m = model ?: return
     val colors = RaviloTheme.colors
     val block = m.block
     val tone = when (block) {
         is UpdateBlockState.UpToDate -> Tone.OK
         is UpdateBlockState.Downloading, is UpdateBlockState.Offer, UpdateBlockState.Checking, is UpdateBlockState.Handover -> Tone.DOWNLOAD
-        is UpdateBlockState.Ready -> if (playing) Tone.NEUTRAL else Tone.READY
+        is UpdateBlockState.Ready -> Tone.READY
         is UpdateBlockState.HeldBack, is UpdateBlockState.CannotUpdate -> Tone.WARN
         is UpdateBlockState.Failed -> Tone.BAD
         is UpdateBlockState.Offline -> Tone.NEUTRAL
     }
-    // Ready stays the one prominent state while it is waiting for playback too, but dashed (`.mu-blk.wait`).
     val prominent = block is UpdateBlockState.Ready || block is UpdateBlockState.Handover
-    val waiting = block is UpdateBlockState.Ready && playing
     val shape = RoundedCornerShape(if (desk) 10.dp else 16.dp)
     val edge = when {
-        prominent -> colors.accent.copy(alpha = if (waiting) 0.6f else 1f)
+        prominent -> colors.accent
         tone == Tone.BAD -> BAD.copy(alpha = 0.45f)
         tone == Tone.WARN -> WARN.copy(alpha = 0.5f)
         else -> colors.fg.copy(alpha = 0.08f)
     }
-    val ground = if (prominent && !waiting) colors.accent.copy(alpha = 0.16f) else Color.Transparent
+    val ground = if (prominent) colors.accent.copy(alpha = 0.16f) else Color.Transparent
     Column(modifier.fillMaxWidth().testTag(UPDATE_BLOCK_TAG)) {
         Text(
             str("mac.update.title"), color = colors.textSecondary, fontSize = if (desk) 12.sp else 13.sp,
@@ -196,9 +176,9 @@ fun SoftwareUpdateBlock(desk: Boolean, modifier: Modifier = Modifier) {
         )
         Column(
             Modifier.fillMaxWidth().clip(shape).background(colors.card, shape).background(ground, shape)
-                .then(if (waiting) Modifier.dashedBorder(1.5.dp, edge, if (desk) 10.dp else 16.dp) else Modifier.border(if (prominent) 1.5.dp else 1.dp, edge, shape)),
+                .border(if (prominent) 1.5.dp else 1.dp, edge, shape),
         ) {
-            StatusRow(m, block, tone, playing, desk)
+            StatusRow(m, block, tone, desk)
             val toggle = block !is UpdateBlockState.CannotUpdate && block !is UpdateBlockState.Handover
             if (toggle) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(colors.fg.copy(alpha = 0.08f)))
@@ -209,13 +189,13 @@ fun SoftwareUpdateBlock(desk: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StatusRow(m: SoftwareUpdateModel, block: UpdateBlockState, tone: Tone, playing: Boolean, desk: Boolean) {
+private fun StatusRow(m: SoftwareUpdateModel, block: UpdateBlockState, tone: Tone, desk: Boolean) {
     val colors = RaviloTheme.colors
     val actions = SoftwareUpdate.actions
     val uri = LocalUriHandler.current
     val body = if (desk) SystemUiFont else Sora
     val head = if (desk) SystemUiFont else SpaceGrotesk
-    val text = blockText(block, m.appRelease, playing)
+    val text = blockText(block, m.appRelease)
     val inkTitle = when (tone) { Tone.BAD -> BAD; Tone.WARN -> WARN; else -> colors.text }
     val ready = block is UpdateBlockState.Ready
     val icon = when (block) {
@@ -234,17 +214,17 @@ private fun StatusRow(m: SoftwareUpdateModel, block: UpdateBlockState, tone: Ton
     }
     val glyphBg = when (tone) {
         Tone.READY -> colors.accent
-        Tone.NEUTRAL -> if (ready) colors.accent.copy(alpha = 0.16f) else colors.fg.copy(alpha = 0.10f)
+        Tone.NEUTRAL -> colors.fg.copy(alpha = 0.10f)
         else -> glyph.copy(alpha = 0.16f)
     }
-    val glyphInk = if (ready && tone == Tone.NEUTRAL) accInk() else glyph
+    val glyphInk = glyph
     val circle = if (desk) 32.dp else 38.dp
 
     // The buttons and the link this state offers, as (label, primary, onClick).
     val buttons: List<Triple<String, Boolean, () -> Unit>> = when (block) {
         is UpdateBlockState.UpToDate -> listOf(Triple(str("mac.update.check_now"), false, actions.checkNow))
         is UpdateBlockState.Offer -> listOf(Triple(str("mac.download"), true, actions.download))
-        is UpdateBlockState.Ready -> if (playing) emptyList() else listOf(Triple(str("mac.update.restart"), true, { SoftwareUpdate.restart() }))
+        is UpdateBlockState.Ready -> listOf(Triple(str("mac.update.restart"), true, { SoftwareUpdate.restart() }))
         is UpdateBlockState.Failed -> listOf(Triple(str("mac.update.try_again"), false, actions.tryAgain))
         is UpdateBlockState.CannotUpdate -> listOf(Triple(str("mac.menu_quit"), false, actions.quit))
         else -> emptyList()
@@ -290,7 +270,7 @@ private fun StatusRow(m: SoftwareUpdateModel, block: UpdateBlockState, tone: Ton
 
 /** The sentences a state shows, from the strings — kept apart from the drawing so a test can read them. */
 @Composable
-internal fun blockText(block: UpdateBlockState, appRelease: String, playing: Boolean): BlockText = when (block) {
+internal fun blockText(block: UpdateBlockState, appRelease: String): BlockText = when (block) {
     is UpdateBlockState.UpToDate -> BlockText(
         str("mac.update.version", mapOf("v" to appRelease)) + " · " + str("mac.update.uptodate"),
         block.checked?.let { checkedLine(it) },
@@ -300,7 +280,7 @@ internal fun blockText(block: UpdateBlockState, appRelease: String, playing: Boo
     is UpdateBlockState.Offer -> BlockText(str("mac.update_available", mapOf("version" to block.version)), null)
     is UpdateBlockState.Ready -> BlockText(
         str("mac.update.ready", mapOf("v" to block.version)),
-        str(if (playing) "mac.update.wait_sub" else "mac.update.ready_sub"),
+        str("mac.update.ready_sub"),
     )
     is UpdateBlockState.HeldBack -> BlockText(
         str("mac.update.held", mapOf("v" to block.latest)),
@@ -383,7 +363,7 @@ fun UpdateDot(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp =
     Box(modifier.size(size).background(RaviloTheme.colors.accent, CircleShape).border(2.dp, ring, CircleShape).testTag(UPDATE_DOT_TAG))
 }
 
-/** Whether the notice's dot shows: the update is ready (states 4 and 5) and not yet installed. */
+/** Whether the notice's dot shows: the update is ready (state 4) and not yet installed. */
 @Composable
 fun updateDotShows(): Boolean {
     val model by SoftwareUpdate.model.collectAsState()
@@ -392,13 +372,12 @@ fun updateDotShows(): Boolean {
 
 /**
  * FR-R386-8 — the ready notice's row: *Update ready* · **Restart** · × in the sidebar's foot ([desk]) and at the top of
- * the phone layout's Profile page. In state 5 **Restart** is the dashed, inert *After playback*: nothing moves, and
- * nothing here can stop playback. Absent unless the update is ready and the viewer has not hidden it this launch.
+ * the phone layout's Profile page. **Restart** is offered whatever plays (DEB-3718). Absent unless the update is ready
+ * and the viewer has not hidden it this launch.
  */
 @Composable
 fun UpdateNoticeRow(desk: Boolean, modifier: Modifier = Modifier) {
     val model by SoftwareUpdate.model.collectAsState()
-    val playing by SoftwareUpdate.playing.collectAsState()
     val hidden by SoftwareUpdate.rowHidden.collectAsState()
     if (SoftwareUpdate.readyVersion(model) == null || hidden) return
     val colors = RaviloTheme.colors
@@ -409,10 +388,7 @@ fun UpdateNoticeRow(desk: Boolean, modifier: Modifier = Modifier) {
         DeskIcon(DeskIcon.INSTALL, accInk(), if (desk) 15.dp else 20.dp, stroke = if (desk) 1.8f else 2.2f)
         Text(str("mac.update.notice"), color = colors.text, fontSize = if (desk) 12.5.sp else 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = body, maxLines = 1)
         Spacer(Modifier.weight(1f))
-        if (playing) Text(
-            str("mac.update.notice_wait"), color = colors.textSecondary, fontSize = if (desk) 11.5.sp else 13.sp, fontFamily = body, maxLines = 1,
-            modifier = Modifier.testTag(UPDATE_NOTICE_WAIT_TAG),
-        ) else Box(
+        Box(
             Modifier.height(if (desk) 22.dp else 44.dp).clip(RoundedCornerShape(if (desk) 6.dp else 12.dp)).background(colors.accent)
                 .handCursor().clickable { SoftwareUpdate.restart() }.padding(horizontal = if (desk) 9.dp else 16.dp).testTag(UPDATE_NOTICE_RESTART_TAG),
             contentAlignment = Alignment.Center,
@@ -424,11 +400,8 @@ fun UpdateNoticeRow(desk: Boolean, modifier: Modifier = Modifier) {
         ) { DeskIcon(DeskIcon.CLOSE, colors.textDim, if (desk) 11.dp else 14.dp, stroke = 2.4f) }
     }
     Row(
-        modifier.fillMaxWidth().heightIn(min = if (desk) 34.dp else 56.dp).background(if (playing) Color.Transparent else colors.accent.copy(alpha = 0.16f), shape)
-            .then(
-                if (playing) Modifier.dashedBorder(if (desk) 1.dp else 1.5.dp, colors.accent.copy(alpha = 0.6f), if (desk) 9.dp else 16.dp)
-                else Modifier.border(if (desk) 1.dp else 1.5.dp, colors.accent.copy(alpha = 0.45f), shape),
-            )
+        modifier.fillMaxWidth().heightIn(min = if (desk) 34.dp else 56.dp).background(colors.accent.copy(alpha = 0.16f), shape)
+            .border(if (desk) 1.dp else 1.5.dp, colors.accent.copy(alpha = 0.45f), shape)
             .padding(start = if (desk) 8.dp else 16.dp, end = if (desk) 6.dp else 6.dp).testTag(UPDATE_NOTICE_TAG),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (desk) 6.dp else 12.dp),
@@ -436,30 +409,28 @@ fun UpdateNoticeRow(desk: Boolean, modifier: Modifier = Modifier) {
 }
 
 /**
- * The rail's form of the notice (the frame `about-desktop-ready-notice-rail`): a 62 dp tile, *Restart* under the mark; in
- * state 5 dashed and inert, saying *After playback*. It follows [SoftwareUpdate.rowHidden], like the row it stands for.
+ * The rail's form of the notice (the frame `about-desktop-ready-notice-rail`): a 62 dp tile, *Restart* under the mark. It follows [SoftwareUpdate.rowHidden], like the row it stands for.
  */
 @Composable
 fun UpdateRailTile(modifier: Modifier = Modifier) {
     val model by SoftwareUpdate.model.collectAsState()
-    val playing by SoftwareUpdate.playing.collectAsState()
     val hidden by SoftwareUpdate.rowHidden.collectAsState()
     if (SoftwareUpdate.readyVersion(model) == null || hidden) return
     val colors = RaviloTheme.colors
     val shape = RoundedCornerShape(10.dp)
     Column(
-        modifier.width(62.dp).clip(shape).background(if (playing) Color.Transparent else colors.accent.copy(alpha = 0.16f))
-            .then(if (playing) Modifier.dashedBorder(1.dp, colors.accent.copy(alpha = 0.6f), 10.dp) else Modifier.border(1.dp, colors.accent.copy(alpha = 0.45f), shape))
-            .then(if (playing) Modifier else Modifier.handCursor().clickable { SoftwareUpdate.restart() })
+        modifier.width(62.dp).clip(shape).background(colors.accent.copy(alpha = 0.16f))
+            .border(1.dp, colors.accent.copy(alpha = 0.45f), shape)
+            .handCursor().clickable { SoftwareUpdate.restart() }
             .padding(top = 6.dp, bottom = 5.dp).testTag(UPDATE_NOTICE_TAG),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         DeskIcon(DeskIcon.INSTALL, accInk(), 17.dp)
         Text(
-            str(if (playing) "mac.update.notice_wait" else "mac.update.notice_restart"), color = if (playing) colors.textSecondary else colors.text,
+            str("mac.update.notice_restart"), color = colors.text,
             fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = SystemUiFont, textAlign = TextAlign.Center, lineHeight = 12.sp,
-            modifier = Modifier.testTag(if (playing) UPDATE_NOTICE_WAIT_TAG else UPDATE_NOTICE_RESTART_TAG),
+            modifier = Modifier.testTag(UPDATE_NOTICE_RESTART_TAG),
         )
     }
 }
@@ -471,7 +442,6 @@ const val UPDATE_TOGGLE_TAG = "update-toggle"
 const val UPDATE_DOT_TAG = "update-dot"
 const val UPDATE_NOTICE_TAG = "update-notice"
 const val UPDATE_NOTICE_RESTART_TAG = "update-notice-restart"
-const val UPDATE_NOTICE_WAIT_TAG = "update-notice-wait"
 const val UPDATE_NOTICE_HIDE_TAG = "update-notice-hide"
 
 // ───────────────────────────────── Settings ▸ About ─────────────────────────────────

@@ -545,3 +545,24 @@ FR-7 adds one line to the Linux About, between Version and Server: *Ravilo {vers
 releases page, and the nav's existing dot. It is not the Software update block, which stays Mac-only (state 10 on
 Linux is otherwise unchanged). The out-of-scope line *The Linux Flatpak (Flathub updates it)* no longer holds. The
 Android APK side-load gets a notice from the same spec (FR-5, FR-6), not an updater. Nothing on the Mac changes.
+
+## Amendment (2026-11-30): what the build found about the restart and a cast (DEB-3721)
+
+Written with the first piece of DEB-3718 (the gate, the *plays on this Mac* function and the music and book resume).
+Facts, not new requirements.
+
+- **A quit never ends a cast.** Read from the code: the only things that send a stop or `CLOSE` to a receiver, hand
+  the queue back or clear `cast.last_device` are `OwnCastSender.stop()` and `leave()`, and both run only from an
+  explicit *Stop casting* or *Leave*. The quit path (`MacAppHooks`' quit handler, `DesktopShutdown`) registers only the
+  music engine's server-side stop report and a radio tune's close. So *Quit Ravilo* and the install's terminate leave
+  a cast as it is, on either path.
+- **Which path Sparkle's terminate takes is not known from the code**, so the build records it where it can be read:
+  when the quit handler runs after the install was asked for, `ravilo.log` gets `update: install terminate arrived
+  through the quit handler`. The Mac legs of acceptance 4b and 4c read that line; its absence on a relaunched app means
+  Sparkle ended the process without it, which the cast does not need.
+- **The engine's save is `MusicEngine.saveNow()`** (queue and place at once; a book's place is reported to the server
+  and awaited for up to two seconds). The record is `{kind, playing, savedAtMs}` under `update_resume` in the device's
+  music store; `kind` is an open string, `music` and `book` today, and a kind this build does not know is skipped.
+- **The test driver's `update ready-playing` is gone** with state 5. `update ready` is the one ready frame.
+- **Film and live channel** (the record's other two kinds) are DEB-3718's second piece; until it lands a restart over a
+  film or a channel writes no record.

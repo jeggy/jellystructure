@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** DEB-3034 (FR-2) — `reasonForWaitingToPlay` as the Mac library's debug line prints it (`player=waiting(<reason>)`); null when the player is not waiting or the line has none. */
 internal fun whyOf(debug: String): String? =
@@ -551,6 +552,14 @@ actual object MusicEngine {
         book?.let { BookLastStore.save(uid, it.id); MusicQueueStore.clear(); return }
         if (q.tracks.isEmpty()) { MusicQueueStore.clear(); return }
         MusicQueueStore.save(MusicQueueSnapshot(uid, q.tracks, q.index, currentPositionMs(), context))
+    }
+
+    actual suspend fun saveNow() {
+        save()
+        val b = book ?: return
+        if (openTrackId == null) return
+        val s = player.state
+        withTimeoutOrNull(2_000) { runCatching { client()?.audiobookProgress(b.id, b.part, s.positionMs, !s.wantsPlay, RemoteControl.musicVolumeReport()) } }
     }
 
     // ── commands ──

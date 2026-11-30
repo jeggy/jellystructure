@@ -747,6 +747,8 @@ actual object MusicEngine {
     }
 
     actual fun currentPositionMs(): Long = if (radioTuner.radio != null) 0L else if (openTrackId != null) exo?.currentPosition ?: parkedPositionMs else parkedPositionMs
+    /** The Android engine saves on its own; the update restart is the Mac's (DEB-3718). */
+    actual suspend fun saveNow() = Unit
 
     /**
      * R337 — the desktop bar's slider; a phone's own volume is its keys. R354 (FR-R354-6) — a remote command's level

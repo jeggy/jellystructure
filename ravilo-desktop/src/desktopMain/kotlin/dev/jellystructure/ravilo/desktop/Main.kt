@@ -128,7 +128,7 @@ private fun ApplicationScope.RaviloDesktopApp() {
         MacAppHooks.install(
             onAbout = { aboutOpen = true },
             onSettings = ::openSettings,
-            onQuit = quit,
+            onQuit = { dev.jellystructure.ravilo.ui.desktop.UpdateCheck.noteQuitHandler(); quit() },
             onReopen = { shown = true },
             onHidden = { appHidden = it },
         )
