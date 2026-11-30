@@ -6,12 +6,13 @@
 > setting, and dynamically changes right away when the system changes."* — and: *"It should not be per device, but
 > rather across devices."*
 
-## Status
+## Scope
 
-`⚠ Partial` 2026-09-30 (§Build notes: built; Linux reads its light/dark once R337's D-Bus client lands; not deployed, not device-tested) — written 2026-09-30 (design-authored) from `design/ravilo/Desktop - D1.html` §T and the phone built in
-`design/ravilo/Ravilo Mobile.html` (Settings ▸ Theme, every screen in Daylight). **Dev-reviewed 2026-09-30** (§Dev review; the wire shape changes: item 1; the owner took item 8's lean the same day — the receivers are out of scope). Number verified
-free (after R337). **Builds on** R161/R162 (the viewer's settings, server-owned, the behaviour overlay), R234 (the TV's
-Settings focus chain), R304 (the phone's Settings row), R337 (the desktop).
+Written 2026-09-30 (design-authored) from `design/ravilo/Desktop - D1.html` §T and the phone built in
+`design/ravilo/Ravilo Mobile.html` (Settings ▸ Theme, every screen in Daylight). **Dev-reviewed 2026-09-30** (§Dev
+review; the wire shape changes: item 1; the owner took item 8's lean the same day — the receivers are out of scope).
+**Builds on** R161/R162 (the viewer's settings, server-owned, the behaviour overlay), R234 (the TV's Settings focus
+chain), R304 (the phone's Settings row), R337 (the desktop).
 
 ## Decisions
 
@@ -370,3 +371,44 @@ is unchanged. Android and the desktop take the colour and keep their behaviour.
   showed on the TV (synced through the profile), and picking Aurora on the TV moved the phone's dark pick to Aurora
   live. Owner's settings restored (follow on · Daylight · Aurora, phone back in night mode).
 - **Not checked:** the admin editor.
+
+## Amendment (2026-11-30, DEB-5901) — on a phone in a light theme, the detail hero's text sits on the page, not the picture
+
+**Reported** by the light-theme pass in the design round DEB-5859 (`design/incoming/2026-11-27-continue-remove-placement/REPORT.md`,
+note 2b): on the phone in Daylight, the title page's text over the artwork is dark ink.
+
+**Read against `main` `10a53ba29`. Not a restore.**
+- FR-R338-2's list of surfaces that keep dark tokens is the Home hero, the players and the receiver. The build notes
+  say the same, and `KeepDark`'s only callers are `HeroCarousel` and the players.
+- The film and series pages were never on that list. R257 (FR-R257-4) draws their scrims "always in the page's own
+  colour". So in Daylight the shipped phone does what the spec says: dark ink on a floor that fades to the light page.
+- The phone mockup draws the same thing (`Ravilo Mobile.html`, the Daylight detail frames): the artwork fades out above
+  the title block, and the block sits on the page. Dark ink there is right.
+- The mockup's one unreadable item, the Play pill (1.09 : 1 in the stylesheet), is the app's Daylight primary button
+  (1.29 : 1), and DEB-5838 FR-1 already covers it.
+
+**What is wrong.** On a compact layout `DetailHeroScrims` draws the floor only
+(`Transparent → page 55 % at 0.45 → page at 1.0`). The text block is anchored to the bottom, so its upper lines sit
+where the floor is only about 70 % page. Over a dark backdrop, Daylight's `textSecondary` (`#4A4F63`) in the
+year · runtime line then measures about **3.8 : 1**. The title in `text` is about 8.5 : 1 and is fine. The desktop
+layout's side tint already puts more than 88 % page under its 60 % column.
+
+**Amended requirement (FR-R338-2).** On a compact layout in a light theme:
+- The detail hero's floor (film, series, and the post-film page that shares it) is at least **80 % page colour** from
+  the top of the text block down. Where the block starts depends on the title, so the floor's top is measured from it,
+  not fixed.
+- Every line of the block (title, kicker, meta, genre chips, flags, synopsis) reads at **4.5 : 1 or more** in the
+  theme's own ink when the backdrop under it is black.
+- The picture above the block is unchanged, and so is anything in a dark theme or the desktop layout.
+- This is not `KeepDark`: the text block stays in the light theme's ink, as the phone mockup draws it.
+
+**Out of scope:** the mirror case (a dark theme's secondary ink over a near-white backdrop), and the Play pill
+(DEB-5838 FR-1).
+
+**Acceptance.**
+7. A test composes the compact detail hero in Daylight over a black backdrop, at the shortest block (no genres, no
+   flags, a one-line synopsis) and the tallest (genres, flags, a three-line synopsis, a text title). It reads the
+   floor's alpha at the measured top of the text column and asserts it is 0.80 or more. It then asserts 4.5 : 1 for
+   `textSecondary` and every other ink drawn in the block, composited over black at that alpha. On a Pixel in
+   Daylight, a film with a dark backdrop shows its year · runtime line clearly. Rannvá gives her eye on the
+   before/after screenshot on the task. That is a check, not a design round.
