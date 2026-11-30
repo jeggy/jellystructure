@@ -80,6 +80,16 @@ class PlayOnListTest {
         assertEquals(listOf("tvapp"), rows.map { it.id })
     }
 
+    @Test fun `a phone or computer named like a Chromecast keeps the Cast rows route`() {
+        for ((icon, here) in listOf("phone" to false, "computer" to false, "tv" to true)) {
+            val rows = mergeTargets(
+                listOf(t("app", "Stue", icon, here = here), t("cast:a", "Stue", "tv", castId = "a")),
+                listOf(route("r1", "Stue").let { CastRoute(id = it.id, name = it.name, selected = false, select = {}, kind = "display", deviceKey = "a") }),
+            )
+            assertTrue(rows.single { it.id == "cast:a" }.route != null, "icon=$icon here=$here")
+        }
+    }
+
     @Test fun `different names stay two rows`() =
         assertEquals(2, mergeTargets(listOf(t("tvapp", "Den TV")), listOf(route("r1", "Office"))).size)
 

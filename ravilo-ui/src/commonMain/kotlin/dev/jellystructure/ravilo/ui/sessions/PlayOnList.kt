@@ -73,7 +73,9 @@ fun mergeTargets(serverTargets: List<PlaybackTarget>?, localRoutes: List<CastRou
             rows += PlayOnRow(t.id, t.name, t.icon, target = t, route = r, busy = t.busy ?: castBusy(t.castDeviceId, t.name), reachable = t.reachable || r != null)
         } else {
             // A TV running Ravilo and its own Cast route: one row, the app while its socket is open (review item 4).
-            routes.firstOrNull { it.name.equals(t.name, ignoreCase = true) }?.let { usedRoutes += it.id }
+            // Only a TV app that is not this device: a phone or computer named like a Chromecast must not take its route (FR-R370-2).
+            val tvApp = !t.here && (t.icon == "tv" || t.icon == "display")
+            if (tvApp) routes.firstOrNull { it.id !in usedRoutes && it.name.equals(t.name, ignoreCase = true) }?.let { usedRoutes += it.id }
             rows += PlayOnRow(t.id, t.name, t.icon, target = t, busy = t.busy, reachable = t.reachable, here = t.here)
         }
     }
