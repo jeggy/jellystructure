@@ -129,6 +129,11 @@ The four cases:
   as FR-1 says. FR-7 is what makes this happen. QA on DEB-4398 measured about 12.5 s for the channel page. It filled
   only because the events socket's reconnect happened to land after a wait of more than 30 s, which refreshes Home
   and every kept channel store. After a shorter drop it stays on the error until someone presses Retry.
+- *Amendment 2026-11-30 (DEB-4395).* The Before half was never run, and will not be. The house devices were off from
+  2026-11-14 until after release 1.75 had put FR-1 to FR-5 on the TVs, so "today's build, before FR-1–FR-4 land" no
+  longer exists on any of them. Downgrading the owner's own app on the Stue TV to recover it would cost more than the
+  comparison is worth. The After run is judged on the absolute bounds under **Pass** above. Those bounds never needed a
+  baseline. Which of the three gaps in *What was measured* fired on the Stue TV stays unproven on the device.
 
 ### FR-7 — A page whose own load failed is tried again (added 2026-11-30, DEB-6552)
 
