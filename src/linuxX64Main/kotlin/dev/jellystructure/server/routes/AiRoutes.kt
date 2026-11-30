@@ -57,6 +57,18 @@ fun Route.aiRoutes(configStore: ConfigStore, jellyfinClient: JellyfinClient? = n
         call.respond(AiViewers.rows(users.map { it.id to it.name }, deviceService?.allDevices().orEmpty(), switch))
     }
 
+    // DEB-2830 (DEB-2823, FR-1.1) — the list's own sentences: the count line, the three tabs, the fold and, when the installation's AI is off, why every switch is disabled.
+    get("/ai/viewers/summary") {
+        val client = jellyfinClient ?: return@get call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "Jellyfin is not available"))
+        val switch = RecommendationService.current?.rerankSwitch ?: AiJobs.current?.rerankSwitch
+            ?: return@get call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "AI jobs are not running"))
+        val cfg = configStore.current
+        val users = client.getUsersOrNull(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken)
+            ?: return@get call.respond(HttpStatusCode.BadGateway, mapOf("error" to "Couldn't read the users from Jellyfin"))
+        val off = if (cfg.ai.rerankActive()) null else "AI is off for this installation, so nothing is re-ranked. The switches are kept as they are."
+        call.respond(AiViewers.summary(AiViewers.rows(users.map { it.id to it.name }, deviceService?.allDevices().orEmpty(), switch), off))
+    }
+
     // `{"rerank": true|false}`. Off also deletes their waiting request and AI order and rebuilds their list without AI; an unknown user is a 404.
     put("/ai/viewers/{userId}") {
         val client = jellyfinClient ?: return@put call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "Jellyfin is not available"))
@@ -71,7 +83,8 @@ fun Route.aiRoutes(configStore: ConfigStore, jellyfinClient: JellyfinClient? = n
             ?: return@put call.respond(HttpStatusCode.NotFound, mapOf("error" to "No such Jellyfin user"))
         val by = runCatching { call.attributes[SessionKey].jellyfinUsername }.getOrNull()?.ifBlank { null } ?: "an admin"
         service.setRerank(user.id, choice, by)
-        call.respond(AiViewers.rows(listOf(user.id to user.name), deviceService?.allDevices().orEmpty(), service.rerankSwitch).single())
+        val row = AiViewers.rows(listOf(user.id to user.name), deviceService?.allDevices().orEmpty(), service.rerankSwitch).single()
+        call.respond(if (choice) row else row.copy(said = "Switched off. Their waiting request was removed and their AI order deleted — their list has been rebuilt in the standard order."))
     }
 
     // DEB-2826 (FR-5.2) — *Remove all waiting*: every waiting row of one job, and the count. A batch already out is not touched.

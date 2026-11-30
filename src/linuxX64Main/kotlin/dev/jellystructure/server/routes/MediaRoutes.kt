@@ -2082,7 +2082,8 @@ fun Route.mediaRoutes(
             return@post
         }
         // The unticks are read against the model the dialog was drawn from, so "skipped" means what could have run and was unticked.
-        val model = ScanDialogs.model(cfg, ProcessingViews.build(cfg, processingInputs(configStore, processingRuns, mediaJobQueue, scanTracker)), scope, ScanCounts())
+        val inp = processingInputs(configStore, processingRuns, mediaJobQueue, scanTracker)
+        val model = ScanDialogs.model(cfg, ProcessingViews.build(cfg, inp), scope, ScanCounts(), scanAiInputs(cfg, inp))
         val selection = ScanDialogs.selection(model, req.skip)
         if (scanTracker.running) scanTracker.cancelRun(appScope)
         val jobId = scanTracker.startNew()
@@ -2090,8 +2091,9 @@ fun Route.mediaRoutes(
             jobId, "manual", scanTracker, appScope, configStore, pipelineDeps, libraryId = scope?.libraryId, full = req.recheckAll,
             skipSteps = selection.skipSteps, queueDirectPlay = selection.queueDirectPlay, skipNames = selection.skippedNames,
             askAi = req.ai.filter { it in AI_PARTS }.toSet(),   // DEB-2826 (FR-4.5) — an id that names no AI-capable part is ignored
+            aiText = ScanDialogs.aiText(model, req.ai),
         )
-        call.respond(HttpStatusCode.Accepted, ScanRunStarted("started", jobId, scope?.libraryId ?: "all", selection.skippedNames, selection.skippedText, selection.skippedNote))
+        call.respond(HttpStatusCode.Accepted, ScanRunStarted("started", jobId, scope?.libraryId ?: "all", selection.skippedNames, selection.skippedText, selection.skippedNote, ScanDialogs.aiText(model, req.ai)))
     }
 
     // DEB-2197 (DEB-1664, FR-8.2) — *Run now* on one feature, from Activity ▸ Schedule or Queued work: that feature, now, over what is due.
@@ -2408,6 +2410,8 @@ internal fun planScanRun(
     skipNames: List<String>? = null,
     resume: StartedRun? = null,
     queueDirectPlay: Boolean = false,
+    // DEB-2830 (DEB-2823, FR-4.4) — *AI: none* or *AI: re-rank 4 viewers*, which the run's history line names after what was skipped; null for a run nobody asked anything of.
+    aiText: String? = null,
 ): ScanRunPlan {
     // FR-9.2 — the old `skipSteps` ids map to parts; an id that is not a part (a retired step, telling Jellyfin, junk) is ignored.
     val skipParts = ProcessingFeatures.skippableParts(skipSteps)
@@ -2430,6 +2434,7 @@ internal fun planScanRun(
         if (resume != null || resumeSkipIds.isNotEmpty()) append(" (resumed)")
         if (skippedNames.isNotEmpty()) append(" · skipped: ${skippedNames.joinToString(", ")}")
         if (ignoredSkips.isNotEmpty()) append(" · ignored: ${ignoredSkips.sorted().joinToString(", ")}")
+        if (aiText != null) append(" · $aiText")
     }
     val startMsg = "▶ ${triggerKind.replaceFirstChar { it.uppercase() }} $kindWord started$suffix"
     return ScanRunPlan(pipeline, StartedRun(jobId, runLibrary, pipeline.map { it.step }, skippedNames, runFull, featuresOnly), startMsg, runFull, runLibrary, featuresOnly, queueDirectPlay && resume == null)   // FR-15.3 — a repair queued when the run began is not queued twice
@@ -2456,12 +2461,13 @@ internal fun launchScanRun(
     resume: StartedRun? = null,
     // DEB-2826 (DEB-2823, FR-4.5) — the parts whose AI step this run was asked for; empty = a manual run asks no AI.
     askAi: Set<String> = emptySet(),
+    aiText: String? = null,
 ): List<PipelineStep> {
     val cfgNow = configStore.current
     val plan = planScanRun(
         jobId, triggerKind, cfgNow,
         due = { ProcessingSchedule.dueFeatures(cfgNow, nowEpochSec(), { pipelineDeps.processingRuns?.all()?.get(it) }, { null }) },
-        libraryId, full, skipSteps, resumeSkipIds, onlyFeatures, skipNames, resume, queueDirectPlay,
+        libraryId, full, skipSteps, resumeSkipIds, onlyFeatures, skipNames, resume, queueDirectPlay, aiText,
     )
     val pipeline = plan.pipeline
     val runsPipeline = pipeline.any { it.step != "scan_files" }

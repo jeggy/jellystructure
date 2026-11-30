@@ -3,6 +3,8 @@ package dev.jellystructure.media
 import dev.jellystructure.config.AppConfig
 import dev.jellystructure.config.ProcessingFeature
 import dev.jellystructure.config.ProcessingFeatures
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 
 // DEB-1664 (FR-5, FR-6, FR-9.1) — the Scan dialog's model and what a manual scan runs. The dialog draws what `GET /api/processing/scan`
@@ -21,6 +23,26 @@ data class ScanPartView(
     val reason: String? = null,
     /** True when the reason is the part's own switch on Settings ▸ Processing, so the dialog links to that row. */
     val settingsLink: Boolean = false,
+    /** DEB-2830 (DEB-2823, FR-4.1) — what this part does in this scan while it is ticked, and the line in the same slot while it is not. Null on a part without one. */
+    val does: String? = null,
+    val notIn: String? = null,
+    /** FR-4.2 — the dependent *and ask AI* tick of an AI-capable part. */
+    val ai: ScanAiTick? = null,
+)
+
+/**
+ * DEB-2830 (DEB-2823, FR-4.2, FR-4.4) — the dependent tick under Recommendations and Suggestions. The dialog selects among these and composes none:
+ * [line] is the sentence under the tick, [short] is the clause the summary and the toast name it by, [reason] is why it is shown disabled
+ * (the AI is off, the limit leaves too little), and [notInScan] is its reason while its own part is unticked.
+ */
+@Serializable
+data class ScanAiTick(
+    val label: String = "and ask AI",
+    val line: String,
+    val short: String,
+    val canAsk: Boolean = true,
+    val reason: String? = null,
+    val notInScan: String,
 )
 
 /** One feature: a row on the left, and the pane on the right when it is chosen. */
@@ -46,6 +68,9 @@ data class ScanFeatureView(
     val reason: String? = null,
     val settingsLink: Boolean = false,
     val parts: List<ScanPartView> = emptyList(),
+    /** DEB-2830 (FR-4.1) — Music and Audiobooks, whose runs a manual scan also takes off schedule: what the scan does with it, and what it says when it is unticked. */
+    val does: String? = null,
+    val notIn: String? = null,
 )
 
 @Serializable
@@ -82,6 +107,8 @@ data class ScanRunStarted(
     val skippedText: String = "",
     /** The toast's second line while something was skipped: it stays unticked until it is ticked again (FR-5.7). */
     val skippedNote: String = "",
+    /** DEB-2830 (FR-4.4) — *AI: none* or *AI: re-rank 4 viewers*, for the started toast and the history line. */
+    val aiText: String = "AI: none",
 )
 
 /** What a scoped scan was opened for: the library, and which features apply to it (FR-5.6). */
@@ -141,12 +168,28 @@ class ScanSelection(
     }
 }
 
+/**
+ * DEB-2830 (DEB-2823, FR-4.1, FR-4.2) — what the dialog's per-part lines are built from: the viewers a build covers, the viewers the AI re-rank is switched on
+ * for, when each whole-library part's schedule would next run it, and what asking each AI step would cost against what is left of its month. A dialog built
+ * without it (the older tests) carries none of those lines.
+ */
+class ScanAiInputs(
+    val nowSec: Long,
+    val zone: kotlinx.datetime.TimeZone,
+    val viewers: Int,
+    val viewersOn: Int,
+    /** By the part's or feature's id: `build_recommendations`, `build_suggestions`, `music`, `audiobooks`. Absent or null: no schedule, only a scan runs it. */
+    val nextAt: Map<String, Long?>,
+    val rerank: dev.jellystructure.ai.AiJobs.AskCost?,
+    val clusters: dev.jellystructure.ai.AiJobs.AskCost?,
+)
+
 object ScanDialogs {
     private const val LEGEND_HEAD = "A part that queues work is not finished when the scan ends."
     private const val LEGEND = "The reading happens afterwards, in the background, and what it found shows on"
 
-    fun model(cfg: AppConfig, view: ProcessingView, scope: ScanScope?, counts: ScanCounts): ScanDialogView {
-        val features = ProcessingFeatures.ALL.mapNotNull { f -> view.features.firstOrNull { it.id == f.id }?.let { feature(f, it, scope) } }
+    fun model(cfg: AppConfig, view: ProcessingView, scope: ScanScope?, counts: ScanCounts, ai: ScanAiInputs? = null): ScanDialogView {
+        val features = ProcessingFeatures.ALL.mapNotNull { f -> view.features.firstOrNull { it.id == f.id }?.let { feature(f, it, scope, ai) } }
         val what = scope?.name ?: "the library"
         return ScanDialogView(
             title = if (scope == null) "Scan library" else "Scan ${scope.name}",
@@ -161,7 +204,7 @@ object ScanDialogs {
         )
     }
 
-    private fun feature(f: ProcessingFeature, v: ProcessingFeatureView, scope: ScanScope?): ScanFeatureView {
+    private fun feature(f: ProcessingFeature, v: ProcessingFeatureView, scope: ScanScope?, ai: ScanAiInputs?): ScanFeatureView {
         val applies = scope?.applies(f.id) ?: true
         val n = f.parts.size
         val single = !v.locked && n <= 1
@@ -173,7 +216,7 @@ object ScanDialogs {
                 // The pane's note speaks for a feature that cannot run; a part says why only while its feature is live.
                 reason = if (canRun || !v.canRun || !applies) null else "${p.reason ?: ProcessingViews.PART_OFF} It cannot be ticked for one scan either.",
                 settingsLink = !canRun && v.canRun && applies && p.reason == ProcessingViews.PART_OFF,
-            )
+            ).let { part -> if (canRun && ai != null) withLines(part, ai) else part }
         }
         val canRun = v.canRun && applies && when {
             v.locked -> true
@@ -193,7 +236,85 @@ object ScanDialogs {
             id = f.id, name = f.name, queuesWork = marker, locked = v.locked, applies = applies, canRun = canRun,
             tickId = if (single) (f.parts.firstOrNull()?.step ?: f.id) else null,
             lede = lede(f, n), short = short, reasonHead = head, reason = reason, settingsLink = link, parts = parts,
+            does = if (canRun && ai != null && (f.id == ProcessingFeatures.MUSIC || f.id == ProcessingFeatures.AUDIOBOOKS)) wholeLibraryDoes(f.name, f.id, ai, "Reads") else null,
+            notIn = if (canRun && ai != null && (f.id == ProcessingFeatures.MUSIC || f.id == ProcessingFeatures.AUDIOBOOKS)) notInScan(f.id, ai) else null,
         )
+    }
+
+    /** A time in the zone's words for a line: *Tue 20:00* inside the coming week, *1 Nov 04:00* beyond it. */
+    internal fun atLabel(at: Long, ai: ScanAiInputs): String {
+        val t = kotlinx.datetime.Instant.fromEpochSeconds(at).toLocalDateTime(ai.zone)
+        val hm = "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
+        return if (at - ai.nowSec < 6 * 86_400) "${DAYS[t.date.dayOfWeek.isoDayNumber - 1]} $hm"
+        else "${t.date.day} ${dev.jellystructure.cron.ScheduleNames.MONTHS[t.date.month.ordinal].take(3)} $hm"
+    }
+
+    private val DAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+    private fun wholeLibraryDoes(what: String, id: String, ai: ScanAiInputs, verb: String): String {
+        val next = ai.nextAt[id]?.let { "the schedule would next run ${atLabel(it, ai)}" } ?: "it has no schedule, so only a scan runs it"
+        return "$verb ${what.lowercase()} now — $next"
+    }
+
+    private fun notInScan(id: String, ai: ScanAiInputs): String =
+        "Not in this scan — " + (ai.nextAt[id]?.let { "next by schedule ${atLabel(it, ai)}" } ?: "it has no schedule, so only a scan runs it")
+
+    private fun plural(n: Int, one: String, many: String = one + "s") = if (n == 1) one else many
+
+    /** FR-4.1, FR-4.2 — the two AI-capable parts' lines. Any other part is returned as it is. */
+    private fun withLines(part: ScanPartView, ai: ScanAiInputs): ScanPartView = when (part.id) {
+        dev.jellystructure.config.RecommendationsStep.STEP -> {
+            val n = ai.viewers
+            val next = ai.nextAt[part.id]?.let { "the schedule would next run ${atLabel(it, ai)}" } ?: "it has no schedule, so only a scan runs it"
+            val ask = ai.rerank
+            part.copy(
+                does = if (n == 0) "Rebuilds the starter lists now — no viewer has been seen lately — $next"
+                else "Rebuilds $n ${plural(n, "viewer")}' ${plural(n, "list")} now — $next",
+                notIn = notInScan(part.id, ai),
+                ai = ask?.let { c ->
+                    val on = ai.viewersOn
+                    val reason = when {
+                        !c.on -> c.offReason
+                        on == 0 -> "No viewer is switched on for the AI re-rank."
+                        !c.fits -> "This month's AI limit leaves too little."
+                        else -> null
+                    }
+                    ScanAiTick(
+                        line = if (on == 0) "Re-ranks nobody — no viewer is switched on"
+                        else "Re-ranks $on ${plural(on, "viewer")} switched on · up to ${dev.jellystructure.ai.AiPricing.usd(c.costMicro)} · ${dev.jellystructure.ai.AiPricing.usd(c.leftMicro)} of this month's ${dev.jellystructure.ai.AiPricing.usd(c.limitMicro)} left",
+                        short = "re-rank $on ${plural(on, "viewer")}", canAsk = reason == null, reason = reason, notInScan = "Tick Recommendations first",
+                    )
+                },
+            )
+        }
+        dev.jellystructure.config.SuggestionsStep.STEP -> {
+            val next = ai.nextAt[part.id]?.let { "the schedule would next run ${atLabel(it, ai)}" } ?: "it has no schedule, so only a scan runs it"
+            part.copy(
+                does = "Rebuilds the household list now — $next",
+                notIn = notInScan(part.id, ai),
+                ai = ai.clusters?.let { c ->
+                    val reason = when {
+                        !c.on -> c.offReason
+                        !c.fits -> "This month's AI limit leaves too little."
+                        else -> null
+                    }
+                    ScanAiTick(
+                        line = "Asks AI to group the list · up to ${dev.jellystructure.ai.AiPricing.usd(c.costMicro)}",
+                        short = "group the suggestions", canAsk = reason == null, reason = reason, notInScan = "Tick Suggestions first",
+                    )
+                },
+            )
+        }
+        else -> part
+    }
+
+    /**
+     * FR-4.4 — *AI: re-rank 4 viewers* or *AI: none*, for the started toast and the history line: the AI steps [asked] for, that the dialog offered and
+     * could ask. An id the dialog did not offer, or offered disabled, asks for nothing, which is what the run does with it.
+     */
+    fun aiText(model: ScanDialogView, asked: Collection<String>): String {
+        val named = model.features.flatMap { it.parts }.filter { it.id in asked }.mapNotNull { it.ai }.filter { it.canAsk }.map { it.short }
+        return "AI: " + (if (named.isEmpty()) "none" else named.joinToString(", "))
     }
 
     private data class Why(val a: String?, val b: String?, val c: String?, val d: Boolean)

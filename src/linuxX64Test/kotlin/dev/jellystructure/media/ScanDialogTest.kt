@@ -273,4 +273,81 @@ class ScanDialogTest {
             platform.posix.system("rm -rf '$dir'")
         }
     }
+
+    // ── DEB-2830 (DEB-2823, FR-4.1, FR-4.2, FR-4.4) — what each part says it does, and the AI tick under it ──────────
+
+    private fun withSeerr(c: AppConfig) = c.copy(seerr = dev.jellystructure.config.SeerrConfig(enabled = true, url = "http://seerr"))
+
+    /** 2026-11-02 12:00 UTC is a Monday; the schedule next fires Tuesday 20:00 and on the 1st of December. */
+    private val monday = 1_793_620_800L
+    private fun aiInputs(
+        rerank: dev.jellystructure.ai.AiJobs.AskCost? = dev.jellystructure.ai.AiJobs.AskCost(true, null, 260_000, 4_000_000, 5_000_000),
+        clusters: dev.jellystructure.ai.AiJobs.AskCost? = dev.jellystructure.ai.AiJobs.AskCost(true, null, 70_000, 4_000_000, 5_000_000),
+        viewersOn: Int = 4,
+    ) = ScanAiInputs(
+        nowSec = monday, zone = kotlinx.datetime.TimeZone.UTC, viewers = 4, viewersOn = viewersOn,
+        nextAt = mapOf("build_recommendations" to monday + 32 * 3600L, "build_suggestions" to monday + 29 * 86_400L, ProcessingFeatures.MUSIC to null),
+        rerank = rerank, clusters = clusters,
+    )
+
+    private fun aiModel(ai: ScanAiInputs = aiInputs()): ScanDialogView {
+        val c = withSeerr(cfg())
+        return ScanDialogs.model(c, ProcessingViews.build(c, inputs), null, ScanCounts(), ai)
+    }
+
+    private fun ScanDialogView.part(id: String) = features.flatMap { it.parts }.first { it.id == id }
+
+    @Test
+    fun `each AI-capable part says what it does in this scan and what it says unticked — in the zone's words`() {
+        val recs = aiModel().part("build_recommendations")
+        assertEquals("Rebuilds 4 viewers' lists now — the schedule would next run Tue 20:00", recs.does)
+        assertEquals("Not in this scan — next by schedule Tue 20:00", recs.notIn)
+        val sugs = aiModel().part("build_suggestions")
+        assertEquals("Rebuilds the household list now — the schedule would next run 1 Dec 12:00", sugs.does)
+        assertEquals("Not in this scan — next by schedule 1 Dec 12:00", sugs.notIn)
+    }
+
+    @Test
+    fun `the AI tick names the viewers switched on — what it could cost and what is left of the month`() {
+        val recs = aiModel().part("build_recommendations").ai!!
+        assertEquals("and ask AI", recs.label)
+        assertEquals("Re-ranks 4 viewers switched on · up to \$0.26 · \$4.00 of this month's \$5.00 left", recs.line)
+        assertEquals("re-rank 4 viewers", recs.short)
+        assertTrue(recs.canAsk && recs.reason == null)
+        assertEquals("Tick Recommendations first", recs.notInScan)
+        val sugs = aiModel().part("build_suggestions").ai!!
+        assertEquals("Asks AI to group the list · up to \$0.07", sugs.line)
+        assertEquals("group the suggestions", sugs.short)
+        assertEquals("Tick Suggestions first", sugs.notInScan)
+    }
+
+    @Test
+    fun `the tick is shown disabled with its reason when the AI is off — nobody is switched on — or the limit leaves too little`() {
+        val off = dev.jellystructure.ai.AiJobs.AskCost(false, "AI is off. Switch it on under Settings ▸ AI.", 260_000, 0, 0)
+        assertEquals("AI is off. Switch it on under Settings ▸ AI.", aiModel(aiInputs(rerank = off)).part("build_recommendations").ai!!.reason)
+        assertEquals("No viewer is switched on for the AI re-rank.", aiModel(aiInputs(viewersOn = 0)).part("build_recommendations").ai!!.reason)
+        val poor = dev.jellystructure.ai.AiJobs.AskCost(true, null, 260_000, 10_000, 5_000_000)
+        val tick = aiModel(aiInputs(rerank = poor)).part("build_recommendations").ai!!
+        assertFalse(tick.canAsk)
+        assertEquals("This month's AI limit leaves too little.", tick.reason)
+    }
+
+    @Test
+    fun `a part with no schedule says only a scan runs it — and Music and Audiobooks carry the same two lines`() {
+        val m = aiModel()
+        assertEquals("Reads music now — it has no schedule, so only a scan runs it", m.feature(ProcessingFeatures.MUSIC).does)
+        assertEquals("Not in this scan — it has no schedule, so only a scan runs it", m.feature(ProcessingFeatures.MUSIC).notIn)
+        assertNull(model().part("build_recommendations").does, "a dialog built without the AI inputs carries no line")
+    }
+
+    @Test
+    fun `the toast and the history line name the AI that was asked for — and only what the dialog could ask`() {
+        val m = aiModel()
+        assertEquals("AI: none", ScanDialogs.aiText(m, emptyList()))
+        assertEquals("AI: re-rank 4 viewers", ScanDialogs.aiText(m, listOf("build_recommendations")))
+        assertEquals("AI: re-rank 4 viewers, group the suggestions", ScanDialogs.aiText(m, listOf("build_recommendations", "build_suggestions")))
+        assertEquals("AI: none", ScanDialogs.aiText(m, listOf("verify_files")), "an id that names no AI-capable part asks for nothing")
+        val refused = aiModel(aiInputs(viewersOn = 0))
+        assertEquals("AI: none", ScanDialogs.aiText(refused, listOf("build_recommendations")), "a tick the dialog showed disabled asks for nothing")
+    }
 }

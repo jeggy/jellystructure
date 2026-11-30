@@ -141,7 +141,34 @@ object ProcessingSchedule {
 
 /** One part of a feature. [on] is what Settings says; [canRun] is whether it can do anything right now, and [reason] says why not. */
 @Serializable
-data class ProcessingPartView(val id: String, val name: String, val on: Boolean, val canRun: Boolean, val reason: String? = null)
+data class ProcessingPartView(
+    val id: String, val name: String, val on: Boolean, val canRun: Boolean, val reason: String? = null,
+    /** DEB-2830 (DEB-2823, FR-2.1) — Recommendations and Suggestions: the label of *when nobody has watched anything new* and the server's sentence for each choice. */
+    val quietLabel: String? = null,
+    val quiet: List<QuietOptionView> = emptyList(),
+    /** On the last of the two parts: the sentence under both, which says what the setting never touches. */
+    val quietNote: String? = null,
+)
+
+/** One choice of the quiet-viewer setting: the value that is saved, its words, and the sentence that says what it does. */
+@Serializable
+data class QuietOptionView(val value: String, val label: String, val said: String)
+
+/** DEB-2830 (FR-2.1) — the three choices of [dev.jellystructure.config.SuggestionsConfig.recommendationsQuiet] and `suggestionsQuiet`, worded for each part. */
+object QuietChoices {
+    const val LABEL = "When nobody has watched anything new"
+    const val NOTE = "Starter lists are always rebuilt — they cost nothing and need no viewer."
+
+    fun forPart(step: String): List<QuietOptionView> = if (step == RecommendationsStep.STEP) listOf(
+        QuietOptionView("skip_ai", "Rebuild, skip the AI", "The free list is rebuilt. No re-rank for that viewer — their stored AI order still applies, filtered to the new list."),
+        QuietOptionView("skip_both", "Skip both", "Nothing is rebuilt for that viewer. Their list stays exactly as it is."),
+        QuietOptionView("rebuild", "Rebuild and re-rank", "Rebuilt and re-ranked every run, whatever anyone watched. This is what it did before."),
+    ) else listOf(
+        QuietOptionView("skip_ai", "Rebuild, skip the AI", "The free list is rebuilt. No AI groups for this build; it keeps the genre groups."),
+        QuietOptionView("skip_both", "Skip both", "Nothing is rebuilt. The household list stays exactly as it is."),
+        QuietOptionView("rebuild", "Rebuild and re-rank", "Rebuilt and grouped by AI every run, whatever anyone watched. This is what it did before."),
+    )
+}
 
 @Serializable
 data class ProcessingFeatureView(
@@ -221,6 +248,9 @@ object ProcessingViews {
                 val blocker = if (on) blockerOf(cfg, p, part.step) else null
                 ProcessingPartView(
                     part.step, part.name, partOn,
+                    quietLabel = if (part.step == RecommendationsStep.STEP || part.step == SuggestionsStep.STEP) QuietChoices.LABEL else null,
+                    quiet = if (part.step == RecommendationsStep.STEP || part.step == SuggestionsStep.STEP) QuietChoices.forPart(part.step) else emptyList(),
+                    quietNote = if (part.step == SuggestionsStep.STEP) QuietChoices.NOTE else null,
                     canRun = on && partOn && blocker == null && !unmapped,
                     reason = when {
                         !on -> "Off in Settings."
@@ -327,7 +357,7 @@ object ProcessingViews {
         else -> findNext   // per-title features are looked at with the next look
     }
 
-    private fun nextRun(p: ProcessingConfig, id: String, cfg: AppConfig, last: Long?, nowSec: Long): Long? {
+    internal fun nextRun(p: ProcessingConfig, id: String, cfg: AppConfig, last: Long?, nowSec: Long): Long? {
         val zone = dev.jellystructure.cron.ScheduleZone.resolve(cfg.general.timezone)
         return ProcessingSchedule.scheduleOf(p, id, zone, last)?.let { dev.jellystructure.cron.ScheduleEvaluator.nextDue(it, zone, last, nowSec) }
     }

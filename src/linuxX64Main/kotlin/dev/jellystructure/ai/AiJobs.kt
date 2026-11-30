@@ -110,6 +110,8 @@ class AiJobs(
     private val kick = Channel<Unit>(Channel.CONFLATED)
     /** FR-272-4 — per job, why what is waiting was not sent (the monthly limit). Guarded by [lock]. */
     private val heldBack = HashMap<String, String>()
+    /** DEB-2830 (FR-5.1) — how many of a job's waiting rows (the newest ones) the limit holds back, kept with [heldBack]. */
+    private val heldCount = HashMap<String, Int>()
     /** After a send failed, per job: not before this instant (a dead network is not hammered every minute). */
     private val retryAt = HashMap<String, Long>()
 
@@ -195,6 +197,30 @@ class AiJobs(
     private fun jobOn(job: String): Boolean =
         on(cfgFor(job)) && (job != AiRequests.SUPPORT_JOB || configStore.current.support.enabled)
 
+    /**
+     * DEB-2830 (DEB-2823, FR-4.2) — what asking [job] for [requests] requests would come to, for the Scan dialog's *and ask AI* line: whether the job
+     * can run at all, its cost at the model's price (the job's own ledger once it has run, else the documented assumption, as the AI tab's estimate),
+     * what is left of this month's limit and the limit. The words are built from these by the caller.
+     */
+    class AskCost(val on: Boolean, val offReason: String?, val costMicro: Long, val leftMicro: Long, val limitMicro: Long) {
+        val fits: Boolean get() = on && costMicro <= leftMicro
+    }
+
+    fun askCost(job: String, requests: Int): AskCost {
+        val cfg = cfgFor(job)
+        val ai = configStore.current.ai
+        val limit = (cfg.monthlyLimitUsd * 1_000_000.0).toLong()
+        val left = (limit - spentThisMonth(job)).coerceAtLeast(0)
+        val assumed = if (job == AiRequests.CLUSTERS_JOB) CLUSTERS_ASSUMED else RERANK_ASSUMED
+        val perRequest = estimate(job, assumed, 1.0).first[cfg.model] ?: 0L
+        val off = when {
+            !ai.enabled || ai.apiKey.isBlank() -> "AI is off. Switch it on under Settings ▸ AI."
+            !cfg.enabled -> "This job is switched off under Settings ▸ AI."
+            else -> null
+        }
+        return AskCost(off == null, off, perRequest * requests, left, limit)
+    }
+
     /** Phase 274 — whether a build may ask for groups at all (AI on, a key, the job on). */
     fun clustersOn(): Boolean = on(configStore.current.ai.clusters)
 
@@ -248,10 +274,13 @@ class AiJobs(
         queued
     }
 
+    private fun clearHeld(job: String) { heldBack.remove(job); heldCount.remove(job) }
+
     /** DEB-2826 (FR-5.2) — *Remove all waiting* on one job: every waiting row goes, and the count is what was removed. A batch already out is not touched. */
     suspend fun removeAllQueued(job: String): Int = lock.withLock {
         val rows = db.aiQueries.waitingFor(job).executeAsList()
         db.aiQueries.deleteQueuedForJob(job)
+        clearHeld(job)
         // FR-321-3 — tickets taken off the queue stop composing.
         if (job == AiRequests.SUPPORT_JOB) supportLane?.settled(rows.mapNotNull { it.subject.toLongOrNull() })
         rows.size
@@ -309,7 +338,7 @@ class AiJobs(
         if (db.aiQueries.pendingBatchForJob(job).executeAsOneOrNull() != null) return@withLock false
         if ((retryAt[job] ?: 0L) > clock()) return@withLock false
         val waiting = db.aiQueries.waitingFor(job).executeAsList()
-        if (waiting.isEmpty()) { heldBack.remove(job); return@withLock false }
+        if (waiting.isEmpty()) { clearHeld(job); return@withLock false }
 
         val items = library()
         val byJf = items.mapNotNull { it.jellyfinId?.let { id -> id to it } }.toMap()
@@ -356,7 +385,7 @@ class AiJobs(
             if (built.size >= MAX_THEME_REQUESTS) break
         }
         if (gone.isNotEmpty()) db.transaction { gone.forEach { db.aiQueries.deleteQueued(it) } }
-        if (built.isEmpty()) { heldBack.remove(job); return@withLock false }
+        if (built.isEmpty()) { clearHeld(job); return@withLock false }
 
         // FR-272-4 — oldest first, while the worst case still fits under what is left of the month's limit.
         val spent = spentThisMonth(job)
@@ -377,12 +406,13 @@ class AiJobs(
             db.transaction { held.forEach { db.aiQueries.deleteQueued(it.queueId) } }
             held.forEach { b -> subjects[b.queueId]?.let { lane.heldByLimit(it, limitWhy) } }
             run(job, "$limitWhy — ${held.size} ticket${if (held.size == 1) "" else "s"} forwarded to an admin")
-            heldBack.remove(job)
+            clearHeld(job)
         } else if (take.size < built.size) {
             val left = built.size - take.size
+            heldCount[job] = left
             heldBack[job] = "$left waiting — this month's limit: ${AiPricing.usd((limit - spent - sum).coerceAtLeast(0))} left, " +
                 "the next request could cost up to ${AiPricing.usd(built[take.size].worst)}"
-        } else heldBack.remove(job)
+        } else clearHeld(job)
         if (take.isEmpty()) return@withLock false
 
         val batch = runCatching { client.createBatch(ai.apiKey, AiRequests.requestsJson(take.map { it.request })) }.getOrElse {
@@ -623,7 +653,7 @@ class AiJobs(
     // No field below has a default: the server's `Json` leaves out a field equal to its default (270's lesson).
 
     @Serializable
-    data class QueuedDto(val id: Long, val label: String, val reason: String, val by: String, val queuedAt: Long)
+    data class QueuedDto(val id: Long, val label: String, val reason: String, val by: String, val queuedAt: Long, val held: Boolean)
 
     @Serializable
     data class OutDto(val id: String, val sentAt: Long, val requests: Long, val counts: Map<String, Long>, val cancelling: Boolean)
@@ -633,6 +663,8 @@ class AiJobs(
         val job: String, val label: String, val on: Boolean, val model: String, val modelLabel: String,
         val spentMicroUsd: Long, val limitMicroUsd: Long,
         val waiting: List<QueuedDto>, val heldBack: String?, val out: OutDto?,
+        /** DEB-2830 (FR-5.1) — the chip on a row the limit holds back, and *Remove all 37 waiting*, each worded here; null when nothing waits / nothing is held. */
+        val heldChip: String?, val removeAll: String?,
     )
 
     @Serializable
@@ -670,11 +702,14 @@ class AiJobs(
         ).map { (job, label) ->
             val cfg = cfgFor(job)
             val out = db.aiQueries.pendingBatchForJob(job).executeAsOneOrNull()
+            val waitingRows = db.aiQueries.waitingFor(job).executeAsList()
             JobView(
                 job = job, label = label, on = jobOn(job), model = cfg.model, modelLabel = AiPricing.model(cfg.model).label,
                 spentMicroUsd = spentThisMonth(job), limitMicroUsd = (cfg.monthlyLimitUsd * 1_000_000.0).toLong(),
-                waiting = db.aiQueries.waitingFor(job).executeAsList().map { QueuedDto(it.id, it.label, it.reason, it.queued_by, it.queued_at) },
+                waiting = waitingRows.mapIndexed { i, it -> QueuedDto(it.id, it.label, it.reason, it.queued_by, it.queued_at, held = i >= waitingRows.size - (heldCount[job] ?: 0).coerceAtMost(waitingRows.size)) },
                 heldBack = heldBack[job],
+                heldChip = if (heldBack[job] != null) "held by this month's limit" else null,
+                removeAll = waitingRows.size.takeIf { it > 0 }?.let { "Remove all $it waiting" },
                 out = out?.let { b ->
                     OutDto(b.id, b.submitted_at, b.request_count,
                         b.counts?.let { c -> runCatching { json.decodeFromString(COUNTS, c) }.getOrNull() }.orEmpty(), b.cancelling != 0L)

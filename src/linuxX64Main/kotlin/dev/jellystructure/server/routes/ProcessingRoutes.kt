@@ -8,6 +8,7 @@ import dev.jellystructure.filefix.FileFixService
 import dev.jellystructure.filefix.FixKind
 import dev.jellystructure.media.MediaJobQueue
 import dev.jellystructure.media.MediaStore
+import dev.jellystructure.media.ScanAiInputs
 import dev.jellystructure.media.ScanCounts
 import dev.jellystructure.media.ScanDialogs
 import dev.jellystructure.media.ScanScope
@@ -21,6 +22,7 @@ import dev.jellystructure.music.MusicScanner
 import dev.jellystructure.nowEpochSec
 import dev.jellystructure.auth.SessionKey
 import dev.jellystructure.config.ProcessingFeatures
+import dev.jellystructure.config.processingOrDerived
 import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.media.ActivityInputs
 import dev.jellystructure.media.ActivityLog
@@ -55,6 +57,27 @@ internal suspend fun processingInputs(configStore: ConfigStore, runs: Processing
         musicLibraries = MusicScanner.musicLibraries(cfg).isNotEmpty(),
         audiobookLibraries = AudiobooksScanner.audiobookLibraries(cfg).isNotEmpty(),
         playingDevices = dev.jellystructure.tv.activePlaybackDeviceNames(),
+    )
+}
+
+/**
+ * DEB-2830 (DEB-2823, FR-4.1, FR-4.2) — what the Scan dialog's per-part lines and *and ask AI* ticks are built from, read at the moment of the ask:
+ * the viewers a build covers and the ones the AI is switched on for, each whole-library part's next scheduled run, and what each AI step would cost.
+ */
+internal fun scanAiInputs(cfg: dev.jellystructure.config.AppConfig, inp: ProcessingInputs): ScanAiInputs {
+    val recs = dev.jellystructure.tv.RecommendationService.current
+    val jobs = dev.jellystructure.ai.AiJobs.current
+    val p = cfg.processingOrDerived()
+    val viewers = recs?.viewerCount() ?: 0
+    val on = recs?.rerankViewerCount() ?: 0
+    return ScanAiInputs(
+        nowSec = inp.nowSec,
+        zone = dev.jellystructure.cron.ScheduleZone.resolve(cfg.general.timezone),
+        viewers = viewers, viewersOn = on,
+        nextAt = listOf(RecommendationsStep.STEP, SuggestionsStep.STEP).associateWith { ProcessingViews.nextRun(p, it, cfg, inp.lastBuilt[it], inp.nowSec) } +
+            listOf(ProcessingFeatures.MUSIC, ProcessingFeatures.AUDIOBOOKS).associateWith { ProcessingViews.nextRun(p, it, cfg, inp.lastRan[it], inp.nowSec) },
+        rerank = jobs?.askCost(dev.jellystructure.ai.AiRequests.RERANK_JOB, on),
+        clusters = jobs?.askCost(dev.jellystructure.ai.AiRequests.CLUSTERS_JOB, 1),
     )
 }
 
@@ -141,8 +164,8 @@ fun Route.processingRoutes(configStore: ConfigStore, runs: ProcessingRuns?, medi
         else store.allItems().filter { it.libraryId == scope.libraryId }.let { items ->
             ScanCounts(items.count { it.kind == MediaKind.MOVIE }, items.count { it.kind == MediaKind.TV_SHOW }, items.sumOf { it.episodes.size })
         }
-        val view = ProcessingViews.build(cfg, processingInputs(configStore, runs, mediaJobQueue, scanTracker))
-        call.respond(ScanDialogs.model(cfg, view, scope, counts))
+        val inp = processingInputs(configStore, runs, mediaJobQueue, scanTracker)
+        call.respond(ScanDialogs.model(cfg, ProcessingViews.build(cfg, inp), scope, counts, scanAiInputs(cfg, inp)))
     }
 
     if (activity == null) return

@@ -189,4 +189,20 @@ class ProcessingStateTest {
         assertNotNull(v[ProcessingFeatures.FIND]!!.nextAt)
         assertTrue(v[ProcessingFeatures.DIRECT_PLAY]!!.enabled, "a file-fix kind is on")
     }
+
+    @Test
+    fun `Recommendations and Suggestions send their three quiet-viewer choices — each with the sentence that says what it does`() {
+        val c = cfg().copy(seerr = SeerrConfig(enabled = true, url = "http://seerr"))
+        val parts = ProcessingViews.build(c, ProcessingInputs(now)).features.first { it.id == ProcessingFeatures.SUGGESTIONS }.parts.associateBy { it.id }
+        val recs = parts.getValue(RecommendationsStep.STEP)
+        assertEquals("When nobody has watched anything new", recs.quietLabel)
+        assertEquals(listOf("skip_ai", "skip_both", "rebuild"), recs.quiet.map { it.value }, "the default comes first")
+        assertEquals(listOf("Rebuild, skip the AI", "Skip both", "Rebuild and re-rank"), recs.quiet.map { it.label })
+        assertEquals("Nothing is rebuilt for that viewer. Their list stays exactly as it is.", recs.quiet[1].said)
+        assertEquals("Nothing is rebuilt. The household list stays exactly as it is.", parts.getValue("build_suggestions").quiet[1].said)
+        assertNull(recs.quietNote)
+        assertEquals("Starter lists are always rebuilt — they cost nothing and need no viewer.", parts.getValue("build_suggestions").quietNote)
+        val other = ProcessingViews.build(c, ProcessingInputs(now)).features.first { it.id == ProcessingFeatures.HEALTH }.parts
+        assertTrue(other.all { it.quiet.isEmpty() && it.quietLabel == null })
+    }
 }

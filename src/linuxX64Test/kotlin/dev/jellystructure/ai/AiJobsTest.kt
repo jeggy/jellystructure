@@ -440,6 +440,9 @@ class AiJobsTest {
         assertTrue(db.aiQueries.waitingFor(AiRequests.RERANK_JOB).executeAsList().isEmpty())
         assertEquals(1, db.aiQueries.waitingFor(AiRequests.CLUSTERS_JOB).executeAsList().size, "another job's row stays")
         assertEquals(0, j.removeAllQueued(AiRequests.RERANK_JOB))
+        val view = j.jobsView().jobs.first { it.job == AiRequests.RERANK_JOB }
+        assertNull(view.removeAll, "nothing waits, so there is nothing to remove")
+        assertNull(view.heldChip)
     }
 
     @Test
@@ -454,6 +457,10 @@ class AiJobsTest {
         val view = j.jobsView().jobs.first { it.job == AiRequests.RERANK_JOB }
         assertEquals(listOf("Viewer u2", "Viewer u3"), view.waiting.map { it.label })
         assertTrue(view.heldBack!!.startsWith("2 waiting — this month's limit:"), view.heldBack)
+        // DEB-2830 (FR-5.1) — the rows the limit holds back carry the chip, and the job line says what Remove all waiting would remove.
+        assertEquals("held by this month's limit", view.heldChip)
+        assertEquals("Remove all 2 waiting", view.removeAll)
+        assertEquals(listOf(true, true), view.waiting.map { it.held })
     }
 
     @Test

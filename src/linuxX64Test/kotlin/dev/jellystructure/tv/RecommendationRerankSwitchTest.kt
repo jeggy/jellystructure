@@ -112,10 +112,37 @@ class RecommendationRerankSwitchTest {
         val byName = rows.associateBy { it.name }
         assertEquals("on by default", byName.getValue("ann").reason)
         assertEquals("off — test account", byName.getValue("qa-1029-pixel").reason)
-        assertEquals("off — switched off by Jeggy on 2026-09-21", byName.getValue("ben").reason)
+        assertTrue(byName.getValue("ben").reason.startsWith("switched off"), byName.getValue("ben").reason)
         assertTrue(!byName.getValue("ben").rerank && byName.getValue("ben").explicit)
-        assertEquals("never seen on a Ravilo device", byName.getValue("Nobody").lastSeen)
-        assertEquals("no AI order yet", byName.getValue("Nobody").aiOrder)
+        assertEquals("Never seen", byName.getValue("Nobody").lastSeen)
+        assertEquals("No AI order yet", byName.getValue("Nobody").aiOrder)
+    }
+
+    @Test
+    fun `the list is worded like the picture and a long list folds the test accounts beyond nine`() {
+        people()
+        val s = newService()
+        val users = (1..12).map { "t$it" to "qa-x${it.toString().padStart(2, '0')}" } + listOf("a" to "Anna", "b" to "Bjarni")
+        val now = 1_793_620_800L
+        val rows = AiViewers.rows(users, devices.allDevices(), s.rerankSwitch, now)
+        assertEquals(14, rows.size)
+        assertEquals(3, rows.count { it.folded }, "nine test accounts show, the other three fold")
+        assertTrue(rows.filter { !it.test }.none { it.folded }, "a person is never folded")
+        assertEquals("Never seen", rows.first { it.name == "Anna" }.lastSeen)
+        assertEquals("No AI order yet", rows.first { it.name == "Anna" }.aiOrder)
+        assertEquals("Standard order", rows.first { it.name == "qa-x01" }.aiOrder)
+        val sum = AiViewers.summary(rows, null)
+        assertEquals("14 users · 2 switched on · 12 off — test account", sum.line)
+        assertEquals(listOf("All 14", "People 2", "Test accounts 12"), sum.tabs)
+        assertEquals("Showing 11 of 14 — 3 test accounts are folded away", sum.shownLine)
+        assertEquals("3 more test accounts", sum.foldedHead)
+        // A test account somebody switched on is their decision: it is never folded, and the fold's count follows.
+        s.rerankSwitch.set("t12", true, "admin", now - 2 * 86_400)
+        val after = AiViewers.rows(users, devices.allDevices(), s.rerankSwitch, now)
+        val kept = after.first { it.name == "qa-x12" }
+        assertTrue(kept.rerank && !kept.folded)
+        assertEquals("switched on 2 days ago", kept.reason)
+        assertEquals(2, after.count { it.folded })
     }
 
     @Test
