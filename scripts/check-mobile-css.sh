@@ -119,6 +119,16 @@ check "$DETAIL" "age rating card: light-theme amber, FR-10 fix 2" \
   "[data-theme=\"light\"] .ar-took .ar-cmp-r.use .ar-src { color: #9a6a06; }"
 check "$DETAIL" "age rating card: the stepper is a PANEL at phone width, not a popover" \
   ".ar-menu { position: static; width: 100%; margin-top: 8px;"
+# DEB-6468 (DEB-6297, FR-10, third bullet) — in the title page's narrow left rail a cascade-trace row
+# painted its outcome OUTSIDE the trace box, live on prod, because none of the row's three flex cells
+# may shrink. In the rail the row stops being one line. The condition is the trace's OWN inline size
+# (the rail has no class of its own and the same card at full width keeps one line), so the two halves
+# go together: without the container-type the @container block never applies and the defect is back
+# with nothing to show for it.
+check "$DETAIL" "cascade trace is its own query container, FR-10 fix 3" \
+  ".rc-trace { display: flex; flex-direction: column; container-type: inline-size; }"
+check "$DETAIL" "cascade trace row stops being one line in the rail, FR-10 fix 3" \
+  "@container (max-width: 300px) {"
 
 # ---- wf.css --------------------------------------------------------------------------------------
 # Phase 117/146 — dashboard "Needs your attention" breakdown grid.

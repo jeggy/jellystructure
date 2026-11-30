@@ -41,7 +41,7 @@
   .ts-k { font-size:.8rem; color:var(--ink-soft); display:inline-flex; align-items:center; }
   .ts-v { font-family:'JetBrains Mono',monospace; font-size:.76rem; color:var(--ink); white-space:nowrap; }
   .ts-v .ago { color:var(--ink-dim); }
-  .rc-trace { display: flex; flex-direction: column; }
+  .rc-trace { display: flex; flex-direction: column; container-type: inline-size; }
   .rc-tr { display: flex; align-items: center; gap: 9px; padding: 7px 4px; font-size: .78rem; }
   .rc-tr + .rc-tr { border-top: 1px dashed var(--line); }
   .rc-tr .rc-cc { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: .66rem; padding: 2px 6px; border-radius: 5px; background: var(--fill-3); color: var(--ink); }
@@ -51,6 +51,25 @@
   .rc-tr.skip .rc-cc { text-decoration: line-through; }
   .rc-tr.use .cert { margin-left: auto; }
   .rc-tr.rest { opacity: .4; }
+  /* DEB-6468 (DEB-6297, FR-10, third bullet) — in the title page's narrow left rail a trace row
+     painted its outcome OUTSIDE the trace box, live on prod: `.rc-tr` is a flex row of three cells
+     and none of them may shrink below its own min-content, so after the padding, the ~26 px region
+     code and the two 9 px gaps, `Denmark · Medierådet` plus `no certification` simply does not fit.
+     The one-property fixes were each rendered and each is worse (`overflow-wrap: anywhere` breaks
+     `Medierådet` mid-word; `min-width: 0` lets the cells overlap inside the box). So in the rail the
+     row stops being one line: the code and the system name keep the first line, the outcome — the
+     `.cert` chip, `no certification`, `not reached` — goes on a second line under the name.
+     The condition is the TRACE'S OWN inline size, not the viewport, because the rail has no class
+     of its own (an inline `width:220px` in MediaDetail.kt, 240 px in the mockup) and the same card
+     at full width must keep today's one line. 300 px is the width below which the longest stand-in
+     row cannot fit on one line; the rail gives it about 184. Guarded by scripts/check-mobile-css.sh
+     — keep the container-type on `.rc-trace` with it. */
+  @container (max-width: 300px) {
+    .rc-tr { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 9px; row-gap: 2px; }
+    .rc-tr .rc-cc { grid-area: 1 / 1; }
+    .rc-tr .rc-tn { grid-area: 1 / 2; }
+    .rc-tr .rc-tv, .rc-tr.use .cert { grid-area: 2 / 2; margin-left: 0; justify-self: start; }
+  }
 
   /* audio-language flag strip (pagebar) */
   .audio-flags { display: inline-flex; align-items: center; gap: 7px; }
