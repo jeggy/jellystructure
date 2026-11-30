@@ -225,6 +225,14 @@ internal class PlaybackTracker(private val clock: () -> Long = ::nowMs) {
     private var lastSeenSnapshot: Map<PlaybackKey, Pair<DeviceData, Long>> = emptyMap()
 
     /**
+     * DEB-6454 (FR-279-13) — a start for [jellyfinId] would join a play this device already has live: [started] ran for it and
+     * no [stopped] came since. An entry a progress report created is not one: no start of ours stands behind it.
+     */
+    suspend fun hasLiveStart(device: DeviceData, jellyfinId: String): Boolean = mutex.withLock {
+        active[PlaybackKey(device.deviceId, jellyfinId)]?.let { !it.fromReport } ?: false
+    }
+
+    /**
      * Phase 180 — [jellyfinPlaySessionId] is Jellyfin's own play-session id for this start (carried
      * through to [stopped] so a later teardown can release the right encode). Returns a [StartResult]:
      * [StartResult.stopAlreadyArrived] is true when a stop for this exact key was already recorded by
@@ -1786,7 +1794,11 @@ class PlaybackService(
         val identity = JellyfinDeviceIdentity.forDevice(device)
         val playSessionId = playSessionIdFor(device, trackId)
         val startMs = (startPositionMs ?: 0L).coerceAtLeast(0L)
-        jellyfinClient.startPlaybackSession(jellyfinBase, token, trackId, startMs * TICKS_PER_MS, trackId, identity, playSessionId)
+        // DEB-6454 (FR-279-13) — a start that joins the device's live play of this item (a reload the engine made itself, or a
+        // re-ask) is the same Jellyfin play: it posts no second start, and the /Sessions/Playing* id stays the one Jellyfin holds.
+        if (!playbackTracker.hasLiveStart(device, trackId)) {
+            jellyfinClient.startPlaybackSession(jellyfinBase, token, trackId, startMs * TICKS_PER_MS, trackId, identity, playSessionId)
+        }
         val info = jellyfinClient.getPlaybackInfo(jellyfinBase, token, device.jellyfinUserId, trackId, capabilities = capabilities, identity = identity, audio = true,
             audioMaxBps = if (bookId == null && clientAddress != null) songLineFigure.capFor(device.deviceId, clientAddress, nowMs()) else null)
         val source = info?.mediaSources?.firstOrNull()

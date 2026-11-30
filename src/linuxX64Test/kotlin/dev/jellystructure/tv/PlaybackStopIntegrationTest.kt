@@ -53,6 +53,7 @@ class PlaybackStopIntegrationTest {
         val stops = mutableListOf<Pair<String, Long>>()        // item → PositionTicks / 10 000
         val userDataWrites = mutableListOf<Pair<String, String>>()
         val releases = mutableListOf<String>()
+        val starts = mutableListOf<String>()                   // item → one per /Sessions/Playing
         val markedPlayed = mutableListOf<String>()
         var psidSeq = 0
         var position = mutableMapOf<String, Long>()             // item → ticks Jellyfin holds
@@ -99,7 +100,11 @@ class PlaybackStopIntegrationTest {
                     val psid = fake.lock.withLock { "psid-${++fake.psidSeq}" }
                     call.respondText("""{"MediaSources":[{"Id":"$id","Container":"mkv","SupportsDirectPlay":true}],"PlaySessionId":"$psid"}""", ContentType.Application.Json)
                 }
-                post("/Sessions/Playing") { call.receiveText(); call.respond(HttpStatusCode.NoContent) }
+                post("/Sessions/Playing") {
+                    val body = call.receiveText()
+                    Regex("\"ItemId\":\"([^\"]+)\"").find(body)?.groupValues?.get(1)?.let { id -> fake.lock.withLock { fake.starts += id } }
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 post("/Sessions/Playing/Progress") { call.receiveText(); call.respond(HttpStatusCode.NoContent) }
                 post("/Sessions/Playing/Stopped") {
                     val body = call.receiveText()
@@ -254,6 +259,38 @@ class PlaybackStopIntegrationTest {
         assertTrue(fake.lock.withLock { !fake.releases.contains("psid-2") }, "kept inside the wait")
         waitFor("the old stream is released when the wait is up") { fake.lock.withLock { fake.releases.contains("psid-2") } }
         assertEquals(0, service.pendingReleaseCount())
+    }
+
+    /** DEB-6454 (FR-279-13) — one song played is one Jellyfin start. */
+    @Test
+    fun `two music starts for the same item with no stop between post one Jellyfin start and no stop`() = rig("music-join") {
+        val tv = device("mac-music-join")
+        service.startMusicPlayback(tv, "film-a", ClientCapabilities(), startPositionMs = null)
+        service.startMusicPlayback(tv, "film-a", ClientCapabilities(), startPositionMs = 12_000L)   // the engine's reload, or FR-9's re-ask
+        delay(500)
+        fake.lock.withLock {
+            assertEquals(listOf("film-a"), fake.starts, "one Jellyfin start for the one play: ${fake.starts}")
+            assertTrue(fake.stops.none { it.first == "film-a" }, "and no stop: ${fake.stops}")
+        }
+        // The join still resolves a fresh PlaybackInfo and frees the replaced stream through the supersede path.
+        assertEquals(1, service.pendingReleaseCount())
+    }
+
+    @Test
+    fun `a music start then a stop then a start post two Jellyfin starts`() = rig("music-stop-between") {
+        val tv = device("mac-music-stop")
+        service.startMusicPlayback(tv, "film-b", ClientCapabilities(), startPositionMs = null)
+        service.stopPlayback(tv, "film-b", 30_000L)
+        service.startMusicPlayback(tv, "film-b", ClientCapabilities(), startPositionMs = null)
+        fake.lock.withLock { assertEquals(listOf("film-b", "film-b"), fake.starts, "the viewer's own play again is a new play") }
+    }
+
+    @Test
+    fun `a music start for another song is its own Jellyfin start`() = rig("music-next-song") {
+        val tv = device("mac-music-next")
+        service.startMusicPlayback(tv, "film-c", ClientCapabilities(), startPositionMs = null)
+        service.startMusicPlayback(tv, "film-d", ClientCapabilities(), startPositionMs = null)
+        fake.lock.withLock { assertEquals(listOf("film-c", "film-d"), fake.starts) }
     }
 
     @Test
