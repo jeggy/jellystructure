@@ -29,6 +29,14 @@ async function stubUsers(page: Page) {
     route.fulfill({ contentType: "application/json", body: JSON.stringify([{ id: "u-fixture", display_name: "Fixture User" }]) }));
 }
 
+// Save leaves the collection editor, so a test that edits again opens it afresh (as ravilo-newly-hide-tags.spec.ts does).
+async function openEditor(p: Page) {
+  await p.goto("/#/ravilo?tab=layout");
+  await p.click("#rav-scope-global");
+  await p.locator("[data-ch-edit]").last().click();
+  await expect(p.locator("#ch-ed-save")).toBeVisible({ timeout: 15_000 });
+}
+
 const globalConfig = async (page: Page) => (await (await page.request.get("/api/tv/admin/config?scope=global")).json()).config as { channels?: any[] };
 const putGlobal = async (page: Page, cfg: unknown) =>
   expect((await page.request.put("/api/tv/admin/config?scope=global", { data: cfg })).ok()).toBeTruthy();
@@ -106,6 +114,8 @@ test.describe.serial("A Custom collection's Newly Added row — its own name", (
 
   // FR-6 — clearing writes null and today's title returns.
   test("clearing the name brings Newly Added back", async () => {
+    await openEditor(page);
+    await expect(input()).toHaveValue(NAME);
     await input().fill("");
     await input().blur();
     await page.click("#ch-ed-save");
