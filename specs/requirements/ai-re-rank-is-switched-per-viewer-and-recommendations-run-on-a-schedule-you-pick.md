@@ -253,3 +253,49 @@ the transcripts.
 FR-3.1's picker is the shared control of [`one-schedule-picker-for-every-recurring-job.md`](one-schedule-picker-for-every-recurring-job.md) FR-3, not a copy of the *Find* picker. *Monthly on* is no longer
 limited to days 1–28: the shared control offers *Last day*, and it skips a month that lacks the chosen day. The
 keys, the carry-over, the due rule and the rollback write in FR-3.2–3.5 are unchanged.
+
+## Amendment 2026-11-30 — what the admin half sends and draws (DEB-2830)
+
+Slice 3 builds FR-1.1, FR-1.2, FR-2.1, FR-4.1–4.4 and FR-5.1 on the pictures of the design round `design/incoming/2026-10-29-ai-per-viewer-and-schedule/`
+(DEB-2828). The admin renders server-built sentences only (FR-12 of DEB-1664), and slices 1 and 2 had not built the dialog's or the list's, so this slice adds
+them. Every addition is a new field or a new route, and none is read by a Ravilo client. FR-1 to FR-6 above are unchanged except where this says so.
+
+1. **The viewer list (FR-1.1, FR-1.2).** `GET /api/ai/viewers` rows carry the sentences as the round draws them:
+   - the last-seen line is *Seen today*, *Seen yesterday*, *Seen 6 days ago* or *Never seen*;
+   - the AI-order line is *AI order · written 27 Oct* for a user switched on with an order, *No AI order yet* for one switched on without, and *Standard order* for
+     one switched off;
+   - the reason of a stored choice is *switched off today* or *switched on 3 days ago*; a default stays *on by default* / *off — test account*.
+
+   A row also carries `test` (the FR-1.6 rule matches the name) and `folded`. **The list folds the test accounts rather than scrolling:** the first nine test
+   accounts that are off show, and every one after them has `folded: true`. A test account that is switched on is never folded. `PUT /api/ai/viewers/{userId}`
+   answers the row, with `said` set on a switch-off: *Switched off. Their waiting request was removed and their AI order deleted — their list has been rebuilt in
+   the standard order.*
+
+   **New route, admin, additive:** `GET /api/ai/viewers/summary` answers the list's own sentences: the count line (*15 users · 3 switched on · 12 off — test
+   account*), the three tab labels with their counts, the fold's head and sub-line, the *Showing 12 of 15* line, and `aiOff`, the reason every switch is shown
+   disabled while the installation's AI is off (*Use AI is off*). The admin asks it again after every press, so a count is never the page's own. The filter, the
+   tabs and the fold's *Show them* are view controls over the server's list.
+2. **The quiet-viewer choice (FR-2.1).** Each of the two parts in `GET /api/processing` carries `quietLabel`, `quiet` (the three choices, each with its value,
+   its words and **the sentence for that choice**) and, on Suggestions, `quietNote` (*Starter lists are always rebuilt…*). The admin draws a select and the chosen
+   option's sentence. The choices read *Rebuild, skip the AI*, *Skip both* and *Rebuild and re-rank* for both parts; only the sentences differ.
+3. **The Scan dialog (FR-4.1–4.4).** In `GET /api/processing/scan`:
+   - each part of Recommendations & suggestions has `does` and `notIn` (the line in the same slot while it is unticked) and `ai`, the *and ask AI* tick with `line`,
+     `short` (the clause the summary and the toast name it by), `canAsk`, `reason` and `notInScan`;
+   - Music and Audiobooks carry `does` and `notIn` on the feature.
+
+   A scheduled part is named by the zone's words, *Tue 20:00* inside the coming week and *1 Dec 04:00* beyond it; a part with no schedule says *it has no schedule, so
+   only a scan runs it*. **What the tick's cost is:** the job's own price per request (its ledger once it has run on the model, else the documented starting
+   assumption, as the AI tab's estimate) times the viewers switched on, or 1 for Suggestions. The tick is shown disabled, with its reason, when the AI is off
+   (*AI is off. Switch it on under Settings ▸ AI.*), when no viewer is switched on, or when that cost is more than the month's limit has left (*This month's AI limit
+   leaves too little.*). While its own part is unticked the tick is disabled and says *Tick Recommendations first* / *Tick Suggestions first*.
+
+   The summary above *Start scan* is selected by the page from the server's names: *Runs:* the features whose parts are all ticked, by name, and the parts that are
+   ticked of a feature that is not; *Skips:* the same for what is unticked, or *nothing*; *AI:* the `short` clauses of the ticks that are on, or *none*. The ticks are
+   never remembered. `POST /api/processing/scan` answers `aiText` (*AI: re-rank 4 viewers*, *AI: none*), which the started toast shows as its own line and the run's
+   history line ends on. An id in `ai` whose tick the dialog showed disabled asks for nothing.
+4. **Activity (FR-5.1).** In `GET /api/ai/jobs` each job has `heldChip` (*held by this month's limit*) and `removeAll` (*Remove all 37 waiting*), each null when it does
+   not apply, and each waiting row has `held`. The rows held are the newest ones that the limit leaves out, as many as the job's *waiting — this month's limit*
+   sentence counts. A held row shows the chip in place of the *waiting* badge. *Remove all waiting* has no confirmation, as FR-5.1 says.
+5. **CSS.** The round's `vw-*` and `aiq-*` classes are in `wf.css`, `qv-*` and `sd-*` in `processing.css` under `.pfx`, each registered in
+   `scripts/check-mobile-css.sh`. The round's three live defects were two already fixed by the shared schedule control (DEB-4402: the 138 px time field, a refusal
+   as one block) and one fixed here (`.jobrow` has a narrow tier).
