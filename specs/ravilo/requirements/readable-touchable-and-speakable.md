@@ -176,6 +176,11 @@ answer on the task is the decision. Only `theme/Colors.kt` changes; nothing unde
 >   accent-filled pills, not more alpha.
 >
 > Slice 8 therefore also touches `support/SupportScreens.kt`.
+>
+> **Note, 2026-11-30 (DEB-5838, slice 8).** The ring and fill ease in Compose's Oklab `lerp`, not sRGB, so the fill at t = 0.5 is
+> not `#128A7F`: measured, the dark ink reads **4.27 : 1** there and white **4.50 : 1**. Both are above 4 : 1 at every step of the
+> ease (`ThemeContrastTest` walks t = 0 to 1), and the step still sits at the midpoint. Midnight's selected-chip ring now takes
+> `text` instead of `onAccent` (`selectedChipRingInk`: its `onAccent` is the page's own ink, as Noir's is).
 
 ## Acceptance
 

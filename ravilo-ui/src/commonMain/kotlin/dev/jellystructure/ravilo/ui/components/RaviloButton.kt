@@ -4,7 +4,12 @@ import dev.jellystructure.ravilo.ui.focus.focusRing
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +72,19 @@ fun RaviloButton(
         animationSpec = focusSpec,
         label = "buttonLift",
     )
+    // DEB-5838 (FR-2) — the primary label's ink follows its fill: onAccentDim on the resting fill, onAccent on the lit one, stepping
+    // at the midpoint of the fill's 200 ms ease (same start, same curve as the ring's fraction, so the two agree). A step, never a
+    // cross-fade (about 1.1 : 1 for several frames) and never a switch on `focused` (dark ink on the dark fill at t = 0). Only a theme
+    // whose two inks differ runs it; the read is a derivedStateOf, so the button recomposes once at the midpoint, not per frame.
+    val stepsInk = style == ButtonStyle.PRIMARY && colors.onAccentDim != colors.onAccent
+    val fillFraction = remember { Animatable(if (focused) 1f else 0f) }
+    val reducedMotion = LocalReducedMotion.current
+    LaunchedEffect(focused, stepsInk, reducedMotion) {
+        if (!stepsInk) return@LaunchedEffect
+        val to = if (focused) 1f else 0f
+        if (reducedMotion) fillFraction.snapTo(to) else fillFraction.animateTo(to, tween(RaviloMotion.FOCUS_RING_MS, easing = RaviloMotion.EASE))
+    }
+    val primaryInk by remember(colors) { derivedStateOf { if (!stepsInk || fillFraction.value >= 0.5f) colors.onAccent else colors.onAccentDim } }
     val buttonShape = remember { RoundedCornerShape(10.dp) }
     val ghostBorderColor = remember(colors.textSecondary) { colors.textSecondary.copy(alpha = 0.4f) }
     // R337 — a computer's button is the mockup's `.bt` / `.bt.pri`: 38 dp, ink on the page's colour for the primary
@@ -133,10 +151,10 @@ fun RaviloButton(
             // DEB-2204 (FR-1) — the same ring (2 dp, 3 dp clear of the button), now a permanent stroke whose alpha eases
             // over 200 ms: it was added and removed by an `if`, and a modifier that comes and goes breaks focus (R338).
             .focusRing(focused, buttonShape, colors.focusRing, 2.dp, outset = 5.dp, over = false)
-            // The primary fill swaps accentDim → accent, and a ghost's 1 dp border gets a 2 dp accent one drawn over it,
+            // The primary fill swaps primaryRest (accentDim; Daylight's accent) → accent, and a ghost's 1 dp border gets a 2 dp accent one drawn over it,
             // on the same easing.
             .then(
-                if (style == ButtonStyle.PRIMARY) Modifier.focusRing(focused, buttonShape, Color.Transparent, fillFocused = colors.accent, fillResting = colors.accentDim)
+                if (style == ButtonStyle.PRIMARY) Modifier.focusRing(focused, buttonShape, Color.Transparent, fillFocused = colors.accent, fillResting = colors.primaryRest)
                 else Modifier.focusRing(focused, buttonShape, colors.accent, 2.dp, resting = ghostBorderColor, restingWidth = 1.dp)
             )
             .heightIn(min = 44.dp)
@@ -146,7 +164,7 @@ fun RaviloButton(
         ButtonLabel(
             label,
             when {
-                style == ButtonStyle.PRIMARY -> colors.onAccent
+                style == ButtonStyle.PRIMARY -> if (stepsInk) primaryInk else colors.onAccent
                 focused -> colors.text
                 else -> colors.textSecondary
             },

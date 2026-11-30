@@ -159,7 +159,7 @@ internal fun SupportMark(mark: SupportModel.Mark, initial: String, size: Dp = 32
             Box(Modifier.size(size / 4).background(colors.onAccent, CircleShape))
         }
         SupportModel.Mark.HERVOR -> Box(modifier.size(size).clip(RoundedCornerShape(size / 4)).background(colors.accentDim), contentAlignment = Alignment.Center) {
-            Text(letter.ifEmpty { "H" }, color = colors.onAccent, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, fontFamily = Sora)
+            Text(letter.ifEmpty { "H" }, color = colors.onAccentDim, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, fontFamily = Sora)
         }
         SupportModel.Mark.SUPPORT -> Box(modifier.size(size).clip(CircleShape).background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
             Text(letter, color = colors.accentSecondary, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, fontFamily = Sora)

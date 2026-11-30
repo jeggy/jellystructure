@@ -43,6 +43,11 @@ data class RaviloColors(
     // Daylight's background is 1.8 : 1, so those two override.
     val warning: Color = Color(0xFFF5B542),
     val warningRule: Color = warning,
+    // DEB-5838 (FR-1, FR-2) — each fill names its own ink. [onAccentDim] is the label on [accentDim] (Midnight's onAccent is dark
+    // ink for its teal, which would be 1.59 : 1 on the dim teal, so it keeps white); [primaryRest] is the primary button's
+    // resting fill (Daylight rests on its accent, since white on its pale accentDim was 1.29 : 1). Both default to today's.
+    val onAccentDim: Color = onAccent,
+    val primaryRest: Color = accentDim,
 )
 
 val AuroraColors = RaviloColors(
@@ -73,7 +78,8 @@ val MidnightColors = RaviloColors(
     surfaceVariant  = Color(0xFF0E2533),
     accent          = Color(0xFF19D6C6),
     accentDim       = Color(0xFF0A3D38),
-    onAccent        = Color(0xFFFFFFFF),
+    onAccent        = Color(0xFF04101A),   // DEB-5838 (FR-2) — 10.49 : 1 on the teal accent (white was 1.83 : 1)
+    onAccentDim     = Color(0xFFFFFFFF),   // 12.09 : 1 on accentDim
     text            = Color(0xFFEAFCFF),
     textSecondary   = Color(0xFF9FC2CF),
     textDim         = Color(0xFF5A7D8A),
@@ -145,6 +151,7 @@ val DaylightColors = RaviloColors(
     accent          = Color(0xFF5B4EE0),
     accentDim       = Color(0xFFE3E0FB),
     onAccent        = Color(0xFFFFFFFF),
+    primaryRest     = Color(0xFF5B4EE0),   // DEB-5838 (FR-1) — the primary rests on its accent: 5.82 : 1 (on accentDim it was 1.29 : 1)
     text            = Color(0xFF15171F),
     textSecondary   = Color(0xFF4A4F63),
     textDim         = Color(0xFF6D7286),

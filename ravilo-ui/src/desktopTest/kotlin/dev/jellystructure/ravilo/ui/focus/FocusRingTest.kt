@@ -164,9 +164,9 @@ class FocusRingTest {
         assertTrue(ring.luminance() > NoirColors.background.luminance() + 0.4f)
     }
 
-    @Test fun `the ring ink is on-accent where it stands out from the page and text where it does not`() {
+    @Test fun `the ring ink is on-accent where it stands out from the page (Aurora, Graphite) and text where it does not (Midnight, Noir, Daylight)`() {
         assertEquals(AuroraColors.onAccent, selectedChipRingInk(AuroraColors))
-        assertEquals(MidnightColors.onAccent, selectedChipRingInk(MidnightColors))
+        assertEquals(MidnightColors.text, selectedChipRingInk(MidnightColors))   // DEB-5838 (FR-2): Midnight's onAccent is now the page's own ink, as Noir's is
         assertEquals(GraphiteColors.onAccent, selectedChipRingInk(GraphiteColors))
         assertEquals(NoirColors.text, selectedChipRingInk(NoirColors))
         assertEquals(DaylightColors.text, selectedChipRingInk(DaylightColors))

@@ -1,0 +1,67 @@
+package dev.jellystructure.ravilo.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.pow
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * DEB-5838 (FR-1, FR-2) — in Daylight and Midnight every label ink on every fill it is drawn on is 4.5 : 1 or more:
+ * the primary button resting and focused, a selected chip. The pairs of all five themes are printed for the record.
+ */
+class ThemeContrastTest {
+    private val themes = listOf("Aurora" to AuroraColors, "Midnight" to MidnightColors, "Noir" to NoirColors, "Graphite" to GraphiteColors, "Daylight" to DaylightColors)
+
+    private fun lum(c: Color): Double {
+        fun ch(v: Float): Double = v.toDouble().let { if (it <= 0.03928) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
+        return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
+    }
+
+    private fun ratio(a: Color, b: Color): Double = lum(a).let { x -> lum(b).let { y -> (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05) } }
+
+    private fun pairs(c: RaviloColors) = listOf(
+        "primary resting" to (c.onAccentDim to c.primaryRest),
+        "primary focused / selected chip" to (c.onAccent to c.accent),
+        "label on accentDim" to (c.onAccentDim to c.accentDim),
+    )
+
+    @Test fun `every pair of all five themes is printed`() {
+        for ((name, c) in themes) for ((what, p) in pairs(c)) println("%-9s %-32s %.2f : 1".format(name, what, ratio(p.first, p.second)))
+    }
+
+    @Test fun `Daylight and Midnight read at 4_5 to 1 or more wherever a label sits on an accent fill`() {
+        for ((name, c) in themes.filter { it.first == "Daylight" || it.first == "Midnight" }) {
+            val resting = ratio(if (name == "Daylight") c.onAccent else c.onAccentDim, c.primaryRest)
+            assertTrue(resting >= 4.5, "$name primary resting is %.2f : 1".format(resting))
+            val focused = ratio(c.onAccent, c.accent)
+            assertTrue(focused >= 4.5, "$name focused / selected is %.2f : 1".format(focused))
+        }
+    }
+
+    @Test fun `Midnight's ink steps at the fill's midpoint and each ink reads on its own side of it`() {
+        val c = MidnightColors
+        // Compose's lerp (Oklab) is what the ring draws, so this is the fill the viewer sees at t = 0.5, not the spec's sRGB #128A7F.
+        val mid = lerp(c.primaryRest, c.accent, 0.5f)
+        val lit = ratio(c.onAccent, mid); val dim = ratio(c.onAccentDim, mid)
+        println("Midnight midpoint fill %.2f : 1 with the lit ink, %.2f : 1 with white".format(lit, dim))
+        assertTrue(ratio(c.onAccentDim, c.primaryRest) >= 4.5)
+        assertTrue(lit >= 4.0, "the lit ink at t = 0.5 is %.2f : 1".format(lit))
+        assertTrue(dim >= 4.0, "the dim ink just under t = 0.5 is %.2f : 1".format(dim))
+        assertTrue(ratio(c.onAccentDim, c.accentDim) >= 4.5, "white on Midnight's accentDim")
+        // Never worse than 4 : 1 anywhere on the 200 ms ease for the ink the step picks.
+        for (k in 0..100) {
+            val t = k / 100f
+            val ink = if (t >= 0.5f) c.onAccent else c.onAccentDim
+            val r = ratio(ink, lerp(c.primaryRest, c.accent, t))
+            assertTrue(r >= 4.0, "t = $t reads %.2f : 1".format(r))
+        }
+    }
+
+    @Test fun `the other three themes keep their two fills and inks`() {
+        for ((name, c) in themes.filter { it.first in listOf("Aurora", "Noir", "Graphite") }) {
+            assertTrue(c.primaryRest == c.accentDim, "$name rests on accentDim")
+            assertTrue(c.onAccentDim == c.onAccent, "$name has one ink")
+        }
+    }
+}
