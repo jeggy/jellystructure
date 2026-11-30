@@ -183,12 +183,14 @@ class CastRoute(
  * The route provider puts the running receiver app's status there ("Spotify") — and, when NO app runs, the device's
  * model name ("Nest Wifi point", "Google Nest Hub"). Read as an app, the model name made every idle device *Busy* and
  * tapping an idle speaker asked to stop "Nest Wifi point" (Pixel 9, Android 16, 2026-10-02). A line that is only the
- * model name (or the device's own name) is an idle device.
+ * model name (or the device's own name) is an idle device — unless the device's own record names a [runningApp] (its mDNS
+ * `rs`, DEB-6525): an app that sets no status text, the Default Media Receiver, leaves the model name on the route while it
+ * plays, so the record is what says the device is busy.
  */
-fun castRouteBusyWith(description: String?, modelName: String?, friendlyName: String? = null): String? {
-    val said = description?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    if (listOfNotNull(modelName, friendlyName).any { it.trim().equals(said, ignoreCase = true) }) return null
-    return said
+fun castRouteBusyWith(description: String?, modelName: String?, friendlyName: String? = null, runningApp: String? = null): String? {
+    val said = description?.trim()?.takeIf { it.isNotEmpty() }
+    if (said != null && listOfNotNull(modelName, friendlyName).none { it.trim().equals(said, ignoreCase = true) }) return said
+    return runningApp?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 /**

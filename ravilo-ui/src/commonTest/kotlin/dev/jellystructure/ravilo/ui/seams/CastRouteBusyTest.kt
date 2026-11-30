@@ -34,4 +34,23 @@ class CastRouteBusyTest {
     fun `with no model name known the line is kept`() {
         assertEquals("Spotify", castRouteBusyWith("Spotify", modelName = null))
     }
+
+    // DEB-6525 — the Default Media Receiver sets no status text, so the route says the model name while it plays; the
+    // device's own record (`rs`) is what names the app (Pixel 7 → the Stue speaker, 2026-11-30).
+    @Test
+    fun `a model-name status line with a running app in the record is busy with that app`() {
+        assertEquals("Default Media Receiver", castRouteBusyWith("Nest Wifi point", modelName = "Nest Wifi point", runningApp = "Default Media Receiver"))
+        assertEquals("Default Media Receiver", castRouteBusyWith(null, modelName = "Nest Wifi point", runningApp = " Default Media Receiver "))
+    }
+
+    @Test
+    fun `an idle device stays idle when its record names nothing`() {
+        assertNull(castRouteBusyWith("Nest Wifi point", modelName = "Nest Wifi point", runningApp = null))
+        assertNull(castRouteBusyWith("Nest Wifi point", modelName = "Nest Wifi point", runningApp = "  "))
+    }
+
+    @Test
+    fun `the status line names the app when it does, before the record`() {
+        assertEquals("Casting: a song", castRouteBusyWith("Casting: a song", modelName = "Nest Wifi point", runningApp = "Spotify"))
+    }
 }

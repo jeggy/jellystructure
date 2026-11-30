@@ -2,6 +2,8 @@ package dev.jellystructure.ravilo.ui.seams
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +31,16 @@ import com.google.android.gms.cast.CastMediaControlIntent
 actual fun rememberCastRoutes(appId: String?, discovering: Boolean): List<CastRoute> {
     val ctx = LocalContext.current.applicationContext
     var routes by remember { mutableStateOf<List<CastRoute>>(emptyList()) }
+    // DEB-6525 — what each device's own record says runs on it (the Mac's source); the route's status line cannot say it for
+    // an app that sets no status text. Browsed only while a sheet needs it, like the scan below.
+    val active = appId != null && discovering
+    DisposableEffect(active) {
+        if (active) CastRunningApps.acquire()
+        onDispose { if (active) CastRunningApps.release() }
+    }
+    val runningApps by CastRunningApps.byDevice.collectAsState()
+    val refreshNow = remember { mutableStateOf<(() -> Unit)?>(null) }
+    LaunchedEffect(runningApps) { refreshNow.value?.invoke() }
     DisposableEffect(appId, discovering) {
         if (appId == null) {
             routes = emptyList()
@@ -52,9 +64,11 @@ actual fun rememberCastRoutes(appId: String?, discovering: Boolean): List<CastRo
                         dev != null && !dev.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT) -> "speaker"
                         else -> "display"
                     }
-                    val busy = castRouteBusyWith(r.description?.toString(), dev?.modelName, dev?.friendlyName)
+                    val key = dev?.deviceId?.takeIf { it.isNotBlank() } ?: r.id   // R370 — the key the desktop's mDNS id also is
+                    val busy = castRouteBusyWith(r.description?.toString(), dev?.modelName, dev?.friendlyName,
+                        runningApp = runningApps[key]?.takeIf { !r.isSelected })
                     CastRoute(id = r.id, name = r.name, selected = r.isSelected, select = { selectRoute(router, r.id) }, kind = kind, busyWith = busy,
-                        deviceKey = dev?.deviceId?.takeIf { it.isNotBlank() } ?: r.id)   // R370 — the key the desktop's mDNS id also is
+                        deviceKey = key)
                 }
         }
         val callback = object : MediaRouter.Callback() {
@@ -66,7 +80,8 @@ actual fun rememberCastRoutes(appId: String?, discovering: Boolean): List<CastRo
         }
         router.addCallback(selector, callback, if (discovering) MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY else 0)
         refresh()
-        onDispose { router.removeCallback(callback) }
+        refreshNow.value = ::refresh
+        onDispose { refreshNow.value = null; router.removeCallback(callback) }
     }
     return routes
 }

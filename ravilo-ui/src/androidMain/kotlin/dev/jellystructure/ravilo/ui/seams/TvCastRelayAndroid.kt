@@ -5,7 +5,6 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
-import androidx.annotation.RequiresApi
 import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.ravilo.castv2.CastSession
 import dev.jellystructure.ravilo.castv2.castTxtStrings
@@ -19,23 +18,16 @@ import dev.jellystructure.shared.tv.newCastQueueId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.NetworkInterface
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
 
 /** R378 — only an Android TV relays this way; a phone keeps its Cast SDK (R370). */
 actual fun platformTvCastRelay(): TvCastRelay? =
@@ -61,7 +53,6 @@ internal fun tvCastSeenOf(
  */
 internal object AndroidTvCastRelay : TvCastRelay {
     private const val SERVICE_TYPE = "_googlecast._tcp"
-    private const val RESOLVE_TIMEOUT_MS = 5_000L
     private const val ASK_TIMEOUT_MS = 8_000L
     private const val RELAY_TIMEOUT_MS = 45_000L
     private const val LOADED_WAIT_MS = 15_000L
@@ -77,8 +68,6 @@ internal object AndroidTvCastRelay : TvCastRelay {
     /** Bumped by every start and stop, so a resolve that finishes after a stop adds nothing. */
     private var generation = 0
     @Volatile private var appId: String? = null
-    /** Below Android 14 `NsdManager` resolves one service at a time (a second is refused as already active). */
-    private val resolving = Mutex()
     /** `appId/deviceId` → whether our receiver can run there; only a definite answer is kept (R330 D2). */
     private val availability = ConcurrentHashMap<String, Boolean>()
     private val asking = ConcurrentHashMap.newKeySet<String>()
@@ -127,7 +116,7 @@ internal object AndroidTvCastRelay : TvCastRelay {
     }
 
     private suspend fun resolve(info: NsdServiceInfo, gen: Int) {
-        val (addresses, resolved) = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) resolveNow(info) else resolving.withLock { resolveLegacy(info) })
+        val (addresses, resolved) = NsdResolve.resolve(nsd() ?: return, info)
             ?: return sessionLog("R378: ${info.serviceName} did not resolve")
         // FR-R378-1 — IPv4 first: a link-local IPv6 address without its scope cannot be reached (the Mac's lesson).
         val host = preferredCastHost(addresses) ?: return sessionLog("R378: ${info.serviceName} has no address to reach (${addresses.joinToString()})")
@@ -139,56 +128,6 @@ internal object AndroidTvCastRelay : TvCastRelay {
         sessionLog("R378: found ${device.name} [${device.model}] at $host (${device.kind})")
         ask(device)
         publish()
-    }
-
-    /** Android 14+: the service's every address (`getHostAddresses`), waiting a moment for an IPv4 one to arrive. */
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private suspend fun resolveNow(info: NsdServiceInfo): Pair<List<String>, NsdServiceInfo>? {
-        val mgr = nsd() ?: return null
-        val updates = Channel<NsdServiceInfo>(Channel.CONFLATED)
-        val callback = object : NsdManager.ServiceInfoCallback {
-            override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) { updates.close() }
-            override fun onServiceUpdated(serviceInfo: NsdServiceInfo) { updates.trySend(serviceInfo) }
-            override fun onServiceLost() {}
-            override fun onServiceInfoCallbackUnregistered() { updates.close() }
-        }
-        val direct = Executor { it.run() }
-        if (runCatching { mgr.registerServiceInfoCallback(info, direct, callback) }.isFailure) return null
-        var last: NsdServiceInfo? = null
-        try {
-            withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
-                for (u in updates) {
-                    last = u
-                    if (u.hostAddresses.any { it is java.net.Inet4Address }) break
-                }
-            }
-        } finally {
-            runCatching { mgr.unregisterServiceInfoCallback(callback) }
-        }
-        val r = last ?: return null
-        return r.hostAddresses.mapNotNull { it.hostAddress } to r
-    }
-
-    /** Below Android 14: `resolveService`, one at a time; a refusal as already active is tried again once. */
-    @Suppress("DEPRECATION")
-    private suspend fun resolveLegacy(info: NsdServiceInfo): Pair<List<String>, NsdServiceInfo>? {
-        val mgr = nsd() ?: return null
-        repeat(2) { attempt ->
-            val outcome = withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
-                suspendCancellableCoroutine<Pair<NsdServiceInfo?, Int>> { cont ->
-                    val l = object : NsdManager.ResolveListener {
-                        override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) { if (cont.isActive) cont.resume(null to errorCode) }
-                        override fun onServiceResolved(serviceInfo: NsdServiceInfo) { if (cont.isActive) cont.resume(serviceInfo to 0) }
-                    }
-                    runCatching { mgr.resolveService(info, l) }.onFailure { if (cont.isActive) cont.resume(null to -1) }
-                }
-            } ?: return null
-            val r = outcome.first
-            if (r != null) return listOfNotNull(r.host?.hostAddress) to r
-            if (outcome.second != NsdManager.FAILURE_ALREADY_ACTIVE || attempt == 1) return null
-            delay(500)
-        }
-        return null
     }
 
     /** R330 D2 — asked once per device: can our receiver run there? A device that gave no answer is asked again when seen again. */
