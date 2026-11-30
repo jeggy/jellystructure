@@ -246,6 +246,8 @@ object TvCastChannel {
             CastChannelStep.NextUpCancel -> Unit   // the TV's own next-up card is dismissed with its remote
             is CastChannelStep.Audio -> video?.selectAudio(step.index)
             is CastChannelStep.Subtitle -> video?.selectSubtitle(step.index)
+            // DEB-4768 — the QA clock hold is the web receiver's; this app never arms it (castChannelStep is not asked to) and keeps its own flag.
+            CastChannelStep.QaHold, CastChannelStep.QaRelease, CastChannelStep.QaProbe -> Unit
         }
     }
 

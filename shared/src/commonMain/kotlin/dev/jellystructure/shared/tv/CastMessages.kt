@@ -121,6 +121,10 @@ data class CastLoadData(
      *  device row. Optional and additive: an older sender leaves it out and the line is not shown; an older receiver
      *  ignores it. */
     @SerialName("sender_name") val senderName: String? = null,
+    /** DEB-4768 (DEB-2205 FR-5, 2026-11-16 amendment) — a QA LOAD arms the receiver's clock hold ([CastCommand] `qa_hold`) for
+     *  this cast; the receiver's own next loads carry it forward. No Ravilo sender sets it, a LOAD without it disarms, and a
+     *  transfer or a resumed session starts disarmed ([castTransferState], [castResumedLoad]). An older receiver ignores it. */
+    @SerialName("qa_hold") val qaHold: Boolean = false,
 )
 
 /**
@@ -131,14 +135,32 @@ data class CastLoadData(
  * receiver went idle and closed on both speakers.
  */
 fun castTransferState(current: CastLoadData, positionMs: Long): CastLoadData =
-    current.copy(code = "", positionMs = positionMs.coerceAtLeast(0L), startOver = false)
+    current.copy(code = "", positionMs = positionMs.coerceAtLeast(0L), startOver = false, qaHold = false)
 
 /** R371 — the LOAD a resumed session runs: the handed-on state, at the place Cast says the media had reached. */
 fun castResumedLoad(state: CastLoadData?, currentTimeSec: Double?): CastLoadData? {
     val s = state ?: return null
-    val at = currentTimeSec?.takeIf { it > 0.0 }?.let { (it * 1000.0).toLong() } ?: return s
-    return s.copy(positionMs = at)
+    val at = currentTimeSec?.takeIf { it > 0.0 }?.let { (it * 1000.0).toLong() } ?: return s.copy(qaHold = false)
+    return s.copy(positionMs = at, qaHold = false)
 }
+
+/**
+ * DEB-4768 (DEB-2205 FR-5, 2026-11-16 amendment) — the reading a QA hold answers with, to the one sender that asked
+ * (`qa_hold`, `qa_release`, `qa_probe`, and every second while held). Never broadcast; a Ravilo sender never asks, so never
+ * receives it. [currentTimeMs] is the video element's clock and [bufferedAheadMs] the watch's own reading.
+ */
+@Serializable
+data class CastQaClock(
+    val type: String = "qa_clock",
+    val held: Boolean,
+    val paused: Boolean,
+    val seeking: Boolean,
+    @SerialName("player_state") val playerState: String,
+    @SerialName("current_time_ms") val currentTimeMs: Long,
+    @SerialName("buffered_ahead_ms") val bufferedAheadMs: Long,
+    @SerialName("playback_rate") val playbackRate: Double,
+    val at: Long,
+)
 
 /** A track the receiver reports back so the phone's picker can render it (R180/R195 shape). */
 @Serializable
@@ -217,7 +239,7 @@ data class CastReceiverMessage(
     val radio: Boolean? = null,
 )
 
-/** Phone → receiver. 286/R324 add `prev` · `play_at` · `queue_move` · `queue_remove` · `queue_add` · `queue_play_next`
+/** Phone → receiver. DEB-4768 adds `qa_hold` · `qa_release` · `qa_probe` (a QA LOAD arms them; see [castChannelStep]). 286/R324 add `prev` · `play_at` · `queue_move` · `queue_remove` · `queue_add` · `queue_play_next`
  *  · `repeat` · `shuffle` · `lyrics`, R359 `queue_part` — the same shape, extended (additive). */
 @Serializable
 data class CastCommand(

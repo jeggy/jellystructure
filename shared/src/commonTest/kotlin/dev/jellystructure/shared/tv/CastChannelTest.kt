@@ -1,5 +1,6 @@
 package dev.jellystructure.shared.tv
 
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -68,6 +69,59 @@ class CastChannelTest {
         assertEquals(CastChannelStep.NextUpPlay, castChannelStep(CastCommand("nextup_play"), null))
         assertEquals(CastChannelStep.Status(full = false), castChannelStep(CastCommand("status"), null))
         assertEquals(CastChannelStep.Ignore, castChannelStep(CastCommand("queue_move", index = 0, to = 1), null))
+    }
+
+    // ── DEB-4768 (DEB-2205 FR-5, 2026-11-16 amendment) — the QA clock hold ──
+
+    @Test fun `the QA commands are dropped unless a LOAD armed the receiver`() {
+        for (type in listOf("qa_hold", "qa_release", "qa_probe")) {
+            assertEquals(CastChannelStep.Ignore, castChannelStep(CastCommand(type), null), type)
+            assertEquals(CastChannelStep.Ignore, castChannelStep(CastCommand(type), null, qaArmed = false), type)
+            assertEquals(CastChannelStep.Ignore, castChannelStep(CastCommand(type), music, qaArmed = false), type)
+        }
+    }
+
+    @Test fun `an armed film receiver accepts the three QA commands`() {
+        assertEquals(CastChannelStep.QaHold, castChannelStep(CastCommand("qa_hold"), null, qaArmed = true))
+        assertEquals(CastChannelStep.QaRelease, castChannelStep(CastCommand("qa_release"), null, qaArmed = true))
+        assertEquals(CastChannelStep.QaProbe, castChannelStep(CastCommand("qa_probe"), null, qaArmed = true))
+    }
+
+    @Test fun `a music cast drops the QA commands even when armed`() {
+        for (type in listOf("qa_hold", "qa_release", "qa_probe"))
+            assertEquals(CastChannelStep.Ignore, castChannelStep(CastCommand(type), music, qaArmed = true), type)
+    }
+
+    @Test fun `arming changes no other command`() {
+        assertEquals(CastChannelStep.Subtitle(2), castChannelStep(CastCommand("subtitle", index = 2), null, qaArmed = true))
+        assertEquals(CastChannelStep.MusicNext, castChannelStep(CastCommand("next"), music, qaArmed = true))
+        assertEquals(CastChannelStep.Ignore, castChannelStep(CastCommand("nonsense"), null, qaArmed = true))
+    }
+
+    private val lenient = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val load = """{"server_url":"https://s","code":"c","item_id":"i","title":"t"}"""
+
+    @Test fun `a LOAD without qa_hold decodes disarmed and one with unknown fields still decodes`() {
+        assertFalse(lenient.decodeFromString(CastLoadData.serializer(), load).qaHold)
+        assertTrue(lenient.decodeFromString(CastLoadData.serializer(), load.dropLast(1) + ""","qa_hold":true,"from_the_future":1}""").qaHold)
+        assertFalse(lenient.decodeFromString(CastLoadData.serializer(), load.dropLast(1) + ""","qa_hold":false}""").qaHold)
+    }
+
+    @Test fun `a transfer and a resumed session start disarmed and the receiver's own loads keep the arming`() {
+        val armed = lenient.decodeFromString(CastLoadData.serializer(), load.dropLast(1) + ""","qa_hold":true}""")
+        assertFalse(castTransferState(armed, 5_000).qaHold)
+        assertFalse(castResumedLoad(armed, 12.0)!!.qaHold)
+        assertFalse(castResumedLoad(armed, null)!!.qaHold)
+        // The receiver builds its next load with `copy`, which carries the field.
+        assertTrue(armed.copy(code = "", positionMs = 9L).qaHold)
+    }
+
+    @Test fun `the reading goes out under its wire names`() {
+        val text = Json { encodeDefaults = true }.encodeToString(CastQaClock.serializer(),
+            CastQaClock(held = true, paused = false, seeking = false, playerState = "PLAYING", currentTimeMs = 61_000, bufferedAheadMs = 4_200, playbackRate = 0.0, at = 7L))
+        assertEquals(
+            """{"type":"qa_clock","held":true,"paused":false,"seeking":false,"player_state":"PLAYING","current_time_ms":61000,"buffered_ahead_ms":4200,"playback_rate":0.0,"at":7}""",
+            text)
     }
 
     @Test fun `a queue part is the receiver's to assemble`() {

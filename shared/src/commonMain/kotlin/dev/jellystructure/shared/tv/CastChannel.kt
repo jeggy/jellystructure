@@ -42,6 +42,14 @@ sealed interface CastChannelStep {
     data class Audio(val index: Int) : CastChannelStep
     /** A position in the receiver's own `subtitle_tracks` list; -1 = off. */
     data class Subtitle(val index: Int) : CastChannelStep
+
+    // ── DEB-4768 — the QA clock hold; only ever produced for an armed film receiver ──
+    /** Stop the video element's clock with `playbackRate = 0`. */
+    data object QaHold : CastChannelStep
+    /** Put the rate back. */
+    data object QaRelease : CastChannelStep
+    /** Read the clock; change nothing. */
+    data object QaProbe : CastChannelStep
 }
 
 /** The music a receiver plays, as far as a command needs to know; null fields for a film. */
@@ -59,8 +67,18 @@ data class CastChannelMusic(
  * R359's `queue_part` and its own deferral while a long queue arrives before it asks (both are about the queue's arrival,
  * which only it can see), and then carries out the step.
  */
-fun castChannelStep(cmd: CastCommand, music: CastChannelMusic?): CastChannelStep {
+fun castChannelStep(cmd: CastCommand, music: CastChannelMusic?, qaArmed: Boolean = false): CastChannelStep {
     if (cmd.type == "queue_part") return CastChannelStep.QueuePart(cmd)
+    // DEB-4768 (DEB-2205 FR-5, 2026-11-16 amendment) — on a receiver no QA LOAD armed, the three are dropped like an unknown type.
+    // The hold is a film's: its watch does not run for a song, so a music cast drops them too (the receiver arms only a film as well).
+    if (cmd.type in QA_COMMANDS) {
+        if (!qaArmed || music != null) return CastChannelStep.Ignore
+        return when (cmd.type) {
+            "qa_hold" -> CastChannelStep.QaHold
+            "qa_release" -> CastChannelStep.QaRelease
+            else -> CastChannelStep.QaProbe
+        }
+    }
     if (music != null) {
         if (cmd.type in STEPS_THAT_NAME_A_SONG && castCommandIsStale(cmd, music)) return CastChannelStep.Stale
         return when (cmd.type) {
@@ -90,6 +108,7 @@ fun castChannelStep(cmd: CastCommand, music: CastChannelMusic?): CastChannelStep
     }
 }
 
+private val QA_COMMANDS = setOf("qa_hold", "qa_release", "qa_probe")
 private val STEPS_THAT_NAME_A_SONG = setOf("next", "prev", "play_at")
 private val REPEAT_MODES = setOf("off", "all", "one")
 

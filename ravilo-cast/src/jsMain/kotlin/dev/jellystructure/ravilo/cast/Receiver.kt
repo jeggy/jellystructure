@@ -8,6 +8,7 @@ import dev.jellystructure.ravilo.receiver.subtitleTracksOf
 import dev.jellystructure.shared.tv.CAST_LOG_NAMESPACE
 import dev.jellystructure.shared.tv.CAST_NAMESPACE
 import dev.jellystructure.shared.tv.CastCommand
+import dev.jellystructure.shared.tv.CastQaClock
 import dev.jellystructure.shared.tv.CastChannelMusic
 import dev.jellystructure.shared.tv.CastChannelStep
 import dev.jellystructure.shared.tv.castChannelStep
@@ -137,6 +138,8 @@ private const val VOLUME_SETTLE_MS = 300L
 private const val ASSEMBLY_GIVE_UP_MS = 15_000L
 /** R359 — at most this many parts (and held edits) are kept; 5 000 songs are ~30 parts. */
 private const val MAX_WAITING_PARTS = 400
+/** DEB-4768 — a QA clock hold ends by itself this long after it began, so a forgotten one never leaves a picture stuck. */
+private const val QA_HOLD_MAX_MS = 60_000L
 /** R359 (FR-R359-4) — what waits while a queue is still arriving: everything that names a place in it, or reorders it. */
 private val DEFERRED_WHILE_ARRIVING = setOf("play_at", "queue_move", "queue_remove", "queue_add", "queue_play_next", "shuffle")
 
@@ -164,6 +167,14 @@ private class Receiver {
     private var qoePlayed = false
     private var qoeEverPlayed = false
     private var qoeSeeking = false
+    // DEB-4768 (DEB-2205 FR-5, 2026-11-16 amendment) — the QA clock hold: armed by a film LOAD that asks, held by `qa_hold`.
+    private var qaArmed = false
+    private var qaHeld = false
+    private var qaHeldAt = 0L
+    private var qaPreviousRate = 1.0
+    private var qaSender: String? = null
+    private var qaElement: dynamic = null
+    private var qaLoadListener: dynamic = null
     private val qoeCounts = CastQoeCounters()
     private var qoeRebufferFrom = -1L
     private var qoeRebufferByWatch = false  // DEB-5928 — the wait was opened by the frozen watch, not by CAF's BUFFERING
@@ -363,7 +374,9 @@ private class Receiver {
         // 312/313 (2026-10-09) — an update with no media time (CAF sends one once the player stops) no longer reads as 0.
         playerManager.addEventListener(et.TIME_UPDATE) { ev: dynamic -> onTime((ev.currentMediaTime as Double?)?.times(1000)) }
         // DEB-4637 — TIME_UPDATE can stop entirely with a frozen picture; use a separate wall-clock watch.
-        GlobalScope.launch { while (true) { delay(1_000L); runCatching { watchFrozenPicture() }
+        GlobalScope.launch { while (true) { delay(1_000L); runCatching { qaTick() }
+            .onFailure { console.warn("ravilo-cast: qa hold: ${it.message}") }
+            runCatching { watchFrozenPicture() }
             .onFailure { console.warn("ravilo-cast: frozen watch: ${it.message}") } } }
         // R245 amendment (2026-09-18) — there is no `PLAYER_STATE_CHANGED` in CAF's EventType (checked
         // against the live framework): the constant was `undefined`, `addEventListener(undefined)`
@@ -375,7 +388,7 @@ private class Receiver {
         // 308 (FR-308-5) — variant switches, and a seek's own buffering not counted as a stall. Each registered on its
         // own, like every event this framework build may not have.
         runCatching { playerManager.addEventListener(et.BITRATE_CHANGED) { ev: dynamic -> onBitrate((ev.totalBitrate as? Number)?.toDouble()) } }
-        runCatching { playerManager.addEventListener(et.SEEKING) { _: dynamic -> qoeSeeking = true } }
+        runCatching { playerManager.addEventListener(et.SEEKING) { _: dynamic -> qoeSeeking = true; qaEnd("seek") } }
         playerManager.addEventListener(et.MEDIA_FINISHED) { ev: dynamic -> note("finished ${ev.endedReason} loading=$loading state=${playerManager.getPlayerState()}"); onFinished(ev.endedReason as String?) }
         // R297 (FR-R297-3) — record why a stream failed, so the next failure is read through DevTools, not guessed.
         playerManager.addEventListener(et.ERROR) { ev: dynamic ->
@@ -398,7 +411,7 @@ private class Receiver {
         }
         // Owner, 2026-10-05: no overlay of our own on a seek or a pause — the framework's player shows its own (title,
         // progress, time), and the two were drawn on top of each other. The music screen keeps its transport.
-        context.addCustomMessageListener(CAST_NAMESPACE) { ev: dynamic -> onCommand(JSON.stringify(ev.data) as String) }
+        context.addCustomMessageListener(CAST_NAMESPACE) { ev: dynamic -> onCommand(JSON.stringify(ev.data) as String, ev.senderId as? String) }
         // 289 — registered so that the receiver may speak on it; nothing is ever said to it.
         runCatching { context.addCustomMessageListener(CAST_LOG_NAMESPACE) { _: dynamic -> } }
         context.addEventListener(cast.framework.system.EventType.SHUTDOWN) { _: dynamic -> stopSession() }
@@ -466,6 +479,7 @@ private class Receiver {
                 val type: dynamic = types[name]
                 if (type != null) playerManager.setMessageInterceptor(type) { request: dynamic ->
                     stillWatching.onInput(nowMs())
+                    if (name != "PLAY") qaEnd(name.lowercase())   // DEB-4768 — a viewer's pause or seek ends a QA hold
                     if (name == "PLAY" && stillAsk) { loadNext(); null } else request
                 }
             }.onFailure { console.warn("ravilo-cast: no interceptor for $name on this framework (${it.message})") }
@@ -675,6 +689,7 @@ private class Receiver {
      */
     private fun onSenderStop() {
         val d = current
+        qaEnd("stop")
         note("stop from a sender (${d?.itemId}): the cast ends")
         endNextUp()
         stopSession()
@@ -748,6 +763,10 @@ private class Receiver {
         current = data
         introSkipped = false
         isHeadless()
+        // DEB-4768 — any load of the element ends a hold (a recovery restream included); a film LOAD that asks arms the next one. The
+        // receiver's own loads carry `qaHold` forward in [CastLoadData]; a sender's without it, a transfer and a resume start disarmed.
+        qaEnd("load")
+        qaArmed = data.qaHold && data.tracks.isEmpty() && data.radio == null
         val api = apiFor(data.serverUrl)
         // DEB-2660 (FR-11) — a station is tuned by this device itself; any other load closes the tune of the station it replaces.
         if (data.radio != null) return interceptRadio(request, data, api)
@@ -1494,6 +1513,7 @@ private class Receiver {
             "PAUSED" -> if (radio != null) { bufferingDrawJob?.cancel(); paused = true; show("nowplaying") } else { bufferingDrawJob?.cancel(); paused = true; if (music) { show("nowplaying"); showTransport() } else show(); val vol = systemVolume(); GlobalScope.launch { runCatching { api?.reportProgress(current?.itemId ?: return@launch, positionMs, true, vol) } }; beatWhilePaused() }
             "IDLE" -> {}
         }
+        if (st == "PAUSED" || st == "IDLE") qaEnd(if (st == "PAUSED") "pause" else "idle")
         sendStatus()
     }
 
@@ -2128,7 +2148,7 @@ private class Receiver {
     }
 
     // ── phone → receiver ──
-    private fun onCommand(raw: String) {
+    private fun onCommand(raw: String, senderId: String? = null) {
         val cmd = runCatching { json.decodeFromString(CastCommand.serializer(), raw) }.getOrNull() ?: return
         stillWatching.onInput(nowMs())   // DEB-5843 (FR-2) — a person sent it
         // R359 (FR-R359-3) — the rest of a long queue; it may come before its LOAD has been taken up.
@@ -2139,8 +2159,11 @@ private class Receiver {
         // uses; this receiver only carries it out.
         val d = current
         val musicNow = if (music && d != null) CastChannelMusic(d.tracks, d.currentIndex, d.itemId, d.queueStart) else null
-        when (val step = castChannelStep(cmd, musicNow)) {
+        when (val step = castChannelStep(cmd, musicNow, qaArmed)) {
             CastChannelStep.Ignore -> Unit
+            CastChannelStep.QaHold -> qaHold(senderId)
+            CastChannelStep.QaRelease -> { qaEnd("release"); qaReply(senderId) }
+            CastChannelStep.QaProbe -> qaReply(senderId)
             is CastChannelStep.QueuePart -> onQueuePart(step.command)
             // R369 (dev review item 4c) — a sender's next/prev/play_at for a song that is no longer playing is dropped
             // (two nexts on two paths skip once); the status that follows says where the queue is.
@@ -2344,6 +2367,66 @@ private class Receiver {
     private fun stateNote(): String {
         val sid = runCatching { if (jsTypeOf(playerManager.getMediaStatus) == "function") playerManager.getMediaStatus().mediaSessionId else null }.getOrNull()
         return "media=${sid ?: "?"} loading=$loading direct=$loadDirect"
+    }
+
+    // ── DEB-4768 (DEB-2205 FR-5, 2026-11-16 amendment) — the QA clock hold ──
+
+    /** `qa_hold`: the video element's `playbackRate` goes to 0, and nothing else moves (no `pause()`, no seek, no CAF message). */
+    private fun qaHold(senderId: String?) {
+        qaSender = senderId ?: qaSender
+        if (!qaHeld) {
+            val v = ReceiverQaClock.element()
+            qaPreviousRate = ReceiverQaClock.rate(v)?.takeIf { it > 0.0 } ?: 1.0
+            qaHeld = true; qaHeldAt = nowMs()
+            qaAdopt(v)
+            ReceiverQaClock.setRate(v, 0.0)
+            note("qa_hold at ${ReceiverQaClock.currentTimeMs(v) ?: positionMs} ms, ${ReceiverAbr.bufferedAheadMs()} ms ahead")
+        } else ReceiverQaClock.setRate(ReceiverQaClock.element(), 0.0)
+        qaReply(senderId)
+    }
+
+    /** The element is the hold's own once it has a resource; its next `loadstart` is then "the next load of the element". */
+    private fun qaAdopt(v: dynamic) {
+        if (qaElement != null || !ReceiverQaClock.loaded(v)) return
+        qaElement = v
+        qaLoadListener = ReceiverQaClock.onNextLoad(v) { qaEnd("load") }
+    }
+
+    /** Ends a hold, if one is on. A load resets the rate by itself, so the rate is written back only for the other reasons. */
+    private fun qaEnd(why: String) {
+        if (!qaHeld) return
+        qaHeld = false
+        val v = ReceiverQaClock.element()
+        ReceiverQaClock.forget(qaElement, qaLoadListener)
+        qaElement = null; qaLoadListener = null
+        if (why != "load") ReceiverQaClock.setRate(v, qaPreviousRate)
+        note("qa_release ($why)")
+    }
+
+    /** Once a second: ends a hold that is 60 s old or whose element was replaced; otherwise writes the rate again. */
+    private fun qaTick() {
+        if (!qaHeld) return
+        val v = ReceiverQaClock.element()
+        if (nowMs() - qaHeldAt >= QA_HOLD_MAX_MS) { qaEnd("60 s"); return }
+        if (qaElement != null && v !== qaElement) { qaEnd("load"); return }
+        qaAdopt(v)
+        ReceiverQaClock.setRate(v, 0.0)
+        qaReply(qaSender)
+    }
+
+    /** The reading, to the one sender that asked; with no sender id there is nobody to answer. */
+    private fun qaReply(senderId: String?) {
+        if (senderId == null) return
+        val v = ReceiverQaClock.element()
+        val clock = CastQaClock(
+            held = qaHeld, paused = paused, seeking = qoeSeeking,
+            playerState = playerManager.getPlayerState() as String? ?: "",
+            currentTimeMs = ReceiverQaClock.currentTimeMs(v) ?: positionMs,
+            bufferedAheadMs = ReceiverAbr.bufferedAheadMs(),
+            playbackRate = ReceiverQaClock.rate(v) ?: 0.0,
+            at = nowMs(),
+        )
+        runCatching { context.sendCustomMessage(CAST_NAMESPACE, senderId, JSON.parse(json.encodeToString(CastQaClock.serializer(), clock))) }
     }
 
     /** 289 — one line on the log channel ([CAST_LOG_NAMESPACE]); never anything a sender's state depends on. */
