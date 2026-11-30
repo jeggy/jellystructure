@@ -137,6 +137,8 @@ fun Route.configureConfigRoutes(
      * it and to nothing else. Measured (DEB-1009): no per-library call exists, in any refresh mode.
      */
     validateJellyfinLibraries: (suspend () -> Boolean)? = null,
+    // DEB-6523 (FR-1) — the single sign-on provider names, asked once per save that turns `sign_in_sso_only` on. The default is "none".
+    ssoProviders: suspend () -> List<String> = { emptyList() },
 ) {
     // Phase 221 (FR-221-2) — a server-side test delivery: status code or connect error, elapsed ms.
     // Recorded like any delivery, so the status line under the field updates at once.
@@ -331,6 +333,12 @@ fun Route.configureConfigRoutes(
             call.respond(HttpStatusCode.BadRequest, mapOf("field" to "jellyfin_internal_url", "error" to reason))
             return@put
         }
+        // DEB-6523 (FR-1) — a save that turns single-sign-on-only on while nothing could sign in is refused. Only the turning-on save: one
+        // that leaves it on (the provider is down for a minute) must still be able to change anything else, and turning it off is never refused.
+        if (config.signInSsoOnly && !stored.signInSsoOnly && ssoProviders().isEmpty()) {
+            call.respond(HttpStatusCode.BadRequest, mapOf("field" to "sign_in_sso_only", "error" to "No single sign-on is set up on this server, so nobody could sign in."))
+            return@put
+        }
         config = config.copy(
             raviloWebUrl = dev.jellystructure.model.ServiceAddress.normalize(config.raviloWebUrl),
             jellyfinInternalUrl = dev.jellystructure.model.ServiceAddress.normalize(config.jellyfinInternalUrl),
@@ -398,7 +406,7 @@ fun Route.configureConfigRoutes(
         if (ok) dev.jellystructure.ai.AiJobs.current?.configChanged()
         // Phase 218 (FR-218-3) — a changed chromecast block changes every client's resolved `cast`
         // capability, so push the same global-config event a layout save does; clients re-fetch /tv/config.
-        if (ok && (config.chromecast != stored.chromecast || config.publicUrl != stored.publicUrl || config.passwordChangeUrl != stored.passwordChangeUrl)) tvEventBus?.notifyGlobalConfigChanged()
+        if (ok && (config.chromecast != stored.chromecast || config.publicUrl != stored.publicUrl || config.passwordChangeUrl != stored.passwordChangeUrl || config.signInSsoOnly != stored.signInSsoOnly)) tvEventBus?.notifyGlobalConfigChanged()
         // Phase 274 (FR-274-7) — the first save that connects Seerr builds the suggestions once, in the background.
         val seerrOn = { c: dev.jellystructure.config.SeerrConfig? -> c != null && c.enabled && c.url.isNotBlank() && c.apiKey.isNotBlank() }
         if (ok && seerrOn(config.seerr) && !seerrOn(stored.seerr) && dev.jellystructure.suggestions.SuggestionService.current?.lastBuiltAt() == null) {

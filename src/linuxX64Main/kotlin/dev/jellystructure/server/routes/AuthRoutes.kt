@@ -31,6 +31,12 @@ fun Route.authRoutes(
             val creds = call.receive<LoginRequest>()
             val config = configStore.current
 
+            // DEB-6523 (FR-3) — single sign-on only: the admin's password form is gone too, and the config file is the way back.
+            if (config.signInSsoOnly) {
+                call.respond(HttpStatusCode.Forbidden, mapOf("reason" to "sso_only"))
+                return@post
+            }
+
             val clientKey = LoginRateLimiter.clientKey(call.request.origin.remoteHost, call.request.headers["X-Forwarded-For"])
             if (!loginRateLimiter.tryAcquire(clientKey)) {
                 call.respond(HttpStatusCode.TooManyRequests, mapOf("error" to "Too many login attempts — try again in a minute"))

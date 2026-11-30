@@ -64,8 +64,8 @@ fun Route.tvSignInRoutes(service: TvSignInService, limits: TvSignInLimits = TvSi
         }
         if (req.deviceId.isBlank()) return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "deviceId is required"))
         val minted = service.mint(req.deviceId, req.deviceName, req.platform)
-            ?: return@post call.respond(TvSignInCodeResponse(available = false))
-        call.respond(TvSignInCodeResponse(available = true, code = minted.code, expiresAt = minted.expiresAt, secret = minted.secret, linkUrl = minted.linkUrl))
+            ?: return@post call.respond(TvSignInCodeResponse(available = false, passwordSignIn = service.passwordSignIn))
+        call.respond(TvSignInCodeResponse(available = true, code = minted.code, expiresAt = minted.expiresAt, secret = minted.secret, linkUrl = minted.linkUrl, passwordSignIn = service.passwordSignIn))
     }
 
     post("/tv/signin/poll") {

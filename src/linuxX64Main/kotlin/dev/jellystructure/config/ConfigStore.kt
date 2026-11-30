@@ -226,6 +226,9 @@ class ConfigStore(private val filePath: String) {
     val jellyfinInternalUrl: String get() =
         dev.jellystructure.model.ServiceAddress.effective(_config.jellyfinInternalUrl, "Jellyfin internal address") ?: _config.apiKeys.jellyfinUrl
 
+    /** DEB-6523 (FR-1) — read live on every sign-in answer, so a change needs no restart and no cache to expire. */
+    val signInSsoOnly: Boolean get() = _config.signInSsoOnly
+
     /** Phase 320 (FR-320-1) — called after an update that flipped [supportAvailable]; wired to `config_changed`. */
     @kotlin.concurrent.Volatile var onSupportAvailabilityChanged: (() -> Unit)? = null
 

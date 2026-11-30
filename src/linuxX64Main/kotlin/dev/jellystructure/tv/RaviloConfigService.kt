@@ -77,6 +77,8 @@ class RaviloConfigService(
     // installation's password page (already filtered to an https URL). Resolved on every per-user read, never stored.
     private val passwordManagedFor: ((userId: String) -> Boolean)? = null,
     private val passwordPage: (() -> String?)? = null,
+    // DEB-6523 (FR-4) — `sign_in_sso_only` read live: while it is on every account reads as managed elsewhere, whatever its own provider says.
+    private val signInSsoOnly: (() -> Boolean)? = null,
 ) {
 
     /**
@@ -138,7 +140,7 @@ class RaviloConfigService(
 
     /** DEB-1854 (FR-5) — per viewer, so only the per-user read path calls it; the URL rides only with a `true`. */
     private fun RaviloConfig.withResolvedPasswordManagement(userId: String): RaviloConfig {
-        val elsewhere = passwordManagedFor?.invoke(userId) ?: false
+        val elsewhere = signInSsoOnly?.invoke() == true || passwordManagedFor?.invoke(userId) ?: false
         return copy(passwordManagedElsewhere = elsewhere, passwordChangeUrl = if (elsewhere) passwordPage?.invoke() else null)
     }
 

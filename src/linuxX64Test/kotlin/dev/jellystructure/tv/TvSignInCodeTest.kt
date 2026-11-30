@@ -390,6 +390,20 @@ class TvSignInCodeTest {
         assertTrue(r.devices.listSessions("tv-1").isEmpty())
     }
 
+    @Test fun `the code answer carries passwordSignIn false while sign_in_sso_only is on an unavailable one too`() = rig("pwsignin") { r ->
+        val off = obj(r.mint("tv-1").bodyAsText())
+        assertFalse("passwordSignIn" in off, "off: today's answer, with no new field")
+        r.store.update(r.store.current.copy(signInSsoOnly = true))
+        val on = obj(r.mint("tv-1").bodyAsText())
+        assertEquals("true", on["available"]!!.jsonPrimitive.content)
+        assertEquals("false", on["passwordSignIn"]!!.jsonPrimitive.content)
+        r.store.update(r.store.current.copy(signInSsoOnly = true, apiKeys = r.store.current.apiKeys.copy(jellyfinUrl = "")))
+        r.now += 61_000   // past the availability cache
+        val gone = obj(r.mint("tv-2").bodyAsText())
+        assertEquals("false", gone["available"]!!.jsonPrimitive.content)
+        assertEquals("false", gone["passwordSignIn"]!!.jsonPrimitive.content, "sent on an available:false answer too")
+    }
+
     // ── FR-16: buckets ──────────────────────────────────────────────────────────
 
     @Test fun `the mint poll and approve buckets are their own and stay out of the login bucket`() = rig("buckets") { r ->

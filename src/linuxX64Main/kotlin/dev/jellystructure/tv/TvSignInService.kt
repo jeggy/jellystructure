@@ -85,6 +85,9 @@ class TvSignInService(
 
     /** FR-2 — null when sign-in by code is not possible (the route answers `{available: false}`). A second mint from the same
      *  device replaces that device's earlier code. */
+    /** DEB-6523 (FR-2) — false while `sign_in_sso_only` is on; the answer carries it whether or not a code could be minted. */
+    val passwordSignIn: Boolean get() = !configStore.signInSsoOnly
+
     suspend fun mint(deviceId: String, deviceName: String?, platform: String?): Minted? {
         if (!available()) return null
         val now = clock()

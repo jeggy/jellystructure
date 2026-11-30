@@ -2188,6 +2188,9 @@ data class TvSignInCodeResponse(
     val expiresAt: Long? = null,
     val secret: String? = null,
     val linkUrl: String? = null,
+    /** DEB-6523 (FR-2) — false while the server signs in with single sign-on only: the TV draws no password form. Sent on an
+     *  `available: false` answer too. An older client ignores it, and an older server's answer reads `true`. */
+    val passwordSignIn: Boolean = true,
 )
 
 /** DEB-2233 (FR-2) — `POST /api/tv/signin/poll`, open path. */
@@ -2236,6 +2239,9 @@ data class TvSignInUnavailable(
 @Serializable
 data class SsoProviders(
     val providers: List<String>,
+    /** DEB-6523 (FR-2) — false while the server signs in with single sign-on only (`sign_in_sso_only`): no password form. Read from the
+     *  live config on every answer, though [providers] keeps its minute's cache. */
+    val passwordSignIn: Boolean = true,
 )
 
 /** DEB-2233 (FR-9) — `POST /api/tv/login/sso/start`, open path. [returnTo] is `"app"`, `"web"`, or (desktop) a loopback address

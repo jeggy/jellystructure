@@ -69,6 +69,9 @@ class SingleSignOnService(
     private var providersFor: String? = null
     private var providersValue: List<String> = emptyList()
 
+    /** DEB-6523 (FR-2) — false while `sign_in_sso_only` is on. Never cached: the setting is read from the live config. */
+    val passwordSignIn: Boolean get() = !configStore.signInSsoOnly
+
     /** The names the plugin lists, read at most once a minute; `[]` when it is absent, errors or lists nothing (or no address is set). */
     suspend fun providers(): List<String> {
         val base = configStore.jellyfinInternalUrl.trim()

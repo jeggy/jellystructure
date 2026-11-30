@@ -692,7 +692,8 @@ fun startServer(
                         val cfg = configStore.current
                         cfg.apiKeys.jellyfinUrl.isNotBlank() &&
                             jellyfinClient.requestLibraryRefresh(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken)   // DEB-5540 (FR-3)
-                    })
+                    },
+                    ssoProviders = { singleSignOnService?.providers().orEmpty() })   // DEB-6523 (FR-1)
                 setupRoutes(configStore, jellyfinClient)
                 jellyfinRoutes(configStore, jellyfinClient, mediaStore)
                 mediaRoutes(mediaStore, scanner, artworkDownloader, tmdbClient, appScope, scanTracker, broadcaster, jellyfinClient, configStore, mediaHistory, scanDispatcher, seedingGuard, seedingSnapshot, raviloConfigService, logoDownloader, arrRescan, sonarrEnrich, mediaJobQueue, imdbClient, fingerprintService, mediaSegmentStore, realtimeIngest, dirtyItemStore, imageProxyService = imageProxyService, musicPipeline = musicPipeline, processingRuns = processingRuns, jsTagStore = jsTagStore, jellyfinCollections = jellyfinCollections, onAgeRatingChanged = tvEventBus::notifyHomeChangedForAll)

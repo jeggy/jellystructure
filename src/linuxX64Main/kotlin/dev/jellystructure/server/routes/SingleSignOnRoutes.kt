@@ -57,8 +57,9 @@ fun Route.singleSignOnApiRoutes(service: SingleSignOnService, limits: SsoLimits 
     }
 
     // FR-8 — the same list for both: the plugin's names, `[]` when there is none.
-    get("/tv/login/providers") { call.respond(SsoProviders(service.providers())) }
-    get("/auth/providers") { call.respond(SsoProviders(service.providers())) }
+    // DEB-6523 (FR-2) — `passwordSignIn` is read live each time; only the names are cached.
+    get("/tv/login/providers") { call.respond(SsoProviders(service.providers(), service.passwordSignIn)) }
+    get("/auth/providers") { call.respond(SsoProviders(service.providers(), service.passwordSignIn)) }
 
     post("/tv/login/sso/start") {
         if (!limits.start.tryAcquire(call.clientKey())) return@post call.tooMany()

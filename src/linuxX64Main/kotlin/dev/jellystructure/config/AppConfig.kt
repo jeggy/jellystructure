@@ -35,6 +35,9 @@ data class AppConfig(
     @SerialName("ravilo_web_url") val raviloWebUrl: String = "",
     /** DEB-2233 (FR-1) — the address jellystructure reaches Jellyfin at without a host-routing proxy. Blank = `jellyfin_url`. */
     @SerialName("jellyfin_internal_url") val jellyfinInternalUrl: String = "",
+    /** DEB-6523 (FR-1) — nobody signs in with a password while this is on: the server refuses one (FR-3) and the clients draw only
+     *  single sign-on (FR-2). Default off. A Settings save may not turn it on while the provider list is empty; a load never refuses it. */
+    @SerialName("sign_in_sso_only") val signInSsoOnly: Boolean = false,
     // Phase 91 — scan pipeline
     @SerialName("scan_schedule") val scanSchedule: String = "",
     val scan: ScanConfig = ScanConfig(),

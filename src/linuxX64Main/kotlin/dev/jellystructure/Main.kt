@@ -250,6 +250,7 @@ fun main() = runBlocking {
         supportAvailable = { configStore.supportAvailable },   // 320 (FR-320-1)
         passwordManagedFor = { userId -> raviloDeviceService.passwordManagement.isManagedElsewhere(userId) },   // DEB-1854 (FR-5)
         passwordPage = { configStore.passwordChangeUrl },
+        signInSsoOnly = { configStore.signInSsoOnly },   // DEB-6523 (FR-4)
     )
     raviloConfigService.migrateAllLegacyBehaviourFields()  // R162: one-time, idempotent
     raviloConfigService.migrateThemeDefaults()             // R338 (FR-R338-6): one-time, idempotent — follow OFF on an existing server

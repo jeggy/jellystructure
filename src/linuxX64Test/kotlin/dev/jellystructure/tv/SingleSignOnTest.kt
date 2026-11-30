@@ -274,6 +274,20 @@ class SingleSignOnTest {
         assertEquals("""{"providers":[]}""", r.client.get("/api/tv/login/providers").bodyAsText())
     }
 
+    @Test fun `passwordSignIn is false while sign_in_sso_only is on read live while the names stay cached`() = rig("pwsignin") { r ->
+        assertEquals("""{"providers":["Harbour ID"]}""", r.client.get("/api/tv/login/providers").bodyAsText(), "off: today's body, byte for byte")
+        r.store.update(r.store.current.copy(signInSsoOnly = true))
+        val on = """{"providers":["Harbour ID"],"passwordSignIn":false}"""
+        assertEquals(on, r.client.get("/api/tv/login/providers").bodyAsText())
+        assertEquals(on, r.client.get("/api/auth/providers").bodyAsText(), "the admin reads the same")
+        assertEquals(1, r.fake.nameReads, "the switch is read from the live config, the names from their minute's cache")
+        r.store.update(r.store.current.copy(signInSsoOnly = false))
+        assertEquals("""{"providers":["Harbour ID"]}""", r.client.get("/api/tv/login/providers").bodyAsText(), "off again at once, with no restart and no expiry")
+        r.fake.names = null; r.now += 61_000
+        r.store.update(r.store.current.copy(signInSsoOnly = true))
+        assertEquals("""{"providers":[],"passwordSignIn":false}""", r.client.get("/api/tv/login/providers").bodyAsText(), "with no provider the field still travels")
+    }
+
     // ── FR-9: start ────────────────────────────────────────────────────────────
 
     @Test fun `start asks the plugin as the public host and reads its redirect without following it`() = rig("start") { r ->

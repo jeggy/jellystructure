@@ -110,6 +110,16 @@ fun renderSettings(container: Element, scope: CoroutineScope, query: Map<String,
                 <input id="jellyfin-internal-url" class="input mono" type="url" placeholder="http://" style="width:100%">
                 <span class="hint" id="jellyfin-internal-hint">Optional. The address jellystructure reaches Jellyfin at without going through a proxy. Blank uses the Jellyfin URL above.</span>
               </div>
+              <div class="field" id="sign-in-sso-only-row">
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <div>
+                    <label style="margin:0">Sign in with single sign-on only</label>
+                    <span class="hint" id="sign-in-sso-only-hint" style="display:block;margin-top:2px">Ravilo and this admin show only the single sign-on button and never ask for a password. Devices already signed in stay signed in. If single sign-on stops working, set <span class="mono">sign_in_sso_only = false</span> in the config file and restart jellystructure.</span>
+                  </div>
+                  <span id="sign-in-sso-only-toggle" class="toggle" style="cursor:pointer;flex-shrink:0;margin-left:12px"></span>
+                </div>
+                <div id="sign-in-sso-only-error" style="display:none;margin-top:6px"><span class="badge bad" id="sign-in-sso-only-error-text"></span></div>
+              </div>
               <div id="conn-result" style="display:none;margin-top:8px"></div>
             </div>
 
@@ -865,6 +875,7 @@ private fun applyHealthFailures(failsBySection: Map<String, Int>) {
 private var overwriteNfo = false
 private var fetchImages = true
 private var tellJellyfin = true
+private var signInSsoOnly = false   // DEB-6523 (FR-1)
 private var scanWorkers = 1
 private var jobWorkers = 2
 // Phase 254 — no control (TOML only). Phase 261 retired it: read once, at the first boot after 261, to decide
@@ -972,6 +983,9 @@ private fun populateForm(response: ConfigResponse) {
     setInputValue("ravilo-web-url", config.raviloWebUrl)   // DEB-2233 (FR-1)
     setInputValue("jellyfin-internal-url", config.jellyfinInternalUrl)
     renderServiceAddressHints()
+    signInSsoOnly = config.signInSsoOnly   // DEB-6523 (FR-1)
+    updateToggle("sign-in-sso-only-toggle", signInSsoOnly)
+    showSignInSsoOnlyError(null)
     renderPublicAddress()
     (document.getElementById("cc-max") as? HTMLElement)?.textContent = ccMaxSessions.toString()
     renderChromecastState()
@@ -1102,6 +1116,12 @@ private fun attachListeners(scope: CoroutineScope) {
     document.getElementById("fetch-images-toggle")?.addEventListener("click") {
         fetchImages = !fetchImages
         updateToggle("fetch-images-toggle", fetchImages)
+        refreshTomlPreview(readForm())
+    }
+    document.getElementById("sign-in-sso-only-toggle")?.addEventListener("click") {
+        signInSsoOnly = !signInSsoOnly
+        updateToggle("sign-in-sso-only-toggle", signInSsoOnly)
+        showSignInSsoOnlyError(null)
         refreshTomlPreview(readForm())
     }
     document.getElementById("tell-jellyfin-toggle")?.addEventListener("click") {
@@ -1286,6 +1306,8 @@ private fun attachListeners(scope: CoroutineScope) {
                 (document.getElementById(hintId) as? HTMLElement)?.innerHTML =
                     """<span style="color:var(--bad)">${(result.error ?: "That does not look like a web address").esc()}</span>"""
             }
+            // DEB-6523 (FR-1) — the refusal sits beside the toggle, in the server's words.
+            if (result.field == "sign_in_sso_only") showSignInSsoOnlyError(result.error ?: "No single sign-on is set up on this server, so nobody could sign in.")
             showProcessingScheduleError(result.field, result.error ?: "Invalid schedule")
             if (ok) {
                 renderPathCheckInline(ConfigApi.pathCheck())
@@ -1834,6 +1856,7 @@ private fun readForm(): AppConfig = AppConfig(
     passwordChangeUrl = getInputValue("pw-change-url").trim(),   // DEB-1854 (FR-4)
     raviloWebUrl = getInputValue("ravilo-web-url").trim(),   // DEB-2233 (FR-1)
     jellyfinInternalUrl = getInputValue("jellyfin-internal-url").trim(),
+    signInSsoOnly = signInSsoOnly,   // DEB-6523 (FR-1)
     scanSchedule = legacySchedule,
     scan = ScanConfig(pipeline = legacyPipeline, deferWhilePlaying = deferWhilePlaying),
     processing = readProcessing(),   // DEB-1664 (FR-2.5) — every [processing] key round-trips
@@ -2681,6 +2704,13 @@ private fun runIngestRestart() {
         msgEl?.textContent = if (ok) "Restart requested — checking again in a moment…" else "Failed — restart it yourself"
         if (ok) { kotlinx.coroutines.delay(15_000); loadIngestCard() }
     }
+}
+
+/** DEB-6523 (FR-1) — the one line beside the *single sign-on only* toggle; null hides it. */
+private fun showSignInSsoOnlyError(message: String?) {
+    val box = document.getElementById("sign-in-sso-only-error") as? HTMLElement ?: return
+    (document.getElementById("sign-in-sso-only-error-text") as? HTMLElement)?.textContent = message.orEmpty()
+    box.style.display = if (message == null) "none" else "block"
 }
 
 private fun updateToggle(id: String, on: Boolean) {

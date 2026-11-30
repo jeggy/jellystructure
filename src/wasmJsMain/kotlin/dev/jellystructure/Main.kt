@@ -63,6 +63,7 @@ object App {
             return
         }
         currentUser = user
+        AuthApi.releaseSso()   // DEB-6523 (FR-8) — signed in: the next fresh load of the sign-in page may start single sign-on by itself
 
         renderShell(user)
         shellMounted = true
