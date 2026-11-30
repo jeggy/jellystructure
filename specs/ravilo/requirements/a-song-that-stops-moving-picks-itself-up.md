@@ -192,3 +192,86 @@ amendment covers that first song.
     song is skipped. `ravilo.log` shows one *asked again: lighter copy*.
   - On the control leg, every song direct-plays and no line shows *asked again*.
   - In Jellyfin's activity, each song counts as one play.
+
+## Amendment 2026-11-30 — a song that waits asks, started or not, and a reload is one play (DEB-6454)
+
+Task: DEB-6454. From QA on DEB-6062 (2026-11-30). The rig was a Mac on v1.76 against prod `v1.76-10-g10d396285`, with
+`cap.sh` at 1 Mbps and 24-bit FLAC at 2.7–5.4 Mbps.
+
+**What QA saw.**
+- **The control leg passed.** Every song direct-played, there were no log lines, and Jellyfin logged one play per song.
+- **On the capped leg FR-9 never fired.** Song 1 played a few seconds first: to 8.7 s on one album, 2.3 s on the
+  other. A drop policer with a burst does that, because the first seconds get through. By FR-7 the song had started, so
+  FR-9 could not apply, and FR-1's 8 s freeze restart recovered it. That restart asks the server again, and FR-279-12
+  answered with the lighter copy 22 s after the click on one album and 26 s on the other.
+- **The songs after it were fine.** Each started as the lighter copy within about 1 s.
+- **The restart counted a second Jellyfin play** for song 1 on both albums (phase-279, *Amendment 2026-11-30*).
+- **On the second album the stall began about 18 s after the click, at 2.3 s.** Either the song sat near its start for
+  more than 6 s before an `observed` figure was sent, or it crawled forward a second at a time, which starts FR-1's
+  count again on every step. The log cannot say which, because FR-11 writes a line only when the engine asks.
+
+**What changes.** The server answers FR-9's question from the line figure. Whether the song has started does not enter
+into it, and a song that waits is the evidence. So FR-9 now counts time spent waiting instead of time not started.
+That covers a song that waits at its start, one that stalls after a burst, and one that crawls. A direct answer
+changes nothing, so asking is harmless on a good line.
+
+- **FR-9 (amended) — Ask once, after 6 s of waiting.** A song on a direct load asks the server for the song again,
+  once, when this load has waited for data for **6 s in all** and has sent an `observed` figure (FR-12).
+  - *Waiting for data* is the buffering state that `a-song-that-waits-says-so.md` FR-1 reports. It counts while the
+    viewer wants the song playing and it is not seeking, and only while the monitor ran: a tick more than 2 s after the
+    one before adds nothing. Waits add up across the load, so 2 s at the start and 4 s after a burst make 6 s.
+  - The ask is the same `playMusic` call at the song's **current position**. For a song that has not started, that is
+    its load point.
+  - If the answer is the lighter copy (`direct_play = false` where the current load is direct), the engine loads it at
+    that position. FR-7's count starts again for the new load.
+  - If the answer is the same direct copy, the engine leaves the load alone and does not ask again for this song. FR-1
+    to FR-4 and FR-7 go on as before.
+  - A load that has sent no `observed` figure does not ask.
+  - FR-9 reaches 6 s before FR-1 reaches 8 s, so on a thin line the lighter copy arrives before FR-3's restart would.
+- **FR-10 (amended) — Only songs, anywhere in the song.** FR-9 applies to songs on the local desktop engine, at any
+  point in the song, once per song. A book part, the lighter copy itself, and a song that is already a transcode (a
+  WMA) never ask. This replaces "at a song's start only. A freeze in the middle keeps FR-1 to FR-4".
+- **FR-11 (amended) — The trace.** `ravilo.log` gets one line when the engine asks and one for the outcome:
+  `music: waited 6 s at <ms> ms, asking again`, then `...asked again: lighter copy`, `...: same copy, kept loading` or
+  `...: no answer, kept loading`. A load that reaches 6 s of waiting with no figure sent logs
+  `music: waited 6 s at <ms> ms, not asked: no line figure`, once per load. Nothing new goes to the server.
+- **FR-12 — The line figure goes out as soon as there is one.** Suppose a wait's reports carried no `observed` figure,
+  and then the player has one. The engine sends one more progress report at once, with `waiting = true` and the detail
+  shaped by `a-song-that-waits-says-so.md` FR-2. For FR-9, the figure counts as sent only once the server has answered
+  that report. The re-ask therefore never reaches the server ahead of the figure that decides it. No wire change.
+- **FR-13 — A reload by the engine is not a second play.** The engine reloads a song or book part on its own in three
+  cases: FR-3's restart, FR-5's restart, and FR-9's lighter copy. None of them sends a stop for the load it replaces.
+  The song's one stop goes when it ends, when it is skipped (FR-2, FR-4), or when the viewer leaves it. The server's
+  half is phase-279's FR-279-13: a start that joins the live session posts no second Jellyfin start. A viewer's own Play,
+  Previous or repeat-one still sends a stop first, and counts as a new play.
+
+**Acceptance (added).**
+- `:ravilo-ui:desktopTest --tests '*FreezeWatch*'`, plus the engine's test, covers six cases:
+  - A direct load plays 8 s, then waits 6 s with a figure sent. It asks once, at its current position, and loads a
+    `direct_play = false` answer.
+  - Waits of 2 s and 4 s, with 3 s of play between them, add up to an ask.
+  - A load that waits 6 s with no figure sent does not ask, and logs `not asked: no line figure` once.
+  - A same-copy answer keeps the load, and more waiting brings no second ask for that song.
+  - A figure that first appears in the middle of a wait sends one report at once, and the ask waits for its answer.
+  - FR-3's restart and FR-9's lighter copy send no stop for the load they replace. FR-4's skip sends the frozen song's
+    stop.
+- On the Mac (QA), DEB-6062's plan again: `cap.sh` at 1 Mbps, with an uncapped control leg. This replaces the
+  capped-leg line of the 2026-11-28 acceptance.
+  - **Capped leg.** First sound comes within about 10 s. Once song 1 goes silent, the silence lasts no more than about
+    8 s. `ravilo.log` shows one `asked again: lighter copy` for song 1, and no `freeze ... restarted`. Every later song
+    starts as the lighter copy within a few seconds, and no song is skipped.
+  - **Control leg.** Every song direct-plays, and no line says `asked again` or `not asked`.
+  - **Both legs.** Jellyfin's activity has one `AudioPlayback` row per song (FR-13, FR-279-13).
+  - The unit tests prove FR-9 for a song that sits silent at its start. QA's policer cannot hold a song at 0
+    (DEB-6062), and on a real line such a song meets the same 6 s rule.
+
+**Dev notes (added).**
+- `StartReask` now counts time not started. Instead, it sums the time spent waiting, taken from the same
+  `SongWaitSample.buffering` that the wait report reads. It asks at `player.state.positionMs`, not at `loadStartMs`.
+- `observedSent` is set when the report is built (`reportProgress`). FR-12 wants it set when the report's call
+  returns.
+- `restartAt` goes through `startSong`, then `closeSong`, which posts `stopPlayback`. FR-13 needs a restart that
+  replaces the load without closing the song, as `reaskStart` already does.
+- **One build piece for the engineer, together with FR-279-13.** Either half is safe without the other. An old app
+  sends a stop before it restarts, so the server rule never sees it. A new app on an old server counts one play per
+  reload, as it does today.

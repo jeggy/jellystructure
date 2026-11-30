@@ -227,3 +227,27 @@ the file. This adds one exception.
   copy; with a 320 kbps file, direct play; a figure 31 min old, direct play; a figure from another address, direct play.
 - On prod, the server log's `PlaybackInfo (music)` line shows `transcode=true` for the first FLAC start after a capped
   Mac's song has waited. An uncapped control leg shows `directPlay=true`.
+
+## Amendment 2026-11-30 — a reload of the same song is not a second play (DEB-6454)
+
+Task: DEB-6454. Found by QA on DEB-6062 (1 Mbps cap, Mac, v1.76). When the desktop engine reloaded a song that had
+stalled (the song spec's FR-3 restart), Jellyfin's activity showed a second `AudioPlayback` row for it, with the stop
+and the new start 35 ms apart. Jellyfin counts a play at every playback start, so the viewer's play count for that song
+doubled. `startMusicPlayback` posts `startPlaybackSession` on every call. That includes the song spec's FR-9 re-ask,
+which joins the live session and sends no stop, so that path counts a second play too.
+
+- **FR-279-13 — One song played is one Jellyfin start.** A music start that joins the device's live session for the
+  same item (`PlaybackSessions.onStart`'s join: same owner, same item, and no stop between the two starts) posts no new
+  Jellyfin playback start. It still resolves a fresh `PlaybackInfo`, so FR-279-12's line figure can pick the copy, and
+  it still frees the replaced stream through the supersede path. A start with no live session to join behaves exactly
+  as today. This covers a viewer playing the song again, a repeat-one and an old app, all of which send a stop first.
+- **Nothing on the wire changes.** There is no new field or route. The Jellyfin play-session id for
+  `/Sessions/Playing*` is already per device and item (`playSessionIdFor`), so the joined start keeps reporting progress
+  and its final stop against the session Jellyfin already holds. The transcode's own `PlaySessionId` (the
+  `jellyfinPlaySessionId` that `stopActiveEncoding` releases) is the new answer's, as it is today.
+
+**Acceptance (added).**
+- A `linuxX64Test` beside `PlaybackStopIntegrationTest`: two music starts for the same device and item with no stop
+  between them post one Jellyfin playback start and no stop. A start, then a stop, then a start posts two starts.
+- On prod (QA, with the song spec's amendment of 2026-11-30): in Jellyfin's activity, a capped Mac's first song, which
+  waits and is reloaded as the lighter copy, has one `AudioPlayback` row.
