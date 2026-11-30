@@ -12,8 +12,8 @@ compose files (GPU and ffmpeg), and the admin's *Playing now*. No app release is
 adaptive player already reads a composed master (308). Builds on **308** (the ladder table, the composed master, the
 players' ABR), **309** (the per-device record, the start rung, the prewarm and its leave signal), **R291** (our own
 ffmpeg runner and audio renditions), **180** (teardown), **310/312** (the stop path). The build, live-test and
-amendment notes below are dated records of what was built, measured and found when — `STATUS.md`'s row is the status,
-here as everywhere.
+amendment notes below are dated records of what was built, measured and found when — the board task (DEB-315) is the
+status, here as everywhere.
 
 ## What happens today
 
@@ -919,6 +919,26 @@ with this amendment's rule withdrawn; a fail makes FR-313-17 the build.
 **Tests (if built).** `EncoderPlanTest` / `StreamRecordTest`: a `cast` device and a 2160p source at 51.6 Mbps gets a
 cap ≤ 40 Mbps; the same source at 38 Mbps, a 1080p source at 51.6 Mbps, and a `tv`-platform device with the 2160p
 51.6 Mbps source are uncapped by this rule; an existing lower cap (a 309 record below 40 Mbps) is kept.
+
+### Withdrawn 2026-11-30 — FR-313-17 is not built; DEB-4541 FR-1 already decides this play (DEB-315)
+
+**The re-test did not reach the copy road** (DEB-1439, 2026-10-16). The same 51.6 Mbps 4K HDR10 source went to our
+encoder (`encoder=ours HEVC HDR`, first segment 1 465 ms) because the receiver's record had fallen to 14.3 Mbps
+measured, a 10 Mbps cap, so Jellyfin re-encoded the picture. Under the amendment's own terms that is "a play that went
+any other road" and not a pass. It is not a fail either. The rule was conditional on a fail, so it is not built.
+
+**The copy road the stall needed has since been closed by another rule.** `a-thin-path-always-has-a-lower-rung.md`
+FR-1 (DEB-4541, built in `7e30e086`) sends a picture copy to a player that declares `hls_adaptive` to our ladder,
+unless the device's take (measured × 0.7) is at least **twice** the copy's bitrate and no stall hold is live. The Cast
+receiver declares `hls_adaptive`. For this source the copy now needs a take of about 103 Mbps, which is about 148 Mbps
+measured. The highest record this receiver has ever written is the 62 Mbps of 2026-10-10. At that record the 10-10 play
+would now go to our ladder, as at 14.3 Mbps.
+
+**If a receiver is ever measured fast enough to keep the copy and then stalls on it,** DEB-4541 FR-3 reports the stall
+per item, the stall hold makes the path unproven, and the restream goes to our ladder. FR-4 asks for a ladder when
+there is no lower rung. So the next play recovers without a fixed 40 Mbps cap. The owner's decision (*"Re-test, then the
+40 Mbps rule if it still stalls"*) is unchanged. This only records that the stall can no longer be reached at any
+receiver speed seen so far. If a cast on a proven copy is ever seen stalling, FR-313-17 above is the build, as written.
 
 ## Amendment 2026-10-23 — a frozen play recovers downward, in seconds (DEB-2205)
 
