@@ -122,6 +122,40 @@ The four cases:
 - (d): every tile fills within 5 s of the network coming back.
 - In no case does a tile stay empty while its screen is open.
 
+- *Amendment 2026-11-30 (DEB-6552).* Case (d) also opens a page during the drop: a collection from Home's
+  *Collections* row (a channel page, `Dest.ChannelView`) and a row's *See all* grid (`Dest.SeededBrowse`). Such a page
+  has no tiles to retry: its own load fails and it draws *Couldn't reach the server* with Retry. **Pass:** without a
+  press, the page replaces that view with its content within 5 s of the network coming back, and its tiles then fill
+  as FR-1 says. FR-7 is what makes this happen. QA on DEB-4398 measured about 12.5 s for the channel page. It filled
+  only because the events socket's reconnect happened to land after a wait of more than 30 s, which refreshes Home
+  and every kept channel store. After a shorter drop it stays on the error until someone presses Retry.
+
+### FR-7 — A page whose own load failed is tried again (added 2026-11-30, DEB-6552)
+
+The Goal promised that nothing waits on the viewer leaving the screen. FR-1 delivered that for an image, but not for a
+page whose whole load failed. That page makes one attempt and then shows `LoadErrorState` until Retry is pressed
+(`ChannelStore.load`, `SeededBrowseStore.load`, `MovieDetailStore`, `SeriesDetailStore`). Meanwhile Home retries quietly
+on its own (`HomeStore.retryGetHome`).
+
+1. **Which pages.** A film-side page in the navigation stack: on screen, or under another page, the remote or the
+   player. Its kept store is showing the error view, with nothing loaded. The pages are the channel page, the seeded
+   grid (*See all*, the Movies and Series tabs, a person's page) and the film and series pages. A kept store no longer
+   in the stack is left alone and loads as usual when it is opened again. The music pages already have their own rule
+   (DEB-4091 FR-4).
+2. **Which failures.** Only a failure `classifyLoadFailure` calls `retryable`: no answer, 408, 429 or 5xx. A REAUTH,
+   403, 404 or other 4xx is a verdict. It is never retried by itself (R237, R280).
+3. **When.** FR-1's schedule and signals, unchanged: after 1, 2, 4, 8 and 16 s, then every 30 s, and at once on
+   `ArtworkRetrySignal`. That signal is nudged when the device's network becomes available and when the app returns
+   to the foreground. A nudge restarts the schedule from its first step, so a nudge that comes before the network can
+   carry a request is followed by retries 1 s and 2 s later. A socket open (`serverOpens`) is a nudge too. The retries
+   stop when the page leaves the stack, or when a load succeeds.
+4. **What the viewer sees.** While the page waits, the error view stays exactly as it is. Its Retry keeps focus, and a
+   quiet attempt never puts the page back to its skeleton. A failed quiet attempt changes nothing on screen. Pressing
+   Retry still works as DEB-4091 FR-3 says, and it restarts the schedule. A quiet attempt that succeeds replaces the
+   error view with the page, and focus lands where it lands on a first visit's load.
+5. **Not changed.** A page that has data keeps it when a refresh fails (R187, R40). The events socket's reconnect
+   backoff (R293) is not woken by the network signal. No wire change.
+
 ## Non-goals
 
 - A bigger cache, or one the OS cannot reclaim. The owner's space condition is met by leaving the
@@ -140,5 +174,8 @@ The four cases:
 - `ravilo-ui/src/androidMain/.../RaviloRootActuals.kt` — the REST client on the same OkHttp, and
   R210's timeout comment.
 - `src/linuxX64Main/.../tv/RaviloArtworkService.kt` — `presize`, `resizeServe`, the default widths.
+- FR-7: `ravilo-ui/src/commonMain/.../screens/ChannelScreen.kt` (`ChannelStore`), `.../screens/SeededBrowseScreen.kt`
+  (`SeededBrowseStore`), `.../screens/DetailStore.kt`, `.../seams/ArtworkRetry.kt` (the schedule and the signal),
+  `.../components/LoadError.kt` (`classifyLoadFailure`), and `serverOpens` in `RaviloApp.kt`.
 - Related: R63 (image cache), R88 (prefetch), R212 (Home snapshot), R214 (`?v=`), R316 (OkHttp),
   phase 220 (presize, the gate), DEB-4290.
