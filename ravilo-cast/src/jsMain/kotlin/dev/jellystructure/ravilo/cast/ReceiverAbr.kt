@@ -142,10 +142,29 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       cur = b;
       try { cb(b, false); } catch (e) { note('309 abr: switch refused: ' + e); }
     }
+    // DEB-6574 — why a rule cannot act right now, or '' when it can. Both FR-7 rules and the buffer rule share these gates.
+    function closed() {
+      if (!enabled) return 'abr not enabled';
+      if (!cb) return 'no switch callback';
+      if (!variants.length) return 'no variants';
+      if (!cur) return 'no current variant';
+      if (variants.indexOf(cur) < 0) return 'current variant not in the list';
+      return '';
+    }
+    // A closed gate is said once per reason and every 30 s at most, 12 lines per wrapper: the QA read of a play that never steps down.
+    var saidWhy = '', saidAt = -1e9, said = 0;
+    function say(why, extra) {
+      var now = Date.now();
+      if (said >= 12 || (why === saidWhy && now - saidAt < 30000)) return;
+      saidWhy = why; saidAt = now; said++;
+      note('309 abr: not acting (' + why + ')' + (extra ? ' ' + extra : ''));
+    }
     // FR-7 — a stall caps one rung down at once and holds the play under the rung it left until 120 s pass without another.
     function capDown(why, a) {
       var now = Date.now();
-      if (!enabled || !cb || !cur || !variants.length || variants.indexOf(cur) < 0 || now - lastCapAt < gapMs) return;
+      var shut = closed();
+      if (shut) { say(shut, 'on ' + why); return; }
+      if (now - lastCapAt < gapMs) return;
       var to = stallCap(bands(), cur.bandwidth);
       if (to < 0) return;
       var b = best(to);
@@ -165,6 +184,8 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       // ("Cannot read property 'retryParameters' of null"). Only a buffer that was positive and fell counts, and only
       // a variant of the current manifest is ever handed to Shaka.
       var falling = a > 0 || last > 0;
+      var shut = closed();
+      if (shut && a >= 0 && a < 20000) say(shut, 'ahead=' + Math.round(a) + ' ms variants=' + variants.length);
       if (a >= 0 && falling && enabled && cb && cur && variants.length && variants.indexOf(cur) >= 0) {
         var max = decide(bands(), cur.bandwidth, a, last);
         if (max >= 0 && cur.bandwidth > max) {
@@ -188,6 +209,8 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
     }
     w.init = function (switchCb) {
       cb = switchCb;
+      // DEB-6574 — Shaka reuses a manager across loads (stop() then init() again); stop() let the hook go, so bind it again here.
+      hooks.stall = mine;
       return inner.init(function (v) {
         var args = Array.prototype.slice.call(arguments);
         var c = bound(v);

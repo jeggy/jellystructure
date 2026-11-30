@@ -69,5 +69,32 @@ if (!(picked.length === 1 && picked[0] === vs[1])) { console.log('FAIL: a fallin
   // --- the hook is let go with the wrapper
   w5.stop(); if (hooks5.stall) { console.log('FAIL: the stall hook outlived its wrapper'); ok = false; }
 }
+// --- DEB-6574 (FR-7): Shaka reuses a manager across loads (stop(), then init() again). The stall hook must be bound again, or a
+// restreamed play (QA's 1.5 Mb/s leg) never caps on a stall.
+{
+  const hooks6 = {}; const n6 = []; const vs6 = [{ bandwidth: 2442000 }, { bandwidth: 1092000 }, { bandwidth: 642000 }];
+  Simple.prototype.chooseVariant = function () { return vs6[0]; };
+  const w6 = eval(body)(none, none, stallCap, 120000, 10000, hooks6, (n) => n6.push(n))(); const got6 = [];
+  w6.init((v) => got6.push(v)); w6.setMediaElement(el); w6.setVariants(vs6); w6.enable(); w6.chooseVariant();
+  w6.stop();                                                   // the unload of the first load
+  w6.init((v) => got6.push(v)); w6.setMediaElement(el); w6.setVariants(vs6); w6.enable(); w6.chooseVariant();   // the restream
+  buffered = { start: 0, end: 0.3 }; now = 0;
+  if (typeof hooks6.stall !== 'function') { console.log('FAIL: no stall hook after the manager was reused'); ok = false; }
+  else {
+    hooks6.stall();
+    if (!(got6.length === 1 && got6[0] === vs6[1])) { console.log('FAIL: a stall after a reload did not cap one rung down', got6.map((v) => v.bandwidth)); ok = false; }
+    if (!n6.some((n) => n.startsWith('309 abr: step down 2442000 -> 1092000 (stall'))) { console.log('FAIL: no step-down line for the stall'); ok = false; }
+  }
+}
+// --- DEB-6574: when a gate is shut the wrapper says which one (once, not every tick), so a play that never steps down is readable.
+{
+  const n7 = []; const vs7 = [{ bandwidth: 2442000 }, { bandwidth: 1092000 }];
+  const hooks7 = {}; const w7 = eval(body)(none, none, stallCap, 120000, 10000, hooks7, (n) => n7.push(n))();
+  w7.init(() => {}); w7.setMediaElement(el); w7.setVariants(vs7); w7.enable();       // enabled, but chooseVariant never ran: no current variant
+  buffered = { start: 0, end: 3 }; now = 0;
+  interval && interval(); interval && interval(); hooks7.stall();
+  const said = n7.filter((n) => n.startsWith('309 abr: not acting (no current variant)'));
+  if (said.length !== 1) { console.log('FAIL: a shut gate was said', said.length, 'times, not once:', n7.join(' / ')); ok = false; }
+}
 console.log(ok ? 'PASS' : 'FAILED', '|', notes.filter(n => n.includes('step')).join(' / '));
 process.exit(ok ? 0 : 1);

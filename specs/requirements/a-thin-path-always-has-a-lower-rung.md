@@ -309,6 +309,15 @@ clause, the stall cap, its 10 s gap and the hook's release; whether CAF's own Sh
 uncapped control: no `buffer_empty` stall of 2 s or more after the first minute, and a `309 abr: step down` line within a minute of
 the start.
 
+**Amendment 2026-11-30 (DEB-6574).** QA's real-receiver run (DEB-5030, `v1.76-21-g687cfb3db`) stalled 20 and 9 times a second or more
+at 480p and 360p with 408 and 531 counted segments and Shaka's estimate at 1.06 and 0.41 Mb/s, and wrote no `309 abr: step down` line.
+The served receiver carries the FR-7 code, so the rules' inputs were met and a gate inside the wrapper stayed shut. Two changes, both
+inside FR-7: the stall hook is bound again on every `init()` (Shaka reuses a manager across loads, and `stop()` lets the hook go), and
+a shut gate is now said in the debug log, once per reason and at most every 30 s, 12 lines per wrapper: `309 abr: not acting (<reason>)`
+with the reason `abr not enabled`, `no switch callback`, `no variants`, `no current variant` or `current variant not in the list`.
+The next real-receiver run names the gate if the stall hook alone was not it. Tests: two cases in `receiver-abr-test.js` (a stall
+after `stop()` and `init()` caps one rung down; a shut gate is said once).
+
 ## Amendment 2026-11-27 (DEB-5929) — a failed start is reported once the backend answers again
 
 > Tróndur on DEB-5929, 2026-11-27: *"fix the receiver. Don't weaken the acceptance."* Step 6 stays a drop.
