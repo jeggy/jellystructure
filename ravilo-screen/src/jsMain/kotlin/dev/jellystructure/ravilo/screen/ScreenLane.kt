@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.screen
 
+import kotlinx.browser.document
 import org.w3c.dom.HTMLElement
 
 /**
@@ -100,6 +101,10 @@ internal object ScreenLane {
             else -> now
         }
         move(track, TX, "X", next)
+        // DEB-6551 (DEB-5640, FR-53): "The rail slides together with the tiles". An episode tile and its toggle are twins in two rails with the
+        // same columns, so the twin's rail is sent to the same place, and a toggle is never left under a tile that is off screen.
+        element.getAttribute("data-twin")?.let { document.getElementById(it) as? HTMLElement }?.let(::trackOf)
+            ?.takeIf { it !== track }?.let { move(it, TX, "X", next) }
     }
 
     /** DEB-5695 (FR-59): where each of [mount]'s rails rests, by the row key its first tile carries (`data-row`), so a redraw can put them back. */

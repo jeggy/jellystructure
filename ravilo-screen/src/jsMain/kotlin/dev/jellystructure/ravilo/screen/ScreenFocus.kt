@@ -88,6 +88,15 @@ internal class ScreenFocus(
         val reachable = inPage.ifEmpty { directional }
         val candidates = if (dx != 0) directional.filter { it.getAttribute("data-row") == currentRow } else nearestBand(reachable, fy)
         val rows = route().rowFocus
+        // DEB-6551 (DEB-5640, FR-53): "Up returns to the tile above it" — a tile and its toggle are twins, so Up/Down between the two rows goes to
+        // the twin itself, never to whichever tile the distance happens to favour.
+        if (dy != 0 && dx == 0) {
+            val twin = current.getAttribute("data-twin")
+            directional.firstOrNull { it.id == twin }?.let {
+                focus(it)
+                return
+            }
+        }
         if (dy > 0 && dx == 0 && (currentRow == "bar" || currentRow == "heroes")) firstRowTarget(all, candidates, fy, rows)?.let {
             focus(it)
             return

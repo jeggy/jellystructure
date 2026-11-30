@@ -1136,6 +1136,76 @@ test.describe("DEB-5651 FR-53 — episode tiles", () => {
   });
 });
 
+// DEB-6551 (DEB-5640 FR-53) — the toggle rail slides with the tiles, Up from a toggle is the tile above it, and the focus zoom leaves the season line readable.
+test.describe("DEB-6551 FR-53 — the toggle row and the tile row are one", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });   // the set's own page: 640 px tiles, three across, so a season of twenty has to slide
+  const wide = () => seriesDetail({
+    seasons: [
+      { index: 1, name: "Season 1", episodes: Array.from({ length: 20 }, (_, i) => episode(`w${i + 1}`, i + 1, `Reel ${i + 1}`)) },
+      { index: 2, name: "Season 2", episodes: [episode("s2e1", 1, "Return Reel")] },   // a second season draws the pills, so Down Down is the first tile as on the real page
+    ],
+  });
+  // A press is judged where its transitions end (FR-14, 220 ms), never in the first frame, where a bug and its fix look alike.
+  const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  const left = (page: Page, id: string) => page.locator(`#${id}`).evaluate((e) => e.getBoundingClientRect().left);
+  const toToggle = async (page: Page) => {
+    await openPage(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-ep-0")).toHaveClass(/focused/);
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-ep-toggle-0")).toHaveClass(/focused/);
+  };
+
+  test("Right along the toggles slides the tiles with them: the toggle and the tile of one episode share a left edge", async ({ page }) => {
+    await boot(page, { series: wide(), playstate: { sr1: state() } });
+    await toToggle(page);
+    for (let n = 1; n <= 3; n++) await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#detail-ep-toggle-3")).toHaveClass(/focused/);
+    await settled(page);
+    for (const i of [2, 3, 4]) {
+      expect((await left(page, `detail-ep-toggle-${i}`)) - (await left(page, `detail-ep-${i}`))).toBe(0);
+    }
+    // The tile the toggle belongs to is on screen, not 864 px away from it.
+    expect(await left(page, "detail-ep-3")).toBeLessThan(1920);
+    // Left again: still one row.
+    await page.keyboard.press("ArrowLeft");
+    await settled(page);
+    expect((await left(page, "detail-ep-toggle-2")) - (await left(page, "detail-ep-2"))).toBe(0);
+  });
+
+  test("Up from the toggle of the last tile focuses that tile, not the one that happens to be above its place on the screen", async ({ page }) => {
+    await boot(page, { series: wide(), playstate: { sr1: state() } });
+    await toToggle(page);
+    for (let n = 1; n <= 19; n++) await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#detail-ep-toggle-19")).toHaveClass(/focused/);
+    await settled(page);   // pressed at once, mid-slide, the old code happened to land right; the QA lab pressed with gaps
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#detail-ep-19")).toHaveClass(/focused/);
+    // And Down again returns to its own toggle.
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-ep-toggle-19")).toHaveClass(/focused/);
+  });
+
+  test("the focused tile's zoom stops under the season line: the line's text is not covered", async ({ page }) => {
+    await boot(page, { series: wide(), playstate: { sr1: state() } });
+    await openPage(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-ep-0")).toHaveClass(/focused/);
+    await settled(page);   // the 1.1 zoom is a 200 ms transition: judge the tile where it ends
+    // The text's own bottom (a Range over it), not the line's padded box.
+    const line = await page.locator(".detail-ep-count").evaluate((e) => {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      return range.getBoundingClientRect().bottom;
+    });
+    const box = await page.locator("#detail-ep-0").evaluate((e) => ({ top: e.getBoundingClientRect().top, grown: e.getBoundingClientRect().height / (e as HTMLElement).offsetHeight }));
+    expect(box.grown).toBeGreaterThan(1.09);   // it is zoomed
+    expect(box.top).toBeGreaterThanOrEqual(line);
+  });
+});
+
 test.describe("DEB-5699 FR-56 — a title's header carries Android TV's facts, and the overview opens", () => {
   const long = Array.from({ length: 14 }, (_, i) => `Sentence number ${i + 1} of a long overview that runs on well past the clamp.`).join(" ");
   const film = (extra: object = {}) => ({ ...movieDetail, ...extra });
