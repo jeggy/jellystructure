@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.components.ArrowRow
 import dev.jellystructure.ravilo.ui.components.DetailHeroScrims
+import dev.jellystructure.ravilo.ui.components.heroTextBlock
 import dev.jellystructure.ravilo.ui.components.Tile
 import dev.jellystructure.ravilo.ui.components.TitleLogoOrText
 import dev.jellystructure.ravilo.ui.downloads.isDownloaded
@@ -90,9 +91,10 @@ internal fun PostFilmScreen(
             url = backdropUrl, contentDescription = null, modifier = Modifier.matchParentSize(),
             alignment = RaviloDimens.heroBackdropAlignment,
         )
-        DetailHeroScrims()
+        val textBlock = remember { dev.jellystructure.ravilo.ui.components.HeroTextBlock() }
+        DetailHeroScrims(textBlock)
         val shown = picks
-        if (!shown.isNullOrEmpty()) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 44.dp)) {
+        if (!shown.isNullOrEmpty()) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 44.dp).heroTextBlock(textBlock)) {
             Column(Modifier.padding(horizontal = raviloHPad)) {
                 Text(
                     "${str("player.end_of_movie")} · $title".uppercase(), color = colors.textSecondary,

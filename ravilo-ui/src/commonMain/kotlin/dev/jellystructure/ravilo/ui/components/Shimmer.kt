@@ -220,8 +220,9 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null) {
             modifier = Modifier.matchParentSize(),
             alignment = dev.jellystructure.ravilo.ui.theme.RaviloDimens.heroBackdropAlignment,
         )
-        if (card != null) DetailHeroScrims()
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 44.dp)) {
+        val textBlock = remember { HeroTextBlock() }
+        if (card != null) DetailHeroScrims(textBlock)
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 44.dp).heroTextBlock(textBlock)) {
             Column(Modifier.fillMaxWidth(if (compact) 1f else 0.6f).padding(horizontal = raviloHPad)) {
                 // Title (the loaded title's 40 sp line, or the 80 dp logo's room is the taller of the two)
                 if (card != null) TitleLogoOrText(logoUrl = null, title = card.title, logoModifier = Modifier)

@@ -6,11 +6,17 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import dev.jellystructure.ravilo.ui.theme.LocalCompact
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
@@ -44,14 +50,60 @@ fun rememberHeroScrims(): HeroScrims {
     }
 }
 
+/** DEB-5901 (FR-R338-2) — the least page colour a compact light-theme hero floor holds from the top of its text block down. */
+const val LIGHT_COMPACT_FLOOR_MIN = 0.80f
+
+/** Where the detail hero's text block starts, in root pixels, and where its floor does: the floor's own stops need the ratio. */
+class HeroTextBlock {
+    var textTop by mutableStateOf<Float?>(null)
+    var floorTop by mutableStateOf<Float?>(null)
+
+    /** The block's top as a fraction of the floor's [height], or null until both are laid out. */
+    fun fraction(height: Float): Float? {
+        val t = textTop ?: return null
+        val f = floorTop ?: return null
+        return if (height > 0f) ((t - f) / height).coerceIn(0f, 1f) else null
+    }
+}
+
+/** Put on the column that holds the title, facts and synopsis — the top of it is where the floor must already be 80 % page. */
+fun Modifier.heroTextBlock(block: HeroTextBlock): Modifier = onGloballyPositioned { block.textTop = it.positionInRoot().y }
+
+/**
+ * The detail floor's stops. [lightCompactTextTop] is the text block's top as a fraction of the hero, given only on a compact
+ * light layout: there the floor is raised to [LIGHT_COMPACT_FLOOR_MIN] page colour at that fraction and holds it down to 1.0
+ * (R338 FR-R338-2, DEB-5901). Otherwise the stops are R257's own.
+ */
+fun detailFloorStops(bg: Color, lightCompactTextTop: Float?): List<Pair<Float, Color>> {
+    val base = listOf(0f to Color.Transparent, 0.45f to bg.copy(alpha = 0.55f), 1f to bg)
+    val top = lightCompactTextTop?.coerceIn(0f, 0.99f) ?: return base
+    val baseAlpha = if (top <= 0.45f) 0.55f * top / 0.45f else 0.55f + 0.45f * (top - 0.45f) / 0.55f
+    val raised = bg.copy(alpha = maxOf(baseAlpha, LIGHT_COMPACT_FLOOR_MIN))
+    return base.filter { it.first < top && it.second.alpha <= raised.alpha } + (top to raised) + (1f to bg)
+}
+
 /** The detail hero's layers, in order, over a `matchParentSize` backdrop. Compact (a phone in portrait)
- *  keeps the floor only: its text column is full-width and a side tint would cover the whole picture. */
+ *  keeps the floor only: its text column is full-width and a side tint would cover the whole picture.
+ *  [textBlock] (DEB-5901) lets a compact light floor start its 80 % where the text starts. */
 @Composable
-fun BoxScope.DetailHeroScrims() {
+fun BoxScope.DetailHeroScrims(textBlock: HeroTextBlock? = null) {
     val s = rememberHeroScrims()
-    if (!LocalCompact.current) {
+    val compact = LocalCompact.current
+    if (!compact) {
         Box(Modifier.matchParentSize().background(s.detailTint))
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(RaviloDimens.appBarHeight + 40.dp).background(s.head))
     }
-    Box(Modifier.matchParentSize().background(s.detailFloor))
+    val colors = RaviloTheme.colors
+    if (compact && colors.isLight && textBlock != null) {
+        Box(
+            Modifier.matchParentSize()
+                .onGloballyPositioned { textBlock.floorTop = it.positionInRoot().y }
+                .drawBehind {
+                    val stops = detailFloorStops(colors.background, textBlock.fraction(size.height))
+                    drawRect(Brush.verticalGradient(colorStops = stops.toTypedArray()))
+                },
+        )
+    } else {
+        Box(Modifier.matchParentSize().background(s.detailFloor))
+    }
 }

@@ -103,6 +103,7 @@ import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.components.DetailHeroScrims
+import dev.jellystructure.ravilo.ui.components.heroTextBlock
 import dev.jellystructure.ravilo.ui.theme.LocalCompact
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
@@ -679,7 +680,8 @@ internal fun SeriesDetailLoaded(
                 } else {
                     Box(modifier = Modifier.matchParentSize().background(colors.surfaceVariant))
                 }
-                DetailHeroScrims()  // R257 (FR-R257-4) — tint + head band + floor, shared with Home's hero
+                val textBlock = remember { dev.jellystructure.ravilo.ui.components.HeroTextBlock() }
+                DetailHeroScrims(textBlock)  // R257 (FR-R257-4) — tint + head band + floor, shared with Home's hero; DEB-5901: a light phone floor starts at the text
                 // R306 (FR-R306-1b) — the hero spans the page between nothing but its bottom padding: the
                 // text keeps exactly its column (the inner Column below), and the action row takes the
                 // page's width, as `.dactions` does in the mockup — on a TV every button is on screen.
@@ -687,7 +689,8 @@ internal fun SeriesDetailLoaded(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(bottom = 44.dp),
+                        .padding(bottom = 44.dp)
+                        .heroTextBlock(textBlock),
                 ) {
                     Column(
                         modifier = Modifier
