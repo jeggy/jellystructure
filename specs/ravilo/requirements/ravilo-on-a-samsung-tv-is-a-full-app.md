@@ -2560,3 +2560,18 @@ client or an older `.wgt`, writes null. Nothing else reads them.
 **Field read.** It goes on as planned, from the first direct play (2026-11-29 11:32Z). It is read early, at ten direct
 starts that carry the spans. If the direct median is above the ladder median, the trade-off goes to the owner: a faster
 start on our ladder's lower start rung, or a slower start of the file at full quality.
+
+## Amendment 2026-11-30 (DEB-6479) — Settings loses the Show progress switch
+
+> Owner on DEB-6479, 2026-11-30: remove *Show progress on Continue Watching* from Ravilo; nothing else changes.
+
+**FR-11, amended (Playback).** The 2026-11-25 Playback section (DEB-5621) holds **Autoplay next episode** alone. The
+*Show progress* switch (`#set-show-progress`, `ScreenPlaybackSwitches.flipShowProgress`) is gone, and the app never
+writes `show_continue_progress`. Down from Language lands on `#set-autoplay-next`, then on `#set-change-server`.
+
+**FR-5 as amended by DEB-5621 stands.** A Continue Watching tile still draws its bar only while the resolved
+`show_continue_progress` is true, and Home still redraws when the value changes. The value is now set only in the admin.
+
+The requirement covering every client is
+[`continue-watching-progress-is-not-a-viewer-setting.md`](continue-watching-progress-is-not-a-viewer-setting.md).
+No wire change.
