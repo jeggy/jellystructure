@@ -355,3 +355,14 @@ The owner, on DEB-6206: *"didn't work to install on the other tizen tv."* His se
 - **On a device:** the owner's 2017 TV, after the TV app's DEB-6206 build ships. This is the only Tizen 3.0 set we can reach.
 
 **No wire change.**
+
+## Amendment — 2026-11-30 (DEB-6502): the lab Tizen stands in for the owner's TVs
+
+The owner, on DEB-6482: no physical Samsung TV is reachable any more. QA uses the lab, and a check that only a real set can
+answer is closed. So every leg here that names *the real Samsung*, *the owner's set* or *the owner's 2017 TV* (DEB-5409's
+FR-11 route answer and *Approved* card, and DEB-6206's *On a device* leg) runs against `lab-tizen` (5.0) or `lab-tizen-3`
+(3.0), through the same scan, request and *Install on TV*. If the lab can't do a step, such as a developer-mode IP or
+a DUID a real set would give, that step gets a new emulator or closes with what the lab showed. A viewer's report can
+reopen it. `ravilo-on-a-samsung-tv-is-a-full-app.md`'s amendment of the same date carries the full rule.
+
+**No wire change.**

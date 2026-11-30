@@ -1406,3 +1406,11 @@ the whole job with *"InitializeEncoder failed: invalid param (8): Invalid Level"
 A play on our encoder of a 29.97 fps file, and of a 50 fps file, from a Tizen-like `playback/start` (DEB-5952's recipe).
 Each logs `start at segment 0 — H264 … rungs` and writes its first segment. No `Invalid Level` and no `refused this plan`
 appear in the backend log for either.
+
+## Amendment 2026-11-30 (DEB-6502) — the Samsung field read closes on the set's last numbers
+
+No physical Samsung is reachable any more (owner, DEB-6482). The 2026-11-25 amendment's *field read* on the household
+set is therefore read from any Samsung that reports to prod, and the household's set stopped reporting at 2026-11-29
+12:25Z. It closes on that set's last full release: on 1.73 (2026-11-26 to 11-28), the median `first_frame_ms` on our
+encoder was **4.6 s** over 46 plays, against 5.1 s. The emulator legs above stand as the proof.
+`ravilo-on-a-samsung-tv-is-a-full-app.md`'s amendment of the same date carries the full rule.

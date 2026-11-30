@@ -2575,3 +2575,46 @@ writes `show_continue_progress`. Down from Language lands on `#set-autoplay-next
 The requirement covering every client is
 [`continue-watching-progress-is-not-a-viewer-setting.md`](continue-watching-progress-is-not-a-viewer-setting.md).
 No wire change.
+
+## Amendment 2026-11-30 (DEB-6502) — the lab is the bar; no real Samsung is left to test on
+
+> Owner on DEB-6482, 2026-11-30: *"We don't have access to physical Tizen TVs anymore. … from now on we use what we have
+> access to in our QA lab (And create any new emulators if needed), but for real TVs, it's out of the picture and you
+> have to close those tasks if they really can only be closed by having access to a real Samsung TV."*
+
+Both physical sets are gone: the 2019 UE55RU7445 (Tizen 5.0) and the 2017 set (Tizen 3.0). The RU7445 last reported to
+prod at 2026-11-29 12:25Z, on 1.75. No other physical Samsung has reported. Tizen support is not dropped: a viewer's own
+Samsung still plays against prod, and its `playback_qoe` rows remain evidence.
+
+**What a check on the set becomes.**
+- Every check this file puts *on the set*, *on the owner's TV* or *on the real TV* now runs in the lab. That covers FR-16's
+  third bullet, FR-14's budgets, each amendment's *the look on the set goes on the build's QA ticket*, *the real set is
+  judged by the owner*, and DEB-6206's *the only Tizen 3.0 proof is the owner's own 2017 set*. The lab rows are
+  `lab-tizen` and `lab-tizen-3`, plus `tizen-emulator`, and 5.0 still comes first (FR-16's second bullet). A capability
+  the lab lacks gets a new emulator, not a wait.
+- A check that only a physical set can answer is closed with what the lab showed. It says so, and a viewer's report can
+  reopen it.
+- **FR-14** is measured on the 5.0 emulator. An emulator runs faster than a 2019 set, so a miss there is a finding, and a
+  pass there promises nothing on a real set.
+- **FR-16's list** is closed. Each item is either answered by what the RU7445 showed while it was here (signed releases
+  1.69 to 1.75, 2026-11-15 to 11-29) or by the 5.0 emulator. An item that neither answered is now a lab question.
+- **TLS on a 2017 set** (DEB-6206) rests on `lab-tizen-3`. That emulator lacks ISRG Root X1, so it cannot reach the
+  prod hostname. Whether later 2017 firmware carries that root can't be read in the lab. A server-side certificate
+  change stays the owner's question, raised only on a viewer's report.
+
+**What a field read becomes.** A *field read* named on *the household's set* now reads every Samsung that reports to prod,
+leaving out QA's `screen-qa*` devices and the lab's emulators. When none reports, the read closes on what the RU7445
+reported before it left:
+- **DEB-5024 (FR-24 to FR-34).** On 1.73 (2026-11-26 04:36Z to 11-28 23:22Z) the set made 46 plays. All were on our
+  ladder, none reported a stall or a frozen picture, and the median first frame was 4.6 s (p90 6.1 s). On 1.72, 49 of
+  100 plays reported a stall. That release predates DEB-5513, which stopped the end of a file counting as a freeze, and
+  it spans the evening of 24 November, when the server slowed (DEB-5535). The fix stands as proven. The 14-day read
+  planned for 2026-12-07 is withdrawn.
+- **DEB-5503 (FR-43 to FR-46, and the 2026-11-29 spans).** The set made two direct starts, at 13.2 s and 11.1 s to a first
+  frame. Its ladder starts on 1.73 had a median of 4.6 s. The spans never reached it, because it stopped at 1.75. The lab
+  can't answer whether a direct start is slower than the ladder on a real set: the emulator's direct starts take 1.7 to
+  1.9 s on the LAN. Direct play stays as specified, behind FR-46's switch. A viewer's Samsung on 1.76 or later whose
+  reports carry the spans reopens the question. If direct is slower there, the 2026-11-29 trade-off goes to the owner.
+- **FR-35 to FR-37.** Their field read closes on the same 1.73 figures.
+
+**No wire change and no code change.** This amendment changes only what a QA row and a field read rest on.

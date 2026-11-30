@@ -373,3 +373,11 @@ no change from today.
   injected clock, with no sleeping.
 - `PlaybackSessionsTest` (or `SessionEndingTest`): a stop for a row the watchdog has already reaped to *paused ·
   offline* ends it `stopped` once the stop hold runs out.
+
+## Amendment 2026-11-30 (DEB-6502) — the Samsung field read closes on the set's last numbers
+
+No physical Samsung is reachable any more (owner, DEB-6482). The 2026-11-25 amendment's *field read* on the household
+set closes on what the set reported before it stopped at 2026-11-29 12:25Z. On 1.75 its path was proven
+(`proven_bps` 5.8 Mb/s), and our encoder started its two ladder plays at 6.2 and 6.4 Mb/s instead of the 2.4 Mb/s floor rung it had before. The
+emulator leg with the 7 Mb/s cap and an uncapped control stays the proof. A viewer's Samsung that reports to prod is
+read the same way. `ravilo-on-a-samsung-tv-is-a-full-app.md`'s amendment of the same date carries the full rule.
