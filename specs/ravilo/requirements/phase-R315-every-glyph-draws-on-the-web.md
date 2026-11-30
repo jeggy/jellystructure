@@ -3,12 +3,11 @@
 > Owner, 2026-09-26: *"The glyph icons in Ravilo web are not working and are just shown with some weird and
 > super ugly icons, often with question marks in them."*
 
-## Status
+## Scope
 
-`✓ Built` 2026-09-27 (see *Build notes* at the end). Written 2026-09-26, **dev-reviewed 2026-09-26** against `main` `0e5e434f` (see *Dev review*
-at the end). Client (`ravilo-ui`, every platform for the drawn icons; the web for the fallback font)
-plus one check script. **Numbering:** verified against `STATUS.md` the same day — Ravilo taken through
-**R314**.
+Client (`ravilo-ui`, every platform for the drawn icons; the web for the fallback font) plus one check
+script. Written and dev-reviewed 2026-09-26 against `main` `0e5e434f` (see *Dev review* at the end).
+Amended 2026-11-30 (DEB-6524): emoji draw on the web too (see the amendment at the end).
 
 ## Why it happens, measured
 
@@ -103,7 +102,8 @@ control (close, settings, language).
 
 - Emoji in general, and arbitrary text in scripts the app never uses. No production title needs it
   today, and the guard makes the app's own strings safe. A title in a new script would be a later,
-  measured decision.
+  measured decision. *(Emoji: superseded by the 2026-11-30 amendment, FR-R315-6 to FR-R315-9. Other
+  scripts stay a non-goal.)*
 - Subtitles on the web: JASSUB has its own fallback font (`vendor/default.woff2`).
 - The Tizen receiver and the Chromecast receiver, which are HTML pages drawing with the browser's own
   fonts.
@@ -197,3 +197,70 @@ and licence, one preload in the web entry, one check script. No change on Androi
    `check-ravilo-strings.sh`.
 
 **Verified 2026-09-27:** the web app loads `web_fallback.ttf` (107 KB, served 200 by production's `ravilo-web`) before its first screen and runs with no page errors; the sort chip's triangle and the popover's tick draw on the soveværelse TV (debug) and on the web. The release APK on the stue TV passed ART verification (no rejected classes; the player's widest method at 236 registers).
+
+## Amendment 2026-11-30 (DEB-6524) — emoji draw on the web
+
+> Owner, 2026-11-30: *"Emojis don't work on Ravilo web."*
+
+**What is true today** (read 2026-11-30, `main` `5c16c06c`):
+
+- The non-goal above left emoji out. Since then, text that an admin types reaches Ravilo, and emoji in it are
+  promised. [An admin names a season](an-admin-names-a-season.md) (DEB-5321) allows *"free text, emoji included"*.
+  Its acceptance asks for an emoji name on Ravilo web's season picker. Its stand-in is *Danish dub 🇩🇰*, a flag.
+  The Newly Added row's own title ([a-collections-newly-added-row-can-be-renamed.md](a-collections-newly-added-row-can-be-renamed.md),
+  DEB-6513) is free text as well, and so are collection and profile names.
+- On the web, every such emoji draws as a box. `web_fallback.ttf` holds only the characters of the app's own
+  strings, and Compose 1.9.3 on the web has no system fonts.
+- Android, the desktop app and macOS draw emoji from the system's fonts. The admin, the Tizen app and the
+  Chromecast receiver are HTML pages, so they draw emoji with the browser's fonts. None of them changes.
+- The emoji font, measured 2026-11-30 from `googlefonts/noto-emoji` `2D/fonts`:
+  - `Noto-COLRv1.ttf`: every Unicode emoji, flags included, as vector colour glyphs. 5.0 MB, 2.9 MB gzipped.
+  - `NotoColorEmoji.ttf`: the same set as bitmaps (CBDT). 10.7 MB, and bitmaps do not compress.
+  - For comparison, the web app's two `.wasm` files are 6.2 MB gzipped together.
+- `ttf` is in neither compressible list: `precompressWasmJsDistribution` (`ravilo-web/build.gradle.kts`) and
+  `COMPRESSIBLE_EXTENSIONS` (`web-static-server`). So today's fallback font is served uncompressed, and an emoji
+  font would be too.
+
+**FR-R315-6 — Every emoji draws on the web.** The web app bundles Noto Color Emoji in its COLRv1 form
+(`Noto-COLRv1.ttf`, unsubsetted) and registers it as a second fallback family. It is registered through the same
+`FontFamily.Resolver.preload` as `web_fallback.ttf`. It is served from the app's own origin. It is never fetched
+from a third party, and it is never the automatic download that Compose 1.12 adds. Any emoji in any string the app
+draws, a flag, a skin tone or a ZWJ sequence, draws in colour instead of as a box.
+A subset was considered and rejected. Admin-typed text is arbitrary, so a subset would leave the next emoji the
+admin picks as a box.
+
+**FR-R315-7 — The emoji font never delays the start.** The app still waits only for `web_fallback.ttf` (FR-R315-2,
+at most 3 s). The emoji font is requested after the first screen has drawn. An emoji may draw as a box until the
+font arrives. Then every emoji on screen redraws, with no reload. Scroll position, focus, an open sheet and a
+playing video are all kept. A failed load leaves emoji as boxes, as before this amendment, and never stops the app.
+
+**FR-R315-8 — The emoji font is downloaded once, compressed.** `ttf` joins both compressible lists, so both fonts
+are served with gzip or br. The emoji font is revalidated like every other `composeResources` file: `no-cache`,
+then a 304. A returning browser does not download it again until the file changes.
+
+**FR-R315-9 — The guard knows the emoji font.** `check-web-glyphs.sh` reads the emoji font's `cmap` as a fourth
+bundled font (format 12, which `web_glyphs.py` already reads). FR-R315-1 is unchanged: an icon in the app's own UI
+is still drawn, never an emoji character.
+
+**Not in scope.** No change on Android, the desktop app, macOS, the TV, Tizen or the Chromecast receiver. Text in
+scripts the app never uses stays a non-goal. No admin-side check on which emoji may be typed.
+
+**For the dev review to settle before the build:**
+1. Does Skia on the web in Compose 1.9.3 draw COLRv1 glyphs, flags included? Render `🇩🇰 👍🏽 👨‍👩‍👧` with only this
+   font loaded. If it does not, use `NotoColorEmoji.ttf` (CBDT) and write down its cost here.
+2. Does text laid out before a late `preload` lay itself out again? If not, name how FR-R315-7's redraw happens
+   without rebuilding the tree. One candidate: provide a fresh resolver through `LocalFontFamilyResolver` after the
+   preload.
+3. The licence. Noto Emoji's fonts are OFL 1.1. Add the source to `composeResources/files/licenses/noto-OFL.txt`.
+   Check that the emoji font sits in the wasm source set's resources, so the Android APK does not carry it.
+
+**Acceptance (amendment):**
+1. Ravilo web in desktop Chrome and Firefox, with the cache cleared. A season named *Danish dub 🇩🇰* on the stand-in
+   series *The Lighthouse Club* shows the flag in the season picker. A Newly Added row titled *New ✨* shows the
+   sparkle on Home. There is no box once the font has loaded.
+2. The first screen draws no later than before. In the network panel, the emoji font is requested after the first
+   frame.
+3. The emoji font and `web_fallback.ttf` are served with `Content-Encoding: gzip` or `br`. A reload answers 304
+   for both.
+4. `check-web-glyphs.sh` passes. `web_fallback.ttf` and FR-R315-1's drawn glyphs are unchanged.
+5. A phone in a mobile browser shows the same flag in the season picker.
