@@ -688,3 +688,17 @@ The prod pass of a switched-off feature and of *Cancel run* / *Continue scan* pa
   for a webhook's single-title run. A run over every library says nothing more. The round-9 picture draws no scope; this file wins.
 - **A run is listed once, with its own outcome** (FR-8.4). *Interrupted by a restart* is only for a run the server was restarted under. A run
   started twice under one id is still one entry, and its outcome is how the last start ended.
+
+## Amendment 2026-11-30 — what was kept for one release, now that the release has passed (DEB-1664)
+
+FR-2.4, FR-9.2 and the slice 4 amendment kept the old pipeline block and the old routes "for one release". That release passed in October. This
+settles which of them go and which stay.
+
+- **The server stops writing `[[scan.pipeline]]` on save** (FR-2.4). It still reads one once, for an install that upgrades from before
+  `[processing]` (the carry-over of FR-2.3, unchanged). A file that still holds the block loses it on its next save. Rolling back to an image older
+  than `[processing]` is no longer supported.
+- **`POST /api/scan` (with `?full=`, `?library=` and `skipSteps`), `POST /api/pipeline/run` and `GET /api/pipeline/plan` are removed** (FR-9.2).
+  Neither the admin nor any Ravilo client calls them. The demo stack's hand command becomes `POST /api/processing/scan` with `{"recheckAll": true}`.
+  `POST /api/scan/resume` stays, because *Continue scan* uses it (FR-15.7), and so does everything FR-9.3 lists.
+- **`GET /api/jobs` and `POST /api/jobs/empty` stay, as operator routes, not deprecated.** The QA and deploy seats read and empty lanes through
+  them, and the media-edits lane has no feature to empty by (FR-8.3 empties by feature). Activity still calls neither (FR-12.2).
