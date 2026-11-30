@@ -675,3 +675,16 @@ already says; these are the decisions it left open.
   now*), as `title-film` and `title-phone` draw it. The server sends it; `nextDue` keeps its whole phrase for a page that still reads it.
 - **The title page holds at 412 px while the damaged-file banner shows** (Acceptance 8): its buttons wrap instead of pushing the page sideways. The
   banner is phase 254's (FR-254-11); only its width at 412 px is settled here.
+
+## Amendment 2026-11-30 — what the QA of *Off in Settings* and *Cancel run* settled (DEB-6349)
+
+The prod pass of a switched-off feature and of *Cancel run* / *Continue scan* passed both legs and raised four questions this file did not answer.
+
+- **An off feature's options stay editable in Settings** (FR-4.3). They are saved, and they apply the moment the feature is switched on, so they are
+  not controls that can do nothing new (FR-11). The reason (*Off in Settings — nothing in it runs*) is on the feature's row, once.
+- **At 412 px an off feature does not drill in** (FR-5.9). It has nothing to tick for one run, so its row carries the reason and the *Off in
+  Settings →* link itself, and that satisfies FR-11.
+- **History names a run's scope when it was narrower than every library** (FR-8.4, FR-6.4): the one library a scoped scan covered, or *one title*
+  for a webhook's single-title run. A run over every library says nothing more. The round-9 picture draws no scope; this file wins.
+- **A run is listed once, with its own outcome** (FR-8.4). *Interrupted by a restart* is only for a run the server was restarted under. A run
+  started twice under one id is still one entry, and its outcome is how the last start ended.
