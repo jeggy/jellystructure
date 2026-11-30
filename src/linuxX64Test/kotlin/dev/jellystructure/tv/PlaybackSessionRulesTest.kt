@@ -106,6 +106,26 @@ class PlaybackSessionRulesTest {
         assertEquals(SessionState.PLAYING, v.state)
     }
 
+    // DEB-6565 (a-tag-filter-holds-on-every-ravilo-surface FR-2) — an allowed-tags viewer has no audio sessions of anyone else's.
+    private val tagged = benPhone.copy(allowedTags = setOf("household"))
+
+    @Test fun `a tag-filtered viewer gets no row for another members music or audiobook session`() {
+        assertNull(sessionViewFor(SessionViewer(tagged, "198.51.100.7"), rec(kind = SessionKind.MUSIC), "198.51.100.7", canSee = false, castMintedBy = null))
+        assertNull(sessionViewFor(SessionViewer(tagged, "198.51.100.7"), rec(kind = SessionKind.AUDIOBOOK), "198.51.100.7", canSee = false, castMintedBy = null))
+    }
+
+    @Test fun `a tag-filtered viewer still gets another members film and their own audio session`() {
+        assertNotNull(sessionViewFor(SessionViewer(tagged, "198.51.100.7"), rec(kind = SessionKind.FILM), "198.51.100.7", canSee = true, castMintedBy = null))
+        val own = tagged.copy(jellyfinUserId = "u-anna")
+        assertTrue(assertNotNull(sessionViewFor(SessionViewer(own, "198.51.100.7"), rec(kind = SessionKind.MUSIC), "198.51.100.7", canSee = false, castMintedBy = null)).mine)
+    }
+
+    @Test fun `a viewer with a library grant only keeps the masked audio row`() {
+        val restricted = benPhone.copy(allowedLibraries = setOf("lib1"))
+        val v = assertNotNull(sessionViewFor(SessionViewer(restricted, "198.51.100.7"), rec(kind = SessionKind.MUSIC), "198.51.100.7", canSee = false, castMintedBy = null))
+        assertNull(v.title)
+    }
+
     @Test fun `here is true only on the target device`() {
         val speaker = device("speaker-1", "u-anna")
         assertTrue(assertNotNull(sessionViewFor(SessionViewer(speaker, speaker.lastPublicAddress), rec(), "x", true, null)).here)
