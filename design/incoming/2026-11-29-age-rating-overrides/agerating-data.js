@@ -3,6 +3,13 @@
    Metadata → Age ratings section), so "do these pictures agree with each other?" is
    something a reviewer can check rather than trust.
 
+   Revision 2 (2026-11-30) follows the owner's answer: the operator sets a BARE AGE 0–18,
+   not a region and a code. An age set here therefore has a KIND the server decides when
+   saving — `gap` (*until TMDB rates it*) or `replace` (*replaces TMDB*) — and the age a
+   title actually has is a function of the kind and of what TMDB holds NOW. That function is
+   `effective()` below and it is the only place in the round that decides which age is used:
+   no picture writes a precedence out by hand.
+
    Everything here is invented stand-in data named exactly as the brief names it, except
    the five country scales and the tier function, which are the product's own:
 
@@ -14,9 +21,10 @@
      the title's raw TMDB map has a code for wins, and there is no fallback outside the
      cascade. A picture that shows a resolution shows this function's answer.
 
-   The age map is the brief's stand-in map, with 6 and 9 deliberately absent so state (f)
-   can be drawn. Nothing in this file knows about an override: an override is a parameter
-   the kit applies on top, which is also how the server would hold it. */
+   The age map keeps 6 and 9 unmapped, which is now not a card state of its own but the
+   reason FR-2's last paragraph exists: a code that resolves but has no row in the map is
+   NOT a TMDB rating, so an age set until TMDB rates it keeps applying. tmdbRating() is
+   where that distinction lives. */
 window.AR = (function () {
   'use strict';
 
@@ -74,7 +82,7 @@ window.AR = (function () {
   }
 
   /* CertificationResolver.resolve, transcribed: first cascade region TMDB has a code for,
-     no fallback outside the cascade. Returns null for "no rating". */
+     no fallback outside the cascade. Returns null for "the cascade resolves nothing". */
   function resolve(tmdb) {
     for (var i = 0; i < CASCADE.length; i++) {
       var code = tmdb[CASCADE[i]];
@@ -98,38 +106,99 @@ window.AR = (function () {
     return Object.keys(tmdb).filter(function (rg) { return CASCADE.indexOf(rg) < 0; }).sort();
   }
 
-  /* The age the map gives a code, or null when the code has no row — which the brief's
-     own words call a gate value: no row means the title is treated as 18. */
+  /* The age the map gives a code, or null when the code has no row. */
   function ageFor(code) {
     return Object.prototype.hasOwnProperty.call(AGEMAP, code) ? AGEMAP[code] : null;
   }
 
+  /* "A TMDB RATING", in the spec's own words: the cascade resolves a code AND that code has
+     a row in the age map. A code that resolves but is unmapped is NOT a TMDB rating — that
+     is the distinction FR-2's last paragraph turns on, and the reason mapping a code is what
+     lets TMDB take over. Returns {region, code, age} or null. */
+  function tmdbRating(tmdb) {
+    var r = resolve(tmdb);
+    if (!r) return null;
+    var a = ageFor(r.code);
+    if (a === null) return null;
+    return { region: r.region, code: r.code, age: a, tier: r.tier };
+  }
+
+  /* FR-1's two kinds of age set here. The SERVER decides which, when saving: `gap` if the
+     title had no TMDB rating at that moment, `replace` if it had one. The operator never
+     picks it, and nothing in this round lets a picture claim a kind the state would not
+     produce — kindAtSave() is what the frames call. */
+  var GAP = 'gap', REPLACE = 'replace';
+  function kindAtSave(tmdb) { return tmdbRating(tmdb) ? REPLACE : GAP; }
+
+  /* FR-2's table, as one function. `set` is {age, kind, who, when} or null; `tmdb` is the
+     title's raw map AS IT IS NOW. Returns which age the title has, where it comes from, and
+     whether a stored age is sitting unused because TMDB took over.
+
+       { age, source: 'tmdb'|'set_here'|'none', tookOver: bool, tmdb: <rating|null> }  */
+  function effective(tmdb, set) {
+    var t = tmdbRating(tmdb);
+    if (!set) {
+      return t ? { age: t.age, source: 'tmdb', tookOver: false, tmdb: t }
+               : { age: 18, source: 'none', tookOver: false, tmdb: null };
+    }
+    if (set.kind === REPLACE) return { age: set.age, source: 'set_here', tookOver: false, tmdb: t };
+    /* kind `gap`: TMDB wins as soon as it has a rating */
+    if (t) return { age: t.age, source: 'tmdb', tookOver: true, tmdb: t };
+    return { age: set.age, source: 'set_here', tookOver: false, tmdb: null };
+  }
+
   /* How an age reads in Ravilo. 0 is the only one with a name of its own. */
   function ageLabel(age) {
-    if (age === null) return 'treated as 18';
     return age === 0 ? 'all ages' : age + ' and over';
   }
 
-  /* ---------------------------------------------------------------------------- the titles */
+  /* ---------------------------------------------------------------------------- the titles
+     The four the brief names, plus the two the first round drew. `set` is the age held in
+     jellystructure where a state needs one, and its KIND is never written out: the frames
+     build it with kindAtSave() against the TMDB map the title had AT THAT MOMENT, which for
+     nightPirates is deliberately not the map it has now. */
   var T = {
+    /* no TMDB rating at all — the gap case */
     lostKite: { nm: 'Pebble &amp; Fern: The Lost Kite', yr: 2002, kind: 'movie', tmdb: {} },
-    nightPirates: { nm: 'Pebble &amp; Fern and the Night Pirates', yr: 2005, kind: 'movie', tmdb: { DK: 'A' } },
+    /* TMDB has US PG-13 (13) via the cascade — the replace case */
     aquarium: { nm: 'The Aquarium Night Shift', yr: 2019, kind: 'movie', tmdb: { US: 'PG-13', GB: '12A' } },
+    /* had NOTHING when 7 was set; TMDB has since gained DK A (0) — the took-over case.
+       `was` is the map it had at save time, so the kind in the picture is derived. */
+    nightPirates: {
+      nm: 'Pebble &amp; Fern and the Night Pirates', yr: 2005, kind: 'movie',
+      tmdb: { DK: 'A' }, was: {}
+    },
+    /* a series, for the same card on the series page */
     kelp: { nm: 'Kelp &amp; Kettle', yr: '2018–2020', kind: 'series', tmdb: {} },
-    fjord: { nm: 'Fjord of Small Bells', yr: 2021, kind: 'movie', tmdb: { FR: 'U' } },
-    tidewater: { nm: 'Tidewater Notes', yr: 2019, kind: 'movie', tmdb: {} }
+    /* TMDB holds only a country off the cascade */
+    fjord: { nm: 'Fjord of Small Bells', yr: 2021, kind: 'movie', tmdb: { FR: 'U' } }
   };
 
-  /* The collection and the studio the bulk-by-scope option selects. */
-  var COLLECTION = 'Pebble &amp; Fern Collection';
-  var STUDIO = 'Little Harbour Studio';
+  var SET_BY = 'admin';
+  var SET_WHEN = '29 Nov 2026';
 
-  /* ------------------------------------------------- the 23 titles that resolve to no rating
-     The seven Pebble &amp; Fern films, then the four the brief names, then thirteen more.
-     `tmdb` is the raw map, so every row's REASON is derived by resolve()/outside() below and
-     not written out by hand: a row saying "outside your cascade" is a row whose raw map has
-     a code the cascade cannot reach. */
-  var UNRATED = [
+  /* The age set here in each state that holds one, with its kind DERIVED from the map the
+     title had when it was saved. */
+  var SET = {
+    lostKite: { age: 0, kind: kindAtSave(T.lostKite.tmdb), who: SET_BY, when: SET_WHEN },
+    aquarium: { age: 7, kind: kindAtSave(T.aquarium.tmdb), who: SET_BY, when: SET_WHEN },
+    nightPirates: { age: 7, kind: kindAtSave(T.nightPirates.was), who: SET_BY, when: SET_WHEN },
+    kelp: { age: 0, kind: kindAtSave(T.kelp.tmdb), who: SET_BY, when: SET_WHEN }
+  };
+
+  /* ------------------------------------------------- the titles that resolve to no rating
+
+     PROD HAS 148 OF THESE, not 23 — which is the whole reason the selection bar has to stay
+     in view while scrolling, so the list in the pictures is 148 rows long.
+
+     The first 23 are named one by one, because they are the rows a reader actually reads in
+     a picture: the seven Pebble & Fern films the bulk frames tick, then the ones the brief
+     names. The remaining 125 are MINTED from invented word pools by gen() below rather than
+     typed out — a long list of hand-typed titles is 125 more chances to type something real
+     into a public repository, and a generated one cannot name anything the household owns.
+     Every row's REASON is still derived by resolve()/outside(): a row saying "outside your
+     cascade" is a row whose raw map has a code the cascade cannot reach. */
+  var NAMED = [
     { nm: 'Pebble &amp; Fern Sing Along', yr: 2001, kind: 'movie', tmdb: {}, pf: 1 },
     { nm: 'Pebble &amp; Fern: The Lost Kite', yr: 2002, kind: 'movie', tmdb: {}, pf: 1 },
     { nm: 'Pebble &amp; Fern: Snow on the Hill', yr: 2003, kind: 'movie', tmdb: {}, pf: 1 },
@@ -155,12 +224,50 @@ window.AR = (function () {
     { nm: 'Hedgehog Weather Report', yr: '2021–', kind: 'series', tmdb: {} }
   ];
 
-  var LIBRARY_TOTAL = 412;
+  /* 125 more, minted. A tiny LCG so the set is identical in every render and every theme:
+     two frames of the same list must not differ by a row. */
+  function gen(n) {
+    var ADJ = ['Quiet', 'Salted', 'Wandering', 'Patient', 'Folded', 'Northern', 'Hollow', 'Brittle',
+               'Borrowed', 'Tidy', 'Crooked', 'Lantern', 'Woollen', 'Second-hand', 'Sleepless'];
+    var NOUN = ['Harbour', 'Ferry', 'Kettle', 'Postman', 'Orchard', 'Gull', 'Sweater', 'Bakery',
+                'Rowboat', 'Mitten', 'Cellar', 'Lamplighter', 'Pier', 'Weathervane', 'Chandlery',
+                'Doorbell', 'Ledger', 'Hedgerow', 'Beacon', 'Marsh'];
+    var TAIL = ['in Winter', 'at Low Tide', 'on a Tuesday', 'and the Long Walk', 'Again',
+                'of Small Hours', 'in Translation', 'and Nothing Else', 'by Post', 'at Eleven'];
+    var seed = 20261130, out = [];
+    /* the HIGH bits, not `seed % m`: an LCG's low bits have a very short period, and the
+       first render of this list came back with `Ledger in Winter`, `Ledger in Winter II`,
+       `Tidy Ledger`, `The Ledger Again` and `Ledger on a Tuesday` within ten rows of each
+       other, which reads as a bug in the list rather than as a library */
+    function r(m) { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % m; }
+    for (var i = 0; i < n; i++) {
+      var shape = r(3), nm;
+      if (shape === 0) nm = ADJ[r(ADJ.length)] + ' ' + NOUN[r(NOUN.length)];
+      else if (shape === 1) nm = 'The ' + NOUN[r(NOUN.length)] + ' ' + TAIL[r(TAIL.length)];
+      else nm = NOUN[r(NOUN.length)] + ' ' + TAIL[r(TAIL.length)];
+      var isSeries = r(7) === 0;
+      var y = 1978 + r(46);
+      /* roughly one row in twelve holds a code only an off-cascade country gave it */
+      var off = r(12) === 0;
+      out.push({
+        nm: nm + (r(5) === 0 ? ' II' : ''),
+        yr: isSeries ? (y + '–' + (y + 2 + r(3))) : y,
+        kind: isSeries ? 'series' : 'movie',
+        tmdb: off ? (r(2) ? { FR: '10' } : { IT: '6+' }) : {}
+      });
+    }
+    return out;
+  }
+
+  var UNRATED = NAMED.concat(gen(125));          /* 148 rows */
+
+  /* 384 mapped + 5 on an unmapped code + 148 with no rating */
+  var LIBRARY_TOTAL = 537;
 
   /* ------------------------------------------------------------------- the ladder's numbers
      One row per mapped certification with the count of library items carrying it, so the
      ladder's chips ("0+ · 4 certs · 74 items") are a sum of this list and not three
-     hand-written numbers. 384 mapped + 5 on an unmapped code + 23 with no rating = 412. */
+     hand-written numbers. */
   var CERTS = [
     { v: 'A', sys: 'Denmark', n: 30 }, { v: 'Btl', sys: 'Sweden', n: 9 },
     { v: 'U', sys: 'BBFC', n: 23 }, { v: 'G', sys: 'MPA', n: 12 },
@@ -173,10 +280,10 @@ window.AR = (function () {
     { v: '18', sys: 'BBFC', n: 6 }, { v: 'NC-17', sys: 'MPA', n: 2 }
   ];
   /* the two codes seen in the library that the map has no row for — the tab's existing
-     "Unmapped certifications" list, and the reason state (f) can happen at all */
+     "Unmapped certifications" list, and the reason FR-2's last paragraph is needed */
   var UNMAPPED = [{ v: '9', sys: 'Norway', n: 2 }, { v: '6', sys: 'Norway', n: 3 }];
 
-  /* The ladder, built from CERTS + AGEMAP. `extra` is overrides counted into a rung. */
+  /* The ladder, built from CERTS + AGEMAP. `extra` is ages set here counted into a rung. */
   function ladder(extra) {
     var byAge = {};
     CERTS.forEach(function (c) {
@@ -190,10 +297,6 @@ window.AR = (function () {
         return { age: a, certs: byAge[a].certs, items: byAge[a].items, extra: byAge[a].extra };
       });
   }
-
-  /* ------------------------------------------------------------- who set an override, and when */
-  var SET_BY = 'admin';
-  var SET_WHEN = '29 Nov 2026';
 
   /* A deterministic poster stand-in: no artwork file is loaded, so no picture in this round
      can be a capture of anything. The gradient is a hash of the title and stays dark in both
@@ -210,10 +313,11 @@ window.AR = (function () {
   }
 
   return {
-    REGIONS: REGIONS, CASCADE: CASCADE, AGEMAP: AGEMAP, T: T, UNRATED: UNRATED,
+    REGIONS: REGIONS, CASCADE: CASCADE, AGEMAP: AGEMAP, T: T, SET: SET, UNRATED: UNRATED,
     CERTS: CERTS, UNMAPPED: UNMAPPED, LIBRARY_TOTAL: LIBRARY_TOTAL,
-    COLLECTION: COLLECTION, STUDIO: STUDIO, SET_BY: SET_BY, SET_WHEN: SET_WHEN,
-    tierFor: tierFor, resolve: resolve, trace: trace, outside: outside,
-    ageFor: ageFor, ageLabel: ageLabel, ladder: ladder, grad: grad, initials: initials
+    SET_BY: SET_BY, SET_WHEN: SET_WHEN, GAP: GAP, REPLACE: REPLACE,
+    tierFor: tierFor, resolve: resolve, trace: trace, outside: outside, ageFor: ageFor,
+    tmdbRating: tmdbRating, kindAtSave: kindAtSave, effective: effective,
+    ageLabel: ageLabel, ladder: ladder, grad: grad, initials: initials
   };
 })();

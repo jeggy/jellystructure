@@ -1,13 +1,18 @@
 /* agerating-kit.js — the two surfaces, built from agerating-data.js.
 
+   Revision 2 (2026-11-30), the owner's answer: a BARE AGE 0–18 set with a stepper, the two
+   kinds the server decides (*until TMDB rates it* / *replaces TMDB*), and the side-by-side
+   comparison in both directions.
+
    Two builders and nothing else:
      ARK.card(spec)  the title page's Age rating card, in whatever state `spec` describes
      ARK.tab(spec)   the Metadata → Age ratings tab's new section, likewise
 
-   Every rating, age, tier and reason in a picture comes out of AR's transcriptions of
-   CertificationResolver — the kit never writes a resolution out by hand. An override is a
-   parameter (`spec.ov`), which is how the server would hold it, so the same builder draws
-   the card with and without one and a difference in a picture is a difference in state.
+   Which age a card shows as in use, and whether it says TMDB took over, is NEVER written
+   out here: every state asks AR.effective(tmdb, set) and draws its answer. That is the one
+   place FR-2's table lives, so a picture cannot disagree with the spec by a typo. Likewise
+   the KIND of an age set here is AR.kindAtSave()'s answer against the map the title had at
+   save time, because under FR-1 the operator never picks it.
 
    The strings are collected at the top as STR, so the report's string list is read off this
    object rather than grepped out of the markup. The admin frontend has no i18n layer (its
@@ -23,67 +28,57 @@ window.ARK = (function () {
     b_cascade: 'region cascade',          /* shipped */
     b_none: 'no rating',
     b_set: 'set here',
+    b_tmdb: 'TMDB',
     none_lead: 'TMDB has no certification for this title, and neither has any country on your cascade. ' +
-               'Set one here and Ravilo uses it everywhere.',
+               'Set an age here and Ravilo uses it everywhere.',
     none_band: 'Treated as 18',
     none_band_sub: 'hidden from kids profiles',
     set_action: 'Set an age rating…',
     trace_none_hd: 'Cascade walked · no certification in any of its 5 regions',
-    trace_would_hd: 'Cascade would pick',
     tmdb_has_hd: 'TMDB has',
     tmdb_has_none: 'no rating for this title',
-    set_lead: 'Set in jellystructure, not by TMDB. Re-scans and TMDB pulls never overwrite it.',
+    set_lead: 'Set in jellystructure. Re-scans, TMDB pulls and Jellyfin imports never overwrite it.',
     set_by: 'Set by {who} · {when}',
-    replaced_hd: 'Replaced',
-    replaced_src: 'from TMDB, via your cascade ({region})',
-    use_tmdb: 'Use TMDB&rsquo;s {region} {code} instead',
-    later_note: 'TMDB now has {region} {code} ({age}) for this title. Your override still applies — ' +
-                'nothing changes by itself.',
+    /* the two kinds, in the spec's own words */
+    kind_gap_line: 'Used until TMDB has a rating for this title.',
+    kind_replace_line: 'Always used, whatever TMDB says.',
+    took_over_line: 'TMDB has rated this title since. Its rating is used.',
+    took_over_hd: 'TMDB took over',
     in_use: 'In use',
     from_tmdb: 'From TMDB',
-    switch_to: 'Use this instead',
-    nomap_note: '<b>{region} {code}</b> is not on your scale yet, so Ravilo still treats this title as ' +
-                '<b>18</b> and hides it from kids profiles.',
-    nomap_link: 'Map {code} on Metadata → Age ratings',
+    set_unused: 'Set here, not used',
+    use_mine: 'Use mine instead',
+    remove_mine: 'Remove mine',
     change: 'Change…',
-    clear: 'Clear override',
-    cleared_toast: 'Override cleared · this title follows TMDB again',
+    clear: 'Clear',
+    cleared_toast_18: 'Age rating cleared · this title is treated as 18 again',
+    cleared_toast_tmdb: 'Age rating cleared · this title follows TMDB again',
     saving: 'Saving…',
-    save_failed: 'The server refused the rating, so <b>nothing changed</b>. Try again.',
+    try_again: 'Try again',
+    save_failed: 'Couldn&rsquo;t save — <b>nothing changed</b>.',
     series_note: 'Applies to the whole series. Episodes keep the series&rsquo; rating.',
-    nfo_line: 'Written to this title&rsquo;s NFO as <span class="mono">&lt;mpaa&gt;{code}&lt;/mpaa&gt;</span>, ' +
-              'which is how Jellyfin sees it.',
-    later_hd: 'TMDB now has a different rating',
-    later_foot: 'Nothing changes by itself. The override stays until you clear it.',
-    nfo_none: 'Nothing is written to this title&rsquo;s NFO <span class="mono">&lt;mpaa&gt;</span> until a rating is set.',
+    nfo_none: 'The title&rsquo;s NFO is not changed: Jellyfin keeps whatever rating TMDB gives it. ' +
+              'Ravilo reads the age from jellystructure.',
     stored_line: 'Stored on the item &amp; filterable in the <a href="#/library">Library workbench</a>.',  /* shipped */
     also_has: 'TMDB also has: {list} — add a region to your cascade to use one.',                          /* shipped */
 
-    /* the picker */
+    /* the stepper */
     p_title: 'Set age rating',
     p_title_bulk: 'Set age rating for {n} titles',
-    p_region: 'Region',
-    p_code: 'Code',
+    p_age: 'Age',
     p_result: 'In Ravilo',
-    p_in_ravilo: '{age}, {label}',
-    p_replaces_none: 'Overrides TMDB for this title. TMDB has no rating for it.',
-    p_replaces: 'Overrides TMDB&rsquo;s {region} {code} ({age}) for this title.',
-    p_replaces_bulk: 'Overrides TMDB on all {n} titles. None of them has a TMDB rating.',
-    p_nomap: 'not on your scale',
-    p_nomap_line: '{code} has no age on your scale, so this stays <b>treated as 18</b> until you map it.',
-    p_set: 'Set {region} {code}',
-    p_set_age: 'Set age {age}',
+    p_will_gap: 'Used until TMDB rates this title',
+    p_will_replace: 'Replaces TMDB&rsquo;s {code} ({age}) on this title, always',
+    p_will_bulk: 'None of the {n} has a TMDB rating, so each is used until TMDB rates it.',
+    p_save: 'Save',
     p_apply: 'Apply to {n} titles',
-    p_apply_scope: 'Apply to {n} titles in {scope}',
     p_cancel: 'Cancel',
-    p_age_only: 'No certification code is stored, so the NFO&rsquo;s <span class="mono">&lt;mpaa&gt;</span> stays ' +
-                'empty and Jellyfin still sees no rating.',
 
     /* the tab's section */
     s_title: 'Titles with no age rating',
     s_sub: '{n} of {total} · treated as 18 and hidden from kids profiles in Ravilo',
     s_title_set: 'Age ratings set in jellystructure',
-    s_sub_set: '{n} titles · set here, and never overwritten by TMDB',
+    s_sub_set: '{n} titles · newest first',
     s_view_none: 'No rating ({n})',
     s_view_set: 'Set here ({n})',
     s_f_all: 'All reasons',
@@ -94,17 +89,20 @@ window.ARK = (function () {
     s_open: 'Open →',
     s_selected: '{n} selected',
     s_clear_sel: 'Clear selection',
-    s_applied: '{n} titles set to {region} {code} — {age}, {label} in Ravilo.',
-    s_sethere_sub: 'Every rating set in jellystructure, newest first. Clearing one puts the title back above.',
+    s_applied: '{n} titles set to age {age} — {label} in Ravilo.',
+    s_sethere_sub: 'Every age set in jellystructure. Clearing one puts the title back above.',
     s_clear_one: 'Clear',
     s_empty: 'Every movie and series has an age rating. Nothing is being treated as 18 for want of one.',
     s_ladder_nochip: 'no rating',
     s_ladder_incl: 'incl. {n} set here',
-    s_scope: 'Set a rating for',
-    s_scope_ticked: 'Ticked titles',
-    s_scope_coll: 'A collection',
-    s_scope_studio: 'A studio',
-    s_scope_count: '{n} titles · {m} with no rating'
+    s_took_hd: 'TMDB took over ({n})',
+    s_took_sub: 'TMDB has since rated these, so its rating is used and the age set here is not. Check each one.',
+    s_set_hd: 'In use ({n})',
+    s_kind_gap: 'until TMDB rates it',
+    s_kind_replace: 'replaces TMDB',
+    s_col_age: 'Age',
+    s_col_kind: 'Kind',
+    s_col_who: 'Set by'
   };
 
   function f(s, o) {
@@ -117,17 +115,6 @@ window.ARK = (function () {
   function cert(region, code) {
     return '<span class="cert lvl-' + AR.tierFor(code) + '"><span class="cert-rg">' + region +
       '</span><span class="cert-code">' + code + '</span></span>';
-  }
-  /* the age the map gives a code, as Ravilo states it */
-  function ageText(code) {
-    var a = AR.ageFor(code);
-    return a === null ? '18' : String(a);
-  }
-  function ageLabelFor(code) {
-    var a = AR.ageFor(code);
-    /* the band's bold slot is one short statement; the gate's reason belongs in the note
-       under it, which says it once and says it properly */
-    return a === null ? 'Treated as 18' : AR.ageLabel(a);
   }
 
   /* the shipped cascade trace box. `o.walk` is the compact form for the case where every
@@ -166,165 +153,149 @@ window.ARK = (function () {
     return '<div class="tiny muted" style="margin-top:8px;">' + f(STR.also_has, { list: list }) + '</div>';
   }
 
-  /* ----------------------------------------------------------------------------- the picker */
+  /* --------------------------------------------------------------------------- the stepper
 
-  /* spec: { region, code, bulk, scope, opt, title } */
-  function picker(p) {
-    var opt = p.opt || 'code';
-    /* option `age` picks no region and no code at all, which is the whole of the difference */
-    var reg = opt === 'code' ? AR.REGIONS[p.region] : null;
-    var rgRow = opt !== 'code' ? '' : AR.CASCADE.map(function (rg) {
-      return '<span class="ar-rg' + (rg === p.region ? ' on' : '') + '">' + rg + '</span>';
-    }).join('');
-    var codes = opt !== 'code' ? '' : reg.codes.map(function (c) {
-      var a = AR.ageFor(c), no = a === null;
-      return '<span class="ar-code' + (c === p.code ? ' on' : '') + (no ? ' nomap' : '') + '">' +
-        '<b>' + c + '</b><i>' + (no ? STR.p_nomap : '→ ' + a) + '</i></span>';
-    }).join('');
+     ONE component, three places: the card's popover, the phone's inline panel and the tab's
+     bulk panel. − / + over 0–18 (the tab's own shipped `.age-step`), the age it will mean in
+     Ravilo, and ONE line saying what will happen — which is the kind the server would decide
+     if it saved now, never a kind the operator picks.
 
-    var chosenAge = opt === 'code' ? AR.ageFor(p.code) : (p.age === undefined ? 0 : p.age);
-    var gate = chosenAge === null;
-    var preview = '<div class="ar-hd">' + STR.p_result + '</div>' +
-      '<div class="ar-prev' + (gate ? ' gate' : '') + '">' +
-      (opt === 'code' ? cert(p.region, p.code) + '<span class="ar-arrow">→</span>' : '') +
-      '<span class="ar-age">' + (gate ? '18' : chosenAge) + '</span>' +
-      '<span class="tiny">' + (gate ? 'treated as 18' : AR.ageLabel(chosenAge)) + '</span></div>' +
-      (gate ? '<div class="ar-note warn" style="margin-top:9px;"><span class="ar-ic">▲</span><span>' +
-        f(STR.p_nomap_line, { code: p.region + ' ' + p.code }) + '</span></div>' : '');
+     spec: { age, title, bulk, panel } */
+  function stepper(p) {
+    var age = p.age === undefined ? 0 : p.age;
+    var low = age <= 0, high = age >= 18;
 
-    /* what it replaces — stated in the picker, before anything is saved */
-    var repl;
-    if (p.bulk) repl = f(STR.p_replaces_bulk, { n: p.bulk });
+    /* what will happen, from the title's state NOW — AR.kindAtSave is the same function the
+       card's kinds come from, so the stepper's promise and the saved card cannot disagree */
+    var will;
+    if (p.bulk) will = f(STR.p_will_bulk, { n: p.bulk });
     else {
-      var r = p.title ? AR.resolve(p.title.tmdb) : null;
-      repl = r ? f(STR.p_replaces, { region: r.region, code: r.code, age: '→ ' + ageText(r.code) })
-               : STR.p_replaces_none;
+      var t = p.title ? AR.tmdbRating(p.title.tmdb) : null;
+      will = t ? f(STR.p_will_replace, { code: t.code, age: t.age }) : STR.p_will_gap;
     }
-
-    var confirm = p.bulk
-      ? (p.scope ? f(STR.p_apply_scope, { n: p.bulk, scope: p.scope }) : f(STR.p_apply, { n: p.bulk }))
-      : (opt === 'code' ? f(STR.p_set, { region: p.region, code: p.code })
-                        : f(STR.p_set_age, { age: chosenAge }));
-
-    var body;
-    if (opt === 'code') {
-      body =
-        '<div class="ar-msec"><div class="ar-hd">' + STR.p_region + '</div><div class="ar-rgs">' + rgRow + '</div>' +
-        '<div class="ar-sys">' + reg.name + ' · ' + reg.system + '</div></div>' +
-        '<div class="ar-msec"><div class="ar-hd">' + STR.p_code + '</div><div class="ar-codes">' + codes + '</div></div>' +
-        '<div class="ar-msec">' + preview +
-        '<div class="tiny muted" style="margin-top:9px;line-height:1.5;">' + repl + '</div></div>';
-    } else {
-      /* option `age`: the tab's own stepper, no code, nothing for <mpaa> to carry */
-      body =
-        '<div class="ar-msec"><div class="ar-hd">' + STR.p_result + '</div>' +
-        '<div class="row center" style="gap:10px;"><span class="age-step"><span class="st-btn">−</span>' +
-        '<span class="st-val">' + (p.age === undefined ? 0 : p.age) + '</span><span class="st-btn">+</span></span>' +
-        '<span class="tiny">' + AR.ageLabel(p.age === undefined ? 0 : p.age) + '</span></div>' +
-        '<div class="ar-note warn" style="margin-top:10px;"><span class="ar-ic">▲</span><span>' +
-        STR.p_age_only + '</span></div>' +
-        '<div class="tiny muted" style="margin-top:9px;line-height:1.5;">' + repl + '</div></div>';
-    }
+    var replaces = !p.bulk && p.title && AR.tmdbRating(p.title.tmdb);
 
     return '<div class="ar-menu open' + (p.panel ? ' ar-panel' : '') + '">' +
       '<div class="ar-mhd"><b>' + (p.bulk ? f(STR.p_title_bulk, { n: p.bulk }) : STR.p_title) + '</b></div>' +
-      body +
-      '<div class="ar-mft"><span class="btn sm primary">' + confirm + '</span>' +
+      '<div class="ar-msec">' +
+        '<div class="ar-hd">' + STR.p_age + '</div>' +
+        '<div class="ar-steprow">' +
+          '<span class="age-step ar-step"><span class="st-btn' + (low ? ' off' : '') + '">−</span>' +
+          '<span class="st-val">' + age + '</span>' +
+          '<span class="st-btn' + (high ? ' off' : '') + '">+</span></span>' +
+          '<span class="ar-stepv"><b>' + STR.p_result + '</b>' +
+          '<span class="tiny">' + AR.ageLabel(age) + '</span></span>' +
+        '</div>' +
+        '<div class="ar-note ' + (replaces ? 'warn' : 'info') + '" style="margin-top:11px;">' +
+        '<span class="ar-ic">' + (replaces ? '▲' : 'i') + '</span><span>' + will + '</span></div>' +
+      '</div>' +
+      '<div class="ar-mft"><span class="btn sm primary">' +
+      (p.bulk ? f(STR.p_apply, { n: p.bulk }) : STR.p_save) + '</span>' +
       '<span class="btn sm ghost">' + STR.p_cancel + '</span></div></div>';
+  }
+
+  /* ------------------------------------------------------- the side-by-side comparison
+
+     Two rows, one marked in use, used in BOTH directions: *replaces TMDB* puts the age set
+     here on top, *TMDB took over* puts TMDB's rating on top. The row that is in force is the
+     tinted one and carries the badge naming where it comes from, so the precedence rule is
+     structural rather than a sentence under the card.
+
+     a row: { label, badge:[class,text], chip:[region,code]|null, age, sub } */
+  function cmpRow(r, inUse) {
+    return '<div class="ar-cmp-r' + (inUse ? ' use' : '') + '">' +
+      '<div class="ar-cmp-top"><span class="ar-src">' + r.label + '</span>' +
+      (r.badge ? '<span class="badge ' + r.badge[0] + '">' + r.badge[1] + '</span>' : '') + '</div>' +
+      '<div class="ar-cmp-bot">' + (r.chip ? cert(r.chip[0], r.chip[1]) + '<span class="ar-arrow">→</span>' : '') +
+      '<span class="ar-to">' + r.age + '</span>' +
+      '<span class="tiny">' + AR.ageLabel(r.age) + '</span></div>' +
+      (r.sub ? '<div class="ar-cmp-sub">' + r.sub + '</div>' : '') + '</div>';
+  }
+  function cmp(a, b) {
+    return '<div class="ar-cmp">' + cmpRow(a, true) + cmpRow(b, false) + '</div>';
   }
 
   /* ------------------------------------------------------------------------------- the card
      spec:
        t        the title (its raw TMDB map is what the cascade walks)
-       ov       {region, code} — the override held in jellystructure, or null
-       picker   a picker spec to draw open, or null
+       set      the age set here: {age, kind, who, when}, or null
+       stepper  a stepper spec to draw open, or null
        phase    'saving' | 'error' | null
        cleared  draw the cleared confirmation toast beside the card
-       cmp      draw state (e) as the two-row comparison instead of a note
-       opt      'code' | 'age'
        series   the title is a series
   */
   function card(spec) {
-    var t = spec.t, ov = spec.ov || null, opt = spec.opt || 'code';
-    /* the picker hangs off the BUTTON that opens it, not off the card, so it appears under
+    var t = spec.t, set = spec.set || null;
+    /* the stepper hangs off the BUTTON that opens it, not off the card, so it appears under
        the control that was pressed rather than under everything */
-    var pick = spec.picker ? picker(spec.picker) : '';
-    var resolved = AR.resolve(t.tmdb);
-    var variant = ov ? ' ar-set' : (resolved ? '' : ' ar-none');
-    var badge = ov ? '<span class="badge ok">' + STR.b_set + '</span>'
-      : (resolved ? '<span class="badge info">' + STR.b_cascade + '</span>'
-                  : '<span class="badge warn">' + STR.b_none + '</span>');
+    var pick = spec.stepper ? stepper(spec.stepper) : '';
+    var eff = AR.effective(t.tmdb, set);          /* FR-2, the only precedence in the round */
+    var tr = eff.tmdb;                            /* TMDB's rating now, or null */
+
+    var variant, badge;
+    if (eff.source === 'set_here') {
+      variant = ' ar-set'; badge = '<span class="badge ok">' + STR.b_set + '</span>';
+    } else if (eff.source === 'tmdb') {
+      variant = eff.tookOver ? ' ar-took' : '';
+      badge = '<span class="badge info">' + (eff.tookOver ? STR.b_tmdb : STR.b_cascade) + '</span>';
+    } else {
+      variant = ' ar-none'; badge = '<span class="badge warn">' + STR.b_none + '</span>';
+    }
 
     var out = [];
     out.push('<div class="row center"><h4 style="margin:0;">' + STR.h_card + '</h4><span class="spacer"></span>' +
       badge + '</div>');
 
-    if (ov) {
-      /* ---- (c) (d) (e) (f) (i): a rating set in jellystructure ---- */
-      var gate = AR.ageFor(ov.code) === null;
-      out.push('<div class="ar-band set">' +
-        (opt === 'code' ? cert(ov.region, ov.code) + '<span class="ar-arrow">→</span>' : '') +
-        '<span class="ar-age' + (gate ? ' gate' : '') + '">' + ageText(ov.code) + '</span>' +
-        '<span class="ar-bt"><b>' + ageLabelFor(ov.code) + '</b></span></div>');
-      /* who and when sit under the band, not inside it: at 240px the chip, the arrow and the
-         age leave the band's text column four words wide (first render) */
-      out.push('<div class="tiny muted" style="margin-top:6px;">' +
-        f(STR.set_by, { who: AR.SET_BY, when: AR.SET_WHEN }) + '</div>');
-      out.push('<div class="tiny" style="margin-top:9px;">' + STR.set_lead + '</div>');
-      if (spec.series) out.push('<div class="tiny muted" style="margin-top:6px;">' + STR.series_note + '</div>');
+    if (set && eff.tookOver) {
+      /* ---- TMDB took over: the comparison the other way round ---- */
+      out.push(cmp(
+        { label: STR.in_use, badge: ['info', STR.b_tmdb], chip: [tr.region, tr.code], age: tr.age },
+        { label: STR.set_unused, chip: null, age: set.age, sub: f(STR.set_by, { who: set.who, when: set.when }) }
+      ));
+      out.push('<div class="ar-note warn"><span class="ar-ic">▲</span><span>' + STR.took_over_line + '</span></div>');
+      if (spec.series) out.push('<div class="tiny muted" style="margin-top:8px;">' + STR.series_note + '</div>');
+      out.push(alsoHas(t.tmdb));
+      out.push('<div class="pill-row ar-wrap" style="margin-top:11px;"><span class="btn sm fill" style="justify-content:center;">' +
+        STR.use_mine + '</span>' + pick + '</div>' +
+        '<div class="pill-row" style="margin-top:6px;"><span class="btn sm ghost fill" style="justify-content:center;">' +
+        STR.remove_mine + '</span></div>');
+      out.push('<div class="tiny muted" style="margin-top:9px;">' + STR.nfo_none + '</div>');
 
-      if (gate) {
-        out.push('<div class="ar-note warn"><span class="ar-ic">▲</span><span>' +
-          f(STR.nomap_note, { region: ov.region, code: ov.code }) + ' ' +
-          '<a href="#/settings?tab=metadata">' + f(STR.nomap_link, { code: ov.code }) + '</a></span></div>');
-      }
-
-      /* TMDB has gained a different rating since the override was set */
-      if (spec.later) {
-        var lr = AR.resolve(spec.later);
-        if (spec.cmp) {
-          out.push('<div class="ar-hd">' + STR.later_hd + '</div>');
-          out.push('<div class="ar-cmp">' +
-            '<div class="ar-cmp-r use"><span class="ar-src">' + STR.in_use + '</span>' +
-            cert(ov.region, ov.code) + '<span class="ar-to">→ ' + ageText(ov.code) + '</span></div>' +
-            '<div class="ar-cmp-r"><span class="ar-src">' + STR.from_tmdb + '</span>' +
-            cert(lr.region, lr.code) + '<span class="ar-to">→ ' + ageText(lr.code) + '</span></div></div>' +
-            '<div class="tiny muted" style="margin-top:7px;">' + STR.later_foot + '</div>' +
-            '<div class="pill-row" style="margin-top:9px;"><span class="btn sm ghost fill" style="justify-content:center;">' +
-            f(STR.use_tmdb, { region: lr.region, code: lr.code }) + '</span></div>');
-        } else {
-          out.push('<div class="ar-note warn"><span class="ar-ic">▲</span><span>' +
-            f(STR.later_note, { region: lr.region, code: lr.code, age: '→ ' + ageText(lr.code) }) + '</span></div>');
-          out.push('<div class="pill-row" style="margin-top:9px;"><span class="btn sm ghost fill" style="justify-content:center;">' +
-            f(STR.use_tmdb, { region: lr.region, code: lr.code }) + '</span></div>');
-        }
-      }
-
-      /* what the override replaced, or the fact that TMDB holds nothing */
-      if (resolved && !spec.later) {
-        out.push('<div class="ar-hd">' + STR.replaced_hd + '</div>' +
-          '<div class="row center" style="gap:9px;"><span class="ar-was">' + cert(resolved.region, resolved.code) +
-          '</span><span class="tiny muted">→ ' + ageText(resolved.code) + ' · ' +
-          f(STR.replaced_src, { region: resolved.region }) + '</span></div>' +
-          '<div class="pill-row" style="margin-top:9px;"><span class="btn sm ghost fill" style="justify-content:center;">' +
-          f(STR.use_tmdb, { region: resolved.region, code: resolved.code }) + '</span></div>');
-        out.push(traceBox(t.tmdb, { hd: STR.trace_would_hd, dim: true }));
-      } else if (!resolved && !spec.later) {
+    } else if (set) {
+      /* ---- an age set here, in force: the two kinds ---- */
+      var isReplace = set.kind === AR.REPLACE;
+      if (isReplace && tr) {
+        /* replaces TMDB — side by side, ours on top */
+        out.push(cmp(
+          { label: STR.in_use, badge: ['ok', STR.b_set], chip: null, age: set.age,
+            sub: f(STR.set_by, { who: set.who, when: set.when }) },
+          { label: STR.from_tmdb, chip: [tr.region, tr.code], age: tr.age }
+        ));
+        out.push('<div class="ar-note info"><span class="ar-ic">i</span><span>' +
+          STR.kind_replace_line + '</span></div>');
+      } else {
+        /* until TMDB rates it — one age, and the band states it */
+        out.push('<div class="ar-band set">' +
+          '<span class="ar-age">' + set.age + '</span>' +
+          '<span class="ar-bt"><b>' + AR.ageLabel(set.age) + '</b>' +
+          '<span class="tiny">' + f(STR.set_by, { who: set.who, when: set.when }) + '</span></span></div>');
+        out.push('<div class="ar-note info"><span class="ar-ic">i</span><span>' +
+          STR.kind_gap_line + '</span></div>');
         out.push('<div class="ar-hd">' + STR.tmdb_has_hd + '</div>' +
           '<div class="tiny muted">' + STR.tmdb_has_none + '</div>');
       }
+      out.push('<div class="tiny" style="margin-top:9px;">' + STR.set_lead + '</div>');
+      if (spec.series) out.push('<div class="tiny muted" style="margin-top:6px;">' + STR.series_note + '</div>');
       out.push(alsoHas(t.tmdb));
-
       out.push('<div class="pill-row ar-wrap" style="margin-top:11px;"><span class="btn sm fill" style="justify-content:center;">' +
         STR.change + '</span>' + pick + '</div>' +
         '<div class="pill-row" style="margin-top:6px;"><span class="btn sm ghost fill" style="justify-content:center;">' +
         STR.clear + '</span></div>');
-      out.push('<div class="tiny muted" style="margin-top:9px;">' +
-        (opt === 'code' ? f(STR.nfo_line, { code: ov.code }) : STR.nfo_none) + '</div>');
+      out.push('<div class="tiny muted" style="margin-top:9px;">' + STR.nfo_none + '</div>');
 
-    } else if (!resolved) {
-      /* ---- (a) (g): nothing resolves ---- */
-      out.push('<div class="ar-band none"><span class="ar-age">18</span>' +
+    } else if (!tr) {
+      /* ---- unrated: nothing resolves, nothing set. NO bare 18 as the rating (FR-5). ---- */
+      out.push('<div class="ar-band none"><span class="ar-ic">▲</span>' +
         '<span class="ar-bt"><b>' + STR.none_band + '</b><span class="tiny">' + STR.none_band_sub +
         '</span></span></div>');
       out.push('<div class="tiny" style="margin-top:9px;">' + STR.none_lead + '</div>');
@@ -335,12 +306,12 @@ window.ARK = (function () {
       }
       out.push('<div class="pill-row ar-wrap" style="margin-top:11px;"><span class="btn sm primary fill"' +
         (spec.phase === 'saving' ? ' style="justify-content:center;opacity:.55;"' : ' style="justify-content:center;"') +
-        '>' + (spec.phase === 'saving' ? STR.saving : (spec.phase === 'error' ? 'Try again' : STR.set_action)) +
+        '>' + (spec.phase === 'saving' ? STR.saving : (spec.phase === 'error' ? STR.try_again : STR.set_action)) +
         '</span>' + pick + '</div>');
       out.push('<div class="tiny muted" style="margin-top:9px;">' + STR.nfo_none + '</div>');
 
     } else {
-      /* ---- the shipped card, for reference: resolved from TMDB, no override ---- */
+      /* ---- the shipped card, for reference: resolved from TMDB, nothing set here ---- */
       out.push('<div class="tiny" style="margin-top:8px;">The certification shown in Ravilo is resolved by walking ' +
         'the global <b>region cascade</b> and using the first region TMDB has a rating for. ' +
         '<a href="#/settings?tab=metadata">Settings → Metadata →</a></div>');
@@ -353,7 +324,8 @@ window.ARK = (function () {
 
     return '<div class="ar-rail">' +
       '<div class="override' + variant + '">' + out.join('') + '</div>' +
-      (spec.cleared ? '<div class="toast">' + STR.cleared_toast + '</div>' : '') +
+      (spec.cleared ? '<div class="toast">' +
+        (AR.tmdbRating(t.tmdb) ? STR.cleared_toast_tmdb : STR.cleared_toast_18) + '</div>' : '') +
       '</div>';
   }
 
@@ -369,7 +341,7 @@ window.ARK = (function () {
     };
   }
 
-  /* the shipped ladder, optionally with the overrides counted in and the section's own chip */
+  /* the shipped ladder, optionally with the ages set here counted in and the section's chip */
   function ladder(o) {
     o = o || {};
     var rungs = AR.ladder(o.extra).map(function (r) {
@@ -388,6 +360,7 @@ window.ARK = (function () {
       '<span class="age-chip warn"><b>' + unmappedN + '</b><span class="tiny">unmapped</span></span></div>';
   }
 
+  /* a row of the NO RATING list */
   function row(r, o) {
     o = o || {};
     var why = reasonOf(r);
@@ -397,29 +370,57 @@ window.ARK = (function () {
       '<span class="ar-po" style="background:' + AR.grad(r.nm) + ';">' + AR.initials(r.nm) + '</span>' +
       '<span class="ar-tnm">' + r.nm + ' <i>' + r.yr + '</i></span>' +
       '<span class="ar-kind"><span class="badge flat">' + r.kind + '</span></span>' +
-      '<span class="ar-why">' + (o.why || why.html) + '</span>' +
-      '<span class="ar-go">' + (o.go || STR.s_open) + '</span></div>';
+      '<span class="ar-why">' + why.html + '</span>' +
+      '<span class="ar-go">' + STR.s_open + '</span></div>';
+  }
+
+  /* a row of the SET HERE list. Its own grid, because its columns are different ones: the
+     age in use, the kind of the age set here, who set it and when. A row where TMDB took
+     over carries TWO ages — the one in use and the stored one that is not. */
+  function setRow(r) {
+    var eff = AR.effective(r.tmdb, r.set);
+    var took = eff.tookOver;
+    return '<div class="ar-row ar-srow' + (took ? ' took' : '') + '">' +
+      '<span class="ar-po" style="background:' + AR.grad(r.nm) + ';">' + AR.initials(r.nm) + '</span>' +
+      '<span class="ar-tnm">' + r.nm + ' <i>' + r.yr + '</i></span>' +
+      '<span class="ar-kind"><span class="badge flat">' + r.kind + '</span></span>' +
+      '<span class="ar-agec">' +
+        (took ? cert(eff.tmdb.region, eff.tmdb.code) + '<span class="ar-arrow">→</span>' : '') +
+        '<b>' + eff.age + '</b>' +
+        (took ? '<span class="badge info">' + STR.b_tmdb + '</span>'
+              : '<span class="badge ok">' + STR.b_set + '</span>') +
+      '</span>' +
+      '<span class="ar-kindc">' +
+        (took ? '<b class="ar-tookw">' + STR.took_over_hd + '</b><span class="tiny">' +
+                  r.set.age + ' set here, not used</span>'
+              : '<span class="tiny">' + (r.set.kind === AR.REPLACE ? STR.s_kind_replace : STR.s_kind_gap) +
+                '</span>' +
+                (eff.tmdb ? '<span class="tiny muted">TMDB has ' + eff.tmdb.region + ' ' +
+                   eff.tmdb.code + ' → ' + eff.tmdb.age + '</span>' : '')) +
+      '</span>' +
+      '<span class="ar-who"><span class="tiny">' + r.set.who + '</span>' +
+        '<span class="tiny muted">' + r.set.when + '</span></span>' +
+      '<span class="ar-go">' + STR.s_clear_one + '</span></div>';
   }
 
   /* spec:
-       view     'none' (the unrated list) | 'set' (the overrides) | 'empty'
+       view     'none' (the no-rating list) | 'set' (the ages set here) | 'empty'
        sel      how many of the Pebble & Fern seven are ticked (0 = no selection)
-       picker   a picker spec to draw as a panel under the action bar
-       applied  {region, code, n} — the confirmation after an apply
-       scope    'collection' | 'studio' — the other bulk option
+       stepper  a stepper spec to draw as a panel under the action bar
+       applied  {age, n} — the confirmation after an apply
        ladder   draw the ladder above the section (default true)
+       rows     how many rows of the list to build (default all 148)
   */
   function tab(spec) {
     spec = spec || {};
     var showLadder = spec.ladder !== false;
     var applied = spec.applied || null;
-    var done = applied ? AR.UNRATED.slice(0, applied.n) : [];
     var left = applied ? AR.UNRATED.slice(applied.n) : AR.UNRATED;
     var out = [];
 
     if (showLadder) {
       out.push(ladder({
-        extra: applied ? { age: AR.ageFor(applied.code), n: applied.n } : null,
+        extra: applied ? { age: applied.age, n: applied.n } : null,
         noRating: spec.view === 'empty' ? 0 : left.length
       }));
     }
@@ -434,85 +435,87 @@ window.ARK = (function () {
       return out.join('');
     }
 
-    /* heading + the two views. The heading follows the view: a list of overrides under a
-       heading that says "no age rating" contradicts itself. */
-    var setN = applied ? applied.n : 0;
-    out.push('<div class="row center" style="margin:0 0 4px;flex-wrap:wrap;">' +
-      '<h3 style="margin:0;font-size:1.05rem;">' +
-      (spec.view === 'set' ? STR.s_title_set : STR.s_title) + '</h3>' +
-      '<span class="tiny muted" style="margin-left:10px;">' +
-      (spec.view === 'set' ? f(STR.s_sub_set, { n: setN })
-                           : f(STR.s_sub, { n: left.length, total: AR.LIBRARY_TOTAL })) + '</span></div>');
-    out.push('<div class="ar-filters"><span class="seg">' +
-      '<span class="' + (spec.view === 'set' ? '' : 'on') + '">' + f(STR.s_view_none, { n: left.length }) + '</span>' +
-      '<span class="' + (spec.view === 'set' ? 'on' : '') + '">' + f(STR.s_view_set, { n: setN }) + '</span>' +
-      '</span>');
-    if (spec.view !== 'set') {
-      var nothingN = left.filter(function (r) { return reasonOf(r).kind === 'nothing'; }).length;
-      var outsideN = left.length - nothingN;
-      out.push('<span class="chip active-chip">' + STR.s_f_all + '</span>' +
-        '<span class="chip ghost">' + f(STR.s_f_nothing, { n: nothingN }) + '</span>' +
-        '<span class="chip ghost">' + f(STR.s_f_outside, { n: outsideN }) + '</span>');
-    }
-    out.push('</div>');
-
-    if (applied && spec.view !== 'set') {
-      out.push('<div class="ar-note ok" style="margin-bottom:11px;"><span class="ar-ic">✓</span><span>' +
-        f(STR.s_applied, {
-          n: applied.n, region: applied.region, code: applied.code,
-          age: ageText(applied.code), label: AR.ageLabel(AR.ageFor(applied.code))
-        }) + '</span></div>');
-    }
-
+    /* ------------------------------------------------------------- the SET HERE view */
     if (spec.view === 'set') {
+      /* the seven bulk-set titles, then the two the brief names. Each carries the age set
+         here with its kind derived from the TMDB map it had at save time, so the view's
+         `until TMDB rates it` / `replaces TMDB` column is computed, never typed. */
+      var np0 = AR.T.nightPirates.nm;
+      /* the took-over title is its own story and must not also appear among the seven the
+         bulk frames set to 0 — the first render listed `…and the Night Pirates` twice, once
+         in each group, which reads as a defect in the list rather than as two states */
+      var gapRows = AR.UNRATED.filter(function (r) { return r.nm !== np0; }).slice(0, 7).map(function (r) {
+        return { nm: r.nm, yr: r.yr, kind: r.kind, tmdb: r.tmdb,
+                 set: { age: 0, kind: AR.kindAtSave(r.tmdb), who: AR.SET_BY, when: AR.SET_WHEN } };
+      });
+      var aq = AR.T.aquarium, np = AR.T.nightPirates;
+      var replaceRow = { nm: aq.nm, yr: aq.yr, kind: aq.kind, tmdb: aq.tmdb, set: AR.SET.aquarium };
+      var tookRow = { nm: np.nm, yr: np.yr, kind: np.kind, tmdb: np.tmdb, set: AR.SET.nightPirates };
+      var all = [tookRow].concat(gapRows, [replaceRow]);
+      var took = all.filter(function (r) { return AR.effective(r.tmdb, r.set).tookOver; });
+      var inUse = all.filter(function (r) { return !AR.effective(r.tmdb, r.set).tookOver; });
+
+      out.push('<div class="row center" style="margin:0 0 4px;flex-wrap:wrap;">' +
+        '<h3 style="margin:0;font-size:1.05rem;">' + STR.s_title_set + '</h3>' +
+        '<span class="tiny muted" style="margin-left:10px;">' + f(STR.s_sub_set, { n: all.length }) +
+        '</span></div>');
+      out.push('<div class="ar-filters"><span class="seg">' +
+        '<span>' + f(STR.s_view_none, { n: left.length }) + '</span>' +
+        '<span class="on">' + f(STR.s_view_set, { n: all.length }) + '</span></span></div>');
       out.push('<div class="tiny muted" style="margin:0 0 11px;">' + STR.s_sethere_sub + '</div>');
-      out.push('<div class="ar-list">' + done.map(function (r) {
-        return row(r, {
-          why: 'Set here · <b>' + applied.region + ' ' + applied.code + '</b> → ' + ageText(applied.code) +
-               ' · ' + AR.SET_BY + ', ' + AR.SET_WHEN,
-          go: STR.s_clear_one
-        });
-      }).join('') + '</div>');
+
+      /* TMDB took over FIRST, under its own heading — the operator has to check these */
+      if (took.length) {
+        out.push('<div class="ar-grp warn"><b>' + f(STR.s_took_hd, { n: took.length }) + '</b>' +
+          '<span class="tiny">' + STR.s_took_sub + '</span></div>');
+        out.push('<div class="ar-list">' + took.map(setRow).join('') + '</div>');
+      }
+      out.push('<div class="ar-grp"><b>' + f(STR.s_set_hd, { n: inUse.length }) + '</b></div>');
+      out.push('<div class="ar-list">' + inUse.map(setRow).join('') + '</div>');
       out.push('</div>');
       return out.join('');
     }
 
-    /* the scope row of the other bulk option */
-    if (spec.scope) {
-      var scopeName = spec.scope === 'collection' ? AR.COLLECTION : AR.STUDIO;
-      out.push('<div class="ar-scope"><span class="tiny muted">' + STR.s_scope + '</span>' +
-        '<span class="seg"><span>' + STR.s_scope_ticked + '</span>' +
-        '<span class="' + (spec.scope === 'collection' ? 'on' : '') + '">' + STR.s_scope_coll + '</span>' +
-        '<span class="' + (spec.scope === 'studio' ? 'on' : '') + '">' + STR.s_scope_studio + '</span></span>' +
-        '<span class="ar-sel"><span class="select" style="width:280px;">' + scopeName + ' ▾</span>' +
-        '<span class="tiny muted">' + f(STR.s_scope_count, { n: 7, m: 7 }) + '</span></span></div>');
+    /* ----------------------------------------------------------- the NO RATING view */
+    out.push('<div class="row center" style="margin:0 0 4px;flex-wrap:wrap;">' +
+      '<h3 style="margin:0;font-size:1.05rem;">' + STR.s_title + '</h3>' +
+      '<span class="tiny muted" style="margin-left:10px;">' +
+      f(STR.s_sub, { n: left.length, total: AR.LIBRARY_TOTAL }) + '</span></div>');
+    var nothingN = left.filter(function (r) { return reasonOf(r).kind === 'nothing'; }).length;
+    out.push('<div class="ar-filters"><span class="seg">' +
+      '<span class="on">' + f(STR.s_view_none, { n: left.length }) + '</span>' +
+      '<span>' + f(STR.s_view_set, { n: applied ? applied.n : 0 }) + '</span></span>' +
+      '<span class="chip active-chip">' + STR.s_f_all + '</span>' +
+      '<span class="chip ghost">' + f(STR.s_f_nothing, { n: nothingN }) + '</span>' +
+      '<span class="chip ghost">' + f(STR.s_f_outside, { n: left.length - nothingN }) + '</span></div>');
+
+    if (applied) {
+      out.push('<div class="ar-note ok" style="margin-bottom:11px;"><span class="ar-ic">✓</span><span>' +
+        f(STR.s_applied, { n: applied.n, age: applied.age, label: AR.ageLabel(applied.age) }) +
+        '</span></div>');
     }
 
-    /* the list */
     var sel = spec.sel || 0;
     out.push('<div class="ar-list">' + left.map(function (r, i) {
-      return row(r, sel ? { sel: 1, on: i < sel && r.pf === 1 } : (spec.scope ? { sel: 1, on: r.pf === 1 } : {}));
+      return row(r, sel ? { sel: 1, on: i < sel && r.pf === 1 } : {});
     }).join('') + '</div>');
 
-    /* the action bar a selection raises */
-    if (sel || spec.scope) {
-      var n = spec.scope ? 7 : sel;
+    /* the action bar a selection raises. `position: sticky; bottom` in production, which is
+       what keeps it in view over a 148-row list — the frame scrolls so the picture shows it
+       doing that rather than asserting it. */
+    if (sel) {
       out.push('<div class="ar-bulk"><span class="ar-chk some">–</span>' +
-        '<span class="ar-n">' + f(STR.s_selected, { n: n }) + '</span>' +
-        (spec.scope ? '<span class="tiny muted">' + (spec.scope === 'collection' ? AR.COLLECTION : AR.STUDIO) +
-          '</span>' : '<span class="btn sm ghost">' + STR.s_clear_sel + '</span>') +
+        '<span class="ar-n">' + f(STR.s_selected, { n: sel }) + '</span>' +
+        '<span class="btn sm ghost">' + STR.s_clear_sel + '</span>' +
         '<span class="ar-wrap" style="margin-left:auto;"><span class="btn sm primary">' +
-        f(STR.p_title_bulk, { n: n }) + '</span></span></div>');
-      if (spec.picker) {
-        var p = Object.assign({}, spec.picker, { bulk: n, panel: true });
-        if (spec.scope) p.scope = spec.scope === 'collection' ? AR.COLLECTION : AR.STUDIO;
-        out.push(picker(p));
-      }
+        f(STR.p_title_bulk, { n: sel }) + '</span>' +
+        (spec.stepper ? stepper(Object.assign({}, spec.stepper, { bulk: sel, panel: true })) : '') +
+        '</span></div>');
     }
 
     out.push('</div>');
     return out.join('');
   }
 
-  return { card: card, tab: tab, picker: picker, ladder: ladder, STR: STR, f: f };
+  return { card: card, tab: tab, stepper: stepper, ladder: ladder, STR: STR, f: f };
 })();
