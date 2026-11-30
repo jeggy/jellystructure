@@ -208,7 +208,7 @@ code, .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; fon
    class already opens is named here, so a new popup is covered by the marker and needs no line of its own.
    A popup's own surface is opaque: var(--fill) with .menu's border, radius and shadow, never a .card or a .box. */
 :is(.card, .box, .rav-tab-section):has(.pop-open, .menu-wrap.open, .split.open, .lmenu.open, .cw-pick, .rc-add.open,
-  .sp-menu.open, .chk-pop.open, .mu-fc.open, .help-dot:hover) { position: relative; z-index: 30; }
+  .sp-menu.open, .chk-pop.open, .mu-fc.open, .ar-menu.open, .help-dot:hover) { position: relative; z-index: 30; }
 
 .grid { display: grid; gap: 16px; }
 .row { display: flex; gap: 14px; }

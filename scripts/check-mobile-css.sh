@@ -94,6 +94,31 @@ check "$DETAIL" "Episode order row (.eporder)"                  ".eporder {"
 check "$DETAIL" "Episode order field does not stretch its .seg" ".eporder .field {"
 check "$DETAIL" "Episode order provenance note (.eporder-prov)" ".eporder .eporder-prov {"
 check "$DETAIL" "Episode order note, light theme"               "[data-theme=\"light\"] .eporder .eporder-prov"
+# DEB-6461 (DEB-6297, FR-5 / FR-10) — the Age rating card on the title page, promoted by hand from the
+# design round `age-rating-overrides` revision 2. Two of these are corrections to rules that shipped
+# BEFORE the round and are the spec's FR-10, so they are the ones to read first if this block ever goes
+# red: `.cert`'s three declarations (without them `US PG-13` is clipped to `P 13` in the 240 px rail,
+# which was live on prod) and the light-theme amber (without it `--warn` text is unreadable on white).
+check "$DETAIL" "age rating card: .cert may not shrink, FR-10 fix 1" \
+  "vertical-align: middle; flex: none; }"
+check "$DETAIL" "age rating card: .cert's two halves stay whole, FR-10 fix 1" \
+  "background: var(--fill-3); padding: 0 6px; white-space: nowrap; }"
+check "$DETAIL" "age rating card: the stepper popover's anchor (.ar-wrap)" ".ar-wrap { position: relative; }"
+check "$DETAIL" "age rating card: the three state variants (.override.ar-*)" ".override.ar-took {"
+check "$DETAIL" "age rating card: the band does NOT flex-wrap (the age is not a stray digit)" \
+  ".ar-band { display: flex; align-items: center; gap: 10px; margin-top: 10px;"
+check "$DETAIL" "age rating card: the band's text column (.ar-band .ar-bt)" ".ar-band .ar-bt { min-width: 0; flex: 1; }"
+check "$DETAIL" "age rating card: the state note (.ar-note)" ".ar-note {"
+check "$DETAIL" "age rating card: the cascade walk strip (.ar-walk)" ".ar-walk {"
+check "$DETAIL" "age rating card: the side-by-side comparison (.ar-cmp)" ".ar-cmp {"
+check "$DETAIL" "age rating card: TMDB-took-over tints the OTHER row (.ar-took .ar-cmp-r.use)" \
+  ".ar-took .ar-cmp-r.use {"
+check "$DETAIL" "age rating card: the stepper popover (.ar-menu)" ".ar-menu { position: absolute;"
+check "$DETAIL" "age rating card: the shipped .age-step one size up (.ar-step)" ".age-step.ar-step .st-btn {"
+check "$DETAIL" "age rating card: light-theme amber, FR-10 fix 2" \
+  "[data-theme=\"light\"] .ar-took .ar-cmp-r.use .ar-src { color: #9a6a06; }"
+check "$DETAIL" "age rating card: the stepper is a PANEL at phone width, not a popover" \
+  ".ar-menu { position: static; width: 100%; margin-top: 8px;"
 
 # ---- wf.css --------------------------------------------------------------------------------------
 # Phase 117/146 — dashboard "Needs your attention" breakdown grid.
@@ -110,6 +135,11 @@ check "$WF" "hero thumbnail (.hero-thumb)" ".hero-thumb {"
 # Settings — age-rating cascade editor (Phase 155).
 check "$WF" "age-rating cascade list (.rc-list)" ".rc-list {"
 check "$WF" "age-rating cascade item (.rc-item)" ".rc-item {"
+# DEB-6461 (DEB-6297, FR-5) — the Age rating card's stepper popover joins the :has() lift list. Without
+# it the card holding an open stepper keeps its own stacking context and the NEXT card paints over the
+# popover and takes its clicks (the DEB-5688 FR-3 class of bug). One token, easy to lose in a copy.
+check "$WF" "an open age-rating stepper lifts its card (.ar-menu.open in the :has list)" \
+  ".mu-fc.open, .ar-menu.open, .help-dot:hover)"
 # Error/alert banner.
 check "$WF" "alert banner (.alert-bad)" ".alert-bad {"
 # FR-167-3 — self-hosted fonts (design/app/fonts/*.woff2), replacing the Google Fonts @import the CSP
@@ -469,6 +499,33 @@ if printf '%s' "$PROCCODE" | grep -qE "https?:"; then
   echo "             (a served stylesheet never gains one — hosted fonts are a mockup thing only)"
   fail=1
 fi
+
+# ---- metadata.css --------------------------------------------------------------------------------
+# DEB-6461 (DEB-6297, FR-8 / FR-9 / FR-10) — the Age ratings tab's two new views, promoted by hand from
+# the design round `age-rating-overrides` revision 2. This file had no row here at all before, which is
+# the usual reason a block goes missing unnoticed. Three of these are decisions rather than scaffolding:
+# the sticky selection bar (148 titles have no rating on the instance this was measured on, so a bar at
+# the end of the list is unreachable while ticking), the Set here view's own grid (its columns answer
+# different questions from the no-rating list's), and the light-theme amber on `.age-chip.warn b`, which
+# is a SHIPPED chip the round corrected and the spec's FR-10 second fix.
+METACSS="design/app/metadata.css"
+check "$METACSS" "age ratings tab: the section (.ar-sec)"               ".ar-sec { margin-top: 26px; }"
+check "$METACSS" "age ratings tab: the no-rating row grid (.ar-row)"    ".ar-row { display: grid; grid-template-columns: 20px 34px"
+check "$METACSS" "age ratings tab: the tick (.ar-chk)"                  ".ar-chk { width: 18px; height: 18px;"
+check "$METACSS" "age ratings tab: the Set here row's own grid (.ar-srow)" ".ar-row.ar-srow { grid-template-columns: 34px"
+check "$METACSS" "age ratings tab: a TMDB-took-over row is amber (.ar-srow.took)" ".ar-row.ar-srow.took {"
+check "$METACSS" "age ratings tab: the kind column (.ar-kindc)"         ".ar-kindc {"
+check "$METACSS" "age ratings tab: the group heading (.ar-grp)"         ".ar-grp {"
+check "$METACSS" "age ratings tab: the selection bar STAYS IN VIEW (FR-9)" \
+  "position: sticky; bottom: 14px; z-index: 6; }"
+check "$METACSS" "age ratings tab: the bulk stepper opens UPWARD (.ar-menu.ar-panel)" \
+  ".ar-menu.ar-panel { width: 420px; left: auto; right: 0; top: auto; bottom: calc(100% + 8px);"
+check "$METACSS" "age ratings tab: the empty state (.ar-empty)"         ".ar-empty {"
+check "$METACSS" "age ratings tab: the ladder's no-rating chip (.ar-nochip)" ".age-chip.ar-nochip b {"
+check "$METACSS" "age ratings tab: light-theme amber incl. the SHIPPED unmapped chip, FR-10 fix 2" \
+  "[data-theme=\"light\"] .age-chip.warn b { color: #9a6a06; }"
+check "$METACSS" "age ratings tab: the narrow tier restacks both row grids" \
+  ".ar-row.ar-srow { grid-template-columns: 34px minmax(0,1fr) auto; }"
 
 # ---- ai.css --------------------------------------------------------------------------------------
 # The AI page's Auto-fetch surfaces. Round 2 (`admin-ai`) drew the page; round `auto-fetch-states`

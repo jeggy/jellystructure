@@ -12,9 +12,15 @@
   .tag-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 
   /* age-rating certification badge + resolution trace (region cascade) */
-  .cert { display: inline-flex; align-items: stretch; overflow: hidden; border-radius: 7px; border: 1px solid var(--line-2); line-height: 1; vertical-align: middle; }
-  .cert .cert-rg { display: inline-flex; align-items: center; font-size: .62rem; font-weight: 700; letter-spacing: .5px; color: var(--ink-soft); background: var(--fill-3); padding: 0 6px; }
-  .cert .cert-code { display: inline-flex; align-items: center; font-size: .78rem; font-weight: 800; color: #fff; padding: 4px 8px; }
+  /* DEB-6461 (DEB-6297, FR-10) — `flex: none` and the two `white-space`, found by the age-rating
+     round's render and NOT scaffolding: `.cert` is an inline-flex of two spans with no `flex` of
+     its own, so wherever it is a FLEX CHILD it is allowed to shrink, and at the title page's
+     240 px left rail it does. `DK A` lost its code half entirely and `US PG-13` was clipped to
+     `P 13` inside the cascade trace below, on the card as it shipped. Guarded by
+     scripts/check-mobile-css.sh — keep these three declarations. */
+  .cert { display: inline-flex; align-items: stretch; overflow: hidden; border-radius: 7px; border: 1px solid var(--line-2); line-height: 1; vertical-align: middle; flex: none; }
+  .cert .cert-rg { display: inline-flex; align-items: center; font-size: .62rem; font-weight: 700; letter-spacing: .5px; color: var(--ink-soft); background: var(--fill-3); padding: 0 6px; white-space: nowrap; }
+  .cert .cert-code { display: inline-flex; align-items: center; font-size: .78rem; font-weight: 800; color: #fff; padding: 4px 8px; white-space: nowrap; }
   .cert.lvl-0 .cert-code { background: #2e9e6b; }
   .cert.lvl-1 .cert-code { background: #3a9bd6; }
   .cert.lvl-2 .cert-code { background: #d69a2a; color: #1a1204; }
@@ -615,6 +621,143 @@
 [data-theme="light"] .cv-unk, [data-theme="light"] .cv-offb b { color: #9a6a06; }
 [data-theme="light"] .cv-ico.pth { color: #c23b2d; border-color: #c23b2d; }
 [data-theme="light"] .cv-steps li.x i { color: #c23b2d; border-color: #c23b2d; }
+
+/* ============================================================================================
+   THE AGE RATING CARD — DEB-6461, promoted by hand from the design round
+   `age-rating-overrides` revision 2, for the spec
+   specs/requirements/an-age-rating-can-be-set-in-jellystructure.md (DEB-6297, FR-5).
+
+   An operator gives a title an age 0-18 when TMDB has none or has the wrong one. The age
+   carries a KIND the server decides when saving (FR-1): `until TMDB rates it` if the title had
+   no TMDB rating then, `replaces TMDB` if it had one. The card renders in every state FR-5
+   names, and it renders NOTHING of its own: which age is in use, and whether TMDB has taken
+   over, is the server's answer (FR-6) and the card draws it.
+
+   The shell stays `.override` (app.css). A variant class says which kind of state it is in, and
+   each variant also carries its own WORD in the header badge, so the difference between "no
+   rating", "region cascade", "set here" and "TMDB" never rests on a tint alone.
+   Guarded by scripts/check-mobile-css.sh — every rule here is hand-authored.
+   ============================================================================================ */
+.ar-wrap { position: relative; }                       /* the stepper popover's anchor */
+.override.ar-none { border-color: rgba(245,181,66,.45); background: var(--warn-soft); }
+.override.ar-set { border-color: rgba(123,110,240,.45); }
+.override.ar-took { border-color: rgba(245,181,66,.45); }
+
+/* the band: what Ravilo uses, stated once, at the top of the card. The unrated state's band
+   carries NO number — an unrated title is treated as 18 and 18 is not its rating (FR-5).
+   NOT `flex-wrap: wrap`: at the 240 px rail the age plus the date line come to within a pixel
+   or two of the content box, and a wrapping band answers that by putting the age on a line of
+   its own, where it reads as a stray digit above an unrelated label. */
+.ar-band { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 11px;
+  border-radius: 9px; background: var(--fill-2); border: 1px solid var(--line-2); }
+.ar-band.set { background: var(--hi-soft); border-color: rgba(123,110,240,.42); }
+.ar-band.none { background: rgba(245,181,66,.10); border-color: rgba(245,181,66,.42); }
+.ar-band .ar-age { font-family: 'JetBrains Mono', monospace; font-size: 1.7rem; font-weight: 700;
+  line-height: 1; flex: none; }
+.ar-band.none .ar-ic { color: var(--warn); font-size: .95rem; line-height: 1.2; }
+.ar-band .ar-bt { min-width: 0; flex: 1; }
+.ar-band .ar-bt b { display: block; font-size: .82rem; line-height: 1.3; }
+.ar-band .ar-bt .tiny { display: block; color: var(--ink-soft); }
+
+/* an uppercase micro-heading over a block, the same one the language card uses over its dimmed
+   trace (.mlang-trace-hd); named here because this card is not about language */
+.ar-hd { font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim);
+  font-family: 'JetBrains Mono', monospace; margin: 12px 0 7px; }
+
+/* a line the card has to say about its own state. Tint by meaning, word first. */
+.ar-note { display: flex; gap: 9px; align-items: flex-start; margin-top: 10px; padding: 9px 11px;
+  border-radius: 9px; font-size: .78rem; line-height: 1.5; border: 1px solid transparent; }
+.ar-note .ar-ic { flex: none; font-size: .9rem; line-height: 1.3; }
+.ar-note.warn { background: var(--warn-soft); border-color: rgba(245,181,66,.4); }
+.ar-note.warn .ar-ic { color: var(--warn); }
+.ar-note.bad { background: var(--bad-soft); border-color: rgba(255,111,97,.4); }
+.ar-note.bad .ar-ic { color: var(--bad); }
+.ar-note.ok { background: var(--ok-soft); border-color: rgba(45,212,154,.4); }
+.ar-note.ok .ar-ic { color: var(--ok); }
+.ar-note.info { background: var(--info-soft); border-color: rgba(63,182,245,.4); }
+.ar-note.info .ar-ic { color: var(--info); font-family: 'JetBrains Mono', monospace; font-weight: 700; }
+.ar-note b { color: var(--ink); }
+
+/* secondary, not invisible: the trace rows inside carry their own .55/.4 opacity, and the
+   round's first render multiplied the two into something nobody could read */
+.ar-dim { opacity: .62; }
+
+/* the cascade walk when NOTHING matched: five rows that all say "no certification" is five
+   wrapped lines of the same sentence at 240 px. The heading says what they add up to and the
+   strip says which regions were walked, in the order they were walked. */
+.ar-walk { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; padding: 10px 11px;
+  border-radius: 9px; background: var(--bg-2); border: 1px solid var(--line); }
+.ar-walk .rc-cc { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: .66rem;
+  padding: 2px 6px; border-radius: 5px; background: var(--fill-3); color: var(--ink-soft);
+  text-decoration: line-through; }
+.ar-arrow { color: var(--ink-dim); font-size: .78rem; }
+
+/* THE COMPARISON (FR-5), used in BOTH directions: an age that replaces TMDB puts itself on top,
+   and an age TMDB has taken over puts TMDB's rating on top. The row in force is the tinted one
+   and carries the badge naming where it comes from, so the owner's precedence rule is
+   structural rather than a sentence under the card.
+   Two lines per row, not one: at 240 px a label, a badge, a chip, an arrow and an age on one
+   line leave the label column about four words wide. */
+.ar-cmp { margin-top: 10px; border: 1px solid var(--line-2); border-radius: 9px; padding: 0 11px;
+  background: var(--fill-2); overflow: hidden; }
+.ar-cmp-r { padding: 9px 0; }
+.ar-cmp-r + .ar-cmp-r { border-top: 1px dashed var(--line); }
+.ar-cmp-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.ar-cmp-r .ar-src { font-size: .66rem; letter-spacing: .08em; text-transform: uppercase;
+  font-family: 'JetBrains Mono', monospace; color: var(--ink-dim); }
+.ar-cmp-bot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; }
+.ar-cmp-r .ar-to { font-family: 'JetBrains Mono', monospace; font-size: 1.05rem; font-weight: 700; }
+.ar-cmp-sub { font-size: .72rem; color: var(--ink-soft); margin-top: 4px; }
+.ar-cmp-r.use { background: var(--hi-soft); margin: 0 -11px; padding: 9px 11px; }
+.ar-cmp-r.use .ar-src { color: var(--acc-ink); }
+/* when TMDB has taken over, the row in force is TMDB's and the stored age is the dimmed one */
+.ar-took .ar-cmp-r.use { background: var(--warn-soft); }
+.ar-took .ar-cmp-r.use .ar-src { color: var(--warn); }
+.ar-took .ar-cmp-r:not(.use) { opacity: .72; }
+
+/* THE STEPPER POPOVER — one component, three places: this card's popover, the phone's inline
+   panel and the Age ratings tab's bulk panel (metadata.css gives it .ar-panel). The control
+   itself is metadata.css's shipped `.age-step`, one size up. Its one line says what will
+   happen, which is the KIND the server would decide if it saved now — never a kind the
+   operator picks (FR-1).
+   The surface is var(--fill) with the shipped menu's border, radius and shadow, never a .card
+   or a .box (wf.css's note), and `.ar-menu.open` is in wf.css's :has() lift list or an open
+   stepper is painted under the next card. */
+.ar-menu { position: absolute; z-index: 40; left: 0; top: calc(100% + 6px); width: 306px;
+  background: var(--fill); border: 1px solid var(--line-2); border-radius: 13px;
+  box-shadow: 0 26px 60px rgba(0,0,0,.55); overflow: hidden; display: none; }
+.ar-menu.open { display: block; }
+.ar-mhd { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.ar-mhd b { font-size: .86rem; }
+.ar-msec { padding: 11px 12px; }
+.ar-msec + .ar-msec { border-top: 1px solid var(--line); }
+.ar-msec > .ar-hd { margin-top: 0; }
+.ar-steprow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.age-step.ar-step .st-btn { width: 32px; height: 32px; font-size: 1.05rem; }
+.age-step.ar-step .st-val { font-size: 1.25rem; min-width: 52px; }
+/* a bound of the range is shown reached, not hidden: 0 and 18 are both legitimate answers */
+.age-step.ar-step .st-btn.off { opacity: .4; }
+.ar-stepv { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ar-stepv b { font-size: .66rem; letter-spacing: .08em; text-transform: uppercase;
+  font-family: 'JetBrains Mono', monospace; color: var(--ink-dim); font-weight: 700; }
+.ar-stepv .tiny { color: var(--ink); }
+.ar-mft { display: flex; gap: 8px; padding: 11px 12px; border-top: 1px solid var(--line); }
+.ar-mft .btn { flex: 1; justify-content: center; }
+
+/* DEB-6461 (DEB-6297, FR-10) — the light theme. --warn (#f5b542) is tuned for dark surfaces and
+   is too pale to read as ink on a light one, which is why wf.css already overrides .badge.warn
+   to #9a6a06 under [data-theme="light"] and nothing else. Every amber TEXT this card
+   introduces takes that same value. Guarded by scripts/check-mobile-css.sh. */
+[data-theme="light"] .ar-band.none .ar-ic,
+[data-theme="light"] .ar-note.warn .ar-ic,
+[data-theme="light"] .ar-took .ar-cmp-r.use .ar-src { color: #9a6a06; }
+
+/* The admin's narrow tier. A 306 px popover at 412 px would cover the very lines the card uses
+   to explain itself, so it becomes a panel in the flow and PUSHES instead of hiding. Pushing
+   costs a scroll; hiding costs the explanation. Guarded by scripts/check-mobile-css.sh. */
+@media (max-width: 640px) {
+  .ar-menu { position: static; width: 100%; margin-top: 8px; border-radius: var(--radius-s); box-shadow: none; }
+}
 
 @media (max-width: 640px) {
   .cv-pvt { grid-template-columns: minmax(0,1fr); }

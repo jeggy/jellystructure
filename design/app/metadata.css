@@ -61,3 +61,95 @@
   .unmapped-row { display: flex; align-items: center; gap: 12px; padding: 10px 13px; border: 1px solid rgba(245,181,66,.4);
     background: var(--warn-soft); border-radius: var(--radius-s); }
   .unmapped-row .host-name { font-family: 'JetBrains Mono', monospace; font-size: .8rem; color: var(--ink); }
+
+/* ============================================================================================
+   TITLES WITH NO AGE RATING / AGE RATINGS SET IN JELLYSTRUCTURE — DEB-6461, promoted by hand
+   from the design round `age-rating-overrides` revision 2, for the spec
+   specs/requirements/an-age-rating-can-be-set-in-jellystructure.md (DEB-6297, FR-8, FR-9).
+
+   A section on the existing Age ratings tab, between the Normalized scale ladder and
+   Certification mappings. Two views: every title the cascade resolves nothing for, and every
+   age set in jellystructure. The stepper the bulk action opens is the title page's own —
+   detail.css owns `.ar-menu`, and this file only turns it into a panel.
+   Guarded by scripts/check-mobile-css.sh — every rule here is hand-authored.
+   ============================================================================================ */
+  .ar-sec { margin-top: 26px; }
+  .ar-filters { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin: 11px 0; }
+  .ar-list { display: flex; flex-direction: column; gap: 6px; }
+  .ar-row { display: grid; grid-template-columns: 20px 34px minmax(0,440px) 84px minmax(0,1fr) auto;
+    gap: 13px; align-items: center; padding: 8px 13px; border-radius: var(--radius-s);
+    background: var(--fill-2); border: 1px solid var(--line); }
+  .ar-row.on { background: var(--hi-soft); border-color: rgba(123,110,240,.5); }
+  .ar-row.go { cursor: pointer; }
+  .ar-row.go:hover { border-color: var(--hi); }
+  .ar-po { width: 34px; height: 50px; border-radius: 5px; display: flex; align-items: center; justify-content: center;
+    font-family: 'JetBrains Mono', monospace; font-size: .6rem; font-weight: 600; color: rgba(255,255,255,.82);
+    border: 1px solid var(--line-2); }
+  .ar-tnm { font-size: .88rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ar-tnm i { font-style: normal; font-weight: 400; color: var(--ink-soft); }
+  .ar-why { font-size: .76rem; color: var(--ink-soft); min-width: 0; }
+  .ar-why b { color: var(--ink); font-weight: 600; }
+  .ar-why .mono-cert { font-size: .7rem; padding: 1px 6px; min-width: 0; }
+  .ar-go { font-size: .78rem; color: var(--acc-ink); white-space: nowrap; }
+  .ar-chk { width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line-2);
+    background: var(--fill); display: inline-flex; align-items: center; justify-content: center;
+    font-size: .68rem; color: transparent; cursor: pointer; }
+  .ar-chk.on { background: var(--hi); border-color: transparent; color: #fff; }
+  .ar-chk.some { background: var(--hi-soft); border-color: var(--hi); color: var(--acc-ink); }
+
+  /* THE SET HERE VIEW's own row: different columns, because it answers different questions —
+     which age is in use, what KIND the stored age is, and who set it when. A row where TMDB
+     took over carries TWO ages, the one in use and the stored one that is not (FR-2). */
+  .ar-row.ar-srow { grid-template-columns: 34px minmax(0,380px) 84px 190px minmax(0,1fr) 110px auto; }
+  .ar-row.ar-srow.took { background: var(--warn-soft); border-color: rgba(245,181,66,.45); }
+  .ar-agec { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .ar-agec b { font-family: 'JetBrains Mono', monospace; font-size: 1rem; }
+  .ar-kindc { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: .76rem; }
+  .ar-kindc .ar-tookw { color: var(--warn); font-size: .76rem; }
+  .ar-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+
+  /* a heading over a group of rows. The one thing in the Set here view that has to be read
+     before the rows under it: TMDB took over on those, so they come first (FR-8). */
+  .ar-grp { display: flex; flex-direction: column; gap: 2px; margin: 14px 0 7px; }
+  .ar-grp b { font-size: .82rem; }
+  .ar-grp .tiny { color: var(--ink-soft); }
+  .ar-grp.warn b { color: var(--warn); }
+
+  /* The action bar a selection raises (FR-9). STICKY, which is the point and not a flourish:
+     there are 148 titles with no rating on the instance this was measured on, so a bar at the
+     end of the list is a bar nobody ticking can reach. Keep `position: sticky`. */
+  .ar-bulk { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; margin-top: 11px;
+    padding: 11px 14px; border-radius: var(--radius-s); background: var(--fill);
+    border: 1px solid var(--hi); box-shadow: var(--shadow); position: sticky; bottom: 14px; z-index: 6; }
+  .ar-bulk .ar-n { font-size: .88rem; font-weight: 600; }
+  .ar-bulk .ar-wrap { margin-left: auto; }
+  /* the card's stepper as a panel for a bulk set. It opens UPWARD out of the button at the
+     bar's right end, because the bar itself is pinned to the bottom of the viewport. */
+  .ar-menu.ar-panel { width: 420px; left: auto; right: 0; top: auto; bottom: calc(100% + 8px); display: block; }
+
+  .ar-empty { padding: 18px 20px; border-radius: var(--radius-s); background: var(--fill-2);
+    border: 1px solid var(--line); font-size: .88rem; color: var(--ink); }
+
+  /* the ladder's own chip for the count this section owns, beside the existing `n unmapped` */
+  .age-chip.ar-nochip b { color: var(--warn); }
+
+/* DEB-6461 (DEB-6297, FR-10) — the light theme. --warn (#f5b542) is tuned for dark surfaces, so
+   every amber TEXT takes the #9a6a06 wf.css already gives .badge.warn under
+   [data-theme="light"]. `.age-chip.warn b` is the SHIPPED `n unmapped` ladder chip, which has
+   had the problem since it was written and would otherwise sit beside the new chip looking
+   different — it is the second of FR-10's two fixes. Guarded by scripts/check-mobile-css.sh. */
+  [data-theme="light"] .ar-kindc .ar-tookw,
+  [data-theme="light"] .ar-grp.warn b,
+  [data-theme="light"] .age-chip.warn b { color: #9a6a06; }
+
+  /* the narrow tier: the reason moves under the title and the kind badge goes with it, so
+     nothing is a column one word wide. Guarded by scripts/check-mobile-css.sh. */
+  @media (max-width: 860px) {
+    .ar-row { grid-template-columns: 20px 34px minmax(0,1fr) auto; row-gap: 4px; }
+    .ar-row .ar-kind { grid-column: 3; }
+    .ar-row .ar-why { grid-column: 3 / span 2; }
+    .ar-row.ar-srow { grid-template-columns: 34px minmax(0,1fr) auto; }
+    .ar-row.ar-srow .ar-kind, .ar-row.ar-srow .ar-agec,
+    .ar-row.ar-srow .ar-kindc, .ar-row.ar-srow .ar-who { grid-column: 2 / span 2; }
+    .ar-menu.ar-panel { position: static; width: 100%; margin-top: 8px; }
+  }
