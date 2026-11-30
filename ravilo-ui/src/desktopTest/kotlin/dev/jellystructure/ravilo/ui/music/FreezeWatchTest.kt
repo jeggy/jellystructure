@@ -270,68 +270,125 @@ class FreezeWatchTest {
         assertEquals(FreezeVerdict.ENDED, FreezeRecovery().onFreeze(160_400, 163_100, book = false, neverStarted = true))
     }
 
-    // ── DEB-5531 (FR-9, FR-10) — a song not started after 6 s asks once more ──
+    // ── DEB-6454 (FR-9 to FR-13) — a song that has waited 6 s in all asks once more ──
 
-    /** Ticks every 250 ms from [from] to [to] for a song whose position stands at its load point; returns the first time [StartReask.due] says ask. */
-    private fun StartReask.waitFor(from: Long, to: Long, eligible: Boolean = true, started: Boolean = false, want: Boolean = true): Long? {
+    /** Ticks every 250 ms from [from] to [to], waiting or not by [waitingAt]; returns the first time and verdict that is not NONE. */
+    private fun StartReask.run(from: Long, to: Long, waitingAt: (Long) -> Boolean = { true }, applies: Boolean = true, figure: Boolean = true): Pair<Long, ReaskVerdict>? {
         var t = from
-        while (t <= to) { if (due(t, started, want, eligible)) return t; t += 250 }
+        while (t <= to) { val v = feed(t, waitingAt(t), applies, figure); if (v != ReaskVerdict.NONE) return t to v; t += 250 }
         return null
     }
 
     @Test
-    fun `a song not started at 6 s with an observed figure sent asks once, and a lighter answer is loaded`() {
+    fun `a song that played 8 s and then waits 6 s with a figure asks once, and a lighter answer is loaded`() {
         val r = StartReask()
-        assertNull(r.waitFor(0, 5_750))
-        assertEquals(6_000L, r.waitFor(6_000, 12_000))
-        assertNull(r.waitFor(12_250, 60_000), "it asks once")
+        // 8 s of play (not waiting), then waiting from 8 s on: the ask comes 6 s into the wait, at the song's position by then.
+        assertEquals(14_000L to ReaskVerdict.ASK, r.run(0, 30_000, waitingAt = { it >= 8_000 }))
+        assertNull(r.run(14_250, 90_000), "it asks once")
         assertEquals(true, StartReask.loadsAnswer(currentDirect = true, answerDirect = false))
     }
 
     @Test
-    fun `a song given the same direct copy keeps its load and does not ask again`() {
+    fun `a song that waits at its start asks at 6 s, started or not`() {
+        assertEquals(6_000L to ReaskVerdict.ASK, StartReask().run(0, 10_000))
+    }
+
+    @Test
+    fun `waits of 2 s and 4 s with 3 s of play between add up to an ask`() {
         val r = StartReask()
-        assertEquals(6_000L, r.waitFor(0, 10_000))
+        val wait = { t: Long -> t < 2_000 || t in 5_000..9_000 }   // 2 s, 3 s of play, 4 s
+        assertEquals(9_000L to ReaskVerdict.ASK, r.run(0, 20_000, waitingAt = wait))
+    }
+
+    @Test
+    fun `a song that never waits as long as 6 s in all never asks`() {
+        assertNull(StartReask().run(0, 40_000, waitingAt = { it % 10_000 < 1_000 }), "1 s of waiting in every 10 s is under 6 s in 40 s")
+        assertNull(StartReask().run(0, 5_750))
+    }
+
+    @Test
+    fun `a load that waits 6 s with no figure sent does not ask, and says so once`() {
+        val r = StartReask()
+        assertEquals(6_000L to ReaskVerdict.NO_FIGURE, r.run(0, 10_000, figure = false))
+        assertNull(r.run(6_250, 60_000, figure = false), "once per load")
+    }
+
+    @Test
+    fun `a figure answered after the 6 s asks on the next tick, and the not-asked line is not repeated`() {
+        val r = StartReask()
+        assertEquals(6_000L to ReaskVerdict.NO_FIGURE, r.run(0, 10_000, figure = false))
+        assertNull(r.run(6_250, 7_000, figure = false))
+        assertEquals(7_250L to ReaskVerdict.ASK, r.run(7_250, 9_000, figure = true))
+    }
+
+    @Test
+    fun `a same-copy answer keeps the load, and more waiting brings no second ask for the song`() {
+        val r = StartReask()
+        assertNotNull(r.run(0, 7_000))
         assertEquals(false, StartReask.loadsAnswer(currentDirect = true, answerDirect = true))
-        assertNull(r.waitFor(10_250, 90_000))
+        assertNull(r.run(7_250, 90_000))
     }
 
     @Test
-    fun `a song with no observed figure sent never asks`() {
-        assertNull(StartReask().waitFor(0, 90_000, eligible = false))
+    fun `a pause, a seek or a stretch that is not waiting adds nothing`() {
+        assertNull(StartReask().run(0, 60_000, waitingAt = { false }))
     }
 
     @Test
-    fun `a song that has started, or a paused one, does not ask`() {
-        assertNull(StartReask().waitFor(0, 30_000, started = true))
+    fun `a tick after a gap adds nothing, and a new load counts from nothing`() {
         val r = StartReask()
-        assertNull(r.waitFor(0, 30_000, want = false))
-        assertEquals(36_250L, r.waitFor(30_250, 40_000), "the count starts when the viewer plays")
-    }
-
-    @Test
-    fun `a tick after a gap starts the count again, and a new load counts from nothing`() {
-        val r = StartReask()
-        assertNull(r.waitFor(0, 4_000))
-        assertNull(r.waitFor(10_000, 15_750), "the Mac slept: only ran time counts")
+        assertNull(r.run(0, 4_000))
+        assertNull(r.run(10_000, 11_750), "the Mac slept: only ran time counts")
         r.newLoad()
-        assertNull(r.waitFor(16_000, 21_750))
-        assertEquals(22_000L, r.waitFor(22_000, 30_000))
+        assertNull(r.run(16_000, 21_750))
+        assertEquals(22_000L to ReaskVerdict.ASK, r.run(22_000, 30_000))
     }
 
     @Test
     fun `a restart of ours does not let the song ask again, and a new song does`() {
         val r = StartReask()
-        assertNotNull(r.waitFor(0, 7_000))
+        assertNotNull(r.run(0, 7_000))
         r.newLoad()   // a restart keeps the song's memory
-        assertNull(r.waitFor(8_000, 60_000))
+        assertNull(r.run(8_000, 60_000))
         r.newSong()
-        assertNotNull(r.waitFor(61_000, 70_000))
+        assertNotNull(r.run(61_000, 70_000))
     }
 
     @Test
-    fun `a lighter copy or a transcode is not a direct load and is never eligible, so it never asks`() {
+    fun `a book part, the lighter copy and a transcode do not apply, so they never ask or log`() {
+        assertNull(StartReask().run(0, 90_000, applies = false, figure = false))
         assertEquals(false, StartReask.loadsAnswer(currentDirect = false, answerDirect = false))
         assertEquals(false, StartReask.loadsAnswer(currentDirect = false, answerDirect = true))
+    }
+
+    // ── DEB-6454 (FR-13) — an engine reload sends no stop for the load it replaces ──
+
+    @Test
+    fun `a restart holds the stop, and the new start joining the same song drops it`() {
+        val h = HeldStop()
+        assertNull(h.close(HeldStop.Stop("a", 12_000), reload = true), "FR-3's restart sends no stop")
+        assertNull(h.resolved("a"), "the start joined the song: its one stop comes later")
+        assertNull(h.flush())
+    }
+
+    @Test
+    fun `a skip, an end and the viewer's own play send the stop at once`() {
+        val h = HeldStop()
+        assertEquals(HeldStop.Stop("a", 12_000), h.close(HeldStop.Stop("a", 12_000), reload = false), "FR-4's skip")
+    }
+
+    @Test
+    fun `a restart whose start failed sends the stop it held`() {
+        val h = HeldStop()
+        h.close(HeldStop.Stop("a", 12_000), reload = true)
+        assertEquals(HeldStop.Stop("a", 12_000), h.flush())
+        assertNull(h.flush(), "and only once")
+    }
+
+    @Test
+    fun `a restart overtaken by another song sends the held stop`() {
+        val h = HeldStop()
+        h.close(HeldStop.Stop("a", 12_000), reload = true)
+        assertEquals(HeldStop.Stop("a", 12_000), h.resolved("b"))
     }
 }

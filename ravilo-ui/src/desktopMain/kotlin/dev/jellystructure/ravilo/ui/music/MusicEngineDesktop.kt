@@ -83,12 +83,15 @@ actual object MusicEngine {
     /** DEB-5531 (FR-9) — a song not started after 6 s asks the server once more; what the current load is, for the rule. */
     private val startReask = StartReask()
     private var reaskJob: Job? = null
+    /** DEB-6454 (FR-13) — the stop of a load an engine reload replaced, held until the new start shows whether it joined. */
+    private val heldStop = HeldStop()
     /** Bumped by every load, so an answer to a re-ask never lands on a load that has since been replaced. */
     private var loadSeq = 0
     private var loadDirect = false
-    private var loadStartMs = 0L
-    /** This load has sent a `waiting` report whose detail carried `observed=` (FR-9). */
+    /** DEB-6454 (FR-12) — the server has answered a `waiting` report of this load whose detail carried `observed=` (FR-9). */
     private var observedSent = false
+    /** The [loadSeq] a report that carries the figure was last sent for, so one waits for its answer instead of one per tick. */
+    private var observedReportSeq = -1
     /** DEB-3400 (FR-3) — a restart of ours is starting the song again: it keeps the recovery's memory. */
     private var restarting = false
     /** Read by the quit (off Compose's thread), so the monitor keeps it current. */
@@ -211,7 +214,7 @@ actual object MusicEngine {
 
     private fun loadTicket(ticket: StreamTicket, startMs: Long, play: Boolean, rate: Float, volume: Float) {
         endHandled = false
-        loadSeq++; loadDirect = ticket.directPlay; loadStartMs = startMs; observedSent = false; startReask.newLoad()
+        loadSeq++; loadDirect = ticket.directPlay; observedSent = false; startReask.newLoad()
         player.load(absolute(ticket.hlsUrl.orEmpty()), musicMimeFor(ticket.directPlay, ticket.container), startMs)
         player.setRate(rate)
         applyVolume(volume)
@@ -224,24 +227,30 @@ actual object MusicEngine {
 
     // ── one song ──
 
-    private fun closeSong(atMs: Long? = null) {
-        val id = openTrackId ?: return
+    /** [reload] — DEB-6454 (FR-13): the engine is loading this song again itself, so the load it replaces sends no stop. */
+    private fun closeSong(atMs: Long? = null, reload: Boolean = false) {
+        val id = openTrackId
+        if (id == null) { if (!reload) heldStop.flush()?.let { sendStop(it) }; return }
         val pos = atMs ?: player.state.positionMs
         openTrackId = null
         tickJob?.cancel()
         reaskJob?.cancel()
-        val c = client()
         val b = book
-        // DEB-5538 (FR-8) — a song posts no QoE row, frozen or not: its trace is the log, and the server hears of a wait from the `waiting` report.
+        heldStop.close(HeldStop.Stop(id, pos, b?.id, b?.part ?: 0), reload)?.let { sendStop(it) }
+    }
+
+    // DEB-5538 (FR-8) — a song posts no QoE row, frozen or not: its trace is the log, and the server hears of a wait from the `waiting` report.
+    private fun sendStop(stop: HeldStop.Stop) {
+        val c = client()
         TeardownWork.track(scope.launch {
-            if (b != null) runCatching { c?.audiobookProgress(b.id, b.part, pos, true) }
-            runCatching { c?.stopPlayback(id, pos) }
+            if (stop.bookId != null) runCatching { c?.audiobookProgress(stop.bookId, stop.part, stop.positionMs, true) }
+            runCatching { c?.stopPlayback(stop.id, stop.positionMs) }
         })
     }
 
     private fun startSong(i: Int, startMs: Long = 0L, play: Boolean = true) {
         val track = q.tracks.getOrNull(i) ?: return
-        closeSong()
+        closeSong(reload = restarting)
         if (!restarting) { recovery.newSong(); songWait.newSong(); startReask.newSong() }
         reaskJob?.cancel()
         freezeWatch.reset()
@@ -256,7 +265,8 @@ actual object MusicEngine {
             val c = client()
             val ticket = resolveStream("song", startMs) { c?.playMusic(track.id, musicCapabilities, startMs.takeIf { it > 0 }) }
             if (!isActive) return@launch
-            if (ticket == null) { failed = true; publish(); return@launch }
+            if (ticket == null) { heldStop.flush()?.let { sendStop(it) }; failed = true; publish(); return@launch }
+            heldStop.resolved(track.id)?.let { sendStop(it) }
             openTrackId = track.id
             MacNowPlaying.claim(nowPlaying, MacNowPlaying.Mode.MUSIC)
             MacNowPlaying.artwork(nowPlaying, artworkUrl(track.imageUrl))
@@ -329,10 +339,16 @@ actual object MusicEngine {
         // DEB-3034 — a wait is reported while it lasts (FR-1) with its detail (FR-2); a pause ends it. A pause is reported with what sent it (FR-7).
         val waiting = songWait.waiting && !paused
         val detail = if (waiting) songWait.detail(waitSample(s, withWhy = true)) else null
-        if (detail?.contains(" observed=") == true) observedSent = true
         val flag: Boolean? = if (waiting) true else if (waitEnded) false else null
         val by = if (paused) pauseBy else null
-        scope.launch { runCatching { c?.reportProgress(id, pos, paused, vol, flag, detail, by) } }
+        // DEB-6454 (FR-12) — the figure counts as sent once the server has answered the report that carried it, so FR-9's ask never beats it there.
+        val withFigure = detail?.contains(" observed=") == true
+        val seq = loadSeq
+        if (withFigure && !observedSent) observedReportSeq = seq
+        scope.launch {
+            val sent = runCatching { c?.reportProgress(id, pos, paused, vol, flag, detail, by) }
+            if (withFigure && c != null && sent.isSuccess && seq == loadSeq) observedSent = true
+        }
     }
 
     /** DEB-3034 (FR-2) — what the player says now; the Mac adds why AVPlayer is holding (`reasonForWaitingToPlay`, from the debug line). */
@@ -375,10 +391,14 @@ actual object MusicEngine {
                 if (openTrackId != null && !failed && loadJob?.isActive != true) {
                     val now = System.currentTimeMillis()
                     freezeWatch.feed(FreezeWatch.Sample(now, s.positionMs, s.wantsPlay, s.seeking, s.ended, s.failed))?.let { onFrozen(s, it) }
-                    // DEB-5531 (FR-9, FR-10) — a song's direct start that has not started: ask once for the lighter copy. Never a book part, never a restream.
-                    if (book == null && openTrackId != null && !failed && !endHandled &&
-                        startReask.due(now, freezeWatch.hasStarted, s.wantsPlay && !s.seeking && !s.ended && !s.failed, eligible = loadDirect && observedSent)) {
-                        q.current?.let { reaskStart(it) }
+                    // DEB-6454 (FR-9, FR-10, FR-11) — a song's direct load that has waited 6 s in all, started or not: ask once for the lighter copy, at where it is. Never a book part, never a restream.
+                    if (book == null && openTrackId != null && !failed && !endHandled) {
+                        val waiting = s.buffering && s.wantsPlay && !s.seeking && !s.ended && !s.failed
+                        when (startReask.feed(now, waiting, applies = loadDirect, figureSent = observedSent)) {
+                            ReaskVerdict.ASK -> q.current?.let { reaskStart(it, s.positionMs) }
+                            ReaskVerdict.NO_FIGURE -> DesktopLog.note("music: waited 6 s at ${s.positionMs} ms, not asked: no line figure")
+                            ReaskVerdict.NONE -> Unit
+                        }
                     }
                 } else freezeWatch.reset()
                 val playing = s.wantsPlay && !s.ended && !s.failed
@@ -389,6 +409,8 @@ actual object MusicEngine {
                         SongWaitEdge.ENDED -> reportProgress(waitEnded = true)
                         SongWaitEdge.NONE -> Unit
                     }
+                    // DEB-6454 (FR-12) — the player has a line figure now and the wait's reports had none: one more report at once.
+                    if (songWait.waiting && s.wantsPlay && !observedSent && observedReportSeq != loadSeq && s.observedBitrate > 0) reportProgress()
                 }
                 if (playing != lastPlaying || s.buffering != lastBuffering) {
                     val paused = lastPlaying == true && !playing
@@ -406,21 +428,21 @@ actual object MusicEngine {
     }
 
     /**
-     * DEB-5531 (FR-9, FR-11) — the same `playMusic` call with the same start position. A lighter answer replaces the load
-     * (the song's session stays open: the server joins it, and sends Jellyfin no stop for the replaced stream); the same
-     * direct copy is left loading, since a reload would throw the download away (FR-7).
+     * DEB-6454 (FR-9, FR-11) — the same `playMusic` call at the song's position now, [startMs]. A lighter answer replaces
+     * the load there (the song's session stays open: the server joins it, FR-279-13, and the engine sends no stop for the
+     * replaced stream, FR-13); the same direct copy is left loading, since a reload would throw the download away (FR-7).
      */
-    private fun reaskStart(track: MusicTrackItem) {
+    private fun reaskStart(track: MusicTrackItem, startMs: Long) {
         val seq = loadSeq
-        val startMs = loadStartMs
-        DesktopLog.note("music: start wait 6 s, asking again")
+        val said = "music: waited 6 s at $startMs ms"
+        DesktopLog.note("$said, asking again")
         reaskJob?.cancel()
         reaskJob = scope.launch {
             val ticket = runCatching { client()?.playMusic(track.id, musicCapabilities, startMs.takeIf { it > 0 }) }.getOrNull()
             if (!isActive || seq != loadSeq || openTrackId != track.id || book != null) return@launch
-            if (ticket == null) { DesktopLog.note("music: start wait 6 s, asked again: no answer, kept loading"); return@launch }
-            if (!StartReask.loadsAnswer(loadDirect, ticket.directPlay)) { DesktopLog.note("music: start wait 6 s, asked again: same copy, kept loading"); return@launch }
-            DesktopLog.note("music: start wait 6 s, asked again: lighter copy")
+            if (ticket == null) { DesktopLog.note("$said, asked again: no answer, kept loading"); return@launch }
+            if (!StartReask.loadsAnswer(loadDirect, ticket.directPlay)) { DesktopLog.note("$said, asked again: same copy, kept loading"); return@launch }
+            DesktopLog.note("$said, asked again: lighter copy")
             freezeWatch.reset()   // FR-7's count starts again for the new load
             loadTicket(ticket, startMs, play = player.state.wantsPlay, rate = 1f, volume = musicVolumeScale(track, context, q.shuffled, MusicPrefs.evenVolume))
             publish()
@@ -712,7 +734,7 @@ actual object MusicEngine {
         val b = book ?: return
         val d = b.detail
         if (part !in d.parts.indices) return
-        closeSong()
+        closeSong(reload = restarting)
         if (!restarting) recovery.newSong()
         freezeWatch.reset()
         val early = prefetched?.takeIf { it.first == part && startMs == 0L }?.second
@@ -725,7 +747,8 @@ actual object MusicEngine {
         loadJob = scope.launch {
             val ticket = early ?: resolveStream("book part", startMs) { client()?.playAudiobook(d.id, part, musicCapabilities, startMs.takeIf { it > 0 }) }
             if (!isActive) return@launch
-            if (ticket == null) { failed = true; publish(); return@launch }
+            if (ticket == null) { heldStop.flush()?.let { sendStop(it) }; failed = true; publish(); return@launch }
+            heldStop.resolved(d.parts[part].id)?.let { sendStop(it) }
             openTrackId = d.parts[part].id
             partDirect = ticket.directPlay
             lastChapter = -1
