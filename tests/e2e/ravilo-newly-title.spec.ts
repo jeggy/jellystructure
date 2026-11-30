@@ -1,4 +1,4 @@
-import { test, expect, Page, Browser } from "@playwright/test";
+import { test, expect, Page, Browser, BrowserContext } from "@playwright/test";
 import { scannedItemId } from "./helpers/screen-cast";
 
 /**
@@ -34,6 +34,7 @@ const putGlobal = async (page: Page, cfg: unknown) =>
   expect((await page.request.put("/api/tv/admin/config?scope=global", { data: cfg })).ok()).toBeTruthy();
 
 test.describe.serial("A Custom collection's Newly Added row — its own name", () => {
+  let ctx: BrowserContext;
   let page: Page;
   let phoneToken: string;
   const input = () => page.locator("#ch-rows-list [data-sysnewly-title]");
@@ -46,7 +47,9 @@ test.describe.serial("A Custom collection's Newly Added row — its own name", (
 
   test.beforeAll(async ({ browser }: { browser: Browser }) => {
     test.setTimeout(180_000);
-    page = await browser.newPage();
+    // An explicit context: a page from browser.newPage() owns an implicit one, and page.context().newPage() on it throws.
+    ctx = await browser.newContext();
+    page = await ctx.newPage();
     await login(page);
     const loginRes = await page.request.post("/api/tv/login", {
       data: { username: JF_USER, password: JF_PASS, device_id: "e2e-newly-title-phone", device_name: "E2E Newly Title Phone" }, headers: R252,
@@ -70,7 +73,7 @@ test.describe.serial("A Custom collection's Newly Added row — its own name", (
   test.afterAll(async () => {
     const cfg = await globalConfig(page);
     await putGlobal(page, { ...cfg, channels: (cfg.channels ?? []).filter((c) => c.id !== CH) });
-    await page.close();
+    await ctx.close();
   });
 
   // FR-6 — an empty input with the default as its placeholder, and today's title in the feed.
@@ -89,7 +92,7 @@ test.describe.serial("A Custom collection's Newly Added row — its own name", (
     await expect.poll(storedTitle, { timeout: 15_000 }).toBe(NAME);
     expect(await feedTitles()).toEqual([expect.objectContaining({ id: "newly-added", title: NAME })]);
     // A fresh page in the same login is the reload: its editor draws from what the server stored.
-    const fresh = await page.context().newPage();
+    const fresh = await ctx.newPage();
     try {
       await stubUsers(fresh);
       await fresh.goto("/#/ravilo?tab=layout");
