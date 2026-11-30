@@ -12,7 +12,7 @@ import org.junit.Test
 
 /**
  * R213 (FR-RV-R213-1, FR-RV-R213-3, as amended 2026-10-23) — generates `ravilo-android/src/main/baseline-prof.txt`
- * from the **TV** activity, signed in, and fails unless it reached Home.
+ * from the **TV** activity, signed in, and fails unless it reached Home, opened a film or series page and started a play.
  *
  * Run it with `./gradlew :ravilo-android:generateBaselineProfile -Pravilo.releaseAsDebugId` plus the three
  * instrumentation arguments below (README.md has the exact command) on a claimed `TV`-type device, API 33 or later.
@@ -51,24 +51,80 @@ class BaselineProfileGenerator {
             // Back up to the hero.
             repeat(5) { press(device) { pressDPadUp() } }
 
-            // Open a detail screen from the first row, move down it, and back out.
-            press(device) { pressDPadDown() }
-            press(device) { pressDPadCenter() }
-            device.wait(Until.hasObject(By.pkg(packageName)), 3_000)
-            device.waitForIdle()
+            // Open a title page, move down it and back to Play, start a play, and back out to Home.
+            val play = openTitlePage(device)
             repeat(3) { press(device) { pressDPadDown() } }
+            repeat(3) { press(device) { pressDPadUp() } }
+            focusPlay(device, play)
+            startPlay(device, play)
+            press(device) { pressBack() }
+            device.wait(Until.hasObject(By.res(play)), UI_WAIT_MS)
             press(device) { pressBack() }
         }
     }
 
+    /**
+     * Walks down from the hero one row at a time and opens the first tile that lands on a film or series page, found by
+     * the page's Play tag. A row that opens something else (a channel, a collection) is left with Back and the walk goes
+     * on, so the profile always holds a title page. Fails, naming the screen, if no row opens one.
+     */
+    private fun openTitlePage(device: UiDevice): String {
+        repeat(MAX_ROWS_TRIED) {
+            press(device) { pressDPadDown() }
+            press(device) { pressDPadCenter() }
+            val play = awaitTitlePage(device)
+            if (play != null) return play
+            if (!device.hasObject(By.res(HOME_TAG))) {
+                press(device) { pressBack() }
+                device.wait(Until.hasObject(By.res(HOME_TAG)), UI_WAIT_MS)
+            }
+        }
+        abort("No title page opened from the first $MAX_ROWS_TRIED rows (no $MOVIE_PLAY_TAG or $SERIES_PLAY_TAG on screen). No profile is written from this run.")
+    }
+
+    private fun awaitTitlePage(device: UiDevice): String? {
+        val deadline = SystemClock.uptimeMillis() + TITLE_PAGE_WAIT_MS
+        while (SystemClock.uptimeMillis() < deadline) {
+            listOf(MOVIE_PLAY_TAG, SERIES_PLAY_TAG).firstOrNull { device.hasObject(By.res(it)) }?.let { return it }
+            SystemClock.sleep(POLL_MS)
+        }
+        return null
+    }
+
+    /** Play holds focus on arrival; after moving down the page, Up returns to it — a few more presses if it has not. */
+    private fun focusPlay(device: UiDevice, play: String) {
+        repeat(5) {
+            if (device.hasObject(By.res(play).focused(true))) return
+            press(device) { pressDPadUp() }
+        }
+        if (!device.hasObject(By.res(play).focused(true))) abort("Play ($play) did not take focus on the title page. No profile is written from this run.")
+    }
+
+    /**
+     * OK on Play. The player has no tag of its own, so it is reached when the title page is gone while the app is still
+     * in front; it then plays for [PLAYER_RUN_MS] so its classes and the playback path are loaded before Back.
+     */
+    private fun startPlay(device: UiDevice, play: String) {
+        press(device) { pressDPadCenter() }
+        if (!device.wait(Until.gone(By.res(play)), PLAYER_OPEN_TIMEOUT_MS)) {
+            abort("Play was pressed but the title page ($play) never left the screen. No profile is written from this run.")
+        }
+        if (device.currentPackageName != InstrumentationRegistry.getArguments().getString(ARG_TARGET_PACKAGE)) {
+            abort("Play left the app (foreground package ${device.currentPackageName}). No profile is written from this run.")
+        }
+        SystemClock.sleep(PLAYER_RUN_MS)
+        device.waitForIdle()
+    }
+
     private enum class Screen(val label: String) {
-        HOME("Home"), SETUP("server setup"), LOGIN("sign-in"), PICKER("the profile picker"), OTHER("an unrecognised screen")
+        HOME("Home"), SETUP("server setup"), CODE("the sign-in code screen"), LOGIN("sign-in"), PICKER("the profile picker"), OTHER("an unrecognised screen")
     }
 
     private fun screenOf(device: UiDevice): Screen = when {
         device.hasObject(By.res(HOME_TAG)) -> Screen.HOME
         device.hasObject(By.res(SETUP_ADDRESS_FIELD_TAG)) || device.hasObject(By.res(SETUP_ADDRESS_TAG)) -> Screen.SETUP
         device.hasObject(By.res(LOGIN_USERNAME_TAG)) -> Screen.LOGIN
+        device.hasObject(By.res(TV_SIGNIN_TAG)) -> Screen.CODE
         device.hasObject(By.res(PICKER_TAG)) -> Screen.PICKER
         else -> Screen.OTHER
     }
@@ -97,6 +153,7 @@ class BaselineProfileGenerator {
                     if (n <= 2) {
                         when (screen) {
                             Screen.SETUP -> setUpServer(device, need(ARG_SERVER, server))
+                            Screen.CODE -> openPasswordForm(device)
                             Screen.LOGIN -> signIn(device, need(ARG_USER, user), need(ARG_PASSWORD, password))
                             Screen.PICKER -> press(device) { pressDPadCenter() }   // the first profile holds focus on arrival
                             else -> Unit
@@ -131,6 +188,13 @@ class BaselineProfileGenerator {
         press(device) { pressEnter() }
     }
 
+    /** A TV opens sign-in on a code a viewer approves elsewhere; its "Sign in with a password instead" button leads to the form. */
+    private fun openPasswordForm(device: UiDevice) {
+        val button = device.wait(Until.findObject(By.res(TV_SIGNIN_PASSWORD_TAG)), UI_WAIT_MS)
+            ?: abort("The sign-in code screen is up but its password button ($TV_SIGNIN_PASSWORD_TAG) is not.")
+        button.click()
+    }
+
     /** The user name field holds focus on arrival: OK to edit, type, Enter (Next) hands typing to the password, Enter (Done) submits. */
     private fun signIn(device: UiDevice, user: String, password: String) {
         press(device) { pressDPadCenter() }
@@ -162,10 +226,18 @@ class BaselineProfileGenerator {
         const val SETUP_ADDRESS_FIELD_TAG = "setup-address-field"
         const val LOGIN_USERNAME_TAG = "login-username"
         const val LOGIN_PASSWORD_TAG = "login-password"
+        const val TV_SIGNIN_TAG = "tv-signin"
+        const val TV_SIGNIN_PASSWORD_TAG = "tv-signin-password"
+        const val MOVIE_PLAY_TAG = "movie-play"
+        const val SERIES_PLAY_TAG = "series-play"
         const val PICKER_TAG = "profile-picker"
         const val HOME_TAG = "home-loaded"
 
         const val TILES_PER_ROW = 8
+        const val MAX_ROWS_TRIED = 6
+        const val TITLE_PAGE_WAIT_MS = 5_000L
+        const val PLAYER_OPEN_TIMEOUT_MS = 20_000L
+        const val PLAYER_RUN_MS = 10_000L
         const val HOME_TIMEOUT_MS = 90_000L
         const val POLL_MS = 500L
         const val STEP_SETTLE_MS = 3_000L
