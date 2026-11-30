@@ -28,6 +28,11 @@ class SlowRequestLogTest {
         }
     }
 
+    @Test fun websocketUpgradesAreExcludedByStatusNotPath() {
+        assertNull(slowRequestLine("GET", "/api/tv/events", 101, 1_025_836))
+        assertNotNull(slowRequestLine("GET", "/api/tv/events", 200, 1500))
+    }
+
     @Test fun handlerWorkRoutesThatLookLikeMediaAreLogged() {
         for (r in listOf("/api/auth/logout", "/api/media/batch/artwork", "/api/{id}/artwork/use", "/api/tv/download/start", "/api/stream/stop")) {
             assertNotNull(slowRequestLine("POST", r, 200, 5000), r)
