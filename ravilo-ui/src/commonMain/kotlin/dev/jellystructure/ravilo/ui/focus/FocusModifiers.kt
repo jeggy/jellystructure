@@ -227,13 +227,22 @@ fun Modifier.dpadFocusable(
     .then(
         // R337 — the hand under a mouse where a click does what Select does (a tile, a button, a row). Not where the
         // tap means something else than Select (the film player's whole surface toggles its chrome).
-        if (onTap != null) (if (onTap === onSelect) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).pointerInput(onTap, focusRequester) {
-            detectTapGestures(onTap = {
-                // Pull focus so the focus ring follows the pointer and subsequent
-                // D-pad/keyboard navigation continues from the tapped item.
-                focusRequester?.let { runCatching { it.requestFocus() } }
-                onTap()
-            })
+        if (onTap != null) Modifier.composed {
+            // DEB-5838 (FR-3) — a pressed look from pointer-down until release or cancel: draw-only, and none on a TV (a remote sends no pointer).
+            val pressed = if (isTvPlatform) null else remember { mutableStateOf(false) }
+            (if (pressed != null) Modifier.pressedLook(pressed) else Modifier)
+                .then(if (onTap === onSelect) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
+                .pointerInput(onTap, focusRequester) {
+                    detectTapGestures(
+                        onPress = { if (pressed != null) { pressed.value = true; try { tryAwaitRelease() } finally { pressed.value = false } } },
+                        onTap = {
+                            // Pull focus so the focus ring follows the pointer and subsequent
+                            // D-pad/keyboard navigation continues from the tapped item.
+                            focusRequester?.let { runCatching { it.requestFocus() } }
+                            onTap()
+                        },
+                    )
+                }
         } else Modifier
     )
     .then(

@@ -1,5 +1,7 @@
 package dev.jellystructure.ravilo.ui.music
 
+import dev.jellystructure.ravilo.ui.focus.pressedLook
+import dev.jellystructure.ravilo.ui.focus.rememberPressedBy
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.theme.isDesktopLayout
 import dev.jellystructure.ravilo.ui.components.deskHover
@@ -324,7 +326,12 @@ val DESK_CHIP_COLUMN = 188.dp
 
 /** A plain tap target without a ripple (the app's idiom on the phone); under a mouse it shows the hand ([handCursor]). */
 @Composable
-fun Modifier.tap(onClick: () -> Unit): Modifier = this.handCursor().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+fun Modifier.tap(onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    // DEB-5838 (FR-3) — the pressed look follows the press interactions; a TV (a remote) sends none and gets no look.
+    val pressed = rememberPressedBy(source)
+    return (if (isTvPlatform) this else this.pressedLook(pressed)).handCursor().clickable(interactionSource = source, indication = null, onClick = onClick)
+}
 
 @Composable
 fun PillButton(label: String, icon: MusicIcon?, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
