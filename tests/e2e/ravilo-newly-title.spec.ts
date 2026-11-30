@@ -88,10 +88,17 @@ test.describe.serial("A Custom collection's Newly Added row — its own name", (
     await page.click("#ch-ed-save");
     await expect.poll(storedTitle, { timeout: 15_000 }).toBe(NAME);
     expect(await feedTitles()).toEqual([expect.objectContaining({ id: "newly-added", title: NAME })]);
-    await page.reload();
-    await page.click("#rav-scope-global");
-    await page.locator("[data-ch-edit]").last().click();
-    await expect(input()).toHaveValue(NAME, { timeout: 15_000 });
+    // A fresh page in the same login is the reload: its editor draws from what the server stored.
+    const fresh = await page.context().newPage();
+    try {
+      await stubUsers(fresh);
+      await fresh.goto("/#/ravilo?tab=layout");
+      await fresh.click("#rav-scope-global");
+      await fresh.locator("[data-ch-edit]").last().click();
+      await expect(fresh.locator("#ch-rows-list [data-sysnewly-title]")).toHaveValue(NAME, { timeout: 15_000 });
+    } finally {
+      await fresh.close();
+    }
   });
 
   // FR-6 — clearing writes null and today's title returns.
