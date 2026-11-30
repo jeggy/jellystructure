@@ -368,6 +368,20 @@ test.describe("Tizen Home draws Android TV's sizes at 2 px per dp (DEB-5852, FR-
     await expect(hero.locator(".hero-kicker")).toHaveCSS("font-size", "22px");
   });
 
+  // DEB-6627 — .home-hero img { object-fit: cover } (0,1,1) beat .hero-logo { contain } (0,1,0), so a 670 x 300 logo was drawn in 600 x 160 with its top cut off.
+  test("the hero logo is drawn whole: object-fit contain, inside 600 x 160 (DEB-6627)", async ({ page }) => {
+    await page.route("**/api/tv/image/**", route => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
+    const hero = { ...homeFeed.heroes[0], logo_url: "/api/tv/image/hero-a-logo" };
+    await boot(page, { ...wideFeed(1, 3), heroes: [hero] });
+    const logo = page.locator("#home-hero .hero-slide.on .hero-logo");
+    await expect(logo).toHaveCount(1);
+    await expect(logo).toHaveCSS("object-fit", "contain");
+    const size = await logo.evaluate(element => ({ width: (element as HTMLElement).offsetWidth, height: (element as HTMLElement).offsetHeight }));
+    expect(size.width).toBeLessThanOrEqual(600);
+    expect(size.height).toBeLessThanOrEqual(160);
+    await expect(page.locator("#home-hero .hero-slide.on .hero-art img")).toHaveCSS("object-fit", "cover");
+  });
+
   test("a landscape tile is 512 x 288, a square tile 360 x 360", async ({ page }) => {
     await boot(page, wideFeed(1, 4, "LANDSCAPE"));
     expect(await box(page, "#home-row-0-tile-0 .tile-art")).toMatchObject({ width: 512, height: 288, radius: "24px" });

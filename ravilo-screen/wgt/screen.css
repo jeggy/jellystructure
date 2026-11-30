@@ -4,7 +4,7 @@
     @font-face { font-family: "Sora"; font-style: normal; font-weight: 100 800; font-display: fallback; src: url("fonts/sora.woff2") format("woff2"); }
     @font-face { font-family: "Space Grotesk"; font-style: normal; font-weight: 300 700; font-display: fallback; src: url("fonts/space-grotesk.woff2") format("woff2"); }
     html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: "Sora", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
-    .shell-brand, .auth-brand, #shell-body .home-heading, .hero-title, #shell-body .detail-title, .channel-name { font-family: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .shell-brand, .auth-brand, #shell-body .home-heading, .hero-title, #shell-body .detail-title, .channel-name, #shell-body h1, #profile-picker-title { font-family: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
     #setup input, #setup button { font-family: inherit; }
     #video { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; background: #000; object-fit: contain; z-index: 0; }
     /* DEB-4845 — AVPlay draws on a plane BEHIND the page, so while a stream is open the page itself must be see-through:
@@ -192,8 +192,9 @@
     .shell-nav .shell-target { padding: 12px 24px; border-radius: 22px; color: #AEB4CB; font-size: 30px; margin-right: 36px; }
     .shell-nav .shell-target.cur { color: #F3F4FB; font-weight: 600; }
     .shell-nav .shell-target.focused { background: #fff; color: #0a0c13; }
-    #nav-profile { margin-left: auto; width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(120deg, #7b6ef0, #3fb6f5); color: #fff; text-align: center; line-height: 80px; font-size: 0; }
-    #nav-profile::first-letter { font-size: 28px; }
+    /* DEB-6629 — the viewer's face (ScreenProfileFace.kt): initials from data-initials on the gradient the script sets, 0.4 of the circle as ProfileFace draws them. */
+    #nav-profile { margin-left: auto; width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(145deg, #7B6EF0, #3FB6F5); color: #fff; text-align: center; line-height: 80px; font-size: 32px; font-weight: 700; }
+    #nav-profile::before, .profile-face::before { content: attr(data-initials); }
     #shell-body { padding: 90px 72px; }
     .shell-placeholder { font-size: 48px; font-weight: 700; display: inline-block; padding: 16px 24px; border-radius: 14px; }
     .shell-placeholder.focused { box-shadow: 0 0 0 4px #8e82ff; }
@@ -256,12 +257,30 @@
     .auth-actions button + button { margin-left: 14px; }
     .profile-choices { display: flex; justify-content: center; flex-wrap: wrap; }
     .profile-choice { min-width: 165px; min-height: 130px; margin: 12px; }
+    /* DEB-6629 — a viewer's tile is their round face (96 dp = 192 px) over their name, with the focus ring on the circle, as Android TV's picker draws it. */
+    .profile-choice.has-face { min-width: 0; min-height: 0; background: none; border-color: transparent; }
+    .profile-face { display: block; margin: 0 auto; width: 192px; height: 192px; border-radius: 50%; background: linear-gradient(145deg, #7B6EF0, #3FB6F5); color: #fff; text-align: center; line-height: 192px; font-size: 77px; font-weight: 700; }
+    .profile-choice.has-face:focus .profile-face, .profile-choice.has-face.focused .profile-face { box-shadow: 0 0 0 6px #8e82ff; }
+    .profile-name { display: block; margin-top: 24px; font-size: 28px; }
+    /* DEB-6630 (DEB-4654 FR-3): the picker's tile is Android TV's — a 192 px round face (96 dp), the name 28 px under it, 48 px between tiles. */
+    #profile-picker .profile-choices { align-items: flex-start; }
+    #profile-picker .profile-tile { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; margin: 0 24px 48px; padding: 0; border: 0; border-radius: 0; background: none; color: #AEB4CB; font-size: 28px; }
+    #profile-picker .profile-tile.focused { background: none; color: #F3F4FB; }
+    .profile-face { position: relative; display: block; box-sizing: border-box; width: 192px; height: 192px; border-radius: 50%; background: #202431; color: #fff; text-align: center; font-weight: 700; font-size: 77px; line-height: 192px; margin-bottom: 24px; }
+    .profile-face::before { content: attr(data-initial); }
+    .profile-plus { color: #AEB4CB; font-size: 72px; font-weight: 200; }
+    .profile-plus::before { content: "+"; }
+    .profile-tile.focused .profile-plus { color: #F3F4FB; }
+    .profile-face::after { content: ""; position: absolute; top: -6px; right: -6px; bottom: -6px; left: -6px; border: 6px solid #8e82ff; border-radius: 50%; opacity: 0; }
+    .profile-tile.focused .profile-face::after { opacity: 1; }
+    .profile-name { display: block; }
     #profile-menu { background: rgba(10,12,19,.96); }
     #profile-menu .profile-choices { flex-direction: column; align-items: center; }
     #profile-menu .profile-choice { min-height: 0; width: 310px; text-align: left; }
 
     /* DEB-4658 FR-5/FR-14 — server-ordered Home feed. No Chromium 63-incompatible layout features. */
     #shell-body { height: calc(100% - 120px); box-sizing: border-box; overflow-y: auto; padding: 18px 96px 70px; }
+    #shell-body.settings { padding-left: 160px; }   /* DEB-6630: SettingsScreen's 80 dp page padding, at 2x */
     .home-feed { padding-bottom: 80px; }
     /* DEB-5487 FR-38 — the hero is one target holding every slide stacked. A slide fades in over 600 ms and out over 400 ms
        (opacity only); its backdrop drifts 1.0 -> 1.05 over 9 s by transform, snapping back only after the fade-out, and does
@@ -457,10 +476,11 @@
     .browse-page { padding-bottom: 80px; }
     .browse-heading { margin-top: 30px; }
     .browse-count, .browse-empty { color: #AEB4CB; font-size: 32px; }
+    .browse-count { font-size: 28px; }   /* DEB-6630: 14 sp, as on Android TV (the empty line stays) */
     /* DEB-5631 (FR-49) — a person page: the breadcrumb above the name, the role line under it (R187 FR-RV-BROWSE1-3). */
     .browse-crumb { margin: 30px 0 0; color: #AEB4CB; font-size: 28px; }
     .browse-crumb + .browse-heading { margin-top: 6px; }
-    .browse-role { margin: 6px 0 0; color: #AEB4CB; font-size: 32px; }
+    .browse-role { margin: 6px 0 0; color: #AEB4CB; font-size: 28px; }   /* 14 sp (DEB-6630) */
     .browse-grid { display: flex; flex-wrap: wrap; margin: 18px -16px 0; }
     .browse-grid .home-tile { flex: 0 0 calc(16.666% - 32px); margin: 0 16px 40px; }
     /* DEB-5852 (FR-1) — a grid keeps six columns, so its tiles grow with the page: the holder keeps its shape by padding, not by a fixed height. */
@@ -530,9 +550,11 @@
     .detail-btn.skel-btn::after { display: none; }
 
     /* A load that failed replaces the skeleton: the page's own type, a title, a body line, one focused Retry. */
-    .load-failure { padding-top: 40px; }
+    /* DEB-6630 (DEB-5852 FR-1): LoadError's Box is centred, title and body centred, the Retry a compact 168 x 94 pill under 24 dp. The app bar stays. */
+    .load-failure { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+    #shell-body .load-failure .load-failure-retry { display: block; box-sizing: border-box; margin: 0; height: 94px; line-height: 94px; padding: 0 36px; }
+    #shell-body .load-failure .load-failure-title + .load-failure-retry { margin-top: 24px; }   /* no body line: the title's 24 and this 24 are the 24 dp spacer */
     #shell-body .load-failure-title { font-size: 40px; font-weight: 700; color: #F3F4FB; margin: 0 0 24px; }   /* LoadError: 20 sp, 12 dp under */
-    #shell-body .load-failure-title + .load-failure-retry { margin-top: 48px; }
     .load-failure-body { font-size: 28px; color: #AEB4CB; margin: 0 0 48px; }   /* 14 sp; 24 dp above the button */
 
     /* Content that replaces a skeleton fades in over 220 ms; a hero or backdrop image fades in over its surface block (opacity only). */
