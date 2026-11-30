@@ -1,0 +1,741 @@
+measure.mjs output — round processing-name-interval, revision 1, 2026-11-30.
+Run in the pinned Playwright image with no network; the command is in the header of measure.mjs.
+
+track = the name column's width · word = the name's longest word · spill = how far the name's last
+glyph is PAST its own column (negative is inside it) · gap = the name's last glyph to the interval's
+first glyph. A gap under 4px is flagged; a negative gap is an overlap. Eight widths: the three the
+brief names, 990 and 900 (the narrowest widths that still have the sidebar), and 808 / 760 / 641
+(below app.css's 980px drawer breakpoint, where the page is full width again).
+
+
+=== before · the name and its interval ===
+width frame          feature name                     chip  track   word lines  spill    gap  verdict
+1440  set            Find new & changed                 37    505     71     1   -345    359  ok
+1440  set            Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set            Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set            File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set            Subtitles                          37    505     75     1   -430    444  ok
+1440  set            Recommendations & suggestions      37    505    154     1   -232    246  ok
+1440  set            Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set            Audiobooks                         37    505    101     1   -404    418  ok
+1440  set            Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  set-light      Find new & changed                 37    505     71     1   -345    359  ok
+1440  set-light      Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set-light      Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set-light      File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set-light      Subtitles                          37    505     75     1   -430    444  ok
+1440  set-light      Recommendations & suggestions      37    505    154     1   -232    246  ok
+1440  set-light      Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set-light      Audiobooks                         37    505    101     1   -404    418  ok
+1440  set-light      Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  set-off        Find new & changed                 37    505     71     1   -345    359  ok
+1440  set-off        Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set-off        Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set-off        File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set-off        Subtitles                          37    505     75     1   -430    444  ok
+1440  set-off        Recommendations & suggestions      38  504.4    154     1 -231.4  245.4  ok
+1440  set-off        Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set-off        Audiobooks                         94  473.3    101     1 -372.3  386.3  ok
+1440  set-off        Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  set-off-light  Find new & changed                 37    505     71     1   -345    359  ok
+1440  set-off-light  Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set-off-light  Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set-off-light  File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set-off-light  Subtitles                          37    505     75     1   -430    444  ok
+1440  set-off-light  Recommendations & suggestions      38  504.4    154     1 -231.4  245.4  ok
+1440  set-off-light  Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set-off-light  Audiobooks                         94  473.3    101     1 -372.3  386.3  ok
+1440  set-off-light  Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  longest        Recommendations & suggestions      56  645.5    154     1 -372.5  386.5  ok
+1440  longest        File health                        68  638.9     51     1 -555.9  569.9  ok
+1440  set-gap        Find new & changed                 37    505     71     1   -345    359  ok
+1440  set-gap        Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set-gap        Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set-gap        File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set-gap        Subtitles                          37    505     75     1   -430    444  ok
+1440  set-gap        Recommendations & suggestions      37    505    154     1   -232    246  ok
+1440  set-gap        Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set-gap        Audiobooks                         37    505    101     1   -404    418  ok
+1440  set-gap        Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  longest-gap    Recommendations & suggestions      56  645.5    154     1 -372.5  386.5  ok
+1440  longest-gap    File health                        68  638.9     51     1 -555.9  569.9  ok
+1280  set            Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set            Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set            Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set            File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set            Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set            Recommendations & suggestions      37  416.1    154     1 -143.1  157.1  ok
+1280  set            Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set            Audiobooks                         37  416.1    101     1 -315.1  329.1  ok
+1280  set            Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  set-light      Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set-light      Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set-light      Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set-light      File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set-light      Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set-light      Recommendations & suggestions      37  416.1    154     1 -143.1  157.1  ok
+1280  set-light      Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set-light      Audiobooks                         37  416.1    101     1 -315.1  329.1  ok
+1280  set-light      Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  set-off        Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set-off        Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set-off        Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set-off        File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set-off        Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set-off        Recommendations & suggestions      38  415.5    154     1 -142.5  156.5  ok
+1280  set-off        Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set-off        Audiobooks                         94  384.4    101     1 -283.4  297.4  ok
+1280  set-off        Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  set-off-light  Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set-off-light  Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set-off-light  Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set-off-light  File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set-off-light  Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set-off-light  Recommendations & suggestions      38  415.5    154     1 -142.5  156.5  ok
+1280  set-off-light  Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set-off-light  Audiobooks                         94  384.4    101     1 -283.4  297.4  ok
+1280  set-off-light  Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  longest        Recommendations & suggestions      56  556.7    154     1 -283.7  297.7  ok
+1280  longest        File health                        68    550     51     1   -467    481  ok
+1280  set-gap        Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set-gap        Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set-gap        Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set-gap        File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set-gap        Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set-gap        Recommendations & suggestions      37  416.1    154     1 -143.1  157.1  ok
+1280  set-gap        Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set-gap        Audiobooks                         37  416.1    101     1 -315.1  329.1  ok
+1280  set-gap        Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  longest-gap    Recommendations & suggestions      56  556.7    154     1 -283.7  297.7  ok
+1280  longest-gap    File health                        68    550     51     1   -467    481  ok
+1024  set            Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set            Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set            Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set            File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set            Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set            Recommendations & suggestions      37  273.9    154     1   -0.9   14.9  ok
+1024  set            Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set            Audiobooks                         37  273.9    101     1 -172.9  186.9  ok
+1024  set            Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  set-light      Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set-light      Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set-light      Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set-light      File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set-light      Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set-light      Recommendations & suggestions      37  273.9    154     1   -0.9   14.9  ok
+1024  set-light      Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set-light      Audiobooks                         37  273.9    101     1 -172.9  186.9  ok
+1024  set-light      Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  set-off        Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set-off        Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set-off        Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set-off        File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set-off        Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set-off        Recommendations & suggestions      38  273.3    154     1   -0.3   14.3  ok
+1024  set-off        Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set-off        Audiobooks                         94  242.2    101     1 -141.2  155.2  ok
+1024  set-off        Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  set-off-light  Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set-off-light  Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set-off-light  Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set-off-light  File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set-off-light  Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set-off-light  Recommendations & suggestions      38  273.3    154     1   -0.3   14.3  ok
+1024  set-off-light  Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set-off-light  Audiobooks                         94  242.2    101     1 -141.2  155.2  ok
+1024  set-off-light  Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  longest        Recommendations & suggestions      56  414.4    154     1 -141.4  155.4  ok
+1024  longest        File health                        68  407.8     51     1 -324.8  338.8  ok
+1024  set-gap        Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set-gap        Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set-gap        Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set-gap        File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set-gap        Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set-gap        Recommendations & suggestions      37  273.9    154     1   -0.9   14.9  ok
+1024  set-gap        Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set-gap        Audiobooks                         37  273.9    101     1 -172.9  186.9  ok
+1024  set-gap        Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  longest-gap    Recommendations & suggestions      56  414.4    154     1 -141.4  155.4  ok
+1024  longest-gap    File health                        68  407.8     51     1 -324.8  338.8  ok
+990   set-990        Find new & changed                 37    255     71     1    -95    109  ok
+990   set-990        Metadata & artwork                 37    255     77     1    -96    110  ok
+990   set-990        Intro & credits                    68  237.8     59     1 -121.8  135.8  ok
+990   set-990        File health                        68  237.8     51     1 -154.8  168.8  ok
+990   set-990        Subtitles                          37    255     75     1   -180    194  ok
+990   set-990        Recommendations & suggestions      37    255    154     2    -87    101  ok
+990   set-990        Music                              56  244.4     49     1 -195.4  209.4  ok
+990   set-990        Audiobooks                         37    255    101     1   -154    168  ok
+990   set-990        Make files play directly          149  192.8     64     1   -6.8   20.8  ok
+990   set-light-990  Find new & changed                 37    255     71     1    -95    109  ok
+990   set-light-990  Metadata & artwork                 37    255     77     1    -96    110  ok
+990   set-light-990  Intro & credits                    68  237.8     59     1 -121.8  135.8  ok
+990   set-light-990  File health                        68  237.8     51     1 -154.8  168.8  ok
+990   set-light-990  Subtitles                          37    255     75     1   -180    194  ok
+990   set-light-990  Recommendations & suggestions      37    255    154     2    -87    101  ok
+990   set-light-990  Music                              56  244.4     49     1 -195.4  209.4  ok
+990   set-light-990  Audiobooks                         37    255    101     1   -154    168  ok
+990   set-light-990  Make files play directly          149  192.8     64     1   -6.8   20.8  ok
+990   set-gap-990    Find new & changed                 37    255     71     1    -95    109  ok
+990   set-gap-990    Metadata & artwork                 37    255     77     1    -96    110  ok
+990   set-gap-990    Intro & credits                    68  237.8     59     1 -121.8  135.8  ok
+990   set-gap-990    File health                        68  237.8     51     1 -154.8  168.8  ok
+990   set-gap-990    Subtitles                          37    255     75     1   -180    194  ok
+990   set-gap-990    Recommendations & suggestions      37    255    154     2    -87    101  ok
+990   set-gap-990    Music                              56  244.4     49     1 -195.4  209.4  ok
+990   set-gap-990    Audiobooks                         37    255    101     1   -154    168  ok
+990   set-gap-990    Make files play directly          149  192.8     64     1   -6.8   20.8  ok
+900   set-900        Find new & changed                 37  342.8     71     1 -182.8  196.8  ok
+900   set-900        Metadata & artwork                 37  342.8     77     1 -183.8  197.8  ok
+900   set-900        Intro & credits                    68  325.5     59     1 -209.5  223.5  ok
+900   set-900        File health                        68  325.5     51     1 -242.5  256.5  ok
+900   set-900        Subtitles                          37  342.8     75     1 -267.8  281.8  ok
+900   set-900        Recommendations & suggestions      37  342.8    154     1  -69.8   83.8  ok
+900   set-900        Music                              56  332.2     49     1 -283.2  297.2  ok
+900   set-900        Audiobooks                         37  342.8    101     1 -241.8  255.8  ok
+900   set-900        Make files play directly          149  280.5     64     1  -94.5  108.5  ok
+900   set-light-900  Find new & changed                 37  342.8     71     1 -182.8  196.8  ok
+900   set-light-900  Metadata & artwork                 37  342.8     77     1 -183.8  197.8  ok
+900   set-light-900  Intro & credits                    68  325.5     59     1 -209.5  223.5  ok
+900   set-light-900  File health                        68  325.5     51     1 -242.5  256.5  ok
+900   set-light-900  Subtitles                          37  342.8     75     1 -267.8  281.8  ok
+900   set-light-900  Recommendations & suggestions      37  342.8    154     1  -69.8   83.8  ok
+900   set-light-900  Music                              56  332.2     49     1 -283.2  297.2  ok
+900   set-light-900  Audiobooks                         37  342.8    101     1 -241.8  255.8  ok
+900   set-light-900  Make files play directly          149  280.5     64     1  -94.5  108.5  ok
+900   set-gap-900    Find new & changed                 37  342.8     71     1 -182.8  196.8  ok
+900   set-gap-900    Metadata & artwork                 37  342.8     77     1 -183.8  197.8  ok
+900   set-gap-900    Intro & credits                    68  325.5     59     1 -209.5  223.5  ok
+900   set-gap-900    File health                        68  325.5     51     1 -242.5  256.5  ok
+900   set-gap-900    Subtitles                          37  342.8     75     1 -267.8  281.8  ok
+900   set-gap-900    Recommendations & suggestions      37  342.8    154     1  -69.8   83.8  ok
+900   set-gap-900    Music                              56  332.2     49     1 -283.2  297.2  ok
+900   set-gap-900    Audiobooks                         37  342.8    101     1 -241.8  255.8  ok
+900   set-gap-900    Make files play directly          149  280.5     64     1  -94.5  108.5  ok
+808   set-808        Find new & changed                 37  291.7     71     1 -131.7  145.7  ok
+808   set-808        Metadata & artwork                 37  291.7     77     1 -132.7  146.7  ok
+808   set-808        Intro & credits                    68  274.4     59     1 -158.4  172.4  ok
+808   set-808        File health                        68  274.4     51     1 -191.4  205.4  ok
+808   set-808        Subtitles                          37  291.7     75     1 -216.7  230.7  ok
+808   set-808        Recommendations & suggestions      37  291.7    154     1  -18.7   32.7  ok
+808   set-808        Music                              56  281.1     49     1 -232.1  246.1  ok
+808   set-808        Audiobooks                         37  291.7    101     1 -190.7  204.7  ok
+808   set-808        Make files play directly          149  229.4     64     1  -43.4   57.4  ok
+808   set-light-808  Find new & changed                 37  291.7     71     1 -131.7  145.7  ok
+808   set-light-808  Metadata & artwork                 37  291.7     77     1 -132.7  146.7  ok
+808   set-light-808  Intro & credits                    68  274.4     59     1 -158.4  172.4  ok
+808   set-light-808  File health                        68  274.4     51     1 -191.4  205.4  ok
+808   set-light-808  Subtitles                          37  291.7     75     1 -216.7  230.7  ok
+808   set-light-808  Recommendations & suggestions      37  291.7    154     1  -18.7   32.7  ok
+808   set-light-808  Music                              56  281.1     49     1 -232.1  246.1  ok
+808   set-light-808  Audiobooks                         37  291.7    101     1 -190.7  204.7  ok
+808   set-light-808  Make files play directly          149  229.4     64     1  -43.4   57.4  ok
+808   set-gap-808    Find new & changed                 37  291.7     71     1 -131.7  145.7  ok
+808   set-gap-808    Metadata & artwork                 37  291.7     77     1 -132.7  146.7  ok
+808   set-gap-808    Intro & credits                    68  274.4     59     1 -158.4  172.4  ok
+808   set-gap-808    File health                        68  274.4     51     1 -191.4  205.4  ok
+808   set-gap-808    Subtitles                          37  291.7     75     1 -216.7  230.7  ok
+808   set-gap-808    Recommendations & suggestions      37  291.7    154     1  -18.7   32.7  ok
+808   set-gap-808    Music                              56  281.1     49     1 -232.1  246.1  ok
+808   set-gap-808    Audiobooks                         37  291.7    101     1 -190.7  204.7  ok
+808   set-gap-808    Make files play directly          149  229.4     64     1  -43.4   57.4  ok
+760   set-760        Find new & changed                 37    265     71     1   -105    119  ok
+760   set-760        Metadata & artwork                 37    265     77     1   -106    120  ok
+760   set-760        Intro & credits                    68  247.8     59     1 -131.8  145.8  ok
+760   set-760        File health                        68  247.8     51     1 -164.8  178.8  ok
+760   set-760        Subtitles                          37    265     75     1   -190    204  ok
+760   set-760        Recommendations & suggestions      37    265    154     2    -97    111  ok
+760   set-760        Music                              56  254.4     49     1 -205.4  219.4  ok
+760   set-760        Audiobooks                         37    265    101     1   -164    178  ok
+760   set-760        Make files play directly          149  202.8     64     1  -16.8   30.8  ok
+760   set-light-760  Find new & changed                 37    265     71     1   -105    119  ok
+760   set-light-760  Metadata & artwork                 37    265     77     1   -106    120  ok
+760   set-light-760  Intro & credits                    68  247.8     59     1 -131.8  145.8  ok
+760   set-light-760  File health                        68  247.8     51     1 -164.8  178.8  ok
+760   set-light-760  Subtitles                          37    265     75     1   -190    204  ok
+760   set-light-760  Recommendations & suggestions      37    265    154     2    -97    111  ok
+760   set-light-760  Music                              56  254.4     49     1 -205.4  219.4  ok
+760   set-light-760  Audiobooks                         37    265    101     1   -164    178  ok
+760   set-light-760  Make files play directly          149  202.8     64     1  -16.8   30.8  ok
+760   set-gap-760    Find new & changed                 37    265     71     1   -105    119  ok
+760   set-gap-760    Metadata & artwork                 37    265     77     1   -106    120  ok
+760   set-gap-760    Intro & credits                    68  247.8     59     1 -131.8  145.8  ok
+760   set-gap-760    File health                        68  247.8     51     1 -164.8  178.8  ok
+760   set-gap-760    Subtitles                          37    265     75     1   -190    204  ok
+760   set-gap-760    Recommendations & suggestions      37    265    154     2    -97    111  ok
+760   set-gap-760    Music                              56  254.4     49     1 -205.4  219.4  ok
+760   set-gap-760    Audiobooks                         37    265    101     1   -164    178  ok
+760   set-gap-760    Make files play directly          149  202.8     64     1  -16.8   30.8  ok
+641   set-641        Find new & changed                 37  198.9     71     1  -38.9   52.9  ok
+641   set-641        Metadata & artwork                 37  198.9     77     1  -39.9   53.9  ok
+641   set-641        Intro & credits                    68  181.7     59     1  -65.7   79.7  ok
+641   set-641        File health                        68  181.7     51     1  -98.7  112.7  ok
+641   set-641        Subtitles                          37  198.9     75     1 -123.9  137.9  ok
+641   set-641        Recommendations & suggestions      37  198.9    154     2  -30.9   44.9  ok
+641   set-641        Music                              56  188.3     49     1 -139.3  153.3  ok
+641   set-641        Audiobooks                         37  198.9    101     1  -97.9  111.9  ok
+641   set-641        Make files play directly          149  136.7     64     2  -17.7   31.7  ok
+641   set-light-641  Find new & changed                 37  198.9     71     1  -38.9   52.9  ok
+641   set-light-641  Metadata & artwork                 37  198.9     77     1  -39.9   53.9  ok
+641   set-light-641  Intro & credits                    68  181.7     59     1  -65.7   79.7  ok
+641   set-light-641  File health                        68  181.7     51     1  -98.7  112.7  ok
+641   set-light-641  Subtitles                          37  198.9     75     1 -123.9  137.9  ok
+641   set-light-641  Recommendations & suggestions      37  198.9    154     2  -30.9   44.9  ok
+641   set-light-641  Music                              56  188.3     49     1 -139.3  153.3  ok
+641   set-light-641  Audiobooks                         37  198.9    101     1  -97.9  111.9  ok
+641   set-light-641  Make files play directly          149  136.7     64     2  -17.7   31.7  ok
+641   set-gap-641    Find new & changed                 37  198.9     71     1  -38.9   52.9  ok
+641   set-gap-641    Metadata & artwork                 37  198.9     77     1  -39.9   53.9  ok
+641   set-gap-641    Intro & credits                    68  181.7     59     1  -65.7   79.7  ok
+641   set-gap-641    File health                        68  181.7     51     1  -98.7  112.7  ok
+641   set-gap-641    Subtitles                          37  198.9     75     1 -123.9  137.9  ok
+641   set-gap-641    Recommendations & suggestions      37  198.9    154     2  -30.9   44.9  ok
+641   set-gap-641    Music                              56  188.3     49     1 -139.3  153.3  ok
+641   set-gap-641    Audiobooks                         37  198.9    101     1  -97.9  111.9  ok
+641   set-gap-641    Make files play directly          149  136.7     64     2  -17.7   31.7  ok
+
+No row is wider than its card at any width measured.
+
+20 rows stacked (interval on its own line): phone
+
+=== before · the two affordances ===
+width frame                   selector                  colour                      ratio  verdict
+1440  set-1440                .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1440  set-1440                .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1440  set-light-1440          .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+1440  set-light-1440          .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+1440  set-off-1440            .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1440  set-off-light-1440      .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+1440  longest-1440            .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1440  set-gap-1440            .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1440  set-gap-1440            .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1440  longest-gap-1440        .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1280  set-1280                .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1280  set-1280                .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1280  set-light-1280          .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+1280  set-light-1280          .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+1280  set-off-1280            .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1280  set-off-light-1280      .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+1280  longest-1280            .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1280  set-gap-1280            .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1280  set-gap-1280            .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1280  longest-gap-1280        .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1024  set-1024                .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1024  set-1024                .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1024  set-light-1024          .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+1024  set-light-1024          .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+1024  set-off-1024            .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1024  set-off-light-1024      .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+1024  longest-1024            .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1024  set-gap-1024            .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+1024  set-gap-1024            .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1024  longest-gap-1024        .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+990   set-990                 .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+990   set-990                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+990   set-light-990           .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+990   set-light-990           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+990   set-gap-990             .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+990   set-gap-990             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+900   set-900                 .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+900   set-900                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+900   set-light-900           .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+900   set-light-900           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+900   set-gap-900             .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+900   set-gap-900             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+808   set-808                 .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+808   set-808                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+808   set-light-808           .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+808   set-light-808           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+808   set-gap-808             .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+808   set-gap-808             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+760   set-760                 .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+760   set-760                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+760   set-light-760           .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+760   set-light-760           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+760   set-gap-760             .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+760   set-gap-760             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+641   set-641                 .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+641   set-641                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+641   set-light-641           .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+641   set-light-641           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+641   set-gap-641             .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+641   set-gap-641             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+phone set-phone-412           .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+phone set-phone-412           .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+phone set-phone-light-412     .pf-chev                  rgba(15, 17, 26, 0.25)       1.75  under 3:1
+phone set-phone-light-412     .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+phone dlg-phone-412           .sd-two .pick .go         rgba(221, 225, 236, 0.32)    2.44  under 3:1
+phone dlg-phone-light-412     .sd-two .pick .go         rgba(15, 17, 26, 0.25)       1.75  under 3:1
+phone dlg-phone-partly-412    .sd-two .pick .go         rgba(221, 225, 236, 0.32)    2.44  under 3:1
+phone dlg-phone-partly-light-412.sd-two .pick .go         rgba(15, 17, 26, 0.25)       1.75  under 3:1
+phone dlg-phone-collapsed-412 .sd-two .pick .go         rgba(221, 225, 236, 0.32)    2.44  under 3:1
+phone dlg-phone-collapsed-412 .sd-two .pick.on .go      rgba(221, 225, 236, 0.32)     2.3  under 3:1
+phone dlg-phone-collapsed-light-412.sd-two .pick .go         rgba(15, 17, 26, 0.25)       1.75  under 3:1
+phone dlg-phone-collapsed-light-412.sd-two .pick.on .go      rgba(15, 17, 26, 0.25)       1.73  under 3:1
+phone longest-phone-412       .pf-chev                  rgba(221, 225, 236, 0.32)    2.43  under 3:1
+
+
+=== after · the name and its interval ===
+width frame          feature name                     chip  track   word lines  spill    gap  verdict
+1440  set            Find new & changed                 37    505     71     1   -345    359  ok
+1440  set            Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set            Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set            File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set            Subtitles                          37    505     75     1   -430    444  ok
+1440  set            Recommendations & suggestions      37    505    154     1   -232    246  ok
+1440  set            Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set            Audiobooks                         37    505    101     1   -404    418  ok
+1440  set            Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  set-light      Find new & changed                 37    505     71     1   -345    359  ok
+1440  set-light      Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set-light      Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set-light      File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set-light      Subtitles                          37    505     75     1   -430    444  ok
+1440  set-light      Recommendations & suggestions      37    505    154     1   -232    246  ok
+1440  set-light      Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set-light      Audiobooks                         37    505    101     1   -404    418  ok
+1440  set-light      Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  set-off        Find new & changed                 37    505     71     1   -345    359  ok
+1440  set-off        Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set-off        Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set-off        File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set-off        Subtitles                          37    505     75     1   -430    444  ok
+1440  set-off        Recommendations & suggestions      38  504.4    154     1 -231.4  245.4  ok
+1440  set-off        Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set-off        Audiobooks                         94  473.3    101     1 -372.3  386.3  ok
+1440  set-off        Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  set-off-light  Find new & changed                 37    505     71     1   -345    359  ok
+1440  set-off-light  Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set-off-light  Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set-off-light  File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set-off-light  Subtitles                          37    505     75     1   -430    444  ok
+1440  set-off-light  Recommendations & suggestions      38  504.4    154     1 -231.4  245.4  ok
+1440  set-off-light  Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set-off-light  Audiobooks                         94  473.3    101     1 -372.3  386.3  ok
+1440  set-off-light  Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  longest        Recommendations & suggestions      56  645.5    154     1 -372.5  386.5  ok
+1440  longest        File health                        68  638.9     51     1 -555.9  569.9  ok
+1440  set-gap        Find new & changed                 37    505     71     1   -345    359  ok
+1440  set-gap        Metadata & artwork                 37    505     77     1   -346    360  ok
+1440  set-gap        Intro & credits                    68  487.8     59     1 -371.8  385.8  ok
+1440  set-gap        File health                        68  487.8     51     1 -404.8  418.8  ok
+1440  set-gap        Subtitles                          37    505     75     1   -430    444  ok
+1440  set-gap        Recommendations & suggestions      37    505    154     1   -232    246  ok
+1440  set-gap        Music                              56  494.4     49     1 -445.4  459.4  ok
+1440  set-gap        Audiobooks                         37    505    101     1   -404    418  ok
+1440  set-gap        Make files play directly          149  442.8     64     1 -256.8  270.8  ok
+1440  longest-gap    Recommendations & suggestions      56  645.5    154     1 -372.5  386.5  ok
+1440  longest-gap    File health                        68  638.9     51     1 -555.9  569.9  ok
+1280  set            Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set            Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set            Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set            File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set            Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set            Recommendations & suggestions      37  416.1    154     1 -143.1  157.1  ok
+1280  set            Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set            Audiobooks                         37  416.1    101     1 -315.1  329.1  ok
+1280  set            Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  set-light      Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set-light      Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set-light      Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set-light      File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set-light      Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set-light      Recommendations & suggestions      37  416.1    154     1 -143.1  157.1  ok
+1280  set-light      Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set-light      Audiobooks                         37  416.1    101     1 -315.1  329.1  ok
+1280  set-light      Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  set-off        Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set-off        Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set-off        Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set-off        File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set-off        Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set-off        Recommendations & suggestions      38  415.5    154     1 -142.5  156.5  ok
+1280  set-off        Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set-off        Audiobooks                         94  384.4    101     1 -283.4  297.4  ok
+1280  set-off        Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  set-off-light  Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set-off-light  Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set-off-light  Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set-off-light  File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set-off-light  Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set-off-light  Recommendations & suggestions      38  415.5    154     1 -142.5  156.5  ok
+1280  set-off-light  Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set-off-light  Audiobooks                         94  384.4    101     1 -283.4  297.4  ok
+1280  set-off-light  Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  longest        Recommendations & suggestions      56  556.7    154     1 -283.7  297.7  ok
+1280  longest        File health                        68    550     51     1   -467    481  ok
+1280  set-gap        Find new & changed                 37  416.1     71     1 -256.1  270.1  ok
+1280  set-gap        Metadata & artwork                 37  416.1     77     1 -257.1  271.1  ok
+1280  set-gap        Intro & credits                    68  398.9     59     1 -282.9  296.9  ok
+1280  set-gap        File health                        68  398.9     51     1 -315.9  329.9  ok
+1280  set-gap        Subtitles                          37  416.1     75     1 -341.1  355.1  ok
+1280  set-gap        Recommendations & suggestions      37  416.1    154     1 -143.1  157.1  ok
+1280  set-gap        Music                              56  405.5     49     1 -356.5  370.5  ok
+1280  set-gap        Audiobooks                         37  416.1    101     1 -315.1  329.1  ok
+1280  set-gap        Make files play directly          149  353.9     64     1 -167.9  181.9  ok
+1280  longest-gap    Recommendations & suggestions      56  556.7    154     1 -283.7  297.7  ok
+1280  longest-gap    File health                        68    550     51     1   -467    481  ok
+1024  set            Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set            Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set            Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set            File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set            Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set            Recommendations & suggestions      37  273.9    154     1   -0.9   14.9  ok
+1024  set            Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set            Audiobooks                         37  273.9    101     1 -172.9  186.9  ok
+1024  set            Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  set-light      Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set-light      Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set-light      Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set-light      File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set-light      Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set-light      Recommendations & suggestions      37  273.9    154     1   -0.9   14.9  ok
+1024  set-light      Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set-light      Audiobooks                         37  273.9    101     1 -172.9  186.9  ok
+1024  set-light      Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  set-off        Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set-off        Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set-off        Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set-off        File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set-off        Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set-off        Recommendations & suggestions      38  273.3    154     1   -0.3   14.3  ok
+1024  set-off        Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set-off        Audiobooks                         94  242.2    101     1 -141.2  155.2  ok
+1024  set-off        Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  set-off-light  Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set-off-light  Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set-off-light  Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set-off-light  File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set-off-light  Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set-off-light  Recommendations & suggestions      38  273.3    154     1   -0.3   14.3  ok
+1024  set-off-light  Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set-off-light  Audiobooks                         94  242.2    101     1 -141.2  155.2  ok
+1024  set-off-light  Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  longest        Recommendations & suggestions      56  414.4    154     1 -141.4  155.4  ok
+1024  longest        File health                        68  407.8     51     1 -324.8  338.8  ok
+1024  set-gap        Find new & changed                 37  273.9     71     1 -113.9  127.9  ok
+1024  set-gap        Metadata & artwork                 37  273.9     77     1 -114.9  128.9  ok
+1024  set-gap        Intro & credits                    68  256.7     59     1 -140.7  154.7  ok
+1024  set-gap        File health                        68  256.7     51     1 -173.7  187.7  ok
+1024  set-gap        Subtitles                          37  273.9     75     1 -198.9  212.9  ok
+1024  set-gap        Recommendations & suggestions      37  273.9    154     1   -0.9   14.9  ok
+1024  set-gap        Music                              56  263.3     49     1 -214.3  228.3  ok
+1024  set-gap        Audiobooks                         37  273.9    101     1 -172.9  186.9  ok
+1024  set-gap        Make files play directly          149  211.7     64     1  -25.7   39.7  ok
+1024  longest-gap    Recommendations & suggestions      56  414.4    154     1 -141.4  155.4  ok
+1024  longest-gap    File health                        68  407.8     51     1 -324.8  338.8  ok
+990   set-990        Find new & changed                 37    255     71     1    -95    109  ok
+990   set-990        Metadata & artwork                 37    255     77     1    -96    110  ok
+990   set-990        Intro & credits                    68  237.8     59     1 -121.8  135.8  ok
+990   set-990        File health                        68  237.8     51     1 -154.8  168.8  ok
+990   set-990        Subtitles                          37    255     75     1   -180    194  ok
+990   set-990        Recommendations & suggestions      37    255    154     2    -87    101  ok
+990   set-990        Music                              56  244.4     49     1 -195.4  209.4  ok
+990   set-990        Audiobooks                         37    255    101     1   -154    168  ok
+990   set-990        Make files play directly          149  192.8     64     1   -6.8   20.8  ok
+990   set-light-990  Find new & changed                 37    255     71     1    -95    109  ok
+990   set-light-990  Metadata & artwork                 37    255     77     1    -96    110  ok
+990   set-light-990  Intro & credits                    68  237.8     59     1 -121.8  135.8  ok
+990   set-light-990  File health                        68  237.8     51     1 -154.8  168.8  ok
+990   set-light-990  Subtitles                          37    255     75     1   -180    194  ok
+990   set-light-990  Recommendations & suggestions      37    255    154     2    -87    101  ok
+990   set-light-990  Music                              56  244.4     49     1 -195.4  209.4  ok
+990   set-light-990  Audiobooks                         37    255    101     1   -154    168  ok
+990   set-light-990  Make files play directly          149  192.8     64     1   -6.8   20.8  ok
+990   set-gap-990    Find new & changed                 37    255     71     1    -95    109  ok
+990   set-gap-990    Metadata & artwork                 37    255     77     1    -96    110  ok
+990   set-gap-990    Intro & credits                    68  237.8     59     1 -121.8  135.8  ok
+990   set-gap-990    File health                        68  237.8     51     1 -154.8  168.8  ok
+990   set-gap-990    Subtitles                          37    255     75     1   -180    194  ok
+990   set-gap-990    Recommendations & suggestions      37    255    154     2    -87    101  ok
+990   set-gap-990    Music                              56  244.4     49     1 -195.4  209.4  ok
+990   set-gap-990    Audiobooks                         37    255    101     1   -154    168  ok
+990   set-gap-990    Make files play directly          149  192.8     64     1   -6.8   20.8  ok
+900   set-900        Find new & changed                 37  342.8     71     1 -182.8  196.8  ok
+900   set-900        Metadata & artwork                 37  342.8     77     1 -183.8  197.8  ok
+900   set-900        Intro & credits                    68  325.5     59     1 -209.5  223.5  ok
+900   set-900        File health                        68  325.5     51     1 -242.5  256.5  ok
+900   set-900        Subtitles                          37  342.8     75     1 -267.8  281.8  ok
+900   set-900        Recommendations & suggestions      37  342.8    154     1  -69.8   83.8  ok
+900   set-900        Music                              56  332.2     49     1 -283.2  297.2  ok
+900   set-900        Audiobooks                         37  342.8    101     1 -241.8  255.8  ok
+900   set-900        Make files play directly          149  280.5     64     1  -94.5  108.5  ok
+900   set-light-900  Find new & changed                 37  342.8     71     1 -182.8  196.8  ok
+900   set-light-900  Metadata & artwork                 37  342.8     77     1 -183.8  197.8  ok
+900   set-light-900  Intro & credits                    68  325.5     59     1 -209.5  223.5  ok
+900   set-light-900  File health                        68  325.5     51     1 -242.5  256.5  ok
+900   set-light-900  Subtitles                          37  342.8     75     1 -267.8  281.8  ok
+900   set-light-900  Recommendations & suggestions      37  342.8    154     1  -69.8   83.8  ok
+900   set-light-900  Music                              56  332.2     49     1 -283.2  297.2  ok
+900   set-light-900  Audiobooks                         37  342.8    101     1 -241.8  255.8  ok
+900   set-light-900  Make files play directly          149  280.5     64     1  -94.5  108.5  ok
+900   set-gap-900    Find new & changed                 37  342.8     71     1 -182.8  196.8  ok
+900   set-gap-900    Metadata & artwork                 37  342.8     77     1 -183.8  197.8  ok
+900   set-gap-900    Intro & credits                    68  325.5     59     1 -209.5  223.5  ok
+900   set-gap-900    File health                        68  325.5     51     1 -242.5  256.5  ok
+900   set-gap-900    Subtitles                          37  342.8     75     1 -267.8  281.8  ok
+900   set-gap-900    Recommendations & suggestions      37  342.8    154     1  -69.8   83.8  ok
+900   set-gap-900    Music                              56  332.2     49     1 -283.2  297.2  ok
+900   set-gap-900    Audiobooks                         37  342.8    101     1 -241.8  255.8  ok
+900   set-gap-900    Make files play directly          149  280.5     64     1  -94.5  108.5  ok
+808   set-808        Find new & changed                 37  291.7     71     1 -131.7  145.7  ok
+808   set-808        Metadata & artwork                 37  291.7     77     1 -132.7  146.7  ok
+808   set-808        Intro & credits                    68  274.4     59     1 -158.4  172.4  ok
+808   set-808        File health                        68  274.4     51     1 -191.4  205.4  ok
+808   set-808        Subtitles                          37  291.7     75     1 -216.7  230.7  ok
+808   set-808        Recommendations & suggestions      37  291.7    154     1  -18.7   32.7  ok
+808   set-808        Music                              56  281.1     49     1 -232.1  246.1  ok
+808   set-808        Audiobooks                         37  291.7    101     1 -190.7  204.7  ok
+808   set-808        Make files play directly          149  229.4     64     1  -43.4   57.4  ok
+808   set-light-808  Find new & changed                 37  291.7     71     1 -131.7  145.7  ok
+808   set-light-808  Metadata & artwork                 37  291.7     77     1 -132.7  146.7  ok
+808   set-light-808  Intro & credits                    68  274.4     59     1 -158.4  172.4  ok
+808   set-light-808  File health                        68  274.4     51     1 -191.4  205.4  ok
+808   set-light-808  Subtitles                          37  291.7     75     1 -216.7  230.7  ok
+808   set-light-808  Recommendations & suggestions      37  291.7    154     1  -18.7   32.7  ok
+808   set-light-808  Music                              56  281.1     49     1 -232.1  246.1  ok
+808   set-light-808  Audiobooks                         37  291.7    101     1 -190.7  204.7  ok
+808   set-light-808  Make files play directly          149  229.4     64     1  -43.4   57.4  ok
+808   set-gap-808    Find new & changed                 37  291.7     71     1 -131.7  145.7  ok
+808   set-gap-808    Metadata & artwork                 37  291.7     77     1 -132.7  146.7  ok
+808   set-gap-808    Intro & credits                    68  274.4     59     1 -158.4  172.4  ok
+808   set-gap-808    File health                        68  274.4     51     1 -191.4  205.4  ok
+808   set-gap-808    Subtitles                          37  291.7     75     1 -216.7  230.7  ok
+808   set-gap-808    Recommendations & suggestions      37  291.7    154     1  -18.7   32.7  ok
+808   set-gap-808    Music                              56  281.1     49     1 -232.1  246.1  ok
+808   set-gap-808    Audiobooks                         37  291.7    101     1 -190.7  204.7  ok
+808   set-gap-808    Make files play directly          149  229.4     64     1  -43.4   57.4  ok
+760   set-760        Find new & changed                 37    265     71     1   -105    119  ok
+760   set-760        Metadata & artwork                 37    265     77     1   -106    120  ok
+760   set-760        Intro & credits                    68  247.8     59     1 -131.8  145.8  ok
+760   set-760        File health                        68  247.8     51     1 -164.8  178.8  ok
+760   set-760        Subtitles                          37    265     75     1   -190    204  ok
+760   set-760        Recommendations & suggestions      37    265    154     2    -97    111  ok
+760   set-760        Music                              56  254.4     49     1 -205.4  219.4  ok
+760   set-760        Audiobooks                         37    265    101     1   -164    178  ok
+760   set-760        Make files play directly          149  202.8     64     1  -16.8   30.8  ok
+760   set-light-760  Find new & changed                 37    265     71     1   -105    119  ok
+760   set-light-760  Metadata & artwork                 37    265     77     1   -106    120  ok
+760   set-light-760  Intro & credits                    68  247.8     59     1 -131.8  145.8  ok
+760   set-light-760  File health                        68  247.8     51     1 -164.8  178.8  ok
+760   set-light-760  Subtitles                          37    265     75     1   -190    204  ok
+760   set-light-760  Recommendations & suggestions      37    265    154     2    -97    111  ok
+760   set-light-760  Music                              56  254.4     49     1 -205.4  219.4  ok
+760   set-light-760  Audiobooks                         37    265    101     1   -164    178  ok
+760   set-light-760  Make files play directly          149  202.8     64     1  -16.8   30.8  ok
+760   set-gap-760    Find new & changed                 37    265     71     1   -105    119  ok
+760   set-gap-760    Metadata & artwork                 37    265     77     1   -106    120  ok
+760   set-gap-760    Intro & credits                    68  247.8     59     1 -131.8  145.8  ok
+760   set-gap-760    File health                        68  247.8     51     1 -164.8  178.8  ok
+760   set-gap-760    Subtitles                          37    265     75     1   -190    204  ok
+760   set-gap-760    Recommendations & suggestions      37    265    154     2    -97    111  ok
+760   set-gap-760    Music                              56  254.4     49     1 -205.4  219.4  ok
+760   set-gap-760    Audiobooks                         37    265    101     1   -164    178  ok
+760   set-gap-760    Make files play directly          149  202.8     64     1  -16.8   30.8  ok
+641   set-641        Find new & changed                 37  198.9     71     1  -38.9   52.9  ok
+641   set-641        Metadata & artwork                 37  198.9     77     1  -39.9   53.9  ok
+641   set-641        Intro & credits                    68  181.7     59     1  -65.7   79.7  ok
+641   set-641        File health                        68  181.7     51     1  -98.7  112.7  ok
+641   set-641        Subtitles                          37  198.9     75     1 -123.9  137.9  ok
+641   set-641        Recommendations & suggestions      37  198.9    154     2  -30.9   44.9  ok
+641   set-641        Music                              56  188.3     49     1 -139.3  153.3  ok
+641   set-641        Audiobooks                         37  198.9    101     1  -97.9  111.9  ok
+641   set-641        Make files play directly          149  136.7     64     2  -17.7   31.7  ok
+641   set-light-641  Find new & changed                 37  198.9     71     1  -38.9   52.9  ok
+641   set-light-641  Metadata & artwork                 37  198.9     77     1  -39.9   53.9  ok
+641   set-light-641  Intro & credits                    68  181.7     59     1  -65.7   79.7  ok
+641   set-light-641  File health                        68  181.7     51     1  -98.7  112.7  ok
+641   set-light-641  Subtitles                          37  198.9     75     1 -123.9  137.9  ok
+641   set-light-641  Recommendations & suggestions      37  198.9    154     2  -30.9   44.9  ok
+641   set-light-641  Music                              56  188.3     49     1 -139.3  153.3  ok
+641   set-light-641  Audiobooks                         37  198.9    101     1  -97.9  111.9  ok
+641   set-light-641  Make files play directly          149  136.7     64     2  -17.7   31.7  ok
+641   set-gap-641    Find new & changed                 37  198.9     71     1  -38.9   52.9  ok
+641   set-gap-641    Metadata & artwork                 37  198.9     77     1  -39.9   53.9  ok
+641   set-gap-641    Intro & credits                    68  181.7     59     1  -65.7   79.7  ok
+641   set-gap-641    File health                        68  181.7     51     1  -98.7  112.7  ok
+641   set-gap-641    Subtitles                          37  198.9     75     1 -123.9  137.9  ok
+641   set-gap-641    Recommendations & suggestions      37  198.9    154     2  -30.9   44.9  ok
+641   set-gap-641    Music                              56  188.3     49     1 -139.3  153.3  ok
+641   set-gap-641    Audiobooks                         37  198.9    101     1  -97.9  111.9  ok
+641   set-gap-641    Make files play directly          149  136.7     64     2  -17.7   31.7  ok
+
+No row is wider than its card at any width measured.
+
+20 rows stacked (interval on its own line): phone
+
+=== after · the two affordances ===
+width frame                   selector                  colour                      ratio  verdict
+1440  set-1440                .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1440  set-1440                .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1440  set-light-1440          .pf-chev                  rgb(93, 99, 120)             5.77  ok
+1440  set-light-1440          .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+1440  set-off-1440            .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1440  set-off-light-1440      .pf-chev                  rgb(93, 99, 120)             5.77  ok
+1440  longest-1440            .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1440  set-gap-1440            .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1440  set-gap-1440            .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1440  longest-gap-1440        .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1280  set-1280                .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1280  set-1280                .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1280  set-light-1280          .pf-chev                  rgb(93, 99, 120)             5.77  ok
+1280  set-light-1280          .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+1280  set-off-1280            .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1280  set-off-light-1280      .pf-chev                  rgb(93, 99, 120)             5.77  ok
+1280  longest-1280            .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1280  set-gap-1280            .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1280  set-gap-1280            .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1280  longest-gap-1280        .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1024  set-1024                .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1024  set-1024                .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1024  set-light-1024          .pf-chev                  rgb(93, 99, 120)             5.77  ok
+1024  set-light-1024          .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+1024  set-off-1024            .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1024  set-off-light-1024      .pf-chev                  rgb(93, 99, 120)             5.77  ok
+1024  longest-1024            .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1024  set-gap-1024            .pf-chev                  rgb(154, 160, 180)           5.35  ok
+1024  set-gap-1024            .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+1024  longest-gap-1024        .pf-chev                  rgb(154, 160, 180)           5.35  ok
+990   set-990                 .pf-chev                  rgb(154, 160, 180)           5.35  ok
+990   set-990                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+990   set-light-990           .pf-chev                  rgb(93, 99, 120)             5.77  ok
+990   set-light-990           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+990   set-gap-990             .pf-chev                  rgb(154, 160, 180)           5.35  ok
+990   set-gap-990             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+900   set-900                 .pf-chev                  rgb(154, 160, 180)           5.35  ok
+900   set-900                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+900   set-light-900           .pf-chev                  rgb(93, 99, 120)             5.77  ok
+900   set-light-900           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+900   set-gap-900             .pf-chev                  rgb(154, 160, 180)           5.35  ok
+900   set-gap-900             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+808   set-808                 .pf-chev                  rgb(154, 160, 180)           5.35  ok
+808   set-808                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+808   set-light-808           .pf-chev                  rgb(93, 99, 120)             5.77  ok
+808   set-light-808           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+808   set-gap-808             .pf-chev                  rgb(154, 160, 180)           5.35  ok
+808   set-gap-808             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+760   set-760                 .pf-chev                  rgb(154, 160, 180)           5.35  ok
+760   set-760                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+760   set-light-760           .pf-chev                  rgb(93, 99, 120)             5.77  ok
+760   set-light-760           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+760   set-gap-760             .pf-chev                  rgb(154, 160, 180)           5.35  ok
+760   set-gap-760             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+641   set-641                 .pf-chev                  rgb(154, 160, 180)           5.35  ok
+641   set-641                 .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+641   set-light-641           .pf-chev                  rgb(93, 99, 120)             5.77  ok
+641   set-light-641           .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+641   set-gap-641             .pf-chev                  rgb(154, 160, 180)           5.35  ok
+641   set-gap-641             .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+phone set-phone-412           .pf-chev                  rgb(154, 160, 180)           5.35  ok
+phone set-phone-412           .pf-row.open .pf-chev     rgb(154, 160, 180)           5.35  ok
+phone set-phone-light-412     .pf-chev                  rgb(93, 99, 120)             5.77  ok
+phone set-phone-light-412     .pf-row.open .pf-chev     rgb(93, 99, 120)             5.77  ok
+phone dlg-phone-412           .sd-two .pick .go         rgb(154, 160, 180)           5.49  ok
+phone dlg-phone-light-412     .sd-two .pick .go         rgb(93, 99, 120)             5.96  ok
+phone dlg-phone-partly-412    .sd-two .pick .go         rgb(154, 160, 180)           5.49  ok
+phone dlg-phone-partly-light-412.sd-two .pick .go         rgb(93, 99, 120)             5.96  ok
+phone dlg-phone-collapsed-412 .sd-two .pick .go         rgb(154, 160, 180)           5.49  ok
+phone dlg-phone-collapsed-412 .sd-two .pick.on .go      rgb(154, 160, 180)           4.53  ok
+phone dlg-phone-collapsed-light-412.sd-two .pick .go         rgb(93, 99, 120)             5.96  ok
+phone dlg-phone-collapsed-light-412.sd-two .pick.on .go      rgb(93, 99, 120)             4.95  ok
+phone longest-phone-412       .pf-chev                  rgb(154, 160, 180)           5.35  ok
+

@@ -1,0 +1,57 @@
+/* name-interval.css — round `processing-name-interval`, revision 1, 2026-11-30.
+
+   THE PROPOSED CHANGE, AND NOTHING ELSE. Three production selectors from design/app/processing.css,
+   restated here with one declaration changed each, so `?v=before` and `?v=after` are the same
+   pictures of the same file with and without them.
+
+   AT PROMOTION each declaration is edited IN PLACE in design/app/processing.css and this file
+   becomes a no-op. It is the round's record of what changed — not a file to copy over anything.
+   (design/PROCESS.md: a production file is hand-edited, never copied.)
+*/
+
+/* ---------- 1 · a feature name can no longer be painted over its interval ----------
+   `.pf-head` gave the name `minmax(0, 1.25fr)`: a share of the free space with NO FLOOR under it.
+   An fr track with a zero minimum is sized by its share alone, so it can end up narrower than the
+   text inside it — and `.pf-name` is `min-width: 0`, so the box shrinks with the track and the word
+   is painted OUTSIDE the box, over the column beside it. Measured on this round's own frames, with
+   the nine shipped feature names and the production stylesheet:
+
+     viewport   name track   the longest name   slack
+       1440       505.0          273.0          232.0
+       1280       416.1          273.0          143.1
+       1024       273.9          273.0            0.9   ← the gutter is all that is left
+        990       260.6          273.0          −12.4   ← painted 12.4px into the interval
+        981       255.6          273.0          −17.4   ← the worst case in the tier
+
+   981–998px is the whole band in which it overlaps, because at 980 app.css turns the sidebar into a
+   drawer and the content column jumps 248px wider. 1024 does not overlap, but it has nine-tenths of
+   one pixel in hand, which is not a layout holding — it is a layout that happens not to have broken
+   yet. `Recommendations & suggestions` is the row in both cases: 29 characters, the longest of the
+   nine shipped names (src/.../config/Processing.kt).
+
+   `min-content` is a floor of exactly the right size: the track can still shrink, but never below
+   the name's longest WORD, so the name wraps where it has a space and the word is never outside its
+   column. Above 1022px nothing moves at all — the fr share is wider than the floor, so the floor is
+   not reached and the three frames the brief asks for are unchanged to the pixel.
+
+   The interval track gets the same floor in the same declaration. It has the same zero minimum and
+   the same `min-width: 0` on the item, so it has always been able to spill its own first word into
+   the state chip; between the drawer breakpoint and the stacked row that is a real width. Fixing
+   one track and leaving its neighbour would be fixing the report rather than the defect. */
+.pfx .pf-head { grid-template-columns: 44px minmax(min-content, 1.25fr) minmax(min-content, 1fr) auto 26px; }
+
+/* ---------- 2 · the two things that say a row opens ----------
+   DEB-6397 item 2, Bárður's answer to the round `processing-dim-legibility` open question: these
+   two are the only thing saying a row opens, so they are non-text CONTROLS and WCAG 1.4.11 asks
+   3 : 1 of them. In `--ink-dim` — a translucent ink — they composite to 1.75 : 1 on light and
+   2.43 : 1 on dark.
+
+   `--ink-soft` is not a new value for either of them: `.pf-row.open .pf-chev` is ALREADY
+   `--ink-soft`, so a closed row's chevron now reads at the same strength as an open one's and the
+   rotation is left to say which it is, which is what it was always doing. 5.77 : 1 on light and
+   5.35 : 1 on dark; on a selected `.pick`'s `--hi-soft` tint, 4.95 and 4.53.
+
+   `.lane .dot` (idle) and `.tick.lock` stay exactly as they are, as Bárður ruled: the sentence or
+   the count beside each one already says what it means, so neither is carrying the meaning alone. */
+.pfx .pf-chev { color: var(--ink-soft); }
+.pfx .sd-two .pick .go { color: var(--ink-soft); }

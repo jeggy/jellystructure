@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A feature name and its interval — frames</title>
+<!-- THE PRODUCTION STYLESHEET IS THE SUBJECT OF THIS ROUND, so it is linked, not copied: wf.css for
+     the tokens and the components, app.css for the shell, and design/app/processing.css itself —
+     the file DEB-2193 promoted and DEB-6348 repainted. wf.css's @font-face URLs resolve next to the
+     CSS file, so the three woff2 come from design/app/fonts/ with no copy and no network
+     reference. -->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/processing.css">
+<!-- the canvas chrome, which the promotion deliberately left behind -->
+<link rel="stylesheet" href="canvas.css">
+</head>
+<body class="canvas">
+<div class="canvas-head">
+  <h1>A feature name and its interval, and the two affordances</h1>
+  <p>Round <span class="mono-id">processing-name-interval</span>, <b>revision 1 · 2026-11-30</b>.
+    A before/after on <span class="mono-id">design/app/processing.css</span>, in two parts.
+    <b>One:</b> <span class="mono-id">.pf-head</span> gives the feature name
+    <span class="mono-id">minmax(0, 1.25fr)</span>, so the name track is a share of the free space
+    with no floor under it — at the narrow end of the desktop tier the share falls below the width of
+    the name and the name is painted over the interval beside it. <b>Two:</b>
+    <span class="mono-id">.pf-chev</span> and <span class="mono-id">.pick .go</span>, the two things
+    that say a row opens, come up from <span class="mono-id">--ink-dim</span> to the
+    3 : 1 WCAG 1.4.11 asks of a non-text control.</p>
+  <p>Nothing new is drawn. These are round 9's own frames and its own stand-in data, against the
+    <b>production</b> stylesheet. <span class="mono-id">?v=after</span> appends
+    <span class="mono-id">name-interval.css</span>; <span class="mono-id">?v=before</span> does not.
+    <span class="mono-id">?w=</span> is <span class="mono-id">1440</span>,
+    <span class="mono-id">1280</span>, <span class="mono-id">1024</span> or
+    <span class="mono-id">phone</span>, and the frame is that wide because the render viewport is:
+    the admin's breakpoints key off the viewport, so a narrow box inside a wide window would draw
+    the wide layout and lie about both.</p>
+  <p><span class="mono-id">?gap=1</span> draws the measurement overlay — a rule and a number per
+    feature row, from the same geometry <span class="mono-id">measure.mjs</span> reports. It is on
+    the <span class="mono-id">-gap</span> frames only; every other picture is clean.</p>
+</div>
+<div id="frames"></div>
+
+<script src="pf-data.js"></script>
+<script src="pf-surfaces.js"></script>
+<script src="pf-surfaces2.js"></script>
+<script>
+/* `v` picks whether the proposed rules are on. It appends a stylesheet rather than toggling a class,
+   because the change under review is a change to declarations in a production file and a class
+   switch would be measuring something else. */
+const q = new URLSearchParams(location.search);
+const v = q.get('v') || 'before';
+/* A trial only, never promoted and not part of the package's two versions: `?r=1.1` reduces the
+   name column's share of the free space so the longest name wraps at 1024 instead of filling its
+   column to the last pixel. Drawn so the choice between it and leaving the ratio alone is made on
+   two pictures rather than on two arguments. */
+if (v === 'after') {
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'name-interval.css';
+  document.head.appendChild(l);
+}
+/* last, so the trial ratio wins over name-interval.css's own declaration */
+const r = q.get('r');
+if (r) {
+  const st = document.createElement('style');
+  st.textContent = `.pfx .pf-head { grid-template-columns: 44px minmax(min-content, ${r}fr) minmax(min-content, 1fr) auto 26px; }`;
+  document.head.appendChild(st);
+}
+
+
+/* `.pfx` goes on a wrapper INSIDE the frame, never on the frame itself. processing.css's light
+   overrides are `[data-theme="light"] .pfx …`, a descendant selector, and the theme attribute is on
+   the frame — put both on one element and every one of those seven rules silently stops matching,
+   which would make the light pictures a lie about the production file. (Round
+   `processing-dim-legibility` found this the hard way.) */
+
+/* The desktop set, rendered once per width. Every one of these frames holds the nine feature rows,
+   so `Recommendations & suggestions` — the longest of the nine shipped names, 29 characters — is in
+   view in all of them, which is what the brief asks for. */
+const DESK = [
+  ['set', 'Settings ▸ Processing', 'The nine rows, <i>File health</i> open. The name column and the interval column beside it are the subject.', () => settingsPage({ open: 'health' })],
+  ['set-light', 'Settings ▸ Processing · light theme', 'The same frame in the theme the prod report is from.', () => settingsPage({ open: 'health' }), 'light'],
+  ['set-off', 'Settings ▸ Processing · one off, one not mapped', '<i>Recommendations &amp; suggestions</i> switched off — its interval cell is <i>Off</i> plus a sentence, the widest interval content any row carries — and <i>Audiobooks</i> with no library mapped.', () => settingsPage({ off: 'recs', unmapped: 'books' }), null, false, ['1440', '1280', '1024']],
+  ['set-off-light', 'Settings ▸ Processing · one off, one not mapped · light theme', 'The same two rows, light.', () => settingsPage({ off: 'recs', unmapped: 'books' }), 'light', false, ['1440', '1280', '1024']],
+  ['longest', 'The longest strings', 'Round 9’s longest-string frame: the longest feature name beside the longest state chip, which is the narrowest the name column is ever asked to be.', () => longest(), null, false, ['1440', '1280', '1024']],
+  ['set-gap', 'Settings ▸ Processing · measured', 'The measurement overlay: each row’s name, the gap to its interval, and a rule at the name column’s own right edge. A negative number is an overlap.', () => settingsPage({ open: 'health' }), null, true],
+  ['longest-gap', 'The longest strings · measured', 'The same overlay on the longest-string row.', () => longest(), null, true, ['1440', '1280', '1024']],
+];
+
+/* 412 px, where the row has stacked since round 9 and the two affordances are both drawn. */
+const PH = [
+  ['set-phone', 'Settings ▸ Processing · 412 px', 'The stacked row: the interval is on its own line under the name and the two cannot meet. This frame is here to prove the fix does not disturb it.', () => settingsPage({ open: 'health' })],
+  ['set-phone-light', 'Settings ▸ Processing · 412 px · light theme', 'The same, light.', () => settingsPage({ open: 'health' }), 'light'],
+  ['dlg-phone', 'The Scan dialog · step one · 412 px', 'The one-pane face, where <span class="mono-id">.pick .go</span> — the › that says a row opens a screen — is the only thing saying so.', () => dialogPhone({ step: 'list' })],
+  ['dlg-phone-light', 'The Scan dialog · step one · 412 px · light theme', 'The same, light.', () => dialogPhone({ step: 'list' }), 'light'],
+  ['dlg-phone-partly', 'The Scan dialog · step one, one feature partly unticked · 412 px', '<i>Music · 5 of 7</i>. Every row carries a ›, including the selected one.', () => dialogPhone({ step: 'list', partly: 'music' })],
+  ['dlg-phone-partly-light', 'The Scan dialog · step one, one feature partly unticked · 412 px · light theme', 'The same, light.', () => dialogPhone({ step: 'list', partly: 'music' }), 'light'],
+  ['dlg-phone-collapsed', 'The Scan dialog · the two panes collapsed by width · 412 px', 'Not the drill-in: the desktop dialog at 412, where processing.css’s own media query collapses the split and shows every ›. It is the one frame in the set with a SELECTED row, so it is where <span class="mono-id">.pick.on .go</span> — a › on the <span class="mono-id">--hi-soft</span> tint rather than on the pane — is measured.', () => dialog({ sel: 'health', partly: 'music' })],
+  ['dlg-phone-collapsed-light', 'The Scan dialog · the two panes collapsed by width · 412 px · light theme', 'The same, light.', () => dialog({ sel: 'health', partly: 'music' }), 'light'],
+  ['longest-phone', 'The longest strings · 412 px', 'The longest feature name and the longest chip at phone width.', () => longest(true)],
+];
+
+const w = q.get('w') || '1440';
+const phone = w === 'phone';
+/* A frame may name the widths it is for. The five that carry the nine rows are drawn at every
+   width; the longest-string frame is drawn at the three the brief names, because below those its
+   own chip is not what is under test. */
+const set = (phone ? PH : DESK).filter(([, , , , , , only]) => !only || only.includes(w));
+const cls = phone ? 'ph' : `desk w${w}`;
+const suffix = phone ? '412' : w;
+
+document.getElementById('frames').innerHTML = set.map(([id, title, note, build, theme, gap]) => `
+  <div class="cap"><h2>${title}</h2><div class="mono-id">${id}-${suffix}.png · ${v}</div><p>${note}</p></div>
+  <div class="shot">
+    <div class="frame ${cls}${gap ? ' measured' : ''}" id="${id}-${suffix}"${theme ? ` data-theme="${theme}"` : ''}><div class="pfx">${build()}</div></div>
+  </div>`).join('');
+
+/* ---------- the measurement overlay ----------
+   The same geometry measure.mjs reports, drawn into the `-gap` frames so the number is in the
+   picture rather than only in the report. A Range over the name's own text node, because the text
+   is what collides: the name's BOX is `min-width: 0` and says nothing about where the word ends.
+   The overlay is absolutely positioned inside the row and is drawn AFTER layout, so it moves
+   nothing. */
+function textRect(el, which) {
+  /* `which` = 'name' → the first text node (the feature name, not its .pf-why);
+     'when' → every text node, because an interval cell's first line is a <b>. */
+  const r = document.createRange();
+  const rects = [];
+  for (const n of el.childNodes) {
+    if (n.nodeType === 3 && n.textContent.trim()) {
+      r.selectNodeContents(n);
+      rects.push(...r.getClientRects());
+      if (which === 'name') break;
+    } else if (which === 'when' && n.nodeType === 1) {
+      r.selectNodeContents(n);
+      rects.push(...r.getClientRects());
+    }
+  }
+  return rects.filter((x) => x.width > 0);
+}
+
+/* AFTER THE WEBFONT. The overlay measures TEXT, and until Sora has loaded the text is drawn in the
+   fallback face at a different width — the rule, which is a column edge, would be right and every
+   number beside it wrong by up to 45px. The render waits for document.fonts.ready before it
+   screenshots, so a measurement taken at parse time is a measurement of a picture nobody sees.
+   Found by looking at the first render of ni-before-set-gap-1024.png and not believing it. */
+document.fonts.ready.then(() => {
+for (const frame of document.querySelectorAll('.frame.measured')) {
+  for (const head of frame.querySelectorAll('.pf-head')) {
+    const nameEl = head.querySelector('.pf-name');
+    const whenEl = head.querySelector('.pf-when');
+    if (!nameEl || !whenEl) continue;
+    const nr = textRect(nameEl, 'name');
+    const wr = textRect(whenEl, 'when');
+    if (!nr.length || !wr.length) continue;
+    const right = Math.max(...nr.map((x) => x.right));
+    const left = Math.min(...wr.map((x) => x.left));
+    const gap = Math.round((left - right) * 10) / 10;
+    const box = head.getBoundingClientRect();
+    const track = nameEl.getBoundingClientRect();
+
+    const mark = document.createElement('div');
+    mark.className = 'gap-mark' + (gap < 4 ? ' bad' : '');
+    mark.style.left = `${track.right - box.left}px`;
+    mark.style.top = '0px';
+    mark.style.height = `${box.height}px`;
+    mark.innerHTML = `<i></i><b>${gap < 0 ? '−' : ''}${Math.abs(gap)}</b>`;
+    head.style.position = 'relative';
+    head.appendChild(mark);
+  }
+}
+});
+</script></body></html>

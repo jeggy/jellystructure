@@ -1,0 +1,181 @@
+/* canvas.css — round `processing-name-interval`, 2026-11-30.
+
+   Round `processing-dim-legibility`'s canvas (2026-11-29), with ONE correction and one addition,
+   both at the bottom of this header's list and both load-bearing for THIS round, which is about
+   width:
+
+     - CORRECTED: `.fr-main` carried `padding: 26px 30px 34px` where app.css's real `.app-main2` is
+       `padding: 32px 38px 140px; max-width: 1240px`. Sixteen pixels of content width per frame is
+       nothing to a contrast round and everything to one that measures whether two columns touch,
+       so the frame now carries app.css's own values. The shipped file is the source; read
+       design/app/app.css, not this comment.
+     - ADDED: `.frame.w1440` / `.w1280` / `.w1024`, because this round's question is asked at three
+       widths and round 9's `.frame.desk` was a fixed 1440px. A frame's width is the render
+       viewport's width, so the admin's own breakpoints and the frame agree — a 1280px box inside a
+       1440px window would draw the 1440px layout and lie about both.
+
+   THE CANVAS ONLY. This round draws nothing new: it is a before/after on
+   design/app/processing.css, which frames.html links directly. What is in this file is the five
+   things the DEB-2193 promotion deliberately left behind, because a frame is a picture of a page and
+   app.css is the real shell — read the "NOT promoted from the round, on purpose" block in
+   design/app/processing.css for the list, and nothing here adds to it:
+
+     - the canvas chrome (html/body.canvas, .canvas-head, .cap, .shot, .frame, .frame::before, .fr-*);
+     - `--blur: none`, a canvas substitution for the screenshot tool only. backdrop-filter IS
+       production CSS (wf.css gives every .card var(--blur)) and the standing canvas rule forbids it
+       because it breaks the render. The live admin keeps its glass; these pictures show the flat
+       fill it resolves to;
+     - .ti-head / .ti-art / .ti-meta / .ti-acts — the round drew its own title header; the real
+       detail page already has one;
+     - the scrim-inside-a-frame substitution at the bottom of this file.
+
+   `.menu-wrap` is the one item on that list which is NOT here: wf.css ships it identically, which is
+   why the promotion dropped it, and the frames get it from there.
+
+   Every rule is lifted verbatim from round 9's own processing-features.css (51206b00), so the frames
+   are the same pictures Óluva's prod QA was read against.
+
+   Canvas readability: the backdrop is light gray and every word on it is dark ink, per the standing
+   rule. Nothing here uses content-visibility, backdrop-filter, a large blur or an animation.
+*/
+
+/* ---------- the canvas around the frames (host backdrop: light gray, dark ink) ---------- */
+html, body.canvas {
+  margin: 0;
+  background: #e9eaef;
+  color: #12141b;
+  font-family: 'Sora', system-ui, sans-serif;
+}
+.canvas-head { padding: 28px 28px 4px; max-width: 1100px; }
+.canvas-head h1 { font-family: 'Space Grotesk', sans-serif; font-size: 1.6rem; margin: 0 0 .35em; color: #12141b; }
+.canvas-head p { color: #262a35; margin: 0 0 .6em; font-size: .95rem; line-height: 1.55; }
+.cap { padding: 26px 28px 8px; max-width: 1100px; }
+.cap h2 { font-family: 'Space Grotesk', sans-serif; font-size: 1.02rem; margin: 0 0 .2em; color: #12141b; }
+.cap .mono-id { font-family: 'JetBrains Mono', monospace; font-size: .78rem; color: #262a35; }
+.cap p { color: #262a35; font-size: .88rem; margin: .3em 0 0; line-height: 1.5; }
+.shot { padding: 0 28px 10px; }
+
+/* ---------- a frame is one admin screen ---------- */
+.frame {
+  --blur: none;                      /* canvas substitution, see the header comment */
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Sora', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  border: 1px solid rgba(18,20,27,.18);
+  border-radius: 10px;
+  overflow: hidden;
+  position: relative;
+}
+/* the shipped aurora wash is `position: fixed` on body::before, which cannot be scoped to a frame;
+   drawn here as the same three radial stops, static, no filter, no animation. */
+.frame::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.16), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.14), transparent 55%);
+}
+.frame > * { position: relative; z-index: 1; }
+/* One class per render viewport. 1024 is still inside the desktop tier: app.css turns the sidebar
+   into a drawer at max-width 980px, so 1024 keeps the 248px column and is the NARROWEST width at
+   which the five-column feature row has to hold. */
+.frame.desk { width: 1440px; }
+.frame.w1440 { width: 1440px; }
+.frame.w1280 { width: 1280px; }
+.frame.w1024 { width: 1024px; }
+/* 990 is inside the 17px band (981–998) where the longest feature name is painted OVER the interval
+   beside it, and 760 / 641 are the two widths between the drawer breakpoint (980) and the stacked
+   row (640) where a floor under the two flexible tracks could in principle push the row wider than
+   its card. They are measured; only 990 is a picture. */
+.frame.w990 { width: 990px; }
+.frame.w900 { width: 900px; }
+.frame.w808 { width: 808px; }
+.frame.w760 { width: 760px; }
+.frame.w641 { width: 641px; }
+.frame.ph { width: 412px; }
+
+/* the shell, copied in shape from app.css so a frame reads as the real page */
+.fr-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100%; }
+.fr-side { border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; gap: 4px; }
+.fr-logo { display: flex; align-items: center; gap: 9px; font-family: 'Space Grotesk', sans-serif;
+  font-weight: 600; font-size: 1.05rem; padding: 2px 8px 18px; }
+.fr-mark { width: 26px; height: 26px; border-radius: 8px; background: var(--grad); flex: none;
+  box-shadow: 0 3px 10px rgba(123,110,240,.42); }
+.fr-nav { display: flex; align-items: center; gap: 10px; padding: 8px 11px; border-radius: 10px;
+  color: var(--ink-soft); font-size: .92rem; font-weight: 500; }
+.fr-nav .ic { width: 18px; text-align: center; opacity: .8; font-size: .9rem; }
+.fr-nav.on { background: var(--hi-soft); color: var(--acc-ink); font-weight: 600; }
+.fr-nav .tag { margin-left: auto; font-size: .68rem; font-weight: 700; color: #1a1204;
+  background: var(--warn); border-radius: 20px; padding: 0 6px; }
+/* app.css's `.app-main2`: padding-top 32px, padding-left/right 38px and the 1240px cap, which is
+   every value that decides how wide a feature row is. The cap does not bite below a 1488px
+   viewport, so none of this round's three widths is capped by it; it is here so the frame is the
+   page rather than an approximation of it. The real page's padding-bottom is 140px and this frame
+   keeps round 9's 34px: it changes no width, and 140px of empty page at the foot of every picture
+   is not information. */
+.fr-main { padding: 32px 38px 34px; max-width: 1240px; min-width: 0; }
+.fr-top { display: none; }
+.frame.ph .fr-shell { grid-template-columns: minmax(0, 1fr); }
+.frame.ph .fr-side { display: none; }
+.frame.ph .fr-top { display: flex; align-items: center; gap: 11px; padding: 11px 14px;
+  border-bottom: 1px solid var(--line); }
+.frame.ph .fr-top .burger { width: 34px; height: 34px; border: 1px solid var(--line-2); border-radius: 9px;
+  display: flex; align-items: center; justify-content: center; color: var(--ink-soft); font-size: 1rem; }
+.frame.ph .fr-main { padding: 16px 14px 26px; }
+
+/* CORRECTED FOR THIS ROUND. app.css turns the sidebar into an off-canvas drawer at
+   `max-width: 980px` — `.shell` becomes one column and `.app-side` goes `position: fixed`. Round
+   9's canvas only ever did that for `.frame.ph`, because every desktop frame it drew was 1440px
+   wide and the question never came up. In a round that measures width it is not a detail: without
+   this rule a 760px frame carries a 248px sidebar the real admin does not have, the content column
+   is 248px too narrow, and every number taken from it is a measurement of a page that does not
+   exist. The first pass of this round reported an overlap at 760px for exactly that reason.
+   The frame's width IS the render viewport's width, so a media query here is the same question the
+   shipped one asks. */
+@media (max-width: 980px) {
+  .frame .fr-shell { grid-template-columns: minmax(0, 1fr); }
+  .frame .fr-side { display: none; }
+  .frame .fr-top { display: flex; align-items: center; gap: 11px; padding: 11px 14px;
+    border-bottom: 1px solid var(--line); }
+  .frame .fr-top .burger { width: 34px; height: 34px; border: 1px solid var(--line-2);
+    border-radius: 9px; display: flex; align-items: center; justify-content: center;
+    color: var(--ink-soft); font-size: 1rem; }
+}
+
+.fr-bar { display: flex; align-items: center; gap: 13px; margin-bottom: 6px; flex-wrap: wrap; }
+.fr-bar h1 { font-size: 2rem; margin: 0; font-family: 'Space Grotesk', sans-serif; }
+.frame.ph .fr-bar h1 { font-size: 1.45rem; }
+.fr-sub { color: var(--ink-soft); max-width: 78ch; margin: 2px 0 22px; font-size: .95rem; line-height: 1.6; }
+/* ---------- a title page: Refresh ▾ and the Checks card ---------- */
+.ti-head { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 22px; }
+.ti-art { width: 104px; height: 156px; border-radius: 12px; flex: none; border: 1px solid var(--line);
+  background: linear-gradient(150deg, #2b3042, #1d2130 60%, #262b3b); }
+.frame.ph .ti-art { width: 76px; height: 114px; }
+.ti-meta h1 { font-size: 1.9rem; margin: 0 0 .15em; font-family: 'Space Grotesk', sans-serif; }
+.frame.ph .ti-meta h1 { font-size: 1.3rem; }
+.ti-meta .line { color: var(--ink-soft); font-size: .88rem; }
+.ti-acts { display: flex; gap: 9px; margin-top: 14px; flex-wrap: wrap; }
+
+
+/* ---------- the one substitution this round adds ----------
+   In production `.pfx.pf-scrim` is a real fixed overlay revealed by `.open` (DEB-2193 wrote it that
+   way: a dialog is rendered at body level). A frame has no viewport to be fixed to, so the scrim is
+   drawn in flow, exactly as round 9's canvas drew it — and only inside a `.frame`, so nothing about
+   the production rule is contradicted anywhere else. Specificity 0,3,0 beats the shipped 0,2,0. */
+.frame .pfx.pf-scrim { position: static; inset: auto; display: flex; padding: 34px 0; overflow: visible; }
+.frame.ph .pfx.pf-scrim { padding: 10px 0; }
+
+/* ---------- the measurement overlay (the `-gap` frames only) ----------
+   A rule at the name column's own right edge and the measured gap between the name's last glyph and
+   the interval's first one. Drawn by frames.html after layout, absolutely positioned, so it moves
+   nothing it measures. Red when the gap is under 4px, which is the point at which two columns read
+   as one; a negative number is an overlap. These are inside a dark frame, so the ink is light. */
+.gap-mark { position: absolute; width: 0; pointer-events: none; z-index: 5; }
+.gap-mark i { position: absolute; top: 0; bottom: 0; left: 0; width: 1px;
+  background: rgba(245,181,66,.85); }
+.gap-mark b { position: absolute; top: -3px; left: 3px; font-family: 'JetBrains Mono', monospace;
+  font-size: .62rem; font-weight: 700; color: #1a1204; background: var(--warn);
+  border-radius: 4px; padding: 0 4px; line-height: 1.45; }
+.gap-mark.bad i { background: rgba(224,78,61,.95); }
+.gap-mark.bad b { background: var(--bad); color: #fff; }
