@@ -65,22 +65,56 @@
    the floor across these surfaces is 4.53 : 1 (a selected `.pick`'s `--hi-soft`
    tint, dark). A disabled thing recedes by its NAME, not by its container.
    The four remaining `--ink-dim` uses are non-text — `.pf-chev`, `.tick.lock`,
-   `.lane .dot`, `.pick .go` — and are a separate open question.
+   `.lane .dot`, `.pick .go` — and were left as a question.
    `--ink-dim` ITSELF IS NOT TOUCHED: it is admin-wide, in wf.css, and changing
    it is its own decision.
+
+   2026-11-30, DEB-6397 (FR-4.3), from round `processing-name-interval`. That
+   question is answered for two of the four: `.pf-chev` and `.pick .go` are the
+   only thing that says a row opens, so they are non-text CONTROLS and WCAG
+   1.4.11 asks 3 : 1 — both are now `--ink-soft`, with a floor of 4.53 : 1 on a
+   selected row's tint. `.lane .dot` (idle) and `.tick.lock` STAY DIM on
+   purpose: the sentence or the count beside each already says what it means,
+   so neither carries its meaning alone. The same round put a `min-content`
+   FLOOR under `.pf-head`'s two flexible tracks: NEITHER OF THEM MAY GO BACK TO
+   A ZERO MINIMUM. A zero-minimum `fr` track plus the `min-width: 0` on its
+   item is what lets a word be painted outside its own column, and the floor is
+   the whole guard. It changes no geometry the nine shipped feature names
+   produce at any width — which is exactly why nothing but this comment and
+   `check-mobile-css.sh` would notice it going missing.
    ============================================================================ */
 
 /* ---------- Settings ▸ Processing: the feature row ---------- */
 .pfx .pf-list { display: flex; flex-direction: column; }
 .pfx .pf-row { border-top: 1px solid var(--line); }
 .pfx .pf-row:first-child { border-top: none; }
-.pfx .pf-head { display: grid; grid-template-columns: 44px minmax(0, 1.25fr) minmax(0, 1fr) auto 26px;
+/* DEB-6397 (FR-4.3) — the two flexible tracks have a FLOOR, and it is the one thing in this
+   declaration that is not free. An `fr` track with a zero minimum is sized by its share of the free
+   space alone, and `.pf-name` / `.pf-when` are `min-width: 0`, so each box shrinks with its track
+   and a word too wide for it is painted OUTSIDE the box, over the column beside it. `min-content`
+   is a floor of exactly the right size: the track still shrinks, but never below the longest word
+   in it, so a name wraps where it has a space and a word is never outside its own column.
+   Measured on the round's frames at eight widths in both themes: with the nine shipped names
+   (`Recommendations & suggestions`, 273.0px on one line, longest word 154.0px) the floor is never
+   reached — the narrowest the name column gets is 255px at 981px, and below 980 app.css turns the
+   sidebar into a drawer and the page gets its 248px back. So this changes no geometry that is
+   drawn today, to the tenth of a pixel. What it removes is the way the row can break: a name only
+   1px longer, a font that did not load, a tenth feature, or — at ANY width, today — one unbreakable
+   token in the server-sent `reason` that `.pf-why` draws under the name. At 1024px the longest name
+   fills its column with 0.9px to spare, which is not a layout holding. */
+.pfx .pf-head { display: grid;
+  grid-template-columns: 44px minmax(min-content, 1.25fr) minmax(min-content, 1fr) auto 26px;
   align-items: center; gap: 14px; padding: 15px 4px; }
 .pfx .pf-name { font-weight: 600; font-size: .98rem; min-width: 0; }
 .pfx .pf-name .pf-why { display: block; font-weight: 400; font-size: .78rem; color: var(--ink-soft); margin-top: 2px; }
 .pfx .pf-when { font-size: .82rem; color: var(--ink-soft); min-width: 0; }
 .pfx .pf-when b { color: var(--ink); font-weight: 600; }
-.pfx .pf-chev { color: var(--ink-dim); text-align: center; font-size: .8rem; }
+/* DEB-6397 — the ⌄ is the only thing saying a Settings row opens, so it is a non-text CONTROL and
+   WCAG 1.4.11 asks 3 : 1 of it. In --ink-dim, a translucent ink, it composited to 1.75 : 1 on light
+   and 2.43 : 1 on dark. --ink-soft is not a new value here: the OPEN state below was already
+   drawing it, so a closed row's chevron now reads at the same strength as an open one's and the
+   rotation is left to say which it is — which is all it was ever doing. 5.77 / 5.35. */
+.pfx .pf-chev { color: var(--ink-soft); text-align: center; font-size: .8rem; }
 .pfx .pf-row.open .pf-chev { color: var(--ink-soft); transform: rotate(180deg); }
 .pfx .pf-body { padding: 2px 4px 20px 62px; display: flex; flex-direction: column; gap: 16px; }
 /* a feature switched off, and a feature with no library mapped: shown and explained, never hidden */
@@ -183,7 +217,10 @@
 /* The drill-in affordance, one-pane only: on desktop the selected row's own highlight already says
    which pane is showing, and a chevron beside it would promise a navigation that does not happen.
    A feature with no parts has nothing to open, so its row carries no `.go` at all. */
-.pfx .sd-two .pick .go { display: none; color: var(--ink-dim); }
+/* DEB-6397 — like `.pf-chev`, the › is the only thing saying this row opens a screen, so it is a
+   non-text control: --ink-soft, 5.96 : 1 on light and 5.49 : 1 on dark, and 4.95 / 4.53 on a
+   selected row's --hi-soft tint, which is the floor across both affordances. */
+.pfx .sd-two .pick .go { display: none; color: var(--ink-soft); }
 .pfx .sd-two.one .pick .go { display: block; }
 .pfx .sd-two .pick.on { background: var(--hi-soft); color: var(--acc-ink); }
 .pfx .sd-two .pick .tick { margin-top: 1px; }

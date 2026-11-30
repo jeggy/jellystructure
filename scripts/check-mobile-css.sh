@@ -333,7 +333,14 @@ check "$APP" "FR-16 lost connection disables every Support write" \
 # fences cannot see any of those, which is exactly why they are pinned here.
 PROCCSS="design/app/processing.css"
 check "$PROCCSS" "Processing is scoped under .pfx, not under the bare .pf- prefix" \
-  ".pfx .pf-head { display: grid; grid-template-columns: 44px minmax(0, 1.25fr) minmax(0, 1fr) auto 26px;"
+  ".pfx .pf-head { display: grid;"
+# DEB-6397 (2026-11-30, FR-4.3) — the FLOOR under the feature row's two flexible tracks. A zero
+# minimum on an `fr` track, plus the `min-width: 0` on the item in it, is what lets a word be
+# painted outside its own column; `min-content` is the whole guard. It changes no geometry the nine
+# shipped feature names produce at any width, so no rendered diff and no other guard would ever
+# notice it going back.
+check "$PROCCSS" "the name and interval tracks keep their min-content floor (.pf-head)" \
+  "grid-template-columns: 44px minmax(min-content, 1.25fr) minmax(min-content, 1fr) auto 26px;"
 check "$PROCCSS" "a feature that is off is dimmed and explained, never hidden (.pf-row.off)" \
   ".pfx .pf-row.off .pf-name"
 check "$PROCCSS" "the interval LABEL is uppercased, not the shipped .select beside it" \
@@ -407,6 +414,14 @@ check "$PROCCSS" "the re-check interval label reads (.pf-age > span:first-child)
 check "$PROCCSS" "LAST RAN / NEXT DUE read in the Checks card (.chk-row .when b)" \
   ".pfx .chk-row .when b { display: block; font-size: .64rem; text-transform: uppercase; letter-spacing: .06em;
   color: var(--ink-soft); font-weight: 700; }"
+# DEB-6397 (2026-11-30, FR-4.3) — the two things that say a row OPENS. They are non-text controls,
+# so 3 : 1 is the bar, and --ink-dim composites to 1.75 : 1 on light. Pinned individually because
+# the value they take is the one fifteen other rules in this file already use: a copy that put
+# either of them back to --ink-dim would leave every other check here green.
+check "$PROCCSS" "the ⌄ that says a Settings row opens is a control, not decoration (.pf-chev)" \
+  ".pfx .pf-chev { color: var(--ink-soft); text-align: center; font-size: .8rem; }"
+check "$PROCCSS" "the › that says a dialog row opens a screen is one too (.sd-two .pick .go)" \
+  ".pfx .sd-two .pick .go { display: none; color: var(--ink-soft); }"
 # The light-theme twins. --ok/--warn/--bad/--info are not re-tinted per theme, so each of these is
 # the difference between the shipped colour and a pale mint or amber on white.
 check "$PROCCSS" "light theme: a failing check's reason" \
