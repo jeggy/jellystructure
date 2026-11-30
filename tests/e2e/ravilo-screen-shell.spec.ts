@@ -116,3 +116,43 @@ test("a row re-enters at its last tile and scrolls it into view", async ({ page 
   await expect(focused).toHaveAttribute("id", "tile-c");
   await expect(focused).toHaveCount(1);
 });
+
+// DEB-6629 (DEB-2596 FR-1; DEB-5852) — the bar's last target and the picker's tiles are the viewer's own face: initials from the display
+// name on the gradient ProfileFace picks by a hash of the user id (ids hash to ramp 4 and ramp 0), round, never the word "Profile".
+test("Tizen the app bar and the profile picker draw each viewer's initials on their own gradient (DEB-6629, DEB-2596 FR-1)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route("**/api/tv/home", route => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ heroes: [], channels: [], rows: [], tile_shape: "POSTER", hero_height_pct: 48 }) }));
+  await page.addInitScript(() => {
+    localStorage.setItem("ravilo.screen.serverUrl", "http://app:9505");
+    localStorage.setItem("ravilo.screen.profiles", JSON.stringify([
+      { userId: "viewer", displayName: "Test Viewer", token: "t1" },
+      { userId: "other", displayName: "qa-lab", token: "t2" },
+    ]));
+  });
+  await page.goto(SCREEN_URL);
+  // Two profiles and none active: the picker opens, a round face per viewer, the name under it.
+  await expect(page.locator("#profile-picker")).toHaveClass(/\bon\b/);
+  const faces = page.locator("#profile-picker-body .profile-face:not(.profile-plus)");
+  await expect(faces).toHaveCount(2);
+  await expect(faces.nth(0)).toHaveAttribute("data-initial", "TV");
+  await expect(faces.nth(1)).toHaveAttribute("data-initial", "Q");
+  await expect(faces.nth(0)).toHaveCSS("background-image", "linear-gradient(145deg, rgb(224, 99, 154), rgb(177, 92, 208))");
+  await expect(faces.nth(1)).toHaveCSS("background-image", "linear-gradient(145deg, rgb(123, 110, 240), rgb(63, 182, 245))");
+  await expect(faces.nth(0)).toHaveCSS("border-radius", "50%");
+  const box = await faces.nth(0).boundingBox();
+  expect([box!.width, box!.height]).toEqual([192, 192]);
+  expect(await faces.nth(0).evaluate(e => getComputedStyle(e, "::before").content)).toBe('"TV"');
+  await expect(page.locator("#profile-picker-body .profile-name")).toHaveText(["Test Viewer", "qa-lab", "Add user"]);
+
+  // Picking the first viewer: the bar's circle carries their initials and their gradient, and keeps "Profile" as its accessible name.
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
+  const avatar = page.locator("#nav-profile");
+  await expect(avatar).toHaveAttribute("data-initial", "TV");
+  await expect(avatar).toHaveAttribute("aria-label", "Profile");
+  await expect(avatar).toHaveCSS("background-image", "linear-gradient(145deg, rgb(224, 99, 154), rgb(177, 92, 208))");
+  expect(await avatar.evaluate(e => (e as HTMLElement).textContent)).toBe("");
+  expect(await avatar.evaluate(e => getComputedStyle(e, "::before").content)).toBe('"TV"');
+  await expect(avatar).toHaveCSS("font-size", "32px");
+});

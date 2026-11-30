@@ -90,7 +90,7 @@ internal class ScreenProfiles(
         val body = document.getElementById("profile-picker-body") as HTMLElement
         body.textContent = ""
         (document.getElementById("profile-picker-title") as HTMLElement).textContent = label("profile.who")
-        targets = store.profiles().map { profile -> button(profile.displayName) { onSelect(profile) } } + button(label("profile.add_user")) { onAdd() }
+        targets = store.profiles().map { profile -> tile(profile.displayName, profile) { onSelect(profile) } } + tile(label("profile.add_user"), null) { onAdd() }
         targets.forEach { body.appendChild(it) }
         selected = 0; refocus()
     }
@@ -131,6 +131,24 @@ internal class ScreenProfiles(
     private fun refocus() {
         targets.forEachIndexed { index, target -> target.classList.toggle("focused", index == selected) }
         targets.getOrNull(selected)?.focus()
+    }
+
+    /**
+     * DEB-6629 (DEB-6630's layout) — a picker tile is the viewer's round face over their name, as Android TV draws it; "Add user" is a
+     * plus on the same circle. The face holds no text: its initials are `data-initial`, drawn by screen.css.
+     */
+    private fun tile(name: String, profile: ScreenProfile?, action: () -> Unit): HTMLElement = (document.createElement("button") as HTMLElement).apply {
+        className = "profile-choice profile-tile"
+        val face = document.createElement("span") as HTMLElement
+        face.className = if (profile == null) "profile-face profile-plus" else "profile-face"
+        face.setAttribute("aria-hidden", "true")
+        if (profile != null) drawProfileFace(face, profile)
+        val label = document.createElement("span") as HTMLElement
+        label.className = "profile-name"
+        label.textContent = name
+        appendChild(face)
+        appendChild(label)
+        onclick = { action() }
     }
 
     private fun button(text: String, action: () -> Unit): HTMLElement = (document.createElement("button") as HTMLElement).apply {

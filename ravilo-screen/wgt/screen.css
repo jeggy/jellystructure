@@ -192,9 +192,9 @@
     .shell-nav .shell-target { padding: 12px 24px; border-radius: 22px; color: #AEB4CB; font-size: 30px; margin-right: 36px; }
     .shell-nav .shell-target.cur { color: #F3F4FB; font-weight: 600; }
     .shell-nav .shell-target.focused { background: #fff; color: #0a0c13; }
-    /* DEB-6629 — the viewer's face (ScreenProfileFace.kt): initials from data-initials on the gradient the script sets, 0.4 of the circle as ProfileFace draws them. */
+    /* DEB-6629 — the viewer's face (ScreenProfileFace.kt): initials from data-initial on the gradient the script sets, 0.4 of the circle as ProfileFace draws them. */
     #nav-profile { margin-left: auto; width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(145deg, #7B6EF0, #3FB6F5); color: #fff; text-align: center; line-height: 80px; font-size: 32px; font-weight: 700; }
-    #nav-profile::before, .profile-face::before { content: attr(data-initials); }
+    #nav-profile::before { content: attr(data-initial); }
     #shell-body { padding: 90px 72px; }
     .shell-placeholder { font-size: 48px; font-weight: 700; display: inline-block; padding: 16px 24px; border-radius: 14px; }
     .shell-placeholder.focused { box-shadow: 0 0 0 4px #8e82ff; }
@@ -257,11 +257,6 @@
     .auth-actions button + button { margin-left: 14px; }
     .profile-choices { display: flex; justify-content: center; flex-wrap: wrap; }
     .profile-choice { min-width: 165px; min-height: 130px; margin: 12px; }
-    /* DEB-6629 — a viewer's tile is their round face (96 dp = 192 px) over their name, with the focus ring on the circle, as Android TV's picker draws it. */
-    .profile-choice.has-face { min-width: 0; min-height: 0; background: none; border-color: transparent; }
-    .profile-face { display: block; margin: 0 auto; width: 192px; height: 192px; border-radius: 50%; background: linear-gradient(145deg, #7B6EF0, #3FB6F5); color: #fff; text-align: center; line-height: 192px; font-size: 77px; font-weight: 700; }
-    .profile-choice.has-face:focus .profile-face, .profile-choice.has-face.focused .profile-face { box-shadow: 0 0 0 6px #8e82ff; }
-    .profile-name { display: block; margin-top: 24px; font-size: 28px; }
     /* DEB-6630 (DEB-4654 FR-3): the picker's tile is Android TV's — a 192 px round face (96 dp), the name 28 px under it, 48 px between tiles. */
     #profile-picker .profile-choices { align-items: flex-start; }
     #profile-picker .profile-tile { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; margin: 0 24px 48px; padding: 0; border: 0; border-radius: 0; background: none; color: #AEB4CB; font-size: 28px; }
