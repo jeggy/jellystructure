@@ -269,7 +269,9 @@ fun Modifier.keepsFocusInside(): Modifier = this
  * Activity instead of running [onBack] at all. `dpadFocusable`'s `onBack` above stays the TV
  * remote/keyboard entrance; this is the platform-dispatcher entrance for the same decision.
  *
- * `isTvPlatform` keeps the TV byte-for-byte on the key-only path — the dispatcher entrance never turns
+ * `isTvPlatform` keeps the TV byte-for-byte on the key-only path — which holds only because the TV activity
+ * opts out of predictive back in the manifest (DEB-6411, `android:enableOnBackInvokedCallback="false"`); on
+ * Android 16 without it the remote's Back skips the key path. The dispatcher entrance never turns
  * on there, so the bedroom-TV race that made the root step aside for the player (see `RaviloApp.kt`'s
  * `ownsItsOwnBack`) cannot return. Off the TV, a device where one physical Back reaches both entrances
  * (a Bluetooth keyboard's Escape, a gamepad's B) would otherwise run [onBack] twice for one press —

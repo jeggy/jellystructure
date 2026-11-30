@@ -2400,6 +2400,9 @@ fun RaviloApp(
         // this root-level pop() was winning the race and skipping the player's hide-first step entirely.
         // Excluding Player/LiveTv here lets their own dpadFocusable onBack be the single source of truth
         // for what Back does while one of them is on screen.
+        // DEB-6411 — this (and the key-only Back below) works on Android 16 only because the TV activity opts out
+        // of predictive back in the manifest (android:enableOnBackInvokedCallback="false"); without it the
+        // remote's Back goes to the dispatcher, where the player registers nothing, and the app closes.
         val ownsItsOwnBack = dest is Dest.Player || dest is Dest.LiveTv
         // Bug fix: profileMenuOpen is local overlay state, not part of `stack`, so it was invisible to
         // both this handler and the raw KeyEvent block below. On TV the physical remote's Back key

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- R216 — normal (install-time) permissions read at startPlayback to report the network link
@@ -85,8 +86,15 @@
 
         <!-- TV entry point — leanback/D-pad UI, full-screen immersive. Only the TV launcher sees this
              (LEANBACK_LAUNCHER); the phone launcher uses the separate activity below instead. -->
+        <!-- DEB-6411 (FR-R260-5) — enableOnBackInvokedCallback="false": we target SDK 36, and on Android 16 the
+             remote's KEYCODE_BACK is no longer dispatched to the view tree unless the activity opts out; it goes
+             straight to the OnBackInvokedDispatcher, where the TV registers nothing, and the platform finishes the
+             Activity. Opting out keeps every key-only TV Back (the player's, the overlays', the root's) reachable.
+             The phone activity below stays on predictive back. -->
         <activity
             android:name=".android.MainActivity"
+            android:enableOnBackInvokedCallback="false"
+            tools:targetApi="33"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|uiMode|orientation|screenLayout|smallestScreenSize|colorMode"
