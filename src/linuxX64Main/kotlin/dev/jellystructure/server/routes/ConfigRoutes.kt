@@ -377,6 +377,18 @@ fun Route.configureConfigRoutes(
             }
         }
 
+        // DEB-2827 (DEB-2823, FR-2.1) — a quiet-viewer choice is one of three words; blank or absent reads as skip_ai.
+        config.processing?.let { p ->
+            for ((field, word) in listOf(
+                "processing.suggestions.recommendations_quiet" to p.suggestions.recommendationsQuiet,
+                "processing.suggestions.suggestions_quiet" to p.suggestions.suggestionsQuiet,
+            )) {
+                if (word.isNullOrBlank() || word.trim() in dev.jellystructure.config.QuietChoice.ALL) continue
+                call.respond(HttpStatusCode.UnprocessableEntity, mapOf("field" to field, "error" to "Choose one of: ${dev.jellystructure.config.QuietChoice.ALL.joinToString(", ")}."))
+                return@put
+            }
+        }
+
         // Bug fix (live report, 2026-08-14) — configStore.update()'s write-to-disk result is now
         // checked; a failed persist used to still respond 204, so a Settings "Saved ✓" could be a lie
         // (the ktoml age_rating_map decode bug produced exactly this — see ConfigStore.fixAgeRatingMapKeys).

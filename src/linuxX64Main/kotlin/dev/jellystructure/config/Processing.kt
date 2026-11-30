@@ -102,7 +102,30 @@ data class SuggestionsProcessing(
     /** DEB-4387 (FR-5, DEB-2823 FR-3.2) — each part's schedule, cron or `every:`. Null = not carried over yet; blank = only by hand. [recommendationsEvery]/[suggestionsEvery] are still written for one release. */
     @SerialName("recommendations_schedule") val recommendationsSchedule: String? = null,
     @SerialName("suggestions_schedule") val suggestionsSchedule: String? = null,
+    /** DEB-2827 (DEB-2823, FR-2.1) — what each part does when nobody has watched anything new: a [QuietChoice] word. Null/absent reads as `skip_ai`. */
+    @SerialName("recommendations_quiet") val recommendationsQuiet: String? = null,
+    @SerialName("suggestions_quiet") val suggestionsQuiet: String? = null,
 )
+
+/** DEB-2827 (DEB-2823, FR-2.1) — *When nobody has watched anything new*: three words, and an absent or unknown one reads as [SKIP_AI]. */
+object QuietChoice {
+    /** Rebuild the free list, skip the paid AI step (the default). */
+    const val SKIP_AI = "skip_ai"
+    /** Rebuild nothing: the list stays exactly as it is. */
+    const val SKIP_BOTH = "skip_both"
+    /** Rebuild and re-rank, as before. */
+    const val REBUILD = "rebuild"
+    val ALL = listOf(SKIP_AI, SKIP_BOTH, REBUILD)
+
+    fun of(word: String?): String = word?.trim()?.takeIf { it in ALL } ?: SKIP_AI
+
+    /** The part's choice (a Suggestions step id) as the saved configuration says. */
+    fun forStep(p: ProcessingConfig, step: String): String = when (step) {
+        RecommendationsStep.STEP -> of(p.suggestions.recommendationsQuiet)
+        SuggestionsStep.STEP -> of(p.suggestions.suggestionsQuiet)
+        else -> SKIP_AI
+    }
+}
 
 /** Feature 7. [interval] is `hourly` | `daily` | `weekly`; the provider switches stay on `[musicbrainz]` and `[music]` (FR-2.2). */
 @Serializable
@@ -391,6 +414,7 @@ object ProcessingCarryOver {
                 enabled = recs || sugg, recommendations = recs, recommendationsEvery = step(RecommendationsStep.STEP)?.rebuildEvery ?: RecommendationsStep.DEFAULT_CADENCE,
                 suggestions = sugg, suggestionsEvery = step(SuggestionsStep.STEP)?.rebuildEvery ?: SuggestionsStep.DEFAULT_CADENCE,
                 recommendationsSchedule = keep?.suggestions?.recommendationsSchedule, suggestionsSchedule = keep?.suggestions?.suggestionsSchedule,
+                recommendationsQuiet = keep?.suggestions?.recommendationsQuiet, suggestionsQuiet = keep?.suggestions?.suggestionsQuiet,
             ),
             music = MusicProcessing(
                 enabled = musicParts.any { it }, interval = keep?.music?.interval ?: everyRun, schedule = keep?.music?.schedule,

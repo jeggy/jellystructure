@@ -5,6 +5,8 @@ import dev.jellystructure.ai.AiRequests
 import dev.jellystructure.auth.DeviceData
 import dev.jellystructure.auth.JellyfinClient
 import dev.jellystructure.config.ConfigStore
+import dev.jellystructure.config.QuietChoice
+import dev.jellystructure.config.processingOrDerived
 import dev.jellystructure.config.SuggestionsStep
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.log.Logger
@@ -123,16 +125,20 @@ class SuggestionService(
         return true
     }
 
-    fun lastBuiltAt(): Long? = db.suggestionsQueries.build().executeAsOneOrNull()?.built_at
+    /** When the part last built, or last looked and found nothing new to build from (DEB-2827, *Skip both*) — so the schedule counts a quiet look as its fire. */
+    fun lastBuiltAt(): Long? = listOfNotNull(
+        db.suggestionsQueries.build().executeAsOneOrNull()?.built_at,
+        db.processingFeatureRunQueries.all().executeAsList().firstOrNull { it.feature == QUIET_CHECKED }?.last_ran_at,
+    ).maxOrNull()
 
     /** One build; returns the pipeline step's one-line summary. */
-    suspend fun build(reason: String = REASON_WEEKLY, by: String = AiJobs.BY_SYSTEM, askAi: Boolean = true): String = buildLock.withLock {
+    suspend fun build(reason: String = REASON_WEEKLY, by: String = AiJobs.BY_SYSTEM, askAi: Boolean = true, ignoreQuiet: Boolean = false): String = buildLock.withLock {
         building.value = 1
-        try { buildLocked(reason, by, askAi) } finally { building.value = 0 }
+        try { buildLocked(reason, by, askAi, ignoreQuiet) } finally { building.value = 0 }
     }
 
     /** [askAi] false (DEB-2826, FR-4.5: a run started by hand that did not tick *and ask AI*) keeps the genre groups and asks the AI for none. */
-    private suspend fun buildLocked(reason: String, by: String, askAi: Boolean): String {
+    private suspend fun buildLocked(reason: String, by: String, askAi: Boolean, ignoreQuiet: Boolean): String {
         val seerr = seerr() ?: return "not available — Seerr isn't connected"
         val rs = recommendations ?: return "not available"
         val now = nowSec()
@@ -157,8 +163,10 @@ class SuggestionService(
         val devices = HashMap<String, DeviceData>()
         val taste = ArrayList<AiRequests.TasteLine>()
         val tasteFilms = ArrayList<Boolean>()
+        var newestPlayed = 0L
         for (device in rs.viewers().filterNot { SuggestionEngine.isTestAccount(it.jellyfinUsername) }) {
             val h = rs.historyOf(device) ?: continue
+            newestPlayed = maxOf(newestPlayed, h.newestPlayedAt())
             val sources = LinkedHashMap<Int, SuggestionEngine.Source>()
             fun add(s: SuggestionEngine.Source) { val prev = sources[s.tmdbId]; if (prev == null || prev.weight < s.weight) sources[s.tmdbId] = s }
             for (p in h.played) {
@@ -190,6 +198,16 @@ class SuggestionService(
             viewers += SuggestionEngine.Viewer(device.jellyfinUserId, device.jellyfinUsername, sources.values.toList())
         }
         val prev = db.suggestionsQueries.build().executeAsOneOrNull()
+        // DEB-2827 (DEB-2823, FR-2) — the household has watched nothing newer than the last build. A run started by hand with the AI ticked ignores it;
+        // a part never built is never quiet.
+        val quiet = if (ignoreQuiet) QuietChoice.REBUILD else QuietChoice.forStep(cfg.processingOrDerived(), SuggestionsStep.STEP)
+        val nothingNew = prev != null && newestPlayed <= prev.built_at
+        if (nothingNew && quiet == QuietChoice.SKIP_BOTH) {
+            // The list stays exactly as it is. The look is recorded, or the schedule would find the part due again at every tick.
+            db.processingFeatureRunQueries.put(QUIET_CHECKED, now)
+            return "skipped, nothing new watched since the last build"
+        }
+        val aiAsked = askAi && !(nothingNew && quiet == QuietChoice.SKIP_AI)
         val prevIds = db.suggestionsQueries.all().executeAsList().map { it.tmdb_id.toInt() }
         val viewerDtos = viewers.map { SuggestionViewerDto(it.name, it.finished) }
         if (viewers.all { it.sources.isEmpty() }) {
@@ -316,7 +334,7 @@ class SuggestionService(
         }
 
         // The AI's groups: asked after the list is stored, so a late answer regroups it in place (FR-274-5).
-        val note = ai?.takeIf { askAi && it.clustersOn() }?.let { runner ->
+        val note = ai?.takeIf { aiAsked && it.clustersOn() }?.let { runner ->
             val input = AiRequests.ClustersInput(
                 builtAt = now,
                 genres = (MOVIE_GENRES + TV_GENRES),
@@ -329,7 +347,8 @@ class SuggestionService(
         db.suggestionsQueries.setClusterSource(SOURCE_FALLBACK, note, now)
         val shownCount = storedAll.count { it.third }
         return "${storedAll.size} films ($shownCount shown) from ${viewers.count { it.sources.isNotEmpty() }} viewer${if (viewers.size == 1) "" else "s"}, " +
-            "${groups.size} groups by genre" + (if (note == NOTE_WAITING) " — AI groups asked for" else "") + (if (answered < ask.size) " · ${ask.size - answered} sources unanswered" else "")
+            "${groups.size} groups by genre" + (if (note == NOTE_WAITING) " — AI groups asked for" else "") +
+            (if (askAi && !aiAsked) " · AI skipped, nothing new watched" else "") + (if (answered < ask.size) " · ${ask.size - answered} sources unanswered" else "")
     }
 
     private fun <K, V> HashMap<K, V>.putIfMissing(k: K, v: V) { if (k !in this) this[k] = v }
@@ -469,9 +488,9 @@ class SuggestionService(
         }.filter { it.shown + it.more > 0 }
         var note = b.cluster_note
         if (b.cluster_source != SOURCE_AI && note == NOTE_WAITING && ai?.clustersInFlight() != true) note = NOTE_BAD
-        val every = cadenceSec()
+        val next = nextBuildAt(lastBuiltAt())
         return SuggestionsPageDto(
-            built = true, builtAt = b.built_at, nextBuildAt = b.built_at + every, clusterSource = b.cluster_source, clusterNote = note,
+            built = true, builtAt = b.built_at, nextBuildAt = next, clusterSource = b.cluster_source, clusterNote = note,
             seerrOk = ok, seerrDownSince = seerrDownSince.value, noHistory = info.noHistory, building = building.value != 0,
             finishedFilms = info.finishedFilms, viewers = info.viewers, clusters = clusters, items = items,
             dismissedCount = dismissed(ok).size,
@@ -624,12 +643,17 @@ class SuggestionService(
         return rows.mapNotNull { runCatching { json.decodeFromString(SeerrCatalogResult.serializer(), it.json) }.getOrNull() }
     }
 
-    private fun cadenceSec(): Long {
-        val step = dev.jellystructure.media.effectivePipeline(configStore.current).firstOrNull { it.step == SuggestionsStep.STEP }
-        return SuggestionsStep.CADENCES[step?.rebuildEvery] ?: SuggestionsStep.CADENCES.getValue(SuggestionsStep.DEFAULT_CADENCE)
+    /** DEB-2827 (FR-3.6) — the part's next fire after its last build, from its schedule; null for *only when you scan*. */
+    private fun nextBuildAt(last: Long?): Long? {
+        val cfg = configStore.current
+        val zone = dev.jellystructure.cron.ScheduleZone.resolve(cfg.general.timezone)
+        return dev.jellystructure.media.ProcessingSchedule.scheduleOf(cfg.processingOrDerived(), SuggestionsStep.STEP, zone, last)
+            ?.let { dev.jellystructure.cron.ScheduleEvaluator.nextDue(it, zone, last, nowSec()) }
     }
 
     companion object {
+        /** DEB-2827 — the `processing_feature_run` row that says when *Skip both* last found nothing new; no table of its own, so no migration. */
+        const val QUIET_CHECKED = "suggestions_quiet_checked"
         /**
          * DEB-1854 (FR-9) — the viewer a stored *because* line names: by user id where it carries one (a rename in
          * Jellyfin must not orphan it), else by the name as it was written, over [viewers] (id to current name).

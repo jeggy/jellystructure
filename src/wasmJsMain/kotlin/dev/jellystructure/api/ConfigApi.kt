@@ -203,6 +203,9 @@ data class SuggestionsProcessing(
     // DEB-4387 (FR-5) — carried so a save sends back what the server holds (null = not carried over yet on the server).
     @SerialName("recommendations_schedule") val recommendationsSchedule: String? = null,
     @SerialName("suggestions_schedule") val suggestionsSchedule: String? = null,
+    // DEB-2827 (DEB-2823, FR-2.1) — carried so a save sends back what the server holds; absent reads as skip_ai there.
+    @SerialName("recommendations_quiet") val recommendationsQuiet: String? = null,
+    @SerialName("suggestions_quiet") val suggestionsQuiet: String? = null,
 )
 
 @Serializable

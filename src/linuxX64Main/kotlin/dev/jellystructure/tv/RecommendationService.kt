@@ -3,6 +3,7 @@ package dev.jellystructure.tv
 import dev.jellystructure.auth.DeviceData
 import dev.jellystructure.auth.JellyfinClient
 import dev.jellystructure.config.ConfigStore
+import dev.jellystructure.config.processingOrDerived
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.log.Logger
 import dev.jellystructure.media.MediaStore
@@ -41,7 +42,10 @@ class RecommendationService(
         val played: List<dev.jellystructure.auth.JellyfinPlayItem>,
         val resume: List<dev.jellystructure.auth.JellyfinPlayItem>,
         val favorites: Set<String>,
-    )
+    ) {
+        /** DEB-2827 (DEB-2823, FR-2.2) — when the viewer last played or started anything, from Jellyfin's own last-played dates; 0 when no item carries one. */
+        fun newestPlayedAt(): Long = (played + resume).maxOfOrNull { it.userData?.lastPlayedDate?.let { d -> dev.jellystructure.util.isoToEpochSeconds(d) } ?: 0L } ?: 0L
+    }
 
     private val buildLock = Mutex()
     private val versions = HashMap<String, Long>()
@@ -149,19 +153,30 @@ class RecommendationService(
      * hand that did not tick *and ask AI*, and the loose-films repair. The scheduled build keeps the default. A viewer
      * switched off is never queued whichever it is (FR-1.3, enforced where the queue is written).
      */
-    suspend fun buildAll(reason: String = REASON_WEEKLY, askAi: Boolean = true): String {
+    suspend fun buildAll(reason: String = REASON_WEEKLY, askAi: Boolean = true, ignoreQuiet: Boolean = false): String {
         val inputs = ArrayList<dev.jellystructure.ai.AiJobs.RerankInput>()
-        val summary = buildAllLocked(inputs)
+        val tally = Tally()
+        val summary = buildAllLocked(inputs, tally, askAi, ignoreQuiet)
         // Phase 270 — the weekly build is when the AI re-ranks every viewer (and tags untagged titles).
-        if (askAi) afterBuild?.let { hook -> runCatching { hook(inputs, reason, dev.jellystructure.ai.AiJobs.BY_SYSTEM) }.onFailure { Logger.warn("Recommendations: AI jobs not queued: ${it.message}", "tv") } }
-        return summary
+        val hook = afterBuild
+        if (askAi && hook != null) runCatching { hook(inputs, reason, dev.jellystructure.ai.AiJobs.BY_SYSTEM) }.onFailure { Logger.warn("Recommendations: AI jobs not queued: ${it.message}", "tv") }
+        // DEB-2827 (FR-2.4) — the line names what was asked of the AI and what was skipped for want of anything new watched.
+        val reranked = inputs.count { rerankSwitch.isOn(it.userId, it.label) }
+        return summary + (if (askAi && hook != null) " · $reranked re-ranked" else "") +
+            (if (tally.skipped > 0) " · ${tally.skipped} skipped, nothing new watched" else "")
     }
 
-    private suspend fun buildAllLocked(inputs: MutableList<dev.jellystructure.ai.AiJobs.RerankInput>): String = buildLock.withLock {
+    /** What a build left alone: [skipped] counts viewers whose AI step (*Rebuild, skip the AI*) or whole rebuild (*Skip both*) was skipped. */
+    private class Tally { var skipped = 0 }
+
+    private suspend fun buildAllLocked(inputs: MutableList<dev.jellystructure.ai.AiJobs.RerankInput>, tally: Tally, askAi: Boolean, ignoreQuiet: Boolean): String = buildLock.withLock {
         val now = nowSec()
         val library = mediaStore.liveItems()
         val vectors = RecommendationEngine.Vectors(library, themes())
         val devices = viewers()
+        // DEB-2827 (FR-2) — what to do for a viewer who has watched nothing new; a run started by hand with the AI ticked ignores it (FR-2.5, FR-4.3).
+        val quiet = if (ignoreQuiet) dev.jellystructure.config.QuietChoice.REBUILD
+            else dev.jellystructure.config.QuietChoice.forStep(configStore.current.processingOrDerived(), dev.jellystructure.config.RecommendationsStep.STEP)
         val histories = LinkedHashMap<String, Pair<DeviceData, History>>()
         for (d in devices) historyOf(d)?.let { histories[d.jellyfinUserId] = d to it }
         val byJf = library.mapNotNull { it.jellyfinId?.let { id -> id to it } }.toMap()
@@ -176,7 +191,23 @@ class RecommendationService(
             }
             val starter = RecommendationEngine.starter(library.filter { it.visibleTo(members.first().first) }, counts, now)
             storeStarter(scope, starter)
-            for ((device, history) in members) { inputs += buildViewer(device, history, library, starter, vectors); built++ }
+            for ((device, history) in members) {
+                val newest = history.newestPlayedAt()
+                // *Skip both*: nothing newer than the viewer's last build, so their list stays exactly as it is. No stored list yet is never quiet.
+                if (quiet == dev.jellystructure.config.QuietChoice.SKIP_BOTH) {
+                    val builtAt = db.recommendationQueries.forUser(device.jellyfinUserId).executeAsList().maxOfOrNull { it.built_at }
+                    if (builtAt != null && newest <= builtAt) { tally.skipped++; continue }
+                }
+                val input = buildViewer(device, history, library, starter, vectors)
+                built++
+                // *Rebuild, skip the AI*: nothing newer than their last AI order. No AI order yet is never quiet for the AI step (FR-270-7).
+                val orderedAt = if (quiet == dev.jellystructure.config.QuietChoice.SKIP_AI) rerankSwitch.orderedAt(device.jellyfinUserId) else null
+                if (orderedAt != null && newest <= orderedAt) {
+                    if (askAi && rerankSwitch.isOn(device.jellyfinUserId, device.jellyfinUsername)) tally.skipped++
+                    continue
+                }
+                inputs += input
+            }
         }
         "$built viewer${if (built == 1) "" else "s"}, ${scopes.size} scope${if (scopes.size == 1) "" else "s"}" +
             (if (devices.size > histories.size) " (${devices.size - histories.size} unreachable)" else "")
@@ -257,6 +288,9 @@ class RecommendationService(
 
     /** Phase 270 — how many viewers a full build covers (the AI tab's estimate). */
     fun viewerCount(): Int = viewers().size
+
+    /** DEB-2827 (FR-3.6) — how many of those viewers the AI re-rank is switched on for: the AI tab's estimate counts these. */
+    fun rerankViewerCount(): Int = viewers().count { rerankSwitch.isOn(it.jellyfinUserId, it.jellyfinUsername) }
 
     /** Phase 274 reuses the same viewers (dev review 4). */
     internal fun viewers(): List<DeviceData> {

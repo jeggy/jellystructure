@@ -287,7 +287,7 @@ fun main() = runBlocking {
     recommendationService.themes = { aiJobs.themes() }
     recommendationService.afterBuild = { inputs, reason, by -> aiJobs.afterBuild(inputs, reason, by) }
     dev.jellystructure.ai.AiJobs.current = aiJobs
-    dev.jellystructure.ai.AiJobs.viewerCount = { recommendationService.viewerCount() }
+    dev.jellystructure.ai.AiJobs.viewerCount = { recommendationService.rerankViewerCount() }
     aiJobs.start(rootScope)
     recommendationService.start(rootScope)
     rootScope.launch(dev.jellystructure.ops.GateClass.BACKGROUND) { runCatching { clearlogoInk.warm(mediaStore.allItems()) } }

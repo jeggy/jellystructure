@@ -802,7 +802,7 @@ suspend fun runPipeline(
                 val summary = when {
                     service == null -> "not available"
                     !ProcessingSchedule.partDue(configStore.current, step.step, last, now, byHand) -> "not due — built ${(now - (last ?: now)) / 3600} h ago, next by schedule"
-                    byHand -> runCatching { "rebuilt (started by hand): " + service.buildAll(dev.jellystructure.tv.RecommendationService.REASON_RUN_BY_HAND, askAi = step.step in askAi) }
+                    byHand -> runCatching { "rebuilt (started by hand): " + service.buildAll(dev.jellystructure.tv.RecommendationService.REASON_RUN_BY_HAND, askAi = step.step in askAi, ignoreQuiet = step.step in askAi) }
                         .getOrElse { Logger.warn("build_recommendations failed: ${it.message}", "pipeline"); "failed: ${it.message}" }
                     else -> runCatching { "rebuilt: " + service.buildAll() }
                         .getOrElse { Logger.warn("build_recommendations failed: ${it.message}", "pipeline"); "failed: ${it.message}" }
@@ -820,7 +820,7 @@ suspend fun runPipeline(
                 val summary = when {
                     service == null -> "not available"
                     !ProcessingSchedule.partDue(configStore.current, step.step, last, now, byHand) -> "not due — built ${(now - (last ?: now)) / 3600} h ago, next by schedule"
-                    else -> runCatching { "built: " + service.build(if (byHand) dev.jellystructure.tv.RecommendationService.REASON_RUN_BY_HAND else dev.jellystructure.suggestions.SuggestionService.REASON_WEEKLY, askAi = !byHand || step.step in askAi) }
+                    else -> runCatching { "built: " + service.build(if (byHand) dev.jellystructure.tv.RecommendationService.REASON_RUN_BY_HAND else dev.jellystructure.suggestions.SuggestionService.REASON_WEEKLY, askAi = !byHand || step.step in askAi, ignoreQuiet = byHand && step.step in askAi) }
                         .getOrElse { Logger.warn("build_suggestions failed: ${it.message}", "pipeline"); "failed: ${it.message}" }
                 }
                 Logger.info("build_suggestions: $summary", "pipeline")

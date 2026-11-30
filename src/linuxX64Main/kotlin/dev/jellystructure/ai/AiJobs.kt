@@ -3,6 +3,9 @@ package dev.jellystructure.ai
 import dev.jellystructure.config.AiAutofetchConfig
 import dev.jellystructure.config.AiJobConfig
 import dev.jellystructure.config.ConfigStore
+import dev.jellystructure.config.RecommendationsStep
+import dev.jellystructure.config.SuggestionsStep
+import dev.jellystructure.config.processingOrDerived
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.log.Logger
 import dev.jellystructure.model.MediaItem
@@ -768,9 +771,21 @@ class AiJobs(
             val done = db.aiQueries.allThemes().executeAsList().associate { it.item_id to it.synopsis_hash }
             library().count { AiRequests.wantsThemes(it) && done[it.jellyfinId ?: it.id] != AiRequests.synopsisHash(it) }
         }
-        val (rerankEst, rerankBasis) = estimate(AiRequests.RERANK_JOB, RERANK_ASSUMED, viewers * RUNS_PER_MONTH)
+        // DEB-2827 (DEB-2823, FR-3.6) — runs a month come from each part's own schedule, not a weekly guess: the most a month can cost.
+        val nowAt = clock()
+        val cfgNow = configStore.current
+        val pNow = cfgNow.processingOrDerived()
+        val zone = dev.jellystructure.cron.ScheduleZone.resolve(cfgNow.general.timezone)
+        val recLast = db.recommendationQueries.lastStarterBuild().executeAsOneOrNull()?.built
+        val sugLast = db.suggestionsQueries.build().executeAsOneOrNull()?.built_at
+        val recRuns = dev.jellystructure.media.ProcessingSchedule.firesPerMonth(cfgNow, RecommendationsStep.STEP, recLast, nowAt)
+        val sugRuns = dev.jellystructure.media.ProcessingSchedule.firesPerMonth(cfgNow, SuggestionsStep.STEP, sugLast, nowAt)
+        val recWhen = dev.jellystructure.media.ProcessingSchedule.describeFeature(pNow, RecommendationsStep.STEP, zone, recLast)
+        val sugWhen = dev.jellystructure.media.ProcessingSchedule.describeFeature(pNow, SuggestionsStep.STEP, zone, sugLast)
+        fun runs(n: Int) = if (n == 0) "no scheduled runs" else "$n run${if (n == 1) "" else "s"} a month"
+        val (rerankEst, rerankBasis) = estimate(AiRequests.RERANK_JOB, RERANK_ASSUMED, (viewers * recRuns).toDouble())
         val (themesEst, themesBasis) = estimate(AiRequests.THEMES_JOB, THEMES_ASSUMED, untagged.toDouble())
-        val (clustersEst, clustersBasis) = estimate(AiRequests.CLUSTERS_JOB, CLUSTERS_ASSUMED, RUNS_PER_MONTH)
+        val (clustersEst, clustersBasis) = estimate(AiRequests.CLUSTERS_JOB, CLUSTERS_ASSUMED, sugRuns.toDouble())
         // DEB-1667 (FR-7) — with re-rank on, every support turn also carries the suggestion block.
         val supportAssumed = if (configStore.current.ai.rerankActive()) SUPPORT_ASSUMED.copy(input = SUPPORT_ASSUMED.input + SUPPORT_SUGGESTIONS_INPUT) else SUPPORT_ASSUMED
         val (supportEst, supportBasis) = estimate(AiRequests.SUPPORT_JOB, supportAssumed, SUPPORT_ASKS_PER_MONTH)
@@ -780,9 +795,9 @@ class AiJobs(
             keyHint = key.takeIf { it.length >= 8 }?.let { "…" + it.takeLast(4) },
             pricesAsOf = AiPricing.AS_OF,
             models = AiPricing.MODELS.map { ModelDto(it.id, it.label, it.inputPerMTok, it.outputPerMTok, it.effort) },
-            rerank = job(AiRequests.RERANK_JOB, rerankEst, "$viewers viewer${if (viewers == 1) "" else "s"} × about ${RUNS_PER_MONTH.toInt()} runs a month · $rerankBasis"),
+            rerank = job(AiRequests.RERANK_JOB, rerankEst, "$viewers viewer${if (viewers == 1) "" else "s"} switched on × ${runs(recRuns)} ($recWhen) — the most a month can cost, before a quiet viewer's skip takes some off · $rerankBasis"),
             themes = job(AiRequests.THEMES_JOB, themesEst, "once, for $untagged untagged title${if (untagged == 1) "" else "s"} · $themesBasis"),
-            clusters = job(AiRequests.CLUSTERS_JOB, clustersEst, "one request per suggestions build, about ${RUNS_PER_MONTH.toInt()} a month · $clustersBasis"),
+            clusters = job(AiRequests.CLUSTERS_JOB, clustersEst, "one request per suggestions build, ${runs(sugRuns)} ($sugWhen) — the most a month can cost · $clustersBasis"),
             support = job(AiRequests.SUPPORT_JOB, supportEst, "one request per ticket message, about ${SUPPORT_ASKS_PER_MONTH.toInt()} a month · $supportBasis",
                 // DEB-1500 (FR-5) — the owner switched the job on in Settings and nothing happened: the lane was closed.
                 inactiveReason = if (configStore.current.support.enabled) null else SUPPORT_CLOSED_REASON),
@@ -831,8 +846,6 @@ class AiJobs(
         const val BY_SYSTEM = "jellystructure"
         private val COUNTS = MapSerializer(String.serializer(), Long.serializer())
         private const val MAX_THEME_REQUESTS = 2_000
-        /** 269's weekly build, about 4.3 times a month. */
-        private const val RUNS_PER_MONTH = 4.33
         /** FR-270-7's starting assumptions: a re-rank ~12k in / ~5k out; a title's themes ~0.5k in / ~0.15k out. */
         private val RERANK_ASSUMED = AiPricing.Usage(input = 12_000, output = 5_000)
         private val THEMES_ASSUMED = AiPricing.Usage(input = 500, output = 150)

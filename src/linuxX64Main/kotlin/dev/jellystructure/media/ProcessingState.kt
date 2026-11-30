@@ -68,6 +68,18 @@ object ProcessingSchedule {
         return dev.jellystructure.cron.ScheduleEvaluator.isDue(s, zone, last, nowSec)
     }
 
+    /**
+     * DEB-2827 (DEB-2823, FR-3.6) — how many times a Suggestions part (a step id) fires in the next 31 days, the longest month, so a cost
+     * built from it is the most a month can cost. 0 for *only when you scan*. The shortest gap a schedule may have is 15 minutes, so the
+     * cap of 3 000 fires is never the limit that decides.
+     */
+    fun firesPerMonth(cfg: AppConfig, step: String, last: Long?, nowSec: Long): Int {
+        val zone = dev.jellystructure.cron.ScheduleZone.resolve(cfg.general.timezone)
+        val s = scheduleOf(cfg.processingOrDerived(), step, zone, last) ?: return 0
+        val end = nowSec + 31L * 86_400
+        return dev.jellystructure.cron.ScheduleEvaluator.nextFires(s, zone, nowSec, 3_000).count { it <= end }
+    }
+
     /** A feature's schedule in words (the shared sentence), or *Only when you scan* for a blank one. */
     fun describeFeature(p: ProcessingConfig, id: String, zone: kotlinx.datetime.TimeZone, last: Long?): String =
         describeSchedule(ProcessingCarryOver.effective(p, id, zone, last))
