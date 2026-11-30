@@ -183,6 +183,7 @@ jobs:
 
       - name: Build the Swift library and the app
         run: |
+          touch "$RUNNER_TEMP/build-started"   # DEB-6487 — the guard below: nothing in the bundle may predate this
           # R386 — only a by-hand run (never a release) is built to honour the debug feed override and a local feed.
           ./gradlew :ravilo-desktop:buildMacNative :ravilo-desktop:createDistributable \
             -Pravilo.macPackageVersion=${{ needs.version.outputs.package_version }} \
@@ -212,6 +213,35 @@ jobs:
           fi
           echo "SPARKLE_DIR=$SPARKLE_DIR" >> "$GITHUB_ENV"
           echo "SPARKLE_PUBLIC_KEY=$PUBKEY" >> "$GITHUB_ENV"
+
+      # DEB-6487 (R331: the .dmg on a release is that release's build) — the bundle is proved to be this checkout's build, not
+      # assumed. On a release the checkout is the release's own commit; the bundle carries this run's version; and the four
+      # project jars in it were written by this run (none is a reused or restored copy of an older build's). A failure here
+      # stops the job before anything is signed or uploaded.
+      - name: The bundle is this release's build
+        env:
+          PACKAGE_VERSION: ${{ needs.version.outputs.package_version }}
+          EVENT: ${{ github.event_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          SRC_SHA=$(git rev-parse HEAD)
+          if [ "$EVENT" = "release" ] && [ "$SRC_SHA" != "$RELEASE_SHA" ]; then
+            echo "::error::The checkout is $SRC_SHA, not the release's commit $RELEASE_SHA (DEB-6487)."
+            exit 1
+          fi
+          PLIST="$APP/Contents/Info.plist"
+          for key in CFBundleVersion CFBundleShortVersionString; do
+            got=$(/usr/libexec/PlistBuddy -c "Print :$key" "$PLIST")
+            [ "$got" = "$PACKAGE_VERSION" ] \
+              || { echo "::error::Info.plist's $key is $got, not $PACKAGE_VERSION: the bundle is not this run's build (DEB-6487)"; exit 1; }
+          done
+          stale=$(find "$APP/Contents/app" \( -name 'ravilo-desktop-*.jar' -o -name 'ravilo-ui-*.jar' -o -name 'ravilo-i18n-*.jar' -o -name 'shared-*.jar' \) ! -newer "$RUNNER_TEMP/build-started")
+          [ -z "$stale" ] || { echo "::error::These jars in the bundle predate this run's build (DEB-6487): $stale"; exit 1; }
+          for prefix in ravilo-desktop ravilo-ui ravilo-i18n shared; do
+            ls "$APP"/Contents/app/"$prefix"-*.jar > /dev/null || { echo "::error::The bundle has no $prefix jar (DEB-6487)"; exit 1; }
+          done
+          echo "- source: \`$SRC_SHA\`, bundle version $PACKAGE_VERSION, project jars written by this run" >> "$GITHUB_STEP_SUMMARY"
 
       # R331 dev review 2 — every binary signed with our identity: the nested code first (the Swift library and the
       # runtime's own libraries, which --deep does not reach when they sit outside Frameworks), then the bundle.
