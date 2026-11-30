@@ -38,7 +38,7 @@ if server setup, the TV's sign-in code screen (it presses *Sign in with a passwo
 profile picker is in the way (first profile), then asserts Home is drawn. If Home is not there after 90 s the test
 **fails**, names the screen it is on, and no profile is written. From Home it goes down five rows (Right ×8 then Left ×8
 in the first two), back up to the hero, then walks down the rows pressing OK until one opens a **film or series page**
-(found by its `movie-play` / `series-play` tag; a channel or collection is left with Back). It moves down the page and
+(found by its `movie-play` / `series-play` tag; a channel or collection is left with Back). It runs focus along the action row, one step down and
 back to Play, presses OK, waits for the title page to leave and the player to run for 10 s, and presses Back twice. If no
 row opens a title page, Play never takes focus, or the page does not leave on OK, the test **fails** and no profile is
 written. `maxIterations` is the library default (3).

@@ -51,10 +51,14 @@ class BaselineProfileGenerator {
             // Back up to the hero.
             repeat(5) { press(device) { pressDPadUp() } }
 
-            // Open a title page, move down it and back to Play, start a play, and back out to Home.
+            // Open a title page, run focus along its action row, one step down and back to Play, start a play, and back out to Home.
+            // A film page has nothing below Play, so the walk stays on the row: more Downs would find nothing and the Ups
+            // after them would leave the page for the top bar.
             val play = openTitlePage(device)
-            repeat(3) { press(device) { pressDPadDown() } }
-            repeat(3) { press(device) { pressDPadUp() } }
+            repeat(2) { press(device) { pressDPadRight() } }
+            repeat(2) { press(device) { pressDPadLeft() } }
+            press(device) { pressDPadDown() }
+            press(device) { pressDPadUp() }
             focusPlay(device, play)
             startPlay(device, play)
             press(device) { pressBack() }
@@ -91,11 +95,14 @@ class BaselineProfileGenerator {
         return null
     }
 
-    /** Play holds focus on arrival; after moving down the page, Up returns to it — a few more presses if it has not. */
+    /**
+     * Play holds focus on arrival. If the walk moved it, Down then Up alternate until it is back: Down returns from the top
+     * bar (which Up cannot leave), Up returns from an episode rail below the action row.
+     */
     private fun focusPlay(device: UiDevice, play: String) {
-        repeat(5) {
+        repeat(6) { i ->
             if (device.hasObject(By.res(play).focused(true))) return
-            press(device) { pressDPadUp() }
+            press(device) { if (i % 2 == 0) pressDPadDown() else pressDPadUp() }
         }
         if (!device.hasObject(By.res(play).focused(true))) abort("Play ($play) did not take focus on the title page. No profile is written from this run.")
     }
