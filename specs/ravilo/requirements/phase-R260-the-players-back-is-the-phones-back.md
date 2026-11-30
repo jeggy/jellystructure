@@ -9,22 +9,15 @@
 > 2026-09-18 on the Play build (1.26): two edge swipes in *Numpties* → launcher; on relaunch the
 > viewer is at *Who's watching?* with the film gone.
 
-## Status
+## Scope
 
-`✓ Built` — written 2026-09-18 from an owner report ("using the native android back button it just
-closes the app, instead of actually going back"), traced against `main` and reproduced on the Pixel 9
-the same day. **Dev-reviewed 2026-09-18 against `main` `140f6aba`** (see §Dev review at the bottom: a
-hardware Back can reach both entrances, so the platform entrance is off on TVs and de-duplicated per
-press elsewhere — FR-R260-1 amended; acceptance 6 moves to the bedroom TV). **Built 2026-09-18** per
-the amended FR-R260-1 (see §Dev review); compiles clean on commonMain/Android/wasmJs. **Device-tested on
-the Pixel 9, 2026-09-18** (acceptance 1–2): one gesture Back during playback returned to the series detail
-page with the same `MainActivity` `ActivityRecord` still resumed (`dumpsys activity activities`) — the exact
-finish-the-Activity regression this phase fixes — and the two-step hide-chrome-then-leave sequence confirmed
-via `dumpsys window`'s requested-hidden bars before/after each press. Also played on the Stue TV (acceptance 6) — Back behaved identically to before this phase, no
-regression. **Acceptance 3–5, 7 not run** — the picker/season-sheet/next-up/scrub cases, three-button nav,
-the 15 s lock test and Live TV need more time on-device; the bedroom-TV regression check (item 1) needs a
-device this session didn't have. Client-only (`ravilo-ui` commonMain + the Android actual
-that already exists). No backend, DTO, string or design change.
+Written 2026-09-18 from an owner report ("using the native android back button it just closes the app,
+instead of actually going back"), traced against `main` and reproduced on the Pixel 9 the same day.
+**Dev-reviewed 2026-09-18 against `main` `140f6aba`** (see §Dev review at the bottom: a hardware Back can
+reach both entrances, so the platform entrance is off on TVs and de-duplicated per press elsewhere —
+FR-R260-1 amended; acceptance 6 moves to the bedroom TV). Client-only (`ravilo-ui` commonMain + the
+Android actual that already exists). No backend, DTO, string or design change. **Amended 2026-11-30
+(DEB-6411)** for Android 16 TVs; see §Amendment at the bottom.
 
 **Numbering:** verified against `STATUS.md` and the spec directories 2026-09-18 — Ravilo taken
 through **R259**, admin through **234**. Ravilo-only, no admin pair. Siblings written the same day:
@@ -177,3 +170,64 @@ The fix is right. One requirement would re-create the bug it cites.
 4. **Open question 1:** keep the two-swipe model; nothing here depends on it.
 
 No other phase is needed first. R261 touches the same seam file but not the same lines.
+
+## Amendment 2026-11-30 — Android 16 TVs: the remote's Back is no longer a key event (DEB-6411)
+
+**Found** by QA on DEB-5871 (2026-11-29, `lab-tv`, the Google TV emulator on Android 16 / API 36, a
+`.debug` build of `2c1a0dfad`): the remote's Back in the player closes the app to the launcher, three
+times in three, with no remote play involved. The player's on-screen *Back* still pops correctly.
+
+**Why.** Android 16 changed what Back is for an app that targets API 36 (we have since R215). Predictive
+back is then on by default, `onBackPressed()` is not called, and **`KEYCODE_BACK` is no longer
+dispatched to the view tree** (Android 16 behaviour changes, *Predictive back*). A remote's Back goes
+straight to the `OnBackInvokedDispatcher`. FR-R260-1, as amended in §Dev review, keeps the TV on the
+key-only path (`playerBackGesture` is a no-op under `isTvPlatform`), and FR-R260-2 keeps the root's
+`PlatformBackHandler` off for `Dest.Player` and `Dest.LiveTv`. So on an Android 16 TV, while a player
+is on top, nothing is registered with the dispatcher, and the platform's default (R260's measurement:
+the Activity is finished) answers. That breaks **FR-R260-4** and FR-R260-2's regression check.
+
+The player is only the loudest case. Every TV-only Back is key-only: the root `onKeyEvent` block,
+every `dpadFocusable(onBack = …)` that has no dispatcher twin, and the handlers gated
+`!isTvPlatform` (for example `SeededBrowseScreen`'s popovers). On an Android 16 TV, those either never
+fire or get pre-empted by the root dispatcher handler, which pops the whole page instead of closing the
+overlay. Today's household TVs (Android 14) do not show it. A TV that updates to 16 does, whatever we
+ship.
+
+**FR-R260-5 is amended** — *Predictive back is declined on the TV.* The TV entry activity
+(`.android.MainActivity`, the `LEANBACK_LAUNCHER` one) declares
+`android:enableOnBackInvokedCallback="false"`. That is the platform's own opt-out. It restores, on
+Android 16, the dispatch every TV handler was written for: `Key.Back` reaches Compose first, and an
+unconsumed press falls through `onBackPressed()` to the `OnBackPressedDispatcher`, which is exactly
+what Android 14 TVs do today. The phone activity (`.phone.MainActivity`) stays as it is: R260's
+dispatcher entrance already answers there, and it was measured on the Pixel.
+
+**FR-R260-6 · On a TV, Back never closes the app from inside it.** On every Android TV version we
+support, one remote Back does what the same press does on an Android 14 TV. In the player:
+chrome visible → hidden, then hidden → the page that started the play, with the Activity unchanged.
+On a pushed page it is a pop. In an overlay it closes the overlay. At the top of Home it follows
+DEB-4910 (`backAtHomeRootLeavesApp`). The only place a Back may leave the app is where it already
+does on Android 14.
+
+**Not chosen: a dispatcher twin for every TV Back.** This is the durable fix: drop `isTvPlatform` from
+`playerBackGesture` and give each key-only TV handler a `PlatformBackHandler` twin. It touches every
+overlay, and it brings back the double-run risk on a pre-16 TV where one press can reach both
+entrances (the bedroom-TV race in §Dev review). Android calls the opt-out *temporary*. When a release
+no longer honours it on an API-36 target, or `targetSdk` moves past the release that drops it, that
+refactor becomes a prerequisite of the bump and gets its own spec. Until then the opt-out is the
+whole fix.
+
+**Out of scope.** A TV launcher that opens `.phone.MainActivity` instead (only `LAUNCHER`, no
+leanback) would still have `isTvPlatform` true and no player dispatcher entrance. No supported TV does
+this today.
+
+**Acceptance (amendment).**
+1. `lab-tv` (Android 16), an episode playing, remote Back (`input keyevent BACK`): chrome visible → hides
+   it and nothing else; chrome hidden → the series page, with `.android.MainActivity` still resumed
+   (`dumpsys activity activities`).
+2. `lab-tv`, the Live TV player: the guide or number entry closes first, then Back leaves to the
+   previous page.
+3. `lab-tv`: a series page → Back pops to the page under it. An open overlay that the TV closes on Back
+   (the profile menu, a Settings sub-panel, a detail page's sheet) → Back closes it and the page stays.
+   Home's top → DEB-4910's behaviour.
+4. An Android 14 TV: 1 and 3 behave exactly as before (regression).
+5. The Pixel: R260 acceptance 1–2 unchanged (the phone activity is untouched).
