@@ -103,6 +103,16 @@ class DownloadsControllerTest {
     }
     @Suppress("FunctionName") private fun CoroutineScopeOf(s: TestScope) = kotlinx.coroutines.CoroutineScope(StandardTestDispatcher(s.testScheduler))
 
+    @Test fun `DEB-5501 — a file that holds two episodes is queued once, however many entries name it`() = runTest {
+        val r = rig()
+        // The parts of a multi-episode file share its one id, and Download season can list them apart: the file is queued where its first part
+        // stands, once, not again behind the episode that follows it.
+        r.controller.downloadEach(listOf(target("f1", "episode") to medium, target("f2", "episode") to medium, target("f1", "episode") to medium))
+        advanceUntilIdle()
+        assertEquals(listOf("f1", "f2"), r.library.records("alice").sortedBy { it.queuedAt }.map { it.itemId })
+        assertEquals(1, r.library.records("alice").count { it.itemId == "f1" })
+    }
+
     @Test fun `a 403 hides the control and throws not allowed`() = runTest {
         val r = rig(); r.api.optionsStatus = 403
         assertTrue(r.controller.allowed.value)

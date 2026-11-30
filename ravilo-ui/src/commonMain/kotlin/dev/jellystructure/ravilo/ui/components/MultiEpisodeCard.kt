@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.downloads.Amber
+import dev.jellystructure.ravilo.ui.downloads.DownloadedMark
+import dev.jellystructure.ravilo.ui.downloads.MarkSize
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -65,6 +69,13 @@ fun MultiEpisodeCard(
     seasonNumber: Int? = null,
     /** DEB-2938 (FR-12) — see [EpisodeCard]'s `newRibbon`. */
     newRibbon: Boolean = false,
+    /** DEB-5501 (DEB-3995 FR-8) — a file of two episodes is one download: the white chip, as on [EpisodeCard]. */
+    downloaded: Boolean = false,
+    /** DEB-5501 (DEB-3995 FR-8) — the phone's body min-height (106 dp) so the line under every card sits on one baseline; 0 elsewhere. */
+    bodyMinHeight: Dp = 0.dp,
+    /** DEB-5501 — the word a download that is not at rest reads on the second line, in its place; [wordFailed] draws it amber. */
+    wordLine: String? = null,
+    wordFailed: Boolean = false,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -154,6 +165,12 @@ fun MultiEpisodeCard(
 
             if (newRibbon) NewEpisodeRibbon(Modifier.align(Alignment.BottomStart))
 
+            // FR-8 — as on EpisodeCard: bottom-start, lifted clear of a ribbon.
+            if (downloaded) DownloadedMark(
+                MarkSize.EPISODE,
+                Modifier.align(Alignment.BottomStart).padding(start = MarkSize.EPISODE.inset, bottom = MarkSize.EPISODE.inset + if (isResumeGroup || newRibbon) 24.dp else 0.dp),
+            )
+
             if (allWatched) {
                 Box(
                     modifier = Modifier
@@ -173,7 +190,7 @@ fun MultiEpisodeCard(
         }
 
         // Text area — range label, "N episodes · 1 file · Xm" line, then a compact per-episode list.
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.heightIn(min = bodyMinHeight).padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 text = str("up.episodes_range", mapOf("a" to "${first.episodeNumber}", "b" to "${last.episodeNumber}")),
                 color = if (focused) colors.text else colors.textSecondary,
@@ -185,11 +202,13 @@ fun MultiEpisodeCard(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = str("up.episodes_one_file", mapOf("n" to "${ordered.size}", "mins" to "$totalRuntime")),
-                color = colors.textDim,
+                // DEB-5501 (FR-8) — a download that is not at rest says where it is in this line's place.
+                text = wordLine ?: str("up.episodes_one_file", mapOf("n" to "${ordered.size}", "mins" to "$totalRuntime")),
+                color = if (wordLine == null) colors.textDim else if (wordFailed) Amber else colors.textSecondary,
                 fontSize = 13.sp,
                 fontFamily = sora,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
             ordered.take(3).forEach { ep ->

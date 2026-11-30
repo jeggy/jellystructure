@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +41,7 @@ import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.i18n.t
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
+import dev.jellystructure.ravilo.ui.downloads.Amber
 import dev.jellystructure.ravilo.ui.downloads.DownloadedMark
 import dev.jellystructure.ravilo.ui.downloads.MarkSize
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -68,6 +70,11 @@ fun EpisodeCard(
     newRibbon: Boolean = false,
     /** DEB-4071 (DEB-3995 FR-8) — true only for an episode fully on this phone: the white chip, 18 dp at 5 dp, bottom-start. */
     downloaded: Boolean = false,
+    /** DEB-5501 (DEB-3995 FR-8) — the phone's body min-height (106 dp) so the line under every card sits on one baseline; 0 elsewhere. */
+    bodyMinHeight: Dp = 0.dp,
+    /** DEB-5501 — the word a download that is not at rest reads on the second line, in its place; [wordFailed] draws it amber. */
+    wordLine: String? = null,
+    wordFailed: Boolean = false,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -226,7 +233,7 @@ fun EpisodeCard(
         }
 
         // Text area
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.heightIn(min = bodyMinHeight).padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 text = lines?.main ?: "${cardEpisodeCode(seasonNumber, episode.episodeNumber)} · ${episode.title}",
                 color = if (focused) colors.text else colors.textSecondary,
@@ -236,8 +243,20 @@ fun EpisodeCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // DEB-5501 (FR-8) — a download that is not at rest says where it is in the second line's place; the card takes no more height for it.
+            if (wordLine != null) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = wordLine,
+                    color = if (wordFailed) Amber else colors.textSecondary,
+                    fontSize = 13.sp,
+                    fontFamily = sora,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             // DEB-5432 (FR-9) — a dated card: the title is the main label and the when is the second line.
-            if (lines != null) {
+            else if (lines != null) {
                 lines.second?.let { second ->
                     Spacer(Modifier.height(3.dp))
                     Text(

@@ -81,6 +81,7 @@ import dev.jellystructure.ravilo.ui.components.CertBadge
 import dev.jellystructure.ravilo.ui.components.DetailErrorState
 import dev.jellystructure.ravilo.ui.components.DetailLoadingShell
 import dev.jellystructure.ravilo.ui.components.EpisodeCard
+import dev.jellystructure.ravilo.ui.components.cardEpisodeCode
 import dev.jellystructure.ravilo.ui.components.SortDescendingGlyph
 import dev.jellystructure.ravilo.ui.components.DetailSynopsis
 import dev.jellystructure.ravilo.ui.components.GenreChipRow
@@ -205,6 +206,9 @@ internal object SeriesDetailTags {
     const val NO_EPISODES = "series-no-episodes"   // DEB-5835 (FR-9)
     const val RAIL = "series-rail"
     const val SHUFFLE_CHIP = "series-shuffle-chip"
+    /** DEB-5501 — the phone's *Download season* chip and the 44 dp row both chips sit on. */
+    const val DOWNLOAD_CHIP = "series-download-chip"
+    const val CHIP_ROW = "series-chip-row"
     fun card(id: String) = "series-card-$id"
     fun toggle(id: String) = "series-toggle-$id"
 }
@@ -268,6 +272,58 @@ internal fun episodeGroups(episodes: List<Episode>): List<List<Episode>> =
     // R309: one id, one FILE — the parts of a multi-episode file share its one Jellyfin id on purpose,
     // and a per-entry dedupe had kept only part 1 (every such file drew as one 7-minute episode).
     episodes.groupedByFile()
+
+/** DEB-5501 (DEB-3995 FR-8) — the card body's min-height on a phone with downloads, so the line under every card sits on one baseline. */
+internal const val EPISODE_BODY_MIN_DP = 106
+
+/**
+ * DEB-5501 (FR-8) — what one rail card downloads: the episode, or for a file that holds several the file once. Its parts share the file's
+ * one id, so the group's first episode is the one entry; the group's runtime is the file's. [season] gives the season number and name.
+ */
+internal fun episodeDownloadTarget(
+    group: List<Episode>, seriesId: String, seriesTitle: String, season: dev.jellystructure.shared.tv.Season?,
+): dev.jellystructure.ravilo.ui.downloads.DownloadTarget {
+    val first = group.minByOrNull { it.partIndex } ?: group.first()
+    return dev.jellystructure.ravilo.ui.downloads.DownloadTarget(
+        itemId = first.id, kind = "episode", title = first.title, seriesId = seriesId, seriesTitle = seriesTitle,
+        season = season?.index, seasonCustomName = season?.customName, episode = first.episodeNumber, runtimeMinutes = group.sumOf { it.runtime },
+    )
+}
+
+/** FR-5 — *Download season*'s entries: one per file (a multi-episode file is queued, and counted in the totals, once), in episode order, none for a row with no Jellyfin item. */
+internal fun seasonDownloadTargets(
+    seriesId: String, seriesTitle: String, season: dev.jellystructure.shared.tv.Season?, episodes: List<Episode>,
+): List<dev.jellystructure.ravilo.ui.downloads.DownloadTarget> =
+    episodeGroups(episodes).filter { g -> g.any { !it.isCatalogOnly() } }
+        .map { episodeDownloadTarget(it, seriesId, seriesTitle, season) }
+        .sortedBy { it.episode }
+
+/** The code that names a rail card's download: `S01E05`, or `S01E01–E02` for a file that holds two episodes. */
+internal fun episodeDownloadCode(group: List<Episode>, seasonNumber: Int?): String {
+    val ordered = group.sortedBy { it.partIndex }
+    val first = cardEpisodeCode(seasonNumber, ordered.first().episodeNumber)
+    return if (ordered.size > 1) "$first–E${ordered.last().episodeNumber.toString().padStart(2, '0')}" else first
+}
+
+private fun episodeDownloadRef(
+    group: List<Episode>, seriesId: String, seriesTitle: String, season: dev.jellystructure.shared.tv.Season?, play: () -> Unit,
+) = dev.jellystructure.ravilo.ui.downloads.EpisodeDownloadRef(
+    episodeDownloadTarget(group, seriesId, seriesTitle, season), episodeDownloadCode(group, season?.index), play,
+)
+
+/**
+ * DEB-5501 (FR-8) — the line under a card: 320 × 44 dp, the Watched toggle at its start and, on a phone with downloads, the download control at
+ * its end, flush with the card's right edge. Without [control] it is today's lone toggle.
+ */
+@Composable
+private fun EpisodeLine(toggle: @Composable () -> Unit, control: (@Composable () -> Unit)?) {
+    if (control == null) { toggle(); return }
+    Row(Modifier.width(320.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        toggle()
+        Spacer(Modifier.weight(1f))
+        control()
+    }
+}
 
 /** R179 §C.1 — the toggle on a multi-episode card writes every episode in the file, not only the entry point. */
 internal fun markGroup(group: List<Episode>, entry: Episode, played: Boolean, onMark: (String, Boolean, List<String>) -> Unit) =
@@ -451,14 +507,11 @@ internal fun SeriesDetailLoaded(
     val downloads = dev.jellystructure.ravilo.ui.downloads.LocalDownloads.current
     val downloadsAllowed = downloads?.allowed?.collectAsState()?.value != false
     val seasonPanel = if (downloads != null) dev.jellystructure.ravilo.ui.downloads.rememberSeasonDownloadPanel(
-        downloads,
-        episodes.sortedBy { it.episodeNumber }.map { e ->
-            dev.jellystructure.ravilo.ui.downloads.DownloadTarget(
-                itemId = e.id, kind = "episode", title = e.title, seriesId = detail.card.id, seriesTitle = detail.card.title,
-                season = currentSeason?.index, seasonCustomName = currentSeason?.customName, episode = e.episodeNumber, runtimeMinutes = e.runtime,
-            )
-        },
+        downloads, seasonDownloadTargets(detail.card.id, detail.card.title, currentSeason, episodes),
     ) else null
+    // DEB-5501 (FR-8) — one episode, from the line under its card: the control and the sheets every card on the rail shares. Null wherever
+    // *Download season* is, and for a viewer FR-2 does not allow.
+    val episodeRail = if (downloads != null && downloadsAllowed) dev.jellystructure.ravilo.ui.downloads.rememberEpisodeDownloadRail(downloads) else null
 
     // DEB-4071 (FR-9, FR-10) — the Downloads page keeps each episode's *Watched* true to the server's word, read from this page (never a write).
     LaunchedEffect(downloads, overlay) { if (downloads != null) overlay.forEach { (id, ps) -> downloads.observe(id, ps.played) } }
@@ -1005,6 +1058,7 @@ internal fun SeriesDetailLoaded(
                     shuffleFocusRequester = shuffleFR,
                     downloadLabel = if (seasonPanel != null && downloadsAllowed) str("download.season") else null,
                     onDownload = { seasonPanel?.open("${detail.card.title} · ${currentSeason?.name.orEmpty()}") },
+                    compact = compact,
                 )
             }
 
@@ -1096,6 +1150,8 @@ internal fun SeriesDetailLoaded(
                                 // else the group's first episode.
                                 val targetEp = groupEntryPoint(group, overlay)
                                 val groupWatched = group.all { overlay[it.id]?.played == true }
+                                val dl = episodeRail?.takeIf { !group.all { it.isCatalogOnly() } }   // DEB-5501 — a row with no Jellyfin item has nothing to download
+                                val word = dev.jellystructure.ravilo.ui.downloads.rememberCardWord(if (dl != null) downloads else null, group.first().id)
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(cardUp.testTag(SeriesDetailTags.card(group.first().id))) {
                                         MultiEpisodeCard(
@@ -1105,15 +1161,28 @@ internal fun SeriesDetailLoaded(
                                             newRibbon = newRibbon && group.any { it.id == newest?.id },   // DEB-2938 (FR-12)
                                             playstateOverlay = overlay,
                                             seasonNumber = currentSeason?.index,   // R350 (FR-R350-10)
+                                            downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(group.first().id),   // DEB-5501 (FR-8) — one file, one mark
+                                            bodyMinHeight = if (episodeRail != null) EPISODE_BODY_MIN_DP.dp else 0.dp,
+                                            wordLine = word?.let { str(it.key) },
+                                            wordFailed = word?.failed == true,
                                             onSelect = { playCard(group.first().id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, targetEp.id, overlay, lang)) },
                                         )
                                     }
                                     Spacer(Modifier.height(6.dp))
-                                    EpisodeWatchToggle(watched = groupWatched, onToggle = { markGroup(group, targetEp, !groupWatched, onMarkGroup) }, tag = SeriesDetailTags.toggle(group.first().id))
+                                    EpisodeLine(
+                                        toggle = { EpisodeWatchToggle(watched = groupWatched, onToggle = { markGroup(group, targetEp, !groupWatched, onMarkGroup) }, tag = SeriesDetailTags.toggle(group.first().id)) },
+                                        control = dl?.let { rail -> {
+                                            rail.Control(episodeDownloadRef(group, detail.card.id, detail.card.title, currentSeason) {
+                                                playCard(group.first().id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, targetEp.id, overlay, lang))
+                                            })
+                                        } },
+                                    )
                                 }
                             } else {
                                 val ep = group.first()
                                 val epWatched = overlay[ep.id]?.played == true
+                                val dl = episodeRail?.takeIf { !ep.isCatalogOnly() }   // DEB-5501
+                                val word = dev.jellystructure.ravilo.ui.downloads.rememberCardWord(if (dl != null) downloads else null, ep.id)
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(cardUp.testTag(SeriesDetailTags.card(ep.id))) {
                                         EpisodeCard(
@@ -1126,11 +1195,21 @@ internal fun SeriesDetailLoaded(
                                             downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(ep.id),   // DEB-4071 (FR-8)
                                             playstateOverride = overlay[ep.id],
                                             seasonNumber = currentSeason?.index,   // R350 (FR-R350-10) — S01E05 on the card
+                                            bodyMinHeight = if (episodeRail != null) EPISODE_BODY_MIN_DP.dp else 0.dp,   // DEB-5501 (FR-8)
+                                            wordLine = word?.let { str(it.key) },
+                                            wordFailed = word?.failed == true,
                                             onSelect = { playCard(ep.id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, ep.id, overlay, lang)) },
                                         )
                                     }
                                     Spacer(Modifier.height(6.dp))
-                                    EpisodeWatchToggle(watched = epWatched, onToggle = { onMarkEpisode(ep.id, !epWatched) }, tag = SeriesDetailTags.toggle(ep.id))
+                                    EpisodeLine(
+                                        toggle = { EpisodeWatchToggle(watched = epWatched, onToggle = { onMarkEpisode(ep.id, !epWatched) }, tag = SeriesDetailTags.toggle(ep.id)) },
+                                        control = dl?.let { rail -> {
+                                            rail.Control(episodeDownloadRef(group, detail.card.id, detail.card.title, currentSeason) {
+                                                playCard(ep.id, buildEpisodeContext(detail, selectedSeasonIdx, episodes, ep.id, overlay, lang))
+                                            })
+                                        } },
+                                    )
                                 }
                             }
                         }
@@ -1220,6 +1299,7 @@ internal fun SeriesDetailLoaded(
 
         // DEB-4070 — the season's quality sheet, over the AppBar too.
         seasonPanel?.Overlays()
+        episodeRail?.Overlays()
 
         // R163: fullscreen embedded trailer, last child so it paints over the AppBar too.
         // Cross-module `val` properties (detail.trailer is declared in :shared) aren't smart-cast —
@@ -1237,21 +1317,22 @@ internal fun SeriesDetailLoaded(
 
 /**
  * R343 (FR-R343-5/9) — the Episodes header: the title and the season's watched count, and on the phone the
- * **Shuffle** chip at its right (36 dp tall; the row is at least 44 dp, the hit target's height). On the TV it
+ * **Shuffle** chip (36 dp tall; the row is at least 44 dp, the hit target's height). On the TV it
  * holds nothing focusable — Shuffle is the pill row's last pill there.
+ *
+ * DEB-5501 (DEB-3995, owner) — on the **phone** (`compact`) the chips take their own 44 dp row under the title row, at the gutter,
+ * *Download season* then *Shuffle*, 8 dp apart: one row held about 438 dp and cut *Episodes* off at 412 dp and 360 dp. The row holds the chips
+ * the page has, and there is none when it has neither. The TV and the desktops keep their one row.
  */
 @Composable
-private fun EpisodesHeader(
+internal fun EpisodesHeader(
     watchedLabel: String?, shuffleLabel: String?, onShuffle: () -> Unit, shuffleFocusRequester: FocusRequester? = null,
     // DEB-4070 (FR-5) — the phone's *Download season* chip, left of Shuffle; touch only.
     downloadLabel: String? = null, onDownload: () -> Unit = {},
+    compact: Boolean = false,
 ) {
     val colors = RaviloTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = raviloHPad)
-            .then(if (shuffleLabel != null || downloadLabel != null) Modifier.heightIn(min = 44.dp) else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    @Composable fun Title() {
         Text(
             str("detail.episodes"),
             color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
@@ -1261,38 +1342,62 @@ private fun EpisodesHeader(
             Spacer(Modifier.width(12.dp))
             Text(watchedLabel, color = colors.textSecondary, fontSize = 13.sp)
         }
+    }
+    @Composable fun DownloadChip() {
+        Row(
+            modifier = Modifier.testTag(SeriesDetailTags.DOWNLOAD_CHIP).height(36.dp).clip(RoundedCornerShape(18.dp)).background(colors.surfaceVariant)
+                .clickable(onClick = onDownload).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(downloadLabel.orEmpty(), color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
+        }
+    }
+    @Composable fun ShuffleChip() {
+        val shape = RoundedCornerShape(18.dp)
+        var focused by rememberFocusVisual()
+        Row(
+            modifier = Modifier
+                .testTag(SeriesDetailTags.SHUFFLE_CHIP)
+                .height(36.dp)
+                .clip(shape)
+                .background(colors.surfaceVariant)
+                .focusRing(focused, shape, colors.focusRing, 2.dp)
+                .dpadFocusable(focusRequester = shuffleFocusRequester, onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = onShuffle)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            dev.jellystructure.ravilo.ui.components.ShuffleGlyph(colors.text, 15.dp)
+            Spacer(Modifier.width(7.dp))
+            Text(shuffleLabel.orEmpty(), color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
+        }
+    }
+    if (compact) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(horizontal = raviloHPad), verticalAlignment = Alignment.CenterVertically) { Title() }
+            if (downloadLabel != null || shuffleLabel != null) Row(
+                Modifier.testTag(SeriesDetailTags.CHIP_ROW).fillMaxWidth().padding(horizontal = raviloHPad).height(44.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (downloadLabel != null) DownloadChip()
+                if (shuffleLabel != null) ShuffleChip()
+            }
+        }
+        return
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = raviloHPad)
+            .then(if (shuffleLabel != null || downloadLabel != null) Modifier.heightIn(min = 44.dp) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Title()
         if (downloadLabel != null) {
             Spacer(Modifier.weight(1f))
-            Row(
-                modifier = Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(colors.surfaceVariant)
-                    .clickable(onClick = onDownload).padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(downloadLabel, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
-            }
+            DownloadChip()
             if (shuffleLabel != null) Spacer(Modifier.width(8.dp))
         } else if (shuffleLabel != null) {
             Spacer(Modifier.weight(1f))
         }
-        if (shuffleLabel != null) {
-            val shape = RoundedCornerShape(18.dp)
-            var focused by rememberFocusVisual()
-            Row(
-                modifier = Modifier
-                    .testTag(SeriesDetailTags.SHUFFLE_CHIP)
-                    .height(36.dp)
-                    .clip(shape)
-                    .background(colors.surfaceVariant)
-                    .focusRing(focused, shape, colors.focusRing, 2.dp)
-                    .dpadFocusable(focusRequester = shuffleFocusRequester, onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = onShuffle)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                dev.jellystructure.ravilo.ui.components.ShuffleGlyph(colors.text, 15.dp)
-                Spacer(Modifier.width(7.dp))
-                Text(shuffleLabel, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
-            }
-        }
+        if (shuffleLabel != null) ShuffleChip()
     }
 }
 

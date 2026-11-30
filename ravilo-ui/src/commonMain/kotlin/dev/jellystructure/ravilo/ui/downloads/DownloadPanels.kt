@@ -30,6 +30,10 @@ class TitleDownloadPanel internal constructor(
     private val target: () -> DownloadTarget,
     private val onPlay: () -> Unit,
     private val askNotifications: () -> Unit,
+    /** DEB-5501 (FR-8) — what the sheets call the title: an episode on a series' rail is *Series · S01E03*, never its own title alone. */
+    private val label: () -> String = { target().title },
+    /** DEB-5501 (FR-8) — an episode has no line under its control, so the server's reason is the first line of the sheet. */
+    private val reasonInSheet: Boolean = false,
 ) {
     private enum class Sheet { None, Quality, Menu, ConfirmDelete }
     private var sheet by mutableStateOf(Sheet.None)
@@ -85,9 +89,10 @@ class TitleDownloadPanel internal constructor(
     @Composable
     fun Overlays() {
         val t = target()
+        val name = label()
         val ready = (load as? SheetLoad.Ready)?.model
         QualitySheet(
-            visible = sheet == Sheet.Quality, title = t.title, load = load,
+            visible = sheet == Sheet.Quality, title = name, load = load,
             onConfirm = { q ->
                 val option = ready?.rows?.firstOrNull { it.option.quality == q }?.option
                 sheet = Sheet.None
@@ -109,14 +114,17 @@ class TitleDownloadPanel internal constructor(
                 },
                 if (p is DownloadPhase.Paused) DownloadAction(str("download.resume")) { controller.resume(t.itemId) }
                 else DownloadAction(str("download.pause")) { controller.pause(t.itemId) },
-                DownloadAction(str("action.cancel"), destructive = true) { controller.delete(t.itemId) },
+                // DEB-5501 (FR-8) — "Cancel" in a confirm means do not do it; here it throws away what is saved, so it has its own words.
+                DownloadAction(str("download.cancel_dl"), destructive = true) { controller.delete(t.itemId) },
             )
         }
-        DownloadActionSheet(visible = sheet == Sheet.Menu, title = t.title, actions = actions, onDismiss = { if (sheet == Sheet.Menu) sheet = Sheet.None })
+        val waits by controller.waits.collectAsState()
+        val reason = if (reasonInSheet && p == DownloadPhase.WaitingServer) waitLine(waits[t.itemId]).let { str(it.key, it.args) } else null
+        DownloadActionSheet(visible = sheet == Sheet.Menu, title = name, actions = actions, onDismiss = { if (sheet == Sheet.Menu) sheet = Sheet.None }, body = reason)
         // FR-10 (amended): a delete names the title and what it frees; Cancel puts everything back as it was.
         DownloadActionSheet(
             visible = sheet == Sheet.ConfirmDelete,
-            title = str("download.delete_one_confirm", mapOf("title" to t.title, "size" to formatBytes(controller.recordBytes(t.itemId)))),
+            title = str("download.delete_one_confirm", mapOf("title" to name, "size" to formatBytes(controller.recordBytes(t.itemId)))),
             actions = listOf(
                 DownloadAction(str("download.delete"), destructive = true) { controller.delete(t.itemId) },
                 DownloadAction(str("action.cancel")) { },
@@ -127,12 +135,19 @@ class TitleDownloadPanel internal constructor(
 }
 
 @Composable
-fun rememberTitleDownloadPanel(controller: DownloadsController, target: DownloadTarget, onPlay: () -> Unit): TitleDownloadPanel {
+fun rememberTitleDownloadPanel(
+    controller: DownloadsController, target: DownloadTarget, onPlay: () -> Unit,
+    /** DEB-5501 — set for an episode on the series rail: the sheets' title, and the reason shown in the action sheet. */
+    label: String? = null, reasonInSheet: Boolean = false,
+): TitleDownloadPanel {
     val scope = rememberCoroutineScope()
     val ask = rememberNotificationAsk()
     val targetState = androidx.compose.runtime.rememberUpdatedState(target)
     val playState = androidx.compose.runtime.rememberUpdatedState(onPlay)
-    return remember(controller) { TitleDownloadPanel(controller, scope, { targetState.value }, { playState.value() }, ask) }
+    val labelState = androidx.compose.runtime.rememberUpdatedState(label)
+    return remember(controller) {
+        TitleDownloadPanel(controller, scope, { targetState.value }, { playState.value() }, ask, { labelState.value ?: targetState.value.title }, reasonInSheet)
+    }
 }
 
 /**
@@ -156,7 +171,8 @@ class SeasonDownloadPanel internal constructor(
         titleText = title
         open = true
         load = SheetLoad.Loading
-        val eps = episodes()
+        // DEB-5501 (FR-5) — a file that holds two episodes is one download, and its parts share one id: it is asked for and counted once.
+        val eps = episodes().distinctBy { it.itemId }
         scope.launch {
             load = try {
                 val fetched = coroutineScope {
@@ -183,7 +199,7 @@ class SeasonDownloadPanel internal constructor(
             visible = open, title = titleText, load = load,
             onConfirm = { q ->
                 open = false
-                val items = episodes().filter { !onPhone(it.itemId) }.mapNotNull { e ->
+                val items = episodes().distinctBy { it.itemId }.filter { !onPhone(it.itemId) }.mapNotNull { e ->
                     perEpisode[e.itemId]?.firstOrNull { it.quality == q }?.let { e to it }
                 }
                 if (items.isNotEmpty()) { askNotifications(); controller.downloadEach(items) }

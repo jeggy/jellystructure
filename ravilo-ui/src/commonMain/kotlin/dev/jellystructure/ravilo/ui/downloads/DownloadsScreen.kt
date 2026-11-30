@@ -520,6 +520,8 @@ private fun DownloadingEntry(row: DownloadRow, controller: DownloadsController) 
                 is DownloadPhase.Failed -> Text(str("download.failed"), color = Amber, fontSize = 12.sp, fontFamily = Sora)
                 else -> Unit
             }
+            // DEB-5501 (FR-7) — a paused entry's line says the word, under its bar.
+            if (p is DownloadPhase.Paused) Text(str("download.paused"), color = colors.textSecondary, fontSize = 12.sp, fontFamily = Sora)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (p) {

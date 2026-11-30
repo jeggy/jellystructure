@@ -41,8 +41,8 @@ enum class MarkSize(val box: Dp, val radius: Dp, val inset: Dp) {
     EPISODE(18.dp, 6.dp, 5.dp),
 }
 
-private val MarkFill = Color(0xFFF3F4FB)
-private val MarkInk = Color(0xFF0A0C13)
+internal val MarkFill = Color(0xFFF3F4FB)
+internal val MarkInk = Color(0xFF0A0C13)
 
 /**
  * FR-8 (amended) — the white chip: `#f3f4fb`, with an arrow into a line in `#0a0c13`, 12 × 12. A chip with an arrow is never a green circle,
@@ -56,12 +56,18 @@ fun DownloadedMark(size: MarkSize, modifier: Modifier = Modifier) {
         modifier.size(size.box).background(MarkFill, RoundedCornerShape(size.radius)).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(12.dp)) {
-            val w = this.size.width
-            val stroke = Stroke(width = w * 0.17f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            drawLine(MarkInk, Offset(w * .5f, w * .08f), Offset(w * .5f, w * .62f), stroke.width, StrokeCap.Round)
-            drawPath(Path().apply { moveTo(w * .26f, w * .40f); lineTo(w * .5f, w * .64f); lineTo(w * .74f, w * .40f) }, MarkInk, style = stroke)
-            drawLine(MarkInk, Offset(w * .2f, w * .92f), Offset(w * .8f, w * .92f), stroke.width, StrokeCap.Round)
-        }
+        DownloadedArrow(12.dp, MarkInk)
+    }
+}
+
+/** The mark's arrow into a line, at [size] in [ink]: the chip draws it at 12 dp, the episode control (DEB-5501) at 17 dp. */
+@Composable
+internal fun DownloadedArrow(size: Dp, ink: Color) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val stroke = Stroke(width = w * 0.17f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawLine(ink, Offset(w * .5f, w * .08f), Offset(w * .5f, w * .62f), stroke.width, StrokeCap.Round)
+        drawPath(Path().apply { moveTo(w * .26f, w * .40f); lineTo(w * .5f, w * .64f); lineTo(w * .74f, w * .40f) }, ink, style = stroke)
+        drawLine(ink, Offset(w * .2f, w * .92f), Offset(w * .8f, w * .92f), stroke.width, StrokeCap.Round)
     }
 }

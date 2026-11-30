@@ -45,6 +45,22 @@ fun DownloadPhase.statusKey(): String? = when (this) {
     DownloadPhase.WaitingWifi -> "download.waiting_wifi"
     DownloadPhase.WaitingNetwork -> "download.waiting_network"
     DownloadPhase.WaitingServer -> "download.waiting_server"
+    is DownloadPhase.Paused -> "download.paused"   // DEB-5501 (FR-7) — acceptance 15 says a pause reads Paused; no string said it
+    is DownloadPhase.Failed -> "download.failed"
+    else -> null
+}
+
+/**
+ * DEB-5501 (FR-8) — the word an episode's card reads in place of its second line while its download is not at rest: queued, any wait,
+ * paused or failed. A card waiting for the server reads the short `download.waiting_server`, never DEB-4256's reasons, which are in the
+ * sheet. Null at rest: nothing asked for, running (the control shows the number) or downloaded.
+ */
+fun DownloadPhase.cardWordKey(): String? = when (this) {
+    DownloadPhase.Queued -> "download.queued"
+    DownloadPhase.WaitingWifi -> "download.waiting_wifi"
+    DownloadPhase.WaitingNetwork -> "download.waiting_network"
+    DownloadPhase.WaitingServer -> "download.waiting_server"
+    is DownloadPhase.Paused -> "download.paused"
     is DownloadPhase.Failed -> "download.failed"
     else -> null
 }

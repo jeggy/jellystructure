@@ -29,6 +29,35 @@ class DownloadControlTest {
         assertEquals(null, DownloadPhase.Running(3).statusKey())
     }
 
+    @Test fun `DEB-5501 — a pause says Paused wherever a status line is drawn`() {
+        assertEquals("download.paused", DownloadPhase.Paused(40).statusKey())
+    }
+
+    @Test fun `DEB-5501 — a card's second line reads the word for queued, every wait, paused and failed, and nothing at rest`() {
+        assertEquals("download.queued", DownloadPhase.Queued.cardWordKey())
+        assertEquals("download.waiting_wifi", DownloadPhase.WaitingWifi.cardWordKey())
+        assertEquals("download.waiting_network", DownloadPhase.WaitingNetwork.cardWordKey())
+        assertEquals("download.waiting_server", DownloadPhase.WaitingServer.cardWordKey())   // never DEB-4256's reasons: those are in the sheet
+        assertEquals("download.paused", DownloadPhase.Paused(12).cardWordKey())
+        assertEquals("download.failed", DownloadPhase.Failed(410).cardWordKey())
+        listOf(DownloadPhase.None, DownloadPhase.Running(30), DownloadPhase.Downloaded).forEach { assertEquals(null, it.cardWordKey(), "$it is at rest") }
+        assertEquals(CardWord("download.failed", failed = true), DownloadPhase.Failed().cardWord())
+        assertEquals(CardWord("download.paused", failed = false), DownloadPhase.Paused(1).cardWord())
+        assertEquals(null, (null as DownloadPhase?).cardWord())
+    }
+
+    @Test fun `DEB-5501 — the control's description is Download plus the code on an untouched episode, else the code and the film page's word`() {
+        val said = mapOf("download.episode_a11y" to "Download S01E05", "download.queued" to "Queued", "download.downloaded" to "Downloaded", "download.retry" to "Retry")
+        fun d(p: DownloadPhase) = episodeControlDescription("S01E05", p) { k, _ -> said.getValue(k) }
+        assertEquals("Download S01E05", d(DownloadPhase.None))
+        assertEquals("S01E05, Queued", d(DownloadPhase.Queued))
+        assertEquals("S01E05, Queued", d(DownloadPhase.WaitingServer))
+        assertEquals("S01E05, 42 %", d(DownloadPhase.Running(42)))
+        assertEquals("S01E05, 42 %", d(DownloadPhase.Paused(42)))
+        assertEquals("S01E05, Downloaded", d(DownloadPhase.Downloaded))
+        assertEquals("S01E05, Retry", d(DownloadPhase.Failed()))
+    }
+
     // A stand-in for text measurement: width grows with the label's length, as it does for any real font.
     private fun measure(s: String) = s.length * 7f
 

@@ -73,6 +73,40 @@ class SeriesEpisodesTest {
         assertTrue(plan.all { it.kicker!!.startsWith("Shuffle · S0") }, plan.map { it.kicker }.toString())
     }
 
+    // ── DEB-5501 (DEB-3995 FR-5, FR-8) — one episode downloads from the rail ───────────────────────────
+
+    private fun twoInOne() = listOf(
+        ep(1, 1, "jf-a", "/f/x.mkv").copy(partCount = 2),
+        ep(1, 2, "jf-a", "/f/x.mkv").copy(partCount = 2, partIndex = 1),
+        ep(1, 3), ep(1, 4),
+    )
+
+    @Test fun `DEB-5501 — a file that holds two episodes is one entry in Download season, under its first episode, with its runtime`() {
+        val targets = seasonDownloadTargets("series", "Nordvest", Season(1, "Season 1", twoInOne()), twoInOne())
+        assertEquals(listOf("jf-a", "s1e3", "s1e4"), targets.map { it.itemId })   // not four
+        assertEquals(listOf(1, 3, 4), targets.map { it.episode })
+        assertEquals(22, targets.first().runtimeMinutes)   // the file's: 11 + 11
+        assertTrue(targets.all { it.kind == "episode" && it.seriesId == "series" && it.seriesTitle == "Nordvest" && it.season == 1 })
+    }
+
+    @Test fun `DEB-5501 — a row with no Jellyfin item is not downloadable`() {
+        val s2 = detail.seasons[1]
+        val targets = seasonDownloadTargets("series", "Nordvest", s2, s2.episodes)
+        assertEquals(listOf("s2e1", "s2e2", "s2e3", "s2e4"), targets.map { it.itemId })
+    }
+
+    @Test fun `DEB-5501 — a card's code is S01E05, and S01E01–E02 for a file of two`() {
+        assertEquals("S01E05", episodeDownloadCode(listOf(ep(1, 5)), 1))
+        assertEquals("S01E01–E02", episodeDownloadCode(twoInOne().take(2), 1))
+        assertEquals("E5", episodeDownloadCode(listOf(ep(1, 5)), null))
+    }
+
+    @Test fun `DEB-5501 — a single episode's target names the series and the season, never only its own title`() {
+        val t = episodeDownloadTarget(listOf(ep(1, 3)), "series", "Nordvest", Season(1, "Season 1", emptyList(), customName = "Nordvest I"))
+        assertEquals("s1e3", t.itemId); assertEquals(3, t.episode); assertEquals("Nordvest I", t.seasonCustomName)
+        assertEquals(11, t.runtimeMinutes)
+    }
+
     // ── R350 (FR-R350-3) ───────────────────────────────────────────────────────────────────────────
 
     @Test fun `R350-3 — the page opens on the season holding the primary button's episode`() {

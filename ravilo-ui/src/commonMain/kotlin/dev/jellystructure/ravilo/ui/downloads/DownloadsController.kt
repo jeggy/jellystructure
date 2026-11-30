@@ -178,8 +178,10 @@ class DownloadsController(
     fun download(targets: List<DownloadTarget>, option: DownloadOption) = downloadEach(targets.map { it to option })
 
     /** FR-5 — a season: each episode at the quality's own size for that episode, in the order given. */
-    fun downloadEach(items: List<Pair<DownloadTarget, DownloadOption>>) {
+    fun downloadEach(all: List<Pair<DownloadTarget, DownloadOption>>) {
         val u = userId() ?: return
+        // DEB-5501 (FR-5) — the parts of a multi-episode file share one id and are one download: the first is queued, the rest are the same file.
+        val items = all.distinctBy { it.first.itemId }
         if (items.isEmpty()) return
         items.forEach { (t, option) ->
             library.upsert(
