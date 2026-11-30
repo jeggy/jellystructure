@@ -284,7 +284,7 @@ class SuggestionService(
         fun certsOf(d: SeerrMovieDetails?): Map<String, String> =
             d?.releases?.results.orEmpty().mapNotNull { r -> r.releaseDates.firstNotNullOfOrNull { it.certification?.trim()?.takeIf { c -> c.isNotEmpty() } }?.let { r.country.uppercase() to it } }.toMap()
         fun ageOf(d: SeerrMovieDetails?): Int? = certsOf(d).takeIf { it.isNotEmpty() }?.let { c ->
-            CertificationResolver.resolve(cascade, c)?.let { ageMap[it.code] }
+            CertificationResolver.tmdbAge(cascade, ageMap, c)  // DEB-6462 (FR-3): a candidate is not in the library, so nothing is set here
         }
         val perViewer = LinkedHashMap<String, List<Int>>()
         for (v in viewers) {
@@ -306,7 +306,7 @@ class SuggestionService(
             val cert = CertificationResolver.resolve(cascade, certs)?.code
             return StoredItem(
                 tmdbId = c.tmdbId, title = d?.title?.ifBlank { null } ?: c.title, year = c.year, rating = c.rating, votes = c.votes,
-                runtime = d?.runtime?.takeIf { it > 0 }, cert = cert, age = cert?.let { ageMap[it] }, synopsis = (d?.overview ?: m?.overview)?.takeIf { it.isNotBlank() },
+                runtime = d?.runtime?.takeIf { it > 0 }, cert = cert, age = CertificationResolver.tmdbAge(cascade, ageMap, certs), synopsis = (d?.overview ?: m?.overview)?.takeIf { it.isNotBlank() },
                 poster = d?.posterPath ?: m?.posterPath, backdrop = d?.backdropPath ?: m?.backdropPath, releaseDate = d?.releaseDate ?: m?.releaseDate,
                 genreIds = c.genreIds.ifEmpty { d?.genres.orEmpty().mapNotNull { it.id } }, keywordIds = d?.keywords.orEmpty().map { it.id },
                 because = p.scored.because.map { SuggestionBecause(it.viewer, it.verb, it.titles, viewerId = it.userId) }, viewers = p.scored.viewers,

@@ -1195,7 +1195,7 @@ class HomeFeedService(
             year = year,
             genre = GenreCatalog.displayNames(this, GenreCatalog.ENGLISH, withTitle = false).firstOrNull(),  // Phase 271
             rating = CertificationResolver.resolve(configStore.current.metadata.ageRatingCascade, certifications)?.code,
-            ageRating = CertificationResolver.normalizedAge(configStore.current.metadata.ageRatingCascade, configStore.current.metadata.ageRatingMap, certifications),
+            ageRating = CertificationResolver.normalizedAge(configStore.current.metadata.ageRatingCascade, configStore.current.metadata.ageRatingMap, certifications, ageSetHere),
             posterUrl = RaviloImageUrl.poster(id, artwork.assetVersion(this, "poster")),     // R133/R214
             backdropUrl = RaviloImageUrl.backdrop(id, artwork.assetVersion(this, "backdrop")),
             qualityBadge = qualityBadge(),   // R325 (FR-R325-3)

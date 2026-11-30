@@ -5,6 +5,24 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class MediaKind { MOVIE, TV_SHOW, MUSIC_VIDEO }
 
+/** DEB-6462 (FR-1): which of the two things an age set in jellystructure is — decided by the server when it is saved. */
+@Serializable
+enum class AgeSetKind {
+    /** Set while the title had no TMDB rating: it yields once TMDB has a mapped one. */
+    UNTIL_TMDB,
+    /** Set while the title had a TMDB rating: it is used whatever TMDB says. */
+    REPLACES_TMDB,
+}
+
+/** DEB-6462 (FR-1): an age 0–18 the operator stored on a movie or series — who, when (epoch seconds), and its [kind]. */
+@Serializable
+data class AgeSetHere(
+    val age: Int,
+    val kind: AgeSetKind,
+    val setBy: String? = null,
+    val setAt: Long = 0,
+)
+
 /** Phase 130: one official trailer reference per title (YouTube/Vimeo) — a reference only, no
  *  hosting/download. `thumb` is Vimeo-only (resolved once at ingest via oEmbed); YouTube thumbnails
  *  are derived client-side from `key`. */
@@ -351,6 +369,10 @@ data class MediaItem(
     /** Phase 184: epoch seconds [metadataLanguage] was last set — null whenever the field itself is
      *  null. Powers the admin card's "chosen 3 days ago" band; carried forward by the same guard. */
     val metadataLanguageSetAt: Long? = null,
+    /** DEB-6462 (FR-1): the age an operator set here, with its kind. Never written by a scan: carried through every
+     *  store write by `preserveAgeSetHere`, changed only by the age-rating routes. [dev.jellystructure.resolver.CertificationResolver.resolveAge]
+     *  decides, on every read, whether it applies. */
+    val ageSetHere: AgeSetHere? = null,
     /** Phase 269 (FR-269-3) — TMDB's keywords (themes: *heist*, *time travel*), id and name. `null` =
      *  never fetched (the backfill trigger, dev review item 3); empty = TMDB has none. */
     val keywords: List<Keyword>? = null,

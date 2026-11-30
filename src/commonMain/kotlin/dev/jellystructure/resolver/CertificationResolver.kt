@@ -1,5 +1,8 @@
 package dev.jellystructure.resolver
 
+import dev.jellystructure.model.AgeSetHere
+import dev.jellystructure.model.AgeSetKind
+
 /** One supported region in the age-rating catalog — display metadata for the Settings cascade editor
  *  and the admin detail trace card. Mirrors `design/app/settings.html`'s `CAT` table exactly. */
 data class CertificationRegion(
@@ -36,6 +39,16 @@ data class Certification(
     val tier: Int,
     val fallback: Boolean,
 )
+
+/** DEB-6462 (FR-2): where a title's age came from. */
+enum class AgeSource(val wire: String) { TMDB("tmdb"), SET_HERE("set_here"), NONE("none") }
+
+/** DEB-6462 (FR-2/FR-6): [age] and its [source]; [tookOver] when an age set until TMDB rates it is no longer used;
+ *  [tmdbAge] is TMDB's own age whether or not it is the one in use (null = no TMDB rating). */
+data class ResolvedAge(val age: Int, val source: AgeSource, val tookOver: Boolean, val tmdbAge: Int?)
+
+/** The age a title with no rating is treated as (phase 155 FR-AGE1-2): a gate, never a label. */
+const val GATE_AGE = 18
 
 /** One row of the region-cascade resolution trace, for the admin detail page's trace card. */
 enum class CascadeStepOutcome { USED, SKIPPED, NOT_REACHED }
@@ -115,15 +128,35 @@ object CertificationResolver {
         "R" to 17, "TV-MA" to 17, "18" to 18, "NC-17" to 18, "R18" to 18,
     )
 
+    /** DEB-6462 (FR-2): the age TMDB gives the title — its cascade-resolved code's row in [ageRatingMap]. Null is *no TMDB
+     *  rating*: nothing resolves, or the resolved code has no row (that code waits under Unmapped certifications). */
+    fun tmdbAge(cascade: List<String>, ageRatingMap: Map<String, Int>, certifications: Map<String, String>): Int? =
+        resolve(cascade, certifications)?.let { ageRatingMap[it.code] }
+
+    /** DEB-6462 (FR-1): the kind a save decides, from the title's state at that moment. */
+    fun kindFor(cascade: List<String>, ageRatingMap: Map<String, Int>, certifications: Map<String, String>): AgeSetKind =
+        if (tmdbAge(cascade, ageRatingMap, certifications) != null) AgeSetKind.REPLACES_TMDB else AgeSetKind.UNTIL_TMDB
+
+    /** DEB-6462 (FR-2): which age a title has, and why. Evaluated on every read; nothing is rewritten when TMDB changes. */
+    fun resolveAge(cascade: List<String>, ageRatingMap: Map<String, Int>, certifications: Map<String, String>, setHere: AgeSetHere? = null): ResolvedAge {
+        val tmdb = tmdbAge(cascade, ageRatingMap, certifications)
+        return when {
+            setHere == null || (setHere.kind == AgeSetKind.UNTIL_TMDB && tmdb != null) ->
+                if (tmdb != null) ResolvedAge(tmdb, AgeSource.TMDB, tookOver = setHere != null, tmdbAge = tmdb)
+                else ResolvedAge(GATE_AGE, AgeSource.NONE, tookOver = false, tmdbAge = null)
+            else -> ResolvedAge(setHere.age.coerceIn(0, 18), AgeSource.SET_HERE, tookOver = false, tmdbAge = tmdb)
+        }
+    }
+
     /** Phase 155 (FR-AGE1-2) — the one number Ravilo ever sees: resolve the title's certification via
      *  the existing cascade, then look it up in the operator's [ageRatingMap]. No cascade match at all
      *  (raw map empty, or none of the configured regions present) or a match with no table entry -> 18,
      *  the safe adults-only default — never null, never a lower guess. A gate value, not a label: never
-     *  render this as "18+" for a title that was merely unmapped/uncertified. */
-    fun normalizedAge(cascade: List<String>, ageRatingMap: Map<String, Int>, certifications: Map<String, String>): Int {
-        val resolved = resolve(cascade, certifications) ?: return 18
-        return ageRatingMap[resolved.code] ?: 18
-    }
+     *  render this as "18+" for a title that was merely unmapped/uncertified.
+     *  DEB-6462 (FR-3): [setHere] is the age an operator set on the title; every reader passes it, and [resolveAge]'s
+     *  table decides whether it applies. */
+    fun normalizedAge(cascade: List<String>, ageRatingMap: Map<String, Int>, certifications: Map<String, String>, setHere: AgeSetHere? = null): Int =
+        resolveAge(cascade, ageRatingMap, certifications, setHere).age
 
     /** The full cascade trace for the admin detail page: one row per cascade region (used / skipped). */
     fun trace(cascade: List<String>, certifications: Map<String, String>): List<CascadeStep> {

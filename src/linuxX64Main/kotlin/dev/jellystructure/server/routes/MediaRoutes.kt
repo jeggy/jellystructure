@@ -222,6 +222,8 @@ fun Route.mediaRoutes(
     jsTagStore: dev.jellystructure.media.JsTagStore? = null,
     // DEB-4074 (DEB-4032, FR-3) — re-read after a scan these routes start.
     jellyfinCollections: dev.jellystructure.media.JellyfinCollections? = null,
+    // DEB-6462 (FR-3) — told after an age is set or cleared, so every connected device re-pulls Home.
+    onAgeRatingChanged: () -> Unit = {},
 ) {
     // Phase 175 — shared collaborator bundle for every runPipeline() call these routes make.
     val pipelineDeps = PipelineDeps(
@@ -404,14 +406,19 @@ fun Route.mediaRoutes(
             call.respond(HttpStatusCode.NoContent)
         }
 
+        ageRatingBulkRoute(store, mediaHistory, configStore, onAgeRatingChanged)  // DEB-6462 (FR-9) — POST /api/media/age-rating-bulk
+
         route("/{id}") {
             get {
                 val id = call.parameters["id"]
                     ?: return@get call.respond(HttpStatusCode.BadRequest)
                 val item = store.resolve(id)
                     ?: return@get call.respond(HttpStatusCode.NotFound)
-                call.respondJsonElement(mediaItemWithEpisodeOrder(store, item))  // DEB-2916 (FR-2): newest_first, newest_first_source
+                // DEB-2916 (FR-2): newest_first, newest_first_source · DEB-6462 (FR-6): age_rating
+                call.respondJsonElement(withAgeRating(mediaItemWithEpisodeOrder(store, item), item, configStore.current))
             }
+
+            ageRatingItemRoutes(store, mediaHistory, configStore, onAgeRatingChanged)  // DEB-6462 (FR-1, FR-5) — PUT/DELETE /api/media/{id}/age-rating
 
             episodeOrderRoutes(store, mediaHistory)  // DEB-2916 (FR-2) — PUT /api/media/{id}/episode-order
             seasonNameRoutes(store, mediaHistory)  // DEB-5321 (FR-4) — PUT /api/media/{id}/season-names/{season}

@@ -232,6 +232,19 @@ class TvEventBus(private val scope: CoroutineScope,
     }
 
     /**
+     * DEB-6462 (FR-3) — `home_changed` to every connected device: an age set or cleared in the admin can move any title
+     * in or out of any viewer's Home, and the admin does not know whose. Non-blocking, one revision for the lot.
+     */
+    fun notifyHomeChangedForAll() {
+        scope.launch {
+            val (r, targets) = mutex.withLock { (++homeRev) to sessions.values.flatMap { it.values } }
+            if (targets.isEmpty()) return@launch
+            val msg = """{"type":"home_changed","rev":$r}"""
+            for (s in targets) runCatching { s.send(Frame.Text(msg)) }
+        }
+    }
+
+    /**
      * R51 — a global config write reaches all connected devices that are on the global layout
      * (i.e. don't have their own per-user config record). We broadcast to every session here;
      * clients that have a per-user override will re-pull and ignore the global change at the server side.

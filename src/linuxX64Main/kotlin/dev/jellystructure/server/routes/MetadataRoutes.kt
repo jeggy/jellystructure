@@ -14,6 +14,8 @@ import dev.jellystructure.model.MediaKind
 import dev.jellystructure.model.TagScope
 import dev.jellystructure.tv.TaxonomyKey
 import dev.jellystructure.resolver.CertificationCatalog
+import dev.jellystructure.model.NoRatingRow
+import dev.jellystructure.model.SetHereRow
 import dev.jellystructure.resolver.CertificationResolver
 import dev.jellystructure.torrent.SeedingSnapshot
 import dev.jellystructure.torrent.TrackerResolver
@@ -103,7 +105,14 @@ internal fun outsideByKind(items: List<dev.jellystructure.model.MediaItem>): Map
 data class AgeRatingRow(val code: String, val system: String?, val itemCount: Int, val age: Int? = null)
 
 @Serializable
-data class AgeRatingsResponse(val mapped: List<AgeRatingRow>, val unmapped: List<AgeRatingRow>, val cascadeConfigured: Boolean)
+data class AgeRatingsResponse(
+    val mapped: List<AgeRatingRow>,
+    val unmapped: List<AgeRatingRow>,
+    val cascadeConfigured: Boolean,
+    // DEB-6462 (FR-8) — additive: the two lists under the ladder. Empty on an install with an empty cascade, as `mapped` is.
+    val noRating: List<NoRatingRow> = emptyList(),
+    val setHere: List<SetHereRow> = emptyList(),
+)
 
 @Serializable
 data class SetAgeRatingRequest(val code: String, val age: Int)
@@ -127,7 +136,9 @@ data class UpdateTrackerRequest(val name: String? = null, val private: Boolean? 
 private suspend fun computeAgeRatings(store: MediaStore, cfg: AppConfig?): AgeRatingsResponse {
     val cascade = cfg?.metadata?.ageRatingCascade ?: emptyList()
     val map = cfg?.metadata?.ageRatingMap ?: emptyMap()
-    if (cascade.isEmpty()) return AgeRatingsResponse(emptyList(), emptyList(), cascadeConfigured = false)
+    // DEB-6462 (FR-8) — titles holding an age set here are listed even with an empty cascade: it is theirs, not the cascade's.
+    val setHere = if (cfg != null) setHereRows(store.allItems(), cfg) else emptyList()
+    if (cascade.isEmpty()) return AgeRatingsResponse(emptyList(), emptyList(), cascadeConfigured = false, setHere = setHere)
 
     class Agg { var count = 0; val regions = mutableSetOf<String>() }
     val byCode = mutableMapOf<String, Agg>()
@@ -149,7 +160,7 @@ private suspend fun computeAgeRatings(store: MediaStore, cfg: AppConfig?): AgeRa
         val agg = byCode.getValue(code)
         AgeRatingRow(code = code, system = systemLabel(agg.regions), itemCount = agg.count, age = null)
     }.sortedByDescending { it.itemCount }
-    return AgeRatingsResponse(mapped, unmapped, cascadeConfigured = true)
+    return AgeRatingsResponse(mapped, unmapped, cascadeConfigured = true, noRating = noRatingRows(store.allItems(), cfg!!), setHere = setHere)
 }
 
 fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader: LogoDownloader, seedingSnapshot: SeedingSnapshot, configStore: ConfigStore? = null, musicTags: dev.jellystructure.music.MusicJsTagService? = null, images: dev.jellystructure.tv.RaviloArtworkService? = null) {
