@@ -183,6 +183,8 @@ class Scanner(
     private val store: MediaStore? = null,
     // DEB-2476 (FR-15.5, FR-8.2) — Auto-fetch's page-only mark and its episodes' own words. Null in a test that does not care.
     private val autofetch: dev.jellystructure.autofetch.AutofetchScanHooks? = null,
+    // DEB-6379 — Sonarr's episode list numbers a date-named file TMDB has no episode for. Stateless, so a default is fine.
+    private val arrClient: dev.jellystructure.arr.ArrClient = dev.jellystructure.arr.ArrClient(),
 ) {
     // Phase 183 (FR-183-3) — bounds concurrent per-episode dispatch (ffprobe + TMDB) across EVERY
     // series this Scanner processes, not per-series. Without this, one worker scanning a single large
@@ -559,6 +561,33 @@ class Scanner(
         )
     }
 
+    /**
+     * DEB-6379 — the numbering for a file no filename rule and no Jellyfin number numbered: its air date against
+     * TMDB's episodes, then Sonarr's. Lazy and once per series per pass; a series with no such file asks neither.
+     */
+    private fun dateNamedEpisodes(seriesTmdbId: Int?, folderPaths: List<String>): DateNamedEpisodes = DateNamedEpisodes(
+        tmdb = {
+            if (seriesTmdbId == null) emptyList() else {
+                val seasons = tmdb.getTvDetails(seriesTmdbId)?.seasons?.map { it.seasonNumber } ?: emptyList()
+                seasons.flatMap { n ->
+                    tmdb.getSeasonDetails(seriesTmdbId, n)?.episodes.orEmpty().mapNotNull { e ->
+                        val date = e.airDate?.takeIf { it.length == 10 } ?: return@mapNotNull null
+                        DatedEpisode(n, e.episodeNumber, date, e.name.takeIf { it.isNotBlank() }, e.overview.takeIf { it.isNotBlank() })
+                    }
+                }
+            }
+        },
+        sonarr = {
+            val sonarr = configStore.current.sonarr?.takeIf { it.enabled && it.url.isNotBlank() }
+            val id = if (sonarr == null) null else arrClient.findSeriesIdForFolder(sonarr.url, sonarr.apiKey, folderPaths)
+            if (sonarr == null || id == null) null
+            else SonarrEpisodes(
+                arrClient.getSeriesEpisodes(sonarr.url, sonarr.apiKey, id),
+                arrClient.getSeriesEpisodeFiles(sonarr.url, sonarr.apiKey, id),
+            )
+        },
+    )
+
     private suspend fun scanSeries(jItem: JellyfinItem, localPath: String, fallback: String, libraryId: String?, lib: LibraryMapping): MediaItem? {
         if (!SystemFileSystem.exists(Path(localPath))) {
             Logger.warn("Series directory not found on disk: $localPath")
@@ -613,6 +642,11 @@ class Scanner(
             .groupBy { it.parentIndexNumber ?: 0 }
             .mapValues { (_, eps) -> eps.firstOrNull()?.seasonName ?: "" }
             .filterValues { it.isNotBlank() }
+
+        val dateNamed = dateNamedEpisodes(
+            seriesTmdbId,
+            listOfNotNull(localPath, if (lib.jellyfinPath.isNotBlank()) localPath.replaceFirst(lib.localPath, lib.jellyfinPath) else null),
+        )
 
         val existingSeriesItem = store?.resolveByJellyfinId(jItem.id)
         val previousEpisodes = existingSeriesItem?.episodes ?: emptyList()
@@ -676,7 +710,12 @@ class Scanner(
                     // Phase 160: when our own filename regexes find nothing (e.g. a bare `SEE` scheme like
                     // "La Curva - 101.mkv"), fall back to the season/episode Jellyfin's own scanner already
                     // assigned this same file — see resolveSeasonEpisode.
-                    val (seasonNum, epNums) = resolveSeasonEpisode(parseSeasonEpisodes(file), jfPathMatch?.parentIndexNumber, jfPathMatch?.indexNumber)
+                    val numbered = resolveSeasonEpisode(parseSeasonEpisodes(file), jfPathMatch?.parentIndexNumber, jfPathMatch?.indexNumber)
+                    // DEB-6379: still no number — a date-named release, numbered by its air date.
+                    val byDate = if (numbered.second.isEmpty()) dateNamed.resolve(file) else null
+                    val (seasonNum, epNums) = if (byDate != null) Pair(byDate.season, listOf(byDate.number)) else numbered
+                    // A Sonarr number is TheTVDB's: the same numbers on TMDB may be another episode, so TMDB is not asked.
+                    val askTmdb = byDate?.source != NumberingSource.SONARR
                     // Phase 149: a multi-episode file (`S01E01E02E03.mkv`) yields >1 contained episode number.
                     // An unparseable filename still yields exactly one Episode (episodeNumber = null), matching
                     // pre-149 behaviour — partCount is 1 either way.
@@ -701,7 +740,7 @@ class Scanner(
                         // storm's largest single contributor).
                         val hasGoodDetails = existingEp != null &&
                             !existingEp.title.isNullOrBlank() && !existingEp.overview.isNullOrBlank()
-                        val epDetails = if (!hasGoodDetails && seriesTmdbId != null && seasonNum != null && epNum != null) {
+                        val epDetails = if (askTmdb && !hasGoodDetails && seriesTmdbId != null && seasonNum != null && epNum != null) {
                             // Phase 183 (FR-183-3) — bounded, not one coroutine per episode unconditionally.
                             episodeFanoutGate.withPermit {
                                 tmdb.getEpisodeDetailsLocalized(seriesTmdbId, seasonNum, epNum, epFetchPriority)
@@ -716,7 +755,7 @@ class Scanner(
                         // never risks mistaking "TMDB has none" for "not fetched yet".
                         val hasGoodCredits = existingEp != null &&
                             (existingEp.guestStars.isNotEmpty() || existingEp.crew.isNotEmpty())
-                        val (epGuests, epCrew) = if (!hasGoodCredits && seriesTmdbId != null && seasonNum != null && epNum != null) {
+                        val (epGuests, epCrew) = if (askTmdb && !hasGoodCredits && seriesTmdbId != null && seasonNum != null && epNum != null) {
                             episodeFanoutGate.withPermit { fetchEpisodeCredits(seriesTmdbId, seasonNum, epNum) }
                         } else Pair(existingEp?.guestStars ?: emptyList(), existingEp?.crew ?: emptyList())
 
@@ -741,15 +780,15 @@ class Scanner(
                             // genuinely returned nothing) instead of overwriting good data with null — this
                             // was a real latent data-loss bug independent of the skip itself: a transient TMDB
                             // failure/rate-limit used to blank these fields outright on the very next scan.
-                            title = if (pageOnlySeries) pageText?.title else (epDetails?.name?.takeIf { it.isNotBlank() } ?: pageText?.title ?: existingEp?.title),
-                            overview = if (pageOnlySeries) pageText?.overview else (epDetails?.overview?.takeIf { it.isNotBlank() } ?: pageText?.overview ?: existingEp?.overview),
+                            title = if (pageOnlySeries) pageText?.title else (epDetails?.name?.takeIf { it.isNotBlank() } ?: pageText?.title ?: existingEp?.title ?: byDate?.episode?.title),
+                            overview = if (pageOnlySeries) pageText?.overview else (epDetails?.overview?.takeIf { it.isNotBlank() } ?: pageText?.overview ?: existingEp?.overview ?: byDate?.episode?.overview),
                             stillPath = epDetails?.stillPath ?: existingEp?.stillPath,
                             tmdbEpisodeId = epDetails?.id ?: existingEp?.tmdbEpisodeId,
                             guestStars = epGuests,
                             crew = epCrew,
                             jellyfinId = jfEp?.id,
                             runtime = epDetails?.runtime ?: existingEp?.runtime ?: pageText?.runtimeMinutes,
-                            airDate = if (pageOnlySeries) pageText?.airDate else (epDetails?.airDate?.takeIf { it.isNotBlank() } ?: pageText?.airDate ?: existingEp?.airDate),  // R148
+                            airDate = if (pageOnlySeries) pageText?.airDate else (epDetails?.airDate?.takeIf { it.isNotBlank() } ?: pageText?.airDate ?: existingEp?.airDate ?: byDate?.episode?.airDate?.takeIf { it.isNotBlank() }),  // R148
                             jellyfinCreatedAt = jfEp?.dateCreated?.let { isoToEpochSeconds(it) },  // Phase 108
                             partIndex = partIdx,
                             partCount = partCount,
@@ -1063,6 +1102,10 @@ class Scanner(
         // one after another, unlike scanSeries's already-concurrent dispatch (Scanner.kt:436-517). Same
         // fix here: dispatch every file's independent work concurrently under one coroutineScope, bounded
         // by the existing ProcessGate (ffprobe)/OutboundHttp (TMDB) gates — no new concurrency knob.
+        val dateNamed = dateNamedEpisodes(
+            seriesTmdbId,
+            listOfNotNull(item.path, lib?.takeIf { it.jellyfinPath.isNotBlank() }?.let { item.path.replaceFirst(it.localPath, it.jellyfinPath) }),
+        )
         val episodes = coroutineScope {
             episodeFiles.map { file ->
                 async {
@@ -1077,7 +1120,11 @@ class Scanner(
                     val epFetchPriority = overriddenLangPriority(epLangPriority, overrideLang)
                     val jfPathMatchSync = jfByPathSync[toJellyfinPath(file)]
                     // Phase 160: same filename-parse fallback scanSeries uses — see resolveSeasonEpisode.
-                    val (seasonNum, epNums) = resolveSeasonEpisode(parseSeasonEpisodes(file), jfPathMatchSync?.parentIndexNumber, jfPathMatchSync?.indexNumber)
+                    val numbered = resolveSeasonEpisode(parseSeasonEpisodes(file), jfPathMatchSync?.parentIndexNumber, jfPathMatchSync?.indexNumber)
+                    // DEB-6379 — same date-named fallback as scanSeries.
+                    val byDate = if (numbered.second.isEmpty()) dateNamed.resolve(file) else null
+                    val (seasonNum, epNums) = if (byDate != null) Pair(byDate.season, listOf(byDate.number)) else numbered
+                    val askTmdb = byDate?.source != NumberingSource.SONARR
                     val partCount = epNums.size.coerceAtLeast(1)
                     val partEpisodeNums: List<Int?> = if (epNums.isEmpty()) listOf(null) else epNums
                     val chapterMarkers = if (partCount > 1) fileProbeGate.withPermit { FfprobeRunner.chapters(file) } else emptyList()
@@ -1100,7 +1147,7 @@ class Scanner(
                         // returned data, never mistakes "TMDB has none" for "not fetched yet").
                         val hasGoodDetails = existingEp != null &&
                             !existingEp.title.isNullOrBlank() && !existingEp.overview.isNullOrBlank()
-                        val epDetails = if (!hasGoodDetails && seriesTmdbId != null && seasonNum != null && epNum != null) {
+                        val epDetails = if (askTmdb && !hasGoodDetails && seriesTmdbId != null && seasonNum != null && epNum != null) {
                             // Phase 183 (FR-183-3) — bounded, not one coroutine per episode unconditionally.
                             episodeFanoutGate.withPermit {
                                 tmdb.getEpisodeDetailsLocalized(seriesTmdbId, seasonNum, epNum, epFetchPriority)
@@ -1109,7 +1156,7 @@ class Scanner(
                         // Phase 76: preserve existing guest stars/crew; re-fetch from TMDB if available
                         val hasGoodCredits = existingEp != null &&
                             (existingEp.guestStars.isNotEmpty() || existingEp.crew.isNotEmpty())
-                        val (epGuests, epCrew) = if (!hasGoodCredits && seriesTmdbId != null && seasonNum != null && epNum != null) {
+                        val (epGuests, epCrew) = if (askTmdb && !hasGoodCredits && seriesTmdbId != null && seasonNum != null && epNum != null) {
                             episodeFanoutGate.withPermit { fetchEpisodeCredits(seriesTmdbId, seasonNum, epNum) }
                         } else Pair(existingEp?.guestStars ?: emptyList(), existingEp?.crew ?: emptyList())
                         // DEB-2476 (FR-8.2, FR-15.4) — the page's own words for an episode a fetcher placed.
@@ -1125,8 +1172,8 @@ class Scanner(
                             issueCount = epIssueCount,
                             // Phase 128: honest per-episode display language — see the scanMovie comment above.
                             resolvedLanguage = epLangPriority.firstOrNull().takeIf { audioLangs.isNotEmpty() },
-                            title = if (pageOnlySync) pageText?.title else (epDetails?.name?.takeIf { it.isNotBlank() } ?: pageText?.title ?: existingEp?.title),
-                            overview = if (pageOnlySync) pageText?.overview else (epDetails?.overview?.takeIf { it.isNotBlank() } ?: pageText?.overview ?: existingEp?.overview),
+                            title = if (pageOnlySync) pageText?.title else (epDetails?.name?.takeIf { it.isNotBlank() } ?: pageText?.title ?: existingEp?.title ?: byDate?.episode?.title),
+                            overview = if (pageOnlySync) pageText?.overview else (epDetails?.overview?.takeIf { it.isNotBlank() } ?: pageText?.overview ?: existingEp?.overview ?: byDate?.episode?.overview),
                             stillPath = epDetails?.stillPath ?: existingEp?.stillPath,
                             tmdbEpisodeId = epDetails?.id ?: existingEp?.tmdbEpisodeId,
                             guestStars = epGuests,
@@ -1134,7 +1181,7 @@ class Scanner(
                             jellyfinId = existingEp?.jellyfinId
                                 ?: (if (seasonNum != null && epNum != null) jfBySeasonEp[seasonNum to epNum]?.id else null),
                             runtime = epDetails?.runtime ?: existingEp?.runtime ?: pageText?.runtimeMinutes,
-                            airDate = if (pageOnlySync) pageText?.airDate else (epDetails?.airDate?.takeIf { it.isNotBlank() } ?: pageText?.airDate ?: existingEp?.airDate),  // R148
+                            airDate = if (pageOnlySync) pageText?.airDate else (epDetails?.airDate?.takeIf { it.isNotBlank() } ?: pageText?.airDate ?: existingEp?.airDate ?: byDate?.episode?.airDate?.takeIf { it.isNotBlank() }),  // R148
                             jellyfinCreatedAt = existingEp?.jellyfinCreatedAt
                                 ?: (if (seasonNum != null && epNum != null) jfBySeasonEp[seasonNum to epNum]?.dateCreated?.let { isoToEpochSeconds(it) } else null),  // Phase 108
                             partIndex = partIdx,

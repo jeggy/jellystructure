@@ -119,6 +119,24 @@ class ArrClient {
             .maxByOrNull { it.path.length }?.id
     }.getOrNull()
 
+    /**
+     * DEB-6379 — Sonarr's series id for a series folder: the longest series path that is a prefix of one of
+     * [paths] (ours, then Jellyfin's), else the series whose folder has the same name. Null when Sonarr has none.
+     */
+    suspend fun findSeriesIdForFolder(url: String, apiKey: String, paths: List<String>): Int? = runCatching {
+        val series: List<ArrSeriesRef> = httpGet(base(url) + "/series") {
+            header("X-Api-Key", apiKey)
+        }.body()
+        matchSeriesFolder(series.map { it.id to it.path }, paths)
+    }.getOrNull()
+
+    /** DEB-6379 — the files Sonarr imported for a series (`/api/v3/episodefile`). */
+    suspend fun getSeriesEpisodeFiles(url: String, apiKey: String, seriesId: Int): List<ArrEpisodeFile> = runCatching {
+        httpGet(base(url) + "/episodefile") {
+            header("X-Api-Key", apiKey); parameter("seriesId", seriesId)
+        }.body<List<ArrEpisodeFile>>()
+    }.getOrElse { emptyList() }
+
     /** R149: fetch all Sonarr series with status + next-airing datetime (one API call). */
     suspend fun getAllSeriesInfo(url: String, apiKey: String): List<ArrSeriesInfo> = runCatching {
         val series: List<ArrSeriesRef> = httpGet(base(url) + "/series") {
@@ -689,7 +707,15 @@ data class ArrEpisode(
     val hasFile: Boolean = false,
     val airDateUtc: String? = null,
     val title: String? = null,
+    // DEB-6379 — what a date-named file needs to find its episode: Sonarr's own airDate (yyyy-MM-dd), the plot, and the file it imported.
+    val airDate: String? = null,
+    val overview: String? = null,
+    val episodeFileId: Int = 0,
 )
+
+/** DEB-6379 — one file Sonarr imported: its name is how a file with no date and no number finds its episode. */
+@Serializable
+data class ArrEpisodeFile(val id: Int = 0, val path: String? = null, val relativePath: String? = null)
 
 /** Unified download-queue item across Radarr (movieId) and Sonarr (seriesId + episode). */
 data class ArrQueueItem(
@@ -769,3 +795,16 @@ data class ArrCalendarMovie(
     val minimumAvailability: String = "",  // "tba"|"announced"|"inCinemas"|"released"|"preDB" (R168 — display only; isAvailable already bakes it in)
     val images: List<ArrCalendarImage> = emptyList(),  // R167 — poster/fanart remoteUrl, client-direct CDN
 )
+
+/** DEB-6379 — pure half of [ArrClient.findSeriesIdForFolder]: (id, path) pairs against candidate folder paths. */
+internal fun matchSeriesFolder(series: List<Pair<Int, String>>, paths: List<String>): Int? {
+    val candidates = paths.map { it.trimEnd('/') }.filter { it.isNotBlank() }
+    val withPath = series.filter { it.second.isNotBlank() }
+    withPath.filter { (_, sp) ->
+        val root = sp.trimEnd('/')
+        candidates.any { it == root || it.startsWith("$root/") }
+    }.maxByOrNull { it.second.length }?.let { return it.first }
+    val names = candidates.map { it.substringAfterLast('/').lowercase() }.toSet()
+    val byName = withPath.filter { it.second.trimEnd('/').substringAfterLast('/').lowercase() in names }
+    return byName.singleOrNull()?.first
+}

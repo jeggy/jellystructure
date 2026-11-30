@@ -2,6 +2,7 @@ package dev.jellystructure.media
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** Phase 149 — multi-episode filename parsing (`parseSeasonEpisodes`). */
 class ScannerFilenameParsingTest {
@@ -100,5 +101,37 @@ class ScannerFilenameParsingTest {
         val (season, episodes) = parseSeasonEpisodes("/mnt/series/Kvøldbók/Season 2644/Kvøldbók - S2644E808 - 2026-11-03 18.30 - Kvøldbók · 3.mkv")
         assertEquals(2644, season)
         assertEquals(listOf(808), episodes)
+    }
+
+    // DEB-6379 (FR-1) — date-named releases.
+    @Test
+    fun `dotted and dashed air dates in a filename read as yyyy-MM-dd`() {
+        assertEquals("2026-11-27", parseAirDate("/mnt/series/Show/Season 2026/Show.2026.11.27.NORDiC.1080p.HDTV.x264-GRP.mkv"))
+        assertEquals("2026-11-27", parseAirDate("/mnt/series/Show/Show 2026-11-27 720p.mkv"))
+        assertEquals("2020-12-24", parseAirDate("Special.2020.12.24.DANiSH.1080p.HDTV.x264-GRP.mkv"))
+        assertEquals("2026-11-27", parseAirDate("Show_2026_11_27.mkv"))
+    }
+
+    @Test
+    fun `resolution and codec tokens are not dates`() {
+        assertNull(parseAirDate("/mnt/series/Show/Show.1080p.HDTV.x264-GRP.mkv"))
+        assertNull(parseAirDate("/mnt/series/Show/Show.H.264.5.1.1080p.mkv"))
+        assertNull(parseAirDate("/mnt/series/Show/Show.2160p.DDP5.1.x265.mkv"))
+        assertNull(parseAirDate("/mnt/series/Show/Show.2026.13.27.mkv"))   // month 13
+        assertNull(parseAirDate("/mnt/series/Show/Show.2026.11.32.mkv"))   // day 32
+        assertNull(parseAirDate("/mnt/series/Show/Show.12026.11.27.mkv"))  // a digit before the year
+        assertNull(parseAirDate("/mnt/series/Show/Show.2026.11.271.mkv"))  // a digit after the day
+    }
+
+    @Test
+    fun `only the filename is read and never a folder`() {
+        assertNull(parseAirDate("/mnt/series/Show 2026.11.27/Show.mkv"))
+    }
+
+    @Test
+    fun `a date-named file still has no season or episode from the filename rules`() {
+        val (season, episodes) = parseSeasonEpisodes("/mnt/series/Show/Show.2026.11.27.NORDiC.1080p.HDTV.x264-GRP.mkv")
+        assertNull(season)
+        assertEquals(emptyList(), episodes)
     }
 }
