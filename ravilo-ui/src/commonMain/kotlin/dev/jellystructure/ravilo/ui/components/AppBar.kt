@@ -49,6 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.Role
+import dev.jellystructure.ravilo.ui.focus.pressedLook
+import dev.jellystructure.ravilo.ui.focus.rememberPressedBy
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -269,7 +273,20 @@ fun AppBar(
             horizontalArrangement = Arrangement.spacedBy(g.itemGap),   // R52: denser (was 28); DEB-3967 — 14 dp on Slim
         ) {
             // Brand lockup (R51): gradient jellyfish mark + ink wordmark (not accent-purple text).
+            // DEB-6526 (FR-1, FR-3, FR-4) — a click runs the Home tab's callback. Never focusable: a D-pad, Tab or arrow
+            // key never stops here, so it is `clickable` with `canFocus = false`, not `dpadFocusable`.
+            val brandSource = remember { MutableInteractionSource() }
+            val brandPressed = rememberPressedBy(brandSource)
             Row(
+                modifier = (if (isTvPlatform) Modifier else Modifier.pressedLook(brandPressed))
+                    .handCursor()
+                    .focusProperties { canFocus = false }
+                    .clickable(
+                        interactionSource = brandSource,
+                        indication = null,
+                        onClickLabel = str("nav.home"),
+                        role = Role.Button,
+                    ) { onNavSelect(0) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(g.brandGap),
             ) {
