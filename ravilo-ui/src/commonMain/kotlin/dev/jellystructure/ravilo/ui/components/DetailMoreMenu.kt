@@ -83,6 +83,7 @@ private class AnchoredMenuPosition(private val above: Boolean, private val gapPx
  * a panel above the row on a TV (focus moves in; Back or a press outside closes it and focus returns to the `⋯`), a pointer menu under
  * it on desktop and Ravilo Web. Draws nothing when [item] is null. [onSelect] runs after the surface has closed.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun DetailMoreControl(item: ContinueMoreItem?, onSelect: (ContinueMoreItem) -> Unit, modifier: Modifier = Modifier, testTagPrefix: String = "detail-more") {
     if (item == null) return
@@ -104,8 +105,12 @@ fun DetailMoreControl(item: ContinueMoreItem?, onSelect: (ContinueMoreItem) -> U
                     .clickable { open = true }.semantics { contentDescription = label }.testTag(testTagPrefix),
                 contentAlignment = Alignment.Center,
             ) { Text("⋯", color = colors.text, fontSize = 22.sp, fontFamily = Sora) }
-            HandsetSheet(visible = open, onDismiss = { open = false }) {
-                MoreItemRow(str(item.labelKey), Modifier.testTag("$testTagPrefix-item"), onClick = ::choose)
+            // DEB-6606 — HandsetSheet always composes a fillMaxSize layer, even closed; in this Box it made the action row, and so the
+            // hero's text column, as tall as the hero (the title block stacked at the top). A popup takes no room in the row.
+            if (open) Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
+                HandsetSheet(visible = true, onDismiss = { open = false }) {
+                    MoreItemRow(str(item.labelKey), Modifier.testTag("$testTagPrefix-item"), onClick = ::choose)
+                }
             }
         } else {
             RaviloButton(
