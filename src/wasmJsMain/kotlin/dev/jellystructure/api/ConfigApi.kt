@@ -1,6 +1,7 @@
 package dev.jellystructure.api
 
 import io.ktor.client.call.body
+import dev.jellystructure.encodeURIComponent
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -393,7 +394,7 @@ private data class AiKeyTestRequest(@SerialName("api_key") val apiKey: String)
 
 /** Phase 272 — `GET /api/ai/jobs`: the queue, the batches out and the last five batches (Activity's AI card). */
 @Serializable
-data class AiQueued(val id: Long = 0, val label: String = "", val reason: String = "", val by: String = "", val queuedAt: Long = 0)
+data class AiQueued(val id: Long = 0, val label: String = "", val reason: String = "", val by: String = "", val queuedAt: Long = 0, val held: Boolean = false)
 
 @Serializable
 data class AiOut(val id: String = "", val sentAt: Long = 0, val requests: Long = 0, val counts: Map<String, Long> = emptyMap(), val cancelling: Boolean = false)
@@ -403,6 +404,8 @@ data class AiJobView(
     val job: String = "", val label: String = "", val on: Boolean = false, val model: String = "", val modelLabel: String = "",
     val spentMicroUsd: Long = 0, val limitMicroUsd: Long = 0,
     val waiting: List<AiQueued> = emptyList(), val heldBack: String? = null, val out: AiOut? = null,
+    /** DEB-2830 (DEB-2823, FR-5.1) — the chip on a row the limit holds back, and *Remove all 37 waiting*, both worded by the server; null when there is none. */
+    val heldChip: String? = null, val removeAll: String? = null,
 )
 
 @Serializable
@@ -424,7 +427,49 @@ data class AiTranscript(
 @Serializable
 data class AiBatchDetail(val batch: AiHistory = AiHistory(), val requests: List<AiTranscript> = emptyList())
 
+/** DEB-2830 (DEB-2823, FR-1.1) — one row of `GET /api/ai/viewers`: a Jellyfin user and the AI re-rank switch, every sentence the server's. */
+@Serializable
+data class AiViewerRow(
+    val userId: String = "", val name: String = "", val rerank: Boolean = false, val explicit: Boolean = false, val reason: String = "",
+    val lastSeen: String = "", val aiOrder: String = "", val test: Boolean = false, val folded: Boolean = false, val said: String? = null,
+)
+
+/** `GET /api/ai/viewers/summary`: the list's count line, its three tabs, its fold, and why every switch is disabled while the installation's AI is off. */
+@Serializable
+data class AiViewersSummary(
+    val line: String = "", val tabs: List<String> = emptyList(), val people: Int = 0, val testAccounts: Int = 0,
+    val shownLine: String? = null, val foldedHead: String? = null, val foldedSub: String? = null, val aiOff: String? = null,
+)
+
+@Serializable
+private data class AiRerankChoice(val rerank: Boolean)
+
 object AiApi {
+    suspend fun viewers(): List<AiViewerRow>? = runCatching {
+        val r = httpClient.get("/api/ai/viewers")
+        if (r.status == HttpStatusCode.OK) r.body<List<AiViewerRow>>() else null
+    }.getOrNull()
+
+    suspend fun viewersSummary(): AiViewersSummary? = runCatching {
+        val r = httpClient.get("/api/ai/viewers/summary")
+        if (r.status == HttpStatusCode.OK) r.body<AiViewersSummary>() else null
+    }.getOrNull()
+
+    /** The switch's answer: the row as the server now has it (with what a switch-off did, in [AiViewerRow.said]), or null when it was refused. */
+    suspend fun setViewer(userId: String, rerank: Boolean): AiViewerRow? = runCatching {
+        val r = httpClient.put("/api/ai/viewers/${encodeURIComponent(userId)}") {
+            contentType(ContentType.Application.Json)
+            setBody(AiRerankChoice(rerank))
+        }
+        if (r.status == HttpStatusCode.OK) r.body<AiViewerRow>() else null
+    }.getOrNull()
+
+    /** *Remove all waiting* on one job (FR-5.2): null = done, else the server's reason. */
+    suspend fun removeAllWaiting(job: String): String? = runCatching {
+        val r = httpClient.delete("/api/ai/queue?job=${encodeURIComponent(job)}")
+        if (r.status == HttpStatusCode.OK) null else runCatching { r.body<Map<String, String>>()["error"] }.getOrNull() ?: "HTTP ${r.status.value}"
+    }.getOrElse { it.message ?: "Couldn't reach the server" }
+
     suspend fun jobs(): AiJobsView? = runCatching {
         val r = httpClient.get("/api/ai/jobs")
         if (r.status == HttpStatusCode.OK) r.body<AiJobsView>() else null

@@ -1146,3 +1146,91 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .sch-runs li .d { color: var(--ink); }
 .sch-runs li .t { color: var(--ink-soft); font-size: .78rem; }
 .sch-none { font-size: .82rem; color: var(--ink-soft); }
+
+
+/* DEB-2830 (DEB-2823, FR-1.1, FR-5.1) — Settings ▸ AI's viewer list (`vw-*`) and Activity's AI card (`aiq-*`), promoted from the design round
+   `2026-10-29-ai-per-viewer-and-schedule` (DEB-2828). Hand-authored here: the round's stylesheet is a mockup, and this block is registered in
+   scripts/check-mobile-css.sh. The `.jobrow` wrap at 640 px fixes a live defect the round found: the row had no narrow tier, so at 412 px its text
+   was left about 40 px wide. */
+.vw-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 0; }
+.vw-bar .input { width: 220px; }
+.vw-bar .vw-count { font-size: .78rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.vw-list { display: flex; flex-direction: column; margin-top: 8px; }
+/* 92 px for the switch column, not 54: at 54 the head RE-RANK WITH AI broke to two lines over a
+   44 px control and read as two heads. The control is 44 px and right-aligned in its column. */
+.vw-head, .vw-row { display: grid; grid-template-columns: minmax(0, 1.5fr) 150px minmax(0, 1fr) 92px;
+  gap: 14px; align-items: center; }
+.vw-head { padding: 0 2px 7px; border-bottom: 1px solid var(--line); }
+.vw-head span { font-size: .64rem; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--ink-dim); font-weight: 700; }
+/* the switch's column head is the only right-aligned one, over the control it names */
+.vw-head span:last-child { text-align: right; }
+.vw-row { padding: 9px 2px; border-top: 1px solid var(--line); }
+.vw-row:first-child { border-top: none; }
+.vw-n { font-size: .9rem; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+/* The default's own reason, on EVERY row. FR-1.2 asks that a default is never silent, and a
+   reason drawn only on the `off` rows would read as those rows being special rather than as one
+   of two defaults. A STORED choice says when it was made instead. */
+.vw-why { display: block; font-weight: 400; font-size: .76rem; color: var(--ink-soft); margin-top: 2px; }
+.vw-cell { font-size: .8rem; color: var(--ink-soft); min-width: 0; }
+.vw-cell b { color: var(--ink); font-weight: 600; }
+/* a row with no AI order and a row that never signed in are both ordinary, not findings */
+.vw-cell.vw-none { color: var(--ink-dim); }
+.vw-sw { display: flex; justify-content: flex-end; }
+/* the line a switch-off leaves behind: three things happened at once and the row says so, where
+   it happened, until the next push replaces it. Not a toast — the row is what changed. */
+.vw-said { grid-column: 1 / -1; font-size: .78rem; color: var(--ink-soft); line-height: 1.45;
+  margin: 7px 0 1px; padding: 8px 11px; border-radius: var(--radius-s);
+  background: var(--fill-2); border: 1px solid var(--line); border-left: 3px solid var(--ok); }
+/* saving: the switch has been pressed and the server has not answered. The admin renders
+   server-pushed state only, so the control stays in its OLD position — dimmed, not replaced. A
+   control that disappears while it waits is a row that jumps and a person who presses twice. */
+.vw-row.vw-saving .vw-n, .vw-row.vw-saving .vw-cell { opacity: .55; }
+.vw-row.vw-saving .toggle { opacity: .55; border-style: dashed; }
+.vw-row.vw-saving .vw-why { opacity: 1; color: var(--ink-soft); }
+
+/* A long list stays usable by being a long list: the 40+ `qa-…` rows are FOLDED behind their own
+   count rather than paged, because what a person came here to do is find one name. The fold is
+   one row, it says what is inside it and that every one of them is off by the rule, and it opens
+   in place. The filter and the three tabs are view controls over the server's list; every COUNT in
+   them is the server's. */
+.vw-fold { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center;
+  padding: 13px 2px; border-top: 1px solid var(--line); }
+.vw-fold .t { font-size: .86rem; font-weight: 600; }
+.vw-fold .s { font-size: .76rem; color: var(--ink-soft); margin-top: 2px; }
+/* The list is NOT a scrollbox. A `max-height` here would put a second scrollbar inside a page that
+   already scrolls, and it is the fold that makes 48 users usable — not a 350 px window onto them.
+   (It also clipped this round's own first render of the long list at row five, which is the exact
+   shape of round 9's `max-height` finding.) */
+.vw-shown { font-size: .76rem; color: var(--ink-soft); padding: 9px 2px 0; border-top: 1px solid var(--line); }
+/* loading: nothing is drawn from a cache, so the first paint is a skeleton and not last session's
+   switches — a switch drawn from a cache is a switch that lies about what the AI will do. */
+.vw-sk-row { display: grid; grid-template-columns: minmax(0, 1.5fr) 150px minmax(0, 1fr) 54px;
+  gap: 14px; align-items: center; padding: 14px 2px; border-top: 1px solid var(--line); }
+.vw-sk { display: block; background: var(--fill-2); border-radius: 7px; height: 12px; }
+.vw-sk.w1 { width: 118px; } .vw-sk.w2 { width: 86px; } .vw-sk.w3 { width: 152px; }
+.vw-sk-sw { width: 44px; height: 25px; border-radius: 20px; background: var(--fill-2); margin-left: auto; }
+.aiq-held { font-size: .78rem; color: var(--warn); line-height: 1.45; margin-top: 6px; }
+.aiq-acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 9px; }
+[data-theme="light"] .vw-head span { color: #5d6378; }
+[data-theme="light"] .vw-cell.vw-none { color: #5d6378; }
+[data-theme="light"] .aiq-held { color: #9a6a06; }
+@media (max-width: 640px) {
+  .jobrow { flex-wrap: wrap; row-gap: 9px; }
+  .jobrow .jq-main { flex: 1 1 calc(100% - 46px); min-width: 0; }
+  .vw-head { display: none; }
+  .vw-row { grid-template-columns: minmax(0, 1fr) 54px; gap: 4px 12px; padding: 13px 2px; }
+  .vw-cell { grid-column: 1 / -1; }
+  .vw-cell + .vw-cell { margin-top: -2px; }
+  .vw-sw { grid-row: 1; grid-column: 2; align-self: start; }
+  .vw-bar { gap: 9px; }
+  .vw-bar .input { width: 100%; }
+  .vw-bar .seg { width: 100%; }
+  .vw-bar .seg span { flex: 1 1 0; justify-content: center; text-align: center; }
+  /* the fold stacks: beside the button its own sentence was left about 150 px and broke into a
+     three-line column, which is the shape that makes a narrow row unreadable */
+  .vw-fold { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .vw-fold .btn { justify-self: start; }
+  .vw-sk-row { grid-template-columns: minmax(0, 1fr) 54px; }
+  .vw-sk.w3 { width: 110px; }
+}

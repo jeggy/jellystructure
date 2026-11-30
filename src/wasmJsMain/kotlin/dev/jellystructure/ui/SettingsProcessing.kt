@@ -266,6 +266,8 @@ private fun choice(key: String): String = when {
     key == "match_scope" -> draft.music.matchScope
     key == "music_artwork_scope" -> draft.music.artworkScope
     key == "lyrics_scope" -> draft.music.lyricsScope
+    key == "recs_quiet" -> draft.suggestions.recommendationsQuiet ?: QUIET_DEFAULT
+    key == "sugs_quiet" -> draft.suggestions.suggestionsQuiet ?: QUIET_DEFAULT
     else -> ""
 }
 
@@ -281,6 +283,8 @@ private fun setChoice(key: String, v: String) {
         key == "match_scope" -> draft = draft.copy(music = draft.music.copy(matchScope = v))
         key == "music_artwork_scope" -> draft = draft.copy(music = draft.music.copy(artworkScope = v))
         key == "lyrics_scope" -> draft = draft.copy(music = draft.music.copy(lyricsScope = v))
+        key == "recs_quiet" -> draft = draft.copy(suggestions = draft.suggestions.copy(recommendationsQuiet = v))
+        key == "sugs_quiet" -> draft = draft.copy(suggestions = draft.suggestions.copy(suggestionsQuiet = v))
     }
 }
 
@@ -340,6 +344,7 @@ private fun onChange(t: HTMLElement, scope: CoroutineScope) {
     t.getAttribute("data-choice")?.let { key ->
         setChoice(key, (t as HTMLSelectElement).value)
         refreshDirty()
+        if (key.endsWith("_quiet")) renderProcessing()   // the sentence under the select is the chosen option's
         return
     }
     if (SchedPickers.onEvent(t, "change")) return
@@ -543,6 +548,19 @@ private fun agesHtml(group: String, head: String, help: String): String {
       </div></div>"""
 }
 
+/** An absent `*_quiet` key reads as this (DEB-2823, FR-2.1). */
+private const val QUIET_DEFAULT = "skip_ai"
+
+/** FR-2.1 — *When nobody has watched anything new*: a select and the chosen option's own sentence, both the server's (`ProcessingPartView.quiet`). */
+private fun quietHtml(p: ProcessingPartView, key: String): String {
+    if (p.quiet.isEmpty()) return ""
+    val chosen = choice(key).let { c -> if (p.quiet.any { it.value == c }) c else QUIET_DEFAULT }
+    return """<div class="qv"><div class="pn">${(p.quietLabel ?: "").esc()}</div>
+      <div class="qv-row" style="margin-top:7px"><select class="select" data-choice="$key" aria-label="${(p.quietLabel ?: "").esc()}">${p.quiet.joinToString("") { o ->
+          """<option value="${o.value.esc()}"${if (o.value == chosen) " selected" else ""}>${o.label.esc()}</option>""" }}</select></div>
+      <div class="qv-said">${(p.quiet.firstOrNull { it.value == chosen }?.said ?: "").esc()}</div></div>"""
+}
+
 private val PART_HELP = mapOf(
     "verify_files" to "Proves the file is readable all the way through. This is the expensive one — it reads every byte.",
     "check_track_lengths" to "Catches audio or subtitles that run past the picture.",
@@ -566,8 +584,10 @@ private fun partHtml(f: ProcessingFeatureView, p: ProcessingPartView): String {
             "check_subtitles" -> append(agesHtml("fit", "Re-check unchanged subtitles on a schedule", "A subtitle that fits is looked at again once its release-age interval has passed."))
             "build_recommendations" -> append(schedField(K_RECS, "Build the rows", carried(draft.suggestions.recommendationsSchedule, draft.suggestions.recommendationsEvery), false) {
                 draft = draft.copy(suggestions = draft.suggestions.copy(recommendationsSchedule = it)) })
+                .also { append(quietHtml(p, "recs_quiet")) }
             "build_suggestions" -> append(schedField(K_SUGS, "Build the suggestions", carried(draft.suggestions.suggestionsSchedule, draft.suggestions.suggestionsEvery), false) {
                 draft = draft.copy(suggestions = draft.suggestions.copy(suggestionsSchedule = it)) })
+                .also { append(quietHtml(p, "sugs_quiet")) }
             "match_musicbrainz" -> append(seg("match_scope", SCOPE))
             "fetch_music_artwork" -> append(seg("music_artwork_scope", SCOPE))
             "fetch_lyrics" -> append(seg("lyrics_scope", SCOPE))
@@ -601,7 +621,11 @@ private fun bodyHtml(f: ProcessingFeatureView): String = buildString {
             append(note("Nothing else to configure. It reads the audiobook library and stops."))
         }
         "direct_play" -> append("""<div id="pf-ff-slot"></div>""")
-        else -> f.parts.forEach { append(partHtml(f, it)) }
+        else -> {
+            f.parts.forEach { append(partHtml(f, it)) }
+            // FR-2.1 — what the quiet-viewer choice never touches, said once under both parts, in the server's words.
+            f.parts.firstNotNullOfOrNull { it.quietNote }?.let { append(note(it.esc())) }
+        }
     }
     if (f.id != "find" && f.id != "direct_play") append(queuesNote(f))
 }

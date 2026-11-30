@@ -2,8 +2,10 @@ package dev.jellystructure.ui
 
 import dev.jellystructure.api.MediaApi
 import dev.jellystructure.api.ProcessingApi
+import dev.jellystructure.api.ScanAiTick
 import dev.jellystructure.api.ScanDialogView
 import dev.jellystructure.api.ScanFeatureView
+import dev.jellystructure.api.ScanPartView
 import dev.jellystructure.api.ScanRunRequest
 import dev.jellystructure.api.ScanRunStarted
 import dev.jellystructure.api.ScanStart
@@ -70,6 +72,8 @@ private class ScanDialog(
 ) {
     private val scrim = document.createElement("div") as HTMLElement
     private val unticked: MutableSet<String> = remembered()
+    /** DEB-2830 (FR-4.2) — the parts whose *and ask AI* is ticked. Unticked whenever the dialog opens, and never remembered (DEB-1664 FR-5.7 does not apply to it). */
+    private val askAi: MutableSet<String> = mutableSetOf()
     private var selected: String = m.features.firstOrNull { it.id == select }?.id
         ?: (m.features.firstOrNull { it.canRun && it.parts.isNotEmpty() } ?: m.features.firstOrNull())?.id ?: ""
     private var drilled = false
@@ -142,6 +146,11 @@ private class ScanDialog(
                 if (!unticked.add(id)) unticked.remove(id)
                 render()
             }
+            "ask" -> {
+                if (el.getAttribute("aria-disabled") == "true") return
+                if (!askAi.add(id)) askAi.remove(id)
+                render()
+            }
             "back" -> { e.preventDefault(); drilled = false; render() }
             "start" -> start()
         }
@@ -154,7 +163,7 @@ private class ScanDialog(
         val visible = m.features.flatMap { it.tickables() }.toSet()
         val skip = visible.filter { it in unticked }
         scope.launch {
-            when (val r = ProcessingApi.startScan(ScanRunRequest(m.scopeLibraryId, skip, recheck))) {
+            when (val r = ProcessingApi.startScan(ScanRunRequest(m.scopeLibraryId, skip, recheck, askedAi()))) {
                 is ScanStart.Started -> {
                     // What the dialog could not offer (a part of a feature not in this library, say) keeps what it was remembered as; an id that is
                     // no part any more (the earlier dialog's `sync_jellyfin`, `wait`) is dropped here.
@@ -191,6 +200,36 @@ private class ScanDialog(
             val sel = if (focusId != null) "[data-act=\"$focusAct\"][data-id=\"$focusId\"]" else "[data-act=\"$focusAct\"]"
             (scrim.querySelector(sel) as? HTMLElement)?.focus()
         }
+    }
+
+    /** The AI steps this scan asks for: ticked in the dialog, the part itself ticked, and the server did not show the tick disabled. */
+    private fun askedAi(): List<String> =
+        m.features.flatMap { it.parts }.filter { it.ai?.canAsk == true && it.canRun && it.id !in unticked && it.id in askAi }.map { it.id }
+
+    /**
+     * FR-4.4 — the one line above Start scan: what runs, what is skipped, and the AI. It SELECTS from the server's names and clauses by the ticks;
+     * it composes no sentence of its own. A feature is named whole while every part of it is ticked (or unticked), else by its parts.
+     */
+    private fun summaryHtml(): String {
+        val runs = mutableListOf<String>()
+        val skips = mutableListOf<String>()
+        for (f in m.features) {
+            if (f.locked) { runs += f.name; continue }
+            if (!f.applies || !f.canRun) continue
+            val ids = f.tickables()
+            if (ids.isEmpty()) continue
+            val names = if (f.tickId != null) mapOf(f.tickId to f.name) else f.parts.filter { it.canRun }.associate { it.id to it.name }
+            val on = ids.filter { it !in unticked }
+            val off = ids.filter { it in unticked }
+            if (off.isEmpty()) runs += f.name else if (on.isEmpty()) skips += f.name else { runs += on.mapNotNull { names[it] }; skips += off.mapNotNull { names[it] } }
+        }
+        val asked = askedAi().mapNotNull { id -> m.features.flatMap { it.parts }.firstOrNull { it.id == id }?.ai?.short }
+        return """
+        <div class="sd-sum" data-sd="summary">
+          <span class="cl"><b>Runs:</b> ${runs.joinToString(", ") { it.esc() }}</span>
+          <span class="cl"><b>Skips:</b> <span class="skips">${if (skips.isEmpty()) "nothing" else skips.joinToString(", ") { it.esc() }}</span></span>
+          <span class="cl"><b>AI:</b> ${if (asked.isEmpty()) """<span class="ai-none">none</span>""" else """<span class="ai-on">${asked.joinToString(", ") { it.esc() }}</span>"""}</span>
+        </div>"""
     }
 
     private fun head(title: String, lede: String, back: Boolean = false, chip: Boolean = false) = """
@@ -230,6 +269,7 @@ private class ScanDialog(
           <div class="right">${pane(feature(selected))}</div>
         </div>
         ${legend()}
+        ${summaryHtml()}
         ${foot()}
       </div>"""
 
@@ -239,6 +279,7 @@ private class ScanDialog(
         ${recheckBlock()}
         <div class="sd-two one"><div class="left">${m.features.joinToString("") { pick(it) }}</div></div>
         ${legend()}
+        ${summaryHtml()}
         ${foot()}
       </div>"""
 
@@ -246,6 +287,7 @@ private class ScanDialog(
       <div class="pf-dlg">
         ${head(f.name, "Tick the parts to run this time. Back keeps whatever you tick here.", back = true)}
         <div class="pf-dlg-body"><div class="sd-one-pane">${pane(f)}</div></div>
+        ${summaryHtml()}
         ${foot()}
       </div>"""
 
@@ -285,6 +327,18 @@ private class ScanDialog(
         </div>"""
     }
 
+    /** FR-4.2 — the dependent tick under Recommendations and Suggestions. Always shown: live, disabled because its part is not in this scan, or disabled because the limit leaves too little. */
+    private fun aiTickHtml(p: ScanPartView, ai: ScanAiTick): String {
+        val notInScan = p.id in unticked
+        val why = if (notInScan) ai.notInScan else if (!ai.canAsk) ai.reason else null
+        val on = p.id in askAi && why == null
+        return """
+          <div class="sd-ai${if (why != null) " dis" else if (on) " on" else ""}" data-act="ask" data-id="${p.id.esc()}"${if (why != null) """ aria-disabled="true"""" else """ tabindex="0" role="checkbox" aria-checked="$on"""" } style="${if (why != null) "" else "cursor:pointer"}">
+            ${tickHtml(if (why != null) "dis" else if (on) "on" else "", null, p.id + ":ai", ai.label)}
+            <div><div class="t">${ai.label.esc()}</div><div class="s">${ai.line.esc()}</div>${why?.let { """<div class="why">${it.esc()}</div>""" } ?: ""}</div>
+          </div>"""
+    }
+
     private fun pane(f: ScanFeatureView?): String {
         if (f == null) return ""
         val count = when {
@@ -304,15 +358,21 @@ private class ScanDialog(
                 val link = if (p.settingsLink) """ <a href="#/settings?tab=processing" data-act="link">Settings ▸ Processing →</a>""" else ""
                 """<div class="tiny muted" style="margin-top:4px">${r.esc()}$link</div>"""
             } ?: ""
+            // FR-4.1 — what this part does in this scan while ticked, or the line that takes its place while it is not: one slot, so the part never moves.
+            val does = (if (p.id in unticked) p.notIn else p.does)?.let { """<div class="sd-does">${it.esc()}</div>""" } ?: ""
             """
-            <div class="sd-one"${if (p.canRun) """ data-act="part" data-id="${p.id.esc()}" tabindex="0" style="cursor:pointer"""" else """ aria-disabled="true""""}>
+            <div class="sd-one${if (p.id in unticked && p.does != null) " sd-untick" else ""}"${if (p.canRun) """ data-act="part" data-id="${p.id.esc()}" tabindex="0" style="cursor:pointer"""" else """ aria-disabled="true""""}>
               ${tickHtml(state, null, p.id, p.name)}
-              <div class="n">${p.name.esc()}${if (p.queuesWork) """ <span class="badge info">queues work</span>""" else ""}$why</div>
+              <div class="n">${p.name.esc()}${if (p.queuesWork) """ <span class="badge info">queues work</span>""" else ""}$does$why${p.ai?.let { aiTickHtml(p, it) } ?: ""}</div>
             </div>"""
         }
+        // Music and Audiobooks (FR-4.1): the same two lines, for the feature when it is one tick or its parts have none of their own.
+        val featureDoes = (if (f.tickables().isNotEmpty() && f.tickables().all { it in unticked }) f.notIn else f.does)
+            ?.let { """<div class="sd-does" style="margin:0 0 10px">${it.esc()}</div>""" } ?: ""
         return """
           <div class="sd-pane-head"><h3>${f.name.esc()}</h3><span class="c">${count.esc()}</span></div>
           <div class="sd-lede">${f.lede.esc()}</div>
+          $featureDoes
           $note
           <div class="sd-parts${if (!f.canRun && !f.locked) " off" else ""}">$rows</div>"""
     }
@@ -353,7 +413,8 @@ internal object ScanToasts {
         ownJobId = run.jobId.ifBlank { null }
         val skipped = if (run.skippedText.isEmpty()) "" else " · skipped <b>${run.skippedText.esc()}</b>"
         val note = if (run.skippedNote.isEmpty()) "" else """<div class="s">${run.skippedNote.esc()}</div>"""
-        show("", "✓", "<div>Scan started$skipped</div>$note", 6_000)
+        // FR-4.4 — the AI the scan asked for, worded by the server, on every start: *AI: none* is a fact worth a line.
+        show("", "✓", "<div>Scan started$skipped</div>$note<div class=\"s\">${run.aiText.esc()}</div>", 6_000)
     }
 
     fun problem(message: String) { show("warn", "▮", "<div>${message.esc()}</div>", 6_000) }

@@ -99,7 +99,7 @@ private fun aiJobCardHtml(j: AiJobUi): String = """
                 <div class="tiny muted" id="ai-${j.key}-inactive" style="margin-top:10px;display:none"></div>
                 <div class="tiny muted" id="ai-${j.key}-spent" style="margin-top:10px"></div>
                 <div class="tiny muted" id="ai-${j.key}-last" style="margin-top:2px"></div>
-                <div class="tiny muted" id="ai-${j.key}-estimate" style="margin-top:2px"></div>${if (j.key == "support") "\n                <div id=\"ai-support-acts\" style=\"margin-top:10px\"></div>" else ""}
+                <div class="tiny muted" id="ai-${j.key}-estimate" style="margin-top:2px"></div>${if (j.key == "rerank") "\n                <hr class=\"dash\" style=\"margin:14px 0 0\">\n                ${AiViewersCard.hostHtml()}" else ""}${if (j.key == "support") "\n                <div id=\"ai-support-acts\" style=\"margin-top:10px\"></div>" else ""}
               </div>
 """
 
@@ -182,6 +182,7 @@ internal fun wireAi(scope: CoroutineScope, onChange: () -> Unit) {
         }
     }
     scope.launch { aiStatus = AiApi.status(); renderAiStatus() }
+    AiViewersCard.wire(scope)
     wireSupportControls(scope)
 }
 

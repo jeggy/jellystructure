@@ -475,3 +475,53 @@
   .pfx .pf-menu, .pfx .menu.pf-menu { width: 300px; max-width: calc(100vw - 24px); }
   .pfx .pf-pop { width: 252px; }
 }
+
+
+/* DEB-2830 (DEB-2823, FR-2.1, FR-4.1–4.4) — the quiet-viewer choice (`qv-*`) and the Scan dialog's new lines (`sd-does`, `sd-ai`, `sd-sum`), promoted
+   from the design round `2026-10-29-ai-per-viewer-and-schedule` (DEB-2828). Hand-authored here and registered in scripts/check-mobile-css.sh. */
+.pfx .qv { margin-top: 16px; }
+/* The label is a LABEL, not a second part name. At the part name's own weight and size it read as
+   a third switch-less part under Recommendations; it is set in the soft ink one step down, which
+   is what every other labelled control on this page does. */
+.pfx .qv .pn { font-size: .82rem; font-weight: 600; color: var(--ink-soft); }
+.pfx .qv-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pfx .qv-row .select { min-width: 210px; }
+.pfx .qv-said { font-size: .78rem; color: var(--ink-soft); line-height: 1.5; margin-top: 7px; max-width: 62ch; }
+.pfx .sd-does { font-size: .8rem; color: var(--ink); line-height: 1.5; margin-top: 4px; }
+.pfx .sd-one.sd-untick .sd-does { color: var(--ink-dim); }
+/* the dependent tick. Indented under the part it depends on, because that is what "dependent"
+   means on a screen: it is not a sibling of Recommendations, it is inside it. */
+.pfx .sd-ai { display: grid; grid-template-columns: 19px minmax(0, 1fr); gap: 10px; align-items: start;
+  margin: 9px 0 2px; padding: 9px 11px; border-radius: var(--radius-s);
+  border: 1px solid var(--line); background: var(--fill-2); cursor: pointer; }
+.pfx .sd-ai.on { border-color: var(--hi); background: var(--hi-soft); }
+.pfx .sd-ai .t { font-size: .82rem; font-weight: 600; }
+.pfx .sd-ai .s { font-size: .76rem; color: var(--ink-soft); line-height: 1.45; margin-top: 2px; }
+.pfx .sd-ai.on .s { color: var(--ink); }
+/* shown, disabled, with its reason — never hidden and never live-but-useless
+   (processing-runs-as-nine-features.md FR-11, which this spec carries into FR-4.2). */
+.pfx .sd-ai.dis { opacity: .5; border-style: dashed; cursor: default; }
+.pfx .sd-ai .why { font-size: .76rem; color: var(--warn); margin-top: 3px; }
+/* The one summary line above Start scan. It is a BAND of its own above the foot, not a line
+   inside it: at full tick it is three clauses and about 190 characters, and in the foot it had
+   either to wrap under Cancel and Start scan or squeeze them. It is the last thing read before the
+   button, which is where it belongs. */
+.pfx .sd-sum { flex: none; padding: 13px 20px; border-top: 1px solid var(--line);
+  background: var(--fill-2); font-size: .82rem; line-height: 1.55; color: var(--ink);
+  display: flex; flex-wrap: wrap; gap: 2px 16px; }
+/* Each clause is its own box, so a label never ends a line with its list on the next one. The
+   bold labels are the separator; there is no middle dot to dangle at a wrap. */
+.pfx .sd-sum .cl { min-width: 0; }
+.pfx .sd-sum b { font-weight: 700; }
+.pfx .sd-sum .skips { color: var(--ink-soft); }
+/* `AI: none` is a fact and not a warning; `AI: re-rank 4 viewers` is the one clause that spends
+   money, so it is the one that carries the accent. Never colour alone: both are labelled `AI:`. */
+.pfx .sd-sum .ai-none { color: var(--ink-soft); }
+.pfx .sd-sum .ai-on { color: var(--acc-ink); font-weight: 600; }
+[data-theme="light"] .pfx .sd-one.sd-untick .sd-does { color: #5d6378; }
+[data-theme="light"] .pfx .sd-ai .why { color: #9a6a06; }
+@media (max-width: 640px) {
+  .pfx .sd-sum { padding: 12px 14px; }
+  .pfx .sd-ai { padding: 9px 10px; }
+  .pfx .qv-row .select { min-width: 0; width: 100%; }
+}

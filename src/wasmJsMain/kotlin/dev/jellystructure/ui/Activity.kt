@@ -351,7 +351,12 @@ private fun aiJobHtml(j: dev.jellystructure.api.AiJobView): String = buildString
         <span class="chip"><b>${if (out != null) 1 else 0}</b> batch out</span>
         <span class="chip">${usdOf(j.spentMicroUsd)} of ${usdOf(j.limitMicroUsd)} this month</span>
       </div>""")
-    j.heldBack?.let { append("""<div class="tiny" style="color:var(--warn);margin-top:6px;">${it.esc()}</div>""") }
+    // DEB-2830 (DEB-2823, FR-5.1) — the held-back sentence in a class with a light twin, and *Remove all waiting*: one control, its count the server's.
+    j.heldBack?.let { append("""<div class="aiq-held">${it.esc()}</div>""") }
+    j.removeAll?.let {
+        append("""<div class="aiq-acts"><button type="button" class="btn sm ai-remove-all" data-job="${j.job.esc()}">${it.esc()}</button>
+            <span class="tiny muted">A batch already out is not touched — stop that with <b>Cancel at Anthropic</b>.</span></div>""")
+    }
     if (out != null) {
         val counts = listOf("processing", "succeeded", "errored", "canceled", "expired")
             .mapNotNull { k -> out.counts[k]?.takeIf { it > 0 || k == "processing" }?.let { "$it ${if (k == "canceled") "cancelled" else k}" } }
@@ -371,7 +376,7 @@ private fun aiJobHtml(j: dev.jellystructure.api.AiJobView): String = buildString
         append("""<div class="jobrow">
             <span class="jq-pos">${i + 1}</span>
             <div class="jq-main"><div class="jq-title">${q.label.esc()}</div><div class="jq-sub">${q.reason.esc()} · queued by ${q.by.esc()} · ${clockOf(q.queuedAt)}${if (out != null) " · goes when the batch out is read" else ""}</div></div>
-            <span class="badge">waiting</span>
+            ${if (q.held && j.heldChip != null) """<span class="chip">${j.heldChip.esc()}</span>""" else """<span class="badge">waiting</span>"""}
             <span class="btn sm ghost ai-remove" data-id="${q.id}">Remove</span>
           </div>""")
     }
@@ -406,7 +411,7 @@ private fun wireAiCard(container: Element, card: HTMLElement) {
     card.setAttribute("data-wired", "1")
     card.addEventListener("click") { ev ->
         val target = ev.target as? Element ?: return@addEventListener
-        val btn = target.closest(".ai-remove, .ai-cancel, .ai-open, .ai-conv-close") as? HTMLElement ?: return@addEventListener
+        val btn = target.closest(".ai-remove, .ai-remove-all, .ai-cancel, .ai-open, .ai-conv-close") as? HTMLElement ?: return@addEventListener
         val scope = activityScope ?: return@addEventListener
         when {
             btn.classList.contains("ai-remove") -> {
@@ -414,6 +419,14 @@ private fun wireAiCard(container: Element, card: HTMLElement) {
                 btn.textContent = "Removing…"
                 scope.launch {
                     dev.jellystructure.api.AiApi.removeQueued(id)?.let { jobsToast(it) }
+                    aiJobsSig = ""; refreshAi(container)
+                }
+            }
+            btn.classList.contains("ai-remove-all") -> {
+                val job = btn.getAttribute("data-job") ?: return@addEventListener
+                btn.textContent = "Removing…"
+                scope.launch {
+                    dev.jellystructure.api.AiApi.removeAllWaiting(job)?.let { jobsToast(it) }
                     aiJobsSig = ""; refreshAi(container)
                 }
             }

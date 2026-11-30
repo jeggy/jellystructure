@@ -22,7 +22,16 @@ import kotlinx.serialization.Serializable
 // default-valued field out of the body.
 
 @Serializable
-data class ProcessingPartView(val id: String, val name: String, val on: Boolean = false, val canRun: Boolean = true, val reason: String? = null)
+data class ProcessingPartView(
+    val id: String, val name: String, val on: Boolean = false, val canRun: Boolean = true, val reason: String? = null,
+    /** DEB-2830 (DEB-2823, FR-2.1) — *when nobody has watched anything new*: the label, the three choices with the server's sentence for each, and the note under both. */
+    val quietLabel: String? = null,
+    val quiet: List<QuietOptionView> = emptyList(),
+    val quietNote: String? = null,
+)
+
+@Serializable
+data class QuietOptionView(val value: String = "", val label: String = "", val said: String = "")
 
 @Serializable
 data class ProcessingFeatureView(
@@ -65,6 +74,20 @@ data class ScanPartView(
     val canRun: Boolean = true,
     val reason: String? = null,
     val settingsLink: Boolean = false,
+    /** DEB-2830 (DEB-2823, FR-4.1, FR-4.2) — what the part does in this scan while ticked, the line in the same slot while it is not, and the dependent *and ask AI* tick. */
+    val does: String? = null,
+    val notIn: String? = null,
+    val ai: ScanAiTick? = null,
+)
+
+@Serializable
+data class ScanAiTick(
+    val label: String = "and ask AI",
+    val line: String = "",
+    val short: String = "",
+    val canAsk: Boolean = true,
+    val reason: String? = null,
+    val notInScan: String = "",
 )
 
 @Serializable
@@ -82,6 +105,8 @@ data class ScanFeatureView(
     val reason: String? = null,
     val settingsLink: Boolean = false,
     val parts: List<ScanPartView> = emptyList(),
+    val does: String? = null,
+    val notIn: String? = null,
 )
 
 @Serializable
@@ -100,7 +125,7 @@ data class ScanDialogView(
 )
 
 @Serializable
-data class ScanRunRequest(val library: String? = null, val skip: List<String> = emptyList(), val recheckAll: Boolean = false)
+data class ScanRunRequest(val library: String? = null, val skip: List<String> = emptyList(), val recheckAll: Boolean = false, val ai: List<String> = emptyList())
 
 @Serializable
 data class ScanRunStarted(
@@ -110,6 +135,8 @@ data class ScanRunStarted(
     val skipped: List<String> = emptyList(),
     val skippedText: String = "",
     val skippedNote: String = "",
+    /** DEB-2830 (FR-4.4) — *AI: none* or *AI: re-rank 4 viewers*, for the toast. */
+    val aiText: String = "AI: none",
 )
 
 /** The feature ids a door can ask the dialog to open on (the server's ids, `ProcessingFeatures`). */

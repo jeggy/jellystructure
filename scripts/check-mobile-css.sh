@@ -612,6 +612,29 @@ check "$WF" "schedule control: each on-weekday keeps its own edge (.sch-days spa
   ".sch-days span.on { background: var(--hi-soft); color: var(--acc-ink); border-right-color: var(--line-2); }"
 check "$WF" "schedule control: the lines wrap, one markup for a 280 px panel and a feature row (.sch-lines)" \
   ".sch-lines { display: flex; flex-wrap: wrap;"
+# DEB-2830 (DEB-2823) — the admin half of the per-viewer AI round (`2026-10-29-ai-per-viewer-and-schedule`, DEB-2828). Its stylesheet is a mockup and these
+# blocks were written into the served files by hand: the viewer list and Activity's AI card in wf.css, the quiet choice and the Scan dialog's lines in
+# processing.css. The round's two other live defects (the 112 px time field, the nowrap schedule badge) were already fixed by DEB-4402's shared control.
+check "$WF" "viewer list: the switch column is 92 px, so RE-RANK WITH AI stays one line (.vw-row)" \
+  ".vw-head, .vw-row { display: grid; grid-template-columns: minmax(0, 1.5fr) 150px minmax(0, 1fr) 92px;"
+check "$WF" "viewer list: at 640 px the four columns stack and the switch keeps the right-hand end (.vw-row)" \
+  ".vw-row { grid-template-columns: minmax(0, 1fr) 54px; gap: 4px 12px; padding: 13px 2px; }"
+check "$WF" "viewer list: the fold stacks at 640 px, or its sentence breaks into a three-line column (.vw-fold)" \
+  ".vw-fold { grid-template-columns: minmax(0, 1fr); gap: 10px; }"
+check "$WF" "viewer list: the column heads and the none-values have a light twin, --ink-dim being 2:1 on white" \
+  '[data-theme="light"] .vw-head span { color: #5d6378; }'
+check "$WF" "Activity's AI card: .jobrow wraps at 640 px, or its text is left about 40 px wide" \
+  ".jobrow { flex-wrap: wrap; row-gap: 9px; }"
+check "$WF" "Activity's AI card: the held-back sentence has a light twin (.aiq-held)" \
+  '[data-theme="light"] .aiq-held { color: #9a6a06; }'
+check "$PROCCSS" "quiet choice: the label is the soft ink, not a second part name (.qv .pn)" \
+  ".pfx .qv .pn { font-size: .82rem; font-weight: 600; color: var(--ink-soft); }"
+check "$PROCCSS" "Scan dialog: the summary is a band above the foot, not a line inside it (.sd-sum)" \
+  ".pfx .sd-sum { flex: none; padding: 13px 20px; border-top: 1px solid var(--line);"
+check "$PROCCSS" "Scan dialog: the and-ask-AI tick is shown disabled with its reason, never hidden (.sd-ai.dis)" \
+  ".pfx .sd-ai.dis { opacity: .5; border-style: dashed; cursor: default; }"
+check "$PROCCSS" "Scan dialog: the untick line and the AI reason have a light twin" \
+  '[data-theme="light"] .pfx .sd-ai .why { color: #9a6a06; }'
 # Three things that must never come back into ai.css, each one a decision rather than a tidy-up.
 AICODE=$(perl -0777 -pe 's{/\*.*?\*/}{}gs' "$AICSS")
 if printf '%s' "$AICODE" | grep -qF "af-spin"; then
