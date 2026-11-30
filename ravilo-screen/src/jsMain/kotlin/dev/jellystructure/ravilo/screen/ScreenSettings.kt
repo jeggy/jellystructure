@@ -24,9 +24,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.w3c.dom.HTMLElement
 
 /**
- * DEB-5632 (DEB-5621 FR-11, FR-5) — the viewer's two playback switches, Android TV's pair. The app's loaded [config] is
+ * DEB-5632 (DEB-5621 FR-11, FR-5) — the viewer's playback switch, Autoplay next episode. The app's loaded [config] is
  * the one copy of each value: a flip writes it at once, so the next card and the next Home use it without a reload,
  * and a failed `PUT /api/tv/settings` puts it back. Before the config has loaded both read as on, its defaults.
+ * DEB-6479 (FR-1, FR-3, FR-4) — Show progress is no longer a switch: [showProgress] is read-only, the admin's to set.
  */
 internal class ScreenPlaybackSwitches(
     private val api: TvApiClient,
@@ -35,11 +36,6 @@ internal class ScreenPlaybackSwitches(
 ) {
     val showProgress: Boolean get() = config()?.showContinueProgress ?: true
     val autoplayNext: Boolean get() = config()?.autoplayNext ?: true
-
-    /** Flips Show progress; [shown] is called with the value to draw, again with the old one if the write fails. */
-    fun flipShowProgress(shown: (Boolean) -> Unit) = flip(shown, { showProgress }, { copy(showContinueProgress = it) }) {
-        api.putViewerSettings(showContinueProgress = it)
-    }
 
     fun flipAutoplayNext(shown: (Boolean) -> Unit) = flip(shown, { autoplayNext }, { copy(autoplayNext = it) }) {
         api.putViewerSettings(autoplayNext = it)
@@ -104,7 +100,6 @@ internal object ScreenSettings {
         body.appendChild(languages)
 
         body.appendChild(line("h2", null, ScreenLanguage.t("settings.playback")))
-        body.appendChild(switch("set-show-progress", ScreenLanguage.t("settings.show_progress"), playback.showProgress, playback::flipShowProgress))
         body.appendChild(switch("set-autoplay-next", ScreenLanguage.t("settings.autoplay_next"), playback.autoplayNext, playback::flipAutoplayNext))
 
         body.appendChild(line("h2", null, ScreenLanguage.t("settings.server")))

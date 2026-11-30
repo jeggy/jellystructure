@@ -52,7 +52,7 @@ class SettingsSignInTvRowTest {
 
     /** From Back down to Autoplay, as SettingsFocusTest walks it. */
     private fun toAutoplay() {
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         focusedWith("Autoplay next episode")
     }
 

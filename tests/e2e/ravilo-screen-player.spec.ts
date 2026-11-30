@@ -402,7 +402,6 @@ test.describe("DEB-5394 FR-36 — the next episode's encode starts before the ca
       await page.keyboard.press("Enter");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
-      await page.keyboard.press("ArrowDown");   // Show progress
       await page.keyboard.press("ArrowDown");   // Autoplay next episode
       await expect(page.locator("#set-autoplay-next")).toHaveClass(/focused/);
       await page.keyboard.press("Enter");

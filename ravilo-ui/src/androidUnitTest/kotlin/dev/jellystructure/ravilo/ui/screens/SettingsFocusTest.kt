@@ -25,7 +25,9 @@ import kotlin.test.assertTrue
 /**
  * R350 re-test (FR-R350-16) — Settings on a TV, key by key: it opens at the top with focus on its first control
  * (‹ Back), a stray OK there changes no setting, and the D-pad walks down through the sections and back up to Back.
- * Before the fix the page put focus on *Show progress on Continue Watching* once the settings loaded, scrolled to it.
+ * Before the fix the page put focus on the first Playback switch once the settings loaded, scrolled to it. DEB-6479 (FR-1,
+ * FR-2): Playback holds *Autoplay next episode* alone, so Language steps straight down to it, and there is no *Show
+ * progress* node on the page.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-television")
@@ -57,7 +59,7 @@ class SettingsFocusTest {
             SettingsScreen(store = store, displayName = "Olivar", onSignOut = {}, onBack = { backs++ })
         }
         rule.waitUntil(5_000) {
-            rule.onAllNodes(hasText("Show progress on Continue Watching"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodes(hasText("Autoplay next episode"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         rule.waitForIdle()
     }
@@ -77,8 +79,9 @@ class SettingsFocusTest {
         render()
         back()
         rule.onNode(hasText("Settings"), useUnmergedTree = true).assertIsDisplayed()   // not scrolled away from the top
-        rule.onNode(isFocused() and hasAnyDescendant(hasText("Show progress on Continue Watching")), useUnmergedTree = true)
+        rule.onNode(isFocused() and hasAnyDescendant(hasText("Autoplay next episode")), useUnmergedTree = true)
             .assertDoesNotExist()
+        assertEquals(0, rule.onAllNodes(hasText("Show progress on Continue Watching"), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test fun `a stray OK on arrival changes no setting`() {
@@ -95,11 +98,9 @@ class SettingsFocusTest {
         press(Key.DirectionUp); back()
         press(Key.DirectionDown); focusedWith("Aurora")
         press(Key.DirectionDown); focusedWith("English")                                  // Language
-        press(Key.DirectionDown); focusedWith("Show progress on Continue Watching")       // Playback
-        press(Key.DirectionDown); focusedWith("Autoplay next episode")
+        press(Key.DirectionDown); focusedWith("Autoplay next episode")                    // Playback
         press(Key.DirectionDown); focusedWith("Change password")                          // Account
         press(Key.DirectionUp); focusedWith("Autoplay next episode")
-        press(Key.DirectionUp); focusedWith("Show progress on Continue Watching")
         press(Key.DirectionUp); focusedWith("English")
         press(Key.DirectionUp); focusedWith("Aurora")
         press(Key.DirectionUp); back()

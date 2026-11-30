@@ -151,8 +151,9 @@ test("a new address signs every profile out (DEB-4663 FR-11)", async ({ page }) 
   expect(await page.evaluate(() => localStorage.getItem("ravilo.screen.activeProfile"))).toBeNull();
 });
 
-// DEB-5632 (DEB-5621 FR-11): Settings ▸ Playback — Android TV's two switches, bound to the viewer's config.
-test.describe("Playback switches (DEB-5621 FR-11)", () => {
+// DEB-5632 (DEB-5621 FR-11), amended by DEB-6479 (FR-1, FR-2, FR-3): Settings ▸ Playback — Android TV's one switch,
+// Autoplay next episode, bound to the viewer's config. Show progress is gone: nothing here writes show_continue_progress.
+test.describe("Playback switch (DEB-5621 FR-11, DEB-6479)", () => {
   type Put = Record<string, unknown>;
 
   /** The config as the server holds it; [puts] collects every `PUT /api/tv/settings`, [failWrites] makes them answer 500. */
@@ -169,44 +170,36 @@ test.describe("Playback switches (DEB-5621 FR-11)", () => {
 
   const focusedId = (page: Page) => expect(page.locator("#shell .shell-target.focused"));
 
-  test("sit between Language and Server and show the config's values", async ({ page }) => {
+  test("sits between Language and Server, shows the config's value and has no Show progress switch", async ({ page }) => {
     await withConfig(page, { show_continue_progress: false, autoplay_next: true });
     await boot(page);
     await openSettings(page);
     await expect(page.locator("#shell-body h2")).toHaveText(["Language", "Playback", "Server", "About"]);
-    await expect(page.locator("#set-show-progress")).toContainText("Show progress on Continue Watching");
+    await expect(page.locator("#set-show-progress")).toHaveCount(0);
+    await expect(page.locator("#shell-body")).not.toContainText("Show progress");
     await expect(page.locator("#set-autoplay-next")).toContainText("Autoplay next episode");
-    await expect(page.locator("#set-show-progress")).toHaveAttribute("aria-checked", "false");
     await expect(page.locator("#set-autoplay-next")).toHaveAttribute("aria-checked", "true");
-    await page.keyboard.press("ArrowDown");
-    await focusedId(page).toHaveAttribute("id", "set-show-progress");
     await page.keyboard.press("ArrowDown");
     await focusedId(page).toHaveAttribute("id", "set-autoplay-next");
     await page.keyboard.press("ArrowDown");
     await focusedId(page).toHaveAttribute("id", "set-change-server");
   });
 
-  test("OK on each flips it at once and sends one PUT carrying only that field", async ({ page }) => {
+  test("OK flips it at once and sends one PUT carrying only autoplay_next", async ({ page }) => {
     const puts = await withConfig(page, { show_continue_progress: true, autoplay_next: true });
     await boot(page);
     await openSettings(page);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await expect(page.locator("#set-show-progress")).toHaveAttribute("aria-checked", "false");
-    await expect.poll(() => puts).toEqual([{ show_continue_progress: false }]);
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Enter");
     await expect(page.locator("#set-autoplay-next")).toHaveAttribute("aria-checked", "false");
-    await expect.poll(() => puts).toEqual([{ show_continue_progress: false }, { autoplay_next: false }]);
+    await expect.poll(() => puts).toEqual([{ autoplay_next: false }]);
     await page.keyboard.press("Enter");
     await expect(page.locator("#set-autoplay-next")).toHaveAttribute("aria-checked", "true");
-    await expect.poll(() => puts.at(-1)).toEqual({ autoplay_next: true });
-    // A language switch draws Settings again: the switches keep what they were set to.
-    await page.keyboard.press("ArrowUp");
+    await expect.poll(() => puts).toEqual([{ autoplay_next: false }, { autoplay_next: true }]);
+    // A language switch draws Settings again: the switch keeps what it was set to.
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
-    await expect(page.locator("#set-show-progress")).toHaveAttribute("aria-checked", "false");
     await expect(page.locator("#set-autoplay-next")).toHaveAttribute("aria-checked", "true");
   });
 
@@ -216,9 +209,9 @@ test.describe("Playback switches (DEB-5621 FR-11)", () => {
     await openSettings(page);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await expect.poll(() => puts).toEqual([{ show_continue_progress: false }]);
-    await expect(page.locator("#set-show-progress")).toHaveAttribute("aria-checked", "true");
+    await expect.poll(() => puts).toEqual([{ autoplay_next: false }]);
+    await expect(page.locator("#set-autoplay-next")).toHaveAttribute("aria-checked", "true");
     await expect(page.locator("#shell .load-failure, #shell .toast")).toHaveCount(0);
-    await focusedId(page).toHaveAttribute("id", "set-show-progress");
+    await focusedId(page).toHaveAttribute("id", "set-autoplay-next");
   });
 });

@@ -148,13 +148,6 @@ class SettingsStore(
         return updated
     }
 
-    fun saveShowContinueProgress(v: Boolean) {
-        val cur = (_state.value as? SettingsState.Loaded)?.config ?: return
-        val updated = cur.copy(showContinueProgress = v)
-        _state.value = SettingsState.Loaded(updated)
-        write(cur, updated) { apiClient.putViewerSettings(showContinueProgress = v) }
-    }
-
     fun saveAutoplayNext(v: Boolean) {
         val cur = (_state.value as? SettingsState.Loaded)?.config ?: return
         val updated = cur.copy(autoplayNext = v)
@@ -262,7 +255,7 @@ fun SettingsScreen(
 
     // Bug fix: this "‹ Back" label had no dpadFocusable/onClick at all — a purely decorative dead
     // affordance on every input platform. Also gives Loading/Error something to focus (previously
-    // nothing was focused until SettingsContent's progressFR, once Loaded).
+    // nothing was focused until SettingsContent's first control, once Loaded).
     val backFR = remember { FocusRequester() }
     var backFocused by rememberFocusVisual()
     // R350 re-test (FR-R350-16) — Settings opens at the top with focus on its first control, ‹ Back, and keeps it once
@@ -548,9 +541,6 @@ fun DesktopSettingsPanel(
         @Composable
         fun playback(config: RaviloConfig, first: Boolean) {
             heading(str("settings.playback"), first)
-            ToggleRow(str("settings.show_progress"), config.showContinueProgress, remember { FocusRequester() },
-                onToggle = { store.saveShowContinueProgress(!config.showContinueProgress) })
-            Spacer(Modifier.height(8.dp))
             ToggleRow(str("settings.autoplay_next"), config.autoplayNext, remember { FocusRequester() },
                 onToggle = { store.saveAutoplayNext(!config.autoplayNext) })
             // R322 (FR-R322-9) / R323 (FR-R323-9) — the listening switches, where music plays.
@@ -694,7 +684,6 @@ private fun GnomePreferences(
         AdwCombo(str("settings.language"), null, UI_LANGUAGES, config.uiLanguage) { code -> store.saveUiLanguage(code) }
     }
     AdwGroup(str("settings.playback")) {
-        AdwRow(str("settings.show_progress"), onClick = { store.saveShowContinueProgress(!config.showContinueProgress) }) { DeskSwitch(config.showContinueProgress) }
         AdwRow(str("settings.autoplay_next"), onClick = { store.saveAutoplayNext(!config.autoplayNext) }) { DeskSwitch(config.autoplayNext) }
     }
     // R322 (FR-R322-9) / R323 (FR-R323-9) — the listening switches, where music plays.
@@ -1111,7 +1100,6 @@ private fun SettingsContent(
         UI_LANGUAGES.mapIndexed { i, _ -> if (i == 0 && !themesFirst && !skinsFirst) firstFR else FocusRequester() }
     }
     val goTop: (() -> Unit)? = topFR?.let { fr -> { runCatching { fr.requestFocus() }; Unit } }
-    val progressFR = remember { FocusRequester() }
     val autoplayFR = remember { FocusRequester() }
     // DEB-4910 (FR-1) — TV only: the Home screen section sits between Playback and Account. The state is read once per composition
     // and again each time the screen comes back on (the viewer returns from Android's settings: FR-2 shows the true state).
@@ -1211,7 +1199,7 @@ private fun SettingsContent(
                         onRight = { if (i < UI_LANGUAGES.lastIndex) langFRs[i + 1].requestFocus() },
                         onUp = if (config.allowSkinOverride && config.hasThemes()) ({ themeEntryFR.requestFocus() })
                             else skinFRs?.let { frs -> { frs[0].requestFocus() } } ?: goTop,
-                        onDown = { progressFR.requestFocus() },
+                        onDown = { autoplayFR.requestFocus() },
                         onSelect = { store.saveUiLanguage(code) },
                     )
                     .padding(horizontal = 24.dp, vertical = 12.dp),
@@ -1232,20 +1220,11 @@ private fun SettingsContent(
     SectionHeader(str("settings.playback"))
     Spacer(Modifier.height(12.dp))
     ToggleRow(
-        label = str("settings.show_progress"),
-        checked = config.showContinueProgress,
-        focusRequester = progressFR,
-        onToggle = { store.saveShowContinueProgress(!config.showContinueProgress) },
-        onUp = { langFRs[0].requestFocus() },
-        onDown = { autoplayFR.requestFocus() },
-    )
-    Spacer(Modifier.height(12.dp))
-    ToggleRow(
         label = str("settings.autoplay_next"),
         checked = config.autoplayNext,
         focusRequester = autoplayFR,
         onToggle = { store.saveAutoplayNext(!config.autoplayNext) },
-        onUp = { progressFR.requestFocus() },
+        onUp = { langFRs[0].requestFocus() },
         onDown = { (if (hhController != null) hhToggleFR else belowAutoplayFR).requestFocus() },
     )
     // R322 (FR-R322-9, J6's lean) — Settings ▸ Listening: *Even out volume*, on by default. Wherever music plays

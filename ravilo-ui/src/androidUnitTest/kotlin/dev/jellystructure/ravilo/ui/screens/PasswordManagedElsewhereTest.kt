@@ -195,7 +195,6 @@ class PasswordManagedElsewhereTest {
         // Walk down from Back to Autoplay, as SettingsFocusTest does for a local account.
         press(Key.DirectionDown); focusedWith("Aurora")
         press(Key.DirectionDown); focusedWith("English")
-        press(Key.DirectionDown); focusedWith("Show progress on Continue Watching")
         press(Key.DirectionDown); focusedWith("Autoplay next episode")
         press(Key.DirectionDown); focusedWith("Sign out")
         press(Key.DirectionUp); focusedWith("Autoplay next episode")
@@ -204,7 +203,7 @@ class PasswordManagedElsewhereTest {
     @Test @Config(qualifiers = "w960dp-h540dp-television")
     fun `a TV with a local account still has the row between Autoplay and Sign out`() {
         renderSettings(configOf(false))
-        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
+        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
         focusedWith("Autoplay next episode")
         press(Key.DirectionDown); focusedWith("Change password")
         press(Key.DirectionDown); focusedWith("Sign out")
