@@ -2548,6 +2548,7 @@ internal fun launchScanRun(
             jobId, triggerKind, if (runsPipeline) "pipeline" else "library",
             if (runsPipeline) (if (plan.full) "full" else "normal") else null,
             startMsg, scanTracker, skipped = plan.record.skippedNames,
+            library = plan.libraryId?.let { id -> cfgNow.libraries.firstOrNull { it.jellyfinId == id }?.name?.ifBlank { null } ?: "one library" },
         ) {
             if (plan.queueDirectPlay) queueDirectPlayNow(pipelineDeps.mediaJobQueue, scanTracker)
             runPipeline(RunTarget.Library(plan.libraryId, resumeSkipIds), pipeline, jobId, scanTracker, pipelineDeps, fullRun = plan.full, deferEligible = deferEligible, byHand = triggerKind == "manual", askAi = askAi, discover = !plan.featuresOnly)

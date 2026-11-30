@@ -1081,11 +1081,13 @@ suspend fun runTagged(
     stepPlan: List<String> = listOf("scan_files"),
     // DEB-2197 (FR-8.4) — the parts the run skipped, by product name, so History can show them.
     skipped: List<String> = emptyList(),
+    // DEB-6396 (FR-8.4) — what narrows the run, so History can name it: the one library a scoped scan covered, or a realtime ingest of one title.
+    library: String? = null, singleTitle: Boolean = false,
     block: suspend () -> Unit,
 ) {
     scanTracker?.setDescriptors(trigger, scope, type)
     scanTracker?.setStepPlan(stepPlan)
-    Logger.startRun(jobId, trigger, scope, type, skipped)
+    Logger.startRun(jobId, trigger, scope, type, skipped, library, singleTitle)
     withContext(RunContext(jobId)) {
         Logger.info(startMsg, "scan")
         var outcome = "finished"

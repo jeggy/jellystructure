@@ -96,7 +96,7 @@ class RealtimeIngestService(
      */
     fun enqueue(jellyfinId: String) {
         queueScope.launch {
-            runTagged("realtime-ingest-$jellyfinId", "ingest", "library", null, "Realtime ingest: $jellyfinId") {
+            runTagged("realtime-ingest-$jellyfinId", "ingest", "library", null, "Realtime ingest: $jellyfinId", singleTitle = true) {
                 when (ingestOnce(jellyfinId)) {
                     IngestOutcome.OK -> {
                         dirtyItemStore.clear(jellyfinId)

@@ -56,6 +56,10 @@ data class RunRecord(
     val skipped: List<String> = emptyList(),
     /** DEB-2197 (FR-8.4) — `finished` | `cancelled` | `failed`; null while it runs, or for a run recorded before this field existed. */
     val outcome: String? = null,
+    /** DEB-6396 (FR-8.4) — the name of the one library a scoped scan covered; null for a run over every library. Added, defaulted. */
+    val library: String? = null,
+    /** DEB-6396 (FR-8.4) — a realtime ingest of one title (a webhook, the sweep or the retry); added, defaulted. */
+    val singleTitle: Boolean = false,
 )
 
 /** 93g: a run plus the event/error counts derived from the (retained) activity entries. */
@@ -65,6 +69,9 @@ data class RunSummary(
     val events: Int = 0, val errors: Int = 0,
     val scope: String = "library", val type: String? = null,
     val skipped: List<String> = emptyList(), val outcome: String? = null,
+    val library: String? = null, val singleTitle: Boolean = false,
+    /** DEB-6396 (FR-8.4) — started since this server did and not finished: running now, as opposed to left open by a restart. In memory only. */
+    val open: Boolean = false,
 )
 
 class ActivityLog(
@@ -79,6 +86,7 @@ class ActivityLog(
     private val json = Json { ignoreUnknownKeys = true }
     private val runsFile get() = "$filePath.runs"
     private var persistScheduled = false   // guarded by mutex — see schedulePersistSnapshot()
+    private val openStarts = HashMap<String, Int>()   // DEB-6396: starts of a run id not yet finished, since this server started; guarded by mutex
 
     fun load() {
         val path = Path(filePath)
@@ -91,7 +99,7 @@ class ActivityLog(
         val rp = Path(runsFile)
         if (SystemFileSystem.exists(rp)) runCatching {
             val content = FileIo.readText(rp)
-            runs.addAll(json.decodeFromString(ListSerializer(RunRecord.serializer()), content))
+            runs.addAll(onePerId(json.decodeFromString(ListSerializer(RunRecord.serializer()), content)))
         }
     }
 
@@ -107,20 +115,39 @@ class ActivityLog(
     }
 
     // 93g — runs index for the Activity run picker. Phase 135: scope/type descriptors (FR-135-4).
-    suspend fun startRun(runId: String, trigger: String, runScope: String = "library", runType: String? = null, skipped: List<String> = emptyList()) {
+    // DEB-6396 (FR-8.4) — a run id is one entry however many times it is started: a realtime ingest's id is its title's, so two events for one
+    // title overlap under one id. A second start reopens the entry; it closes when the last start has ended, with how that last one ended.
+    suspend fun startRun(
+        runId: String, trigger: String, runScope: String = "library", runType: String? = null, skipped: List<String> = emptyList(),
+        library: String? = null, singleTitle: Boolean = false,
+    ) {
         mutex.withLock {
-            runs.addLast(RunRecord(runId, trigger, epochSeconds(), scope = runScope, type = runType, skipped = skipped))
+            runs.removeAll { it.runId == runId }
+            runs.addLast(RunRecord(runId, trigger, epochSeconds(), scope = runScope, type = runType, skipped = skipped, library = library, singleTitle = singleTitle))
             if (runs.size > MAX_RUNS) runs.removeFirst()
+            openStarts[runId] = (openStarts[runId] ?: 0) + 1
         }
         scope.launch { persistRuns() }
     }
 
     suspend fun finishRun(runId: String, outcome: String? = null) {
         mutex.withLock {
-            val i = runs.indexOfLast { it.runId == runId }
-            if (i >= 0) runs[i] = runs[i].copy(finishedAt = epochSeconds(), outcome = outcome)
+            val left = (openStarts[runId] ?: 1) - 1
+            if (left > 0) openStarts[runId] = left
+            else {
+                openStarts.remove(runId)
+                val i = runs.indexOfLast { it.runId == runId }
+                if (i >= 0) runs[i] = runs[i].copy(finishedAt = epochSeconds(), outcome = outcome)
+            }
         }
         scope.launch { persistRuns() }
+    }
+
+    /** DEB-6396 — a runs index written before one entry per id: the last record of an id is the one that was closed, so it stands for the run. */
+    private fun onePerId(records: List<RunRecord>): List<RunRecord> {
+        val lastAt = HashMap<String, Int>()
+        records.forEachIndexed { i, r -> lastAt[r.runId] = i }
+        return records.filterIndexed { i, r -> lastAt[r.runId] == i }
     }
 
     /** Recent runs (newest first) with event/error counts derived from the retained entries. */
@@ -128,7 +155,7 @@ class ActivityLog(
         val byRun = entries.groupBy { it.runId }
         runs.reversed().map { r ->
             val es = byRun[r.runId].orEmpty()
-            RunSummary(r.runId, r.trigger, r.startedAt, r.finishedAt, es.size, es.count { it.level == "ERROR" }, r.scope, r.type, r.skipped, r.outcome)
+            RunSummary(r.runId, r.trigger, r.startedAt, r.finishedAt, es.size, es.count { it.level == "ERROR" }, r.scope, r.type, r.skipped, r.outcome, r.library, r.singleTitle, openStarts.containsKey(r.runId))
         }
     }
 
@@ -148,7 +175,7 @@ class ActivityLog(
     }
 
     suspend fun clear() {
-        mutex.withLock { entries.clear(); runs.clear() }
+        mutex.withLock { entries.clear(); runs.clear(); openStarts.clear() }
         persistSnapshot(); persistRuns()
     }
 

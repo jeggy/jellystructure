@@ -282,7 +282,8 @@ object ActivityViews {
     /** FR-8.4 — past runs with their trigger, skipped parts and outcome, and each *Empty* as one entry, newest first. */
     fun history(runs: List<RunSummary>, emptied: List<MediaJobSnapshot>, currentJobId: String?, running: Boolean, nowSec: Long): ActivityHistory {
         val entries = runs.map { r ->
-            val live = r.finishedAt == null && running && r.runId == currentJobId
+            // DEB-6396 — a run left open is *Interrupted by a restart* only when this server did not start it: a realtime ingest running now is [RunSummary.open].
+            val live = r.finishedAt == null && (r.open || (running && r.runId == currentJobId))
             val state = when {
                 live -> "busy"
                 r.finishedAt == null -> "bad"
@@ -299,6 +300,8 @@ object ActivityViews {
             }
             val tail = buildList {
                 add(if (r.scope == "autofetch") "fetched on its own" else ActivityText.startedBy(r.trigger).replaceFirstChar { it.lowercase() })
+                // DEB-6396 (FR-8.4) — a scope narrower than every library is named; a run over every library adds nothing.
+                if (r.singleTitle) add("one title") else r.library?.let { add("only $it") }
                 if (r.errors > 0) add("${r.errors} ${if (r.errors == 1) "problem" else "problems"}")
                 if (r.skipped.isNotEmpty()) add("skipped ${r.skipped.joinToString(", ")}")
             }
