@@ -1485,6 +1485,7 @@
   "download.no_room": "Ikke plads nok — frigør {size} eller slet en download",
   "download.not_allowed": "Download er ikke slået til for din konto.",
   "download.waiting_wifi": "Venter på Wi-Fi",
+  "download.waiting_network": "Venter på forbindelse",
   "download.waiting_server": "Venter på serveren",
   "download.wait_full_one": "Serveren er travl med én anden titel — starter automatisk, når den er færdig",
   "download.wait_full": "Serveren er travl med {n} andre titler — starter automatisk, når en af dem er færdig",

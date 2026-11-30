@@ -1485,6 +1485,7 @@
   "download.no_room": "Ikki nóg mikið pláss — fríger {size} ella strika eitt niðurtak",
   "download.not_allowed": "Niðurtak er ikki tendrað fyri tína kontu.",
   "download.waiting_wifi": "Bíðar eftir Wi-Fi",
+  "download.waiting_network": "Bíðar eftir sambandi",
   "download.waiting_server": "Bíðar eftir ambætaranum",
   "download.wait_full_one": "Ambætarin hevur eitt annað heiti at gera — byrjar sjálvvirkandi, tá ið tað er liðugt",
   "download.wait_full": "Ambætarin hevur {n} onnur heiti at gera — byrjar sjálvvirkandi, tá ið eitt teirra er liðugt",

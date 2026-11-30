@@ -49,6 +49,16 @@ class DownloadsScreenTest {
         assertTrue(blockY < filmY, "the Downloading block ($blockY) sits above the first film ($filmY)")
     }
 
+    @Test fun `with no connection at all an entry reads Waiting for a connection, and with Wi-Fi only on it reads Waiting for Wi-Fi`() = runComposeUiTest {
+        val r = PageRig().apply {
+            add("alice", "net", DownloadPhase.WaitingNetwork, 1_000_000_000L, title = "Offline Film")
+            add("alice", "wifi", DownloadPhase.WaitingWifi, 1_000_000_000L, title = "Wifi Film")
+        }
+        setContent { WithLocale("en") { DownloadsScreen(r.controller, onBack = {}) } }
+        onNodeWithText("Waiting for a connection").assertIsDisplayed()
+        onNodeWithText("Waiting for Wi-Fi").assertIsDisplayed()
+    }
+
     @Test fun `the block is gone when nothing is on its way`() = runComposeUiTest {
         val r = PageRig().apply { add("alice", "f1", done, 1_000_000_000L, title = "Alpha Film") }
         setContent { WithLocale("en") { DownloadsScreen(r.controller, onBack = {}) } }

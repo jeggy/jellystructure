@@ -9,7 +9,7 @@ class AndroidDownloadPrefs(private val ctx: Context, private val onWifiOnlyChang
     private val p get() = ctx.getSharedPreferences("ravilo_downloads", Context.MODE_PRIVATE)
 
     override var wifiOnly: Boolean
-        get() = p.getBoolean("wifi_only", true)
+        get() = p.getBoolean("wifi_only", false)
         set(value) { p.edit().putBoolean("wifi_only", value).apply(); onWifiOnlyChanged() }
 
     override fun lastQuality(kind: String): String? = p.getString("last_quality_$kind", null)

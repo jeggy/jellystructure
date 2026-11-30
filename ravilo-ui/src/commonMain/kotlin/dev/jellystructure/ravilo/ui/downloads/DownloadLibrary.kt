@@ -35,6 +35,12 @@ data class DownloadRecord(
     val serverResumeMs: Long = 0L,
     /** DEB-5321 (FR-8) — the season's `custom_name` as captured when queued; a record written before it reads null. */
     val seasonCustomName: String? = null,
+    /**
+     * DEB-4248 (FR-7, FR-9) — the viewer paused it. It stays paused until the viewer resumes it, whatever it was doing (running, queued, waiting),
+     * across retries, an app restart and a phone restart: nothing hands it to the engine or asks the server for it while this is true. A record
+     * written before it reads false.
+     */
+    val paused: Boolean = false,
 )
 
 enum class RecordState {
@@ -90,9 +96,9 @@ class DownloadLibrary(
     /** The oldest download still waiting for its ticket, or null. */
     fun nextQueued(userId: String): DownloadRecord? = queued(userId).firstOrNull()
 
-    /** Every download still waiting for its ticket, oldest first. */
+    /** Every download still waiting for its ticket, oldest first. A paused one is not waiting for anything: it holds no place and is never handed on. */
     fun queued(userId: String): List<DownloadRecord> =
-        records(userId).filter { it.state == RecordState.QUEUED }.sortedBy { it.queuedAt }
+        records(userId).filter { it.state == RecordState.QUEUED && !it.paused }.sortedBy { it.queuedAt }
 
     /** What this viewer's downloads take, by the sizes the sheet showed. */
     fun bytes(userId: String): Long = records(userId).sumOf { it.bytes }

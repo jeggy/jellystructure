@@ -504,6 +504,7 @@ private fun DownloadingEntry(row: DownloadRow, controller: DownloadsController) 
                 }
                 DownloadPhase.Queued -> Waiting(str("download.queued"))
                 DownloadPhase.WaitingWifi -> Waiting(str("download.waiting_wifi"))
+                DownloadPhase.WaitingNetwork -> Waiting(str("download.waiting_network"))
                 DownloadPhase.WaitingServer -> {
                     val line = waitLine(waits[row.itemId])
                     Waiting(str(line.key, line.args), Modifier.testTag(DownloadsTags.waitLine(row.itemId)))

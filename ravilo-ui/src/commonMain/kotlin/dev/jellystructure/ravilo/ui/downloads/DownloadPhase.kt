@@ -13,6 +13,8 @@ sealed interface DownloadPhase {
     data class Paused(val percent: Int) : DownloadPhase
     /** Wi-Fi only is on and no unmetered network is up (FR-7). */
     data object WaitingWifi : DownloadPhase
+    /** Wi-Fi only is off and the phone has no network at all (flight mode): mobile data would start it too, so it does not say Wi-Fi (DEB-4248, FR-7). */
+    data object WaitingNetwork : DownloadPhase
     /** The server is playing something and a smaller copy yields (FR-6): `503 waiting`, resumes on its own. */
     data object WaitingServer : DownloadPhase
     data object Downloaded : DownloadPhase
@@ -25,7 +27,7 @@ enum class ControlState { DOWNLOAD, QUEUED, PERCENT, DOWNLOADED, RETRY }
 
 fun DownloadPhase.controlState(): ControlState = when (this) {
     DownloadPhase.None -> ControlState.DOWNLOAD
-    DownloadPhase.Queued, DownloadPhase.WaitingWifi, DownloadPhase.WaitingServer -> ControlState.QUEUED
+    DownloadPhase.Queued, DownloadPhase.WaitingWifi, DownloadPhase.WaitingNetwork, DownloadPhase.WaitingServer -> ControlState.QUEUED
     is DownloadPhase.Running, is DownloadPhase.Paused -> ControlState.PERCENT
     DownloadPhase.Downloaded -> ControlState.DOWNLOADED
     is DownloadPhase.Failed -> ControlState.RETRY
@@ -41,6 +43,7 @@ fun DownloadPhase.percent(): Int = when (this) {
 /** The line that says why a download is not moving, as a string key; null when nothing needs saying (FR-6, FR-7, FR-8). */
 fun DownloadPhase.statusKey(): String? = when (this) {
     DownloadPhase.WaitingWifi -> "download.waiting_wifi"
+    DownloadPhase.WaitingNetwork -> "download.waiting_network"
     DownloadPhase.WaitingServer -> "download.waiting_server"
     is DownloadPhase.Failed -> "download.failed"
     else -> null

@@ -202,7 +202,7 @@ class DownloadsController(
     fun retry(itemId: String) {
         val u = userId() ?: return
         val r = library.get(u, itemId) ?: return
-        library.upsert(u, r.copy(state = RecordState.QUEUED, queuedAt = now() * 1000 + (tick++ % 1000)))
+        library.upsert(u, r.copy(state = RecordState.QUEUED, paused = false, queuedAt = now() * 1000 + (tick++ % 1000)))
         renewals.remove(downloadId(u, itemId))
         renewedAt.remove(downloadId(u, itemId))
         startFailures.remove(downloadId(u, itemId))
@@ -211,8 +211,39 @@ class DownloadsController(
         pumpRetry?.cancel(); scope.launch { pump() }
     }
 
-    fun pause(itemId: String) { userId()?.let { engine.pause(downloadId(it, itemId)) } }
-    fun resume(itemId: String) { userId()?.let { engine.resume(downloadId(it, itemId)) } }
+    /**
+     * FR-7, FR-9 (DEB-4248) — pause whatever the entry is doing: running, queued or waiting. The pause is the record's own, so it holds for an entry
+     * the engine was never handed (a queued one, a copy the server answered *waiting* for) and survives retries, a restart of the app and of the phone.
+     * Nothing asks the server for a paused entry, and it does not hold the queue.
+     */
+    fun pause(itemId: String) {
+        val u = userId() ?: return
+        val r = library.get(u, itemId) ?: return
+        val id = downloadId(u, itemId)
+        if (engine.phases.value[id] == DownloadPhase.Downloaded) return
+        val wasAsked = id in startWaiting
+        library.upsert(u, r.copy(paused = true))
+        endWait(id)
+        engine.pause(id)
+        refresh()
+        if (wasAsked) pumpRetry?.cancel()
+        scope.launch { pump() }
+    }
+
+    /** The viewer's *Resume*: the entry goes on from where it was, in its own place in the queue. */
+    fun resume(itemId: String) {
+        val u = userId() ?: return
+        val r = library.get(u, itemId) ?: return
+        val id = downloadId(u, itemId)
+        if (r.paused) library.upsert(u, r.copy(paused = false))
+        when {
+            r.state == RecordState.QUEUED -> {}   // never handed to the engine: the queue takes it in its place
+            engine.phases.value[id] == DownloadPhase.WaitingServer -> scheduleRenewal(id, 0L)
+            else -> engine.resume(id)
+        }
+        refresh()
+        scope.launch { pump() }
+    }
 
     /** Cancel or delete: the space comes back at once, and the record goes with the media. */
     fun delete(itemId: String) = deleteMany(listOf(itemId))
@@ -370,6 +401,11 @@ class DownloadsController(
         startFailures.forEach { (id, status) -> if (downloadUserId(id) == u) out[downloadItemId(id)] = DownloadPhase.Failed(status) }
         // FR-6: a `start` the server answered 503 waits, and says so, instead of reading as a plain queue place.
         startWaiting.forEach { id -> if (downloadUserId(id) == u && out[downloadItemId(id)] == DownloadPhase.Queued) out[downloadItemId(id)] = DownloadPhase.WaitingServer }
+        // DEB-4248: a paused entry reads Paused whatever the engine or the queue says of it, until the viewer resumes it.
+        library.records(u).filter { it.paused }.forEach { r ->
+            val now = out[r.itemId]
+            if (now !is DownloadPhase.Paused && now != DownloadPhase.Downloaded && now !is DownloadPhase.Failed) out[r.itemId] = DownloadPhase.Paused(lastPercent[downloadId(u, r.itemId)] ?: 0)
+        }
         _phases.value = out
         _originalOffers.value = originalOffersFor(u, out)
     }
@@ -473,23 +509,41 @@ class DownloadsController(
                 p is DownloadPhase.Running && p.percent > (renewedAt[id] ?: -1) && renewedAt.containsKey(id) -> { renewals.remove(id); renewedAt.remove(id) }
                 p is DownloadPhase.Failed && isExpiredTicket(p.httpStatus) -> renew(id, p)
                 // A segment's 503 (or a copy the server ended for room) carries no reason; the first renewal's answer gives it one.
-                p == DownloadPhase.WaitingServer && _waits.value[downloadItemId(id)] == null -> {
-                    library.get(u, downloadItemId(id))?.let { beginWait(id, it, DownloadWaitReason.Unknown) }
-                    scope.launch { delay(waitingRetryMs); renewIfStillWaiting(id) }
+                // A paused copy is the viewer's to resume: nothing asks the server for it (DEB-4248).
+                p == DownloadPhase.WaitingServer && library.get(u, downloadItemId(id))?.paused != true -> {
+                    if (_waits.value[downloadItemId(id)] == null) library.get(u, downloadItemId(id))?.let { beginWait(id, it, DownloadWaitReason.Unknown) }
+                    scheduleRenewal(id, waitingRetryMs)
                 }
             }
         }
         pump()
     }
 
+    /** One pending renewal per waiting copy: the engine's emissions and the retry chain both ask for one, and two would ask the server twice per turn. */
+    private val renewalTimers = HashSet<String>()
+
+    private fun scheduleRenewal(id: String, afterMs: Long) {
+        if (!renewalTimers.add(id)) return
+        scope.launch { delay(afterMs); renewalTimers.remove(id); renewIfStillWaiting(id) }
+    }
+
     private suspend fun renewIfStillWaiting(id: String) {
         if (engine.phases.value[id] == DownloadPhase.WaitingServer) renew(id, DownloadPhase.WaitingServer)
+    }
+
+    /** Whether the engine has a download other than [id] that is running, or about to be (waiting for Wi-Fi or a connection holds every download alike). */
+    private fun otherRunning(id: String): Boolean = engine.phases.value.any { (k, p) ->
+        k != id && (p is DownloadPhase.Running || p == DownloadPhase.Queued || p == DownloadPhase.WaitingWifi || p == DownloadPhase.WaitingNetwork)
     }
 
     /** A paused or expired download asks `start` again and resumes where it stopped (FR-4, FR-7); a copy passes the segment it reached (FR-6). */
     private suspend fun renew(id: String, from: DownloadPhase) {
         val u = userId() ?: return
         val record = library.get(u, downloadItemId(id)) ?: return
+        if (record.paused) return   // the viewer's to resume (DEB-4248, FR-7)
+        // A copy that waits does not hold the queue, so something else may be running by now: it is asked again only when nothing is running.
+        // The engine's next change (that download ending) schedules the next ask.
+        if (from == DownloadPhase.WaitingServer && otherRunning(id)) return
         val n = (renewals[id] ?: 0) + 1
         if (from is DownloadPhase.Failed && n > maxRenewals) return
         renewals[id] = n
@@ -504,7 +558,7 @@ class DownloadsController(
             if (e.status == 503 && from == DownloadPhase.WaitingServer) {
                 noteWait(u, record, e)
                 refresh()
-                scope.launch { delay(e.retryAfterSeconds?.times(1000L) ?: waitingRetryMs); renewIfStillWaiting(id) }
+                scheduleRenewal(id, e.retryAfterSeconds?.times(1000L) ?: waitingRetryMs)
             }
         } catch (_: Throwable) {
         }
@@ -588,45 +642,74 @@ class DownloadsController(
         refresh()
     }
 
-    /** Hand the next waiting download to the engine when it is idle: one at a time, in the order asked for. */
+    /**
+     * Hand the next waiting download to the engine when it is idle: one at a time, oldest first. A copy the server answered *waiting* for keeps its
+     * place and does not hold what is behind it (DEB-4248, FR-7): an Original needs no download stream, so it starts at once, and a second copy is
+     * not asked for while one waits, because the server would answer the same. A paused entry is not in [DownloadLibrary.queued] at all.
+     */
     suspend fun pump(): Unit = pumpLock.withLock {
         val u = userId() ?: return@withLock
-        if (engine.busy()) return@withLock
-        // A start the server answered 503 is asked again on its Retry-After, once: the engine's first emission, a queued sibling or the page
-        // reaching here meanwhile must not ask a second copy in the same turn (FR-7: `encoder_full` asks the oldest only). A delete, a retry
-        // and the switch to the original cancel the wait first, so they act at once.
-        if (pumpRetry?.isActive == true && !inRetry) return@withLock
-        // FR-7: `encoder_full` is true for every copy, so the oldest keeps being asked for; `unavailable` is about one copy, so the next waiting
-        // copy gets the turn, and when every one has had it the queue comes round to the oldest again.
-        val queued = library.queued(u)
-        val next = queued.firstOrNull { downloadId(u, it.itemId) !in unavailableRound }
-            ?: run { unavailableRound.clear(); queued.firstOrNull() }
-            ?: return@withLock
-        try {
-            start(u, next, fromSegment = null)
-        } catch (e: DownloadNotAllowed) {
-            // FR-2: the operator switched this viewer off; what is queued will not run, and the control is gone.
-            library.remove(u, next.itemId)
-            refresh()
-        } catch (e: TvApiError.Http) {
-            if (e.status == 503) {
-                // The server is busy or Jellyfin cannot be asked: stays queued and shows "waiting"; try again shortly.
-                noteWait(u, next, e)
-                refresh()
-                // One retry at a time: the engine's first emission and the page's own call can both reach here, and two chains would ask twice per turn.
-                pumpRetry?.cancel()
-                pumpRetry = scope.launch { delay(e.retryAfterSeconds?.times(1000L) ?: waitingRetryMs); inRetry = true; try { pump() } finally { inRetry = false } }
-            } else {
-                // 404 / 400: the title is gone or the quality is not offered any more; a failure the viewer can retry or delete.
-                library.upsert(u, next.copy(state = RecordState.STARTED))
-                startFailures[downloadId(u, next.itemId)] = e.status
-                refresh()
+        val triedNow = HashSet<String>()
+        var askedCopy = false   // one copy is asked per turn: after a 503 only an Original may still start behind it
+        while (true) {
+            if (engine.busy()) return@withLock
+            val queued = library.queued(u).filter { downloadId(u, it.itemId) !in triedNow }
+            if (queued.isEmpty()) return@withLock
+            // A start the server answered 503 is asked again on its Retry-After, once: the engine's first emission, a queued sibling or the page
+            // reaching here meanwhile must not ask a second copy in the same turn (FR-7: `encoder_full` asks the oldest only). A delete, a retry
+            // and the switch to the original cancel the wait first, so they act at once.
+            val timerHolds = pumpRetry?.isActive == true && !inRetry
+            // A copy the server is answering waiting for, asked here or held by the engine. `unavailable` is about one copy, so it does not stop the
+            // next copy being asked; `encoder_full` is true for every copy, so the oldest waiting one is the only one asked.
+            val engineWaiting = engine.phases.value.filter { (k, p) -> downloadUserId(k) == u && p == DownloadPhase.WaitingServer }.keys
+                .filter { library.get(u, downloadItemId(it))?.paused != true }
+            val encoderFull = (startWaiting.filter { downloadUserId(it) == u } + engineWaiting).any { it !in unavailableRound }
+            fun canAsk(r: DownloadRecord): Boolean {
+                val waiting = downloadId(u, r.itemId) in startWaiting
+                return when {
+                    r.quality == "original" && !waiting -> true
+                    askedCopy -> false
+                    timerHolds -> false
+                    waiting -> true
+                    else -> !encoderFull
+                }
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Offline right now (or a reply this phone could not read): stays queued, the next engine change or pump tries again.
-            lastStartError = e
+            val askable = queued.filter(::canAsk)
+            if (askable.isEmpty()) return@withLock
+            // `unavailable` moves on to the next waiting copy; when every one has had its turn the queue comes round to the oldest again.
+            val next = askable.firstOrNull { downloadId(u, it.itemId) !in unavailableRound } ?: run { unavailableRound.clear(); askable.first() }
+            triedNow += downloadId(u, next.itemId)
+            try {
+                start(u, next, fromSegment = null)
+                return@withLock
+            } catch (e: DownloadNotAllowed) {
+                // FR-2: the operator switched this viewer off; what is queued will not run, and the control is gone.
+                library.remove(u, next.itemId)
+                refresh()
+                return@withLock
+            } catch (e: TvApiError.Http) {
+                if (e.status == 503) {
+                    // The server is busy or Jellyfin cannot be asked: stays queued and shows "waiting"; try again shortly.
+                    noteWait(u, next, e)
+                    refresh()
+                    // One retry at a time: the engine's first emission and the page's own call can both reach here, and two chains would ask twice per turn.
+                    pumpRetry?.cancel()
+                    pumpRetry = scope.launch { delay(e.retryAfterSeconds?.times(1000L) ?: waitingRetryMs); inRetry = true; try { pump() } finally { inRetry = false } }
+                    askedCopy = true
+                    // The turn goes on: an Original behind a waiting copy starts now instead of when the copy does.
+                } else {
+                    // 404 / 400: the title is gone or the quality is not offered any more; a failure the viewer can retry or delete.
+                    library.upsert(u, next.copy(state = RecordState.STARTED))
+                    startFailures[downloadId(u, next.itemId)] = e.status
+                    refresh()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Offline right now (or a reply this phone could not read): stays queued, the next engine change or pump tries again.
+                lastStartError = e
+                return@withLock
+            }
         }
     }
 }

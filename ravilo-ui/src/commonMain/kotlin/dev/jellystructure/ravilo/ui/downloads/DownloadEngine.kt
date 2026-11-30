@@ -29,7 +29,7 @@ data class DownloadJob(
 
 /**
  * The platform half (FR-7): Media3's `DownloadManager` on the Android phone, nothing anywhere else. The engine runs **one download at
- * a time** in the order enqueued, only on an unmetered network while Wi-Fi only is on, and keeps its files under `filesDir`.
+ * a time** in the order enqueued, only on an unmetered network while Wi-Fi only is on (it is off by default), and keeps its files under `filesDir`.
  */
 interface DownloadEngine {
     /** The phase of every download this engine holds, by [downloadId]. Includes other profiles' (the controller filters). */
@@ -43,7 +43,10 @@ interface DownloadEngine {
     fun freeBytes(): Long
     /** Size of that volume: the storage bar's whole (FR-9). 0 when it cannot be read. */
     fun totalBytes(): Long
-    /** The ids the engine is running or has queued (not paused, not finished). */
+    /**
+     * Whether the engine is running a download or holds one it has handed on (running, queued, waiting for Wi-Fi or for a connection). A copy the
+     * server answered *waiting* for is **not** busy: it keeps its place without holding the queue (DEB-4248, FR-7). Paused and finished are not busy.
+     */
     fun busy(): Boolean
 }
 
@@ -54,7 +57,7 @@ interface DownloadPrefs {
     fun setLastQuality(kind: String, quality: String)
 }
 
-class InMemoryDownloadPrefs(override var wifiOnly: Boolean = true) : DownloadPrefs {
+class InMemoryDownloadPrefs(override var wifiOnly: Boolean = false) : DownloadPrefs {
     private val q = HashMap<String, String>()
     override fun lastQuality(kind: String) = q[kind]
     override fun setLastQuality(kind: String, quality: String) { q[kind] = quality }

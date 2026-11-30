@@ -29,7 +29,7 @@ internal class PageRig(var user: String? = "alice", waitingRetryMs: Long = 5_000
         override fun remove(id: String) { removed += id; free += freedPerRemove; p.value = p.value - id }
         override fun freeBytes() = free
         override fun totalBytes() = 128_000_000_000L
-        override fun busy() = p.value.values.any { it is DownloadPhase.Running || it == DownloadPhase.Queued || it == DownloadPhase.WaitingServer }
+        override fun busy() = p.value.values.any { it is DownloadPhase.Running || it == DownloadPhase.Queued || it == DownloadPhase.WaitingWifi || it == DownloadPhase.WaitingNetwork }
         fun set(id: String, phase: DownloadPhase) { p.value = p.value + (id to phase) }
     }
 

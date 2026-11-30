@@ -30,6 +30,8 @@ class DownloadsControllerTest {
         var startStatus: Int? = null
         var retryAfter: Int? = null
         var startThrows: Throwable? = null
+        /** DEB-4248 — when set, [startStatus] answers these items only and the others are accepted (a copy that waits while an Original can start). */
+        var only: Set<String> = emptySet()
         /** DEB-4258 — the waiting 503's JSON body (`reason`, `streams`); the default is a bare answer with neither. */
         var startBody: String = "no"
         /** Items whose `start` is answered with their own body (a copy that cannot be made while the others can). */
@@ -46,7 +48,7 @@ class DownloadsControllerTest {
         override suspend fun start(request: DownloadStartRequest): DownloadTicket {
             asked += request.itemId
             startThrows?.let { throw it }
-            startStatus?.let { throw TvApiError.Http(it, startBodies[request.itemId] ?: startBody, retryAfterSeconds = retryAfter) }
+            startStatus?.takeIf { only.isEmpty() || request.itemId in only }?.let { throw TvApiError.Http(it, startBodies[request.itemId] ?: startBody, retryAfterSeconds = retryAfter) }
             starts += request
             return DownloadTicket(
                 kind = if (request.quality == "original") "file" else "hls", quality = request.quality, url = "/u/${request.itemId}/${starts.size}",
@@ -62,13 +64,18 @@ class DownloadsControllerTest {
         val removed = mutableListOf<String>()
         var free = 50_000_000_000L
         var freedOnRemove = 0L
-        override fun enqueue(job: DownloadJob) { jobs += job; p.value = p.value + (job.id to DownloadPhase.Running(0)) }
+        /** The most downloads the engine ever had running at once: FR-7 says one. */
+        var peakRunning = 0
+        override fun enqueue(job: DownloadJob) {
+            jobs += job; p.value = p.value + (job.id to DownloadPhase.Running(0))
+            peakRunning = maxOf(peakRunning, p.value.values.count { it is DownloadPhase.Running })
+        }
         override fun pause(id: String) { p.value = p.value + (id to DownloadPhase.Paused(0)) }
         override fun resume(id: String) { p.value = p.value + (id to DownloadPhase.Running(0)) }
         override fun remove(id: String) { removed += id; free += freedOnRemove; p.value = p.value - id }
         override fun freeBytes() = free
         override fun totalBytes() = 128_000_000_000L
-        override fun busy() = p.value.values.any { it is DownloadPhase.Running || it == DownloadPhase.Queued || it == DownloadPhase.WaitingServer }
+        override fun busy() = p.value.values.any { it is DownloadPhase.Running || it == DownloadPhase.Queued || it == DownloadPhase.WaitingWifi || it == DownloadPhase.WaitingNetwork }
         fun set(id: String, phase: DownloadPhase) { p.value = p.value + (id to phase) }
     }
 
@@ -340,6 +347,127 @@ class DownloadsControllerTest {
         r.controller.getOriginal("m1")
         assertTrue(r.engine.removed.isEmpty())
         assertEquals("original", r.library.get("alice", "m1")!!.quality)
+    }
+
+    // ─── DEB-4248 (DEB-3995 FR-7, FR-17; acceptance 13, 14, 15): a wait does not hold the queue, and a pause holds ───
+
+    @Test fun `Wi-Fi only is off on a fresh phone`() {
+        assertFalse(InMemoryDownloadPrefs().wifiOnly)
+        assertFalse(rigPrefsDefault())
+    }
+    private fun rigPrefsDefault() = DownloadsController(
+        userId = { "alice" }, api = FakeApi(), engine = FakeEngine(), library = DownloadLibrary(InMemoryDownloadIndexStorage()), prefs = InMemoryDownloadPrefs(),
+        baseUrl = { "" }, scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), now = { 1L },
+    ).wifiOnly
+
+    @Test fun `an Original queued behind a copy the server answers waiting for starts and finishes while the copy still waits`() = runWait {
+        val r = rig(); r.api.startStatus = 503; r.api.retryAfter = 5; r.api.startBody = full2; r.api.only = setOf("m1")
+        r.controller.downloadEach(listOf(target("m1") to medium, target("m2") to original)); runCurrent()
+        assertEquals(listOf("m1", "m2"), r.api.asked)
+        assertEquals(DownloadPhase.WaitingServer, r.controller.phases.value["m1"])
+        assertEquals(DownloadPhase.Running(0), r.controller.phases.value["m2"])
+        r.engine.set(downloadId("alice", "m2"), DownloadPhase.Downloaded); runCurrent()
+        assertEquals(DownloadPhase.Downloaded, r.controller.phases.value["m2"])
+        assertEquals(DownloadPhase.WaitingServer, r.controller.phases.value["m1"])   // the copy keeps its place and its line
+        assertEquals(WaitLine("download.wait_full", mapOf("n" to "2")), waitLine(r.controller.waits.value["m1"]))
+        // The server says yes at the next Retry-After: the copy starts, and the two never ran together.
+        r.api.startStatus = null
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals(DownloadPhase.Running(0), r.controller.phases.value["m1"])
+        assertEquals(1, r.engine.peakRunning)
+    }
+
+    @Test fun `a second copy behind a waiting one is not asked for, an Original behind both is`() = runWait {
+        val r = rig(); r.api.startStatus = 503; r.api.retryAfter = 5; r.api.startBody = full2; r.api.only = setOf("m1", "m2")
+        r.controller.downloadEach(listOf(target("m1") to medium, target("m2") to medium, target("m3") to original)); runCurrent()
+        assertEquals(listOf("m1", "m3"), r.api.asked)   // m2 would be answered the same as m1, so it is not asked
+        assertEquals(DownloadPhase.Queued, r.controller.phases.value["m2"])
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals(listOf("m1", "m3"), r.api.asked)   // m3 is running: nothing is asked while it is
+        r.engine.set(downloadId("alice", "m3"), DownloadPhase.Downloaded); runCurrent()
+        advanceTimeBy(5_001); runCurrent(); advanceTimeBy(5_001); runCurrent()
+        assertTrue(r.api.asked.drop(2).all { it == "m1" }, "only the oldest waiting copy is asked: ${r.api.asked}")
+        assertTrue(r.api.asked.size > 2)
+    }
+
+    @Test fun `a copy the server ended mid-download does not hold an Original queued behind it, and is asked again once nothing runs`() = runWait {
+        val r = rig()
+        r.controller.download(listOf(target("m1")), medium); advanceUntilIdle()
+        r.controller.download(listOf(target("m2")), original); advanceUntilIdle()
+        assertEquals(DownloadPhase.Queued, r.controller.phases.value["m2"])   // the copy is running: one at a time
+        r.api.startStatus = 503; r.api.retryAfter = 5; r.api.startBody = full2; r.api.only = setOf("m1")
+        r.engine.set(downloadId("alice", "m1"), DownloadPhase.WaitingServer); runCurrent()
+        assertEquals(DownloadPhase.Running(0), r.controller.phases.value["m2"])
+        assertEquals(DownloadPhase.WaitingServer, r.engine.phases.value[downloadId("alice", "m1")])
+        // While the Original runs the copy is not asked for.
+        advanceTimeBy(20_000); runCurrent()
+        assertEquals(listOf("m1", "m2"), r.api.asked)
+        // The Original ends; the copy is asked within a Retry-After and starts.
+        r.api.startStatus = null
+        r.engine.set(downloadId("alice", "m2"), DownloadPhase.Downloaded); runCurrent()
+        advanceTimeBy(5_001); runCurrent()
+        assertEquals(listOf("m1", "m2", "m1"), r.api.asked)
+        assertEquals(DownloadPhase.Running(0), r.controller.phases.value["m1"])
+        assertEquals(1, r.engine.peakRunning)
+    }
+
+    @Test fun `a paused queued entry is never handed to the engine, holds no place and survives a new controller`() = runWait {
+        val r = rig()
+        r.controller.download(listOf(target("m1")), medium); advanceUntilIdle()
+        r.controller.download(listOf(target("m2"), target("m3")), medium); advanceUntilIdle()
+        r.controller.pause("m2"); advanceUntilIdle()
+        assertEquals(DownloadPhase.Paused(0), r.controller.phases.value["m2"])
+        r.engine.set(downloadId("alice", "m1"), DownloadPhase.Downloaded); advanceUntilIdle()
+        assertEquals(listOf("m1", "m3"), r.api.starts.map { it.itemId })   // m3 went past the paused m2
+        r.engine.set(downloadId("alice", "m3"), DownloadPhase.Downloaded); advanceUntilIdle()
+        assertEquals(listOf("m1", "m3"), r.api.asked)
+        // The app is closed and opened: a new controller on the same index still reads it Paused and does not start it.
+        val again = DownloadsController(
+            userId = { "alice" }, api = r.api, engine = r.engine, library = r.library, prefs = r.prefs, baseUrl = { "https://srv" },
+            scope = CoroutineScopeOf(this), now = { 1_000L },
+        )
+        again.refresh(); again.pump(); advanceUntilIdle()
+        assertEquals(DownloadPhase.Paused(0), again.phases.value["m2"])
+        assertEquals(listOf("m1", "m3"), r.api.asked)
+        // Resume puts it back in its own place and it starts.
+        again.resume("m2"); advanceUntilIdle()
+        assertEquals(listOf("m1", "m3", "m2"), r.api.asked)
+        assertEquals(DownloadPhase.Running(0), again.phases.value["m2"])
+    }
+
+    @Test fun `a paused waiting copy stays paused through every Retry-After and does not hold the queue`() = runWait {
+        val r = rig(); r.api.startStatus = 503; r.api.retryAfter = 5; r.api.startBody = full2; r.api.only = setOf("m1")
+        r.controller.download(listOf(target("m1")), medium); runCurrent()
+        assertEquals(DownloadPhase.WaitingServer, r.controller.phases.value["m1"])
+        r.controller.pause("m1"); runCurrent()
+        val askedBefore = r.api.asked.size
+        advanceTimeBy(300_000); runCurrent()   // five minutes
+        assertEquals(askedBefore, r.api.asked.size)
+        assertEquals(DownloadPhase.Paused(0), r.controller.phases.value["m1"])
+        assertTrue(r.controller.waits.value.isEmpty())
+        // It does not hold what is behind it either.
+        r.controller.download(listOf(target("m2")), medium); runCurrent()
+        assertEquals(DownloadPhase.Running(0), r.controller.phases.value["m2"])
+        r.engine.set(downloadId("alice", "m2"), DownloadPhase.Downloaded); runCurrent()
+        // Resume asks the server again.
+        r.api.startStatus = null
+        r.controller.resume("m1"); runCurrent()
+        assertEquals(DownloadPhase.Running(0), r.controller.phases.value["m1"])
+    }
+
+    @Test fun `a started copy the server ended for room and the viewer paused is not asked for again`() = runWait {
+        val r = rig()
+        r.controller.download(listOf(target("m1")), medium); advanceUntilIdle()
+        val id = downloadId("alice", "m1")
+        r.api.startStatus = 503; r.api.retryAfter = 5; r.api.startBody = full2
+        r.engine.set(id, DownloadPhase.WaitingServer); runCurrent()
+        r.controller.pause("m1"); runCurrent()
+        // Media3 keeps a failed download Failed with a stop reason: the engine goes on saying WaitingServer. The controller must not.
+        r.engine.set(id, DownloadPhase.WaitingServer); runCurrent()
+        advanceTimeBy(300_000); runCurrent()
+        assertEquals(listOf("m1"), r.api.asked)
+        assertEquals(DownloadPhase.Paused(0), r.controller.phases.value["m1"])
+        assertTrue(r.controller.waits.value.isEmpty())
     }
 
     @Test fun `a start this phone could not read stays queued and keeps the reason`() = runTest {

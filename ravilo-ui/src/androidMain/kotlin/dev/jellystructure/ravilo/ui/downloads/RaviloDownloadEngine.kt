@@ -94,8 +94,7 @@ class RaviloDownloadEngine(private val ctx: Context, private val prefs: Download
         Download.STATE_FAILED -> failures[id].let { if (it == 503) DownloadPhase.WaitingServer else DownloadPhase.Failed(it?.takeIf { s -> s > 0 }) }
         Download.STATE_STOPPED -> DownloadPhase.Paused(percent(d))
         Download.STATE_DOWNLOADING -> DownloadPhase.Running(percent(d))
-        Download.STATE_QUEUED, Download.STATE_RESTARTING ->
-            if (dm.notMetRequirements and (Requirements.NETWORK or Requirements.NETWORK_UNMETERED) != 0) DownloadPhase.WaitingWifi else DownloadPhase.Queued
+        Download.STATE_QUEUED, Download.STATE_RESTARTING -> waitingPhase(dm.notMetRequirements, prefs.wifiOnly) ?: DownloadPhase.Queued
         else -> DownloadPhase.None   // removing
     }
 
@@ -104,7 +103,9 @@ class RaviloDownloadEngine(private val ctx: Context, private val prefs: Download
         downloads.forEach { (id, d) -> phaseOf(id, d).let { if (it != DownloadPhase.None) out[id] = it } }
         // Handed over but not yet reported by the manager: it is queued (and the engine is busy) from this instant.
         pending.forEach { if (it !in out) out[it] = DownloadPhase.Queued }
-        busyNow = out.values.any { it is DownloadPhase.Running || it == DownloadPhase.Queued || it == DownloadPhase.WaitingWifi || it == DownloadPhase.WaitingServer }
+        // A copy the server answered *waiting* for is not busy: it keeps its place but does not hold the queue (DEB-4248, FR-7). Waiting for Wi-Fi
+        // or for a connection is the phone's own state and holds every download alike.
+        busyNow = out.values.any { it is DownloadPhase.Running || it == DownloadPhase.Queued || it == DownloadPhase.WaitingWifi || it == DownloadPhase.WaitingNetwork }
         _phases.value = out
     }
 
@@ -169,8 +170,19 @@ class RaviloDownloadEngine(private val ctx: Context, private val prefs: Download
 
     override fun busy(): Boolean = busyNow
 
-    private companion object {
+    internal companion object {
         const val TAG = "RaviloDownloads"
         const val PAUSED = 1
+
+        /**
+         * DEB-4248 (FR-7) — why a queued download is not running: the network requirements the manager does not meet, as the viewer reads them.
+         * Null when it is only waiting its turn. With Wi-Fi only on, a missing or metered network reads *Waiting for Wi-Fi*; with it off the only
+         * missing thing is a network at all, and that reads *Waiting for a connection*, never Wi-Fi.
+         */
+        fun waitingPhase(notMetRequirements: Int, wifiOnly: Boolean): DownloadPhase? = when {
+            notMetRequirements and (Requirements.NETWORK or Requirements.NETWORK_UNMETERED) == 0 -> null
+            wifiOnly -> DownloadPhase.WaitingWifi
+            else -> DownloadPhase.WaitingNetwork
+        }
     }
 }

@@ -10,6 +10,7 @@ class DownloadControlTest {
         assertEquals(ControlState.DOWNLOAD, DownloadPhase.None.controlState())
         assertEquals(ControlState.QUEUED, DownloadPhase.Queued.controlState())
         assertEquals(ControlState.QUEUED, DownloadPhase.WaitingWifi.controlState())
+        assertEquals(ControlState.QUEUED, DownloadPhase.WaitingNetwork.controlState())   // DEB-4248: the page's control says Queued, as for the other waits
         assertEquals(ControlState.QUEUED, DownloadPhase.WaitingServer.controlState())
         assertEquals(ControlState.PERCENT, DownloadPhase.Running(42).controlState())
         assertEquals(ControlState.PERCENT, DownloadPhase.Paused(42).controlState())
@@ -22,6 +23,7 @@ class DownloadControlTest {
 
     @Test fun `why a download is not moving is a string key`() {
         assertEquals("download.waiting_wifi", DownloadPhase.WaitingWifi.statusKey())
+        assertEquals("download.waiting_network", DownloadPhase.WaitingNetwork.statusKey())
         assertEquals("download.waiting_server", DownloadPhase.WaitingServer.statusKey())
         assertEquals("download.failed", DownloadPhase.Failed().statusKey())
         assertEquals(null, DownloadPhase.Running(3).statusKey())

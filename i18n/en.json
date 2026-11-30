@@ -1560,6 +1560,7 @@
   "download.no_room": "Not enough space — free {size} or delete a download",
   "download.not_allowed": "Downloading isn't switched on for your account.",
   "download.waiting_wifi": "Waiting for Wi-Fi",
+  "download.waiting_network": "Waiting for a connection",
   "download.waiting_server": "Waiting for the server",
   "download.wait_full_one": "The server is busy with one other title — this starts on its own when that is done",
   "download.wait_full": "The server is busy with {n} other titles — this starts on its own when one is done",
