@@ -30,10 +30,12 @@ class HomeErrorSignOutTest {
     private val api = TvApiClient(HttpClient(OkHttp), "http://127.0.0.1:1", { "token" }, platform = "tv")
     private var all = 0
     private var one = 0
+    private var everyone = 0
+    private var retries = 0
 
     @Composable private fun Page(handset: Boolean, desktop: Boolean = false) {
         CompositionLocalProvider(LocalHandset provides handset) {
-            HomeErrorState(LoadErrorKind.UNREACHABLE, api, {}, { all++ }, onSignedOutOne = { one++ }, desktop = desktop)
+            HomeErrorState(LoadErrorKind.UNREACHABLE, api, { retries++ }, { all++ }, onSignedOutOne = { one++ }, onSignedOutEveryone = { everyone++ }, desktop = desktop)
         }
     }
 
@@ -68,8 +70,34 @@ class HomeErrorSignOutTest {
         openSignOut()
         onNodeWithText("Everyone on this TV").performClick()
         onNodeWithText("Sign out everyone").performClick()
-        waitUntil(timeoutMillis = 5_000) { all == 1 }
+        // DEB-6460 — Everyone forgets the server too, so it takes the menu's route (onSignedOutEveryone), not onSignOut.
+        waitUntil(timeoutMillis = 5_000) { everyone == 1 }
         assertEquals(0, one)
+        assertEquals(0, all)
+    }
+
+    // DEB-6460 (DEB-5835 FR-2) — Cancel and Back return with focus on Sign out: Enter on the page opens the dialog again
+    // (it would press Retry if focus had fallen there).
+    private fun ComposeUiTest.assertFocusBackOnSignOut() {
+        waitForIdle()
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithText("Everyone on this TV").assertIsDisplayed()
+        assertEquals(0, retries)
+    }
+
+    @Test fun `Cancel returns focus to Sign out`() = runComposeUiTest {
+        setContent { Page(false) }
+        openSignOut()
+        onNodeWithText("Cancel").performClick()
+        assertFocusBackOnSignOut()
+    }
+
+    @Test fun `Back returns focus to Sign out`() = runComposeUiTest {
+        setContent { Page(false) }
+        openSignOut()
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        assertFocusBackOnSignOut()
     }
 
     @Test fun `on a handset Sign out opens the one-profile confirm and signs nothing out`() = runComposeUiTest {

@@ -42,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -145,6 +146,8 @@ fun HomeScreen(
     onSignOut: () -> Unit = {},
     // DEB-5835 (FR-2) — after ONE profile is signed out: the caller routes by what is left (Login vs ProfilePicker).
     onSignedOutOne: () -> Unit = onSignOut,
+    // DEB-6460 — after Everyone on this TV: the server is forgotten too, as the dialog's sentence says (R340).
+    onSignedOutEveryone: () -> Unit = onSignOut,
     // Phase R177 — selecting an "On now" tile tunes straight into the live player (never a top-nav tab).
     onLiveTvChannelSelect: (LiveTvChannel) -> Unit = {},
     onOpenLiveTvGuide: () -> Unit = {},
@@ -174,6 +177,7 @@ fun HomeScreen(
                 onRetry = { store.refresh() },
                 onSignOut = onSignOut,
                 onSignedOutOne = onSignedOutOne,
+                onSignedOutEveryone = onSignedOutEveryone,
                 onWatchDownloads = onWatchDownloads,
             )
             is HomeState.Loaded  -> HomeLoaded(
@@ -1077,6 +1081,7 @@ internal fun HomeErrorState(
     onSignOut: () -> Unit,
     onWatchDownloads: (() -> Unit)? = null,
     onSignedOutOne: () -> Unit = onSignOut,
+    onSignedOutEveryone: () -> Unit = onSignOut,
     desktop: Boolean = dev.jellystructure.ravilo.ui.isDesktopPlatform,
 ) {
     val colors = RaviloTheme.colors
@@ -1086,7 +1091,17 @@ internal fun HomeErrorState(
     var askSignOut by remember { mutableStateOf(false) }
     val signOutRef = remember { arrayOfNulls<FocusRequester>(1) }
     val handset = dev.jellystructure.ravilo.ui.theme.LocalHandset.current
-    val closeAsk = { askSignOut = false; runCatching { signOutRef[0]?.requestFocus() }; Unit }
+    // DEB-6460 (FR-2) — Cancel and Back put focus back on Sign out, but only once the overlay has left the composition:
+    // asked in the same step as closing it, the request lands under the overlay and focus then falls to Retry.
+    var restoreSignOutFocus by remember { mutableStateOf(false) }
+    val closeAsk = { askSignOut = false; restoreSignOutFocus = true }
+    LaunchedEffect(askSignOut, restoreSignOutFocus) {
+        if (!askSignOut && restoreSignOutFocus) {
+            restoreSignOutFocus = false
+            withFrameNanos { }
+            runCatching { signOutRef[0]?.requestFocus() }
+        }
+    }
     // R280 (FR-R280-3) — the heading, the sentence and the cause-appropriate action are the shared
     // surface now; Home keeps Sign out as its own second action, because Home is where a viewer with
     // a dead session lands and R237 already treats signing out as Home's case, not every screen's.
@@ -1120,7 +1135,7 @@ internal fun HomeErrorState(
                 displayName = MultiTokenStore.getActive()?.displayName.orEmpty(),
                 onCancel = closeAsk,
                 onOnly = { askSignOut = false; scope.launch { signOutActiveSession(apiClient); onSignedOutOne() } },
-                onEveryone = { askSignOut = false; scope.launch { unpairAllSessions(apiClient); onSignOut() } },
+                onEveryone = { askSignOut = false; scope.launch { unpairAllSessions(apiClient); onSignedOutEveryone() } },
             )
         } else {
             ConfirmOverlay(
