@@ -2364,7 +2364,84 @@ fun RaviloApp(
         // mints one when the Chromecast is the side that connected, so the hand-off needs no gate beyond
         // "something can be cast to" (R265's first build gated it on castAppId, leaving a screen-only
         // household with no way to move a playing title to the TV).
-        CompositionLocalProvider(dev.jellystructure.ravilo.ui.components.LocalMusicMode provides inMusic, LocalCast provides castActive,
+        // R267 (FR-R267-5) — the bottom bar's one action, lifted so the phone top bar's brand (DEB-6526, FR-2, FR-5) runs the same branch.
+        val onBottomItem: (BottomNavItem) -> Unit = { item ->
+                // FR-R278-3 — "already here" is THIS DESTINATION being that page, never
+                // "this page belongs to that section": otherwise tapping Discover from a list
+                // opened out of Discover would count as a re-tap and do nothing.
+                val alreadyHere = item == bottomItemOf(dest)
+                // DEB-2686 (FR-3) — a tap on any other item breaks the pair.
+                if (item != BottomNavItem.PROFILE) profileTapGate.reset()
+                when (item) {
+                    // FR-R267-5d — Profile is a menu, not a page, and never takes the pill:
+                    // nothing about WHICH PAGE YOU ARE ON has changed when you open it.
+                    // Re-tapping while it is open closes it, as tapping the scrim does.
+                    // R304 (FR-R304-1) — Profile is a PAGE on a phone (R267 FR-R267-5d superseded):
+                    // it takes the pill, and a re-tap scrolls it to the top like the other four.
+                    // DEB-2686 (FR-1..FR-5) — the second of two close taps switches the listening mode and
+                    // does nothing else (no scroll); every other tap runs today's branch at once (FR-2).
+                    BottomNavItem.PROFILE ->
+                        if (modeSwitchOffered && profileTapGate.tap(profileTapClock.elapsedNow().inWholeMilliseconds)) switchListeningMode(!musicMode)
+                        else if (alreadyHere) reselectTick++
+                        else resetTo(Dest.Profile(destDisplayName(dest)))
+                    // FR-R267-9 — a re-tap scrolls the page to its top (OnReselect in each
+                    // page's branch below); it never rebuilds the page or reloads it.
+                    BottomNavItem.HOME ->
+                        if (alreadyHere) reselectTick++
+                        else resetTo(Dest.Home(destDisplayName(dest)))
+                    // R321 (FR-R321-4) — music mode's four. Listen scrolls to top on a re-tap; Browse raises
+                    // the keyboard on a re-tap (never on arrival); Playing and Queue do nothing.
+                    BottomNavItem.LISTEN ->
+                        if (alreadyHere) reselectTick++
+                        else resetTo(Dest.MusicListen(destDisplayName(dest)))
+                    BottomNavItem.BROWSE ->
+                        if (alreadyHere && dest is Dest.MusicBrowse) replaceTop(dest.copy(focusInput = true))
+                        else resetTo(Dest.MusicBrowse(destDisplayName(dest)))
+                    BottomNavItem.PLAYING -> if (!alreadyHere) resetTo(Dest.MusicPlaying(destDisplayName(dest)))
+                    BottomNavItem.QUEUE -> if (!alreadyHere) resetTo(Dest.MusicQueue(destDisplayName(dest)))
+                    // FR-R267-5b — Movies and Series are one page on a phone. This is a
+                    // presentation change, not a new screen: Dest.Browse is already one screen
+                    // with a type parameter, so Library is that screen with its parameter
+                    // exposed as a control instead of as two nav items.
+                    // FR-R278-3 — resetTo, not replaceTop: from a pushed page, replacing the
+                    // top would leave the section it came from underneath ([Discover, Search]),
+                    // and Back would then return there instead of following R275's ladder. On
+                    // one of the four pages the stack is already size 1, so the two are the
+                    // same act.
+                    // FR-R267-9 — a re-tap keeps the type: a viewer who filtered to Series and
+                    // scrolled down wants the top of Series.
+                    BottomNavItem.LIBRARY ->
+                        if (alreadyHere) reselectTick++
+                        else resetTo(Dest.Browse(BrowseKind.ALL, destDisplayName(dest)))
+                    // FR-R267-5a — search is a PAGE on a phone, not the TV's right-cluster
+                    // magnifier: a phone has a keyboard and a thumb, so it is one of the
+                    // places a viewer goes.
+                    // R277 (FR-R277-2) — re-tapping Search while on Search raises the
+                    // keyboard, which is the one thing the bar's own item could not do (this
+                    // was `if (!alreadyHere)`, i.e. a no-op). The flag is carried on the Dest
+                    // and consumed by the screen, so it works on every tap and not just the
+                    // first.
+                    BottomNavItem.SEARCH ->
+                        resetTo(Dest.Search(destDisplayName(dest), focusInput = alreadyHere))
+                    // FR-R267-9 — re-tapping Discover returns to the FIRST AVAILABLE segment,
+                    // written that way (not "Networks") so this and R268's declared order
+                    // cannot disagree. This replaces R170's step-to-the-next-segment on the
+                    // phone only; R170 stands on the TV, where the nav item is reached by
+                    // D-pad and stepping is the cheaper gesture.
+                    // The tick also scrolls the segment's content to its top: when the viewer
+                    // is already on the first segment the destination does not change at all.
+                    BottomNavItem.DISCOVER -> {
+                        if (alreadyHere) reselectTick++
+                        resetTo(Dest.Discover(
+                            destDisplayName(dest),
+                            defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty),
+                        ))
+                    }
+                }
+        }
+        CompositionLocalProvider(dev.jellystructure.ravilo.ui.components.LocalMusicMode provides inMusic,
+            // DEB-6526 (FR-2, FR-5) — a phone's brand is the bar's Home, or Listen in music mode; the brand never switches the mode.
+            dev.jellystructure.ravilo.ui.components.LocalBrandHome provides (if (handset) { -> onBottomItem(if (inMusic) BottomNavItem.LISTEN else BottomNavItem.HOME) } else null), LocalCast provides castActive,
             // R380 (FR-R380-6) — the TV app bar's now-playing pill opens Now playing.
             dev.jellystructure.ravilo.ui.downloads.LocalDownloads provides (if (downloadsEnabled) downloadsController else null),
             dev.jellystructure.ravilo.ui.downloads.LocalDownloadedIds provides downloadedIdSet,   // DEB-4071 (FR-8)
@@ -3837,80 +3914,7 @@ fun RaviloApp(
                     profileModeAction = if (modeSwitchOffered) {
                         str(if (musicMode) "mode.switch_video" else "mode.switch_music") to { switchListeningMode(!musicMode) }
                     } else null,
-                    onSelect = { item ->
-                        // FR-R278-3 — "already here" is THIS DESTINATION being that page, never
-                        // "this page belongs to that section": otherwise tapping Discover from a list
-                        // opened out of Discover would count as a re-tap and do nothing.
-                        val alreadyHere = item == pageItem
-                        // DEB-2686 (FR-3) — a tap on any other item breaks the pair.
-                        if (item != BottomNavItem.PROFILE) profileTapGate.reset()
-                        when (item) {
-                            // FR-R267-5d — Profile is a menu, not a page, and never takes the pill:
-                            // nothing about WHICH PAGE YOU ARE ON has changed when you open it.
-                            // Re-tapping while it is open closes it, as tapping the scrim does.
-                            // R304 (FR-R304-1) — Profile is a PAGE on a phone (R267 FR-R267-5d superseded):
-                            // it takes the pill, and a re-tap scrolls it to the top like the other four.
-                            // DEB-2686 (FR-1..FR-5) — the second of two close taps switches the listening mode and
-                            // does nothing else (no scroll); every other tap runs today's branch at once (FR-2).
-                            BottomNavItem.PROFILE ->
-                                if (modeSwitchOffered && profileTapGate.tap(profileTapClock.elapsedNow().inWholeMilliseconds)) switchListeningMode(!musicMode)
-                                else if (alreadyHere) reselectTick++
-                                else resetTo(Dest.Profile(destDisplayName(dest)))
-                            // FR-R267-9 — a re-tap scrolls the page to its top (OnReselect in each
-                            // page's branch below); it never rebuilds the page or reloads it.
-                            BottomNavItem.HOME ->
-                                if (alreadyHere) reselectTick++
-                                else resetTo(Dest.Home(destDisplayName(dest)))
-                            // R321 (FR-R321-4) — music mode's four. Listen scrolls to top on a re-tap; Browse raises
-                            // the keyboard on a re-tap (never on arrival); Playing and Queue do nothing.
-                            BottomNavItem.LISTEN ->
-                                if (alreadyHere) reselectTick++
-                                else resetTo(Dest.MusicListen(destDisplayName(dest)))
-                            BottomNavItem.BROWSE ->
-                                if (alreadyHere && dest is Dest.MusicBrowse) replaceTop(dest.copy(focusInput = true))
-                                else resetTo(Dest.MusicBrowse(destDisplayName(dest)))
-                            BottomNavItem.PLAYING -> if (!alreadyHere) resetTo(Dest.MusicPlaying(destDisplayName(dest)))
-                            BottomNavItem.QUEUE -> if (!alreadyHere) resetTo(Dest.MusicQueue(destDisplayName(dest)))
-                            // FR-R267-5b — Movies and Series are one page on a phone. This is a
-                            // presentation change, not a new screen: Dest.Browse is already one screen
-                            // with a type parameter, so Library is that screen with its parameter
-                            // exposed as a control instead of as two nav items.
-                            // FR-R278-3 — resetTo, not replaceTop: from a pushed page, replacing the
-                            // top would leave the section it came from underneath ([Discover, Search]),
-                            // and Back would then return there instead of following R275's ladder. On
-                            // one of the four pages the stack is already size 1, so the two are the
-                            // same act.
-                            // FR-R267-9 — a re-tap keeps the type: a viewer who filtered to Series and
-                            // scrolled down wants the top of Series.
-                            BottomNavItem.LIBRARY ->
-                                if (alreadyHere) reselectTick++
-                                else resetTo(Dest.Browse(BrowseKind.ALL, destDisplayName(dest)))
-                            // FR-R267-5a — search is a PAGE on a phone, not the TV's right-cluster
-                            // magnifier: a phone has a keyboard and a thumb, so it is one of the
-                            // places a viewer goes.
-                            // R277 (FR-R277-2) — re-tapping Search while on Search raises the
-                            // keyboard, which is the one thing the bar's own item could not do (this
-                            // was `if (!alreadyHere)`, i.e. a no-op). The flag is carried on the Dest
-                            // and consumed by the screen, so it works on every tap and not just the
-                            // first.
-                            BottomNavItem.SEARCH ->
-                                resetTo(Dest.Search(destDisplayName(dest), focusInput = alreadyHere))
-                            // FR-R267-9 — re-tapping Discover returns to the FIRST AVAILABLE segment,
-                            // written that way (not "Networks") so this and R268's declared order
-                            // cannot disagree. This replaces R170's step-to-the-next-segment on the
-                            // phone only; R170 stands on the TV, where the nav item is reached by
-                            // D-pad and stepping is the cheaper gesture.
-                            // The tick also scrolls the segment's content to its top: when the viewer
-                            // is already on the first segment the destination does not change at all.
-                            BottomNavItem.DISCOVER -> {
-                                if (alreadyHere) reselectTick++
-                                resetTo(Dest.Discover(
-                                    destDisplayName(dest),
-                                    defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty),
-                                ))
-                            }
-                        }
-                    },
+                    onSelect = onBottomItem,
                 )
             }
         }

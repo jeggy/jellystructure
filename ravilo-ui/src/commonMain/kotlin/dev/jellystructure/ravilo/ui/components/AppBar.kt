@@ -239,7 +239,14 @@ fun AppBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // DEB-6526 (FR-2, FR-3, FR-4, FR-5) — the frame's brand action; never focusable, the bar's full height as its target.
+                val brandHome = LocalBrandHome.current
+                val phoneSource = remember { MutableInteractionSource() }
+                val phonePressed = rememberPressedBy(phoneSource)
                 Row(
+                    modifier = Modifier.fillMaxHeight()
+                        .then(if (brandHome != null) Modifier.pressedLook(phonePressed).focusProperties { canFocus = false }
+                            .clickable(interactionSource = phoneSource, indication = null, onClickLabel = str("nav.home"), role = Role.Button) { brandHome() } else Modifier),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

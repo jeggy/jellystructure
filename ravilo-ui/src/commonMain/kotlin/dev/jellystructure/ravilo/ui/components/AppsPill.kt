@@ -35,6 +35,9 @@ import dev.jellystructure.ravilo.ui.theme.Sora
  */
 val LocalOpenApps = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** DEB-6526 (FR-2, FR-5) — what a tap on the phone top bar's logo + wordmark does: the bottom bar's Home (Listen in music mode). Null: not tappable. */
+val LocalBrandHome = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /**
  * FR-10 — the bar's labelled pill, direction A2 of `design/incoming/2026-11-17-tv-home-screen-apps/`: four rounded squares and `nav.apps`
  * in the right cluster, the shape *Surprise me* already has. A pill with a word reads as an action rather than a fifth tab.

@@ -22,6 +22,8 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import dev.jellystructure.ravilo.ui.i18n.str
 import kotlin.test.Test
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import kotlin.test.assertEquals
 
 /** DEB-6526 slice 1 (FR-1, FR-3, FR-4) — the wide bar's logo + wordmark is a Home tap that never takes focus. */
@@ -72,5 +74,54 @@ class BrandHomeTapTest {
     fun `the Home tab still records Home`() = bar { picked ->
         onNodeWithText("Home").performClick()
         assertEquals(listOf(0), picked)
+    }
+
+    private inline fun phone(noinline home: (() -> Unit)?, badge: Boolean = false, crossinline block: androidx.compose.ui.test.ComposeUiTest.() -> Unit) = runComposeUiTest {
+        setContent {
+            CompositionLocalProvider(LocalHandset provides true, LocalBrandHome provides home) {
+                Box(Modifier.size(400.dp, 200.dp)) {
+                    AppBar(navItems = tabs, activeNav = 0, onNavSelect = {}, brandBadge = if (badge) ({ androidx.compose.material3.Text("Badge") }) else null)
+                }
+            }
+        }
+        waitForIdle()
+        block()
+    }
+
+    @Test
+    fun `a phone tap on the wordmark runs the brand action once`() {
+        var n = 0
+        phone({ n++ }) { onNodeWithText("Ravilo").performClick(); assertEquals(1, n) }
+    }
+
+    @Test
+    fun `a phone tap on the badge runs the brand action`() {
+        var n = 0
+        phone({ n++ }, badge = true) { onNodeWithText("Badge").performClick(); assertEquals(1, n) }
+    }
+
+    @Test
+    fun `the phone lockup click action runs the brand action`() {
+        var n = 0
+        phone({ n++ }) {
+            onNodeWithText("Ravilo").fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+            waitForIdle()
+            assertEquals(1, n)
+        }
+    }
+
+    @Test
+    fun `the phone lockup takes no focus`() {
+        phone({}) {
+            val node = onNodeWithText("Ravilo")
+            node.fetchSemanticsNode().config.getOrNull(SemanticsActions.RequestFocus)?.action?.invoke()
+            waitForIdle()
+            node.assertIsNotFocused()
+        }
+    }
+
+    @Test
+    fun `a phone with no brand action does nothing and does not crash`() {
+        phone(null) { onNodeWithText("Ravilo").performClick() }
     }
 }
