@@ -102,3 +102,9 @@ A phone where Google's library starts behaves byte for byte as before: same send
 2. **Local-network permissions.** Android 13+ phones may want `NEARBY_WIFI_DEVICES` or a multicast lock for `NsdManager`
    where a TV did not. Lean: whatever `AndroidTvCastRelay` needs, plus a multicast lock if discovery is empty on the
    Pixel 7 with the switch on. Asked at runtime only if the platform refuses without it.
+
+   *2026-12-01 (DEB-5251):* the discovery is one shared object, `AndroidCastDiscovery`, that both the TV's relay and the phone's
+   own sender use; it declares no permission and holds no multicast lock, because the TV's `NsdManager` browse needs neither.
+   Whether the Pixel 7 on Android 16 does is read on the device, with the debug switch on (the acceptance QA row,
+   DEB-5252): if the sheet lists nothing there while another phone lists the household, the next change adds
+   `CHANGE_WIFI_MULTICAST_STATE` and a lock held while the browse runs, and this note says what the Pixel needed.

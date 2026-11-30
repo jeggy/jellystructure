@@ -40,4 +40,15 @@ class TvCastSeenTest {
     fun `a device seen twice is reported once`() {
         assertEquals(1, tvCastSeenOf(listOf(stue, stue.copy(host = "192.168.11.53")), null, emptySet()) { true }.size)
     }
+
+    /** DEB-5251 (FR-3) — the same rules for a phone's own sender: one shared function, so a phone never lists itself or a group. */
+    @Test
+    fun `a phone on the own sender lists only the speakers and displays that answered, never itself or a group`() {
+        val phone = CastDevice("p7", "Pixel 7", "Pixel 7", "192.168.11.60", 8009, 5, null)
+        val answers = mapOf("b1c2" to true, "a9f0" to true, "g-1" to true, "p7" to true)   // c3d4 not asked yet
+        val reachable = castReachableOf(listOf(other, group, phone, hub, stue), "Pixel 7", setOf("192.168.11.60")) { answers[it.id] }
+        assertEquals(listOf("a9f0", "b1c2"), reachable.map { it.id })
+        assertEquals(tvCastSeenOf(listOf(other, group, phone, hub, stue), "Pixel 7", setOf("192.168.11.60")) { answers[it.id] }, castSeenOfReachable(reachable))
+        assertEquals(listOf("display", "speaker"), castSeenOfReachable(reachable).map { it.kind })
+    }
 }

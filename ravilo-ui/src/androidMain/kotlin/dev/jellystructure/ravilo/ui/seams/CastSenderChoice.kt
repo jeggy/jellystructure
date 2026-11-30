@@ -7,7 +7,6 @@ import com.google.android.gms.common.GoogleApiAvailability
 import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.ravilo.ui.castown.OwnCastHost
 import dev.jellystructure.ravilo.ui.castown.OwnCastSender
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** DEB-5250 (FR-1) — which Cast sender a phone runs: Google's library, or Ravilo's own (FR-2). */
@@ -42,21 +41,24 @@ internal fun debugForcesOwnSender(ctx: Context): Boolean =
     (ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FORCE_OWN, false) }.getOrDefault(false)
 
-/** The own sender on a phone. Discovery arrives with slice 2 (DEB-5251): until then it lists nothing. */
+/** The own sender on a phone: the household's devices come from [AndroidCastDiscovery], browsed only while someone holds it (FR-3). */
 private class PhoneCastHost(private val ctx: Context) : OwnCastHost {
     override fun log(line: String) = sessionLog(line)
     override fun getPref(key: String): String? = runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null) }.getOrNull()
     override fun putPref(key: String, value: String?) {
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { if (value == null) remove(key) else putString(key, value) }.apply() }
     }
-    override val devices: StateFlow<List<CastDevice>> = MutableStateFlow(emptyList())
-    override fun acquire() {}
-    override fun release() {}
+    override val devices: StateFlow<List<CastDevice>> get() = AndroidCastDiscovery.found
+    override fun acquire() = AndroidCastDiscovery.acquire()
+    override fun release() = AndroidCastDiscovery.release()
 }
 
 /** One choice, one sender, per process; logged once. */
 internal object PhoneCastSenders {
     private var chosen: Pair<CastSenderChoice, CastSender?>? = null
+
+    /** The own sender when this phone runs it (FR-3's routes read it), else null: Google's library is in charge. */
+    fun own(ctx: Context): OwnCastSender? = get(ctx) as? OwnCastSender
 
     @Synchronized
     fun get(ctx: Context): CastSender? {

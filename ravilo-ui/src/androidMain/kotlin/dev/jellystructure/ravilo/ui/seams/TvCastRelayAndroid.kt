@@ -1,16 +1,9 @@
 package dev.jellystructure.ravilo.ui.seams
 
-import android.content.Context
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
-import android.os.Build
-import android.provider.Settings
 import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.ravilo.castv2.CastSession
-import dev.jellystructure.ravilo.castv2.castTxtStrings
 import dev.jellystructure.ravilo.castv2.isOwnCastDevice
 import dev.jellystructure.ravilo.castv2.openCastTransport
-import dev.jellystructure.ravilo.castv2.preferredCastHost
 import dev.jellystructure.ravilo.ui.RaviloAppContext
 import dev.jellystructure.shared.tv.CastLoadData
 import dev.jellystructure.shared.tv.CastSeenDevice
@@ -19,14 +12,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.net.NetworkInterface
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** R378 — only an Android TV relays this way; a phone keeps its Cast SDK (R370). */
@@ -34,153 +23,57 @@ actual fun platformTvCastRelay(): TvCastRelay? =
     if (runCatching { RaviloAppContext.isTelevision }.getOrDefault(false)) AndroidTvCastRelay else null
 
 /**
- * R378 (FR-R378-2) — the reach report from what a TV found: never its own receiver, never a group, and only a device that
- * said our receiver app can run there ([available], asked once per device as the Mac does, R330 D2). Same ids and kinds
- * as a phone's report: the TXT `id` is the Cast SDK's `CastDevice.deviceId` (R370 review item 3).
+ * R378 (FR-R378-2) / DEB-5251 (FR-3, FR-4) — the devices a TV or a phone's own sender may list and report from what its own
+ * discovery found: never its own receiver, never a group, and only a device that said our receiver app can run there
+ * ([available], asked once per device as the Mac does, R330 D2). One function for both, so a phone never lists itself or a
+ * group either.
  */
-internal fun tvCastSeenOf(
+internal fun castReachableOf(
     devices: List<CastDevice>, ownName: String?, ownAddresses: Set<String>, available: (CastDevice) -> Boolean?,
-): List<CastSeenDevice> = devices
+): List<CastDevice> = devices
     .filter { it.kind != "group" && !isOwnCastDevice(it, ownName, ownAddresses) && available(it) == true }
     .distinctBy { it.id }
+    .sortedBy { it.id }
+
+/** The reach report of [devices] (from [castReachableOf]): same ids and kinds as Google's route list gives (R370 review item 3). */
+internal fun castSeenOfReachable(devices: List<CastDevice>): List<CastSeenDevice> = devices
     .map { CastSeenDevice(castDeviceId = it.id, name = it.name, kind = if (it.kind == "speaker") "speaker" else "display") }
-    .sortedBy { it.castDeviceId }
+
+/** The reach report from what a device found: [castReachableOf], as [CastSeenDevice]s. */
+internal fun tvCastSeenOf(
+    devices: List<CastDevice>, ownName: String?, ownAddresses: Set<String>, available: (CastDevice) -> Boolean?,
+): List<CastSeenDevice> = castSeenOfReachable(castReachableOf(devices, ownName, ownAddresses, available))
 
 /**
- * R378 (FR-R378-1..-4) — the Android TV's relay: `_googlecast._tcp` through Android's own `NsdManager` while the app is
- * on screen, and a relay launch over `:ravilo-castv2` (TLS to port 8009, LAUNCH, LOAD, leave). Logged under
+ * R378 (FR-R378-1..-4) — the Android TV's relay: `_googlecast._tcp` through Android's own `NsdManager` ([AndroidCastDiscovery])
+ * while the app is on screen, and a relay launch over `:ravilo-castv2` (TLS to port 8009, LAUNCH, LOAD, leave). Logged under
  * `RaviloSessions` like every other relay; nothing is drawn.
  */
 internal object AndroidTvCastRelay : TvCastRelay {
-    private const val SERVICE_TYPE = "_googlecast._tcp"
-    private const val ASK_TIMEOUT_MS = 8_000L
     private const val RELAY_TIMEOUT_MS = 45_000L
     private const val LOADED_WAIT_MS = 15_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _seen = MutableStateFlow<List<CastSeenDevice>>(emptyList())
-    override val seen: StateFlow<List<CastSeenDevice>> = _seen.asStateFlow()
+    override val seen: StateFlow<List<CastSeenDevice>> get() = AndroidCastDiscovery.seen
 
-    private val lock = Any()
-    /** By service name (what `onServiceLost` names); guarded by [lock]. */
-    private val found = LinkedHashMap<String, CastDevice>()
-    private var listener: NsdManager.DiscoveryListener? = null
-    /** Bumped by every start and stop, so a resolve that finishes after a stop adds nothing. */
-    private var generation = 0
     @Volatile private var appId: String? = null
-    /** `appId/deviceId` → whether our receiver can run there; only a definite answer is kept (R330 D2). */
-    private val availability = ConcurrentHashMap<String, Boolean>()
-    private val asking = ConcurrentHashMap.newKeySet<String>()
+    private var holding = false
     /** FR-R378-4 — one relay at a time. */
     private val relaying = AtomicBoolean(false)
 
-    private fun nsd(): NsdManager? = runCatching { RaviloAppContext.get().getSystemService(Context.NSD_SERVICE) as? NsdManager }.getOrNull()
-
     override fun discover(appId: String?, on: Boolean) {
         if (appId != null) this.appId = appId
-        synchronized(lock) {
+        AndroidCastDiscovery.setApp(appId)
+        synchronized(this) {
             val want = on && appId != null
-            if (want && listener == null) start() else if (!want && listener != null) stop()
+            if (want && !holding) { holding = true; AndroidCastDiscovery.acquire() }
+            else if (!want && holding) { holding = false; AndroidCastDiscovery.release() }
         }
     }
-
-    private fun start() {
-        val mgr = nsd() ?: return
-        val gen = ++generation
-        val l = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String) { sessionLog("R378: looking for Cast devices") }
-            override fun onDiscoveryStopped(serviceType: String) {}
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                sessionLog("R378: could not look for Cast devices (NsdManager error $errorCode)")
-                synchronized(lock) { if (listener === this) listener = null }
-            }
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
-            override fun onServiceFound(info: NsdServiceInfo) { scope.launch { resolve(info, gen) } }
-            override fun onServiceLost(info: NsdServiceInfo) {
-                val gone = synchronized(lock) { found.remove(info.serviceName) }
-                if (gone != null) { sessionLog("R378: ${gone.name} is gone"); publish() }
-            }
-        }
-        listener = l
-        runCatching { mgr.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, l) }
-            .onFailure { listener = null; sessionLog("R378: could not look for Cast devices: ${it.message}") }
-    }
-
-    private fun stop() {
-        val l = listener ?: return
-        listener = null
-        generation++
-        runCatching { nsd()?.stopServiceDiscovery(l) }
-        found.clear()
-        _seen.value = emptyList()
-    }
-
-    private suspend fun resolve(info: NsdServiceInfo, gen: Int) {
-        val (addresses, resolved) = NsdResolve.resolve(nsd() ?: return, info)
-            ?: return sessionLog("R378: ${info.serviceName} did not resolve")
-        // FR-R378-1 — IPv4 first: a link-local IPv6 address without its scope cannot be reached (the Mac's lesson).
-        val host = preferredCastHost(addresses) ?: return sessionLog("R378: ${info.serviceName} has no address to reach (${addresses.joinToString()})")
-        val device = CastDevice.fromTxt(castTxtStrings(resolved.attributes.orEmpty()), host, resolved.port) ?: return
-        val added = synchronized(lock) {
-            if (gen != generation) false else { found[info.serviceName] = device; true }
-        }
-        if (!added) return
-        sessionLog("R378: found ${device.name} [${device.model}] at $host (${device.kind})")
-        ask(device)
-        publish()
-    }
-
-    /** R330 D2 — asked once per device: can our receiver run there? A device that gave no answer is asked again when seen again. */
-    private fun ask(device: CastDevice) {
-        val app = appId ?: return
-        if (device.kind == "group" || isOwnCastDevice(device, ownName(), ownAddresses())) return
-        val key = "$app/${device.id}"
-        if (availability.containsKey(key) || !asking.add(key)) return
-        scope.launch {
-            var session: CastSession? = null
-            val answer = try {
-                withTimeoutOrNull(ASK_TIMEOUT_MS) {
-                    runCatching {
-                        coroutineScope {
-                            val s = CastSession(openCastTransport(device.host, device.port), app, this).also { session = it }
-                            s.start()
-                            s.appAvailableOrNull().also { s.close("asked") }
-                        }
-                    }.getOrNull()
-                }
-            } finally {
-                session?.close("asked")
-            }
-            asking.remove(key)
-            if (answer != null) {
-                availability[key] = answer
-                if (!answer) sessionLog("R378: ${device.name} cannot run the Ravilo receiver; not reported")
-                publish()
-            }
-        }
-    }
-
-    private fun publish() {
-        val app = appId
-        val list = synchronized(lock) { found.values.toList() }
-        _seen.value = tvCastSeenOf(list, ownName(), ownAddresses()) { d -> app?.let { availability["$it/${d.id}"] } }
-    }
-
-    /** The TV's name, as its built-in receiver advertises it (`fn`). `DEVICE_NAME` is Android 7.1+. */
-    private fun ownName(): String? =
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) null
-        else runCatching { Settings.Global.getString(RaviloAppContext.get().contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()
-
-    private fun ownAddresses(): Set<String> = runCatching {
-        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-            .flatMap { it.inetAddresses.toList() }
-            .mapNotNull { it.hostAddress }
-            .toSet()
-    }.getOrDefault(emptySet())
 
     override fun relay(castDeviceId: String, appId: String?, load: CastLoadData): Boolean {
         val app = appId ?: this.appId ?: return false
-        val device = synchronized(lock) { found.values.firstOrNull { it.id == castDeviceId } } ?: return false
+        val device = AndroidCastDiscovery.device(castDeviceId) ?: return false
         if (!relaying.compareAndSet(false, true)) {
             sessionLog("R378: a relay is already in flight; not relaying to ${device.name}")
             return false

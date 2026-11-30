@@ -30,6 +30,9 @@ import com.google.android.gms.cast.CastMediaControlIntent
 @Composable
 actual fun rememberCastRoutes(appId: String?, discovering: Boolean): List<CastRoute> {
     val ctx = LocalContext.current.applicationContext
+    // DEB-5251 (FR-3) — a phone on Ravilo's own sender has no Google route provider: its routes are what NsdManager found.
+    val own = remember { if (dev.jellystructure.ravilo.ui.RaviloAppContext.isTelevision) null else PhoneCastSenders.own(ctx) }
+    if (own != null) return rememberOwnCastRoutes(own, appId, discovering)
     var routes by remember { mutableStateOf<List<CastRoute>>(emptyList()) }
     // DEB-6525 — what each device's own record says runs on it (the Mac's source); the route's status line cannot say it for
     // an app that sets no status text. Browsed only while a sheet needs it, like the scan below.
@@ -127,4 +130,35 @@ private const val CAST_SELECT_WAIT_MS = 3_000L
 internal object CastStartWatch {
     @Volatile var startedAt: Long = 0L
     fun mark() { startedAt = android.os.SystemClock.elapsedRealtime() }
+}
+
+/**
+ * DEB-5251 (FR-3) — the phone's Cast routes with the own sender, as the desktop's are (R330 D2): the devices
+ * [AndroidCastDiscovery] found while [discovering] (the app is on screen, R293), listed once our receiver can run there, under
+ * the TXT `id` that is Google's `CastDevice.deviceId` (so a place keeps one id whichever sender saw it). The kind comes from the
+ * record's capability bits; *busy* is the app another sender left running, never our own. Selecting a row opens the own sender's
+ * session to it.
+ */
+@Composable
+private fun rememberOwnCastRoutes(own: dev.jellystructure.ravilo.ui.castown.OwnCastSender, appId: String?, discovering: Boolean): List<CastRoute> {
+    val active = appId != null && discovering
+    DisposableEffect(active) {
+        if (active) AndroidCastDiscovery.acquire()
+        onDispose { if (active) AndroidCastDiscovery.release() }
+    }
+    LaunchedEffect(appId) { AndroidCastDiscovery.setApp(appId) }
+    val devices by AndroidCastDiscovery.reachable.collectAsState()
+    val connectedId by own.connectedDeviceId.collectAsState()
+    if (appId == null) return emptyList()
+    return remember(devices, connectedId) {
+        val ours = AndroidCastDiscovery.ourDisplayName
+        devices.map { d ->
+            CastRoute(
+                id = d.id, name = d.name, selected = d.id == connectedId,
+                select = { own.connect(d) },
+                kind = d.kind,
+                busyWith = d.runningApp?.takeIf { d.id != connectedId && it != ours },
+            )
+        }
+    }
 }
