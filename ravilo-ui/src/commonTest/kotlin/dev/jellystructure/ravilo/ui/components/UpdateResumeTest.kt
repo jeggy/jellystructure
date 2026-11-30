@@ -5,6 +5,7 @@ import dev.jellystructure.ravilo.ui.music.BookPlayback
 import dev.jellystructure.ravilo.ui.music.MusicPlayerState
 import dev.jellystructure.shared.tv.AudiobookDetail
 import dev.jellystructure.shared.tv.AudiobookPartItem
+import dev.jellystructure.shared.tv.LiveTvChannel
 import dev.jellystructure.shared.tv.MusicTrackItem
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
@@ -62,18 +63,53 @@ class UpdateResumeTest {
         assertEquals(ResumeRecord(ResumeKind.BOOK, true, 5L), resumeRecordFor(Dest.Home("d"), MusicPlayerState(book = book, playing = true), false, 5L))
     }
 
-    @Test fun `a cast, nothing loaded, and a film or live channel (the next piece) write nothing`() {
+    @Test fun `a cast and nothing loaded write nothing`() {
         assertNull(resumeRecordFor(Dest.Home("d"), queued.copy(playing = true), true, 5L))
         assertNull(resumeRecordFor(Dest.Home("d"), MusicPlayerState(), false, 5L))
-        assertNull(resumeRecordFor(player, queued.copy(playing = true), false, 5L))
-        assertNull(resumeRecordFor(Dest.LiveTv("c", "d"), MusicPlayerState(), false, 5L))
+    }
+
+    private val place = FilmPlace("i", "s", 61_000L, playing = true, audioIndex = 2, subIndex = 4, burnedSubIndex = 4, sessionAudioIndex = 3)
+
+    @Test fun `a film or episode writes its id, place and track choice, playing or paused`() {
+        assertEquals(
+            ResumeRecord(ResumeKind.FILM, true, 5L, itemId = "i", seriesId = "s", positionMs = 61_000L, audioIndex = 2, subIndex = 4, burnedSubIndex = 4, sessionAudioIndex = 3),
+            resumeRecordFor(player, MusicPlayerState(), false, 5L, film = place),
+        )
+        assertEquals(false, resumeRecordFor(player, MusicPlayerState(), false, 5L, film = place.copy(playing = false))?.playing)
+    }
+
+    @Test fun `a film writes nothing without its place, for another item, or from a download`() {
+        assertNull(resumeRecordFor(player, queued.copy(playing = true), false, 5L), "no place known yet")
+        assertNull(resumeRecordFor(player, MusicPlayerState(), false, 5L, film = place.copy(itemId = "other")))
+        assertNull(resumeRecordFor(player.copy(fromDownload = true), MusicPlayerState(), false, 5L, film = place))
+    }
+
+    @Test fun `a live channel writes its id and no position`() {
+        assertEquals(ResumeRecord(ResumeKind.LIVE, true, 5L, channelId = "c"), resumeRecordFor(Dest.LiveTv("c", "d"), MusicPlayerState(), false, 5L))
+    }
+
+    private fun channel(id: String, unavailable: Boolean = false) =
+        LiveTvChannel(id, "n", 1, 1, true, null, "c", false, unavailable = unavailable)
+
+    @Test fun `a recorded channel that is gone or off air cannot be tuned`() {
+        assertNull(liveChannelProblem(listOf(channel("c")), "c"))
+        assertEquals("gone", liveChannelProblem(listOf(channel("x")), "c"))
+        assertEquals("off air", liveChannelProblem(listOf(channel("c", unavailable = true)), "c"))
     }
 
     // ── the record: round trip, once, and age ──
 
     @Test fun `the record round-trips for each kind and is gone after one read`() = runTest {
-        for (kind in listOf(ResumeKind.MUSIC, ResumeKind.BOOK)) for (playing in listOf(true, false)) {
-            val record = ResumeRecord(kind, playing, 1_000L)
+        val records = mapOf(
+            ResumeKind.MUSIC to { playing: Boolean -> ResumeRecord(ResumeKind.MUSIC, playing, 1_000L) },
+            ResumeKind.BOOK to { playing: Boolean -> ResumeRecord(ResumeKind.BOOK, playing, 1_000L) },
+            ResumeKind.FILM to { playing: Boolean ->
+                ResumeRecord(ResumeKind.FILM, playing, 1_000L, itemId = "i", seriesId = "s", positionMs = 61_000L, audioIndex = 2, subIndex = -1, burnedSubIndex = 4, sessionAudioIndex = 3)
+            },
+            ResumeKind.LIVE to { playing: Boolean -> ResumeRecord(ResumeKind.LIVE, playing, 1_000L, channelId = "c") },
+        )
+        for ((kind, make) in records) for (playing in listOf(true, false)) {
+            val record = make(playing)
             UpdateResume.capture = { record }
             var flushed = false
             assertEquals("update: resume saved $kind ${if (playing) "playing" else "paused"}", UpdateResume.beforeHandover { flushed = true })
@@ -84,6 +120,13 @@ class UpdateResumeTest {
         }
     }
 
+    @Test fun `a record from the first piece, without the new fields, still decodes`() {
+        mem.json = """{"kind":"book","playing":false,"savedAtMs":1000}"""
+        assertEquals(ResumeRead.Use(ResumeRecord(ResumeKind.BOOK, false, 1_000L)), UpdateResume.take(2_000L))
+        mem.json = """{"kind":"film","playing":true,"savedAtMs":1000}"""
+        assertEquals(ResumeRead.Use(ResumeRecord(ResumeKind.FILM, true, 1_000L)), UpdateResume.take(2_000L), "the app skips it for want of an item")
+    }
+
     @Test fun `nothing playing writes no record`() = runTest {
         UpdateResume.capture = { null }
         assertNull(UpdateResume.beforeHandover { })
@@ -91,10 +134,16 @@ class UpdateResumeTest {
         assertEquals(ResumeRead.None, UpdateResume.take(0L))
     }
 
-    @Test fun `the record holds no title, only the kind, whether it played, and when`() = runTest {
+    @Test fun `the record holds no title, only ids and numbers`() = runTest {
         UpdateResume.capture = { ResumeRecord(ResumeKind.MUSIC, true, 7L) }
         UpdateResume.beforeHandover { }
         assertEquals("""{"kind":"music","playing":true,"savedAtMs":7}""", mem.json?.replace(" ", ""))
+        UpdateResume.capture = { resumeRecordFor(player, MusicPlayerState(), false, 7L, film = place) }
+        UpdateResume.beforeHandover { }
+        assertEquals(
+            """{"kind":"film","playing":true,"savedAtMs":7,"itemId":"i","seriesId":"s","positionMs":61000,"audioIndex":2,"subIndex":4,"burnedSubIndex":4,"sessionAudioIndex":3}""",
+            mem.json?.replace(" ", ""), "the player's title (\"T\") is not in it",
+        )
     }
 
     @Test fun `a record older than 15 minutes is skipped, and deleted unused`() = runTest {

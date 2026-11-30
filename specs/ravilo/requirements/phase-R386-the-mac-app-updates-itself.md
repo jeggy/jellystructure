@@ -564,5 +564,11 @@ Facts, not new requirements.
   and awaited for up to two seconds). The record is `{kind, playing, savedAtMs}` under `update_resume` in the device's
   music store; `kind` is an open string, `music` and `book` today, and a kind this build does not know is skipped.
 - **The test driver's `update ready-playing` is gone** with state 5. `update ready` is the one ready frame.
-- **Film and live channel** (the record's other two kinds) are DEB-3718's second piece; until it lands a restart over a
-  film or a channel writes no record.
+- **Film and live channel** (the record's other two kinds) are DEB-3718's second piece (DEB-3722), built as follows.
+  The record gains nullable fields (`itemId`, `seriesId`, `positionMs`, `audioIndex`, `subIndex`, `burnedSubIndex`,
+  `sessionAudioIndex`, `channelId`); a record without them still decodes. A film's place is read from the composed
+  player at the press (nothing is written while its engine is still on another item, nor for a play from a download).
+  On start a film or episode is looked up on the server just now (its title is never saved) and opens through the R292
+  restore record, so position, audio, subtitle and burn-in come back exactly as after a background; a channel is looked
+  up in the live list and tuned live. Skip reasons in the log line: `no item`, `no channel`, `gone`, `off air`,
+  `not on Home` (the viewer had already moved on), `failed`.

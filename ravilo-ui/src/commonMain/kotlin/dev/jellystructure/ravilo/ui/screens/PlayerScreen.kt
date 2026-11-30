@@ -580,6 +580,7 @@ private fun PlayerScreenEffects(s: PlayerScreenState) {
 
     LaunchedEffect(s.pointerActivityRevision) { s.cursorHideTimer() }
     DisposableEffect(Unit) { onDispose { setPointerCursorHidden(false) } }
+    UpdateFilmPlaceEffect(s)   // FR-R386-13
 
     LaunchedEffect(s.nextUpVisible) { s.nextUpCountdown() }
     LaunchedEffect(s.stillWatchingAsk) { s.stillWatchingAskClose() }   // DEB-5843 (FR-4)

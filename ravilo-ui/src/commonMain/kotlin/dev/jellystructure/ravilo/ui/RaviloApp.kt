@@ -1709,14 +1709,40 @@ fun RaviloApp(
             dev.jellystructure.ravilo.ui.components.UpdateResume.capture = {
                 dev.jellystructure.ravilo.ui.components.resumeRecordFor(
                     stack.lastOrNull(), dev.jellystructure.ravilo.ui.music.MusicEngine.state.value,
-                    dev.jellystructure.ravilo.ui.music.MusicCast.linked.value, Clock.System.now().toEpochMilliseconds())
+                    dev.jellystructure.ravilo.ui.music.MusicCast.linked.value, Clock.System.now().toEpochMilliseconds(),
+                    film = dev.jellystructure.ravilo.ui.components.UpdateResume.filmPlace())
             }
             onDispose { dev.jellystructure.ravilo.ui.components.UpdateResume.capture = { null } }
         }
         LaunchedEffect(activeUserId) {
             val uid = activeUserId ?: return@LaunchedEffect
             if (!isMacPlatform) return@LaunchedEffect
-            dev.jellystructure.ravilo.ui.components.resumeAfterUpdate(apiClient, uid, Clock.System.now().toEpochMilliseconds())?.let { println(it) }
+            dev.jellystructure.ravilo.ui.components.resumeAfterUpdate(apiClient, uid, Clock.System.now().toEpochMilliseconds()) open@{ target ->
+                // FR-R386-13 — the first screen of a start is Home, so Back from the player lands there; anywhere else the viewer has already moved on.
+                val top = stack.lastOrNull()
+                if (top !is Dest.Home) return@open "not on Home"
+                when (target) {
+                    is dev.jellystructure.ravilo.ui.components.ResumeTarget.Live -> push(Dest.LiveTv(target.channelId, top.displayName))
+                    is dev.jellystructure.ravilo.ui.components.ResumeTarget.Film -> {
+                        // The R292 record is the way a player starts at a place with the viewer's own tracks (FR-R292-5/6); staged here, read once by the player.
+                        val r = target.record
+                        val id = r.itemId ?: return@open "no item"
+                        playerResume.stageRestore(dev.jellystructure.ravilo.ui.screens.ResumeRecord(
+                            itemId = id, positionMs = r.positionMs ?: 0L, playIntent = r.playing, awayAtMs = Clock.System.now().toEpochMilliseconds(),
+                            audioIndex = r.audioIndex ?: 0, subIndex = r.subIndex ?: -1, burnedSubIndex = r.burnedSubIndex, sessionAudioIndex = r.sessionAudioIndex,
+                            title = target.title, kicker = target.kicker, seriesId = r.seriesId, originalLanguage = target.originalLanguage,
+                            posterUrl = target.posterUrl, logoUrl = target.logoUrl, logoInk = target.logoInk, seriesName = target.seriesName,
+                            displayName = top.displayName, isFilm = target.isFilm,
+                        ))
+                        push(Dest.Player(
+                            itemId = id, title = target.title, kicker = target.kicker, displayName = top.displayName,
+                            seriesId = r.seriesId, originalLanguage = target.originalLanguage, posterUrl = target.posterUrl,
+                            logoUrl = target.logoUrl, logoInk = target.logoInk, seriesName = target.seriesName, isFilm = target.isFilm,
+                        ))
+                    }
+                }
+                null
+            }?.let { println(it) }
         }
         // DEB-5851 (FR-2) — Android TV, the phone and Linux ask the server's version once a day; never over a play. The Mac
         // has its own check (R386) and the web its service worker (FR-8).

@@ -80,6 +80,8 @@ class PlayerResumeStore(initialJson: String, private val persist: (String) -> Un
     private var restoredPending = record != null
 
     fun capture(r: ResumeRecord) { record = r; persist(json.encodeToString(ResumeRecord.serializer(), r)) }
+    /** FR-R386-13 — a record the next player starts from, as it does for one restored from saved state. */
+    fun stageRestore(r: ResumeRecord) { capture(r); restoredPending = true }
     fun clear() { record = null; restoredPending = false; persist("") }
     fun recordFor(itemId: String): ResumeRecord? = record?.takeIf { it.itemId == itemId }
     /** True once, for the first player that starts after a restore. */

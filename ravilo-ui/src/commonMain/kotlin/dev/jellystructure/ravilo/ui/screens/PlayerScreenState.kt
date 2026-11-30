@@ -1299,6 +1299,18 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         store.stopSession(enginePos, if (positionIsFresh) durationMs else 0L)
     }
 
+    /**
+     * FR-R386-13 — this player's place for the Mac's *Restart to update*: the engine's own position under R184's guard (nothing
+     * is offered while the engine is still on another item), and the viewer's choices as [onBackground] records them.
+     */
+    fun filmPlaceNow(): dev.jellystructure.ravilo.ui.components.FilmPlace? {
+        if (bk.loadedForItemId != itemId || bk.positionKnownForItemId != itemId) return null
+        return dev.jellystructure.ravilo.ui.components.FilmPlace(
+            itemId = itemId, seriesId = inputs.seriesId, positionMs = player.positionMs, playing = isPlaying,
+            audioIndex = selectedAudio, subIndex = selectedSub, burnedSubIndex = bk.burnedSubIndex, sessionAudioIndex = bk.sessionAudioIndex,
+        )
+    }
+
     // R292 (FR-R292-3) — coming back is a START, not a re-attach: a new engine, a fresh ticket cut at the record's position,
     // R290's one start moment (the latch is re-armed), play only if the intent says so — and never after the screen went off
     // (FR-R292-8a, found live 2026-10-09).
@@ -1551,5 +1563,14 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             HandsetRailItem.LOCK -> { locked = true; tick(); hideChrome() }
             HandsetRailItem.GUIDE -> {}
         }
+    }
+}
+
+/** FR-R386-13 — while this player is composed, the update restart can read its place. One call from the screen, its own composable (the register count). */
+@androidx.compose.runtime.Composable
+internal fun UpdateFilmPlaceEffect(s: PlayerScreenState) {
+    androidx.compose.runtime.DisposableEffect(s) {
+        dev.jellystructure.ravilo.ui.components.UpdateResume.filmPlace = { s.filmPlaceNow() }
+        onDispose { dev.jellystructure.ravilo.ui.components.UpdateResume.filmPlace = { null } }
     }
 }
