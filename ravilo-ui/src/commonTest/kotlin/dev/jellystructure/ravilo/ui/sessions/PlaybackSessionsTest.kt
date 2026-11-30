@@ -160,6 +160,12 @@ class PlaybackSessionsTest {
         assertEquals(setOf("sessions", "session_control"), eventsFeaturesFor(isTv = false, obeysSessionCommands = true))
     }
 
+    @Test fun `a place whose player reports next-up declares it beside session_control and nowhere else`() {
+        assertTrue("next_up" in eventsFeaturesFor(isTv = true, obeysSessionCommands = true, nextUp = true))
+        assertFalse("next_up" in eventsFeaturesFor(isTv = true, obeysSessionCommands = true), "an older build declares none")
+        assertFalse("next_up" in eventsFeaturesFor(isTv = false, nextUp = true), "a socket that obeys no command obeys no cancel either")
+    }
+
     @Test fun `a place that resizes captions declares it beside session_control and nowhere else`() {
         assertTrue("subtitle_size" in eventsFeaturesFor(isTv = true, obeysSessionCommands = true, subtitleSize = true))
         assertTrue("subtitle_size" in eventsFeaturesFor(isTv = false, obeysSessionCommands = true, subtitleSize = true))

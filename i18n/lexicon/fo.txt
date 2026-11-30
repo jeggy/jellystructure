@@ -264,6 +264,7 @@ hósdag
 høvund
 høvundar
 høvundur
+húsarhaldi
 ikki
 imdb
 inn
@@ -557,6 +558,7 @@ skuldi
 slag
 slá
 sløkkir
+sløkt
 so
 somu
 sonarr
@@ -595,6 +597,7 @@ stytt
 stór
 stødd
 størst
+stýra
 sum
 sun
 sunnudag
@@ -604,6 +607,7 @@ svøríki
 svøvnur
 system
 sæddir
+sært
 sætt
 sæð
 sí
@@ -736,6 +740,7 @@ ymsum
 ótengt
 øll
 øllum
+øðrum
 úr
 úrslit
 út

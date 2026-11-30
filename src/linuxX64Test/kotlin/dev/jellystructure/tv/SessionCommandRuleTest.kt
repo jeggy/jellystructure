@@ -14,6 +14,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** R369 + 304b — which ops are revision-checked, where a command goes, who may control, and the command service. */
@@ -158,6 +160,45 @@ class SessionCommandRuleTest {
         assertIs<CommandResult.Invalid>(control.command(id, SessionCommandRequest(op = "set_subtitle_size"), anna, admin = false))
         assertIs<CommandResult.NotOffered>(control.command(id, SessionCommandRequest(op = "set_subtitle_size", size = "L"), anna, admin = false))
         Unit
+    }
+
+    // DEB-2667 (one-remote FR-2, FR-5, FR-14) — the next-up cancel is an episode place's, and only where the place declared it.
+    @Test fun `nextup_cancel is offered only to an episode place that declared next_up`() {
+        assertTrue("nextup_cancel" in opsFor(targetControl = true, music = false, kind = SessionKind.EPISODE, nextUp = true))
+        assertFalse("nextup_cancel" in opsFor(targetControl = true, music = false, kind = SessionKind.EPISODE, nextUp = false))
+        assertFalse("nextup_cancel" in opsFor(targetControl = true, music = false, kind = SessionKind.FILM, nextUp = true), "a film has no next episode")
+        assertFalse("nextup_cancel" in opsFor(targetControl = true, music = true, kind = SessionKind.MUSIC, nextUp = true))
+        assertFalse("nextup_cancel" in opsFor(targetControl = false, music = false, kind = SessionKind.EPISODE, nextUp = true))
+    }
+
+    @Test fun `a nextup_cancel for a place that never declared the op is not offered`() = runBlocking {
+        val db = createDatabase(dbPath)
+        val devices = RaviloDeviceService(db)
+        val sessions = PlaybackSessions(db)
+        sessions.describe = { id, _ -> SessionKind.EPISODE to SessionItem(id, "Series", "S01E04", seriesName = "Series") }
+        val control = SessionControl(db, sessions, devices, TvEventBus(CoroutineScope(SupervisorJob() + Dispatchers.Default)))
+        val anna = devices.loginDevice("pixel", "pixel", "u-anna", "u-anna", "jf", false, false, kind = "phone").first
+        val id = sessions.onStart(anna, "ep-1", 0)
+        assertIs<CommandResult.NotOffered>(control.command(id, SessionCommandRequest(op = "nextup_cancel"), anna, admin = false))
+        Unit
+    }
+
+    @Test fun `a reports next-up card is stamped by the server and clamped and no card clears it`() {
+        val card = dev.jellystructure.shared.tv.SessionNextUp(secs = 9_999, title = "x".repeat(500), asking = false, at = 1)
+        val kept = assertNotNull(nextUpStamped(card, nowMs = 77_000))
+        assertEquals(77_000L, kept.at, "the server's clock, never the reporter's")
+        assertEquals(NEXT_UP_MAX_SECS, kept.secs)
+        assertEquals(200, kept.title?.length)
+        assertNull(nextUpStamped(null, 77_000), "a report with no card is the card gone")
+    }
+
+    @Test fun `an episodes row names its series and nothing elses does`() {
+        val ep = rec().copy(kind = SessionKind.EPISODE, queue = listOf(SessionItem("ep-1", "Series", "S01E04", seriesName = "Series")), queueIndex = 0)
+        val bookParts: (SessionRec) -> List<Pair<String, Long>> = { emptyList() }
+        assertEquals("Series", toView(ep, mine = true, here = false, controllable = true, visible = true, bookParts = bookParts).seriesName)
+        assertNull(toView(ep, mine = false, here = false, controllable = false, visible = false, bookParts = bookParts).seriesName, "a viewer who may not see it learns nothing")
+        val film = ep.copy(kind = SessionKind.FILM)
+        assertNull(toView(film, mine = true, here = false, controllable = true, visible = true, bookParts = bookParts).seriesName)
     }
 
     @Test fun `a config without the key reads household control off and it round-trips`() = runBlocking {

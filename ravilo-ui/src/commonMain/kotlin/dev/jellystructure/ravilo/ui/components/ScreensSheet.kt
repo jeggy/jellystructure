@@ -374,7 +374,7 @@ fun ScreensSheet(
 }
 
 @Composable
-private fun ScreensSheetBody(
+internal fun ScreensSheetBody(
     top: @Composable () -> Unit = {},
     devices: List<RemoteDevice>, routes: List<CastRoute>, loaded: Boolean, lastDevice: String?, myUserId: String?,
     playingTitle: String?, music: Boolean, tier2Open: Boolean, onToggleTier2: () -> Unit,
@@ -445,7 +445,7 @@ private fun ScreensSheetBody(
         }
         // FR-R245-10 — ending a session is only ever explicit, and this is where the sheet says so.
         // The design's own warning ink for this row (`#ff9b8a`); the palette has no token for it.
-        if (onStop != null) SimpleRow(icon = {}, label = str("cast.stop"), onClick = onStop, labelColor = Color(0xFFFF9B8A))
+        if (onStop != null) SimpleRow(icon = {}, label = str("cast.stop_room"), onClick = onStop, labelColor = Color(0xFFFF9B8A))
     }
 }
 

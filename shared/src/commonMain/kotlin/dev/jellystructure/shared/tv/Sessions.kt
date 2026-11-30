@@ -35,6 +35,13 @@ const val EVENTS_FEATURE_BOOK_SEEK = "book_seek"
  */
 const val EVENTS_FEATURE_SUBTITLE_SIZE = "subtitle_size"
 
+/**
+ * one-remote-for-every-playback (FR-2, FR-14, DEB-2667) — a target whose film player reports its next-up countdown
+ * ([SessionNextUp]) and obeys `nextup_cancel` declares this beside [EVENTS_FEATURE_SESSION_CONTROL]. Additive: an installed
+ * build that does not is simply not offered the op (FR-5 — absent, never greyed), and its remote draws no countdown.
+ */
+const val EVENTS_FEATURE_NEXT_UP = "next_up"
+
 /** Whose playback a row is. [name] is the first name the household knows them by. */
 @Serializable
 data class SessionOwner(val id: String, val name: String)
@@ -114,6 +121,9 @@ data class SessionView(
     /** R371 — a room that could not be added, and when: *Couldn't add {room}* for 5 s. */
     @SerialName("room_failed") val roomFailed: String? = null,
     @SerialName("room_failed_at") val roomFailedAt: Long? = null,
+    /** DEB-2667 (one-remote FR-2, FR-14) — an episode's series, for the kicker `{series} · S01E04`; absent for anything else
+     *  and from an older backend (the kicker is then the `S01E04` alone). */
+    @SerialName("series_name") val seriesName: String? = null,
 )
 
 /** `GET /api/tv/playback/sessions` — the whole list for this viewer. */
@@ -156,7 +166,7 @@ val SESSION_OPS_LEGACY: List<String> = listOf("play", "pause", "seek", "next", "
 
 /** Ops only a `session_control` target obeys; absent from `SessionDetail.ops` otherwise (never shown broken). */
 val SESSION_OPS_CONTROL: List<String> = listOf("jump", "set_shuffle", "set_repeat", "set_audio", "set_subtitle",
-    "queue_add", "queue_play_next", "queue_move", "queue_remove", "set_subtitle_size")
+    "queue_add", "queue_play_next", "queue_move", "queue_remove", "set_subtitle_size", "nextup_cancel")
 
 /** `POST /api/tv/playback/sessions/{id}/command` (and the admin's own route). [revision] is the session's as the app
  *  last saw it; an index-moving op or a seek on an old one is refused with 409 (dev review item 4a). */
@@ -214,6 +224,7 @@ fun sessionRemoteCommand(c: SessionCommandRequest): RemoteCommand? = when (c.op)
     "set_audio" -> c.index?.let { RemoteCommand.SelectAudio(it) }
     "set_subtitle" -> c.index?.let { RemoteCommand.SelectSubtitle(it) }
     "set_subtitle_size" -> c.size?.takeIf { it in SUBTITLE_SIZES }?.let { RemoteCommand.SetSubtitleSize(it) }
+    "nextup_cancel" -> RemoteCommand.NextUpCancel
     "set_volume" -> if (c.castDeviceId == null) c.level?.let { RemoteCommand.SetVolume(it.coerceIn(0, 100)) } else null
     "set_mute" -> if (c.castDeviceId == null) RemoteCommand.Mute(c.muted) else null
     "queue_add" -> c.trackId?.let { RemoteCommand.QueueAdd(it) }
@@ -258,6 +269,7 @@ fun castCommandForSession(c: SessionCommandRequest, music: Boolean): CastCommand
     "set_audio" -> c.index?.let { CastCommand("audio", index = it) }
     "set_subtitle" -> CastCommand("subtitle", index = c.index ?: -1)
     "set_subtitle_size" -> c.size?.takeIf { it in SUBTITLE_SIZES }?.let { CastCommand("subsize", size = it) }
+    "nextup_cancel" -> CastCommand("nextup_cancel")
     "queue_move" -> if (c.index != null && c.to != null) CastCommand("queue_move", index = c.index, to = c.to) else null
     "queue_remove" -> c.index?.let { CastCommand("queue_remove", index = it) }
     else -> null
@@ -285,6 +297,20 @@ val SESSION_OPS_ROOM: Set<String> = setOf("add_room", "remove_room")
 data class SessionQueueEntry(val id: String, val title: String? = null, val subtitle: String? = null)
 
 /**
+ * DEB-2667 (one-remote FR-2, FR-14) — the next-up card the place shows, mirrored to the remote: *Play in N* · *Watch credits*,
+ * or, when the place asks *Are you still watching?*, [asking] with no countdown. The place reports [secs] left **when it
+ * reports** (never every tick); the server stamps [at] (its own clock, ms) on receipt, and the remote counts down from there
+ * against the envelope's `server_now_ms`. [title] is the next episode's. A report has no [at]; the server's answer always does.
+ */
+@Serializable
+data class SessionNextUp(
+    val secs: Int = 0,
+    val title: String? = null,
+    val asking: Boolean = false,
+    val at: Long = 0L,
+)
+
+/**
  * R369 (dev review item 5) — an app or a receiver reports its queue to the server **on change only** (never every
  * tick), ids only: `POST /api/tv/playback/sessions/queue`. Tracks and the picks ride it for a film.
  */
@@ -303,6 +329,8 @@ data class SessionQueueReport(
     @SerialName("subtitle_index") val subtitleIndex: Int? = null,
     /** DEB-2961 — the caption size the film player draws (`S` · `M` · `L`); null = not reported (an older app). */
     @SerialName("sub_size") val subSize: String? = null,
+    /** DEB-2667 — the next-up card the film player is showing; null = none (and an older app, which never reports one). */
+    @SerialName("next_up") val nextUp: SessionNextUp? = null,
     /** R371 — the rooms of a Cast group, as the app holding the link sees them. */
     val members: List<SessionRoom>? = null,
 )
@@ -325,6 +353,8 @@ data class SessionDetail(
     @SerialName("subtitle_index") val subtitleIndex: Int? = null,
     /** DEB-2961 — the caption size at the place (`S` · `M` · `L`); absent = M. */
     @SerialName("sub_size") val subSize: String? = null,
+    /** DEB-2667 — the next-up card at the place, stamped by the server; absent = none (or a place that does not report one). */
+    @SerialName("next_up") val nextUp: SessionNextUp? = null,
     /** 0–100; null = the place does not report its volume. */
     val volume: Int? = null,
     val muted: Boolean = false,

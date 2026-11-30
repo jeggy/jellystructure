@@ -238,6 +238,8 @@ fun OneRemoteScreen(
                     Text(hmsLabel(s.durationMs), color = colors.textDim, fontSize = 13.sp, fontFamily = Sora)
                 }
                 }
+                // DEB-2667 (FR-8, FR-15) — why there is nothing to press, under the read-only bar.
+                ViewOnlyLine(m)
 
                 // ── Transport (absent for someone else's; each control only where the place obeys its op) ──
                 if (!m.viewOnly) {
@@ -714,3 +716,21 @@ internal fun RemoteSeekBar(colors: RaviloColors, positionMs: Long, durationMs: L
 }
 
 internal fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+/**
+ * DEB-2667 (one-remote FR-8, FR-15) — someone else's playback with the household switch off: one line, under the read-only
+ * progress bar, with the person glyph, saying why there is nothing to press (`one-remote-a-someone-else.png`).
+ * *{person} is watching* / *is listening* stays under the title.
+ */
+@Composable
+internal fun ViewOnlyLine(m: dev.jellystructure.ravilo.ui.remote.RemoteModel) {
+    val who = m.viewOnlyOwner ?: return
+    val colors = RaviloTheme.colors
+    Row(
+        Modifier.padding(top = 18.dp).fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 14.dp).testTag("remote-view-only"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        DeskIcon(DeskIcon.PERSON, colors.textSecondary, 20.dp)
+        Text(str("session.view_only", mapOf("person" to who)), color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, fontFamily = Sora)
+    }
+}

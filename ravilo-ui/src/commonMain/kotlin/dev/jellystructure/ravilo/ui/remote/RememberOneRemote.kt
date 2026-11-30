@@ -114,7 +114,7 @@ fun rememberOneRemote(
         subLine = if (ended) endedLinesOf(v).subKey?.let { str(it, mapOf("place" to v.target.name)) } else null,
         viewOnlyOwner = if (viewOnly) v.owner.name else null,
         confirmStop = !v.mine, ownerName = v.owner.name, here = v.here, view = v, ops = ops, feedback = feedback,
-        canSubtitleSize = serverCanSubtitleSize(ops), canNextUp = false,   // DEB-2961 (FR-2, FR-14)
+        canSubtitleSize = serverCanSubtitleSize(ops), canNextUp = serverCanNextUp(ops),   // DEB-2961, DEB-2667 (FR-2, FR-14)
         shuffle = d?.shuffle ?: false, repeat = d?.repeat ?: "off",
         // DEB-2225 (FR-3) — a song or a book reached only through the server: the queue's titles and a tap that jumps, and no more.
         music = if (v.kind == "music" || v.kind == "audiobook") d?.let { upNextOf(it) }.let { MusicFace(now = it?.first, upNext = it?.second.orEmpty()) } else null,
@@ -184,9 +184,9 @@ private class SessionActions(private val id: String) : RemoteActions {
     override fun stop() = send(SessionCommandRequest(op = "stop"))
     override fun selectAudio(trackId: Long?) = send(SessionCommandRequest(op = "set_audio", index = trackId?.toInt()))
     override fun selectSubtitle(trackId: Long?) = send(SessionCommandRequest(op = "set_subtitle", index = trackId?.toInt() ?: -1))
-    // The server path carries no next-up countdown (FR-14): the controls are absent. The caption size is an op (DEB-2961).
-    override fun nextUpPlay() {}
-    override fun nextUpCancel() {}
+    // DEB-2667 — *Play in N* / *Continue watching* is the place's own *next* (the card's primary); *Watch credits* is `nextup_cancel`.
+    override fun nextUpPlay() = send(SessionCommandRequest(op = "next"))
+    override fun nextUpCancel() = send(SessionCommandRequest(op = "nextup_cancel"))
     override fun subtitleSize(size: Char) = send(SessionCommandRequest(op = "set_subtitle_size", size = size.toString()))
     override fun retry() = SessionRemote.refresh()
     override fun previous() = send(SessionCommandRequest(op = "previous"))

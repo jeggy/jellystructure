@@ -609,6 +609,10 @@
   "session.move_failed": "Couldn't move to {place}",
   "session.place_offline": "{place} is offline · paused at {time}",
   "session.stopped_by": "{person} stopped it",
+  "session.view_only": {
+    "text": "You can see what {person} is playing. Controlling each other's is off for this household.",
+    "note": "The one line under the remote's read-only progress bar on someone else's playback while the household switch is off, with the person glyph: why there is nothing to press (one-remote-for-every-playback.md FR-8, FR-15)."
+  },
   "target.playing_now": "Playing now",
   "target.free": "Free",
   "target.unreachable": "Not reachable",

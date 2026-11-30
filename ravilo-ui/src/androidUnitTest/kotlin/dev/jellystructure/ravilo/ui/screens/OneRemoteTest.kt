@@ -159,6 +159,52 @@ class OneRemoteTest {
         rule.onAllNodesWithText("Sommeren")[0].assertExists()
     }
 
+    // DEB-2667 (one-remote FR-8, FR-15) — one line under the read-only bar says why there is nothing to press.
+    @Test fun `someone elses playback says why under the read-only bar and a playback you may press does not`() {
+        draw(modelOf("Soveværelse TV", ops = emptySet(), view = true))
+        rule.onNodeWithTag("remote-view-only").assertExists()
+        rule.onNodeWithText("You can see what Olivar is playing. Controlling each other's is off for this household.").assertExists()
+    }
+
+    @Test fun `a playback you may press draws no view-only line`() {
+        draw(modelOf("Stue TV"))
+        assertTrue(runCatching { rule.onNodeWithTag("remote-view-only").assertExists() }.isFailure)
+    }
+
+    // DEB-2667 (one-remote FR-2, FR-14) — the place's next-up card, mirrored on the server road, and its cancel sent.
+    private val episodeNextUp = film.copy(kicker = "Tidewater · S01E04", hasNext = true, nextUpSecs = 9, nextTitle = "Low Water")
+    private val serverOps = setOf("play", "pause", "seek", "next", "set_audio", "set_subtitle", "stop", "nextup_cancel")
+
+    @Test fun `the server road mirrors Play in N and Watch credits and sends the cancel`() {
+        val rec = RecordingActions()
+        draw(modelOf("Soveværelse TV", status = episodeNextUp, ops = serverOps).copy(kind = "episode", canNextUp = true), rec)
+        rule.onNodeWithText("Play in 9s").assertExists()
+        rule.onNodeWithText("Low Water").assertExists()
+        rule.onNodeWithText("Watch credits").performClick()
+        rule.onNodeWithText("Play in 9s").performClick()
+        assertEquals(listOf("nextup_cancel", "nextup_play"), rec.calls)
+    }
+
+    @Test fun `a place that does not report next-up has no card`() {
+        draw(modelOf("Soveværelse TV", status = episodeNextUp, ops = serverOps - "nextup_cancel").copy(kind = "episode", canNextUp = false))
+        assertTrue(runCatching { rule.onNodeWithText("Watch credits").assertExists() }.isFailure)
+    }
+
+    @Test fun `an episode through the server draws the same remote as a cast, next-up and series kicker included`() {
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val link = OneRemote(modelOf("Stue TV", status = episodeNextUp).copy(kind = "episode", leavesOnStop = true), NoActions, RemoteExtras())
+        val server = OneRemote(modelOf("Soveværelse TV", status = episodeNextUp, ops = serverOps).copy(kind = "episode", canNextUp = true), NoActions, RemoteExtras())
+        val shown = androidx.compose.runtime.mutableStateOf(link)
+        rule.setContent { OneRemoteScreen(remote = shown.value, onBack = {}, onPlayAgain = {}, onPlayHere = { _, _, _ -> }, desktop = false) }
+        rule.waitForIdle()
+        val fromLink = shapeWithout("Stue TV")
+        shown.value = server
+        rule.waitForIdle()
+        val fromServer = shapeWithout("Soveværelse TV")
+        assertTrue("text:TIDEWATER · S01E04" in fromLink && "text:Play in 9s" in fromLink)
+        assertEquals(fromLink, fromServer)
+    }
+
     @Test fun `a control the place cannot do is absent`() {
         draw(modelOf("Stue TV", ops = setOf("play", "pause", "stop")))
         rule.onNodeWithTag("remote-play-pause").assertExists()

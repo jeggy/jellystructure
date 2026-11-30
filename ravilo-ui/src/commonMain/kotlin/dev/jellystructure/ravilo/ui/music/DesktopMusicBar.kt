@@ -327,6 +327,8 @@ fun DesktopSessionBar(
     onMore: () -> Unit,
     onPlayPause: ((dev.jellystructure.shared.tv.SessionView) -> Unit)? = null,
     onNext: ((dev.jellystructure.shared.tv.SessionView) -> Unit)? = null,
+    /** DEB-2667 (one-remote FR-7) — *Stop*, the capsule's own while the remote is closed (the remote's footer draws it while open). */
+    onStop: ((dev.jellystructure.shared.tv.SessionView) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = RaviloTheme.colors
@@ -371,6 +373,25 @@ fun DesktopSessionBar(
                     contentAlignment = Alignment.Center) { DeskIcon(if (session.state == "playing") DeskIcon.PAUSE else DeskIcon.PLAY, colors.background, 16.dp) }
                 if (onNext != null && session.kind != "film") BarButton(DeskIcon.NEXT, colors.text, str("desk.key_next")) { onNext(session) }
             }
+            // FR-7 — Stopping someone else's asks first, and the ask lives in the remote: the capsule offers Stop for the viewer's own only.
+            if (onStop != null && sessionStopInCapsule(session)) StopPill(str("cast.stop_room")) { dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.touch(session.id); onStop(session) }
         }
+    }
+}
+
+/** DEB-2667 (FR-7) — the capsule draws *Stop* for a live playback of the viewer's own that they may control; someone else's asks first, in the remote. */
+fun sessionStopInCapsule(s: dev.jellystructure.shared.tv.SessionView): Boolean = s.mine && s.controllable && s.state != "ended"
+
+/** `.or-stopb.cap` — the remote's Stop pill, sized for the capsule: a stop glyph and the word, in the warning ink. */
+@Composable
+private fun StopPill(label: String, onClick: () -> Unit) {
+    val warn = androidx.compose.ui.graphics.Color(0xFFFF9B8A)
+    Row(
+        Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(warn.copy(alpha = 0.10f)).border(1.dp, warn.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+            .tap(onClick).padding(horizontal = 14.dp).testTag("desk-session-stop"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Box(Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(warn))
+        Text(label, color = warn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = SystemUiFont, maxLines = 1)
     }
 }

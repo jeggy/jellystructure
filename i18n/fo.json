@@ -597,6 +597,7 @@
   "session.move_failed": "Fekk ikki flutt til {place}",
   "session.place_offline": "{place} er ikki tøkt · steðgað við {time}",
   "session.stopped_by": "{person} steðgaði",
+  "session.view_only": "Tú sært, hvat {person} spælir. At stýra hvør øðrum er sløkt í hesum húsarhaldi.",
   "target.playing_now": "Spælir nú",
   "target.free": "Leys",
   "target.unreachable": "Fæst ikki samband við",

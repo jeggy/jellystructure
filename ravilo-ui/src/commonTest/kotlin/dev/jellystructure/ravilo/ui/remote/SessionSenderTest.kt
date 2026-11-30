@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.remote
 
 import dev.jellystructure.shared.tv.CastTrack
 import dev.jellystructure.shared.tv.SessionDetail
+import dev.jellystructure.shared.tv.SessionNextUp
 import dev.jellystructure.shared.tv.SessionOwner
 import dev.jellystructure.shared.tv.SessionTarget
 import dev.jellystructure.shared.tv.SessionView
@@ -41,6 +42,50 @@ class SessionSenderTest {
     @Test fun `an episodes number is its kicker and a films is none`() {
         assertEquals("S01E04", SessionSender.status(view(kind = "episode"), null, 0, 0, 0).kicker)
         assertNull(SessionSender.status(view(kind = "film"), null, 0, 0, 0).kicker)
+    }
+
+    // DEB-2667 (one-remote FR-2, FR-14) — an episode's kicker names its series; an older backend sends none.
+    @Test fun `an episodes kicker names its series and without one it is the code alone`() {
+        val ep = view(kind = "episode").copy(seriesName = "Tidewater")
+        assertEquals("Tidewater · S01E04", SessionSender.status(ep, null, 0, 0, 0).kicker)
+        assertEquals("S01E04", SessionSender.status(ep.copy(seriesName = null), null, 0, 0, 0).kicker)
+        assertEquals("S01E04", SessionSender.status(ep.copy(seriesName = " "), null, 0, 0, 0).kicker)
+        // A film carries no series and a song's kicker is its artist, whatever the row says.
+        assertNull(SessionSender.status(view(kind = "film").copy(seriesName = "Tidewater"), null, 0, 0, 0).kicker)
+        assertEquals("S01E04", SessionSender.status(view(kind = "music").copy(seriesName = "Tidewater"), null, 0, 0, 0).kicker)
+    }
+
+    // DEB-2667 — the countdown the place reported, counted down from the server's stamp on the server's own clock.
+    @Test fun `the next-up card counts down from the servers stamp and is mirrored on the status`() {
+        val v = view(kind = "episode")
+        val d = detail(v).copy(nextUp = SessionNextUp(secs = 10, title = "Low Water", at = 50_000))
+        val s = SessionSender.status(v, d, serverNowMs = 53_000, receivedAtMs = 1_000, nowMs = 2_000)   // 3 s + 1 s after the stamp
+        assertEquals(6, s.nextUpSecs)
+        assertEquals("Low Water", s.nextTitle)
+        assertFalse(s.stillWatching)
+        assertNull(SessionSender.status(v, detail(v), 53_000, 1_000, 2_000).nextUpSecs, "no card reported: none drawn")
+    }
+
+    @Test fun `the ask is mirrored with no countdown`() {
+        val v = view(kind = "episode")
+        val d = detail(v).copy(nextUp = SessionNextUp(secs = 0, title = "Low Water", asking = true, at = 50_000))
+        val s = SessionSender.status(v, d, serverNowMs = 52_000, receivedAtMs = 0, nowMs = 0)
+        assertTrue(s.stillWatching)
+        assertNull(s.nextUpSecs)
+    }
+
+    @Test fun `a card whose reports stopped is not drawn and an ended session draws none`() {
+        val v = view(kind = "episode")
+        val d = detail(v).copy(nextUp = SessionNextUp(secs = 10, title = "Low Water", at = 50_000))
+        assertEquals(0, nextUpSecsNow(d.nextUp, 61_000, 0, 0), "past its countdown it waits at 0 (autoplay off) while reports keep coming")
+        assertNull(nextUpSecsNow(d.nextUp, 50_000 + 10_000 + NEXT_UP_STALE_MS + 1, 0, 0), "…and goes when they stop")
+        assertNull(SessionSender.status(v.copy(state = "ended"), d, 52_000, 0, 0).nextUpSecs)
+        assertNull(nextUpSecsNow(null, 52_000, 0, 0))
+    }
+
+    @Test fun `the next-up control is offered only where the place lists the cancel`() {
+        assertTrue(serverCanNextUp(setOf("play", "nextup_cancel")))
+        assertFalse(serverCanNextUp(setOf("play", "next", "set_subtitle_size")), "an older place: absent, FR-5")
     }
 
     @Test fun `a paused or ended session is not playing and an ended one has nothing loaded`() {

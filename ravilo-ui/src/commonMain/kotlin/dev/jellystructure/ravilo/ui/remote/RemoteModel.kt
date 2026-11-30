@@ -4,6 +4,7 @@ import dev.jellystructure.ravilo.ui.seams.CastRemoteStatus
 import dev.jellystructure.ravilo.ui.sessions.CommandFeedback
 import dev.jellystructure.ravilo.ui.sessions.drawnPositionMs
 import dev.jellystructure.shared.tv.SessionDetail
+import dev.jellystructure.shared.tv.SessionNextUp
 import dev.jellystructure.shared.tv.SessionView
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -55,6 +56,32 @@ data class RemoteModel(
     /** DEB-2225 (FR-3, FR-4) — a song's or a book's own parts (the track, where it came from, the queue, the book); null for a film. */
     val music: MusicFace? = null,
 )
+
+/** DEB-2667 (one-remote FR-2, FR-14) — the next-up card is mirrored where the place's ops list `nextup_cancel` (it reports the card and obeys the cancel). */
+fun serverCanNextUp(ops: Set<String>): Boolean = "nextup_cancel" in ops
+
+/** DEB-2667 — a card whose reports stopped (the place went away, or its player closed) is not drawn after this long past its countdown. */
+const val NEXT_UP_STALE_MS = 45_000L
+
+/**
+ * DEB-2667 (FR-2) — the seconds the remote draws, counted down from the server's stamp on the report against the server's own
+ * clock (so a device clock that is minutes off still counts right, as [drawnPositionMs] does). Null = no card to draw: none is
+ * reported, or its reports stopped ([NEXT_UP_STALE_MS] past the countdown).
+ */
+fun nextUpSecsNow(nu: SessionNextUp?, serverNowMs: Long, receivedAtMs: Long, nowMs: Long): Int? {
+    if (nu == null) return null
+    if (serverNowMs <= 0 || nu.at <= 0) return nu.secs
+    val elapsed = (serverNowMs + (nowMs - receivedAtMs) - nu.at).coerceAtLeast(0L)
+    if (elapsed > nu.secs * 1000L + NEXT_UP_STALE_MS) return null
+    return (nu.secs - (elapsed / 1000L).toInt()).coerceAtLeast(0)
+}
+
+/** DEB-2667 (FR-2) — an episode's kicker on the server path: `{series} · S01E04`; with no series (an older backend) the code alone. */
+fun episodeKickerOf(seriesName: String?, code: String?): String? = when {
+    seriesName.isNullOrBlank() -> code
+    code.isNullOrBlank() -> seriesName
+    else -> "$seriesName · $code"
+}
 
 /** DEB-2961 (one-remote FR-2, FR-14) — the server driver's S · M · L row exists when the place's ops list the caption size. */
 fun serverCanSubtitleSize(ops: Set<String>): Boolean = "set_subtitle_size" in ops
@@ -178,7 +205,7 @@ object SessionSender {
         return CastRemoteStatus(
             itemId = null,
             title = v.title,
-            kicker = if (kicker) v.subtitle else null,
+            kicker = if (v.kind == "episode") episodeKickerOf(v.seriesName, v.subtitle) else if (kicker) v.subtitle else null,
             artUrl = v.artwork,
             positionMs = drawnPositionMs(v, serverNowMs, receivedAtMs, nowMs) ?: 0L,
             durationMs = v.durationMs ?: 0L,
@@ -194,6 +221,10 @@ object SessionSender {
             selectedAudio = audio.indexOfFirst { it.index == d?.audioIndex }.coerceAtLeast(0),
             selectedSub = subs.indexOfFirst { it.index == d?.subtitleIndex },
             subSize = d?.subSize?.firstOrNull()?.takeIf { it in "SML" } ?: 'M',   // DEB-2961 — absent = M
+            // DEB-2667 (FR-2, FR-14) — *Play in N* · *Watch credits*, or the ask, mirrored from the place; never on a card that ended.
+            nextUpSecs = if (ended || d?.nextUp?.asking == true) null else nextUpSecsNow(d?.nextUp, serverNowMs, receivedAtMs, nowMs),
+            nextTitle = d?.nextUp?.takeIf { !ended && nextUpSecsNow(it, serverNowMs, receivedAtMs, nowMs) != null }?.title,
+            stillWatching = !ended && d?.nextUp?.let { it.asking && nextUpSecsNow(it, serverNowMs, receivedAtMs, nowMs) != null } == true,
         )
     }
 }

@@ -91,6 +91,28 @@ class SessionWireTest {
         assertEquals("L", lenient.decodeFromString(SessionQueueReport.serializer(), """{"item_id":"i","sub_size":"L"}""").subSize)
     }
 
+    // DEB-2667 (one-remote FR-2, FR-14) — next-up and the series name are additive, and the cancel is an op like the rest.
+    @Test fun aNextUpCancelReadsAsThePlayersOwnControlAndTheReceiversNextupCancel() {
+        assertEquals(RemoteCommand.NextUpCancel, sessionRemoteCommand(SessionCommandRequest(op = "nextup_cancel")))
+        assertEquals("nextup_cancel", castCommandForSession(SessionCommandRequest(op = "nextup_cancel"), music = false)?.type)
+        assertTrue("nextup_cancel" in SESSION_OPS_CONTROL)
+        assertFalse("nextup_cancel" in SESSION_OPS_LEGACY)
+    }
+
+    @Test fun theNextUpAndSeriesFieldsAreOptionalOnTheWire() {
+        val v = SessionView(id = "s", revision = 1, owner = SessionOwner("u", "Anna"), kind = "episode", target = SessionTarget("app", "d", "TV", "tv"), state = "playing")
+        val old = lenient.decodeFromString(SessionDetail.serializer(), Json.encodeToString(SessionView.serializer(), v).let { """{"session":$it}""" })
+        assertNull(old.nextUp)
+        assertNull(old.session.seriesName)
+        assertNull(lenient.decodeFromString(SessionQueueReport.serializer(), """{"item_id":"i"}""").nextUp)
+        val sent = Json.encodeToString(SessionDetail.serializer(), SessionDetail(session = v.copy(seriesName = "Tidewater"), nextUp = SessionNextUp(secs = 9, title = "Low Water", at = 5)))
+        assertTrue("\"series_name\":\"Tidewater\"" in sent)
+        assertTrue("\"next_up\":{" in sent && "\"secs\":9" in sent)
+        val report = lenient.decodeFromString(SessionQueueReport.serializer(), """{"item_id":"i","next_up":{"secs":4,"asking":true}}""")
+        assertEquals(SessionNextUp(secs = 4, asking = true), report.nextUp)
+        assertEquals(EVENTS_FEATURE_NEXT_UP, "next_up")
+    }
+
     @Test fun anUnknownOpReadsAsNothing() = assertNull(sessionRemoteCommand(SessionCommandRequest(op = "teleport")))
 
     @Test fun aRoomsVolumeIsNotThePlayersOwn() = assertNull(sessionRemoteCommand(SessionCommandRequest(op = "set_volume", level = 40, castDeviceId = "room-1")))

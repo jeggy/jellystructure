@@ -104,6 +104,7 @@ private val KNOWN_FEATURES = setOf(EVENTS_FEATURE_SESSIONS, EVENTS_FEATURE_SESSI
     dev.jellystructure.shared.tv.EVENTS_FEATURE_GROUP_CONTROL,   // R371 — group_control
     dev.jellystructure.shared.tv.EVENTS_FEATURE_BOOK_SEEK,       // R369 (FR-R369-9) — a book-time seek
     dev.jellystructure.shared.tv.EVENTS_FEATURE_SUBTITLE_SIZE,   // DEB-2961 (one-remote FR-14) — set_subtitle_size
+    dev.jellystructure.shared.tv.EVENTS_FEATURE_NEXT_UP,         // DEB-2667 (one-remote FR-14) — the next-up mirror and nextup_cancel
     dev.jellystructure.shared.tv.EVENTS_FEATURE_SUPPORT)         // 320 (FR-320-10) — support_changed
 
 /** R380 (owner decision 2) — a TV's name as Cast shows it (`cast_name=`), kept beside its features as `castname:<name>`. */
@@ -130,6 +131,8 @@ internal data class SessionItem(
     val subtitle: String? = null,
     val artwork: String? = null,
     @SerialName("duration_ms") val durationMs: Long? = null,
+    /** DEB-2667 — an episode's series, for the remote's kicker; null for anything else. */
+    @SerialName("series_name") val seriesName: String? = null,
 )
 
 /**
@@ -172,6 +175,8 @@ internal data class SessionOptions(
     @SerialName("subtitle_index") val subtitleIndex: Int? = null,
     /** DEB-2961 — the caption size the target's film player reported (`S` · `M` · `L`); null = not reported. */
     @SerialName("sub_size") val subSize: String? = null,
+    /** DEB-2667 — the next-up card the target's film player last reported, stamped on receipt; null = none showing. */
+    @SerialName("next_up") val nextUp: dev.jellystructure.shared.tv.SessionNextUp? = null,
     /** Did the target report its queue (so `expect_index` / `queue_rev` mean something)? */
     @SerialName("queue_known") val queueKnown: Boolean = false,
     val rooms: List<SessionRoom> = emptyList(),
@@ -331,6 +336,7 @@ internal fun toView(
         title = cur?.title?.takeIf { visible },
         subtitle = cur?.subtitle?.takeIf { visible },
         artwork = cur?.artwork?.takeIf { visible },
+        seriesName = cur?.seriesName?.takeIf { visible && s.kind == SessionKind.EPISODE },
         target = SessionTarget(
             kind = targetKind, id = s.targetId,
             name = placeName(s),
@@ -351,6 +357,16 @@ internal fun toView(
         leftRoom = s.leftRoom, leftAt = s.leftAt, roomFailed = s.roomFailed, roomFailedAt = s.roomFailedAt,
     )
 }
+
+/**
+ * DEB-2667 — the next-up card a target reported, as the server keeps it: a report has no stamp, and the server's own
+ * clock on receipt is the one every remote counts down from. Every report is fresh evidence, so every one is stamped.
+ */
+internal fun nextUpStamped(reported: dev.jellystructure.shared.tv.SessionNextUp?, nowMs: Long): dev.jellystructure.shared.tv.SessionNextUp? =
+    reported?.copy(secs = reported.secs.coerceIn(0, NEXT_UP_MAX_SECS), title = reported.title?.take(200), at = nowMs)
+
+/** DEB-2667 — no card counts down longer than this; a report that says more is a broken one. */
+internal const val NEXT_UP_MAX_SECS = 600
 
 /** R371 (FR-R371-3) — the place line names the rooms in the order they joined: *A* · *A + B* · *A + 2*. */
 internal fun placeName(s: SessionRec): String {
@@ -1055,6 +1071,8 @@ class PlaybackSessions(
                 shuffle = r.shuffle ?: cur.options.shuffle, repeat = r.repeat ?: cur.options.repeat,
                 audioTracks = r.audioTracks, subtitleTracks = r.subtitleTracks, audioIndex = r.audioIndex, subtitleIndex = r.subtitleIndex,
                 subSize = r.subSize?.takeIf { it in dev.jellystructure.shared.tv.SUBTITLE_SIZES } ?: cur.options.subSize,
+                // DEB-2667 — a snapshot, not a sticky value: a report without one is the card gone. An unchanged card keeps its stamp.
+                nextUp = nextUpStamped(r.nextUp, now()),
                 rooms = r.members ?: cur.options.rooms,
             )
             if (!placeMoved && o == cur.options) return@withLock

@@ -755,7 +755,7 @@ fun RaviloApp(
                     features = dev.jellystructure.shared.tv.eventsFeaturesQuery(dev.jellystructure.ravilo.ui.support.SupportModel.withSupportFeature(   // DEB-1501 (FR-7)
                         dev.jellystructure.ravilo.ui.sessions.eventsFeaturesFor(isTvPlatform, obeysSessionCommands = true,
                             groupControl = dev.jellystructure.ravilo.ui.seams.platformGroupController() != null,
-                            bookSeek = dev.jellystructure.ravilo.ui.music.MusicEngine.supported, subtitleSize = true),
+                            bookSeek = dev.jellystructure.ravilo.ui.music.MusicEngine.supported, subtitleSize = true, nextUp = isTvPlatform),
                         mayFile = !isTvPlatform)),
                     onSupportChanged = { dev.jellystructure.ravilo.ui.support.SupportLane.changes.emit(it) },
                     onSessionList = { dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.onList(it) },
@@ -2306,6 +2306,15 @@ fun RaviloApp(
                 if (s.here) RemoteControl.dispatch(RemoteCommand.Next)
                 else dev.jellystructure.ravilo.ui.sessions.SessionRemote.command(s.id, dev.jellystructure.shared.tv.SessionCommandRequest(op = "next"))
             }
+            // DEB-2667 (one-remote FR-7) — the capsule's Stop does what the remote's does: this app's own link ends its cast, the server ends the rest.
+            castController.sessionStop = { s ->
+                val linked = castController.sender.link.value != dev.jellystructure.ravilo.ui.seams.CastLinkState.NONE
+                when {
+                    s.here -> RemoteControl.dispatch(RemoteCommand.Stop)
+                    linked && dev.jellystructure.ravilo.ui.remote.holdsLinkTo(s, castController.sender.deviceName.value) -> castController.stopCasting()
+                    else -> dev.jellystructure.ravilo.ui.sessions.SessionRemote.command(s.id, dev.jellystructure.shared.tv.SessionCommandRequest(op = "stop"))
+                }
+            }
         }
         // R324 — the music bridge reads the one controller; the screens read MusicPlayback, which follows the link.
         LaunchedEffect(castController) { dev.jellystructure.ravilo.ui.music.MusicCast.bind(castController) }
@@ -3719,6 +3728,7 @@ fun RaviloApp(
             onMore = { castController.openSheet(music = inMusic) },
             onPlayPause = { s -> castController.sessionPlayPause(s) },
             onNext = castController.sessionNext,
+            onStop = castController.sessionStop,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
         // R337 (FR-R337-8) — 600–1199 dp: the queue over the content, from the right.

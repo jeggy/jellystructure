@@ -234,11 +234,13 @@ hent
 henter
 her
 herind
+hinandens
 hjem
 hjemmeskærm
 hold
 holland
 huskes
+husstand
 hvad
 hvem
 hvis
@@ -526,6 +528,7 @@ slettede
 slut
 slutning
 slå
+slået
 snart
 som
 sonarr
@@ -559,6 +562,7 @@ stor
 storbritannien
 studie
 studier
+styring
 stå
 størrelse
 største

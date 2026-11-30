@@ -664,6 +664,11 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         }
     }
 
+    /** DEB-2667 — the next-episode card (or the ask) as a remote shows it: the seconds left, the next title, [asking]. Null for every other card. */
+    private fun nextUpMirror(): dev.jellystructure.shared.tv.SessionNextUp? =
+        if (!nextUpVisible || (creditsCardMode != CreditsCardMode.NEXT_EPISODE && !stillWatchingAsk)) null
+        else dev.jellystructure.shared.tv.SessionNextUp(secs = if (stillWatchingAsk) 0 else countdown.coerceAtLeast(0), title = inputs.nextEpisodeTitle, asking = stillWatchingAsk)
+
     /** One call for what `castSource` shows a cast remote — the closures are built here so the screen body carries none. */
     fun bindCastSource() {
         castSource.title = { itemTitle }
@@ -675,6 +680,9 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         // R245 FR-R245-8 — the remote's S · M · L is applied here, on the TV app, not only reported back; the screen's own effect is phone-only.
         castSource.setSubSize = { subtitleSize = it; player.setSubtitleScale(subtitleScale()) }
         castSource.next = { if (resolvedNextEpisodeId != null) advanceNext() }
+        // DEB-2667 (one-remote FR-2, FR-14) — the card a session remote mirrors, and its *Watch credits*.
+        castSource.nextUp = { nextUpMirror() }
+        castSource.cancelNextUp = { if (nextUpVisible && !stillWatchingAsk) stayThrough() }
     }
 
     // ─── The picker ──────────────────────────────────────────────────────────

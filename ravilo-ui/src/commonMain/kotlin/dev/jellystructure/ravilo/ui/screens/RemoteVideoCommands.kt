@@ -67,6 +67,8 @@ internal fun RemoteVideoCommands(
             override fun selectSubtitle(index: Int) { SessionVideoTracks.source?.selectSubtitleAt(index) }
             // DEB-2961 (one-remote FR-2, FR-14) — the S · M · L the cast road already applies (`bindCastSource.setSubSize`).
             override fun setSubtitleSize(size: String) { SessionVideoTracks.source?.setSubSize?.invoke(size.firstOrNull()?.takeIf { it in "SML" } ?: 'M') }
+            // DEB-2667 (one-remote FR-2, FR-14) — *Watch credits* from a session remote: the card's own second button.
+            override fun nextUpCancel() { SessionVideoTracks.source?.cancelNextUp?.invoke() }
         }
         val detach = RemoteControl.attachVideo(inputCounting(remote) { touched() })
         onDispose { detach() }
@@ -134,6 +136,10 @@ internal class CastVideoSource {
     var applyPick: (Int, PickerLanguage, PickerVersion) -> Unit = { _, _, _ -> }
     var setSubSize: (Char) -> Unit = {}
     var next: () -> Unit = {}
+    /** DEB-2667 — the next-up card the player is showing right now, as a remote mirrors it; null while none is. */
+    var nextUp: () -> dev.jellystructure.shared.tv.SessionNextUp? = { null }
+    /** DEB-2667 — *Watch credits*, as the card's own button. */
+    var cancelNextUp: () -> Unit = {}
 }
 
 /** R380 — the audio track at [index] of the flat list a remote shows, picked as the picker's OK picks it. */
@@ -158,16 +164,22 @@ internal fun CastVideoSource.selectSubtitleAt(index: Int) {
  * session's own id, so the session's place moves with the play (the entry advancing is not a new session) and a
  * remote lists the queue it is actually in. A player with no hand-over reports no queue, exactly as before.
  */
-internal fun sessionTracksReport(itemId: String, l: CastVideoLists?, subSize: Char? = null): SessionQueueReport? {
+internal fun sessionTracksReport(
+    itemId: String, l: CastVideoLists?, subSize: Char? = null, nextUp: dev.jellystructure.shared.tv.SessionNextUp? = null,
+): SessionQueueReport? {
     val place = SessionVideoTracks.place?.takeIf { it.ids.getOrNull(it.at) == itemId }
-    if (l == null || (l.audio.isEmpty() && l.subtitles.isEmpty())) return place?.let {
-        SessionQueueReport(sessionId = it.sessionId, itemId = itemId, queue = it.ids, queueRev = queueRevOf(it.ids), queueIndex = it.at)
+    if (l == null || (l.audio.isEmpty() && l.subtitles.isEmpty())) {
+        if (place == null && nextUp == null) return null
+        return SessionQueueReport(
+            sessionId = place?.sessionId, itemId = itemId, queue = place?.ids ?: emptyList(),
+            queueRev = place?.let { queueRevOf(it.ids) } ?: 0, queueIndex = place?.at ?: 0, nextUp = nextUp,
+        )
     }
     return SessionQueueReport(
         sessionId = place?.sessionId, itemId = itemId,
         queue = place?.ids ?: emptyList(), queueRev = place?.let { queueRevOf(it.ids) } ?: 0, queueIndex = place?.at ?: 0,
         audioTracks = l.audio, subtitleTracks = l.subtitles, audioIndex = l.selectedAudio, subtitleIndex = l.selectedSub,
-        subSize = subSize?.toString(),
+        subSize = subSize?.toString(), nextUp = nextUp,
     )
 }
 
@@ -193,7 +205,7 @@ internal object SessionVideoTracks {
         var last: SessionQueueReport? = null
         var sentAt = 0L
         while (true) {
-            val r = sessionTracksReport(itemId, source.lists(), source.subSize())
+            val r = sessionTracksReport(itemId, source.lists(), source.subSize(), source.nextUp())
             val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
             if (r != null && (r != last || now - sentAt >= RESEND_MS)) {
                 dev.jellystructure.ravilo.ui.sessions.SessionRemote.reportQueue(r)
@@ -257,6 +269,7 @@ internal fun inputCounting(inner: RemotePlayer, onInput: () -> Unit): RemotePlay
     override fun selectAudio(index: Int) { onInput(); inner.selectAudio(index) }
     override fun selectSubtitle(index: Int) { onInput(); inner.selectSubtitle(index) }
     override fun setSubtitleSize(size: String) { onInput(); inner.setSubtitleSize(size) }
+    override fun nextUpCancel() { onInput(); inner.nextUpCancel() }
     override fun queueAdd(trackId: String) { onInput(); inner.queueAdd(trackId) }
     override fun queuePlayNext(trackId: String) { onInput(); inner.queuePlayNext(trackId) }
     override fun queueMove(index: Int, to: Int) { onInput(); inner.queueMove(index, to) }

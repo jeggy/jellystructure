@@ -444,6 +444,9 @@ class CastController(
         if (dev.jellystructure.ravilo.ui.music.MusicCast.linked.value) dev.jellystructure.ravilo.ui.music.MusicPlayback.next() else command("next")
     }
 
+    /** DEB-2667 (one-remote FR-7) — Stop on the desktop capsule: the playback ends wherever it plays. R369's wiring sets this. */
+    var sessionStop: ((dev.jellystructure.shared.tv.SessionView) -> Unit)? = null
+
     /** R368 — a *Playing everywhere* row opened (R369 sets this to open the session's remote). */
     var openSession: (dev.jellystructure.shared.tv.SessionView) -> Unit = {}
 

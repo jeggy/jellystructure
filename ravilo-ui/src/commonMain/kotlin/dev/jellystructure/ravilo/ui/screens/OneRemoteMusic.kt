@@ -370,7 +370,7 @@ private fun SeekAndTransport(remote: OneRemote, face: MusicFace, onSheet: (Strin
             Text(if (s.durationMs > 0) "−" + fmtLen((s.durationMs - shown).coerceAtLeast(0L)) else "", color = colors.textSecondary, fontSize = 12.sp, fontFamily = Sora)
         }
     }
-    if (m.viewOnly) return
+    if (m.viewOnly) { ViewOnlyLine(m); return }
     Spacer(Modifier.height(10.dp))
     val alpha = if (!transportEnabled) 0.4f else if (m.feedback == CommandFeedback.DIM) 0.5f else 1f
     when {

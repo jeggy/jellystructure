@@ -123,13 +123,15 @@ internal fun bookSeekAllowed(kind: String, bookSeek: Boolean): Boolean = kind !=
  *  queue of songs' (2026-10-05: an episode's remote showed both). */
 internal fun opsFor(
     targetControl: Boolean, music: Boolean = true, kind: String = SessionKind.MUSIC, bookSeek: Boolean = false,
-    subtitleSize: Boolean = false,
+    subtitleSize: Boolean = false, nextUp: Boolean = false,
 ): List<String> =
     (if (targetControl) SESSION_OPS_LEGACY + SESSION_OPS_CONTROL else SESSION_OPS_LEGACY)
         .filter { music || (it != "set_shuffle" && it != "set_repeat") }
         .filter { it != "seek" || bookSeekAllowed(kind, bookSeek) }   // FR-R369-9
         // DEB-2961 (one-remote FR-5, FR-14) — only a picture has captions, and only a build that declared the op obeys it.
         .filter { it != "set_subtitle_size" || (subtitleSize && (kind == SessionKind.FILM || kind == SessionKind.EPISODE)) }
+        // DEB-2667 (one-remote FR-2, FR-14) — a next-up card is an episode's, and only a build that declared it obeys the cancel.
+        .filter { it != "nextup_cancel" || (nextUp && kind == SessionKind.EPISODE) }
 
 /** R371 — a music session's room ops, offered while an app can reach the speakers (the link holder or a relay). */
 internal fun roomOps(music: Boolean, reachable: Boolean): List<String> = if (music && reachable) listOf("add_room", "remove_room", "room_volume") else emptyList()
@@ -226,7 +228,8 @@ class SessionControl(
         val reach = (minter != null && holdsGroupControl(minter)) || relayAppFor(s) != null
         return opsFor(bus.hasFeature(s.targetId, EVENTS_FEATURE_SESSION_CONTROL), music = s.kind == SessionKind.MUSIC,
             kind = s.kind, bookSeek = bookSeekTarget(s),
-            subtitleSize = bus.hasFeature(s.targetId, dev.jellystructure.shared.tv.EVENTS_FEATURE_SUBTITLE_SIZE)) + roomOps(s.kind == SessionKind.MUSIC && s.targetKind != "app", reach)
+            subtitleSize = bus.hasFeature(s.targetId, dev.jellystructure.shared.tv.EVENTS_FEATURE_SUBTITLE_SIZE),
+            nextUp = bus.hasFeature(s.targetId, dev.jellystructure.shared.tv.EVENTS_FEATURE_NEXT_UP)) + roomOps(s.kind == SessionKind.MUSIC && s.targetKind != "app", reach)
     }
 
     /** FR-R369-9 — does the place this session plays at obey a book-time seek? A book never casts (R380 owner decision
@@ -290,6 +293,8 @@ class SessionControl(
         if (c.op == "seek" && !bookSeekAllowed(s.kind, bookSeekTarget(s))) return CommandResult.NotOffered
         // DEB-2961 — likewise a caption size for a place that never declared the op, or for a song.
         if (c.op == "set_subtitle_size" && "set_subtitle_size" !in opsOf(s)) return CommandResult.NotOffered
+        // DEB-2667 — likewise a next-up cancel for a place that never declared it, or for anything but an episode.
+        if (c.op == "nextup_cancel" && "nextup_cancel" !in opsOf(s)) return CommandResult.NotOffered
         val source = if (admin) "admin" else caller?.deviceId
         if (isRoomOp(c)) return roomCommand(s, c, source)
         val targetSocket = bus.isConnected(s.targetId)

@@ -87,7 +87,7 @@ suspend fun wirePlaybackSessions(
             val ep = series.episodes.firstOrNull { it.jellyfinId == itemId } ?: continue
             val code = episodeCode(ep.seasonNumber, ep.episodeNumber)
             return@describe SessionKind.EPISODE to SessionItem(itemId, series.title, code,
-                RaviloImageUrl.still(series.id, ep.filename, ep.episodeNumber), ep.tracks.fileDurationMs())
+                RaviloImageUrl.still(series.id, ep.filename, ep.episodeNumber), ep.tracks.fileDurationMs(), seriesName = series.title)
         }
         null
     }

@@ -111,6 +111,8 @@ fun eventsFeaturesFor(
     bookSeek: Boolean = false,
     /** DEB-2961 (one-remote FR-14) — this app's film player resizes its captions on a `set_subtitle_size`. */
     subtitleSize: Boolean = false,
+    /** DEB-2667 (one-remote FR-14) — this app's film player reports its next-up card and obeys `nextup_cancel` (the TV's). */
+    nextUp: Boolean = false,
 ): Set<String> {
     val base = when {
         isTv -> if (obeysSessionCommands) setOf(EVENTS_FEATURE_SESSIONS, EVENTS_FEATURE_SESSION_CONTROL) else emptySet()
@@ -124,6 +126,7 @@ fun eventsFeaturesFor(
     if (EVENTS_FEATURE_SESSION_CONTROL in base) {
         if (bookSeek) features = features + dev.jellystructure.shared.tv.EVENTS_FEATURE_BOOK_SEEK
         if (subtitleSize) features = features + dev.jellystructure.shared.tv.EVENTS_FEATURE_SUBTITLE_SIZE
+        if (nextUp) features = features + dev.jellystructure.shared.tv.EVENTS_FEATURE_NEXT_UP
     }
     return features
 }

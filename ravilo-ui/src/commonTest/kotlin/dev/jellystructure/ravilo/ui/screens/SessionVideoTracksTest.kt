@@ -64,6 +64,36 @@ class SessionVideoTracksTest {
         assertEquals("L", got)
     }
 
+    // DEB-2667 (one-remote FR-2, FR-14) — the card the player is showing rides the report, and a cancel reaches the player.
+    @Test fun `the report carries the next-up card and says none when there is none`() {
+        val card = dev.jellystructure.shared.tv.SessionNextUp(secs = 8, title = "Next one")
+        assertEquals(card, sessionTracksReport("film-1", lists, 'M', card)?.nextUp)
+        assertNull(sessionTracksReport("film-1", lists, 'M')?.nextUp)
+        // A player with no track lists yet still has a card to report.
+        assertEquals(card, sessionTracksReport("ep-1", null, null, card)?.nextUp)
+        assertNull(sessionTracksReport("ep-1", null, null, null), "nothing to say: no report")
+    }
+
+    @Test fun `a session's nextup_cancel reaches the player's own cancel`() {
+        var cancelled = 0
+        val player = object : dev.jellystructure.shared.tv.RemotePlayer {
+            override fun play() {}
+            override fun pause() {}
+            override fun toggle() {}
+            override fun stop() {}
+            override fun seekTo(positionMs: Long) {}
+            override fun seekBy(deltaMs: Long) {}
+            override fun next() {}
+            override fun previous() {}
+            override fun setVolume(level: Float, muted: Boolean) {}
+            override fun nextUpCancel() { cancelled++ }
+        }
+        val counted = inputCounting(player) {}
+        sessionRemoteCommand(dev.jellystructure.shared.tv.SessionCommandRequest(op = "nextup_cancel"))!!
+            .applyTo(counted, dev.jellystructure.shared.tv.RemoteVolume())
+        assertEquals(1, cancelled)
+    }
+
     /**
      * R370 (FR-R370-7, DEB-781) — a player that IS a handed-over queue's place reports the queue and where in it, so
      * the session's index follows the play instead of standing at the item the hand-over was started on.

@@ -597,6 +597,7 @@
   "session.move_failed": "Kunne ikke flytte til {place}",
   "session.place_offline": "{place} er offline · sat på pause ved {time}",
   "session.stopped_by": "{person} stoppede den",
+  "session.view_only": "Du kan se, hvad {person} afspiller. Styring af hinandens er slået fra i denne husstand.",
   "target.playing_now": "Spiller nu",
   "target.free": "Ledige",
   "target.unreachable": "Kan ikke nås",

@@ -230,6 +230,7 @@ class SessionPublisher(
             shuffle = s.options.shuffle, repeat = s.options.repeat ?: "off",
             audioTracks = s.options.audioTracks, subtitleTracks = s.options.subtitleTracks,
             audioIndex = s.options.audioIndex, subtitleIndex = s.options.subtitleIndex, subSize = s.options.subSize,
+            nextUp = s.options.nextUp.takeIf { visible },
             volume = s.options.volume, muted = s.options.muted == true,
             ops = if (s.live) (control?.opsOf(s) ?: opsOf(s)) else emptyList(),
             addable = s.options.addable,
