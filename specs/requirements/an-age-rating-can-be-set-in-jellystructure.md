@@ -158,14 +158,22 @@ sets them all, and the server decides each title's kind separately under FR-1. A
 and the section says how many were set and where they are now (*Set here*). With a long list, the bar stays in
 view while scrolling.
 
-### FR-10 — Two fixes to shipped CSS found by the round
+### FR-10 — Three fixes to shipped CSS found by the round
 
 - `.cert` gets `flex: none` and `white-space: nowrap`. Today, as a flex child in the 240 px rail, it shrinks and
   clips its code: `US PG-13` renders as `P 13` in the shipped cascade trace.
 - Amber **text** in the light theme takes the same darker value `wf.css` already gives `.badge.warn` under
   `[data-theme="light"]`. That includes the tab's existing *n unmapped* chip, which is hard to read in light today.
 
-Both are hand edits in production CSS. They go through the promotion gate in `design/PROCESS.md`, each with a
+- **Added 2026-11-30, found by the round's second revision:** in the 240 px rail, a cascade-trace row
+  (`.rc-tr`: region code, system name, outcome) paints its outcome *outside* the trace box whenever the
+  system name is long (*Medierådet*, *Statens medieråd*), because none of the three cells may shrink.
+  This is live on prod. Fix: in the rail, the row **stops being one line**. The region code and system
+  name stay on the first line, and the outcome (*used* chip, *no certification*, *not reached*) goes on a
+  second line under the name. One-property fixes (`overflow-wrap`, `min-width: 0`) were rendered and
+  they break or overlap the name, so they are not it.
+
+All of them are hand edits in production CSS. They go through the promotion gate in `design/PROCESS.md`, each with a
 line in `check-mobile-css.sh`.
 
 ### FR-11 — Tests
