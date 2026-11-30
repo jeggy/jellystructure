@@ -818,8 +818,6 @@ private val SECTION_TAB = mapOf(
     "sect-advanced" to "advanced",
 )
 // Phase 217 — the phase-162 tab is gone; its old `?tab=` value is unknown and the Phase-55 contract sends it to the default.
-/** The steps whose TOML preview carries the release-age tiers (the preview of the derived `[[scan.pipeline]]`). */
-private val FILE_CHECK_STEPS = setOf("verify_files", "check_track_lengths")
 
 private val SETTINGS_TABS = listOf("connections", "libraries", "processing", "metadata", "downloads", "notifications", "ai", "advanced")   // Phase 270 — "ai"
 
@@ -1873,26 +1871,6 @@ private fun buildToml(c: AppConfig): String = buildString {
         if (c.publicUrl.isNotBlank()) appendLine("public_url = \"${c.publicUrl}\"")   // Phase 227
     }
     appendLine("defer_while_playing = ${c.scan.deferWhilePlaying}")
-    for (step in c.scan.pipeline) {
-        appendLine()
-        appendLine("[[scan.pipeline]]")
-        appendLine("step = \"${step.step}\"")
-        if (!step.enabled) appendLine("enabled = false")
-        // Phase 261 (acceptance 3) — the two file-check steps carry their own three-tier cadence too.
-        if (step.step == "scan_files" || step.step in FILE_CHECK_STEPS) {
-            appendLine("recheck_unchanged = ${step.recheckUnchanged}")
-            if (step.recheckUnchanged) {
-                appendLine("refresh_this_year = \"${step.refreshThisYear}\"")
-                appendLine("refresh_1_5y = \"${step.refresh1To5y}\"")
-                appendLine("refresh_older = \"${step.refreshOlder}\"")
-            }
-        }
-        if (step.step in listOf("pull_tmdb", "fetch_artwork")) appendLine("scope = \"${step.scope}\"")
-        if (step.step == "write_nfo") appendLine("overwrite = ${step.overwrite}")
-        if (step.step == "notify") appendLine("on = \"${step.on}\"")
-        if (step.step == "wait") appendLine("minutes = ${step.minutes}")
-        if (step.step == "build_recommendations" || step.step == "build_suggestions") appendLine("rebuild_every = \"${step.rebuildEvery}\"")  // Phases 269, 274
-    }
     if (c.avsync.enabled) {   // Phase 317 (FR-317-13)
         appendLine()
         appendLine("[avsync]")
