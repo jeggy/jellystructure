@@ -969,6 +969,34 @@ fun RaviloApp(
                 }
             }
         }
+        // DEB-6552 (DEB-4390, FR-7) — a film-side page in the stack whose own load failed is tried again by its store;
+        // a retained store no longer in the stack stops. Keys are the ones the destinations register below.
+        LaunchedEffect(stack) {
+            val live = HashSet<String>()
+            stack.forEach { d ->
+                when (d) {
+                    is Dest.ChannelView -> live += "channel:${d.displayName}:${d.channel.id}"
+                    is Dest.SeededBrowse -> live += "seededBrowse:${d.displayName}:${d.title}:${d.continueWatching}:${d.channelId}:${d.recommendations}"
+                    is Dest.Browse -> { live += "library:${d.displayName}:${d.kind}"; live += "seededTab:${d.displayName}:${d.kind}" }
+                    is Dest.MovieDetail -> live += "movie:${d.displayName}:${d.itemId}"
+                    is Dest.SeriesDetail -> live += "series:${d.displayName}:${d.itemId}"
+                    else -> {}
+                }
+            }
+            storeRegistry.forEach { (key, s) ->
+                val inStack = key in live
+                when (s) {
+                    is ChannelStore -> s.setInStack(inStack)
+                    is SeededBrowseStore -> s.setInStack(inStack)
+                    is MovieDetailStore -> s.setInStack(inStack)
+                    is SeriesDetailStore -> s.setInStack(inStack)
+                }
+            }
+        }
+        // DEB-6552 (FR-7) — a socket open is a nudge for a failed page, and for the tiles waiting on FR-1's schedule.
+        LaunchedEffect(Unit) {
+            serverOpens.drop(1).collect { dev.jellystructure.ravilo.ui.seams.ArtworkRetrySignal.nudge() }
+        }
         // DEB-4091 FR-4 — one socket-open collector recovers every retained music entry loader, including hidden Browse chips.
         LaunchedEffect(Unit) {
             serverOpens.drop(1).collectLatest {

@@ -45,6 +45,11 @@ import androidx.compose.runtime.setValue
 import dev.jellystructure.ravilo.ui.components.LoadErrorState
 import dev.jellystructure.ravilo.ui.components.LoadErrorKind
 import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
+import dev.jellystructure.ravilo.ui.components.classifyLoadFailure
+import dev.jellystructure.ravilo.ui.seams.PageAttempt
+import dev.jellystructure.ravilo.ui.seams.PageRetry
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.Color
@@ -267,6 +272,7 @@ class SeededBrowseStore(
 
     fun load() {
         loadJob?.cancel()
+        pageRetry.cancel()
         // R187 (FR-RV-BROWSE1-10) — a return re-fetches (the watched ✓ must be fresh) but keeps the list on
         // screen until the new one lands, as R40 says a kept store does. Going through Loading took the grid
         // out of composition and flashed "Loading…" on every Back.
@@ -288,25 +294,43 @@ class SeededBrowseStore(
             }
         }
         loadJob = scope.launch {
-            val next = runCatching {
-                if (recommendations) {
-                    SeededBrowseState.Loaded(apiClient.recommendations(channelId).items)
-                } else if (continueWatching) {
-                    val items = apiClient.continueAll(channelId)
-                    SeededBrowseState.Loaded(items.map { BrowseCard(card = it) })
-                } else {
-                    val resp = apiClient.browseSeeded(seedQuery, seedMediaKind)
-                    boxSetNames = resp.boxSets.associate { it.id to it.name }   // DEB-4077 (FR-8)
-                    peopleNames = resp.people.mapNotNull { p -> p.id?.let { it.toString() to p.name } }.toMap()   // R325
-                    SeededBrowseState.Loaded(resp.items)
-                }
-            }.getOrElse { SeededBrowseState.Error(it.message ?: "", loadErrorKindOf(it)) }
+            val r = runCatching { fetchLoaded() }
+            failureRetryable = r.isFailure && classifyLoadFailure(r.exceptionOrNull()).retryable
+            val next = r.getOrElse { SeededBrowseState.Error(it.message ?: "", loadErrorKindOf(it)) }
             // A superseded load (runCatching also catches its cancellation) and a failed refresh both leave
             // the screen as it is: stale titles beat an error page over a list the viewer was reading.
             if (!isActive || (refreshing && next is SeededBrowseState.Error)) return@launch
             _state.value = next
+            pageRetry.update(retryable = failureRetryable)
         }
     }
+
+    private suspend fun fetchLoaded(): SeededBrowseState.Loaded =
+        if (recommendations) {
+            SeededBrowseState.Loaded(apiClient.recommendations(channelId).items)
+        } else if (continueWatching) {
+            val items = apiClient.continueAll(channelId)
+            SeededBrowseState.Loaded(items.map { BrowseCard(card = it) })
+        } else {
+            val resp = apiClient.browseSeeded(seedQuery, seedMediaKind)
+            boxSetNames = resp.boxSets.associate { it.id to it.name }   // DEB-4077 (FR-8)
+            peopleNames = resp.people.mapNotNull { p -> p.id?.let { it.toString() to p.name } }.toMap()   // R325
+            SeededBrowseState.Loaded(resp.items)
+        }
+
+    private var failureRetryable = false
+
+    /** DEB-6552 (DEB-4390, FR-7) — a failed first load is tried again, quietly, while this page is in the stack. */
+    private val pageRetry = PageRetry(scope, isError = { _state.value is SeededBrowseState.Error }, attempt = {
+        val r = runCatching { fetchLoaded() }
+        currentCoroutineContext().ensureActive()
+        val loaded = r.getOrNull()
+        if (loaded != null) { if (_state.value is SeededBrowseState.Error) _state.value = loaded; PageAttempt.LOADED }
+        else if (classifyLoadFailure(r.exceptionOrNull()).retryable) PageAttempt.RETRY else PageAttempt.VERDICT
+    })
+
+    /** DEB-6552 (FR-7) — the navigation stack holds this page (or no longer does). */
+    fun setInStack(inStack: Boolean) = pageRetry.update(inStack, failureRetryable)
 }
 
 private fun yearDecade(year: Int?): String? = year?.let { "${(it / 10) * 10}s" }

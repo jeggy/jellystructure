@@ -1,5 +1,9 @@
 package dev.jellystructure.ravilo.ui.seams
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -57,4 +61,57 @@ class ForegroundEvictGate {
     }
 
     companion object { const val THRESHOLD_MS = 60_000L }
+}
+
+/** DEB-6552 (DEB-4390, FR-7) — what one quiet attempt at a failed page came to. */
+internal enum class PageAttempt {
+    /** The page loaded: the loop is over. */
+    LOADED,
+    /** No answer, 408, 429 or 5xx: try again on the schedule. */
+    RETRY,
+    /** A verdict (REAUTH, 403, 404, other 4xx): never retried by itself. */
+    VERDICT,
+}
+
+/**
+ * DEB-6552 (DEB-4390, FR-7) — a kept page store whose own load failed is tried again, quietly, on FR-1's schedule
+ * (1, 2, 4, 8, 16 s, then every 30) and at once on [ArtworkRetrySignal]; a nudge restarts the schedule from its first
+ * step. The store says whether its page is in the navigation stack ([update]), whether the failure it holds can be
+ * retried, and how to make one attempt; the loop runs only while all three hold and the store [isError].
+ * The error view is the store's state and is never touched here — [attempt] writes only a success.
+ */
+internal class PageRetry(
+    private val scope: CoroutineScope,
+    private val isError: () -> Boolean,
+    private val attempt: suspend () -> PageAttempt,
+    private val signal: StateFlow<Int> = ArtworkRetrySignal.nudges,
+    private val delayMs: (Int) -> Long = ArtworkRetry::delayMs,
+) {
+    private var job: Job? = null
+    private var inStack = false
+
+    /** The page entered or left the stack, or a load just ended: start the loop when it is wanted, stop it when not. */
+    fun update(inStack: Boolean = this.inStack, retryable: Boolean) {
+        this.inStack = inStack
+        if (!inStack || !retryable || !isError()) { cancel(); return }
+        if (job?.isActive == true) return
+        job = scope.launch { run() }
+    }
+
+    /** A load started (the Retry press, a new id): the schedule is over; a failure of that load starts it afresh. */
+    fun cancel() { job?.cancel(); job = null }
+
+    private suspend fun run() {
+        var failures = 1
+        var seen = signal.value
+        while (scope.isActive && isError()) {
+            val nudged = withTimeoutOrNull(delayMs(failures)) { signal.first { it != seen }; true } ?: false
+            seen = signal.value
+            if (!isError()) return
+            when (attempt()) {
+                PageAttempt.LOADED, PageAttempt.VERDICT -> return
+                PageAttempt.RETRY -> failures = if (nudged) 1 else failures + 1
+            }
+        }
+    }
 }

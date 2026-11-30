@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import dev.jellystructure.ravilo.ui.components.LoadErrorState
 import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
+import dev.jellystructure.ravilo.ui.components.classifyLoadFailure
+import dev.jellystructure.ravilo.ui.seams.PageAttempt
+import dev.jellystructure.ravilo.ui.seams.PageRetry
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -95,6 +100,23 @@ class ChannelStore(private val apiClient: TvApiClient) {
     }
     private var loadJob: Job? = null
     private var currentId: String? = null
+    private var failureRetryable = false
+
+    /** DEB-6552 (DEB-4390, FR-7) — a failed first load is tried again, quietly, while this page is in the stack. */
+    private val pageRetry = PageRetry(scope, isError = { _state.value is HomeState.Error }, attempt = {
+        val id = currentId
+        if (id == null) PageAttempt.VERDICT else {
+            val r = runCatching { apiClient.getChannel(id) }
+            currentCoroutineContext().ensureActive()
+            val feed = r.getOrNull()
+            if (feed != null && _state.value is HomeState.Error) { _state.value = HomeState.Loaded(feed.deduped()); PageAttempt.LOADED }
+            else if (feed != null) PageAttempt.LOADED
+            else if (classifyLoadFailure(r.exceptionOrNull()).retryable) PageAttempt.RETRY else PageAttempt.VERDICT
+        }
+    })
+
+    /** DEB-6552 (FR-7) — the navigation stack holds this page (or no longer does). */
+    fun setInStack(inStack: Boolean) = pageRetry.update(inStack, failureRetryable)
 
     init {
         // R147: patch channel-row tiles in place when a watched-state change is broadcast.
@@ -114,10 +136,14 @@ class ChannelStore(private val apiClient: TvApiClient) {
         if (currentId == channelId && _state.value is HomeState.Loaded) { if (returnGate.consumeReturn()) refresh(silent = true); return }
         currentId = channelId
         loadJob?.cancel()
+        pageRetry.cancel()
         _state.value = HomeState.Loading
         loadJob = scope.launch {
-            _state.value = runCatching { HomeState.Loaded(apiClient.getChannel(channelId).deduped()) }
-                .getOrElse { HomeState.Error(it.message ?: "", loadErrorKindOf(it)) }
+            val r = runCatching { apiClient.getChannel(channelId).deduped() }
+            currentCoroutineContext().ensureActive()
+            failureRetryable = r.isFailure && classifyLoadFailure(r.exceptionOrNull()).retryable
+            _state.value = r.map { HomeState.Loaded(it) }.getOrElse { HomeState.Error(it.message ?: "", loadErrorKindOf(it)) }
+            pageRetry.update(retryable = failureRetryable)
         }
     }
 

@@ -2,6 +2,11 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.components.LoadErrorKind
 import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
+import dev.jellystructure.ravilo.ui.components.classifyLoadFailure
+import dev.jellystructure.ravilo.ui.seams.PageAttempt
+import dev.jellystructure.ravilo.ui.seams.PageRetry
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import dev.jellystructure.ravilo.ui.music.writeFailedToast
 import dev.jellystructure.shared.tv.CardPlayState
 import dev.jellystructure.shared.tv.MediaCard
@@ -95,6 +100,26 @@ class MovieDetailStore(
     // and silently clobber it. Bump on every load(); a coroutine only writes _state if its own
     // generation is still current when it resumes.
     private var loadGen = 0
+    private var failureRetryable = false
+
+    /** DEB-6552 (DEB-4390, FR-7) — a failed first load is tried again, quietly, while this page is in the stack. */
+    private val pageRetry = PageRetry(scope, isError = { _state.value is MovieDetailState.Error }, attempt = {
+        val id = currentId
+        if (id == null) PageAttempt.VERDICT else {
+            val gen = loadGen
+            val r = runCatching { apiClient.getMovie(id) }
+            currentCoroutineContext().ensureActive()
+            val detail = r.getOrNull()
+            if (detail != null) {
+                if (gen == loadGen && _state.value is MovieDetailState.Error) { _openingCard.value = null; _state.value = MovieDetailState.Loaded(detail); readPlaystate(id) }
+                PageAttempt.LOADED
+            }
+            else if (classifyLoadFailure(r.exceptionOrNull()).retryable) PageAttempt.RETRY else PageAttempt.VERDICT
+        }
+    })
+
+    /** DEB-6552 (FR-7) — the navigation stack holds this page (or no longer does). */
+    fun setInStack(inStack: Boolean) = pageRetry.update(inStack, failureRetryable)
 
     /** R40/R84: when this id is already loaded (retained store, re-entry), keep it on screen and
      *  refresh silently — no Loading flash. First load (or a new id) shows Loading normally. */
@@ -102,6 +127,7 @@ class MovieDetailStore(
         if (currentId == id && _state.value is MovieDetailState.Loaded) { refreshSilent(id); return }
         currentId = id
         loadJob?.cancel()
+        pageRetry.cancel()
         val gen = ++loadGen
         _playstateOverlay.value = emptyMap()
         openedWith = card
@@ -119,7 +145,9 @@ class MovieDetailStore(
                     ?.let { _playstateOverlay.value = it }
             } else {
                 val cause = result.exceptionOrNull()
+                failureRetryable = classifyLoadFailure(cause).retryable
                 _state.value = MovieDetailState.Error(cause?.message ?: "", loadErrorKindOf(cause))
+                pageRetry.update(retryable = failureRetryable)
             }
         }
     }
@@ -221,12 +249,33 @@ class SeriesDetailStore(
     // R207 — see MovieDetailStore's identical doc comment: guards against a stale cancelled job's
     // write landing after a newer job's and clobbering it.
     private var loadGen = 0
+    private var failureRetryable = false
+
+    /** DEB-6552 (DEB-4390, FR-7) — a failed first load is tried again, quietly, while this page is in the stack. */
+    private val pageRetry = PageRetry(scope, isError = { _state.value is SeriesDetailState.Error }, attempt = {
+        val id = currentId
+        if (id == null) PageAttempt.VERDICT else {
+            val gen = loadGen
+            val r = runCatching { apiClient.getSeries(id) }
+            currentCoroutineContext().ensureActive()
+            val detail = r.getOrNull()
+            if (detail != null) {
+                if (gen == loadGen && _state.value is SeriesDetailState.Error) { _openingCard.value = null; _state.value = SeriesDetailState.Loaded(detail); readPlaystate() }
+                PageAttempt.LOADED
+            }
+            else if (classifyLoadFailure(r.exceptionOrNull()).retryable) PageAttempt.RETRY else PageAttempt.VERDICT
+        }
+    })
+
+    /** DEB-6552 (FR-7) — the navigation stack holds this page (or no longer does). */
+    fun setInStack(inStack: Boolean) = pageRetry.update(inStack, failureRetryable)
 
     /** R40/R84: re-entry with the same id keeps the cached detail and refreshes silently (no flash). */
     fun load(id: String, card: MediaCard? = null) {
         if (currentId == id && _state.value is SeriesDetailState.Loaded) { refreshSilent(id); return }
         currentId = id
         loadJob?.cancel()
+        pageRetry.cancel()
         val gen = ++loadGen
         _playstateOverlay.value = emptyMap()
         openedWith = card
@@ -249,7 +298,9 @@ class SeriesDetailStore(
                 }
             } else {
                 val cause = result.exceptionOrNull()
+                failureRetryable = classifyLoadFailure(cause).retryable
                 _state.value = SeriesDetailState.Error(cause?.message ?: "", loadErrorKindOf(cause))
+                pageRetry.update(retryable = failureRetryable)
             }
         }
     }
