@@ -50,16 +50,4 @@ class PipelinePlanTest {
     fun `a plan of discovery alone is what the dialog starts without asking`() {
         assertEquals(listOf("scan_files"), pipelinePlan(cfg(PipelineStep(step = "scan_files"), PipelineStep(step = "pull_tmdb", enabled = false))).map { it.step })
     }
-
-    @Test
-    fun `the skip body — named steps skipped and scan_files ignored`() {
-        assertEquals(setOf("detect_segments", "verify_files"), parseSkipSteps("""{"skipSteps":["detect_segments","scan_files","verify_files"]}"""))
-    }
-
-    @Test
-    fun `no body or an empty body or junk is no skip — curl and an older frontend still start a full run`() {
-        for (body in listOf("", "{}", "not json", """{"skipSteps":null}""", """{"other":1}""")) {
-            assertEquals(emptySet(), parseSkipSteps(body), "body: $body")
-        }
-    }
 }

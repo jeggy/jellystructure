@@ -204,7 +204,7 @@ class ConfigStore(private val filePath: String) {
      *  `MetadataRoutes.kt` for the call sites now surfacing it. */
     suspend fun update(config: AppConfig): Boolean = mutex.withLock {
         val supportWas = supportAvailable
-        _config = ProcessingCarryOver.settle(config)   // DEB-1664 (FR-2.4) — every save also writes the derived pipeline
+        _config = ProcessingCarryOver.settle(config)   // DEB-1664 (FR-2.4) — the derived pipeline follows the features, in memory only
         val ok = persist()
         // Phase 320 (FR-320-1) — saving or removing the AI key, and changing `[support] enabled`, both change what
         // `supportEnabled` reports. Here rather than in the one route that happens to carry the key today: every writer
@@ -232,7 +232,8 @@ class ConfigStore(private val filePath: String) {
     private suspend fun persist(): Boolean {
         val tmp = "$filePath.tmp"
         val result = runCatching {
-            val content = toml.encodeToString(AppConfig.serializer(), _config)
+            // DEB-1664 (FR-2.4) — the pipeline the engine reads is derived from `[processing]` in memory; it is not written back.
+            val content = toml.encodeToString(AppConfig.serializer(), _config.copy(scan = _config.scan.copy(pipeline = emptyList())))
             FileIo.writeText(Path(tmp), content)   // Phase 134: use{}-scoped
             // Security fix (2026-08-02 review, finding M7) — config.toml holds every secret this
             // instance knows (Jellyfin admin token, TMDB/*arr/Seerr keys, qBittorrent password, the

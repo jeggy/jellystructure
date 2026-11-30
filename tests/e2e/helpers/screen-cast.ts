@@ -178,7 +178,7 @@ export async function scannedItemId(request: APIRequestContext, phoneToken: stri
   let id = await find();
   if (!id) {
     await request.post("/api/auth/login", { data: admin });
-    await request.post("/api/scan"); // a 409 (a scan already running) is as good as a start
+    await request.post("/api/processing/scan"); // a 409 (a scan already running) is as good as a start
     await expect.poll(async () => (id = await find()) ?? "", { timeout: 180_000, intervals: [2_000] }).not.toBe("");
   }
   expect(id, `${title} was not found via /api/tv/search`).toBeTruthy();

@@ -27,8 +27,6 @@ import dev.jellystructure.media.ProbeDiagnosis
 import dev.jellystructure.media.LogoDownloader
 import dev.jellystructure.media.MediaHistory
 import dev.jellystructure.media.MediaStore
-import dev.jellystructure.media.parseSkipSteps
-import dev.jellystructure.media.pipelinePlanRows
 import dev.jellystructure.media.MkvpropeditRunner
 import dev.jellystructure.media.PipelineDeps
 import dev.jellystructure.media.ProcessingViews
@@ -2069,34 +2067,8 @@ fun Route.mediaRoutes(
         }
     }
 
-    post("/scan") {
-        // Bug fix (2026-09-05, phase 178) — FR-178-2's own invariant is "an explicit human action always
-        // wins": a scheduled/event-driven run merely parked in awaitPlaybackClear (waiting for a TV to
-        // stop) must yield to a manual click, not 409 it away. Live incident: a kids-show marathon on
-        // stue TV held the hourly scheduled scan deferred for 3+ hours straight, during which every
-        // manual "Scan" click from the admin UI was flatly rejected — the exact opposite of what this
-        // phase promises. A genuinely RUNNING (non-deferred) scan still 409s; only the deferred-and-idle
-        // case is preempted, and safely — nothing has scanned yet, so nothing is lost (cancelRun sets
-        // CANCELLED synchronously before this returns; the old job's own wind-down never touches
-        // scan_state, so there is no race with the fresh startNew() below).
-        if (scanTracker.running && !scanTracker.deferred) {
-            call.respond(HttpStatusCode.Conflict, mapOf("error" to "scan already running"))
-            return@post
-        }
-        if (scanTracker.running) scanTracker.cancelRun(appScope)
-        val libraryId = call.request.queryParameters["library"]?.takeIf { it.isNotBlank() }
-        // Phase 175 — honors the freshness/cooldown filter like every other trigger (previously it
-        // always processed the whole library unconditionally). `?full=true` bypasses it.
-        val full = call.request.queryParameters["full"] == "true"
-        // Phase 265 (FR-265-4): the same optional one-run skip as /pipeline/run, through the same parser.
-        val skipSteps = parseSkipSteps(runCatching { call.receiveText() }.getOrDefault(""))
-        val jobId = scanTracker.startNew()
-        launchScanRun(jobId, "manual", scanTracker, appScope, configStore, pipelineDeps, libraryId = libraryId, full = full, skipSteps = skipSteps)
-        call.respond(HttpStatusCode.Accepted, mapOf("status" to "started", "library" to (libraryId ?: "all")))
-    }
-
     // DEB-1664 (FR-5, FR-6, FR-9.1) — the Scan dialog's start: Find new & changed over the chosen library, then every part the dialog left ticked,
-    // over what is due or, with `recheckAll`, over every title. The same run as POST /scan (FR-178-2's preemption included).
+    // over what is due or, with `recheckAll`, over every title. A running scan that is only waiting for a TV to stop is preempted by it (FR-178-2); the old `POST /scan` it replaced is removed (FR-9.2).
     post("/processing/scan") {
         val body = runCatching { call.receiveText() }.getOrDefault("")
         val req = if (body.isBlank()) ScanRunRequest()
@@ -2154,41 +2126,6 @@ fun Route.mediaRoutes(
             onlyFeatures = if (wholeLibrary) setOf(id) else null, skipNames = emptyList(),   // what a *Run now* leaves out is not a person's untick, so History names none
         )
         call.respond(HttpStatusCode.Accepted, ActivityRunStarted("started", "Started ${feature.name}.", jobId))
-    }
-
-    // Phase 265 (FR-265-5) — what a manual run would execute right now, in order: the pre-run dialog's list.
-    get("/pipeline/plan") {
-        call.respond(pipelinePlanRows(configStore.current))
-    }
-
-    // Phase 93c / 175 — runs through the exact same launchScanRun() every other trigger uses now
-    // (manual click on any page, scheduler, startup); the only thing specific to this route is Phase
-    // 154's optional one-run step skip from the pre-run dialog.
-    post("/pipeline/run") {
-        // See the matching comment on POST /scan above — same FR-178-2 preemption.
-        if (scanTracker.running && !scanTracker.deferred) {
-            call.respond(HttpStatusCode.Conflict, mapOf("error" to "scan already running"))
-            return@post
-        }
-        if (scanTracker.running) scanTracker.cancelRun(appScope)
-        val full = call.request.queryParameters["full"] == "true"
-        // Phase 154 (FR-PIPE1-6): optional per-run step skip from the pre-run dialog. Read defensively so
-        // a bodyless call (the pre-154 client, curl, the command palette) keeps working unchanged. This is
-        // a ONE-RUN filter — nothing is written to config, and the scheduled path never sees it.
-        // scan_files is never skippable: runPipeline runs discovery regardless of whether it's in the
-        // list (its own default-PipelineStep fallback), so honouring it here would be a lie (FR-PIPE1-4).
-        val skipSteps = parseSkipSteps(runCatching { call.receiveText() }.getOrDefault(""))   // Phase 265 — one parser for both routes
-        val jobId = scanTracker.startNew()
-        val pipeline = launchScanRun(jobId, "manual", scanTracker, appScope, configStore, pipelineDeps, full = full, skipSteps = skipSteps)
-        // Bug fix (2026-07-03): mapOf("status" to "started", "steps" to pipeline.size) mixes a
-        // String and an Int, inferring Map<String, Any> — kotlinx.serialization's default Json can't
-        // serialize Any without a polymorphic module, so respond() threw here on every successful
-        // start. The frontend's post() call then errored (never seeing the 202 that was already
-        // committed), landing in runCatching's default and showing "Failed to start pipeline" even
-        // though the pipeline had, in fact, started correctly — the exact "it says failed but
-        // something did start running" symptom. Every sibling route (e.g. POST /api/scan two routes
-        // up) happens to only ever mix String values, which is why only this one route hit it.
-        call.respond(HttpStatusCode.Accepted, mapOf("status" to "started", "steps" to pipeline.size.toString()))
     }
 
     // Phase 178 §FR-178-4 — "Run anyway" for a run currently sitting in PipelineEngine.awaitPlaybackClear

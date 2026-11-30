@@ -191,7 +191,7 @@ class ProcessingFeaturesTest {
     // ── the file ────────────────────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `a prod shaped file gains processing on load and keeps a pipeline`() {
+    fun `a prod shaped file gains processing on load and keeps a pipeline in memory only`() {
         val path = pathFor("carry")
         platform.posix.remove(path)
         // what a pre-features install wrote: a pipeline and a schedule, no [processing]
@@ -199,12 +199,32 @@ class ProcessingFeaturesTest {
         val cfg = load(path).current
         assertNotNull(cfg.processing, "[processing] is carried over at load")
         assertEquals("30 */1 * * *", cfg.processing!!.find.schedule)
-        assertTrue(cfg.scan.pipeline.isNotEmpty(), "[[scan.pipeline]] is still written for a rolled-back image")
+        assertTrue(cfg.scan.pipeline.isNotEmpty(), "the engine still reads the pipeline the features derive to")
         val text = runBlocking { FileIo.readText(Path(path)) }
-        assertTrue("[processing" in text && "[[scan.pipeline]]" in text, "the file has both")
+        assertTrue("[processing" in text, "the file has [processing]")
+        assertFalse("[[scan.pipeline]]" in text, "and the carry-over's write drops the legacy block (FR-2.4)")
         val again = load(path).current
         assertEquals(cfg.processing, again.processing, "every [processing] key round-trips through the file")
-        assertEquals(cfg.scan.pipeline, again.scan.pipeline)
+        assertEquals(cfg.scan.pipeline, again.scan.pipeline, "and the same pipeline is derived again")
+        platform.posix.remove(path)
+    }
+
+    @Test
+    fun `a save writes no scan pipeline so a file that still holds one loses it`() {
+        val path = pathFor("save-no-pipeline")
+        platform.posix.remove(path)
+        runBlocking { FileIo.writeText(Path(path), legacyToml(prod())) }
+        val derived = load(path).current.scan.pipeline.map { it.step }
+        // a file that already has [processing] and still holds the old block, as prod's does
+        runBlocking { FileIo.writeText(Path(path), FileIo.readText(Path(path)) + legacyToml(prod()).substringAfter("[scan]")) }
+        assertTrue("[[scan.pipeline]]" in runBlocking { FileIo.readText(Path(path)) })
+        val reloaded = load(path)
+        assertNotNull(reloaded.current.processing)
+        assertTrue(runBlocking { reloaded.update(reloaded.current.copy(behavior = reloaded.current.behavior.copy(fetchImages = false))) })
+        val text = runBlocking { FileIo.readText(Path(path)) }
+        assertTrue("[processing" in text)
+        assertFalse("[[scan.pipeline]]" in text, "a save no longer writes [[scan.pipeline]] (FR-2.4)")
+        assertEquals(derived, load(path).current.scan.pipeline.map { it.step }, "the engine's pipeline is still derived at load")
         platform.posix.remove(path)
     }
 

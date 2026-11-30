@@ -72,6 +72,18 @@ test.describe.serial("Scan dialog (DEB-1664, FR-5)", () => {
     expect((await page.request.post("/api/processing/scan", { data: { library: "no-such-library" } })).status()).toBe(404);
   });
 
+  // DEB-6425 (DEB-1664, FR-9.2) — the three routes kept for one release are gone. A POST finds no route (404); the GET falls to the admin's
+  // `{...}` page route and answers 200 text/html, so the proof is "not the JSON a started run answers" and "nothing is running afterwards".
+  test("POST /api/scan, POST /api/pipeline/run and GET /api/pipeline/plan no longer start or list a run", async () => {
+    for (const res of [await page.request.post("/api/scan?full=true"), await page.request.post("/api/pipeline/run")]) {
+      expect(res.status()).not.toBe(202);
+      expect(res.headers()["content-type"] ?? "").not.toContain("json");
+    }
+    const plan = await page.request.get("/api/pipeline/plan");
+    expect(plan.headers()["content-type"] ?? "").not.toContain("json");
+    expect((await (await page.request.get("/api/scan/status")).json()).running).toBeFalsy();
+  });
+
   test("▶ Scan library opens the two panes with Find new & changed ticked and locked", async () => {
     await page.click("#dash-scan");
     await expect(dialog(page)).toBeVisible();

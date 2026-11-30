@@ -78,7 +78,7 @@ test.describe("Phase 263 — a replacement puts each track's own sound under its
     // (a 409 means one is running, which is as good).
     const present = async () => (await integrity()) ?? null;
     if (!(await poll("title", async () => present(), 10_000).catch(() => null))) {
-      await page.request.post("/api/scan?full=true");
+      await page.request.post("/api/processing/scan", { data: { recheckAll: true } });
       await poll("the scan to add the title", present, 180_000);
     }
   });
