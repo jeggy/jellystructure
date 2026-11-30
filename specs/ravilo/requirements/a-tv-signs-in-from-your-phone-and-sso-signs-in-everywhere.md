@@ -555,3 +555,15 @@ FR-7's phone App Link on the build-time Ravilo Web host claims `https://<host>/j
 Android button opens the installed app, or Ravilo Web when the app is not there. The host, `autoVerify`,
 `assetlinks.json` and the build property are unchanged. Ravilo Web serves `/join` as its start page and ignores the
 query. See `an-invite-link-sets-up-a-new-viewers-app.md` FR-5a.
+
+## Amendment 2026-11-30 (DEB-6523) — the operator can turn password sign-in off
+
+The owner approved a server setting, `sign_in_sso_only` (decision bundle `eb2877ae`). While it is on:
+
+- **FR-5:** the TV draws no *Sign in with a password instead*. When `available` is false, it draws a *code turned off*
+  line in place of the form.
+- **FR-12:** the button is the screen's only way in. With one provider it starts by itself on a fresh arrival.
+- **`/api/tv/login` answers 403 `{"reason":"sso_only"}`.**
+- **Wire:** `SsoProviders` and `TvSignInCodeResponse` gain `passwordSignIn`, an additive field (FR-17 holds).
+
+Nothing changes while the setting is off. See `sign-in-can-be-single-sign-on-only.md`.

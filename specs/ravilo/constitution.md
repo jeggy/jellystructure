@@ -193,7 +193,8 @@ existing **Jellyfin** credentials; there is no separate Ravilo account:
    - **(c) the server's single sign-on**, on the phone, web and desktop (amended 2026-10-23, below).
 
    There is still no admin-approval step, and no device is ever signed in as someone who did not
-   approve it.
+   approve it. **The operator may turn path (a) off for the whole server** (`sign_in_sso_only`,
+   amended 2026-11-30, below). Then no client draws a password form, and the server relays no password.
 3. jellystructure authenticates as the **chosen** Jellyfin user (never silently as the admin), and —
    unlike the admin web app — **Ravilo permits non-admin Jellyfin users** (it is an end-viewer app,
    not the operator console). Each signed-in profile authenticates under its **own per-(device, user)
@@ -210,8 +211,8 @@ existing **Jellyfin** credentials; there is no separate Ravilo account:
    its own (it posts credentials to jellystructure, which does). Paths (b) and (c) carry no password
    at all.
 7. **A TV code is approved only by a signed-in viewer, only for that viewer, and only with that
-   viewer's own token.** The TV shows the code and QR first, with the password form one press away,
-   and never a single-sign-on button. Approving happens in the phone app, Ravilo Web or the desktop,
+   viewer's own token.** The TV shows the code and QR first, with the password form one press away
+   unless path (a) is off, and never a single-sign-on button. Approving happens in the phone app, Ravilo Web or the desktop,
    under *Sign in a TV*, which may also sign the approver in first, by password or single sign-on.
    jellystructure's machine token never approves a sign-in. Jellyfin's Quick Connect is the plumbing
    for (b), invisible to the viewer.
@@ -229,6 +230,13 @@ existing **Jellyfin** credentials; there is no separate Ravilo account:
 - Path (b) does not bring that back, because a viewer approves only as themselves.
 - Items 7–9 and Key Invariant 12 are new.
 - Spec: `requirements/a-tv-signs-in-from-your-phone-and-sso-signs-in-everywhere.md`.
+
+*Amended 2026-11-30 (owner, DEB-6523, decision bundle `eb2877ae`):*
+- Items 2 and 7: the operator may turn path (a) off for the whole server. While it is off, every client signs in by
+  (b) or (c) only, and the TV has no password form.
+- Devices already signed in stay signed in.
+- Item 9 is unchanged: refusing a password is a closed path, not a gate on who is admitted.
+- Spec: `requirements/sign-in-can-be-single-sign-on-only.md`.
 
 ### Per-user configuration is server-owned and synced
 - A viewer's Ravilo layout (hero items, channels, row order/visibility, the merged-"Newly Added"

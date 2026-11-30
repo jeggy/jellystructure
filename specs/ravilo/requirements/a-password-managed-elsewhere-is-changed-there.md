@@ -233,3 +233,10 @@ What this spec promises is unchanged, and it already covers the new accounts:
   provider.
 - **No provider named in code, config, copy or spec** still holds. The button's name is whatever the plugin reports
   at run time.
+
+## Amendment 2026-11-30 (DEB-6523) — every account is managed elsewhere while sign-in is single sign-on only
+
+While the server's `sign_in_sso_only` is on, FR-2's answer is `true` for **every** account, local ones included.
+`POST /api/tv/account/password` answers FR-8's `{ok: false, managed_elsewhere: true}` without reading the account. So
+FR-6a or FR-6b is drawn everywhere, and the TV draws nothing (FR-7). Turning the setting on or off pushes
+`config_changed`, as FR-3 does. With it off, FR-2 is unchanged. See `sign-in-can-be-single-sign-on-only.md` FR-4.

@@ -2618,3 +2618,11 @@ reported before it left:
 - **FR-35 to FR-37.** Their field read closes on the same 1.73 figures.
 
 **No wire change and no code change.** This amendment changes only what a QA row and a field read rest on.
+
+## Amendment 2026-11-30 (DEB-6523) — FR-2 when the server takes no password
+
+When `POST /api/tv/signin/code` answers `passwordSignIn: false` (the server's `sign_in_sso_only`), the screen draws as
+DEB-4719's code-only install does, for that answer only, and stores nothing. With `available: false` as well, it draws
+a *code turned off* line and **Try again**. A `/api/tv/login` answer of 403 with the body `{"reason":"sso_only"}`
+returns the screen to the code. It is neither DEB-4719's empty-body 403 nor *Couldn't reach the server*. See
+`sign-in-can-be-single-sign-on-only.md` FR-7.
