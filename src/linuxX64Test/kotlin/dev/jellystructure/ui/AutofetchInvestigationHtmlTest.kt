@@ -302,3 +302,16 @@ class AutofetchInvestigationHtmlTest {
         assertTrue("no-tick" in h && "data-rv-tick" !in h)
     }
 }
+
+/** DEB-3499 (FR-4.3, FR-10.2) — the Propose refusal never carries a double full stop. */
+class AutofetchProposeRefusalTest {
+    @Test fun reasonEndingInFullStopIsNotDoubled() {
+        assertEquals("The model found no episode that fits this item: No description given. Nothing was kept.", afProposeRefusal("No description given."))
+    }
+
+    @Test fun reasonWithoutFullStopAndMissingReason() {
+        assertEquals("The model found no episode that fits this item: Too vague. Nothing was kept.", afProposeRefusal("Too vague"))
+        assertEquals("The model found no episode that fits this item. Nothing was kept.", afProposeRefusal(null))
+        assertEquals("The model found no episode that fits this item. Nothing was kept.", afProposeRefusal(" . "))
+    }
+}

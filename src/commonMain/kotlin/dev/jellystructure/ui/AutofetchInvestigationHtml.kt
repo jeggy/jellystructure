@@ -50,6 +50,12 @@ internal fun afSessionPaste(d: AfSessionDraft, investigateAgain: Boolean): Strin
 
 private fun seconds(ms: Long?): String = if (ms == null) "" else "${ms / 1000}.${(ms % 1000) / 100}s"
 
+/** FR-4.3 / FR-10.2 — the Propose refusal sentence; the model's own reason often ends in a full stop already, so it is trimmed before the sentence's own. */
+internal fun afProposeRefusal(reason: String?): String {
+    val why = reason?.trim()?.trimEnd('.', ' ').orEmpty()
+    return "The model found no episode that fits this item${if (why.isEmpty()) "" else ": $why"}. Nothing was kept."
+}
+
 internal fun afUrlEncode(s: String): String = buildString {
     for (b in s.encodeToByteArray()) {
         val c = b.toInt() and 0xff

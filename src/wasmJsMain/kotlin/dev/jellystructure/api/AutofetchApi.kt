@@ -5,6 +5,7 @@ import dev.jellystructure.ui.AfOverview
 import dev.jellystructure.ui.AfPreview
 import dev.jellystructure.ui.AfRetention
 import dev.jellystructure.ui.afUrlEncode
+import dev.jellystructure.ui.afProposeRefusal
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -110,7 +111,7 @@ object AutofetchApi {
         if (r.status.value in 200..299) {
             if ("\"proposed\":false" !in text) return Outcome(true)
             val why = jsonString(text, "reason")
-            return Outcome(false, "The model found no episode that fits this item${if (why.isNullOrBlank()) "" else ": $why"}. Nothing was kept.")
+            return Outcome(false, afProposeRefusal(why))
         }
         return Outcome(false, jsonString(text, "error") ?: "The server refused (${r.status.value}).")
     }
