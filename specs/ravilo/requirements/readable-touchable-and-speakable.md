@@ -151,6 +151,32 @@ meets 4.5 : 1), and says yes or no to FR-3's pressed look (0.97 scale, `fg` 8 %)
 on the task as a desktop screenshot of the detail page's buttons and a Home row, in Daylight and Midnight. Her
 answer on the task is the decision. Only `theme/Colors.kt` changes; nothing under `design/` is written by this piece.
 
+> **Amendment, 2026-11-30 (DEB-6488, Rannvá's picks).** The engineer posted no screenshots. Rannvá drew throwaway
+> swatches from the `theme/Colors.kt` hexes outside the repository and answered on DEB-6488. These are the decisions:
+>
+> - **FR-1: `fill`.** In Daylight the primary button's resting fill is `accent` `#5B4EE0` under white, at 5.82 : 1.
+>   The `label` candidate made Play look disabled. The resting and focused fills are now the same colour, so Daylight's
+>   focus loses its colour step. The ring, scale, lift and glow still show focus.
+>   **Daylight's `accentDim` itself does not change.** The Live TV guide and player, Server setup and the music
+>   gradients all draw `colors.text` on it. The change is a palette field for the primary button's resting fill, read
+>   at `RaviloButton.kt`'s primary `focusRing`. It defaults to `accentDim`, and Daylight sets it to `accent`. The other
+>   four themes keep their two-step fill.
+> - **FR-2: `ink`.** In Midnight, `onAccent` is `#04101A` (10.49 : 1 on `#19D6C6`). `deep` would also have moved
+>   `accent` wherever it is drawn as text on the background, which would fall to 3.69 : 1.
+>   A label on Midnight's `accentDim` stays white (12.09 : 1). The dark ink there would be 1.59 : 1. Do this with a
+>   second palette field, `onAccentDim`, defaulting to `onAccent` and set to `#FFFFFF` in Midnight, so that each fill
+>   names its own ink. Today's users of it are the primary button's resting label and the Hervør mark in
+>   `support/SupportScreens.kt`. Sweep the other `onAccent` uses for any other dim-fill pairing.
+>   **The primary label's ink steps at the midpoint of the fill animation; it does not cross-fade and it does not switch
+>   on the `focused` boolean.** At t = 0.5 the fill is `#128A7F`: white reads at 4.23 : 1 and the ink at 4.54 : 1, so
+>   each ink is readable on its side of the step. A cross-fade drops to about 1.1 : 1 for several frames, and a switch
+>   at t = 0 puts dark ink on the dark fill.
+> - **FR-3: yes, as specified.** 0.97 scale and `fg` at 8 %. On a bright accent fill the overlay barely shows (a
+>   1.04–1.11 step), so the scale alone carries the press there. If "Play shows no press" comes back, the fix is 0.96 on
+>   accent-filled pills, not more alpha.
+>
+> Slice 8 therefore also touches `support/SupportScreens.kt`.
+
 ## Acceptance
 
 1. `ThemeContrastTest`: for Daylight and Midnight, every label ink on every fill it is drawn on (primary resting,
