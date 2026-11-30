@@ -2162,7 +2162,7 @@ fun RaviloApp(
                 if (link == dev.jellystructure.ravilo.ui.seams.CastLinkState.CONNECTED) castController.relayLoaded()?.let { load ->
                     castController.sender.load(load)
                     launch {
-                        kotlinx.coroutines.withTimeoutOrNull(15_000) { castController.sender.status.first { it?.loaded == true || it?.failed == true } }
+                        kotlinx.coroutines.withTimeoutOrNull(15_000) { castController.sender.status.first { dev.jellystructure.ravilo.ui.seams.relayLanded(it, load) } }
                         dev.jellystructure.ravilo.ui.music.MusicCast.leaveRelay()
                     }
                 }
