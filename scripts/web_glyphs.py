@@ -25,6 +25,10 @@ FONT_DIR = os.path.join(ROOT, "ravilo-ui/src/commonMain/composeResources/font")
 FALLBACK_DIR = os.path.join(ROOT, "ravilo-ui/src/wasmJsMain/composeResources/font")
 BASE_FONTS = ["sora.ttf", "space_grotesk.ttf"]
 FALLBACK_FONT = "web_fallback.ttf"
+# FR-R315-9 — Noto Color Emoji (COLRv1), the second fallback family, loaded after the first frame. A fourth font to
+# the guard: it is bundled, so an emoji in a string draws once it has loaded. An icon in the app's own UI is still
+# drawn (FR-R315-1), never typed as an emoji character; this only keeps the guard from calling an emoji a box.
+EMOJI_FONT = "noto_color_emoji.ttf"
 
 
 def cmap_codepoints(path):
@@ -215,7 +219,7 @@ def used_characters():
 
 
 def font_coverage(name):
-    path = os.path.join(FALLBACK_DIR if name == FALLBACK_FONT else FONT_DIR, name)
+    path = os.path.join(FALLBACK_DIR if name in (FALLBACK_FONT, EMOJI_FONT) else FONT_DIR, name)
     return cmap_codepoints(path) if os.path.exists(path) else set()
 
 
@@ -241,7 +245,7 @@ def main():
     if "--needed" in sys.argv:
         print("".join(sorted(needed_characters(used))))
         return 0
-    cover = base_coverage() | font_coverage(FALLBACK_FONT)
+    cover = base_coverage() | font_coverage(FALLBACK_FONT) | font_coverage(EMOJI_FONT)
     missing = {c: where for c, where in used.items() if ord(c) not in cover}
     if not missing:
         print(f"OK — all {len(used)} non-ASCII characters in Ravilo's strings are in a bundled font.")

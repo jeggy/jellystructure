@@ -53,7 +53,7 @@ val precompressWasmJsDistribution by tasks.registering {
 
     // .gz/.br extensions this task itself may have left from a previous run — never fed back in as
     // input (would double-compress a .gz into a .gz.gz on a second invocation).
-    val compressibleExtensions = setOf("wasm", "js", "mjs", "css", "json", "webmanifest", "svg", "html", "txt", "map")
+    val compressibleExtensions = setOf("wasm", "js", "mjs", "css", "json", "webmanifest", "svg", "html", "txt", "map", "ttf")
 
     doLast {
         val root = distDir.get().asFile

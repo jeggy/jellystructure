@@ -51,7 +51,7 @@ private val HASHED_NAME = Regex("[0-9a-f]{16,}")
 
 // FR-235-2/4 — compress-on-the-wire-eligible extensions; .gz/.br siblings (precompressed at build time
 // by :precompressWasmJsDistribution) carry the *underlying* type below, never their own.
-private val COMPRESSIBLE_EXTENSIONS = setOf("wasm", "js", "mjs", "css", "json", "webmanifest", "svg", "html", "txt", "map")
+private val COMPRESSIBLE_EXTENSIONS = setOf("wasm", "js", "mjs", "css", "json", "webmanifest", "svg", "html", "txt", "map", "ttf")
 
 fun main() {
     val dir = env("STATIC_DIR", "/srv")

@@ -5,6 +5,9 @@ Noto Sans Gujarati, Noto Sans Tamil, Noto Sans Telugu, Noto Sans Kannada, Noto S
 Noto Sans Sinhala, Noto Sans Thai, Noto Sans Myanmar, Noto Sans Khmer, Noto Serif Tibetan,
 Noto Sans SC, Noto Sans KR.
 
+noto_color_emoji.ttf (Noto Color Emoji, the COLRv1 build, unmodified; DEB-6527) is Noto-COLRv1.ttf from
+https://github.com/googlefonts/noto-emoji (2D/fonts), under the same licence. Copyright 2022 Google Inc. (version 2.057, noto-emoji 20260911).
+
 Copyright The Noto Project Authors (https://github.com/notofonts)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
