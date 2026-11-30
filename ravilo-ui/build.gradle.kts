@@ -99,7 +99,9 @@ kotlin {
                 implementation(libs.kotlinx.coroutines.test)   // R360 — the glyph's 10 s grace, on virtual time
             }
         }
+        // DEB-5250 (FR-2) — the own Cast sender is ONE source, compiled by both JVM targets (src/jvmShared), not copied.
         if (!desktopOnly) sourceSets.getByName("androidMain") {
+            kotlin.srcDir("src/jvmShared/kotlin")
             dependencies {
                 implementation(libs.coil.svg) // SVG channel logos
                 implementation(libs.ktor.client.cio) // WebSocket-only client now (R210) — CIO supports WS, the Android engine does not
@@ -136,6 +138,7 @@ kotlin {
             }
         }
         val desktopMain by getting {
+            kotlin.srcDir("src/jvmShared/kotlin")
             dependencies {
                 implementation(compose.desktop.common) // R328 — WindowPlacement, the AWT/Skiko interop the actuals read
                 implementation(libs.kotlinx.coroutines.swing) // Dispatchers.Main for the Mac

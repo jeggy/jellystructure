@@ -1,5 +1,7 @@
 package dev.jellystructure.ravilo.ui.desktop
 
+import dev.jellystructure.ravilo.ui.castown.STARTUP_REJOIN_TRIES
+import dev.jellystructure.ravilo.ui.castown.startupRejoinRetries
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

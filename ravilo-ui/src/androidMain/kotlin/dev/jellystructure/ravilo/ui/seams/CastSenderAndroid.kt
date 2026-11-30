@@ -133,7 +133,11 @@ private object CastSenderHolder {
 @Composable
 actual fun rememberCastSender(api: TvApiClient): ActiveCastSender {
     val ctx = LocalContext.current.applicationContext
-    val chromecast = remember { CastSenderHolder.sender ?: runCatching { CastSenderAndroid(ctx) }.getOrNull()?.also { CastSenderHolder.sender = it } }
+    // DEB-5250 (FR-1) — a phone chooses once per process between Google's library and our own sender; a TV keeps Google's.
+    val chromecast: CastSender? = remember {
+        if (!dev.jellystructure.ravilo.ui.RaviloAppContext.isTelevision) PhoneCastSenders.get(ctx)
+        else CastSenderHolder.sender ?: runCatching { CastSenderAndroid(ctx) }.getOrNull()?.also { CastSenderHolder.sender = it }
+    }
     val screen = remember(api) { ScreenSender(api) }
     return remember(chromecast, screen) { ActiveCastSender(chromecast, screen) }
 }
