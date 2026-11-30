@@ -85,7 +85,7 @@ internal class ScreenSignIn(
         openCode()
     }
 
-    fun hide() { generation++; job?.cancel(); job = null; signingIn = false; root.classList.remove("on") }
+    fun hide() { generation++; job?.cancel(); job = null; signingIn = false; root.classList.remove("on"); root.classList.remove("password") }
     fun isOpen(): Boolean = root.classList.contains("on")
 
     private fun openCode() {
@@ -94,6 +94,7 @@ internal class ScreenSignIn(
         signingIn = false
         (document.getElementById("signin-submit") as HTMLElement).removeAttribute("disabled")
         showingPassword = false
+        root.classList.remove("password")
         showingCodeOnlyMessage = false
         form.style.display = "none"
         codeOnlyView.style.display = "none"
@@ -166,6 +167,7 @@ internal class ScreenSignIn(
         generation++
         job?.cancel(); job = null
         showingPassword = true
+        root.classList.add("password")
         showingCodeOnlyMessage = false
         (document.getElementById("signin-code-view") as HTMLElement).style.display = "none"
         codeOnlyView.style.display = "none"
@@ -210,6 +212,7 @@ internal class ScreenSignIn(
 
     private fun showCodeOnlyMessage() {
         showingPassword = false
+        root.classList.remove("password")
         showingCodeOnlyMessage = true
         form.style.display = "none"
         codeOnlyView.style.display = "block"
@@ -254,6 +257,9 @@ internal class ScreenSignIn(
 
     private fun drawQr(link: String?) {
         qr.textContent = ""
+        // DEB-6628 — the code is larger when no QR sits beside it, as on Android TV
+        val layout = document.getElementById("signin-code-view")!!.querySelector(".auth-code-layout")!!
+        if (link == null) layout.classList.add("no-qr") else layout.classList.remove("no-qr")
         if (link == null) { qr.style.display = "none"; return }
         val matrix = runCatching { QrEncoder.encode(link) }.getOrNull() ?: return
         val canvas = document.createElement("canvas") as HTMLCanvasElement

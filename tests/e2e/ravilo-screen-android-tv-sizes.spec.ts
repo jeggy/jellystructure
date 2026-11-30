@@ -73,6 +73,31 @@ test("sign-in and the profile picker type is Android TV's at 2x (DEB-5852 FR-1)"
   expect(await px(page, ".auth-brand", "font-size")).toBe("64px");
   expect(await px(page, "#profile-picker-title", "font-size")).toBe("56px");
   expect(await px(page, "#plain", "font-size")).toBe("40px");
-  expect(await px(page, ".auth-hint", "font-size")).toBe("28px");
+  expect(await px(page, "#size-probe .auth-hint", "font-size")).toBe("28px");
   expect(await px(page, ".auth-button", "font-size")).toBe("28px");
+});
+
+// DEB-6628 (DEB-5852 FR-1) — the sign-in code screen against TvSignInScreen's CodeBody at 2 px per sp: title 29, label 11, code 56
+// (68 with no QR, as the design draws it), hint 15. The password form keeps login.title's 20 sp.
+const codeScreen = (layoutClass: string, password = false) => `<section id="signin" class="auth-screen on${password ? " password" : ""}" style="position:static;display:block;height:auto">
+    <div class="auth-center" style="position:static;transform:none"><h1 id="signin-title">Sign in on this TV</h1>
+    <div id="signin-code-view"><div class="auth-code-layout ${layoutClass}"><div class="auth-code-copy">
+      <div id="signin-code-label" class="auth-label">Your code</div><div id="signin-code">ABC 123</div>
+      <div id="signin-message" class="auth-hint">Open the app</div></div></div></div></div></section>`;
+
+test("the sign-in code screen is Android TV's at 2x, with and without a QR (DEB-6628, DEB-5852 FR-1)", async ({ page }) => {
+  await mount(page, codeScreen(""));
+  expect(await px(page, "#size-probe #signin-title", "font-size")).toBe("58px");
+  expect(await px(page, "#size-probe #signin-code-label", "font-size")).toBe("22px");
+  expect(await px(page, "#size-probe #signin-code", "font-size")).toBe("112px");
+  expect(await px(page, "#size-probe #signin-code", "letter-spacing")).toBe("14px");
+  expect(await px(page, "#size-probe #signin-message", "font-size")).toBe("30px");
+  await page.evaluate(() => document.querySelector("#size-probe .auth-code-layout")!.classList.add("no-qr"));
+  expect(await px(page, "#size-probe #signin-code", "font-size")).toBe("136px");
+  expect(await px(page, "#size-probe #signin-code", "letter-spacing")).toBe("14px");
+});
+
+test("the password form's heading stays login.title's 20 sp (DEB-6628, DEB-5852 FR-1)", async ({ page }) => {
+  await mount(page, codeScreen("", true));
+  expect(await px(page, "#size-probe #signin-title", "font-size")).toBe("40px");
 });
