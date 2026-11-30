@@ -98,6 +98,12 @@ table row an item resolves to, and can move whole swaths of the library to/from 
 scan involved. Worth surfacing to the operator (e.g. a note on the new tab linking to the Settings
 cascade editor), not silently.
 
+**Amended 2026-11-30 (DEB-6297, owner):** an age set in jellystructure on a movie or series now comes
+before the 18 default. It also comes before TMDB's rating when it was set to replace one. The rules,
+including when TMDB takes over, are in
+[`an-age-rating-can-be-set-in-jellystructure.md`](an-age-rating-can-be-set-in-jellystructure.md)
+FR-2. "No rating ⇒ 18" still holds for a title with neither.
+
 ### B. Metadata → Age ratings tab
 #### FR-AGE1-3 — The management surface
 A new **Age ratings** tab on the Metadata page (after Tags) — cross-linked from (and to) Settings'
