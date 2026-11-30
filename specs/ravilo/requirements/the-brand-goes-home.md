@@ -83,8 +83,8 @@ second one:
   the note badge beside it (R321 FR-R321-4), runs the **bottom bar's Listen branch**: `resetTo` Listen, or scroll Listen
   to its top when already there (`RaviloApp.kt:3852-3854`).
 - The brand never switches the listening mode. Only the profile item's double tap does that (DEB-2686).
-- *This FR is the recommended answer to an open owner decision on DEB-6526. If he picks otherwise, a dated amendment
-  replaces this FR before it is built.*
+- Owner, 2026-11-30 (DEB-6526, Decisions tab): Listen, over the film Home (which would leave music mode) and over
+  no tap in music mode.
 
 ## What this does not do
 
