@@ -9,6 +9,7 @@ import dev.jellystructure.log.Logger
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.visibleTo
 import dev.jellystructure.model.MediaItem
+import dev.jellystructure.model.MediaKind as StoreKind
 import dev.jellystructure.tv.RaviloConfigService
 import dev.jellystructure.shared.tv.AcquisitionRecord
 import dev.jellystructure.shared.tv.AcquisitionStatus
@@ -92,20 +93,19 @@ class SeerrDiscoverService(
         if (!d.enabled || seerr == null) return DiscoverResponse(available = false, canRequest = false)
 
         val lib = library(device)
-        val libByTmdb = lib.visible
         // Phase 274 (FR-274-16) — Seerr's blocklist and our own dismissals leave every Request row, whatever Seerr's own
         // *hide blocklisted* setting says: that is what makes *No thanks*'s sentence true.
         val hidden = runCatching { suggestions?.hiddenTmdbIds() }.getOrNull().orEmpty()
         val rows = d.feeds.filter { it.visible }.mapNotNull { feed ->
             val results = if (feed.suggested) {
                 // R320 — this viewer's own list from the last build; no history ⇒ no row (FR-R320-3).
-                suggestions?.viewerRow(userId, scopeKey).orEmpty().filter { it.id !in libByTmdb && it.id !in lib.hidden }.ifEmpty { return@mapNotNull null }
+                suggestions?.viewerRow(userId, scopeKey).orEmpty().filter { !lib.holds(it.mediaKind(), it.id) }.ifEmpty { return@mapNotNull null }
             } else seerrClient.discover(seerr.url, seerr.apiKey, feed.endpoint, feed.param).results
             val entries = results
                 .filter { it.mediaType == "movie" || it.mediaType == "tv" }
                 .filter { !(it.mediaType == "movie" && it.id in hidden) }
-                .filter { it.id !in lib.hidden }   // DEB-2518 (FR-4)
-                .map { toDiscoverEntry(it, libByTmdb) }
+                .filter { !lib.hides(it.mediaKind(), it.id) }   // DEB-2518 (FR-4)
+                .map { toDiscoverEntry(it, lib) }
             DiscoverRow(feedId = feed.id, feedName = feed.name, entries = entries)
         }
         val viewerDefault = raviloConfigService.getBehaviourOverlay(userId).requestLanguage
@@ -132,18 +132,17 @@ class SeerrDiscoverService(
         val store = requestIntentStore ?: return emptyList()
         val seerr = seerr() ?: return emptyList()
         val lib = library(device)
-        val libByTmdb = lib.visible
         return store.forUser(userId).mapNotNull { row ->
-            if (row.tmdbId in lib.hidden) return@mapNotNull null   // DEB-2518 (FR-4)
+            if (lib.hides(row.mediaKind, row.tmdbId)) return@mapNotNull null   // DEB-2518 (FR-4)
             if (row.mediaKind == MediaKind.SERIES) {
                 val d = seerrClient.tvDetails(seerr.url, seerr.apiKey, row.tmdbId) ?: return@mapNotNull null
-                val acq = acquisitionFor(row.tmdbId, MediaKind.SERIES, d.title(), d.mediaInfo, libByTmdb)
+                val acq = acquisitionFor(row.tmdbId, MediaKind.SERIES, d.title(), d.mediaInfo, lib)
                 if (isDeadThisFetch(row.tmdbId, acq)) return@mapNotNull null
                 val entry = RequestEntry(row.tmdbId, MediaKind.SERIES, d.title(), d.firstAirDate?.take(4)?.toIntOrNull(), d.genres.firstOrNull()?.name, formatRating(d.voteAverage), d.posterPath, d.backdropPath, d.overview)
                 DiscoverEntry(entry, acq)
             } else {
                 val d = seerrClient.movieDetails(seerr.url, seerr.apiKey, row.tmdbId) ?: return@mapNotNull null
-                val acq = acquisitionFor(row.tmdbId, MediaKind.MOVIE, d.title, d.mediaInfo, libByTmdb)
+                val acq = acquisitionFor(row.tmdbId, MediaKind.MOVIE, d.title, d.mediaInfo, lib)
                 if (isDeadThisFetch(row.tmdbId, acq)) return@mapNotNull null
                 val entry = RequestEntry(row.tmdbId, MediaKind.MOVIE, d.title, d.releaseDate?.take(4)?.toIntOrNull(), d.genres.firstOrNull()?.name, formatRating(d.voteAverage), d.posterPath, d.backdropPath, d.overview)
                 DiscoverEntry(entry, acq)
@@ -169,16 +168,15 @@ class SeerrDiscoverService(
         val seerr = seerr() ?: return emptyList()
         val credits = seerrClient.personCombinedCredits(seerr.url, seerr.apiKey, personTmdbId) ?: return emptyList()
         val lib = library(device)
-        val libByTmdb = lib.visible
         return (credits.cast + credits.crew)
-            .filter { (it.mediaType == "movie" || it.mediaType == "tv") && !libByTmdb.containsKey(it.id) && it.id !in lib.hidden }
+            .filter { (it.mediaType == "movie" || it.mediaType == "tv") && !lib.holds(kindOfMediaType(it.mediaType), it.id) }
             .distinctBy { it.id to it.mediaType }
             // Newest release first — sorted before the cap so the 12 shown are actually the most
             // recent, not whatever the cast+crew concatenation happened to list first. Lexicographic
             // "YYYY-MM-DD" comparison sorts correctly; undated credits (upcoming/unannounced) sort last.
             .sortedByDescending { it.releaseDate ?: it.firstAirDate ?: "" }
             .take(12)
-            .map { toDiscoverEntry(it.toCatalogResult(), libByTmdb) }
+            .map { toDiscoverEntry(it.toCatalogResult(), lib) }
     }
 
     private fun SeerrPersonCredit.toCatalogResult() = SeerrCatalogResult(
@@ -191,19 +189,17 @@ class SeerrDiscoverService(
         val seerr = seerr() ?: return emptyList()
         if (query.isBlank()) return emptyList()
         val lib = library(device)
-        val libByTmdb = lib.visible
         val page = seerrClient.search(seerr.url, seerr.apiKey, query)
         return page.results
             .filter { it.mediaType == "movie" || it.mediaType == "tv" }
-            .filter { it.id !in lib.hidden }   // DEB-2518 (FR-4)
-            .map { toDiscoverEntry(it, libByTmdb) }
+            .filter { !lib.hides(kindOfMediaType(it.mediaType), it.id) }   // DEB-2518 (FR-4)
+            .map { toDiscoverEntry(it, lib) }
     }
 
     suspend fun getEntry(mediaType: String, tmdbId: Int, userId: String? = null, isKids: Boolean = false, device: DeviceData? = null, isAdmin: Boolean = false): DiscoverDetail? {
         val seerr = seerr() ?: return null
         val lib = library(device)
-        if (tmdbId in lib.hidden) return null   // DEB-2518 (FR-4) — as the held title's own detail answers
-        val libByTmdb = lib.visible
+        if (lib.hides(kindOfMediaType(mediaType), tmdbId)) return null   // DEB-2518 (FR-4) — as the held title's own detail answers
         val viewerDefault = userId?.let { raviloConfigService.getBehaviourOverlay(it).requestLanguage }
         // Phase 271 — genres in the viewer's app language (Seerr answers in its own locale).
         val appLang = userId?.let { raviloConfigService.getConfig(it).uiLanguage }
@@ -220,7 +216,7 @@ class SeerrDiscoverService(
             )
             DiscoverDetail(
                 entry = entry,
-                acquisition = acquisitionFor(tmdbId, MediaKind.SERIES, d.title(), d.mediaInfo, libByTmdb),
+                acquisition = acquisitionFor(tmdbId, MediaKind.SERIES, d.title(), d.mediaInfo, lib),
                 genres = d.genres.labelled(),
                 runtime = d.episodeRunTime.firstOrNull(),
                 isSeries = true,
@@ -239,7 +235,7 @@ class SeerrDiscoverService(
             )
             DiscoverDetail(
                 entry = entry,
-                acquisition = acquisitionFor(tmdbId, MediaKind.MOVIE, d.title, d.mediaInfo, libByTmdb),
+                acquisition = acquisitionFor(tmdbId, MediaKind.MOVIE, d.title, d.mediaInfo, lib),
                 genres = d.genres.labelled(),
                 runtime = d.runtime,
                 isSeries = false,
@@ -353,19 +349,37 @@ class SeerrDiscoverService(
     }
 
     /** DEB-2518 (FR-4) — the titles the library holds, split by whether [device] may see them. [visible] is what reads
-     *  *Available* and carries an id; [hidden] is what the library holds but `visibleTo(device)` rejects, which no row,
+     *  *Available* and carries an id; [hides] is what the library holds but `visibleTo(device)` rejects, which no row,
      *  search hit or detail may mention (showing it as not held would invite a request Seerr refuses as available).
      *  No device (a caller with none to ask) sees all, as before. */
-    private class Library(val visible: Map<Int, MediaItem>, val hidden: Set<Int>)
-
-    private suspend fun library(device: DeviceData?): Library {
-        val held = mediaStore.allItems().filter { it.tmdbId != null }
-        val (seen, unseen) = if (device == null) held to emptyList() else held.partition { it.visibleTo(device) }
-        val visible = seen.associateBy { it.tmdbId!! }
-        return Library(visible, unseen.mapNotNull { it.tmdbId }.filter { it !in visible }.toSet())
+    private class Library(private val seen: Map<Pair<MediaKind, Int>, MediaItem>, private val unseen: Set<Pair<MediaKind, Int>>) {
+        fun visible(kind: MediaKind, tmdbId: Int): MediaItem? = seen[kind to tmdbId]
+        fun hides(kind: MediaKind, tmdbId: Int): Boolean = (kind to tmdbId) in unseen
+        /** The library has the title for this viewer or has it and hides it: neither is a title to request. */
+        fun holds(kind: MediaKind, tmdbId: Int): Boolean = (kind to tmdbId) in seen || hides(kind, tmdbId)
     }
 
-    private fun toDiscoverEntry(r: SeerrCatalogResult, libByTmdb: Map<Int, MediaItem>): DiscoverEntry {
+    private fun kindOfMediaType(mediaType: String) = if (mediaType == "tv") MediaKind.SERIES else MediaKind.MOVIE
+    private fun SeerrCatalogResult.mediaKind() = kindOfMediaType(mediaType)
+
+    /** TMDB numbers a film and a series separately, so one number can be both (the library holds such a pair); the index
+     *  is keyed by kind, and a series card never resolves to the film that shares its number. */
+    private suspend fun library(device: DeviceData?): Library {
+        fun MediaItem.tmdbKey(): Pair<MediaKind, Int>? {
+            val id = tmdbId?.takeIf { it != 0 } ?: return null
+            return when (kind) {
+                StoreKind.TV_SHOW -> MediaKind.SERIES to id
+                StoreKind.MOVIE -> MediaKind.MOVIE to id
+                else -> null
+            }
+        }
+        val held = mediaStore.allItems().filter { it.tmdbKey() != null }
+        val (seen, unseen) = if (device == null) held to emptyList() else held.partition { it.visibleTo(device) }
+        val visible = seen.associateBy { it.tmdbKey()!! }
+        return Library(visible, unseen.map { it.tmdbKey()!! }.filter { it !in visible }.toSet())
+    }
+
+    private fun toDiscoverEntry(r: SeerrCatalogResult, lib: Library): DiscoverEntry {
         val mediaKind = if (r.mediaType == "tv") MediaKind.SERIES else MediaKind.MOVIE
         val title = r.title ?: r.name ?: ""
         val year = (r.releaseDate ?: r.firstAirDate)?.take(4)?.toIntOrNull()
@@ -376,12 +390,12 @@ class SeerrDiscoverService(
             rating = formatRating(r.voteAverage), posterPath = r.posterPath, backdropPath = r.backdropPath,
             overview = r.overview,
         )
-        return DiscoverEntry(entry, acquisitionFor(r.id, mediaKind, title, r.mediaInfo, libByTmdb))
+        return DiscoverEntry(entry, acquisitionFor(r.id, mediaKind, title, r.mediaInfo, lib))
     }
 
-    private fun acquisitionFor(tmdbId: Int, mediaKind: MediaKind, title: String, mediaInfo: SeerrMediaInfo?, libByTmdb: Map<Int, MediaItem>): AcquisitionRecord {
+    private fun acquisitionFor(tmdbId: Int, mediaKind: MediaKind, title: String, mediaInfo: SeerrMediaInfo?, lib: Library): AcquisitionRecord {
         val itemKey = "tmdb:$tmdbId"
-        val libItem = libByTmdb[tmdbId]
+        val libItem = lib.visible(mediaKind, tmdbId)
         if (libItem != null) {
             return AcquisitionRecord(itemKey, mediaKind, AcquisitionStatus.AVAILABLE, tmdbId, title, progress = 100, itemId = libItem.jellyfinId ?: libItem.id)  // R171 item 8 — the id a MediaCard carries, never the slug
         }
