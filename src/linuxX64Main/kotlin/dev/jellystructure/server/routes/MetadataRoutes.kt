@@ -112,6 +112,7 @@ data class AgeRatingsResponse(
     // DEB-6462 (FR-8) — additive: the two lists under the ladder. Empty on an install with an empty cascade, as `mapped` is.
     val noRating: List<NoRatingRow> = emptyList(),
     val setHere: List<SetHereRow> = emptyList(),
+    val titleCount: Int = 0,
 )
 
 @Serializable
@@ -160,7 +161,7 @@ private suspend fun computeAgeRatings(store: MediaStore, cfg: AppConfig?): AgeRa
         val agg = byCode.getValue(code)
         AgeRatingRow(code = code, system = systemLabel(agg.regions), itemCount = agg.count, age = null)
     }.sortedByDescending { it.itemCount }
-    return AgeRatingsResponse(mapped, unmapped, cascadeConfigured = true, noRating = noRatingRows(store.allItems(), cfg!!), setHere = setHere)
+    return AgeRatingsResponse(mapped, unmapped, cascadeConfigured = true, noRating = noRatingRows(store.allItems(), cfg!!), setHere = setHere, titleCount = ageRatableCount(store.allItems()))
 }
 
 fun Route.metadataRoutes(store: MediaStore, tagStore: JsTagStore, logoDownloader: LogoDownloader, seedingSnapshot: SeedingSnapshot, configStore: ConfigStore? = null, musicTags: dev.jellystructure.music.MusicJsTagService? = null, images: dev.jellystructure.tv.RaviloArtworkService? = null) {

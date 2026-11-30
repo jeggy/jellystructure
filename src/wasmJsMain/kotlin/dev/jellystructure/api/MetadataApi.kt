@@ -78,7 +78,15 @@ data class RemoveOutsideScopeResponse(val removed: Int = 0)
 data class AgeRatingRow(val code: String, val system: String? = null, val itemCount: Int, val age: Int? = null)
 
 @Serializable
-data class AgeRatingsResponse(val mapped: List<AgeRatingRow>, val unmapped: List<AgeRatingRow>, val cascadeConfigured: Boolean)
+data class AgeRatingsResponse(
+    val mapped: List<AgeRatingRow>,
+    val unmapped: List<AgeRatingRow>,
+    val cascadeConfigured: Boolean,
+    // DEB-6462 (FR-8) — additive: the two lists under the ladder, and how many movies and series the library holds.
+    val noRating: List<dev.jellystructure.model.NoRatingRow> = emptyList(),
+    val setHere: List<dev.jellystructure.model.SetHereRow> = emptyList(),
+    val titleCount: Int = 0,
+)
 
 @Serializable
 data class SetAgeRatingRequest(val code: String, val age: Int)

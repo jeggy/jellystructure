@@ -161,6 +161,9 @@ private fun MediaItem.titleRow() = AgeTitleRow(
     kind = if (kind == MediaKind.TV_SHOW) "series" else "movie", posterPath = posterPath,
 )
 
+/** FR-8 — how many movies and series the library holds: the "n of N" the section states. */
+internal fun ageRatableCount(items: List<MediaItem>): Int = items.count { settable(it) && !it.missingFromSource }
+
 /** FR-8 — every movie and series with no TMDB rating because the cascade resolves nothing, and no age set here in use. */
 internal fun noRatingRows(items: List<MediaItem>, cfg: AppConfig): List<NoRatingRow> {
     val cascade = cfg.metadata.ageRatingCascade

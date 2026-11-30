@@ -26,6 +26,7 @@ private val TAB_LABELS = listOf("studios", "networks", "genres", "musicgenres", 
 
 fun renderMetadata(container: Element, scope: CoroutineScope, initialTab: String = "studios") {
     val activeTab = if (initialTab in TAB_LABELS) initialTab else "studios"
+    ageTabUi = AgeTabUi()   // DEB-6462 (FR-9)
     container.innerHTML = buildMetadataShell(activeTab)
     wireMetadataTabs(container, scope, activeTab)
     loadTab(container, scope, activeTab, "count")
@@ -79,6 +80,7 @@ private fun wireMetadataTabs(container: Element, scope: CoroutineScope, activeTa
                 val b = tabs.item(j) as? HTMLElement ?: continue
                 b.className = if (b.getAttribute("data-tab") == tab) "on" else ""
             }
+            ageTabUi = AgeTabUi()   // DEB-6462 — ticks and the open panel belong to a visit, not to the tab's next one
             // Clear filter on tab switch
             (container.querySelector("#metadata-filter") as? HTMLInputElement)?.value = ""
             val sort = (container.querySelector("#metadata-sort") as? HTMLInputElement)?.value ?: "count"
@@ -149,7 +151,7 @@ private fun loadTab(container: Element, scope: CoroutineScope, tab: String, sort
             "ages" -> {
                 val data = MetadataApi.getAgeRatings()
                 content.innerHTML = if (data == null) errorHtml() else renderAgeRatingsTab(data)
-                if (data != null) wireAgeRatingsTab(content, scope)
+                if (data != null) wireAgeRatingsTab(content, scope, data)
             }
             "trackers" -> {
                 val trackers = MediaApi.getTrackers()
@@ -485,7 +487,7 @@ private fun errorHtml() = """<span class="badge bad">Failed to load — check se
 
 // ── Phase 155 — Age ratings tab ──────────────────────────────────────────────────
 
-private fun renderAgeLadder(mapped: List<AgeRatingRow>, unmappedCount: Int): String {
+private fun renderAgeLadder(mapped: List<AgeRatingRow>, unmappedCount: Int, noRatingCount: Int = 0): String {
     val byAge = mapped.filter { it.age != null }.groupBy { it.age!! }.entries.sortedBy { it.key }
     return buildString {
         append("""<div class="age-ladder" id="age-ladder">""")
@@ -494,12 +496,17 @@ private fun renderAgeLadder(mapped: List<AgeRatingRow>, unmappedCount: Int): Str
             val items = rows.sumOf { it.itemCount }
             append("""<span class="age-chip"><b>$age+</b><span class="tiny">${rows.size} $certWord &middot; $items items</span></span>""")
         }
+        append(ageNoRatingChipHtml(noRatingCount))   // DEB-6462 (FR-8) — beside n unmapped; gone at 0
         if (unmappedCount > 0) {
             append("""<span class="age-chip warn"><b>$unmappedCount</b><span class="tiny">unmapped</span></span>""")
         }
         append("</div>")
     }
 }
+
+// DEB-6462 (FR-8, FR-9) — the section's interface state: which view, the reason filter, the ticks and the bulk panel's draft.
+// Held across a repaint of the section and dropped when the tab is left; the lists themselves are always the server's.
+private var ageTabUi = AgeTabUi()
 
 private fun renderAgeRatingsTab(data: AgeRatingsResponse): String = buildString {
     append("""<div class="note blue" style="margin-bottom:18px;">Certifications arrive from TMDB in every country&rsquo;s own system &mdash; <b>G</b>, <b>TV-MA</b>, <b>Fr&aring;n 15 &aring;r</b>, <b>Btl</b>&hellip; Map each cascade-resolved value to one <b>normalized age (0&ndash;18)</b>. Ravilo&rsquo;s Maturity filter and kids profiles use only the number &mdash; a title rated <span class="mono-cert">PG-13</span> simply becomes <b>13+</b>, nothing is ever shown as &ldquo;G&rdquo; or &ldquo;TV-PG&rdquo;, and anything with <b>no (mapped) rating is treated as 18</b> when filtering &mdash; never shown as an 18+ badge, and still listed when no maturity range is set. Changes are written through immediately. Which raw certification gets picked per title is a separate setting: <a href="#/settings?tab=metadata">Settings &rarr; Age ratings (region cascade)</a>.</div>""")
@@ -510,7 +517,8 @@ private fun renderAgeRatingsTab(data: AgeRatingsResponse): String = buildString 
     }
 
     append("""<div class="row center" style="margin-bottom:10px;"><h3 style="margin:0;font-size:1.15rem;">Normalized scale</h3><span class="tiny muted" style="margin-left:10px;">what viewers see in Ravilo</span><span class="spacer"></span><span class="tiny" id="age-msg" style="margin-right:10px;"></span><span class="btn sm ghost" id="age-suggest">Suggest mappings</span></div>""")
-    append(renderAgeLadder(data.mapped, data.unmapped.size))
+    append(renderAgeLadder(data.mapped, data.unmapped.size, data.noRating.size))
+    append(ageTitlesSectionHtml(data.noRating, data.setHere, ageTabUi, data.titleCount))   // DEB-6462 (FR-8, FR-9)
 
     append("""<div class="row center" style="margin:22px 0 10px;"><h3 style="margin:0;font-size:1.05rem;">Certification mappings</h3><span class="tiny muted" style="margin-left:10px;">${data.mapped.size} mapped${if (data.unmapped.isNotEmpty()) " &middot; ${data.unmapped.size} unmapped" else ""}</span></div>""")
     if (data.mapped.isEmpty()) {
@@ -533,7 +541,7 @@ private fun renderAgeRatingsTab(data: AgeRatingsResponse): String = buildString 
     }
 }
 
-private fun wireAgeRatingsTab(content: HTMLElement, scope: CoroutineScope) {
+private fun wireAgeRatingsTab(content: HTMLElement, scope: CoroutineScope, data: AgeRatingsResponse) {
     fun reload() { loadTab(content.parentElement ?: content, scope, "ages", "count") }
 
     // Bug fix (live report, 2026-08-14) — these write-through calls used to ignore their result and
@@ -590,9 +598,58 @@ private fun wireAgeRatingsTab(content: HTMLElement, scope: CoroutineScope) {
         }
     }
 
+    wireAgeTitles(content, scope, data)
+
     content.querySelector("#age-suggest")?.addEventListener("click") { _ ->
         scope.launch {
             if (MetadataApi.suggestAgeRatings() != null) reload() else showSaveError()
+        }
+    }
+}
+
+// DEB-6462 (FR-8, FR-9) — the two lists under the ladder. A tick, a filter or the bulk panel's stepper repaints only the section from
+// [ageTabUi]; an apply or a Clear is the server's answer, so the whole tab is reloaded to show what it now holds.
+private fun wireAgeTitles(content: HTMLElement, scope: CoroutineScope, data: AgeRatingsResponse) {
+    fun repaint(ui: AgeTabUi) {
+        ageTabUi = ui
+        val mount = content.querySelector("#age-titles") as? HTMLElement ?: return
+        mount.outerHTML = ageTitlesSectionHtml(data.noRating, data.setHere, ui, data.titleCount)
+        wireAgeTitles(content, scope, data)
+    }
+    fun reload() { loadTab(content.parentElement ?: content, scope, "ages", "count") }
+    val ui = ageTabUi
+    fun on(action: String, handler: (HTMLElement) -> Unit) {
+        val hits = content.querySelectorAll("#age-titles [data-ar=\"$action\"]")
+        for (i in 0 until hits.length) (hits.item(i) as? HTMLElement)?.let { el -> el.addEventListener("click") { if (ui.phase != AgeCardPhase.SAVING) handler(el) } }
+    }
+    on("view") { repaint(ui.copy(view = it.getAttribute("data-view") ?: "none", applied = null, bulkAge = null, phase = AgeCardPhase.IDLE)) }
+    on("reason") { repaint(ui.copy(reason = it.getAttribute("data-reason") ?: "all")) }
+    on("tick") { el ->
+        val id = el.getAttribute("data-id") ?: return@on
+        repaint(ui.copy(ticked = if (id in ui.ticked) ui.ticked - id else ui.ticked + id, applied = null, bulkAge = null))
+    }
+    on("clear-selection") { repaint(ui.copy(ticked = emptySet(), bulkAge = null)) }
+    on("bulk-open") { repaint(ui.copy(bulkAge = if (ui.bulkAge == null) 0 else null, phase = AgeCardPhase.IDLE)) }
+    on("minus") { ui.bulkAge?.let { repaint(ui.copy(bulkAge = (it - 1).coerceAtLeast(0), phase = AgeCardPhase.IDLE)) } }
+    on("plus") { ui.bulkAge?.let { repaint(ui.copy(bulkAge = (it + 1).coerceAtMost(18), phase = AgeCardPhase.IDLE)) } }
+    on("cancel") { repaint(ui.copy(bulkAge = null, phase = AgeCardPhase.IDLE)) }
+    on("save") {
+        val age = ui.bulkAge ?: return@on
+        val ids = ui.ticked.toList()
+        repaint(ui.copy(phase = AgeCardPhase.SAVING))
+        scope.launch {
+            val answer = MediaApi.setAgeRatingBulk(ids, age)
+            if (answer == null) { repaint(ui.copy(phase = AgeCardPhase.ERROR)); return@launch }
+            // The titles it set leave *No rating* and appear under *Set here*; anything it skipped stays ticked.
+            ageTabUi = AgeTabUi(view = ui.view, reason = ui.reason, ticked = answer.skipped.toSet(), applied = answer.set.size to age)
+            reload()
+        }
+    }
+    on("clear-row") { el ->
+        val id = el.getAttribute("data-id") ?: return@on
+        repaint(ui.copy(phase = AgeCardPhase.SAVING))
+        scope.launch {
+            if (MediaApi.clearAgeRating(id) != null) { ageTabUi = ui.copy(phase = AgeCardPhase.IDLE, applied = null); reload() } else repaint(ui.copy(phase = AgeCardPhase.ERROR))
         }
     }
 }

@@ -203,52 +203,6 @@ private fun buildAgeRatingBadge(item: MediaItem, ageRatingCascade: List<String>)
     return """<span class="cert lvl-${cert.tier}" title="${title.esc()}"><span class="cert-rg">${cert.region.esc()}</span><span class="cert-code">${cert.code.esc()}</span></span>"""
 }
 
-/** Phase 106: "Age rating" sidebar trace card — mirrors the language-cascade trace card
- *  ([buildResolverTrace]) so admins meet one consistent mental model for both cascades. */
-private fun buildAgeRatingTrace(item: MediaItem, ageRatingCascade: List<String>): String {
-    if (item.certifications.isEmpty()) return ""
-    if (ageRatingCascade.isEmpty()) {
-        return """
-        <div class="override" style="margin-top:16px;">
-          <div class="row center"><h4 style="margin:0;">Age rating</h4><span class="spacer"></span><span class="badge info">region cascade</span></div>
-          <div class="tiny muted" style="margin-top:8px;">No region cascade configured — <a href="#/settings?tab=metadata">Settings → Metadata →</a></div>
-        </div>""".trimIndent()
-    }
-    val trace = CertificationResolver.trace(ageRatingCascade, item.certifications)
-    val rows = trace.joinToString("") { step ->
-        val region = CertificationCatalog.BY_CODE[step.region]
-        val label = region?.let { "${it.name} · ${it.system}" } ?: step.region
-        when (step.outcome) {
-            CascadeStepOutcome.USED -> {
-                val c = step.certification!!
-                """<div class="rc-tr use"><span class="rc-cc">${step.region.esc()}</span><span class="rc-tn">${label.esc()}</span><span class="cert lvl-${c.tier}"><span class="cert-rg">${c.region.esc()}</span><span class="cert-code">${c.code.esc()}</span></span></div>"""
-            }
-            CascadeStepOutcome.SKIPPED ->
-                """<div class="rc-tr skip"><span class="rc-cc">${step.region.esc()}</span><span class="rc-tn">${label.esc()}</span><span class="rc-tv">no certification</span></div>"""
-            CascadeStepOutcome.NOT_REACHED ->
-                """<div class="rc-tr rest"><span class="rc-cc">${step.region.esc()}</span><span class="rc-tn">${label.esc()}</span><span class="rc-tv">not reached</span></div>"""
-        }
-    }
-    val notInCascade = item.certifications
-        .filterKeys { key -> ageRatingCascade.none { it.equals(key, ignoreCase = true) } }
-        .filterValues { it.isNotBlank() }
-        .entries.sortedBy { it.key }
-    val notInCascadeLine = if (notInCascade.isEmpty()) "" else {
-        val list = notInCascade.joinToString(" · ") { (region, code) -> "${region.uppercase().esc()} ${code.esc()}" }
-        """<div class="tiny muted" style="margin-top:8px;">TMDB also has: $list — add a region to your cascade to use one.</div>"""
-    }
-    return """
-    <div class="override" style="margin-top:16px;">
-      <div class="row center"><h4 style="margin:0;">Age rating</h4><span class="spacer"></span><span class="badge info">region cascade</span></div>
-      <div class="tiny" style="margin-top:8px;">The certification shown in Ravilo is resolved by walking the global <b>region cascade</b> and using the first region TMDB has a rating for. <a href="#/settings?tab=metadata">Settings → Metadata →</a></div>
-      <div class="box flat" style="margin-top:10px;background:var(--bg-2);">
-        <div class="rc-trace">$rows</div>
-      </div>
-      $notInCascadeLine
-      <div class="tiny muted" style="margin-top:8px;">Stored on the item &amp; filterable in the <a href="#/library">Library workbench</a>.</div>
-    </div>""".trimIndent()
-}
-
 private fun tsAbs(epochSec: Long): String = dev.jellystructure.formatFullDateTime(epochSec.toString())
 private fun tsAgo(epochSec: Long): String = dev.jellystructure.formatRelativeAgo(epochSec.toString())
 private fun tsRow(label: String, epochSec: Long?, first: Boolean = false, helpTip: String? = null): String {
@@ -588,7 +542,8 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     val tracksHtml = if (!isTvShow) """<div id="cv-mount"></div>""" + buildUnifiedTrackEditorShell("trk", item.path) + movieSegmentsCardShellHtml(item.id) + bazarrMovieCardShellHtml() + subtitleCheckCardShellHtml() + fileFixTitleCardShellHtml() else ""
 
     val resolverTraceHtml = buildMetadataLanguageCard(item, fallbackLang, tmdbLangs)
-    val ageRatingTraceHtml = buildAgeRatingTrace(item, ageRatingCascade)
+    // DEB-6462 (FR-5) — the card is painted from the server's `age_rating` once it has answered (paintAgeCard), never derived here.
+    val ageRatingTraceHtml = """<div id="$AGE_RATING_MOUNT_ID" style="margin-top:16px;"></div>"""
     val ageRatingBadgeHtml = buildAgeRatingBadge(item, ageRatingCascade)
     val episodesTabHtml = if (isTvShow) episodeOrderShellHtml() + buildEpisodesTab(item) else ""  // DEB-2916 (FR-17)
 
@@ -1217,6 +1172,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     if (activeTab == "artwork") scope.launch { loadArtworkTab(item, scope) }
     scope.launch { loadDrift(item.id, scope) }
     if (isTvShow) scope.launch { loadEpisodeOrder(item.id, scope) }   // DEB-2916 (FR-17)
+    scope.launch { paintAgeCard(item, ageRatingCascade, MediaApi.ageRating(item.id), AgeCardUi(), scope) }   // DEB-6462 (FR-5)
     if (isTvShow) scope.launch { MediaApi.seasonNames(item.id)?.let { applySeasonNames(item.id, it, scope) } }   // DEB-5321 (FR-6)
     scope.launch { loadMkvHealth(item, scope) }
     scope.launch { loadFileIntegrity(item, scope) }
@@ -1507,6 +1463,49 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
 
 // DEB-2916 (FR-17) — the Episode order control. Reads FR-2's two fields, paints them, and on a click sends the PUT
 // and paints the answer. Nothing is held here between paints: a failed save repaints from a fresh read.
+private const val AGE_RATING_MOUNT_ID = "age-rating-mount"
+
+// DEB-6462 (FR-5) — paints the Age rating card from [state], the server's answer. Only the interface (the open stepper's draft, the
+// pending and failed notes) is held between paints; the age, its source and *TMDB took over* are drawn as the answer says, and a
+// save or clear repaints from its own answer. A save that fails changes nothing on the card but its note.
+private fun paintAgeCard(item: MediaItem, cascade: List<String>, state: dev.jellystructure.model.AgeRatingAnswer?, ui: AgeCardUi, scope: CoroutineScope) {
+    val mount = document.getElementById(AGE_RATING_MOUNT_ID) as? HTMLElement ?: return
+    if (state == null) { mount.innerHTML = ""; return }
+    mount.innerHTML = ageRatingCardHtml(state, item.certifications, cascade, item.kind == MediaKind.TV_SHOW, ui)
+    fun repaint(newUi: AgeCardUi) = paintAgeCard(item, cascade, state, newUi, scope)
+    fun save(age: Int, keep: AgeCardUi) {
+        repaint(keep.copy(phase = AgeCardPhase.SAVING, cleared = false))
+        scope.launch {
+            val answer = MediaApi.setAgeRating(item.id, age)
+            if (answer != null) paintAgeCard(item, cascade, answer, AgeCardUi(), scope) else repaint(keep.copy(phase = AgeCardPhase.ERROR, cleared = false))
+        }
+    }
+    fun on(action: String, handler: () -> Unit) {
+        val hits = mount.querySelectorAll("[data-ar=\"$action\"]")
+        for (i in 0 until hits.length) (hits.item(i) as? HTMLElement)?.addEventListener("click") { if (ui.phase != AgeCardPhase.SAVING) handler() }
+    }
+    on("open") {
+        val draft = ui.stepperAge
+        when {
+            draft != null && ui.phase == AgeCardPhase.ERROR -> save(draft, ui)   // Try again
+            draft != null -> repaint(AgeCardUi())
+            else -> repaint(AgeCardUi(stepperAge = if (state.source == "none") 0 else state.age))
+        }
+    }
+    on("minus") { ui.stepperAge?.let { repaint(ui.copy(stepperAge = (it - 1).coerceAtLeast(0), phase = AgeCardPhase.IDLE)) } }
+    on("plus") { ui.stepperAge?.let { repaint(ui.copy(stepperAge = (it + 1).coerceAtMost(18), phase = AgeCardPhase.IDLE)) } }
+    on("cancel") { repaint(AgeCardUi()) }
+    on("save") { ui.stepperAge?.let { save(it, ui) } }
+    on("use-mine") { state.setHere?.let { save(it.age, AgeCardUi()) } }
+    on("clear") {
+        repaint(ui.copy(phase = AgeCardPhase.SAVING, cleared = false))
+        scope.launch {
+            val answer = MediaApi.clearAgeRating(item.id)
+            if (answer != null) paintAgeCard(item, cascade, answer, AgeCardUi(cleared = true), scope) else repaint(AgeCardUi(phase = AgeCardPhase.ERROR))
+        }
+    }
+}
+
 private suspend fun loadEpisodeOrder(mediaId: String, scope: CoroutineScope) {
     paintEpisodeOrder(mediaId, MediaApi.episodeOrder(mediaId), scope)
 }

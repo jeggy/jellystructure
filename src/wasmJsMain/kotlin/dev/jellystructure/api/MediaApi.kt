@@ -440,6 +440,36 @@ object MediaApi {
         SeasonNameSave.Refused("Could not reach the server.")
     }
 
+    // DEB-6462 (FR-5, FR-6, FR-9) — the age rating card. The GET is the item's own, which carries `age_rating`; the PUT stores an
+    // age (the server decides its kind) and the DELETE clears it, both answering with the same object. Null is "the server did
+    // not take it": the card says so and nothing on it changes.
+    suspend fun ageRating(id: String): dev.jellystructure.model.AgeRatingAnswer? = runCatching {
+        val answer = httpClient.get("/api/media/$id").body<kotlinx.serialization.json.JsonObject>()["age_rating"] ?: return@runCatching null
+        KJson { ignoreUnknownKeys = true }.decodeFromJsonElement(dev.jellystructure.model.AgeRatingAnswer.serializer(), answer)
+    }.getOrNull()
+
+    suspend fun setAgeRating(id: String, age: Int): dev.jellystructure.model.AgeRatingAnswer? = runCatching {
+        val response = httpClient.put("/api/media/$id/age-rating") {
+            setBody("""{"age":$age}""")
+            contentType(ContentType.Application.Json)
+        }
+        if (response.status == HttpStatusCode.OK) response.body<dev.jellystructure.model.AgeRatingAnswer>() else null
+    }.getOrNull()
+
+    suspend fun clearAgeRating(id: String): dev.jellystructure.model.AgeRatingAnswer? = runCatching {
+        val response = httpClient.delete("/api/media/$id/age-rating")
+        if (response.status == HttpStatusCode.OK) response.body<dev.jellystructure.model.AgeRatingAnswer>() else null
+    }.getOrNull()
+
+    suspend fun setAgeRatingBulk(ids: List<String>, age: Int): dev.jellystructure.model.AgeRatingBulkAnswer? = runCatching {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("ids", kotlinx.serialization.json.JsonArray(ids.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+            put("age", kotlinx.serialization.json.JsonPrimitive(age))
+        }.toString()
+        val response = httpClient.post("/api/media/age-rating-bulk") { setBody(body); contentType(ContentType.Application.Json) }
+        if (response.status == HttpStatusCode.OK) response.body<dev.jellystructure.model.AgeRatingBulkAnswer>() else null
+    }.getOrNull()
+
     @Serializable
     data class JellyfinLocksResponse(val lockData: Boolean, val lockedFields: List<String>)
 
