@@ -3303,7 +3303,7 @@ private suspend fun loadFileIntegrity(item: MediaItem, scope: CoroutineScope) {
     val what = if (isTvShow) "${damaged.size} episode${if (damaged.size != 1) "s" else ""} in this series ${if (damaged.size != 1) "are" else "is"} damaged part-way through"
     else "This file is damaged part-way through"
     val rows = damaged.withIndex().joinToString("") { (i, f) ->
-        """<details id="integrity-row-$i" style="margin-top:6px;">
+        """<details id="integrity-row-$i" class="wrap-any" style="margin-top:6px;">
              <summary style="cursor:pointer;font-size:.8rem;"><b>${label(f.path).esc()}</b>
                <span class="muted"> · ${f.damageCount} unreadable spot${if (f.damageCount != 1) "s" else ""} · ${if (f.sourcePath != null) "clean copy found" else "no clean copy found"}</span></summary>
              <div class="tiny muted" style="margin:4px 0 2px;line-height:1.6;">

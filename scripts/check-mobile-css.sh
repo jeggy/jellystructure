@@ -54,6 +54,10 @@ check "$APP" "shell grid width fix, desktop (.shell minmax)" \
   "grid-template-columns: 248px minmax(0, 1fr)"
 check "$APP" "shell grid width fix, mobile (.shell minmax)" \
   ".shell { grid-template-columns: minmax(0, 1fr); }"
+# DEB-6410 (DEB-6347, FR Acceptance 8) — a release-style file name has no break opportunity and widened the
+# page at 412 px; the damaged-file banner's rows carry this class.
+check "$APP" "unbreakable file names wrap (.wrap-any)" \
+  ".wrap-any { overflow-wrap: anywhere; min-width: 0; }"
 # Phase 148 — collapsible sidebar nav groups (.group-label doubles as a <button>).
 check "$APP" "sidebar collapsible nav groups (.nav-group)" \
   ".app-side .nav-group { display: flex; flex-direction: column; }"

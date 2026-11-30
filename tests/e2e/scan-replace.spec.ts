@@ -138,6 +138,23 @@ test.describe("Phase 263 — a replacement puts each track's own sound under its
     await expect(slot.locator("button", { hasText: "Copy" })).toBeVisible();
   });
 
+  test("DEB-6410 — a long file name in the banner's rows does not widen the page at 412 px", async () => {
+    await page.setViewportSize({ width: 412, height: 900 });
+    await page.goto(`/#/media/${ID}`);
+    await expect(page.locator("#integrity-banner")).toBeVisible({ timeout: 20_000 });
+    const row = page.locator("#integrity-row-0");
+    await row.locator("summary").click();
+    // The fixture's names are short; a release-style name has no break opportunity, which is what widened the page.
+    await row.evaluate((el) => {
+      const long = "A.Long.Release.Name.2024.2160p.4K.WEB.x265.10bit.AAC5.1-[GROUP].mkv".repeat(2);
+      el.querySelector("summary b")!.textContent = long;
+      el.querySelector("div.tiny")!.insertAdjacentHTML("beforeend", `<br>Clean copy: <code>/media/seeding/${long}</code>`);
+    });
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
   test("Replace from clean copy puts the source's Danish audio under the Danish label", async () => {
     const r = await page.request.post("/api/media/health/integrity/repair", { data: { mediaId: ID, paths: [APP_LIB], lossy: false } });
     expect(r.status()).toBe(202);
