@@ -245,14 +245,34 @@ is still drawn, never an emoji character.
 **Not in scope.** No change on Android, the desktop app, macOS, the TV, Tizen or the Chromecast receiver. Text in
 scripts the app never uses stays a non-goal. No admin-side check on which emoji may be typed.
 
-**For the dev review to settle before the build:**
-1. Does Skia on the web in Compose 1.9.3 draw COLRv1 glyphs, flags included? Render `🇩🇰 👍🏽 👨‍👩‍👧` with only this
-   font loaded. If it does not, use `NotoColorEmoji.ttf` (CBDT) and write down its cost here.
-2. Does text laid out before a late `preload` lay itself out again? If not, name how FR-R315-7's redraw happens
-   without rebuilding the tree. One candidate: provide a fresh resolver through `LocalFontFamilyResolver` after the
-   preload.
-3. The licence. Noto Emoji's fonts are OFL 1.1. Add the source to `composeResources/files/licenses/noto-OFL.txt`.
-   Check that the emoji font sits in the wasm source set's resources, so the Android APK does not carry it.
+**Settled in the dev review (DEB-6527, 2026-11-30, headless Chromium 127 on the production build, Compose 1.9.3):**
+1. **Skia on the web draws COLRv1, flags included.** With only `Noto-COLRv1.ttf` registered, `🇩🇰 👍🏽 👨‍👩‍👧 ✨`
+   all draw in colour: the flag as the flag, the skin tone as one glyph, the family as one glyph. The CBDT build is not
+   needed, and its 10.7 MB is not paid.
+2. **Text laid out before a late `preload` does not lay itself out again.** Measured: the font loaded, and a `Text`
+   composed before it stayed boxes, while one composed after it drew the emoji. The registry belongs to one resolver
+   and nothing observes it. The redraw is the spec's candidate: a fresh resolver (`createFontFamilyResolver()`), with
+   **both** fallback fonts preloaded into it (a fresh resolver has no fallback of its own, so a swap with only the emoji
+   font drew the app's symbols as boxes), provided through `LocalFontFamilyResolver` once its preloads finish. Every
+   `Text` reads that local and measures again. Measured on the sign-in screen with the font held back 5 s: a flag typed
+   into the Username field before the font arrived was a box, drew as the flag after the swap, and the same field kept its
+   focus and its text. A changed provider value rebuilds no subtree, so a scroll position, a sheet and the playing
+   `<video>` are kept the same way.
+3. **The licence and the place.** OFL 1.1, as the spec said. The source line is in
+   `composeResources/files/licenses/noto-OFL.txt` (Noto-COLRv1.ttf from `googlefonts/noto-emoji`, `2D/fonts`,
+   version 2.057, copyright Google). The font is `ravilo-ui/src/wasmJsMain/composeResources/font/noto_color_emoji.ttf`, a
+   wasm source-set resource, so the Android APK does not carry it. Its name is the lowercase-and-underscore form Compose
+   resources require.
+
+**Consequences found while building it (DEB-6527):**
+- The emoji font is read with `Res.readBytes`, not `preloadFont`: a failed `preloadFont` throws inside the composition's
+  own coroutine, and FR-R315-7 says a failed load never stops the app. A failed read leaves the provider on the app's own
+  resolver, so emoji stay boxes.
+- The service worker (FR-R263-5) precaches every file of the distribution, so it fetches this font once at install, from
+  the same compressed sibling. No change to the worker.
+- The backend's own `/tv/**` route compresses at request time (`GzipCompression.kt`), skipping only already-compressed
+  media types, so it served the font compressed already and needs no list entry. Only the two build-time lists in
+  FR-R315-8 were missing `ttf`. The same entry means `sora.ttf` and `space_grotesk.ttf` are now served compressed too.
 
 **Acceptance (amendment):**
 1. Ravilo web in desktop Chrome and Firefox, with the cache cleared. A season named *Danish dub 🇩🇰* on the stand-in
