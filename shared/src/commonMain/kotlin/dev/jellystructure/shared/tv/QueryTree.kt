@@ -53,7 +53,7 @@ fun QueryNode.isLive(): Boolean = when (this) {
     is Condition -> when (facet) {
         "content_row" -> rows.isNotEmpty()
         // DEB-2837 (FR-2, FR-3) — a range is live when a bound is filled in; a rating when its minimum is.
-        "year" -> values.any { it.isNotBlank() }
+        "year", "age" -> values.any { it.isNotBlank() }
         "rating" -> values.firstOrNull()?.isNotBlank() == true
         else -> values.isNotEmpty()
     }
@@ -67,6 +67,10 @@ const val DEFAULT_MIN_VOTES = 200
 
 /** FR-2 — a `year` condition's inclusive bounds; `null` = no bound on that side (a blank or unreadable value). */
 fun Condition.yearBounds(): Pair<Int?, Int?> =
+    values.getOrNull(0)?.trim()?.toIntOrNull() to values.getOrNull(1)?.trim()?.toIntOrNull()
+
+/** DEB-6616 (FR-1) — an `age` condition's inclusive bounds; `null` = no bound on that side (a blank or unreadable value). */
+fun Condition.ageBounds(): Pair<Int?, Int?> =
     values.getOrNull(0)?.trim()?.toIntOrNull() to values.getOrNull(1)?.trim()?.toIntOrNull()
 
 /** FR-3 — a `rating` condition's minimum rating and minimum votes (a blank or missing second value = 200);
@@ -88,6 +92,18 @@ fun Condition.valueProblem(): String? = when (facet) {
                 "a year must be blank or a whole number from 1870 to 2100."
             parsed.size == 2 && parsed[0] != null && parsed[1] != null && parsed[0]!! > parsed[1]!! ->
                 "the year range starts after it ends."
+            else -> null
+        }
+    }
+    // DEB-6616 (FR-4) — an age bound is blank or a whole number 0-18, and from is not after to.
+    "age" -> {
+        val bounds = values.take(2).map { it.trim() }
+        val parsed = bounds.map { it.toIntOrNull() }
+        when {
+            bounds.indices.any { bounds[it].isNotEmpty() && (parsed[it] == null || parsed[it] !in 0..18) } ->
+                "an age must be blank or a whole number from 0 to 18."
+            parsed.size == 2 && parsed[0] != null && parsed[1] != null && parsed[0]!! > parsed[1]!! ->
+                "the age range starts after it ends."
             else -> null
         }
     }

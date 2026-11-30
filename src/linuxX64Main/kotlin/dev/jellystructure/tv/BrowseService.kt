@@ -110,7 +110,7 @@ class BrowseService(
         // browse()/search() below) already uses this same recencyKey() -- this endpoint was the one
         // gap, since it backs the Movies/Series tabs and every "-> See all" page in ravilo-ui.
         val matched = (if (query == null) kindFiltered
-            else kindFiltered.filter { ConditionEvaluator.matches(it, query, heroIds, cascade) })
+            else kindFiltered.filter { ConditionEvaluator.matches(it, query, heroIds, cascade, configStore.current.metadata.ageRatingMap) })
             .sortedByDescending { it.recencyKey() }
 
         seededResponse(browseCards(device, matched, cfg), matched.size, peopleFacet(matched))
@@ -165,7 +165,7 @@ class BrowseService(
                 audioLanguages = item.audioLanguages(),
                 quality = item.qualityLabel(),
                 people = (item.cast + item.crew).map { it.tmdbId }.distinct().take(60),   // R325 (FR-R325-4)
-                channels = channels.filter { ch -> ConditionEvaluator.kindAdmits(item, ch.mediaKind) && ConditionEvaluator.matches(item, ch.effectiveQuery(), heroIds, cascade) }.map { it.id },
+                channels = channels.filter { ch -> ConditionEvaluator.kindAdmits(item, ch.mediaKind) && ConditionEvaluator.matches(item, ch.effectiveQuery(), heroIds, cascade, configStore.current.metadata.ageRatingMap) }.map { it.id },
                 imdbRating = item.tvImdbRating(),   // Phase 131 / R387
                 sortName = item.sortName,   // R253 (FR-R253-3)
                 ratingScore = item.ratingScore(DEFAULT_MIN_VOTES),   // DEB-2837 (FR-7)

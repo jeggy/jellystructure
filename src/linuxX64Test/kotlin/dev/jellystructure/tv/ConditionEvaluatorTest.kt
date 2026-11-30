@@ -1,5 +1,7 @@
 package dev.jellystructure.tv
 
+import dev.jellystructure.model.AgeSetHere
+import dev.jellystructure.model.AgeSetKind
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.ImdbRating
 import dev.jellystructure.model.MediaKind
@@ -323,6 +325,46 @@ class ConditionEvaluatorTest {
         assertNotNull(rating("7.5", "-1").valueProblem()); assertNotNull(rating("7.5", "2.5").valueProblem()); assertNotNull(rating("7.5", "many").valueProblem())
         assertNull(cond("genre", values = listOf("x")).valueProblem())
         assertNotNull(ConditionGroup(children = listOf(ConditionGroup(children = listOf(year("2000", "1999"))))).firstValueProblem())
+    }
+
+    // ─── DEB-6616: the age condition ────────────────────────────────────────────
+
+    private fun age(from: String, to: String) = cond("age", "between", listOf(from, to))
+    private val ageCascade = listOf("DK")
+    private val ageMap = mapOf("A" to 0, "7" to 7, "9" to 9, "12" to 12)
+    private fun coded(code: String?, setHere: AgeSetHere? = null) = item().copy(
+        certifications = code?.let { mapOf("DK" to it) } ?: emptyMap(), ageSetHere = setHere,
+    )
+    private fun evalAge(it: MediaItem, root: ConditionGroup) = ConditionEvaluator.matches(it, root, emptySet(), ageCascade, ageMap)
+
+    @Test fun anAgeRangeReadsTheAgeTheCodeMapsTo() {
+        val g = one(age("", "7"))
+        assertTrue(evalAge(coded("A"), g)); assertTrue(evalAge(coded("7"), g))
+        assertFalse(evalAge(coded("9"), g)); assertFalse(evalAge(coded("ZZ"), g), "an unmapped code counts as 18")
+    }
+
+    @Test fun anAgeSetHereCountsUnderTheTmdbPrecedence() {
+        val g = one(age("", "7"))
+        val until = AgeSetHere(0, AgeSetKind.UNTIL_TMDB)
+        assertTrue(evalAge(coded(null, until), g))
+        assertFalse(evalAge(coded("12", until), g), "TMDB takes over once it has a mapped rating")
+        assertTrue(evalAge(coded("12", AgeSetHere(0, AgeSetKind.REPLACES_TMDB)), g))
+    }
+
+    @Test fun anUnratedTitleCountsAsEighteen() {
+        assertTrue(evalAge(coded(null), one(age("13", ""))))
+        assertFalse(evalAge(coded(null), one(age("", "17"))))
+    }
+
+    @Test fun aBlankAgeRangeIsNotLiveAndABlockHoldingOnlyThatMatchesEverything() {
+        assertFalse(age("", "").isLive()); assertTrue(age("", "7").isLive()); assertTrue(age("13", "").isLive())
+        val g = one(age("", ""))
+        assertTrue(evalAge(coded(null), g)); assertTrue(evalAge(coded("A"), g))
+    }
+
+    @Test fun badAgeValuesAreNamedForTheValidator() {
+        assertNull(age("", "7").valueProblem()); assertNull(age("0", "0").valueProblem()); assertNull(age("", "").valueProblem())
+        assertNotNull(age("19", "").valueProblem()); assertNotNull(age("a", "").valueProblem()); assertNotNull(age("9", "7").valueProblem())
     }
 
     // ─── DEB-2837: franchise and its display name ───────────────────────────────

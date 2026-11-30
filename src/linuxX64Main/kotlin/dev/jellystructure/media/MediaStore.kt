@@ -88,6 +88,7 @@ class MediaStore(
     private fun nowSec(): Long = pinnedNowSec?.invoke() ?: (nowMs() / 1000)
     private val json = Json { ignoreUnknownKeys = true }
     private fun ageRatingCascade(): List<String> = configStore.current.metadata.ageRatingCascade
+    private fun ageRatingMap(): Map<String, Int> = configStore.current.metadata.ageRatingMap
 
     // Phase 163 — same `db`, so a thin wrapper here rather than threading a second constructor param
     // through MediaStore's one call site.
@@ -631,7 +632,7 @@ class MediaStore(
             // when no query is passed.
             if (query != null && query.isLive()) {
                 val cascade = ageRatingCascade()
-                result = result.filter { item -> ConditionEvaluator.matches(item, query, heroIds, cascade) }
+                result = result.filter { item -> ConditionEvaluator.matches(item, query, heroIds, cascade, ageRatingMap()) }
             } else {
                 if (studios.isNotEmpty()) result = result.filter { item -> studios.any { s -> item.studio.equals(s, ignoreCase = true) || item.secondaryStudios.any { it.equals(s, ignoreCase = true) } } }
                 if (networks.isNotEmpty()) result = result.filter { item -> networks.any { n -> item.network.equals(n, ignoreCase = true) } }
@@ -1216,7 +1217,7 @@ class MediaStore(
         val cascade = ageRatingCascade()
         return requests.map { query ->
             if (!query.isLive()) all.size
-            else all.count { item -> ConditionEvaluator.matches(item, query, emptySet(), cascade) }
+            else all.count { item -> ConditionEvaluator.matches(item, query, emptySet(), cascade, ageRatingMap()) }
         }
     }
 
@@ -1227,7 +1228,7 @@ class MediaStore(
      *  first (`migrateFlatQuery`). */
     suspend fun facetsNarrowed(query: ConditionGroup): Pair<MetaFacets, TrackFacets> {
         val items = if (!query.isLive()) liveItems()  // workbench narrowed-facets = Ravilo-config context
-            else liveItems().filter { ConditionEvaluator.matches(it, query, emptySet(), ageRatingCascade()) }
+            else liveItems().filter { ConditionEvaluator.matches(it, query, emptySet(), ageRatingCascade(), ageRatingMap()) }
         return buildMetaFacetsFrom(items) to buildTrackFacetsFrom(items)
     }
 

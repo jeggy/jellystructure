@@ -737,7 +737,7 @@ class HomeFeedService(
             // Phase 271 — every label of the title's genres, in any language, so a saved term matches
             // whatever language the title's own names came in.
             RowKind.GENRE -> genreTermsOf(rowCfg).let { terms -> terms.isEmpty() || GenreCatalog.allLabelsOf(item).any { g -> terms.any { t -> g.lowercase().contains(t) } } }
-            RowKind.CUSTOM -> ConditionEvaluator.matches(item, resolvedQuery ?: rowCfg.effectiveQuery(), heroIds, ageRatingCascade) && ConditionEvaluator.kindAdmits(item, rowCfg.mediaKind)
+            RowKind.CUSTOM -> ConditionEvaluator.matches(item, resolvedQuery ?: rowCfg.effectiveQuery(), heroIds, ageRatingCascade, configStore.current.metadata.ageRatingMap) && ConditionEvaluator.kindAdmits(item, rowCfg.mediaKind)
             else -> false  // CONTINUE/NEWLY_ADDED: different data source / no per-item query, handled by their own callers
         }
 
@@ -1221,7 +1221,7 @@ class HomeFeedService(
         // only excludes, and a kind with nothing else to filter on admits every item of that kind.
         if (!ConditionEvaluator.kindAdmits(this, ch.mediaKind)) return false
         val query = ch.effectiveQuery()
-        if (query.isLive()) return ConditionEvaluator.matches(this, query, heroIds, configStore.current.metadata.ageRatingCascade)
+        if (query.isLive()) return ConditionEvaluator.matches(this, query, heroIds, configStore.current.metadata.ageRatingCascade, configStore.current.metadata.ageRatingMap)
         val typedFilters = ch.filterNetwork != null || ch.filterStudio != null || ch.filterGenre != null || ch.filterTag != null
         if (!typedFilters && ConditionEvaluator.kindOf(ch.mediaKind) != null) return true
         if (ch.filterNetwork != null && network.equals(ch.filterNetwork, ignoreCase = true)) return true

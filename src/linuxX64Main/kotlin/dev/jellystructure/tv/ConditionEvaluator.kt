@@ -13,6 +13,7 @@ import dev.jellystructure.shared.tv.MatchMode
 import dev.jellystructure.shared.tv.QueryJoin
 import dev.jellystructure.shared.tv.QueryNode
 import dev.jellystructure.shared.tv.RowConfig
+import dev.jellystructure.shared.tv.ageBounds
 import dev.jellystructure.shared.tv.effectiveQuery
 import dev.jellystructure.shared.tv.isLive
 import dev.jellystructure.shared.tv.migrateFlatQuery
@@ -41,14 +42,14 @@ object ConditionEvaluator {
     /** [heroIds] = item ids (jellyfinId and/or slug) currently in the viewer's hero carousel.
      *  [ageRatingCascade] = the admin-configured region cascade (Phase 106); age_rating conditions
      *  match against the resolved certification code for that cascade. */
-    fun matches(item: MediaItem, match: MatchMode, conditions: List<Condition>, heroIds: Set<String>, ageRatingCascade: List<String> = emptyList()): Boolean {
+    fun matches(item: MediaItem, match: MatchMode, conditions: List<Condition>, heroIds: Set<String>, ageRatingCascade: List<String> = emptyList(), ageRatingMap: Map<String, Int> = emptyMap()): Boolean {
         if (conditions.isEmpty()) return true
-        return matches(item, migrateFlatQuery(match, conditions), heroIds, ageRatingCascade)
+        return matches(item, migrateFlatQuery(match, conditions), heroIds, ageRatingCascade, ageRatingMap)
     }
 
     /** Phase 140 — the tree-native entry point; the flat overload above is a thin wrapper over this. */
-    fun matches(item: MediaItem, root: ConditionGroup, heroIds: Set<String>, ageRatingCascade: List<String> = emptyList()): Boolean {
-        val facets = ItemFacets.of(item, ageRatingCascade)
+    fun matches(item: MediaItem, root: ConditionGroup, heroIds: Set<String>, ageRatingCascade: List<String> = emptyList(), ageRatingMap: Map<String, Int> = emptyMap()): Boolean {
+        val facets = ItemFacets.of(item, ageRatingCascade, ageRatingMap)
         return evalGroup(item, facets, root, heroIds)
     }
 
@@ -72,9 +73,11 @@ object ConditionEvaluator {
         // covering the spec's "is any of / is none of plus a chosen/automatic distinction" with the
         // existing checklist-facet UI, no second control needed.
         val metadataLanguage: Set<String>,
+        // DEB-6616 (FR-2) — the title's resolved age, the number every other age reader uses.
+        val age: Int,
     ) {
         companion object {
-            fun of(item: MediaItem, ageRatingCascade: List<String>): ItemFacets {
+            fun of(item: MediaItem, ageRatingCascade: List<String>, ageRatingMap: Map<String, Int>): ItemFacets {
                 val audio = item.tracks.filter { it.kind == TrackKind.AUDIO }
                 val resolvedCode = CertificationResolver.resolve(ageRatingCascade, item.certifications)?.code
                 return ItemFacets(
@@ -93,6 +96,7 @@ object ConditionEvaluator {
                     castCrew       = (item.cast + item.crew).mapTo(HashSet()) { it.tmdbId.toString() },
                     franchise      = setOfNotNull(item.franchiseId()),
                     metadataLanguage = setOf(item.metadataLanguage?.lowercase() ?: "automatic"),
+                    age            = CertificationResolver.resolveAge(ageRatingCascade, ageRatingMap, item.certifications, item.ageSetHere).age,
                 )
             }
         }
@@ -143,6 +147,11 @@ object ConditionEvaluator {
                 val (from, to) = c.yearBounds()
                 val y = item.year
                 y != null && (from == null || y >= from) && (to == null || y <= to)
+            }
+            // DEB-6616 (FR-1, FR-2) — an inclusive age range over the resolved age; an unrated title counts as 18.
+            "age" -> {
+                val (from, to) = c.ageBounds()
+                (from == null || facets.age >= from) && (to == null || facets.age <= to)
             }
             // DEB-2837 (FR-3) — at least r, from a source with at least m votes (FR-1's rule).
             "rating" -> {

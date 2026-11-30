@@ -21,6 +21,7 @@ import dev.jellystructure.shared.tv.RowConfig
 import dev.jellystructure.shared.tv.DEFAULT_MIN_VOTES
 import dev.jellystructure.shared.tv.isLive
 import dev.jellystructure.shared.tv.ratingThreshold
+import dev.jellystructure.shared.tv.ageBounds
 import dev.jellystructure.shared.tv.yearBounds
 import kotlin.js.JsString
 import kotlinx.browser.document
@@ -98,6 +99,15 @@ private fun condSummary(c: WbCond): String {
                 else -> "…"
             }
         }
+        "age" -> {
+            val (from, to) = (c.toShared() as Condition).ageBounds()
+            return "Age " + when {
+                from != null && to != null -> if (from == to) "$from" else "$from–$to"
+                to != null -> "$to and under"
+                from != null -> "$from and over"
+                else -> "…"
+            }
+        }
         "rating" -> {
             val r = c.values.getOrNull(0)?.trim().orEmpty().ifEmpty { "…" }
             val m = (c.toShared() as Condition).ratingThreshold()?.second ?: DEFAULT_MIN_VOTES
@@ -139,7 +149,7 @@ internal fun groupSummary(g: WbGroup, top: Boolean): String {
 }
 
 private val WB_GROUPS = listOf(
-    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "franchise" to "Franchise", "media_item" to "Media item"),
+    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "age" to "Age", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "franchise" to "Franchise", "media_item" to "Media item"),
     "Audio track" to listOf("audio_language" to "Audio language", "audio_codec" to "Audio codec", "track_title" to "Audio track title"),
     "People" to listOf("cast_crew" to "Cast or crew"),
     "Ravilo layout" to listOf("hero_item" to "Hero item"),
@@ -149,6 +159,7 @@ private val WB_FACET_LABELS: Map<String, String> = WB_GROUPS.flatMap { it.second
 private fun opsFor(f: String): List<Pair<String, String>> = when (f) {
     "track_title" -> listOf("contains" to "contains", "not_contains" to "does not contain")
     "hero_item" -> listOf("is_any_of" to "is any of")
+    "age" -> listOf("between" to "between")           // DEB-6616 (FR-1)
     "year" -> listOf("between" to "between")          // DEB-2837 (FR-2)
     "rating" -> listOf("at_least" to "at least")      // DEB-2837 (FR-3)
     else -> listOf("is_any_of" to "is any of", "is_none_of" to "is none of")
@@ -572,6 +583,14 @@ private fun renderCondRow(c: WbCond, path: List<Int>): String {
             fun field(i: Int, label: String) = """<span class="tiny muted">$label</span><input class="input wb-num" type="number" min="1870" max="2100" step="1" data-path="$p" data-idx="$i" placeholder="any" style="width:90px" value="${(c.values.getOrNull(i) ?: "").esc()}">"""
             val picks = listOf("Before 1990" to ("" to "1989"), "1990s" to ("1990" to "1999"), "2000s" to ("2000" to "2009"), "2010s" to ("2010" to "2019"), "2020s" to ("2020" to ""))
             """<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${field(0, "from")}${field(1, "to")}</div>""" +
+                """<div class="wb-vchips" style="margin-top:8px">${picks.joinToString("") { (l, b) -> """<span class="wb-vchip" data-path="$p" data-pick="${b.first},${b.second}">$l</span>""" }}</div>"""
+        }
+        // DEB-6616 (FR-3) — a from–to age range; "any" = no bound on that side. The quick picks fill both fields.
+        "age" -> {
+            fun field(i: Int, label: String) = """<span class="tiny muted">$label</span><input class="input wb-num" type="number" min="0" max="18" step="1" data-path="$p" data-idx="$i" placeholder="any" style="width:90px" value="${(c.values.getOrNull(i) ?: "").esc()}">"""
+            val picks = listOf("All ages (0)" to ("0" to "0"), "7 and under" to ("" to "7"), "12 and under" to ("" to "12"), "15 and under" to ("" to "15"))
+            """<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${field(0, "from")}${field(1, "to")}</div>""" +
+                """<div class="tiny muted" style="margin-top:6px">The age the title is shown with: TMDB's mapped rating, or one set here. A title with no rating counts as 18.</div>""" +
                 """<div class="wb-vchips" style="margin-top:8px">${picks.joinToString("") { (l, b) -> """<span class="wb-vchip" data-path="$p" data-pick="${b.first},${b.second}">$l</span>""" }}</div>"""
         }
         // DEB-2837 (FR-3) — at least r, with at least m votes (blank = 200), and where the number comes from.
