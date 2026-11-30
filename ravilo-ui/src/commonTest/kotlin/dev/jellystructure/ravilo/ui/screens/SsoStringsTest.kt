@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
  * single sign-on or a status code. Includes the strings the screen borrows (Cancel, the unreachable line).
  */
 class SsoStringsTest {
-    private val keys = listOf("sso.button", "sso.or", "sso.waiting", "sso.failed", "ssopage.close_tab", "action.cancel", "login.error_unreachable")
+    private val keys = listOf("sso.button", "sso.or", "sso.waiting", "sso.failed", "ssopage.close_tab", "action.cancel", "login.error_unreachable", "login.sso_unavailable", "tvsignin.code_off", "tvsignin.try_again", "action.retry")
     private val args = mapOf("name" to "Harbour ID")
     private val forbidden = listOf("jellyfin", "ldap", "quick connect", "quickconnect", "plugin", "single sign-on", "sso", "oidc", "status code", "http")
 

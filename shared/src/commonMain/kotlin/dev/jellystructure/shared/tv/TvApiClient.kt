@@ -135,11 +135,14 @@ class TvApiClient(
 
     /** `GET /api/tv/login/providers` — the names to show as *Sign in with ‹name›*. `[]` when there is none; a failed read is also `[]`,
      *  because the button is an offer and a sign-in screen that cannot ask for it looks exactly as it does today. */
-    suspend fun ssoProviders(): List<String> = runCatching {
+    suspend fun ssoProviders(): List<String> = ssoSignIn().providers
+
+    /** DEB-6523 (FR-2, FR-5) — the same read, with `passwordSignIn`. A failed read is `[]` and `true`: the setting is unknown, so the form is drawn as today. */
+    suspend fun ssoSignIn(): SsoProviders = runCatching {
         val r = client.get("$baseUrl/api/tv/login/providers") { identify() }
         r.assertSuccess()
-        json.decodeFromString<SsoProviders>(r.bodyAsText()).providers
-    }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
+        json.decodeFromString<SsoProviders>(r.bodyAsText())
+    }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else SsoProviders(emptyList(), passwordSignIn = true) }
 
     /** `POST /api/tv/login/sso/start`. 503 [TvApiError.Http] is the misconfiguration case (the button is hidden), 429 too many starts. */
     suspend fun ssoStart(provider: String, deviceId: String, deviceName: String?, returnTo: String): SsoStartResponse {

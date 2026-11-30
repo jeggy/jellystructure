@@ -2377,5 +2377,13 @@ sealed class TvApiError(message: String, cause: Throwable? = null) : Exception(m
         val status: Int,
         override val message: String,
         val retryAfterSeconds: Int? = null,
-    ) : TvApiError("HTTP $status: $message")
+    ) : TvApiError("HTTP $status: $message") {
+        /** DEB-6523 (FR-3, FR-5) — the server refuses a password because it signs in with single sign-on only: a 403 whose body is `{"reason":"sso_only"}`.
+         *  Any other 403, and an empty-body one, is not this. */
+        val isSsoOnly: Boolean
+            get() = status == 403 && runCatching {
+                kotlinx.serialization.json.Json.parseToJsonElement(message).let { it as? JsonObject }?.get("reason")
+                    ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.content == "sso_only"
+            }.getOrDefault(false)
+    }
 }

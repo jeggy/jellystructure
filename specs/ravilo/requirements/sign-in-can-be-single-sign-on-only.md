@@ -139,6 +139,12 @@ each account's own answer (DEB-1854 FR-2) returns with the next `config_changed`
   *Sign in a TV* is kept in `sessionStorage` beside the attempt (DEB-2233 FR-11) and comes back after the claim. If
   the shipped code already does this, the slice adds only the test.
 
+- **2026-11-30, while building it (DEB-6546):** with `passwordSignIn: false` the sign-in screen's subtitle (*Use your
+  username and password to sign in on this device.*) is not drawn, because it tells the viewer to type the very thing
+  the screen no longer has. The provider button, alone, is the screen's primary action: filled, not outlined. Until the
+  provider list has been read the form is drawn as today, so a viewer on a slow link sees it for the length of one
+  request.
+
 ### TVs
 
 **FR-6 — The Android TV code screen with `passwordSignIn: false`.**

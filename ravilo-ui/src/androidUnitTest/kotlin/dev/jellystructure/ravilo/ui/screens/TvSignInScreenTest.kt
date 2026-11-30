@@ -159,6 +159,61 @@ class TvSignInScreenTest {
         assertEquals(1, backed)
     }
 
+    // ─── DEB-6523 (FR-6) — a server that signs in with single sign-on only ──────────────────────────────
+
+    @Test
+    fun `with password sign-in off the code is shown and there is no password button`() {
+        render(client("""{"available":true,"code":"K7P4QX","expiresAt":600,"secret":"s","linkUrl":"https://ravilo.example.net/tv?c=K7P4QX","passwordSignIn":false}"""))
+        rule.onNodeWithTag(TvSignInTags.CODE).assertIsDisplayed().assertTextContains("K7P 4QX")
+        rule.onNodeWithTag(TvSignInTags.QR).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTagCount(TvSignInTags.PASSWORD))
+        assertEquals(0, rule.onAllNodesWithText("Sign in with a password instead").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithTagCount(LoginTags.USERNAME))
+    }
+
+    @Test
+    fun `with password sign-in off Add user opens the same screen and Back goes to the profiles`() {
+        render(client("""{"available":true,"code":"K7P4QX","expiresAt":600,"secret":"s","linkUrl":null,"passwordSignIn":false}"""), onBack = { backed++ })
+        assertEquals(0, rule.onAllNodesWithTagCount(TvSignInTags.PASSWORD))
+        rule.onNodeWithText("Back returns to the profiles").assertIsDisplayed()
+    }
+
+    @Test
+    fun `with password sign-in on the answer is as it was`() {
+        render(client("""{"available":true,"code":"K7P4QX","expiresAt":600,"secret":"s","linkUrl":null,"passwordSignIn":true}"""))
+        rule.onNodeWithTag(TvSignInTags.PASSWORD).assertIsDisplayed().assertIsFocused()
+    }
+
+    @Test
+    fun `a code turned off on a single sign-on server says so with Try again and never opens the form`() {
+        var codeCalls = 0
+        val api = fakeTvApiClient { path ->
+            if (path == "/api/tv/signin/code") {
+                codeCalls++
+                if (codeCalls == 1) """{"available":false,"passwordSignIn":false}"""
+                else """{"available":true,"code":"K7P4QX","expiresAt":600,"secret":"s","linkUrl":null,"passwordSignIn":false}"""
+            } else null
+        }
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        rule.setContent { TvSignInScreen(apiClient = api, onSignedIn = {}) { passwordFormShown = true; LoginScreen(store = LoginStore(api), onSignedIn = {}) } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagCount(TvSignInTags.CODE_OFF) > 0 }
+        rule.onNodeWithText("Signing in with a code is turned off on this server. Ask whoever runs it to turn it on.").assertIsDisplayed()
+        rule.onNodeWithTag(TvSignInTags.TRY_AGAIN).assertIsDisplayed().assertIsFocused()
+        assertEquals(0, rule.onAllNodesWithTagCount(TvSignInTags.PASSWORD))
+        assertEquals(0, rule.onAllNodesWithTagCount(LoginTags.USERNAME))
+        assertEquals(false, passwordFormShown)
+        rule.onNodeWithTag(TvSignInTags.TRY_AGAIN).performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagCount(TvSignInTags.CODE) > 0 }
+        assertEquals(2, codeCalls)
+    }
+
+    @Test
+    fun `available false with password sign-in on still opens the form directly`() {
+        render(client("""{"available":false,"passwordSignIn":true}"""))
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagCount(LoginTags.USERNAME) > 0 }
+        assertEquals(0, rule.onAllNodesWithTagCount(TvSignInTags.CODE_OFF))
+    }
+
     @Test
     fun `no single sign-on button anywhere on the screen`() {
         render(client(codeBody("https://ravilo.example.net/tv?c=K7P4QX")))

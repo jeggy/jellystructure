@@ -61,6 +61,10 @@ internal fun SsoButtons(
     onChosen: (String) -> Unit,
     onUpFromFirst: () -> Unit,
     onDownFromLast: () -> Unit,
+    /** DEB-6523 (FR-5) — false when there is no form beneath to divide the buttons from. */
+    withDivider: Boolean = true,
+    /** DEB-6523 (FR-5) — with no form, the button is the screen's primary action: filled, not outlined. */
+    primary: Boolean = false,
 ) {
     val colors = RaviloTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -72,11 +76,13 @@ internal fun SsoButtons(
                 focusRequester = requesters[i],
                 enabled = enabled,
                 glyph = true,
+                primary = primary,
                 onSelect = { onChosen(name) },
                 onUp = { if (i == 0) onUpFromFirst() else requesters[i - 1].requestFocus() },
                 onDown = { if (i == names.lastIndex) onDownFromLast() else requesters[i + 1].requestFocus() },
             )
         }
+        if (!withDivider) return@Column
         Spacer(Modifier.height(18.dp))
         Row(modifier = Modifier.fillMaxWidth().testTag(SsoTags.OR), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).height(1.dp).background(colors.textDim.copy(alpha = 0.3f)))
@@ -122,6 +128,7 @@ private fun SsoOutlineButton(
     onUp: () -> Unit,
     onDown: () -> Unit,
     onBack: (() -> Unit)? = null,
+    primary: Boolean = false,
 ) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
@@ -130,7 +137,7 @@ private fun SsoOutlineButton(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(tag)
-            .background(if (focused && enabled) colors.accent else colors.surfaceVariant, shape)
+            .background(if ((focused || primary) && enabled) colors.accent else colors.surfaceVariant, shape)
             .border(1.dp, colors.textDim.copy(alpha = 0.3f), shape)
             .focusRing(focused && enabled, shape, colors.focusRing, 2.dp)
             .then(
@@ -145,7 +152,7 @@ private fun SsoOutlineButton(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ink = if (!enabled) colors.textSecondary else if (focused) colors.onAccent else colors.text
+        val ink = if (!enabled) colors.textSecondary else if (focused || primary) colors.onAccent else colors.text
         if (glyph) {
             GlobeGlyph(ink)
             Spacer(Modifier.width(10.dp))

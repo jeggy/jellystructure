@@ -60,6 +60,9 @@ object TvSignInTags {
     const val APPROVING = "tv-signin-approving"
     const val PASSWORD = "tv-signin-password"
     const val RETRY = "tv-signin-retry"
+    /** DEB-6523 (FR-6) — the *code turned off* line and its *Try again*. */
+    const val CODE_OFF = "tv-signin-code-off"
+    const val TRY_AGAIN = "tv-signin-try-again"
     const val APPS = "tv-signin-apps"
 }
 
@@ -86,6 +89,7 @@ fun TvSignInScreen(
 ) {
     val store = remember { TvSignInStore(TvClientSignInApi(apiClient), { DeviceIdStore.get() }, { deviceDisplayName() }, ::persistSignIn) }
     val state by store.state.collectAsState()
+    val passwordSignIn by store.passwordSignIn.collectAsState()
     var passwordOpen by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
 
@@ -115,10 +119,16 @@ fun TvSignInScreen(
     val scope = rememberCoroutineScope()
     val passwordFR = remember { FocusRequester() }
     val retryFR = remember { FocusRequester() }
+    val tryAgainFR = remember { FocusRequester() }
     val unreachable = state is TvSignInState.Unreachable
-    // Retry is the way out of an error; otherwise the password button is where focus starts and stays.
-    LaunchedEffect(unreachable, signedIn != null) {
-        if (signedIn == null) requestFocusRetrying(scope, if (unreachable) retryFR else passwordFR)
+    val codeOff = state is TvSignInState.CodeOff
+    // Retry is the way out of an error; otherwise the password button is where focus starts and stays. With the server on single sign-on only there is no password button: Retry, Try again, or nothing.
+    LaunchedEffect(unreachable, codeOff, passwordSignIn, signedIn != null) {
+        if (signedIn == null) when {
+            codeOff -> requestFocusRetrying(scope, tryAgainFR)
+            unreachable -> requestFocusRetrying(scope, retryFR)
+            passwordSignIn -> requestFocusRetrying(scope, passwordFR)
+        }
     }
     val back: (() -> Unit)? = onBack
     val backKey = Modifier.onKeyEvent { ev ->
@@ -143,6 +153,11 @@ fun TvSignInScreen(
                         str("login.error_unreachable"), color = colors.text, fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                     )
+                    is TvSignInState.CodeOff -> Text(
+                        str("tvsignin.code_off"), color = colors.text, fontSize = 24.sp, lineHeight = 32.sp,
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(max = 620.dp).testTag(TvSignInTags.CODE_OFF),
+                    )
                     // Loading: the footer's button is already there, so focus does not move when the code arrives.
                     is TvSignInState.Loading -> dev.jellystructure.ravilo.ui.components.TvCodeLoadingBox()
                     else -> Unit
@@ -158,7 +173,13 @@ fun TvSignInScreen(
                     modifier = Modifier.testTag(TvSignInTags.RETRY).then(backKey),
                     onSelect = { attempt++ },
                 )
-                RaviloButton(
+                if (codeOff) RaviloButton(
+                    label = str("tvsignin.try_again"), focusRequester = tryAgainFR, style = ButtonStyle.PRIMARY,
+                    modifier = Modifier.testTag(TvSignInTags.TRY_AGAIN).then(backKey),
+                    onSelect = { attempt++ },
+                )
+                // DEB-6523 (FR-6) — not drawn while the server signs in with single sign-on only: under the code, or beside Retry.
+                if (passwordSignIn) RaviloButton(
                     label = str("tvsignin.password_instead"), focusRequester = passwordFR, style = ButtonStyle.GHOST,
                     modifier = Modifier.testTag(TvSignInTags.PASSWORD).then(backKey),
                     onSelect = { passwordOpen = true },

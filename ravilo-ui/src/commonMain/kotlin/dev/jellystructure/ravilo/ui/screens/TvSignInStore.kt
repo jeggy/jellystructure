@@ -31,6 +31,9 @@ sealed class TvSignInState {
     /** `available: false` — this server cannot sign a TV in with a code; the password form opens directly. */
     data object PasswordOnly : TvSignInState()
 
+    /** DEB-6523 (FR-6) — `available: false` on a server that signs in with single sign-on only: there is no password form to open either, so the screen says the code is turned off and offers *Try again*. */
+    data object CodeOff : TvSignInState()
+
     /** The ordinary could-not-reach-the-server state. */
     data object Unreachable : TvSignInState()
 
@@ -58,6 +61,10 @@ class TvSignInStore(
     private val _state = MutableStateFlow<TvSignInState>(TvSignInState.Loading)
     val state: StateFlow<TvSignInState> = _state.asStateFlow()
 
+    /** DEB-6523 (FR-6) — false once any answer said the server signs in with single sign-on only: *Sign in with a password instead* is not drawn, in any state after it, could-not-reach included. True until an answer says otherwise. */
+    private val _passwordSignIn = MutableStateFlow(true)
+    val passwordSignIn: StateFlow<Boolean> = _passwordSignIn.asStateFlow()
+
     suspend fun run() {
         _state.value = TvSignInState.Loading
         while (true) {
@@ -71,7 +78,8 @@ class TvSignInStore(
             }
             val code = minted.code
             val secret = minted.secret
-            if (!minted.available) { _state.value = TvSignInState.PasswordOnly; return }
+            _passwordSignIn.value = minted.passwordSignIn
+            if (!minted.available) { _state.value = if (minted.passwordSignIn) TvSignInState.PasswordOnly else TvSignInState.CodeOff; return }
             if (code == null || secret == null) { _state.value = TvSignInState.Unreachable; return }
             _state.value = TvSignInState.ShowingCode(code, minted.linkUrl, approverName = null)
 

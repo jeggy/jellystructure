@@ -77,6 +77,9 @@ object LoginTags {
     const val SIGN_IN = "login-sign-in"
     const val CHANGE_SERVER = "login-change-server"
     const val CANCEL = "login-cancel"
+    /** DEB-6523 (FR-5) — the not-available line and its Retry, drawn in place of the form when the server signs in with single sign-on only and offers none. */
+    const val SSO_UNAVAILABLE = "login-sso-unavailable"
+    const val SSO_RETRY = "login-sso-retry"
 }
 
 /** Phase 141/R175 — replaces the retired code-pairing flow (see git history for `PairingScreen`). */
@@ -94,6 +97,8 @@ class LoginStore(
     /** DEB-2233 (FR-6) — the page held through this sign-in, and where a single sign-on round trip that reloaded the page gives it back. */
     heldRoute: () -> String? = { null },
     onHeldRestored: (String) -> Unit = {},
+    /** DEB-6523 (FR-5) — the process-wide gate on a start by itself; a test passes its own. */
+    autoStart: SsoAutoStart = SsoAutoStart.process,
 ) {
     // R225 — read by LoginScreen's server indicator, so it reflects exactly what this store's client
     // is actually using rather than being threaded a second value that could drift from it.
@@ -106,7 +111,7 @@ class LoginStore(
     val sso = SsoSignInStore(
         api = TvSsoApi(apiClient), scope = scope, deviceId = { DeviceIdStore.get() }, deviceName = { deviceDisplayName() },
         onPaired = { r -> persistSignIn(r); _state.value = LoginState.Success(r.session.displayName) },
-        heldRoute = heldRoute, onHeldRestored = onHeldRestored,
+        heldRoute = heldRoute, onHeldRestored = onHeldRestored, autoStart = autoStart,
     )
 
     fun signIn(username: String, password: String) {
@@ -125,8 +130,14 @@ class LoginStore(
                     _state.value = LoginState.Success(r.session.displayName)
                 },
                 onFailure = { e ->
-                    val invalid = (e as? TvApiError.Http)?.status == 401
-                    _state.value = LoginState.Errored(if (invalid) LoginErrorKind.INVALID else LoginErrorKind.UNREACHABLE)
+                    val http = e as? TvApiError.Http
+                    if (http?.isSsoOnly == true) {
+                        // DEB-6523 (FR-5) — not a wrong password and not an unreachable server: the server signs in with single sign-on only, so the list is read again and the screen redraws by it.
+                        _state.value = LoginState.Idle
+                        sso.refresh()
+                    } else {
+                        _state.value = LoginState.Errored(if (http?.status == 401) LoginErrorKind.INVALID else LoginErrorKind.UNREACHABLE)
+                    }
                 },
             )
         }
@@ -143,6 +154,7 @@ class LoginStore(
  * ([TvSignInStore]) stores its `PairResult` through this too, "exactly as a password sign-in does".
  */
 internal fun persistSignIn(r: PairResult) {
+    SsoAutoStart.process.disarm()   // DEB-6523 (FR-5) — whatever signs in, a sign-in screen after it is not a fresh arrival
     TokenStore.set(r.deviceToken)
     MultiTokenStore.add(LocalSession(
         userId = r.session.userId,
@@ -165,6 +177,8 @@ fun LoginScreen(
     onCancel: (() -> Unit)? = null,
     /** DEB-1933 (FR-R234-7) — the device was signed out by a password change elsewhere; says so under the title. */
     signedOutNotice: String? = null,
+    /** DEB-6523 (FR-5) — this is the sign-in screen reached with no profile on the device (not *Add profile*): with single sign-on only and one provider, it may start that provider by itself, once per process. */
+    freshArrival: Boolean = false,
 ) {
     val colors = RaviloTheme.colors
     val state by store.state.collectAsState()
@@ -183,11 +197,16 @@ fun LoginScreen(
     val ssoState by store.sso.state.collectAsState()
     val ssoFRs = remember(ssoNames) { ssoNames.map { FocusRequester() } }
     val ssoCancelFR = remember { FocusRequester() }
+    // DEB-6523 (FR-5) — the server signs in with single sign-on only: no fields, no divider, and the buttons (or the line that says there are none) are the screen.
+    val passwordSignIn by store.sso.passwordSignIn.collectAsState()
+    val ssoOnly = !passwordSignIn
+    val retryFR = remember { FocusRequester() }
+    val closeTabText = str("ssopage.close_tab")
     // FR-11 — the attempt's secret lives in this screen's saved state (a process death while the Custom Tab is open) and nowhere else.
     val savedAttempt = rememberSaveable { mutableStateOf("") }
     LaunchedEffect(ssoPlatform) {
         store.sso.onAttemptChanged = { savedAttempt.value = it?.encode().orEmpty() }
-        store.sso.attach(ssoPlatform, SsoAttempt.decode(savedAttempt.value))
+        store.sso.attach(ssoPlatform, SsoAttempt.decode(savedAttempt.value), fresh = freshArrival, closeTabText = closeTabText)
     }
     val keyboardController = LocalSoftwareKeyboardController.current
     // R350 re-test (FR-R350-15) — on a TV each field is focused first (a ring, no keyboard) and edited on OK.
@@ -195,6 +214,10 @@ fun LoginScreen(
     val passwordEdit = rememberOkToEdit()
 
     LaunchedEffect(Unit) { awaitFieldReady(); runCatching { usernameFR.requestFocus() } }   // R350 re-test — see OkToEdit
+    // DEB-6523 (FR-5) — with no fields, the first thing to focus is the first button, or Retry.
+    LaunchedEffect(ssoOnly, ssoNames, ssoState is SsoState.Waiting) {
+        if (ssoOnly && ssoState !is SsoState.Waiting) { awaitFieldReady(); runCatching { (ssoFRs.firstOrNull() ?: retryFR).requestFocus() } }
+    }
 
     LaunchedEffect(state) {
         if (state is LoginState.Success) {
@@ -227,11 +250,14 @@ fun LoginScreen(
                     LaunchedEffect(Unit) { runCatching { ssoCancelFR.requestFocus() } }
                 } else {
                     Text(str("login.title"), color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        str("login.subtitle"), color = colors.textSecondary, fontSize = 14.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
+                    // DEB-6523 (FR-5) — that line tells the viewer to type a username and password, which is the confusion the setting exists to end.
+                    if (!ssoOnly) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            str("login.subtitle"), color = colors.textSecondary, fontSize = 14.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                     signedOutNotice?.let { noticeKey ->
                         Spacer(Modifier.height(12.dp))
                         Text(
@@ -241,13 +267,14 @@ fun LoginScreen(
                     }
                     Spacer(Modifier.height(28.dp))
 
-                    val closeTabText = str("ssopage.close_tab")
                     val locked = s is LoginState.SigningIn
                     if (ssoNames.isNotEmpty()) {
                         SsoButtons(
                             names = ssoNames, requesters = ssoFRs, enabled = !locked && ssoState !is SsoState.Starting,
                             onChosen = { name -> keyboardController?.hide(); store.sso.start(name, closeTabText) },
-                            onUpFromFirst = {}, onDownFromLast = { usernameFR.requestFocus() },
+                            onUpFromFirst = {},
+                            onDownFromLast = { if (!ssoOnly) usernameFR.requestFocus() else if (onCancel != null) cancelFR.requestFocus() else changeServerFR.requestFocus() },
+                            withDivider = !ssoOnly, primary = ssoOnly,
                         )
                     }
                     (ssoState as? SsoState.Errored)?.let { e ->
@@ -258,6 +285,21 @@ fun LoginScreen(
                         )
                         Spacer(Modifier.height(14.dp))
                     }
+                    if (ssoOnly) {
+                        // DEB-6523 (FR-5) — no provider to offer (the list is empty, or every start answered unavailable): a line and Retry, never the form.
+                        if (ssoNames.isEmpty()) {
+                            Text(
+                                str("login.sso_unavailable"), color = colors.text, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.testTag(LoginTags.SSO_UNAVAILABLE),
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            LoginButton(
+                                label = str("action.retry"), focusRequester = retryFR, enabled = true, tag = LoginTags.SSO_RETRY,
+                                onSelect = { store.sso.refresh() }, onUp = {},
+                                onDown = { if (onCancel != null) cancelFR.requestFocus() else changeServerFR.requestFocus() },
+                            )
+                        }
+                    } else {
                     LoginField(
                         label = str("login.username"),
                         value = username,
@@ -336,13 +378,14 @@ fun LoginScreen(
                         onUp = { passwordFR.requestFocus() },
                         onDown = { if (onCancel != null) cancelFR.requestFocus() else changeServerFR.requestFocus() },
                     )
+                    }
 
                     if (onCancel != null) {
                         Spacer(Modifier.height(12.dp))
                         LoginLink(
                             label = str("profile.cancel"), tag = LoginTags.CANCEL, focusRequester = cancelFR,
                             onSelect = onCancel, onBack = onCancel,
-                            onUp = { if (locked) passwordFR.requestFocus() else signInFR.requestFocus() },
+                            onUp = { if (ssoOnly) (ssoFRs.lastOrNull() ?: retryFR).requestFocus() else if (locked) passwordFR.requestFocus() else signInFR.requestFocus() },
                             onDown = { changeServerFR.requestFocus() },
                             fontSize = 14,
                         )
@@ -353,7 +396,11 @@ fun LoginScreen(
                         label = str("login.change_server"), tag = LoginTags.CHANGE_SERVER,
                         focusRequester = changeServerFR,
                         onSelect = onChangeServer,
-                        onUp = { if (onCancel != null) cancelFR.requestFocus() else if (locked) passwordFR.requestFocus() else signInFR.requestFocus() },
+                        onUp = {
+                            if (onCancel != null) cancelFR.requestFocus()
+                            else if (ssoOnly) (ssoFRs.lastOrNull() ?: retryFR).requestFocus()
+                            else if (locked) passwordFR.requestFocus() else signInFR.requestFocus()
+                        },
                     )
                     Spacer(Modifier.height(4.dp))
                     ServerIndicator(store.baseUrl)
@@ -486,13 +533,13 @@ private fun LoginLink(
 }
 
 @Composable
-private fun LoginButton(label: String, focusRequester: FocusRequester, enabled: Boolean, onSelect: () -> Unit, onUp: () -> Unit, onDown: () -> Unit) {
+private fun LoginButton(label: String, focusRequester: FocusRequester, enabled: Boolean, onSelect: () -> Unit, onUp: () -> Unit, onDown: () -> Unit, tag: String = LoginTags.SIGN_IN) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(LoginTags.SIGN_IN)
+            .testTag(tag)
             .background(
                 if (!enabled) colors.surfaceVariant else if (focused) colors.accent else colors.surfaceVariant,
                 RoundedCornerShape(10.dp),

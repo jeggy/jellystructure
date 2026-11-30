@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -153,6 +154,64 @@ class TvSignInStoreTest {
         advanceTimeBy(30_000)
         assertEquals(TvSignInState.PasswordOnly, s.state.value)
         assertTrue(a.pollCalls.isEmpty())
+    }
+
+    // ─── DEB-6523 (FR-6) — a server that signs in with single sign-on only ──────────────────────────────
+
+    @Test
+    fun `available false with password sign-in off is the code turned off and never the password form`() = runTest {
+        val a = api(listOf(Result.success(TvSignInCodeResponse(available = false, passwordSignIn = false))))
+        val s = store(a)
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(30_000)
+        assertEquals(TvSignInState.CodeOff, s.state.value)
+        assertFalse(s.passwordSignIn.value)
+        assertTrue(a.pollCalls.isEmpty())
+    }
+
+    @Test
+    fun `a code with password sign-in off is shown and the password place is off`() = runTest {
+        val code = TvSignInCodeResponse(available = true, code = "K7P4QX", expiresAt = 600L, secret = "s", linkUrl = null, passwordSignIn = false)
+        val s = store(api(listOf(Result.success(code)), listOf(waiting)))
+        assertTrue(s.passwordSignIn.value, "true until an answer says otherwise")
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(1)
+        assertIs<TvSignInState.ShowingCode>(s.state.value)
+        assertFalse(s.passwordSignIn.value)
+    }
+
+    @Test
+    fun `the password place stays off in the could-not-reach state that follows such an answer`() = runTest {
+        val code = TvSignInCodeResponse(available = true, code = "K7P4QX", expiresAt = 600L, secret = "s", linkUrl = null, passwordSignIn = false)
+        val boom = Result.failure<TvSignInPoll>(RuntimeException("dropped"))
+        val s = store(api(listOf(Result.success(code)), List(5) { boom }))
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(15_001)
+        assertEquals(TvSignInState.Unreachable, s.state.value)
+        assertFalse(s.passwordSignIn.value)
+    }
+
+    @Test
+    fun `a first request that fails says nothing about the setting so the password place is as today`() = runTest {
+        val s = store(api(listOf(Result.failure(RuntimeException("down")))))
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(1)
+        assertEquals(TvSignInState.Unreachable, s.state.value)
+        assertTrue(s.passwordSignIn.value)
+    }
+
+    @Test
+    fun `Try again after the code turned off asks for a code again and a server that turned it on shows one`() = runTest {
+        val off = Result.success(TvSignInCodeResponse(available = false, passwordSignIn = false))
+        val a = api(listOf(off, minted("K7P4QX")), listOf(waiting))
+        val s = store(a)
+        backgroundScope.launch { s.run() }
+        advanceTimeBy(1)
+        assertEquals(TvSignInState.CodeOff, s.state.value)
+        backgroundScope.launch { s.run() }   // what the screen's Try again does: run() again
+        advanceTimeBy(1)
+        assertIs<TvSignInState.ShowingCode>(s.state.value)
+        assertEquals(2, a.codeCalls.size)
     }
 
     @Test

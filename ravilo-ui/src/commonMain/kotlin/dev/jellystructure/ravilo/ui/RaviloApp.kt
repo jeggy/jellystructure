@@ -869,6 +869,8 @@ fun RaviloApp(
         // Determine starting screen based on cached sessions
         val initialStack: List<Dest> = remember {
             val sessions = MultiTokenStore.getAll()
+            // DEB-6523 (FR-5) — a profile on the device at launch: no sign-in screen after this is a fresh arrival, so nothing starts by itself.
+            if (sessions.isNotEmpty()) dev.jellystructure.ravilo.ui.screens.SsoAutoStart.process.disarm()
             val base = when {
                 sessions.isEmpty() -> Dest.Login
                 sessions.size == 1 -> {
@@ -2786,6 +2788,7 @@ fun RaviloApp(
                         signedOutNotice = signedOutNotice,
                         onSignedIn = onLoginSignedIn,
                         onChangeServer = { heldRoute = null; onChangeServer() },   // DEB-1738 (FR-4) — leaving for another server drops it
+                        freshArrival = true,   // DEB-6523 (FR-5) — the process-wide gate decides whether this one is: it is spent by a start and disarmed by any sign-in
                     )
                 }
                 // DEB-2233 (FR-5) — a TV with no profiles opens on the code and QR; the password form is one press away.

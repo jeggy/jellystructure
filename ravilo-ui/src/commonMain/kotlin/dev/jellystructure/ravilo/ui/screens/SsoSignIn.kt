@@ -101,9 +101,29 @@ internal fun percentDecode(s: String): String {
     return bytes.toByteArray().decodeToString()
 }
 
+/** DEB-6523 (FR-2) — what the provider list answers: the names, and whether a password is accepted at all. `true` is also what a failed read means: the setting is unknown, so the form is drawn. */
+data class SsoList(val names: List<String>, val passwordSignIn: Boolean = true)
+
+/**
+ * DEB-6523 (FR-5) — whether the sign-in screen may start its one provider by itself. Armed at process start; spent by the start it permits, and
+ * disarmed by anything that says the arrival is not fresh: a profile on the device at launch, any sign-in, an *Add profile* screen, a sign-in return
+ * in flight. So it is at most once per app process, and never after a sign-out, a Cancel, a failure or the timeout (each of those follows a start or a
+ * sign-in). A page load is a process on Ravilo Web.
+ */
+class SsoAutoStart(private var armed: Boolean = true) {
+    fun disarm() { armed = false }
+
+    /** True once, while armed. */
+    fun take(): Boolean { val a = armed; armed = false; return a }
+
+    companion object { val process = SsoAutoStart() }
+}
+
 /** What the store needs from the server. [TvSsoApi] is the real one. */
 interface SsoApi {
     suspend fun providers(): List<String>
+    /** DEB-6523 (FR-2) — [providers] with `passwordSignIn`. The default is an answer that says nothing about the setting. */
+    suspend fun list(): SsoList = SsoList(providers())
     suspend fun start(provider: String, deviceId: String, deviceName: String?, returnTo: String): SsoAttemptStart
     suspend fun claim(attemptId: String, secret: String, handoff: String): PairResult
 }
@@ -112,6 +132,7 @@ class SsoAttemptStart(val authorizeUrl: String, val attempt: SsoAttempt)
 
 class TvSsoApi(private val client: TvApiClient) : SsoApi {
     override suspend fun providers() = client.ssoProviders()
+    override suspend fun list() = client.ssoSignIn().let { SsoList(it.providers, it.passwordSignIn) }
     override suspend fun start(provider: String, deviceId: String, deviceName: String?, returnTo: String): SsoAttemptStart {
         val r = client.ssoStart(provider, deviceId, deviceName, returnTo)
         return SsoAttemptStart(r.authorizeUrl, SsoAttempt(r.attemptId, r.secret))
@@ -175,9 +196,13 @@ class SsoSignInStore(
     private val onHeldRestored: (String) -> Unit = {},
     private val inbox: SsoReturnInbox = ssoReturnInbox,
     private val attemptMs: Long = SSO_ATTEMPT_MS,
+    private val autoStart: SsoAutoStart = SsoAutoStart.process,
 ) {
     private val _providers = MutableStateFlow<List<String>>(emptyList())
     val providers: StateFlow<List<String>> = _providers.asStateFlow()
+    /** DEB-6523 (FR-5) — false once the server says it signs in with single sign-on only: the screen draws no form. True until then, and when the read failed. */
+    private val _passwordSignIn = MutableStateFlow(true)
+    val passwordSignIn: StateFlow<Boolean> = _passwordSignIn.asStateFlow()
     private val _state = MutableStateFlow<SsoState>(SsoState.Idle)
     val state: StateFlow<SsoState> = _state.asStateFlow()
 
@@ -194,21 +219,39 @@ class SsoSignInStore(
     /**
      * Wires the platform and, if an attempt was kept across a reload or a process death ([restored], else the platform's own memory), waits for
      * its return. A null [platform] is a TV: nothing is fetched and nothing is shown. Safe to call again with the same platform.
+     *
+     * DEB-6523 (FR-5) — [fresh] is the sign-in screen reached with no profile on the device (app start, Connect, an invite link, a held TV code), as
+     * opposed to *Add profile*. With it, a server that signs in with single sign-on only and lists exactly one provider has that provider started
+     * here, once per process, with [closeTabText] as the desktop page's line. A return in flight, or an attempt kept across a reload, never does.
      */
-    fun attach(platform: SsoPlatform?, restored: SsoAttempt?) {
+    fun attach(platform: SsoPlatform?, restored: SsoAttempt?, fresh: Boolean = false, closeTabText: String = "") {
         if (this.platform === platform && watch != null) return
         this.platform = platform
         watch?.cancel()
         if (platform == null) { _providers.value = emptyList(); return }
         val kept = restored ?: platform.recall()
         if (attempt == null && kept != null) { attempt = kept; _state.value = SsoState.Waiting("") }
+        val returning = kept != null || inbox.pending.value != null
+        if (returning || !fresh) autoStart.disarm()
         watch = scope.launch { inbox.pending.collect { r -> if (r != null) claimIfOurs(r) } }
-        scope.launch { if (!misconfigured) _providers.value = runCatching { api.providers() }.getOrElse { if (it is CancellationException) throw it else emptyList() } }
+        scope.launch { if (!misconfigured) read(autoStartOne = fresh && !returning, closeTabText) }
+    }
+
+    /** DEB-6523 (FR-5) — *Retry* on the not-available line, and the redraw after a submit answered 403 `sso_only`: the list is read again. Nothing starts by itself. */
+    fun refresh() { misconfigured = false; scope.launch { read(autoStartOne = false, "") } }
+
+    private suspend fun read(autoStartOne: Boolean, closeTabText: String) {
+        val l = runCatching { api.list() }.getOrElse { if (it is CancellationException) throw it else SsoList(emptyList()) }
+        _providers.value = l.names
+        _passwordSignIn.value = l.passwordSignIn
+        if (autoStartOne && !l.passwordSignIn && l.names.size == 1 && _state.value is SsoState.Idle && attempt == null && inbox.pending.value == null && autoStart.take())
+            start(l.names.single(), closeTabText)
     }
 
     fun start(provider: String, closeTabText: String) {
         val p = platform ?: return
         if (_state.value is SsoState.Starting || _state.value is SsoState.Waiting) return
+        autoStart.disarm()   // a tap is the viewer choosing: nothing starts by itself afterwards
         _state.value = SsoState.Starting
         run = scope.launch {
             var opened: SsoListener? = null
