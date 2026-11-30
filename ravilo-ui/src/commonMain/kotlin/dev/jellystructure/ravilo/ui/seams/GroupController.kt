@@ -5,8 +5,8 @@ import dev.jellystructure.shared.tv.SessionRoom
 /**
  * R371 (review items 2, 5, 7) — growing a music cast one room at a time, and each room's own level, through the
  * platform's routing controller for this app's Cast session. Android (11+) wraps `MediaRouter2.RoutingController`
- * (`selectRoute` / `deselectRoute`; androidx's group calls are restricted); a member's level goes through its route's
- * volume (MediaRouter has no per-route mute: a mute is a level of 0, the level before it kept on the server). Null
+ * (`selectRoute` / `deselectRoute`; androidx's group calls are restricted); a member's level is set on its own speaker over CASTV2
+ * (MediaRouter has no per-route mute: a mute is a level of 0, the level before it kept on the server). Null
  * where the platform cannot (the web, iPhone, the TV, a desktop until its speaker test passes, Android below 11): those
  * apps send the op to the server, which relays it.
  */
@@ -18,8 +18,11 @@ interface GroupController {
     /** One tap adds one room; false when [castDeviceId] cannot join. */
     fun add(castDeviceId: String): Boolean
     fun remove(castDeviceId: String): Boolean
-    /** 0–100. */
-    fun setRoomVolume(castDeviceId: String, percent: Int): Boolean
+    /**
+     * 0–100: that room's own level. A suspend write — Android sets the speaker's receiver over CASTV2 (DEB-1959;
+     * `MediaRouter2.setRouteVolume` throws on an app's own router). False, with the reason logged, when it did not land.
+     */
+    suspend fun setRoomVolume(castDeviceId: String, percent: Int): Boolean
     /**
      * R371 (found with the speakers) — the routing sessions this app still holds after its Cast session ended: released,
      * so the platform does not keep a route to the speaker alive (and start Google's Default Media Receiver on it).

@@ -27,7 +27,7 @@ class SpeakerRoundTwoTest {
         override fun selectable() = listOf(SessionRoom("c-stue", "Lounge"))
         override fun add(castDeviceId: String): Boolean { if (accepts && joins) members += SessionRoom(castDeviceId, "Lounge"); return accepts }
         override fun remove(castDeviceId: String) = members.removeAll { it.castDeviceId == castDeviceId }
-        override fun setRoomVolume(castDeviceId: String, percent: Int) = true
+        override suspend fun setRoomVolume(castDeviceId: String, percent: Int) = true
     }
     private val guest = SessionRoom("c-guest", "Guest room", 6)
 
@@ -159,6 +159,19 @@ class SpeakerRoundTwoTest {
             cooldown = cooldown, now = { 4_000 })
         assertEquals(7_000, waited.first(), "re-adding a member that had just left took Play services' Cast provider down (10:25:37)")
         assertEquals(0, RoomCooldown().remaining("c-guest", 4_000))
+    }
+
+    @Test fun `a room level is written, then the members are read back 1_5 s later`() = runTest {
+        val set = mutableListOf<Pair<String, Int>>()
+        val order = mutableListOf<String>()
+        val g = object : GroupController by FakeGroup(mutableListOf(stueRoom, guest), joins = true) {
+            override suspend fun setRoomVolume(castDeviceId: String, percent: Int): Boolean { set += castDeviceId to percent; order += "write"; return true }
+        }
+        val waited = mutableListOf<Long>()
+        applyRoomOp(g, SessionCommandRequest(op = "set_volume", castDeviceId = "c-guest", level = 40), "song-1", { "Guest room" }, { order += "report" }, wait = { waited += it })
+        assertEquals(listOf("c-guest" to 40), set)
+        assertEquals(listOf(ROOM_VOLUME_READBACK_MS), waited)
+        assertEquals(listOf("write", "report"), order)
     }
 
     @Test fun `a session that dropped right after a room op is rejoined and not otherwise`() {

@@ -11,7 +11,7 @@ import dev.jellystructure.shared.tv.SessionRoom
  * R371 (review item 2) — Android 11+: the framework's `MediaRouter2.RoutingController` for this app's Cast session (the
  * one androidx creates when media transfer is on). `getSelectableRoutes()` is the *Add a speaker…* list,
  * `selectRoute` / `deselectRoute` add and remove a room — no new LOAD, the receiver moves onto the group alive (R355's
- * effect). A member's level is its route's own volume. Below Android 11 there is none: the app goes through the server.
+ * effect). A member's level is set on its own speaker over CASTV2 (DEB-1959). Below Android 11 there is none: the app goes through the server.
  *
  * Routes are matched to a Cast device id by the id's tail (the Cast route provider ends a route id with the device's
  * id) or else by name — only a device session on the speakers can confirm which (the build notes say so).
@@ -75,11 +75,12 @@ private class MediaRouter2GroupController : GroupController {
         }
     }
 
-    override fun setRoomVolume(castDeviceId: String, percent: Int): Boolean {
-        val c = controller() ?: return false
-        val r = find(c.selectedRoutes, castDeviceId) ?: return false
-        val volume = (percent.coerceIn(0, 100) * r.volumeMax.coerceAtLeast(1) + 50) / 100
-        return runCatching { router.setRouteVolume(r, volume) }.isSuccess
+    /** DEB-1959 — `MediaRouter2.setRouteVolume` throws on this app's own router; the speaker is told over CASTV2 ([CastRoomVolume]). */
+    override suspend fun setRoomVolume(castDeviceId: String, percent: Int): Boolean {
+        val c = controller() ?: return false.also { sessionLog("R371: room $castDeviceId level $percent — no routing controller for the Cast session") }
+        val r = find(c.selectedRoutes, castDeviceId)
+            ?: return false.also { sessionLog("R371: room $castDeviceId level $percent — not a member (members: ${c.selectedRoutes.joinToString { "${it.name}/${keyOf(it)}" }})") }
+        return CastRoomVolume.set(keyOf(r), r.name.toString(), percent)
     }
 }
 

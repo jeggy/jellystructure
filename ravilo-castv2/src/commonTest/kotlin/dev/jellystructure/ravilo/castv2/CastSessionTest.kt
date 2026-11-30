@@ -68,6 +68,30 @@ class CastSessionTest {
     }
 
     @Test
+    fun `setVolume sends SET_VOLUME with the level to the platform receiver`() = runTest {
+        val device = FakeDevice()
+        val s = session(device)
+        s.setVolume(0.35); runCurrent()
+        val set = device.heard.single { parsePayload(it.payloadUtf8)?.let(CastParse::type) == "SET_VOLUME" }
+        assertEquals(CastNamespaces.RECEIVER, set.namespace)
+        assertEquals(PLATFORM_RECEIVER, set.destinationId)
+        assertEquals("0.35", parsePayload(set.payloadUtf8)!!["volume"]!!.let { (it as JsonObject)["level"]!!.jsonPrimitive.content })
+        s.close(); advanceUntilIdle()
+    }
+
+    @Test
+    fun `setVolumeConfirmed returns the level the device answers with`() = runTest {
+        val device = FakeDevice { _, body ->
+            if (body?.let(CastParse::type) == "SET_VOLUME") listOf(receiverStatus(reqId(body))) else emptyList()
+        }
+        val s = session(device)
+        val answer = async { s.setVolumeConfirmed(0.4) }
+        runCurrent()
+        assertEquals(0.4, answer.await())
+        s.close(); advanceUntilIdle()
+    }
+
+    @Test
     fun `an app that is not running is launched then joined`() = runTest {
         val device = FakeDevice { m, body ->
             when (body?.let(CastParse::type)) {

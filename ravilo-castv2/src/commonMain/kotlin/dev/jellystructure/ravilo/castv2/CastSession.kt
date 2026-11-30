@@ -223,6 +223,14 @@ class CastSession(
     fun setVolume(level: Double) =
         postRequest(CastNamespaces.RECEIVER, PLATFORM_RECEIVER, obj("type" to "SET_VOLUME", "volume" to mapOf("level" to level.coerceIn(0.0, 1.0))))
 
+    /**
+     * DEB-1959 (R371, FR-R371-4/-5) — one speaker's own level, 0.0–1.0, and the level the device answers with (its
+     * `RECEIVER_STATUS`); null when it gave no answer in time. Needs no app joined: it is the platform receiver's own volume.
+     */
+    suspend fun setVolumeConfirmed(level: Double): Double? =
+        request(CastNamespaces.RECEIVER, PLATFORM_RECEIVER, obj("type" to "SET_VOLUME", "volume" to mapOf("level" to level.coerceIn(0.0, 1.0))))
+            ?.let(CastParse::receiverStatus)?.volumeLevel
+
     /** Stops the app on the device — only ever explicit (FR-R245-10) — and ends the session. */
     fun stopApp() {
         val a = app ?: return close("stopped")

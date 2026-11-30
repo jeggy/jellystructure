@@ -323,7 +323,7 @@ from the link holder (`SessionMembersReport`); `roomsDiff` writes *room added / 
 `SessionDetail.ops` carries `add_room` / `remove_room` / `room_volume` only while an app can reach the speakers.
 
 **Apps:** `GroupController` seam; the Android actual (11+) wraps `MediaRouter2.RoutingController`
-(`selectRoute` / `deselectRoute`, `setRouteVolume`); null on the web, the desktop and Android < 11 (they go through the
+(`selectRoute` / `deselectRoute`; a room's level is NOT `setRouteVolume` — see the DEB-1959 note below); null on the web, the desktop and Android < 11 (they go through the
 server). While a music cast is linked the Android app reports the rooms every 3 s on change. The remote's
 `SessionVolumePanel`: one slider, or *Volume* + one per room with mute and ×, *—* with *{place} doesn't report its
 volume*, *Add a speaker…* (one tap, no confirm, stays open; disabled with *No phone or computer nearby can reach the
@@ -403,6 +403,13 @@ thread.
 
 **Only real speakers can confirm:** building the group from the Pixel; Cast's group volume scaling; a room unplugged;
 the desktop road.
+
+**DEB-1959 note (2026-12-01, restores FR-R371-4/-5; no change to what the spec promises).** `MediaRouter2.setRouteVolume`
+throws on an app's own router (proxy routers only, SDK 36.1 `MediaRouter2.java:4273`), so no phone ever moved a room's level
+(DEB-1983, step 1). The link holder now sets the member speaker's own receiver over CASTV2: it finds the device as R378's
+relay does (`_googlecast._tcp`, `AndroidCastDiscovery`), matches the room by TXT `id` then by name (`matchCastRoom`), and sends
+`SET_VOLUME` on the platform receiver (`CastSession.setVolumeConfirmed`). The members are read again 1.5 s after the write.
+Every refusal is logged under `RaviloSessions`.
 
 ## Amendment 2026-10-23 — where the volume sits, and how the slider behaves (DEB-2185)
 

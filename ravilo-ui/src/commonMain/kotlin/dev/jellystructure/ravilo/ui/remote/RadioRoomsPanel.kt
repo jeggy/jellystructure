@@ -36,6 +36,7 @@ import dev.jellystructure.ravilo.ui.components.DeskIcon
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.music.MusicCast
 import dev.jellystructure.ravilo.ui.seams.platformGroupController
+import dev.jellystructure.ravilo.ui.sessions.ROOM_VOLUME_READBACK_MS
 import dev.jellystructure.ravilo.ui.sessions.applyRoomOp
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
@@ -94,7 +95,7 @@ internal fun RadioRoomsPanel(cast: CastController) {
                 var drag by remember(room.castDeviceId, room.volume) { mutableStateOf<Float?>(null) }
                 Slider(
                     value = drag ?: ((room.volume ?: 0) / 100f), enabled = room.volume != null, onValueChange = { drag = it },
-                    onValueChangeFinished = { drag?.let { f -> g.setRoomVolume(room.castDeviceId, (f * 100).toInt()); tick++ }; drag = null },
+                    onValueChangeFinished = { drag?.let { f -> scope.launch { g.setRoomVolume(room.castDeviceId, (f * 100).toInt()); delay(ROOM_VOLUME_READBACK_MS); tick++ } }; drag = null },
                     modifier = Modifier.weight(1f).testTag("radio-room-vol-${room.castDeviceId}"),
                     colors = SliderDefaults.colors(thumbColor = colors.fg, activeTrackColor = colors.accentSecondary, inactiveTrackColor = colors.fg.copy(0.2f)),
                 )

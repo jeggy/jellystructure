@@ -9,6 +9,8 @@ import dev.jellystructure.shared.tv.SessionRoom
 /** How long an added room has to show among the group's members before the add counts as failed. */
 const val ROOM_ADD_CONFIRM_MS = 6_000L
 private const val ROOM_ADD_POLL_MS = 500L
+/** DEB-1959 — how long after a room's level write the members are read back. */
+const val ROOM_VOLUME_READBACK_MS = 1_500L
 
 /**
  * R371 (FR-R371-2/-5; found on the Pixel 9 Pro) — one room op on this app's routing controller, then the report every
@@ -48,7 +50,13 @@ suspend fun applyRoomOp(
             send(failed = nameOf(room))
         }
         "remove_room" -> { val ok = g.remove(room); sessionLog("R371: remove_room $room → $ok"); send() }
-        "set_volume" -> { val ok = c.level?.let { g.setRoomVolume(room, it) }; sessionLog("R371: room $room level ${c.level} → $ok"); send() }
+        "set_volume" -> {
+            val ok = c.level?.let { g.setRoomVolume(room, it) }
+            sessionLog("R371: room $room level ${c.level} → $ok")
+            // The speaker reports its new level a moment later: read the members again then, so the slider's hold-and-return sees it.
+            if (ok == true) wait(ROOM_VOLUME_READBACK_MS)
+            send()
+        }
         else -> send()
     }
 }
