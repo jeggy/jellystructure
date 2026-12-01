@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -124,6 +125,9 @@ import androidx.compose.runtime.withFrameNanos
 object HomeTags {
     const val LOADED = "home-loaded"
 }
+
+/** DEB-6663 — how long after the Sign out dialog closes Home keeps putting focus back on Sign out (a viewer's own Up ends it). */
+private const val RESTORE_FOCUS_WINDOW_NANOS = 400_000_000L
 
 /** DEB-4273 — the closing Surprise me button's place in Home's row order (its row key and its one tile's key), for the return rule. */
 internal const val SURPRISE_ROW_KEY = "surprise_me"
@@ -1091,15 +1095,22 @@ internal fun HomeErrorState(
     var askSignOut by remember { mutableStateOf(false) }
     val signOutRef = remember { arrayOfNulls<FocusRequester>(1) }
     val handset = dev.jellystructure.ravilo.ui.theme.LocalHandset.current
-    // DEB-6460 (FR-2) — Cancel and Back put focus back on Sign out, but only once the overlay has left the composition:
-    // asked in the same step as closing it, the request lands under the overlay and focus then falls to Retry.
-    var restoreSignOutFocus by remember { mutableStateOf(false) }
-    val closeAsk = { askSignOut = false; restoreSignOutFocus = true }
-    LaunchedEffect(askSignOut, restoreSignOutFocus) {
-        if (!askSignOut && restoreSignOutFocus) {
-            restoreSignOutFocus = false
-            withFrameNanos { }
-            runCatching { signOutRef[0]?.requestFocus() }
+    // DEB-6460 / DEB-6663 (FR-2) — Cancel and Back put focus back on Sign out, but only once the overlay has left the
+    // composition: asked in the same step as closing it, the request lands under the overlay and focus falls to Retry.
+    // The effect is keyed on a counter it never writes (DEB-6460 reset its own key, which restarts the effect and can
+    // cancel it at the frame wait before it asks), and it keeps asking for a few frames: the platform hands focus to the
+    // first focusable (Retry) when the dialog's focused node detaches, on its own schedule, which the Stue TV showed.
+    var signOutHasFocus by remember { mutableStateOf(false) }
+    var leftSignOutByKey by remember { mutableStateOf(false) }
+    var restoreSignOutFocus by remember { mutableIntStateOf(0) }
+    val closeAsk: () -> Unit = { askSignOut = false; leftSignOutByKey = false; restoreSignOutFocus++ }
+    LaunchedEffect(restoreSignOutFocus) {
+        if (restoreSignOutFocus == 0) return@LaunchedEffect
+        val start = withFrameNanos { it }
+        while (true) {
+            if (!signOutHasFocus) runCatching { signOutRef[0]?.requestFocus() }
+            val now = withFrameNanos { it }
+            if (leftSignOutByKey || now - start > RESTORE_FOCUS_WINDOW_NANOS) break
         }
     }
     // R280 (FR-R280-3) — the heading, the sentence and the cause-appropriate action are the shared
@@ -1119,9 +1130,9 @@ internal fun HomeErrorState(
                     .focusRing(signOutFocused, RoundedCornerShape(8.dp), colors.focusRing, 2.dp)
                     .dpadFocusable(
                         focusRequester = signOutFR.also { signOutRef[0] = it },
-                        onFocused = { signOutFocused = true },
-                        onBlurred = { signOutFocused = false },
-                        onUp = { runCatching { primaryFR.requestFocus() } },
+                        onFocused = { signOutFocused = true; signOutHasFocus = true },
+                        onBlurred = { signOutFocused = false; signOutHasFocus = false },
+                        onUp = { leftSignOutByKey = true; runCatching { primaryFR.requestFocus() } },
                         onSelect = { askSignOut = true },
                     )
                     .padding(horizontal = 24.dp, vertical = 12.dp),
