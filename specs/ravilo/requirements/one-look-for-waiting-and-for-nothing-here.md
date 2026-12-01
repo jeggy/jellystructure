@@ -81,7 +81,8 @@ Each surface below shows a skeleton of its own content region, under whatever it
 | Music search, while it asks | the result rows of its first group |
 
 - A search that already shows results keeps them while the next query loads; only a first query shows the skeleton.
-  The count line says nothing while the first query loads; it never reads "Loading...".
+  The count line says nothing while the first query loads; it never reads "Loading...". *(Amended 2026-12-01, DEB-6783:
+  nor while a later query loads over kept results. See the amendment at the end.)*
 - After this, no `ravilo-ui` screen draws `str("loading")` as a page's wait and no screen's `Loading` branch is empty.
   The `loading` key stays in the tables: the remote lines still use it for buffering, which is DEB-5836's wording.
 
@@ -218,3 +219,28 @@ One engineer, in this order. Each slice cites `(DEB-5837, FR-k)`.
 
 Slices 1 to 3 go first: they change shared code the others draw with. Acceptance 2, 3 and 5 are QA rows on devices
 from the board, after the release that carries them.
+
+## Amendment 2026-12-01 (DEB-6783) — FR-2: the count line is blank while any query loads
+
+QA on DEB-6111 saw "3 results" under a new query while that query was still loading: the count of the previous query's
+results, which stay on screen by design. FR-2's first bullet said what the count line shows while the *first* query
+loads and nothing about a later one, and DEB-5835 FR-4 still pointed at a "Loading..." label this FR removed. With
+neither spec saying, the title and request searches fell through to counting the kept items.
+
+FR-2's first bullet now reads:
+
+- A search that already shows results keeps them while the next query loads; only a first query shows the skeleton.
+- **While any query loads, the count line is blank** — a first query and a later one alike. It never shows the count of
+  results that belong to another query, and it never reads "Loading...". The line keeps its height, so the kept results
+  do not move. When the answer lands, the line shows that answer's count, "No results", or nothing on a failure
+  (DEB-5835 FR-4), as today.
+- This covers title search (`SearchScreen`) and request search (`SeerrSearchScreen`). Music search draws no count line.
+
+Why blank and not a loading line: FR-2 retires "Loading..." as a page's wait, and a new line would be a new string for
+a state that lasts a fraction of a second on a good link. The kept results already say "still working" by staying put;
+a number that does not match the field says something false. No new string.
+
+Proof: a desktop UI test for each of the two searches — type a query, let it land with results, type a second query
+with the answer held, and assert the count line is empty while the kept results are still drawn; release the answer
+and assert the new count.
+

@@ -102,8 +102,10 @@ Five of the eleven accounts started this month. A new viewer meets several of th
   `MusicLoadFailed` in place of the empty space.
 - `LoadErrorState` gains `takeFocus` (default true). The searches pass false, so a failure never pulls focus or the
   keyboard away from the field. On a TV, Down from the field reaches Retry.
-- **While a new query loads, the previous results stay on screen** and stay focusable, under today's "Loading..." label.
-  They are replaced when the answer lands. An empty field still shows suggestions.
+- **While a new query loads, the previous results stay on screen** and stay focusable, under a blank count line
+  *(amended 2026-12-01, DEB-6783: was "under today's 'Loading...' label", which DEB-5837 FR-2 removed; the count line
+  is blank while any query loads — DEB-5837's amendment of the same date)*. They are replaced when the answer lands. An
+  empty field still shows suggestions.
 - No new string.
 
 ### FR-5 — One toast says a change did not happen
@@ -206,7 +208,8 @@ already uses for an in-flight request, and the page's secondary text line. No ne
 ## What this does not do yet
 
 - Wording that names the wrong device ("This TV needs to be signed in again" on a phone): group B.
-- Loading looks, skeleton shapes and empty states: group C. "Loading..." under kept results (FR-4) stays until then.
+- Loading looks, skeleton shapes and empty states: group C (DEB-5837). It has since removed "Loading..." under kept
+  results; the count line there is blank (amended 2026-12-01, DEB-6783).
 - A song that fails to start, a black live picture after "Tuning…", a trailer with no failure state, a failed guide,
   a collection page that gives up: other rows of the evidence, not this group.
 - An episode the library has not indexed (a path-based id, `DetailService.kt:173`) still fails in the player rather
