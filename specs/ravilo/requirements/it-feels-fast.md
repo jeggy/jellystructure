@@ -190,13 +190,16 @@ FR-4's fourth bullet now reads:
 - Between the title and the action blocks, the first frame draws the loaded page's text rows as skeleton blocks. Each
   block has its loaded height and gap, and the set depends on the page being opened (its `Dest` says which):
   - **Film page:** the meta line at the height it has with a rating chip, with the card's year in it. Then a genre chip
-    row, the audio and subtitle line, and three synopsis lines (R135's collapsed three on this page).
+    row, the audio and subtitle line, and three synopsis lines (R135's collapsed three on this page) with the 3 dp and 11 sp "more" line under them that the loaded page draws when the text is cut.
   - **Series page:** the same meta line, a genre chip row, the audio and subtitle line, and the watched-count line. Then
-    two synopsis lines (this page's collapsed two) and the resume kicker's reserved line.
+    two synopsis lines (this page's collapsed two) with the same "more" line under them and the resume kicker's reserved line.
 - If the loaded text block has that shape, the title and year do not move when the detail lands. If it differs, the
   title and year move once, by the difference only. The difference can come from missing genres, missing languages, a
   synopsis shorter than its collapsed lines or none, a meta line that wraps on a phone, or a title logo taller than the
   text. Because the column is bottom-aligned, a shorter block moves them down.
+- The two action blocks are 44 dp tall, the height of the loaded buttons (they were 60 dp, 16 dp too tall). Each text block takes
+  its height from the loaded row's own component, composed invisibly with placeholder content, so a font or chip change in
+  the loaded row moves the block with it.
 - The loaded page's layout is unchanged. Nothing anchors the title, and nothing in the loaded page re-flows.
 - A title logo still replaces the title text in its box (R130). Nothing else in FR-4 changes: no Play, progress,
   watched mark or badge from the card.

@@ -81,6 +81,7 @@ import dev.jellystructure.ravilo.ui.components.CastCircle
 import dev.jellystructure.ravilo.ui.components.CertBadge
 import dev.jellystructure.ravilo.ui.components.DetailErrorState
 import dev.jellystructure.ravilo.ui.components.DetailLoadingShell
+import dev.jellystructure.ravilo.ui.components.DetailShellPage
 import dev.jellystructure.ravilo.ui.components.EpisodeCard
 import dev.jellystructure.ravilo.ui.components.cardEpisodeCode
 import dev.jellystructure.ravilo.ui.components.SortDescendingGlyph
@@ -167,7 +168,7 @@ fun SeriesDetailScreen(
     Box(modifier = Modifier.fillMaxSize().background(colors.background).fadeInOnLoad(loading = state is SeriesDetailState.Loading)) {
         when (val s = state) {
             is SeriesDetailState.Loading -> {
-                DetailLoadingShell(card = openingCard)
+                DetailLoadingShell(card = openingCard, page = DetailShellPage.SERIES)
                 // DEB-5837 (FR-3) — the real app bar, drawn as when loaded.
                 AppBar(navItems = raviloNavItems(), activeNav = -1, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch)
             }

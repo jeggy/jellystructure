@@ -39,7 +39,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import dev.jellystructure.shared.tv.RatingBadge
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -206,7 +210,7 @@ internal const val DETAIL_SKELETON_ACTIONS = "detail-skeleton-actions"
  * gutters (title, 8 dp, meta, 18 dp, actions). The app bar is drawn by the caller.
  */
 @Composable
-fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null) {
+fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, page: DetailShellPage? = null) {
     val brush = rememberShimmerBrush()
     val compact = dev.jellystructure.ravilo.ui.theme.LocalCompact.current
     Box(Modifier.fillMaxSize().testTag(DETAIL_SKELETON_HERO)) {
@@ -230,7 +234,38 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null) {
                 Spacer(Modifier.height(8.dp))
                 // Meta line — the card's year as text, the rest (runtime, badges) when the detail lands
                 val year = card?.year
-                if (year != null) Text(year.toString(), color = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                if (card != null && page != null) {
+                    // DEB-6773 (FR-4) — the loaded page's text rows, each at its loaded height, so the title and year hold still.
+                    DetailMetaFlow {
+                        if (year != null) Text(year.toString(), color = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                        else ReservedBlock(80.dp, brush) { Text("2001", fontSize = 15.sp, maxLines = 1, softWrap = false) }
+                        ReservedBlock(96.dp, brush, RoundedCornerShape(7.dp)) { CertBadge(RatingBadge(region = "US", code = "PG", tier = 1)) }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    ReservedBlock(260.dp, brush, RoundedCornerShape(50)) { GenreChipRow(genres = listOf("Genre"), onGenreSelect = null) }
+                    Spacer(Modifier.height(8.dp))
+                    ReservedBlock(230.dp, brush) { AudioSubtitleFlagLine(listOf("en"), listOf("en")) }
+                    if (page == DetailShellPage.SERIES) {
+                        Spacer(Modifier.height(4.dp))
+                        ReservedBlock(180.dp, brush) { Text("0", fontSize = 13.sp) }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    // The collapsed synopsis (R135): three lines on a film, two on a series, 14 sp text at a 20 sp line, and under
+                    // them the 3 dp + 11 sp "more" line the loaded page draws when the text is cut.
+                    val lines = if (page == DetailShellPage.SERIES) 2 else 3
+                    ReservedBlock(Dp.Unspecified, brush, RoundedCornerShape(6.dp)) {
+                        Column {
+                            Box(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { (20.sp * lines).toDp() }))
+                            Spacer(Modifier.height(3.dp))
+                            Text("more", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = dev.jellystructure.ravilo.ui.theme.Sora)
+                        }
+                    }
+                    if (page == DetailShellPage.SERIES) {
+                        // The resume kicker's reserved line (8 dp gap, a 14 sp line).
+                        Spacer(Modifier.height(8.dp))
+                        ReservedBlock(200.dp, brush) { Text("0", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                    }
+                } else if (year != null) Text(year.toString(), color = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
                 else Box(Modifier.width(240.dp).height(20.dp).skeleton(RoundedCornerShape(10.dp), brush))
             }
             Spacer(Modifier.height(18.dp))
@@ -238,10 +273,31 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null) {
                 modifier = Modifier.padding(horizontal = raviloHPad).testTag(DETAIL_SKELETON_ACTIONS),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Box(Modifier.width(160.dp).height(60.dp).skeleton(RoundedCornerShape(12.dp), brush))
-                Box(Modifier.width(140.dp).height(60.dp).skeleton(RoundedCornerShape(12.dp), brush))
+                Box(Modifier.width(160.dp).height(44.dp).skeleton(RoundedCornerShape(12.dp), brush))
+                Box(Modifier.width(140.dp).height(44.dp).skeleton(RoundedCornerShape(12.dp), brush))
             }
         }
+    }
+}
+
+/** DEB-6773 (FR-4) — which loaded page the shell stands in for; the series page has two more text rows than the film's. */
+enum class DetailShellPage { FILM, SERIES }
+
+/**
+ * DEB-6773 (FR-4) — a skeleton block at [width] whose height is the loaded row's own: the loaded component is composed with
+ * placeholder content, invisible and out of the semantics tree, and the shimmer covers the box it sizes. A font or chip
+ * change in the loaded row moves the block with it.
+ */
+@Composable
+private fun ReservedBlock(
+    width: Dp,
+    brush: Brush,
+    shape: Shape = RoundedCornerShape(10.dp),
+    sizer: @Composable () -> Unit,
+) {
+    Box(if (width == Dp.Unspecified) Modifier.fillMaxWidth() else Modifier.width(width)) {
+        Box(Modifier.alpha(0f).clearAndSetSemantics {}) { sizer() }
+        Box(Modifier.matchParentSize().skeleton(shape, brush))
     }
 }
 
