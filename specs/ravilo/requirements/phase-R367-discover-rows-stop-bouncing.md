@@ -3,12 +3,11 @@
 > Owner, 2026-10-04: *"When on Discover Request and not the first content row, then it just jumps up and down, looks
 > like it's because there isn't enough space on the screen and it gets stuck in this loop."*
 
-## Status
+## Scope
 
-`✓ Built` 2026-10-04 (build notes at the end). Was `Planned` — written 2026-10-04 (dev-authored), reproduced the same day on the living-room Sony BRAVIA (release
-`1.49-11-g76f351b4`). Dev-reviewed 2026-10-04 (section at the end — **the cause is corrected**: the row's own request
-has no resting place, and the tile is a bystander; the fix is one pure distance function plus Discover's own top inset).
-Client only (`ravilo-ui`).
+Reproduced on the living-room Sony BRAVIA (release `1.49-11-g76f351b4`) and dev-reviewed 2026-10-04 (section at the end —
+**the cause is corrected**: the row's own request has no resting place, and the tile is a bystander; the fix is one pure
+distance function plus Discover's own top inset). Client only (`ravilo-ui`). Build notes at the end.
 
 ## What was seen
 
@@ -302,3 +301,23 @@ Built as the dev review corrects it, with the owner decision (no peek on the TV;
   it could miss the hero attaching a frame late (flaky `HomeFocusTest` walks). It now awaits with the bounded retry.
 - Device only: the ten-read check on the Sony (Request rows 2, 3, last; Up back into 2; Coming Soon; the three walls),
   real font metrics for the year line, and a look at Home, a collection page and both detail pages (nothing jumps).
+
+## Amendment — 2026-12-01 (DEB-6651): Coming Soon is a caller of the edge spec
+
+Review item 4 above (and *Tests*, "Coming Soon is **not** a caller") held that `UpcomingContent` takes the platform default
+and so "should not loop". On the Stue TV it does: Android TV's default is a pivot spec that pins **every** target's top to
+one line (0.3 of the list). Coming Soon's rows still ask for the whole row (`bringRowHeaderIntoView`, so the heading shows)
+and the focused card asks for itself; their tops are ~97 px apart, so neither request is ever satisfied, and the list
+re-scrolled between them for as long as a card stayed focused (DEB-6514: 121–245 frames in 5 s idle on a focused card;
+the same build with only the row request off drew 0–2). Robolectric does not pick the TV's spec, which is why the original
+Coming Soon case passed.
+
+- **Coming Soon provides `EdgeBand.DISCOVER_COMING_SOON`** (the numbers of `DISCOVER_REQUEST`: inset 0, band 0.3, peek
+  150 dp) around its list, so the row's request and the card's share one resting place on every platform. The band is
+  in `EDGE_BANDS`, so FR-R367-3's convergence test covers it. The row request stays (the heading stays in view); the focus
+  ring, scale and glow are untouched.
+- This **restores FR-R367-1** (a focus move scrolls once and then stops) for Coming Soon on a TV; it adds no new promise.
+- **Test:** `DiscoverRowsSettleTest` › `Coming Soon stops moving after a focus move under the TV's pivot rule` provides the
+  pivot rule from outside the screen and reads the focused card for 300 frames after each Down: last moving frame 297 of 300
+  before the change (card resting 42 px low), frame 9–10 after.
+- **Device only:** `dumpsys gfxinfo` 5 s idle on a focused Coming Soon card (row 1 and row 2 or later) draws ≤ 2 frames.

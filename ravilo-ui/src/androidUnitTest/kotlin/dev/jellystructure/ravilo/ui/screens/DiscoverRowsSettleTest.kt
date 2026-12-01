@@ -56,11 +56,12 @@ class DiscoverRowsSettleTest {
         genres = (1..30).map { FacetItem(name = "Kind $it", count = 40 - it) },
     )
 
-    private val upcoming = UpcomingFeed(enabled = true, items = (1..3).flatMap { day ->
+    private val upcoming = UpcomingFeed(enabled = true, items = (1..5).flatMap { day ->
         (1..6).map { i -> UpcomingItem(id = "u$day-$i", title = "Soon $day-$i", date = "2026-10-1$day") }
     })
 
-    private fun render(segment: DiscoverSegment) {
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    private fun render(segment: DiscoverSegment, pivot: Boolean = false) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         val api = fakeTvApiClient { path ->
             when (path) {
@@ -73,6 +74,11 @@ class DiscoverRowsSettleTest {
         val request = DiscoverStore(api)
         val coming = UpcomingStore(api)
         rule.setContent {
+          // DEB-6651 — Android TV's platform spec pins every target's top to a pivot line (0.3 of the list); Robolectric
+          // does not pick it, so a case that wants the TV's default provides the same rule from outside the screen.
+          androidx.compose.runtime.CompositionLocalProvider(
+              androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides if (pivot) pivotSpec else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current,
+          ) {
             DiscoverScreen(
                 segment = segment,
                 segments = listOf(DiscoverSegment.COMING_SOON, DiscoverSegment.NETWORKS, DiscoverSegment.STUDIOS, DiscoverSegment.GENRES, DiscoverSegment.REQUEST),
@@ -81,6 +87,7 @@ class DiscoverRowsSettleTest {
                 upcomingStore = coming, onUpcomingItemSelect = {}, requestStore = request, onEntrySelect = { _, _ -> },
                 onSearchSeerr = {}, taxonomyStore = TaxonomyStore { facets }, onTileSelect = { _, _, _ -> },
             )
+          }
         }
         val probe = when (segment) {
             DiscoverSegment.REQUEST -> "Wishlist 1"
@@ -91,6 +98,11 @@ class DiscoverRowsSettleTest {
         }
         rule.waitUntil(5_000) { rule.onAllNodes(hasText(probe), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
+    }
+
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    private val pivotSpec = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - 0.3f * containerSize
     }
 
     private fun press(key: Key) {
@@ -163,6 +175,26 @@ class DiscoverRowsSettleTest {
         val (_, tile) = lastKeyThenSettle(Key.DirectionDown, "day 2") { null to focusedBounds() }
         println("R367 Coming Soon day 2: tile=$tile screen=$screenH")
         assertTrue(tile.top < screenH)
+    }
+
+    /**
+     * DEB-6651 (FR-R367-1) — a focused Coming Soon card with the remote put down: the list reaches one resting position and
+     * the page stops moving. Run under the pivot rule the TV's platform default applies, where the row's heading request and
+     * the card's own request both pin their tops to the pivot and (before the fix) re-scrolled between them for good.
+     */
+    @Test fun `Coming Soon stops moving after a focus move under the TV's pivot rule`() {
+        render(DiscoverSegment.COMING_SOON, pivot = true)
+        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)   // the tab, the chips, day 1
+        for (day in 2..4) {
+            rule.mainClock.autoAdvance = false
+            rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            val seen = mutableListOf<Rect>()
+            repeat(300) { rule.mainClock.advanceTimeByFrame(); seen.add(focusedBounds()) }
+            val lastMotion = seen.zipWithNext().indexOfLast { it.first != it.second }
+            println("DEB6651 day $day: last moving frame=$lastMotion of ${seen.size}, rests at ${seen.last()}")
+            assertTrue(lastMotion < 60, "day $day: the list was still moving at frame $lastMotion of ${seen.size}")
+            rule.mainClock.autoAdvance = true
+        }
     }
 
     @Config(qualifiers = "w1000dp-h600dp")

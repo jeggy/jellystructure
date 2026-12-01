@@ -70,6 +70,8 @@ data class EdgeBand(val topInsetDp: Float, val centerLineFraction: Float, val pe
         val CHANNEL = EdgeBand(124f, 0.3f, 150f)
         /** Discover → Request (R367 Fix 2): the list starts below the tab strip and nothing overlays it — inset 0. */
         val DISCOVER_REQUEST = EdgeBand(0f, 0.3f, 150f)
+        /** Discover → Coming Soon (DEB-6651): the same region as Request — inset 0, band, peek — so its row and tile requests share one resting place. */
+        val DISCOVER_COMING_SOON = EdgeBand(0f, 0.3f, 150f)
         /** Discover → the walls (R367 Fix 2): inset 0, as Request. */
         val DISCOVER_WALLS = EdgeBand(0f, 0.3f, 120f)
         /** Movie and series detail: app bar + 24, no band, a small peek. */
@@ -78,7 +80,7 @@ data class EdgeBand(val topInsetDp: Float, val centerLineFraction: Float, val pe
 }
 
 /** R367 — every caller's band (see [EdgeBand]). */
-val EDGE_BANDS: List<EdgeBand> = listOf(EdgeBand.HOME, EdgeBand.CHANNEL, EdgeBand.DISCOVER_REQUEST, EdgeBand.DISCOVER_WALLS, EdgeBand.DETAIL)
+val EDGE_BANDS: List<EdgeBand> = listOf(EdgeBand.HOME, EdgeBand.CHANNEL, EdgeBand.DISCOVER_REQUEST, EdgeBand.DISCOVER_COMING_SOON, EdgeBand.DISCOVER_WALLS, EdgeBand.DETAIL)
 
 /**
  * The density-aware spec for a vertical list (R45/R65/R140): see [edgeBandScrollDistance] for the rule.

@@ -35,6 +35,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.LocalLiveConfig
 import dev.jellystructure.ravilo.ui.components.StaticContentRow
+import dev.jellystructure.ravilo.ui.focus.EdgeBand
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.rememberEdgeBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
@@ -193,67 +198,74 @@ fun UpcomingContent(
     Box(Modifier.fillMaxSize()) {
         // Index accounting for animateScrollToItem from the date rail: item 0 = controls block
         // (filter chips/jump pill/date rail), then one item per day section.
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().focusRequester(columnFR),
-            contentPadding = PaddingValues(bottom = 120.dp),
-        ) {
-            item(key = "up-controls") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = raviloHPad)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilterChips(filter, onFilterChange = { filter = it })
-                        if (feed.missing.isNotEmpty()) {
-                            Spacer(Modifier.weight(1f))
-                            MissingJumpPill(feed.missing.size) {
-                                scope.launch { listState.animateScrollToItem(missingHeaderIndex) }
+        // DEB-6651 (restores FR-R367-1) — one framing rule for the row's heading request and the card's own, as Request
+        // has had since R367. Left to the platform default, Android TV's pivot spec pins BOTH targets' tops to its pivot
+        // line; they are ~97 px apart, so the list re-scrolled between them for as long as a card stayed focused.
+        val edgeBringIntoViewSpec = rememberEdgeBringIntoViewSpec(EdgeBand.DISCOVER_COMING_SOON)
+        @OptIn(ExperimentalFoundationApi::class)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides edgeBringIntoViewSpec) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().focusRequester(columnFR),
+                contentPadding = PaddingValues(bottom = 120.dp),
+            ) {
+                item(key = "up-controls") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = raviloHPad)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FilterChips(filter, onFilterChange = { filter = it })
+                            if (feed.missing.isNotEmpty()) {
+                                Spacer(Modifier.weight(1f))
+                                MissingJumpPill(feed.missing.size) {
+                                    scope.launch { listState.animateScrollToItem(missingHeaderIndex) }
+                                }
+                            }
+                        }
+                        if (days.isNotEmpty()) {
+                            Spacer(Modifier.height(16.dp))
+                            DateRail(days, grouped) { day ->
+                                scope.launch { listState.animateScrollToItem(1 + days.indexOf(day)) }
                             }
                         }
                     }
-                    if (days.isNotEmpty()) {
-                        Spacer(Modifier.height(16.dp))
-                        DateRail(days, grouped) { day ->
-                            scope.launch { listState.animateScrollToItem(1 + days.indexOf(day)) }
+                }
+
+                if (filtered.isEmpty()) {
+                    item(key = "up-empty") {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = raviloHPad, vertical = 60.dp)) {
+                            Text(str("up.nothing"), color = colors.textSecondary, fontSize = 15.sp)
+                        }
+                    }
+                } else {
+                    days.forEach { day ->
+                        item(key = "up-day:$day") {
+                            StaticContentRow(
+                                title = dayLabel(day),
+                                items = dayEntries[day].orEmpty(),
+                                itemKey = { it.restoreKey(inMissingRow = false) },
+                                restoreItemKey = store.lastSelectedItemKey,
+                            ) { _, entry, fr ->
+                                UpcomingCard(entry, fr, onSelect = { store.lastSelectedItemKey = entry.restoreKey(inMissingRow = false); onItemSelect(entry.opens()) })
+                            }
                         }
                     }
                 }
-            }
 
-            if (filtered.isEmpty()) {
-                item(key = "up-empty") {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = raviloHPad, vertical = 60.dp)) {
-                        Text(str("up.nothing"), color = colors.textSecondary, fontSize = 15.sp)
+                if (feed.missing.isNotEmpty()) {
+                    item(key = "up-missing-head") {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = raviloHPad).padding(top = 28.dp, bottom = 8.dp)) {
+                            Text(str("up.missing_title"), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Text(str("up.missing_sub"), color = colors.textSecondary, fontSize = 13.sp)
+                        }
                     }
-                }
-            } else {
-                days.forEach { day ->
-                    item(key = "up-day:$day") {
+                    item(key = "up-missing-row") {
                         StaticContentRow(
-                            title = dayLabel(day),
-                            items = dayEntries[day].orEmpty(),
-                            itemKey = { it.restoreKey(inMissingRow = false) },
+                            title = null,
+                            items = missingEntries,
+                            itemKey = { it.restoreKey(inMissingRow = true) },
                             restoreItemKey = store.lastSelectedItemKey,
                         ) { _, entry, fr ->
-                            UpcomingCard(entry, fr, onSelect = { store.lastSelectedItemKey = entry.restoreKey(inMissingRow = false); onItemSelect(entry.opens()) })
+                            UpcomingCard(entry, fr, onSelect = { store.lastSelectedItemKey = entry.restoreKey(inMissingRow = true); onItemSelect(entry.opens()) })
                         }
-                    }
-                }
-            }
-
-            if (feed.missing.isNotEmpty()) {
-                item(key = "up-missing-head") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = raviloHPad).padding(top = 28.dp, bottom = 8.dp)) {
-                        Text(str("up.missing_title"), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text(str("up.missing_sub"), color = colors.textSecondary, fontSize = 13.sp)
-                    }
-                }
-                item(key = "up-missing-row") {
-                    StaticContentRow(
-                        title = null,
-                        items = missingEntries,
-                        itemKey = { it.restoreKey(inMissingRow = true) },
-                        restoreItemKey = store.lastSelectedItemKey,
-                    ) { _, entry, fr ->
-                        UpcomingCard(entry, fr, onSelect = { store.lastSelectedItemKey = entry.restoreKey(inMissingRow = true); onItemSelect(entry.opens()) })
                     }
                 }
             }
