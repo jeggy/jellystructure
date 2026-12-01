@@ -24,6 +24,43 @@ test("Tizen the top bar is 120 px, solid #0A0C13, with the 52 px mark, 44 px wor
   expect(await page.locator("#shell-body").evaluate(e => (e as HTMLElement).getBoundingClientRect().top)).toBe(120);
 });
 
+// DEB-6685 (DEB-6630, DEB-5852 FR-1, FR-4) — a load failure is centred in the page body under the kept bar, as Android TV's LoadError is,
+// and its button is the primary one: a solid surface at rest, the accent fill when focused.
+for (const [name, path, url] of [["Home", "**/api/tv/home", ""], ["a browse page", "**/api/tv/browse?**", "movies"]] as const) {
+  test(`Tizen ${name}'s load failure is centred in the page body and its Retry is primary (DEB-6685)`, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.route(path, route => route.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+    await page.addInitScript(() => {
+      localStorage.setItem("ravilo.screen.serverUrl", "http://app:9505");
+      localStorage.setItem("ravilo.screen.profiles", JSON.stringify([{ userId: "viewer", displayName: "Test Viewer", token: "test-token" }]));
+    });
+    await page.goto(SCREEN_URL);
+    await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
+    if (url) {
+      await page.keyboard.press("ArrowUp");
+      for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#shell-body .browse-heading")).toHaveText("Movies");
+    }
+    const failure = page.locator("#shell-body .load-failure");
+    await expect(failure).toHaveCount(1);
+    const retry = page.locator("#shell-body .load-failure-retry");
+    await expect(retry).toHaveClass(/\bprimary\b/);
+    const middle = (r: { top: number; bottom: number }) => (r.top + r.bottom) / 2;
+    const parts = await page.evaluate(() => {
+      const rect = (e: Element) => e.getBoundingClientRect();
+      const title = rect(document.querySelector(".load-failure-title")!);
+      const button = rect(document.querySelector(".load-failure-retry")!);
+      return { block: { top: title.top, bottom: button.bottom }, body: rect(document.querySelector("#shell-body")!) };
+    });
+    expect(Math.abs(middle(parts.block) - middle(parts.body))).toBeLessThanOrEqual(2);   // the block's own middle is the body's
+    expect(parts.block.top).toBeGreaterThan(parts.body.top + 200);   // not directly under the heading
+    await expect(retry).toHaveClass(/\bfocused\b/);
+    await expect.poll(() => retry.evaluate(e => { const s = getComputedStyle(e, "::before"); return `${s.backgroundColor} ${s.opacity}`; })).toBe("rgb(123, 110, 240) 1");
+  });
+}
+
 // The shell's entry point precedes the sign-in piece. A remembered receiver token is enough to
 // exercise its router without deriving or faking a server feed; piece 2 replaces this boot bridge.
 test("Tizen shell moves spatially across the bar and Back restores each page's focus (DEB-4656 FR-4)", async ({ page }) => {

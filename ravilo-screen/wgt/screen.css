@@ -545,8 +545,10 @@
     .detail-btn.skel-btn::after { display: none; }
 
     /* A load that failed replaces the skeleton: the page's own type, a title, a body line, one focused Retry. */
-    /* DEB-6630 (DEB-5852 FR-1): LoadError's Box is centred, title and body centred, the Retry a compact 168 x 94 pill under 24 dp. The app bar stays. */
-    .load-failure { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+    /* DEB-6630 (DEB-5852 FR-1): LoadError's Box is centred, title and body centred, the Retry a compact 168 x 94 pill under 24 dp. The app bar stays.
+       DEB-6685: centred in the page under the 120 px bar, not in its own height (`height: 100%` resolved against the auto-height page, so it centred in nothing): the block is the whole body, 100vh less the 120 px bar, pulled back over the body's 18 px top and 70 px bottom padding. */
+    .load-failure { display: flex; flex-direction: column; align-items: center; justify-content: center; height: calc(100vh - 120px); margin: -18px 0 -70px; text-align: center; }
+    .lane-page > .load-failure { position: absolute; top: -18px; right: 0; left: 0; margin: 0; }   /* a browse page's heading stays above; the block spans the whole body all the same */
     #shell-body .load-failure .load-failure-retry { display: block; box-sizing: border-box; margin: 0; height: 94px; line-height: 94px; padding: 0 36px; }
     #shell-body .load-failure .load-failure-title + .load-failure-retry { margin-top: 24px; }   /* no body line: the title's 24 and this 24 are the 24 dp spacer */
     #shell-body .load-failure-title { font-size: 40px; font-weight: 700; color: #F3F4FB; margin: 0 0 24px; }   /* LoadError: 20 sp, 12 dp under */
