@@ -572,3 +572,70 @@ Facts, not new requirements.
   restore record, so position, audio, subtitle and burn-in come back exactly as after a background; a channel is looked
   up in the live list and tuned live. Skip reasons in the log line: `no item`, `no channel`, `gone`, `off air`,
   `not on Home` (the viewer had already moved on), `failed`.
+
+## Amendment (2026-12-01): *Restart to Update* in the Ravilo menu, so the update can restart over a film or a live channel (DEB-6741)
+
+Written by Bárður on Tróndur's decision on DEB-6741, from QA's finding on DEB-6563. **The promise stands:** a film, an
+episode and a live channel resume after an update restart. What was missing is a place to press *Restart* while one is on
+screen. The read side works (DEB-6563's verdict). The press could not be reached: the only *Restart* controls are the
+sidebar's notice and the block in Settings ▸ About. The player and the live screen hide the sidebar (FR-R337-9), and
+*Settings…* is refused over them (FR-R328-5).
+
+**Where the press goes: the Ravilo app menu, and nowhere in the player's chrome.** Settled at this amendment, with no
+design round:
+
+- **The menu reaches every screen.** That includes full screen, where moving the pointer to the top shows the menu bar.
+  D8 already put *Check for Updates…* there. Background-updating Mac apps put *Restart to Update* in the same item
+  (Visual Studio Code does).
+- **A notice in the player or live chrome is a louder notice.** D6 chose the quiet one, and *Notice 3* is out of scope. A
+  notice there would also need a new drawn surface and the owner's pick. The menu item is drawn by macOS and needs one
+  string.
+
+**FR-R386-9, the menu item, extended.**
+
+- **While the block is in state 4 (*Ready*), the item under *About Ravilo* reads *Restart to Update*.** Otherwise it reads
+  *Check for Updates…*, as before. It stays one item in the same place, retitled, never two items.
+- **Choosing *Restart to Update* does exactly what the notice's *Restart* does** (`SoftwareUpdate.restart`). FR-R386-13's
+  record is written first, and then Sparkle installs. It works on every screen, the player and the live screen included.
+- **It opens nothing and draws nothing over the player.** The handover line is the block's and the notice's, so it is not
+  shown there. Ravilo closes within seconds, and Sparkle opens it again.
+- **A choice acts on the title Ravilo last set on the item.** Kotlin retitles the item every other second, so a click can
+  land on *Check for Updates…* in the second the update became ready. That click runs a check, never a restart.
+- **The item exists only where the block does** (a Mac release build), as before. It has no keyboard shortcut.
+
+**FR-R386-10, one new key:** `mac.update.menu_restart`. It is a key of its own, because a macOS menu item is in title case
+in English and has no ellipsis when it acts at once:
+
+| Language | String |
+|---|---|
+| en | *Restart to Update* |
+| da | *Genstart for at opdatere* |
+| fo | *Byrja umaftur og dagfør* |
+
+The da and fo strings have the same words as `mac.update.restart`.
+
+**FR-R386-13, the film and channel record: from the screen on top only, as built.**
+
+- **A page over the player ends its film.** The screen stack composes only its top, so a player lower in the stack plays
+  nothing, and its place (`UpdateResume.filmPlace`) goes with it. That is why *Settings…* and *Check for Updates…*'s
+  About are refused over the player (FR-R328-5).
+- **`resumeRecordFor` keeps reading `stack.lastOrNull()`.** A viewer who leaves a film or a channel and then presses
+  *Restart* has stopped it, so no film or live record is written. The film is in Continue Watching, as after any quit.
+- **QA's *Restart from Home right after leaving the player* is this case.** No `update: resume saved` line there is
+  correct.
+- **With the menu item, the press happens with the player or the live screen on top.** That is the case the record was
+  built for.
+
+**Acceptance, added and amended:**
+
+4. **Unit (CI), added:**
+   - the item's title is a function of the block state: *Ready* gives `mac.update.menu_restart`, and every other state,
+     or none, gives `mac.update.menu_check`;
+   - a click while the last title set was *Restart to Update* calls `SoftwareUpdate.restart`, and otherwise it sends
+     `AppCommand.UPDATE_CHECK`;
+   - `mac.update.menu_restart` exists in en · da · fo, as in the table above.
+
+4c. **On the Mac, amended.** The **film** and **live channel** legs are pressed from the Ravilo menu's *Restart to Update*,
+   with the player or the live screen on top, and at least one leg is pressed in full screen. Added:
+   - with an update *Ready*, the item reads *Restart to Update* in each of en · da · fo; with none, *Check for Updates…*;
+   - pressing the notice's *Restart* from Home just after leaving a film writes no film record and reopens no film.
