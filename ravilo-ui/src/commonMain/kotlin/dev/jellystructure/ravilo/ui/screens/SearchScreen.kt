@@ -376,6 +376,8 @@ fun SearchScreen(
 
     val gridFR = remember { FocusRequester() }
     val textFieldFR = remember { FocusRequester() }
+    // DEB-6782 (DEB-5835 FR-4) — the failure block's first button (Retry, or Sign in on a REAUTH); a failure never takes focus, Down from the field reaches it.
+    val failureFR = remember { FocusRequester() }
     val clearFR = remember { FocusRequester() }   // R365 (FR-R365-1) — Clear, reachable on a TV
     val returnFR = remember { FocusRequester() }
     var focusedGridIdx by remember { mutableIntStateOf(returnIndex ?: 0) }
@@ -566,7 +568,14 @@ fun SearchScreen(
                             return@onPreviewKeyEvent true
                         }
                         // DEB-5842 (FR-5) — Down goes to the first group the page draws: the genres, the people, the titles.
-                        if (ev.key == Key.DirectionDown) moveDown(SearchZone.FIELD) else false
+                        if (ev.key != Key.DirectionDown) return@onPreviewKeyEvent false
+                        if (moveDown(SearchZone.FIELD)) return@onPreviewKeyEvent true
+                        // DEB-6782 (DEB-5835 FR-4) — with a failure drawn and no group below, Down from the field reaches Retry.
+                        if (state is SearchState.Error) {
+                            keyboardController?.hide()
+                            failureFR.tryRequestFocus()
+                            true
+                        } else false
                     },
                 textStyle = TextStyle(color = colors.text, fontSize = 16.sp, fontFamily = sora),
                 singleLine = true,
@@ -692,7 +701,10 @@ fun SearchScreen(
 
         if (state is SearchState.Loading && items.isEmpty()) dev.jellystructure.ravilo.ui.components.SearchLoadingGrid(cols)
         (state as? SearchState.Error)?.let { e ->
-            dev.jellystructure.ravilo.ui.components.LoadErrorState(e.kind, onRetry = { store.retry() }, takeFocus = false)
+            dev.jellystructure.ravilo.ui.components.LoadErrorState(
+                e.kind, onRetry = { store.retry() }, takeFocus = false,
+                primaryFocus = failureFR, onPrimaryUp = { enter(SearchZone.FIELD) },
+            )
         }
         if (items.isNotEmpty()) {
             LazyVerticalGrid(

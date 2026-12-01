@@ -180,6 +180,13 @@ fun LoadErrorState(
     genericBodyKey: String? = null,
     /** DEB-5835 (FR-4) — false on a search, so a failure never pulls focus or the keyboard off the field. */
     takeFocus: Boolean = true,
+    /**
+     * DEB-6782 (DEB-5835 FR-4) — the caller's handle on the first button (Retry, Sign in, Back), and what Up from it does. A search
+     * passes `takeFocus = false` so a failure never pulls focus off the field; Down from the field then reaches Retry through this
+     * requester, and [onPrimaryUp] returns to the field. Null draws today's surface.
+     */
+    primaryFocus: FocusRequester? = null,
+    onPrimaryUp: (() -> Unit)? = null,
 ) {
     val colors = RaviloTheme.colors
     val title = loadErrorTitleKey(kind, genericTitleKey)
@@ -197,7 +204,8 @@ fun LoadErrorState(
     // Never a dead end: with no cause-appropriate action, Back is drawn so focus has somewhere to land.
     val showBack = onBack != null && !showRetry && !showSignIn && onQuit == null
 
-    val primaryFR = remember { FocusRequester() }
+    val ownPrimaryFR = remember { FocusRequester() }
+    val primaryFR = primaryFocus ?: ownPrimaryFR
     val secondaryFR = remember { FocusRequester() }
     // The Mac's Retry under its Open Settings: its own requester, so Home's `extraAction` keeps [secondaryFR].
     val macRetryFR = remember { FocusRequester() }
@@ -232,17 +240,17 @@ fun LoadErrorState(
                 Spacer(Modifier.height(24.dp))
                 when {
                     watchDownloads -> RaviloButton(
-                        str("download.watch_downloads"), focusRequester = primaryFR, onSelect = onWatchDownloads,
+                        str("download.watch_downloads"), focusRequester = primaryFR, onSelect = onWatchDownloads, onUp = onPrimaryUp,
                         onDown = if (watchThenRetry) ({ runCatching { macRetryFR.requestFocus() }; Unit }) else onDown,
                     )
-                    showSignIn -> RaviloButton(str("action.sign_in"), focusRequester = primaryFR, onDown = onDown, onSelect = signIn)
-                    onQuit != null -> RaviloButton(str("mac.menu_quit"), focusRequester = primaryFR, onDown = onDown, onSelect = onQuit)
+                    showSignIn -> RaviloButton(str("action.sign_in"), focusRequester = primaryFR, onUp = onPrimaryUp, onDown = onDown, onSelect = signIn)
+                    onQuit != null -> RaviloButton(str("mac.menu_quit"), focusRequester = primaryFR, onUp = onPrimaryUp, onDown = onDown, onSelect = onQuit)
                     onOpenSettings != null -> RaviloButton(
-                        str("mac.open_settings"), focusRequester = primaryFR, onSelect = onOpenSettings,
+                        str("mac.open_settings"), focusRequester = primaryFR, onSelect = onOpenSettings, onUp = onPrimaryUp,
                         onDown = if (macRetry) ({ runCatching { macRetryFR.requestFocus() }; Unit }) else onDown,
                     )
-                    showRetry -> RaviloButton(str("action.retry"), focusRequester = primaryFR, onDown = onDown, onSelect = onRetry)
-                    else -> RaviloButton(str("action.back"), focusRequester = primaryFR, onDown = onDown, onSelect = onBack)
+                    showRetry -> RaviloButton(str("action.retry"), focusRequester = primaryFR, onUp = onPrimaryUp, onDown = onDown, onSelect = onRetry)
+                    else -> RaviloButton(str("action.back"), focusRequester = primaryFR, onUp = onPrimaryUp, onDown = onDown, onSelect = onBack)
                 }
                 if (macRetry || watchThenRetry) {
                     Spacer(Modifier.height(12.dp))

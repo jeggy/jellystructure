@@ -1,5 +1,7 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import androidx.compose.ui.platform.testTag
+import dev.jellystructure.ravilo.ui.focus.tryRequestFocus
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.theme.raviloItemSpacing
 import dev.jellystructure.ravilo.ui.theme.raviloRowGap
@@ -101,6 +103,8 @@ fun SeerrSearchScreen(
 
     val gridFR = remember { FocusRequester() }
     val textFieldFR = remember { FocusRequester() }
+    // DEB-6782 (DEB-5835 FR-4) — the failure block's first button; a failure never takes focus, Down from the field reaches it.
+    val failureFR = remember { FocusRequester() }
     var focusedGridIdx by remember { mutableIntStateOf(0) }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
@@ -170,6 +174,7 @@ fun SeerrSearchScreen(
                     .fillMaxWidth()
                     .focusRequester(textFieldFR)
                     .reportTextFieldFocus()
+                    .testTag(SearchTags.FIELD)
                     .okToEdit(edit, keyboardController)
                     .onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -177,6 +182,11 @@ fun SeerrSearchScreen(
                             inGrid = true
                             scope.launch { runCatching { gridFR.requestFocus() } }
                             keyboardController?.hide()
+                            true
+                        } else if (ev.key == Key.DirectionDown && state is SeerrSearchState.Error) {
+                            // DEB-6782 (DEB-5835 FR-4) — a failure is drawn and there are no results: Down reaches Retry.
+                            keyboardController?.hide()
+                            failureFR.tryRequestFocus()
                             true
                         } else false
                     },
@@ -221,7 +231,10 @@ fun SeerrSearchScreen(
             if (LocalPortrait.current) LocalPortraitGridColumns.current else LocalGridColumns.current,
         )
         (state as? SeerrSearchState.Error)?.let { e ->
-            dev.jellystructure.ravilo.ui.components.LoadErrorState(e.kind, onRetry = { store.retry() }, takeFocus = false)
+            dev.jellystructure.ravilo.ui.components.LoadErrorState(
+                e.kind, onRetry = { store.retry() }, takeFocus = false,
+                primaryFocus = failureFR, onPrimaryUp = { scope.launch { runCatching { textFieldFR.requestFocus() } } },
+            )
         }
         if (items.isNotEmpty()) {
             // R174 — server-configured items per row; portrait viewports use the smaller portrait count.
