@@ -34,6 +34,10 @@ import kotlin.time.TimeSource
 // needs. Not a cap: every paged fetch below loops until TotalRecordCount is reached.
 private const val JF_PAGE_SIZE = 200
 
+// DEB-6661 (Phase 175 §5) — with "group movies into collections" on, Jellyfin answers a recursive /Items read with a collection's BoxSet in
+// place of its member films, and the scan then reads the members as gone. Every recursive library read sends this, so the list is never collapsed.
+internal const val NO_BOXSET_COLLAPSE = "CollapseBoxSetItems=false"
+
 // DEB-5541 — how many pages of the finished history are in flight at once (page 1 first, then the rest).
 private const val JF_PARALLEL_PAGES = 4
 
@@ -624,7 +628,7 @@ class JellyfinClient(
      */
     suspend fun getItems(baseUrl: String, token: String): List<JellyfinItem>? = runCatching {
         val url = baseUrl.trimEnd('/') +
-            "/Items?IncludeItemTypes=Movie,Series,MusicVideo&Recursive=true&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName"
+            "/Items?IncludeItemTypes=Movie,Series,MusicVideo&Recursive=true&$NO_BOXSET_COLLAPSE&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName"
         httpGet(url) { jellyfinAuth(token) }
             .bodyOrNull<JellyfinItemsResponse>("getItems")?.items
             ?.filter { it.type == "Movie" || it.type == "Series" || it.type == "MusicVideo" }
@@ -645,7 +649,7 @@ class JellyfinClient(
         var start = 0
         while (true) {
             val page = runCatching {
-                httpGet("$base/Items?Tags=${tag.encodeURLParameter()}&Recursive=true&IncludeItemTypes=Movie,Series,MusicVideo" +
+                httpGet("$base/Items?Tags=${tag.encodeURLParameter()}&Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=Movie,Series,MusicVideo" +
                     "&EnableUserData=false&Limit=$JF_PAGE_SIZE&StartIndex=$start") { jellyfinAuth(token) }
                     .bodyOrNull<JellyfinItemsResponse>("itemIdsByTag")
             }.getOrElse { e -> if (e is CancellationException) throw e; Logger.warn("Jellyfin itemIdsByTag failed: ${e.message}"); null } ?: return null
@@ -725,7 +729,7 @@ class JellyfinClient(
 
     suspend fun getItemsByParent(baseUrl: String, token: String, parentId: String): List<JellyfinItem> = runCatching {
         val url = baseUrl.trimEnd('/') +
-            "/Items?ParentId=$parentId&IncludeItemTypes=Movie,Series,MusicVideo&Recursive=true&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName"
+            "/Items?ParentId=$parentId&IncludeItemTypes=Movie,Series,MusicVideo&Recursive=true&$NO_BOXSET_COLLAPSE&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName"
         httpGet(url) { jellyfinAuth(token) }
             .bodyOrNull<JellyfinItemsResponse>("getItemsByParent")?.items.orEmpty()
             .filter { it.type == "Movie" || it.type == "Series" || it.type == "MusicVideo" }
@@ -751,7 +755,7 @@ class JellyfinClient(
         var startIndex = 0
         while (true) {
             val url = baseUrl.trimEnd('/') +
-                "/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode&EnableImages=false&EnableUserData=false" +
+                "/Items?Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=Movie,Series,Episode&EnableImages=false&EnableUserData=false" +
                 "&Fields=Path,SeriesId&Limit=$JF_PAGE_SIZE&StartIndex=$startIndex"
             val resp = httpGet(url) { jellyfinAuth(token) }.bodyOrNull<JellyfinItemsResponse>("getAllLibraryItemIds") ?: break
             if (resp.items.isEmpty()) break
@@ -941,7 +945,7 @@ class JellyfinClient(
      *  if it is not there yet — never another item (phase 316 FR-316-4 step 5, DEB-1252). */
     suspend fun findRecentItemByPath(baseUrl: String, token: String, path: String, limit: Int = 200): JellyfinItem? = runCatching {
         val url = baseUrl.trimEnd('/') +
-            "/Items?Recursive=true&IncludeItemTypes=Movie,Episode&SortBy=DateCreated&SortOrder=Descending&Limit=$limit" +
+            "/Items?Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=Movie,Episode&SortBy=DateCreated&SortOrder=Descending&Limit=$limit" +
             "&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName,SeriesId"
         httpGet(url) { jellyfinAuth(token) }.bodyOrNull<JellyfinItemsResponse>("findRecentItemByPath")
             ?.items?.firstOrNull { it.path == path }
@@ -1054,7 +1058,7 @@ class JellyfinClient(
      */
     suspend fun itemsOfLibrary(baseUrl: String, token: String, parentId: String, includeItemTypes: String = "Movie"): List<JellyfinItem> = runCatching {
         val url = baseUrl.trimEnd('/') +
-            "/Items?ParentId=${parentId.encodeURLParameter()}&Recursive=true&IncludeItemTypes=$includeItemTypes&Fields=Path"
+            "/Items?ParentId=${parentId.encodeURLParameter()}&Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=$includeItemTypes&Fields=Path"
         httpGet(url) { jellyfinAuth(token) }.bodyOrNull<JellyfinItemsResponse>("itemsOfLibrary")?.items ?: emptyList()
     }.getOrElse { Logger.warn("Jellyfin itemsOfLibrary failed: ${it.message}"); emptyList() }
 
@@ -1304,7 +1308,7 @@ class JellyfinClient(
             outer@ while (true) {
                 // Phase 208 — migrated off /Users/{userId}/Items; see getResumeItems' comment.
                 val url = baseUrl.trimEnd('/') +
-                    "/Items?userId=$userId&Recursive=true&IncludeItemTypes=Movie,Episode" +
+                    "/Items?userId=$userId&Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=Movie,Episode" +
                     "&Limit=$JF_PAGE_SIZE&StartIndex=$startIndex&SortBy=DatePlayed&SortOrder=Descending" +
                     "&EnableImages=false&Fields=UserData,SeriesId,SeriesName,SeasonId,IndexNumber,ParentIndexNumber"
                 val resp = httpGet(url) { jellyfinAuth(userToken) }.bodyOrNull<JellyfinPlayItemsResponse>("getRecentlyTouched") { status = it } ?: break

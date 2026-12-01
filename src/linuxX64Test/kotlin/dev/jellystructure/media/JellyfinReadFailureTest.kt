@@ -71,6 +71,8 @@ class JellyfinReadFailureTest {
 
     /** What the fake answers `GET /Items` with: "503", "garbage", or a comma list of film ids ("" is a good, empty answer). */
     private val listing = AtomicReference("")
+    /** DEB-6661 — film ids a Jellyfin that groups films into collections answers as one BoxSet unless the read sends CollapseBoxSetItems=false. */
+    private val collected = AtomicReference(setOf<String>())
     private val posts = AtomicReference(listOf<String>())
     private fun recordPost(entry: String) { while (true) { val b = posts.value; if (posts.compareAndSet(b, b + entry)) return } }
     private fun answer(ids: Collection<String>) { listing.value = ids.joinToString(",") }
@@ -81,10 +83,13 @@ class JellyfinReadFailureTest {
                 when (val mode = listing.value) {
                     "503" -> call.respondText("starting up", status = HttpStatusCode.ServiceUnavailable)
                     "garbage" -> call.respondText("<html>not json</html>", ContentType.Application.Json)
-                    else -> call.respondText(
-                        """{"Items":[${mode.split(',').filter { it.isNotBlank() }.joinToString(",") { """{"Id":"$it","Name":"n-$it","Type":"Movie"}""" }}],"TotalRecordCount":0,"StartIndex":0}""",
-                        ContentType.Application.Json,
-                    )
+                    else -> {
+                        val collapsed = "CollapseBoxSetItems=false" !in call.request.uri
+                        val listed = mode.split(',').filter { it.isNotBlank() }
+                        val films = listed.filterNot { collapsed && it in collected.value }.map { """{"Id":"$it","Name":"n-$it","Type":"Movie"}""" }
+                        val boxSets = if (collapsed && listed.any { it in collected.value }) listOf("""{"Id":"box-1","Name":"A collection","Type":"BoxSet"}""") else emptyList()
+                        call.respondText("""{"Items":[${(films + boxSets).joinToString(",")}],"TotalRecordCount":0,"StartIndex":0}""", ContentType.Application.Json)
+                    }
                 }
             }
             post("/Library/Refresh") { recordPost("POST ${call.request.uri}"); call.respondText("", status = HttpStatusCode.NoContent) }
@@ -228,6 +233,18 @@ class JellyfinReadFailureTest {
         assertEquals(0, failed)
         assertNotNull(runs.all()[ProcessingFeatures.FIND], "a scan that read Jellyfin records Find")
         assertEquals(emptySet(), flagged())
+    }
+
+    // ── DEB-6661 (Phase 175 §5) — a film in a Jellyfin collection is not a film Jellyfin no longer lists ─────────────
+
+    @Test
+    fun `a full scan flags no film that sits in a Jellyfin collection`() {
+        collected.value = ids(1..3).toSet()   // Jellyfin groups jf-1..jf-3 into one BoxSet unless the read says not to
+        answer(ids(1..23))
+        val failed = runWatched()
+        assertEquals(0, failed)
+        assertEquals(emptySet(), flagged(), "the three collected films are still listed, so none is flagged")
+        assertEquals(23, runBlocking { store.liveItems().size }, "every title is still visible")
     }
 
     // ── FR-3 — one scan never flags more than half the library ─────────────────────────────────────────────────────
