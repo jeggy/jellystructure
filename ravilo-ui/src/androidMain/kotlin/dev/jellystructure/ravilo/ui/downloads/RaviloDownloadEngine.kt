@@ -101,8 +101,10 @@ class RaviloDownloadEngine(private val ctx: Context, private val prefs: Download
     private fun publish() {
         val out = HashMap<String, DownloadPhase>()
         downloads.forEach { (id, d) -> phaseOf(id, d).let { if (it != DownloadPhase.None) out[id] = it } }
-        // Handed over but not yet reported by the manager: it is queued (and the engine is busy) from this instant.
-        pending.forEach { if (it !in out) out[it] = DownloadPhase.Queued }
+        // Handed over but not yet reported by the manager: it is queued (and the engine is busy) from this instant — and when the phone has no
+        // network (or no Wi-Fi) it is already waiting for it, the same as an entry the manager holds (DEB-6731; FR-7, FR-17).
+        val notMet = waitingPhase(dm.notMetRequirements, prefs.wifiOnly)
+        pending.forEach { if (it !in out) out[it] = notMet ?: DownloadPhase.Queued }
         // A copy the server answered *waiting* for is not busy: it keeps its place but does not hold the queue (DEB-4248, FR-7). Waiting for Wi-Fi
         // or for a connection is the phone's own state and holds every download alike.
         busyNow = out.values.any { it is DownloadPhase.Running || it == DownloadPhase.Queued || it == DownloadPhase.WaitingWifi || it == DownloadPhase.WaitingNetwork }

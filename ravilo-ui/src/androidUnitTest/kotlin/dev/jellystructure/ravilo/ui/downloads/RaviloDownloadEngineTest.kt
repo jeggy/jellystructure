@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -38,8 +39,8 @@ class RaviloDownloadEngineTest {
         override fun startForegroundService(service: Intent?): ComponentName = throw IllegalStateException("not allowed to start service")
     }
 
-    private fun job(ctx: Context) = DownloadJob(
-        id = "u|item-1",
+    private fun job(ctx: Context, id: String = "u|item-1") = DownloadJob(
+        id = id,
         record = DownloadRecord(itemId = "item-1", kind = "movie", title = "A film", quality = "original"),
         ticket = DownloadTicket(kind = "file", quality = "original", url = "http://127.0.0.1:9/none", bytes = 10, expiresAt = 0, itemKind = "movie", item = JsonNull),
         baseUrl = "http://127.0.0.1:9",
@@ -63,5 +64,30 @@ class RaviloDownloadEngineTest {
         }
         assertNotEquals(Download.STATE_QUEUED, state, "the manager started the download itself")
         assertTrue(state == Download.STATE_DOWNLOADING || state == Download.STATE_FAILED || state == Download.STATE_RESTARTING, "state $state")
+        entryAddedWithNoNetworkReadsWaitingForBothWifiOnlySettings()
+    }
+
+    /**
+     * DEB-6731 (DEB-3995 FR-7, FR-17) — an entry added while there is no network reads *Waiting for a connection* (Wi-Fi only off) or
+     * *Waiting for Wi-Fi* (on) from the instant it is added, and still does once the manager reports it — never *Queued*. Robolectric has
+     * no validated network, so every requirement is unmet. Called at the end of the test above: the manager is a process-wide singleton, so a second @Test would meet receivers Robolectric reset.
+     */
+    private fun entryAddedWithNoNetworkReadsWaitingForBothWifiOnlySettings() {
+        RaviloAppContext.init(app)
+        val dm = RaviloDownloadStack.manager(app)
+        for ((wifiOnly, expected) in listOf(false to DownloadPhase.WaitingNetwork, true to DownloadPhase.WaitingWifi)) {
+            dm.requirements = Requirements(if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
+            val id = "u|offline-$wifiOnly"
+            val engine = RaviloDownloadEngine(NoServices(app), InMemoryDownloadPrefs(wifiOnly = wifiOnly))
+            engine.enqueue(job(app, id))
+            assertEquals(expected, engine.phases.value[id], "wifiOnly=$wifiOnly: handed over, not yet reported by the manager")
+            val deadline = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < deadline && dm.currentDownloads.none { it.request.id == id }) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(50)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(expected, engine.phases.value[id], "wifiOnly=$wifiOnly: reported by the manager")
+        }
     }
 }
