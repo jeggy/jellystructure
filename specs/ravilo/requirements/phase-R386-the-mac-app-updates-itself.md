@@ -639,3 +639,34 @@ The da and fo strings have the same words as `mac.update.restart`.
    with the player or the live screen on top, and at least one leg is pressed in full screen. Added:
    - with an update *Ready*, the item reads *Restart to Update* in each of en · da · fo; with none, *Check for Updates…*;
    - pressing the notice's *Restart* from Home just after leaving a film writes no film record and reopens no film.
+
+## Amendment (2026-12-02): the test driver reads and presses the Ravilo menu's item (DEB-6741)
+
+Written by Bárður from QA's partial verdict on DEB-6746 (Høgni, 2026-12-01). Leg 5 of the amended acceptance 4c passed:
+after a film was left, a press of *Restart* from Home wrote no film record and reopened nothing. The legs that read or
+press the menu item could not run:
+- the test driver cannot reach the macOS menu bar;
+- `osascript` hangs over SSH;
+- the owner's Screen Sharing session (decision `2be62224`) passed pointer moves through but no clicks or keys.
+
+Those legs prove the press of FR-R386-9's item with a film or a live channel on top, and the record that press writes.
+Nothing has proven that part on a Mac yet.
+
+**The test driver gains two commands.** They exist only when the test driver is on, like `update <state>`:
+- **`appmenu`** answers with the current title of the item FR-R386-9 put under *About Ravilo*, as the menu shows it.
+  It answers `absent` when the item is not there.
+- **`appmenu press`** performs that item through AppKit: `performActionForItem(at:)` on the application menu, on the
+  main thread. This runs the item's own target and action, the same ones a click runs. So the choice reaches Kotlin by
+  the same `menu=` count and the same routing as a real press. It answers `absent` when there is no item.
+
+The Swift library gains the call behind them. A library without it reports `absent` and nothing else changes. It needs
+no ABI bump: the library is loaded the same way as R386's other calls (`UnsatisfiedLinkError` means absent).
+
+**Acceptance 4c, the menu legs.** These are 1–4 and 6 of the QA plan on DEB-6746:
+- the item's title is read with `appmenu`;
+- the item is pressed with `appmenu press`.
+
+That counts as a pass for those legs. A press of the real pointer adds only AppKit's own click handling, which Ravilo
+does not change, so the owner is not asked to press it.
+
+Leg 6 (the click that lands as the item is retitled) stays a best-effort leg, as written.
