@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
 // "Couldn't reach the server" and Retry, and Sign in again never appeared (only the live socket event could sign a viewer out).
 //
 // The Compose canvas has no DOM to read (see ravilo-web.spec.ts), so this is the browser-level half of the proof: a real Chromium
-// page on Ravilo Web's own origin, calling the backend's address from its runtime-config.js the way the app does. A 401 the page
+// page on Ravilo Web's own origin (see the probe page below), calling the backend's address from its runtime-config.js the way the app does. A 401 the page
 // can READ is what the app's REAUTH branch is fed by; a TypeError is what UNREACHABLE is fed by.
 
 const WEB = process.env.RAVILO_WEB_URL ?? "http://localhost:8082";
@@ -18,7 +18,14 @@ test("a revoked device token is a 401 the Ravilo Web page can read, not a failed
   const server = js.match(/window\.__RAVILO_DEFAULT_SERVER__\s*=\s*"([^"]+)"/)?.[1];
   expect(server, "ravilo-web's runtime-config.js served no default server").toBeTruthy();
 
-  await page.goto(WEB, { waitUntil: "domcontentloaded", timeout: 10_000 });
+  // A page on Ravilo Web's origin that carries none of its CSP: the test stack's ravilo-web sets no CSP_ALLOW_HTTP_CONNECT, so its own
+  // pages cannot connect to the backend's plain-http address at all (a CSP block fails a fetch the same way a missing CORS header does).
+  // Served from the intercepted URL, the page has Ravilo Web's origin — the one the backend's CORS_ALLOWED_ORIGINS lists — and nothing else.
+  const failures: string[] = [];
+  page.on("requestfailed", (req) => failures.push(`${req.method()} ${req.url()} ${req.failure()?.errorText}`));
+  page.on("console", (msg) => { if (msg.type() === "error") failures.push(msg.text()); });
+  await page.route(`${WEB}/__cors-probe`, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>probe</title>" }));
+  await page.goto(`${WEB}/__cors-probe`, { waitUntil: "domcontentloaded", timeout: 10_000 });
   const outcome = await page.evaluate(async (base) => {
     try {
       const res = await fetch(`${base}/api/tv/home`, {
@@ -30,5 +37,5 @@ test("a revoked device token is a 401 the Ravilo Web page can read, not a failed
     }
   }, server!);
 
-  expect(outcome).toEqual({ status: 401, error: "Invalid or missing device token" });
+  expect(outcome, failures.join("\n")).toEqual({ status: 401, error: "Invalid or missing device token" });
 });

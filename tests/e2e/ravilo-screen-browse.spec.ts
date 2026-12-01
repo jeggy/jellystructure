@@ -116,7 +116,7 @@ test("grid requests the next page near its end and Back restores tile focus (DEB
   await expect(page.locator(".browse-grid .home-tile")).toHaveCount(61);
   expect(pages).toEqual([1, 2]);
   await page.keyboard.press("Enter");
-  await expect(page.locator("#shell-body .load-failure-title")).toHaveText("Couldn't reach the server");   // the page opened; its facts are not mocked (FR-20: loading is a wordless skeleton)
+  await expect(page.locator("#shell-body .load-failure-title")).toBeVisible();   // the page opened; its facts are not mocked, so it ends in a failure block whichever title the backend's answer earns (FR-20: loading is a wordless skeleton; DEB-6700: the unmocked 401 is readable now)
   await page.keyboard.press("Escape");
   await expect(page.locator("#browse-tile-48.focused")).toBeVisible();
 });

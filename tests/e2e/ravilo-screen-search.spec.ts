@@ -77,7 +77,7 @@ test("a result opens its page and Back redraws the same search without asking ag
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
-  await expect(page.locator("#shell-body .load-failure-title")).toHaveText("Couldn't reach the server");   // the page opened; its facts are not mocked (FR-20: loading is a wordless skeleton)
+  await expect(page.locator("#shell-body .load-failure-title")).toBeVisible();   // the page opened; its facts are not mocked, so it ends in a failure block whichever title the backend's answer earns (FR-20: loading is a wordless skeleton; DEB-6700: the unmocked 401 is readable now)
   await page.keyboard.press("Escape");
   await expect(page.locator("#search-tile-1.focused")).toBeVisible();
   await expect(page.locator("#search-input")).toHaveValue("st");
