@@ -95,6 +95,11 @@ sealed class JobEvent {
     @Serializable @SerialName("title_checks")
     data class TitleChecksChanged(val itemId: String) : JobEvent()
 
+    /** DEB-6732 (FR-2) — a subtitle fix press moved: one subtitle was finished, or the run ended. The Subtitles page, the Dashboard and Activity ▸ Now
+     *  read their server state again; the event carries only the group's id. Not throttled: a subtitle takes a call to Bazarr. */
+    @Serializable @SerialName("subtitle_fix")
+    data class SubtitleFixChanged(val group: String) : JobEvent()
+
     /** DEB-2498 (FR-285-18) — a Dashboard overview build landed; an open Dashboard asks `GET /api/dashboard` again. Carries no data. */
     @Serializable @SerialName("dashboard_updated")
     data class DashboardUpdated(val computedAt: Long = 0) : JobEvent()

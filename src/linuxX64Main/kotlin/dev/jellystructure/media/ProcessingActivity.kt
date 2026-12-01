@@ -67,6 +67,7 @@ object ActivityText {
         "scheduled" -> "Started on its schedule"
         "startup" -> "Started when the server did"
         "ingest" -> "Started by a new or changed title"
+        "admin" -> "Started from the admin"
         else -> "Started"
     }
 }
@@ -103,6 +104,9 @@ class RunProgress {
 
     private companion object { const val KEEP = 6 }
 }
+
+/** DEB-6732 (FR-4) — what a Subtitle fix run on History says of itself: the button's words and how far it got. */
+class SubtitleFixFacts(val action: String, val total: Int, val done: Int, val notDone: Int)
 
 /** What the run card reads of the scan tracker, gathered by the caller so [ActivityViews.run] stays pure. */
 class RunInputs(
@@ -149,6 +153,14 @@ object ActivityViews {
         val features = features(view, inp)
         return ActivityView(features, run(inp.run, features), view.holdingText)
     }
+
+    /** DEB-6732 (FR-3) — one entry per group being fixed through Bazarr, in the Subtitles page's order; nothing running is an empty list. */
+    fun subtitleFixes(runs: List<dev.jellystructure.bazarr.BazarrSteering.FitRun>): List<dev.jellystructure.model.ActivitySubtitleFix> =
+        dev.jellystructure.subtitles.FitGroup.entries.mapNotNull { g ->
+            runs.firstOrNull { it.group == g.id && !it.finished }?.let {
+                dev.jellystructure.model.ActivitySubtitleFix(g.id, g.label, g.action, it.total, it.done, it.notDone)
+            }
+        }
 
     /** FR-12.2 — one summary per feature: what is running, how many wait, holding or not, and what its two controls may do (FR-11). */
     fun features(view: ProcessingView, inp: ActivityInputs): List<ActivityFeature> = view.features.map { pf ->
@@ -280,7 +292,10 @@ object ActivityViews {
     // ── History ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
     /** FR-8.4 — past runs with their trigger, skipped parts and outcome, and each *Empty* as one entry, newest first. */
-    fun history(runs: List<RunSummary>, emptied: List<MediaJobSnapshot>, currentJobId: String?, running: Boolean, nowSec: Long): ActivityHistory {
+    fun history(
+        runs: List<RunSummary>, emptied: List<MediaJobSnapshot>, currentJobId: String?, running: Boolean, nowSec: Long,
+        fixes: Map<String, SubtitleFixFacts> = emptyMap(),
+    ): ActivityHistory {
         val entries = runs.map { r ->
             // DEB-6396 — a run left open is *Interrupted by a restart* only when this server did not start it: a realtime ingest running now is [RunSummary.open].
             val live = r.finishedAt == null && (r.open || (running && r.runId == currentJobId))
@@ -305,7 +320,12 @@ object ActivityViews {
                 if (r.errors > 0) add("${r.errors} ${if (r.errors == 1) "problem" else "problems"}")
                 if (r.skipped.isNotEmpty()) add("skipped ${r.skipped.joinToString(", ")}")
             }
-            ActivityHistoryEntry(
+            val fix = fixes[r.runId]
+            if (r.scope == "subtitle-fix") ActivityHistoryEntry(
+                kind = "run", runId = r.runId, at = r.startedAt, state = state,
+                title = "Subtitle fix · ${ActivityText.ago(r.startedAt, nowSec)}",
+                line = fixLine(r, fix, live),
+            ) else ActivityHistoryEntry(
                 kind = "run", runId = r.runId, at = r.startedAt, state = state, skipped = r.skipped,
                 title = "${if (r.scope == "autofetch") "Fetch" else "Scan"} · ${ActivityText.ago(r.startedAt, nowSec)}",
                 line = "$head · ${tail.joinToString(" · ")}",
@@ -319,6 +339,22 @@ object ActivityViews {
         }
         return ActivityHistory(entries.sortedByDescending { it.at }.take(HISTORY_MAX))
     }
+
+    /** DEB-6732 (FR-4) — *Move them in Bazarr · 9 subtitles · 6 done · 3 not done · started from the admin*; *Running ·* in front while it goes. */
+    private fun fixLine(r: RunSummary, fix: SubtitleFixFacts?, live: Boolean): String = buildList {
+        when {
+            live -> add("Running")
+            r.finishedAt == null -> add("Interrupted by a restart")
+            r.outcome == "failed" -> add("Failed")
+        }
+        fix?.let {
+            add(it.action)
+            add("${it.total} ${if (it.total == 1) "subtitle" else "subtitles"}")
+            add("${it.done} done")
+            add("${it.notDone} not done")
+        }
+        add(ActivityText.startedBy(r.trigger).replaceFirstChar { c -> c.lowercase() })
+    }.joinToString(" · ")
 
     /** FR-8.4 — a run's log, with each line filed under the product name of the feature it belongs to (never a step id). */
     fun runLog(runId: String, run: RunSummary?, entries: List<ActivityEntry>, nowSec: Long): ActivityRunLog = ActivityRunLog(

@@ -1,5 +1,6 @@
 package dev.jellystructure.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 // DEB-2197 (DEB-1664, FR-7, FR-8, FR-12) — Activity ▸ Now · Schedule · History. One definition, read by the server that builds it and the admin
@@ -88,6 +89,20 @@ data class ActivityView(
     val run: ActivityRun = ActivityRun(),
     /** The household switch holding the heavy work, as one sentence; null when nothing is held. */
     val holdingText: String? = null,
+    /** DEB-6732 (FR-3) — one entry per subtitle group being fixed through Bazarr right now; empty (and so left out) when none is. */
+    @SerialName("subtitle_fixes") val subtitleFixes: List<ActivitySubtitleFix> = emptyList(),
+)
+
+/** DEB-6732 (FR-3) — a group of subtitles being fixed: the card's line on Now. The admin links it to `/subtitles?fit=<group>`. */
+@Serializable
+data class ActivitySubtitleFix(
+    val group: String,
+    val label: String,
+    /** The button's words (*Move them in Bazarr*). */
+    val action: String,
+    val total: Int = 0,
+    val done: Int = 0,
+    @SerialName("not_done") val notDone: Int = 0,
 )
 
 /** One line of History: a run, or an *Empty* (FR-8.3: one History entry). */

@@ -28,6 +28,9 @@ import dev.jellystructure.media.ActivityInputs
 import dev.jellystructure.media.ActivityLog
 import dev.jellystructure.media.ActivityViews
 import dev.jellystructure.media.RunInputs
+import dev.jellystructure.media.RunSummary
+import dev.jellystructure.media.SubtitleFixFacts
+import dev.jellystructure.bazarr.SubtitleFixRuns
 import dev.jellystructure.media.RunProgress
 import dev.jellystructure.model.ActivityEmptied
 import dev.jellystructure.model.ActivityRefusal
@@ -96,6 +99,8 @@ class ProcessingActivityService(
     private val scanTracker: ScanTracker,
     private val activityLog: ActivityLog,
     broadcaster: WsBroadcaster,
+    /** DEB-6732 (FR-3, FR-4) — the subtitle fix runs going now (the Now card, and the live count of a History entry). */
+    private val subtitleFixes: () -> List<dev.jellystructure.bazarr.BazarrSteering.FitRun> = { emptyList() },
 ) {
     val progress = RunProgress()
 
@@ -126,12 +131,24 @@ class ProcessingActivityService(
                 nowSec = inputs.nowSec, playingDevices = inputs.playingDevices, deferWhilePlaying = cfg.scan.deferWhilePlaying,
                 runningByFeature = running, scanBusy = st.status == "RUNNING" && !st.deferred, run = run,
             ),
-        )
+        ).copy(subtitleFixes = ActivityViews.subtitleFixes(subtitleFixes()))
     }
 
-    suspend fun history() = ActivityViews.history(
-        activityLog.runSummaries(), mediaJobQueue.emptiedRecords(), scanTracker.status().jobId, scanTracker.running, nowEpochSec(),
-    )
+    suspend fun history(): dev.jellystructure.model.ActivityHistory {
+        val summaries = activityLog.runSummaries()
+        return ActivityViews.history(summaries, mediaJobQueue.emptiedRecords(), scanTracker.status().jobId, scanTracker.running, nowEpochSec(), fixFacts(summaries))
+    }
+
+    /** DEB-6732 (FR-4) — each Subtitle fix run's counts, read from the lines it wrote; a run still going reports the total it began with. */
+    private suspend fun fixFacts(summaries: List<RunSummary>): Map<String, SubtitleFixFacts> {
+        val going = subtitleFixes().associateBy { it.group }
+        return summaries.filter { it.scope == SubtitleFixRuns.SCOPE }.mapNotNull { r ->
+            val group = SubtitleFixRuns.groupOf(r.runId)?.let { dev.jellystructure.subtitles.FitGroup.byId(it) } ?: return@mapNotNull null
+            val t = SubtitleFixRuns.tally(activityLog.list(1, 10_000, null, null, r.runId, null).entries.map { it.step to it.message })
+            val total = going[group.id]?.takeIf { r.finishedAt == null && r.open }?.total ?: (t.done + t.notDone)
+            r.runId to SubtitleFixFacts(group.action, total, t.done, t.notDone)
+        }.toMap()
+    }
 
     suspend fun runLog(runId: String) = ActivityViews.runLog(
         runId, activityLog.runSummaries().firstOrNull { it.runId == runId }, activityLog.list(1, 500, null, null, runId, null).entries, nowEpochSec(),

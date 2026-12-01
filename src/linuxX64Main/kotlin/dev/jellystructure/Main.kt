@@ -846,7 +846,7 @@ fun main() = runBlocking {
         }
     }
     // DEB-2197 (DEB-1664, FR-12.2) — Activity's per-feature summary: built on the server, pushed when it changes, at most once a second per feature.
-    val processingActivity = dev.jellystructure.server.routes.ProcessingActivityService(configStore, processingRuns, mediaJobQueue, scanTracker, activityLog, broadcaster)
+    val processingActivity = dev.jellystructure.server.routes.ProcessingActivityService(configStore, processingRuns, mediaJobQueue, scanTracker, activityLog, broadcaster) { bazarrSteering.activeRuns() }
     dev.jellystructure.media.ActivityPublisher.over(broadcaster, { processingActivity.view() }, { kotlinx.datetime.Clock.System.now().toEpochMilliseconds() }).start(rootScope)
     val shutdown = startServer(
         configStore, sessionService, raviloDeviceService, raviloConfigService, channelLogoStore, homeFeedService, browseService, detailService, playbackService, jellyfinClient, mediaStore, scanner,

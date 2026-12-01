@@ -203,6 +203,44 @@ class ProcessingActivityTest {
     }
 
     @Test
+    fun `History titles a subtitle fix press and says what it did and who started it`() {
+        val runs = listOf(
+            RunSummary("subtitle-fix:episode:3", "admin", now - 30, null, 4, 0, scope = "subtitle-fix", open = true),
+            RunSummary("subtitle-fix:episode:2", "admin", now - 720, now - 700, 9, 0, scope = "subtitle-fix", outcome = "finished"),
+            RunSummary("subtitle-fix:shift:1", "admin", now - 9_000, null, 1, 0, scope = "subtitle-fix"),
+        )
+        val facts = mapOf(
+            "subtitle-fix:episode:3" to SubtitleFixFacts("Move them in Bazarr", 9, 2, 1),
+            "subtitle-fix:episode:2" to SubtitleFixFacts("Move them in Bazarr", 9, 6, 3),
+            "subtitle-fix:shift:1" to SubtitleFixFacts("Sync them in Bazarr", 1, 0, 0),
+        )
+        val h = ActivityViews.history(runs, emptyList(), currentJobId = null, running = false, nowSec = now, fixes = facts).entries
+        assertEquals("Subtitle fix · just now", h[0].title)
+        assertEquals("busy", h[0].state)
+        assertEquals("Running · Move them in Bazarr · 9 subtitles · 2 done · 1 not done · started from the admin", h[0].line)
+        assertEquals("Subtitle fix · 12 min ago", h[1].title)
+        assertEquals("ok", h[1].state)
+        assertEquals("Move them in Bazarr · 9 subtitles · 6 done · 3 not done · started from the admin", h[1].line)
+        assertEquals("subtitle-fix:episode:2", h[1].runId, "Open log needs the run id")
+        assertEquals("bad", h[2].state, "a press cut off by a restart reads as one")
+        assertEquals("Interrupted by a restart · Sync them in Bazarr · 1 subtitle · 0 done · 0 not done · started from the admin", h[2].line)
+    }
+
+    @Test
+    fun `Now carries a card per subtitle group being fixed and none when nothing is`() {
+        val runs = listOf(
+            dev.jellystructure.bazarr.BazarrSteering.FitRun("episode", 9, done = 2, notDone = 1),
+            dev.jellystructure.bazarr.BazarrSteering.FitRun("slight", 3, done = 3, finished = true),
+            dev.jellystructure.bazarr.BazarrSteering.FitRun("shift", 5),
+        )
+        val cards = ActivityViews.subtitleFixes(runs)
+        assertEquals(listOf("shift", "episode"), cards.map { it.group }, "in the Subtitles page's order, and a finished run is not a card")
+        assertEquals("Move them in Bazarr", cards[1].action)
+        assertEquals(listOf(9, 2, 1), listOf(cards[1].total, cards[1].done, cards[1].notDone))
+        assertTrue(ActivityViews.subtitleFixes(emptyList()).isEmpty())
+    }
+
+    @Test
     fun `a run's log files each line under a product name and never a step id`() {
         val entries = listOf(
             ActivityEntry(1, now, "INFO", "scan", "3 new, 41 changed", runId = "r", step = "scan_files"),

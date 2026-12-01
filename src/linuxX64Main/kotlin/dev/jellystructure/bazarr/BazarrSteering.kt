@@ -8,6 +8,7 @@ import dev.jellystructure.db.Subtitle_action
 import dev.jellystructure.db.Subtitle_check
 import dev.jellystructure.io.FileIo
 import dev.jellystructure.log.Logger
+import dev.jellystructure.log.RunContext
 import dev.jellystructure.media.FileIntegrityService
 import dev.jellystructure.media.MediaHistory
 import dev.jellystructure.media.MediaStore
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import dev.jellystructure.subtitles.FitGroup
@@ -58,6 +60,8 @@ class BazarrSteering(
     var enqueueCheck: (MediaItem, String) -> Unit = { _, _ -> }
     /** Whether a TV is playing — a seam so a test can say so; production reads the playback registry. */
     var playing: () -> Boolean = { dev.jellystructure.tv.isPlaybackActive() }
+    /** DEB-6732 (FR-2) — a group's fix run moved: a subtitle was finished, or the run ended. Production pushes `/ws` `SubtitleFixChanged`. */
+    var onFixChanged: suspend (String) -> Unit = {}
 
     private val q get() = db.subtitleCheckQueries
     private val work = Channel<Pair<String, String>>(Channel.UNLIMITED)
@@ -190,30 +194,30 @@ class BazarrSteering(
                     val syncedToday = q.roundsSince(SYNC, videoPath, r.language, now() - 86_400).executeAsOne() > 0
                     touched = when {
                         syncedAt != null && r.checked_at <= syncedAt -> touched
-                        !syncedToday && abs(r.shift_ms ?: 0) / 1000 < MAX_OFFSETS.last() -> step(item, r, SYNC, alone) { sync(cfg, item, target, r) } || touched
-                        else -> replace(cfg, item, target, r, alone) || touched
+                        !syncedToday && abs(r.shift_ms ?: 0) / 1000 < MAX_OFFSETS.last() -> step(item, r, SYNC, alone) { sync(cfg, item, target, r) }.done || touched
+                        else -> replace(cfg, item, target, r, alone).done || touched
                     }
                 }
                 Verdict.OFF_MID_FILE.wire, Verdict.NOT_THIS_VIDEO.wire, Verdict.LONGER_VIDEO.wire ->
-                    touched = replace(cfg, item, target, r, alone) || touched
+                    touched = replace(cfg, item, target, r, alone).done || touched
                 Verdict.OTHER_EPISODE.wire -> {
-                    touched = step(item, r, MOVE, alone) { move(cfg, item, target, r) } || touched
-                    touched = replace(cfg, item, target, r, alone) || touched
+                    touched = step(item, r, MOVE, alone) { move(cfg, item, target, r) }.done || touched
+                    touched = replace(cfg, item, target, r, alone).done || touched
                 }
-                Verdict.CANT_TELL.wire -> if (needsAction(r)) touched = step(item, r, REMOVE, alone = false) { remove(cfg, item, target, r) } || touched
+                Verdict.CANT_TELL.wire -> if (needsAction(r)) touched = step(item, r, REMOVE, alone = false) { remove(cfg, item, target, r) }.done || touched
             }
         }
         if (touched) afterChange(item, videoPath, target)
     }
 
     /** One action on one file's content: done now when [alone], else proposed once (FR-273-16). Never twice. */
-    private suspend fun step(item: MediaItem, r: Subtitle_check, action: String, alone: Boolean, manual: Boolean = false, run: suspend () -> Boolean): Boolean {
+    private suspend fun step(item: MediaItem, r: Subtitle_check, action: String, alone: Boolean, manual: Boolean = false, run: suspend () -> FixOutcome): FixOutcome {
         // Phase 302 — a press on a fix button is not held back by a proposal still waiting, or one dismissed earlier.
         val acted = if (manual) q.doneOnContent(r.sidecar_path, action, "%hash=${r.content_hash}%") else q.actedOnContent(r.sidecar_path, action, "%hash=${r.content_hash}%")
-        if (acted.executeAsOne() > 0) return false
+        if (acted.executeAsOne() > 0) return FixOutcome.notDone(FixWords.ALREADY_DONE)
         if (!alone) {
             record(item, r, action, WAITING, costs = false, detail = proposalText(r, action))
-            return false
+            return FixOutcome.notDone(FixWords.WAITING_FOR_OK)
         }
         return run()
     }
@@ -238,8 +242,8 @@ class BazarrSteering(
 
     /** FR-273-12 — Bazarr's sync, told which reference, how far and whether to fix the speed; then re-checked.
      *  The loop waits while a TV plays and the household switch is on (FR-262-1); a press on a fix button goes ahead (302, amended 2026-10-11). */
-    private suspend fun sync(cfg: BazarrConfig, item: MediaItem, t: Target, r: Subtitle_check, manual: Boolean = false): Boolean {
-        if (!manual && dev.jellystructure.media.MediaJobQueue.waitsForPlayback(true, configStore.current.scan.deferWhilePlaying, playing())) { later(item.id, r.video_path); return false }
+    private suspend fun sync(cfg: BazarrConfig, item: MediaItem, t: Target, r: Subtitle_check, manual: Boolean = false): FixOutcome {
+        if (!manual && dev.jellystructure.media.MediaJobQueue.waitsForPlayback(true, configStore.current.scan.deferWhilePlaying, playing())) { later(item.id, r.video_path); return FixOutcome.notDone(FixWords.WAITING_FOR_TV) }
         val reference = syncReference(t, r)
         val maxOffset = MAX_OFFSETS.firstOrNull { it > abs(r.shift_ms ?: 0) / 1000 + 10 } ?: MAX_OFFSETS.last()
         val (type, id) = when (t) { is Target.Ep -> "episode" to t.episode.sonarrEpisodeId; is Target.Film -> "movie" to t.movie.radarrId }
@@ -247,7 +251,7 @@ class BazarrSteering(
             reference = reference, maxOffsetSeconds = maxOffset, noFixFramerate = false, gss = (r.drift_ms_per_hour ?: 0) != 0L,
             forced = r.forced == 1L, hi = r.hi == 1L)
         record(item, r, SYNC, if (ok) DONE else FAILED, costs = false, detail = "reference=${reference ?: "Bazarr's default"};max=$maxOffset")
-        return ok
+        return if (ok) FixOutcome.done(if ((r.drift_ms_per_hour ?: 0) != 0L) FixWords.SYNCED_SPEED else FixWords.SYNCED) else FixOutcome.notDone(FixWords.refused("the sync"))
     }
 
     /** `s:N` for the embedded stream when Bazarr can take it (three characters), else a sibling in sync, else audio. */
@@ -265,20 +269,20 @@ class BazarrSteering(
     }
 
     /** FR-273-11 — a subtitle that belongs to another episode is given to it, when that episode needs one in this language. */
-    private suspend fun move(cfg: BazarrConfig, item: MediaItem, t: Target, r: Subtitle_check): Boolean {
-        val dest = r.match_video_path ?: return false
-        if (t !is Target.Ep) return false
-        val destEp = item.episodes.firstOrNull { it.path == dest } ?: return false
-        val destBazarr = service.resolveEpisode(t.seriesId, destEp) ?: return false
+    private suspend fun move(cfg: BazarrConfig, item: MediaItem, t: Target, r: Subtitle_check): FixOutcome {
+        val dest = r.match_video_path ?: return FixOutcome.notDone(FixWords.NO_MATCH)
+        if (t !is Target.Ep) return FixOutcome.notDone(FixWords.NO_MATCH)
+        val destEp = item.episodes.firstOrNull { it.path == dest } ?: return FixOutcome.notDone(FixWords.DEST_NOT_IN_BAZARR)
+        val destBazarr = service.resolveEpisode(t.seriesId, destEp) ?: return FixOutcome.notDone(FixWords.DEST_NOT_IN_BAZARR)
         val destRows = q.checksForVideo(dest).executeAsList()
         val hasGood = checks.sidecarsOf(dest).any { s -> s.language == r.language && destRows.any { it.sidecar_path == s.path && it.verdict == Verdict.IN_SYNC.wire } }
-        if (hasGood) return false
-        val bytes = runCatching { FileIo.readBytes(Path(r.sidecar_path)) }.getOrNull() ?: return false
+        if (hasGood) return FixOutcome.notDone(FixWords.DEST_HAS_GOOD)
+        val bytes = runCatching { FileIo.readBytes(Path(r.sidecar_path)) }.getOrNull() ?: return FixOutcome.notDone(FixWords.UNREADABLE)
         val ok = client.uploadEpisodeSubtitle(cfg.url, cfg.apiKey, t.seriesId, destBazarr.sonarrEpisodeId, r.language ?: "", r.forced == 1L, r.hi == 1L,
             r.sidecar_path.substringAfterLast('/'), bytes)
         record(item, r, MOVE, if (ok) DONE else FAILED, costs = false, detail = "to=${r.match_label ?: dest.substringAfterLast('/')}")
         if (ok) later(item.id, dest, delayMs = 5_000)
-        return ok
+        return if (ok) FixOutcome.done(FixWords.moved(r.match_label ?: dest.substringAfterLast('/'))) else FixOutcome.notDone(FixWords.refused("the upload"))
     }
 
     /**
@@ -286,13 +290,13 @@ class BazarrSteering(
      * (Bazarr deletes it and searches again), else a plain delete through Bazarr. Three rounds a day per language,
      * inside the budget; past that, one of a neighbour's candidates when the series shows a shift (FR-273-14).
      */
-    private suspend fun replace(cfg: BazarrConfig, item: MediaItem, t: Target, r: Subtitle_check, alone: Boolean, manual: Boolean = false): Boolean {
+    private suspend fun replace(cfg: BazarrConfig, item: MediaItem, t: Target, r: Subtitle_check, alone: Boolean, manual: Boolean = false): FixOutcome {
         val action = if (sourceOf(cfg, t, r) != null) BLACKLIST else REMOVE
         return step(item, r, action, alone, manual) {
             val rounds = q.roundsSince(BLACKLIST, r.video_path, r.language, now() - 86_400).executeAsOne()
             when {
-                action == BLACKLIST && rounds >= ROUNDS_PER_DAY -> neighbour(cfg, item, t, r) || remove(cfg, item, t, r)
-                action == BLACKLIST && !budgetLeft() -> false
+                action == BLACKLIST && rounds >= ROUNDS_PER_DAY -> if (neighbour(cfg, item, t, r)) FixOutcome.done(FixWords.REPLACED_NEIGHBOUR) else remove(cfg, item, t, r)
+                action == BLACKLIST && !budgetLeft() -> FixOutcome.notDone(FixWords.BUDGET)
                 else -> remove(cfg, item, t, r)
             }
         }
@@ -312,7 +316,7 @@ class BazarrSteering(
     }
 
     /** Blacklist (when the source is known and the budget allows) or delete, through Bazarr. */
-    private suspend fun remove(cfg: BazarrConfig, item: MediaItem, t: Target, r: Subtitle_check): Boolean {
+    private suspend fun remove(cfg: BazarrConfig, item: MediaItem, t: Target, r: Subtitle_check): FixOutcome {
         val src = sourceOf(cfg, t, r)
         val path = bazarrPath(t, r.sidecar_path)
         val lang = r.language ?: ""
@@ -322,14 +326,14 @@ class BazarrSteering(
                 is Target.Film -> client.blacklistMovieSubtitle(cfg.url, cfg.apiKey, t.movie.radarrId, src.first, src.second, lang, path)
             }
             record(item, r, BLACKLIST, if (ok) DONE else FAILED, costs = ok, detail = checks.verdictWords(r), provider = src.first, subsId = src.second)
-            ok
+            if (ok) FixOutcome.done(FixWords.REPLACED_BLACKLISTED) else FixOutcome.notDone(FixWords.refused("the blacklist"))
         } else {
             val ok = when (t) {
                 is Target.Ep -> client.deleteEpisodeSubtitle(cfg.url, cfg.apiKey, t.seriesId, t.episode.sonarrEpisodeId, lang, r.forced == 1L, r.hi == 1L, path)
                 is Target.Film -> client.deleteMovieSubtitle(cfg.url, cfg.apiKey, t.movie.radarrId, lang, r.forced == 1L, r.hi == 1L, path)
             }
             record(item, r, REMOVE, if (ok) DONE else FAILED, costs = false, detail = checks.verdictWords(r))
-            ok
+            if (ok) FixOutcome.done(FixWords.REPLACED_REMOVED) else FixOutcome.notDone(FixWords.refused("the removal"))
         }
     }
 
@@ -428,42 +432,72 @@ class BazarrSteering(
 
     fun run(group: String): FitRun? = runs.value[group]?.takeIf { !it.finished }
 
+    /** DEB-6732 (FR-3) — every group being fixed right now. */
+    fun activeRuns(): List<FitRun> = runs.value.values.filter { !it.finished }
+
     private fun putRun(r: FitRun) { while (true) { val b = runs.value; if (runs.compareAndSet(b, b + (r.group to r))) return } }
 
     /** FR-302-4 — starts working through every subtitle of [group], whatever the mode: the press is the admin's OK.
-     *  Null when a run of it is already going. */
-    fun fixGroup(group: FitGroup): FitRun? {
+     *  Null when a run of it is already going. DEB-6732 (FR-4) — the press is a `subtitle-fix` run in the activity log, started before this
+     *  returns and finished when the last subtitle is done; each subtitle writes one line inside it (FR-5). [by] is who pressed. */
+    suspend fun fixGroup(group: FitGroup, by: String? = null): FitRun? {
         if (run(group.id) != null) return null
         val rows = q.allChecks().executeAsList().filter { FitGroup.of(it) == group }
         val start = FitRun(group.id, rows.size)
         putRun(start)
-        scope.launch {
+        val runId = SubtitleFixRuns.runId(group.id, kotlinx.datetime.Clock.System.now().toEpochMilliseconds())
+        Logger.startRun(runId, SubtitleFixRuns.TRIGGER, SubtitleFixRuns.SCOPE)
+        scope.launch(RunContext(runId)) {
+            Logger.info("${group.action}${by?.let { " (pressed by $it)" } ?: ""}: ${rows.size} subtitle(s) in \"${group.label}\"", "subtitles")
             var cur = start
             // FR-302-4 (amended 2026-10-11) — one at a time, and not held back while a TV plays: the press is the OK.
             for (r in rows) {
                 val fresh = q.checkByPath(r.sidecar_path).executeAsOneOrNull()
-                val ok = fresh != null && FitGroup.of(fresh) == group &&
-                    runCatching { fixRow(fresh) }.onFailure { Logger.warn("subtitle fix failed for ${r.sidecar_path.substringAfterLast('/')}: ${it.message}", "subtitles") }.getOrDefault(false)
-                cur = if (ok) cur.copy(done = cur.done + 1) else cur.copy(notDone = cur.notDone + 1)
+                val outcome = if (fresh == null || FitGroup.of(fresh) != group) FixOutcome.notDone(FixWords.LEFT_GROUP)
+                else runCatching { fixRow(fresh) }.getOrElse {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    Logger.warn("subtitle fix failed for ${r.sidecar_path.substringAfterLast('/')}: ${it.message}", "subtitles")
+                    FixOutcome.notDone(FixWords.failed(it.message))
+                }
+                withContext(RunContext(runId, if (outcome.done) SubtitleFixRuns.STEP_DONE else SubtitleFixRuns.STEP_NOT_DONE)) {
+                    Logger.info(lineFor(fresh ?: r, outcome), "subtitles", fresh?.item_id ?: r.item_id)
+                }
+                cur = if (outcome.done) cur.copy(done = cur.done + 1) else cur.copy(notDone = cur.notDone + 1)
                 putRun(cur)
+                runCatching { onFixChanged(group.id) }
             }
             putRun(cur.copy(finished = true))
             Logger.info("Subtitle fix ${group.id}: ${cur.done} done, ${cur.notDone} not done of ${cur.total}", "subtitles")
+            Logger.finishRun(runId, "finished")
+            runCatching { onFixChanged(group.id) }
         }
         return start
+    }
+
+    private suspend fun lineFor(r: Subtitle_check, outcome: FixOutcome): String {
+        val item = store.resolve(r.item_id)
+        val ep = item?.episodes?.firstOrNull { it.path == r.video_path }
+        return SubtitleFixRuns.line(item?.title ?: r.video_path.substringAfterLast('/'), ep?.let { SubtitleCheckService.episodeLabel(it.seasonNumber, it.episodeNumber) },
+            r.language, r.sidecar_path.substringAfterLast('/'), outcome)
+    }
+
+    private suspend fun noTargetWords(item: MediaItem): String = when (item.kind) {
+        MediaKind.MOVIE -> FixWords.NO_FILM
+        else -> if (service.resolveSeries(item) == null) FixWords.NO_SERIES else FixWords.NO_EPISODE
     }
 
     /**
      * FR-302-4 — one subtitle of a group, fixed through Bazarr now. A sync group syncs, unless this file was synced
      * already: then, once the check after it has run and still finds it off, it is replaced. Replace and move keep
-     * 273's limits (once per file content, three rounds a day, the download budget). Returns whether Bazarr was asked.
+     * 273's limits (once per file content, three rounds a day, the download budget). Says whether Bazarr was asked, and
+     * when it was not, why (DEB-6732, FR-5: every not-done answer is one of [FixWords]).
      */
-    suspend fun fixRow(r: Subtitle_check): Boolean = acting.withLock {
-        val cfg = service.config() ?: return@withLock false
-        val group = FitGroup.of(r) ?: return@withLock false
-        val item = store.resolve(r.item_id) ?: return@withLock false
-        val target = targetFor(item, r.video_path) ?: return@withLock false
-        val ok = when (group.fix) {
+    suspend fun fixRow(r: Subtitle_check): FixOutcome = acting.withLock {
+        val cfg = service.config() ?: return@withLock FixOutcome.notDone(FixWords.NOT_CONNECTED)
+        val group = FitGroup.of(r) ?: return@withLock FixOutcome.notDone(FixWords.LEFT_GROUP)
+        val item = store.resolve(r.item_id) ?: return@withLock FixOutcome.notDone(FixWords.GONE)
+        val target = targetFor(item, r.video_path) ?: return@withLock FixOutcome.notDone(noTargetWords(item))
+        val out = when (group.fix) {
             FitGroup.Fix.SYNC -> {
                 // Amended 2026-10-11 — a sync rewrites the file, so "synced already" is any sync of this sidecar since
                 // it was last replaced through Bazarr, not a sync of its current content (which never matches).
@@ -472,7 +506,7 @@ class BazarrSteering(
                     q.lastActionAt(r.sidecar_path, REMOVE).executeAsOne().at).maxOrNull()
                 val synced = syncedAt != null && (replacedAt == null || syncedAt >= replacedAt)
                 when {
-                    synced && r.checked_at <= syncedAt!! -> false  // the check after the sync has not run yet
+                    synced && r.checked_at <= syncedAt!! -> FixOutcome.notDone(FixWords.WAIT_FOR_CHECK)  // the check after the sync has not run yet
                     !synced && abs(r.shift_ms ?: 0) / 1000 < MAX_OFFSETS.last() -> step(item, r, SYNC, alone = true, manual = true) { sync(cfg, item, target, r, manual = true) }
                     else -> replace(cfg, item, target, r, alone = true, manual = true)
                 }
@@ -480,14 +514,22 @@ class BazarrSteering(
             FitGroup.Fix.REPLACE -> replace(cfg, item, target, r, alone = true, manual = true)
             FitGroup.Fix.MOVE -> {
                 val moved = step(item, r, MOVE, alone = true, manual = true) { move(cfg, item, target, r) }
-                replace(cfg, item, target, r, alone = true, manual = true) || moved
+                val replaced = replace(cfg, item, target, r, alone = true, manual = true)
+                when {
+                    moved.done && replaced.done -> FixOutcome.done("${moved.words}, then searched again for this one")
+                    moved.done -> moved
+                    replaced.done -> replaced
+                    // A second press finds the move already done; what stopped the search is the better answer.
+                    moved.words == FixWords.ALREADY_DONE -> replaced
+                    else -> moved
+                }
             }
         }
-        if (ok) {
+        if (out.done) {
             q.answerWaitingFor(now(), r.sidecar_path)
             afterChange(item, r.video_path, target)
         }
-        ok
+        out
     }
 
     // ── Needs your OK ─────────────────────────────────────────────────────────────────────────
@@ -504,10 +546,10 @@ class BazarrSteering(
         q.decide(APPROVED, now(), a.detail, a.id)
         val row = a.sidecar_path?.let { q.checkByPath(it).executeAsOneOrNull() }
         val ok = when (a.action) {
-            SYNC -> row?.let { sync(cfg, item, target, it) } ?: false
-            MOVE -> row?.let { move(cfg, item, target, it) } ?: false
+            SYNC -> row?.let { sync(cfg, item, target, it).done } ?: false
+            MOVE -> row?.let { move(cfg, item, target, it).done } ?: false
             RESTORE -> { restoreOne(cfg, item, target, a) }
-            else -> row?.let { remove(cfg, item, target, it) } ?: false
+            else -> row?.let { remove(cfg, item, target, it).done } ?: false
         }
         if (ok) afterChange(item, a.video_path, target)
         return ok

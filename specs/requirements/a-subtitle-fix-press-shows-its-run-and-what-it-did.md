@@ -111,6 +111,11 @@ a run log is already built there (*Open log* on History).
   - *The daily download budget is used; the rest continue on the next press*;
   - *Checked again since the press, and no longer in this group*;
   - *Bazarr answered an error: <message>*.
+- **Also on the list (2026-12-01, DEB-6736)**, found while building it, since a path that has no word is a silent `false`:
+  - done: *replaced: another episode's candidate downloaded* (the third round of the day goes to a neighbour's candidate before it removes);
+    *moved to S01E06* alone, when the move went through and the search after it did not;
+  - not done: *Bazarr doesn't know this film*; *Bazarr is not connected* (the connection went away mid-run); *The title is no longer in the library*.
+  - *<message>* is the call that was refused (*the sync was not accepted*): the Bazarr client reports only whether a call was accepted, not its body.
 - A reason not on the list is a defect in this FR, never a silent `false`. The check is a test that every
   `false` path in `fixRow`, `step` and `move` returns one of these reasons.
 
@@ -127,7 +132,7 @@ a run log is already built there (*Open log* on History).
 | | |
 |---|---|
 | `POST /api/subtitles/fit/{group}/fix` | unchanged answers; rebuilds the held Dashboard overview before `202` (FR-1) |
-| `GET /api/subtitles/fit` | each group gains `last_run?: {run_id, finished_at, total, done, not_done, top_reason?}` (FR-6) |
+| `GET /api/subtitles/fit` | each group gains `last_run?: {run_id, finished_at, total, done, not_done, top_reason?, top_reason_count}` (FR-6); `top_reason_count` is how many subtitles gave that reason, for *7 of 9* |
 | `GET /api/processing/activity` | gains `subtitle_fixes: [{group, label, action, total, done, not_done}]` (FR-3) |
 | `/ws` | new event `SubtitleFixChanged {group}` (FR-2) |
 

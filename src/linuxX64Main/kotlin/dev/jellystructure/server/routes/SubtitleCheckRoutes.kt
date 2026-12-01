@@ -4,6 +4,7 @@ import dev.jellystructure.advisor.BazarrAdvisorService
 import dev.jellystructure.auth.SessionKey
 import dev.jellystructure.auth.constantTimeEquals
 import dev.jellystructure.bazarr.BazarrSteering
+import dev.jellystructure.bazarr.SubtitleFixRuns
 import dev.jellystructure.bazarr.SubtitleHook
 import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.db.JellystructureDb
@@ -105,6 +106,20 @@ data class FitGroupDto(
     val count: Int,
     val severity: String,
     val running: FitRunDto? = null,
+    /** DEB-6732 (FR-6) — the last press that finished, read from its History run; left out until there is one. */
+    @SerialName("last_run") val lastRun: FitLastRunDto? = null,
+)
+
+/** DEB-6732 (FR-6) — [topReason] is the commonest not-done reason and [topReasonCount] how many subtitles gave it (added beside the spec's list, for *7 of 9*). */
+@Serializable
+data class FitLastRunDto(
+    @SerialName("run_id") val runId: String,
+    @SerialName("finished_at") val finishedAt: Long,
+    val total: Int,
+    val done: Int,
+    @SerialName("not_done") val notDone: Int,
+    @SerialName("top_reason") val topReason: String? = null,
+    @SerialName("top_reason_count") val topReasonCount: Int = 0,
 )
 
 @Serializable
@@ -131,13 +146,17 @@ data class FitRowDto(
 data class SubtitleFitDto(val groups: List<FitGroupDto>, val group: String? = null, val rows: List<FitRowDto> = emptyList(), val total: Int = 0)
 
 /** Phase 302 — every group with its count and severity, from the verdicts as they stand. Shared with the Dashboard. */
-fun fitGroups(rows: List<Subtitle_check>, steering: BazarrSteering?, reportOnly: Boolean, dailyBudget: Int): List<Pair<dev.jellystructure.subtitles.FitGroup, FitGroupDto>> {
+fun fitGroups(
+    rows: List<Subtitle_check>, steering: BazarrSteering?, reportOnly: Boolean, dailyBudget: Int,
+    lastRuns: Map<String, SubtitleFixRuns.Last> = emptyMap(),
+): List<Pair<dev.jellystructure.subtitles.FitGroup, FitGroupDto>> {
     val by = rows.groupBy { dev.jellystructure.subtitles.FitGroup.of(it) }
     return dev.jellystructure.subtitles.FitGroup.entries.mapNotNull { g ->
         val rs = by[g] ?: return@mapNotNull null
         val run = steering?.run(g.id)
         g to FitGroupDto(g.id, g.label, dev.jellystructure.subtitles.FitGroup.sentence(g, dailyBudget), g.action, rs.size,
-            dev.jellystructure.subtitles.FitGroup.severity(g, rs, reportOnly), run?.let { FitRunDto(it.total, it.done, it.notDone) })
+            dev.jellystructure.subtitles.FitGroup.severity(g, rs, reportOnly), run?.let { FitRunDto(it.total, it.done, it.notDone) },
+            lastRuns[g.id]?.let { FitLastRunDto(it.runId, it.finishedAt, it.tally.done + it.tally.notDone, it.tally.done, it.tally.notDone, it.tally.topReason, it.tally.topReasonCount) })
     }
 }
 
@@ -174,6 +193,8 @@ fun Route.subtitleCheckRoutes(
     steering: BazarrSteering?,
     hook: SubtitleHook?,
     advisor: BazarrAdvisorService?,
+    /** DEB-6732 (FR-1) — rebuilds the held Dashboard overview (and waits for it), so the next read already carries a press's `running`. */
+    settleDashboard: suspend () -> Unit = {},
 ) {
     // FR-273-9 — Bazarr's Custom Post-Processing command posts here after every placed subtitle; queued, answered at once.
     post("/webhooks/bazarr") {
@@ -246,7 +267,8 @@ fun Route.subtitleCheckRoutes(
     get("/subtitles/fit") {
         val cfg = configStore.current.subtitleCheck
         val all = db.subtitleCheckQueries.allChecks().executeAsList()
-        val groups = fitGroups(all, steering, cfg.reportOnly, cfg.dailyDownloadBudget)
+        val groups = fitGroups(all, steering, cfg.reportOnly, cfg.dailyDownloadBudget,
+            SubtitleFixRuns.last(Logger.activityLog, dev.jellystructure.subtitles.FitGroup.entries.map { it.id }))
         val g = dev.jellystructure.subtitles.FitGroup.byId(call.request.queryParameters["group"])
         val inGroup = if (g == null) emptyList() else all.filter { dev.jellystructure.subtitles.FitGroup.of(it) == g }
         val rows = inGroup.sortedWith(compareBy({ it.item_id }, { it.video_path }, { it.sidecar_path })).take(500).map { r ->
@@ -271,8 +293,9 @@ fun Route.subtitleCheckRoutes(
         val g = dev.jellystructure.subtitles.FitGroup.byId(call.parameters["group"]) ?: return@post call.respond(HttpStatusCode.NotFound)
         val s = steering?.takeIf { it.service.config() != null }
             ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "Bazarr is not connected"))
-        val run = s.fixGroup(g) ?: return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "This group is already being fixed"))
-        Logger.info("Subtitle fix ${g.id} pressed: ${run.total} subtitle(s)", "subtitles")
+        val by = runCatching { call.attributes[SessionKey].jellyfinUsername }.getOrNull()
+        val run = s.fixGroup(g, by) ?: return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "This group is already being fixed"))
+        settleDashboard()
         call.respond(HttpStatusCode.Accepted, mapOf("queued" to run.total))
     }
 

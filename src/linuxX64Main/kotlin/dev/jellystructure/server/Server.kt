@@ -712,6 +712,8 @@ fun startServer(
                 // The change key also holds the config's hash: a saved setting (Bazarr on, a webhook, Lidarr…) changes rows without touching the library.
                 dashboardService.start(appScope, { triageVersionKey(mediaStore, musicPipeline) + ":" + configStore.current.hashCode() }) { broadcaster.broadcast(dev.jellystructure.jobs.JobEvent.DashboardUpdated(it.dto.computedAt)) }
                 dashboardRoutes(dashboardService, mediaHistory)
+                // DEB-6732 (FR-2) — a fix press moved: the held Dashboard overview is rebuilt first, then an open page is told, so what it reads is what happened.
+                subtitleCheckWiring?.steering?.onFixChanged = { group -> appScope.launch { dashboardService.settleAfterAction(); broadcaster.broadcast(dev.jellystructure.jobs.JobEvent.SubtitleFixChanged(group)) } }
                 publishQueue?.let { publishRoutes(it) }   // Phase 307 — the publish queue on the Dashboard
                 seedingRoutes(mediaStore, mediaHistory, seedingSnapshot, configStore, appScope)   // Phase 315 — FR-315-4
                 dev.jellystructure.filefix.FileFixService.current?.let { fileFixRoutes(it, appScope) }   // Phase 314
@@ -724,7 +726,7 @@ fun startServer(
                 remoteRoutes(deviceService, tvEventBus, mediaStore, apiKeyStore, screenPairingService, playPushResolver)
                 apiKeyManagementRoutes(apiKeyStore)
                 webhookRoutes(configStore, jellyfinClient, realtimeIngest, appScope, dirtyItemStore)
-                subtitleCheckWiring?.let { w -> subtitleCheckRoutes(configStore, w.db, mediaStore, w.checks, w.steering, w.hook, w.advisor) }
+                subtitleCheckWiring?.let { w -> subtitleCheckRoutes(configStore, w.db, mediaStore, w.checks, w.steering, w.hook, w.advisor, settleDashboard = { dashboardService.settleAfterAction() }) }
                 musicPipeline?.let { musicRoutes(configStore, it, appScope, mediaJobQueue, jellyfinClient, publishQueue, { mediaStore.allItems() }, jsTagStore, imageProxyService) }   // Phases 276–278 (+ 307)
                 // Phases 280/281 — audiobooks: the Audiobooks kind, the Audiobook and Author pages.
                 musicPipeline?.let { mp ->
