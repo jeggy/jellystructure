@@ -95,7 +95,8 @@ JIT work out of a cold start.
   as R212's snapshot is.
 - When the detail lands, the hero does not move or resize. Only the blocks below it fill in. A title logo may replace
   the title text in the same box. *(Amended 2026-12-01, DEB-6773: what stays still, and the rows the first frame
-  reserves. See the amendment at the end.)*
+  reserves. Amended again 2026-12-01, DEB-6826: the genre row and the next-airing line follow the card. See the
+  amendments at the end.)*
 - A failed load shows today's error surface. With no card, the page draws the detail skeleton alone, as today.
 - On a TV, focus lands on Play once it exists, exactly as today. Nothing in the header is focusable.
 
@@ -216,3 +217,55 @@ whose detail has the full shape, it compares the title's and the year's `boundsI
 the loaded page's, and they must agree within 2 px. Run it with `JAVA_HOME=~/.jdks/jbr-21.0.11 ./gradlew
 :ravilo-ui:desktopTest --tests '*DetailCardHeader*' --console=plain`. The on-device re-check is DEB-6044's test, run
 again.
+
+## Amendment 2026-12-01 (DEB-6826) — FR-4: the genre row and the next-airing line follow the card
+
+QA on DEB-6776 (lab TV, lab phone, Ravilo Web at 1600×900) ran the first amendment's build. The TV held for a film and
+for a series. Three shapes the first amendment did not choose moved:
+
+- **A series with R149's *Next episode* line** rose by that line, 45 px on the TV. QA read it as the resume kicker. The
+  kicker's line is already reserved. The next-airing line under it (`detail.nextAiring`, a 6 dp gap and a 13 sp line)
+  is not.
+- **A title with no genres** settled down by about 120 px on the TV, 59 on the phone and 83 on web. Such titles are common
+  in this library.
+- **On web, a synopsis that fits in fewer than its collapsed lines**, with no "more", settled down 17 to 23 px. At
+  1600 px the column is wide enough that this is frequent.
+
+Two other web and phone results are not shape choices. The −31 px web film had a title logo, which the first amendment
+already allows. The phone's −3 to −5 px on every full-shape title breaks the first amendment's promise. Fixing it is a
+restore and needs no text here.
+
+The tile's card already tells the first frame the first two shapes, with no wire change:
+
+- `MediaCard.upcomingEpisode` is set by the same server condition (`hasUpcomingEpisode`) that sets the series detail's
+  `nextAiring`, on every card the server builds (Home, Browse, a detail's related row).
+- `MediaCard.genre` is the first entry of the same genre list the detail's genre row draws. It is null exactly when the
+  loaded page has no genre row.
+
+FR-4's row set now depends on the card as well as the page:
+
+- **The genre chip row** and its 10 dp gap are reserved only when the card has a genre. With no genre, the first frame
+  draws no genre block, as the loaded page draws no row.
+- **On the series page**, when the card has an upcoming episode, the first frame reserves the next-airing line under the
+  resume kicker's line. That is its 6 dp gap and one line of the loaded row, sized from the loaded row composed invisibly
+  like every other block. It shows no text from the card, because the episode code and date are the detail's to draw.
+- **The action blocks** take the loaded action row's height on that client from the loaded button, composed invisibly
+  the way the text blocks are. The first amendment's 44 dp is that height at font scale 1 on a TV, not a constant.
+- **The synopsis is unchanged.** On every client and window width, the first frame still reserves the page's collapsed
+  lines and the "more" line. That is the tallest the collapsed synopsis can be, so a shorter synopsis only ever moves
+  the title and year down, once. A per-client or per-width count would turn that into an upward settle for every long
+  synopsis. The card carries no synopsis length, and adding one would be a wire change and a heavier Home feed for one
+  settle.
+- A stale card can still differ from its detail, for example a Home snapshot from before an episode aired or a genre was
+  added. Then the title and year settle once by that row's height, as the first amendment allows. The other allowed
+  differences are unchanged, with one addition: a newest-first series draws no watched-count line and draws its pills.
+
+Acceptance 5 adds: repeat it on the phone and on Ravilo Web, and on each client with a series that has a *Next episode*
+line and with a title that has no genres. The backdrop, title and year stay within 2 px.
+
+Build: `Shimmer.kt` (`DetailLoadingShell` reads `card.genre` and `card.upcomingEpisode`; its action blocks are sized from
+the loaded button). The proof is `DetailCardHeaderTest`. Its film and series full-shape cases run at three sizes: TV
+1280×720 dp; phone 412×915 dp with `LocalCompact` and `LocalHandset` true; web 1600×900 with the desktop layout family.
+It adds a series whose card and detail both carry an upcoming episode, and a film whose card has no genre and whose
+detail has no genres. All must hold within 2 px. Same Gradle task as above. The on-device re-check is DEB-6776's plan,
+run again.
