@@ -290,8 +290,8 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
             ) {
                 // DEB-6826 (FR-4) — with a card, each block is the loaded button's own height on this client, not a constant.
                 if (card != null && page != null) {
-                    ReservedBlock(160.dp, brush, RoundedCornerShape(12.dp)) { RaviloButton(label = "Play") }
-                    ReservedBlock(140.dp, brush, RoundedCornerShape(12.dp)) { RaviloButton(label = "Watched", style = ButtonStyle.GHOST) }
+                    ReservedBlock(160.dp, brush, RoundedCornerShape(12.dp)) { RaviloButton(label = "0") }
+                    ReservedBlock(140.dp, brush, RoundedCornerShape(12.dp)) { RaviloButton(label = "0", style = ButtonStyle.GHOST) }
                 } else {
                     Box(Modifier.width(160.dp).height(44.dp).skeleton(RoundedCornerShape(12.dp), brush))
                     Box(Modifier.width(140.dp).height(44.dp).skeleton(RoundedCornerShape(12.dp), brush))
