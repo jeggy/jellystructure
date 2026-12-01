@@ -19,7 +19,7 @@ class SoftwareUpdateStringsTest {
         "title", "version", "uptodate", "checked", "checked_on", "check_now", "checking", "downloading", "progress", "dl_sub", "ready", "ready_sub",
         "restart", "whats_new", "held", "held_sub", "fail_dl", "fail_dl_sub", "fail_ver", "fail_ver_sub", "try_again", "offline",
         "offline_sub", "offline_sub_on", "offline_sub_never", "auto", "auto_on", "auto_off", "closing", "closing_sub", "notice", "notice_restart",
-        "hide", "about", "row_version", "row_server", "menu_check",
+        "hide", "about", "row_version", "row_server", "menu_check", "menu_restart",
     ).map { "mac.update.$it" }
 
     /** What FR-R386-10 reuses instead of restating. */
@@ -52,6 +52,9 @@ class SoftwareUpdateStringsTest {
         assertEquals("Check for Updates…", t("mac.update.menu_check", "en"))
         assertEquals("Søg efter opdateringer…", t("mac.update.menu_check", "da"))
         assertEquals("Leita eftir dagføringum…", t("mac.update.menu_check", "fo"))
+        assertEquals("Restart to Update", t("mac.update.menu_restart", "en"))
+        assertEquals("Genstart for at opdatere", t("mac.update.menu_restart", "da"))
+        assertEquals("Byrja umaftur og dagfør", t("mac.update.menu_restart", "fo"))
     }
 
     @Test fun `the state-5 strings are gone from every table (DEB-3718)`() {

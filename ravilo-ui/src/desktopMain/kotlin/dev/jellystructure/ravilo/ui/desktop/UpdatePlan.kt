@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.desktop
 
+import dev.jellystructure.ravilo.ui.components.UpdateBlockState
 import dev.jellystructure.shared.tv.RaviloVersion
 import dev.jellystructure.shared.tv.parseRaviloRelease
 import dev.jellystructure.shared.tv.raviloServerFloor
@@ -42,6 +43,13 @@ sealed interface AppcastRead {
 }
 
 object UpdateRules {
+    /** FR-R386-9 — the Ravilo menu item reads *Restart to Update* while the block is Ready, else *Check for Updates…*. */
+    fun menuTitleKey(block: UpdateBlockState?): String =
+        if (block is UpdateBlockState.Ready) "mac.update.menu_restart" else "mac.update.menu_check"
+
+    /** FR-R386-9 — a click acts on the title last set on the item: restart only if that was the restart title. */
+    fun menuClickRestarts(lastKey: String): Boolean = lastKey == "mac.update.menu_restart"
+
     private const val RELEASES = "https://github.com/jeggy/jellystructure/releases"
 
     /** FR-R386-3's L. */

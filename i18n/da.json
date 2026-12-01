@@ -1232,6 +1232,7 @@
   "mac.update.row_version": "Version",
   "mac.update.row_server": "Server",
   "mac.update.menu_check": "Søg efter opdateringer…",
+  "mac.update.menu_restart": "Genstart for at opdatere",
   "mac.about_signed_in": "Logget ind på {server}",
   "mac.about_version": "Version {version}",
   "mac.about_memory": "Hukommelse {value}",

@@ -63,6 +63,7 @@ object UpdateCheck {
     @Volatile private var checkRequested = false
     @Volatile private var checking = false
     @Volatile private var menuSeen = 0
+    @Volatile private var menuKey = "mac.update.menu_check"
 
     /** State 9's toggle, stored on this Mac and handed to Sparkle. Defaults to **on** (FR-R386-4). */
     var autoDownload: Boolean
@@ -159,7 +160,9 @@ object UpdateCheck {
         // FR-R386-12 — the engine hands out its changes once; a poll with none writes nothing.
         sparkle.changes.forEach { println(it.logLine()) }
         // FR-R386-9 — *Check for Updates…* was chosen in the Ravilo menu: About opens and the check runs there.
-        if (sparkle.menuClicks > menuSeen) { menuSeen = sparkle.menuClicks; AppCommands.send(AppCommand.UPDATE_CHECK) }
+        if (sparkle.menuClicks > menuSeen) { menuSeen = sparkle.menuClicks
+            if (UpdateRules.menuClickRestarts(menuKey)) restartToUpdate() else AppCommands.send(AppCommand.UPDATE_CHECK)
+        }
         _status.value = _status.value.copy(
             plan = plan?.let { UpdateRules.afterCheck(_status.value.plan, it) } ?: _status.value.plan,
             checkedAt = if (plan != null && plan != UpdatePlan.Offline && plan != UpdatePlan.NotYet) now else _status.value.checkedAt,
@@ -206,7 +209,9 @@ object UpdateCheck {
             // FR-R386-9 — the Ravilo menu's *Check for Updates…*, kept in place and in the viewer's language (a release
             // build only: where the block is absent, so is the item). Every other second is plenty and is idempotent.
             if (DesktopPaths.isMac && SoftwareUpdate.model.value != null && tick++ % 2 == 0) {
-                MacUpdater.installMenuItem(t("mac.update.menu_check", LastLanguage.read() ?: "en"))
+                val key = UpdateRules.menuTitleKey(SoftwareUpdate.model.value?.block)
+                MacUpdater.installMenuItem(t(key, LastLanguage.read() ?: "en"))
+                menuKey = key
             }
             val url = raviloBaseUrl()
             val now = System.currentTimeMillis()

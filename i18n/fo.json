@@ -1232,6 +1232,7 @@
   "mac.update.row_version": "Útgáva",
   "mac.update.row_server": "Ambætari",
   "mac.update.menu_check": "Leita eftir dagføringum…",
+  "mac.update.menu_restart": "Byrja umaftur og dagfør",
   "mac.about_signed_in": "Innritað á {server}",
   "mac.about_version": "Útgáva {version}",
   "mac.about_memory": "Minni {value}",
