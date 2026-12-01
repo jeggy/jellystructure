@@ -139,8 +139,20 @@ fun Application.installAuthPlugin(
     validateApiKey: ((String) -> ApiKeyData?)? = null,
     // DEB-1508 (FR-3) — Hervør's support seat token. Null (the tests that do not care) fails closed: every `jss_` bearer is a 401.
     validateSeatToken: ((String) -> SeatTokenCheck)? = null,
+    // DEB-6700 (DEB-5835 FR-1) — the origin the route's CORS policy would echo for a path and an Origin, or null. This plugin answers
+    // a refusal before routing, where the route-scoped CORS plugins cannot see it; a browser shown a 401 with no
+    // Access-Control-Allow-Origin fails it as a network error. Null (the tests that do not care) adds no header.
+    corsOriginFor: ((path: String, origin: String) -> String?)? = null,
 ) {
     intercept(ApplicationCallPipeline.Plugins) {
+        // Called before every refusal below, with the path the request routes to.
+        fun allowOriginOfRefusal(forPath: String) {
+            val origin = call.request.headers["Origin"] ?: return
+            val admitted = corsOriginFor?.invoke(forPath, origin) ?: return
+            call.response.headers.append("Access-Control-Allow-Origin", admitted)
+            call.response.headers.append("Access-Control-Allow-Credentials", "true")
+            call.response.headers.append("Vary", "Origin")
+        }
         // R225 amendment (2026-09-18) — a CORS preflight never carries credentials (the browser strips
         // Authorization and cookies from it by design), so asking it for a token answers 401 to every
         // authenticated route and the browser then blocks the real request: a cross-origin Ravilo web
@@ -155,6 +167,7 @@ fun Application.installAuthPlugin(
         if (path == null) {
             // Same malformed-encoding rejection routing itself would apply — fail closed rather
             // than falling through to native-path (raw) matching, which is the bug this fixes.
+            allowOriginOfRefusal(rawPath)
             call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Malformed request path"))
             finish()
             return@intercept
@@ -171,6 +184,7 @@ fun Application.installAuthPlugin(
             // Logged as status, code and path — never the token, never its hash, never a body (FR-14).
             suspend fun refuse(status: HttpStatusCode, code: String) {
                 dev.jellystructure.log.Logger.warn("Support seat call refused: ${status.value} $code ${call.request.httpMethod.value} $path", "support")
+                allowOriginOfRefusal(path)
                 call.respond(status, mapOf("error" to code))
                 finish()
             }
@@ -237,6 +251,7 @@ fun Application.installAuthPlugin(
                 return@intercept
             }
 
+            allowOriginOfRefusal(path)
             call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Invalid or missing API key or device token"))
             finish()
             return@intercept
@@ -268,11 +283,13 @@ fun Application.installAuthPlugin(
             // DEB-2233 (FR-3) — an API key on the sign-in approval is a known credential used where it has no meaning: it acts as a
             // user but holds no sign-in of its own to approve with, so it is refused rather than treated as unauthenticated.
             if (path.startsWith("/api/tv/signin/") && bearer?.let { validateApiKey?.invoke(it) } != null) {
+                allowOriginOfRefusal(path)
                 call.respond(HttpStatusCode.Forbidden, mapOf("error" to "This credential can't sign a TV in"))
                 finish()
                 return@intercept
             }
 
+            allowOriginOfRefusal(path)
             call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Invalid or missing device token"))
             finish()
             return@intercept
@@ -283,6 +300,7 @@ fun Application.installAuthPlugin(
         val session = token?.let { sessionService.validate(it) }
 
         if (session == null) {
+            allowOriginOfRefusal(path)
             call.respond(
                 HttpStatusCode.Unauthorized,
                 mapOf("error" to "Not authenticated"),

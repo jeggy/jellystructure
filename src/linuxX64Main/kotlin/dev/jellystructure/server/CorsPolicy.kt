@@ -101,6 +101,31 @@ internal fun Route.installCorsPolicies(extraOrigins: List<String>) {
     route("/api/remote") { install(CORS) { tizenWidgetNullPolicy(extraOrigins) } }
 }
 
+/**
+ * DEB-6700 (DEB-5835 FR-1) — the origin the CORS policy over [path] would have echoed for [origin], or null where it admits none.
+ *
+ * AuthPlugin is an application-level intercept, so a refusal it sends (401, 403, 400) is answered before routing and the
+ * route-scoped plugins above never see it. Without `Access-Control-Allow-Origin` a browser fails the 401 as `net::ERR_FAILED`,
+ * and Ravilo Web read a revoked sign-in as "couldn't reach the server". AuthPlugin asks this function instead, so the table
+ * is [installCorsPolicies]'s restated; `CorsPolicyTest` compares the two for every route and origin. A route that gets its own
+ * policy there gets a line here.
+ */
+internal fun admittedCorsOrigin(path: String, origin: String, extraOrigins: List<String>): String? {
+    fun under(prefix: String) = path == prefix || path.startsWith("$prefix/")
+    val widgetOrigins = when {
+        under("/api/tv/admin") -> emptyList()
+        under("/api/tv/login") || under("/api/tv/account/password") -> listOf(TIZEN_WIDGET_ORIGIN)
+        under("/api/tv") || under("/api/remote") -> listOf(TIZEN_WIDGET_ORIGIN, OPAQUE_ORIGIN)
+        else -> emptyList()
+    }
+    if (origin in widgetOrigins) return origin
+    // `allowHost("host:port", schemes = http, https)`: the origin's authority against the entry, either scheme.
+    val scheme = origin.substringBefore("://", "")
+    val authority = origin.substringAfter("://", "")
+    if (scheme != "http" && scheme != "https") return null
+    return origin.takeIf { extraOrigins.any { it == authority } }
+}
+
 /** CORS_ALLOWED_ORIGINS, parsed once for both policies. */
 internal fun corsAllowedOrigins(): List<String> =
     dev.jellystructure.env("CORS_ALLOWED_ORIGINS", "").split(",").map { it.trim() }.filter { it.isNotBlank() }

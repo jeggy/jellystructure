@@ -360,7 +360,8 @@ fun startServer(
         val corsOrigins = corsAllowedOrigins()
 
         installAuthPlugin(sessionService, validateDeviceToken = { token, appVersion, platform -> deviceService.validateDeviceToken(token, appVersion, platform) }, validateApiKey = { apiKeyStore.validate(it) },
-            validateSeatToken = { token -> supportService?.checkSeatToken(token) ?: dev.jellystructure.auth.SeatTokenCheck.Invalid })
+            validateSeatToken = { token -> supportService?.checkSeatToken(token) ?: dev.jellystructure.auth.SeatTokenCheck.Invalid },
+            corsOriginFor = { path, origin -> admittedCorsOrigin(path, origin, corsOrigins) })
 
         // Security fix (2026-08-02 review, finding H4) — shared between /api/auth/login and
         // /api/tv/login; see LoginRateLimiter's doc comment.

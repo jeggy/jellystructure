@@ -1,0 +1,34 @@
+import { test, expect } from "@playwright/test";
+
+// DEB-6700 (DEB-5835 FR-1) — a Ravilo Web whose device token the server no longer knows must be TOLD so. AuthPlugin answers that
+// 401 before routing, where the route-scoped CORS plugins never saw it, so the browser got a response with no
+// Access-Control-Allow-Origin and failed the fetch as `net::ERR_FAILED`. Ravilo Web reads a failed fetch as UNREACHABLE: Home drew
+// "Couldn't reach the server" and Retry, and Sign in again never appeared (only the live socket event could sign a viewer out).
+//
+// The Compose canvas has no DOM to read (see ravilo-web.spec.ts), so this is the browser-level half of the proof: a real Chromium
+// page on Ravilo Web's own origin, calling the backend's address from its runtime-config.js the way the app does. A 401 the page
+// can READ is what the app's REAUTH branch is fed by; a TypeError is what UNREACHABLE is fed by.
+
+const WEB = process.env.RAVILO_WEB_URL ?? "http://localhost:8082";
+
+test("a revoked device token is a 401 the Ravilo Web page can read, not a failed fetch", async ({ page, request }) => {
+  test.setTimeout(30_000);
+
+  const js = await (await request.get(`${WEB}/runtime-config.js`)).text();
+  const server = js.match(/window\.__RAVILO_DEFAULT_SERVER__\s*=\s*"([^"]+)"/)?.[1];
+  expect(server, "ravilo-web's runtime-config.js served no default server").toBeTruthy();
+
+  await page.goto(WEB, { waitUntil: "domcontentloaded", timeout: 10_000 });
+  const outcome = await page.evaluate(async (base) => {
+    try {
+      const res = await fetch(`${base}/api/tv/home`, {
+        headers: { Authorization: "Bearer revoked-device-token", "X-Ravilo-Platform": "web", "X-Ravilo-Version": "9.99" },
+      });
+      return { status: res.status, error: (await res.json()).error as string };
+    } catch (e) {
+      return { failed: String(e) };
+    }
+  }, server!);
+
+  expect(outcome).toEqual({ status: 401, error: "Invalid or missing device token" });
+});

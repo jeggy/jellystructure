@@ -209,4 +209,52 @@ class CorsPolicyTest {
             assertEquals(401, r.status.value, path)
         }
     }
+    /**
+     * DEB-6700 (DEB-5835 FR-1) — AuthPlugin answers a refusal before routing, so the route-scoped CORS plugins never see it. A
+     * browser that is not shown the 401 reads `net::ERR_FAILED` as "can't reach the server" and Ravilo Web never offers Sign in.
+     * Every refusal AuthPlugin sends carries the headers its route's policy would have sent, and only for an origin that policy admits.
+     */
+    @Test
+    fun `an auth refusal carries the CORS headers of the policy its route would have applied`() = testApplication {
+        val db = createDatabase(dbPath)
+        application {
+            install(ContentNegotiation) { json() }
+            installAuthPlugin(SessionService(db), validateDeviceToken = { _, _, _ -> null }, corsOriginFor = { path, origin -> admittedCorsOrigin(path, origin, listOf(devOrigin)) })
+            routing {
+                installCorsPolicies(listOf(devOrigin))
+                route("/api") { get("/tv/home") { call.respondText("home") } }
+            }
+        }
+        val listed = "http://$devOrigin"
+        // 401 on a device-token route, a bad bearer, the origin the Ravilo Web page is served from.
+        val tv = client.get("/api/tv/home") { header(HttpHeaders.Origin, listed); header(HttpHeaders.Authorization, "Bearer x") }
+        assertEquals(401, tv.status.value)
+        assertEquals(listed, tv.headers[HttpHeaders.AccessControlAllowOrigin])
+        assertEquals("true", tv.headers[HttpHeaders.AccessControlAllowCredentials])
+        // The remote and cookie-session refusals, the three other 401 branches.
+        for (path in listOf("/api/remote/play", "/api/tv/admin/config", "/api/scan/cancel")) {
+            val r = client.post(path) { header(HttpHeaders.Origin, listed) }
+            assertEquals(401, r.status.value, path)
+            assertEquals(listed, r.headers[HttpHeaders.AccessControlAllowOrigin], path)
+        }
+        // An origin the policy refuses is told nothing; `null` is admitted on the device-token route only.
+        val foreign = client.get("/api/tv/home") { header(HttpHeaders.Origin, "https://evil.example.com") }
+        assertEquals(401, foreign.status.value)
+        assertNull(foreign.headers[HttpHeaders.AccessControlAllowOrigin])
+        assertEquals("null", client.get("/api/tv/home") { header(HttpHeaders.Origin, "null") }.headers[HttpHeaders.AccessControlAllowOrigin])
+        assertNull(client.post("/api/tv/admin/config") { header(HttpHeaders.Origin, "null") }.headers[HttpHeaders.AccessControlAllowOrigin])
+        assertNull(client.get("/api/tv/home").headers[HttpHeaders.AccessControlAllowOrigin])
+    }
+
+    /** The refusal's origin test is a restatement of the installed policies; this keeps the two from drifting. */
+    @Test
+    fun `the refusal origin test agrees with the installed policies on every route and origin`() = testApplication {
+        wired()
+        val origins = listOf("http://$devOrigin", "https://$devOrigin", "http://other:1", TIZEN_WIDGET_ORIGIN, OPAQUE_ORIGIN, "file://evil", "https://evil.example.com")
+        val paths = filePosts + cookiePosts + listOf("/api/tv/events", "/api/tv/home", "/ws")
+        for (path in paths) for (origin in origins) {
+            val r = if (path in filePosts + cookiePosts) post(path, origin) else client.get(path) { header(HttpHeaders.Origin, origin) }
+            assertEquals(r.headers[HttpHeaders.AccessControlAllowOrigin], admittedCorsOrigin(path, origin, listOf(devOrigin)), "$origin $path")
+        }
+    }
 }
