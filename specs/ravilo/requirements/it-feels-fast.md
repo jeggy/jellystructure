@@ -94,7 +94,8 @@ JIT work out of a cold start.
   those (constitution: no derived catalog state). The card is shown verbatim and replaced the moment the detail lands,
   as R212's snapshot is.
 - When the detail lands, the hero does not move or resize. Only the blocks below it fill in. A title logo may replace
-  the title text in the same box.
+  the title text in the same box. *(Amended 2026-12-01, DEB-6773: what stays still, and the rows the first frame
+  reserves. See the amendment at the end.)*
 - A failed load shows today's error surface. With no card, the page draws the detail skeleton alone, as today.
 - On a TV, focus lands on Play once it exists, exactly as today. Nothing in the header is focusable.
 
@@ -138,7 +139,8 @@ different from the loaded hero, that belongs to DEB-5837's skeleton work, not th
 4. Two profiles A and B, A last used. Cold start, pick B. Home never shows A's rows, and B's snapshot file never holds
    A's feed.
 5. Open a title from a Home tile on a slow link. The first frame shows its backdrop and title. Nothing in the hero moves
-   when the detail lands. No Play button shows until it does.
+   when the detail lands. No Play button shows until it does. *(Amended 2026-12-01, DEB-6773: see the amendment at the
+   end.)*
 6. The snapshot write runs off the main thread on Android and desktop. Two quick saves leave the later one on disk.
 7. A release Android TV build cold-starts with the regenerated profile, and `check-baseline-profile.sh` is green.
 
@@ -171,3 +173,43 @@ One engineer, in this order. Each slice is about 200 changed lines or fewer.
 8. **FR-6, the regenerated profile and its guard.** `ravilo-android/src/main/baseline-prof.txt`, new
    `scripts/check-baseline-profile.sh`, `:ravilo-android-benchmark` journey if it stops short. Proof: the QA seat's
    generation run on a TV, then `scripts/check-baseline-profile.sh`. Needs a device; waits behind DEB-4608.
+
+## Amendment 2026-12-01 (DEB-6773) — FR-4: the first frame reserves the loaded text rows, and what "does not move" means
+
+QA on DEB-6044 (lab TV, 2026-12-01) measured the title and year rising by about 160 to 200 px when the detail landed.
+The backdrop stayed put. The loaded hero's text column is bottom-aligned: title, meta, genres, audio and subtitle line,
+synopsis, then the actions. The first frame (`DetailLoadingShell`) drew only the title, the year and two action blocks.
+It drew no blocks where the genres and synopsis go, although FR-4's second bullet asks for them. Most of the jump is
+therefore that gap, and closing it is a restore. This amendment adds a precise promise. The loaded text block's height
+depends on the title, so "nothing in the hero moves" cannot hold for every title without changing the loaded layout.
+That layout change was rejected: it would re-flow every title page on every client for a settle that happens once.
+
+FR-4's fourth bullet now reads:
+
+- The backdrop and the hero's box never move or resize when the detail lands.
+- Between the title and the action blocks, the first frame draws the loaded page's text rows as skeleton blocks. Each
+  block has its loaded height and gap, and the set depends on the page being opened (its `Dest` says which):
+  - **Film page:** the meta line at the height it has with a rating chip, with the card's year in it. Then a genre chip
+    row, the audio and subtitle line, and three synopsis lines (R135's collapsed three on this page).
+  - **Series page:** the same meta line, a genre chip row, the audio and subtitle line, and the watched-count line. Then
+    two synopsis lines (this page's collapsed two) and the resume kicker's reserved line.
+- If the loaded text block has that shape, the title and year do not move when the detail lands. If it differs, the
+  title and year move once, by the difference only. The difference can come from missing genres, missing languages, a
+  synopsis shorter than its collapsed lines or none, a meta line that wraps on a phone, or a title logo taller than the
+  text. Because the column is bottom-aligned, a shorter block moves them down.
+- The loaded page's layout is unchanged. Nothing anchors the title, and nothing in the loaded page re-flows.
+- A title logo still replaces the title text in its box (R130). Nothing else in FR-4 changes: no Play, progress,
+  watched mark or badge from the card.
+
+Acceptance 5 now reads: open a film from a Home tile on a slow link. Its loaded page has genres, languages and a
+synopsis of at least three lines. The first frame shows the film's backdrop, title and year, with skeleton blocks where
+the genres, languages and synopsis go. When the detail lands, the backdrop, title and year stay within 2 px of where
+they were. No Play button shows until the detail lands. Repeat with a series. A title with no synopsis may settle down
+by the missing rows' height.
+
+Build: `Shimmer.kt` (`DetailLoadingShell` takes which page it stands in for), plus its two callers in
+`MovieDetailScreen.kt` and `SeriesDetailScreen.kt`. The proof is in `DetailCardHeaderTest`. For a film and for a series
+whose detail has the full shape, it compares the title's and the year's `boundsInRoot` on the card's first frame with
+the loaded page's, and they must agree within 2 px. Run it with `JAVA_HOME=~/.jdks/jbr-21.0.11 ./gradlew
+:ravilo-ui:desktopTest --tests '*DetailCardHeader*' --console=plain`. The on-device re-check is DEB-6044's test, run
+again.
