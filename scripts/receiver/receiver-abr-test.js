@@ -96,5 +96,25 @@ if (!(picked.length === 1 && picked[0] === vs[1])) { console.log('FAIL: a fallin
   const said = n7.filter((n) => n.startsWith('309 abr: not acting (no current variant)'));
   if (said.length !== 1) { console.log('FAIL: a shut gate was said', said.length, 'times, not once:', n7.join(' / ')); ok = false; }
 }
+// --- DEB-6574 (second piece): a manager that is built and given variants but never enabled (QA's device: no tick line, no step down).
+// The rules do not wait for enable(): the timer runs from init, so the estimate clause and a stall cap still act, and each call is said once.
+{
+  const n8 = []; const hooks8 = {}; const vs8 = [{ bandwidth: 2442000 }, { bandwidth: 1092000 }, { bandwidth: 642000 }];
+  Simple.prototype.chooseVariant = function () { return vs8[0]; };
+  const w8 = eval(body)((b, c, a, l) => -1, estimateDown, stallCap, 120000, 10000, hooks8, (n) => n8.push(n))(); const got8 = [];
+  w8.init((v) => got8.push(v)); w8.setMediaElement(el); w8.setVariants(vs8); w8.chooseVariant();       // no enable()
+  buffered = { start: 0, end: 3 }; now = 0; estimate = 400000;
+  interval && interval(); interval && interval();
+  if (!(got8.length === 1 && got8[0] === vs8[2])) { console.log('FAIL: a never-enabled manager did not step down on the estimate', got8.map((v) => v.bandwidth)); ok = false; }
+  for (const want of ['call init', 'call setMediaElement', 'call setVariants count=3', 'call chooseVariant bandwidth=2442000', 'call tick']) {
+    if (!n8.some((n) => n.startsWith('309 abr: ' + want))) { console.log('FAIL: no line for', want, '|', n8.join(' / ')); ok = false; }
+  }
+  if (n8.some((n) => n.startsWith('309 abr: call enable'))) { console.log('FAIL: said enable, which was never called'); ok = false; }
+  w8.stop(); if (!n8.some((n) => n.startsWith('309 abr: call stop'))) { console.log('FAIL: no line for stop'); ok = false; }
+  // each call once: a second chooseVariant adds no line
+  const before = n8.length; w8.init(() => {}); w8.chooseVariant(); w8.chooseVariant();
+  if (n8.slice(before).filter((n) => n.startsWith('309 abr: call chooseVariant')).length !== 1) { console.log('FAIL: chooseVariant was said more than once per cycle'); ok = false; }
+  estimate = 5_000_000;
+}
 console.log(ok ? 'PASS' : 'FAILED', '|', notes.filter(n => n.includes('step')).join(' / '));
 process.exit(ok ? 0 : 1);

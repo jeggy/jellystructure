@@ -77,12 +77,23 @@ internal object ReceiverAbr {
 
     /** DEB-5927 (FR-7) — a `buffer_empty` stall of 1 s or more caps the play one rung down at once (a no-op when no wrapper is live). */
     fun onStall() {
-        runCatching { hooks.stall() }
+        val hook: dynamic = hooks.stall
+        if (hook == null || jsTypeOf(hook) != "function") {
+            // DEB-6574 — a stall that finds no wrapper to cap says so, once per factory, instead of failing silently.
+            if (!saidNoHook) { saidNoHook = true; say("309 abr: stall seen, no wrapper hook (no manager was init'ed, or it was stopped)") }
+            return
+        }
+        runCatching { hook() }.onFailure { say("309 abr: stall hook threw: ${it.message}") }
     }
 
+    private var saidNoHook = false
+    private var say: (String) -> Unit = {}
+
     /** The `abrFactory` to put in `shakaConfig`; [note] writes the receiver's debug line. */
-    fun factory(note: (String) -> Unit): dynamic =
-        js(FACTORY)(decide, estimateDown, stallCap, LadderRules.STALL_CAP_HOLD_MS.toDouble(), LadderRules.STALL_CAP_GAP_MS.toDouble(), hooks, note)
+    fun factory(note: (String) -> Unit): dynamic {
+        say = note; saidNoHook = false
+        return js(FACTORY)(decide, estimateDown, stallCap, LadderRules.STALL_CAP_HOLD_MS.toDouble(), LadderRules.STALL_CAP_GAP_MS.toDouble(), hooks, note)
+    }
 }
 
 private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs, gapMs, hooks, note) {
@@ -144,12 +155,18 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
     }
     // DEB-6574 — why a rule cannot act right now, or '' when it can. Both FR-7 rules and the buffer rule share these gates.
     function closed() {
-      if (!enabled) return 'abr not enabled';
       if (!cb) return 'no switch callback';
       if (!variants.length) return 'no variants';
       if (!cur) return 'no current variant';
       if (variants.indexOf(cur) < 0) return 'current variant not in the list';
       return '';
+    }
+    // DEB-6574 (second piece) — CAF's real call order: each manager call said once per init/stop cycle, 40 lines per wrapper at most.
+    var traced = {}, tracedN = 0;
+    function trace(name, extra) {
+      if (traced[name] || tracedN >= 40) return;
+      traced[name] = true; tracedN++;
+      note('309 abr: call ' + name + (extra ? ' ' + extra : ''));
     }
     // A closed gate is said once per reason and every 30 s at most, 12 lines per wrapper: the QA read of a play that never steps down.
     var saidWhy = '', saidAt = -1e9, said = 0;
@@ -179,6 +196,8 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
     }
     function tick() {
       var a = ahead(element());
+      trace('tick', 'ahead=' + Math.round(a) + ' ms enabled=' + enabled + ' variants=' + variants.length + ' cur=' + (cur ? cur.bandwidth : 'none'));
+      if (a < 0) say('video element unreadable', 'variants=' + variants.length);
       // 2026-10-09 (R291 live): right after a (re)load the buffer reads 0 ms before anything arrived. That is not a
       // falling buffer, and acting on it switched Shaka to a variant of the previous manifest: error 7999
       // ("Cannot read property 'retryParameters' of null"). Only a buffer that was positive and fell counts, and only
@@ -186,7 +205,7 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       var falling = a > 0 || last > 0;
       var shut = closed();
       if (shut && a >= 0 && a < 20000) say(shut, 'ahead=' + Math.round(a) + ' ms variants=' + variants.length);
-      if (a >= 0 && falling && enabled && cb && cur && variants.length && variants.indexOf(cur) >= 0) {
+      if (a >= 0 && falling && cb && cur && variants.length && variants.indexOf(cur) >= 0) {
         var max = decide(bands(), cur.bandwidth, a, last);
         if (max >= 0 && cur.bandwidth > max) {
           var b = best(max);
@@ -195,7 +214,7 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       }
       // DEB-5927 (FR-7) — a buffer pinned near empty is not "falling", so the two rules above never see it. FR-309-5's estimate clause:
       // Shaka's estimate x 0.8 under the rung playing, from 3 fetched segments, with under 20 s buffered.
-      if (a >= 0 && enabled && cb && cur && variants.length && variants.indexOf(cur) >= 0 && typeof inner.getBandwidthEstimate === 'function') {
+      if (a >= 0 && cb && cur && variants.length && variants.indexOf(cur) >= 0 && typeof inner.getBandwidthEstimate === 'function') {
         var est = estimateDown(bands(), cur.bandwidth, inner.getBandwidthEstimate(), a);
         if (est >= 0) {
           var e2 = best(est);
@@ -209,6 +228,9 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
     }
     w.init = function (switchCb) {
       cb = switchCb;
+      trace('init');
+      // The rules do not wait for Shaka's enable(): the timer runs from init, so a manager that is built and fed variants but never enabled still steps down.
+      if (!timer) timer = setInterval(tick, 2000);
       // DEB-6574 — Shaka reuses a manager across loads (stop() then init() again); stop() let the hook go, so bind it again here.
       hooks.stall = mine;
       return inner.init(function (v) {
@@ -219,19 +241,21 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
         return switchCb.apply(null, args);
       });
     };
-    w.setVariants = function (vs) { variants = vs || []; if (cur && variants.indexOf(cur) < 0) { cur = null; last = -1; } return inner.setVariants.apply(inner, arguments); };
+    w.setVariants = function (vs) { variants = vs || []; trace('setVariants', 'count=' + variants.length); if (cur && variants.indexOf(cur) < 0) { cur = null; last = -1; } return inner.setVariants.apply(inner, arguments); };
     if (typeof inner.setMediaElement === 'function') {
-      w.setMediaElement = function (el) { media = el; return inner.setMediaElement.apply(inner, arguments); };
+      w.setMediaElement = function (el) { media = el; trace('setMediaElement'); return inner.setMediaElement.apply(inner, arguments); };
     }
     w.chooseVariant = function () {
       var c = bound(inner.chooseVariant.apply(inner, arguments));
       cur = c;
+      trace('chooseVariant', 'bandwidth=' + (c ? c.bandwidth : 'none'));
       return c;
     };
-    w.enable = function () { enabled = true; if (!timer) timer = setInterval(tick, 2000); return inner.enable.apply(inner, arguments); };
-    w.disable = function () { enabled = false; return inner.disable.apply(inner, arguments); };
-    w.stop = function () { if (timer) { clearInterval(timer); timer = null; } enabled = false; variants = []; cur = null; last = -1; media = null; ceiling = -1; starved = 0; if (hooks.stall === mine) hooks.stall = null; return inner.stop.apply(inner, arguments); };
+    w.enable = function () { trace('enable'); enabled = true; if (!timer) timer = setInterval(tick, 2000); return inner.enable.apply(inner, arguments); };
+    w.disable = function () { trace('disable'); enabled = false; return inner.disable.apply(inner, arguments); };
+    w.stop = function () { trace('stop'); traced = {}; if (timer) { clearInterval(timer); timer = null; } enabled = false; variants = []; cur = null; last = -1; media = null; ceiling = -1; starved = 0; if (hooks.stall === mine) hooks.stall = null; return inner.stop.apply(inner, arguments); };
     w.release = function () {
+      trace('release');
       if (timer) { clearInterval(timer); timer = null; }
       if (hooks.stall === mine) hooks.stall = null;
       return typeof inner.release === 'function' ? inner.release.apply(inner, arguments) : undefined;

@@ -1551,7 +1551,7 @@ private class Receiver {
             // Shaka lowers the goal itself when the device's buffer quota is hit.
             val sc: dynamic = js("({ streaming: {}, manifest: {} })")
             if (t.adaptive) {
-                sc.abr = js("({ bandwidthUpgradeTarget: 0.6, bandwidthDowngradeTarget: 0.8, switchInterval: 20 })")
+                sc.abr = js("({ enabled: true, bandwidthUpgradeTarget: 0.6, bandwidthDowngradeTarget: 0.8, switchInterval: 20 })")
                 sc.streaming.bufferingGoal = 40
                 sc.streaming.bufferBehind = 10
                 // 309 (FR-309-4/-5) — Shaka chooses within the ladder rule: one rung up at a time, down before the buffer
