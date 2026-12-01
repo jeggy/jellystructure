@@ -1,5 +1,6 @@
 package dev.jellystructure.server
 
+import dev.jellystructure.bazarr.fixChangedPush
 import dev.jellystructure.auth.JellyfinClient
 import dev.jellystructure.auth.SessionService
 import dev.jellystructure.io.FileIo
@@ -712,8 +713,8 @@ fun startServer(
                 // The change key also holds the config's hash: a saved setting (Bazarr on, a webhook, Lidarr…) changes rows without touching the library.
                 dashboardService.start(appScope, { triageVersionKey(mediaStore, musicPipeline) + ":" + configStore.current.hashCode() }) { broadcaster.broadcast(dev.jellystructure.jobs.JobEvent.DashboardUpdated(it.dto.computedAt)) }
                 dashboardRoutes(dashboardService, mediaHistory)
-                // DEB-6732 (FR-2) — a fix press moved: the held Dashboard overview is rebuilt first, then an open page is told, so what it reads is what happened.
-                subtitleCheckWiring?.steering?.onFixChanged = { group -> appScope.launch { dashboardService.settleAfterAction(); broadcaster.broadcast(dev.jellystructure.jobs.JobEvent.SubtitleFixChanged(group)) } }
+                // DEB-6732 (FR-2) — a fix press moved: open pages are told at once (DEB-6817: never behind the overview rebuild); the held overview is rebuilt after, and its `DashboardUpdated` moves the Dashboard row.
+                subtitleCheckWiring?.steering?.onFixChanged = fixChangedPush(appScope, { group -> broadcaster.broadcast(dev.jellystructure.jobs.JobEvent.SubtitleFixChanged(group)) }, { dashboardService.settleAfterAction() })
                 publishQueue?.let { publishRoutes(it) }   // Phase 307 — the publish queue on the Dashboard
                 seedingRoutes(mediaStore, mediaHistory, seedingSnapshot, configStore, appScope)   // Phase 315 — FR-315-4
                 dev.jellystructure.filefix.FileFixService.current?.let { fileFixRoutes(it, appScope) }   // Phase 314

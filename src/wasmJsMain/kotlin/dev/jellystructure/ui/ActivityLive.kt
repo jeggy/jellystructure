@@ -88,7 +88,10 @@ internal class ActivityLive(private val container: Element, private val scope: C
     }
 
     /** DEB-6732 (FR-6) — *Open log* on the Subtitles page lands on History with this run's log open. */
-    fun openRun(runId: String) { openRunId = runId }
+    /** DEB-6817 — a run picked by the URL (*Open log* on the Subtitles page): its log is under the whole History list, so the first draw of it scrolls it into view. */
+    private var scrollToLog = false
+
+    fun openRun(runId: String) { openRunId = runId; scrollToLog = true }
 
     fun showTab(next: String) {
         tab = next
@@ -192,6 +195,8 @@ internal class ActivityLive(private val container: Element, private val scope: C
             if (!gen() || openRunId != runId) return@launch
             runLog = log
             renderHistoryLog()
+            val card = el("act-log-card")
+            if (scrollToLog && card != null && card.style.display != "none" && tab == "history") { scrollToLog = false; dev.jellystructure.scrollIntoViewSmooth(card) }
         }
     }
 
