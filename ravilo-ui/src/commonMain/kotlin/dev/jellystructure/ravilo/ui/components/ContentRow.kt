@@ -99,6 +99,9 @@ fun <T> StaticContentRow(
      * vertical bring-into-view spec already reserves a top inset for the title (Home, R65): there this
      * is a redundant *second* scroll that competes with the focused tile's native bring-into-view and
      * janks fast up/down navigation. Screens without a top-inset spec (Discover/Channel) keep it true.
+     * DEB-6651 — keeping it true needs an [EdgeBand] spec on the list around the row (Request, Channel, Coming Soon have
+     * one). Under the platform default (Android TV's pivot spec pins every target's top to one line) the row's request and
+     * its tile's can never both be met and the list re-scrolls for as long as a tile stays focused.
      */
     bringRowHeaderIntoView: Boolean = true,
     /** R139: on a Back-return, scroll this row to the item with this key and focus it (the originating tile).

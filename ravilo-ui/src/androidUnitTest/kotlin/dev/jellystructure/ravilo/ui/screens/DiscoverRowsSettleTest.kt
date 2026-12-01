@@ -179,11 +179,12 @@ class DiscoverRowsSettleTest {
 
     /**
      * DEB-6651 (FR-R367-1) — a focused Coming Soon card with the remote put down: the list reaches one resting position and
-     * the page stops moving. Run under the pivot rule the TV's platform default applies, where the row's heading request and
-     * the card's own request both pin their tops to the pivot and (before the fix) re-scrolled between them for good.
+     * the page stops moving, whatever the window. Run under the pivot rule the TV's platform default applies, where the row's
+     * heading request and the card's own request both pin their tops to the pivot and (before the fix) re-scrolled between
+     * them for good; and under the platform default of a phone or desktop, which the row's request never fought.
      */
-    @Test fun `Coming Soon stops moving after a focus move under the TV's pivot rule`() {
-        render(DiscoverSegment.COMING_SOON, pivot = true)
+    private fun comingSoonStops(pivot: Boolean) {
+        render(DiscoverSegment.COMING_SOON, pivot = pivot)
         press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)   // the tab, the chips, day 1
         for (day in 2..4) {
             rule.mainClock.autoAdvance = false
@@ -191,11 +192,31 @@ class DiscoverRowsSettleTest {
             val seen = mutableListOf<Rect>()
             repeat(300) { rule.mainClock.advanceTimeByFrame(); seen.add(focusedBounds()) }
             val lastMotion = seen.zipWithNext().indexOfLast { it.first != it.second }
-            println("DEB6651 day $day: last moving frame=$lastMotion of ${seen.size}, rests at ${seen.last()}")
+            println("DEB6651 pivot=$pivot day $day: last moving frame=$lastMotion of ${seen.size}, rests at ${seen.last()} screen=$screenH")
             assertTrue(lastMotion < 60, "day $day: the list was still moving at frame $lastMotion of ${seen.size}")
+            assertTrue(seen.last().bottom <= screenH, "day $day: the focused card rests on screen")
             rule.mainClock.autoAdvance = true
         }
+        // Up again: the heading request has to settle too, and the heading has to be in view.
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        val seen = mutableListOf<Rect>()
+        repeat(300) { rule.mainClock.advanceTimeByFrame(); seen.add(focusedBounds()) }
+        assertTrue(seen.zipWithNext().indexOfLast { it.first != it.second } < 60, "Up: the list was still moving")
+        rule.mainClock.autoAdvance = true
     }
+
+    @Test fun `Coming Soon stops moving after a focus move under the TV's pivot rule`() = comingSoonStops(pivot = true)
+
+    @Test fun `Coming Soon stops moving under the platform default`() = comingSoonStops(pivot = false)
+
+    // The windows a TV or a desktop gives: 853 x 480 dp (a low-density 480p panel), 960 x 540 (the 720p / 1080p / 4K TVs,
+    // by their density) is the default above, 1280 x 720 and 1920 x 1080 dp (a desktop window, a TV at 1x). A 360 dp-tall window
+    // leaves Discover's list ~140 dp, too short to show the first card at all, so it is no case.
+    @Config(qualifiers = "w853dp-h480dp") @Test fun `Coming Soon stops under the pivot rule in a 853 x 480 dp window`() = comingSoonStops(true)
+    @Config(qualifiers = "w1280dp-h720dp") @Test fun `Coming Soon stops under the pivot rule in a 1280 x 720 dp window`() = comingSoonStops(true)
+    @Config(qualifiers = "w1920dp-h1080dp") @Test fun `Coming Soon stops under the pivot rule in a 1920 x 1080 dp window`() = comingSoonStops(true)
+    @Config(qualifiers = "w1920dp-h1080dp") @Test fun `Coming Soon stops under the platform default in a 1920 x 1080 dp window`() = comingSoonStops(false)
 
     @Config(qualifiers = "w1000dp-h600dp")
     @Test fun `a Request row settles in a 600 dp-tall window`() = requestWalk(2)
