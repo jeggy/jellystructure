@@ -91,6 +91,20 @@ class SessionWireTest {
         assertEquals("L", lenient.decodeFromString(SessionQueueReport.serializer(), """{"item_id":"i","sub_size":"L"}""").subSize)
     }
 
+    // DEB-6646 (one-remote FR-14) — *Playing from* is optional both ways, and the reorder is the op that already exists.
+    @Test fun playingFromIsOptionalOnTheReportAndTheDetailAndReorderIsQueueMove() {
+        val v = SessionView(id = "s", revision = 1, owner = SessionOwner("u", "Anna"), kind = "music", target = SessionTarget("app", "d", "Mac", "computer"), state = "playing")
+        assertNull(lenient.decodeFromString(SessionQueueReport.serializer(), """{"item_id":"i","queue":["i","j"]}""").playingFrom, "an older app reports none")
+        assertNull(lenient.decodeFromString(SessionDetail.serializer(), Json.encodeToString(SessionView.serializer(), v).let { """{"session":$it}""" }).playingFrom, "an older server sends none")
+        assertEquals("Harbour Lights", lenient.decodeFromString(SessionQueueReport.serializer(), """{"item_id":"i","playing_from":"Harbour Lights"}""").playingFrom)
+        val sent = Json.encodeToString(SessionDetail.serializer(), SessionDetail(session = v, playingFrom = "Harbour Lights"))
+        assertTrue("\"playing_from\":\"Harbour Lights\"" in sent, sent)
+        assertEquals("Harbour Lights", lenient.decodeFromString(SessionDetail.serializer(), sent).playingFrom)
+        // The reorder: no second op, the one every holder already obeys.
+        assertTrue("queue_move" in SESSION_OPS_CONTROL)
+        assertEquals(RemoteCommand.QueueMove(3, 5), sessionRemoteCommand(SessionCommandRequest(op = "queue_move", index = 3, to = 5)))
+    }
+
     // DEB-2667 (one-remote FR-2, FR-14) — next-up and the series name are additive, and the cancel is an op like the rest.
     @Test fun aNextUpCancelReadsAsThePlayersOwnControlAndTheReceiversNextupCancel() {
         assertEquals(RemoteCommand.NextUpCancel, sessionRemoteCommand(SessionCommandRequest(op = "nextup_cancel")))

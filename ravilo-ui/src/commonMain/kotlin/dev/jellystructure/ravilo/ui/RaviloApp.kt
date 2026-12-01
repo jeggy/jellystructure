@@ -2290,12 +2290,14 @@ fun RaviloApp(
                 val cur = st.current ?: return@collect
                 if (dev.jellystructure.ravilo.ui.music.MusicCast.linked.value || st.book != null) return@collect
                 val ids = st.queue.map { it.id }
-                val key = dev.jellystructure.ravilo.ui.sessions.QueueKey(ids, st.index, st.shuffle, st.repeat.name.lowercase())
+                // DEB-6646 (FR-14) — what the queue came from, worded as this app's own remote words it (and absent where it draws no line).
+                val from = st.context?.let { c -> if (c.kind == "played" || c.label.isNotBlank()) dev.jellystructure.ravilo.ui.music.contextLabelIn(c, lang) else null }
+                val key = dev.jellystructure.ravilo.ui.sessions.QueueKey(ids, st.index, st.shuffle, st.repeat.name.lowercase(), from)
                 if (key == last) return@collect
                 last = key
                 dev.jellystructure.ravilo.ui.sessions.SessionRemote.reportQueue(dev.jellystructure.shared.tv.SessionQueueReport(
                     itemId = cur.id, queue = ids, queueRev = dev.jellystructure.ravilo.ui.sessions.queueRevOf(ids), queueIndex = st.index,
-                    shuffle = st.shuffle, repeat = st.repeat.name.lowercase(),
+                    shuffle = st.shuffle, repeat = st.repeat.name.lowercase(), playingFrom = from,
                 ))
             }
         }

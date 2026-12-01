@@ -221,6 +221,7 @@ private fun PlayingFromLine(face: MusicFace, remote: OneRemote) {
     val text = when {
         face.book != null -> face.book.detail.title
         face.context != null -> if (face.context.kind == "played" || face.context.label.isNotBlank()) str("music.from", mapOf("x" to contextLabel(face.context))) else null
+        face.playingFrom != null -> str("music.from", mapOf("x" to face.playingFrom))   // DEB-6646 — the holder's own wording
         face.local -> str("music.now_playing")
         else -> null
     } ?: return
@@ -542,20 +543,20 @@ private fun UpNextSheet(visible: Boolean, remote: OneRemote, face: MusicFace, on
                                 .tap { onDismiss(); remote.actions.jumpTo(r.index) }.testTag("remote-up-next-${r.index}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // The grip reorders on this app's own queue; a place reached through the server does not take it.
+                            // The grip reorders this app's own queue, or a place that obeys `queue_move` (DEB-6646); any other place does not take it.
                             Box(
-                                Modifier.size(36.dp).then(if (!face.local) Modifier else Modifier.pointerInput(r.index) {
+                                Modifier.size(36.dp).then(if (!face.canReorder || remote.model.viewOnly) Modifier else Modifier.pointerInput(r.index) {
                                     detectVerticalDragGestures(
                                         onDragStart = { dragging = i; dragDy = 0f },
                                         onDragEnd = {
                                             val to = (r.index + (dragDy / rowPx).roundToInt()).coerceIn((now?.index ?: -1) + 1, (now?.index ?: -1) + up.size)
-                                            if (to != r.index) MusicPlayback.move(r.index, to)
+                                            if (to != r.index) remote.actions.moveQueue(r.index, to)
                                             dragging = null; dragDy = 0f
                                         },
                                         onDragCancel = { dragging = null; dragDy = 0f },
                                         onVerticalDrag = { _, d -> dragDy += d },
                                     )
-                                }),
+                                }).testTag("remote-up-next-grip-${r.index}"),
                                 contentAlignment = Alignment.Center,
                             ) { MusicGlyph(MusicIcon.DRAG, colors.textDim, 20.dp) }
                             Text(r.title, color = colors.fg, fontSize = 16.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))

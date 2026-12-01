@@ -6,6 +6,11 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.moveBy
+import androidx.compose.ui.test.up
+import androidx.compose.ui.test.center
 import dev.jellystructure.ravilo.ui.remote.MusicExtras
 import dev.jellystructure.ravilo.ui.remote.MusicFace
 import dev.jellystructure.ravilo.ui.remote.OneRemote
@@ -145,6 +150,34 @@ class OneRemoteMusicTest {
         rule.onNodeWithTag("remote-more").performClick()
         // ⋯ opens the library's actions only: this device's own queue is not the place's.
         assertEquals(listOf("fav:t1:true", "place-more:t1"), doors.calls)
+    }
+
+    private fun serverDetail(from: String?) = SessionDetail(
+        session = SessionView(id = "s", revision = 1, owner = SessionOwner("u", "Olivar"), kind = "music", target = SessionTarget("cast", "t", "Stue", "speaker"), state = "playing"),
+        queue = listOf(SessionQueueEntry("t1", "Cannery Lights"), SessionQueueEntry("t4", "Net Mender"), SessionQueueEntry("t5", "Rope and Salt")), queueIndex = 0, playingFrom = from,
+    )
+
+    @Test fun `a place reached through the server draws Playing from when its holder reports one`() {
+        val ops = setOf("play", "pause", "next", "previous", "jump")
+        draw(model(serverMusicFace(serverDetail("Harbour Lights"), null, ops), ops = ops))
+        rule.onAllNodesWithText("Playing from Harbour Lights").assertCountEquals(1)
+    }
+
+    @Test fun `a place reached through the server draws no Playing from line when its holder reports none`() {
+        val ops = setOf("play", "pause", "next", "previous", "jump")
+        draw(model(serverMusicFace(serverDetail(null), null, ops), ops = ops))
+        absent("remote-playing-from")
+    }
+
+    @Test fun `dragging a row of Up next on a place that obeys queue_move sends the move`() {
+        val ops = setOf("play", "pause", "next", "previous", "jump", "queue_move")
+        val rec = RecordingActions()
+        draw(model(serverMusicFace(serverDetail(null), null, ops), ops = ops), rec)
+        rule.onNodeWithTag("remote-up-next").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("remote-up-next-grip-1", useUnmergedTree = true).performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, 200f)); up() }
+        rule.waitForIdle()
+        assertEquals(listOf("move:1:2"), rec.calls)
     }
 
     @Test fun `a place that cannot jump still lists the queue`() {

@@ -45,6 +45,7 @@ internal class RecordingActions : RemoteActions {
     override fun setShuffle(on: Boolean) { calls += "shuffle:$on" }
     override fun setRepeat(mode: String) { calls += "repeat:$mode" }
     override fun jumpTo(index: Int) { calls += "jump:$index" }
+    override fun moveQueue(from: Int, to: Int) { calls += "move:$from:$to" }
 }
 
 internal object NoActions : RemoteActions {

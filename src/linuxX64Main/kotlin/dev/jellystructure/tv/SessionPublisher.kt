@@ -234,6 +234,7 @@ class SessionPublisher(
             volume = s.options.volume, muted = s.options.muted == true,
             ops = if (s.live) (control?.opsOf(s) ?: opsOf(s)) else emptyList(),
             addable = s.options.addable,
+            playingFrom = s.options.playingFrom.takeIf { visible },
         )
     }
 

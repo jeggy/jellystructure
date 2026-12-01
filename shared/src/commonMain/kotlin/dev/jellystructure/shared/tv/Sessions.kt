@@ -333,6 +333,9 @@ data class SessionQueueReport(
     @SerialName("next_up") val nextUp: SessionNextUp? = null,
     /** R371 — the rooms of a Cast group, as the app holding the link sees them. */
     val members: List<SessionRoom>? = null,
+    /** DEB-6646 (one-remote FR-14) — what a song's queue came from (an album's or a playlist's name), as the app holding the queue
+     *  words it; null = not reported (an older app, or a queue with no origin), and a remote draws no *Playing from* line. */
+    @SerialName("playing_from") val playingFrom: String? = null,
 )
 
 /** `GET /api/tv/playback/sessions/{id}` — what a remote needs beyond the row (dev review item 5). The queue is a window
@@ -362,6 +365,8 @@ data class SessionDetail(
     val ops: List<String> = emptyList(),
     /** R371 — the speakers that can join, as the app holding the link reported them; null = not known. */
     val addable: List<SessionRoom>? = null,
+    /** DEB-6646 — [SessionQueueReport.playingFrom], passed through; absent = no *Playing from* line. */
+    @SerialName("playing_from") val playingFrom: String? = null,
 )
 
 /** `{"type":"session_detail", …}` — only to the session's attached controllers (dev review item 5). */

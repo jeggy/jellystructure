@@ -175,6 +175,8 @@ internal data class SessionOptions(
     @SerialName("subtitle_index") val subtitleIndex: Int? = null,
     /** DEB-2961 — the caption size the target's film player reported (`S` · `M` · `L`); null = not reported. */
     @SerialName("sub_size") val subSize: String? = null,
+    /** DEB-6646 — what the target's song queue came from, as it worded it; null = not reported. */
+    @SerialName("playing_from") val playingFrom: String? = null,
     /** DEB-2667 — the next-up card the target's film player last reported, stamped on receipt; null = none showing. */
     @SerialName("next_up") val nextUp: dev.jellystructure.shared.tv.SessionNextUp? = null,
     /** Did the target report its queue (so `expect_index` / `queue_rev` mean something)? */
@@ -1077,6 +1079,8 @@ class PlaybackSessions(
                 // DEB-2667 — a snapshot, not a sticky value: a report without one is the card gone. An unchanged card keeps its stamp.
                 nextUp = nextUpStamped(r.nextUp, now()),
                 rooms = r.members ?: cur.options.rooms,
+                // A snapshot like the next-up card: a report without one is a queue with no origin. A film's tracks-only report keeps it.
+                playingFrom = if (tracksOnly) cur.options.playingFrom else r.playingFrom?.takeIf { it.isNotBlank() },
             )
             if (!placeMoved && o == cur.options) return@withLock
             val next = cur.copy(queueIndex = queueIndex, options = o,

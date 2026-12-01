@@ -209,4 +209,6 @@ private class SessionActions(private val id: String) : RemoteActions {
     override fun setShuffle(on: Boolean) = send(SessionCommandRequest(op = "set_shuffle", on = on))
     override fun setRepeat(mode: String) = send(SessionCommandRequest(op = "set_repeat", mode = mode))
     override fun jumpTo(index: Int) = send(SessionCommandRequest(op = "jump", index = index))
+    // DEB-6646 — the op R369 already carries and the app holding the queue already acts on.
+    override fun moveQueue(from: Int, to: Int) = send(SessionCommandRequest(op = "queue_move", index = from, to = to))
 }

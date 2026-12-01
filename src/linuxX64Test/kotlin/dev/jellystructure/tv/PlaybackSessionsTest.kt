@@ -143,6 +143,26 @@ class PlaybackSessionsTest {
         assertEquals(listOf<SessionChange>(SessionChange.State(id)), pushes, "a pick on the TV is a state change")
     }
 
+    @Test fun `a queue's origin reported by its holder is kept as detail and replaced by the next report and kept through a tracks-only one`() = runBlocking {
+        // DEB-6646 (one-remote FR-14) — *Playing from {context}* on a remote that reached the song through the server.
+        val s = service()
+        val mac = device("mac")
+        val id = s.onStart(mac, "song-1", 0, kindHint = SessionKind.MUSIC)
+        val queue = dev.jellystructure.shared.tv.SessionQueueReport(sessionId = id, itemId = "song-1", queue = listOf("song-1", "song-2"), queueIndex = 0)
+        s.onQueueReport(mac, queue)
+        assertEquals(null, s.get(id)!!.options.playingFrom, "an older app reports none")
+        val rev = s.get(id)!!.revision
+        pushes.clear()
+        s.onQueueReport(mac, queue.copy(playingFrom = "Harbour Lights"))
+        assertEquals("Harbour Lights", s.get(id)!!.options.playingFrom)
+        assertEquals(rev, s.get(id)!!.revision, "the origin is detail, not a move")
+        assertEquals(listOf<SessionChange>(SessionChange.Detail(id)), pushes)
+        s.onQueueReport(mac, dev.jellystructure.shared.tv.SessionQueueReport(sessionId = id, itemId = "song-1"))
+        assertEquals("Harbour Lights", s.get(id)!!.options.playingFrom, "a tracks-only report says nothing of the queue")
+        s.onQueueReport(mac, queue.copy(playingFrom = " "))
+        assertEquals(null, s.get(id)!!.options.playingFrom, "a queue with no origin draws no line")
+    }
+
     @Test fun `a failed room add is said on the session and the rooms stay`() = runBlocking {
         val s = service()
         val phone = device("pixel")

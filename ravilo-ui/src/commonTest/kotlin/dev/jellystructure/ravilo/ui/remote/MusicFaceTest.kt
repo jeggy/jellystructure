@@ -100,6 +100,18 @@ class MusicFaceTest {
         assertNull(serverMusicFace(detail(offset = 10, index = 3, size = 6), facts12, place).track)
     }
 
+    @Test fun `Playing from and the reorder grip follow what the place reports and obeys`() {
+        val d = detail(offset = 0, index = 0, size = 3)
+        val plain = serverMusicFace(d, null, place)
+        assertNull(plain.playingFrom, "an older holder reports none: no line")
+        assertFalse(plain.canReorder, "a place that does not obey queue_move shows no grip")
+        val face = serverMusicFace(d.copy(playingFrom = "Harbour Lights"), null, place + "queue_move")
+        assertEquals("Harbour Lights", face.playingFrom)
+        assertTrue(face.canReorder)
+        assertNull(serverMusicFace(d.copy(playingFrom = " "), null, place).playingFrom)
+        assertTrue(MusicFace(local = true).canReorder, "this app's own queue reorders as it did")
+    }
+
     @Test fun `the covers swipe is there only where the place offers next and previous`() {
         val d = detail(offset = 0, index = 0, size = 3)
         assertTrue(serverMusicFace(d, null, place).canSwipe)

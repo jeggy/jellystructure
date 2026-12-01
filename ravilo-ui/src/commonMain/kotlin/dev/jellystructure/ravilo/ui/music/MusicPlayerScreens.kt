@@ -118,6 +118,11 @@ internal fun playingGround(): Brush {
     else Brush.verticalGradient(listOf(colors.accentDim.copy(alpha = 0.6f), colors.background, colors.background))
 }
 
+/** [contextLabel] where no composition is reading the language: what a queue's origin is called in [lang] (DEB-6646 reports it to the server). */
+internal fun contextLabelIn(c: MusicContext, lang: String): String = when (c.kind) {
+    "played" -> dev.jellystructure.ravilo.ui.i18n.t("mhome.recent_played", lang); else -> c.label
+}
+
 @Composable
 internal fun contextLabel(c: MusicContext): String = when (c.kind) {
     "played" -> str("mhome.recent_played"); else -> c.label   // R326 (FR-R326-6) — a stale "mix" context keeps its own label

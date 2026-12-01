@@ -112,6 +112,7 @@ internal object LocalMusicActions : RemoteActions {
         repeat(3) { if (MusicPlayback.state.value.repeat != want) MusicPlayback.cycleRepeat() }
     }
     override fun jumpTo(index: Int) { touch(); MusicPlayback.playAt(index) }
+    override fun moveQueue(from: Int, to: Int) { MusicPlayback.move(from, to) }
     override fun selectAudio(trackId: Long?) {}
     override fun selectSubtitle(trackId: Long?) {}
     override fun nextUpPlay() {}

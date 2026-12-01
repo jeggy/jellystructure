@@ -136,6 +136,8 @@ interface RemoteActions {
     fun setRepeat(mode: String) {}
     /** *Up next*: the row a tap jumps to, by its place in the queue (DEB-2225, FR-3). */
     fun jumpTo(index: Int) {}
+    /** *Up next*'s reorder: the row at [from] lands at [to], both in the whole queue's numbering (DEB-6646; the wire's `queue_move`). */
+    fun moveQueue(from: Int, to: Int) {}
     /** *Try again* — ask the place where it is. */
     fun retry()
 }

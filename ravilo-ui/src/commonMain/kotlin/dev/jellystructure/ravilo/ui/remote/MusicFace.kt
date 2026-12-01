@@ -25,9 +25,15 @@ data class MusicFace(
     val local: Boolean = false,
     /** DEB-6646 — a place reached through the server that obeys `next` and `previous`: the cover's swipe is there. */
     val swipeable: Boolean = false,
+    /** DEB-6646 (FR-14) — *Playing from {context}* as the app holding the queue worded it; null = no line. */
+    val playingFrom: String? = null,
+    /** DEB-6646 — *Up next* takes a drag: the place obeys `queue_move` (the holder's own queue always does). */
+    val reorderable: Boolean = false,
 ) {
     /** The lyrics button shows only when the song has lyrics (FR-R322-4: absent, never greyed). */
     val hasLyrics: Boolean get() = track?.hasLyrics == true
+    /** The grip in *Up next*: this app's own queue, or a place that obeys `queue_move`. */
+    val canReorder: Boolean get() = local || reorderable
     /** The cover slides off on a swipe: this app's own queue, or a place that obeys both ops. */
     val canSwipe: Boolean get() = local || swipeable
     /** *Up next* is there when there is a queue to show: the song playing, and a song after it or before it. */
@@ -74,7 +80,10 @@ fun playingIdOf(d: SessionDetail): String? = d.queue.getOrNull(d.queueIndex - d.
 fun serverMusicFace(d: SessionDetail?, fetched: MusicTrackItem?, ops: Set<String>): MusicFace {
     val (now, up) = d?.let { upNextOf(it) } ?: (null to emptyList())
     val track = fetched?.takeIf { now != null && it.id == now.id }
-    return MusicFace(track = track, now = now, upNext = up, swipeable = "next" in ops && "previous" in ops)
+    return MusicFace(
+        track = track, now = now, upNext = up, swipeable = "next" in ops && "previous" in ops,
+        playingFrom = d?.playingFrom?.takeIf { it.isNotBlank() }, reorderable = "queue_move" in ops,
+    )
 }
 
 /** FR-4 — the state line of the remote of a playback on this device: *Playing here* / *Paused here*. */

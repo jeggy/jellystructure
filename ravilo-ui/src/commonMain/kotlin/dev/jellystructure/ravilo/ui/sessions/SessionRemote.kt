@@ -174,7 +174,7 @@ object SessionRemote {
 }
 
 /** R369 — what changed in a player's queue that the server must hear (review item 5: on change, never every tick). */
-data class QueueKey(val ids: List<String>, val index: Int, val shuffle: Boolean, val repeat: String)
+data class QueueKey(val ids: List<String>, val index: Int, val shuffle: Boolean, val repeat: String, val playingFrom: String? = null)
 
 /** R372 (owner decision 2) — every move starts 2 s back, music included, never below 0. */
 fun moveStartMs(positionMs: Long): Long = (positionMs - 2_000L).coerceAtLeast(0L)
