@@ -66,6 +66,24 @@ not only Android TV.
   while it waits for the retry, never the bare placeholder colour. Still no broken-image icon and no
   error text. The retry schedule above is unchanged, and a retry that succeeds crossfades over the
   fallback.
+- *Amendment 2026-12-01 (DEB-6761).* Waking from standby is when the network is least ready, and the
+  schedule was at its slowest there. QA on DEB-4398 case (a) saw row 2's posters arrive about 7.9 s after
+  the first frame of a resumed Home. That matches three attempts that each failed at once and then waits
+  of 1 s, 2 s and 4 s. Four changes, for every tile and for FR-7's pages, which use the same schedule and
+  signal:
+  1. **The wake window.** For 10 s after the app comes back on screen from 60 s or more away (FR-3's
+     threshold), a failed load is retried 1 s after it fails, however many attempts have failed before. A
+     failure inside the window does not count towards the schedule. The first failure after the window
+     waits 1 s, the next 2 s, and so on.
+  2. **A nudge starts the schedule again.** A tile retried by a nudge (network or foreground) that fails
+     again waits 1 s, then 2 s, as FR-7.3 already says for a page. It does not move on to the next step of
+     a schedule it had already partly used.
+  3. **"The network becomes available" includes becoming usable.** On Android, the signal is nudged both
+     when the default network appears and when it gains `NET_CAPABILITY_VALIDATED`. A TV often reports
+     its Wi-Fi as connected some time before it can carry traffic.
+  4. **No retries while the app is off screen.** A failed tile, or a page, whose wait ends while the app
+     is off screen waits for the app's return instead of retrying. The return nudges it. FR-R293-2 says a
+     backgrounded Ravilo makes no network requests of its own, and this rule had broken that.
 
 ### FR-2 — Artwork has its own lane
 
@@ -92,6 +110,21 @@ and REST requests then open new sockets instead of waiting out dead ones.
    first two rows are enqueued at once. They are requested at the same sizes the tiles will ask for,
    so that a viewer who opens the app and scrolls straight down sees posters, not placeholders. This
    is the cold-start half of DEB-4290.
+
+- *Amendment 2026-12-01 (DEB-6761).* Two holes, both found on DEB-4398 case (a) run 1. That run was the
+  first standby after a fresh sign-in.
+  1. **The warm-up also runs when there was no snapshot.** FR-4.3's warm-up ran only when Home seeded
+     from a snapshot. A fresh sign-in, a cleared cache or a new profile has no snapshot, so row 2's posters
+     were never fetched until the viewer scrolled to them, and the first such scroll came after a
+     standby. Now the same list (`homeSeedWarmUrls`) is also enqueued when the first feed of a session
+     lands with no snapshot, at the same sizes, once per session.
+  2. **The hero holds still while the app is off screen.** The hero's auto-advance and its prefetch of the
+     next two slides run only while the app is on screen (`rememberAppOnScreen()`) as well as while the
+     hero is in view (DEB-4283). A TV put into standby on Home comes back on the slide it left, whose
+     backdrop and logo the cache already holds. It no longer comes back on a slide chosen while nobody
+     watched, whose image is fetched on a network that has only just woken. Prefetching the next slides
+     while off screen was also a request FR-R293-2 forbids. QA saw the hero with no backdrop and no logo
+     for at least 1.7 s.
 
 ### FR-5 — The server makes every size the TV asks for
 
@@ -134,6 +167,19 @@ The four cases:
   longer exists on any of them. Downgrading the owner's own app on the Stue TV to recover it would cost more than the
   comparison is worth. The After run is judged on the absolute bounds under **Pass** above. Those bounds never needed a
   baseline. Which of the three gaps in *What was measured* fired on the Stue TV stays unproven on the device.
+- *Amendment 2026-12-01 (DEB-6761).* Case (a) failed in 1 of 3 runs on DEB-4398, and only the first run after a fresh
+  sign-in had nothing cached yet. From outside the device QA could not tell a trimmed cache from requests that failed.
+  1. **The app says which it was.** On Android, every artwork load that fails writes one logcat line under the tag
+     `RaviloArtwork`. The line gives the failure's exception class, the HTTP status if there was one, the attempt
+     number, whether the wake window (FR-1, 2026-12-01) was open, and the milliseconds since the app came on screen.
+     It never contains the URL. Each return on screen after 60 s or more writes one line with the disk cache's size
+     and the memory cache's size, both in bytes. A memory cache at 0 says Android trimmed it during the standby.
+     These lines go to logcat only, never to the server.
+  2. **Case (a) is re-run three times, each from a fresh sign-in.** For each run: sign out, sign in, and leave Home
+     at the top without scrolling. Put the TV in standby for 10 minutes or more, then wake it and open Ravilo. Scroll
+     to rows 1 and 2 once the first frame is drawn. Record the `RaviloArtwork` lines with every run. **Pass:** the
+     hero's backdrop and logo, and the posters of rows 1 and 2, are drawn within 1 s of the first frame in all three
+     runs. A run that misses the bound still counts as evidence if its log lines name the cause.
 
 ### FR-7 — A page whose own load failed is tried again (added 2026-11-30, DEB-6552)
 
