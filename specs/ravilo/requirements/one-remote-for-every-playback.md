@@ -585,3 +585,16 @@ names and leave every installed Mac, Android and Chromecast receiver ignoring th
 *(Tests: `SessionWireTest` — `playing_from` absent decodes to null on the report and the detail, present round-trips, an
 old payload without it still decodes; `WireCompatTest` stays green; `MusicFaceTest` — the line and the grip follow the
 detail and the ops; `OneRemoteMusicTest` — a server-road remote draws the line and the grip, and drops them without.)*
+
+## Amendment 2026-12-01 (d) — a version chip is not a button; the read route stays (DEB-2185)
+
+Bárður's review of slice 3b (DEB-6646, `48bdf684e` + `15a12859f`):
+
+- **The chip tap is withdrawn.** The first 2026-12-01 amendment says *a tap on a chip plays that version at the place*.
+  That contradicts R344 (*"The viewer cannot change a version. A chip is not a button"*), which no later spec changed,
+  and no remote has ever drawn a tappable chip. On every remote, whichever road it is reached by, the version chips and
+  *Bonus* are labels, as they are on this device's own remote. Slice 3b built it this way, and nothing is owed.
+- **`GET /api/tv/music/track/{id}` (amendment (b)) is the source for the song's facts.** The holder does not report them.
+  The route keeps the wire on the session small, answers from the viewer's own libraries (so it can never show a song the
+  viewer could not open), and serves any future remote that has only a song id. An older server answering 404 keeps
+  today's behaviour, as (b) says.
