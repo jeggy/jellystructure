@@ -23,7 +23,9 @@ import dev.jellystructure.subtitles.SubtitleVerdicts
 import dev.jellystructure.subtitles.Verdict
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -455,7 +457,8 @@ class BazarrSteering(
                 val fresh = q.checkByPath(r.sidecar_path).executeAsOneOrNull()
                 val outcome = if (fresh == null || FitGroup.of(fresh) != group) FixOutcome.notDone(FixWords.LEFT_GROUP)
                 else runCatching { fixRow(fresh) }.getOrElse {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    // phase 310 — only the run's own cancellation is rethrown; a CancellationException out of a Bazarr call is that one subtitle failing
+                    if (it is kotlinx.coroutines.CancellationException && !currentCoroutineContext().isActive) throw it
                     Logger.warn("subtitle fix failed for ${r.sidecar_path.substringAfterLast('/')}: ${it.message}", "subtitles")
                     FixOutcome.notDone(FixWords.failed(it.message))
                 }
