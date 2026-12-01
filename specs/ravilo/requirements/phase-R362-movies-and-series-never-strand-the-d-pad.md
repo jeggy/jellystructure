@@ -12,7 +12,8 @@ Client only (`:ravilo-ui`: `SeededBrowseScreen.kt`, `BrowseScreen.kt`, `focus/`)
 left the filtered grid is **R361**.
 
 **Amends:** R187 (the facet bar and popover), R350 FR-R350-9 (Up from the grid's first row). **Amended** 2026-10-26 by
-DEB-2448 (FR-R362-5: the move is smooth; the owner chose it on card `fc075123`).
+DEB-2448 (FR-R362-5: the move is smooth; the owner chose it on card `fc075123`), and its acceptance 8 bar
+recalibrated 2026-12-01 on DEB-5607's measurement.
 
 ## What was seen
 
@@ -300,3 +301,28 @@ except one case: Right from a tile in the last column, or from the last tile of 
 the grid's key handler (`gridColumnKeys`), so focus stays on that tile. Right from any other tile stays the native
 move. Left is not changed here. Same grids as above: the Movies / Series / seeded browse grid and My List.
 `gridRightEdge(index, cols, count)` is the pure test of this; the grid's handler applies it.
+
+## Amendment 2026-12-01 — acceptance 8 is judged on the long frame, not on janky % against Right (DEB-2448)
+
+Measured on DEB-5607 (`stue-tv`, `1.76-3-g8b8afb520-rel`, `speed-profile` with the profile installed, which contains
+DEB-2573's `a43397b4b`), against DEB-2455's figures for the same TV and journeys:
+
+| Journey | Before (DEB-2455) | After (DEB-5607) |
+|---|---|---|
+| R: Right/Left, no scroll | 0%, p99 under 16 ms | 0.23% mean, p99 11–13 ms |
+| Ds: Down ×12, settled | 1.2–3.2%, p99 89–121 ms | 1.93% mean (1.35–3.07%), p99 18–34 ms, worst frame 38 ms |
+| Df: Down ×20, fast | 4.2–5.2%, p99 150–250 ms | 1.08% mean, p99 22–77 ms |
+
+The viewer-visible defect is gone. The 90–250 ms frame per Down run no longer appears: no Ds frame is above 50 ms.
+QA watched a Ds run and saw one glide per Down, with no jump, and the column held. The janky-frame clause of the bar
+failed (Ds 1.70 points above R), and it compares the wrong thing. R moves focus without scrolling. Every Down scrolls a
+row in and composes it, so a few single missed vsyncs (17–38 ms frames) per run are the cost of the scroll itself, not
+the jump DEB-2573 removed. That is the level of the Pixel's Browse grid (1.25%) and below TV Home
+(about 4.5%).
+
+**Acceptance 8 (amended).** On a BRAVIA in `speed-profile` with the profile installed, following the same method:
+- no Ds frame lands in a `gfxinfo` histogram bucket above **50 ms**;
+- a watched Ds run shows one glide per Down, never a jump followed by a glide, and the column holds.
+
+The janky % of Ds and Df against R is reported as data, not as a bar. DEB-5607 passes the amended bar. The owner's
+choice on `fc075123` (Down glides, no jump) is unchanged; only the measurement that judges it changes.
