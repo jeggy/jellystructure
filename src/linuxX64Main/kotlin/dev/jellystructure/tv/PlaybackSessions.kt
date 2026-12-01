@@ -781,7 +781,7 @@ class PlaybackSessions(
                         kind = kind, itemId = itemId, bookId = book ?: cur.bookId, queue = queue, queueIndex = if (cur.options.queueKnown) cur.queueIndex else 0,
                         loadDeadline = null,
                         positionMs = positionMs, positionAt = t, state = SessionState.STARTING,
-                        options = cur.options.withPlan(plan).copy(directPlay = directPlay),
+                        options = cur.options.withPlan(plan).copy(directPlay = directPlay, nextUp = cur.options.nextUp.takeIf { sameItem }),
                         revision = cur.revision + 1, jellyfinPlaySessionId = jellyfinPlaySessionId,
                         reconnecting = false, reconnectDeadline = null, stopHoldUntil = null, offline = false, offlineSince = null,
                         updatedAt = t,
@@ -916,7 +916,9 @@ class PlaybackSessions(
                 // FR-R372-13 — the row has reported for itself now, so a later reap may not read it as a failed load.
                 everReported = true,
                 positionMs = positionMs, positionAt = t, state = state, loadDeadline = null,
-                options = if (volumePercent != null) cur.options.copy(volume = volumePercent, muted = muted) else cur.options,
+                // DEB-6803 (one-remote FR-2) — the next-up card belongs to the item that reported it: another item now plays, so it is gone.
+                options = cur.options.let { o -> if (cur.itemId != itemId) o.copy(nextUp = null) else o }
+                    .let { o -> if (volumePercent != null) o.copy(volume = volumePercent, muted = muted) else o },
                 revision = if (changed) cur.revision + 1 else cur.revision,
                 // R372 (FR-R372-8) — a report from the place clears `offline` and, with it, the 10 min clock: the
                 // session is paused-with-a-place on the 4 h window, and a genuine later loss starts a new spell.
@@ -1077,7 +1079,8 @@ class PlaybackSessions(
                 audioTracks = r.audioTracks, subtitleTracks = r.subtitleTracks, audioIndex = r.audioIndex, subtitleIndex = r.subtitleIndex,
                 subSize = r.subSize?.takeIf { it in dev.jellystructure.shared.tv.SUBTITLE_SIZES } ?: cur.options.subSize,
                 // DEB-2667 — a snapshot, not a sticky value: a report without one is the card gone. An unchanged card keeps its stamp.
-                nextUp = nextUpStamped(r.nextUp, now()),
+                // DEB-6803 — and a card reported for an item the session has moved off (a late report of the old player) is not drawn.
+                nextUp = nextUpStamped(r.nextUp.takeIf { r.itemId == cur.itemId }, now()),
                 rooms = r.members ?: cur.options.rooms,
                 // A snapshot like the next-up card: a report without one is a queue with no origin. A film's tracks-only report keeps it.
                 playingFrom = if (tracksOnly) cur.options.playingFrom else r.playingFrom?.takeIf { it.isNotBlank() },

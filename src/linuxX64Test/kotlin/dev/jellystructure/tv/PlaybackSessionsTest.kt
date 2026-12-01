@@ -143,6 +143,36 @@ class PlaybackSessionsTest {
         assertEquals(listOf<SessionChange>(SessionChange.State(id)), pushes, "a pick on the TV is a state change")
     }
 
+    @Test fun `the next-up card goes the moment the TV advances to another episode whether a start or a progress report says so`() = runBlocking {
+        // DEB-6803 (one-remote FR-2): the card belongs to the episode that reported it. The new episode's player has nothing
+        // to report yet, so nothing but the session itself can clear it; a remote drew *Play in 0s* over the next episode for ~25 s.
+        val card = dev.jellystructure.shared.tv.SessionNextUp(secs = 12, title = "Next Episode")
+        val s = service()
+        val tv = device("living-tv", kind = "tv")
+        val id = s.onStart(tv, "ep-1", 0)
+        s.onQueueReport(tv, dev.jellystructure.shared.tv.SessionQueueReport(itemId = "ep-1", nextUp = card))
+        assertEquals(12, s.get(id)!!.options.nextUp?.secs, "the card is mirrored while its episode plays")
+
+        // By a start (a running-out advance): the join keeps the session and drops the card in the same state push.
+        now += 3_000
+        pushes.clear()
+        assertEquals(id, s.onStart(tv, "ep-2", 0))
+        assertNull(s.get(id)!!.options.nextUp, "a start of another episode clears the card")
+        assertTrue(SessionChange.State(id) in pushes, "and the controllers are told at once, not at the next report")
+
+        // A late report of the old player's card must not bring it back.
+        s.onQueueReport(tv, dev.jellystructure.shared.tv.SessionQueueReport(sessionId = id, itemId = "ep-1", nextUp = card))
+        assertNull(s.get(id)!!.options.nextUp, "a card reported for the episode the session left is not kept")
+
+        // By a progress report that names the next episode before its start does.
+        s.onQueueReport(tv, dev.jellystructure.shared.tv.SessionQueueReport(itemId = "ep-2", nextUp = card))
+        assertEquals(12, s.get(id)!!.options.nextUp?.secs)
+        s.onProgress(tv, "ep-2", 5_000, paused = false, sessionId = id)
+        assertEquals(12, s.get(id)!!.options.nextUp?.secs, "a heartbeat of the same episode keeps its card")
+        s.onProgress(tv, "ep-3", 1_000, paused = false, sessionId = id)
+        assertNull(s.get(id)!!.options.nextUp, "a progress report for another episode clears it")
+    }
+
     @Test fun `a queue's origin reported by its holder is kept as detail and replaced by the next report and kept through a tracks-only one`() = runBlocking {
         // DEB-6646 (one-remote FR-14) — *Playing from {context}* on a remote that reached the song through the server.
         val s = service()
