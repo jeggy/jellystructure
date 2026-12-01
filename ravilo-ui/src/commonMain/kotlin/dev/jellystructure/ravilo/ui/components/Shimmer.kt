@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -241,8 +242,11 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
                         else ReservedBlock(80.dp, brush) { Text("2001", fontSize = 15.sp, maxLines = 1, softWrap = false) }
                         ReservedBlock(96.dp, brush, RoundedCornerShape(7.dp)) { CertBadge(RatingBadge(region = "US", code = "PG", tier = 1)) }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    ReservedBlock(260.dp, brush, RoundedCornerShape(50)) { GenreChipRow(genres = listOf("Genre"), onGenreSelect = null) }
+                    // DEB-6826 (FR-4) — the genre row only when the card has a genre; the loaded page draws none otherwise.
+                    if (card.genre != null) {
+                        Spacer(Modifier.height(10.dp))
+                        ReservedBlock(260.dp, brush, RoundedCornerShape(50)) { GenreChipRow(genres = listOf("Genre"), onGenreSelect = null) }
+                    }
                     Spacer(Modifier.height(8.dp))
                     ReservedBlock(230.dp, brush) { AudioSubtitleFlagLine(listOf("en"), listOf("en")) }
                     if (page == DetailShellPage.SERIES) {
@@ -264,6 +268,17 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
                         // The resume kicker's reserved line (8 dp gap, a 14 sp line).
                         Spacer(Modifier.height(8.dp))
                         ReservedBlock(200.dp, brush) { Text("0", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        // DEB-6826 (FR-4) — R149's next-airing line (6 dp gap, a dot and a 13 sp line), when the card has an upcoming episode.
+                        if (card.upcomingEpisode != null) {
+                            Spacer(Modifier.height(6.dp))
+                            ReservedBlock(260.dp, brush) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(6.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("0", fontSize = 13.sp, fontFamily = dev.jellystructure.ravilo.ui.theme.Sora)
+                                }
+                            }
+                        }
                     }
                 } else if (year != null) Text(year.toString(), color = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
                 else Box(Modifier.width(240.dp).height(20.dp).skeleton(RoundedCornerShape(10.dp), brush))
@@ -273,8 +288,14 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
                 modifier = Modifier.padding(horizontal = raviloHPad).testTag(DETAIL_SKELETON_ACTIONS),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Box(Modifier.width(160.dp).height(44.dp).skeleton(RoundedCornerShape(12.dp), brush))
-                Box(Modifier.width(140.dp).height(44.dp).skeleton(RoundedCornerShape(12.dp), brush))
+                // DEB-6826 (FR-4) — with a card, each block is the loaded button's own height on this client, not a constant.
+                if (card != null && page != null) {
+                    ReservedBlock(160.dp, brush, RoundedCornerShape(12.dp)) { RaviloButton(label = "Play") }
+                    ReservedBlock(140.dp, brush, RoundedCornerShape(12.dp)) { RaviloButton(label = "Watched", style = ButtonStyle.GHOST) }
+                } else {
+                    Box(Modifier.width(160.dp).height(44.dp).skeleton(RoundedCornerShape(12.dp), brush))
+                    Box(Modifier.width(140.dp).height(44.dp).skeleton(RoundedCornerShape(12.dp), brush))
+                }
             }
         }
     }
