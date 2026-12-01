@@ -11,6 +11,13 @@ import { test, expect } from "@playwright/test";
 
 const WEB = process.env.RAVILO_WEB_URL ?? "http://localhost:8082";
 
+// Chromium (149) refuses a fetch from a page that is not a secure context to a private or loopback address before CORS is asked — and the
+// test stack is plain http between two private container addresses (ravilo-web -> app), where production is https between two public
+// names. That block ends in the same `Failed to fetch` a missing Access-Control-Allow-Origin does, so it is switched off for this spec only;
+// CORS itself is left on. Measured locally with the flag off and on against a server that sends the header and one that does not: the
+// first still reads the 401, the second still fails with "No 'Access-Control-Allow-Origin' header".
+test.use({ launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks"] } });
+
 test("a revoked device token is a 401 the Ravilo Web page can read, not a failed fetch", async ({ page, request }) => {
   test.setTimeout(30_000);
 
