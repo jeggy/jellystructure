@@ -27,6 +27,13 @@ internal object CastRoomVolume {
     /** What the shared browse ([AndroidCastDiscovery], R378/DEB-5251) has found so far. */
     private fun seen(): List<CastDevice> = AndroidCastDiscovery.found.value
 
+    /** The room's device among [seen], with how it matched. */
+    private fun match(castDeviceId: String, roomName: String?): Pair<CastDevice, RoomMatchBy>? {
+        val devices = seen()
+        val m = matchCastRoom(devices.map { CastRoomCandidate(it.id, it.name, it.kind == "group") }, castDeviceId, roomName) ?: return null
+        return devices.first { it.id == m.candidate.id && it.name == m.candidate.name } to m.by
+    }
+
     suspend fun set(castDeviceId: String, roomName: String?, percent: Int): Boolean = withContext(Dispatchers.IO) {
         val level = percent.coerceIn(0, 100) / 100.0
         val m = find(castDeviceId, roomName)
@@ -37,14 +44,14 @@ internal object CastRoomVolume {
     }
 
     /** The room's device: from what the browse already holds, else browsing (the shared browse, held only meanwhile) until it shows. */
-    private suspend fun find(castDeviceId: String, roomName: String?): RoomMatch? {
-        matchCastRoom(seen(), castDeviceId, roomName)?.let { return it }
+    private suspend fun find(castDeviceId: String, roomName: String?): Pair<CastDevice, RoomMatchBy>? {
+        match(castDeviceId, roomName)?.let { return it }
         return browsing.withLock {
             AndroidCastDiscovery.acquire()
             try {
                 withTimeoutOrNull(FIND_TIMEOUT_MS) {
-                    var m = matchCastRoom(seen(), castDeviceId, roomName)
-                    while (m == null) { delay(FIND_POLL_MS); m = matchCastRoom(seen(), castDeviceId, roomName) }
+                    var m = match(castDeviceId, roomName)
+                    while (m == null) { delay(FIND_POLL_MS); m = match(castDeviceId, roomName) }
                     m
                 }
             } finally {
@@ -53,8 +60,8 @@ internal object CastRoomVolume {
         }
     }
 
-    private suspend fun write(m: RoomMatch, level: Double): Boolean {
-        val d = m.device
+    private suspend fun write(m: Pair<CastDevice, RoomMatchBy>, level: Double): Boolean {
+        val d = m.first
         var session: CastSession? = null
         val outcome = try {
             withTimeoutOrNull(WRITE_TIMEOUT_MS) {
@@ -71,7 +78,7 @@ internal object CastRoomVolume {
         } finally {
             session?.close("volume set")
         }
-        sessionLog("R371: room volume on ${d.name} (matched by ${m.by.name.lowercase()}, ${d.host}): $outcome")
+        sessionLog("R371: room volume on ${d.name} (matched by ${m.second.name.lowercase()}, ${d.host}): $outcome")
         return outcome.startsWith("SET_VOLUME")
     }
 }
