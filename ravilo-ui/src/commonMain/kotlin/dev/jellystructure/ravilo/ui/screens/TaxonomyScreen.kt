@@ -17,6 +17,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import dev.jellystructure.ravilo.ui.components.rememberShimmerBrush
+import dev.jellystructure.ravilo.ui.components.skeleton
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -119,10 +125,7 @@ fun TaxonomyContent(
     val titles = facets.titles[kind] ?: 0
     // R259 (FR-R259-7, owner decision 2026-09-17 on the stue TV) — 6-up on the TV for all three walls; R243's
     // 4-up / 5-up came from the mockup's 1920-px canvas and left tiles ~200 dp wide. Phone unchanged (2 / 3).
-    val perRow = when {
-        handset -> if (segment == DiscoverSegment.GENRES) 3 else 2
-        else -> TAXO_TV_COLUMNS
-    }
+    val perRow = taxonomyColumns(handset, segment)
     val rows = remember(list, perRow) { list.chunked(perRow) }
     // FR-R243-5 — the crumb the seeded page shows: `Discover · Networks` (the page title is the value).
     val crumb = "${str("nav.discover")} · ${discoverSegmentLabel(segment)}"
@@ -173,7 +176,7 @@ fun TaxonomyContent(
             ) {
                 item(key = "taxo-meta") {
                     // FR-R243-4 — "{n} networks · {n} titles", plus the scoped line when 216 says so.
-                    Row(Modifier.padding(horizontal = raviloHPad).padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.padding(horizontal = raviloHPad).padding(top = TAXO_META_TOP, bottom = TAXO_META_BOTTOM), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(str("tx.n_$kind", mapOf("n" to list.size.toString())), color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
                         Text("·", color = colors.textSecondary, fontSize = 15.sp)
                         Text(titleCountLabel(titles), color = colors.textSecondary, fontSize = 15.sp, fontFamily = Sora)
@@ -191,12 +194,13 @@ fun TaxonomyContent(
                 }
                 items(rows.size, key = { ri -> "taxo-row-$ri" }) { ri ->
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = raviloHPad).padding(top = if (ri == 0) 12.dp else 0.dp, bottom = 26.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = raviloHPad).padding(top = if (ri == 0) TAXO_FIRST_ROW_TOP else 0.dp, bottom = TAXO_ROW_BOTTOM)
+                            .then(if (ri == 0) Modifier.testTag(TAXONOMY_FIRST_ROW) else Modifier),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                     ) {
                         rows[ri].forEach { item ->
                             val key = "$kind:${item.name}"
-                            Box(Modifier.weight(1f)) {
+                            Box(Modifier.weight(1f).testTag(TAXONOMY_CELL)) {
                                 TaxonomyTile(
                                     item = item,
                                     genre = segment == DiscoverSegment.GENRES,
@@ -211,6 +215,72 @@ fun TaxonomyContent(
                         }
                         // keep the last row's cells the same width as a full row
                         repeat(perRow - rows[ri].size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** R259 (FR-R259-7) — a wall's tiles per row: the TV's 6, a phone's 2 (Genres 3). The loaded wall and its skeleton both read this. */
+internal fun taxonomyColumns(handset: Boolean, segment: DiscoverSegment): Int = when {
+    handset -> if (segment == DiscoverSegment.GENRES) 3 else 2
+    else -> TAXO_TV_COLUMNS
+}
+
+/** A tile's card height, the one number the tile and its skeleton share. */
+private fun taxonomyCardHeight(handset: Boolean, genre: Boolean) = when {
+    handset -> if (genre) 64.dp else 96.dp
+    else -> if (genre) 72.dp else 88.dp      // a ~130 dp tile: roughly 3:2, was 158 dp at 4-up
+}
+
+private val TAXO_META_TOP = 14.dp
+private val TAXO_META_BOTTOM = 6.dp
+private val TAXO_FIRST_ROW_TOP = 12.dp
+private val TAXO_ROW_BOTTOM = 26.dp
+
+/** Test seams: the first row of the loaded wall and of its skeleton, and each tile / skeleton tile in it. */
+internal const val TAXONOMY_FIRST_ROW = "taxonomy-first-row"
+internal const val TAXONOMY_CELL = "taxonomy-cell"
+internal const val TAXONOMY_SKELETON_FIRST_ROW = "taxonomy-skeleton-first-row"
+internal const val TAXONOMY_SKELETON_CELL = "taxonomy-skeleton-cell"
+
+/**
+ * DEB-5837 FR-2 / FR-3 (DEB-6709) — a taxonomy wall's loading view in the loaded wall's own shape: the count line's height
+ * (the loaded `taxo-meta` row, same padding), then rows of [taxonomyColumns] landscape cards at the loaded card height with
+ * one caption line under each, at the loaded row padding. Nothing moves when the facets land.
+ */
+@Composable
+internal fun TaxonomyLoadingGrid(segment: DiscoverSegment) {
+    val handset = LocalHandset.current
+    val genre = segment == DiscoverSegment.GENRES
+    val cols = taxonomyColumns(handset, segment)
+    val cardHeight = taxonomyCardHeight(handset, genre)
+    val brush = rememberShimmerBrush()
+    val colors = RaviloTheme.colors
+    val shape = RoundedCornerShape(16.dp)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+        // A row is at least its card, the caption's line (13 sp) and the loaded row's foot; one more than fits fills the page.
+        val rows = maxOf(1, (maxHeight / (cardHeight + 10.dp + 18.dp + TAXO_ROW_BOTTOM)).toInt() + 1)
+        Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true)) {
+            // The count line: its text is measured (a blank at the loaded size), its look is the skeleton's.
+            Row(Modifier.padding(horizontal = raviloHPad).padding(top = TAXO_META_TOP, bottom = TAXO_META_BOTTOM)) {
+                Text(" ", color = Color.Transparent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora,
+                    modifier = Modifier.width(170.dp).skeleton(RoundedCornerShape(4.dp), brush))
+            }
+            repeat(rows) { ri ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = raviloHPad).padding(top = if (ri == 0) TAXO_FIRST_ROW_TOP else 0.dp, bottom = TAXO_ROW_BOTTOM)
+                        .then(if (ri == 0) Modifier.testTag(TAXONOMY_SKELETON_FIRST_ROW) else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
+                ) {
+                    repeat(cols) {
+                        Column(Modifier.weight(1f).testTag(TAXONOMY_SKELETON_CELL)) {
+                            Box(Modifier.fillMaxWidth().height(cardHeight).skeleton(shape, brush))
+                            Spacer(Modifier.height(10.dp))
+                            Text(" ", color = Color.Transparent, fontSize = 13.sp, fontFamily = Sora,
+                                modifier = Modifier.fillMaxWidth(0.6f).skeleton(RoundedCornerShape(4.dp), brush))
+                        }
                     }
                 }
             }
@@ -245,10 +315,7 @@ private fun TaxonomyTile(
     val colors = RaviloTheme.colors
     val handset = LocalHandset.current
     var focused by rememberFocusVisual()
-    val cardHeight = when {
-        handset -> if (genre) 64.dp else 96.dp
-        else -> if (genre) 72.dp else 88.dp      // a ~130 dp tile: roughly 3:2, was 158 dp at 4-up
-    }
+    val cardHeight = taxonomyCardHeight(handset, genre)
     val wmSize = when {
         handset -> if (genre) 15.sp else 19.sp
         // R257 — 34 sp was the mockup's px on a 1920 canvas; a 4-up TV tile is ~200 dp wide and it had

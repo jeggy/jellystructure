@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
+import dev.jellystructure.ravilo.ui.components.skeleton
 import dev.jellystructure.ravilo.ui.components.ArrowRow
 import androidx.compose.foundation.layout.PaddingValues
 import dev.jellystructure.ravilo.ui.theme.raviloItemSpacing
@@ -603,6 +604,11 @@ fun SeededBrowseScreen(
                 val sub = listOfNotNull(subtitle, count?.let { n -> if (n == 1) str("browse.title_one") else str("browse.titles", mapOf("count" to n.toString())) })
                     .joinToString(" · ")
                 if (sub.isNotBlank()) Text(sub, color = colors.textSecondary, fontSize = 14.sp, fontFamily = Sora)
+                // DEB-6709 (DEB-5837 FR-2/FR-3) — the count line is there when loaded, so it is a skeleton line while loading: the grid below does not move.
+                else if (state is SeededBrowseState.Loading) Text(
+                    " ", color = androidx.compose.ui.graphics.Color.Transparent, fontSize = 14.sp, fontFamily = Sora,
+                    modifier = Modifier.testTag(SEEDED_COUNT_SKELETON).width(120.dp).skeleton(RoundedCornerShape(4.dp)),
+                )
             }
             Spacer(Modifier.height(16.dp))
 
@@ -610,10 +616,16 @@ fun SeededBrowseScreen(
             Column(Modifier.fillMaxWidth().weight(1f).fadeInOnLoad(loading = state is SeededBrowseState.Loading)) {
                 if (pastFirstFrame) when (val s = state) {
                     // DEB-4091 FR-1 — poster shimmers in the loaded grid's columns, not a centred line.
-                    is SeededBrowseState.Loading -> Box(Modifier.fillMaxWidth().weight(1f)) {
-                        dev.jellystructure.ravilo.ui.components.TileShimmerGrid(
-                            if (LocalPortrait.current) LocalPortraitGridColumns.current else LocalGridColumns.current,
-                        )
+                    is SeededBrowseState.Loading -> Column(Modifier.fillMaxWidth().weight(1f)) {
+                        if (showFacetBar) {
+                            FacetBarSkeleton()
+                            Spacer(Modifier.height(14.dp))
+                        }
+                        Box(Modifier.fillMaxWidth().weight(1f)) {
+                            dev.jellystructure.ravilo.ui.components.TileShimmerGrid(
+                                if (LocalPortrait.current) LocalPortraitGridColumns.current else LocalGridColumns.current,
+                            )
+                        }
                     }
                     is SeededBrowseState.Error -> Box(Modifier.fillMaxWidth().weight(1f)) {
                         LoadErrorState(s.kind, onRetry = { store.load() }, onBack = onBack)
@@ -722,6 +734,38 @@ fun SeededBrowseScreen(
 }
 
 @Composable
+private fun facetChipPadding(): PaddingValues =
+    if (dev.jellystructure.ravilo.ui.theme.isDesktopLayout) PaddingValues(horizontal = 13.dp, vertical = 7.dp) else PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+
+@Composable
+private fun facetChipFont() = if (dev.jellystructure.ravilo.ui.theme.isDesktopLayout) 12.5.sp else 14.sp
+
+internal const val SEEDED_COUNT_SKELETON = "seeded-count-skeleton"
+internal const val SEEDED_FACET_SKELETON = "seeded-facet-skeleton"
+
+/**
+ * DEB-6709 (DEB-5837 FR-2/FR-3) — the facet strip while the grid loads: chips of the loaded chips' own height (their padding
+ * around a measured line of their font) in the strip's own padding and spacing, so the grid starts where it will.
+ */
+@Composable
+private fun FacetBarSkeleton() {
+    val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
+    val pad = facetChipPadding()
+    val font = facetChipFont()
+    val brush = dev.jellystructure.ravilo.ui.components.rememberShimmerBrush()
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = raviloHPad).testTag(SEEDED_FACET_SKELETON),
+        horizontalArrangement = Arrangement.spacedBy(if (desk) 8.dp else 10.dp),
+    ) {
+        listOf(76.dp, 64.dp, 88.dp, 72.dp, 110.dp).forEach { w ->
+            Text(" ", color = androidx.compose.ui.graphics.Color.Transparent, fontSize = font, fontFamily = Sora, maxLines = 1,
+                modifier = Modifier.skeleton(shape, brush).padding(pad).width(w))
+        }
+    }
+}
+
+@Composable
 private fun FacetBar(
     store: SeededBrowseStore,
     all: List<BrowseCard>,
@@ -746,8 +790,8 @@ private fun FacetBar(
     // R337 — a computer's chips are the mockup's (`.chips b`: 30 dp, 12.5 sp, a faint plate; the active one ink on the
     // page's colour), so the whole bar — sort included — fits a 1200 dp window without scrolling sideways.
     val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
-    val chipPad = if (desk) PaddingValues(horizontal = 13.dp, vertical = 7.dp) else PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-    val chipFont = if (desk) 12.5.sp else 14.sp
+    val chipPad = facetChipPadding()
+    val chipFont = facetChipFont()
     val chipIdle = if (desk) colors.fg.copy(alpha = 0.07f) else colors.surfaceVariant
     LazyRow(
         // R187 (FR-RV-BROWSE1-10) — the strip comes back scrolled as it was left, like the grid.
