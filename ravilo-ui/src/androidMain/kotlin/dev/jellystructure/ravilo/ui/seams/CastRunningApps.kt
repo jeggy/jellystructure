@@ -35,10 +35,10 @@ internal object CastRunningApps {
     private const val REFRESH_MS = 5_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _byDevice = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _byDevice = MutableStateFlow(CastRunning())
 
-    /** Device id → the app it says runs on it; a device that runs nothing, or says nothing, is absent. */
-    val byDevice: StateFlow<Map<String, String>> = _byDevice.asStateFlow()
+    /** The app each device says runs on it, by id and by name; a device that runs nothing, or says nothing, is absent. */
+    val byDevice: StateFlow<CastRunning> = _byDevice.asStateFlow()
 
     private val lock = Any()
     private var users = 0
@@ -91,7 +91,7 @@ internal object CastRunningApps {
         if (l != null) runCatching { nsd()?.stopServiceDiscovery(l) }
         services.clear()
         devices.clear()
-        _byDevice.value = emptyMap()
+        _byDevice.value = CastRunning()
     }
 
     private suspend fun read(info: NsdServiceInfo) {
@@ -106,6 +106,10 @@ internal object CastRunningApps {
 
     /** A [MutableStateFlow] ignores an equal map, so a refresh that changed nothing wakes nobody. */
     private fun publish() {
-        _byDevice.value = devices.values.mapNotNull { d -> d.runningApp?.let { d.id to it } }.toMap()
+        val running = devices.values.filter { it.runningApp != null }
+        _byDevice.value = CastRunning(
+            byId = running.associate { it.id to it.runningApp!! },
+            byName = running.associate { CastRunning.nameKey(it.name) to it.runningApp!! },
+        )
     }
 }

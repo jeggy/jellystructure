@@ -194,6 +194,22 @@ fun castRouteBusyWith(description: String?, modelName: String?, friendlyName: St
 }
 
 /**
+ * DEB-6851 (FR-R370-4, FR-R324-2, FR-R330-4) — what each Cast device's own record says runs on it, found by the id a route
+ * carries or, when no id matches, by the device's name. Google's route provider can list one speaker twice (its own route
+ * under the TXT `id` and a second, UUID-keyed one that is new on each read, Pixel 7, 2026-12-01), and the sheet draws
+ * whichever its list reaches first; a lookup by id alone left the other reading Free.
+ */
+data class CastRunning(val byId: Map<String, String> = emptyMap(), val byName: Map<String, String> = emptyMap()) {
+    /** The app on the route with [keys] (its device id, then its own id) and [name]; null when the records say none. */
+    fun appFor(keys: List<String?>, name: String?): String? =
+        keys.firstNotNullOfOrNull { k -> k?.let(byId::get) } ?: name?.let { byName[nameKey(it)] }
+
+    companion object {
+        fun nameKey(name: String): String = name.trim().lowercase()
+    }
+}
+
+/**
  * R265 (FR-R265-3) — the Chromecasts that answer for [appId], actively scanned for only while
  * [discovering] (the app is on screen — R293), listened for passively otherwise. Empty where there is no Cast SDK (the web)
  * and while [appId] is null (the server has no Chromecast capability: absent, never greyed).

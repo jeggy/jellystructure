@@ -69,7 +69,7 @@ actual fun rememberCastRoutes(appId: String?, discovering: Boolean): List<CastRo
                     }
                     val key = dev?.deviceId?.takeIf { it.isNotBlank() } ?: r.id   // R370 — the key the desktop's mDNS id also is
                     val busy = castRouteBusyWith(r.description?.toString(), dev?.modelName, dev?.friendlyName,
-                        runningApp = runningApps[key]?.takeIf { !r.isSelected })
+                        runningApp = runningApps.appFor(listOf(dev?.deviceId, r.id), r.name)?.takeIf { !r.isSelected })
                     CastRoute(id = r.id, name = r.name, selected = r.isSelected, select = { selectRoute(router, r.id) }, kind = kind, busyWith = busy,
                         deviceKey = key)
                 }

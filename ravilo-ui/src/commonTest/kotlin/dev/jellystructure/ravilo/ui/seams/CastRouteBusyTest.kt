@@ -53,4 +53,27 @@ class CastRouteBusyTest {
     fun `the status line names the app when it does, before the record`() {
         assertEquals("Casting: a song", castRouteBusyWith("Casting: a song", modelName = "Nest Wifi point", runningApp = "Spotify"))
     }
+
+    // DEB-6851 — two routes for one speaker (the TXT-id one and a UUID-keyed one): both read the app.
+    @Test
+    fun `a route whose id the record does not know is found by its name`() {
+        val running = CastRunning(byId = mapOf("5c29d6c2cf1f5b05" to "Default Media Receiver"), byName = mapOf("gæsteværelse" to "Default Media Receiver"))
+        assertEquals("Default Media Receiver", running.appFor(listOf("5c29d6c2cf1f5b05", "route-1"), "Gæsteværelse"))
+        assertEquals("Default Media Receiver", running.appFor(listOf(null, "593654f4-0000-0000-0000-000000000000"), " Gæsteværelse "))
+        assertEquals("Default Media Receiver", running.appFor(listOf("a-device-id-the-sdk-reports", "faead8bc"), "GÆSTEVÆRELSE"))
+    }
+
+    @Test
+    fun `a device the records say nothing about stays idle`() {
+        val running = CastRunning(byId = mapOf("x" to "Spotify"), byName = mapOf("kitchen" to "Spotify"))
+        assertNull(running.appFor(listOf("y", "z"), "Stue"))
+        assertNull(running.appFor(listOf(null), null))
+        assertNull(CastRunning().appFor(listOf("x"), "Kitchen"))
+    }
+
+    @Test
+    fun `the id wins over the name`() {
+        val running = CastRunning(byId = mapOf("a" to "Spotify"), byName = mapOf("kitchen" to "YouTube"))
+        assertEquals("Spotify", running.appFor(listOf("a"), "Kitchen"))
+    }
 }
