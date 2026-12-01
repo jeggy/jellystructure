@@ -39,6 +39,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.text.TextStyle
@@ -151,7 +152,9 @@ fun MovieDetailScreen(
                 AppBar(navItems = raviloNavItems(), activeNav = -1, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch)
             }
             is MovieDetailState.Error -> DetailErrorState(kind = s.kind, onRetry = { store.retry() }, onBack = onBack)
-            is MovieDetailState.Loaded -> MovieDetailLoaded(
+            // DEB-6771 — a swap between two film pages (Back from a related title) reuses this slot; the page is rebuilt per title,
+            // so its return target is read and its focus placed as on any other return.
+            is MovieDetailState.Loaded -> key(s.detail.card.id) { MovieDetailLoaded(
                 detail = s.detail,
                 overlay = overlay,
                 onBack = onBack,
@@ -172,7 +175,7 @@ fun MovieDetailScreen(
                 onAnother = onAnother,
                 anotherEntryFocus = anotherEntryFocus,
                 onAnotherFocused = onAnotherFocused,
-            )
+            ) }
         }
     }
 }

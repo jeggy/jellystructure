@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -171,7 +172,8 @@ fun SeriesDetailScreen(
                 AppBar(navItems = raviloNavItems(), activeNav = -1, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch)
             }
             is SeriesDetailState.Error -> DetailErrorState(kind = s.kind, onRetry = { store.retry() }, onBack = onBack)
-            is SeriesDetailState.Loaded -> SeriesDetailLoaded(
+            // DEB-6771 — see MovieDetailScreen: one page per title, so a swap between two series pages rebuilds.
+            is SeriesDetailState.Loaded -> key(s.detail.card.id) { SeriesDetailLoaded(
                 wireDetail = s.detail,
                 overlay = overlay,
                 onBack = onBack,
@@ -194,7 +196,7 @@ fun SeriesDetailScreen(
                 anotherEntryFocus = anotherEntryFocus,
                 onAnotherFocused = onAnotherFocused,
                 returnTarget = store.returnTarget,
-            )
+            ) }
         }
     }
 }

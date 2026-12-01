@@ -177,6 +177,8 @@ class SeriesReturnTarget {
     internal fun take(): SeriesReturnFocus? = target.also { target = null }
     /** R365 — what is held, without spending it. */
     internal fun peek(): SeriesReturnFocus? = target
+    /** DEB-6771 — an arrival from a tile has nothing to return to: a target never read does not outlive it. */
+    internal fun clear() { target = null }
 }
 
 /** DEB-5839 (FR-1) — the control the film or series page was left from for a cast face, a related title or a genre chip. */
@@ -201,4 +203,6 @@ class DetailReturnTarget {
         focus = null; scroll = null
         return if (f != null && sc != null) f to sc else null
     }
+    /** DEB-6771 — an arrival from a tile has nothing to return to: a target never read does not outlive it. */
+    internal fun clear() { focus = null; scroll = null }
 }

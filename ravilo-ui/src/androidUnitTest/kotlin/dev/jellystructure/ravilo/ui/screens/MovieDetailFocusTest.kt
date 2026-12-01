@@ -103,4 +103,14 @@ class MovieDetailFocusTest {
         render(target)
         playFocused()
     }
+
+    /** DEB-6771 — an arrival from a tile has nothing to return to, so a target left unread is gone. */
+    @Test fun `a target never read is cleared by a fresh arrival and the page focuses Play`() {
+        val target = DetailReturnTarget()
+        target.remember(DetailReturnFocus.Related("rel8"), ListScroll(2, 0))
+        target.clear()
+        assertEquals(null, target.take())
+        render(target)
+        playFocused()
+    }
 }

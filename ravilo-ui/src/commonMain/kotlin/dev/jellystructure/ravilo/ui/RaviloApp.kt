@@ -1143,6 +1143,9 @@ fun RaviloApp(
         // Coil so it's a cache hit (no late fade) when the detail composes, then push the right Dest.
         fun openDetail(card: MediaCard, displayName: String) {
             prefetchImage(imageCtx, apiClient.baseUrl, card.backdropUrl)
+            // DEB-6771 (DEB-5839, FR-1) — a tile is a fresh arrival: the kept page opens on Play, never on a return target left unread.
+            if (card.kind == MediaKind.SERIES) (storeRegistry["series:$displayName:${card.id}"] as? SeriesDetailStore)?.returnTarget?.clear()
+            else (storeRegistry["movie:$displayName:${card.id}"] as? MovieDetailStore)?.returnTarget?.clear()
             if (card.kind == MediaKind.SERIES) push(Dest.SeriesDetail(card.id, displayName, card = card))
             else push(Dest.MovieDetail(card.id, displayName, card = card))
         }
@@ -1965,6 +1968,9 @@ fun RaviloApp(
         // R275 (FR-R275-5) — where a page declares its own top, for the one Back handler that a phone's
         // system Back actually reaches. Empty on the TV, which keeps the key-event path.
         val backToTop = remember { BackToTopRegistry() }
+        // DEB-6771 (DEB-5839, FR-1) — on the TV the root has two entrances for one Back (the key below and the dispatcher's
+        // callback); a pop by either shuts the other for 300 ms, so Home › film › person goes back to the film, not to Home.
+        val backGate = remember { dev.jellystructure.ravilo.ui.focus.BackPressGate() }
         // DEB-4910 (FR-3) — the hook brought Ravilo up while it was already running (Home pressed inside Ravilo): land on the top of
         // Home, focus on its first target. A player, the Now playing page and every overlay are closed as Back would close them.
         // Sign-in and the profile picker have no Home to go to and stay as they are.
@@ -2590,7 +2596,7 @@ fun RaviloApp(
                 dev.jellystructure.ravilo.ui.music.PlaylistEditBack.consume() -> Unit   // DEB-2254 (FR-10) — Back leaves a playlist's edit mode
                 backToTop.consumeBack() -> Unit
                 dest is Dest.TvNowPlaying -> hideTvNowPlaying()   // R380 — hide, never leave the app
-                stack.size > 1 -> pop()
+                stack.size > 1 -> if (!isTvPlatform || backGate.accept("dispatcher")) pop()   // DEB-6771
                 backGoesHome -> resetTo(homeDest(destDisplayName(dest)))   // R321 — Listen is music mode's Home
                 // DEB-4910 (FR-3/FR-4) — with the hook acting, leaving would only bring it back: Back at the top of Home does nothing.
                 atHomeRoot -> if (backAtHomeRootLeavesApp(HomeHook.active())) exitApp()
@@ -2632,7 +2638,7 @@ fun RaviloApp(
                         (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.Backspace) && dest is Dest.TvNowPlaying ->
                             { hideTvNowPlaying(); true }
                         (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.Backspace) && stack.size > 1 ->
-                            { pop(); true }
+                            { if (!isTvPlatform || backGate.accept("key")) pop(); true }   // DEB-6771
                         // Bug fix: same root-exit treatment as PlatformBackHandler above, for the TV
                         // remote's physical Back key (a real Compose KeyEvent, handled here rather than
                         // through PlatformBackHandler's system-gesture bridge).
