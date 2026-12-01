@@ -215,7 +215,7 @@ fun SeerrSearchScreen(
             query.isEmpty()                                  -> str("request.search_hint")
             state is SeerrSearchState.Error                  -> ""   // DEB-5835 FR-4 — a failure draws no count and no "No results"
             items.isEmpty() && state is SeerrSearchState.Loaded -> str("search.empty", mapOf("query" to query))
-            state is SeerrSearchState.Loading && items.isEmpty() -> ""   // DEB-5837 FR-2 — a first query says nothing; the skeleton waits below
+            state is SeerrSearchState.Loading           -> ""   // DEB-5837 FR-2 — any query that loads says nothing, a later one over kept results too; a count would be the previous query's
             else                                              -> str("search.results", mapOf("count" to items.size.toString()))
         }
         Text(

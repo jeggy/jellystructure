@@ -685,7 +685,7 @@ fun SearchScreen(
                 if (genreHits.isNotEmpty() && onOpenGenre != null) genreHits.size else 0, if (showPeople) peopleHits.size else 0) ->
                 str("search.empty", mapOf("query" to query))
             items.isEmpty() && state is SearchState.Loaded -> ""   // a person or a genre was found, no title: no "No results" line
-            state is SearchState.Loading && items.isEmpty() -> ""   // DEB-5837 FR-2 — a first query says nothing; the skeleton waits below
+            state is SearchState.Loading                -> ""   // DEB-5837 FR-2 — any query that loads says nothing, a later one over kept results too; a count would be the previous query's
             // Bug fix: "1 results" read wrong — found during general mobile exploration testing.
             items.size == 1                              -> str("search.result_one")
             else                                         -> str("search.results", mapOf("count" to items.size.toString()))
