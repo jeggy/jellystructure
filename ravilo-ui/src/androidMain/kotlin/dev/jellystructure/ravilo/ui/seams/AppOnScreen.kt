@@ -42,9 +42,13 @@ actual fun rememberAppOnScreen(): Boolean {
     fun setOnScreen(v: Boolean) {
         if (v == onScreenState) return
         val now = SystemClock.elapsedRealtime()
-        if (!v) evictGate.onBackground(now)
+        if (!v) { evictGate.onBackground(now); ArtworkWake.process.setOnScreen(false) }
         else {
-            if (evictGate.shouldEvict(now)) RaviloAppContext.evictIdleConnections()
+            val woke = evictGate.shouldEvict(now)
+            if (woke) { RaviloAppContext.evictIdleConnections(); logArtworkCacheSizes(context) }
+            // DEB-6761 (FR-1) — the 10 s wake window opens on a return after 60 s or more; the on-screen flag is set
+            // before the nudge, so a wait held for the return is released by it with the app already on screen.
+            ArtworkWake.process.setOnScreen(true, woke)
             ArtworkRetrySignal.nudge()
         }
         onScreenState = v

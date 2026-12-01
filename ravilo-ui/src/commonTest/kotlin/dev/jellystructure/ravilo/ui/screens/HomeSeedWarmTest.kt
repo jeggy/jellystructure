@@ -37,4 +37,12 @@ class HomeSeedWarmTest {
         assertEquals(emptyList(), homeSeedWarmUrls(HomeFeed(heroes = emptyList(), channels = emptyList(), rows = emptyList())))
         assertEquals(listOf("/api/tv/image/h/backdrop?v=1"), homeSeedWarmUrls(HomeFeed(listOf(hero.copy(logoUrl = null)), emptyList(), emptyList())))
     }
+
+    // DEB-6761 (DEB-4390, FR-4, am. 1) — a session with no snapshot warms the same list off its first loaded feed, once.
+    @Test fun `with no snapshot the first feed warms the same list, and only once`() {
+        val feed = HomeFeed(heroes = listOf(hero), channels = emptyList(), rows = listOf(row("a", RowKind.CUSTOM, 3)))
+        assertEquals(homeSeedWarmUrls(feed), firstFeedWarmUrls(seededFromSnapshot = false, alreadyWarmed = false, feed = feed))
+        assertEquals(emptyList(), firstFeedWarmUrls(seededFromSnapshot = false, alreadyWarmed = true, feed = feed))
+        assertEquals(emptyList(), firstFeedWarmUrls(seededFromSnapshot = true, alreadyWarmed = false, feed = feed))
+    }
 }

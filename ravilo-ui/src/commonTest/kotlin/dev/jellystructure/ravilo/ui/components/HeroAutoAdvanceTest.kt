@@ -51,4 +51,29 @@ class HeroAutoAdvanceTest {
         assertTrue(due)
         assertEquals(back + 7_000L, currentTime)
     }
+
+    // DEB-6761 (DEB-4390, FR-4, am. 2) — a TV in standby on Home comes back on the slide it left.
+    @Test
+    fun `a hero in view never advances while the app is off screen, and a return starts a full interval`() = runTest {
+        val inView = mutableStateOf(true)
+        val onScreen = mutableStateOf(false)
+        var due = false
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { awaitHeroAdvance(7_000L) { heroMayAdvance(inView.value, onScreen.value, hovered = false) }; due = true }
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertFalse(due, "ten minutes of standby, no slide change")
+        onScreen.value = true; Snapshot.sendApplyNotifications(); runCurrent()
+        val back = currentTime
+        advanceTimeBy(7_000L); runCurrent()
+        assertTrue(due)
+        assertEquals(back + 7_000L, currentTime)
+        job.cancel()
+    }
+
+    @Test
+    fun `a pointer over the hero holds it too`() {
+        assertTrue(heroMayAdvance(inView = true, onScreen = true, hovered = false))
+        assertFalse(heroMayAdvance(inView = true, onScreen = true, hovered = true))
+        assertFalse(heroMayAdvance(inView = false, onScreen = true, hovered = false))
+        assertFalse(heroMayAdvance(inView = true, onScreen = false, hovered = false))
+    }
 }

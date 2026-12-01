@@ -81,11 +81,13 @@ fun RemoteImage(
     var attempt by remember(resolved) { mutableIntStateOf(0) }
     var failures by remember(resolved) { mutableIntStateOf(0) }
     var failed by remember(resolved) { mutableStateOf(false) }
+    // DEB-6761 (FR-1, am. 2) — the retry now loading was started by a nudge: if it fails, the schedule starts again.
+    var retryNudged by remember(resolved) { mutableStateOf(false) }
     // Unlike [failed] this stays up through a retry's load, so the onFailed slot does not flicker every 30 s.
     var showFailed by remember(resolved) { mutableStateOf(false) }
     if (failed) {
         LaunchedEffect(resolved, failures) {
-            ArtworkRetry.waitForRetry(failures)
+            retryNudged = ArtworkRetry.waitForRetry(failures)
             failed = false
             attempt++
         }
@@ -110,8 +112,16 @@ fun RemoteImage(
             fallback = placeholder,
             colorFilter = colorFilter,
             // A request cancelled because the tile left the screen is not a failure (and its effect is gone anyway).
-            onError = { e -> if (e.result.throwable !is CancellationException) { failures++; failed = true; showFailed = true } },
-            onSuccess = { failures = 0; showFailed = false },
+            onError = { e ->
+                if (e.result.throwable !is CancellationException) {
+                    val wake = ArtworkWake.process
+                    // DEB-6761 (FR-6) — which failure it was, for the Stue TV's case (a); never the URL.
+                    logArtworkFailure(e.result.throwable, attempt + 1, wake.inWindow(), wake.sinceOnScreenMs())
+                    failures = ArtworkRetry.failuresAfter(failures, retryNudged, wake)
+                    failed = true; showFailed = true
+                }
+            },
+            onSuccess = { failures = 0; retryNudged = false; showFailed = false },
         )
     }
     if (onFailed == null) {

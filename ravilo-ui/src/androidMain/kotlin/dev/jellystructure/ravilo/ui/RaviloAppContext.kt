@@ -42,7 +42,16 @@ object RaviloAppContext {
         runCatching {
             val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
             cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: android.net.Network) { dev.jellystructure.ravilo.ui.seams.ArtworkRetrySignal.nudge() }
+                // DEB-6761 (FR-1, am. 3) — a TV reports its Wi-Fi connected some time before it can carry traffic: the
+                // network gaining NET_CAPABILITY_VALIDATED is "available" too. [validated] is read on the callback thread only.
+                private var validated = false
+                override fun onAvailable(network: android.net.Network) { validated = false; dev.jellystructure.ravilo.ui.seams.ArtworkRetrySignal.nudge() }
+                override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                    val now = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    if (now && !validated) dev.jellystructure.ravilo.ui.seams.ArtworkRetrySignal.nudge()
+                    validated = now
+                }
+                override fun onLost(network: android.net.Network) { validated = false }
             })
         }
         // DEB-2185 (FR-12.2) — a television reports and sets its media stream as the session's volume; a phone never does.

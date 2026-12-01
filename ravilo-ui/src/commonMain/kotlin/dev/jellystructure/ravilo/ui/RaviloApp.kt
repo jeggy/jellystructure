@@ -106,6 +106,7 @@ import dev.jellystructure.ravilo.ui.seams.rememberDeviceStateProbe
 import dev.jellystructure.ravilo.ui.seams.rememberCastSender
 import dev.jellystructure.ravilo.ui.screens.TaxonomyStore
 import dev.jellystructure.ravilo.ui.screens.HomeScreen
+import dev.jellystructure.ravilo.ui.screens.firstFeedWarmUrls
 import dev.jellystructure.ravilo.ui.screens.homeSeedWarmUrls
 import dev.jellystructure.ravilo.ui.screens.HomeSnapshot
 import dev.jellystructure.ravilo.ui.screens.HomeSnapshotCache
@@ -570,6 +571,7 @@ fun RaviloApp(
     // DEB-4396 (DEB-4390, FR-4.3) — Home draws from this snapshot on its first frame; its first screen's artwork is
     // asked for now, at the tile sizes, so it is a disk-cache hit by the time the tiles compose.
     val seedWarmCtx = coil3.compose.LocalPlatformContext.current
+    val feedWarmed = remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val feed = initialSnapshot?.feed ?: return@LaunchedEffect
         dev.jellystructure.ravilo.ui.seams.prefetchImages(seedWarmCtx, apiClient.baseUrl, homeSeedWarmUrls(feed))
@@ -2832,6 +2834,14 @@ fun RaviloApp(
                 // fresh content, so the next cold start can seed instantly instead of a bare shimmer.
                 // Always an exact copy of what's already on screen — never computed/derived.
                 val homeState by store.state.collectAsState()
+                // DEB-6761 (DEB-4390, FR-4, am. 1) — a session with no snapshot warms the first screen's artwork off its first
+                // loaded feed, once: [feedWarmed] outlives this Home entry, so coming back to Home does not enqueue it again.
+                LaunchedEffect(homeState) {
+                    val loaded = homeState as? HomeState.Loaded ?: return@LaunchedEffect
+                    val urls = firstFeedWarmUrls(initialSnapshot != null, feedWarmed.value, loaded.feed)
+                    feedWarmed.value = true
+                    dev.jellystructure.ravilo.ui.seams.prefetchImages(seedWarmCtx, apiClient.baseUrl, urls)
+                }
                 LaunchedEffect(homeState, lang, themeState.skin, themeState.settings, tileScale, uiScalePct, gridColumns, portraitGridColumns) {
                     val loaded = homeState as? HomeState.Loaded ?: return@LaunchedEffect
                     val uid = homeUid ?: return@LaunchedEffect   // FR-3 — only under the profile this store was seeded and fetched for

@@ -716,6 +716,14 @@ fun homeSeedWarmUrls(feed: dev.jellystructure.shared.tv.HomeFeed): List<String> 
     }
 }.filter { it.isNotBlank() }
 
+/**
+ * DEB-6761 (DEB-4390, FR-4, 2026-12-01 am. 1) — the warm-up for the first feed a session loads when Home was *not* seeded
+ * from a snapshot (a fresh sign-in, a cleared cache, a new profile): the same [homeSeedWarmUrls] list. Empty when a
+ * snapshot seeded Home (its warm-up already ran at cold start) or when this session has already warmed once.
+ */
+fun firstFeedWarmUrls(seededFromSnapshot: Boolean, alreadyWarmed: Boolean, feed: dev.jellystructure.shared.tv.HomeFeed): List<String> =
+    if (seededFromSnapshot || alreadyWarmed) emptyList() else homeSeedWarmUrls(feed)
+
 @Composable
 private fun ContentRowItem(
     row: Row,

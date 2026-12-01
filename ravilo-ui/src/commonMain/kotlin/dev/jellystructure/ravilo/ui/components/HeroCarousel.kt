@@ -61,6 +61,7 @@ import androidx.compose.foundation.clickable
 import dev.jellystructure.ravilo.ui.LocalServerBaseUrl
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import dev.jellystructure.ravilo.ui.seams.rememberAppOnScreen
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
@@ -186,7 +187,10 @@ private fun HeroCarouselContent(
     }
 
     // R88: warm the next 2 slides' backdrop + logo before auto-advance fires.
-    if (items.size > 1) {
+    // DEB-6761 (DEB-4390, FR-4, am. 2) — and only while the app is on screen: a backgrounded Ravilo makes no requests (FR-R293-2).
+    val onScreen = rememberAppOnScreen()
+    val onScreenState = androidx.compose.runtime.rememberUpdatedState(onScreen)
+    if (items.size > 1 && onScreen) {
         val prefetchCtx  = LocalPlatformContext.current
         val prefetchBase = LocalServerBaseUrl.current
         LaunchedEffect(activeIndex, prefetchBase) {
@@ -206,7 +210,8 @@ private fun HeroCarouselContent(
         LaunchedEffect(resetTick, autoAdvanceSeconds) {
             // DEB-4283 (FR-R383-3) — the interval runs only while the hero can be seen: a slide change off screen is a
             // crossfade, a backdrop decode and ~35 frames drawn for nobody (Stue TV, Home rows 3-5).
-            awaitHeroAdvance(autoAdvanceSeconds * 1_000L) { inView() && !hovered.value }
+            // DEB-6761 (FR-4, am. 2) — off screen the hero holds still: a TV put into standby on Home comes back on the slide it left.
+            awaitHeroAdvance(autoAdvanceSeconds * 1_000L) { heroMayAdvance(inView(), onScreenState.value, hovered.value) }
             activeIndex = (activeIndex + 1) % items.size
             resetTick++
         }
@@ -431,6 +436,9 @@ internal suspend fun awaitHeroAdvance(intervalMs: Long, inView: () -> Boolean) {
         .transformLatest { visible -> if (visible) { delay(intervalMs); emit(Unit) } }   // a false cancels the wait in flight
         .first()
 }
+
+/** DEB-6761 (FR-4, am. 2) — the interval runs only while the hero is in view, the app is on screen and no pointer is over it. */
+internal fun heroMayAdvance(inView: Boolean, onScreen: Boolean, hovered: Boolean): Boolean = inView && onScreen && !hovered
 
 /** DEB-5838 (FR-7) — the slides advance by themselves only when asked to (> 0 s), when there is more than one, and not under reduced motion. */
 internal fun heroAutoAdvances(autoAdvanceSeconds: Int, slideCount: Int, reducedMotion: Boolean): Boolean =
