@@ -563,3 +563,25 @@ it names the call that keeps the promise.
 
 *(Tests: `MusicTvServiceTest` for the service — a visible song, a hidden song, an allow-listed viewer; the client's
 fetch is covered by the pure face test above.)*
+
+## Amendment 2026-12-01 (c) — *Up next*'s reorder is the op that already exists (DEB-6646)
+
+The amendment above names a new op `move_queue` (`from`, `to`). The wire already carries it: `queue_move` (`index`, `to`),
+in `SESSION_OPS_CONTROL` since R369 (FR-R369-5, the server relays it and never edits `queue_json`), mapped to
+`RemoteCommand.QueueMove` and `CastCommand("queue_move")`, and acted on by the app that holds a queue
+(`RemoteControl.queueMove` → `MusicPlayback.move`). A second op for the same edit would split one meaning across two
+names and leave every installed Mac, Android and Chromecast receiver ignoring the new one.
+
+**Amended (supersedes the *move_queue* bullet and acceptance 14's reorder clause only in its name):**
+
+- *Up next*'s reorder on a place reached through the server sends `queue_move` (`index` = the row's place in the whole
+  queue, `to` = where it lands, both in the queue's own numbering as `jump` is) and is offered only where `queue_move` is
+  in `SessionDetail.ops` — the existing FR-5.3 rule, with no new field and no new op. A place that does not obey it shows
+  no grip. The revision rides along as on every index-moving command, and a 409 redraws.
+- ***Playing from {context}*** stays as written: an optional `playing_from` (string) on `SessionQueueReport`, passed
+  through on `SessionDetail`, absent = no line. The holder sends its own context's label (the album's, the playlist's,
+  *Recently played* in the holder's language) and only when its own remote would draw that line.
+
+*(Tests: `SessionWireTest` — `playing_from` absent decodes to null on the report and the detail, present round-trips, an
+old payload without it still decodes; `WireCompatTest` stays green; `MusicFaceTest` — the line and the grip follow the
+detail and the ops; `OneRemoteMusicTest` — a server-road remote draws the line and the grip, and drops them without.)*
