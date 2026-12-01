@@ -84,11 +84,16 @@ fun rememberCastIconShown(cast: CastController?, music: Boolean): Boolean {
 fun linkedDeviceKeyOf(routes: List<CastRoute>, deviceName: String?): String? = linkedRouteOf(routes, deviceName)?.deviceKey
 
 /** The route a link named [deviceName] is on (see [linkedDeviceKeyOf]). */
-fun linkedRouteOf(routes: List<CastRoute>, deviceName: String?): CastRoute? =
-    deviceName?.let { n -> routes.firstOrNull { it.kind != "group" && it.name == n } }
+fun linkedRouteOf(routes: List<CastRoute>, deviceName: String?): CastRoute? {
+    // DEB-6859 — Google's provider can list one place twice, and a duplicate without the device's capabilities reads as a
+    // display: of the routes with the name, the selected one, then one that reads as a speaker, speaks for the link.
+    fun named(n: String): CastRoute? = routes.filter { it.kind != "group" && it.name == n }
+        .let { m -> m.firstOrNull { it.selected } ?: m.firstOrNull { it.kind == "speaker" } ?: m.firstOrNull() }
+    return deviceName?.let { named(it) }
         // A speaker group reads *Stue + 1*: its leader is the room named first.
-        ?: deviceName?.takeIf { " + " in it }?.substringBefore(" + ")?.let { n -> routes.firstOrNull { it.kind != "group" && it.name == n } }
+        ?: deviceName?.takeIf { " + " in it }?.substringBefore(" + ")?.let { named(it) }
         ?: routes.firstOrNull { it.selected && it.kind != "group" }
+}
 
 /**
  * R329 (found live 2026-10-09, Mac) — a film or an episode is cast only to a place with a screen. With a music cast on
@@ -96,4 +101,23 @@ fun linkedRouteOf(routes: List<CastRoute>, deviceName: String?): CastRoute? =
  * group led by one) now leaves video to this device. A link whose route is not known (discovery not run yet) stays
  * what it was: cast.
  */
-fun castsVideoTo(routes: List<CastRoute>, deviceName: String?): Boolean = linkedRouteOf(routes, deviceName)?.kind != "speaker"
+fun castsVideoTo(routes: List<CastRoute>, deviceName: String?, speakersSeen: Set<String> = emptySet()): Boolean {
+    val route = linkedRouteOf(routes, deviceName)
+    // DEB-6859 — no route names the link (a session shows only its group route): the list's earlier word about the name stands.
+    if (route == null) return !castLinkIsSeenSpeaker(speakersSeen, deviceName)
+    return route.kind != "speaker"
+}
+
+/**
+ * DEB-6859 — [list]'s places as speakers or not: a name any route shows as a speaker is kept (Google's provider can list one
+ * place twice), a name shown only as something else forgets it. Groups say nothing.
+ */
+fun rememberSpeakers(seen: MutableSet<String>, list: List<CastRoute>) {
+    val places = list.filter { it.kind != "group" }
+    places.filter { it.kind == "speaker" }.forEach { seen += it.name }
+    places.filter { p -> p.kind != "speaker" && places.none { it.kind == "speaker" && it.name == p.name } }.forEach { seen -= it.name }
+}
+
+/** DEB-6859 — the link named [deviceName] (a group reads *Stue + 1*: its leader) is on a place the list showed as a speaker. */
+fun castLinkIsSeenSpeaker(seen: Set<String>, deviceName: String?): Boolean =
+    deviceName != null && (deviceName in seen || (" + " in deviceName && deviceName.substringBefore(" + ") in seen))

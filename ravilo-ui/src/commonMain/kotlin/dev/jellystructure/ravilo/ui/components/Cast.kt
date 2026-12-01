@@ -135,7 +135,20 @@ class CastController(
     val connected: Boolean get() = sender.link.value == CastLinkState.CONNECTED
 
     /** R329 (found live 2026-10-09) — connected to a place with a screen: Play casts a film or an episode only then. */
-    val connectedForVideo: Boolean get() = connected && castsVideoTo(routes.value, sender.deviceName.value)
+    val connectedForVideo: Boolean get() = connected && castsVideoTo(routes.value, sender.deviceName.value, speakersSeen)
+
+    /**
+     * DEB-6859 — the names of the places the route list has shown as speakers. While a session is up Google's provider can
+     * list the linked place only as its group route (or not at all), and then no route says what the link is on: a station
+     * went to the phone and *Play on…* lost the row's route. The name the list showed as a speaker is what the link is on.
+     */
+    private val speakersSeen = mutableSetOf<String>()
+
+    /** The one way the discovery's list reaches [routes]: it also remembers which names were seen as speakers. */
+    fun publishRoutes(list: List<dev.jellystructure.ravilo.ui.seams.CastRoute>) {
+        rememberSpeakers(speakersSeen, list)
+        routes.value = list
+    }
 
     /**
      * FR-R245-4 — cast an item: mint a hand-off code under the phone's session and LOAD it with the
@@ -538,7 +551,7 @@ fun CastSheetHost(cast: CastController) {
     // R360 (dev review item 5) — discovery moved up from the sheet: one scan for the whole app while it is on screen
     // (R293), published on the controller so every glyph's rule reads it (desktop's acquire() keeps one acquirer).
     val routes = dev.jellystructure.ravilo.ui.seams.rememberCastRoutes(cast.appId, discovering = dev.jellystructure.ravilo.ui.seams.rememberAppOnScreen())
-    SideEffect { cast.routes.value = routes }
+    SideEffect { cast.publishRoutes(routes) }
     val airplay = platformAirPlay
     val airplayAvailable by (airplay?.available ?: remember { MutableStateFlow(false) }).collectAsState()
     ScreensSheet(

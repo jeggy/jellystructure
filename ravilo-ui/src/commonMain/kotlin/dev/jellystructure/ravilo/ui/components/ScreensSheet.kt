@@ -275,6 +275,8 @@ fun ScreensSheet(
         onClose()
         ScreensSheetPrefs.setLastDevice(r.id)
         if (!connectedTo(r)) cast.castOnChromecast(r, music = music)
+        // DEB-6859 — already linked to this place with a station playing here: the station moves, as it would started now.
+        else dev.jellystructure.ravilo.ui.music.MusicPlayback.state.value.radio?.let { dev.jellystructure.ravilo.ui.music.MusicPlayback.playRadio(it.station) }
     }
     fun tapRoute(r: CastRoute) {
         // R324 (FR-R324-2, owner) — a device another app holds is tappable, and asks first. Selecting the route
@@ -303,6 +305,12 @@ fun ScreensSheet(
         // A Cast device this app's own discovery sees: today's path (the SDK starts it; the receiver's first report
         // makes the session). Anything else goes through the server (a Ravilo app, or the relay — owner decision 1).
         row.route?.let { startRoute(it); return }
+        // DEB-6859 — the place this app is linked to, with no route in the list to tap (a session lists only its group route):
+        // a station playing here moves to it rather than asking the server for a queue that does not exist.
+        val station = musicNow.radio?.station
+        if (station != null && castingTo != null && castRouteInSession(row.name, castingTo, members)) {
+            onClose(); dev.jellystructure.ravilo.ui.music.MusicPlayback.playRadio(station); return
+        }
         when (val tap = sheetTap(loadedNow(), row.id, sessionsState.sessions, replace)) {
             is SheetTap.Move -> {
                 onClose()

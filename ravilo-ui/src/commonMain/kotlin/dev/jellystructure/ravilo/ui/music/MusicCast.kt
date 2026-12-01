@@ -206,6 +206,16 @@ object MusicCast {
 
     private fun handOff(c: CastController) {
         val st = MusicEngine.state.value
+        // DEB-6859 (DEB-2628 FR-11) — a station playing here goes to the place just chosen, as a station started now would: this
+        // device lets go of it (no queue stays behind) and the speaker tunes it. It used to read as a plain join, and *Play on…*
+        // left the station on the phone.
+        val radio = st.radio
+        if (radio != null && st.book == null) {
+            dev.jellystructure.ravilo.ui.seams.sessionLog("DEB-6859: hand-off of radio ${radio.station.channelId} to ${c.sender.deviceName.value}")
+            MusicEngine.clear()
+            playRadio(radio.station)
+            return
+        }
         if (st.book != null || st.queue.isEmpty()) { dev.jellystructure.ravilo.ui.seams.sessionLog("R324: connected with nothing to hand over (a plain join)"); return }
         val pos = handOffPositionMs(MusicEngine.currentPositionMs(), st.positionMs, st.playing)
         dev.jellystructure.ravilo.ui.seams.sessionLog("R324: hand-off of ${st.queue.size} songs at #${st.index} ${pos} ms (${if (st.playing) "playing" else "paused"}) to ${c.sender.deviceName.value}")
