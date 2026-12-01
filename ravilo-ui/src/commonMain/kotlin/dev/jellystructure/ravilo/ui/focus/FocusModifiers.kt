@@ -284,10 +284,10 @@ fun Modifier.keepsFocusInside(): Modifier = this
  * on there, so the bedroom-TV race that made the root step aside for the player (see `RaviloApp.kt`'s
  * `ownsItsOwnBack`) cannot return. Off the TV, a device where one physical Back reaches both entrances
  * (a Bluetooth keyboard's Escape, a gamepad's B) would otherwise run [onBack] twice for one press —
- * chrome visible → hidden, then hidden → leave, in one motion. `suppressDispatcher` is set on the key
- * entrance's `KeyDown` and cleared on its `KeyUp`, so the dispatcher entrance is a no-op for the exact
- * press the key entrance already handled; a gesture or nav-bar tap never sets the flag and reaches the
- * dispatcher normally.
+ * chrome visible → hidden, then hidden → leave, in one motion. [BackKeyEcho] stamps each Back/Escape key stroke on
+ * the key entrance and the dispatcher entrance stays quiet for a short window after one (DEB-6821: a flag cleared on
+ * `KeyUp` was already false when the platform ran the callback for that key, which it does on the up stroke); a gesture
+ * or nav-bar tap sends no key and reaches the dispatcher normally.
  *
  * Kept as its own modifier rather than inlined into the player screens' bodies: `PlayerScreen` has
  * already tripped ART's release-build register-count verifier once (R258), and phase 231 gates every
@@ -297,12 +297,10 @@ fun Modifier.playerBackGesture(onBack: () -> Unit): Modifier =
     if (isTvPlatform) this
     else this.then(
         Modifier.composed {
-            var suppressDispatcher by remember { mutableStateOf(false) }
-            PlatformBackHandler(enabled = true) { if (!suppressDispatcher) onBack() }
+            val echo = remember { BackKeyEcho() }
+            PlatformBackHandler(enabled = true) { if (echo.dispatcherMayAct()) onBack() }
             Modifier.onKeyEvent { ev ->
-                if (ev.key == Key.Back || ev.key == Key.Escape) {
-                    suppressDispatcher = ev.type == KeyEventType.KeyDown
-                }
+                if (ev.key == Key.Back || ev.key == Key.Escape) echo.keyStroke()
                 false
             }
         }
