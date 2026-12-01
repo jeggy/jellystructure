@@ -72,6 +72,7 @@ fun renderSubtitles(container: Element, scope: CoroutineScope, query: Map<String
 
     scope.launch { loadSubtitlesPage(scope) }
     scope.launch { loadFit(scope, fit) }
+    SubtitleFixLive.watch { scope.launch { loadFit(scope, fit) } }
 
     document.getElementById("sub-search-all")?.addEventListener("click") { _ ->
         scope.launch { BazarrApi.searchAllWanted(); loadSubtitlesPage(scope) }
@@ -159,8 +160,10 @@ private suspend fun loadFit(scope: CoroutineScope, group: String?) {
     val body = if (chosen == null) """<div class="tiny muted" style="margin-top:8px;">Pick a cause to see its subtitles.</div>""" else buildString {
         append("""<p style="margin:10px 0 6px;">${chosen.sentence.esc()}</p>""")
         val run = chosen.running
-        if (run != null) append("""<div class="tiny" style="margin-bottom:8px;">Fixing now: ${run.done + run.notDone} of ${run.total}.</div>""")
-        else append("""<button class="btn sm" id="fit-fix" style="margin-bottom:8px;">${chosen.action.esc()}</button><span class="tiny" id="fit-fix-out" style="margin-left:8px;"></span>""")
+        // DEB-6732 (FR-6) — what the last press did, kept under the sentence.
+        subtitleLastRunHtml(chosen)?.let { append("""<div class="tiny" style="margin-bottom:6px;">$it</div>""") }
+        if (run != null) append("""<div class="tiny" style="margin-bottom:8px;">${subtitleFixingHtml(run)}</div>""")
+        else append("""<div id="fit-fix-wrap" style="margin-bottom:8px;"><button class="btn sm" id="fit-fix">${chosen.action.esc()}</button><span class="tiny" id="fit-fix-out" style="margin-left:8px;"></span></div>""")
         if (fit.total > fit.rows.size) append("""<div class="tiny muted">The first ${fit.rows.size} of ${fit.total}.</div>""")
         for (r in fit.rows) {
             val where = listOfNotNull(r.episode, r.language?.uppercase()).joinToString(" · ")
@@ -179,9 +182,15 @@ private suspend fun loadFit(scope: CoroutineScope, group: String?) {
         if (confirmSubtitleFix(g.action, g.count, g.sentence)) scope.launch {
             val out = document.getElementById("fit-fix-out")
             out?.textContent = "Starting…"
-            val n = dev.jellystructure.api.SubtitleCheckApi.fixGroup(g.id)
-            out?.textContent = if (n != null) "Started ✓ · $n queued" else "Couldn’t start"
-            if (n != null) loadFit(scope, g.id)
+            // DEB-6732 (FR-1) — the press answers where it was made: the count and the way to follow it, or the server's own words for the refusal.
+            when (val r = dev.jellystructure.api.SubtitleCheckApi.fixGroup(g.id)) {
+                is dev.jellystructure.api.FixStart.Started -> {
+                    (document.getElementById("fit-fix-wrap") as? HTMLElement)?.innerHTML =
+                        """<span class="tiny">${subtitleFixingHtml(dev.jellystructure.api.FitRunInfo(total = r.queued))}</span>"""
+                    loadFit(scope, g.id)
+                }
+                is dev.jellystructure.api.FixStart.Refused -> (document.getElementById("fit-fix-wrap") as? HTMLElement)?.innerHTML = """<span class="tiny">${r.words.esc()}</span>"""
+            }
         }
     }
 }

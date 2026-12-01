@@ -109,7 +109,26 @@ data class FitGroupInfo(
     val count: Int = 0,
     val severity: String = "warning",
     val running: FitRunInfo? = null,
+    /** DEB-6732 (FR-6) — the last press that finished, read from its History run. */
+    @SerialName("last_run") val lastRun: FitLastRunInfo? = null,
 )
+
+@Serializable
+data class FitLastRunInfo(
+    @SerialName("run_id") val runId: String,
+    @SerialName("finished_at") val finishedAt: Long = 0,
+    val total: Int = 0,
+    val done: Int = 0,
+    @SerialName("not_done") val notDone: Int = 0,
+    @SerialName("top_reason") val topReason: String? = null,
+    @SerialName("top_reason_count") val topReasonCount: Int = 0,
+)
+
+/** DEB-6732 (FR-1) — a press's answer: the number queued, or the server's own words for why it was refused (409, 503). */
+sealed class FixStart {
+    data class Started(val queued: Int) : FixStart()
+    data class Refused(val words: String) : FixStart()
+}
 
 @Serializable
 data class FitRunInfo(val total: Int = 0, val done: Int = 0, @SerialName("not_done") val notDone: Int = 0)
@@ -159,11 +178,12 @@ object SubtitleCheckApi {
         httpClient.get("/api/subtitles/fit") { url { if (group != null) parameters.append("group", group) } }.body<SubtitleFit>()
     }.getOrNull()
 
-    /** Phase 302 — fix a whole group through Bazarr; the number queued, or null (already running, no Bazarr). */
-    suspend fun fixGroup(group: String): Int? = runCatching {
+    /** Phase 302 — fix a whole group through Bazarr. DEB-6732 (FR-1): a refusal carries the server's `error` words, never a bare null. */
+    suspend fun fixGroup(group: String): FixStart = runCatching {
         val r = httpClient.post("/api/subtitles/fit/$group/fix")
-        if (r.status.isSuccess()) r.body<Map<String, Int>>()["queued"] else null
-    }.getOrNull()
+        if (r.status.isSuccess()) FixStart.Started(r.body<Map<String, Int>>()["queued"] ?: 0)
+        else FixStart.Refused(runCatching { r.body<Map<String, String>>()["error"] }.getOrNull()?.takeIf { it.isNotBlank() } ?: "The server answered ${r.status.value}")
+    }.getOrElse { FixStart.Refused("The server could not be reached") }
 
     suspend fun apply(findingId: String): BazarrApplyResult? = runCatching {
         httpClient.post("/api/bazarr/advisor/$findingId/apply").body<BazarrApplyResult>()

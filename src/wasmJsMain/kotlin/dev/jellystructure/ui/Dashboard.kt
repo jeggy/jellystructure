@@ -495,7 +495,9 @@ private fun ovRowHtml(r: dev.jellystructure.model.DashboardRow, domains: List<de
             // Phase 292 (FR-292-15) — the quieter second action, by hand only.
             (r.action2Id?.let { """<span class="btn sm ghost" data-act="$it" data-row="${r.id.esc()}">${(r.action2 ?: "More").esc()}</span>""" } ?: "") +
             (if (r.actionId != null && r.href != null) """<a class="btn sm ghost" href="#${r.href}">Open →</a>""" else "")
-        "open" -> """<span class="ov-fix k-open">Open the item</span>""" + (href?.let { """<a class="btn sm ghost" href="$it">${(r.action ?: "Open").esc()} →</a>""" } ?: "")
+        "open" -> """<span class="ov-fix k-open">Open the item</span>""" + (href?.let { """<a class="btn sm ghost" href="$it">${(r.action ?: "Open").esc()} →</a>""" } ?: "") +
+            // DEB-6732 (FR-1) — a subtitle group being fixed (the server's sentence says so) points at where the run is followed.
+            (if (r.id.startsWith("subs_") && r.sentence.contains(" Fixing now: ")) """<a class="btn sm ghost" href="#/activity">Follow it on Activity</a>""" else "")
         "elsewhere" -> """<span class="ov-fix k-else">Change ${if (r.where == "the host") "on the host" else "in " + (r.where ?: "").esc()}</span>""" +
             (r.findingId?.takeIf { r.actionKind != null }?.let { """<button class="btn sm ghost" id="advisor-action-${it.esc()}">${(r.action ?: "Re-check").esc()}</button><span id="advisor-action-out-${it.esc()}" class="tiny" style="margin-left:6px"></span>""" } ?: "")
         else -> """<span class="ov-fix k-info">For information</span>""" + (href?.takeIf { r.action != null }?.let { """<a class="btn sm ghost" href="$it">${r.action!!.esc()} →</a>""" } ?: "")
@@ -534,9 +536,14 @@ private fun ovClick(t: Element?, scope: CoroutineScope) {
             if (!confirmSubtitleFix(row?.action ?: "Fix them in Bazarr", row?.count ?: 0, row?.sentence.orEmpty())) return
             scope.launch {
                 out("Starting…")
-                val n = dev.jellystructure.api.SubtitleCheckApi.fixGroup(act.removePrefix("subs_fix:"))
-                out(if (n != null) "Started ✓ · $n queued" else "Couldn’t start")
-                if (n != null) loadOverview(scope)
+                // DEB-6732 (FR-1) — the row answers where the press was made: the count and the way to follow it, or the server's own words.
+                when (val r = dev.jellystructure.api.SubtitleCheckApi.fixGroup(act.removePrefix("subs_fix:"))) {
+                    is dev.jellystructure.api.FixStart.Started -> {
+                        (b as? HTMLElement)?.parentElement?.innerHTML = """<span class="tiny">${subtitleFixingHtml(dev.jellystructure.api.FitRunInfo(total = r.queued))}</span>"""
+                        loadOverview(scope)
+                    }
+                    is dev.jellystructure.api.FixStart.Refused -> (b as? HTMLElement)?.parentElement?.innerHTML = """<span class="tiny">${r.words.esc()}</span>"""
+                }
             }
             return
         }

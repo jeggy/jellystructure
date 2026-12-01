@@ -101,6 +101,7 @@ fun renderActivity(container: Element, scope: CoroutineScope, query: Map<String,
         <div id="view-now">
           <div id="act-offline"></div>
           <div id="act-run"></div>
+          <div id="act-subfix"></div>
           <div id="act-queued"></div>
           <div class="card" style="margin-bottom:14px;">
             <div class="row center"><h4 style="margin:0;">Outbound pacing</h4></div>
@@ -153,6 +154,7 @@ fun renderActivity(container: Element, scope: CoroutineScope, query: Map<String,
         select(target.getAttribute("data-view") ?: "now")
     }
 
+    query["run"]?.let { live.openRun(it) }
     live.start("now")
     // Support log is only selected once the AI page says it is offered (below); until then, and without a key, the page stays on Now.
     if (initial != "now" && initial != "support") select(initial)

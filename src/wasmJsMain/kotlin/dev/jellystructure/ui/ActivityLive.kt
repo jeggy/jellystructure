@@ -9,6 +9,7 @@ import dev.jellystructure.model.ActivityFeature
 import dev.jellystructure.model.ActivityHistory
 import dev.jellystructure.model.ActivityRun
 import dev.jellystructure.model.ActivityRunLog
+import dev.jellystructure.model.ActivitySubtitleFix
 import dev.jellystructure.model.ActivityView
 import kotlinx.browser.document
 import kotlinx.browser.window
@@ -39,6 +40,10 @@ internal class ActivityLive(private val container: Element, private val scope: C
     private val features = LinkedHashMap<String, ActivityFeature>()
     private var run = ActivityRun()
     private var holdingText: String? = null
+    /** DEB-6732 (FR-3) — the subtitle groups being fixed through Bazarr, as the server last said. */
+    private var subtitleFixes: List<ActivitySubtitleFix> = emptyList()
+    /** A fix event arrived while the seeding `GET` was in flight: that answer may be older than the event, so ask once more. */
+    private var seedAgain = false
     private var seeded = false
     private var online = false
     private var lastPushMs = 0.0
@@ -82,6 +87,9 @@ internal class ActivityLive(private val container: Element, private val scope: C
         if (initialTab == "history") loadHistory()
     }
 
+    /** DEB-6732 (FR-6) — *Open log* on the Subtitles page lands on History with this run's log open. */
+    fun openRun(runId: String) { openRunId = runId }
+
     fun showTab(next: String) {
         tab = next
         openWhy = null
@@ -120,6 +128,7 @@ internal class ActivityLive(private val container: Element, private val scope: C
             if (!gen()) return@launch
             if (view == null) { if (!seeded) render(); return@launch }
             apply(view)
+            if (seedAgain) { seedAgain = false; seed() }
         }
     }
 
@@ -128,6 +137,7 @@ internal class ActivityLive(private val container: Element, private val scope: C
         for (f in view.features) if (f.id !in fresh) features[f.id] = f
         if (!runFresh) run = view.run
         holdingText = view.holdingText
+        subtitleFixes = view.subtitleFixes
         seeded = true
         lastPushMs = clockNowMs()
         render()
@@ -150,6 +160,11 @@ internal class ActivityLive(private val container: Element, private val scope: C
                 lastPushMs = clockNowMs()
                 render()
                 if (tab == "history" && (before.jobId != run.jobId || before.state != run.state)) loadHistory(keepLog = true)
+            }
+            // DEB-6732 (FR-2, FR-3) — a subtitle was finished or the run ended: the card is read again, and so is History if it is the open tab.
+            is JobEvent.SubtitleFixChanged -> {
+                if (seeding) seedAgain = true else seed()
+                if (tab == "history") loadHistory(keepLog = true)
             }
             is JobEvent.LogLine -> if (tab == "history" && event.runId != null && event.runId == openRunId) reloadLogSoon()
             else -> {}
@@ -198,7 +213,7 @@ internal class ActivityLive(private val container: Element, private val scope: C
         el("act-sub")?.innerHTML = sub
         listOf("now", "schedule", "history").forEach { t -> el("view-$t")?.style?.display = if (t == tab) "" else "none" }
         when (tab) {
-            "now" -> { renderOffline(); renderRun(); renderQueued() }
+            "now" -> { renderOffline(); renderRun(); renderSubtitleFixes(); renderQueued() }
             "schedule" -> renderSchedule()
             "history" -> renderHistory()
         }
@@ -266,6 +281,19 @@ internal class ActivityLive(private val container: Element, private val scope: C
             </div>
             $linesHtml
           </div>"""
+    }
+
+    /** DEB-6732 (FR-3) — Fixing subtitles through Bazarr, in the AI card's shape: one line per group, and no card at all with nothing running. */
+    private fun renderSubtitleFixes() {
+        val host = el("act-subfix") ?: return
+        if (subtitleFixes.isEmpty()) { host.innerHTML = ""; return }
+        val stale = if (online) "" else " pf-stale"
+        val lanes = subtitleFixes.joinToString("") { f ->
+            """<div class="lane"><div class="dot busy"></div><div><div class="t">${f.label.esc()} · ${f.action.esc()}</div>
+              <div class="s">${f.done + f.notDone} of ${f.total} · ${f.done} done · ${f.notDone} not done · <a href="#/subtitles?fit=${f.group.esc()}">Open the group</a></div></div></div>"""
+        }
+        host.innerHTML = """<div class="card$stale" style="margin-bottom:16px"><div class="row center" style="gap:10px;flex-wrap:wrap"><h4 style="margin:0">Fixing subtitles through Bazarr</h4></div>
+            <hr class="dash" style="margin:10px 0 4px"><div class="pf-queued" style="border-top:none;margin-top:0">$lanes</div></div>"""
     }
 
     private fun renderQueued() {
