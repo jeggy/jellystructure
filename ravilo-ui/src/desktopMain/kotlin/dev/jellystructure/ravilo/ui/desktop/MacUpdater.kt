@@ -117,6 +117,14 @@ object MacUpdater {
     /** FR-R386-9 — keeps *Check for Updates…* under *About Ravilo* in the Ravilo menu, in [title]'s language. Idempotent. */
     fun installMenuItem(title: String) = native(Unit) { it.ravilo_update_menu_item(title) }
 
+    /**
+     * The test driver's `appmenu` / `appmenu press`: the item's title as the Ravilo menu shows it, or null when the item
+     * is not there — also where the library predates the call. [press] performs the item the way a click does.
+     */
+    fun menuItem(press: Boolean = false): String? = native<String?>(null) { lib ->
+        MacNative.take(if (press) lib.ravilo_update_menu_press() else lib.ravilo_update_menu_title())
+    }
+
     fun snapshot(): SparkleSnapshot = native(SparkleSnapshot.UNAVAILABLE) { lib ->
         SparkleSnapshot.parse(MacNative.take(lib.ravilo_update_snapshot()))
     }

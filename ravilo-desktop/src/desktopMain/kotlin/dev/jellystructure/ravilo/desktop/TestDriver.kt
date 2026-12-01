@@ -41,11 +41,15 @@ import javax.swing.SwingUtilities
  * - `click <x> <y>` · `dclick <x> <y>` · `move <x> <y>` · `scroll <x> <y> <notches>` — the mouse, in points.
  * - `cursor <x> <y>` — moves there and answers with the pointer the app asks for (`Hand Cursor`, `Default Cursor`, …).
  * - `key <name> [meta+shift+…]` — a key by its `KeyEvent.VK_` name (`key ESCAPE`, `key COMMA meta`); `type <text>`.
- * - `cmd <AppCommand>` — what a menu item sends (`cmd MODE_MUSIC`): macOS's menu bar cannot be reached from here.
+ * - `cmd <AppCommand>` — what a menu item sends (`cmd MODE_MUSIC`): macOS's menu bar cannot be reached from here
+ *   (R386's own item is the exception: `appmenu`).
  * - `about open` / `about close` — the About window's own open and close handlers; `about` reads its last drawn
  *   Memory, CPU and Idle wakeups lines, or `closed` / `open (no figures)`.
  * - `update <state>` — R386's Software update block in one of its states, on a build that shows none (`update ready`,
  *   `update handover`; `update off` takes it away): what is drawn changes, nothing is checked or installed.
+ * - `appmenu` — the title of R386's item under *About Ravilo* as the menu shows it now (`Check for Updates…`, then
+ *   `Restart to Update`), or `absent`; `appmenu press` performs it through AppKit, the item's own target and action, so
+ *   the press reaches Kotlin as a real one does. The menu bar itself is still out of reach of `osascript` over SSH.
  * - `quiet` (`quiet off`) — the app plays at nothing; the volume the person set stays shown and remembered.
  * - `cast` — what speaker discovery sees (3 s).
  * - `size <w> <h>` · `front` · `info` · `chrome` (the Mac's traffic lights and title-area hit test, from AppKit).
@@ -63,7 +67,12 @@ import javax.swing.SwingUtilities
 private val TEST_DRIVER_INPUT = setOf("click", "dclick", "move", "cursor", "scroll", "key", "type", "size", "cmd")
 
 internal fun testDriverInput(parts: List<String>): Boolean =
-    parts.firstOrNull() in TEST_DRIVER_INPUT || (parts.firstOrNull() == "about" && parts.getOrNull(1) in setOf("open", "close"))
+    parts.firstOrNull() in TEST_DRIVER_INPUT ||
+        (parts.firstOrNull() == "about" && parts.getOrNull(1) in setOf("open", "close")) ||
+        (parts.firstOrNull() == "appmenu" && parts.getOrNull(1) == "press")
+
+/** `appmenu` answers with the item's title, `appmenu press` the same after performing it; `absent` when there is none. */
+internal fun appMenuReply(title: String?): String = title ?: "absent"
 
 internal fun testDriverRefusesInput(parts: List<String>, forced: Boolean, idleSeconds: Long): Boolean =
     !forced && testDriverInput(parts) && idleSeconds < 60
@@ -146,6 +155,11 @@ internal object TestDriver {
             "open" -> onEdt { DesktopWindow.showAbout(); "ok" }
             "close" -> onEdt { closeAbout(); "ok" }
             else -> "err unknown about command '${parts[1]}'"
+        }
+        if (verb == "appmenu") return when (parts.getOrNull(1)) {
+            null -> appMenuReply(dev.jellystructure.ravilo.ui.desktop.MacUpdater.menuItem())
+            "press" -> appMenuReply(dev.jellystructure.ravilo.ui.desktop.MacUpdater.menuItem(press = true))
+            else -> "err unknown appmenu command '${parts[1]}'"
         }
         val layer = onEdt { layerOf(window) } ?: return "err no canvas yet"
         val target = layer.canvas

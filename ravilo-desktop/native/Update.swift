@@ -109,6 +109,22 @@ private final class RaviloUpdater: NSObject, SPUUpdaterDelegate, SPUStandardUser
 
     private static let menuTag = 386
 
+    /// The test driver's `appmenu` (spec R386, amendment 2026-12-02): the item's title as the menu shows it, or nil when
+    /// the item is not there. With `press`, the item is performed through AppKit — `performActionForItem(at:)`, the
+    /// item's own target and action, which is what a click runs — so the choice reaches `menu=` exactly as a real one.
+    /// Runs on the main thread and waits for the answer.
+    func menuItemTitle(press: Bool) -> String? {
+        var title: String?
+        let work = {
+            guard let appMenu = NSApp?.mainMenu?.items.first?.submenu,
+                  let index = appMenu.items.firstIndex(where: { $0.tag == RaviloUpdater.menuTag }) else { return }
+            title = appMenu.items[index].title
+            if press { appMenu.performActionForItem(at: index) }
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+        return title
+    }
+
     // ── main thread ──
 
     /// Creates and starts the updater once. False — and `unavailable` with the reason — when Sparkle cannot run here.
@@ -312,6 +328,16 @@ public func ravilo_update_install() { updateEngine.installAndRelaunch() }
 /// FR-R386-9 — adds or retitles *Check for Updates…* under *About Ravilo*; a choice shows in the snapshot's `menu=`.
 @_cdecl("ravilo_update_menu_item")
 public func ravilo_update_menu_item(_ title: UnsafePointer<CChar>) { updateEngine.installMenuItem(String(cString: title)) }
+
+/// The title of *Check for Updates…* as the Ravilo menu shows it now, or NULL when the item is not there (the test
+/// driver's `appmenu`). Free it.
+@_cdecl("ravilo_update_menu_title")
+public func ravilo_update_menu_title() -> UnsafeMutablePointer<CChar>? { cString(updateEngine.menuItemTitle(press: false)) }
+
+/// Performs that item through AppKit, as a click does (the test driver's `appmenu press`); returns its title, or NULL
+/// when the item is not there. Free it.
+@_cdecl("ravilo_update_menu_press")
+public func ravilo_update_menu_press() -> UnsafeMutablePointer<CChar>? { cString(updateEngine.menuItemTitle(press: true)) }
 
 /// `key=value` lines: phase · version · failure · reason · auto · bytes · total · menu. Free it.
 @_cdecl("ravilo_update_snapshot")

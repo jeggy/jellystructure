@@ -37,4 +37,14 @@ class TestDriverAboutTest {
         assertFalse(testDriverRefusesInput(listOf("about", "open"), forced = false, idleSeconds = 60))
         assertFalse(testDriverRefusesInput(listOf("about", "close"), forced = true, idleSeconds = 0))
     }
+
+    @Test fun `appmenu reads freely, a press is guarded like other input, and a missing item is absent`() {
+        assertFalse(testDriverInput(listOf("appmenu")))
+        assertTrue(testDriverInput(listOf("appmenu", "press")))
+        assertTrue(testDriverRefusesInput(listOf("appmenu", "press"), forced = false, idleSeconds = 10))
+        assertFalse(testDriverRefusesInput(listOf("appmenu", "press"), forced = true, idleSeconds = 10))
+        assertFalse(testDriverRefusesInput(listOf("appmenu"), forced = false, idleSeconds = 0))
+        assertEquals("absent", appMenuReply(null))
+        assertEquals("Restart to Update", appMenuReply("Restart to Update"))
+    }
 }

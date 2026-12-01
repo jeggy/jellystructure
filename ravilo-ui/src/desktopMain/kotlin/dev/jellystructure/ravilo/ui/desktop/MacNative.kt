@@ -109,6 +109,10 @@ object MacNative {
         fun ravilo_update_install()
         /** FR-R386-9 — adds (or retitles) *Check for Updates…* under *About Ravilo*; a choice shows up in the snapshot's `menu=`. */
         fun ravilo_update_menu_item(title: String)
+        /** The test driver's `appmenu` — the item's title as the menu shows it, null when it is not there. Free it. */
+        fun ravilo_update_menu_title(): Pointer?
+        /** The test driver's `appmenu press` — performs the item through AppKit; its title, null when it is not there. Free it. */
+        fun ravilo_update_menu_press(): Pointer?
         /** `key=value` lines — see [SparkleSnapshot.parse]. Free it. */
         fun ravilo_update_snapshot(): Pointer?
     }
