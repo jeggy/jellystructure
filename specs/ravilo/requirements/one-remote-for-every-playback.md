@@ -545,3 +545,21 @@ calls it already makes (`getLyrics`, `setFavorite`, the item's versions and its 
 *(Tests: a pure test that the server driver's `MusicFace` for `music` takes ♥, chips, ⋯ and lyrics from the playing
 item's id and drops them when `queue_index` moves until the new item's facts arrive; `WireCompatTest` for
 `playing_from` and `move_queue`; device check: QA.)*
+
+## Amendment 2026-12-01 (b) — the song's facts need one read route (DEB-6646)
+
+The amendment above says the remote reads the playing item's facts "through the calls this app already makes", with no
+wire field. Reading the API for slice 3b shows no such call: nothing answers a `MusicTrackItem` for a song id alone.
+`getLyrics` and `setFavorite` take the id, but the version keys, *Bonus*, the artist and album ids that ⋯ and *Go to
+album* need, and whether the song has lyrics, come only inside a list or an album the song was reached through, and
+`/tv/music/track/{id}/copies` leaves the asked song out. The remote reached through the server has the id and a title.
+
+**Added (additive, FR-14).** `GET /api/tv/music/track/{id}` answers the song as the other music routes draw it
+(`MusicTrackItem`, scoped to the viewer's libraries exactly as `/lyrics` and `/copies` are). 404 for a song that is not
+this viewer's to see. An older server answers 404 for the route, and the remote then keeps today's behaviour for that
+song: the queue's titles and no ♥, versions, ⋯ or lyrics. No field is changed, added to or removed from any existing
+DTO, and `WireCompatTest` is unaffected by it. This does not change what the amendment above promises the viewer;
+it names the call that keeps the promise.
+
+*(Tests: `MusicTvServiceTest` for the service — a visible song, a hidden song, an allow-listed viewer; the client's
+fetch is covered by the pure face test above.)*
