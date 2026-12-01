@@ -44,6 +44,9 @@ internal class ScreenSignIn(
     private var job: Job? = null
     private var showingPassword = false
     private var showingCodeOnlyMessage = false
+    /** DEB-6523 (FR-7) — the server's own answer says it signs in with single sign-on only. Held for this screen's life, never stored:
+     *  DEB-4719's stored fact is about the TV, and the server's setting can change. */
+    private var ssoOnly = false
     private var hasProfiles = false
     private var generation = 0
     private var signingIn = false
@@ -53,6 +56,7 @@ internal class ScreenSignIn(
 
     fun open(withProfiles: Boolean) {
         hasProfiles = withProfiles
+        ssoOnly = false
         root.classList.add("on")
         document.getElementById("signin-title")?.textContent = label("tvsignin.title")
         document.getElementById("signin-code-label")?.textContent = label("tvsignin.code_label")
@@ -115,9 +119,13 @@ internal class ScreenSignIn(
             val minted = runCatching { api.signInCode(deviceId, deviceName) }.getOrNull()
             if (requestGeneration != generation) return
             if (minted == null) { unreachable(); return }
+            // DEB-6523 (FR-7) — every answer, `available: false` too, says whether a password is wanted at all.
+            ssoOnly = !minted.passwordSignIn
+            passwordButton.style.display = if (isCodeOnly()) "none" else "inline-block"
+            if (isCodeOnly() && document.activeElement == passwordButton) code.focus()
             if (!minted.available) {
                 if (isCodeOnly()) {
-                    message.textContent = label("tvsignin.code_unavailable_code_only")
+                    message.textContent = label(if (ssoOnly) "tvsignin.code_off" else "tvsignin.code_unavailable_code_only")
                     retryButton.textContent = label("tvsignin.try_again")
                     retryButton.style.display = "inline-block"
                     retryButton.focus()
@@ -195,6 +203,14 @@ internal class ScreenSignIn(
                 onSuccess = { hide(); onSignedIn(it) },
                 onFailure = {
                     val http = it as? TvApiError.Http
+                    if (http?.isSsoOnly == true) {
+                        // DEB-6523 (FR-7) — not a wrong password and not unreachable: back to the code, nothing stored.
+                        ssoOnly = true
+                        (document.getElementById("signin-password-message") as HTMLElement).textContent = ""
+                        password.value = ""
+                        openCode()
+                        return@fold
+                    }
                     if (http?.status == 403 && http.message.isEmpty()) {
                         localStorage.setItem(CODE_ONLY_SERVER_KEY, api.baseUrl)
                         showCodeOnlyMessage()
@@ -208,7 +224,7 @@ internal class ScreenSignIn(
         }
     }
 
-    private fun isCodeOnly() = localStorage.getItem(CODE_ONLY_SERVER_KEY)?.let { sameServer(it, api.baseUrl) } == true
+    private fun isCodeOnly() = ssoOnly || localStorage.getItem(CODE_ONLY_SERVER_KEY)?.let { sameServer(it, api.baseUrl) } == true
 
     private fun showCodeOnlyMessage() {
         showingPassword = false

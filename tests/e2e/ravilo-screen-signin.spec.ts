@@ -173,6 +173,72 @@ test("Tizen keeps a JSON password 403 distinct from an empty refusal (DEB-4813 F
   expect(await page.evaluate(() => localStorage.getItem("ravilo.screen.codeOnlyServer"))).toBeNull();
 });
 
+// DEB-6523 (FR-7) — the server says it signs in with single sign-on only; the code answer carries `passwordSignIn: false`.
+async function codeAnswerWithoutPassword(page: import("@playwright/test").Page, only: (n: number) => boolean = () => true) {
+  let n = 0;
+  await page.route("**/api/tv/signin/code", async route => {
+    n++;
+    if (!only(n)) return route.continue();
+    const real = await route.fetch();
+    const body = await real.json();
+    await route.fulfill({ response: real, json: { ...body, passwordSignIn: false } });
+  });
+}
+
+test("Tizen draws the code alone when the answer says the password is off, and stores nothing (DEB-6523 FR-7)", async ({ page }) => {
+  await codeAnswerWithoutPassword(page);
+  await boot(page);
+  await expect(page.locator("#signin-code")).not.toBeEmpty();
+  await expect(page.locator("#signin-password-instead")).toBeHidden();
+  await expect(page.locator("#signin-code")).toBeFocused();
+  await expect(page.locator("#signin-form")).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem("ravilo.screen.codeOnlyServer"))).toBeNull();
+  await page.reload();
+  await expect(page.locator("#signin-code")).not.toBeEmpty();
+});
+
+test("Tizen says the code is turned off and offers Try again, never the form, when the password is off too (DEB-6523 FR-7)", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/tv/signin/code", route => {
+    requests++;
+    return route.fulfill({ status: 200, contentType: "application/json", body: '{"available":false,"passwordSignIn":false}' });
+  });
+  await boot(page);
+  await expect(page.locator("#signin-form")).toBeHidden();
+  await expect(page.locator("#signin-message")).toHaveText(
+    "Signing in with a code is turned off on this server. Ask whoever runs it to turn it on.");
+  await expect(page.locator("#signin-retry")).toHaveText("Try again");
+  await expect(page.locator("#signin-retry")).toBeFocused();
+  await expect(page.locator("#signin-password-instead")).toBeHidden();
+  await page.locator("#signin-retry").click();
+  await expect.poll(() => requests).toBe(2);
+  await expect(page.locator("#signin-form")).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem("ravilo.screen.codeOnlyServer"))).toBeNull();
+});
+
+test("Tizen returns to the code on a 403 sso_only, which is neither a wrong password nor unreachable (DEB-6523 FR-7)", async ({ page }) => {
+  // The first answer still offers the form (an older read of the setting); the one after the refusal says it is off.
+  await codeAnswerWithoutPassword(page, n => n > 1);
+  await page.route("**/api/tv/login", route => route.fulfill({
+    status: 403, contentType: "application/json", body: '{"reason":"sso_only"}',
+    headers: { "access-control-allow-origin": "*" },
+  }));
+  await boot(page);
+  await page.waitForTimeout(1_200); // an OK in the first second is the press that opened this screen (DEB-4831)
+  await page.locator("#signin-password-instead").click();
+  await page.locator("#signin-username").fill("qa-viewer");
+  await page.locator("#signin-password").fill("example-password");
+  await page.locator("#signin-submit").click();
+  await expect(page.locator("#signin-form")).toBeHidden();
+  await expect(page.locator("#signin-code-view")).toBeVisible();
+  await expect(page.locator("#signin-code")).not.toBeEmpty();
+  await expect(page.locator("#signin-password-instead")).toBeHidden();
+  await expect(page.locator("#signin-code-only")).toBeHidden();
+  await expect(page.locator("#signin-password-message")).toBeEmpty();
+  await expect(page.locator("#signin-message")).not.toHaveText(/Wrong username|reach the server/);
+  expect(await page.evaluate(() => localStorage.getItem("ravilo.screen.codeOnlyServer"))).toBeNull();
+});
+
 test("Tizen Add user preserves code-only sign-in (DEB-4813 FR-3)", async ({ page, browser }) => {
   await page.addInitScript(() => localStorage.setItem("ravilo.screen.codeOnlyServer", "http://app:9505"));
   await boot(page);
