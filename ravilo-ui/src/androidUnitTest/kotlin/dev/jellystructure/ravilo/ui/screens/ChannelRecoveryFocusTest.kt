@@ -60,6 +60,8 @@ class ChannelRecoveryFocusTest {
     }
 
     @Test fun `a channel page that recovers from the error puts focus where a first visit does`() {
+        // The wake state is process-wide: an earlier test's teardown (ON_STOP) must not leave this page's retry held off screen.
+        dev.jellystructure.ravilo.ui.seams.ArtworkWake.process.setOnScreen(true)
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         val store = ChannelStore(api())
         rule.setContent {

@@ -58,16 +58,16 @@ class ArtworkRetryTest {
 
     @Test fun `a failure inside the wake window is retried after 1 second whatever the count`() = runTest {
         val wake = ArtworkWake { currentTime }
-        wake.setOnScreen(true, woke = true)
+        wake.setOnScreen(false); wake.setOnScreen(true, woke = true)
         ArtworkRetry.waitForRetry(5, MutableStateFlow(0), wake)
         assertEquals(1_000L, currentTime)
     }
 
     @Test fun `the window is 10 seconds, and a short nap does not open one`() = runTest {
         val wake = ArtworkWake { currentTime }
-        wake.setOnScreen(true, woke = false)
+        wake.setOnScreen(false); wake.setOnScreen(true, woke = false)
         assertFalse(wake.inWindow())
-        wake.setOnScreen(true, woke = true)
+        wake.setOnScreen(false); wake.setOnScreen(true, woke = true)
         advanceTimeBy(9_999); assertTrue(wake.inWindow())
         advanceTimeBy(1); assertFalse(wake.inWindow())
         ArtworkRetry.waitForRetry(3, MutableStateFlow(0), wake)
@@ -76,7 +76,7 @@ class ArtworkRetryTest {
 
     @Test fun `a failure inside the window is not counted, the first one after it waits 1 second then 2`() = runTest {
         val wake = ArtworkWake { currentTime }
-        wake.setOnScreen(true, woke = true)
+        wake.setOnScreen(false); wake.setOnScreen(true, woke = true)
         var failures = 0
         repeat(3) { failures = ArtworkRetry.failuresAfter(failures, nudged = false, wake); advanceTimeBy(1_000) }
         assertEquals(0, failures)
@@ -127,7 +127,7 @@ class ArtworkRetryTest {
 
     @Test fun `a page retried inside the wake window tries every second and does not count, then waits 1 s, then 2`() = runTest {
         val wake = ArtworkWake { currentTime }
-        wake.setOnScreen(true, woke = true)
+        wake.setOnScreen(false); wake.setOnScreen(true, woke = true)
         val at = mutableListOf<Long>()
         val retry = PageRetry(backgroundScope, isError = { true }, attempt = { at += currentTime; PageAttempt.RETRY }, signal = MutableStateFlow(0), wake = wake)
         retry.update(inStack = true, retryable = true)
@@ -153,5 +153,15 @@ class ArtworkRetryTest {
             artworkFailureLine("SocketTimeoutException", null, 2, true, 1_700))
         assertEquals("load failed: HttpException status=503 attempt=1 wake=closed sinceOnScreen=40ms", artworkFailureLine("HttpException", 503, 1, false, 40))
         assertEquals("returned after 60 s or more: disk=1048576 B memory=0 B", artworkCacheLine(1_048_576, 0))
+    }
+
+    @Test fun `only the first report of a return changes the flag and opens the window`() = runTest {
+        val wake = ArtworkWake { currentTime }
+        wake.setOnScreen(false)
+        assertTrue(wake.setOnScreen(true, woke = true))
+        advanceTimeBy(4_000)
+        assertFalse(wake.setOnScreen(true, woke = true), "a second composable reporting the same return changes nothing")
+        advanceTimeBy(6_000)
+        assertFalse(wake.inWindow(), "and does not open the window again")
     }
 }

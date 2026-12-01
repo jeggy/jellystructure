@@ -45,16 +45,20 @@ actual fun rememberAppOnScreen(): Boolean {
         if (!v) { evictGate.onBackground(now); ArtworkWake.process.setOnScreen(false) }
         else {
             val woke = evictGate.shouldEvict(now)
-            if (woke) { RaviloAppContext.evictIdleConnections(); logArtworkCacheSizes(context) }
+            if (woke) RaviloAppContext.evictIdleConnections()
             // DEB-6761 (FR-1) — the 10 s wake window opens on a return after 60 s or more; the on-screen flag is set
-            // before the nudge, so a wait held for the return is released by it with the app already on screen.
-            ArtworkWake.process.setOnScreen(true, woke)
+            // before the nudge, so a wait held for the return is released by it with the app already on screen. Every
+            // composable that asks reports the same return: only the first one's change writes the cache-size line.
+            if (ArtworkWake.process.setOnScreen(true, woke) && woke) logArtworkCacheSizes(context)
             ArtworkRetrySignal.nudge()
         }
         onScreenState = v
     }
     val onScreen = onScreenState
     DisposableEffect(lifecycle) {
+        // DEB-6761 — a composition that starts on screen (a recreated activity, the second launcher activity) has no event to
+        // report, and the process-wide flag may still say "off" from the activity before it: say what is true now.
+        ArtworkWake.process.setOnScreen(onScreenState)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> { val v = !keyguardLocked(context); android.util.Log.d("R293", "lifecycle ON_START → ${if (v) "on screen" else "behind the keyguard, waiting"}"); if (v) setOnScreen(true) }

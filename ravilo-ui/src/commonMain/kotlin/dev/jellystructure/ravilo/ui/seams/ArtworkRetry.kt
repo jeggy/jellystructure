@@ -82,12 +82,17 @@ class ArtworkWake(private val nowMs: () -> Long = Companion::monotonicMs) {
     private var windowEndsAt = Long.MIN_VALUE
     private var onScreenAt = nowMs()
 
-    /** The app came on screen ([on] true, [woke] when [ForegroundEvictGate.shouldEvict] said it was away a minute or more) or left it. */
-    fun setOnScreen(on: Boolean, woke: Boolean = false) {
+    /**
+     * The app came on screen ([on] true, [woke] when [ForegroundEvictGate.shouldEvict] said it was away a minute or more)
+     * or left it. Returns whether the flag changed: several composables each report the same lifecycle, and only the first
+     * to report a change opens the window.
+     */
+    fun setOnScreen(on: Boolean, woke: Boolean = false): Boolean {
+        if (on == _onScreen.value) return false
         val now = nowMs()
-        if (on && woke) windowEndsAt = now + WINDOW_MS
-        if (on && !_onScreen.value) onScreenAt = now
+        if (on) { onScreenAt = now; if (woke) windowEndsAt = now + WINDOW_MS }
         _onScreen.value = on
+        return true
     }
 
     /** Is a failure now inside the wake window? */
