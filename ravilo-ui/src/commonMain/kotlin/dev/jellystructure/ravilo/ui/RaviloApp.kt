@@ -2350,6 +2350,7 @@ fun RaviloApp(
                 onOpenAlbum = { id -> push(Dest.AlbumDetail(id, destDisplayName(stack.lastOrNull()))) },
                 onOpenArtist = { id -> push(Dest.ArtistDetail(id, destDisplayName(stack.lastOrNull()))) },
                 onTrackMore = { trackSheet = dev.jellystructure.ravilo.ui.music.TrackSheetRequest(it) },
+                onPlaceTrackMore = { trackSheet = dev.jellystructure.ravilo.ui.music.TrackSheetRequest(it, queueOps = false) },
                 onFavorite = { t, fav -> setMusicFavorite(t, fav) },
                 onOpenBook = { id -> push(Dest.AudiobookDetail(id, destDisplayName(stack.lastOrNull()))) },
                 onOpenBookAuthor = { id -> push(Dest.AudiobookAuthor(id, destDisplayName(stack.lastOrNull()))) },

@@ -125,7 +125,8 @@ import kotlin.math.roundToInt
  * strip, and the footer *Chapters* · *Add bookmark* · **Stop**.
  *
  * What a place cannot do is absent (FR-5.3): a remote reached through the server has the queue's titles and a tap that jumps,
- * and no ♥, versions, lyrics or ⋯, because its session does not carry the track ([MusicFace.local]).
+ * and the playing song's own ♥, versions, ⋯ and lyrics once its facts have arrived (DEB-6646, [MusicFace.track]); this device's
+ * queue actions in ⋯ and *Up next*'s reorder are not there ([MusicFace.local]).
  *
  * [embedded] is the Playing tab: no back to draw, the bottom nav under it, and on a computer the bar under it carries the
  * seek and the transport, so the page does not repeat them (the 2026-10-23 amendment, DEB-2303).
@@ -163,7 +164,7 @@ internal fun OneRemoteMusicScreen(remote: OneRemote, onBack: () -> Unit, desktop
                 remote, onBack, back = !embedded, onMoveOpen = { moveOpen = true },
                 trailing = {
                     // ⋯ is the header's right slot (revision 3): a song's own menu, or the book's.
-                    if (!m.viewOnly && track != null && extras != null) Box(Modifier.size(46.dp).moreTap { extras.onTrackMore(track) }, contentAlignment = Alignment.Center) {
+                    if (!m.viewOnly && track != null && extras != null) Box(Modifier.size(46.dp).moreTap { if (face.local) extras.onTrackMore(track) else extras.onPlaceTrackMore(track) }.testTag("remote-more"), contentAlignment = Alignment.Center) {
                         MusicGlyph(MusicIcon.MORE, colors.textSecondary, 22.dp, description = str("music.more"))
                     } else if (!m.viewOnly && book != null) Box(Modifier.size(46.dp).tap { sheet = "menu" }, contentAlignment = Alignment.Center) {
                         MusicGlyph(MusicIcon.MORE, colors.textSecondary, 22.dp, description = str("music.more"))
@@ -186,8 +187,8 @@ internal fun OneRemoteMusicScreen(remote: OneRemote, onBack: () -> Unit, desktop
                     if (showLyrics) LyricsHead(s.title, s.kicker, track?.imageUrl ?: s.artUrl)
                 },
                 art = {
-                    if (showLyrics && track != null && extras != null) LyricsView(extras.api, track, Modifier.fillMaxSize())
-                    else RemoteSwipeCover(track?.imageUrl ?: s.artUrl, track?.album ?: s.title ?: "", swipe = face.local && !m.viewOnly, onNext = remote.actions::next, onPrevious = remote.actions::previous, wordmark = 30)
+                    if (showLyrics && track != null && extras != null) RemoteLyrics(remote, face, track, extras.api, Modifier.fillMaxSize())
+                    else RemoteSwipeCover(track?.imageUrl ?: s.artUrl, track?.album ?: s.title ?: "", swipe = face.canSwipe && !m.viewOnly, onNext = remote.actions::next, onPrevious = remote.actions::previous, wordmark = 30)
                 },
                 bottom = {
                     if (!showLyrics) { Spacer(Modifier.height(14.dp)); TitleBlock(remote, face) }
@@ -229,6 +230,17 @@ private fun PlayingFromLine(face: MusicFace, remote: OneRemote) {
         Spacer(Modifier.width(8.dp))
         Text(text, color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/**
+ * The lyrics of the playing song. On this app's own queue they follow the player; through the server they follow the position
+ * the remote already draws, and a tap on a line seeks the place only where it obeys `seek` (DEB-6646).
+ */
+@Composable
+private fun RemoteLyrics(remote: OneRemote, face: MusicFace, track: dev.jellystructure.shared.tv.MusicTrackItem, api: dev.jellystructure.shared.tv.TvApiClient, modifier: Modifier, large: Boolean = false) {
+    val m = remote.model
+    if (face.local) LyricsView(api, track, modifier, large)
+    else LyricsView(api, track, modifier, large, positionMs = m.status.positionMs, onSeek = if (m.offers("seek") && !m.viewOnly) remote.actions::seekTo else ({ _: Long -> }))
 }
 
 /** FR-R322-7 — while lyrics show, the head shrinks to a small cover and the title. */
@@ -288,10 +300,11 @@ private fun TitleBlock(remote: OneRemote, face: MusicFace) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(s.title ?: str("loading"), color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk, maxLines = 1,
             modifier = Modifier.weight(1f).basicMarquee().testTag("remote-title"))
-        if (t != null && extras != null && !remote.model.viewOnly) {
+        if (t != null && extras != null) {
             val favs by MusicFavorites.overrides.collectAsState()
             val fav = favs[t.id] ?: t.favorite
-            Box(Modifier.size(44.dp).tap { extras.onFavorite(t, !fav) }.testTag("remote-heart"), contentAlignment = Alignment.Center) {
+            // Someone else's song (FR-8): ♥ is a fact there, not a button.
+            Box(Modifier.size(44.dp).then(if (remote.model.viewOnly) Modifier else Modifier.tap { extras.onFavorite(t, !fav) }).testTag("remote-heart"), contentAlignment = Alignment.Center) {
                 MusicGlyph(if (fav) MusicIcon.HEART_FILLED else MusicIcon.HEART, if (fav) colors.accentSecondary else colors.textSecondary, 24.dp, description = str("nav.my_list"))
             }
         }
@@ -462,7 +475,14 @@ private fun FooterButton(label: String, tag: String, modifier: Modifier, tint: C
 private fun Footer(remote: OneRemote, face: MusicFace, lyricsOn: Boolean, onUpNext: () -> Unit, onLyrics: () -> Unit, onSheet: (String) -> Unit, onStop: () -> Unit, stop: Boolean = true, lyricsButton: Boolean = true) {
     val colors = RaviloTheme.colors
     val m = remote.model
-    if (m.viewOnly) return
+    // Someone else's song (FR-8): the lyrics are a fact to read, the rest of the footer is theirs to press.
+    if (m.viewOnly) {
+        if (lyricsButton && face.book == null && face.hasLyrics) Row(Modifier.fillMaxWidth()) {
+            FooterButton(str("music.lyrics"), "remote-lyrics", Modifier.weight(1f), if (lyricsOn) colors.accentSecondary else colors.text,
+                { MusicGlyph(MusicIcon.LYRICS, if (lyricsOn) colors.accentSecondary else colors.text, 20.dp) }, onLyrics)
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (face.book != null && face.local) {
             FooterButton(str("ab.chapters"), "remote-chapters", Modifier.weight(1f), colors.text, { MusicGlyph(MusicIcon.CHAPTERS, colors.text, 20.dp) }) { onSheet("chapters") }
@@ -586,7 +606,7 @@ private fun MusicRemoteWide(
     val side: @Composable (Modifier) -> Unit = { mod ->
         when {
             face.book != null && face.local && extras != null -> BookChapters(face.book, mod)
-            face.hasLyrics && track != null && extras != null -> LyricsView(extras.api, track, mod, large = true)
+            face.hasLyrics && track != null && extras != null -> RemoteLyrics(remote, face, track, extras.api, mod, large = true)
         }
     }
     val hasSide = (face.book != null && face.local && face.book.detail.chapters.size > 1) || (face.hasLyrics && track != null && extras != null)
@@ -597,7 +617,7 @@ private fun MusicRemoteWide(
             PlayingFromLine(face, remote)
             Spacer(Modifier.height(12.dp))
             Box(Modifier.size(coverSize).align(Alignment.CenterHorizontally)) {
-                RemoteSwipeCover(track?.imageUrl ?: s.artUrl, track?.album ?: s.title ?: "", swipe = face.local && !m.viewOnly, onNext = remote.actions::next, onPrevious = remote.actions::previous, wordmark = 26)
+                RemoteSwipeCover(track?.imageUrl ?: s.artUrl, track?.album ?: s.title ?: "", swipe = face.canSwipe && !m.viewOnly, onNext = remote.actions::next, onPrevious = remote.actions::previous, wordmark = 26)
             }
             Spacer(Modifier.height(18.dp))
             TitleBlock(remote, face)

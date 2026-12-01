@@ -166,6 +166,8 @@ class MusicExtras(
     val onOpenAlbum: (String) -> Unit = {},
     val onOpenArtist: (String) -> Unit = {},
     val onTrackMore: (dev.jellystructure.shared.tv.MusicTrackItem) -> Unit = {},
+    /** DEB-6646 — ⋯ on a song reached through the server: the library's actions, and none that act on this device's own queue. */
+    val onPlaceTrackMore: (dev.jellystructure.shared.tv.MusicTrackItem) -> Unit = {},
     val onFavorite: (dev.jellystructure.shared.tv.MusicTrackItem, Boolean) -> Unit = { _, _ -> },
     val onOpenBook: (String) -> Unit = {},
     val onOpenBookAuthor: (String) -> Unit = {},

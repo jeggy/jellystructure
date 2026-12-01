@@ -11,9 +11,10 @@ import dev.jellystructure.shared.tv.SessionDetail
  * track's own facts, where the queue came from, the queue, and the book. Both drivers fill it in the same shape, and a
  * part the place does not carry is null or empty, so the screen draws it **absent** (FR-5.3) and never guessed.
  *
- * [local] is a queue this app holds itself (this device's own playback, or a cast it sent): ♥, ⋯, the lyrics, the
- * cover's swipe and *Up next*'s reorder act on it. A session reached only through the server carries the queue's
- * titles and ids, so *Up next* and its tap are there and the rest is not.
+ * [local] is a queue this app holds itself (this device's own playback, or a cast it sent): *Up next*'s reorder and this
+ * device's queue actions act on it. A session reached only through the server carries the queue's titles and ids; the
+ * playing song's own facts (♥, the version chips, ⋯, the lyrics) are [track], read by its id (DEB-6646) and present
+ * only while they are the playing item's, and the cover's swipe is [swipeable] where the place offers `next` and `previous`.
  */
 data class MusicFace(
     val track: MusicTrackItem? = null,
@@ -22,9 +23,13 @@ data class MusicFace(
     val upNext: List<UpNextRow> = emptyList(),
     val book: BookPlayback? = null,
     val local: Boolean = false,
+    /** DEB-6646 — a place reached through the server that obeys `next` and `previous`: the cover's swipe is there. */
+    val swipeable: Boolean = false,
 ) {
     /** The lyrics button shows only when the song has lyrics (FR-R322-4: absent, never greyed). */
-    val hasLyrics: Boolean get() = local && track?.hasLyrics == true
+    val hasLyrics: Boolean get() = track?.hasLyrics == true
+    /** The cover slides off on a swipe: this app's own queue, or a place that obeys both ops. */
+    val canSwipe: Boolean get() = local || swipeable
     /** *Up next* is there when there is a queue to show: the song playing, and a song after it or before it. */
     val hasQueue: Boolean get() = now != null && (upNext.isNotEmpty() || book == null)
 }
@@ -56,6 +61,20 @@ fun upNextOf(d: SessionDetail): Pair<UpNextRow?, List<UpNextRow>> {
     if (at !in d.queue.indices) return null to emptyList()
     fun row(i: Int) = d.queue[i].let { UpNextRow(d.queueOffset + i, it.id, it.title.orEmpty(), it.subtitle, null) }
     return row(at) to (at + 1 until d.queue.size).map(::row)
+}
+
+/** The song playing in the server's window of a session's queue: the id a remote reads its facts by (DEB-6646). Null when the window does not hold it. */
+fun playingIdOf(d: SessionDetail): String? = d.queue.getOrNull(d.queueIndex - d.queueOffset)?.id
+
+/**
+ * DEB-6646 (FR-3) — the face of a song reached only through the server. [fetched] is whatever `GET /tv/music/track/{id}`
+ * last answered; it is the face's [MusicFace.track] only while it is the item `queue_index` points at, so a part is
+ * absent until the new item's facts arrive and never the last song's. [ops] are what the place obeys.
+ */
+fun serverMusicFace(d: SessionDetail?, fetched: MusicTrackItem?, ops: Set<String>): MusicFace {
+    val (now, up) = d?.let { upNextOf(it) } ?: (null to emptyList())
+    val track = fetched?.takeIf { now != null && it.id == now.id }
+    return MusicFace(track = track, now = now, upNext = up, swipeable = "next" in ops && "previous" in ops)
 }
 
 /** FR-4 — the state line of the remote of a playback on this device: *Playing here* / *Paused here*. */

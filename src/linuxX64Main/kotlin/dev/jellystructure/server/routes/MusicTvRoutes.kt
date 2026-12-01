@@ -128,6 +128,11 @@ fun Route.musicTvRoutes(
         svc.forget(device)   // Recently played moved.
     }
 
+    // DEB-6646 — one song by id, for a remote that reached it through the server and holds only the id.
+    get("/tv/music/track/{id}") {
+        call.respond(svc.track(call.attributes[DeviceKey], call.parameters["id"]!!) ?: return@get call.respond(HttpStatusCode.NotFound))
+    }
+
     // R373 (FR-R373-4) — *Also on*: the other copies of a song this viewer may open.
     get("/tv/music/track/{id}/copies") {
         call.respond(svc.copies(call.attributes[DeviceKey], call.parameters["id"]!!) ?: return@get call.respond(HttpStatusCode.NotFound))

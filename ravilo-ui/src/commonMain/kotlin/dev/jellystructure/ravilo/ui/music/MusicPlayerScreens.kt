@@ -155,7 +155,11 @@ internal fun FailureSheet(failed: Boolean) {
 // ── FR-R322-7: lyrics ──
 
 @Composable
-internal fun LyricsView(api: TvApiClient, t: MusicTrackItem, modifier: Modifier, large: Boolean = false) {
+internal fun LyricsView(
+    api: TvApiClient, t: MusicTrackItem, modifier: Modifier, large: Boolean = false,
+    /** DEB-6646 — a remote reached through the server follows the position it draws and seeks through [onSeek]; null = the local player. */
+    positionMs: Long? = null, onSeek: ((Long) -> Unit)? = null,
+) {
     val colors = RaviloTheme.colors
     var lyrics by remember(t.id) { mutableStateOf<TrackLyrics?>(null) }
     LaunchedEffect(t.id) { lyrics = runCatching { api.getLyrics(t.id) }.getOrNull() }
@@ -167,7 +171,7 @@ internal fun LyricsView(api: TvApiClient, t: MusicTrackItem, modifier: Modifier,
         }
         return
     }
-    val live = rememberLivePosition()
+    val live = positionMs ?: rememberLivePosition()
     val current = synced.indexOfLast { it.tMs <= live + 200 }.coerceAtLeast(0)
     val list = rememberLazyListState()
     val dragged by list.interactionSource.collectIsDraggedAsState()
@@ -193,7 +197,7 @@ internal fun LyricsView(api: TvApiClient, t: MusicTrackItem, modifier: Modifier,
                     color = when { i == current -> lit; large -> colors.textDim; i < current -> colors.textDim; else -> colors.textSecondary },
                     fontSize = if (large) 30.sp else 24.sp, lineHeight = if (large) 38.sp else 31.sp,
                     fontWeight = if (i == current || large) FontWeight.Bold else FontWeight.SemiBold, fontFamily = SpaceGrotesk,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = if (large) 9.dp else 7.dp).tap { dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.touchLocal(); MusicPlayback.seekTo(line.tMs) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = if (large) 9.dp else 7.dp).tap { if (positionMs != null) onSeek?.invoke(line.tMs) else { dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.touchLocal(); MusicPlayback.seekTo(line.tMs) } },
                 )
             }
         }

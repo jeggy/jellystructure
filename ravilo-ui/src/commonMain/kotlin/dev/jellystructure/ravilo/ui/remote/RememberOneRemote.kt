@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.jellystructure.ravilo.ui.components.CastController
@@ -21,6 +22,7 @@ import dev.jellystructure.ravilo.ui.sessions.commandFeedback
 import dev.jellystructure.ravilo.ui.sessions.remoteSessionView
 import dev.jellystructure.ravilo.ui.sessions.endedLinesOf
 import dev.jellystructure.ravilo.ui.sessions.sessionStateLineText
+import dev.jellystructure.shared.tv.MusicTrackItem
 import dev.jellystructure.shared.tv.SessionCommandRequest
 import dev.jellystructure.shared.tv.SessionDetail
 import dev.jellystructure.shared.tv.SessionView
@@ -54,6 +56,7 @@ fun rememberOneRemote(
     val pending by SessionRemote.pending.collectAsState()
     val now = rememberSessionClock()
     val held by MusicPlayback.state.collectAsState()
+    val musicApi = extras.music?.api
 
     val linkName = deviceName.takeIf { link != CastLinkState.NONE }
     val detailView = detail?.session?.takeIf { it.id == sessionId }
@@ -61,6 +64,14 @@ fun rememberOneRemote(
     else rowForLink(list.sessions, linkName)
     val holdsLink = cast != null && link != CastLinkState.NONE && (sessionId == null || holdsLinkTo(view, linkName))
     val id = view?.id ?: sessionId
+
+    // DEB-6646 (FR-3) — a song reached only through the server: its facts are read by the playing item's id, and are dropped the
+    // moment `queue_index` moves (the face takes them only while they are the playing item's).
+    val playingId = if (view?.kind == "music") detail?.takeIf { it.session.id == view.id }?.let(::playingIdOf) else null
+    val fetchedTrack by produceState<MusicTrackItem?>(null, playingId, musicApi) {
+        value = null
+        value = if (playingId != null && musicApi != null) runCatching { musicApi.getMusicTrack(playingId) }.getOrNull() else null
+    }
 
     // The remote attaches this device as a controller of the session (FR-R369-4), whichever driver it runs on.
     DisposableEffect(id) { if (id != null) SessionRemote.open(id); onDispose { if (id != null) SessionRemote.close() } }
@@ -116,8 +127,13 @@ fun rememberOneRemote(
         confirmStop = !v.mine, ownerName = v.owner.name, here = v.here, view = v, ops = ops, feedback = feedback,
         canSubtitleSize = serverCanSubtitleSize(ops), canNextUp = serverCanNextUp(ops),   // DEB-2961, DEB-2667 (FR-2, FR-14)
         shuffle = d?.shuffle ?: false, repeat = d?.repeat ?: "off",
-        // DEB-2225 (FR-3) — a song or a book reached only through the server: the queue's titles and a tap that jumps, and no more.
-        music = if (v.kind == "music" || v.kind == "audiobook") d?.let { upNextOf(it) }.let { MusicFace(now = it?.first, upNext = it?.second.orEmpty()) } else null,
+        // DEB-2225 (FR-3) — a song or a book reached only through the server: the queue's titles and a tap that jumps, and (DEB-6646)
+        // for a song the playing item's own facts. A book has no track facts.
+        music = when (v.kind) {
+            "music" -> serverMusicFace(d, fetchedTrack, ops)
+            "audiobook" -> d?.let { upNextOf(it) }.let { MusicFace(now = it?.first, upNext = it?.second.orEmpty()) }
+            else -> null
+        },
     )
     return OneRemote(model, SessionActions(v.id), extras, sessionVolume = if (d != null && v.controllable && !ended && !viewOnly) { { extras.volume?.invoke(d) } } else null)
 }

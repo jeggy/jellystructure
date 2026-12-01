@@ -58,12 +58,54 @@ class MusicFaceTest {
         assertNull(upNextOf(detail(offset = 0, index = 0, size = 0)).first)
     }
 
-    @Test fun `the face offers lyrics only on a queue this app holds and only when the song has them`() {
+    @Test fun `the face offers lyrics only when the playing song has them`() {
         val withLyrics = MusicFace(track = track(1).copy(hasLyrics = true), local = true)
         assertTrue(withLyrics.hasLyrics)
-        assertFalse(withLyrics.copy(local = false).hasLyrics, "a session reached through the server carries no track")
+        assertTrue(withLyrics.copy(local = false).hasLyrics, "a song reached through the server has its own facts once they arrive (DEB-6646)")
         assertFalse(MusicFace(track = track(1), local = true).hasLyrics)
         assertFalse(MusicFace(local = true).hasLyrics)
+        assertFalse(MusicFace().hasLyrics, "a server road whose facts have not arrived has no lyrics")
+    }
+
+    // ── DEB-6646 (FR-3) — a song reached through the server keeps its own facts ──
+
+    private val place = setOf("next", "previous", "jump", "seek")
+
+    @Test fun `the server face takes the hearts chips menu and lyrics from the playing items facts`() {
+        // The window holds q10..q15, queue_index 12: the playing item is q12.
+        val d = detail(offset = 10, index = 12, size = 6)
+        val facts = MusicTrackItem(id = "q12", title = "Song 12", favorite = true, versions = listOf("live"), extra = true, hasLyrics = true, albumId = "al", album = "Album")
+        val face = serverMusicFace(d, facts, place)
+        assertEquals("q12", playingIdOf(d))
+        assertEquals(facts, face.track, "♥, the chips, Bonus and ⋯ read the track")
+        assertTrue(face.hasLyrics)
+        assertFalse(face.local, "this device's own queue actions are not offered")
+        assertEquals(listOf(13, 14, 15), face.upNext.map { it.index }, "the queue's titles stay as they were")
+    }
+
+    @Test fun `the server face drops the facts when queue_index moves until the new items facts arrive`() {
+        val facts12 = MusicTrackItem(id = "q12", title = "Song 12", favorite = true, versions = listOf("live"), hasLyrics = true)
+        // The place moved on to q13 and the last answer is still the old song's.
+        val moved = detail(offset = 10, index = 13, size = 6)
+        val stale = serverMusicFace(moved, facts12, place)
+        assertNull(stale.track, "never the last song's ♥, chips or lyrics")
+        assertFalse(stale.hasLyrics)
+        assertEquals("Song 13", stale.now?.title, "the title row is the new item's")
+        // The new item's facts arrive.
+        val facts13 = MusicTrackItem(id = "q13", title = "Song 13", hasLyrics = false)
+        assertEquals(facts13, serverMusicFace(moved, facts13, place).track)
+        // Nothing fetched yet, no detail, or a window that does not hold the item: no part at all.
+        assertNull(serverMusicFace(moved, null, place).track)
+        assertNull(serverMusicFace(null, facts12, place).track)
+        assertNull(serverMusicFace(detail(offset = 10, index = 3, size = 6), facts12, place).track)
+    }
+
+    @Test fun `the covers swipe is there only where the place offers next and previous`() {
+        val d = detail(offset = 0, index = 0, size = 3)
+        assertTrue(serverMusicFace(d, null, place).canSwipe)
+        assertFalse(serverMusicFace(d, null, setOf("next", "jump")).canSwipe, "no previous: the cover does not slide")
+        assertFalse(serverMusicFace(d, null, emptySet()).canSwipe, "a place that obeys nothing (view-only, ended)")
+        assertTrue(MusicFace(local = true).canSwipe, "this app's own queue swipes as it did")
     }
 
     @Test fun `Up next is offered when a song is playing`() {

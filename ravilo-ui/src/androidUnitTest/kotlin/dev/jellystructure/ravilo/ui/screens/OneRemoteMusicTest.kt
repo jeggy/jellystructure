@@ -13,9 +13,15 @@ import dev.jellystructure.ravilo.ui.remote.RemoteActions
 import dev.jellystructure.ravilo.ui.remote.RemoteExtras
 import dev.jellystructure.ravilo.ui.remote.RemoteModel
 import dev.jellystructure.ravilo.ui.remote.UpNextRow
+import dev.jellystructure.ravilo.ui.remote.serverMusicFace
 import dev.jellystructure.ravilo.ui.seams.CastRemoteStatus
 import dev.jellystructure.shared.tv.MusicArtistRef
 import dev.jellystructure.shared.tv.MusicTrackItem
+import dev.jellystructure.shared.tv.SessionDetail
+import dev.jellystructure.shared.tv.SessionOwner
+import dev.jellystructure.shared.tv.SessionQueueEntry
+import dev.jellystructure.shared.tv.SessionTarget
+import dev.jellystructure.shared.tv.SessionView
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,7 +54,7 @@ class OneRemoteMusicTest {
     private class Doors {
         val calls = mutableListOf<String>()
         fun extras() = MusicExtras(
-            api = fakeTvApiClient { null }, onTrackMore = { calls += "more:${it.id}" }, onFavorite = { t, f -> calls += "fav:${t.id}:$f" },
+            api = fakeTvApiClient { null }, onTrackMore = { calls += "more:${it.id}" }, onPlaceTrackMore = { calls += "place-more:${it.id}" }, onFavorite = { t, f -> calls += "fav:${t.id}:$f" },
             onOpenAlbum = { calls += "album:$it" }, onOpenArtist = { calls += "artist:$it" },
         )
     }
@@ -108,7 +114,7 @@ class OneRemoteMusicTest {
         rule.onAllNodesWithText("Playing on Stue").assertCountEquals(1)
     }
 
-    @Test fun `a place reached through the server has the queue and no heart or menu`() {
+    @Test fun `a place reached through the server has the queue and no heart or menu until the songs facts arrive`() {
         val ops = setOf("play", "pause", "seek", "stop", "next", "previous", "jump", "set_shuffle", "set_repeat")
         val rec = RecordingActions()
         draw(model(MusicFace(now = UpNextRow(2, "t1", "Cannery Lights"), upNext = queue), ops = ops), rec)
@@ -120,6 +126,25 @@ class OneRemoteMusicTest {
         rule.waitForIdle()
         rule.onNodeWithTag("remote-up-next-3").performClick()
         assertEquals(listOf("jump:3"), rec.calls)
+    }
+
+    @Test fun `a place reached through the server draws the playing songs heart and menu once its facts are there`() {
+        val ops = setOf("play", "pause", "seek", "stop", "next", "previous", "jump")
+        val doors = Doors()
+        val face = serverMusicFace(
+            SessionDetail(
+                session = SessionView(id = "s", revision = 1, owner = SessionOwner("u", "Olivar"), kind = "music", target = SessionTarget("cast", "t", "Stue", "speaker"), state = "playing"),
+                queue = listOf(SessionQueueEntry("t1", "Cannery Lights"), SessionQueueEntry("t4", "Net Mender")), queueIndex = 0,
+            ),
+            song.copy(hasLyrics = true), ops,
+        )
+        draw(model(face, ops = ops), doors = doors)
+        rule.onNodeWithTag("remote-heart").performClick()
+        rule.onNodeWithTag("remote-artist").assertExists()
+        rule.onNodeWithTag("remote-lyrics").assertExists()
+        rule.onNodeWithTag("remote-more").performClick()
+        // ⋯ opens the library's actions only: this device's own queue is not the place's.
+        assertEquals(listOf("fav:t1:true", "place-more:t1"), doors.calls)
     }
 
     @Test fun `a place that cannot jump still lists the queue`() {
@@ -143,8 +168,10 @@ class OneRemoteMusicTest {
 
     @Test fun `someone elses song with the switch off is view-only`() {
         draw(model(localFace).copy(viewOnlyOwner = "Olivar", ownerName = "Olivar"))
-        absent("remote-transport", "remote-stop", "remote-up-next", "remote-heart")
+        absent("remote-transport", "remote-stop", "remote-up-next")
         rule.onNodeWithTag("remote-title").assertExists()
+        // ♥ is a fact there, not a button (FR-8).
+        rule.onNodeWithTag("remote-heart").assertExists()
     }
 
     @Test fun `Stop says Stop and stops`() {

@@ -791,6 +791,14 @@ class TvApiClient(
         return json.decodeFromString(r.bodyAsText())
     }
 
+    /** DEB-6646 — one song by id, as a list draws it. Null from a server without the route (an older one answers 404) or for a song not this viewer's to see. */
+    suspend fun getMusicTrack(trackId: String): MusicTrackItem? {
+        val r = client.get("$baseUrl/api/tv/music/track/$trackId") { auth() }
+        if (r.status.value == 404) return null
+        r.assertSuccess()
+        return json.decodeFromString(r.bodyAsText())
+    }
+
     /** R373 (FR-R373-4) — the other copies of a song this viewer may open (*Also on*). Null from a server without the
      *  route (an older one answers 404) or for a song not this viewer's to see. */
     suspend fun getMusicCopies(trackId: String): MusicTrackCopies? {

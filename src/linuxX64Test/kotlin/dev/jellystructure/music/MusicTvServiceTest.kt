@@ -63,6 +63,18 @@ class MusicTvServiceTest {
         assertEquals(1, svc.search(onlyA, "harbour").artistsTotal)
     }
 
+    /** DEB-6646 — one song by id for a remote that holds only the id: the list routes' own row, and a hidden song is not found. */
+    @Test
+    fun a_song_by_id_is_the_row_a_list_draws_and_a_hidden_one_is_not_found() = runBlocking {
+        val t = svc.track(onlyA, "t-a1")!!
+        assertEquals("t-a1", t.id)
+        assertEquals("Song of Album 1", t.title)
+        assertEquals("a1", t.albumId)
+        assertNull(svc.track(onlyB, "t-a1"))
+        assertNull(svc.track(open, "no-such-song"))
+        assertNull(svc.track(device(null, allowedTags = setOf("household")), "t-a1"))
+    }
+
     /** DEB-2518 (FR-2) — a viewer with an allow-list sees no music at all: empty lists and 404s on every read and write. */
     @Test
     fun an_allowed_tag_list_hides_all_music() = runBlocking {

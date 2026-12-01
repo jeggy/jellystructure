@@ -598,6 +598,13 @@ class MusicTvService(
         )
     }
 
+    /** DEB-6646 — one song as the list routes draw it, for a remote that has only the id. Null when the song is not this viewer's to see. */
+    suspend fun track(device: DeviceData, trackId: String): MusicTrackItem? {
+        val v = View(device)
+        val t = v.tracks[trackId] ?: return null
+        return trackItem(v, t, userMusic(device))
+    }
+
     /** R373 (FR-R373-4) — the other copies of a song this viewer may open, each with its release. Null when the song
      *  is not this viewer's to see. */
     suspend fun copies(device: DeviceData, trackId: String): MusicTrackCopies? {

@@ -364,8 +364,12 @@ fun androidx.compose.foundation.layout.RowScope.pillWidth(): Modifier = if (isDe
 
 // ── the track sheet (FR-R322-11) ──
 
-/** [remove] — DEB-2254 (FR-9): inside a playlist of the viewer's own, the sheet gains *Remove from playlist*; null elsewhere. */
-data class TrackSheetRequest(val track: MusicTrackItem, val remove: (() -> Unit)? = null)
+/**
+ * [remove] — DEB-2254 (FR-9): inside a playlist of the viewer's own, the sheet gains *Remove from playlist*; null elsewhere.
+ * [queueOps] — DEB-6646: false for a song opened from a remote that reached it through the server: *Play next* and *Add to
+ * queue* act on this device's own queue, and the cast block on this device's own link, so they are absent there.
+ */
+data class TrackSheetRequest(val track: MusicTrackItem, val remove: (() -> Unit)? = null, val queueOps: Boolean = true)
 
 /** ⋯ on a song: Play next · Add to queue · Add to playlist… · Go to album · Go to artist · My List. */
 @Composable
@@ -393,9 +397,11 @@ fun TrackActionsSheet(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            CastBlock(t, onDismiss)
-            SheetRow(str("music.play_next"), MusicIcon.NEXT) { MusicPlayback.playNext(t); MusicToasts.show(msgNext); onDismiss() }
-            SheetRow(str("music.add_queue"), MusicIcon.QUEUE) { MusicPlayback.addToQueue(t); MusicToasts.show(msgQueued); onDismiss() }
+            if (request?.queueOps != false) {
+                CastBlock(t, onDismiss)
+                SheetRow(str("music.play_next"), MusicIcon.NEXT) { MusicPlayback.playNext(t); MusicToasts.show(msgNext); onDismiss() }
+                SheetRow(str("music.add_queue"), MusicIcon.QUEUE) { MusicPlayback.addToQueue(t); MusicToasts.show(msgQueued); onDismiss() }
+            }
             // DEB-2254 (FR-4) — live now: the picker, from every ⋯ that opens on a song.
             SheetRow(str("music.add_playlist"), MusicIcon.PLAYLIST_ADD) {
                 val anchor = MoreAnchor.last
