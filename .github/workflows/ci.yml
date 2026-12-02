@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # DEB-7140: ci-macos.yml's `changed` job reads earlier runs
 
 jobs:
   # ── Fast fences (seconds). The two design-sync fences existed only as "run by hand" until 231. ──
@@ -65,6 +66,8 @@ jobs:
         run: ./scripts/check-docker-cache-ids.sh
       - name: The image build retries a transient registry error and nothing else (DEB-4106)
         run: ./scripts/test-retry-transient.sh
+      - name: mac-diff-base.sh picks the last Mac decision that held (DEB-7140)
+        run: ./scripts/test-mac-diff-base.sh
       - name: The image build fetches no test-only dependency and starts from the carried set (DEB-5992)
         run: ./scripts/test-gradle-dep-seed.sh
       - name: The Android unit tests take their Robolectric jars from the carried set (DEB-6209)

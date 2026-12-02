@@ -27,6 +27,9 @@ jobs:
   # push that touches nothing Mac-shaped never queues for a macOS one (DEB-3603: that wait was the whole failure).
   changed:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # DEB-7140: scripts/mac-diff-base.sh reads the earlier runs' jobs
     outputs:
       run: ${{ steps.changed.outputs.run }}
     steps:
@@ -37,11 +40,21 @@ jobs:
       - name: Did the Mac app change?
         id: changed
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          IS_PUSH: ${{ github.event_name == 'push' && inputs.ref == '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # With nothing to compare with (a dispatch, a release tag), it builds.
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+          # A pull request diffs against its base. A push to main diffs against the last run whose Mac decision HELD
+          # (DEB-7140, FR-R331-7): `github.event.before` is the previous push's tip, and that push's run is cancelled
+          # when a newer push replaces it, so its Mac change would be diffed by nobody.
+          BASE="$PR_BASE"
+          if [ -z "$BASE" ] && [ "$IS_PUSH" = "true" ]; then
+            BASE=$(scripts/mac-diff-base.sh) || BASE=""
+          fi
+          # With nothing to compare with (a dispatch, a release tag, no earlier finished run), it builds.
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "No base to compare with — building."
           elif git diff --name-only "$BASE" HEAD | grep -qE '^(ravilo-desktop/|ravilo-castv2/|ravilo-ui/src/desktop(Main|Test)/|shared/src/desktopMain/|gradle/libs\.versions\.toml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
