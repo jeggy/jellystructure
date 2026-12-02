@@ -146,26 +146,26 @@ class DashboardService(
         val rows = ArrayList<DashboardRow>()
 
         // ── Films · Series · Music · Audiobooks — the triage types, kind-split ──
-        val count = triageCountFor(store, configStore, segmentStore, music)
+        // DEB-7043 (FR-285-21): one walk of the library per version key — counts, kind split and row names — and a build that finds the key unchanged reuses it.
+        val snapshot = triageSnapshotFor(store, configStore, segmentStore, music)
+        val count = snapshot.count
         log.lap("triage_count")
-        val films = all.filter { it.kind == MediaKind.MOVIE || it.kind == MediaKind.MUSIC_VIDEO }
-        val series = all.filter { it.kind == MediaKind.TV_SHOW }
         for (t in count.types) {
             if (t.key in dropped || t.instances == 0) continue
             val spec = specs[t.key] ?: Spec(domainOfKey(t.key), WARNING, "open", t.label, t.description)
             if (spec.domain == null) {
-                if (t.movies > 0) rows += mediaRow(t.key, spec, "films", "film", t.movies, t.movieTitles, films)
-                if (t.series > 0) rows += mediaRow(t.key, spec, "series", "series", t.series, t.seriesTitles, series)
-                if (t.movies == 0 && t.series == 0) rows += mediaRow(t.key, spec, "films", "title", t.instances, t.titles, all)
+                if (t.movies > 0) rows += mediaRow(t.key, spec, "films", "film", t.movies, t.movieTitles, snapshot, NamePool.FILMS)
+                if (t.series > 0) rows += mediaRow(t.key, spec, "series", "series", t.series, t.seriesTitles, snapshot, NamePool.SERIES)
+                if (t.movies == 0 && t.series == 0) rows += mediaRow(t.key, spec, "films", "title", t.instances, t.titles, snapshot, NamePool.ALL)
             } else when (spec.domain) {
-                "series" -> if (t.series > 0 || t.instances > 0) rows += mediaRow(t.key, spec, "series", "series", t.series.takeIf { it > 0 } ?: t.instances, t.seriesTitles.takeIf { it > 0 } ?: t.titles, series)
+                "series" -> if (t.series > 0 || t.instances > 0) rows += mediaRow(t.key, spec, "series", "series", t.series.takeIf { it > 0 } ?: t.instances, t.seriesTitles.takeIf { it > 0 } ?: t.titles, snapshot, NamePool.SERIES)
                 "music", "books" -> rows += DashboardRow(
                     id = t.key, domain = spec.domain, severity = spec.severity, label = spec.label, sentence = spec.sentence,
                     count = t.instances, unit = unitForMusic(t.key), fix = spec.fix, action = spec.action, actionId = spec.actionId,
                     action2 = spec.action2, action2Id = spec.action2Id,
                     href = "/library?kind=${if (spec.domain == "music") "music" else "audiobooks"}&filter=${t.key}",
                 )
-                else -> rows += mediaRow(t.key, spec, spec.domain, "title", t.instances, t.titles, all)
+                else -> rows += mediaRow(t.key, spec, spec.domain, "title", t.instances, t.titles, snapshot, NamePool.ALL)
             }
         }
 
@@ -322,9 +322,9 @@ class DashboardService(
     private fun unitForMusic(key: String) =
         (dev.jellystructure.music.MusicTriage.MUSIC[key] ?: dev.jellystructure.music.MusicTriage.AUDIOBOOKS[key])?.unit ?: "album"
 
-    private fun mediaRow(key: String, spec: Spec, domain: String, titleUnit: String, instances: Int, titles: Int, pool: List<MediaItem>): DashboardRow {
+    private fun mediaRow(key: String, spec: Spec, domain: String, titleUnit: String, instances: Int, titles: Int, snapshot: TriageSnapshot, pool: NamePool): DashboardRow {
         val t0 = TimeSource.Monotonic.markNow()
-        val names = titlesFor(key, pool).take(3)
+        val names = snapshot.namesFor(key, pool)
         stepLog.inside("titles_for (inside triage_rows)", t0.elapsedNow().inWholeMilliseconds)
         val n = if (spec.instanceUnit != null) instances else titles.takeIf { it > 0 } ?: instances
         val titleCount = titles.takeIf { it > 0 } ?: instances
@@ -344,43 +344,6 @@ class DashboardService(
         href = href, where = where, path = listOf(navigationPath, fieldLabel).filter { it.isNotBlank() }.joinToString(" › "),
         now = now, recommendation = recommendation, tradeoff = tradeoff, actionKind = actionKind, findingId = findingId,
     )
-
-    /** Up to a few titles for the sentence — the same predicates the Library's filter uses (Phase 117's rule). */
-    private fun titlesFor(key: String, pool: List<MediaItem>): List<String> {
-        val mkv = if (key == "mkv_track_layout") dev.jellystructure.media.MkvHealthCache.brokenPathsOrNull()?.keys else null
-        val damaged = if (key == "file_damage") dev.jellystructure.media.FileDamage.damagedPathsOrNull() else null
-        val holes = if (key == "timeline_holes") dev.jellystructure.media.TimelineHolesFlags.holePathsOrNull() else null
-        val flagged = if (key == "track_ends_early" || key == "duration_header_wrong") dev.jellystructure.media.TrackCoverageFlags.flaggedOrNull() else null
-        val early = flagged?.filterValues { dev.jellystructure.media.TrackCoverageFlags.endsEarly(it) }?.keys
-        val wrong = flagged?.filterValues { dev.jellystructure.media.TrackCoverageFlags.headerWrong(it) }?.keys
-        // Phase 317 (FR-317-9) — the same predicates the Library's `filter=av_offset|av_drift` uses.
-        val avSync = if (key == "av_offset" || key == "av_drift") dev.jellystructure.media.AvSyncFlags.flaggedOrNull() else null
-        val avOffset = avSync?.filterValues { it.state == dev.jellystructure.media.AvSyncState.OFFSET }?.keys
-        val avDrift = avSync?.filterValues { it.state == dev.jellystructure.media.AvSyncState.DRIFT }?.keys
-        val hit: (MediaItem) -> Boolean = when (key) {
-            "untagged" -> { it -> TriageDetection.untaggedCount(it) > 0 }
-            "cascade_mismatch" -> { it -> TriageDetection.hasCascadeMismatch(it) }
-            "multi_default" -> { it -> TriageDetection.hasMultiDefault(it) }
-            "language_mix" -> { it -> it.languageMix }
-            "missing_artwork" -> { it -> !posterArtworkExists(it) }
-            "missing_from_source" -> { it -> it.missingFromSource }
-            "missing_still" -> { it -> TriageDetection.missingStillCount(it) > 0 }
-            "duplicate_episode" -> { it -> TriageDetection.duplicateEpisodeCount(it) > 0 }
-            "unresolved_jellyfin_id" -> { it -> TriageDetection.unresolvedJellyfinIdCount(it) > 0 }
-            "zero_audio" -> { it -> TriageDetection.zeroAudioCount(it) > 0 }
-            "cover_as_video" -> { it -> TriageDetection.coverAsVideoCount(it) > 0 }
-            "segments_lowconf" -> { it -> TriageDetection.lowConfidenceSegmentsCount(it, segmentStore) > 0 }
-            "mkv_track_layout" -> { it -> mkv != null && TriageDetection.mkvLayoutBrokenCount(it, mkv) > 0 }
-            "file_damage" -> { it -> damaged != null && TriageDetection.fileDamageCount(it, damaged) > 0 }
-            "timeline_holes" -> { it -> holes != null && TriageDetection.timelineHolesCount(it, holes) > 0 }
-            "track_ends_early" -> { it -> early != null && TriageDetection.trackCoverageCount(it, early) > 0 }
-            "duration_header_wrong" -> { it -> wrong != null && TriageDetection.trackCoverageCount(it, wrong) > 0 }
-            "av_offset" -> { it -> avOffset != null && TriageDetection.avSyncCount(it, avOffset) > 0 }
-            "av_drift" -> { it -> avDrift != null && TriageDetection.avSyncCount(it, avDrift) > 0 }
-            else -> { _ -> false }
-        }
-        return pool.asSequence().filter(hit).map { it.title }.filter { it.isNotBlank() }.take(3).toList()
-    }
 
     /** FR-285-8 — what changed by domain since this admin last opened the Dashboard. */
     private fun since(jellyfinUserId: String?, kinds: Map<String, MediaKind>): DashboardSince? {
@@ -438,6 +401,9 @@ class DashboardService(
     /** FR-285-15/-17 — what `GET /api/dashboard` answers: the held overview and this admin's *since*; nothing here builds or waits. */
     fun overview(jellyfinUserId: String?): DashboardDto = servedOverview(holder?.current) { since(jellyfinUserId, it) }
 
+    /** DEB-7043 (FR-285-22) — `GET /api/triage/count` before the first build has counted: wait for that build, at most [FIRST_BUILD_WAIT_MS]; never start one. */
+    suspend fun awaitFirstBuild() { holder?.awaitBuildFor(1, FIRST_BUILD_WAIT_MS) }
+
     /** FR-285-18 — a row action has changed something: build now and wait (at most [ACTION_WAIT_MS]) for it, so the list the page reads next reflects the action. */
     suspend fun settleAfterAction() { holder?.requestAndWait(ACTION_WAIT_MS) }
 
@@ -457,6 +423,7 @@ class DashboardService(
         const val INFO = "info"
         private const val CHANGE_POLL_MS = 2_000L
         const val ACTION_WAIT_MS = 10_000L
+        private const val FIRST_BUILD_WAIT_MS = 60_000L
         // Phase 307 (OQ2) — *Public databases* is its own chip: a different kind of decision from a fix.
         val DOMAINS = listOf("films" to "Films", "series" to "Series", "music" to "Music", "books" to "Audiobooks", "subs" to "Subtitles", "jf" to "Jellyfin", "host" to "This server", "svc" to "Services", "autofetch" to "Auto-fetch", "public" to "Public databases")
     }

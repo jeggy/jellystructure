@@ -11,6 +11,8 @@ import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.log.Logger
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.server.routes.resetTriageCountForTests
+import dev.jellystructure.server.routes.triageCountFor
 import dev.jellystructure.server.routes.triageRoutes
 import dev.jellystructure.tmdb.TmdbClient
 import dev.jellystructure.torrent.QBittorrentClient
@@ -308,6 +310,9 @@ class JellyfinReadFailureTest {
                 }
             }
         }
+        // DEB-7043 (FR-285-22) — the route only reads the count a Dashboard build held; this stands in for that build.
+        resetTriageCountForTests()
+        runBlocking { triageCountFor(store, configStore, MediaSegmentStore(db), null) }
         runBlocking { client.block() }
     }
 

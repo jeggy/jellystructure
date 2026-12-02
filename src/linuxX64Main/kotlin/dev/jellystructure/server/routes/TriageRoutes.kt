@@ -130,12 +130,15 @@ private data class AssignLanguageRequest(val language: String)
 @Serializable
 private data class AssignLanguageResponse(val ok: Boolean, val language: String)
 
-private var triageCountCache: Pair<String, TriageCount>? = null
-
-fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, configStore: ConfigStore, mediaHistory: MediaHistory, seedingGuard: SeedingGuard, segmentStore: MediaSegmentStore, music: dev.jellystructure.media.MusicPipeline? = null) {
+fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, configStore: ConfigStore, mediaHistory: MediaHistory, seedingGuard: SeedingGuard, segmentStore: MediaSegmentStore, music: dev.jellystructure.media.MusicPipeline? = null, awaitFirstBuild: suspend () -> Unit = {}) {
     route("/triage") {
-        // Phase 285 — the same computation the Dashboard reads (kind-split, cached on the library version).
-        get("/count") { call.respond(triageCountFor(store, configStore, segmentStore, music).copy(heldBack = dev.jellystructure.media.LibraryHold.current)) }
+        // Phase 285 — the count the Dashboard's last build held (kind-split). DEB-7043 (FR-285-22): a request never computes it; only before
+        // the first build after a boot is there nothing to answer with, and then it waits for that build ([awaitFirstBuild]) rather than starting one.
+        get("/count") {
+            val held = heldTriageCount() ?: run { awaitFirstBuild(); heldTriageCount() }
+            if (held == null) call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "the first count has not been built yet"))
+            else call.respond(held.copy(heldBack = dev.jellystructure.media.LibraryHold.current))
+        }
 
         // DEB-5709 (FR-4) — the admin's answer to a held-back scan: read Jellyfin again right now and flag what it does not list, with no
         // floor. A read that fails answers 503 and flags nothing, so the hold stays.
@@ -421,62 +424,167 @@ internal fun triageVersionKey(store: MediaStore, music: dev.jellystructure.media
 
 /** Phase 278 (FR-278-11/12) — the music library's attention entries; absent entirely when no music library is mapped. */
 /**
+ * What one title contributes to every triage type — read once per library version (DEB-7043, FR-285-21). Each field is the
+ * [TriageDetection] answer for this title, so a count over films, over series or over everything is a sum of these and does no
+ * I/O: the poster `stat()` and the per-episode segment queries happen here, once, not once per kind and once per type.
+ * Holds the title's name and kind rather than the item, so a held snapshot does not keep the library's items alive.
+ */
+internal class ItemTriage(
+    val title: String, val kind: MediaKind, val jellyfinId: String?, val languageMix: Boolean, val missingFromSource: Boolean,
+    val untagged: Int, val mismatch: Boolean, val multiDefault: Boolean, val missingArtwork: Boolean, val missingStill: Int,
+    val zeroAudio: Int, val coverAsVideo: Int, val dupEpisode: Int, val unresolvedId: Int, val lowConf: Int, val noSegments: Boolean,
+    val mkv: Int, val damage: Int, val holes: Int, val early: Int, val wrong: Int, val offset: Int, val drift: Int,
+) {
+    /** The Library's `filter=<key>` predicate for this title — what a Dashboard sentence names titles by (Phase 117's rule). A key with no title list names none. */
+    fun hits(key: String): Boolean = when (key) {
+        "untagged" -> untagged > 0
+        "cascade_mismatch" -> mismatch
+        "multi_default" -> multiDefault
+        "language_mix" -> languageMix
+        "missing_artwork" -> missingArtwork
+        "missing_from_source" -> missingFromSource
+        "missing_still" -> missingStill > 0
+        "duplicate_episode" -> dupEpisode > 0
+        "unresolved_jellyfin_id" -> unresolvedId > 0
+        "zero_audio" -> zeroAudio > 0
+        "cover_as_video" -> coverAsVideo > 0
+        "segments_lowconf" -> lowConf > 0
+        "mkv_track_layout" -> mkv > 0
+        "file_damage" -> damage > 0
+        "timeline_holes" -> holes > 0
+        "track_ends_early" -> early > 0
+        "duration_header_wrong" -> wrong > 0
+        "av_offset" -> offset > 0
+        "av_drift" -> drift > 0
+        else -> false
+    }
+}
+
+/** Which titles a Dashboard row's names come from: the pools its count is made over. */
+internal enum class NamePool(val has: (MediaKind) -> Boolean) {
+    ALL({ true }),
+    FILMS({ it == MediaKind.MOVIE || it == MediaKind.MUSIC_VIDEO }),
+    SERIES({ it == MediaKind.TV_SHOW }),
+}
+
+/** The health checks' path sets and the segments gate, read once for one computation. `null` = unknown (a cold cache): that type is left out, never sent as 0. */
+private class TriageSets(configStore: ConfigStore) {
+    // Phase 150: only meaningful once detect_segments is actually enabled — otherwise EVERY title has "no segments".
+    val segmentsEnabled = configStore.current.scan.pipeline.any { it.step == "detect_segments" && it.enabled }
+    // Phase 203 — brokenPathsOrNull() never triggers a sweep and never blocks.
+    val mkv: Set<String>? = MkvHealthCache.brokenPathsOrNull()?.keys
+    val damaged: Set<String>? = dev.jellystructure.media.FileDamage.damagedPathsOrNull()
+    val holes: Set<String>? = dev.jellystructure.media.TimelineHolesFlags.holePathsOrNull()
+    private val coverage = dev.jellystructure.media.TrackCoverageFlags.flaggedOrNull()
+    val early: Set<String>? = coverage?.filterValues { dev.jellystructure.media.TrackCoverageFlags.endsEarly(it) }?.keys
+    val wrong: Set<String>? = coverage?.filterValues { dev.jellystructure.media.TrackCoverageFlags.headerWrong(it) }?.keys
+    private val avSync = dev.jellystructure.media.AvSyncFlags.flaggedOrNull()
+    val offset: Set<String>? = avSync?.filterValues { it.state == dev.jellystructure.media.AvSyncState.OFFSET }?.keys
+    val drift: Set<String>? = avSync?.filterValues { it.state == dev.jellystructure.media.AvSyncState.DRIFT }?.keys
+}
+
+private fun itemTriage(it: MediaItem, sets: TriageSets, segmentStore: MediaSegmentStore) = ItemTriage(
+    title = it.title, kind = it.kind, jellyfinId = it.jellyfinId, languageMix = it.languageMix, missingFromSource = it.missingFromSource,
+    untagged = TriageDetection.untaggedCount(it), mismatch = TriageDetection.hasCascadeMismatch(it), multiDefault = TriageDetection.hasMultiDefault(it),
+    missingArtwork = !posterArtworkExists(it), missingStill = TriageDetection.missingStillCount(it),
+    zeroAudio = TriageDetection.zeroAudioCount(it), coverAsVideo = TriageDetection.coverAsVideoCount(it),
+    dupEpisode = TriageDetection.duplicateEpisodeCount(it), unresolvedId = TriageDetection.unresolvedJellyfinIdCount(it),
+    lowConf = if (sets.segmentsEnabled) TriageDetection.lowConfidenceSegmentsCount(it, segmentStore) else 0,
+    noSegments = sets.segmentsEnabled && TriageDetection.hasNoSegments(it, segmentStore),
+    mkv = sets.mkv?.let { s -> TriageDetection.mkvLayoutBrokenCount(it, s) } ?: 0,
+    damage = sets.damaged?.let { s -> TriageDetection.fileDamageCount(it, s) } ?: 0,
+    holes = sets.holes?.let { s -> TriageDetection.timelineHolesCount(it, s) } ?: 0,
+    early = sets.early?.let { s -> TriageDetection.trackCoverageCount(it, s) } ?: 0,
+    wrong = sets.wrong?.let { s -> TriageDetection.trackCoverageCount(it, s) } ?: 0,
+    offset = sets.offset?.let { s -> TriageDetection.avSyncCount(it, s) } ?: 0,
+    drift = sets.drift?.let { s -> TriageDetection.avSyncCount(it, s) } ?: 0,
+)
+
+/**
+ * One computation's result, held against the version key it was made from (DEB-7043, FR-285-21): the count the page and the Dashboard
+ * share, and the per-title answers the Dashboard's row sentences take their three names from. [namesFor] is memoised for the life of the snapshot.
+ */
+internal class TriageSnapshot(val count: TriageCount, private val items: List<ItemTriage>) {
+    private val named = kotlin.concurrent.AtomicReference<Map<String, List<String>>>(emptyMap())
+
+    /** Up to three titles of [pool] that the type [key] flags — in library order, as the old per-row scan gave them. */
+    fun namesFor(key: String, pool: NamePool): List<String> {
+        val memo = "${pool.name}:$key"
+        named.value[memo]?.let { return it }
+        val names = items.asSequence().filter { pool.has(it.kind) && it.hits(key) }.map { it.title }.filter { it.isNotBlank() }.take(3).toList()
+        while (true) {   // copy-on-write: only the build worker asks, but a second asker must never see a half-written map
+            val cur = named.value
+            if (named.compareAndSet(cur, cur + (memo to names))) return names
+        }
+    }
+}
+
+private var triageCountCache: Pair<String, TriageSnapshot>? = null
+
+/** How many times a version key has made the library be walked — for tests and the build's log line. */
+internal val triagePasses = kotlin.concurrent.AtomicInt(0)
+
+/** For tests: forget the held snapshot, as a fresh boot has none. */
+internal fun resetTriageCountForTests() { triageCountCache = null }
+
+/** DEB-7043 (FR-285-22) — what the most recent build held. Never computes; `null` before the first build has counted. */
+internal fun heldTriageCount(): TriageCount? = triageCountCache?.second?.count
+
+/**
  * Phase 117/146/285 — the per-type counts, computed once per library version and shared by `/triage/count` and the
  * Dashboard (FR-285-1). FR-285-9: every file-level type is also counted per kind, so the Films and Series chips count
  * honestly — `movies`/`series` are that type's instances among films / series, `movieTitles`/`seriesTitles` the titles.
+ *
+ * DEB-7043 (FR-285-21/22): the library is walked once per version key, for all three counts and the row names, and only the
+ * Dashboard's build calls this — a request reads [heldTriageCount].
  */
-internal suspend fun triageCountFor(store: MediaStore, configStore: ConfigStore, segmentStore: MediaSegmentStore, music: dev.jellystructure.media.MusicPipeline?): TriageCount {
+internal suspend fun triageSnapshotFor(store: MediaStore, configStore: ConfigStore, segmentStore: MediaSegmentStore, music: dev.jellystructure.media.MusicPipeline?): TriageSnapshot {
     // Phase 254 — a deep check's finding changes the count without touching the library version.
     // Phase 317 — and the A/V sync revision, which bumps on every measured file: the library's zero moves
     // with the sweep, so a verdict can change without any file changing.
     val ver = triageVersionKey(store, music)
     triageCountCache?.let { (v, c) -> if (v == ver) return c }
-    val all = store.allItems()
-    val types = mediaTriageTypes(all, configStore, segmentStore)
-    val movies = mediaTriageTypes(all.filter { it.kind == MediaKind.MOVIE }, configStore, segmentStore).associateBy { it.key }
-    val series = mediaTriageTypes(all.filter { it.kind == MediaKind.TV_SHOW }, configStore, segmentStore).associateBy { it.key }
+    triagePasses.incrementAndGet()
+    val sets = TriageSets(configStore)
+    val items = store.allItems().map { itemTriage(it, sets, segmentStore) }
+    val types = mediaTriageTypes(items, sets)
+    val movies = mediaTriageTypes(items.filter { it.kind == MediaKind.MOVIE }, sets).associateBy { it.key }
+    val series = mediaTriageTypes(items.filter { it.kind == MediaKind.TV_SHOW }, sets).associateBy { it.key }
     val split = types.map { t -> t.copy(movies = movies[t.key]?.instances ?: 0, series = series[t.key]?.instances ?: 0, movieTitles = movies[t.key]?.titles ?: 0, seriesTitles = series[t.key]?.titles ?: 0) }
     val result = (split + musicTriageCounts(music, configStore) + audiobookTriageCounts(music, configStore)).let { all3 -> TriageCount(types = all3, total = all3.sumOf { it.instances }) }
-    triageCountCache = Pair(ver, result)
-    return result
+    return TriageSnapshot(result, items).also { triageCountCache = Pair(ver, it) }
 }
 
-/** The media (film/series) types over [all] — called three times per computation: everything, films only, series only. */
-private fun mediaTriageTypes(all: List<MediaItem>, configStore: ConfigStore, segmentStore: MediaSegmentStore): List<TriageTypeCount> {
+internal suspend fun triageCountFor(store: MediaStore, configStore: ConfigStore, segmentStore: MediaSegmentStore, music: dev.jellystructure.media.MusicPipeline?): TriageCount =
+    triageSnapshotFor(store, configStore, segmentStore, music).count
 
-    val untaggedInstances = all.sumOf { TriageDetection.untaggedCount(it) }
-    val untaggedTitles = all.count { TriageDetection.untaggedCount(it) > 0 }
-    val mismatchTitles = all.count { TriageDetection.hasCascadeMismatch(it) }
-    val multiDefaultTitles = all.count { TriageDetection.hasMultiDefault(it) }
-    val languageMixTitles = all.count { it.languageMix }
-    val missingArtworkTitles = all.count { !posterArtworkExists(it) }
-    val missingFromSourceTitles = all.count { it.missingFromSource }   // Phase 95
-    val missingStillInstances = all.sumOf { TriageDetection.missingStillCount(it) }
-    val missingStillTitles = all.count { TriageDetection.missingStillCount(it) > 0 }
-    val dupGroups = all.filter { !it.jellyfinId.isNullOrBlank() }.groupBy { it.jellyfinId }.filterValues { it.size > 1 }
-    val zeroAudioInstances = all.sumOf { TriageDetection.zeroAudioCount(it) }
-    val zeroAudioTitles = all.count { TriageDetection.zeroAudioCount(it) > 0 }
-    val coverAsVideoInstances = all.sumOf { TriageDetection.coverAsVideoCount(it) }  // Phase 144
-    val coverAsVideoTitles = all.count { TriageDetection.coverAsVideoCount(it) > 0 }
-    val dupEpisodeInstances = all.sumOf { TriageDetection.duplicateEpisodeCount(it) }
-    val dupEpisodeTitles = all.count { TriageDetection.duplicateEpisodeCount(it) > 0 }
-    val unresolvedIdInstances = all.sumOf { TriageDetection.unresolvedJellyfinIdCount(it) }
-    val unresolvedIdTitles = all.count { TriageDetection.unresolvedJellyfinIdCount(it) > 0 }
-    // Phase 150: only meaningful once detect_segments is actually enabled — otherwise EVERY title
-    // has "no segments" (the feature has simply never run) and the row would flood with a
-    // misleading "everything is broken" count for an admin who hasn't opted in at all.
-    val segmentsEnabled = configStore.current.scan.pipeline.any { it.step == "detect_segments" && it.enabled }
-    val segmentsLowConfInstances = if (segmentsEnabled) all.sumOf { TriageDetection.lowConfidenceSegmentsCount(it, segmentStore) } else 0
-    val segmentsLowConfTitles = if (segmentsEnabled) all.count { TriageDetection.lowConfidenceSegmentsCount(it, segmentStore) > 0 } else 0
-    val noSegmentsTitles = if (segmentsEnabled) all.count { TriageDetection.hasNoSegments(it, segmentStore) } else 0
+/** The media (film/series) types over [rows] — in memory only; called three times per computation: everything, films only, series only. */
+private fun mediaTriageTypes(rows: List<ItemTriage>, sets: TriageSets): List<TriageTypeCount> {
+    val untaggedInstances = rows.sumOf { it.untagged }
+    val untaggedTitles = rows.count { it.untagged > 0 }
+    val mismatchTitles = rows.count { it.mismatch }
+    val multiDefaultTitles = rows.count { it.multiDefault }
+    val languageMixTitles = rows.count { it.languageMix }
+    val missingArtworkTitles = rows.count { it.missingArtwork }
+    val missingFromSourceTitles = rows.count { it.missingFromSource }   // Phase 95
+    val missingStillInstances = rows.sumOf { it.missingStill }
+    val missingStillTitles = rows.count { it.missingStill > 0 }
+    val dupGroups = rows.filter { !it.jellyfinId.isNullOrBlank() }.groupBy { it.jellyfinId }.filterValues { it.size > 1 }
+    val zeroAudioInstances = rows.sumOf { it.zeroAudio }
+    val zeroAudioTitles = rows.count { it.zeroAudio > 0 }
+    val coverAsVideoInstances = rows.sumOf { it.coverAsVideo }  // Phase 144
+    val coverAsVideoTitles = rows.count { it.coverAsVideo > 0 }
+    val dupEpisodeInstances = rows.sumOf { it.dupEpisode }
+    val dupEpisodeTitles = rows.count { it.dupEpisode > 0 }
+    val unresolvedIdInstances = rows.sumOf { it.unresolvedId }
+    val unresolvedIdTitles = rows.count { it.unresolvedId > 0 }
+    val segmentsLowConfInstances = rows.sumOf { it.lowConf }
+    val segmentsLowConfTitles = rows.count { it.lowConf > 0 }
+    val noSegmentsTitles = rows.count { it.noSegments }
     // Phase 201 amendment (2026-09-13): Tracks-after-Cluster — unplayable in Ravilo, fine in Jellyfin.
-    // Phase 203 — brokenPathsOrNull() never triggers a sweep and never blocks; `null` (cold
-    // cache) means the count below is omitted from `types` entirely rather than reported as 0
-    // (FR-203-1/FR-203-2). See MkvHealthCache's own doc for why this used to hold up the whole
-    // response.
-    val mkvBroken = MkvHealthCache.brokenPathsOrNull()?.keys
-    val mkvLayoutInstances = mkvBroken?.let { b -> all.sumOf { TriageDetection.mkvLayoutBrokenCount(it, b) } }
-    val mkvLayoutTitles = mkvBroken?.let { b -> all.count { TriageDetection.mkvLayoutBrokenCount(it, b) > 0 } }
+    // Phase 203 — `null` (cold cache) means the count is omitted from `types` entirely rather than reported as 0 (FR-203-1/FR-203-2).
+    val mkvLayoutInstances = sets.mkv?.let { rows.sumOf { it.mkv } }
+    val mkvLayoutTitles = sets.mkv?.let { rows.count { it.mkv > 0 } }
 
     val types = listOfNotNull(
         TriageTypeCount("untagged", "Untagged audio/subtitle tracks",
@@ -529,56 +637,52 @@ private fun mediaTriageTypes(all: List<MediaItem>, configStore: ConfigStore, seg
             mkvLayoutInstances, mkvLayoutTitles,
         ) else null,
         // Phase 254 (FR-254-7) — omitted while unknown, like the type above.
-        dev.jellystructure.media.FileDamage.damagedPathsOrNull()?.let { damaged ->
+        sets.damaged?.let {
             TriageTypeCount(
                 "file_damage", "Damaged video files",
                 "A deep check (reading the whole file) found parts of these files that cannot be read — data was overwritten mid-file. Jellyfin resyncs past it; a viewer sees a stall, a skip or a smear part-way through. Open the title: jellystructure can replace the file from the clean copy qBittorrent is still seeding.",
-                all.sumOf { TriageDetection.fileDamageCount(it, damaged) }, all.count { TriageDetection.fileDamageCount(it, damaged) > 0 },
+                rows.sumOf { it.damage }, rows.count { it.damage > 0 },
             )
         },
         // DEB-3637 (DEB-3633 FR-5) — omitted until a sweep has stored a timeline, as `file_damage` is: an unchecked
         // file is never counted as whole, and a count of 0 before any check would say it was.
-        dev.jellystructure.media.TimelineHolesFlags.holePathsOrNull()?.let { holes ->
+        sets.holes?.let {
             TriageTypeCount(
                 dev.jellystructure.media.TimelineHolesFlags.TYPE_TIMELINE_HOLES, dev.jellystructure.media.TimelineHolesFlags.LABEL,
                 dev.jellystructure.media.TimelineHolesFlags.DESCRIPTION,
-                all.sumOf { TriageDetection.timelineHolesCount(it, holes) }, all.count { TriageDetection.timelineHolesCount(it, holes) > 0 },
+                rows.sumOf { it.holes }, rows.count { it.holes > 0 },
             )
         },
         // Phase 255 (FR-255-7) — two types, because they mean different things; omitted while unknown.
-        dev.jellystructure.media.TrackCoverageFlags.flaggedOrNull()?.let { flagged ->
-            val early = flagged.filterValues { dev.jellystructure.media.TrackCoverageFlags.endsEarly(it) }.keys
+        sets.early?.let {
             TriageTypeCount(
                 dev.jellystructure.media.TrackCoverageFlags.TYPE_TRACK_ENDS_EARLY, "Audio or video stops before the file ends",
                 "A track in these files ends early. Viewers who get that track hear silence (or see black) from that point on, and which track they get depends on the player. Open the title for the exact time and the suggested fix.",
-                all.sumOf { TriageDetection.trackCoverageCount(it, early) }, all.count { TriageDetection.trackCoverageCount(it, early) > 0 },
+                rows.sumOf { it.early }, rows.count { it.early > 0 },
             )
         },
-        dev.jellystructure.media.TrackCoverageFlags.flaggedOrNull()?.let { flagged ->
-            val wrong = flagged.filterValues { dev.jellystructure.media.TrackCoverageFlags.headerWrong(it) }.keys
+        sets.wrong?.let {
             TriageTypeCount(
                 dev.jellystructure.media.TrackCoverageFlags.TYPE_DURATION_HEADER_WRONG, "File claims to be longer than it is",
                 "Everything in these files ends before the length the file reports. Players show the wrong length, and a player that marks watched at 90 % never gets there, so the episode never leaves Continue Watching.",
-                all.sumOf { TriageDetection.trackCoverageCount(it, wrong) }, all.count { TriageDetection.trackCoverageCount(it, wrong) > 0 },
+                rows.sumOf { it.wrong }, rows.count { it.wrong > 0 },
             )
         },
         // Phase 317 (FR-317-9) — two types, because the fixes are different things: one lossless remux
         // against a different copy of the file. Omitted entirely while the check is off or unknown, and
         // `unknown` files are in neither (FR-317-7: never counted as clean, never counted as a finding).
-        dev.jellystructure.media.AvSyncFlags.flaggedOrNull()?.let { flagged ->
-            val offset = flagged.filterValues { it.state == dev.jellystructure.media.AvSyncState.OFFSET }.keys
+        sets.offset?.let {
             TriageTypeCount(
                 dev.jellystructure.media.AvSyncFlags.TYPE_AV_OFFSET, "Sound and picture out of step",
                 "In these files the speech is heard before the lips move (or after) by the same amount all the way through. One lossless remux fixes it — open the title for the measured amount and the exact command.",
-                all.sumOf { TriageDetection.avSyncCount(it, offset) }, all.count { TriageDetection.avSyncCount(it, offset) > 0 },
+                rows.sumOf { it.offset }, rows.count { it.offset > 0 },
             )
         },
-        dev.jellystructure.media.AvSyncFlags.flaggedOrNull()?.let { flagged ->
-            val drift = flagged.filterValues { it.state == dev.jellystructure.media.AvSyncState.DRIFT }.keys
+        sets.drift?.let {
             TriageTypeCount(
                 dev.jellystructure.media.AvSyncFlags.TYPE_AV_DRIFT, "Sound slowly drifts from the picture",
                 "These files start in step and end out of step, so a single shift cannot fix them — a different copy can. Open the title for how far it drifts and where.",
-                all.sumOf { TriageDetection.avSyncCount(it, drift) }, all.count { TriageDetection.avSyncCount(it, drift) > 0 },
+                rows.sumOf { it.drift }, rows.count { it.drift > 0 },
             )
         },
     )

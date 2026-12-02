@@ -705,7 +705,6 @@ fun startServer(
                 aiRoutes(configStore, jellyfinClient, deviceService)   // Phase 270; DEB-2826 (FR-1.7)
                 aiPageRoutes({ configStore.current }, { suggestionService?.available() == true })   // DEB-1253 (FR-2)
                 autofetchRoutes(configStore, autofetch)   // DEB-2476 (FR-12)
-                triageRoutes(mediaStore, jellyfinClient, configStore, mediaHistory, seedingGuard, mediaSegmentStore, musicPipeline)
                 // Phase 285 — the Dashboard as one overview: one endpoint the page renders.
                 val dashboardService = DashboardService(mediaStore, jellyfinClient, configStore, mediaHistory, mediaSegmentStore, musicPipeline, castService, playbackService,
                     suggestionService, subtitleCheckWiring, lidarrClient, publish = publishQueue, filterTags = filterTagCheck, unfilteredSso = unfilteredSsoAccounts, autofetch = autofetch) { realtimeIngest?.lastWebhookReceivedAt?.let { it * 1000 } }
@@ -713,6 +712,7 @@ fun startServer(
                 // The change key also holds the config's hash: a saved setting (Bazarr on, a webhook, Lidarr…) changes rows without touching the library.
                 dashboardService.start(appScope, { triageVersionKey(mediaStore, musicPipeline) + ":" + configStore.current.hashCode() }) { broadcaster.broadcast(dev.jellystructure.jobs.JobEvent.DashboardUpdated(it.dto.computedAt)) }
                 dashboardRoutes(dashboardService, mediaHistory)
+                triageRoutes(mediaStore, jellyfinClient, configStore, mediaHistory, seedingGuard, mediaSegmentStore, musicPipeline, awaitFirstBuild = { dashboardService.awaitFirstBuild() })   // DEB-7043 (FR-285-22) — the count is the Dashboard build's, held
                 // DEB-6732 (FR-2) — a fix press moved: open pages are told at once (DEB-6817: never behind the overview rebuild); the held overview is rebuilt after, and its `DashboardUpdated` moves the Dashboard row.
                 subtitleCheckWiring?.steering?.onFixChanged = fixChangedPush(appScope, { group -> broadcaster.broadcast(dev.jellystructure.jobs.JobEvent.SubtitleFixChanged(group)) }, { dashboardService.settleAfterAction() })
                 publishQueue?.let { publishRoutes(it) }   // Phase 307 — the publish queue on the Dashboard
