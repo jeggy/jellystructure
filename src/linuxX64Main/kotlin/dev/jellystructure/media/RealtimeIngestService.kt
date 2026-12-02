@@ -97,40 +97,40 @@ class RealtimeIngestService(
     fun enqueue(jellyfinId: String) {
         queueScope.launch {
             runTagged("realtime-ingest-$jellyfinId", "ingest", "library", null, "Realtime ingest: $jellyfinId", singleTitle = true) {
-                when (ingestOnce(jellyfinId)) {
-                    IngestOutcome.OK -> {
-                        dirtyItemStore.clear(jellyfinId)
-                        lastSuccessfulIngestAt = dev.jellystructure.nowEpochSec()
-                    }
-                    // Phase 195 (FR-195-3) — the server was busy; nothing about this id is wrong. Burning
-                    // an attempt on it, and then recording it as a failure, is what made the dirty set
-                    // self-sustaining: a saturated gate marked ~117 healthy items dirty, the next cycle
-                    // replayed all 117 at once, saturated the gate again, and re-marked them. Defer
-                    // instead — the item keeps its attempts and is retried on the normal cadence.
-                    IngestOutcome.BUSY -> Logger.info(
-                        "Realtime ingest deferred for jellyfinId=$jellyfinId — server busy, not counted as a failure",
-                        "ingest",
-                    )
-                    IngestOutcome.FAILED -> {
-                        delay(60_000L) // FR C.4 — one retry after 60s for TMDB hiccups etc.
-                        when (ingestOnce(jellyfinId)) {
-                            IngestOutcome.OK -> {
-                                dirtyItemStore.clear(jellyfinId)
-                                lastSuccessfulIngestAt = dev.jellystructure.nowEpochSec()
-                            }
-                            IngestOutcome.BUSY -> Logger.info(
-                                "Realtime ingest deferred for jellyfinId=$jellyfinId — server busy, not counted as a failure",
-                                "ingest",
-                            )
-                            IngestOutcome.FAILED -> {
-                                // FR-181-5 — remembered instead of forgotten: the next Library-scoped pipeline run
-                                // (scheduled scan, manual click, or SCAN_ON_START) retries this id automatically.
-                                dirtyItemStore.markDirty(jellyfinId, "ingest failed twice", store.nowMs())
-                                Logger.warn("Realtime ingest failed twice for jellyfinId=$jellyfinId — recorded for retry on the next scan cycle", "ingest")
-                            }
-                        }
-                    }
+                var outcome = ingestOnce(jellyfinId)
+                if (outcome == IngestOutcome.FAILED) {
+                    delay(60_000L) // FR C.4 — one retry after 60s for TMDB hiccups etc.
+                    outcome = ingestOnce(jellyfinId)
                 }
+                recordOutcome(jellyfinId, outcome)
+            }
+        }
+    }
+
+    /** The retry-set bookkeeping for an ingest's final outcome (after the one 60 s retry). */
+    internal suspend fun recordOutcome(jellyfinId: String, outcome: IngestOutcome) {
+        when (outcome) {
+            IngestOutcome.OK -> {
+                dirtyItemStore.clear(jellyfinId)
+                lastSuccessfulIngestAt = dev.jellystructure.nowEpochSec()
+            }
+            // Phase 195 (FR-195-3) — the server was busy; nothing about this id is wrong. Burning
+            // an attempt on it, and then recording it as a failure, is what made the dirty set
+            // self-sustaining: a saturated gate marked ~117 healthy items dirty, the next cycle
+            // replayed all 117 at once, saturated the gate again, and re-marked them. Defer
+            // instead — the item keeps its attempts and is retried on the normal cadence.
+            IngestOutcome.BUSY -> Logger.info(
+                "Realtime ingest deferred for jellyfinId=$jellyfinId — server busy, not counted as a failure",
+                "ingest",
+            )
+            // FR-195-4 — a coalesced duplicate did no work; the first ingest owns the retry row.
+            // Clearing it here reset a backing-off id to attempt 1 on every scan.
+            IngestOutcome.COALESCED -> Unit
+            IngestOutcome.FAILED -> {
+                // FR-181-5 — remembered instead of forgotten: the next Library-scoped pipeline run
+                // (scheduled scan, manual click, or SCAN_ON_START) retries this id automatically.
+                dirtyItemStore.markDirty(jellyfinId, "ingest failed twice", store.nowMs())
+                Logger.warn("Realtime ingest failed twice for jellyfinId=$jellyfinId — recorded for retry on the next scan cycle", "ingest")
             }
         }
     }
@@ -142,12 +142,17 @@ class RealtimeIngestService(
      * Phase 194 fixes in `isTokenValid` — an unavailable dependency and a bad input are not the same
      * fact, and a retry policy that cannot tell them apart cannot converge.
      */
-    private enum class IngestOutcome { OK, BUSY, FAILED }
+    internal enum class IngestOutcome {
+        OK, BUSY, FAILED,
+
+        /** FR-195-4 — a burst duplicate that did no work: it must leave the retry row exactly as it is. */
+        COALESCED,
+    }
 
     private suspend fun ingestOnce(jellyfinId: String): IngestOutcome =
         runCatching { ingestByJellyfinId(jellyfinId) }
             .fold(
-                onSuccess = { if (it) IngestOutcome.OK else IngestOutcome.FAILED },
+                onSuccess = { it },
                 onFailure = { e ->
                     val busy = e is dev.jellystructure.ops.ProcessGate.GateTimeoutException ||
                         e is dev.jellystructure.OutboundHttp.GateTimeoutException
@@ -160,15 +165,15 @@ class RealtimeIngestService(
                 },
             )
 
-    private suspend fun ingestByJellyfinId(jellyfinId: String): Boolean {
+    private suspend fun ingestByJellyfinId(jellyfinId: String): IngestOutcome {
         val cfg = configStore.current
         val baseUrl = cfg.apiKeys.jellyfinUrl
         val token = cfg.apiKeys.jellyfinToken
-        if (baseUrl.isBlank() || token.isBlank()) return false
+        if (baseUrl.isBlank() || token.isBlank()) return IngestOutcome.FAILED
 
         var jItem = jellyfinClient.getItem(baseUrl, token, jellyfinId) ?: run {
             Logger.warn("Realtime ingest: Jellyfin has no item $jellyfinId", "ingest")
-            return false
+            return IngestOutcome.FAILED
         }
 
         // FR C.1 — a new episode has no standalone ingest path (Scanner.scanItem only knows Movie/
@@ -178,18 +183,18 @@ class RealtimeIngestService(
             val seriesId = jItem.seriesId
             if (seriesId.isNullOrBlank()) {
                 Logger.warn("Realtime ingest: episode $jellyfinId has no SeriesId — skipping", "ingest")
-                return false
+                return IngestOutcome.FAILED
             }
             if (store.resolveByJellyfinId(seriesId) == null) {
                 // The series itself isn't in the store yet — it'll arrive as its own Series-type event
                 // (LibraryChanged fires for the series too on a first import); not a failure to retry.
                 Logger.info("Realtime ingest: new episode of an unseen series (seriesId=$seriesId) — leaving for a scheduled scan", "ingest")
-                return true
+                return IngestOutcome.OK
             }
-            jItem = jellyfinClient.getItem(baseUrl, token, seriesId) ?: return false
+            jItem = jellyfinClient.getItem(baseUrl, token, seriesId) ?: return IngestOutcome.FAILED
         }
 
-        if (jItem.type != "Movie" && jItem.type != "Series") return true // nothing to ingest — not a failure
+        if (jItem.type != "Movie" && jItem.type != "Series") return IngestOutcome.OK // nothing to ingest — not a failure
 
         // Phase 145 — coalesce bursts: skip a target whose full ingest ran within the debounce window.
         val now = store.nowMs()
@@ -200,11 +205,11 @@ class RealtimeIngestService(
         }
         if (coalesced) {
             Logger.info("Realtime ingest: coalesced a burst event for ${jItem.id} (within ${debounceWindowMs}ms)", "ingest")
-            return true
+            return IngestOutcome.COALESCED
         }
 
         val existing = store.resolveByJellyfinId(jItem.id)
-        val fresh = scanner.scanItem(jItem) ?: return false
+        val fresh = scanner.scanItem(jItem) ?: return IngestOutcome.FAILED
         // Same additive tag-union as Scanner.rescanFromJellyfin — a re-scan must not drop tags the item
         // already had (TMDB-sourced + jellystructure-defined tags all survive).
         val merged = if (existing != null) fresh.copy(tags = (fresh.tags + existing.tags).distinct()) else fresh
@@ -223,7 +228,7 @@ class RealtimeIngestService(
         val queue = mediaJobQueue
         if (queue == null) {
             Logger.warn("Realtime ingest: no MediaJobQueue configured — downstream steps skipped for ${enriched.id}", "ingest")
-            return true
+            return IngestOutcome.OK
         }
         val deps = PipelineDeps(
             store = store, scanner = scanner, broadcaster = broadcaster, configStore = configStore,
@@ -248,6 +253,6 @@ class RealtimeIngestService(
                 deferEligible = configStore.current.scan.deferWhilePlaying,
             )
         }.onFailure { Logger.warn("Realtime ingest: downstream pipeline failed for ${enriched.id}: ${it.message}", "ingest") }
-        return true
+        return IngestOutcome.OK
     }
 }
