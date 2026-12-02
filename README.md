@@ -120,6 +120,14 @@ after a successful connection test, and you assign the local mount path per libr
 Editing `config.toml` while the app is running does not work: config is memory-resident, and the
 next save from the UI overwrites the file.
 
+### The log file
+
+Besides stdout, the backend keeps its own log in `logs/jellystructure.log`, in the directory that
+holds the database (`DB_FILE`'s directory); set `LOG_DIR` to put it somewhere else. Each line is a UTC
+time, the level, the category and the message. At 10 MB the file becomes `jellystructure.log.1`, older
+files shift up, and at most ten files (about 100 MB) are kept. It survives a restart or a redeploy, and
+a start and a stop each leave a line naming the version.
+
 ## Building from source
 
 The backend is Kotlin/Native targeting `linuxX64` and `linuxArm64` (no JVM at runtime); the build needs JDK 21 and

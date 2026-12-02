@@ -252,8 +252,8 @@ fun startServer(
     // ABORTS the whole process (SIGABRT/134). A SupervisorJob keeps siblings alive, but only a
     // CoroutineExceptionHandler stops the abort: log it and keep the server running.
     val appScope = CoroutineScope(SupervisorJob() + CoroutineExceptionHandler { _, e ->
-        println("[ERROR] Uncaught background coroutine exception (server kept alive): ${e.message}")
-        println(e.stackTraceToString())
+        Logger.errorNow("Uncaught background coroutine exception (server kept alive): ${e.message}")
+        Logger.errorNow(e.stackTraceToString(), inActivity = false)
     })
     // Ktor 3.x: the port-based embeddedServer overloads have no `configure` param — the configure
     // variant takes an environment + explicit connectors instead.
@@ -995,8 +995,8 @@ fun startServer(
     } catch (e: Exception) {
         val msg = e.message ?: ""
         if ("address already in use" in msg.lowercase() || "eaddrinuse" in msg.lowercase()) {
-            println("[ERROR] Port $port is already in use — is another jellystructure instance running?")
-            println("[ERROR]   kill it with:  fuser -k ${port}/tcp")
+            Logger.errorNow("Port $port is already in use — is another jellystructure instance running? Kill it with:  fuser -k ${port}/tcp")
+            kotlinx.coroutines.runBlocking { Logger.logFile?.close() }   // DEB-7042 — the line above is in the file before the process leaves
             exit(1)
         }
         throw e

@@ -620,7 +620,7 @@ class PlaybackSessions(
     /** 304 (FR-304-3) — one timeline entry. */
     private fun event(sessionId: String, what: String, source: String?, detail: String? = null) {
         runCatching { db.playbackSessionQueries.insertEvent(sessionId, now(), what, source, detail) }
-            .onFailure { println("[WARN] Playback sessions: timeline write failed: ${it.message}") }
+            .onFailure { Logger.warnNow("Playback sessions: timeline write failed: ${it.message}", "tv") }
     }
 
     /**

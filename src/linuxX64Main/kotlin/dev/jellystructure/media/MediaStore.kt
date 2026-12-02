@@ -419,7 +419,7 @@ class MediaStore(
                 if (st.isNotEmpty()) db.mediaQueries.updateSearchText(search_text = st, id = item.id)
             }
         }
-        println("[INFO] MediaStore: backfilled search_text for $emptyCount rows")
+        Logger.infoNow("MediaStore: backfilled search_text for $emptyCount rows", "media")
     }
 
     // Two scanned items can produce the same id (e.g. same title+year, or a duplicate in Jellyfin).
@@ -909,7 +909,7 @@ class MediaStore(
             searchPeopleCache.value = null
             for (t in twins) {
                 db.mediaQueries.deleteById(t.id)
-                println("[INFO] MediaStore: removed stale duplicate ${t.id} → replaced by ${item.id}")
+                Logger.infoNow("MediaStore: removed stale duplicate ${t.id} → replaced by ${item.id}", "media")
             }
         }
         // Phase 108: the item's real predecessor is `stale` across an id-rename (existing is null in

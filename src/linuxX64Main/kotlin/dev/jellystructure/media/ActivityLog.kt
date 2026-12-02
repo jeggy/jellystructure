@@ -114,6 +114,11 @@ class ActivityLog(
         broadcaster.broadcast(JobEvent.LogLine(entry.level, entry.category, entry.message, entry.mediaId, entry.runId, entry.step))
     }
 
+    /** DEB-7042 — [log] for a caller that cannot suspend: the entry is made on this log's own scope. */
+    fun logDetached(level: String, category: String, message: String) {
+        scope.launch { log(level, category, message) }
+    }
+
     // 93g — runs index for the Activity run picker. Phase 135: scope/type descriptors (FR-135-4).
     // DEB-6396 (FR-8.4) — a run id is one entry however many times it is started: a realtime ingest's id is its title's, so two events for one
     // title overlap under one id. A second start reopens the entry; it closes when the last start has ended, with how that last one ended.

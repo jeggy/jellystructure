@@ -1,5 +1,6 @@
 package dev.jellystructure.tv
 
+import dev.jellystructure.log.Logger
 import dev.jellystructure.auth.DeviceData
 import dev.jellystructure.auth.DeviceIdentityRegistry
 import dev.jellystructure.auth.generateSecureToken
@@ -187,7 +188,7 @@ class RaviloDeviceService(private val db: JellystructureDb) : BorrowedTokenStore
         tokenCache.remove(deviceToken)
         followers.forEach { tokenCache.remove(it.deviceToken) }
         if (followers.isNotEmpty()) {
-            println("[INFO] TV: ${followers.size} receiver(s) of user $jellyfinUserId followed device $deviceId's new Jellyfin sign-in: ${followers.joinToString { it.deviceId }}")
+            Logger.infoNow("${followers.size} receiver(s) of user $jellyfinUserId followed device $deviceId's new Jellyfin sign-in: ${followers.joinToString { it.deviceId }}", "tv")
         }
         return Pair(
             DeviceData(
@@ -236,7 +237,7 @@ class RaviloDeviceService(private val db: JellystructureDb) : BorrowedTokenStore
         followers.forEach { tokenCache.remove(it.deviceToken) }
         DeviceIdentityRegistry.forget(oldToken)
         DeviceIdentityRegistry.remember(device.copy(jellyfinUserToken = newToken))
-        println("[INFO] TV: device ${device.deviceId} of user ${device.jellyfinUserId} was signed in again after a password change; ${followers.size} receiver(s) followed")
+        Logger.infoNow("device ${device.deviceId} of user ${device.jellyfinUserId} was signed in again after a password change; ${followers.size} receiver(s) followed", "tv")
         tokenListener?.invoke(device.copy(jellyfinUserToken = newToken), oldToken)
         followers.forEach { tokenListener?.invoke(it.copy(jellyfinUserToken = newToken), oldToken) }
     }
@@ -261,7 +262,7 @@ class RaviloDeviceService(private val db: JellystructureDb) : BorrowedTokenStore
         if (before == token) return true
         db.raviloDeviceQueries.updateUserToken(token, device.deviceId, device.jellyfinUserId)
         tokenCache.remove(device.deviceToken)
-        println("[INFO] TV: receiver ${device.deviceId} (user ${device.jellyfinUserId}) took a live Jellyfin sign-in from device $fromDeviceId")
+        Logger.infoNow("receiver ${device.deviceId} (user ${device.jellyfinUserId}) took a live Jellyfin sign-in from device $fromDeviceId", "tv")
         tokenListener?.invoke(device.copy(jellyfinUserToken = token), before)
         return true
     }

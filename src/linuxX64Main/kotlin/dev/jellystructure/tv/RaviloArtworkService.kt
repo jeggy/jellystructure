@@ -370,7 +370,7 @@ class RaviloArtworkService(
             cacheBytes += size
         }
         val capMb = configStore.current.behavior.tvImageCacheMb
-        println("[INFO] RaviloArtwork: cache index ${cacheIndex.size} files, ${cacheBytes / (1024 * 1024)} MB (cap ${if (capMb <= 0) "unlimited" else "$capMb MB"})")
+        Logger.infoNow("RaviloArtwork: cache index ${cacheIndex.size} files, ${cacheBytes / (1024 * 1024)} MB (cap ${if (capMb <= 0) "unlimited" else "$capMb MB"})", "artwork")
     }
 
     // R129: record a freshly-written entry and evict the oldest if over the cap.

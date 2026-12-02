@@ -1,5 +1,6 @@
 package dev.jellystructure.tv
 
+import dev.jellystructure.log.Logger
 import dev.jellystructure.OutboundHttp
 import dev.jellystructure.auth.DeviceData
 import dev.jellystructure.auth.generateSecureToken
@@ -148,7 +149,7 @@ class CastService(
             own == token -> "re-enrolled"
             else -> "re-enrolled with the sender's sign-in"
         }
-        println("[INFO] Cast receiver $id $how for user '${phone.jellyfinUsername}' via device ${phone.deviceId}")
+        Logger.infoNow("Cast receiver $id $how for user '${phone.jellyfinUsername}' via device ${phone.deviceId}", "tv")
         val extras = handoffExtras.remove(row.code)
         return deviceService.loginDevice(
             deviceId = id,
@@ -216,7 +217,7 @@ class CastService(
     fun recordCastConnectLaunch(device: DeviceData, now: Long = nowMs()): Boolean {
         if (!observesCastConnect(device)) return false
         db.castConnectLaunchQueries.record(device.deviceId, device.displayName.ifBlank { device.deviceId }, now)
-        println("[INFO] Cast Connect: ${device.displayName.ifBlank { device.deviceId }} (${device.deviceId}) took a cast in the Ravilo app")
+        Logger.infoNow("Cast Connect: ${device.displayName.ifBlank { device.deviceId }} (${device.deviceId}) took a cast in the Ravilo app", "tv")
         return true
     }
 

@@ -134,7 +134,7 @@ class DashboardService(
         val log = StepLog().also { stepLog = it }
         val dto = build(log)
         val ms = t0.elapsedNow().inWholeMilliseconds
-        println("[dashboard] built in ${ms} ms: " + log.steps.joinToString(", ") { "${it.first} ${it.second} ms" } + " — ${dto.rows.size} rows")
+        dev.jellystructure.log.Logger.infoNow("built in ${ms} ms: " + log.steps.joinToString(", ") { "${it.first} ${it.second} ms" } + " — ${dto.rows.size} rows", "dashboard", inActivity = false)
         val kinds = store.allItems().associate { it.id to it.kind }
         return HeldOverview(dto.copy(computedAt = nowEpochSec(), buildMs = ms), kinds)
     }
@@ -423,7 +423,7 @@ class DashboardService(
      * and otherwise one every five minutes. [onBuilt] runs when a build lands (the `dashboard_updated` push).
      */
     fun start(scope: CoroutineScope, changeKey: () -> String, onBuilt: suspend (HeldOverview) -> Unit) {
-        val h = DashboardHolder(scope, ::buildOverview, onBuilt, onFailure = { println("[dashboard] build failed, keeping the last overview: ${it.message}") })
+        val h = DashboardHolder(scope, ::buildOverview, onBuilt, onFailure = { dev.jellystructure.log.Logger.warnNow("build failed, keeping the last overview: ${it.message}", "dashboard") })
         holder = h
         scope.launch {
             var last = changeKey()

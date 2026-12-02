@@ -1063,7 +1063,7 @@ class HomeFeedService(
         // this phase (an empty list omits the row either way); this is the log-side half FR-205-3 also
         // asks for, since the wire response alone can't carry the distinction beyond "row present/absent."
         val cold = users.count { continueListCache[it.jellyfinUserId] == null }
-        if (recent.isNotEmpty()) Logger.info("Continue Watching refresh: $refreshed refreshed, $failed failed, $cold never built" + skippedClause(absent.size), "tv")
+        if (recent.isNotEmpty()) logContinueSummary(refreshed, failed, cold, absent.size)
         return cold
     }
 
@@ -1238,3 +1238,7 @@ private fun nowMs(): Long = memScoped {
     clock_gettime(CLOCK_REALTIME, ts.ptr)
     ts.tv_sec * 1000L + ts.tv_nsec / 1_000_000L
 }
+
+/** DEB-7042 (FR-6) — as [logCycleSummary]: in the Activity ring only when a refresh failed or a row was never built. */
+internal suspend fun logContinueSummary(refreshed: Int, failed: Int, cold: Int, skipped: Int) =
+    Logger.info("Continue Watching refresh: $refreshed refreshed, $failed failed, $cold never built" + skippedClause(skipped), "tv", inActivity = failed > 0 || cold > 0)

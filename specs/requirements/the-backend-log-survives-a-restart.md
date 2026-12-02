@@ -38,7 +38,7 @@ At prod's rate on 2026-12-02 stdout is about 2.6 MB a day.
   `jellystructure.log` in a `logs` directory beside the database (the directory rule `ACTIVITY_LOG_FILE` already
   follows); a `LOG_DIR` environment variable moves it. One line per call: the UTC time to the second in ISO 8601,
   the level, the category, then the message exactly as stdout prints it, worker prefix included —
-  `2026-12-02T12:07:38Z WARN tv Playstate refresh for … timed out …`. stdout keeps today's format, so
+  `2026-12-02T12:07:38Z WARN tv Playstate refresh for … timed out …`. A message that spans lines is written with its line breaks as `\n`, so one call is always one line. stdout keeps today's format, so
   `docker logs` and everything that reads it is unchanged.
 
 - **FR-2 — The file is bounded.** At 10 MB the file is renamed `jellystructure.log.1`, older files shift up, and

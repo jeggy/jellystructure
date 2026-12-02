@@ -75,11 +75,11 @@ object MemoryStats {
     fun applyGcFloorFromEnv(raw: String) {
         val mb = raw.trim().toLongOrNull()?.takeIf { it > 0 }
         if (mb == null) {
-            println("[INFO] GC floor: runtime default (minHeapBytes=${GC.minHeapBytes / 1024 / 1024} MiB); set JELLYSTRUCTURE_GC_MIN_HEAP_MB to raise it")
+            dev.jellystructure.log.Logger.infoNow("GC floor: runtime default (minHeapBytes=${GC.minHeapBytes / 1024 / 1024} MiB); set JELLYSTRUCTURE_GC_MIN_HEAP_MB to raise it")
             return
         }
         GC.minHeapBytes = mb * 1024 * 1024
-        println("[INFO] GC floor: minHeapBytes raised to $mb MiB (JELLYSTRUCTURE_GC_MIN_HEAP_MB)")
+        dev.jellystructure.log.Logger.infoNow("GC floor: minHeapBytes raised to $mb MiB (JELLYSTRUCTURE_GC_MIN_HEAP_MB)")
     }
 
     @OptIn(kotlin.native.runtime.NativeRuntimeApi::class, ExperimentalStdlibApi::class)

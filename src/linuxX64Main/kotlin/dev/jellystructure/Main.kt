@@ -96,6 +96,10 @@ fun main() = runBlocking {
     // (Named crashMarkerDir, not dataDir — a `dataDir` derived from DB_FILE already exists below.)
     val crashMarkerDir = configFile.substringBeforeLast('/', missingDelimiterValue = ".")
     dev.jellystructure.ops.installCrashHook(crashMarkerDir)
+    // DEB-7042 (FR-1, FR-4) — the backend's own log file, beside the database unless LOG_DIR moves it. From here on every line goes through
+    // the logger; the first line in the file names the version, so a deploy reads as a stop line followed by a start line.
+    Logger.logFile = dev.jellystructure.log.LogFile(env("LOG_DIR", dbFile.substringBeforeLast('/', missingDelimiterValue = ".") + "/logs"))
+    Logger.infoNow("jellystructure ${ServerVersion.current} starting")
     // Phase 228 (FR-228-4) — an operator-settable floor for the collector's auto-tuned target heap.
     // Measured on this process: the runtime's target sat at ~200 MB while the live heap was 300-600 MB,
     // so a collection ran every ~0.7 s with 60-165 ms pauses. Unset = the runtime's own default (5 MiB
@@ -130,8 +134,8 @@ fun main() = runBlocking {
     // Catch exceptions escaping fire-and-forget coroutines so one failure can't abort the whole
     // Kotlin/Native process (unhandled → SIGABRT/134); log and keep running. See Server.appScope.
     val rootScope = CoroutineScope(SupervisorJob() + CoroutineExceptionHandler { _, e ->
-        println("[ERROR] Uncaught background coroutine exception (server kept alive): ${e.message}")
-        println(e.stackTraceToString())
+        Logger.errorNow("Uncaught background coroutine exception (server kept alive): ${e.message}")
+        Logger.errorNow(e.stackTraceToString(), inActivity = false)
     })
     val broadcaster = WsBroadcaster()
     val activityLogFile = env("ACTIVITY_LOG_FILE", dbFile.substringBeforeLast('/') + "/activity-log.json")
@@ -354,7 +358,7 @@ fun main() = runBlocking {
     musicPipeline.compare = dev.jellystructure.music.MusicCompareSongsStep(
         musicStore, dev.jellystructure.music.MusicFingerprintCache(dataDir, { path -> dev.jellystructure.media.FfmpegRunner.musicFingerprint(path) }),
     )
-    val imageProxyService = dev.jellystructure.tv.RaviloArtworkService(dataDir, configStore, mediaStore, artworkDownloader)
+    val imageProxyService = dev.jellystructure.tv.RaviloArtworkService(dataDir, configStore, mediaStore, artworkDownloader, mediaHistory, rootScope)
     val channelLogoStore = dev.jellystructure.tv.ChannelLogoStore(dataDir)
     val qbClient = QBittorrentClient()
     val seedingSnapshot = SeedingSnapshot(configStore, qbClient)
@@ -1041,6 +1045,9 @@ fun main() = runBlocking {
     }
     Logger.info("Shutdown signal received — stopping gracefully")
     shutdown()
+    // DEB-7042 (FR-4) — the last line in the file, then everything handed to the writer is flushed before the process exits.
+    Logger.infoNow("jellystructure ${ServerVersion.current} stopped", inActivity = false)
+    Logger.logFile?.close()
 }
 
 @OptIn(ExperimentalForeignApi::class)

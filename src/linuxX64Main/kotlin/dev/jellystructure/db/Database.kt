@@ -63,7 +63,7 @@ fun createDatabase(dbFile: String): JellystructureDb {
                 // it is loud, and the path is logged so the operator knows where to look.
                 if (startVersion < 44L && new.toLong() >= 44L) {
                     runCatching { exportRetiredTranscripts(driver, parentDir.ifEmpty { "." }) }
-                        .onFailure { println("[WARN] Phase 217: transcript export before migration 43 failed — ${it.message}") }
+                        .onFailure { dev.jellystructure.log.Logger.warnNow("Phase 217: transcript export before migration 43 failed — ${it.message}", "db") }
                 }
                 if (startVersion < new.toLong()) {
                     JellystructureDb.Schema.migrate(driver, startVersion, new.toLong())
@@ -210,12 +210,12 @@ private fun exportRetiredTranscripts(driver: SqlDriver, dir: String) {
         QueryResult.Value(Unit)
     }, 0)
     if (runners.isEmpty() && sessions.isEmpty() && entries.isEmpty()) {
-        println("[INFO] Phase 217: no transcripts to export before dropping the retired tables")
+        dev.jellystructure.log.Logger.infoNow("Phase 217: no transcripts to export before dropping the retired tables", "db")
         return
     }
     val stamp = platform.posix.time(null)
     val path = Path("$dir/towo-transcripts-export-$stamp.json")
     val body = "{\"exportedAt\":$stamp,\"runners\":[${runners.joinToString(",")}],\"sessions\":[${sessions.joinToString(",")}],\"transcriptEntries\":[${entries.joinToString(",")}]}\n"
     dev.jellystructure.io.FileIo.writeText(path, body)
-    println("[INFO] Phase 217: exported ${entries.size} transcript entries from ${sessions.size} session(s) to $path before dropping the retired tables")
+    dev.jellystructure.log.Logger.infoNow("Phase 217: exported ${entries.size} transcript entries from ${sessions.size} session(s) to $path before dropping the retired tables", "db")
 }

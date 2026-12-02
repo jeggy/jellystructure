@@ -346,7 +346,7 @@ class ProductionWorld(
     }
 
     override suspend fun activity(level: String, message: String, runId: String?) {
-        runCatching { activityLog.log(level, "autofetch", message, null, runId, null) }
+        runCatching { autofetchActivity(level, message, runId) }
     }
 
     override suspend fun activityStart(runId: String, trigger: String) {
@@ -406,3 +406,7 @@ class ProductionWorld(
         activity("warn", "Auto-fetch · $site stopped · $reason")
     }
 }
+
+/** DEB-7042 (FR-5) — an auto-fetch activity line takes the same path as every other line: stdout, the log file and the Activity ring, at `INFO` / `WARN` / `ERROR`. */
+internal suspend fun autofetchActivity(level: String, message: String, runId: String?) =
+    Logger.log(level.uppercase(), "autofetch", message, runId = runId)

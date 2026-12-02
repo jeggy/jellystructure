@@ -35,6 +35,10 @@ internal const val EPISODE_SWEEP_CYCLES = 15
 // Spread refreshes out rather than firing a household's users at Jellyfin in one instant.
 private const val STAGGER_MS = 500L
 
+/** DEB-7042 (FR-6) — the once-a-minute summary always reaches stdout and the log file; it enters the Activity ring only when a refresh timed out or failed. */
+internal suspend fun logCycleSummary(refreshed: Int, users: Int, failed: Int, ids: Int, skipped: Int) =
+    Logger.info("Playstate refresh: $refreshed/$users users refreshed, $failed timed out or failed — $ids ids in ${(ids + 99) / 100} requests" + skippedClause(skipped), "tv", inActivity = failed > 0)
+
 /** DEB-2675 (FR-3) — the summary lines' clause for the users a cycle did not ask for; empty when there were none, so the line is as it was. */
 internal fun skippedClause(skipped: Int): String = if (skipped > 0) " · $skipped skipped (not in Jellyfin)" else ""
 
@@ -158,7 +162,7 @@ object PlaystateCache {
             if (refreshOne(device, mediaStore, jellyfinClient, configStore, tvEventBus, scope = RefreshScope.Cycle(slice))) refreshed++ else failed++
             delay(STAGGER_MS)
         }
-        if (recent.isNotEmpty()) Logger.info("Playstate refresh: $refreshed/${users.size} users refreshed, $failed timed out or failed — $cycleIds ids in ${(cycleIds + 99) / 100} requests" + skippedClause(absent.size), "tv")
+        if (recent.isNotEmpty()) logCycleSummary(refreshed, users.size, failed, cycleIds, absent.size)
     }
 
     /** Also called directly by [HomeFeedService.invalidatePlaystate] (FR-205-9) for an immediate,

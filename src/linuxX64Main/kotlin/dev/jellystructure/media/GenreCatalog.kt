@@ -1,5 +1,6 @@
 package dev.jellystructure.media
 
+import dev.jellystructure.log.Logger
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
@@ -138,7 +139,7 @@ object GenreCatalog {
                 for ((id, label) in labels) db.genreLabelQueries.putLabel(id.toLong(), lang, label)
                 for (id in kinds) db.genreLabelQueries.putKind(id.toLong(), kind)
             }
-        }.onFailure { println("[WARN] GenreCatalog: could not store genre labels ($lang/$kind): ${it.message}") }
+        }.onFailure { Logger.warnNow("GenreCatalog: could not store genre labels ($lang/$kind): ${it.message}", "media") }
     }
 
     /** The languages whose lists we hold at least one label for. */
