@@ -90,6 +90,11 @@ Both images cover `linux/amd64` and `linux/arm64` under one tag (Apple Silicon, 
 `docker compose pull` picks the right one with no `platform:` line. The A/V sync sidecar,
 `ghcr.io/jeggy/jellystructure-avsync`, is `linux/amd64` with an NVIDIA GPU only.
 
+Behind a reverse proxy, keep the proxy's idle upstream keep-alive below 10 s: the backend closes an
+idle connection after 10 s, and a proxy that reuses one it is closing answers 502. With Caddy,
+`transport http { keepalive 5s }` (as Docker labels, `caddy.reverse_proxy.transport: http` and
+`caddy.reverse_proxy.transport.keepalive: 5s`).
+
 ## Configuration
 
 Config is TOML at `/config/config.toml`, editable from the Settings page.
