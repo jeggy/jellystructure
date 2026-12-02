@@ -113,19 +113,42 @@ Path-matched to the same library roots Radarr/Sonarr import. No subtitle state p
 - A movie's Tracks & subtitles tab and a series' Seasons & episodes tab each expose present + wanted
   subtitles with Search/Sync/Upgrade/Delete driven through Bazarr. *(Verified.)*
 
-## Status
-**`Implemented`** (2026-08-07) — built end to end following the dev-review addendum below:
-`BazarrConfig`/`BazarrClient`/`BazarrService` (imdbId/tvdbId id-join matching, no path-matching) +
-`BazarrRoutes` on the backend; the Settings card, movie Tracks & subtitles card, series season-scoped
-card, History tab render-time merge, Subtitles overview page (`/subtitles`, no NAV entry), and
-Dashboard summary card on the admin frontend. `compileKotlinLinuxX64` + `compileKotlinWasmJs` both
-clean. **Not yet live-tested** against a real admin session (only the underlying Bazarr API calls
-were live-verified against `localhost:7007` during the addendum). Two spec gaps the addendum flagged
-were implemented as designed: per-title History merges Bazarr's log at render time only (never
-written to `mediaHistoryQueries`), and per-title "Upgrade" is composed (re-search + auto-pick the
-top-scoring result) since Bazarr's own `upgrade_subtitles` is a library-wide task, not per-item.
-Series per-title History merge was **not** built (movies only) — aggregating would need one Bazarr
-history call per episode, which doesn't scale; noted as a known limitation, not a bug.
+## Amendment 2026-12-02 — switching Bazarr off keeps its connection (DEB-6943)
+
+Found by QA on DEB-6751: switching the card's **enable** toggle off and pressing Save removed the
+whole `[bazarr]` block from `config.toml`, URL and API key included, so switching it back on showed
+empty fields and the key had to be found again. FR-BZ1-1 gives the block an `enabled` key, and every
+backend read of it already requires `enabled = true`, so *off* needs nothing more than that key. The
+code wrote no block instead, which this file never asked for. The behaviour is now stated.
+
+#### FR-BZ1-7 — Off is `enabled = false`, not a deleted block
+- With the toggle off, Save writes the `[bazarr]` block with `enabled = false`. It keeps the URL as
+  the field shows it, the saved API key, and the two service options. Switching the toggle back on
+  shows the URL and the key's *stored* badge, and Save reconnects with nothing re-entered.
+- Off with a blank URL writes no block. There is nothing to switch back on to, and a never-configured
+  installation gains no empty `[bazarr]` section.
+- *Off* still means what FR-BZ1-1 and the Acceptance say: every subtitle surface disappears, and
+  nothing calls Bazarr. No backend change is needed for this.
+- The key field's hint reads **"Leave it blank to keep the saved key."** The old text ("The saved key
+  is pre-filled — clear it to remove") has been wrong since the key stopped being sent to the page:
+  the field is never pre-filled, and a blank field already keeps the saved key. To drop the
+  connection, clear the URL and switch it off.
+
+Scope: Bazarr's card only. Radarr, Sonarr, Lidarr, Seerr and qBittorrent drop their blocks the same
+way, but some of their backend reads do not check `enabled`, so the same change there would make a
+switched-off Radarr or Sonarr still act. Chromecast's *off = no block* is deliberate (FR-218-2/3) and
+stays.
+
+## Scope
+Built following the dev-review addendum below: `BazarrConfig`/`BazarrClient`/`BazarrService`
+(imdbId/tvdbId id-join matching, no path-matching) + `BazarrRoutes` on the backend; the Settings
+card, movie Tracks & subtitles card, series season-scoped card, History tab render-time merge,
+Subtitles overview page (`/subtitles`, no NAV entry), and Dashboard summary card on the admin
+frontend. Two spec gaps the addendum flagged were settled as designed: per-title History merges
+Bazarr's log at render time only (never written to `mediaHistoryQueries`), and per-title "Upgrade"
+is composed (re-search + auto-pick the top-scoring result) since Bazarr's own `upgrade_subtitles` is
+a library-wide task, not per-item. A series' per-title History merge is out of scope (movies only):
+aggregating would need one Bazarr history call per episode, which doesn't scale.
 
 Design lives in `design/app/settings.html` (Bazarr card + `[bazarr]` TOML), `design/app/subtitles.html`
 (overview page), `design/app/app-shell.js` (Subtitles nav + icon), `design/app/index.html` (dashboard
