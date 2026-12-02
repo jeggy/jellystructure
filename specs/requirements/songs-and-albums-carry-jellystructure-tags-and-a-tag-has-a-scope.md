@@ -332,3 +332,17 @@ What the build settled where FR-12 left room. None of it changes a promise above
   there is no *Apply to songs*. The Tag facet lists those tags and any tag a book still carries, and matches a book's own tags.
 - **Proof** (`AudiobookJsTagsTest`, `linuxX64Test`): a book's tag survives a books scan, an edit, a Save's tag-write stamp, a lock, a re-read and the book going
   missing and back; the same-folder, renamed-folder, ambiguous and split-half carries; a tag delete and the outside-scope removal on books; `409` for a Music-only tag on a book.
+
+## Amendment 2026-12-03 (DEB-7162) — a sixth writer, `LIDARR`
+
+FR-5 lists five writers and says *"no … Lidarr import … writes the table"*. The owner has asked for the tag `lidarr` to go
+onto what Lidarr imported (`lidarr-imported-music-gets-the-lidarr-tag.md`), so the closed list gains **one** writer:
+
+6. `MusicJsTagWriter.LIDARR`, which only ever **adds** the one tag the owner defined for it, and only to a subject whose key
+   is not in its ledger (`music_lidarr_tagged`), so a removal by hand holds.
+
+Everything else in FR-5 stands: a scan, ingest, match, MusicBrainz re-pull, Jellyfin refresh, `write_tags`, *Convert*,
+edition or version decision does not write the table, and the Lidarr pass is not a scan's step: it is its own timer. The
+sentence *"no … Lidarr import …"* is read as *"no Lidarr import writes it except through `LIDARR`"*. Acceptance 5 lists six
+writers. The ledger is emptied for a tag by FR-5's second writer (a tag's deletion).
+
