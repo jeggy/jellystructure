@@ -54,6 +54,10 @@ class DirtyItemStore(private val db: JellystructureDb) {
         db.dirtyItemQueries.clear(jellyfin_id = jellyfinId)
     }
 
+    /** How many attempts this id's retry row stands at, or null when it has none. */
+    fun attemptCount(jellyfinId: String): Long? =
+        db.dirtyItemQueries.all().executeAsList().firstOrNull { it.jellyfin_id == jellyfinId }?.attempt_count
+
     fun all(): List<String> =
         db.dirtyItemQueries.all().executeAsList().map { it.jellyfin_id }
 

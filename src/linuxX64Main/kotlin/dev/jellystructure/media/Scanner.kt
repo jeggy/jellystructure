@@ -601,7 +601,9 @@ class Scanner(
 
         val episodeFiles = findEpisodeFiles(localPath)
         if (episodeFiles.isEmpty()) {
-            Logger.warn("No episode files found in: $localPath")
+            // DEB-7046 (FR-195-7) — an empty folder is a fact about the library, not a failure; the scan's skip report
+            // counts these in one line, so this one stays out of the Activity log.
+            Logger.info("No episode files found in: $localPath", "scan", inActivity = false)
             return null
         }
 

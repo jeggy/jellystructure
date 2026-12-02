@@ -2,6 +2,7 @@ package dev.jellystructure.media
 
 import dev.jellystructure.arr.ArrRescanService
 import dev.jellystructure.arr.SonarrEnrichService
+import dev.jellystructure.auth.ItemLookup
 import dev.jellystructure.auth.JellyfinClient
 import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.jobs.JobEvent
@@ -126,6 +127,20 @@ class RealtimeIngestService(
             // FR-195-4 — a coalesced duplicate did no work; the first ingest owns the retry row.
             // Clearing it here reset a backing-off id to attempt 1 on every scan.
             IngestOutcome.COALESCED -> Unit
+            // DEB-7046 (FR-195-7) — a series folder with no episode file is skipped as empty, not failed: nothing a retry
+            // can fix, so no row (and one an earlier version left is cleared). The Jellyfin event for a new episode, or
+            // the next sweep, ingests the series once a file is there. The scan's skip report counts the empty folders.
+            IngestOutcome.EMPTY -> dirtyItemStore.clear(jellyfinId)
+            // DEB-7046 (FR-195-8) — Jellyfin answered and does not have the id: the row leaves the retry set.
+            IngestOutcome.GONE -> {
+                val attempts = dirtyItemStore.attemptCount(jellyfinId)
+                dirtyItemStore.clear(jellyfinId)
+                Logger.info(
+                    "Realtime ingest: Jellyfin no longer has jellyfinId=$jellyfinId — removed from the retry set" +
+                        (attempts?.let { " after $it attempt(s)" } ?: ""),
+                    "ingest",
+                )
+            }
             IngestOutcome.FAILED -> {
                 // FR-181-5 — remembered instead of forgotten: the next Library-scoped pipeline run
                 // (scheduled scan, manual click, or SCAN_ON_START) retries this id automatically.
@@ -147,9 +162,15 @@ class RealtimeIngestService(
 
         /** FR-195-4 — a burst duplicate that did no work: it must leave the retry row exactly as it is. */
         COALESCED,
+
+        /** FR-195-7 — a series folder with no episode file: skipped, not a failure. */
+        EMPTY,
+
+        /** FR-195-8 — Jellyfin answered the lookup and does not have the id: not a failure either. */
+        GONE,
     }
 
-    private suspend fun ingestOnce(jellyfinId: String): IngestOutcome =
+    internal suspend fun ingestOnce(jellyfinId: String): IngestOutcome =
         runCatching { ingestByJellyfinId(jellyfinId) }
             .fold(
                 onSuccess = { it },
@@ -171,9 +192,15 @@ class RealtimeIngestService(
         val token = cfg.apiKeys.jellyfinToken
         if (baseUrl.isBlank() || token.isBlank()) return IngestOutcome.FAILED
 
-        var jItem = jellyfinClient.getItem(baseUrl, token, jellyfinId) ?: run {
-            Logger.warn("Realtime ingest: Jellyfin has no item $jellyfinId", "ingest")
-            return IngestOutcome.FAILED
+        var jItem = when (val found = jellyfinClient.lookupItem(baseUrl, token, jellyfinId)) {
+            is ItemLookup.Found -> found.item
+            // FR-195-8 — Jellyfin answered; the id is gone. recordOutcome says so, once.
+            ItemLookup.Gone -> return IngestOutcome.GONE
+            // No answer (timeout, refusal, 5xx): the id may exist, so it stays a failure and is retried.
+            ItemLookup.Unavailable -> {
+                Logger.warn("Realtime ingest: no answer from Jellyfin for item $jellyfinId", "ingest")
+                return IngestOutcome.FAILED
+            }
         }
 
         // FR C.1 — a new episode has no standalone ingest path (Scanner.scanItem only knows Movie/
@@ -191,7 +218,11 @@ class RealtimeIngestService(
                 Logger.info("Realtime ingest: new episode of an unseen series (seriesId=$seriesId) — leaving for a scheduled scan", "ingest")
                 return IngestOutcome.OK
             }
-            jItem = jellyfinClient.getItem(baseUrl, token, seriesId) ?: return IngestOutcome.FAILED
+            jItem = when (val found = jellyfinClient.lookupItem(baseUrl, token, seriesId)) {
+                is ItemLookup.Found -> found.item
+                ItemLookup.Gone -> return IngestOutcome.GONE
+                ItemLookup.Unavailable -> return IngestOutcome.FAILED
+            }
         }
 
         if (jItem.type != "Movie" && jItem.type != "Series") return IngestOutcome.OK // nothing to ingest — not a failure
@@ -209,7 +240,9 @@ class RealtimeIngestService(
         }
 
         val existing = store.resolveByJellyfinId(jItem.id)
-        val fresh = scanner.scanItem(jItem) ?: return IngestOutcome.FAILED
+        val fresh = scanner.scanItem(jItem)
+            ?: return if (jItem.type == "Series" && scanner.classifySkip(jItem) == "no-episode-files") IngestOutcome.EMPTY
+            else IngestOutcome.FAILED
         // Same additive tag-union as Scanner.rescanFromJellyfin — a re-scan must not drop tags the item
         // already had (TMDB-sourced + jellystructure-defined tags all survive).
         val merged = if (existing != null) fresh.copy(tags = (fresh.tags + existing.tags).distinct()) else fresh

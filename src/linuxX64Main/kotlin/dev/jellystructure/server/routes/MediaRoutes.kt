@@ -2739,12 +2739,15 @@ internal suspend fun runScan(
             .sortedByDescending { it.value }.joinToString(", ") { "${it.key}=${it.value}" }
         Logger.info("Scan summary: ${allItems.size} stored, ${skipped.size} skipped ($byReason)", "scan")
         // Expected skips (out-of-scope content) vs unexpected (something the operator likely wants fixed).
-        val expected = setOf("no-matching-library", "unsupported-type", "no-path")
+        // DEB-7046 (FR-195-7) — an empty series folder is expected, and counted on its own line below.
+        val expected = setOf("no-matching-library", "unsupported-type", "no-path", "no-episode-files")
         val unexpected = reasons.filterValues { it !in expected }
         if (unexpected.isNotEmpty()) {
             Logger.warn("Scan: ${unexpected.size} item(s) unexpectedly skipped:", "scan")
             unexpected.forEach { (j, r) -> Logger.warn("  • '${j.name}' [${j.path ?: "no path"}] — $r", "scan") }
         }
+        val emptyFolders = reasons.count { it.value == "no-episode-files" }
+        if (emptyFolders > 0) Logger.info("Scan: $emptyFolders series folder(s) hold no episode file yet — nothing to ingest until one appears", "scan")
         // Phase 175 (§9) — "no-matching-library" is expected/benign (a real, common config gap: a new
         // library folder Settings hasn't been told about yet), but was previously only ever counted, not
         // named — an admin had no way to see WHICH items it applied to short of grepping raw logs. Named

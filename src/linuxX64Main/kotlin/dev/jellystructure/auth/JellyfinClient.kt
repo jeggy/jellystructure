@@ -795,22 +795,34 @@ class JellyfinClient(
         result.getOrNull()
     }
 
-    suspend fun getItem(baseUrl: String, token: String, jellyfinId: String): JellyfinItem? = runCatching {
-        // Fetch via the same list-endpoint shape getItems uses, filtered to one id.
-        // Phase 207/208 correction (2026-09-13, verified live against this server's Jellyfin): the
-        // non-user-scoped single-item route `/Items/{id}` 400s not because of the server token but
-        // because it has no user context — `GET /Items/{id}?userId={uid}` returns 200 with this exact
-        // admin token. `/Users/{userId}/Items/{id}` is NOT what it "expects" either: it isn't declared
-        // in this server's own OpenAPI document (Phase 208's undocumented-routes finding) — it merely
-        // also happens to work. The `Ids=` filter used here needs no user context at all and is the
-        // pattern this file now also uses in getItemMediaStreams for the same reason.
-        val url = baseUrl.trimEnd('/') +
-            "/Items?Ids=$jellyfinId&Recursive=true&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName,SeriesId"
-        httpGet(url) { jellyfinAuth(token) }
-            .bodyOrNull<JellyfinItemsResponse>("getItem")?.items?.firstOrNull()
-    }.let { result ->
-        if (result.isFailure) Logger.warn("Jellyfin getItem failed: ${result.exceptionOrNull()?.message}")
-        result.getOrNull()
+    suspend fun getItem(baseUrl: String, token: String, jellyfinId: String): JellyfinItem? =
+        (lookupItem(baseUrl, token, jellyfinId) as? ItemLookup.Found)?.item
+
+    /**
+     * DEB-7046 (FR-195-8) — [getItem] with the two kinds of "null" told apart. [ItemLookup.Gone] is Jellyfin answering
+     * (200, an empty list) that it does not have the id: nothing a retry can fix. [ItemLookup.Unavailable] is no answer
+     * (a timeout, a refused connection, a 401, a 5xx): the id may well exist, so a caller keeps it for a retry.
+     */
+    suspend fun lookupItem(baseUrl: String, token: String, jellyfinId: String): ItemLookup {
+        val result = runCatching {
+            // Fetch via the same list-endpoint shape getItems uses, filtered to one id.
+            // Phase 207/208 correction (2026-09-13, verified live against this server's Jellyfin): the
+            // non-user-scoped single-item route `/Items/{id}` 400s not because of the server token but
+            // because it has no user context — `GET /Items/{id}?userId={uid}` returns 200 with this exact
+            // admin token. `/Users/{userId}/Items/{id}` is NOT what it "expects" either: it isn't declared
+            // in this server's own OpenAPI document (Phase 208's undocumented-routes finding) — it merely
+            // also happens to work. The `Ids=` filter used here needs no user context at all and is the
+            // pattern this file now also uses in getItemMediaStreams for the same reason.
+            val url = baseUrl.trimEnd('/') +
+                "/Items?Ids=$jellyfinId&Recursive=true&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName,SeriesId"
+            httpGet(url) { jellyfinAuth(token) }.bodyOrNull<JellyfinItemsResponse>("getItem")
+        }
+        result.exceptionOrNull()?.let {
+            if (it is CancellationException) throw it
+            Logger.warn("Jellyfin getItem failed: ${it.message}")
+        }
+        val body = result.getOrNull() ?: return ItemLookup.Unavailable
+        return body.items.firstOrNull()?.let { ItemLookup.Found(it) } ?: ItemLookup.Gone
     }
 
     // `getItemByPath` (Phase 114) is gone: it took `Items[0]` of `GET /Items?Path=…`, and Jellyfin 12.1 ignores that
@@ -2348,3 +2360,10 @@ internal fun userDataBody(played: Boolean?, positionTicks: Long?, lastPlayedDate
 
 /** DEB-4074 (FR-2) — what [JellyfinClient.deleteCollection] did. Only [DELETED] sent a `DELETE`. */
 enum class CollectionDeleteResult { DELETED, NOT_A_COLLECTION, NOT_FOUND, FAILED }
+
+/** DEB-7046 (FR-195-8) — what [JellyfinClient.lookupItem] learned: the item, "Jellyfin does not have it", or no answer. */
+sealed interface ItemLookup {
+    data class Found(val item: JellyfinItem) : ItemLookup
+    data object Gone : ItemLookup
+    data object Unavailable : ItemLookup
+}
