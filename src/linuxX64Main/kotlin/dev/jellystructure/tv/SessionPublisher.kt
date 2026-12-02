@@ -176,6 +176,7 @@ class SessionPublisher(
                 val kind = (obj["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: s.kind
                 sessions.record(s.id, "load_refused", device.deviceId, kind)
                 Logger.info("Playback sessions: ${s.id} refused by ${device.deviceId} — it does not play $kind", "tv")
+                sessions.noteFailed(s, FailedCause.CLIENT_REPORTED, device.deviceId)
                 sessions.end(s.id, "failed", by = device)
                 adminRefresh()
             }

@@ -128,7 +128,7 @@ class PlaybackSubtitleTicketTest {
     }
 
     @Test
-    fun `a failed start logs its status and segment count once`() = rig("failure-log") { service, _, scope ->
+    fun `a failed start logs its status and segment count once as a warning`() = rig("failure-log") { service, _, scope ->
         val activity = ActivityLog("/tmp/jellystructure-test-deb4543-log-${getpid()}.json", WsBroadcaster(), scope)
         val previous = Logger.activityLog
         Logger.activityLog = activity
@@ -137,7 +137,7 @@ class PlaybackSubtitleTicketTest {
             service.startPlayback(tv, "film-subs", ClientCapabilities())
             service.recordQoe(tv, PlaybackQoeReport(itemId = "film-subs", perItem = true, startFailureStatus = 503, bandwidthSamples = 3))
             service.recordQoe(tv, PlaybackQoeReport(itemId = "film-subs", perItem = true, bandwidthSamples = 4))
-            val lines = activity.list(1, 100, "tv", "INFO").entries.map { it.message }.filter { "(DEB-4569 FR-6)" in it }
+            val lines = activity.list(1, 100, "tv", "WARN").entries.map { it.message }.filter { "(DEB-4569 FR-6)" in it }
             assertEquals(listOf("playback: start failed device=${tv.deviceId} item=film-subs status=503 segments=3 (DEB-4569 FR-6)"), lines)
         } finally { Logger.activityLog = previous }
     }

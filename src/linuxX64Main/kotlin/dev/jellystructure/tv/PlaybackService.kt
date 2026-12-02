@@ -2237,7 +2237,8 @@ class PlaybackService(
     fun recordQoe(device: DeviceData, report: PlaybackQoeReport) {
         report.startFailureStatus?.let { status ->
             kotlinx.coroutines.runBlocking {
-                Logger.info("playback: start failed device=${device.deviceId} item=${report.itemId} status=$status segments=${report.bandwidthSamples ?: 0} (DEB-4569 FR-6)", "tv")
+                // DEB-7047 (FR-4) — a viewer pressed play and nothing came: a warning, not a routine event.
+                Logger.warn("playback: start failed device=${device.deviceId} item=${report.itemId} status=$status segments=${report.bandwidthSamples ?: 0} (DEB-4569 FR-6)", "tv")
             }
         }
         val playKey = qoeKeyOf(device, report.itemId) ?: playSessionIdFor(device, report.itemId)

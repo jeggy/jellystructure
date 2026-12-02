@@ -340,12 +340,13 @@ fun startServer(
                     runCatching { call.respond(HttpStatusCode.OK) }
                     return@exception
                 }
-                // Logger.error writes both the log line and the Activity entry in one call.
                 // DEB-1498 — the class as well as the message. A Kotlin/Native `NullPointerException` (what a
                 // concurrently-grown shared `HashMap` throws, phase 294) carries a null message, so this line
                 // read `Unhandled route exception on /api/tv/facets/summary: null` and named neither what threw
                 // nor what kind of throw it was. `simpleName` is always there.
-                Logger.error("Unhandled route exception on ${dev.jellystructure.tv.redactedPath(call.request.path())}: ${cause::class.simpleName}: ${cause.message}", "http")
+                // DEB-7047 (FR-1) — a client that hung up mid-response is lifecycle, not an error: [logRouteException] writes
+                // one INFO line outside the Activity ring, and there is nobody left to send a 500 to.
+                if (logRouteException(dev.jellystructure.tv.redactedPath(call.request.path()), cause)) return@exception
                 call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "internal server error"))
             }
             status(HttpStatusCode.NotFound) { call, status ->

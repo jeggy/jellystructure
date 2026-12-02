@@ -44,6 +44,13 @@ object SessionState {
     const val ENDED = "ended"
 }
 
+/** DEB-7047 (FR-3) — why a session ended `failed`: the three places that do it, as the log line and the timeline name them. */
+internal object FailedCause {
+    const val NEVER_REPORTED = "never reported"
+    const val START_TIMED_OUT = "start timed out"
+    const val CLIENT_REPORTED = "client reported failure"
+}
+
 /** Review item 5 — `video` for a film or an episode, `audio` for music and books. */
 internal fun sessionLane(kind: String): String =
     if (kind == SessionKind.MUSIC || kind == SessionKind.AUDIOBOOK) "audio" else "video"
@@ -1006,7 +1013,10 @@ class PlaybackSessions(
             // earned and was killed `failed` (measured on prod, 90 s to the millisecond after the last heartbeat). One
             // that has reported goes *paused · offline* and keeps its place on FR-R372-8's 10 min clock, at whatever
             // position it holds — a part-relative 0 is the head of a part, a legitimate place for a book.
-            if (!cur.everReported) return@withLock endLocked(cur.id, "failed")?.let { SessionChange.List }
+            if (!cur.everReported) {
+                noteFailed(cur, FailedCause.NEVER_REPORTED)
+                return@withLock endLocked(cur.id, "failed")?.let { SessionChange.List }
+            }
             event(cur.id, "offline", null, cur.targetName)
             val t = now()
             val next = cur.copy(state = SessionState.PAUSED, offline = true, offlineSince = t, stopHoldUntil = null,
@@ -1016,6 +1026,16 @@ class PlaybackSessions(
             SessionChange.State(next.id)
         }
         change?.let { notify(it) }
+    }
+
+    /**
+     * DEB-7047 (FR-3) — the one WARN a session ending `failed` writes, with the device, the item and which of the three
+     * causes it was, and the same cause on the session's own timeline (`failed_cause`). The wire reason stays `failed`.
+     * [source] is the device that said it, when one did.
+     */
+    internal suspend fun noteFailed(s: SessionRec, cause: String, source: String? = null) {
+        Logger.warn("Playback sessions: ${s.id} ended failed — $cause device=${s.targetId} item=${s.itemId}", "tv")
+        event(s.id, "failed_cause", source, cause)
     }
 
     /** Ends [id] (must hold [mutex]). Returns the ended row, or null when it was not live. */
@@ -1184,6 +1204,7 @@ class PlaybackSessions(
                     endLocked(s.id, "idle")?.let { changes += SessionChange.List }
                 } else if (s.live && s.state == SessionState.STARTING && s.loadDeadline != null && t >= s.loadDeadline) {
                     // R370 (review item 8) — a load that brought no report within 10 s failed.
+                    noteFailed(s, FailedCause.START_TIMED_OUT)
                     endLocked(s.id, "failed")?.let { changes += SessionChange.List }
                 } else if (s.live && s.stopHoldUntil != null && t >= s.stopHoldUntil) {
                     // DEB-5706 — R347's one rule decides whether a stop was a play-out (*Finished*) or a stop midway.

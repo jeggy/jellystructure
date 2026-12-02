@@ -1,6 +1,8 @@
 package dev.jellystructure.tv
 
 import dev.jellystructure.auth.JellyfinClient
+import dev.jellystructure.auth.JellyfinRead
+import dev.jellystructure.log.Logger
 import dev.jellystructure.shared.tv.CardPlayState
 import dev.jellystructure.shared.tv.MediaCard
 import kotlinx.coroutines.async
@@ -8,6 +10,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlin.concurrent.AtomicInt
 
 private const val HYDRATE_TICKS_PER_MS = 10_000L
 private const val HYDRATE_CHUNK = 100
@@ -52,11 +55,23 @@ internal suspend fun fetchPlaystateRead(
     val out = mutableMapOf<String, CardPlayState>()
     var failed = false
     var notFound = false
-    realIds.chunked(HYDRATE_CHUNK).map { chunk ->
+    // DEB-7047 (FR-2) — Jellyfin refusing one chunk (an account that is gone) refuses them all: the chunks not yet
+    // sent are not sent, and the read says so once, below, rather than once per chunk.
+    val refusedWith = AtomicInt(0)
+    val chunks = realIds.chunked(HYDRATE_CHUNK)
+    val reads = chunks.map { chunk ->
         async {
-            hydrateGate.withPermit { jellyfinClient.getUserDataBulkRead(base, token, userId, chunk) }
+            hydrateGate.withPermit {
+                if (refusedWith.value != 0) null
+                else jellyfinClient.getUserDataBulkRead(base, token, userId, chunk, logFailure = false).also { r ->
+                    if (r.status in REFUSED_STATUSES) refusedWith.compareAndSet(0, r.status!!)
+                }
+            }
         }
-    }.awaitAll().forEach { read ->
+    }.awaitAll()
+    val notSent = reads.count { it == null }
+    reads.forEach { read ->
+        if (read == null) return@forEach
         if (read.failed) failed = true
         if (read.notFound) notFound = true
         read.value.forEach { jf ->
@@ -72,7 +87,21 @@ internal suspend fun fetchPlaystateRead(
             )
         }
     }
+    logChunkedRead(userId, chunks.size, notSent, refusedWith.value, reads.filterNotNull().filter { it.failed })
     PlaystateRead(out, failed, notFound)
+}
+
+/** Jellyfin saying no to this user — their account or token is gone — as opposed to a timeout or a 5xx, which the next chunk may not share. */
+private val REFUSED_STATUSES = setOf(401, 403, 404)
+
+/** DEB-7047 (FR-2) — the one line a chunked read writes: nothing when it came back whole, else the call, the status, and the chunk counts. */
+private suspend fun logChunkedRead(userId: String, chunks: Int, notSent: Int, refused: Int, failedReads: List<JellyfinRead<*>>) {
+    if (refused != 0) {
+        Logger.warn("Jellyfin getUserDataBulk failed: $refused for user $userId — $chunks chunks, $notSent not sent")
+    } else if (failedReads.isNotEmpty()) {
+        val how = failedReads.firstNotNullOfOrNull { it.status }?.toString() ?: "no answer"
+        Logger.warn("Jellyfin getUserDataBulk failed: $how for user $userId — ${failedReads.size} of $chunks chunks")
+    }
 }
 
 /**

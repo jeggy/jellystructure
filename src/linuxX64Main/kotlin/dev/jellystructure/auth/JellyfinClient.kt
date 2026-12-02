@@ -1986,6 +1986,8 @@ class JellyfinClient(
         userToken: String,
         userId: String,
         jellyfinIds: List<String>,
+        // DEB-7047 (FR-2) — false when the caller reads the ids in chunks and logs the whole read itself, once.
+        logFailure: Boolean = true,
     ): JellyfinRead<List<JellyfinUserDataItem>> {
         var status: Int? = null
         return runCatching {
@@ -1994,9 +1996,13 @@ class JellyfinClient(
             // Phase 208 — migrated off /Users/{userId}/Items; see getResumeItems' comment.
             val url = baseUrl.trimEnd('/') +
                 "/Items?userId=$userId&Ids=$ids&Fields=UserData,RecursiveItemCount&Limit=${jellyfinIds.size}"
-            httpGet(url) { jellyfinAuth(userToken) }
-                .bodyOrNull<JellyfinUserDataItemsResponse>("getUserDataBulk") { status = it }?.items.orEmpty()
-        }.toRead("getUserDataBulk", emptyList(), status)
+            val response = httpGet(url) { jellyfinAuth(userToken) }
+            if (!logFailure && !response.status.isSuccess()) {
+                status = response.status.value
+                return@runCatching emptyList()
+            }
+            response.bodyOrNull<JellyfinUserDataItemsResponse>("getUserDataBulk") { status = it }?.items.orEmpty()
+        }.toRead("getUserDataBulk", emptyList(), status, logFailure)
     }
 
     suspend fun getUserDataBulk(
@@ -2338,9 +2344,9 @@ class JellyfinRead<out T>(val value: T, val failed: Boolean = false, val status:
     val notFound: Boolean get() = status == 404
 }
 
-private suspend fun <T> Result<T>.toRead(context: String, default: T, status: Int?): JellyfinRead<T> {
+private suspend fun <T> Result<T>.toRead(context: String, default: T, status: Int?, logFailure: Boolean = true): JellyfinRead<T> {
     exceptionOrNull()?.let { if (it is CancellationException) throw it }
-    if (isFailure) Logger.warn("Jellyfin $context failed: ${exceptionOrNull()?.message}")
+    if (isFailure && logFailure) Logger.warn("Jellyfin $context failed: ${exceptionOrNull()?.message}")
     return JellyfinRead(getOrDefault(default), failed = isFailure || status != null, status = status)
 }
 
