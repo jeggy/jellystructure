@@ -236,3 +236,50 @@ second build.
 **Acceptance:** on the household server, after a deploy and the first build, ten consecutive
 `GET /api/dashboard` calls each answer in under 100 ms; the page's list paints within 1 s of opening; a row
 action's result is visible on the list without a manual reload; the build log names every step's duration.
+
+## Amendment 2026-12-02 — a build that finds nothing changed costs nothing, and the to-triage count is never computed on a request (DEB-7043)
+
+Found by the DEB-7015 log review, from FR-285-19's own build lines. FR-285-15 holds: `GET /api/dashboard` answers
+from memory. The cost moved into the background build, and one request still pays it.
+
+**Measured on prod, 2026-12-02, no scan running** (69 rows):
+
+- The five-minute build takes **12.4–13.0 s every time**, changed library or not. 10.7–11.5 s of it is naming
+  titles: each row's sentence shows three names, and `titlesFor` runs the row's predicate over the whole library to
+  find them, for every row, on every build. Nothing holds the result.
+- When the library's version key has moved, the to-triage count is recomputed on top: **11–18 s** more (a 28.9 s
+  build at 12:26Z; 17.7 s and 25.7 s for the two builds after the 12:07Z boot). The count walks the library three
+  times — all titles, films only, series only — with a `stat()` per title in each.
+- `GET /api/triage/count` runs that same computation **on the request** when the key has moved and no build has
+  refreshed it yet. The Library page asks for it on open. The slow-request log shows it answering in 12.5 s after
+  the boot and 16.2 s at 01:11Z.
+
+The backend spends about one second in twenty-five building an overview nobody changed, and an admin who opens the
+Library just after a write waits for a count the page shows in one corner. The 2026-10-25 amendment left "making an
+individual detector cheaper" out of scope; this amendment takes that back for the two steps above.
+
+**FR-285-21 — A build is cheap when nothing changed, and one pass when something did.** The row names and the
+to-triage count are held against the version key they were computed from (the key the count's cache already
+uses). A build that finds the key unchanged reuses both and recomputes neither. A build after a change finds
+each row's three names without naming every title of the row, and counts films and series in the same pass as
+the total, not in two further passes. The parts of the build that ask an outside service are unchanged (FR-285-16).
+Target on the household server: a build with an unchanged key completes in under 2 s; the rows and counts are
+identical to what today's build produces from the same library.
+
+**FR-285-22 — The to-triage count is never computed on a request.** `GET /api/triage/count` answers with the count
+the most recent build held. It starts no computation of its own. After a library write the answer may be one
+build behind; the build that write triggers (FR-285-16) brings it up to date. `heldBack` is read at the moment of
+the request, as today, so the Library's held-back note is never a build behind. Before the first build after a
+boot there is no count to hold: the request waits for that build, which is already running, and never starts a
+second one. That is the only case in which it waits. Target: under 100 ms server time once a build has completed.
+The response shape is unchanged.
+
+**Out of scope for this amendment:** what any row says or counts; the outside-service steps of the build; the
+five-minute interval; persisting the overview across a restart. Whether this work is what delayed `/api/health`
+to 2.6–2.9 s in the minute after the 12:07Z boot is not proven: read the slow-request lines again once it ships.
+
+**Acceptance:** a unit test (`DashboardBuildReuseTest`, `linuxX64Test`) — two builds over an unchanged store run
+the name pass and the count pass once; a library write between two builds runs them again; the counts equal
+what `triageCountFor` gives today on the same store; a count request made while a build runs starts no second
+computation. On the household server: the five-minute build line reads under 2 s when nothing changed, and ten
+consecutive `GET /api/triage/count` calls made right after a library write each answer in under 100 ms.
