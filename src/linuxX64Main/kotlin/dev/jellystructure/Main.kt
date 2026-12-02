@@ -78,7 +78,7 @@ private fun onSignal(sig: Int) {
 private val screenStatusJson = kotlinx.serialization.json.Json { encodeDefaults = true }
 
 @OptIn(ExperimentalForeignApi::class, ExperimentalCoroutinesApi::class, kotlinx.coroutines.DelicateCoroutinesApi::class)
-fun main() = runBlocking {
+fun main(): Unit = runBlocking {
     val configFile = env("CONFIG_FILE", "./data/config.toml")
     val dbFile = env("DB_FILE", "./data/jellystructure.db")
     val frontendDir = env("FRONTEND_DIR", "/app/frontend")
