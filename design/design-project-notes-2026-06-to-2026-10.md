@@ -130,7 +130,7 @@ still need the same sweep.
     edited incl. R303/R304, 15 new: R305–R319), `STATUS.md`, the research README and the new
     `research-reports/ravilo-design-vs-implementation-audit-2026-09-27.md`. Repo-side mockup edits adopted:
     `app/wf.css` (259/260/256's served CSS), `app/ravilo-users.html` (256's unstable line, Bedroom TV behind),
-    `app/ravilo-config.html` (R314: focus detail is TVs only), `livetv-data.js` ×2 (title sweep: *Mesterholdet*).
+    `app/ravilo-config.html` (R314: focus detail is TVs only), `livetv-data.js` ×2 (title sweep: *Chore Captain*).
   - **The audit's owner decisions, applied to the design:** (1) the shipped `i18n/*.json` wins and a mismatch is
     accepted — but `STR.en` held 22 Faroese values from our 09-24 pull; restored to English and moved to `STR.fo`;
     (2) **no drawn keyboard anywhere** — TV search, sign-in and change password now show a fenced *the TV's own keyboard*

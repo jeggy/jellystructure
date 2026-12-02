@@ -40,7 +40,7 @@
     SER = all.filter(x => x.kind === 'series').map(it => { const n = RV.seasonsFor(it); let e = 0; for (let s = 0; s < n; s++) e += RV.episodesFor(it, s).length; return Object.assign(base(it), { kind: 'series', seasons: n, eps: e }); });
   } else {
     FL = [BBB].concat(DK.FILMS.map(([t, g, k], i) => ({ t, g, k, year: 2018 + i % 7, len: (86 + (i * 13) % 52) + ' min', genre: GEN[i], kind: 'film' })));
-    SER = [['Mesterholdet', 4, 2, 10], ['The Lamp Keepers', 1, 1, 8], ['Lundin og vinir', 6, 3, 13], ['Kelp Station', 9, 1, 6], ['North Ferry', 2, 2, 8], ['Tide Clock', 7, 1, 10]]
+    SER = [['Chore Captain', 4, 2, 10], ['The Lamp Keepers', 1, 1, 8], ['Lundin og vinir', 6, 3, 13], ['Kelp Station', 9, 1, 6], ['North Ferry', 2, 2, 8], ['Tide Clock', 7, 1, 10]]
       .map(([t, g, s, e], i) => ({ t, g, seasons: s, eps: s * e, year: 2016 + i, genre: ['Reality', 'Drama', 'Kids', 'Documentary', 'Crime', 'Mystery'][i], kind: 'series' }));
   }
   const keyOf = title => { const fi = FL.findIndex(x => x.t === title); if (fi >= 0) return 'f:' + fi; const si = SER.findIndex(x => x.t === title); return si >= 0 ? 's:' + si : null; };

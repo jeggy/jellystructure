@@ -111,7 +111,7 @@
   const FN = [['Home', G.home], ['Library', G.lib], ['Search', G.search], ['Discover', G.compass], ['Profile', G.person]];
   const MN = [['Listen', G.phones], ['Browse', G.grid], ['Playing', G.playc], ['Queue', G.queue], ['Profile', G.person]];
   const nav = (set, on) => '<nav class="ps-bn">' + (set === 'music' ? MN : FN).map((n, i) => '<div class="it' + (i === on ? ' on' : '') + '"><span class="p">' + n[1] + '</span><b>' + n[0] + '</b></div>').join('') + '</nav>';
-  const home = () => '<div class="ps-body"><div class="ps-hero" style="' + bg('mes') + '"><span class="k">New episodes</span><span class="t">Mesterholdet</span></div><div class="ps-h3">Continue watching</div><div class="ps-row4">'
+  const home = () => '<div class="ps-body"><div class="ps-hero" style="' + bg('mes') + '"><span class="k">New episodes</span><span class="t">Chore Captain</span></div><div class="ps-h3">Continue watching</div><div class="ps-row4">'
     + [['Sommeren ’92', 'som'], ['Lundin og vinir', 'lun'], ['Signal Lamp', 'sig']].map(p => '<div class="ps-po" style="' + bg(p[1]) + '"><span>' + p[0] + '</span></div>').join('') + '</div><div class="ps-h3">My List</div><div class="ps-row4">'
     + [['Kelp Forest', 'low'], ['Quiet Coast', 'quiet'], ['Glass Winter', 'lic']].map(p => '<div class="ps-po" style="' + bg(p[1]) + '"><span>' + p[0] + '</span></div>').join('') + '</div></div>';
   const listen = () => '<div class="ps-body"><div class="ps-h3">Recently played</div><div class="ps-grid">' + [['Salt on the Window', 'Harbour Lights', 'salt'], ['Quiet Hours', 'Marta Vang', 'quiet'], ['Low Water', 'The Ferrymen', 'low'], ['Signal Lamp', 'Copperline', 'sig']]

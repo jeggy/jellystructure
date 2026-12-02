@@ -42,7 +42,7 @@
 
   /* ---------- data ---------- */
   const FILMS = [['The Salt Road', 1, 1], ['Northern Static', 7], ['Kelp Forest', 2], ['Harbour Nine', 4, 1], ['Ember Valley', 10], ['Quiet Coast', 5], ['The Long Ferry', 6], ['Glass Winter', 3]];
-  const CONT = [['Big Buck Bunny', 'bbb-backdrop-bunny.png', 58, 'Film · 4 min left'], ['Mesterholdet', null, 30, 'S02E04 · 21 min left', 4], ['The Lamp Keepers', null, 72, 'S01E07 · 9 min left', 1], ['Low Tide', null, 12, 'Film · 1 h 18 min left', 9]];
+  const CONT = [['Big Buck Bunny', 'bbb-backdrop-bunny.png', 58, 'Film · 4 min left'], ['Chore Captain', null, 30, 'S02E04 · 21 min left', 4], ['The Lamp Keepers', null, 72, 'S01E07 · 9 min left', 1], ['Low Tide', null, 12, 'Film · 1 h 18 min left', 9]];
   const ALB = [['Salt on the Window', 'Harbour Lights', 0], ['Quiet Hours', 'Marta Vang', 3], ['Low Water', 'The Ferrymen', 4], ['Signal Lamp', 'Copperline', 1], ['Lichen', 'Moss Garden', 2], ['Last Departure', 'Nightbus Orchestra', 7], ['Myrkur', 'Kvøld', 8], ['Viser fra vejen', 'Jens Holm', 5], ['Undertow', 'Sunniva & the Tides', 6], ['Northbound', 'Ola Brink', 9], ['Static Bloom', 'Velvet Static', 10], ['Skerries', 'Aldan', 11]];
   const ARTS = [['Harbour Lights', 0], ['Marta Vang', 3], ['The Ferrymen', 4], ['Copperline', 1], ['Moss Garden', 2], ['Kvøld', 8], ['Jens Holm', 5]];
   const TRK = [['Boathouse', '3:42'], ['Salt on the Window', '4:10', 'now'], ['Cannery Lights', '3:55'], ['Eleven Days', '5:02'], [null, 'Track 5 is not in the library'], ['Winter Tour', '4:27'], ['Ålesund Rain', '3:49'], ['Low Tide Hymn', '6:12']];
