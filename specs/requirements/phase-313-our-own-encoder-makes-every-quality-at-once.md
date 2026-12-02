@@ -1414,3 +1414,51 @@ set is therefore read from any Samsung that reports to prod, and the household's
 12:25Z. It closes on that set's last full release: on 1.73 (2026-11-26 to 11-28), the median `first_frame_ms` on our
 encoder was **4.6 s** over 46 plays, against 5.1 s. The emulator legs above stand as the proof.
 `ravilo-on-a-samsung-tv-is-a-full-app.md`'s amendment of the same date carries the full rule.
+
+## Amendment 2026-12-02 (DEB-6889) — an interlaced-flagged H.264 file stays on our encoder, woven
+
+> A lead from DEB-6888: our encoder has no deinterlace filter (`scale_cuda` only, no `yadif_cuda` or `bwdif_cuda`), and
+> FR-313-12 sends only MPEG-2 to Jellyfin, so an interlaced H.264 file could be encoded as woven frames: combing on
+> motion, and half the motion it was shot with. Measured on prod before deciding. No code change, no wire change, no
+> schema change: this records why the code stays as it is, so the lead is not re-raised from reading it.
+
+**What was measured (2026-12-02).**
+
+- **The library.** Jellyfin's DB holds 10 842 video streams. 118 carry `IsInterlaced`: 111 are MPEG-2, which is Jellyfin's
+  already (MPEG-2 is not in `GPU_DECODABLE`), and 7 are H.264. All 7 are 1920×1080 at 25 frames/s: one film and six
+  episodes of one series.
+- **Which reached our encoder.** The film did, four times, on 2026-11-19 and 2026-11-21: a browser, a phone, a Cast
+  receiver and a TV, each with `playback_qoe.encoder = 'ours'`. The six episodes (about 3.5 Mb/s) have no play on our
+  encoder in the QoE history, which starts on 2026-09-02.
+- **What the pictures are.** ffmpeg's `idet`, run over decoded frames:
+  - The film: no interlaced frame in seven samples spread across it, about 8 900 frames in all.
+  - Four of the episodes, whole files: 2–3 % of frames interlaced, the rest progressive.
+  - Every frame of both is *coded* as interlaced, top field first. So a deinterlacer told to touch only interlaced
+    frames (`deint=interlaced`) would still touch all of them.
+- **The interlaced material is MPEG-2.** Of four MPEG-2 files sampled, three are interlaced throughout and one is mixed.
+  Those go to Jellyfin, which is where DEB-6888's double-rate suggestion applies.
+
+**So the harm in the lead did not happen.** These H.264 files are progressive pictures at 25 frames/s, carried as
+interlaced. Weaving the two fields rebuilds each picture exactly, and 25 frames/s is all the motion the file holds. The
+four plays of the film on our encoder lost nothing.
+
+**The options weighed.**
+
+- *Send interlaced H.264 to Jellyfin* (extend FR-313-12). One condition, since Jellyfin's `IsInterlaced` arrives with the
+  `RealFrameRate` the start already reads. But each such play loses the ladder, and Jellyfin deinterlaces every frame of
+  an interlaced-flagged stream it transcodes. On a progressive picture `yadif` softens moving detail, and with double
+  rate on (DEB-6888) it turns each picture into two at twice the encode cost. Worse on all seven files.
+- *Add `bwdif_cuda` to our graph.* The same softening on 97–100 % of the frames, to repair 0–3 %. At double rate it also
+  doubles the job's NVENC load and raises each rung's level (FR-313-28), again for no motion.
+- *Keep weaving* — chosen.
+
+### FR-313-29 — An interlaced-flagged source is encoded as it is coded, without a deinterlacer
+
+- An H.264 (or HEVC) source that Jellyfin marks `IsInterlaced` stays on our encoder, and the graph adds no deinterlace
+  filter. Being interlaced is not a FR-313-12 reason. Each rung's level counts frames, not fields (FR-313-28).
+- **The cost accepted:** a source whose pictures really are interlaced shows combing on those frames when it plays on our
+  encoder. On 2026-12-02 that is 2–3 % of the frames of six episodes, none of which has played there.
+- **What reopens this:** an interlaced-flagged H.264 or HEVC file whose pictures are mostly interlaced, for example a
+  broadcast recording kept as H.264. The check: Jellyfin's `MediaStreamInfos` where `IsInterlaced = 1` and `Codec` is
+  `h264` or `hevc`, then `idet` on each file found. If one is mostly interlaced, the choice is made per file from that
+  measurement, not from the flag, in a new spec.
