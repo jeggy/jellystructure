@@ -4,13 +4,14 @@
 > see what I can choose from, I just get a bunch of empty images. So something is not really working
 > here."*
 
-## Status
-✓ Built 2026-09-06. Not dev-reviewed. `cf9ca84ee58176b63c69b834e56f349f` is Cooking Trouble's
-Jellyfin id (`breaking-bad`, TMDB 1396). Three defects confirmed against the live library and the
-TMDB API; the "empty tiles" symptom itself was **not reproduced in a browser** — see Open questions,
-now also true of the fix (no headless browser on this host).
+## Scope
+Backend artwork download and repair (`ArtworkDownloader.kt`), the admin's Artwork tab and its CSS, and
+one Dashboard quick action. `cf9ca84ee58176b63c69b834e56f349f` is Cooking Trouble's Jellyfin id. Three
+defects were confirmed against the live library and the TMDB API; the "empty tiles" symptom itself was
+**not reproduced in a browser** — see Open questions — and neither was the fix (no headless browser on
+the build host). Amended 2026-12-02 (DEB-7044), at the end of this file.
 
-**Implementation notes:**
+**Implementation notes (2026-09-06 build):**
 - FR-192-1: `downloadUnchecked` (`ArtworkDownloader.kt`) now requires all three — HTTP 2xx, an
   `image/*` Content-Type, and a recognized magic-byte signature (new `sniffImageSignature`/
   `SniffedImage`, covering PNG/JPEG/WEBP/GIF/SVG) — before a single byte reaches disk. A rejection
@@ -296,3 +297,53 @@ like an error. *"No logo saved yet — pick one, or let the next artwork run fet
    season-poster rule prefers the resolved language; for a wordmark the same rule is probably right
    (a Danish show should get its Danish logo), but it is a real choice and should be stated rather
    than inherited.
+
+## Amendment 2026-12-02 — a file that is not an image is removed the first time it is asked for (DEB-7044)
+
+Found by the DEB-7015 log review. Both files it found were saved before FR-192-1 shipped, so nothing
+here says that rule fails. What was already on disk is still there: FR-192-2's sweep is a button, the
+build note above records that it was never run on the household server, and on 2026-12-02 it still had
+not been.
+
+**Measured on prod, 2026-12-02:**
+
+- Two artwork files are a 936-byte error page from the image CDN, both saved on 2026-07-16: one film's
+  `clearlogo.png` and one episode's still. The still is a kind of file the 2026-09-06 audit did not
+  count; the sweep covers it.
+- Every time a Ravilo screen asks for one of them, the serve-time resize starts ffmpeg, ffmpeg fails,
+  and nothing remembers that it failed. The next request does the same. The viewer gets no picture.
+- Each failure writes two WARN lines, and the first is `ffmpeg exit …` followed by ffmpeg's whole
+  version and build banner. Seven such pairs in 26 hours.
+
+A repair that waits for someone to press a button is not a repair of a fault nobody can see. The file
+announces itself every time it is asked for; that is when to fix it.
+
+### FR-192-7 — A failed resize repairs or remembers
+
+When a serve-time resize fails, the source file is checked with FR-192-1's signature test.
+
+- **Not an image:** the title is repaired in the background with FR-192-2's sweep for that one title —
+  the file, its `.manual` marker and its `.src` sidecar are removed, and the same History entry is
+  recorded (`artwork_corrupt_removed`). The request that found it is answered as a missing picture, as
+  today. The next artwork run fetches a real one, as after FR-192-2. One repair per title at a time.
+- **A real image that ffmpeg cannot resize:** the failure is remembered against the file's size and
+  modification time, and the resize is not attempted again until either changes. The file is not
+  removed.
+
+The **Repair corrupt artwork** action stays, for sweeping the library on purpose.
+
+### FR-192-8 — A failed resize is one line
+
+A failed serve-time resize writes one WARN line: the path, the artwork type, and ffmpeg's last line of
+error output. The version and build banner is not logged. A resize that FR-192-7 has remembered as
+failing writes nothing when it is asked for again.
+
+**Out of scope for this amendment:** fetching the replacement at once (the artwork run does that); a
+placeholder picture in the clients; ffmpeg's banner on other ffmpeg calls.
+
+**Acceptance:** unit tests (`ArtworkSelfRepairTest`, `linuxX64Test`) — a resize request for a file
+holding an HTML page removes the file, its `.src` and its `.manual`, and writes one History entry; a
+second request for the same path starts no ffmpeg; a real image whose resize fails is not removed and
+is not retried until its size or modification time changes; a failed resize writes exactly one WARN
+with no banner. On the household server: a path that holds a non-image costs one ffmpeg run, one WARN
+line and one History entry, and after the next artwork run the picture is there.
