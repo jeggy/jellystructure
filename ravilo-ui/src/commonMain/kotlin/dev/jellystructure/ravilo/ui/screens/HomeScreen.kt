@@ -1112,6 +1112,10 @@ internal fun HomeErrorState(
     var leftSignOutByKey by remember { mutableStateOf(false) }
     var restoreSignOutFocus by remember { mutableIntStateOf(0) }
     val closeAsk: () -> Unit = { askSignOut = false; leftSignOutByKey = false; restoreSignOutFocus++ }
+    // DEB-6875 (DEB-5835 FR-2) — the system Back (a phone's gesture or button never reaches Compose as a key) closes the
+    // confirm and leaves the page up. Registered after RaviloApp's own handler, so it wins while the confirm is open;
+    // without it Back reached the root's exit and the app left to the launcher.
+    dev.jellystructure.ravilo.ui.PlatformBackHandler(enabled = askSignOut, onBack = closeAsk)
     LaunchedEffect(restoreSignOutFocus) {
         if (restoreSignOutFocus == 0) return@LaunchedEffect
         val start = withFrameNanos { it }
