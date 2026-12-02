@@ -1,6 +1,7 @@
 package dev.jellystructure.server.routes
 
 import dev.jellystructure.config.AcquisitionConfig
+import dev.jellystructure.config.BazarrConfig
 import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.config.EncoderConfig
 import dev.jellystructure.config.MusicSteps
@@ -259,4 +260,20 @@ class ConfigSavePreservesBlocksTest {
             assertEquals(emptyList<String>(), cleared, "a Settings save carries no seed marker — the route must restore each from the stored config")
         },
     )
+
+    /** Phase 157 (FR-BZ1-7, DEB-6943) — what the form posts for a switched-off Bazarr keeps the URL and the stored key. */
+    @Test
+    fun a_switched_off_bazarr_keeps_its_url_and_key() = testApplication {
+        runCatching { platform.posix.remove(path) }
+        val store = ConfigStore(path).also { runBlocking { it.load() } }
+        runBlocking { store.update(store.current.copy(bazarr = BazarrConfig(enabled = true, url = "http://bazarr:6767", apiKey = "k"))) }
+        application {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            routing { route("/api") { configureConfigRoutes(store, effectiveScanThreads = 4) } }
+        }
+        val body = """{"public_url":"","scan_schedule":"","bazarr":{"enabled":false,"url":"http://bazarr:6767","api_key":"##KEEP##","auto_search_on_add":false,"show_history_on_title":true}}"""
+        val response = client.put("/api/config") { contentType(ContentType.Application.Json); setBody(body) }
+        assertEquals(HttpStatusCode.NoContent, response.status, "the save itself must succeed")
+        assertEquals(BazarrConfig(enabled = false, url = "http://bazarr:6767", apiKey = "k"), store.current.bazarr)
+    }
 }

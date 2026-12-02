@@ -539,7 +539,7 @@ ${processingSectionHtml()}
                     <input id="seerr-key" class="input" type="password" style="flex:1;min-width:0">
                     <button id="seerr-key-reveal" type="button" class="btn sm ghost" style="flex:none">Show</button>
                   </div>
-                  <span class="hint">Jellyseerr/Overseerr → Settings → General → API Key. The saved key is pre-filled — clear it to remove.</span>
+                  <span class="hint">Jellyseerr/Overseerr → Settings → General → API Key. Leave it blank to keep the saved key.</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px">
                   <button id="seerr-test-btn" class="btn sm ghost">Test connection</button>
@@ -1838,13 +1838,15 @@ private fun readForm(): AppConfig = AppConfig(
         url = getInputValue("seerr-url"),
         apiKey = getInputValue("seerr-key").ifBlank { "##KEEP##" },
     ) else null,
-    bazarr = if (bazarrEnabled) BazarrConfig(
-        enabled = true,
+    // FR-BZ1-7 — off keeps the block as `enabled = false` so switching it back on reconnects; off with a
+    // blank URL has nothing to keep and writes no block.
+    bazarr = if (!bazarrEnabled && getInputValue("bazarr-url").isBlank()) null else BazarrConfig(
+        enabled = bazarrEnabled,
         url = getInputValue("bazarr-url"),
         apiKey = getInputValue("bazarr-key").ifBlank { "##KEEP##" },
         autoSearchOnAdd = bazarrAutoSearch,
         showHistoryOnTitle = bazarrShowHistory,
-    ) else null,
+    ),
     // Phase 218 (FR-218-2) — the block is written only while enabled; off is absent (null), which is
     // what makes the phone's cast button absent rather than greyed (FR-218-3).
     chromecast = if (ccEnabled) ChromecastConfig(
