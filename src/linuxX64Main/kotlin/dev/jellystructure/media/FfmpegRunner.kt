@@ -228,25 +228,32 @@ object FfmpegRunner {
         }
     }
 
+    /** One finished `popen` run: [rc] is `pclose`'s status, or -1 when the process never started. */
+    private class CommandRun(val rc: Int, val output: String)
+
     // Phase 118 (FR C.3) — shared ProcessGate.
     @OptIn(ExperimentalForeignApi::class)
-    private suspend fun runCommand(cmd: String): Boolean {
-        Logger.info("ffmpeg: $cmd", "track")
+    private suspend fun runCommandCapture(cmd: String): CommandRun {
         return dev.jellystructure.ops.ProcessGate.withPermit {
             memScoped {
                 val pipe = popen(cmd, "r")
                 if (pipe == null) {
-                    false
+                    CommandRun(-1, "")
                 } else {
                     val sb = StringBuilder()
                     val buf = allocArray<ByteVar>(4096)
                     while (fgets(buf, 4096, pipe) != null) sb.append(buf.toKString())
-                    val rc = pclose(pipe)
-                    if (rc != 0) Logger.warn("ffmpeg exit $rc: $sb", "track")
-                    rc == 0
+                    CommandRun(pclose(pipe), sb.toString())
                 }
             }
         }
+    }
+
+    private suspend fun runCommand(cmd: String): Boolean {
+        Logger.info("ffmpeg: $cmd", "track")
+        val run = runCommandCapture(cmd)
+        if (run.rc > 0) Logger.warn("ffmpeg exit ${run.rc}: ${run.output}", "track")
+        return run.rc == 0
     }
 
     /**
@@ -353,12 +360,28 @@ object FfmpegRunner {
      *  other side scales to preserve aspect; -2 keeps it even, required by some encoders). PNG output
      *  (logos) preserves alpha; JPEG gets `-q:v 3`. */
     suspend fun resizeImage(input: String, output: String, width: Int? = null, height: Int? = null): Boolean {
+        val r = resizeImageResult(input, output, width, height)
+        if (!r.ok) Logger.warn("ffmpeg resize failed $input: ${r.error}", "track")
+        return r.ok
+    }
+
+    /** DEB-7044 (FR-192-8) — how a resize ended; [error] is ffmpeg's last non-blank line, set only on failure. */
+    class ResizeResult(val ok: Boolean, val error: String?)
+
+    /** [resizeImage] without the logging: the caller writes the one WARN line, so a failure is never ffmpeg's whole
+     *  version banner. `-hide_banner -v error` leaves only the error lines on the pipe. */
+    suspend fun resizeImageResult(input: String, output: String, width: Int? = null, height: Int? = null): ResizeResult {
         val inEsc = input.replace("'", "'\\''")
         val outEsc = output.replace("'", "'\\''")
         val w = width?.takeIf { it > 0 } ?: -2
         val h = height?.takeIf { it > 0 } ?: -2
         val q = if (output.endsWith(".png")) "" else "-q:v 3 "
-        return runCommand("ffmpeg -y -i '$inEsc' -vf scale=$w:$h -frames:v 1 $q'$outEsc' 2>&1")
+        val cmd = "ffmpeg -y -hide_banner -v error -i '$inEsc' -vf scale=$w:$h -frames:v 1 $q'$outEsc' 2>&1"
+        Logger.info("ffmpeg: $cmd", "track")
+        val run = runCommandCapture(cmd)
+        if (run.rc == 0) return ResizeResult(true, null)
+        val last = run.output.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }
+        return ResizeResult(false, last ?: if (run.rc < 0) "ffmpeg did not start" else "ffmpeg exit ${run.rc}")
     }
 
     /** Phase 232 (FR-232-2) — [input] as one [size]×[size] raw RGBA frame ([size]² × 4 bytes) in [output].

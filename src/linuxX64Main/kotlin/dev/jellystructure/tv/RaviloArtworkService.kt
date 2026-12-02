@@ -6,13 +6,22 @@ import dev.jellystructure.log.Logger
 import dev.jellystructure.OutboundHttp
 import dev.jellystructure.media.ArtworkDownloader
 import dev.jellystructure.media.FfmpegRunner
+import dev.jellystructure.media.FileIntegrityService
+import dev.jellystructure.media.FileStamp
+import dev.jellystructure.media.MediaHistory
 import dev.jellystructure.media.MediaStore
+import dev.jellystructure.media.sniffImageSignature
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.auth.jellyfinAuth
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.contentType
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.buffered
@@ -44,6 +53,9 @@ class RaviloArtworkService(
     private val configStore: ConfigStore,
     private val store: MediaStore,
     private val artwork: ArtworkDownloader,
+    // DEB-7044 (FR-192-7) — where a failed resize's background repair runs and where its History entry goes.
+    private val history: MediaHistory? = null,
+    private val repairScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     // Phase 129 (FR-OPS1 §B.1) — shared client, one idle connection pool for all outbound callers.
     private val http = OutboundHttp.client
@@ -76,6 +88,13 @@ class RaviloArtworkService(
     private val inFlight = HashMap<String, Mutex>()
     private val requestResizeStamps = ArrayDeque<Long>()
     private var presizedTotal = 0L
+    // DEB-7044 (FR-192-7) — a resize ffmpeg could not do, remembered against the source's size and mtime so the
+    // next request for the same file starts nothing; and the titles whose background repair is running now.
+    private val failedResizes = HashMap<String, Pair<Long, Long>>()
+    private val repairing = HashSet<String>()
+    /** Test hooks — how many ffmpeg resizes were started, and the latest background repair. */
+    internal var resizeRunsForTests = 0
+    internal var lastRepairForTests: Job? = null
     /** Test hook — makes the request path behave as if the process gate were saturated (FR-220-2). */
     internal var forceGateTimeoutForTests = false
 
@@ -98,7 +117,7 @@ class RaviloArtworkService(
     suspend fun serve(itemId: String, type: String, width: Int? = null): Pair<ByteArray, String>? {
         val item = store.resolve(itemId) ?: return null
         val source = sourceFile(item, type) ?: return null
-        return resizeServe(cacheKey(itemId, type, width), source, type, width)
+        return resizeServe(cacheKey(itemId, type, width), source, type, width, item)
     }
 
     /**
@@ -115,7 +134,7 @@ class RaviloArtworkService(
             else item.episodes.firstOrNull { it.filename == epFilename }
         ep ?: return null
         val source = artwork.episodeStillPath(ep)
-        return resizeServe(stillCacheKey(seriesId, ep, width), source, "still", width)
+        return resizeServe(stillCacheKey(seriesId, ep, width), source, "still", width, item)
     }
 
     /** Phase 220 (FR-220-1) — ONE key derivation for the request path and the pre-sizer, so what the
@@ -141,7 +160,7 @@ class RaviloArtworkService(
     suspend fun serveSeasonPoster(itemId: String, season: Int, width: Int? = null): Pair<ByteArray, String>? {
         val item = store.resolve(itemId) ?: return null
         val source = artwork.seasonPosterPath(item, season)
-        return resizeServe(seasonPosterCacheKey(itemId, season, width), source, "poster", width)
+        return resizeServe(seasonPosterCacheKey(itemId, season, width), source, "poster", width, item)
     }
 
     /**
@@ -237,7 +256,7 @@ class RaviloArtworkService(
     }
 
     // ─── core: resolve source → size-keyed cache → ffmpeg resize ──────────────────
-    private suspend fun resizeServe(cacheKey: String, sourcePath: String, type: String, width: Int?): Pair<ByteArray, String>? {
+    private suspend fun resizeServe(cacheKey: String, sourcePath: String, type: String, width: Int?, item: MediaItem? = null): Pair<ByteArray, String>? {
         val srcSize = SystemFileSystem.metadataOrNull(Path(sourcePath))?.size ?: return null  // no source file → no art
         val cachePath = "$cacheDir/$cacheKey"
         val ctPath = "$cachePath.ct"
@@ -251,7 +270,7 @@ class RaviloArtworkService(
                 readFresh(cachePath, ctPath, srcSize)?.let { return@withLock it }
                 val produced = try {
                     if (forceGateTimeoutForTests) throw dev.jellystructure.ops.ProcessGate.GateTimeoutException("test: gate saturated")
-                    resizeInto(cacheKey, sourcePath, type, width, srcSize)
+                    resizeInto(cacheKey, sourcePath, type, width, srcSize, item)
                 } catch (e: dev.jellystructure.ops.ProcessGate.GateTimeoutException) {
                     // FR-220-2 — an image is never worth a 503: under a saturated gate serve the ORIGINAL
                     // (bounded — a still or poster is small; a 4K backdrop original is not), else let the
@@ -282,30 +301,57 @@ class RaviloArtworkService(
         resizeServe(cacheKey, path, "logo-w", width)
 
     /** The resize itself; shared by the request path and [presize]. Null when ffmpeg produced nothing. */
-    private suspend fun resizeInto(cacheKey: String, sourcePath: String, type: String, width: Int?, srcSize: Long): Pair<ByteArray, String>? {
+    private suspend fun resizeInto(cacheKey: String, sourcePath: String, type: String, width: Int?, srcSize: Long, item: MediaItem? = null): Pair<ByteArray, String>? {
+        val stamp = FileIntegrityService.stampOf(sourcePath)
+        if (stamp != null && inFlightMutex.withLock { failedResizes[cacheKey] } == (stamp.size to stamp.mtime)) return null
+        resizeRunsForTests++
         val cachePath = "$cacheDir/$cacheKey"
         val ctPath = "$cachePath.ct"
         val isPng = type == "logo" || type == "logo-w"
         val ct = if (isPng) "image/png" else "image/jpeg"
         val tmpOut = "$cacheDir/.rsz_$cacheKey.${if (isPng) "png" else "jpg"}"
-        val ok = when (type) {
-            "poster"   -> FfmpegRunner.resizeImage(sourcePath, tmpOut, width = width?.takeIf { it > 0 } ?: 320)
-            "backdrop" -> FfmpegRunner.resizeImage(sourcePath, tmpOut, width = width?.takeIf { it > 0 } ?: 1920)
-            "still"    -> FfmpegRunner.resizeImage(sourcePath, tmpOut, width = width?.takeIf { it > 0 } ?: 640)
-            "logo"     -> FfmpegRunner.resizeImage(sourcePath, tmpOut, height = 300)
-            "logo-w"   -> FfmpegRunner.resizeImage(sourcePath, tmpOut, width = width?.takeIf { it > 0 } ?: 100)
-            else       -> false
+        val result = when (type) {
+            "poster"   -> FfmpegRunner.resizeImageResult(sourcePath, tmpOut, width = width?.takeIf { it > 0 } ?: 320)
+            "backdrop" -> FfmpegRunner.resizeImageResult(sourcePath, tmpOut, width = width?.takeIf { it > 0 } ?: 1920)
+            "still"    -> FfmpegRunner.resizeImageResult(sourcePath, tmpOut, width = width?.takeIf { it > 0 } ?: 640)
+            "logo"     -> FfmpegRunner.resizeImageResult(sourcePath, tmpOut, height = 300)
+            "logo-w"   -> FfmpegRunner.resizeImageResult(sourcePath, tmpOut, width = width?.takeIf { it > 0 } ?: 100)
+            else       -> FfmpegRunner.ResizeResult(false, "unknown artwork type")
         }
-        val bytes = if (ok) runCatching { FileIo.readBytes(Path(tmpOut)) }.getOrNull() else null
+        val bytes = if (result.ok) runCatching { FileIo.readBytes(Path(tmpOut)) }.getOrNull() else null
         runCatching { SystemFileSystem.delete(Path(tmpOut), false) }
         if (bytes == null || bytes.isEmpty()) {
-            Logger.warn("RaviloArtwork: resize failed $sourcePath ($type)", "tv-image")
+            // FR-192-8 — one line: the path, the type and ffmpeg's last error line, never its banner.
+            Logger.warn("RaviloArtwork: resize failed $sourcePath ($type): ${result.error ?: "ffmpeg produced no output"}", "tv-image")
+            resizeFailed(cacheKey, sourcePath, stamp, item)
             return null
         }
         atomicWrite(cachePath, bytes)
         atomicWrite(ctPath, "$srcSize|$ct".encodeToByteArray())
         recordWrite(cacheKey, bytes.size.toLong())
         return Pair(bytes, ct)
+    }
+
+    /**
+     * DEB-7044 (FR-192-7) — what a failed resize leaves behind. A title's file that is not an image by FR-192-1's
+     * signature test is repaired in the background (FR-192-2's sweep for that title, the same History entry); the
+     * request that found it is answered as a missing picture. Anything else — a real image ffmpeg cannot resize, a
+     * music file, a file the repair did not remove — is remembered against its size and mtime.
+     */
+    private suspend fun resizeFailed(cacheKey: String, sourcePath: String, stamp: FileStamp?, item: MediaItem?) {
+        suspend fun remember() { if (stamp != null) inFlightMutex.withLock { failedResizes[cacheKey] = stamp.size to stamp.mtime } }
+        val head = runCatching { FileIo.readHead(Path(sourcePath), 1024) }.getOrNull()
+        if (item == null || head == null || sniffImageSignature(head) != null) { remember(); return }
+        if (!inFlightMutex.withLock { repairing.add(item.id) }) return   // one repair per title at a time
+        lastRepairForTests = repairScope.launch {
+            try {
+                val removed = artwork.repairCorruptArtwork(item)
+                if (removed.isNotEmpty()) history?.record(item.id, "artwork_corrupt_removed", removed.joinToString(", ") { it.substringAfterLast('/') })
+                if (SystemFileSystem.exists(Path(sourcePath))) remember()   // not one of the title's own files: don't loop on it
+            } finally {
+                inFlightMutex.withLock { repairing.remove(item.id) }
+            }
+        }
     }
 
     internal data class PresizeTarget(val key: String, val source: String?, val type: String, val width: Int?)
@@ -340,7 +386,7 @@ class RaviloArtworkService(
             val srcSize = SystemFileSystem.metadataOrNull(Path(source))?.size ?: return
             val cachePath = "$cacheDir/$key"
             if (readFresh(cachePath, "$cachePath.ct", srcSize) != null) return
-            if (resizeInto(key, source, type, width, srcSize) != null) { produced++; inFlightMutex.withLock { presizedTotal++ } }
+            if (resizeInto(key, source, type, width, srcSize, item) != null) { produced++; inFlightMutex.withLock { presizedTotal++ } }
         }
         for (t in presizeTargets(item)) ensure(t.key, t.source, t.type, t.width)
         return produced
