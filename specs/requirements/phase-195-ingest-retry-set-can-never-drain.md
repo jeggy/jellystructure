@@ -277,3 +277,61 @@ A backlog that only grows is the signal; the individual WARN lines are not.
 4. `dirty_item.reason` is free text and currently always the same string. If FR-195-3 distinguishes
    causes, the reason should become an enum so the ingest-status surface can say *why* a backlog is
    stuck, not just that it is.
+
+## Amendment 2026-12-02 — the retry set holds only failures a retry can fix (DEB-7046)
+
+Found by the DEB-7015 log review. On prod on 2026-12-02 the retry set held seven ids, and a retry could fix none of
+them:
+
+- **Four are series folders with no episode file in them.** Jellyfin lists the series, so every scan's sweep finds
+  it missing from the store and ingests it. The scan finds no episode, the ingest fails twice 60 s apart, and the
+  id is recorded as `ingest failed twice`. The scan's own skip report already classifies the folder
+  (`no-episode-files`) and still lists it under `Scan: 4 item(s) unexpectedly skipped:` on every scan.
+- **Three are ids Jellyfin no longer has.** Their rows date from 2026-10-15 and stood at attempt 51. Jellyfin
+  answers the lookup with 200 and an empty list, so "it is gone" is known at once, and it is still filed as a
+  failure to retry: once a day each id logs `Jellyfin has no item …` twice and `Realtime ingest failed twice …`
+  once.
+
+In 26 hours those seven ids wrote 60 `No episode files found` lines, 23 `Realtime ingest failed twice` lines and
+five copies of the unexpectedly-skipped block, all at WARN. FR-195-6 made the backlog visible; a backlog that is
+never empty and never real is the same blind spot from the other side. A real ingest failure would be the eighth
+row and one more line among these.
+
+Two things this amendment does **not** cover. The four folders' backoff restarting at attempt 1 on every scan is
+FR-195-4 not holding — a coalesced duplicate ingest clears the row — and is restored under DEB-7045 with no
+change to this spec. And FR-195-3's distinction (a busy server is a deferral, not a failure) is unchanged.
+
+### FR-195-7 — An empty series folder is not a failed ingest
+
+A series whose folder holds no episode file is skipped as empty. The ingest is not a failure: no second attempt
+60 s later, no `dirty_item` row, and a row an earlier version left for that id is cleared. The skip report
+counts `no-episode-files` among the expected reasons, so the folder is not in the unexpectedly-skipped block. One
+INFO line per scan says how many series folders were empty; the per-folder `No episode files found in: …` line
+is no longer a WARN.
+
+When a file appears in the folder, the ordinary path ingests the series: the Jellyfin event for the new episode,
+or the next sweep, which still finds the series missing from the store. Nothing has to remember the folder.
+
+A folder that cannot be read (`dir-not-found`, a permission error) is a different fact and stays a failure,
+exactly as today.
+
+### FR-195-8 — An id Jellyfin no longer has leaves the retry set
+
+When Jellyfin answers the lookup and does not have the id, the ingest ends there: the id's `dirty_item` row is
+removed and one INFO line says so, naming the id and how many attempts it had cost. There is no second attempt.
+
+A lookup that got no answer — a timeout, a refused connection, a 401, a 5xx — is still a failure and is still
+retried under FR-195-4. The client must tell the two apart; today both come back as "no item".
+
+This replaces Acceptance item 5 above ("An id Jellyfin genuinely does not have is retried on a widening
+interval…"). The widening interval stays for every failure that might pass; an id that is gone is not one.
+
+**Out of scope for this amendment:** removing a title from the store or from the library because Jellyfin stopped
+listing it (that is the sweep's and the missing-from-source rule's, unchanged); the retry interval itself; the
+ingest-status surface, which shows the smaller set with no change.
+
+**Acceptance:** unit tests (`linuxX64Test`) — an ingest of a series whose folder is empty leaves no `dirty_item`
+row and writes no WARN; the same series ingests once the folder holds a file; an id Jellyfin answers "no such
+item" for loses its row after one lookup; an id whose lookup times out keeps its row and its attempt count rises.
+On the household server, after one scan: the retry set is empty, the scan logs one line for the empty folders,
+and the ingest status's oldest-entry age names a real failure or nothing.
