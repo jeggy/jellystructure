@@ -539,7 +539,7 @@ ${processingSectionHtml()}
                     <input id="seerr-key" class="input" type="password" style="flex:1;min-width:0">
                     <button id="seerr-key-reveal" type="button" class="btn sm ghost" style="flex:none">Show</button>
                   </div>
-                  <span class="hint">Jellyseerr/Overseerr → Settings → General → API Key. Leave it blank to keep the saved key.</span>
+                  <span class="hint">Jellyseerr/Overseerr → Settings → General → API Key. The saved key is pre-filled — clear it to remove.</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px">
                   <button id="seerr-test-btn" class="btn sm ghost">Test connection</button>
@@ -560,7 +560,7 @@ ${processingSectionHtml()}
                     <input id="bazarr-key" class="input" type="password" style="flex:1;min-width:0">
                     <button id="bazarr-key-reveal" type="button" class="btn sm ghost" style="flex:none">Show</button>
                   </div>
-                  <span class="hint">Bazarr → Settings → General → Security → API Key. The saved key is pre-filled — clear it to remove.</span>
+                  <span class="hint">Bazarr → Settings → General → Security → API Key. Leave it blank to keep the saved key.</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
                   <button id="bazarr-test-btn" class="btn sm ghost">Test connection</button>
