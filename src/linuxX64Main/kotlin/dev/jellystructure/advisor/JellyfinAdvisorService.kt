@@ -651,6 +651,8 @@ object JellyfinAdvisorService {
             )
         }
 
+        deinterlaceDoubleRateFinding(enc)?.let { out += it }
+
         // FR-246-2 — the HEVC-encoding finding is deleted, not repaired. It read EnableHardwareEncoding
         // (inert without an accelerator, see above), recommended libx265-on-CPU in the state this server
         // was actually in, justified itself with Ravilo device decode ceilings while Ravilo's own
@@ -674,6 +676,51 @@ object JellyfinAdvisorService {
             )
         }
         return out
+    }
+
+    // DEB-6888 — double-rate deinterlacing. Fires only on an explicit `false` (FR-2) and never on the method
+    // alone (FR-7). The method is printed only where the accelerator honours it (FR-4); the table of which
+    // accelerator honours what is in specs/requirements/the-dashboard-suggests-double-rate-deinterlacing.md.
+    internal fun deinterlaceDoubleRateFinding(enc: dev.jellystructure.auth.JellyfinEncodingConfig): AdvisorFinding? {
+        if (enc.deinterlaceDoubleRate != false) return null
+        val accel = enc.hardwareAccelerationType?.trim().orEmpty().lowercase()
+        if (accel == "qsv" || accel == "rkmpp") return null
+
+        val method = enc.deinterlaceMethod?.trim()?.takeIf { it.isNotEmpty() }
+        val methodHonoured = method != null &&
+            (accel.isEmpty() || accel == "none" || accel in setOf("v4l2m2m", "nvenc", "amf", "videotoolbox"))
+        // Jellyfin's help text says the method is for software transcoding only; that is wrong where the hardware
+        // deinterlacer follows it too.
+        val vendor = when (accel) { "nvenc" -> "NVIDIA"; "amf" -> "AMD"; "videotoolbox" -> "Apple"; else -> null }
+        val bwdifAlready = method.equals("bwdif", ignoreCase = true)
+        val sayMethod = methodHonoured && !bwdifAlready
+
+        val reach = "not on plays that are direct-played, stream-copied or transcoded by jellystructure's own encoder"
+        val recommendation = if (sayMethod) {
+            "Tick \"Double the frame rate when deinterlacing\", and set \"Deinterlacing method\" to BWDIF on the same page." +
+                (if (vendor != null) " Jellyfin's help text says the method applies to software transcoding only. With $vendor the hardware deinterlacer follows it too." else "") +
+                " Both act on the video transcodes Jellyfin runs itself, $reach."
+        } else {
+            "Tick \"Double the frame rate when deinterlacing\". It acts on the video transcodes Jellyfin runs itself, $reach."
+        }
+        var tradeoff = "Each deinterlaced transcode produces twice the frames: more encoder work, and a transcode held to a bitrate limit spreads the same bits over twice as many pictures. Jellyfin doubles only sources it reads at 30 frames/s or fewer."
+        if (sayMethod) tradeoff += " BWDIF costs slightly more than YADIF."
+        if (accel == "nvenc") tradeoff += " With NVIDIA, the deinterlacing runs on the GPU for video Jellyfin also decodes there, and on the CPU otherwise."
+
+        return AdvisorFinding(
+            id = "deinterlace_double_rate",
+            severity = WARNING,
+            summary = "Interlaced video is transcoded at half its motion",
+            currentValue = "DeinterlaceDoubleRate: Off" +
+                (if (methodHonoured) " · DeinterlaceMethod: $method" else "") +
+                " · Hardware acceleration: ${if (accel.isEmpty()) "none" else enc.hardwareAccelerationType!!.trim()}",
+            costHere = "When Jellyfin transcodes interlaced video it keeps one frame per pair of fields, so a 50-field broadcast plays at 25 frames/s, half the motion it was shot with. This reaches only the video transcodes Jellyfin runs itself. A play that is direct-played, stream-copied or transcoded by jellystructure's own encoder never passes through Jellyfin's deinterlacer, and this setting does not change it.",
+            navigationPath = "Dashboard → Playback → Transcoding",
+            fieldLabel = "\"Double the frame rate when deinterlacing\" (DeinterlaceDoubleRate)" +
+                (if (sayMethod) " and \"Deinterlacing method\" (DeinterlaceMethod)" else ""),
+            recommendation = recommendation,
+            tradeoff = tradeoff,
+        )
     }
 
     // ── FR-212-6 / FR-246-5..8 — host storage findings ──────────────────────────

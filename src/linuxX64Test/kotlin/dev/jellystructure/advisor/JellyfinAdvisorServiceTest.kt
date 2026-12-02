@@ -1,5 +1,6 @@
 package dev.jellystructure.advisor
 
+import dev.jellystructure.auth.JellyfinEncodingConfig
 import dev.jellystructure.auth.JellyfinLibrary
 import dev.jellystructure.auth.JellyfinLibraryOptions
 import dev.jellystructure.auth.JellyfinPluginInfo
@@ -306,5 +307,86 @@ class JellyfinAdvisorServiceTest {
         )
         assertEquals(JellyfinAdvisorService.WARNING, f.severity)
         assertNull(f.action)
+    }
+
+    // ── DEB-6888 — deinterlace_double_rate ──────────────────────────────────────
+
+    private fun deint(accel: String?, double: Boolean? = false, method: String? = "yadif") = JellyfinAdvisorService.deinterlaceDoubleRateFinding(
+        JellyfinEncodingConfig(hardwareAccelerationType = accel, deinterlaceDoubleRate = double, deinterlaceMethod = method),
+    )
+
+    private fun AdvisorFinding.text() = listOf(currentValue, fieldLabel, recommendation, tradeoff).joinToString("\n")
+
+    @Test
+    fun doubleRateFiresOnTheHouseholdValuesWithTheMethodAndTheNvidiaSentence() {
+        val f = deint("nvenc")!!
+        assertEquals("deinterlace_double_rate", f.id)
+        assertEquals(JellyfinAdvisorService.WARNING, f.severity)
+        assertEquals("Interlaced video is transcoded at half its motion", f.summary)
+        assertEquals("DeinterlaceDoubleRate: Off · DeinterlaceMethod: yadif · Hardware acceleration: nvenc", f.currentValue)
+        assertEquals("Dashboard → Playback → Transcoding", f.navigationPath)
+        assertEquals("\"Double the frame rate when deinterlacing\" (DeinterlaceDoubleRate) and \"Deinterlacing method\" (DeinterlaceMethod)", f.fieldLabel)
+        assertTrue(f.recommendation.contains("set \"Deinterlacing method\" to BWDIF"))
+        assertTrue(f.recommendation.contains("With NVIDIA the hardware deinterlacer follows it too."))
+        assertTrue(f.recommendation.contains("transcoded by jellystructure's own encoder"))
+        assertTrue(f.tradeoff.contains("BWDIF costs slightly more than YADIF."))
+        assertTrue(f.tradeoff.contains("With NVIDIA, the deinterlacing runs on the GPU"))
+    }
+
+    @Test
+    fun doubleRateIsSilentWhenOnAndWhenAbsent() {
+        assertNull(deint("nvenc", double = true))
+        assertNull(deint("nvenc", double = null))
+        // The method alone never keeps the row up (FR-7).
+        assertNull(deint("nvenc", double = true, method = "yadif"))
+    }
+
+    @Test
+    fun doubleRateIsSilentWhereTheHardwarePathIgnoresIt() {
+        assertNull(deint("qsv"))
+        assertNull(deint(" RKMPP "))
+    }
+
+    @Test
+    fun doubleRateOnVaapiNamesNoMethod() {
+        val f = deint("vaapi")!!
+        assertEquals("DeinterlaceDoubleRate: Off · Hardware acceleration: vaapi", f.currentValue)
+        assertFalse(f.text().contains("ethod"))
+        assertFalse(f.text().contains("BWDIF"))
+    }
+
+    @Test
+    fun doubleRateOnSoftwareHasTheMethodButNotTheHelpTextSentence() {
+        for (accel in listOf("none", null, "", "v4l2m2m")) {
+            val f = deint(accel)!!
+            assertTrue(f.recommendation.contains("set \"Deinterlacing method\" to BWDIF"), "accel=$accel")
+            assertFalse(f.recommendation.contains("help text"), "accel=$accel")
+            assertFalse(f.tradeoff.contains("NVIDIA"), "accel=$accel")
+        }
+        assertTrue(deint(null)!!.currentValue.endsWith("Hardware acceleration: none"))
+        assertTrue(deint("")!!.currentValue.endsWith("Hardware acceleration: none"))
+    }
+
+    @Test
+    fun doubleRateNamesTheVendorOnAmfAndVideoToolbox() {
+        assertTrue(deint("amf")!!.recommendation.contains("With AMD the hardware deinterlacer"))
+        assertTrue(deint("videotoolbox")!!.recommendation.contains("With Apple the hardware deinterlacer"))
+        assertFalse(deint("amf")!!.tradeoff.contains("NVIDIA"))
+    }
+
+    @Test
+    fun doubleRateWithBwdifAlreadySetPrintsNoMethodSentence() {
+        val f = deint("nvenc", method = "bwdif")!!
+        assertTrue(f.currentValue.contains("DeinterlaceMethod: bwdif"))
+        assertFalse(f.recommendation.contains("Deinterlacing method"))
+        assertFalse(f.fieldLabel.contains("Deinterlacing method"))
+        assertFalse(f.tradeoff.contains("BWDIF"))
+    }
+
+    @Test
+    fun doubleRateWithAnAbsentMethodNamesNoMethodAnywhere() {
+        val f = deint("nvenc", method = null)!!
+        assertFalse(f.text().contains("ethod"))
+        assertEquals("DeinterlaceDoubleRate: Off · Hardware acceleration: nvenc", f.currentValue)
     }
 }

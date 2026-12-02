@@ -513,6 +513,10 @@ data class JellyfinEncodingConfig(
     @SerialName("EnableSegmentDeletion") val enableSegmentDeletion: Boolean = false,
     @SerialName("SegmentKeepSeconds") val segmentKeepSeconds: Int = 0,
     @SerialName("EnableHardwareEncoding") val enableHardwareEncoding: Boolean = false,
+    // DEB-6888 (FR-1) — nullable on purpose: a Jellyfin that does not send them is unknown, not "Off".
+    // Live on 12.1.0, 2026-12-02: DeinterlaceDoubleRate=false, DeinterlaceMethod="yadif" (enum string).
+    @SerialName("DeinterlaceDoubleRate") val deinterlaceDoubleRate: Boolean? = null,
+    @SerialName("DeinterlaceMethod") val deinterlaceMethod: String? = null,
     @SerialName("AllowHevcEncoding") val allowHevcEncoding: Boolean = false,
     @SerialName("AllowOnDemandMetadataBasedKeyframeExtractionForExtensions")
     val allowOnDemandMetadataBasedKeyframeExtractionForExtensions: List<String> = emptyList(),
