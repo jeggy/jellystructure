@@ -116,5 +116,35 @@ if (!(picked.length === 1 && picked[0] === vs[1])) { console.log('FAIL: a fallin
   if (n8.slice(before).filter((n) => n.startsWith('309 abr: call chooseVariant')).length !== 1) { console.log('FAIL: chooseVariant was said more than once per cycle'); ok = false; }
   estimate = 5_000_000;
 }
+// --- DEB-6574 (third piece), from the DEB-6723 device run: Shaka calls stop() and then enable() on the OLD manager when a load reconfigures it
+// (QA's 12:23:03 lines). A stopped wrapper must not start a timer again: it ticked for 2 minutes with no variants and no switch callback.
+{
+  const nA = []; const vsA = [{ bandwidth: 1092000 }, { bandwidth: 642000 }]; let ticks = 0;
+  const wA = eval(body)(none, none, stallCap, 120000, 10000, {}, (n) => nA.push(n))();
+  Simple.prototype.chooseVariant = function () { return vsA[0]; };
+  wA.init(() => {}); wA.setMediaElement(el); wA.setVariants(vsA); wA.chooseVariant(); wA.enable();
+  wA.stop(); interval = null; wA.enable();
+  if (interval) { console.log('FAIL: a stopped wrapper started its timer again on enable()'); ok = false; }
+}
+// --- DEB-6574 (third piece): a stall that caps nothing says why, with the list it saw (two variants at the same bandwidth: no rung below).
+{
+  const nB = []; const hooksB = {}; const vsB = [{ bandwidth: 12192000 }, { bandwidth: 12192000 }];
+  Simple.prototype.chooseVariant = function () { return vsB[0]; };
+  const wB = eval(body)(none, none, stallCap, 120000, 10000, hooksB, (n) => nB.push(n))();
+  wB.init(() => {}); wB.setMediaElement(el); wB.setVariants(vsB); wB.chooseVariant(); wB.enable();
+  hooksB.stall();
+  if (!nB.some((n) => n.startsWith('309 abr: not acting (no rung below 12192000) on stall bands=[12192000,12192000]'))) { console.log('FAIL: a stall that capped nothing was silent:', nB.join(' / ')); ok = false; }
+}
+// --- DEB-6574 (third piece): while the buffer is under 20 s the wrapper says what the estimate clause is looking at.
+{
+  const nC = []; const vsC = [{ bandwidth: 12192000 }, { bandwidth: 6192000 }];
+  Simple.prototype.chooseVariant = function () { return vsC[0]; };
+  const wC = eval(body)(none, estimateDown, stallCap, 120000, 10000, {}, (n) => nC.push(n))();
+  wC.init(() => {}); wC.setMediaElement(el); wC.setVariants(vsC); wC.chooseVariant(); wC.enable();
+  buffered = { start: 0, end: 9 }; now = 0; estimate = 82_000_000;
+  interval && interval();
+  if (!nC.some((n) => /^309 abr: watching ahead=9000 ms estimate=82000000 cur=12192000 bands=\[12192000,6192000\] clause=-1$/.test(n))) { console.log('FAIL: no watching line:', nC.join(' / ')); ok = false; }
+  estimate = 5_000_000;
+}
 console.log(ok ? 'PASS' : 'FAILED', '|', notes.filter(n => n.includes('step')).join(' / '));
 process.exit(ok ? 0 : 1);

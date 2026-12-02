@@ -162,7 +162,7 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       return '';
     }
     // DEB-6574 (second piece) — CAF's real call order: each manager call said once per init/stop cycle, 40 lines per wrapper at most.
-    var traced = {}, tracedN = 0;
+    var traced = {}, tracedN = 0, watched = 0, watchedN = 0;
     function trace(name, extra) {
       if (traced[name] || tracedN >= 40) return;
       traced[name] = true; tracedN++;
@@ -172,7 +172,7 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
     var saidWhy = '', saidAt = -1e9, said = 0;
     function say(why, extra) {
       var now = Date.now();
-      if (said >= 12 || (why === saidWhy && now - saidAt < 30000)) return;
+      if (said >= 24 || (why === saidWhy && now - saidAt < 30000)) return;
       saidWhy = why; saidAt = now; said++;
       note('309 abr: not acting (' + why + ')' + (extra ? ' ' + extra : ''));
     }
@@ -183,9 +183,10 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       if (shut) { say(shut, 'on ' + why); return; }
       if (now - lastCapAt < gapMs) return;
       var to = stallCap(bands(), cur.bandwidth);
-      if (to < 0) return;
+      // DEB-6574 (third piece) — none of these returns may be silent: a stall that caps nothing says why, with the list it saw.
+      if (to < 0) { say('no rung below ' + cur.bandwidth, 'on ' + why + ' bands=[' + bands().join(',') + ']'); return; }
       var b = best(to);
-      if (!b || b === cur || variants.indexOf(b) < 0) return;
+      if (!b || b === cur || variants.indexOf(b) < 0) { say('no variant for rung ' + to, 'on ' + why + ' bands=[' + bands().join(',') + ']'); return; }
       lastCapAt = now; ceiling = b.bandwidth; ceilingAt = now;
       switchTo(b, why, a);
     }
@@ -198,6 +199,12 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       var a = ahead(element());
       trace('tick', 'ahead=' + Math.round(a) + ' ms enabled=' + enabled + ' variants=' + variants.length + ' cur=' + (cur ? cur.bandwidth : 'none'));
       if (a < 0) say('video element unreadable', 'variants=' + variants.length);
+      // A status line every 10 s while the buffer is under 20 s (24 per wrapper): what the estimate clause is looking at.
+      if (a >= 0 && a < 20000 && cur && variants.length && typeof inner.getBandwidthEstimate === 'function' && ++watched % 5 === 1 && watchedN < 24) {
+        watchedN++;
+        var est0 = inner.getBandwidthEstimate();
+        note('309 abr: watching ahead=' + Math.round(a) + ' ms estimate=' + Math.round(est0) + ' cur=' + cur.bandwidth + ' bands=[' + bands().join(',') + '] clause=' + estimateDown(bands(), cur.bandwidth, est0, a));
+      }
       // 2026-10-09 (R291 live): right after a (re)load the buffer reads 0 ms before anything arrived. That is not a
       // falling buffer, and acting on it switched Shaka to a variant of the previous manifest: error 7999
       // ("Cannot read property 'retryParameters' of null"). Only a buffer that was positive and fell counts, and only
@@ -251,9 +258,9 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       trace('chooseVariant', 'bandwidth=' + (c ? c.bandwidth : 'none'));
       return c;
     };
-    w.enable = function () { trace('enable'); enabled = true; if (!timer) timer = setInterval(tick, 2000); return inner.enable.apply(inner, arguments); };
+    w.enable = function () { trace('enable'); enabled = true; if (!timer && cb) timer = setInterval(tick, 2000); return inner.enable.apply(inner, arguments); };
     w.disable = function () { trace('disable'); enabled = false; return inner.disable.apply(inner, arguments); };
-    w.stop = function () { trace('stop'); traced = {}; if (timer) { clearInterval(timer); timer = null; } enabled = false; variants = []; cur = null; last = -1; media = null; ceiling = -1; starved = 0; if (hooks.stall === mine) hooks.stall = null; return inner.stop.apply(inner, arguments); };
+    w.stop = function () { trace('stop'); traced = {}; cb = null; if (timer) { clearInterval(timer); timer = null; } enabled = false; variants = []; cur = null; last = -1; media = null; ceiling = -1; starved = 0; if (hooks.stall === mine) hooks.stall = null; return inner.stop.apply(inner, arguments); };
     w.release = function () {
       trace('release');
       if (timer) { clearInterval(timer); timer = null; }
