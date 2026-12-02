@@ -59,6 +59,7 @@ on:
 
 permissions:
   contents: write
+  actions: read   # DEB-7148: ci.yml (DEB-7140) asks for it, and a caller must allow what a called workflow requests
 
 jobs:
   version:
