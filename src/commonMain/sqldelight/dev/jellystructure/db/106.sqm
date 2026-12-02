@@ -1,0 +1,8 @@
+-- DEB-7162 (FR-4) — the ledger of subjects the Lidarr pass has tagged. See MusicLidarrTag.sq; this migration must stay
+-- byte-for-byte in sync with its CREATE TABLE (the SQLDelight-migration rule).
+CREATE TABLE music_lidarr_tagged (
+    subject_key TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    tagged_at INTEGER NOT NULL,
+    PRIMARY KEY (subject_key, tag)
+);

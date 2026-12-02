@@ -450,6 +450,23 @@ fun main(): Unit = runBlocking {
     val lidarrClient = dev.jellystructure.arr.LidarrClient()
     val tagWriter = dev.jellystructure.music.MusicTagWriter(musicStore, configStore, seedingGuard, jellyfinClient, mediaHistory, lidarrClient, dev.jellystructure.media.KnownFailures(db))
     musicPipeline.tags = tagWriter
+    // DEB-7162 (FR-6) — what Lidarr imported gets the tag `lidarr`: two minutes after start, then every half hour. A pass that
+    // cannot read Lidarr changes nothing; it never removes a tag, and sends nothing to Jellyfin or to Lidarr.
+    val lidarrTags = dev.jellystructure.music.MusicLidarrTags(
+        musicStore, configStore, jsTagStore,
+        read = { url, key -> lidarrClient.trackFilePaths(url, key) },
+        scan = { musicPipeline.scanner.scan() },
+        busy = { scanTracker.running },
+    )
+    rootScope.launch(dev.jellystructure.ops.GateClass.BACKGROUND) {
+        delay(2 * 60_000L)
+        while (true) {
+            runCatching { lidarrTags.run() }
+                .onSuccess { Logger.info(it.sentence(), "music") }
+                .onFailure { Logger.warn("Lidarr tag pass failed: ${it.message}", "music") }
+            delay(30 * 60_000L)
+        }
+    }
     mediaJobQueue.tagWriter = { albumId, onFile, cancelled ->
         val o = tagWriter.writeAlbum(albumId, onFile = onFile, cancelled = cancelled)
         when {

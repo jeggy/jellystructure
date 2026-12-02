@@ -118,6 +118,7 @@ class AutofetchStoreTest {
         for (c in listOf("start_request_ms", "open_to_prepared_ms", "start_seek_ms", "prepared_to_first_frame_ms")) raw.execute(null, "ALTER TABLE playback_qoe DROP COLUMN $c", 0)
         raw.execute(null, "DROP TABLE IF EXISTS recent_search", 0)
         raw.execute(null, "DROP TABLE IF EXISTS continue_hidden", 0)
+        raw.execute(null, "DROP TABLE IF EXISTS music_lidarr_tagged", 0)
         raw.execute(null, "PRAGMA user_version = $MIGRATION_ROBOTS", 0)
         raw.close()
         val again = AutofetchStore(createDatabase(path))

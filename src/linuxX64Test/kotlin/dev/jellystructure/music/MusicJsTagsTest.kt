@@ -61,8 +61,8 @@ class MusicJsTagsTest {
     // ── FR-5: the closed list of writers (Acceptance 5) ──
 
     @Test
-    fun the_table_has_exactly_five_writers_and_each_may_only_make_its_own_kind_of_change() = runBlocking<Unit> {
-        assertEquals(listOf("ADMIN", "TAG_DELETE", "OUTSIDE_SCOPE", "APPLY_TO_SONGS", "CARRY"), MusicJsTagWriter.entries.map { it.name })
+    fun the_table_has_exactly_six_writers_and_each_may_only_make_its_own_kind_of_change() = runBlocking<Unit> {
+        assertEquals(listOf("ADMIN", "TAG_DELETE", "OUTSIDE_SCOPE", "APPLY_TO_SONGS", "CARRY", "LIDARR"), MusicJsTagWriter.entries.map { it.name })
         val s = store(listOf(album("a1")), listOf(track("t1", "a1")))
         // Apply and carry only ever add; the delete and the outside-scope removal only ever remove.
         assertFailsWith<IllegalArgumentException> { s.addJsTags(MusicJsTagWriter.TAG_DELETE, listOf(row("t1", "x"))) }
@@ -90,13 +90,13 @@ class MusicJsTagsTest {
 
     /** Phase 199's audit, made structural: a grep over the backend's sources, so a sixth writer fails here. */
     @Test
-    fun no_source_file_writes_music_js_tag_outside_the_five_writers() {
+    fun no_source_file_writes_music_js_tag_outside_the_six_writers() {
         val files = sources()
         assertTrue(files.size > 100, "found the sources (${files.size} files)")
         // Only MusicStore reaches the table's queries.
         assertEquals(listOf("MusicStore.kt"), files.filter { (_, t) -> t.contains("musicJsTagQueries") }.map { it.first }, "the table is queried from MusicStore only")
         // Every call of a mutator names its writer literally, and the (file, mutator, writer) set is the list in FR-5.
-        val call = Regex("""\.(addJsTags|removeJsTags|stripJsTag)\(\s*(MusicJsTagWriter\.(\w+)|\w+)""")
+        val call = Regex("""\.(addJsTags|addJsTagsOnce|removeJsTags|stripJsTag)\(\s*(MusicJsTagWriter\.(\w+)|\w+)""")
         val found = files.filter { (n, _) -> n != "MusicStore.kt" }.flatMap { (n, t) ->
             call.findAll(t).map { m ->
                 val w = m.groupValues[3].ifEmpty { fail("$n calls ${m.groupValues[1]} with a writer that is not a literal: ${m.value}") }
@@ -112,6 +112,7 @@ class MusicJsTagsTest {
                 Triple("MusicJsTagService.kt", "addJsTags", "APPLY_TO_SONGS"), // 4. FR-6's apply button
                 Triple("MusicScanner.kt", "addJsTags", "CARRY"),               // 5. FR-7's carry
                 Triple("AudiobooksScanner.kt", "addJsTags", "CARRY"),          // 5. FR-7's carry, for books (DEB-3710, FR-12)
+                Triple("MusicLidarrTags.kt", "addJsTagsOnce", "LIDARR"),       // 6. the Lidarr pass (DEB-7162)
             ),
             found,
         )

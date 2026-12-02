@@ -259,6 +259,34 @@ class MusicStore(private val db: JellystructureDb) {
         fresh.size
     }
 
+    /** DEB-7162 — one subject the Lidarr pass would tag: [key] is what the ledger remembers it by (it survives a new Jellyfin id). */
+    class LidarrSubject(val subjectId: String, val kind: String, val key: String)
+
+    /**
+     * DEB-7162 (FR-2, FR-4) — the Lidarr pass's one mutator. For each subject whose [LidarrSubject.key] is not in the ledger
+     * yet: the key goes into the ledger, and the tag is added when the subject does not have it. A subject already in the
+     * ledger is left exactly as it is, so a tag the owner removed does not come back. Add-only: nothing here removes a row.
+     * Returns the rows added as (albums, songs).
+     */
+    suspend fun addJsTagsOnce(writer: MusicJsTagWriter, tag: String, subjects: Collection<LidarrSubject>, now: Long): Pair<Int, Int> = writeLock.withLock {
+        require(writer == MusicJsTagWriter.LIDARR) { "$writer may not use the Lidarr ledger" }
+        val prev = snapshot()
+        val seen = db.musicLidarrTagQueries.keysFor(tag).executeAsList().toHashSet()
+        val fresh = subjects.distinctBy { it.key }.filter { it.key !in seen }
+        if (fresh.isEmpty()) return@withLock 0 to 0
+        val rows = fresh.filter { s -> prev.jsTags[s.subjectId].orEmpty().none { it.tag == tag } }.map { MusicJsTagRow(it.subjectId, it.kind, tag, now) }
+        db.transaction {
+            fresh.forEach { db.musicLidarrTagQueries.remember(it.key, tag, now) }
+            rows.forEach { db.musicJsTagQueries.addJsTag(it.subjectId, it.kind, it.tag, it.setAt) }
+        }
+        if (rows.isNotEmpty()) {
+            val next = prev.jsTags.toMutableMap()
+            for (r in rows) next[r.subjectId] = (next[r.subjectId].orEmpty() + r).sortedWith(compareBy({ it.setAt }, { it.tag }))
+            cache.value = prev.copy(jsTags = next); versionAtomic.incrementAndGet()
+        }
+        rows.count { it.kind == MusicJsTagRow.ALBUM } to rows.count { it.kind == MusicJsTagRow.TRACK }
+    }
+
     /** The owner removing a tag from a subject, by hand. [pairs] are (subject id, tag). Returns how many rows went. */
     suspend fun removeJsTags(writer: MusicJsTagWriter, pairs: Collection<Pair<String, String>>): Int = writeLock.withLock {
         require(writer in MusicJsTagWriter.REMOVERS) { "$writer may not remove a music tag" }
@@ -280,6 +308,8 @@ class MusicStore(private val db: JellystructureDb) {
         require(writer == MusicJsTagWriter.TAG_DELETE) { "$writer may not strip a tag from every subject" }
         val prev = snapshot()
         val n = prev.jsTags.values.sumOf { l -> l.count { it.tag == tag } }
+        // DEB-7162 (FR-4) — a deleted tag starts again if it is defined anew, so the Lidarr ledger forgets it too, rows or not.
+        db.transaction { db.musicLidarrTagQueries.forgetTag(tag) }
         if (n == 0) return@withLock 0
         db.transaction { db.musicJsTagQueries.stripJsTag(tag) }
         cache.value = prev.copy(jsTags = prev.jsTags.mapValues { (_, l) -> l.filter { it.tag != tag } }.filterValues { it.isNotEmpty() })
@@ -408,7 +438,7 @@ data class MusicJsTagRow(val subjectId: String, val kind: String, val tag: Strin
 
 /**
  * DEB-3704 (DEB-3701 FR-5) — the closed list of writers of `music_js_tag`. Invariant #6 for music, by construction:
- * the table is written by these five and by nothing else. FR-6's apply button and FR-7's carry only ever **add**.
+ * the table is written by these six and by nothing else. FR-6's apply button and FR-7's carry only ever **add**.
  */
 enum class MusicJsTagWriter {
     /** The admin's add-tag and remove-tag routes, and the bulk *Tag…* / *Untag…* (FR-9). */
@@ -420,7 +450,9 @@ enum class MusicJsTagWriter {
     /** FR-6's *Apply to all songs in album*. */
     APPLY_TO_SONGS,
     /** FR-7's carry to a new id. */
-    CARRY;
+    CARRY,
+    /** DEB-7162 — the Lidarr pass: adds the tag `lidarr`, once per subject (the ledger), and nothing else. */
+    LIDARR;
 
     companion object {
         val ADDERS = setOf(ADMIN, APPLY_TO_SONGS, CARRY)

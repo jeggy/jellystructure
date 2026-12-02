@@ -90,6 +90,30 @@ class LidarrClient(private val http: HttpClient = OutboundHttp.client, private v
         )
     }.getOrNull()
 
+    /**
+     * DEB-7162 (FR-1, FR-3) — the path of every track file Lidarr holds, in Lidarr's terms: each artist that has files
+     * (`/artist`, `statistics.trackFileCount`), then its `/trackfile?artistId=`. `unmapped` files are not read: Lidarr found
+     * them, it did not import them. **Null on any failure** (a call that throws, a status that is not 200, a body that does
+     * not parse): a partial answer is never returned, so the caller cannot take a short list for the truth.
+     */
+    suspend fun trackFilePaths(url: String, apiKey: String): List<String>? = runCatching {
+        val artists = get(url, apiKey, "/artist")
+        if (artists.status != HttpStatusCode.OK) return@runCatching null
+        val ids = json.parseToJsonElement(artists.bodyAsText()).jsonArray.mapNotNull { a ->
+            val o = a.jsonObject
+            val id = o["id"]?.jsonPrimitive?.content?.toIntOrNull() ?: return@mapNotNull null
+            val files = o["statistics"]?.jsonObject?.get("trackFileCount")?.jsonPrimitive?.content?.toIntOrNull()
+            id.takeIf { files == null || files > 0 }
+        }
+        val out = ArrayList<String>()
+        for (id in ids) {
+            val r = get(url, apiKey, "/trackfile?artistId=$id")
+            if (r.status != HttpStatusCode.OK) return@runCatching null
+            for (f in json.parseToJsonElement(r.bodyAsText()).jsonArray) f.jsonObject["path"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { out += it }
+        }
+        out
+    }.getOrNull()
+
     /** Best-effort, like the *arr rescans: `RescanFolders` for the album folders just written. */
     suspend fun rescanFolders(url: String, apiKey: String, folders: List<String>): Boolean = runCatching {
         if (folders.isEmpty()) return@runCatching false
