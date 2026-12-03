@@ -156,7 +156,7 @@ test.describe("DEB-5630 FR-48 — the card at the credits", () => {
     test.setTimeout(60_000);
     const seen = await boot(page, {});
     await play(page, seen, film({ credits_start_ms: 80_000 }));
-    await jump(page, 79_000);
+    await jump(page, 70_000);   // the fake playhead runs in real time: leave the settle and the expect well short of 80 000
     await settle(page);
     await expect(card(page), "nothing before the marker").not.toHaveClass(/\bon\b/);
     await jump(page, 81_000);
