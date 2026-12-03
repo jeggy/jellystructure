@@ -25,6 +25,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -299,9 +300,18 @@ fun Modifier.playerBackGesture(onBack: () -> Unit): Modifier =
         Modifier.composed {
             val echo = remember { BackKeyEcho() }
             PlatformBackHandler(enabled = true) { if (echo.dispatcherMayAct()) onBack() }
-            Modifier.onKeyEvent { ev ->
-                if (ev.key == Key.Back || ev.key == Key.Escape) echo.keyStroke()
-                false
-            }
+            Modifier.stampsBackKeys(echo)
         }
     )
+
+/**
+ * DEB-7265 (DEB-6821, FR-R260-1) — stamps [echo] on every Back/Escape key stroke, on the **preview** pass. The stamp used
+ * to sit on the bubbling `onKeyEvent` of [playerBackGesture], which is *outside* `dpadFocusable`; `dpadFocusable` handles the
+ * Back key-down and returns true, so the bubbling event never reached the stamp, the echo window never opened, and the
+ * platform callback that follows the key's up stroke hid the chrome and left the player in one press (lab phone, Android 16,
+ * `input keyevent BACK`). The preview pass runs outer-to-inner before any handler can consume the event.
+ */
+internal fun Modifier.stampsBackKeys(echo: BackKeyEcho): Modifier = onPreviewKeyEvent { ev ->
+    if (ev.key == Key.Back || ev.key == Key.Escape) echo.keyStroke()
+    false
+}
