@@ -94,6 +94,7 @@ class BrowseService(
         val cfg = raviloConfigService.getConfig(device.jellyfinUserId)
         val heroIds = cfg.heroes.map { it.itemId }.toSet()
         val cascade = configStore.current.metadata.ageRatingCascade
+        val collections = mediaStore.jellyfinCollections()   // DEB-7144 (FR-2): one snapshot for the whole browse
 
         val all = allDeferred.await()
         val kindFiltered = when (mediaKind) {
@@ -110,7 +111,7 @@ class BrowseService(
         // browse()/search() below) already uses this same recencyKey() -- this endpoint was the one
         // gap, since it backs the Movies/Series tabs and every "-> See all" page in ravilo-ui.
         val matched = (if (query == null) kindFiltered
-            else kindFiltered.filter { ConditionEvaluator.matches(it, query, heroIds, cascade, configStore.current.metadata.ageRatingMap) })
+            else kindFiltered.filter { ConditionEvaluator.matches(it, query, heroIds, cascade, configStore.current.metadata.ageRatingMap, collections) })
             .sortedByDescending { it.recencyKey() }
 
         seededResponse(browseCards(device, matched, cfg), matched.size, peopleFacet(matched))
@@ -155,6 +156,7 @@ class BrowseService(
         // counts and filters genres across these cards itself, so one genre must read the same on each.
         val lang = cfg.uiLanguage
         val boxSets = jellyfinCollections?.current()
+        val collections = mediaStore.jellyfinCollections()   // DEB-7144 (FR-2): the channels a card is in read the same snapshot a row is built from
 
         return matched.map { item ->
             BrowseCard(
@@ -165,7 +167,7 @@ class BrowseService(
                 audioLanguages = item.audioLanguages(),
                 quality = item.qualityLabel(),
                 people = (item.cast + item.crew).map { it.tmdbId }.distinct().take(60),   // R325 (FR-R325-4)
-                channels = channels.filter { ch -> ConditionEvaluator.kindAdmits(item, ch.mediaKind) && ConditionEvaluator.matches(item, ch.effectiveQuery(), heroIds, cascade, configStore.current.metadata.ageRatingMap) }.map { it.id },
+                channels = channels.filter { ch -> ConditionEvaluator.kindAdmits(item, ch.mediaKind) && ConditionEvaluator.matches(item, ch.effectiveQuery(), heroIds, cascade, configStore.current.metadata.ageRatingMap, collections) }.map { it.id },
                 imdbRating = item.tvImdbRating(),   // Phase 131 / R387
                 sortName = item.sortName,   // R253 (FR-R253-3)
                 ratingScore = item.ratingScore(DEFAULT_MIN_VOTES),   // DEB-2837 (FR-7)

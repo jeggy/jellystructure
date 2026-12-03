@@ -239,6 +239,7 @@ data class MetaFacets(
     val castCrew: List<TrackFacetItem> = emptyList(),
     val franchises: List<TrackFacetItem> = emptyList(),   // DEB-2837 (FR-5)
     val metadataLanguages: List<TrackFacetItem> = emptyList(),
+    val jellyfinCollections: List<TrackFacetItem> = emptyList(),   // DEB-7144 (FR-5)
 )
 
 // R127: meta + track facet counts narrowed to a condition set (POST /api/media/facets).
@@ -255,6 +256,7 @@ data class NarrowedFacets(
     val castCrew: List<TrackFacetItem> = emptyList(),
     val franchises: List<TrackFacetItem> = emptyList(),   // DEB-2837 (FR-5)
     val metadataLanguages: List<TrackFacetItem> = emptyList(),
+    val jellyfinCollections: List<TrackFacetItem> = emptyList(),   // DEB-7144 (FR-5)
 )
 
 @Serializable

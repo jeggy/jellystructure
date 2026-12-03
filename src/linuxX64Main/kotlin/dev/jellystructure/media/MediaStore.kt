@@ -150,6 +150,13 @@ class MediaStore(
     // this can't, because it reuses the one piece of "did the content change at all" logic MediaStore
     // already maintains for its own reasons.
     private val feedVersionAtomic = AtomicLong(0L)
+
+    /** DEB-7144 (FR-2) — set by [JellyfinCollections] when it is built (it takes this store in its constructor, so the store cannot take it); null in a
+     *  test or site that builds none, which reads as no collections. */
+    @kotlin.concurrent.Volatile var jellyfinCollectionsProvider: (() -> JellyfinCollectionsSnapshot)? = null
+
+    /** The Jellyfin collections as of now, for a `jellyfin_collection` condition. A reader calls this once per build. Never waits on Jellyfin. */
+    fun jellyfinCollections(): JellyfinCollectionsSnapshot = jellyfinCollectionsProvider?.invoke() ?: JellyfinCollectionsSnapshot.EMPTY
     val feedVersion: Long get() = feedVersionAtomic.value
 
     // Phase 89: memoize computed results keyed on libraryVersion so repeated reads between writes are O(1).
@@ -632,7 +639,8 @@ class MediaStore(
             // when no query is passed.
             if (query != null && query.isLive()) {
                 val cascade = ageRatingCascade()
-                result = result.filter { item -> ConditionEvaluator.matches(item, query, heroIds, cascade, ageRatingMap()) }
+                val collections = jellyfinCollections()
+                result = result.filter { item -> ConditionEvaluator.matches(item, query, heroIds, cascade, ageRatingMap(), collections) }
             } else {
                 if (studios.isNotEmpty()) result = result.filter { item -> studios.any { s -> item.studio.equals(s, ignoreCase = true) || item.secondaryStudios.any { it.equals(s, ignoreCase = true) } } }
                 if (networks.isNotEmpty()) result = result.filter { item -> networks.any { n -> item.network.equals(n, ignoreCase = true) } }
@@ -1123,11 +1131,24 @@ class MediaStore(
 
     suspend fun metaFacets(): MetaFacets {
         val ver = libraryVersion
-        metaFacetsCache.value?.let { (v, f) -> if (v == ver) return f }
-        return buildMetaFacets().also { metaFacetsCache.value = Pair(ver, it) }
+        val items = allItems()
+        val base = metaFacetsCache.value?.takeIf { it.first == ver }?.second
+            ?: buildMetaFacetsFrom(items).also { metaFacetsCache.value = Pair(ver, it) }
+        // DEB-7144 (FR-5) — the collections move without a library write, so they are laid over the cached rest on every read.
+        return base.copy(jellyfinCollections = jellyfinCollectionFacets(items))
     }
 
-    private suspend fun buildMetaFacets(): MetaFacets = buildMetaFacetsFrom(allItems())
+    /** DEB-7144 (FR-5) — one item per Jellyfin collection with at least one mapped member in [items]: value = id, label = name, counted, by count. */
+    private fun jellyfinCollectionFacets(items: List<MediaItem>): List<TrackFacetItem> {
+        val snapshot = jellyfinCollections()
+        if (snapshot.collections.isEmpty()) return emptyList()
+        val ids = items.mapTo(HashSet(items.size)) { it.id }
+        return snapshot.collections
+            .map { c -> c to c.titleIds.count { it in ids } }
+            .filter { it.second > 0 }
+            .sortedWith(compareBy({ -it.second }, { it.first.name.lowercase() }))
+            .map { (c, n) -> TrackFacetItem(c.id, n, label = c.name) }
+    }
 
     private fun buildMetaFacetsFrom(items: List<MediaItem>): MetaFacets {
         val studioCounts  = mutableMapOf<String, Int>()
@@ -1215,9 +1236,10 @@ class MediaStore(
         if (requests.isEmpty()) return emptyList()
         val all = liveItems()  // batch-count is always Ravilo-config context
         val cascade = ageRatingCascade()
+        val collections = jellyfinCollections()
         return requests.map { query ->
             if (!query.isLive()) all.size
-            else all.count { item -> ConditionEvaluator.matches(item, query, emptySet(), cascade, ageRatingMap()) }
+            else all.count { item -> ConditionEvaluator.matches(item, query, emptySet(), cascade, ageRatingMap(), collections) }
         }
     }
 
@@ -1227,9 +1249,10 @@ class MediaStore(
      *  scope. Phase 140: [query] is the blocks tree; a caller with the legacy flat shape resolves it
      *  first (`migrateFlatQuery`). */
     suspend fun facetsNarrowed(query: ConditionGroup): Pair<MetaFacets, TrackFacets> {
+        val collections = jellyfinCollections()
         val items = if (!query.isLive()) liveItems()  // workbench narrowed-facets = Ravilo-config context
-            else liveItems().filter { ConditionEvaluator.matches(it, query, emptySet(), ageRatingCascade(), ageRatingMap()) }
-        return buildMetaFacetsFrom(items) to buildTrackFacetsFrom(items)
+            else liveItems().filter { ConditionEvaluator.matches(it, query, emptySet(), ageRatingCascade(), ageRatingMap(), collections) }
+        return buildMetaFacetsFrom(items).copy(jellyfinCollections = jellyfinCollectionFacets(items)) to buildTrackFacetsFrom(items)
     }
 
     // DB write + non-cache bookkeeping only — split out so the one-time startup backfills
@@ -1332,6 +1355,7 @@ data class MetaFacets(
     // metadataLanguage == null; see ConditionEvaluator's matching doc for why one facet covers both the
     // language-code list and the chosen/automatic distinction the spec asks for.
     val metadataLanguages: List<TrackFacetItem> = emptyList(),
+    val jellyfinCollections: List<TrackFacetItem> = emptyList(),   // DEB-7144 (FR-5) — value = Jellyfin collection id, label = its name
 )
 
 private fun MediaItem.hasMultiDefaultAudio(): Boolean {

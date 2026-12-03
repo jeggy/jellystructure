@@ -22,7 +22,7 @@ internal const val COLLECTIONS_REFRESH_INTERVAL_MS = 5 * 60_000L
 class JellyfinCollection(val id: String, val name: String, val titleIds: List<String>, val unmappedCount: Int)
 
 /** An immutable copy of every Jellyfin collection. Readers hold one; a refresh swaps in the next. */
-class JellyfinCollectionsSnapshot(val collections: List<JellyfinCollection>) {
+class JellyfinCollectionsSnapshot(val collections: List<JellyfinCollection>, val membershipVersion: Long = 0L) {
     private val byId = collections.associateBy { it.id }
     private val byTitle: Map<String, List<String>> = buildMap<String, MutableList<String>> {
         for (c in collections) for (t in c.titleIds) getOrPut(t) { ArrayList() }.add(c.id)
@@ -32,6 +32,17 @@ class JellyfinCollectionsSnapshot(val collections: List<JellyfinCollection>) {
 
     /** The ids of the collections that hold the title [titleId]; empty for a title in none. */
     fun boxSetsOf(titleId: String): List<String> = byTitle[titleId].orEmpty()
+
+    /** DEB-7144 (FR-1) — true when [titleId] is a mapped member of at least one collection whose id's [jfKey] is in [collectionKeys]. */
+    fun isMemberOfAny(titleId: String, collectionKeys: Set<String>): Boolean =
+        collectionKeys.isNotEmpty() && boxSetsOf(titleId).any { jfKey(it) in collectionKeys }
+
+    /** DEB-7144 (FR-3) — which titles each collection holds, nothing else: a rename, or a change to the count of unmapped members, leaves it equal. */
+    private fun membership(): Map<String, Set<String>> = collections.associate { jfKey(it.id) to it.titleIds.toSet() }
+
+    /** The snapshot that follows this one: [next]'s collections, its [membershipVersion] one higher only when who-is-in-what changed. */
+    fun succeededBy(next: JellyfinCollectionsSnapshot): JellyfinCollectionsSnapshot =
+        JellyfinCollectionsSnapshot(next.collections, if (next.membership() == membership()) membershipVersion else membershipVersion + 1)
 
     companion object {
         val EMPTY = JellyfinCollectionsSnapshot(emptyList())
@@ -66,6 +77,8 @@ class JellyfinCollections(
     @kotlin.concurrent.Volatile private var snapshot = JellyfinCollectionsSnapshot.EMPTY
     private val refreshing = Mutex()
 
+    init { mediaStore.jellyfinCollectionsProvider = ::current }   // DEB-7144 (FR-2): the evaluator's readers reach the cache through MediaStore
+
     fun current(): JellyfinCollectionsSnapshot = snapshot
 
     /** Called once from `Main.kt` at boot: a refresh now, then every five minutes. */
@@ -91,7 +104,7 @@ class JellyfinCollections(
         }
         val titles = HashMap<String, String>()
         for (item in mediaStore.allItems()) item.jellyfinId?.takeIf { it.isNotBlank() }?.let { titles[JellyfinCollectionsSnapshot.jfKey(it)] = item.id }
-        snapshot = JellyfinCollectionsSnapshot.build(read, titles)
+        snapshot = snapshot.succeededBy(JellyfinCollectionsSnapshot.build(read, titles))
         true
     }
 

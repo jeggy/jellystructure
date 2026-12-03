@@ -5,6 +5,7 @@ import dev.jellystructure.model.MediaKind
 import dev.jellystructure.model.TrackKind
 import dev.jellystructure.model.franchiseId
 import dev.jellystructure.model.meetsMinVotes
+import dev.jellystructure.media.JellyfinCollectionsSnapshot
 import dev.jellystructure.model.rating
 import dev.jellystructure.resolver.CertificationResolver
 import dev.jellystructure.shared.tv.Condition
@@ -41,16 +42,17 @@ object ConditionEvaluator {
 
     /** [heroIds] = item ids (jellyfinId and/or slug) currently in the viewer's hero carousel.
      *  [ageRatingCascade] = the admin-configured region cascade (Phase 106); age_rating conditions
-     *  match against the resolved certification code for that cascade. */
-    fun matches(item: MediaItem, match: MatchMode, conditions: List<Condition>, heroIds: Set<String>, ageRatingCascade: List<String> = emptyList(), ageRatingMap: Map<String, Int> = emptyMap()): Boolean {
+     *  match against the resolved certification code for that cascade.
+     *  [collections] = the Jellyfin collections a `jellyfin_collection` condition reads (DEB-7144, FR-2); the caller takes one snapshot per build. */
+    fun matches(item: MediaItem, match: MatchMode, conditions: List<Condition>, heroIds: Set<String>, ageRatingCascade: List<String> = emptyList(), ageRatingMap: Map<String, Int> = emptyMap(), collections: JellyfinCollectionsSnapshot = JellyfinCollectionsSnapshot.EMPTY): Boolean {
         if (conditions.isEmpty()) return true
-        return matches(item, migrateFlatQuery(match, conditions), heroIds, ageRatingCascade, ageRatingMap)
+        return matches(item, migrateFlatQuery(match, conditions), heroIds, ageRatingCascade, ageRatingMap, collections)
     }
 
     /** Phase 140 — the tree-native entry point; the flat overload above is a thin wrapper over this. */
-    fun matches(item: MediaItem, root: ConditionGroup, heroIds: Set<String>, ageRatingCascade: List<String> = emptyList(), ageRatingMap: Map<String, Int> = emptyMap()): Boolean {
+    fun matches(item: MediaItem, root: ConditionGroup, heroIds: Set<String>, ageRatingCascade: List<String> = emptyList(), ageRatingMap: Map<String, Int> = emptyMap(), collections: JellyfinCollectionsSnapshot = JellyfinCollectionsSnapshot.EMPTY): Boolean {
         val facets = ItemFacets.of(item, ageRatingCascade, ageRatingMap)
-        return evalGroup(item, facets, root, heroIds)
+        return evalGroup(item, facets, root, heroIds, collections)
     }
 
     // Precomputed lowercased sets for one MediaItem. Built once per matches() call so every node
@@ -108,20 +110,20 @@ object ConditionEvaluator {
      *  to `false`; see [Condition]/`isLive`'s docs in QueryTree.kt). No live children = neutral
      *  (matches everything), regardless of [ConditionGroup.not] — an exclusion over nothing excludes
      *  nothing (deliberately diverges from the design mockup's literal `matchNode`). */
-    private fun evalGroup(item: MediaItem, facets: ItemFacets, g: ConditionGroup, heroIds: Set<String>): Boolean {
+    private fun evalGroup(item: MediaItem, facets: ItemFacets, g: ConditionGroup, heroIds: Set<String>, collections: JellyfinCollectionsSnapshot): Boolean {
         val live = g.children.filter { it.isLive() }
         if (live.isEmpty()) return true
-        val hit = if (g.join == QueryJoin.OR) live.any { evalNode(item, facets, it, heroIds) }
-                  else live.all { evalNode(item, facets, it, heroIds) }
+        val hit = if (g.join == QueryJoin.OR) live.any { evalNode(item, facets, it, heroIds, collections) }
+                  else live.all { evalNode(item, facets, it, heroIds, collections) }
         return if (g.not) !hit else hit
     }
 
-    private fun evalNode(item: MediaItem, facets: ItemFacets, n: QueryNode, heroIds: Set<String>): Boolean = when (n) {
-        is Condition -> evalOne(item, facets, n, heroIds)
-        is ConditionGroup -> evalGroup(item, facets, n, heroIds)
+    private fun evalNode(item: MediaItem, facets: ItemFacets, n: QueryNode, heroIds: Set<String>, collections: JellyfinCollectionsSnapshot): Boolean = when (n) {
+        is Condition -> evalOne(item, facets, n, heroIds, collections)
+        is ConditionGroup -> evalGroup(item, facets, n, heroIds, collections)
     }
 
-    private fun evalOne(item: MediaItem, facets: ItemFacets, c: Condition, heroIds: Set<String>): Boolean {
+    private fun evalOne(item: MediaItem, facets: ItemFacets, c: Condition, heroIds: Set<String>, collections: JellyfinCollectionsSnapshot): Boolean {
         val vals = c.values.map { it.lowercase() }
         // Phase 216 (FR-216-9) — taxonomy conditions compare under the same key their facet sets were
         // built with (see ItemFacets.of); every other facet keeps plain lowercasing.
@@ -140,6 +142,12 @@ object ConditionEvaluator {
             // DEB-6223 (FR-1, FR-2) — exact match on the Jellyfin id or the row id; an id not in the library matches nothing.
             "media_item" -> {
                 val any = c.values.any { it == item.jellyfinId || it == item.id }
+                if (c.op == "is_none_of") !any else any
+            }
+            // DEB-7144 (FR-1, FR-4) — a mapped member of at least one listed Jellyfin collection, compared by jfKey. An id that is
+            // no longer a collection has no members: is_any_of matches nothing, is_none_of every title.
+            "jellyfin_collection" -> {
+                val any = collections.isMemberOfAny(item.id, c.values.mapTo(HashSet()) { JellyfinCollectionsSnapshot.jfKey(it) })
                 if (c.op == "is_none_of") !any else any
             }
             // DEB-2837 (FR-2) — an inclusive year range; a title with no year matches no range.
@@ -177,7 +185,7 @@ object ConditionEvaluator {
             // matcher (recursively), so "is_none_of <a channel's rows>" yields the row-coverage gap.
             "content_row" -> {
                 if (c.rows.isEmpty()) return c.op == "is_none_of"
-                val hit = c.rows.any { row -> rowMatches(item, facets, row, heroIds) }
+                val hit = c.rows.any { row -> rowMatches(item, facets, row, heroIds, collections) }
                 if (c.op == "is_none_of") !hit else hit
             }
             else -> true
@@ -201,9 +209,9 @@ object ConditionEvaluator {
      *  query tree, reusing the precomputed [facets] for this item. [RowConfig.effectiveQuery] migrates
      *  the row's legacy `match`/`conditions` on the fly if it hasn't been migrated yet, so an embedded
      *  row from an old saved filter still evaluates correctly. */
-    private fun rowMatches(item: MediaItem, facets: ItemFacets, row: RowConfig, heroIds: Set<String>): Boolean {
+    private fun rowMatches(item: MediaItem, facets: ItemFacets, row: RowConfig, heroIds: Set<String>, collections: JellyfinCollectionsSnapshot): Boolean {
         if (!kindAdmits(item, row.mediaKind)) return false
-        return evalGroup(item, facets, row.effectiveQuery(), heroIds)
+        return evalGroup(item, facets, row.effectiveQuery(), heroIds, collections)
     }
 
     /** is_any_of / is_none_of over a pre-lowercased set; allocation-free Set.contains lookup. Note:

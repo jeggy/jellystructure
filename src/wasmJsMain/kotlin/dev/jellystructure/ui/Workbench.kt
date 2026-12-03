@@ -3,6 +3,7 @@
 package dev.jellystructure.ui
 
 import dev.jellystructure.api.BatchCountRequest
+import dev.jellystructure.api.JellyfinCollectionsApi
 import dev.jellystructure.api.MediaApi
 import dev.jellystructure.api.MetaFacets
 import dev.jellystructure.api.NarrowedFacets
@@ -115,8 +116,10 @@ private fun condSummary(c: WbCond): String {
         }
     }
     val label = facetLabel(c.facet)
-    val opLbl = opLabel(c.facet, c.op)
+    // DEB-7144 (FR-6) — "is any of" reads as plain `Jellyfin collection "A"`; only "is none of" says so.
+    val opLbl = if (c.facet == "jellyfin_collection" && c.op != "is_none_of") "" else opLabel(c.facet, c.op)
     val valTxt = when (c.facet) {
+        "jellyfin_collection" -> c.values.joinToString("\", \"") { wbJfName(it) }.let { if (it.isBlank()) "…" else "\"$it\"" }
         "content_row" -> c.rows.joinToString(", ") { it.title?.takeIf { t -> t.isNotBlank() } ?: "Untitled row" }
         "hero_item" -> c.values.joinToString(", ") { if (it == "featured") "Featured" else "Not featured" }
         "cast_crew", "franchise" -> {
@@ -128,7 +131,7 @@ private fun condSummary(c: WbCond): String {
             .let { if (it.isBlank()) "…" else "\"$it\"" }
         else -> c.values.joinToString("\", \"").let { if (it.isBlank()) "…" else "\"$it\"" }
     }
-    return "$label $opLbl $valTxt"
+    return listOf(label, opLbl, valTxt).filter { it.isNotEmpty() }.joinToString(" ")
 }
 
 /** Human summary of a query tree with parentheses — e.g. `(Tag "nordic-noir", "dansk-tv" or Genre
@@ -149,7 +152,7 @@ internal fun groupSummary(g: WbGroup, top: Boolean): String {
 }
 
 private val WB_GROUPS = listOf(
-    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "age" to "Age", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "franchise" to "Franchise", "media_item" to "Media item"),
+    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "age" to "Age", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "franchise" to "Franchise", "media_item" to "Media item", "jellyfin_collection" to "Jellyfin collection"),
     "Audio track" to listOf("audio_language" to "Audio language", "audio_codec" to "Audio codec", "track_title" to "Audio track title"),
     "People" to listOf("cast_crew" to "Cast or crew"),
     "Ravilo layout" to listOf("hero_item" to "Hero item"),
@@ -176,6 +179,19 @@ private var wbViewer: String? = null
 private var wbMeta: MetaFacets? = null
 private var wbTrack: TrackFacets? = null
 private var wbNarrowed: NarrowedFacets? = null  // R127: facet counts narrowed to the channel scope
+
+// DEB-7144 (FR-6) — the `jellyfin_collection` picker. Names by [jfKey] of every collection Jellyfin holds now (null = not read yet, so
+// nothing is called gone); [wbJfFacets] = the library-wide checklist, read fresh because FacetsCache lives as long as the tab and a collection can change inside it.
+private var wbJfNames: Map<String, String>? = null
+private var wbJfFacets: List<TrackFacetItem>? = null
+private fun wbJfKey(id: String) = id.replace("-", "").lowercase()
+private fun wbJfGone(id: String) = wbJfNames?.let { wbJfKey(id) !in it } == true
+private fun wbJfName(id: String): String = wbJfNames?.get(wbJfKey(id)) ?: if (wbJfGone(id)) "a removed collection" else "…"
+
+/** Reads the collections' names (the row list and the editor both name them, and ids never show). A failed read keeps the last names. */
+internal suspend fun wbLoadJellyfinCollectionNames() {
+    JellyfinCollectionsApi.page()?.let { page -> wbJfNames = page.collections.associate { wbJfKey(it.id) to it.name } }
+}
 private var wbScope: CoroutineScope? = null
 
 // DEB-6223 (FR-3, FR-4) — the `media_item` picker: a title's "Name (year)" by id, null = no longer in the library
@@ -363,6 +379,8 @@ fun openWorkbench(
         // instead of each screen fetching independently — whichever opens first warms it for the other.
         wbMeta = FacetsCache.meta()
         wbTrack = FacetsCache.track()
+        wbLoadJellyfinCollectionNames()
+        wbJfFacets = runCatching { MediaApi.metaFacets()?.jellyfinCollections }.getOrNull()
         // R127: in a channel content-row scope, narrow facet counts to the channel's filter (computed once;
         // values not present in the channel disappear, the rest are ordered by their in-channel count).
         wbNarrowed = wbBaseRoot?.toSharedGroup()?.takeIf { it.isLive() }?.let { MediaApi.narrowedFacets(it) }
@@ -394,6 +412,7 @@ private fun wbItemsFor(facet: String): List<TrackFacetItem> {
         "cast_crew" -> n?.castCrew ?: wbMeta?.castCrew ?: emptyList()
         "franchise" -> n?.franchises ?: wbMeta?.franchises ?: emptyList()   // DEB-2837 (FR-5)
         "metadata_language" -> n?.metadataLanguages ?: wbMeta?.metadataLanguages ?: emptyList()
+        "jellyfin_collection" -> n?.jellyfinCollections ?: wbJfFacets ?: wbMeta?.jellyfinCollections ?: emptyList()   // DEB-7144 (FR-5)
         else -> emptyList()
     }
 }
@@ -542,6 +561,28 @@ private fun renderCondRow(c: WbCond, path: List<Int>): String {
                     append("""<input class="input wb-vsearch" placeholder="Search $noun…" autocomplete="off">""")
                     append("""<div class="wb-vchips">${items.joinToString("") { personChip(it) }}</div>""")
                     append("""<div class="wb-vempty muted tiny" style="display:none;">No $noun match</div>""")
+                }
+            }
+        }
+        // DEB-7144 (FR-6) — a franchise-style checklist, but a chosen collection always shows (even at 0 in this scope), and one Jellyfin no longer holds is a muted chip.
+        "jellyfin_collection" -> {
+            val items = wbItemsFor(c.facet)
+            val listed = items.mapTo(HashSet()) { it.value }
+            fun chip(value: String, name: String, count: Int): String {
+                val cnt = if (count > 0) """<span class="wb-vcount">$count</span>""" else ""
+                return """<span class="wb-vchip${if (c.values.contains(value)) " on" else ""}" data-path="$p" data-v="${value.esc()}" data-search="${name.lowercase().esc()}">${name.esc()}$cnt</span>"""
+            }
+            val chosenElsewhere = c.values.filter { it !in listed }.joinToString("") { id ->
+                if (wbJfGone(id)) """<span class="wb-vchip on muted" data-path="$p" data-v="${id.esc()}">A collection no longer in Jellyfin ✕</span>"""
+                else chip(id, wbJfName(id), 0)
+            }
+            buildString {
+                if (items.isEmpty() && chosenElsewhere.isEmpty()) {
+                    append("""<span class="muted tiny">No Jellyfin collections in scope</span>""")
+                } else {
+                    append("""<input class="input wb-vsearch" placeholder="Search Jellyfin collections…" autocomplete="off">""")
+                    append("""<div class="wb-vchips">$chosenElsewhere${items.joinToString("") { chip(it.value, it.label ?: wbJfName(it.value), it.count) }}</div>""")
+                    append("""<div class="wb-vempty muted tiny" style="display:none;">No Jellyfin collections match</div>""")
                 }
             }
         }

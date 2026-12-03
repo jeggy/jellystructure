@@ -1,5 +1,7 @@
 package dev.jellystructure.tv
 
+import dev.jellystructure.media.JellyfinCollection
+import dev.jellystructure.media.JellyfinCollectionsSnapshot
 import dev.jellystructure.model.AgeSetHere
 import dev.jellystructure.model.AgeSetKind
 import dev.jellystructure.model.MediaItem
@@ -427,5 +429,63 @@ class ConditionEvaluatorTest {
                 cond("audio_language", "is_any_of", listOf("fao")), cond("media_item", "is_none_of", listOf("jf-x"))))))))
         assertTrue(eval(titled("x", "jf-x", audio = listOf("fao", "dan")), g))
         assertFalse(eval(titled("y", "jf-y", audio = listOf("fao")), g))
+    }
+
+    // ─── DEB-7144 — jellyfin_collection (FR-1, FR-4) ────────────────────────────────
+
+    /** Collection A (Jellyfin keeps its id undashed, lowercase) holds film F1 and series S1. */
+    private val collectionsA = JellyfinCollectionsSnapshot(listOf(JellyfinCollection("aaaa1111bbbb2222", "Collection A", listOf("f1", "s1"), 0)))
+    private val f1 = item(id = "f1")
+    private val s1 = item(id = "s1", kind = MediaKind.TV_SHOW)
+    private val f2 = item(id = "f2")
+    private fun inCollections(it: MediaItem, g: ConditionGroup, snapshot: JellyfinCollectionsSnapshot = collectionsA) =
+        ConditionEvaluator.matches(it, g, emptySet(), collections = snapshot)
+
+    @Test fun jellyfinCollectionIsAnyOfMatchesItsFilmAndItsSeriesOnly() {   // Acceptance 1
+        val g = one(cond("jellyfin_collection", "is_any_of", listOf("aaaa1111bbbb2222")))
+        assertTrue(inCollections(f1, g)); assertTrue(inCollections(s1, g)); assertFalse(inCollections(f2, g))
+    }
+
+    @Test fun jellyfinCollectionIsNoneOfMatchesEveryOtherTitle() {   // Acceptance 1
+        val g = one(cond("jellyfin_collection", "is_none_of", listOf("aaaa1111bbbb2222")))
+        assertFalse(inCollections(f1, g)); assertFalse(inCollections(s1, g)); assertTrue(inCollections(f2, g))
+    }
+
+    @Test fun jellyfinCollectionIdMatchesWithOrWithoutDashesAndInAnyCase() {   // FR-1, Acceptance 1
+        for (written in listOf("aaaa1111-bbbb-2222", "AAAA1111BBBB2222", "AAAA1111-BBBB-2222")) {
+            assertTrue(inCollections(f1, one(cond("jellyfin_collection", "is_any_of", listOf(written)))), written)
+        }
+        val dashedInCache = JellyfinCollectionsSnapshot(listOf(JellyfinCollection("AAAA1111-BBBB-2222", "Collection A", listOf("f1"), 0)))
+        assertTrue(inCollections(f1, one(cond("jellyfin_collection", "is_any_of", listOf("aaaa1111bbbb2222"))), dashedInCache))
+    }
+
+    @Test fun jellyfinCollectionAnyOfSeveralMatchesAMemberOfEither() {   // FR-1
+        val two = JellyfinCollectionsSnapshot(collectionsA.collections + JellyfinCollection("cccc", "Collection C", listOf("f2"), 0))
+        val g = one(cond("jellyfin_collection", "is_any_of", listOf("aaaa1111bbbb2222", "cccc")))
+        assertTrue(inCollections(f1, g, two)); assertTrue(inCollections(f2, g, two)); assertFalse(inCollections(item(id = "f3"), g, two))
+    }
+
+    @Test fun aGoneCollectionMatchesNothingAndIsNoneOfMatchesEverything() {   // FR-4, Acceptance 3
+        assertFalse(inCollections(f1, one(cond("jellyfin_collection", "is_any_of", listOf("gone")))))
+        assertTrue(inCollections(f1, one(cond("jellyfin_collection", "is_none_of", listOf("gone")))))
+        assertFalse(inCollections(f1, one(cond("jellyfin_collection", "is_any_of", listOf("aaaa1111bbbb2222"))), JellyfinCollectionsSnapshot.EMPTY), "before the first refresh")
+    }
+
+    @Test fun aCollectionWithNoValuesIsNotLive() {   // FR-1
+        assertTrue(inCollections(f2, one(cond("jellyfin_collection", "is_any_of", emptyList()))))
+    }
+
+    @Test fun jellyfinCollectionInsideAContentRowReferenceReadsTheSameSnapshot() {   // FR-2
+        val row = RowConfig(id = "r", kind = RowKind.CUSTOM, query = one(cond("jellyfin_collection", "is_any_of", listOf("aaaa1111bbbb2222"))))
+        val g = one(cond("content_row", "is_any_of", rows = listOf(row)))
+        assertTrue(inCollections(f1, g)); assertFalse(inCollections(f2, g))
+    }
+
+    @Test fun aRenameDoesNotMoveTheMembershipVersionAndAChangedMemberDoes() {   // FR-3
+        val renamed = collectionsA.succeededBy(JellyfinCollectionsSnapshot(listOf(JellyfinCollection("AAAA1111-BBBB-2222", "Renamed", listOf("s1", "f1"), 4))))
+        assertEquals(collectionsA.membershipVersion, renamed.membershipVersion, "a rename, a dashed spelling, another order and another unmapped count are not a membership change")
+        val added = renamed.succeededBy(JellyfinCollectionsSnapshot(listOf(JellyfinCollection("aaaa1111bbbb2222", "Renamed", listOf("f1", "s1", "f2"), 0))))
+        assertEquals(renamed.membershipVersion + 1, added.membershipVersion)
+        assertEquals(added.membershipVersion + 1, added.succeededBy(JellyfinCollectionsSnapshot.EMPTY).membershipVersion, "a deleted collection")
     }
 }

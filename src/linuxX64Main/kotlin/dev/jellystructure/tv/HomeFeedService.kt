@@ -101,6 +101,13 @@ class HomeFeedService(
     var continueHidden: ContinueHiddenStore? = null
     private val json = Json { encodeDefaults = true }
 
+    /** What one build reads besides the library: the viewer's hero ids, and DEB-7144's one Jellyfin-collections snapshot (FR-2), taken once so a feed never
+     *  mixes two refreshes. A cache entry records [collVer], the snapshot's membership version, so a membership change is a miss (FR-3) like a feedVersion bump. */
+    private class FeedCtx(val heroIds: Set<String>, val collections: dev.jellystructure.media.JellyfinCollectionsSnapshot) {
+        val collVer: Long get() = collections.membershipVersion
+    }
+    private fun feedCtx(config: RaviloConfig) = FeedCtx(config.heroes.map { it.itemId }.toSet(), mediaStore.jellyfinCollections())
+
     // Phase R86-A: stale-while-revalidate home feed cache per Jellyfin user.
     // Key = jellyfinUserId; invalidated on a card-relevant library write (feedVersion — Phase 204;
     // was libraryVersion, which bumps on every write regardless of relevance and thrashed this cache on
@@ -109,7 +116,7 @@ class HomeFeedService(
     // Phase 229 (FR-229-3) — [continueStamp] is the [ContinueListEntry.stamp] this feed read (0 = the
     // user had no list). A feed can never outlive the Continue list it was built from: a differing
     // stamp is a miss, which is what makes the background loop's work visible on Home at all.
-    private data class FeedEntry(val feed: HomeFeed, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long)
+    private data class FeedEntry(val feed: HomeFeed, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long, val collVer: Long)
     // Phase 294 (FR-294-2) — this and the three caches below are read and written by concurrent requests (Home right
     // after a sign-in among them): LockedMaps, not HashMaps.
     private val feedCache = dev.jellystructure.ops.LockedMap<String, FeedEntry>()
@@ -149,13 +156,13 @@ class HomeFeedService(
     // shared by every entry point that needs it ([buildHomeFeed], [getChannels], [getChannelFeed]) so
     // it is computed once per (user, feedVersion, config, scope) rather than once per caller — resolves
     // the phase's own open question 2 in favour of "yes, one lookup."
-    private data class RailEntry(val channels: List<Channel>, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int)
+    private data class RailEntry(val channels: List<Channel>, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val collVer: Long)
     private val channelRailCache = dev.jellystructure.ops.LockedMap<String, RailEntry>()
 
     // Phase 206 (FR-206-4) — [buildChannelContent]'s own cache, per (user, channelId), same TTL and
     // invalidation signal as [feedCache]. A viewer moving between channels pays for one build per
     // channel, not one per navigation.
-    private data class ChannelContentEntry(val heroes: List<Hero>, val rows: List<Row>, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long)
+    private data class ChannelContentEntry(val heroes: List<Hero>, val rows: List<Row>, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long, val collVer: Long)
     private val channelContentCache = dev.jellystructure.ops.LockedMap<Pair<String, String>, ChannelContentEntry>()
 
     /**
@@ -172,8 +179,7 @@ class HomeFeedService(
     suspend fun getChannels(device: DeviceData): List<Channel> {
         val config = configService.getConfig(device.jellyfinUserId)
         val allItems = mediaStore.liveItems(device)
-        val heroIds = config.heroes.map { it.itemId }.toSet()
-        return channelRail(device, config, allItems, heroIds)
+        return channelRail(device, config, allItems, feedCtx(config))
     }
 
     /** Phase 206 (FR-206-3) — see the cache field's own doc. Same shape as [feedCache]'s own gate. */
@@ -181,7 +187,7 @@ class HomeFeedService(
         device: DeviceData,
         config: RaviloConfig,
         allItems: List<MediaItem>,
-        heroIds: Set<String>,
+        ctx: FeedCtx,
     ): List<Channel> {
         val userId = device.jellyfinUserId
         val feedVer = mediaStore.feedVersion
@@ -189,10 +195,10 @@ class HomeFeedService(
         val allowedHash = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
         val now = nowMs()
         channelRailCache[userId]?.takeIf {
-            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && (now - it.builtAt) < FEED_TTL_MS
+            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.collVer == ctx.collVer && (now - it.builtAt) < FEED_TTL_MS
         }?.let { return it.channels }
-        val built = buildChannels(config, device, allItems, heroIds)
-        channelRailCache[userId] = RailEntry(built, now, feedVer, cfgHash, allowedHash)
+        val built = buildChannels(config, device, allItems, ctx)
+        channelRailCache[userId] = RailEntry(built, now, feedVer, cfgHash, allowedHash, ctx.collVer)
         return built
     }
 
@@ -200,6 +206,7 @@ class HomeFeedService(
         val userId = device.jellyfinUserId
         val feedVer = mediaStore.feedVersion
         val config = configService.getConfig(userId)
+        val ctx = feedCtx(config)
         val cfgHash = config.hashCode()
         val allowedHash = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
         val now = nowMs()
@@ -207,7 +214,7 @@ class HomeFeedService(
         // Phase 229 — read BEFORE the build: a list that lands mid-build leaves this entry already stale.
         val contStamp = rowStamp(userId)
         val cachedStructural = feedCache[userId]?.takeIf {
-            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && (now - it.builtAt) < FEED_TTL_MS
+            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && (now - it.builtAt) < FEED_TTL_MS
         }
 
         // Bug fix: these two used to run sequentially (build the whole feed — including its own live
@@ -217,8 +224,8 @@ class HomeFeedService(
         // a PlaystateCache map read (no Jellyfin call at all), but kept as its own async so a future
         // change to it can't accidentally re-serialize onto feedDeferred's path.
         val feedDeferred = async {
-            cachedStructural?.feed ?: buildHomeFeed(device, config).also {
-                feedCache[userId] = FeedEntry(it, now, feedVer, cfgHash, allowedHash, contStamp)
+            cachedStructural?.feed ?: buildHomeFeed(device, config, ctx).also {
+                feedCache[userId] = FeedEntry(it, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer)
             }
         }
         val playstateDeferred = async { PlaystateCache.get(userId) }
@@ -281,15 +288,14 @@ class HomeFeedService(
     // it; Continue Watching (the "still needed for buildContinueRow" reason this comment gave) is now a
     // background-refreshed cache read (see canonicalContinueList's doc), so buildHomeFeed makes no
     // Jellyfin call of its own at all.
-    private suspend fun buildHomeFeed(device: DeviceData, config: RaviloConfig): HomeFeed {
+    private suspend fun buildHomeFeed(device: DeviceData, config: RaviloConfig, ctx: FeedCtx): HomeFeed {
         val all = mediaStore.liveItems(device)
-        val heroIds = config.heroes.map { it.itemId }.toSet()
-        val rows = buildRows(config, device, all, channelFilter = null)
+        val rows = buildRows(config, device, all, channelFilter = null, ctx)
         // Phase 202/R240 — Home content rows only (not heroes, not the channel rail, not channel
         // pages): see FocusDetailFacts' doc and the R240 spec's non-goals.
         return HomeFeed(
             heroes = buildHeroes(config, all),
-            channels = channelRail(device, config, all, heroIds),
+            channels = channelRail(device, config, all, ctx),
             rows = if (config.focusDetail == "none") rows else attachFocusDetail(rows, all),
             heroHeightPct = config.heroHeightPct,
             autoAdvanceSeconds = config.autoAdvanceSeconds,
@@ -349,14 +355,14 @@ class HomeFeedService(
         val channelCfg = config.channels.find { it.id == channelId }
             ?: return HomeFeed(emptyList(), emptyList(), emptyList())
         val allItems = mediaStore.liveItems(device)
-        val heroIds  = config.heroes.map { it.itemId }.toSet()
+        val ctx = feedCtx(config)
         // Phase 206 (FR-206-2/FR-206-4) — both cached; channelContent builds this channel's heroes/rows
         // at most once per (user, channel, feedVersion, config, scope) instead of buildChannels (below,
         // via channelRail) building it again as a side effect of assembling the rail.
-        val (heroes, rows) = channelContent(device, config, channelCfg, allItems, heroIds)
+        val (heroes, rows) = channelContent(device, config, channelCfg, allItems, ctx)
         return applyPlaystate(HomeFeed(
             heroes = heroes,
-            channels = channelRail(device, config, allItems, heroIds),
+            channels = channelRail(device, config, allItems, ctx),
             rows = rows,
             heroHeightPct = config.heroHeightPct,
             autoAdvanceSeconds = config.autoAdvanceSeconds,
@@ -371,7 +377,7 @@ class HomeFeedService(
         config: RaviloConfig,
         channelCfg: ChannelConfig,
         allItems: List<MediaItem>,
-        heroIds: Set<String>,
+        ctx: FeedCtx,
     ): Pair<List<Hero>, List<Row>> {
         val userId = device.jellyfinUserId
         val feedVer = mediaStore.feedVersion
@@ -381,10 +387,10 @@ class HomeFeedService(
         val cacheKey = userId to channelCfg.id
         val contStamp = rowStamp(userId)  // Phase 229 (FR-229-3), Phase 269
         channelContentCache[cacheKey]?.takeIf {
-            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && (now - it.builtAt) < FEED_TTL_MS
+            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && (now - it.builtAt) < FEED_TTL_MS
         }?.let { return it.heroes to it.rows }
-        val (heroes, rows) = buildChannelContent(device, config, channelCfg, allItems, heroIds)
-        channelContentCache[cacheKey] = ChannelContentEntry(heroes, rows, now, feedVer, cfgHash, allowedHash, contStamp)
+        val (heroes, rows) = buildChannelContent(device, config, channelCfg, allItems, ctx)
+        channelContentCache[cacheKey] = ChannelContentEntry(heroes, rows, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer)
         return heroes to rows
     }
 
@@ -461,7 +467,7 @@ class HomeFeedService(
         config: RaviloConfig,
         device: DeviceData,
         allItems: List<MediaItem>,
-        heroIds: Set<String>,
+        ctx: FeedCtx,
     ): List<Channel> {
         val result = mutableListOf<Channel>()
         for (ch in config.channels.filter { it.enabled }.sortedBy { it.order }) {
@@ -469,8 +475,8 @@ class HomeFeedService(
             // costs a full buildChannelContent (sort + take(30) + MediaCard construction for every row
             // of a channel nobody may ever open). filtered is computed once here and reused by
             // channelHasAnyMatch, matching buildChannelContent's own first line exactly.
-            val filtered = allItems.filter { it.matchesChannel(ch, heroIds) }
-            if (!channelHasAnyMatch(config, device, ch, filtered, allItems, heroIds)) continue
+            val filtered = allItems.filter { it.matchesChannel(ch, ctx) }
+            if (!channelHasAnyMatch(config, device, ch, filtered, allItems, ctx)) continue
             result.add(Channel(
                 id = ch.id,
                 name = ch.name,
@@ -491,15 +497,15 @@ class HomeFeedService(
         config: RaviloConfig,
         channelCfg: ChannelConfig,
         allItems: List<MediaItem>,
-        heroIds: Set<String>,
+        ctx: FeedCtx,
     ): Pair<List<Hero>, List<Row>> {
-        val filtered = allItems.filter { it.matchesChannel(channelCfg, heroIds) }
+        val filtered = allItems.filter { it.matchesChannel(channelCfg, ctx) }
         val pageHero = channelCfg.pageHero
         val heroes   = if (pageHero?.enabled == true && pageHero.items.isNotEmpty())
             buildHeroesFromList(pageHero.items, allItems)
         else
             emptyList()
-        val rows = buildRows(config, device, filtered, channelFilter = channelCfg)
+        val rows = buildRows(config, device, filtered, channelFilter = channelCfg, ctx)
         return heroes to rows
     }
 
@@ -520,7 +526,7 @@ class HomeFeedService(
         channelCfg: ChannelConfig,
         filtered: List<MediaItem>,
         libraryAll: List<MediaItem>,
-        heroIds: Set<String>,
+        ctx: FeedCtx,
     ): Boolean {
         val pageHero = channelCfg.pageHero
         if (pageHero?.enabled == true && pageHero.items.isNotEmpty() && buildHeroesFromList(pageHero.items, libraryAll).isNotEmpty()) return true
@@ -530,7 +536,7 @@ class HomeFeedService(
         // DEB-1264 (FR-4): the tag filter applies here too, or a collection counts as non-empty for a title its own row hides.
         fun continueRowNonEmpty(hideTags: List<String>): Boolean {
             val canonical = visibleContinueList(device)
-            return canonical.any { it.mediaItem.matchesChannel(channelCfg, heroIds) && !it.mediaItem.hiddenBy(hideTags) }
+            return canonical.any { it.mediaItem.matchesChannel(channelCfg, ctx) && !it.mediaItem.hiddenBy(hideTags) }
         }
 
         // DEB-5003 (FR-4): a Newly Added row counts only while at least one candidate survives its list.
@@ -550,7 +556,7 @@ class HomeFeedService(
             if (sys.newly.show && newlyRowNonEmpty(sys.newly.hideTags)) return true
             return channelRows.items.filter { it.enabled }.any { rowCfg ->
                 if (rowCfg.kind == RowKind.RECOMMENDED) recommendedIn(device, filtered).isNotEmpty()
-                else filtered.any { matchesConfiguredRow(it, rowCfg, heroIds, cascade) }
+                else filtered.any { matchesConfiguredRow(it, rowCfg, ctx, cascade) }
             }
         }
 
@@ -563,7 +569,7 @@ class HomeFeedService(
             when (rowCfg.kind) {
                 RowKind.CONTINUE -> continueRowNonEmpty(rowCfg.hideTags)
                 RowKind.NEWLY_ADDED -> newlyRowNonEmpty(newlyHide, rowCfg.mediaKind)  // null mediaKind splits into Movies/Series
-                RowKind.GENRE, RowKind.CUSTOM -> filtered.any { matchesConfiguredRow(it, rowCfg, heroIds, cascade) }
+                RowKind.GENRE, RowKind.CUSTOM -> filtered.any { matchesConfiguredRow(it, rowCfg, ctx, cascade) }
                 RowKind.RECOMMENDED -> recommendedIn(device, filtered).isNotEmpty()
             }
         }
@@ -580,9 +586,9 @@ class HomeFeedService(
         device: DeviceData,
         all: List<MediaItem>,
         channelFilter: ChannelConfig?,
+        ctx: FeedCtx,
     ): List<Row> {
         val channelRows = channelFilter?.rows
-        val heroIds = config.heroes.map { it.itemId }.toSet()  // Phase R86-C: hoist out of CUSTOM-row loop
         val result = mutableListOf<Row>()
 
         // ── R143/R233/DEB-2850: custom channel — the configured system rows (Continue, Newly Added) and the
@@ -602,13 +608,13 @@ class HomeFeedService(
                         // DEB-5840 (FR-2): the viewer's own removals leave first, so a hidden title never takes a slot.
                         val canonical = visibleContinueList(device)
                         // DEB-1264 (FR-4): tag filter after the channel filter, before the cap; Home's list does not apply here (FR-3).
-                        val cont = canonical.filter { it.mediaItem.matchesChannel(channelFilter!!, heroIds) && !it.mediaItem.hiddenBy(sys.cont.hideTags) }.capped()
+                        val cont = canonical.filter { it.mediaItem.matchesChannel(channelFilter!!, ctx) && !it.mediaItem.hiddenBy(sys.cont.hideTags) }.capped()
                         if (cont.cards.isNotEmpty()) result.add(Row("continue", "Continue Watching", RowKind.CONTINUE, cont.cards, seedTotalCount = cont.total))
                     }
                     CHANNEL_ORDER_NEWLY -> if (sys.newly.show) addNewlyAddedRows(result, all, merge = sys.newly.merge, titlePrefix = sys.newly.title, hideTags = sys.newly.hideTags)  // DEB-5003 (FR-3), DEB-6513 (FR-3)
                     else -> for (rowCfg in enabledItems.filter { it.id == token }) {
                         if (rowCfg.kind == RowKind.RECOMMENDED) buildRecommendedRow(rowCfg, device, all, channelFilter)?.let { result.add(it) }
-                        else result.addAll(buildFilterRows(rowCfg, all, heroIds, channelFilter))
+                        else result.addAll(buildFilterRows(rowCfg, all, ctx, channelFilter))
                     }
                 }
             }
@@ -629,7 +635,7 @@ class HomeFeedService(
                     // there. Previously unfiltered in every inherit-mode case (R202 FR-RV-R2-1): correct
                     // on Home, wrong on a channel page, which is what R233's live report hit.
                     val canonical = visibleContinueList(device)   // DEB-5840 (FR-2)
-                    val filtered = if (channelFilter != null) canonical.filter { it.mediaItem.matchesChannel(channelFilter, heroIds) } else canonical
+                    val filtered = if (channelFilter != null) canonical.filter { it.mediaItem.matchesChannel(channelFilter, ctx) } else canonical
                     // DEB-1264 (FR-3/FR-4): this row's own list — Home's, for a Same as Home collection too.
                     val cont = filtered.filter { !it.mediaItem.hiddenBy(rowCfg.hideTags) }.capped()
                     if (cont.cards.isNotEmpty()) result.add(Row(rowCfg.id, rowCfg.title ?: "Continue Watching", RowKind.CONTINUE, cont.cards, seedTotalCount = cont.total))
@@ -656,7 +662,7 @@ class HomeFeedService(
                     if (cards.isNotEmpty()) result.add(Row(rowCfg.id, rowCfg.title ?: "Newly Added", RowKind.NEWLY_ADDED, cards))
                 }
 
-                RowKind.GENRE, RowKind.CUSTOM -> result.addAll(buildFilterRows(rowCfg, all, heroIds, channelFilter))
+                RowKind.GENRE, RowKind.CUSTOM -> result.addAll(buildFilterRows(rowCfg, all, ctx, channelFilter))
                 RowKind.RECOMMENDED -> buildRecommendedRow(rowCfg, device, all, channelFilter)?.let { result.add(it) }
             }
         }
@@ -732,12 +738,12 @@ class HomeFeedService(
     // [resolvedQuery] lets a caller filtering many items hoist rowCfg.effectiveQuery()'s (cheap but
     // non-trivial — it runs migrateFlatQuery for a legacy row) resolution out of the per-item loop,
     // exactly like the pre-Phase-206 code already did; defaults to resolving it here for a one-off caller.
-    private fun matchesConfiguredRow(item: MediaItem, rowCfg: RowConfig, heroIds: Set<String>, ageRatingCascade: List<String>, resolvedQuery: ConditionGroup? = null): Boolean =
+    private fun matchesConfiguredRow(item: MediaItem, rowCfg: RowConfig, ctx: FeedCtx, ageRatingCascade: List<String>, resolvedQuery: ConditionGroup? = null): Boolean =
         when (rowCfg.kind) {
             // Phase 271 — every label of the title's genres, in any language, so a saved term matches
             // whatever language the title's own names came in.
             RowKind.GENRE -> genreTermsOf(rowCfg).let { terms -> terms.isEmpty() || GenreCatalog.allLabelsOf(item).any { g -> terms.any { t -> g.lowercase().contains(t) } } }
-            RowKind.CUSTOM -> ConditionEvaluator.matches(item, resolvedQuery ?: rowCfg.effectiveQuery(), heroIds, ageRatingCascade, configStore.current.metadata.ageRatingMap) && ConditionEvaluator.kindAdmits(item, rowCfg.mediaKind)
+            RowKind.CUSTOM -> ConditionEvaluator.matches(item, resolvedQuery ?: rowCfg.effectiveQuery(), ctx.heroIds, ageRatingCascade, configStore.current.metadata.ageRatingMap, ctx.collections) && ConditionEvaluator.kindAdmits(item, rowCfg.mediaKind)
             else -> false  // CONTINUE/NEWLY_ADDED: different data source / no per-item query, handled by their own callers
         }
 
@@ -758,8 +764,8 @@ class HomeFeedService(
         val visible = mediaStore.liveItems(device)
         val ch = channelId?.let { id -> config.channels.find { it.id == id } }
         val scoped = if (ch == null) visible else {
-            val heroIds = config.heroes.map { it.itemId }.toSet()
-            visible.filter { it.matchesChannel(ch, heroIds) }
+            val ctx = feedCtx(config)
+            visible.filter { it.matchesChannel(ch, ctx) }
         }
         return service.servedFor(device, scoped)
     }
@@ -790,9 +796,9 @@ class HomeFeedService(
      *  R187: also populates [Row.seedQuery]/[Row.seedMediaKind]/[Row.seedTotalCount] for the "→ See all"
      *  browse page — the total is the pre-[ROW_ITEM_LIMIT] match count, not `cards.size`, so a genuinely
      *  truncated row's tile shows the real number, not the 30-item cap. */
-    private fun buildFilterRows(rowCfg: RowConfig, all: List<MediaItem>, heroIds: Set<String>, channelFilter: ChannelConfig? = null): List<Row> = when (rowCfg.kind) {
+    private fun buildFilterRows(rowCfg: RowConfig, all: List<MediaItem>, ctx: FeedCtx, channelFilter: ChannelConfig? = null): List<Row> = when (rowCfg.kind) {
         RowKind.GENRE -> {
-            val matched = all.filter { matchesConfiguredRow(it, rowCfg, heroIds, configStore.current.metadata.ageRatingCascade) }
+            val matched = all.filter { matchesConfiguredRow(it, rowCfg, ctx, configStore.current.metadata.ageRatingCascade) }
             val cards = matched
                 .let { orderRow(it, rowCfg) }
                 .mapNotNull { it.toMediaCardOrNull() }
@@ -822,7 +828,7 @@ class HomeFeedService(
             // silently stop filtering the moment a row is saved as a tree. Resolved once, outside the
             // per-item filter below (matchesConfiguredRow's resolvedQuery param), same as before Phase 206.
             val query = rowCfg.effectiveQuery()
-            val filtered = all.filter { matchesConfiguredRow(it, rowCfg, heroIds, configStore.current.metadata.ageRatingCascade, resolvedQuery = query) }
+            val filtered = all.filter { matchesConfiguredRow(it, rowCfg, ctx, configStore.current.metadata.ageRatingCascade, resolvedQuery = query) }
             val seed = withChannelSeed(channelFilter, query)
             // DEB-2837 (FR-6) — a split template serves one row per franchise instead of itself (and ignores sort and pins, FR-6.4).
             if (rowCfg.splitBy == RowOrder.SPLIT_FRANCHISE) franchiseRows(rowCfg, filtered, seed, rowCfg.mediaKind ?: channelFilter?.mediaKind)
@@ -874,8 +880,8 @@ class HomeFeedService(
         val config = configService.getConfig(device.jellyfinUserId)
         val channelCfg = channelId?.let { id -> config.channels.find { it.id == id } }
         val scoped = if (channelCfg != null) {
-            val heroIds = config.heroes.map { it.itemId }.toSet()
-            canonical.filter { it.mediaItem.matchesChannel(channelCfg, heroIds) }
+            val ctx = feedCtx(config)
+            canonical.filter { it.mediaItem.matchesChannel(channelCfg, ctx) }
         } else canonical
         // DEB-1264 (FR-5): the list FR-3 picks for this page — a Custom collection's own, otherwise Home's first Continue row.
         val customRows = channelCfg?.rows?.takeIf { it.mode == "custom" }
@@ -1212,7 +1218,7 @@ class HomeFeedService(
         )
     }
 
-    private fun MediaItem.matchesChannel(ch: ChannelConfig, heroIds: Set<String>): Boolean {
+    private fun MediaItem.matchesChannel(ch: ChannelConfig, ctx: FeedCtx): Boolean {
         // Phase 140: the blocks tree (ch.query, or the legacy flat shape migrated on the fly by
         // effectiveQuery()) supersedes the legacy single typed filters — same fallback chain as
         // before, just query-aware so a channel doesn't silently stop filtering the moment it's
@@ -1221,7 +1227,7 @@ class HomeFeedService(
         // only excludes, and a kind with nothing else to filter on admits every item of that kind.
         if (!ConditionEvaluator.kindAdmits(this, ch.mediaKind)) return false
         val query = ch.effectiveQuery()
-        if (query.isLive()) return ConditionEvaluator.matches(this, query, heroIds, configStore.current.metadata.ageRatingCascade, configStore.current.metadata.ageRatingMap)
+        if (query.isLive()) return ConditionEvaluator.matches(this, query, ctx.heroIds, configStore.current.metadata.ageRatingCascade, configStore.current.metadata.ageRatingMap, ctx.collections)
         val typedFilters = ch.filterNetwork != null || ch.filterStudio != null || ch.filterGenre != null || ch.filterTag != null
         if (!typedFilters && ConditionEvaluator.kindOf(ch.mediaKind) != null) return true
         if (ch.filterNetwork != null && network.equals(ch.filterNetwork, ignoreCase = true)) return true

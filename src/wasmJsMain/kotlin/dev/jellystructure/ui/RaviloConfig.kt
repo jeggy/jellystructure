@@ -180,6 +180,7 @@ fun renderRaviloConfig(container: Element, scope: CoroutineScope) {
             return@launch
         }
         facets = loadFacets()
+        wbLoadJellyfinCollectionNames()   // DEB-7144 (FR-6): the row list names a Jellyfin collection, never shows its id
         requestLanguageOptions = runCatching { ConfigApi.get()?.config?.requestLanguage?.intents?.map { it.id to it.label } }.getOrNull().orEmpty()
         // Phase 147/148 §F — the "Live TV on Home" placement section only renders once Live TV is
         // enabled on the Live TV page; that page owns connection + lineup, this one owns placement.
