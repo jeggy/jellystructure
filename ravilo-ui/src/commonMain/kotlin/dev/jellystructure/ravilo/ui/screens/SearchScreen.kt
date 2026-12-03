@@ -188,6 +188,15 @@ internal interface RecentSearchesApi {
     suspend fun clear(): RecentSearches
 }
 
+/** DEB-7178 — the result grids key their cells by id and Compose throws on a repeat, so a title (or face) the answer
+ *  carries twice is kept once, at its first place. The count, the grid and the Back-to-tile index then all read the same list. */
+internal fun SearchResults.withUniqueIds(): SearchResults {
+    val items = items.distinctBy { it.id }
+    val people = people.distinctBy { it.id }
+    return if (items.size == this.items.size && people.size == this.people.size) this
+    else copy(items = items, total = if (total == this.items.size) items.size else total, people = people)
+}
+
 class SearchStore internal constructor(
     private val search: suspend (String) -> SearchResults,
     private val recentApi: RecentSearchesApi?,
@@ -279,13 +288,13 @@ class SearchStore internal constructor(
     private suspend fun runQuery(query: String) {
         _state.value = SearchState.Loading
         _state.value = runCatching {
-            SearchState.Loaded(search(query), query)
+            SearchState.Loaded(search(query).withUniqueIds(), query)
         }.getOrElse { SearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
     }
 
     private suspend fun loadSuggestions() {
         _state.value = runCatching {
-            SearchState.Loaded(search(""), "")
+            SearchState.Loaded(search("").withUniqueIds(), "")
         }.getOrElse { SearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
     }
 
