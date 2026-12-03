@@ -202,8 +202,6 @@ fun main(): Unit = runBlocking {
         concurrency = configStore.current.behavior.scanWorkers.coerceIn(1, 100),
     ) { mediaStore.allItems() }
 
-    signal(SIGTERM, staticCFunction(::onSignal))
-    signal(SIGINT, staticCFunction(::onSignal))
     // Bug fix: writing to a socket whose peer already disconnected raises SIGPIPE, whose default
     // action is to terminate the process outright — a raw POSIX signal, not a Kotlin exception, so it
     // completely bypasses every `catch (e: Throwable)` around the WS read/write loops (see
@@ -896,6 +894,13 @@ fun main(): Unit = runBlocking {
         autofetch = autofetchRuntime,
         jellyfinCollections = jellyfinCollections,
     )
+
+    // DEB-7142 (FR-4) — after startServer, never before it. Ktor's native engine installs its own SIGTERM/SIGINT handler when
+    // it starts, and the later `signal` call wins: with ours installed first, a deploy's SIGTERM ran Ktor's handler, which
+    // never set shutdownRequested, so the loop below never ended, no stop line was written, and `docker stop` SIGKILLed the
+    // process after its 10 s grace. scripts/check-graceful-stop.sh fences it.
+    signal(SIGTERM, staticCFunction(::onSignal))
+    signal(SIGINT, staticCFunction(::onSignal))
 
     // R149: populate Sonarr next-airing data for all TV shows on startup (background, non-blocking).
     // After enriching, nudge all connected Ravilo clients to silently re-pull their home feed.

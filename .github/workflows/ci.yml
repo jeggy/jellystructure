@@ -390,6 +390,9 @@ jobs:
           # on run 36134323199: three downloads at 12:26, 12:43, 12:51). The last prune may take
           # everything -- nothing builds after it. Fenced by scripts/check-docker-cache-ids.sh.
           docker compose -f docker-compose.test.yml build app
+          # DEB-7142 (DEB-7042 FR-4) — a SIGTERM stops the image inside Docker's grace and the log file ends on the stop line.
+          # Ktor's native engine replaces a handler installed before it starts, and a deploy then read as a crash.
+          ./scripts/check-graceful-stop.sh "$(docker compose -f docker-compose.test.yml config --images | grep -- '-app$' | head -n 1)"
           # DEB-5992 FR-8 — on main, and only when this key had no set: what the app build ends with (the restored set plus
           # what it downloaded on top), written out before the prune below deletes the layers it is a cache hit on. Never
           # fails the build; scripts/export-gradle-dep-seed.sh says what it did.
