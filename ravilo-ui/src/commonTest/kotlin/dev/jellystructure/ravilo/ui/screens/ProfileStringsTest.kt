@@ -35,8 +35,12 @@ class ProfileStringsTest {
     }
 
     @Test
-    fun `the role reads Admin and the sign-out copy says name and password`() {
-        assertTrue(t("profile.signout_body", "en").contains("name and password"))
+    fun `the role reads Admin and the sign-out copy does not say how you sign in`() {
+        // DEB-7284 — with single sign-on only there is no name and password to sign in with.
+        for (lang in SUPPORTED_LANGUAGES) {
+            val body = t("profile.signout_body", lang.code)
+            assertFalse(body.contains("password", ignoreCase = true) || body.contains("adgangskode") || body.contains("loyniorð"), "${lang.code}: $body")
+        }
         assertTrue(t("profile.admin", "en") == "Admin")
     }
 }

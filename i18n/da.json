@@ -222,7 +222,7 @@
   "profile.app_language": "App-sprog",
   "profile.app_language_note": "Kun menuer og knapper. Lyd og undertekster følger stadig din profils sprog.",
   "profile.signout_title": "Log ud af denne telefon?",
-  "profile.signout_body": "Dine TV'er og andre enheder forbliver logget ind. For at se her igen logger du ind med dit navn og din adgangskode.",
+  "profile.signout_body": "Dine TV'er og andre enheder forbliver logget ind. Du skal logge ind igen for at se her.",
   "profile.signout_confirm": "Log ud",
   "profile.signout_cancel": "Forbliv logget ind",
   "profile.signed_in_to": "logget ind på {host}",

@@ -222,7 +222,7 @@
   "profile.app_language": "App-mál",
   "profile.app_language_note": "Bert valmyndir og knøttar. Ljóð og undirtekstir fylgja framvegis málunum hjá vanganum.",
   "profile.signout_title": "Rita út av hesi telefonini?",
-  "profile.signout_body": "Sjónvørp og aðrar eindir tínar eru framvegis innritaðar. Fyri at hyggja her aftur ritar tú inn við navni og loyniorði.",
+  "profile.signout_body": "Sjónvørp og aðrar eindir tínar eru framvegis innritaðar. Tú mást rita inn aftur fyri at hyggja her.",
   "profile.signout_confirm": "Rita út",
   "profile.signout_cancel": "Verð verandi innritað",
   "profile.signed_in_to": "innritað á {host}",

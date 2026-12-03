@@ -231,7 +231,7 @@
   "profile.app_language": "App language",
   "profile.app_language_note": "Menus and buttons only. Audio and subtitles keep following your profile's languages.",
   "profile.signout_title": "Sign out of this phone?",
-  "profile.signout_body": "Your TVs and other devices stay signed in. To watch here again you sign in with your name and password.",
+  "profile.signout_body": "Your TVs and other devices stay signed in. You will need to sign in again to watch here.",
   "profile.signout_confirm": "Sign out",
   "profile.signout_cancel": "Stay signed in",
   "profile.signed_in_to": "signed in to {host}",

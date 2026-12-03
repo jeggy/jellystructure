@@ -195,3 +195,16 @@ after the build.
   190–232 dp tall — not 2:3 — because `Tile`'s width yields to the 112 dp box and its height does not.
   Whether that is what the Pixel actually shows needs a look on the device before anyone calls it a defect;
   if it is one, it is its own amendment, since it changes what a viewer sees.
+
+## Amended 2026-12-03 (DEB-7284) — the sign-out line no longer says how you sign in
+
+Found on DEB-6597: with `sign_in_sso_only` on (`sign-in-can-be-single-sign-on-only.md`), the confirm still said *To
+watch here again you sign in with your name and password*, and the screen after it offers only the single sign-on
+button. That is the line FR-5 of that spec keeps off the sign-in screen, left over on the dialog.
+
+**FR-R304-3 and FR-R304-6 change in the sentence, not in the sheet.** The body reads *Your TVs and other devices stay
+signed in. You will need to sign in again to watch here.* (da, fo alike). It says nothing about *how*, so it is true
+whether the server asks for a password or for single sign-on only, and the dialog does not have to learn the switch.
+FR-R304-6's rule — no Jellyfin in a viewer string — is unchanged; its example of the sign-out copy saying *your name
+and password* is retired. The same key (`profile.signout_body`) is drawn on the phone, the desktop sidebar and its
+settings window, the TV's confirm, and `SettingsScreen`, so one edit covers all of them.
