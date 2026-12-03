@@ -6,6 +6,12 @@ Task: DEB-7166
 > applied properly, so jellyfin sees it as well. I don't fully know the difference between Song/Album/Artist tags and so
 > on. So please investigate that properly as well before creating this task to be implemented. I just want to be sure
 > that I can tag music and then give access via tags for specific users."*
+>
+> And on the same task, 2026-12-03 (comment `36bb7447`): *"But I only bought the song. I would like to be able to tag a
+> song or an album or an artist and it will have effect in jellyfin and ravilo. […] If I tag a song, does that mean in
+> ravilo, the album will not be shown? I would like it to be shown. So it's just that the album only contains 1 song
+> […]. But if the album is tagged then all songs are available and same one level up, artist is tagged, then all albums
+> and songs are available."*
 
 The ask came from a song the owner tagged in the admin. The tag was on the owner's own account's allowed list, and
 the song still could not be found in Jellyfin. That is what DEB-3701 built: a music tag lives only in jellystructure's
@@ -18,7 +24,8 @@ Backend and admin. This spec covers four things:
 
 1. It sends every jellystructure tag on a song, album or artist to Jellyfin (FR-1 to FR-4).
 2. It lets an **artist** carry jellystructure tags, beside songs and albums (FR-5).
-3. It makes Ravilo's music visibility read those tags the way Jellyfin does (FR-6).
+3. It makes Ravilo decide each song the way Jellyfin does, and show an album or an artist **when the viewer can hear
+   at least one of its songs**, holding only those songs (FR-6).
 4. It extends the filter-tag disagreement finding to music (FR-7).
 
 - **Amends** `songs-and-albums-carry-jellystructure-tags-and-a-tag-has-a-scope.md` (DEB-3701), D2, D4 and FR-10.
@@ -62,10 +69,15 @@ blocked list `[paidtag]`.
   shared NFO parser), the same way films get theirs from `movie.nfo`.
 
 **What this means for the owner** (this goes into the admin's help text, FR-5):
-- To share a purchased album with chosen accounts, **tag the album**.
-- To share everything by one artist, **tag the artist**.
-- **Tag a song** only for a single loose track. An allowed-list account then finds it under Songs and in search, but
-  not under its album or artist.
+- **Tag a song** to share that one song. **Tag an album** to share all its songs, or **tag an artist** to share
+  everything in their folder.
+- **In Ravilo** (FR-6), the account sees a tagged song inside its album and under its artist. The album then holds
+  only the songs the account can hear: one song, if only one is tagged.
+- **In Jellyfin's own apps**, a song-only tag shows the song under Songs and in search, and it plays, but its album
+  and artist do not appear. Jellyfin cannot show an album without letting the account into all of it: an album's tag
+  reaches every song below it, and a song's tag reaches nothing above it. jellystructure cannot change that without
+  exposing the album's other songs. Ravilo is where the household listens, so FR-6 is where the owner's album view
+  is delivered.
 - **To give an account access:** put the tag on that account's allowed list in Jellyfin.
 - **To keep the music from everyone else:** an account with an allowed list already cannot see it unless the tag is on
   that list. An account with **no** lists sees everything, so to hide the music from such an account, put the tag on
@@ -117,21 +129,34 @@ blocked list `[paidtag]`.
   with this tag on their allowed list can play it; accounts with it on their blocked list can't. An album's tag covers
   its songs, an artist's covers everything in their folder."*
 
-**FR-6 — Ravilo shows music by the same rule as Jellyfin** (amends `a-tag-filter-holds-on-every-ravilo-surface.md`
-FR-2).
-- **An item's tags, for this purpose:**
-  - **song:** its own tags, its album's, and its album's artist's;
-  - **album:** its own and its artist's;
-  - **artist:** its own.
+**FR-6 — Ravilo decides each song as Jellyfin does, and shows the album and artist around it** (amends
+`a-tag-filter-holds-on-every-ravilo-surface.md` FR-2, and reads its FR-1 for music as below).
+- **A song is playable** to a device when, after the library grant:
+  - none of the song's tags is on the device's blocked list; and
+  - the allowed list is empty, or it shares at least one tag with the song's tags.
 
-  The album's artist is the folder artist, the one whose folder holds the album, as in Jellyfin.
-- **The rule.** After the library grant, an item is visible to a device when:
-  - none of those tags is on its blocked list; and
-  - its allowed list is empty, or it shares at least one tag with that list.
+  A song's tags, for this purpose, are its own, its album's and its folder artist's: the artist whose folder holds the
+  album, as in Jellyfin. This is exactly Jellyfin's rule, so every song Ravilo offers is one Jellyfin streams to that
+  account.
+- **An album or an artist is shown** when it holds at least one playable song, and it then holds **only** those songs:
+  - the album page, its track list, its track count and duration, *Play*, *Shuffle* and queueing hold only them;
+  - the artist page and its album list, top songs and radio hold only them too;
+  - the cover, artist image and backdrop come from jellystructure (`/api/tv/image/music/…`), so they load for a
+    partly visible album.
 
-  This replaces *"a viewer whose allowed list is non-empty sees no music"* and *"a blocked list alone hides none"*.
-- **One predicate.** `musicVisible` takes the item's tags and the device's two lists, and every music caller passes
-  them, as FR-2 already required.
+  So a tag reaches down and the view reaches up:
+  - a tagged **song** brings its album and artist into view, holding that one song;
+  - a tagged **album** brings all its songs and its artist into view, the artist holding that album;
+  - a tagged **artist** brings everything in their folder.
+
+  A blocked song leaves its album in view with the rest of its songs. An album whose every song is blocked disappears.
+- **Tag-filter FR-1 for music** reads: a song is offered only if Jellyfin would let that account play it, and an album
+  or artist is shown only as a container of such songs. It never shows a song name the account cannot play.
+- **This replaces** *"a viewer whose allowed list is non-empty sees no music"* and *"a blocked list alone hides none"*.
+- **One predicate.** `musicVisible` decides a song from its tags and the device's two lists. Album and artist
+  visibility is derived from their playable songs and never decided separately. Every music caller goes through it,
+  as FR-2 already required: home, albums, artists, tracks, genres, search, album and artist pages, lyrics, playlist
+  entries, play, favourite and sessions.
 - **The music caches.** A tag change on a song, album or artist invalidates the music caches, the same way a policy-hash
   change does, so a newly tagged album appears within the existing five-minute window (tag-filter FR-8).
 - **What still holds:** audiobooks are unchanged. The access line on Users & devices reads *Music: tagged only*
@@ -159,18 +184,26 @@ music, and a block-listed device sees less.
 4. **Repair.** The FR-4 pass puts back a tag removed in Jellyfin, and takes off a jellystructure-named tag that the
    record no longer has.
 5. **Artist writers.** `MusicJsTagsTest`'s closed list holds with `artist`. A sixth writer is still a failure.
-6. **Ravilo.** On the stand-in library of the measured section above, an allowed-list device gets the table's middle column from
-   `/api/tv` music home, albums, artists, tracks and search, and a blocked-list device loses the right-hand column. A
-   device with no lists sees everything, exactly as before.
-7. **Owner check, after deploy.** The owner tags the purchased album (not only the song). The owner's account, with
-   that tag on its allowed list, then finds the album in Jellyfin's web client and in Ravilo, and plays a song from it.
-   An account with no lists and the tag on its blocked list does not see it.
+6. **Ravilo** (`linuxX64Test`, on the stand-in library of the measured section above, with `/api/tv` music home,
+   albums, artists, tracks, album and artist pages, and search):
+   - **Song tagged** (`AlbumA`'s first song): an allowed-list device sees `ArtistA` holding `AlbumA`, and `AlbumA`
+     holds that one song, with a track count of 1. `AlbumB`, `ArtistB` and the album's other song are nowhere,
+     including search.
+   - **Album tagged** (`AlbumB`): the device sees `ArtistA` holding `AlbumB` with all its songs.
+   - **Artist tagged** (`ArtistB`): the device sees `ArtistB`, `AlbumC` and all its songs.
+   - **Blocked list:** a blocked-list device loses the tagged song and keeps `AlbumA` with its other song. With the
+     album tagged, it loses the album.
+   - A device with no lists sees everything, exactly as before.
+7. **Owner check, after deploy.** The owner's account has the tag on its allowed list.
+   - **Ravilo:** the tagged song's album appears, holding that song, and the song plays.
+   - **Jellyfin's web client:** the song appears under Songs and in search, and plays.
+   - **An account with no lists** and the tag on its blocked list sees the album without that song.
 
 ## Build order
 
 One engineer, in order. Each slice is `blocked` by the one before it.
 
-1. **Songs and albums reach Jellyfin:** FR-1 to FR-4, for songs and albums. This alone fixes the owner's report in
-   Jellyfin.
-2. **Ravilo follows:** FR-6 and FR-7.
+1. **Songs and albums reach Jellyfin:** FR-1 to FR-4, for songs and albums. This alone makes the tagged song
+   findable and playable in Jellyfin.
+2. **Ravilo follows:** FR-6 and FR-7. The tagged song then shows inside its album in Ravilo.
 3. **Artists:** FR-5, FR-2's `artist.nfo` leg, and FR-6's artist term.
