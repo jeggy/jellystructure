@@ -43,6 +43,10 @@ class MusicTagSync(
     private val mutex = Mutex()
     private var lastPassAt: Long? = null
 
+    /** DEB-7316 — items whose read answered 404 since the last [takeNotFound]. Touched only under [mutex]. */
+    private var notFound = 0
+    private fun takeNotFound(): Int = notFound.also { notFound = 0 }
+
     /** Start listening to the store. */
     fun attach() { store.onJsTagsChanged = ::note }
 
@@ -71,12 +75,16 @@ class MusicTagSync(
 
     private class Target(val url: String, val token: String, val userId: String)
 
-    /** Where to send, or null while Jellyfin is not configured or answers no account: the next pass finds the difference. */
+    /** Where to send, or null while Jellyfin is not configured or answers no account: the next pass finds the difference. The account is one that sees every item. */
     private suspend fun target(): Target? {
         val keys = configStore.current.apiKeys
         if (keys.jellyfinUrl.isBlank() || keys.jellyfinToken.isBlank()) return null
         val users = jellyfin.getUsersOrNull(keys.jellyfinUrl, keys.jellyfinToken) ?: return null
-        val user = users.firstOrNull { it.policy.isAdministrator } ?: users.firstOrNull() ?: return null
+        // DEB-7316 — the read is made as this account, and Jellyfin answers 404 for an item the account's tag lists hide. An administrator
+        // with allowed tags cannot see a song that has none of them, so it could never be given its first one: the first administrator
+        // is only the pick when no account sees everything.
+        val user = users.firstOrNull { it.policy.isAdministrator && it.policy.allowedTags.isEmpty() && it.policy.blockedTags.isEmpty() }
+            ?: users.firstOrNull { it.policy.isAdministrator } ?: users.firstOrNull() ?: return null
         return Target(keys.jellyfinUrl, keys.jellyfinToken, user.id)
     }
 
@@ -107,11 +115,12 @@ class MusicTagSync(
         val t = target() ?: return 0
         var ok = 0
         for ((id, removed) in items) if (sendOne(t, id, removed)) ok++
-        if (ok < items.size) Logger.warn("music tags: ${items.size - ok} of ${items.size} item(s) were not sent; the next pass tries again", "music")
+        val gone = takeNotFound()
+        if (ok < items.size) Logger.warn("music tags: ${items.size - ok} of ${items.size} item(s) were not sent${notFoundNote(gone)}; the next pass tries again", "music")
         return ok
     }
 
-    /** One item: its album's NFO when that is ours to write, else the item update. True when Jellyfin has the tags, or the item is not Jellyfin's to have. */
+    /** One item: its album's NFO when that is ours to write, else the item update. True when Jellyfin has the tags, or the item is not Jellyfin's to have (missing here, a credit-only artist). A 404 from Jellyfin is false and counted. */
     private suspend fun sendOne(t: Target, id: String, removed: Set<String>): Boolean {
         val snap = store.snapshot()
         val album = snap.albums[id]
@@ -126,8 +135,12 @@ class MusicTagSync(
             return jellyfin.refreshItem(t.url, t.token, id, full = true)   // …and the one artist
         val wanted = snap.jsTagsOf(id)
         val ours = definedTags().toHashSet().also { it += removed; it += wanted }
-        return jellyfin.updateItemTags(t.url, t.token, t.userId, id) { had -> had.filter { it !in ours } + wanted } != ItemTagsResult.FAILED
+        val result = jellyfin.updateItemTags(t.url, t.token, t.userId, id) { had -> had.filter { it !in ours } + wanted }
+        if (result == ItemTagsResult.NOT_FOUND) notFound++   // counted, said once per pass (DEB-7316); the next pass looks again
+        return result == ItemTagsResult.UPDATED || result == ItemTagsResult.UNCHANGED
     }
+
+    private fun notFoundNote(n: Int) = if (n > 0) " ($n answered 404: not an item the checking account can see now)" else ""
 
     /** DEB-7166 (FR-7) — one present album or song, as a finding names it. */
     class Subject(val id: String, val title: String)
@@ -186,7 +199,7 @@ class MusicTagSync(
         val items = LinkedHashMap<String, Set<String>>()
         diff.missingInJellyfin.forEach { items[it.id] = emptySet() }
         diff.missingHere.forEach { items[it.id] = setOf(actual) }
-        items.count { (id, removed) -> sendOne(t, id, removed) }
+        items.count { (id, removed) -> sendOne(t, id, removed) }.also { takeNotFound() }
     }
 
     private suspend fun runPass(): Int {
@@ -204,7 +217,8 @@ class MusicTagSync(
         }
         if (problems.isEmpty()) return 0
         val sent = problems.count { (id, extra) -> sendOne(t, id, extra) }
-        Logger.info("music tags: ${problems.size} item(s) differed from Jellyfin, $sent repaired", "music")
+        // One line for the whole pass: a 404 per item filled 63 % of the Activity ring after the first pass (DEB-7316).
+        Logger.info("music tags: ${problems.size} item(s) differed from Jellyfin, $sent repaired${notFoundNote(takeNotFound())}", "music")
         return sent
     }
 

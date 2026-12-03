@@ -4,6 +4,9 @@ import dev.jellystructure.auth.JellyfinClient
 import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.db.createDatabase
 import dev.jellystructure.io.FileIo
+import dev.jellystructure.jobs.WsBroadcaster
+import dev.jellystructure.log.Logger
+import dev.jellystructure.media.ActivityLog
 import dev.jellystructure.media.ArtworkDownloader
 import dev.jellystructure.media.JsTag
 import dev.jellystructure.media.JsTagStore
@@ -24,6 +27,8 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -48,7 +53,10 @@ class MusicTagSyncTest {
     private val created = ArrayList<String>()
     private var nth = 0
 
+    private var previousActivity: ActivityLog? = null
+
     @AfterTest fun tearDown() {
+        Logger.activityLog = previousActivity
         dev.jellystructure.db.closeLastDatabaseForTests()
         created.forEach { runCatching { platform.posix.remove(it) } }
     }
@@ -61,6 +69,12 @@ class MusicTagSyncTest {
     private class Jellyfin(val tags: MutableMap<String, MutableList<String>> = HashMap()) {
         val calls = ArrayList<String>()
         var failWrites = false
+        /** Every read of one item, by id (DEB-7316). */
+        val gets = ArrayList<String>()
+        /** The accounts `GET /Users` answers, as JSON. */
+        var usersJson = """[{"Id":"u1","Name":"admin","Policy":{"IsAdministrator":true}}]"""
+        /** An account whose tag lists hide an item that carries none of [visibleTags] answers 404 for it (Jellyfin's behaviour, DEB-7238). */
+        val hiddenUnless = HashMap<String, Set<String>>()
         val posts get() = calls.filter { it.startsWith("POST /Items/") && !it.contains("/Refresh") }
         val refreshes get() = calls.filter { it.contains("/Refresh") }
     }
@@ -69,13 +83,16 @@ class MusicTagSyncTest {
         val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") {
             routing {
                 get("/Users") {
-                    call.respondText("""[{"Id":"u1","Name":"admin","Policy":{"IsAdministrator":true}}]""", ContentType.Application.Json)
+                    call.respondText(fake.usersJson, ContentType.Application.Json)
                 }
                 get("/Items/{id}") {
                     // Jellyfin 12.1 answers 400 to the read without a user (DEB-4074).
                     if (call.request.queryParameters["userId"] == null) return@get call.respond(HttpStatusCode.BadRequest)
                     val id = call.parameters["id"]!!
+                    fake.gets += "$id as ${call.request.queryParameters["userId"]}"
                     val t = fake.tags[id] ?: return@get call.respond(HttpStatusCode.NotFound)
+                    val sees = fake.hiddenUnless[call.request.queryParameters["userId"]]
+                    if (sees != null && t.none { it in sees }) return@get call.respond(HttpStatusCode.NotFound)
                     call.respondText("""{"Id":"$id","Name":"Name of $id","Type":"Audio","LockData":false,"Tags":${JsonArray(t.map { kotlinx.serialization.json.JsonPrimitive(it) })}}""", ContentType.Application.Json)
                 }
                 get("/Items") {
@@ -324,6 +341,62 @@ class MusicTagSyncTest {
             r.sync.afterScan(setOf("new"))
             assertEquals(listOf("paid"), fake.tags["new"].orEmpty().toList())
             assertEquals(1, fake.posts.count { it.startsWith("POST /Items/new ") }, "sent once, not once by the carry and again by the scan: ${fake.posts}")
+        }
+    }
+
+    // ── DEB-7316: a 404 is counted and said once, never retried before the next pass ──
+
+    private fun <T> withRing(block: suspend (ActivityLog) -> T): T = runBlocking {
+        previousActivity = Logger.activityLog
+        val ring = ActivityLog(file("activity.json"), WsBroadcaster(), CoroutineScope(Dispatchers.Default))
+        Logger.activityLog = ring
+        block(ring)
+    }
+
+    @Test
+    fun items_jellyfin_answers_404_for_are_said_once_per_send_and_per_pass_and_read_once_each_until_the_next_pass() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf()))   // t2, t3 and t4 are not Jellyfin's to tag now
+        withRing { ring ->
+            withJellyfin(fake) { cfg ->
+                val r = rig(cfg, listOf(album("a1")), listOf(track("t1"), track("t2"), track("t3"), track("t4")))
+                r.service.add(MusicJsTagRow.TRACK, listOf("t1", "t2", "t3", "t4"), "paid")
+                assertEquals(1, r.sync.drain())
+                assertEquals(listOf("t1", "t2", "t3", "t4"), fake.gets.map { it.substringBefore(" ") }, "one read each, no retry in the send: ${fake.gets}")
+                val lines = ring.list(1, 100, null, null).entries.map { it.message }
+                assertTrue(lines.none { "updateItemTags" in it }, "no line per item: $lines")
+                assertEquals(1, lines.count { it.startsWith("music tags: 3 of 4 item(s) were not sent") && "3 answered 404" in it }, "$lines")
+
+                fake.gets.clear()
+                assertEquals(0, r.sync.drain(), "nothing queued, nothing read")
+                assertEquals(0, r.sync.pass(), "the first pass runs, and repairs none: t2, t3 and t4 are still missing from Jellyfin")
+                assertEquals(listOf("t2", "t3", "t4"), fake.gets.map { it.substringBefore(" ") })
+                val afterPass = ring.list(1, 100, null, null).entries.map { it.message }
+                assertEquals(1, afterPass.count { it.startsWith("music tags: 3 item(s) differed from Jellyfin, 0 repaired (3 answered 404") }, "$afterPass")
+                assertTrue(afterPass.none { "updateItemTags" in it })
+
+                fake.gets.clear()
+                r.now[0] += MusicTagSync.INTERVAL_MS - 1
+                r.sync.pass()
+                assertTrue(fake.gets.isEmpty(), "not retried before the next pass: ${fake.gets}")
+                r.now[0] += 1
+                r.sync.pass()
+                assertEquals(listOf("t2", "t3", "t4"), fake.gets.map { it.substringBefore(" ") }, "the next pass looks again")
+            }
+        }
+    }
+
+    @Test
+    fun the_checking_account_is_an_administrator_whose_tag_lists_hide_nothing() {
+        // The first administrator has an allowed list (DEB-7238): an untagged song is a 404 for it, so it could never be given its first tag.
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf()))
+        fake.usersJson = """[{"Id":"u1","Name":"admin","Policy":{"IsAdministrator":true,"AllowedTags":["paid"]}},{"Id":"u2","Name":"admin2","Policy":{"IsAdministrator":true}}]"""
+        fake.hiddenUnless["u1"] = setOf("paid")
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1")))
+            r.service.add(MusicJsTagRow.TRACK, listOf("t1"), "paid")
+            assertEquals(1, r.sync.drain())
+            assertEquals(listOf("t1 as u2"), fake.gets)
+            assertEquals(listOf("paid"), fake.tags["t1"].orEmpty().toList())
         }
     }
 

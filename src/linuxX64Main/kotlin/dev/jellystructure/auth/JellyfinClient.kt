@@ -324,8 +324,12 @@ data class TokenCheckResult(
     val error: String? = null,
 )
 
-/** DEB-7166 — what [JellyfinClient.updateItemTags] did: sent the new tags, found them already there, or could not. */
-enum class ItemTagsResult { UPDATED, UNCHANGED, FAILED }
+/**
+ * DEB-7166 — what [JellyfinClient.updateItemTags] did: sent the new tags, found them already there, or could not.
+ * DEB-7316 — [NOT_FOUND] is the read's 404: Jellyfin has no such item *for that account* (gone, or hidden by its tag lists). It is not a
+ * failure to log item by item; the caller counts it and says so once.
+ */
+enum class ItemTagsResult { UPDATED, UNCHANGED, FAILED, NOT_FOUND }
 
 class JellyfinClient(
     /** DEB-5540 (FR-3) — how long after the last request the coalesced library refresh fires. Tests shorten it. */
@@ -1024,14 +1028,15 @@ class JellyfinClient(
      * route answers 400 without a user, so [userId] is any account), only `Tags` is replaced by what [change] answers for the tags
      * it holds, and the whole item goes back to `POST /Items/{id}`, because Jellyfin replaces the item with the body it is given
      * (see [renameCollection]). No field is locked and no other field is touched. When the answer is the tags the item has, nothing
-     * is posted. Verified against Jellyfin 12.1.0, 2026-12-03 (DEB-7166): the tags set this way survive a scan and *Replace all
+     * is posted. A 404 on the read answers [ItemTagsResult.NOT_FOUND] and logs nothing (DEB-7316). Verified against Jellyfin 12.1.0, 2026-12-03 (DEB-7166): the tags set this way survive a scan and *Replace all
      * metadata* on a song.
      */
     suspend fun updateItemTags(baseUrl: String, token: String, userId: String, itemId: String, change: (List<String>) -> List<String>): ItemTagsResult {
         val base = baseUrl.trimEnd('/')
         val item = try {
-            httpGet("$base/Items/${itemId.encodeURLParameter()}?userId=${userId.encodeURLParameter()}") { jellyfinAuth(token) }
-                .bodyOrNull<kotlinx.serialization.json.JsonObject>("updateItemTags")
+            val read = httpGet("$base/Items/${itemId.encodeURLParameter()}?userId=${userId.encodeURLParameter()}") { jellyfinAuth(token) }
+            if (read.status.value == 404) return ItemTagsResult.NOT_FOUND   // DEB-7316: one line per pass from the caller, not one per item here
+            read.bodyOrNull<kotlinx.serialization.json.JsonObject>("updateItemTags")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
