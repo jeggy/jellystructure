@@ -156,6 +156,19 @@ each account's own answer (DEB-1854 FR-2) returns with the next `config_changed`
   asks for a code again.
 - *Add user* opens the same screen under the same rules.
 
+- **2026-12-03, found on DEB-6597 (DEB-7283):**
+  - **The first rule needs an answer.** It holds once an answer in the same process has said `passwordSignIn: false`.
+    A cold start that cannot read the server has no answer, so the setting is unknown and *Sign in with a password
+    instead* is drawn beside **Retry**, as FR-5 draws the form after a failed read. The answer is never stored, as
+    FR-7 says for Samsung: a remembered setting would be wrong as soon as the switch changes while the TV is off. Once
+    a read succeeds, the screen draws by its answer.
+  - **A 403 `sso_only` from the password form returns the TV to the code screen**, which asks for a fresh code and
+    draws by its answer, as FR-7 does on Samsung. It is not shown as a wrong password or as *Couldn't reach the
+    server*. The TV does not take FR-5's redraw: a TV starts no provider itself (DEB-2233 FR-12), so that redraw would
+    show provider buttons that start nothing, or the *not available* line while the code works.
+  - FR-11's Android TV line gains both: a cold start that cannot reach the server draws the button beside **Retry**,
+    and a 403 `sso_only` from the form lands on the code screen with no password button.
+
 **FR-7 — The Samsung code screen with `passwordSignIn: false`.**
 - It draws as DEB-4719's code-only install does: no *Sign in with a password instead*, with the code first.
 - This holds for **this answer only** and is never stored. The server's setting can change; DEB-4719's stored fact is
