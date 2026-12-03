@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -120,6 +122,7 @@ fun TvSignInScreen(
     val passwordFR = remember { FocusRequester() }
     val retryFR = remember { FocusRequester() }
     val tryAgainFR = remember { FocusRequester() }
+    val screenFR = remember { FocusRequester() }
     val unreachable = state is TvSignInState.Unreachable
     val codeOff = state is TvSignInState.CodeOff
     // Retry is the way out of an error; otherwise the password button is where focus starts and stays. With the server on single sign-on only there is no password button: Retry, Try again, or nothing.
@@ -128,14 +131,17 @@ fun TvSignInScreen(
             codeOff -> requestFocusRetrying(scope, tryAgainFR)
             unreachable -> requestFocusRetrying(scope, retryFR)
             passwordSignIn -> requestFocusRetrying(scope, passwordFR)
+            // Nothing on the screen to focus (single sign-on only): the screen itself holds focus, so Back reaches its handler (DEB-7282, FR-6).
+            onBack != null -> requestFocusRetrying(scope, screenFR)
         }
     }
     val back: (() -> Unit)? = onBack
-    val backKey = Modifier.onKeyEvent { ev ->
-        if (back != null && ev.key == Key.Back) { if (ev.type == KeyEventType.KeyDown) back(); true } else false
+    // On the preview pass of the screen, not on the buttons: with single sign-on only nothing on the code screen holds focus, and a bubbling handler on a button never sees Back then (DEB-7282, FR-6).
+    val backKey = if (back == null) Modifier else Modifier.onPreviewKeyEvent { ev ->
+        if (ev.key == Key.Back) { if (ev.type == KeyEventType.KeyDown) back(); true } else false
     }
 
-    Box(Modifier.fillMaxSize().background(colors.background).testTag(TvSignInTags.SCREEN)) {
+    Box(Modifier.fillMaxSize().then(backKey).focusRequester(screenFR).focusable().background(colors.background).testTag(TvSignInTags.SCREEN)) {
         // Vertical padding keeps the focus ring clear of the overscan a set may still crop (design report, defect 3).
         Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 28.dp)) {
             Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -170,25 +176,25 @@ fun TvSignInScreen(
             ) {
                 if (unreachable) RaviloButton(
                     label = str("action.retry"), focusRequester = retryFR, style = ButtonStyle.PRIMARY,
-                    modifier = Modifier.testTag(TvSignInTags.RETRY).then(backKey),
+                    modifier = Modifier.testTag(TvSignInTags.RETRY),
                     onSelect = { attempt++ },
                 )
                 if (codeOff) RaviloButton(
                     label = str("tvsignin.try_again"), focusRequester = tryAgainFR, style = ButtonStyle.PRIMARY,
-                    modifier = Modifier.testTag(TvSignInTags.TRY_AGAIN).then(backKey),
+                    modifier = Modifier.testTag(TvSignInTags.TRY_AGAIN),
                     onSelect = { attempt++ },
                 )
                 // DEB-6523 (FR-6) — not drawn while the server signs in with single sign-on only: under the code, or beside Retry.
                 if (passwordSignIn) RaviloButton(
                     label = str("tvsignin.password_instead"), focusRequester = passwordFR, style = ButtonStyle.GHOST,
-                    modifier = Modifier.testTag(TvSignInTags.PASSWORD).then(backKey),
+                    modifier = Modifier.testTag(TvSignInTags.PASSWORD),
                     onSelect = { passwordOpen = true },
                 )
                 // DEB-4912 (FR-12) — with the hook on, Apps is one press away, so Android's Wi-Fi settings and the stock home are never out of reach.
                 dev.jellystructure.ravilo.ui.components.LocalOpenApps.current?.let { openApps ->
                     RaviloButton(
                         label = str("nav.apps"), style = ButtonStyle.GHOST,
-                        modifier = Modifier.testTag(TvSignInTags.APPS).then(backKey),
+                        modifier = Modifier.testTag(TvSignInTags.APPS),
                         onSelect = openApps,
                     )
                 }

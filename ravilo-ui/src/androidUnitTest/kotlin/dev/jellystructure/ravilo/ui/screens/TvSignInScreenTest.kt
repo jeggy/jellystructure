@@ -176,6 +176,9 @@ class TvSignInScreenTest {
         render(client("""{"available":true,"code":"K7P4QX","expiresAt":600,"secret":"s","linkUrl":null,"passwordSignIn":false}"""), onBack = { backed++ })
         assertEquals(0, rule.onAllNodesWithTagCount(TvSignInTags.PASSWORD))
         rule.onNodeWithText("Back returns to the profiles").assertIsDisplayed()
+        // DEB-7282 — nothing on the screen holds focus here, and Back still goes to the profiles, once.
+        press(Key.Back)
+        assertEquals(1, backed)
     }
 
     @Test
