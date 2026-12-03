@@ -231,3 +231,16 @@ Each FR has a `linuxX64Test` that builds a device with `allowedTags = [t]` and a
 - No Discover card reads *Available* for a title that account cannot open.
 - Every tile it does see plays.
 - The admin account, unchanged, sees all of it.
+
+## Amendment 2026-12-03 (DEB-7166) — music follows the tag rule because music now carries tags
+
+FR-2 rested on *"in Jellyfin no music or audiobook carries a tag"*. `music-tags-reach-jellyfin-and-gate-access.md` sends
+every jellystructure tag on a song, album or artist to Jellyfin, so that stops being true for music. Its FR-6 replaces
+FR-2's two music bullets:
+- an item is visible after the library grant when none of its tags is on the blocked list, and the allowed list is
+  empty or shares a tag with them;
+- a song's tags are its own, its album's and its folder artist's; an album's are its own and its artist's; an artist's
+  are its own.
+
+Audiobooks are unchanged: an account with an allowed list still sees none. The access line reads *Music: tagged only*
+for such an account. FR-7's disagreement finding counts music too.

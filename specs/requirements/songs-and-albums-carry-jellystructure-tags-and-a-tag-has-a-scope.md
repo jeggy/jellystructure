@@ -346,3 +346,15 @@ edition or version decision does not write the table, and the Lidarr pass is not
 sentence *"no … Lidarr import …"* is read as *"no Lidarr import writes it except through `LIDARR`"*. Acceptance 5 lists six
 writers. The ledger is emptied for a tag by FR-5's second writer (a tag's deletion).
 
+
+## Amendment 2026-12-03 (DEB-7166) — a music tag reaches Jellyfin, and an artist can carry one
+
+The owner, on DEB-7166: *"So tags from jellystructure are applied properly, so jellyfin sees it as well … I just want to
+be sure that I can tag music and then give access via tags for specific users."* `music-tags-reach-jellyfin-and-gate-access.md`
+replaces three things here:
+- **D2 and FR-10's Jellyfin bullet.** The record stays `music_js_tag`, and Jellyfin now gets a copy: `<tag>` in
+  `album.nfo` (and `artist.nfo`), and the song item's `Tags` through Jellyfin's item update. The files are still never
+  written: FR-10's first bullet and FR-284-1 stand.
+- **D4.** Ravilo reads music tags under the tag-filter spec's amended FR-2.
+- **FR-5's subject kinds** gain `artist`, written by the admin's add and remove, a tag's deletion and the outside-scope
+  removal. The closed list of writers is otherwise unchanged.
