@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -114,7 +117,12 @@ class LoginStore(
         heldRoute = heldRoute, onHeldRestored = onHeldRestored, autoStart = autoStart,
     )
 
-    fun signIn(username: String, password: String) {
+    private val _ssoOnlyRefusals = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** DEB-7285 (FR-6) — one emission per 403 `sso_only` that [signIn] handed to the host instead of redrawing by (see its `handOff`). */
+    val ssoOnlyRefusals: SharedFlow<Unit> = _ssoOnlyRefusals
+
+    /** [handOff] — the host has a code screen to return to (a TV's [TvSignInScreen]): a 403 `sso_only` is reported on [ssoOnlyRefusals] and the list is not read here, because the code screen asks again and draws by its own answer. */
+    fun signIn(username: String, password: String, handOff: Boolean = false) {
         if (username.isBlank() || password.isBlank()) {
             _state.value = LoginState.Errored(LoginErrorKind.REQUIRED)
             return
@@ -131,7 +139,11 @@ class LoginStore(
                 },
                 onFailure = { e ->
                     val http = e as? TvApiError.Http
-                    if (http?.isSsoOnly == true) {
+                    if (http?.isSsoOnly == true && handOff) {
+                        // DEB-7285 (FR-6) — a TV starts no provider itself, so FR-5's redraw would draw buttons that start nothing: back to the code screen.
+                        _state.value = LoginState.Idle
+                        _ssoOnlyRefusals.tryEmit(Unit)
+                    } else if (http?.isSsoOnly == true) {
                         // DEB-6523 (FR-5) — not a wrong password and not an unreachable server: the server signs in with single sign-on only, so the list is read again and the screen redraws by it.
                         _state.value = LoginState.Idle
                         sso.refresh()
@@ -166,6 +178,9 @@ internal fun persistSignIn(r: PairResult) {
     ))
     MultiTokenStore.setActive(r.session.userId)
 }
+
+/** DEB-7285 (FR-6) — set by the host that has a code screen to go back to (the TV's [TvSignInScreen]); a [LoginScreen] inside it hands a 403 `sso_only` to this instead of redrawing. Null everywhere else. */
+internal val LocalOnSsoOnlyRefusal = compositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
 fun LoginScreen(
@@ -226,9 +241,14 @@ fun LoginScreen(
         }
     }
 
+    val onSsoOnlyRefusal = LocalOnSsoOnlyRefusal.current
+    LaunchedEffect(store, onSsoOnlyRefusal) {
+        if (onSsoOnlyRefusal != null) store.ssoOnlyRefusals.collect { onSsoOnlyRefusal() }
+    }
+
     fun submit() {
         keyboardController?.hide()
-        store.signIn(username, password)
+        store.signIn(username, password, handOff = onSsoOnlyRefusal != null)
     }
 
     // R349 (FR-R349-1) — scrolls inside what the system keyboard leaves; centred as before while it all fits.

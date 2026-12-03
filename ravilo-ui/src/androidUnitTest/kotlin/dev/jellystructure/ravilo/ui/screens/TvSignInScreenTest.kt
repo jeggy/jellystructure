@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performClick
 import dev.jellystructure.shared.tv.TvApiClient
@@ -225,5 +226,55 @@ class TvSignInScreenTest {
         for (word in listOf("single sign-on", "SSO")) {
             assertEquals("'$word' on the TV screen", 0, rule.onAllNodesWithText(word, substring = true, ignoreCase = true).fetchSemanticsNodes().size)
         }
+    }
+
+    // ─── DEB-7285 (FR-6, 2026-12-03) — a 403 sso_only from the TV's password form returns to the code screen ───
+
+    @Test
+    fun `a 403 sso_only from the password form lands on the code screen with no password button and no error line`() {
+        var codeCalls = 0
+        val api = fakeTvApiClientWithStatus { path ->
+            when (path) {
+                "/api/tv/signin/code" -> {
+                    codeCalls++
+                    // The first answer is from before the switch was turned on; the fresh one carries it.
+                    val off = if (codeCalls == 1) "true" else "false"
+                    200 to """{"available":true,"code":"K7P4QX","expiresAt":600,"secret":"s","linkUrl":null,"passwordSignIn":$off}"""
+                }
+                "/api/tv/login" -> 403 to """{"reason":"sso_only"}"""
+                // Whatever FR-5's redraw would read: it must not be asked for.
+                "/api/tv/login/providers" -> 200 to """{"providers":["Example"],"passwordSignIn":false}"""
+                else -> null
+            }
+        }
+        render(api)
+        rule.onNodeWithTag(TvSignInTags.PASSWORD).assertIsFocused()
+        press(Key.DirectionCenter)
+        rule.onNodeWithTag(LoginTags.USERNAME).assertIsDisplayed()
+        // On a TV a field is read-only until OK opens it for typing.
+        press(Key.DirectionCenter)
+        rule.onNodeWithTag(LoginTags.USERNAME).performTextInput("someone")
+        rule.onNodeWithTag(LoginTags.PASSWORD).performClick()
+        press(Key.DirectionCenter)
+        rule.onNodeWithTag(LoginTags.PASSWORD).performTextInput("secret")
+        rule.onNodeWithTag(LoginTags.SIGN_IN).performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagCount(TvSignInTags.CODE) > 0 && rule.onAllNodesWithTagCount(LoginTags.USERNAME) == 0 }
+        rule.waitForIdle()
+        assertEquals(2, codeCalls)
+        rule.onNodeWithTag(TvSignInTags.CODE).assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTagCount(TvSignInTags.PASSWORD))
+        assertEquals(0, rule.onAllNodesWithText("Sign in with a password instead").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Sign in with Example").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Couldn't reach the server", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("password", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `a cold start whose code read fails draws the password button beside Retry`() {
+        render(fakeTvApiClient { null })
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagCount(TvSignInTags.RETRY) > 0 }
+        rule.onNodeWithTag(TvSignInTags.RETRY).assertIsDisplayed().assertIsFocused()
+        rule.onNodeWithTag(TvSignInTags.PASSWORD).assertIsDisplayed()
+        rule.onNodeWithText("Sign in with a password instead").assertIsDisplayed()
     }
 }

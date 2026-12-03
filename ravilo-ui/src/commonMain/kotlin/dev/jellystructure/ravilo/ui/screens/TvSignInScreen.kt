@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -110,7 +111,10 @@ fun TvSignInScreen(
                     true
                 } else false
             },
-        ) { passwordForm() }
+        ) {
+            // DEB-7285 (FR-6) — with a code screen to go back to, a 403 `sso_only` from the form closes it: the code screen asks for a fresh code and draws by its answer. With the form as the screen there is nowhere to go, and FR-5's redraw stays.
+            CompositionLocalProvider(LocalOnSsoOnlyRefusal provides if (codeScreenExists) ({ passwordOpen = false }) else null) { passwordForm() }
+        }
         return
     }
 
