@@ -8,6 +8,7 @@ import dev.jellystructure.nowEpochSec
 import dev.jellystructure.tv.normalizeGuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,7 +56,7 @@ class MusicTagSync(
             if (pending.compareAndSet(before, after)) break
         }
         scope?.launch {
-            try { drain() } catch (e: CancellationException) { throw e } catch (e: Throwable) { Logger.warn("music tags: the send failed — ${e.message}", "music") }
+            try { drain() } catch (e: Throwable) { if (e is CancellationException && !isActive) throw e; Logger.warn("music tags: the send failed — ${e.message}", "music") }
         }
     }
 

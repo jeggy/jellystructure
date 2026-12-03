@@ -6,6 +6,7 @@ import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.config.LibraryMapping
 import dev.jellystructure.log.Logger
 import dev.jellystructure.nowEpochSec
+import kotlinx.coroutines.isActive
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 
@@ -75,7 +76,7 @@ class MusicScanner(
             lastScanAt = nowEpochSec()
             Logger.info("scan_music: ${lib.name} — ${jf.albums.size} albums, ${jf.tracks.size} tracks, ${rows.artists.size} artists", "music")
         }
-        onScanned?.let { send -> runCatching { send(made) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Logger.warn("scan_music: the tag send failed — ${it.message}", "music") } }
+        onScanned?.let { send -> runCatching { send(made) }.onFailure { if (it is kotlinx.coroutines.CancellationException && !kotlinx.coroutines.currentCoroutineContext().isActive) throw it; Logger.warn("scan_music: the tag send failed — ${it.message}", "music") } }
         val h = store.health()
         val missing = store.snapshot().let { s ->
             val ids = libs.map { it.jellyfinId }.toSet()

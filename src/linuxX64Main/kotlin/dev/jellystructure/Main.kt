@@ -49,6 +49,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newFixedThreadPoolContext
 import kotlinx.coroutines.withContext
@@ -355,7 +356,7 @@ fun main(): Unit = runBlocking {
     rootScope.launch {
         delay(120_000L)
         while (true) {
-            runCatching { musicTagSync.pass() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Logger.warn("music tags: the hourly comparison failed — ${it.message}", "music") }
+            runCatching { musicTagSync.pass() }.onFailure { if (it is kotlinx.coroutines.CancellationException && !isActive) throw it; Logger.warn("music tags: the hourly comparison failed — ${it.message}", "music") }
             delay(600_000L)   // looks every ten minutes, runs at most hourly (and after a scan, which moves the hour on)
         }
     }
