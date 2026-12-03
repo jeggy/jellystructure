@@ -124,25 +124,77 @@ class MusicTagSync(
         return jellyfin.updateItemTags(t.url, t.token, t.userId, id) { had -> had.filter { it !in ours } + wanted } != ItemTagsResult.FAILED
     }
 
+    /** DEB-7166 (FR-7) — one present album or song, as a finding names it. */
+    class Subject(val id: String, val title: String)
+
+    /** DEB-7166 (FR-7) — where the record and Jellyfin disagree on one tag: the items the record has it on and Jellyfin does not, and the reverse. */
+    class Diff(val missingInJellyfin: List<Subject>, val missingHere: List<Subject>) {
+        val all: List<Subject> get() = missingInJellyfin + missingHere
+        companion object { val NONE = Diff(emptyList(), emptyList()) }
+    }
+
+    /** What is present, keyed by Jellyfin's id as Jellyfin writes it (normalized) → the item's title. Albums and songs; an artist joins with FR-5. */
+    private fun present(snap: MusicStore.Snapshot): Map<String, Subject> {
+        val out = HashMap<String, Subject>()
+        snap.albums.values.filter { it.missingSince == null }.forEach { out[normalizeGuid(it.id)] = Subject(it.id, it.title) }
+        snap.tracks.values.filter { it.missingSince == null }.forEach { out[normalizeGuid(it.id)] = Subject(it.id, it.title) }
+        return out
+    }
+
+    /** The present items that carry [tag] in the record, by normalized id. */
+    private fun recordOf(snap: MusicStore.Snapshot, present: Map<String, Subject>): Map<String, Set<String>> {
+        val record = HashMap<String, MutableSet<String>>()
+        for ((id, rows) in snap.jsTags) {
+            val n = normalizeGuid(id).takeIf { it in present } ?: continue
+            for (r in rows) record.getOrPut(r.tag) { HashSet() } += n
+        }
+        return record
+    }
+
+    private suspend fun diffOf(keys: dev.jellystructure.config.ApiKeys, tag: String, present: Map<String, Subject>, record: Map<String, Set<String>>, ours: Boolean): Diff? {
+        val inJellyfin = jellyfin.getItemIdsByTag(keys.jellyfinUrl, keys.jellyfinToken, tag, MUSIC_TYPES)?.map { normalizeGuid(it) }?.toSet() ?: return null   // a failed read says nothing
+        val inRecord = record[tag].orEmpty()
+        return Diff(
+            missingInJellyfin = (inRecord - inJellyfin).mapNotNull { present[it] },
+            // A tag on a Jellyfin item that is not one of jellystructure's names is not ours to count or to take off (FR-2).
+            missingHere = if (ours) (inJellyfin - inRecord).mapNotNull { present[it] } else emptyList(),
+        )
+    }
+
+    /** FR-7 — [tag]'s disagreement now, or null when Jellyfin could not be read (nothing is then known). */
+    suspend fun diff(tag: String): Diff? {
+        val keys = configStore.current.apiKeys
+        if (keys.jellyfinUrl.isBlank() || keys.jellyfinToken.isBlank()) return null
+        val snap = store.snapshot()
+        val present = present(snap)
+        val record = recordOf(snap, present)
+        val lower = tag.lowercase()
+        val actual = (definedTags().toSet() + record.keys).firstOrNull { it.equals(lower, ignoreCase = true) }
+        return diffOf(keys, actual ?: tag, present, record, ours = actual != null)
+    }
+
+    /** FR-7 — *Save to Jellyfin*: FR-4's repair for exactly [diff]'s items, [tag] being what the record lacks on [Diff.missingHere]. */
+    suspend fun repair(tag: String, diff: Diff): Int = mutex.withLock {
+        val t = target() ?: return 0
+        val actual = definedTags().firstOrNull { it.equals(tag, ignoreCase = true) } ?: tag
+        val items = LinkedHashMap<String, Set<String>>()
+        diff.missingInJellyfin.forEach { items[it.id] = emptySet() }
+        diff.missingHere.forEach { items[it.id] = setOf(actual) }
+        items.count { (id, removed) -> sendOne(t, id, removed) }
+    }
+
     private suspend fun runPass(): Int {
         lastPassAt = clock()
         val keys = configStore.current.apiKeys
         val t = target() ?: return 0
         val snap = store.snapshot()
-        val present = HashMap<String, String>()   // Jellyfin's id, normalized -> ours
-        snap.albums.values.filter { it.missingSince == null }.forEach { present[normalizeGuid(it.id)] = it.id }
-        snap.tracks.values.filter { it.missingSince == null }.forEach { present[normalizeGuid(it.id)] = it.id }
-        val record = HashMap<String, MutableSet<String>>()   // tag -> the present items that carry it
-        for ((id, rows) in snap.jsTags) {
-            val ours = present[normalizeGuid(id)] ?: continue
-            for (r in rows) record.getOrPut(r.tag) { HashSet() } += normalizeGuid(ours)
-        }
+        val present = present(snap)
+        val record = recordOf(snap, present)
         val problems = LinkedHashMap<String, MutableSet<String>>()   // item -> the tags Jellyfin has and the record does not
         for (tag in definedTags().toSet() + record.keys) {
-            val inJellyfin = jellyfin.getItemIdsByTag(keys.jellyfinUrl, keys.jellyfinToken, tag, MUSIC_TYPES)?.map { normalizeGuid(it) }?.toSet() ?: continue   // a failed read says nothing
-            val inRecord = record[tag].orEmpty()
-            for (n in inRecord - inJellyfin) problems.getOrPut(present.getValue(n)) { HashSet() }
-            for (n in inJellyfin - inRecord) present[n]?.let { problems.getOrPut(it) { HashSet() } += tag }
+            val d = diffOf(keys, tag, present, record, ours = true) ?: continue
+            for (s in d.missingInJellyfin) problems.getOrPut(s.id) { HashSet() }
+            for (s in d.missingHere) problems.getOrPut(s.id) { HashSet() } += tag
         }
         if (problems.isEmpty()) return 0
         val sent = problems.count { (id, extra) -> sendOne(t, id, extra) }

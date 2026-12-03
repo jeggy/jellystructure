@@ -791,6 +791,8 @@ fun main(): Unit = runBlocking {
         push = { titles -> dev.jellystructure.server.routes.pushNfosAndRefresh(titles, configStore, jellyfinClient, mediaStore, "filter-tag-save") },
         scope = rootScope,
         clock = { platform.posix.time(null) * 1000L },
+        musicDiff = { tag -> musicTagSync.diff(tag) },   // DEB-7166 (FR-7)
+        musicRepair = { tag, diff -> musicTagSync.repair(tag, diff) },
     )
     scanTracker.onComplete = { filterTagCheck.afterScan() }
     // DEB-2518 (FR-12) — single-sign-on accounts with no tag filter, from the same /Users read; dismissals persist beside the other small JSON stores.

@@ -330,7 +330,7 @@ private suspend fun refreshUsersList(scope: CoroutineScope) {
             if (p.allowedTags.isNotEmpty()) add("allowed tags " + p.allowedTags.joinToString(", "))
             p.maxRating?.let { add("max rating $it") }
             // Phase 275 (FR-275-7) — so the admin can see why a phone shows no music switch.
-            // DEB-2518 FR-2 — tag-filtered accounts read "Music: no", not "Music: no library access".
+            // DEB-7166 FR-6 — an account with an allowed list reads "Music: tagged only" (DEB-2518 FR-2 had "Music: no").
             musicAccessLabel(p.music, p.allowedTags)?.let { add(it) }
         }
         // Phase 258 — the line reads the LIVE policy, so it must say when it is not the policy a device

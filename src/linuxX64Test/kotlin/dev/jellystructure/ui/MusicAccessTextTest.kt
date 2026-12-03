@@ -12,16 +12,16 @@ class MusicAccessTextTest {
     // ── FR-2 — the four cases ────────────────────────────────────────────────────────────────────────
 
     @Test fun musicAccessLabelReturnsTheCorrectChipForEveryCase() {
-        // music = "yes" → "Music: yes" (regardless of allowedTags)
+        // music = "yes" + no allowed list → "Music: yes"
         assertEquals("Music: yes", musicAccessLabel("yes", emptyList()))
-        assertEquals("Music: yes", musicAccessLabel("yes", listOf("household")))
 
-        // music = "no_access" + non-empty allowedTags → "Music: no" (tag-filtered, FR-2)
-        assertEquals("Music: no", musicAccessLabel("no_access", listOf("household")))
-        assertEquals("Music: no", musicAccessLabel("no_access", listOf("damkjær-streaming", "kids")))
+        // DEB-7166 (FR-6) — music = "yes" + non-empty allowedTags → "Music: tagged only" (it read "Music: no")
+        assertEquals("Music: tagged only", musicAccessLabel("yes", listOf("household")))
+        assertEquals("Music: tagged only", musicAccessLabel("yes", listOf("damkjær-streaming", "kids")))
 
-        // music = "no_access" + empty allowedTags → "Music: no library access" (FR-275-7, unchanged)
+        // music = "no_access" → "Music: no library access" (FR-275-7), whatever the lists say
         assertEquals("Music: no library access", musicAccessLabel("no_access", emptyList()))
+        assertEquals("Music: no library access", musicAccessLabel("no_access", listOf("household")))
 
         // null or any other string → nothing (null)
         assertNull(musicAccessLabel(null, emptyList()))

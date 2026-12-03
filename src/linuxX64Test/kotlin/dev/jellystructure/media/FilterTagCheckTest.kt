@@ -162,4 +162,54 @@ class FilterTagCheckTest {
         assertEquals(0, c.save("other-tag"))
         assertTrue(pushed.isEmpty())
     }
+
+    // ── DEB-7166 FR-7: music joins the comparison ──
+
+    @Test
+    fun `an album or a song that differs is counted with the titles and the sentence says titles or songs and Save repairs the music`() = runBlocking {
+        library = listOf(film("a", tag))
+        jellyfin = mapOf(tag to setOf("a"))
+        val repaired = ArrayList<List<String>>()
+        val diff = dev.jellystructure.music.MusicTagSync.Diff(
+            missingInJellyfin = listOf(dev.jellystructure.music.MusicTagSync.Subject("s1", "A Song")),
+            missingHere = listOf(dev.jellystructure.music.MusicTagSync.Subject("al1", "An Album")),
+        )
+        val c = FilterTagCheck(
+            items = { library }, jellyfinIdsWith = { t -> jellyfin[t] }, push = { titles -> pushed += titles.map { it.id } },
+            scope = CoroutineScope(Dispatchers.Unconfined), clock = { now }, settleMs = 0L,
+            musicDiff = { diff }, musicRepair = { _, d -> repaired += d.all.map { it.id } },
+        )
+        c.noteUsers(users())
+
+        val row = c.rows().single()
+        assertEquals(2, row.count)
+        assertTrue(row.sentence.startsWith("1 title or song has the $tag filter tag here but not in Jellyfin."), row.sentence)
+        assertTrue("1 title or song has the $tag filter tag in Jellyfin but not here." in row.sentence, row.sentence)
+        assertTrue("A Song" in row.sentence && "An Album" in row.sentence, row.sentence)
+
+        assertEquals(2, c.save(tag))
+        assertTrue(pushed.isEmpty(), "no film differs, so no NFO is written")
+        assertEquals(listOf(listOf("s1", "al1")), repaired)
+    }
+
+    @Test
+    fun `a music difference alone raises the row and a failed music read keeps what was known`() = runBlocking {
+        library = emptyList()
+        jellyfin = mapOf(tag to emptySet())
+        var answer: dev.jellystructure.music.MusicTagSync.Diff? = dev.jellystructure.music.MusicTagSync.Diff(listOf(dev.jellystructure.music.MusicTagSync.Subject("s1", "A Song")), emptyList())
+        val c = FilterTagCheck(
+            items = { library }, jellyfinIdsWith = { t -> jellyfin[t] }, push = { }, scope = CoroutineScope(Dispatchers.Unconfined),
+            clock = { now }, settleMs = 0L, musicDiff = { answer },
+        )
+        c.noteUsers(users())
+        assertEquals(1, c.rows().single().count)
+
+        answer = null   // Jellyfin could not be read for music: an unreachable server is not "agreed"
+        c.run()
+        assertEquals(1, c.rows().single().count)
+
+        answer = dev.jellystructure.music.MusicTagSync.Diff.NONE
+        c.run()
+        assertTrue(c.rows().isEmpty())
+    }
 }

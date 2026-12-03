@@ -401,9 +401,11 @@ class MusicJsTagsTest {
         assertTrue("<tag>Live night</tag>" in nfo())
         assertEquals(rowsBefore, s.snapshot().let { it.albums to it.tracks }, "the rows write_tags reads are unchanged")
         assertEquals(tvBefore, answers(), "/api/tv answers the same")
-        // An allowed-tag account still sees no music; a blocked-tag-only account still sees all of it.
-        assertEquals(0, tv.browse(dev(allowedTags = setOf("Live night")), "albums", null, 0, null).total)
-        assertEquals(tv.browse(dev(), "albums", null, 0, null).total, tv.browse(dev(blocked = setOf("Live night")), "albums", null, 0, null).total)
-        assertNull(tv.album(dev(allowedTags = setOf("Live night")), "a1"))
+        // DEB-7166 (FR-6) replaces "an allowed-tag account sees no music": it sees the tagged songs and the album around them, and a blocked tag loses them.
+        assertEquals(1, tv.browse(dev(allowedTags = setOf("Live night")), "albums", null, 0, null).total)
+        assertEquals(0, tv.browse(dev(allowedTags = setOf("another tag")), "albums", null, 0, null).total)
+        assertEquals(listOf("a2"), tv.browse(dev(blocked = setOf("Live night")), "albums", null, 0, null).albums.map { it.id }, "the tagged album goes, the untagged one stays")
+        assertNull(tv.album(dev(blocked = setOf("Live night")), "a1"))
+        assertNull(tv.album(dev(allowedTags = setOf("another tag")), "a1"))
     }
 }

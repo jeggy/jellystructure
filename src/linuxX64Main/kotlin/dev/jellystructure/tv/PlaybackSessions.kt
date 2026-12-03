@@ -302,9 +302,10 @@ internal fun sessionViewFor(
 ): SessionView? {
     val mine = s.ownerUserId == viewer.device.jellyfinUserId
     if (!mine && !isNearby(viewer.address, targetAddress)) return null
-    // DEB-6565 (a-tag-filter-holds-on-every-ravilo-surface FR-2) — a viewer with a non-empty allowed list has no music or audiobooks,
-    // so another member's audio session is no row at all, not the masked "{person} is listening" one. A library grant alone keeps the mask.
-    if (!mine && viewer.device.allowedTags.isNotEmpty() && (s.kind == SessionKind.MUSIC || s.kind == SessionKind.AUDIOBOOK)) return null
+    // DEB-6565 (a-tag-filter-holds-on-every-ravilo-surface FR-2) — a viewer with a non-empty allowed list has no audiobooks, and (DEB-7166 FR-6)
+    // only the songs `musicVisible` lets through, so another member's audiobook session, or a song they cannot play, is no row at all,
+    // not the masked "{person} is listening" one. A library grant alone keeps the mask.
+    if (!mine && viewer.device.allowedTags.isNotEmpty() && (s.kind == SessionKind.AUDIOBOOK || s.kind == SessionKind.MUSIC && !canSee)) return null
     val here = s.targetId == viewer.device.deviceId
     val visible = mine || canSee
     val controllable = visible && s.live && (here || (castMintedBy != null && castMintedBy == viewer.device.deviceId) ||

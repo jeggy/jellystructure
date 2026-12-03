@@ -311,4 +311,36 @@ class MusicTagSyncTest {
             assertEquals(listOf("paid"), fake.tags["t1"].orEmpty().toList())
         }
     }
+
+    // ── DEB-7166 FR-7: the disagreement finding reads music ──
+
+    @Test
+    fun the_diff_names_what_the_record_has_and_jellyfin_lacks_and_the_reverse_and_repair_fixes_exactly_those() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf(), "t2" to mutableListOf("paid"), "t3" to mutableListOf("paid", "from-elsewhere")))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1"), track("t2"), track("t3")))
+            r.store.addJsTags(MusicJsTagWriter.ADMIN, listOf(MusicJsTagRow("t1", MusicJsTagRow.TRACK, "paid", 1), MusicJsTagRow("t3", MusicJsTagRow.TRACK, "paid", 1)))
+            r.sync.drain(); fake.calls.clear()
+            fake.tags["t1"] = mutableListOf(); fake.tags["t2"] = mutableListOf("paid")   // Jellyfin lost t1's tag and has one on t2 the record never had
+            val d = r.sync.diff("paid")!!
+            assertEquals(listOf("t1"), d.missingInJellyfin.map { it.id })
+            assertEquals(listOf("t2"), d.missingHere.map { it.id })
+            assertEquals("Song t1", d.missingInJellyfin.single().title)
+            assertEquals(2, r.sync.repair("paid", d))
+            assertEquals(listOf("paid"), fake.tags["t1"].orEmpty().toList())
+            assertEquals(emptyList(), fake.tags["t2"].orEmpty().toList())
+            assertEquals(listOf("paid", "from-elsewhere"), fake.tags["t3"].orEmpty().toList(), "an item that agreed is not touched")
+            assertEquals(2, fake.posts.size, "${fake.posts}")
+            assertTrue(r.sync.diff("paid")!!.all.isEmpty())
+        }
+    }
+
+    @Test
+    fun a_tag_that_is_not_one_of_ours_is_never_a_finding_for_the_item_jellyfin_has_it_on() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf("household")))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1")))
+            assertTrue(r.sync.diff("household")!!.all.isEmpty(), "js-tags.json does not name it, so it is not ours to count or take off")
+        }
+    }
 }

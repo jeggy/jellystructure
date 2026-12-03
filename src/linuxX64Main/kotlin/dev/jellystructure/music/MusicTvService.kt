@@ -117,14 +117,30 @@ class MusicTvService(
         private val snap = store.snapshot()
         private val allowed = device.allowedLibraries
         private val allowedTags = device.allowedTags
+        private val blockedTags = device.blockedTags
+        /** DEB-7166 (FR-6) — a device with neither list is decided by the library grant alone, as before. */
+        private val tagged = allowedTags.isNotEmpty() || blockedTags.isNotEmpty()
         /** Phase 292 — every song's version, over the whole library (one answer per recording, whoever looks). */
         val versions: MusicVersionIndex get() = snap.versions
         val versionTypes get() = snap.versionTypes
         /** DEB-1487 (FR-305-3a) — what an official-row fill reads about a held file. */
         val fill: MusicOfficial.Fill get() = snap.fill
-        val albums: Map<String, MusicAlbum> = snap.albums.filterValues { it.missingSince == null && musicVisible(it.libraryId, allowed, allowedTags) }
-        val tracks: Map<String, MusicTrack> = snap.tracks.filterValues { it.missingSince == null && musicVisible(it.libraryId, allowed, allowedTags) }
-        val artists: Map<String, MusicArtist> = snap.artists.filterValues { it.missingSince == null && musicVisible(it.libraryId, allowed, allowedTags) }
+        /** DEB-7166 (FR-6) — the songs this viewer may play: the one place a tag is read. An album and an artist are derived from these. */
+        val tracks: Map<String, MusicTrack> = snap.tracks.filterValues {
+            it.missingSince == null && musicVisible(it.libraryId, allowed, allowedTags, blockedTags, if (tagged) snap.tagsOfTrack(it) else emptyList())
+        }
+        private fun granted(libraryId: String?) = musicVisible(libraryId, allowed, emptySet(), emptySet(), emptyList())
+        /** With a list, an album is shown when it holds a playable song (and then holds only those); without, as before. */
+        val albums: Map<String, MusicAlbum> = run {
+            val held = if (tagged) tracks.values.mapNotNullTo(HashSet()) { it.albumId } else null
+            snap.albums.filterValues { it.missingSince == null && granted(it.libraryId) && (held == null || it.id in held) }
+        }
+        val artists: Map<String, MusicArtist> = run {
+            val credited = if (tagged) HashSet<String>().also { ids ->
+                for (t in tracks.values) { t.artists.forEach { ids += it.artistId }; t.albumId?.let { snap.albums[it] }?.albumArtists?.forEach { ids += it.artistId } }
+            } else null
+            snap.artists.filterValues { it.missingSince == null && granted(it.libraryId) && (credited == null || it.id in credited) }
+        }
         val tracksByAlbum: Map<String?, List<MusicTrack>> = tracks.values.groupBy { it.albumId }
             .mapValues { (_, l) -> l.sortedWith(compareBy({ it.disc ?: 1 }, { it.position ?: Int.MAX_VALUE }, { it.title.lowercase() })) }
         // Both are looked up once per artist in a sort or a selection, so each is one pass over the library, built on
@@ -424,8 +440,12 @@ class MusicTvService(
         return mine
     }
 
-    /** DEB-2518 (FR-2) — Jellyfin's playlists are not rows of ours, so [musicVisible] never sees them: an allow-listed viewer has no music, hence no playlist names, counts or writes. */
-    private fun noMusicForTags(device: DeviceData) = device.allowedTags.isNotEmpty()
+    /**
+     * DEB-2518 (FR-2) — Jellyfin's playlists are not rows of ours, so [musicVisible] never sees them: a viewer with an allowed list
+     * and no song [musicVisible] lets through has no music, hence no playlist names, counts or writes. DEB-7166 (FR-6) — one who
+     * has a tagged song reads playlists as any viewer does (Jellyfin answers per user, and every entry goes through [View.tracks]).
+     */
+    private fun noMusicForTags(device: DeviceData) = device.allowedTags.isNotEmpty() && View(device).tracks.isEmpty()
 
     suspend fun playlists(device: DeviceData): List<MusicPlaylist> {
         if (noMusicForTags(device)) return emptyList()

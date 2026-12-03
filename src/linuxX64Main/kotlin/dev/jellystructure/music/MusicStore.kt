@@ -56,6 +56,23 @@ class MusicStore(private val db: JellystructureDb) {
         /** A subject's own jellystructure tags, oldest first. Never inherited: an album's say nothing about its songs (FR-6). */
         fun jsTagsOf(subjectId: String): List<String> = jsTags[subjectId].orEmpty().map { it.tag }
 
+        /** DEB-7166 (FR-6) — folder (no trailing slash) → the artist whose folder it is. */
+        private val artistIdByFolder: Map<String, String> by lazy {
+            val m = HashMap<String, String>()
+            for (r in artists.values) r.path?.trimEnd('/')?.takeIf { it.isNotBlank() }?.let { m.getOrPut(it) { r.id } }
+            m
+        }
+
+        /** DEB-7166 (FR-6) — the artist whose folder holds [a]'s folder, as Jellyfin's tree has it; null for a loose album or a credit-only artist. */
+        fun folderArtistOf(a: MusicAlbum): String? =
+            a.path?.trimEnd('/')?.takeIf { it.contains('/') }?.substringBeforeLast('/')?.takeIf { it.isNotBlank() }?.let { artistIdByFolder[it] }
+
+        /** DEB-7166 (FR-6) — what Jellyfin checks for a song: its own tags, its album's and its folder artist's. A tag reaches down. */
+        fun tagsOfTrack(t: MusicTrack): List<String> {
+            val album = t.albumId?.let { albums[it] }
+            return jsTagsOf(t.id) + (album?.let { jsTagsOf(it.id) + folderArtistOf(it)?.let(::jsTagsOf).orEmpty() }.orEmpty())
+        }
+
         /** Phase 305 — official lists, extras, single homes and B-sides, computed once per snapshot. */
         val editions: MusicEditionsIndex by lazy { MusicEditionsIndex(this) }
 
@@ -489,9 +506,17 @@ data class MusicVersionTypeOverride(val color: String?, val meaning: String?)
  * is in their `EnabledFolders`; an unrestricted user (`allowed == null`) sees everything. Fail-closed on a row
  * with no library.
  *
- * DEB-2518 (FR-2) — music and audiobook rows carry no tags, so after the library grant a **non-empty
- * [allowedTags]** (an allow-list nothing can match) hides them; a blocked list alone has nothing to match and hides
- * none, which is why it is not a parameter. Every caller passes the device's list: a second predicate would drift.
+ * DEB-7166 (FR-6) — and then Jellyfin's own rule for a song's tags ([tags]: its own, its album's and its folder
+ * artist's, see [MusicStore.Snapshot.tagsOfTrack]): none of them on [blockedTags], and [allowedTags] either empty or
+ * sharing at least one. A device with no lists is decided by the grant alone, as before. An album or an artist is
+ * never decided here: it is shown when it holds a song this says yes to. Audiobooks and other rows that carry no
+ * tags pass `emptyList()` and no blocked list, which keeps DEB-2518's reading (an allowed list matches nothing).
+ * Every caller passes the device's lists: a second predicate would drift.
  */
-fun musicVisible(libraryId: String?, allowed: Set<String>?, allowedTags: Set<String>): Boolean =
-    allowedTags.isEmpty() && (allowed == null || (libraryId != null && normalizeGuid(libraryId) in allowed))
+fun musicVisible(libraryId: String?, allowed: Set<String>?, allowedTags: Set<String>, blockedTags: Set<String>, tags: Collection<String>): Boolean {
+    if (allowed != null && (libraryId == null || normalizeGuid(libraryId) !in allowed)) return false
+    if (allowedTags.isEmpty() && blockedTags.isEmpty()) return true
+    val own = tags.mapTo(HashSet()) { it.lowercase() }
+    if (blockedTags.any { it.lowercase() in own }) return false
+    return allowedTags.isEmpty() || allowedTags.any { it.lowercase() in own }
+}
