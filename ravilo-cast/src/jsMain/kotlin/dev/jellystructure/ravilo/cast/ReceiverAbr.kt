@@ -248,7 +248,22 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
         return switchCb.apply(null, args);
       });
     };
-    w.setVariants = function (vs) { variants = vs || []; trace('setVariants', 'count=' + variants.length); if (cur && variants.indexOf(cur) < 0) { cur = null; last = -1; } return inner.setVariants.apply(inner, arguments); };
+    // DEB-6574 (fourth piece) — DEB-7022 saw setVariants count=4 and then a list of 2 (the floor 1.09 Mb/s above the 0.8 Mb/s cap): Shaka
+    // narrows the list to the variants it can adapt between. Say each distinct list once, with what tells the variants apart.
+    var listsSaid = {}, listsN = 0;
+    function describe(v) {
+      var vid = v.video || {}, aud = v.audio || {};
+      return v.bandwidth + '/' + (vid.width || '?') + 'x' + (vid.height || '?') + '/' + (vid.codecs || '?') + '/a:' + (aud.codecs || '?') + ':' + (aud.channelsCount || '?') + ':' + (v.language || '?') +
+        ((v.allowedByApplication === false || v.allowedByKeySystem === false) ? '/blocked' : '');
+    }
+    function sayList(vs) {
+      var text;
+      try { text = vs.map(describe).join(' '); } catch (e) { text = 'unreadable: ' + e; }
+      if (listsSaid[text] || listsN >= 6) return;
+      listsSaid[text] = true; listsN++;
+      note('309 abr: variants count=' + vs.length + ' [' + text + ']');
+    }
+    w.setVariants = function (vs) { variants = vs || []; trace('setVariants', 'count=' + variants.length); sayList(variants); if (cur && variants.indexOf(cur) < 0) { cur = null; last = -1; } return inner.setVariants.apply(inner, arguments); };
     if (typeof inner.setMediaElement === 'function') {
       w.setMediaElement = function (el) { media = el; trace('setMediaElement'); return inner.setMediaElement.apply(inner, arguments); };
     }

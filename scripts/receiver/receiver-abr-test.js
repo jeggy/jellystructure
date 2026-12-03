@@ -146,5 +146,18 @@ if (!(picked.length === 1 && picked[0] === vs[1])) { console.log('FAIL: a fallin
   if (!nC.some((n) => /^309 abr: watching ahead=9000 ms estimate=82000000 cur=12192000 bands=\[12192000,6192000\] clause=-1$/.test(n))) { console.log('FAIL: no watching line:', nC.join(' / ')); ok = false; }
   estimate = 5_000_000;
 }
+// --- DEB-6574 (fourth piece): each distinct variant list is said once with what tells the variants apart (DEB-7022: 4, then 2).
+{
+  const nD = [];
+  const mkv = (bw, h, codecs) => ({ bandwidth: bw, video: { width: h * 16 / 9 | 0, height: h, codecs }, audio: { codecs: 'mp4a.40.2', channelsCount: 2 }, language: 'en' });
+  const all = [mkv(12192000, 1080, 'hvc1.1.6.L123.B0'), mkv(6192000, 720, 'hvc1.1.6.L120.B0'), mkv(1092000, 360, 'hvc1.1.6.L93.B0'), mkv(642000, 240, 'hvc1.1.6.L90.B0')];
+  Simple.prototype.chooseVariant = function () { return all[1]; };
+  const wD = eval(body)(none, none, stallCap, 120000, 10000, {}, (n) => nD.push(n))();
+  wD.init(() => {}); wD.setVariants(all); wD.setVariants(all); wD.setVariants([all[0], all[2]]);
+  const said = nD.filter((n) => n.startsWith('309 abr: variants count='));
+  if (said.length !== 2 || said[0] !== '309 abr: variants count=4 [12192000/1920x1080/hvc1.1.6.L123.B0/a:mp4a.40.2:2:en 6192000/1280x720/hvc1.1.6.L120.B0/a:mp4a.40.2:2:en 1092000/640x360/hvc1.1.6.L93.B0/a:mp4a.40.2:2:en 642000/426x240/hvc1.1.6.L90.B0/a:mp4a.40.2:2:en]' || !said[1].startsWith('309 abr: variants count=2 [12192000/')) {
+    console.log('FAIL: variant lists were not said once each with their detail:', said.join(' // ')); ok = false;
+  }
+}
 console.log(ok ? 'PASS' : 'FAILED', '|', notes.filter(n => n.includes('step')).join(' / '));
 process.exit(ok ? 0 : 1);
