@@ -240,6 +240,17 @@ class MusicStore(private val db: JellystructureDb) {
         cache.value = prev.copy(typeOverrides = prev.typeOverrides + (key to next)); versionAtomic.incrementAndGet()
     }
 
+    /**
+     * DEB-7166 (FR-3) — told, after every write to `music_js_tag`, which subjects changed and which tags went off each. One
+     * place for all six writers, so no call site can forget to tell Jellyfin. It must not block or throw: [MusicTagSync.note] only
+     * queues. A failed send never undoes the tag (FR-4): the database is the record.
+     */
+    var onJsTagsChanged: ((List<MusicJsTagChange>) -> Unit)? = null
+    private fun told(changes: List<MusicJsTagChange>) {
+        if (changes.isEmpty()) return
+        runCatching { onJsTagsChanged?.invoke(changes) }
+    }
+
     // ── DEB-3704 (DEB-3701 FR-5): jellystructure tags on albums and songs ──
     //
     // The ONLY code that writes `music_js_tag`. Every mutator names its [MusicJsTagWriter] and refuses one that FR-5 does
@@ -256,6 +267,7 @@ class MusicStore(private val db: JellystructureDb) {
         val next = prev.jsTags.toMutableMap()
         for (r in fresh) next[r.subjectId] = (next[r.subjectId].orEmpty() + r).sortedWith(compareBy({ it.setAt }, { it.tag }))
         cache.value = prev.copy(jsTags = next); versionAtomic.incrementAndGet()
+        told(fresh.map { MusicJsTagChange(it.subjectId, it.kind, emptySet()) })
         fresh.size
     }
 
@@ -283,6 +295,7 @@ class MusicStore(private val db: JellystructureDb) {
             val next = prev.jsTags.toMutableMap()
             for (r in rows) next[r.subjectId] = (next[r.subjectId].orEmpty() + r).sortedWith(compareBy({ it.setAt }, { it.tag }))
             cache.value = prev.copy(jsTags = next); versionAtomic.incrementAndGet()
+            told(rows.map { MusicJsTagChange(it.subjectId, it.kind, emptySet()) })
         }
         rows.count { it.kind == MusicJsTagRow.ALBUM } to rows.count { it.kind == MusicJsTagRow.TRACK }
     }
@@ -300,6 +313,7 @@ class MusicStore(private val db: JellystructureDb) {
             if (left.isEmpty()) next.remove(id) else next[id] = left
         }
         cache.value = prev.copy(jsTags = next); versionAtomic.incrementAndGet()
+        told(gone.groupBy({ it.first }, { it.second }).map { (id, tags) -> MusicJsTagChange(id, prev.jsTags[id]?.firstOrNull()?.kind ?: MusicJsTagRow.TRACK, tags.toSet()) })
         gone.size
     }
 
@@ -314,6 +328,7 @@ class MusicStore(private val db: JellystructureDb) {
         db.transaction { db.musicJsTagQueries.stripJsTag(tag) }
         cache.value = prev.copy(jsTags = prev.jsTags.mapValues { (_, l) -> l.filter { it.tag != tag } }.filterValues { it.isNotEmpty() })
         versionAtomic.incrementAndGet()
+        told(prev.jsTags.filterValues { l -> l.any { it.tag == tag } }.map { (id, l) -> MusicJsTagChange(id, l.first().kind, setOf(tag)) })
         n
     }
 
@@ -426,6 +441,9 @@ class MusicStore(private val db: JellystructureDb) {
             parts.filterNotNull().joinToString(" ").lowercase().replace(Regex("\\s+"), " ").trim()
     }
 }
+
+/** DEB-7166 (FR-3) — one subject whose tags changed: its kind and the tags a writer took off it (none, for an add). */
+data class MusicJsTagChange(val subjectId: String, val kind: String, val removed: Set<String>)
 
 /** DEB-3704 (FR-5) — one jellystructure tag on one album, song or book. */
 data class MusicJsTagRow(val subjectId: String, val kind: String, val tag: String, val setAt: Long) {

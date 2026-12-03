@@ -44,6 +44,12 @@ class MusicScanner(
     var lastScanAt: Long? = null
         private set
 
+    /**
+     * DEB-7166 (FR-3, FR-4) — told at the end of a scan with the songs and albums it made new, after the carry: the sender puts their
+     * tags on the new Jellyfin items and runs the comparison with Jellyfin. A failure here never fails the scan.
+     */
+    var onScanned: (suspend (Set<String>) -> Unit)? = null
+
     /** [onlyLibraryId] — a run scoped to one library scans music only when that library is a music one. */
     suspend fun scan(onlyLibraryId: String? = null): MusicScanSummary {
         val cfg = configStore.current
@@ -51,6 +57,7 @@ class MusicScanner(
         if (libs.isEmpty() || cfg.apiKeys.jellyfinUrl.isBlank() || cfg.apiKeys.jellyfinToken.isBlank())
             return MusicScanSummary(0, 0, 0, 0, 0, emptyList())
         val failed = mutableListOf<String>()
+        val made = HashSet<String>()
         for (lib in libs) {
             val jf = jellyfinClient.getMusicLibrary(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, lib.jellyfinId)
             if (jf == null) {
@@ -63,9 +70,12 @@ class MusicScanner(
             store.replaceLibrary(rows)
             carryVersionChoices(prev, rows)
             carryJsTags(prev, rows)
+            rows.albums.filter { it.missingSince == null && it.id !in prev.albums }.mapTo(made) { it.id }
+            rows.tracks.filter { it.missingSince == null && it.id !in prev.tracks }.mapTo(made) { it.id }
             lastScanAt = nowEpochSec()
             Logger.info("scan_music: ${lib.name} — ${jf.albums.size} albums, ${jf.tracks.size} tracks, ${rows.artists.size} artists", "music")
         }
+        onScanned?.let { send -> runCatching { send(made) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Logger.warn("scan_music: the tag send failed — ${it.message}", "music") } }
         val h = store.health()
         val missing = store.snapshot().let { s ->
             val ids = libs.map { it.jellyfinId }.toSet()

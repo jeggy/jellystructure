@@ -379,12 +379,14 @@ class MusicJsTagsTest {
         assertEquals(2, svc.add(MusicJsTagRow.TRACK, listOf("t1", "t2", "t3", "t4"), "Live night"), "t1 has it already: two are new, the missing song is skipped")
     }
 
-    // ── FR-10 and Acceptance 9: nothing reaches the files, Jellyfin or a viewer ──
+    // ── FR-10 and Acceptance 9: the rows and every /api/tv answer are untouched by a tag ──
+    // DEB-7166 (FR-2) amends FR-10's "nothing reaches the files": the album's own `<tag>`s now go into album.nfo, and that is all
+    // that changes there (see MusicTagSyncTest). The rows write_tags reads and the /api/tv answers stay as they were.
 
     @Test
-    fun album_nfo_the_file_rows_and_every_api_tv_answer_are_identical_before_and_after_tagging() = runBlocking<Unit> {
+    fun the_album_rows_and_every_api_tv_answer_are_identical_before_and_after_tagging_and_album_nfo_gains_only_its_tag_lines() = runBlocking<Unit> {
         val (s, svc, _) = fixture()
-        fun nfo(): String { val sn = s.snapshot(); val a = sn.albums.getValue("a1"); return MusicNfo.albumXml(a, sn.tracksByAlbum[a.id].orEmpty(), sn.artists) }
+        fun nfo(): String { val sn = s.snapshot(); val a = sn.albums.getValue("a1"); return MusicNfo.albumXml(a, sn.tracksByAlbum[a.id].orEmpty(), sn.artists, sn.jsTagsOf(a.id)) }
         val tv = MusicTvService(s, { null }, JellyfinClient(), ConfigStore(file("tv.toml")).also { it.load() }, kotlin.random.Random(1))
         fun dev(allowed: Set<String>? = null, allowedTags: Set<String> = emptySet(), blocked: Set<String> = emptySet()) =
             DeviceData("d", "tok", "u1", "viewer", "", isAdmin = false, allowedLibraries = allowed, allowedTags = allowedTags, blockedTags = blocked, kind = "phone")
@@ -395,8 +397,8 @@ class MusicJsTagsTest {
         val rowsBefore = s.snapshot().let { it.albums to it.tracks }
         val nfoBefore = nfo(); val tvBefore = answers()
         svc.add(MusicJsTagRow.ALBUM, listOf("a1"), "Live night"); svc.add(MusicJsTagRow.TRACK, listOf("t1", "t2"), "Live night")
-        assertEquals(nfoBefore, nfo(), "album.nfo gets no <tag>")
-        assertTrue("Live night" !in nfo())
+        assertEquals(nfoBefore.lines() + "  <tag>Live night</tag>", nfo().lines().let { l -> l.filter { it != "  <tag>Live night</tag>" } + "  <tag>Live night</tag>" }, "album.nfo gains the album's tag and nothing else")
+        assertTrue("<tag>Live night</tag>" in nfo())
         assertEquals(rowsBefore, s.snapshot().let { it.albums to it.tracks }, "the rows write_tags reads are unchanged")
         assertEquals(tvBefore, answers(), "/api/tv answers the same")
         // An allowed-tag account still sees no music; a blocked-tag-only account still sees all of it.

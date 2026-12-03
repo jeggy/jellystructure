@@ -324,6 +324,9 @@ data class TokenCheckResult(
     val error: String? = null,
 )
 
+/** DEB-7166 — what [JellyfinClient.updateItemTags] did: sent the new tags, found them already there, or could not. */
+enum class ItemTagsResult { UPDATED, UNCHANGED, FAILED }
+
 class JellyfinClient(
     /** DEB-5540 (FR-3) — how long after the last request the coalesced library refresh fires. Tests shorten it. */
     libraryRefreshDebounce: kotlin.time.Duration = 60.seconds,
@@ -643,13 +646,13 @@ class JellyfinClient(
      * `null` is a failed read, never "none carry it": the caller compares against it, and an empty answer from an
      * unreachable server would read as every title missing the tag.
      */
-    suspend fun getItemIdsByTag(baseUrl: String, token: String, tag: String): Set<String>? {
+    suspend fun getItemIdsByTag(baseUrl: String, token: String, tag: String, types: String = "Movie,Series,MusicVideo"): Set<String>? {
         val base = baseUrl.trimEnd('/')
         val out = HashSet<String>()
         var start = 0
         while (true) {
             val page = runCatching {
-                httpGet("$base/Items?Tags=${tag.encodeURLParameter()}&Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=Movie,Series,MusicVideo" +
+                httpGet("$base/Items?Tags=${tag.encodeURLParameter()}&Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=$types" +
                     "&EnableUserData=false&Limit=$JF_PAGE_SIZE&StartIndex=$start") { jellyfinAuth(token) }
                     .bodyOrNull<JellyfinItemsResponse>("itemIdsByTag")
             }.getOrElse { e -> if (e is CancellationException) throw e; Logger.warn("Jellyfin itemIdsByTag failed: ${e.message}"); null } ?: return null
@@ -1014,6 +1017,37 @@ class JellyfinClient(
         Logger.info("Jellyfin item refresh $jellyfinId (${if (full) "full/nfo-sync" else "validation"}): ${response.status.value}")
         response.status.value in 200..299
     }.getOrDefault(false)
+
+    /**
+     * DEB-7166 (FR-2) — set one item's `Tags` through Jellyfin's item update, for a song (Jellyfin has no NFO for one) and for an
+     * album whose `album.nfo` is not ours to write. A **read-modify-write**: the whole item is read (`GET /Items/{id}?userId=`: the
+     * route answers 400 without a user, so [userId] is any account), only `Tags` is replaced by what [change] answers for the tags
+     * it holds, and the whole item goes back to `POST /Items/{id}`, because Jellyfin replaces the item with the body it is given
+     * (see [renameCollection]). No field is locked and no other field is touched. When the answer is the tags the item has, nothing
+     * is posted. Verified against Jellyfin 12.1.0, 2026-12-03 (DEB-7166): the tags set this way survive a scan and *Replace all
+     * metadata* on a song.
+     */
+    suspend fun updateItemTags(baseUrl: String, token: String, userId: String, itemId: String, change: (List<String>) -> List<String>): ItemTagsResult {
+        val base = baseUrl.trimEnd('/')
+        val item = try {
+            httpGet("$base/Items/${itemId.encodeURLParameter()}?userId=${userId.encodeURLParameter()}") { jellyfinAuth(token) }
+                .bodyOrNull<kotlinx.serialization.json.JsonObject>("updateItemTags")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Logger.warn("Jellyfin updateItemTags read failed: ${e.message}")
+            null
+        } ?: return ItemTagsResult.FAILED
+        val had = (item["Tags"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { e -> (e as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content } ?: emptyList()
+        val now = change(had).distinct()
+        if (now.toSet() == had.toSet()) return ItemTagsResult.UNCHANGED
+        val updated = kotlinx.serialization.json.JsonObject(item + ("Tags" to kotlinx.serialization.json.JsonArray(now.map { kotlinx.serialization.json.JsonPrimitive(it) })))
+        val status = statusOf("updateItemTags") {
+            httpPost("$base/Items/${itemId.encodeURLParameter()}") { jellyfinAuth(token); contentType(ContentType.Application.Json); setBody(updated.toString()) }
+        }
+        return if (status in 200..299) ItemTagsResult.UPDATED else ItemTagsResult.FAILED
+    }
 
     /**
      * Phase 316 (dev review 6) — tell Jellyfin exactly which paths changed (`POST /Library/Media/Updated`), instead of a

@@ -317,7 +317,7 @@ class MusicMediaService(
 
     private suspend fun writeAlbumNfo(a: MusicAlbum, overwrite: Boolean): MusicNfo.Result {
         val snap = store.snapshot()
-        val xml = MusicNfo.albumXml(a, snap.tracksByAlbum[a.id].orEmpty(), snap.artists)
+        val xml = MusicNfo.albumXml(a, snap.tracksByAlbum[a.id].orEmpty(), snap.artists, snap.jsTagsOf(a.id))
         val r = MusicNfo.write(MusicNfo.albumPath(a), xml, a.nfoHash, overwrite)
         val now = nowEpochSec()
         when (r.outcome) {
@@ -363,6 +363,18 @@ class MusicMediaService(
         ))
     }
 
+    /**
+     * DEB-7166 (FR-2) — put an album's jellystructure tags into its `album.nfo`, under the NFO rules that apply to every write
+     * here: only a matched album with a folder has an NFO (FR-277-4), and a file that is not the one written here is replaced only
+     * when `overwrite_nfo` is on. [MusicNfo.Outcome.WRITTEN] means the file changed, so Jellyfin has something to re-read; anything
+     * else but [MusicNfo.Outcome.UNCHANGED] means the tags cannot go this way and the caller sends them through the item update.
+     */
+    suspend fun writeAlbumTagsNfo(albumId: String): MusicNfo.Outcome {
+        val a = store.album(albumId) ?: return MusicNfo.Outcome.NO_FOLDER
+        if (a.matchState != MusicMatch.MATCHED || a.path == null) return MusicNfo.Outcome.NO_FOLDER
+        return writeAlbumNfo(a, configStore.current.behavior.overwriteNfo).outcome
+    }
+
     /** Save → NFO / Re-assert: one album (and its album artists), overwriting whatever is there — the admin asked. */
     suspend fun saveAlbum(albumId: String, sync: Boolean): MusicNfo.Outcome? {
         val a = store.album(albumId) ?: return null
@@ -387,7 +399,7 @@ class MusicMediaService(
         val onDisk = MusicNfo.read(path) ?: return null
         if (a.nfoHash == null || MusicNfo.hash(onDisk) == a.nfoHash) return null
         val snap = store.snapshot()
-        return MusicNfo.differingFields(onDisk, MusicNfo.albumXml(a, snap.tracksByAlbum[a.id].orEmpty(), snap.artists)).coerceAtLeast(1)
+        return MusicNfo.differingFields(onDisk, MusicNfo.albumXml(a, snap.tracksByAlbum[a.id].orEmpty(), snap.artists, snap.jsTagsOf(a.id))).coerceAtLeast(1)
     }
 
     // ── the admin's own picks (FR-277-2) ──

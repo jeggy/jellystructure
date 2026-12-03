@@ -1,0 +1,314 @@
+package dev.jellystructure.music
+
+import dev.jellystructure.auth.JellyfinClient
+import dev.jellystructure.config.ConfigStore
+import dev.jellystructure.db.createDatabase
+import dev.jellystructure.io.FileIo
+import dev.jellystructure.media.ArtworkDownloader
+import dev.jellystructure.media.JsTag
+import dev.jellystructure.media.JsTagStore
+import dev.jellystructure.media.Screengrabber
+import dev.jellystructure.model.MusicAlbum
+import dev.jellystructure.model.MusicCredit
+import dev.jellystructure.model.MusicMatch
+import dev.jellystructure.model.MusicTrack
+import dev.jellystructure.tmdb.TmdbClient
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.runBlocking
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import platform.posix.getpid
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * DEB-7166 (FR-1 to FR-4) — a song's and an album's jellystructure tag reaches Jellyfin, and the pass puts right what drifted.
+ * Acceptance 1 (song and album legs), 2, 3 and 4 of `music-tags-reach-jellyfin-and-gate-access.md`, against a fake Jellyfin on the
+ * loopback that keeps each item's `Tags` the way Jellyfin's item update does.
+ */
+class MusicTagSyncTest {
+    private val base = "/tmp/jellystructure-test-tagsync-${getpid()}"
+    private val created = ArrayList<String>()
+    private var nth = 0
+
+    @AfterTest fun tearDown() {
+        dev.jellystructure.db.closeLastDatabaseForTests()
+        created.forEach { runCatching { platform.posix.remove(it) } }
+    }
+
+    private fun file(name: String): String = "$base-${nth++}-$name".also { created += it; created += "$it-wal"; created += "$it-shm"; runCatching { platform.posix.remove(it) } }
+
+    private val hl = MusicCredit("hl", "Harbour Lights")
+
+    /** The fake: each item's tags, every call it saw, and a switch that makes the writes fail. */
+    private class Jellyfin(val tags: MutableMap<String, MutableList<String>> = HashMap()) {
+        val calls = ArrayList<String>()
+        var failWrites = false
+        val posts get() = calls.filter { it.startsWith("POST /Items/") && !it.contains("/Refresh") }
+        val refreshes get() = calls.filter { it.contains("/Refresh") }
+    }
+
+    private fun <T> withJellyfin(fake: Jellyfin, block: suspend (ConfigStore) -> T): T = runBlocking {
+        val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") {
+            routing {
+                get("/Users") {
+                    call.respondText("""[{"Id":"u1","Name":"admin","Policy":{"IsAdministrator":true}}]""", ContentType.Application.Json)
+                }
+                get("/Items/{id}") {
+                    // Jellyfin 12.1 answers 400 to the read without a user (DEB-4074).
+                    if (call.request.queryParameters["userId"] == null) return@get call.respond(HttpStatusCode.BadRequest)
+                    val id = call.parameters["id"]!!
+                    val t = fake.tags[id] ?: return@get call.respond(HttpStatusCode.NotFound)
+                    call.respondText("""{"Id":"$id","Name":"Name of $id","Type":"Audio","LockData":false,"Tags":${JsonArray(t.map { kotlinx.serialization.json.JsonPrimitive(it) })}}""", ContentType.Application.Json)
+                }
+                get("/Items") {
+                    val tag = call.request.queryParameters["Tags"]
+                    val ids = fake.tags.filterValues { tag in it }.keys
+                    call.respondText("""{"Items":[${ids.joinToString(",") { """{"Id":"$it","Name":"n","Type":"Audio"}""" }}],"TotalRecordCount":${ids.size}}""", ContentType.Application.Json)
+                }
+                post("/Items/{id}/Refresh") {
+                    fake.calls += "POST /Items/${call.parameters["id"]}/Refresh"
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                post("/Items/{id}") {
+                    val id = call.parameters["id"]!!
+                    val body = Json.parseToJsonElement(call.receiveText()).jsonObject
+                    if (fake.failWrites) return@post call.respond(HttpStatusCode.InternalServerError)
+                    assertEquals("Name of $id", body["Name"]!!.jsonPrimitive.content, "the whole item goes back, not a partial body")
+                    assertEquals(false, body["LockData"]!!.jsonPrimitive.content.toBoolean(), "nothing is locked")
+                    val now = body["Tags"]!!.jsonArray.map { it.jsonPrimitive.content }
+                    fake.calls += "POST /Items/$id ${now.joinToString("|")}"
+                    fake.tags[id] = now.toMutableList()
+                    call.respond(HttpStatusCode.NoContent)
+                }
+            }
+        }.start(wait = false)
+        try {
+            val port = server.engine.resolvedConnectors().first().port
+            val cfg = ConfigStore(file("cfg.toml")).also { it.load() }
+            cfg.update(cfg.current.copy(apiKeys = cfg.current.apiKeys.copy(jellyfinUrl = "http://127.0.0.1:$port", jellyfinToken = "key")))
+            block(cfg)
+        } finally {
+            server.stop(100, 500)
+        }
+    }
+
+    private class Rig(val store: MusicStore, val sync: MusicTagSync, val service: MusicJsTagService, val now: LongArray)
+
+    private fun rig(cfg: ConfigStore, albums: List<MusicAlbum>, tracks: List<MusicTrack>, definedNames: List<String> = listOf("paid", "live")): Rig {
+        val store = MusicStore(createDatabase(file("db")))
+        runBlocking { store.replaceLibrary(MusicLibraryRows("l", emptyList(), albums, tracks)) }
+        val media = MusicMediaService(store, ArtworkDownloader(TmdbClient(cfg), Screengrabber()), cfg, JellyfinClient(), FanartTvClient { "" })
+        val defined = JsTagStore(file("tags.json")).also { s -> definedNames.forEach { s.create(JsTag(it)) } }
+        val now = longArrayOf(1_000_000L)
+        val sync = MusicTagSync(store, media, cfg, JellyfinClient(), { defined.all().map { it.name } }, scope = null, clock = { now[0] })
+        sync.attach()
+        return Rig(store, sync, MusicJsTagService(store, defined), now)
+    }
+
+    private fun folder(name: String): String = "$base-$name".also { SystemFileSystem.createDirectories(Path(it)); created += "$it/album.nfo"; created += "$it/album.nfo.tmp" }
+
+    private fun album(id: String, path: String? = null, state: String = MusicMatch.MATCHED) =
+        MusicAlbum(id = id, libraryId = "l", title = "Kite Weather", path = path, albumArtists = listOf(hl), matchState = state)
+
+    private fun track(id: String, albumId: String = "a1", path: String? = null) =
+        MusicTrack(id = id, albumId = albumId, libraryId = "l", title = "Song $id", path = path, artists = listOf(hl))
+
+    // ── Acceptance 1: it reaches Jellyfin ──
+
+    @Test
+    fun tagging_a_song_sends_one_item_update_with_the_tag_and_keeps_a_tag_that_is_not_ours() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf("from-elsewhere")))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1")))
+            r.service.add(MusicJsTagRow.TRACK, listOf("t1"), "paid")
+            assertEquals(1, r.sync.drain())
+            assertEquals(listOf("POST /Items/t1 from-elsewhere|paid"), fake.posts)
+            assertTrue(fake.refreshes.isEmpty(), "a song is not refreshed")
+        }
+    }
+
+    @Test
+    fun removing_a_song_tag_takes_it_off_and_leaves_the_other_tags() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf("from-elsewhere", "paid", "live")))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1")))
+            r.service.add(MusicJsTagRow.TRACK, listOf("t1"), "paid"); r.service.add(MusicJsTagRow.TRACK, listOf("t1"), "live")
+            r.sync.drain()
+            fake.calls.clear()
+            r.service.remove(MusicJsTagRow.TRACK, listOf("t1"), listOf("paid"))
+            r.sync.drain()
+            assertEquals(listOf("POST /Items/t1 from-elsewhere|live"), fake.posts)
+        }
+    }
+
+    @Test
+    fun deleting_a_tag_takes_it_off_every_item_even_though_the_name_is_no_longer_defined() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf("paid"), "t2" to mutableListOf("paid", "x")))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1"), track("t2")), definedNames = emptyList())
+            r.store.addJsTags(MusicJsTagWriter.ADMIN, listOf(MusicJsTagRow("t1", MusicJsTagRow.TRACK, "paid", 1), MusicJsTagRow("t2", MusicJsTagRow.TRACK, "paid", 1)))
+            r.sync.drain(); fake.calls.clear()
+            r.service.strip("paid")
+            r.sync.drain()
+            assertEquals(listOf(), fake.tags["t1"]!!.toList())
+            assertEquals(listOf("x"), fake.tags["t2"]!!.toList())
+            assertEquals(2, fake.posts.size)
+        }
+    }
+
+    @Test
+    fun a_bulk_change_sends_one_update_per_item_and_refreshes_no_library() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf(), "t2" to mutableListOf(), "t3" to mutableListOf()))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1"), track("t2"), track("t3")))
+            r.service.add(MusicJsTagRow.TRACK, listOf("t1", "t2", "t3"), "paid")
+            r.service.add(MusicJsTagRow.TRACK, listOf("t1", "t2", "t3"), "live")
+            r.sync.drain()
+            assertEquals(3, fake.posts.size, "one update per item, however many tags a bulk change put on it: ${fake.posts}")
+            assertEquals(listOf("live", "paid"), fake.tags["t1"].orEmpty().toList(), "both tags in one update, in the store's order (same second, then by name)")
+            assertTrue(fake.calls.none { it.contains("Library") })
+        }
+    }
+
+    @Test
+    fun tagging_an_album_writes_the_tag_into_album_nfo_and_asks_for_one_refresh_and_untagging_takes_it_back_off() {
+        val dir = folder("matched")
+        val fake = Jellyfin(hashMapOf("a1" to mutableListOf()))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1", dir)), listOf(track("t1")))
+            r.service.add(MusicJsTagRow.ALBUM, listOf("a1"), "paid")
+            r.sync.drain()
+            val nfo = FileIo.readText(Path("$dir/album.nfo"))
+            assertTrue("<tag>paid</tag>" in nfo, nfo)
+            assertEquals(listOf("POST /Items/a1/Refresh"), fake.refreshes)
+            assertTrue(fake.posts.isEmpty(), "the NFO is the way, so no item update")
+            assertTrue("<lockdata>" !in nfo, "nothing is locked")
+
+            fake.calls.clear()
+            r.service.remove(MusicJsTagRow.ALBUM, listOf("a1"), listOf("paid"))
+            r.sync.drain()
+            assertTrue("<tag>" !in FileIo.readText(Path("$dir/album.nfo")))
+            assertEquals(listOf("POST /Items/a1/Refresh"), fake.refreshes)
+        }
+    }
+
+    @Test
+    fun an_unmatched_album_has_no_nfo_so_its_tag_goes_through_the_item_update() {
+        val dir = folder("unmatched")
+        val fake = Jellyfin(hashMapOf("a1" to mutableListOf()))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1", dir, MusicMatch.UNMATCHED)), emptyList())
+            r.service.add(MusicJsTagRow.ALBUM, listOf("a1"), "paid")
+            r.sync.drain()
+            assertEquals(listOf("POST /Items/a1 paid"), fake.posts)
+            assertTrue(!SystemFileSystem.exists(Path("$dir/album.nfo")))
+        }
+    }
+
+    // ── Acceptance 2: not ours to overwrite ──
+
+    @Test
+    fun a_rewritten_album_nfo_with_overwrite_off_is_left_byte_for_byte_and_the_tag_goes_through_the_item_update() {
+        val dir = folder("foreign")
+        val other = "<album>\n  <title>Someone else's</title>\n</album>\n"
+        FileIo.writeText(Path("$dir/album.nfo"), other)
+        val fake = Jellyfin(hashMapOf("a1" to mutableListOf("from-elsewhere")))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1", dir).copy(nfoHash = MusicNfo.hash("<album>what we last wrote</album>"))), emptyList())
+            r.service.add(MusicJsTagRow.ALBUM, listOf("a1"), "paid")
+            r.sync.drain()
+            assertEquals(other, FileIo.readText(Path("$dir/album.nfo")))
+            assertEquals(listOf("POST /Items/a1 from-elsewhere|paid"), fake.posts)
+            assertTrue(fake.refreshes.isEmpty())
+        }
+    }
+
+    // ── Acceptance 3: it survives an upgrade ──
+
+    @Test
+    fun a_lidarr_upgraded_song_whose_tag_the_carry_gave_the_new_id_has_it_on_its_new_jellyfin_item_after_the_scan() {
+        val fake = Jellyfin(hashMapOf("old" to mutableListOf("paid"), "new" to mutableListOf()))
+        withJellyfin(fake) { cfg ->
+            val oldTrack = track("old").copy(path = "/m/hl/a1/01 Waltz.mp3", position = 1)
+            val r = rig(cfg, listOf(album("a1")), listOf(oldTrack))
+            r.service.add(MusicJsTagRow.TRACK, listOf("old"), "paid"); r.sync.drain(); fake.calls.clear()
+            val sc = MusicScanner(cfg, JellyfinClient(), r.store)
+            val prev = r.store.snapshot()
+            val rows = MusicLibraryRows("l", emptyList(), listOf(album("a1")), listOf(oldTrack.copy(missingSince = 9), track("new").copy(path = "/m/hl/a1/01 Waltz.flac", position = 1)))
+            r.store.replaceLibrary(rows)
+            sc.carryJsTags(prev, rows)
+            assertEquals(listOf("paid"), r.store.snapshot().jsTagsOf("new"))
+            r.sync.afterScan(setOf("new"))
+            assertEquals(listOf("paid"), fake.tags["new"].orEmpty().toList())
+            assertEquals(1, fake.posts.count { it.startsWith("POST /Items/new ") }, "sent once, not once by the carry and again by the scan: ${fake.posts}")
+        }
+    }
+
+    // ── Acceptance 4: the pass ──
+
+    @Test
+    fun the_pass_puts_back_a_tag_removed_in_jellyfin_and_takes_off_one_the_record_no_longer_has_and_keeps_the_others() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf("from-elsewhere"), "t2" to mutableListOf("live", "from-elsewhere"), "t3" to mutableListOf("paid")))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1"), track("t2"), track("t3")))
+            r.store.addJsTags(MusicJsTagWriter.ADMIN, listOf(MusicJsTagRow("t1", MusicJsTagRow.TRACK, "paid", 1), MusicJsTagRow("t3", MusicJsTagRow.TRACK, "paid", 1)))
+            r.sync.drain(); fake.calls.clear()
+            // t1: Jellyfin lost the tag. t2: Jellyfin has a jellystructure-named tag the record never had. t3: already right.
+            fake.tags["t1"] = mutableListOf("from-elsewhere")
+            assertEquals(2, r.sync.pass())
+            assertEquals(listOf("from-elsewhere", "paid"), fake.tags["t1"].orEmpty().toList())
+            assertEquals(listOf("from-elsewhere"), fake.tags["t2"].orEmpty().toList())
+            assertEquals(listOf("paid"), fake.tags["t3"].orEmpty().toList())
+            assertEquals(2, fake.posts.size, "the item that was right is not touched: ${fake.posts}")
+        }
+    }
+
+    @Test
+    fun a_pass_runs_at_most_hourly_and_after_a_scan() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf()))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1")))
+            r.store.addJsTags(MusicJsTagWriter.ADMIN, listOf(MusicJsTagRow("t1", MusicJsTagRow.TRACK, "paid", 1)))
+            assertEquals(1, r.sync.pass())
+            fake.tags["t1"] = mutableListOf()
+            r.now[0] += 59 * 60_000L
+            assertEquals(0, r.sync.pass(), "inside the hour")
+            r.sync.afterScan(emptySet())
+            assertEquals(listOf("paid"), fake.tags["t1"].orEmpty().toList(), "after a scan, whatever the hour says")
+        }
+    }
+
+    @Test
+    fun a_failed_send_never_undoes_the_tag_and_is_retried_by_the_next_pass_not_in_a_loop() {
+        val fake = Jellyfin(hashMapOf("t1" to mutableListOf()))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, listOf(album("a1")), listOf(track("t1")))
+            fake.failWrites = true
+            r.service.add(MusicJsTagRow.TRACK, listOf("t1"), "paid")
+            assertEquals(0, r.sync.drain())
+            assertEquals(listOf("paid"), r.store.snapshot().jsTagsOf("t1"), "the database is the record")
+            assertEquals(0, r.sync.drain(), "nothing is queued to retry; there is no loop")
+            fake.failWrites = false
+            r.now[0] += 61 * 60_000L
+            assertEquals(1, r.sync.pass())
+            assertEquals(listOf("paid"), fake.tags["t1"].orEmpty().toList())
+        }
+    }
+}

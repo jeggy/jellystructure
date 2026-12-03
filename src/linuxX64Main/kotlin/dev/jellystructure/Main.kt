@@ -345,6 +345,20 @@ fun main(): Unit = runBlocking {
         audiobooks = dev.jellystructure.audiobooks.AudiobooksScanner(configStore, jellyfinClient, dev.jellystructure.audiobooks.AudiobooksStore(db), tags = musicStore, history = mediaHistory),
         versions = dev.jellystructure.music.MusicVersionService(musicStore, mediaHistory),
     )
+    // DEB-7166 (FR-1 to FR-4) — a song's and an album's jellystructure tag reaches Jellyfin: after every writer's change (the store tells
+    // it), after each scan_music for what the scan made new, and in an hourly comparison with Jellyfin's own tags.
+    val musicTagSync = dev.jellystructure.music.MusicTagSync(
+        musicStore, musicPipeline.media, configStore, jellyfinClient, definedTags = { jsTagStore.all().map { it.name } }, scope = rootScope,
+    )
+    musicTagSync.attach()
+    musicPipeline.scanner.onScanned = { made -> musicTagSync.afterScan(made) }
+    rootScope.launch {
+        delay(120_000L)
+        while (true) {
+            runCatching { musicTagSync.pass() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Logger.warn("music tags: the hourly comparison failed — ${it.message}", "music") }
+            delay(600_000L)   // looks every ten minutes, runs at most hourly (and after a scan, which moves the hour on)
+        }
+    }
     // Phase 307 — nothing goes to a public database until someone presses Publish. The queue survives a restart; an
     // item a restart left `publishing` goes back to `waiting` (FR-307-1), and only an admin's press wakes the worker.
     val publishQueue = dev.jellystructure.publish.PublishQueue(db, onOutcome = { item, error ->

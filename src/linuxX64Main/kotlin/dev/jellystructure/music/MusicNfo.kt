@@ -28,7 +28,11 @@ object MusicNfo {
 
     private fun duration(ms: Long?): String? = ms?.takeIf { it > 0 }?.let { val s = it / 1000; "${s / 60}:${(s % 60).toString().padStart(2, '0')}" }
 
-    fun albumXml(album: MusicAlbum, tracks: List<MusicTrack>, artists: Map<String, MusicArtist>): String = buildString {
+    /**
+     * DEB-7166 (FR-2) — [tags] are the album's jellystructure tags, one `<tag>` each, which Jellyfin's `AlbumNfoProvider` reads into
+     * the album's `Tags` (so an account's allowed list reaches the album and every song in it). Nothing is locked.
+     */
+    fun albumXml(album: MusicAlbum, tracks: List<MusicTrack>, artists: Map<String, MusicArtist>, tags: List<String> = emptyList()): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n<album>\n")
         el("  ", "title", album.title)
         el("  ", "musicbrainzalbumid", album.releaseMbid)
@@ -38,6 +42,7 @@ object MusicNfo {
         album.albumArtists.forEach { el("  ", "artist", it.name); el("  ", "albumartist", it.name) }
         album.albumArtists.firstOrNull()?.let { artists[it.artistId]?.mbid }?.let { el("  ", "musicbrainzalbumartistid", it) }
         album.effectiveGenres().forEach { el("  ", "genre", it) }
+        tags.forEach { el("  ", "tag", it) }
         el("  ", "releasetype", album.primaryType?.lowercase())
         if ("Compilation" in album.secondaryTypes) el("  ", "compilation", "true")
         el("  ", "releasedate", album.release?.date)
