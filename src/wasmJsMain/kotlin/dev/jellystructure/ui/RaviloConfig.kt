@@ -140,14 +140,6 @@ private val BRAND_COLOR_PRESETS = listOf(
 
 private fun genId(prefix: String) = "$prefix-${Random.nextInt(100_000, 999_999)}"
 
-// Phase 140 — the workbench now trades in ConditionGroup trees directly; the first live value
-// anywhere in a tree seeds an auto-generated channel/row name (mirrors the old flat "first
-// condition's first value" heuristic).
-private fun QueryNode.firstValueOrNull(): String? = when (this) {
-    is Condition -> values.firstOrNull()
-    is ConditionGroup -> children.firstNotNullOfOrNull { it.firstValueOrNull() }
-}
-
 // Seed the popup's condition tree from a legacy single-typed channel so editing preserves its filter.
 private fun legacyToQuery(c: ChannelConfig): ConditionGroup {
     val (kind, value) = c.kindAndValue()
@@ -1090,7 +1082,7 @@ private fun renderChannels(container: Element) {
         val scope = rcScope ?: return@addEventListener
         openWorkbench(scope, "New collection — condition workbench", viewer = currentUserId, applyLabel = "Create collection",
             onApply = { query, include ->
-                val label = query.firstValueOrNull() ?: "Collection"
+                val label = wbDefaultName(query) ?: "Collection"
                 structural(container, {
                     currentConfig = currentConfig.copy(channels = currentConfig.channels +
                         ChannelConfig(id = genId("ch"), name = label, query = query, mediaKind = includeToMediaKind(include)))
@@ -1656,7 +1648,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
             baseQuery = chBaseQuery(), baseInclude = mediaKindToInclude(currentConfig.channels.getOrNull(idx)?.mediaKind),
             orderRow = RowConfig(id = "", kind = RowKind.CUSTOM), orderCollectionName = c.name.ifBlank { null },   // Phase 225
             onApply = { query, include ->
-                val label = query.firstValueOrNull() ?: "Custom row"
+                val label = wbDefaultName(query) ?: "Custom row"
                 val mediaKind = when (include) { "movies" -> "MOVIE"; "series" -> "SERIES"; "musicvideos" -> "MUSIC_VIDEO"; else -> null }
                 val o = workbenchOrderResult()
                 val newRow = RowConfig(id = genId("row"), kind = RowKind.CUSTOM, title = label, mediaKind = mediaKind, query = query, sort = o.sort, pinned = o.pinned, limit = o.limit, splitBy = o.splitBy)
@@ -2153,7 +2145,7 @@ private fun renderRows(container: Element) {
         openWorkbench(scope, "New content row", viewer = currentUserId, applyLabel = "Add row",
             orderRow = RowConfig(id = "", kind = RowKind.CUSTOM),   // Phase 225
             onApply = { query, include ->
-                val label = query.firstValueOrNull() ?: "Custom row"
+                val label = wbDefaultName(query) ?: "Custom row"
                 val mediaKind = when (include) { "movies" -> "MOVIE"; "series" -> "SERIES"; "musicvideos" -> "MUSIC_VIDEO"; else -> null }
                 structural(container, {
                     currentConfig = currentConfig.copy(rows = currentConfig.rows +

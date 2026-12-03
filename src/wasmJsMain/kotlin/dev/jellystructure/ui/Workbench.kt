@@ -134,6 +134,27 @@ private fun condSummary(c: WbCond): String {
     return listOf(label, opLbl, valTxt).filter { it.isNotEmpty() }.joinToString(" ")
 }
 
+/** DEB-7215 (DEB-7144 FR-6, DEB-6223 FR-4) — the default title of a new row or collection: the first condition's first value, by its
+ *  display label (the one the summary and the checklists show), never by its id. Null when it has no label — a removed collection or
+ *  title, a person or franchise not in the lists — so the caller's own default ("Custom row" / "Collection") stands. */
+internal fun wbDefaultName(q: QueryNode): String? {
+    val c = q.firstCondition() ?: return null
+    val v = c.values.firstOrNull()?.takeIf { it.isNotBlank() } ?: return null
+    return when (c.facet) {
+        "jellyfin_collection" -> wbJfNames?.get(wbJfKey(v))
+        "media_item" -> wbTitleNames[v]
+        "cast_crew", "franchise" -> wbItemsFor(c.facet).firstOrNull { it.value == v }?.label
+        "hero_item" -> if (v == "featured") "Featured" else "Not featured"
+        "metadata_language" -> if (v == "automatic") "Automatic" else v.uppercase()
+        else -> wbItemsFor(c.facet).firstOrNull { it.value == v }?.label ?: v
+    }
+}
+
+private fun QueryNode.firstCondition(): Condition? = when (this) {
+    is Condition -> takeIf { it.values.isNotEmpty() }
+    is ConditionGroup -> children.firstNotNullOfOrNull { it.firstCondition() }
+}
+
 /** Human summary of a query tree with parentheses — e.g. `(Tag "nordic-noir", "dansk-tv" or Genre
  *  "Thriller") and Network "Kringvarp"`. Mirrors the design mockup's `groupSummary`. [top] suppresses
  *  the outer parens (the root call). */
