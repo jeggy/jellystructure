@@ -70,7 +70,8 @@ object MusicNfo {
         append("</album>\n")
     }
 
-    fun artistXml(artist: MusicArtist, albums: List<MusicAlbum>): String = buildString {
+    /** DEB-7166 (FR-2, FR-5) — [tags] are the artist's jellystructure tags, one `<tag>` each, which Jellyfin's `ArtistNfoProvider` reads into the artist's `Tags`. */
+    fun artistXml(artist: MusicArtist, albums: List<MusicAlbum>, tags: List<String> = emptyList()): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n<artist>\n")
         el("  ", "name", artist.name)
         el("  ", "musicBrainzArtistID", artist.mbid)
@@ -79,6 +80,7 @@ object MusicNfo {
         el("  ", "type", artist.type)
         el("  ", "disambiguation", artist.disambiguation)
         dev.jellystructure.model.MusicGenrePick.pick(artist.mbGenres).forEach { el("  ", "genre", it) }
+        tags.forEach { el("  ", "tag", it) }
         val begin = artist.lifeSpan?.substringBefore('–')?.takeIf { it.isNotBlank() && it != "?" }
         val end = artist.lifeSpan?.substringAfter('–', "")?.takeIf { it.isNotBlank() && it != "?" }
         if (artist.type.equals("Person", ignoreCase = true)) { el("  ", "born", begin); el("  ", "died", end) }

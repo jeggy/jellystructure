@@ -7,6 +7,7 @@ import dev.jellystructure.db.createDatabase
 import dev.jellystructure.media.JsTag
 import dev.jellystructure.media.JsTagStore
 import dev.jellystructure.model.MusicAlbum
+import dev.jellystructure.model.MusicArtist
 import dev.jellystructure.model.MusicCredit
 import dev.jellystructure.model.MusicMatch
 import dev.jellystructure.model.MusicTrack
@@ -278,11 +279,11 @@ class MusicJsTagsTest {
         fun ids(view: String) = MusicBrowse.browse(snap, view, mapOf("tag" to setOf("Live night")), null, emptyMap(), definedTags = defined).let { r -> r.albums.map { it.id } + r.songs.map { it.id } }
         assertEquals(listOf("a1"), ids(MusicBrowse.ALBUMS))
         assertEquals(emptyList(), ids(MusicBrowse.SONGS), "a song does not inherit its album's tag")
-        // The facet lists the tags whose scope covers Music (and any a music row carries), never one scoped elsewhere; not on Artists.
+        // The facet lists the tags whose scope covers Music (and any a music row carries), never one scoped elsewhere. On Artists (DEB-7166, FR-5) it counts the artist's own.
         val facet = MusicBrowse.browse(snap, MusicBrowse.ALBUMS, emptyMap(), null, emptyMap(), definedTags = defined).facets.single { it.key == "tag" }
         assertEquals(listOf("Live night"), facet.values.map { it.value })
         assertEquals(1, facet.values.single().count)
-        assertTrue(MusicBrowse.browse(snap, MusicBrowse.ARTISTS, emptyMap(), null, emptyMap(), definedTags = defined).facets.none { it.key == "tag" })
+        assertTrue(MusicBrowse.browse(snap, MusicBrowse.ARTISTS, emptyMap(), null, emptyMap(), definedTags = defined).facets.single { it.key == "tag" }.values.all { it.count == 0 }, "an album's tag is not its artist's")
         // The rows show their own tags.
         assertEquals(listOf("Live night"), MusicBrowse.browse(snap, MusicBrowse.ALBUMS, emptyMap(), null, emptyMap()).albums.single { it.id == "a1" }.jsTags)
     }
@@ -407,5 +408,94 @@ class MusicJsTagsTest {
         assertEquals(listOf("a2"), tv.browse(dev(blocked = setOf("Live night")), "albums", null, 0, null).albums.map { it.id }, "the tagged album goes, the untagged one stays")
         assertNull(tv.album(dev(blocked = setOf("Live night")), "a1"))
         assertNull(tv.album(dev(allowedTags = setOf("another tag")), "a1"))
+    }
+
+    // ── DEB-7166 (FR-5): an artist with a folder carries jellystructure tags ──
+
+    private fun artist(id: String, path: String? = "/m/$id", mbid: String? = null, missing: Long? = null) =
+        MusicArtist(id = id, libraryId = "l", name = "Artist $id", path = path, mbid = mbid, missingSince = missing)
+
+    private fun storeWithArtists(artists: List<MusicArtist>, albums: List<MusicAlbum> = emptyList(), tracks: List<MusicTrack> = emptyList()): MusicStore = runBlocking {
+        lastDb = file("db")
+        MusicStore(createDatabase(lastDb)).also { it.replaceLibrary(MusicLibraryRows("l", artists, albums, tracks)) }
+    }
+
+    @Test
+    fun the_closed_writers_list_reaches_artists_through_the_admin_the_tags_deletion_and_the_outside_scope_removal_only() = runBlocking<Unit> {
+        val s = storeWithArtists(listOf(artist("ar1")))
+        val defs = tags(JsTag("paid"), JsTag("films", scopes = listOf("MOVIE")))
+        val svc = MusicJsTagService(s, defs)
+        assertEquals(1, svc.add(MusicJsTagRow.ARTIST, listOf("ar1"), "paid"))
+        assertEquals(listOf("paid"), s.snapshot().jsTagsOf("ar1"))
+        assertEquals(MusicJsTagRow.ARTIST, s.snapshot().jsTags.getValue("ar1").single().kind)
+        // A tag whose scope leaves Music out is refused for an artist too, as it is for an album.
+        assertEquals(409, assertFailsWith<MusicJsTagRefused> { svc.add(MusicJsTagRow.ARTIST, listOf("ar1"), "films") }.status)
+        assertEquals(1, svc.count("paid"))
+        assertEquals(1, svc.remove(MusicJsTagRow.ARTIST, listOf("ar1"), listOf("paid")))
+        svc.add(MusicJsTagRow.ARTIST, listOf("ar1"), "paid")
+        assertEquals(1, svc.strip("paid")); assertEquals(emptyList(), s.snapshot().jsTagsOf("ar1"))
+        // OUTSIDE_SCOPE reaches an artist that already carries a tag the scope now leaves out.
+        s.addJsTags(MusicJsTagWriter.ADMIN, listOf(row("ar1", "films", MusicJsTagRow.ARTIST)))
+        assertEquals(listOf("ar1"), svc.outside("films", listOf("MOVIE")))
+        assertEquals(1, svc.removeOutside("films", listOf("MOVIE")))
+        assertEquals(emptyList(), s.snapshot().jsTagsOf("ar1"))
+    }
+
+    @Test
+    fun an_artist_with_no_folder_takes_no_tag_and_a_missing_artist_is_not_a_subject() = runBlocking<Unit> {
+        val s = storeWithArtists(listOf(artist("credit", path = null), artist("gone", missing = 5), artist("ar1")))
+        val svc = MusicJsTagService(s, tags(JsTag("paid")))
+        assertEquals(409, assertFailsWith<MusicJsTagRefused> { svc.add(MusicJsTagRow.ARTIST, listOf("credit"), "paid") }.status)
+        // In a bulk of several, the ones that cannot take it are skipped and the rest are tagged.
+        assertEquals(1, svc.add(MusicJsTagRow.ARTIST, listOf("credit", "gone", "ar1"), "paid"))
+        assertEquals(emptyMap(), s.snapshot().jsTags.filterKeys { it != "ar1" })
+    }
+
+    @Test
+    fun an_artists_tag_counts_on_the_tag_page_and_a_gone_artist_with_nothing_to_take_it_over_is_listed() = runBlocking<Unit> {
+        val s = storeWithArtists(listOf(artist("ar1"), artist("ar2", path = "/m/other")))
+        val svc = MusicJsTagService(s, tags(JsTag("paid")))
+        svc.add(MusicJsTagRow.ARTIST, listOf("ar1", "ar2"), "paid")
+        assertEquals(2, svc.count("paid"))
+        s.replaceLibrary(MusicLibraryRows("l", listOf(artist("ar1"), artist("ar2", path = "/m/other", missing = 9)), emptyList(), emptyList()))
+        assertEquals(1, svc.count("paid"), "a missing artist is not counted")
+        val gone = svc.gone("paid").map { it.second }
+        assertEquals(listOf("ar2"), gone.map { it.id }); assertEquals(MusicJsTagRow.ARTIST, gone.single().kind)
+    }
+
+    @Test
+    fun a_renamed_artist_carries_its_tags_by_the_same_path_else_the_same_mbid_and_two_candidates_carry_nothing() = runBlocking<Unit> {
+        fun carried(old: MusicArtist, vararg present: MusicArtist): Map<String, List<String>> = runBlocking {
+            val s = storeWithArtists(listOf(old))
+            s.addJsTags(MusicJsTagWriter.ADMIN, listOf(row(old.id, "Favourite", MusicJsTagRow.ARTIST)))
+            val sc = scanner(s)
+            val prev = s.snapshot()
+            val rows = MusicLibraryRows("l", listOf(old.copy(missingSince = 9)) + present, emptyList(), emptyList())
+            s.replaceLibrary(rows)
+            sc.carryJsTags(prev, rows)
+            present.associate { it.id to s.snapshot().jsTagsOf(it.id) }
+        }
+        assertEquals(mapOf("new" to listOf("Favourite")), carried(artist("old", "/m/Band", "mb-1"), artist("new", "/m/Band", "mb-other")), "the same path")
+        assertEquals(mapOf("new" to listOf("Favourite")), carried(artist("old", "/m/Band", "mb-1"), artist("new", "/m/Band (renamed)", "mb-1")), "else the same artist MBID")
+        assertEquals(mapOf("a" to emptyList(), "b" to emptyList()), carried(artist("old", "/m/Band", "mb-1"), artist("a", "/m/Band", null), artist("b", "/m/Band", null)), "two candidates on a rung carry nothing")
+        assertEquals(mapOf("new" to emptyList()), carried(artist("old", "/m/Band", "mb-1"), artist("new", "/m/Elsewhere", "mb-2")), "no rung matches")
+    }
+
+    @Test
+    fun the_artists_tag_facet_counts_the_artists_own_tags_and_artist_nfo_carries_one_tag_element_each() = runBlocking<Unit> {
+        val s = storeWithArtists(listOf(artist("ar1"), artist("ar2")), listOf(album("a1")))
+        val defs = tags(JsTag("paid"))
+        val svc = MusicJsTagService(s, defs)
+        svc.add(MusicJsTagRow.ARTIST, listOf("ar1"), "paid")
+        val snap = s.snapshot()
+        val defined = defs.all().associate { it.name to it.scopes }
+        val r = MusicBrowse.browse(snap, MusicBrowse.ARTISTS, mapOf("tag" to setOf("paid")), null, emptyMap(), definedTags = defined)
+        assertEquals(listOf("ar1"), r.artists.map { it.id })
+        assertEquals(1, r.facets.single { it.key == "tag" }.values.single { it.value == "paid" }.count)
+        val ar = snap.artists.getValue("ar1")
+        val xml = MusicNfo.artistXml(ar, emptyList(), snap.jsTagsOf("ar1"))
+        assertTrue("  <tag>paid</tag>" in xml.lines(), xml)
+        assertTrue("<tag>" !in MusicNfo.artistXml(ar, emptyList()), "an artist with no tag writes none")
+        assertTrue("<lockdata>" !in xml, "nothing is locked")
     }
 }

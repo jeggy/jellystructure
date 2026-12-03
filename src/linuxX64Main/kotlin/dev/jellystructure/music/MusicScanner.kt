@@ -73,6 +73,7 @@ class MusicScanner(
             carryJsTags(prev, rows)
             rows.albums.filter { it.missingSince == null && it.id !in prev.albums }.mapTo(made) { it.id }
             rows.tracks.filter { it.missingSince == null && it.id !in prev.tracks }.mapTo(made) { it.id }
+            rows.artists.filter { it.missingSince == null && it.id !in prev.artists }.mapTo(made) { it.id }
             lastScanAt = nowEpochSec()
             Logger.info("scan_music: ${lib.name} — ${jf.albums.size} albums, ${jf.tracks.size} tracks, ${rows.artists.size} artists", "music")
         }
@@ -117,6 +118,7 @@ class MusicScanner(
         val changed = HashSet<String>()
         for (t in rows.tracks) if ((t.missingSince == null && t.id !in prev.tracks) || (t.missingSince != null && prev.tracks[t.id]?.missingSince == null)) changed += t.id
         for (a in rows.albums) if ((a.missingSince == null && a.id !in prev.albums) || (a.missingSince != null && prev.albums[a.id]?.missingSince == null)) changed += a.id
+        for (a in rows.artists) if ((a.missingSince == null && a.id !in prev.artists) || (a.missingSince != null && prev.artists[a.id]?.missingSince == null)) changed += a.id
         if (changed.isEmpty()) return
         val carries = MusicTagCarry.plan(snap, changed)
         if (carries.isEmpty()) return
@@ -124,13 +126,13 @@ class MusicScanner(
         // One line per album: the tags that came over, and for songs how many songs they came to.
         val byAlbum = LinkedHashMap<String, MutableList<MusicTagCarry.Carry>>()
         for (c in carries) {
-            val album = if (c.kind == MusicJsTagRow.ALBUM) c.to else snap.tracks[c.to]?.albumId ?: continue
+            val album = when (c.kind) { MusicJsTagRow.ALBUM, MusicJsTagRow.ARTIST -> c.to; else -> snap.tracks[c.to]?.albumId ?: continue }
             byAlbum.getOrPut(album) { ArrayList() } += c
         }
         for ((album, cs) in byAlbum) {
             val tags = cs.flatMap { c -> c.rows.map { it.tag } }.distinct().joinToString(", ")
             val songs = cs.count { it.kind == MusicJsTagRow.TRACK }
-            runCatching { history?.record(album, "music_js_tags", "tags carried from the replaced file: $tags" + if (songs > 1) " ($songs songs)" else "") }
+            runCatching { history?.record(album, "music_js_tags", "tags carried from the replaced ${if (cs.all { it.kind == MusicJsTagRow.ARTIST }) "folder" else "file"}: $tags" + if (songs > 1) " ($songs songs)" else "") }
         }
     }
 

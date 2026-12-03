@@ -9,6 +9,7 @@ import dev.jellystructure.media.JsTag
 import dev.jellystructure.media.JsTagStore
 import dev.jellystructure.media.Screengrabber
 import dev.jellystructure.model.MusicAlbum
+import dev.jellystructure.model.MusicArtist
 import dev.jellystructure.model.MusicCredit
 import dev.jellystructure.model.MusicMatch
 import dev.jellystructure.model.MusicTrack
@@ -111,9 +112,9 @@ class MusicTagSyncTest {
 
     private class Rig(val store: MusicStore, val sync: MusicTagSync, val service: MusicJsTagService, val now: LongArray)
 
-    private fun rig(cfg: ConfigStore, albums: List<MusicAlbum>, tracks: List<MusicTrack>, definedNames: List<String> = listOf("paid", "live")): Rig {
+    private fun rig(cfg: ConfigStore, albums: List<MusicAlbum>, tracks: List<MusicTrack>, definedNames: List<String> = listOf("paid", "live"), artists: List<MusicArtist> = emptyList()): Rig {
         val store = MusicStore(createDatabase(file("db")))
-        runBlocking { store.replaceLibrary(MusicLibraryRows("l", emptyList(), albums, tracks)) }
+        runBlocking { store.replaceLibrary(MusicLibraryRows("l", artists, albums, tracks)) }
         val media = MusicMediaService(store, ArtworkDownloader(TmdbClient(cfg), Screengrabber()), cfg, JellyfinClient(), FanartTvClient { "" })
         val defined = JsTagStore(file("tags.json")).also { s -> definedNames.forEach { s.create(JsTag(it)) } }
         val now = longArrayOf(1_000_000L)
@@ -122,7 +123,9 @@ class MusicTagSyncTest {
         return Rig(store, sync, MusicJsTagService(store, defined), now)
     }
 
-    private fun folder(name: String): String = "$base-$name".also { SystemFileSystem.createDirectories(Path(it)); created += "$it/album.nfo"; created += "$it/album.nfo.tmp" }
+    private fun folder(name: String): String = "$base-$name".also { SystemFileSystem.createDirectories(Path(it)); created += "$it/album.nfo"; created += "$it/album.nfo.tmp"; created += "$it/artist.nfo"; created += "$it/artist.nfo.tmp" }
+
+    private fun artist(id: String, path: String? = null, state: String = MusicMatch.MATCHED) = MusicArtist(id = id, libraryId = "l", name = "Harbour Lights", path = path, matchState = state)
 
     private fun album(id: String, path: String? = null, state: String = MusicMatch.MATCHED) =
         MusicAlbum(id = id, libraryId = "l", title = "Kite Weather", path = path, albumArtists = listOf(hl), matchState = state)
@@ -219,6 +222,69 @@ class MusicTagSyncTest {
             r.sync.drain()
             assertEquals(listOf("POST /Items/a1 paid"), fake.posts)
             assertTrue(!SystemFileSystem.exists(Path("$dir/album.nfo")))
+        }
+    }
+
+    // ── DEB-7166 (FR-5): Acceptance 1's artist leg ──
+
+    @Test
+    fun tagging_an_artist_writes_the_tag_into_artist_nfo_and_asks_for_one_refresh_and_untagging_takes_it_back_off() {
+        val dir = folder("artist-matched")
+        val fake = Jellyfin(hashMapOf("ar1" to mutableListOf()))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, emptyList(), emptyList(), artists = listOf(artist("ar1", dir)))
+            r.service.add(MusicJsTagRow.ARTIST, listOf("ar1"), "paid")
+            r.sync.drain()
+            val nfo = FileIo.readText(Path("$dir/artist.nfo"))
+            assertTrue("  <tag>paid</tag>" in nfo.lines(), nfo)
+            assertEquals(listOf("POST /Items/ar1/Refresh"), fake.refreshes)
+            assertTrue(fake.posts.isEmpty(), "the NFO is the way, so no item update")
+            assertTrue("<lockdata>" !in nfo, "nothing is locked")
+
+            fake.calls.clear()
+            r.service.remove(MusicJsTagRow.ARTIST, listOf("ar1"), listOf("paid"))
+            r.sync.drain()
+            assertTrue("<tag>" !in FileIo.readText(Path("$dir/artist.nfo")))
+            assertEquals(listOf("POST /Items/ar1/Refresh"), fake.refreshes)
+        }
+    }
+
+    @Test
+    fun an_unmatched_artist_has_no_nfo_so_its_tag_goes_through_the_item_update_and_a_foreign_nfo_is_left_byte_for_byte() {
+        val dir = folder("artist-unmatched")
+        val foreign = folder("artist-foreign")
+        val other = "<artist>\n  <name>Someone else's</name>\n</artist>\n"
+        FileIo.writeText(Path("$foreign/artist.nfo"), other)
+        val fake = Jellyfin(hashMapOf("ar1" to mutableListOf("from-elsewhere"), "ar2" to mutableListOf()))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, emptyList(), emptyList(), artists = listOf(artist("ar1", dir, MusicMatch.UNMATCHED), artist("ar2", foreign).copy(nfoHash = MusicNfo.hash("<artist>what we last wrote</artist>"))))
+            r.service.add(MusicJsTagRow.ARTIST, listOf("ar1", "ar2"), "paid")
+            r.sync.drain()
+            assertEquals(setOf("POST /Items/ar1 from-elsewhere|paid", "POST /Items/ar2 paid"), fake.posts.toSet())
+            assertTrue(!SystemFileSystem.exists(Path("$dir/artist.nfo")))
+            assertEquals(other, FileIo.readText(Path("$foreign/artist.nfo")))
+            assertTrue(fake.refreshes.isEmpty())
+        }
+    }
+
+    @Test
+    fun the_pass_repairs_an_artist_too_and_a_full_nfo_write_keeps_the_artists_tag() {
+        val dir = folder("artist-pass")
+        val fake = Jellyfin(hashMapOf("ar1" to mutableListOf()))
+        withJellyfin(fake) { cfg ->
+            val r = rig(cfg, emptyList(), emptyList(), artists = listOf(artist("ar1", dir, MusicMatch.UNMATCHED)))
+            r.store.addJsTags(MusicJsTagWriter.ADMIN, listOf(MusicJsTagRow("ar1", MusicJsTagRow.ARTIST, "paid", 1)))
+            assertEquals(1, r.sync.pass())
+            assertEquals(listOf("paid"), fake.tags["ar1"].orEmpty().toList())
+            fake.tags["ar1"] = mutableListOf("paid", "live")   // a jellystructure-named tag the record never had
+            r.now[0] += 2 * 60 * 60_000L
+            assertEquals(1, r.sync.pass())
+            assertEquals(listOf("paid"), fake.tags["ar1"].orEmpty().toList())
+            // The step that writes every NFO (write_music_nfo) writes the artist's tag as well, so it never drops it.
+            val matched = r.store.snapshot().artists.getValue("ar1").copy(matchState = MusicMatch.MATCHED)
+            runBlocking { r.store.putArtist(matched) }
+            runBlocking { MusicMediaService(r.store, ArtworkDownloader(TmdbClient(cfg), Screengrabber()), cfg, JellyfinClient(), FanartTvClient { "" }).writeNfos() }
+            assertTrue("  <tag>paid</tag>" in FileIo.readText(Path("$dir/artist.nfo")).lines())
         }
     }
 

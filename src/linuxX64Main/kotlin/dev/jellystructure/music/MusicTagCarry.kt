@@ -4,6 +4,7 @@ import dev.jellystructure.audiobooks.AudiobooksIngest
 import dev.jellystructure.audiobooks.AudiobooksStore
 import dev.jellystructure.model.Audiobook
 import dev.jellystructure.model.MusicAlbum
+import dev.jellystructure.model.MusicArtist
 import dev.jellystructure.model.MusicTrack
 
 /**
@@ -48,6 +49,18 @@ object MusicTagCarry {
         val present = snap.albums.values.filter { it.missingSince == null }
         return resolve(missing, present, ALBUM_RUNGS.map { k -> { a: MusicAlbum -> listOfNotNull(k(a)) } }, ALBUM_RUNGS) { it.id }
     }
+
+    // ── artists (DEB-7166 FR-5) ──
+
+    private fun folder(a: MusicArtist): String? = a.path?.trimEnd('/')?.takeIf { it.isNotBlank() }
+
+    /** Artist rungs: the same folder path · else the same artist MBID. */
+    private val ARTIST_RUNGS: List<(MusicArtist) -> String?> = listOf({ a -> folder(a) }, { a -> a.mbid?.takeIf { it.isNotBlank() } })
+    private val ARTIST_SOURCE_KEYS: List<(MusicArtist) -> List<String>> = ARTIST_RUNGS.map { k -> { a: MusicArtist -> listOfNotNull(k(a)) } }
+
+    private fun artistPairs(snap: MusicStore.Snapshot): Map<String, String> =
+        resolve(snap.artists.values.filter { it.missingSince != null && snap.jsTags[it.id].orEmpty().isNotEmpty() },
+            snap.artists.values.filter { it.missingSince == null }, ARTIST_SOURCE_KEYS, ARTIST_RUNGS) { it.id }
 
     // ── books (FR-12) ──
 
@@ -109,6 +122,8 @@ object MusicTagCarry {
         val albumPairs = resolve(albumsTagged, albumsPresent, ALBUM_RUNGS.map { k -> { a: MusicAlbum -> listOfNotNull(k(a)) } }, ALBUM_RUNGS) { it.id }
         for ((from, to) in albumPairs) carryOf(snap, from, to, MusicJsTagRow.ALBUM, changed)?.let { out += it }
 
+        for ((from, to) in artistPairs(snap)) carryOf(snap, from, to, MusicJsTagRow.ARTIST, changed)?.let { out += it }
+
         val (sk, tk) = songRungs(succ)
         val tracksTagged = snap.tracks.values.filter { it.missingSince != null && snap.jsTags[it.id].orEmpty().isNotEmpty() }
         val tracksPresent = snap.tracks.values.filter { it.missingSince == null }
@@ -134,6 +149,7 @@ object MusicTagCarry {
         val succ = albumSuccessors(snap)
         fun pairs(from: List<MusicAlbum>) = resolve(from, snap.albums.values.filter { it.missingSince == null }, ALBUM_RUNGS.map { k -> { a: MusicAlbum -> listOfNotNull(k(a)) } }, ALBUM_RUNGS) { it.id }
         taken += pairs(snap.albums.values.filter { it.missingSince != null && snap.jsTags[it.id].orEmpty().isNotEmpty() })
+        taken += artistPairs(snap)
         val (sk, tk) = songRungs(succ)
         taken += resolve(snap.tracks.values.filter { it.missingSince != null && snap.jsTags[it.id].orEmpty().isNotEmpty() },
             snap.tracks.values.filter { it.missingSince == null }, sk, tk) { it.id }
@@ -145,6 +161,7 @@ object MusicTagCarry {
                 MusicJsTagRow.ALBUM -> snap.albums[id]?.missingSince != null
                 MusicJsTagRow.TRACK -> snap.tracks[id]?.missingSince != null
                 MusicJsTagRow.BOOK -> books?.books?.get(id)?.missingSince != null
+                MusicJsTagRow.ARTIST -> snap.artists[id]?.missingSince != null
                 else -> false
             }
             if (!missing) continue

@@ -440,6 +440,7 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
                 biography = r.biographyEdited ?: r.biographies["en"] ?: r.biographies.values.firstOrNull(),
                 versionCounts = music.versions.artistCounts(r.id),   // Phase 292 (FR-292-14)
                 singlesUnder = dev.jellystructure.music.MusicAlbumPage.singlesUnder(snap, own.sortedBy { snap.albums[it]?.originalYear() ?: 0 }),
+                jsTags = snap.jsTagsOf(r.id),   // DEB-7166 (FR-5)
             ))
         }
 
@@ -508,13 +509,13 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
             val svc = jsTags ?: return call.respond(HttpStatusCode.ServiceUnavailable)
             try { block(svc) } catch (e: MusicJsTagRefused) { call.respond(HttpStatusCode.fromValue(e.status), mapOf("error" to e.message)) }
         }
-        for (kind in listOf(MusicJsTagRow.ALBUM, MusicJsTagRow.TRACK)) {
+        for (kind in listOf(MusicJsTagRow.ALBUM, MusicJsTagRow.TRACK, MusicJsTagRow.ARTIST)) {
             route("/$kind/{id}/js-tags") {
                 post {
                     tagged { svc ->
                         val id = call.parameters["id"]!!
                         val snap = music.store.snapshot()
-                        if (!(if (kind == MusicJsTagRow.ALBUM) snap.albums.containsKey(id) else snap.tracks.containsKey(id))) return@tagged call.respond(HttpStatusCode.NotFound)
+                        if (!when (kind) { MusicJsTagRow.ALBUM -> snap.albums.containsKey(id); MusicJsTagRow.ARTIST -> snap.artists.containsKey(id); else -> snap.tracks.containsKey(id) }) return@tagged call.respond(HttpStatusCode.NotFound)
                         val added = svc.add(kind, listOf(id), call.receive<dev.jellystructure.model.MusicJsTagRequest>().tag)
                         call.respond(dev.jellystructure.model.MusicJsTagsDto(music.store.snapshot().jsTagsOf(id), added = added))
                     }

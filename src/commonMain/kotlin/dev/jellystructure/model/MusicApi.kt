@@ -569,6 +569,8 @@ data class MusicArtistPageDto(
     @SerialName("version_counts") val versionCounts: List<MusicVersionCount> = emptyList(),
     /** Phase 305 (FR-305-15) — *{n} singles live under their albums — {album}'s {k} · …*. */
     @SerialName("singles_under") val singlesUnder: List<MusicSinglesUnderRow> = emptyList(),
+    /** DEB-7166 (FR-5) — the artist's own jellystructure tags; never inherited from its albums. Empty for an artist with no folder, which takes none. */
+    @SerialName("js_tags") val jsTags: List<String> = emptyList(),
 )
 
 @Serializable

@@ -15,11 +15,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.AtomicReference
 
 /**
- * DEB-7166 (FR-1 to FR-4) — a song's or an album's jellystructure tags reach Jellyfin, so an account's allowed and blocked lists
+ * DEB-7166 (FR-1 to FR-4) — a song's, an album's or an artist's jellystructure tags reach Jellyfin, so an account's allowed and blocked lists
  * decide who can find and play it. The record is `music_js_tag`; this only sends a copy, and a failed send never undoes a tag.
  *
  * - **How** (FR-2). An album gets its `<tag>`s in `album.nfo` and one refresh, which is the films' pattern. A song has no NFO in
  *   Jellyfin, so its `Tags` go through the item update ([JellyfinClient.updateItemTags], a read-modify-write that locks nothing).
+ *   An artist's `<tag>`s go into `artist.nfo` the same way (FR-5).
  *   An album whose NFO is not ours to write (another tool's file with `overwrite_nfo` off, or no matched folder) goes through the
  *   item update too, and the file stays as it is. A tag on the Jellyfin item that is not one of `js-tags.json`'s names is kept.
  * - **When** (FR-3). [note] is told by [MusicStore.onJsTagsChanged] after every writer's change and sends at once, one update per
@@ -47,7 +48,7 @@ class MusicTagSync(
 
     /** FR-3 — queue what a writer changed, and send it. Never blocks: the store calls this under its write lock. */
     fun note(changes: List<MusicJsTagChange>) {
-        val music = changes.filter { it.kind == MusicJsTagRow.ALBUM || it.kind == MusicJsTagRow.TRACK }
+        val music = changes.filter { it.kind == MusicJsTagRow.ALBUM || it.kind == MusicJsTagRow.TRACK || it.kind == MusicJsTagRow.ARTIST }
         if (music.isEmpty()) return
         while (true) {
             val before = pending.value
@@ -115,10 +116,14 @@ class MusicTagSync(
         val snap = store.snapshot()
         val album = snap.albums[id]
         val track = snap.tracks[id]
-        if (album == null && track == null) return true
-        if ((album?.missingSince ?: track?.missingSince) != null) return true   // a missing item is not in Jellyfin to tag
+        val artist = snap.artists[id]
+        if (album == null && track == null && artist == null) return true
+        if ((album?.missingSince ?: track?.missingSince ?: artist?.missingSince) != null) return true   // a missing item is not in Jellyfin to tag
+        if (artist != null && artist.path == null) return true   // a credit-only artist has no item in Jellyfin's tree (FR-5)
         if (album != null && media.writeAlbumTagsNfo(id) == MusicNfo.Outcome.WRITTEN)
             return jellyfin.refreshItem(t.url, t.token, id, full = true)   // the film pattern: Jellyfin re-reads the one album, not its songs
+        if (artist != null && media.writeArtistTagsNfo(id) == MusicNfo.Outcome.WRITTEN)
+            return jellyfin.refreshItem(t.url, t.token, id, full = true)   // …and the one artist
         val wanted = snap.jsTagsOf(id)
         val ours = definedTags().toHashSet().also { it += removed; it += wanted }
         return jellyfin.updateItemTags(t.url, t.token, t.userId, id) { had -> had.filter { it !in ours } + wanted } != ItemTagsResult.FAILED
@@ -133,11 +138,12 @@ class MusicTagSync(
         companion object { val NONE = Diff(emptyList(), emptyList()) }
     }
 
-    /** What is present, keyed by Jellyfin's id as Jellyfin writes it (normalized) → the item's title. Albums and songs; an artist joins with FR-5. */
+    /** What is present, keyed by Jellyfin's id as Jellyfin writes it (normalized) → the item's title. Albums, songs and artists that have a folder (FR-5). */
     private fun present(snap: MusicStore.Snapshot): Map<String, Subject> {
         val out = HashMap<String, Subject>()
         snap.albums.values.filter { it.missingSince == null }.forEach { out[normalizeGuid(it.id)] = Subject(it.id, it.title) }
         snap.tracks.values.filter { it.missingSince == null }.forEach { out[normalizeGuid(it.id)] = Subject(it.id, it.title) }
+        snap.artists.values.filter { it.missingSince == null && it.path != null }.forEach { out[normalizeGuid(it.id)] = Subject(it.id, it.name) }
         return out
     }
 
@@ -204,6 +210,6 @@ class MusicTagSync(
 
     companion object {
         const val INTERVAL_MS = 60 * 60 * 1000L
-        const val MUSIC_TYPES = "MusicAlbum,Audio"
+        const val MUSIC_TYPES = "MusicAlbum,Audio,MusicArtist"
     }
 }

@@ -466,6 +466,7 @@ data class MusicJsTagChange(val subjectId: String, val kind: String, val removed
 data class MusicJsTagRow(val subjectId: String, val kind: String, val tag: String, val setAt: Long) {
     companion object {
         const val ALBUM = "album"
+        const val ARTIST = "artist"
         const val TRACK = "track"
         const val BOOK = "book"
     }

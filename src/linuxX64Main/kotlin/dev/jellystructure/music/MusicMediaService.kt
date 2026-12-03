@@ -334,7 +334,7 @@ class MusicMediaService(
 
     private suspend fun writeArtistNfo(ar: MusicArtist, overwrite: Boolean): MusicNfo.Result {
         val albums = store.snapshot().albumsByArtist[ar.id].orEmpty().filter { a -> a.albumArtists.any { it.artistId == ar.id } }
-        val r = MusicNfo.write(MusicNfo.artistPath(ar), MusicNfo.artistXml(ar, albums), ar.nfoHash, overwrite)
+        val r = MusicNfo.write(MusicNfo.artistPath(ar), MusicNfo.artistXml(ar, albums, store.snapshot().jsTagsOf(ar.id)), ar.nfoHash, overwrite)
         if (r.outcome == MusicNfo.Outcome.WRITTEN) store.putArtist(ar.copy(nfoHash = r.hash, nfoWrittenAt = nowEpochSec()))
         return r
     }
@@ -373,6 +373,17 @@ class MusicMediaService(
         val a = store.album(albumId) ?: return MusicNfo.Outcome.NO_FOLDER
         if (a.matchState != MusicMatch.MATCHED || a.path == null) return MusicNfo.Outcome.NO_FOLDER
         return writeAlbumNfo(a, configStore.current.behavior.overwriteNfo).outcome
+    }
+
+    /**
+     * DEB-7166 (FR-2, FR-5) — an artist's jellystructure tags into its `artist.nfo`, under the rule [writeNfos] applies to every artist:
+     * a folder, and a match or an edited biography to say. Same outcomes as [writeAlbumTagsNfo]: anything but WRITTEN or UNCHANGED means the
+     * tags go through the item update.
+     */
+    suspend fun writeArtistTagsNfo(artistId: String): MusicNfo.Outcome {
+        val ar = store.artist(artistId) ?: return MusicNfo.Outcome.NO_FOLDER
+        if (ar.path == null || (ar.matchState != MusicMatch.MATCHED && ar.biographyEdited == null)) return MusicNfo.Outcome.NO_FOLDER
+        return writeArtistNfo(ar, configStore.current.behavior.overwriteNfo).outcome
     }
 
     /** Save → NFO / Re-assert: one album (and its album artists), overwriting whatever is there — the admin asked. */

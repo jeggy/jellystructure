@@ -303,7 +303,8 @@ object MusicBrowse {
             val out = HashMap<String, MutableSet<String>>()
             for (a in snap.albumsByArtist[r.id].orEmpty().filter { it.missingSince == null })
                 for ((k, v) in albumValues(a)) out.getOrPut(k) { HashSet() }.addAll(v)
-            out.remove(TAG)   // FR-9: the Tag facet is Albums and Songs only
+            // DEB-7166 (FR-5) — the Tag facet on Artists is the artist's OWN tags: a tag on an album is not the artist's.
+            out[TAG] = snap.jsTagsOf(r.id).toMutableSet()
             out["match"] = mutableSetOf(artistMatch(r))
             out["artimg"] = mutableSetOf(if (r.imageState != MusicArt.NONE) "has" else "missing")
             return out
@@ -378,7 +379,7 @@ object MusicBrowse {
 
     private fun facets(counts: Map<String, Map<String, Int>>, universe: Map<String, Set<String>>, selected: Map<String, Set<String>>, libraryNames: Map<String, String>, excluded: Map<String, Set<String>>, songs: Boolean,
                        view: String, definedTags: Map<String, Collection<String>>): List<MusicFacet> =
-        FACETS.filter { (songs || it.first != VERSION) && (view != ARTISTS || it.first != TAG) }.map { (key, label) ->
+        FACETS.filter { songs || it.first != VERSION }.map { (key, label) ->
             val c = counts[key].orEmpty()
             val on = selected[key].orEmpty()
             val off = excluded[key].orEmpty()

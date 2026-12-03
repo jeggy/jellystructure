@@ -54,6 +54,7 @@ fun renderMusicArtist(container: Element, scope: CoroutineScope, id: String, que
 
 private fun arReload(scope: CoroutineScope) {
     scope.launch {
+        mtLoadDefs()   // DEB-7166 — the jellystructure tags' colours and scopes, for the Genres tab's row
         val p = MusicApi.artistPage(arId)
         if (p == null) {
             (document.getElementById("ar-head") as? HTMLElement)?.innerHTML = """<div class="note red">This artist isn't in the music library (any more).</div>"""
@@ -143,7 +144,7 @@ private fun arPanel(scope: CoroutineScope) {
     val p = arPage ?: return
     when (arTab) {
         "artwork" -> { el.innerHTML = """<span class="muted tiny">Asking fanart.tv and Commons…</span>"""; scope.launch { el.innerHTML = arArtwork(p) } }
-        "genres" -> el.innerHTML = arGenres(p)
+        "genres" -> { el.innerHTML = arGenres(p) + mtArtistSection(p.artist.id, p.jsTags, p.artist.path != null); muWireMenus(el) }
         "nfo" -> { el.innerHTML = """<span class="muted tiny">Loading…</span>"""; scope.launch { el.innerHTML = arNfo(p) } }
         "history" -> { el.innerHTML = """<span class="muted tiny">Loading…</span>"""; scope.launch { el.innerHTML = muHistory(p.artist.id) } }
         else -> el.innerHTML = arOverview(p)
@@ -259,6 +260,7 @@ private fun arClick(t: Element, ev: org.w3c.dom.events.Event, scope: CoroutineSc
         arTab = tab.getAttribute("data-tab") ?: "overview"
         Router.updateQuery(mapOf("tab" to arTab)); arPanel(scope); return
     }
+    if (mtAlbumClick(t, ev, scope) { arReload(scope) }) return   // DEB-7166 (FR-5) — add and remove, on the artist
     t.closest("[data-tabgo]")?.let { g -> ev.preventDefault(); arTab = g.getAttribute("data-tabgo") ?: "overview"; Router.updateQuery(mapOf("tab" to arTab)); arPanel(scope); return }
     t.closest("[data-use]")?.let { u ->
         val i = u.getAttribute("data-use")?.toIntOrNull() ?: return

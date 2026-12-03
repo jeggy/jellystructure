@@ -46,6 +46,11 @@ private fun mtAddMenu(kind: String, id: String, have: List<String>, trigger: Str
         else offer.joinToString("") { mtItem("add", kind, id, it.name, it.name, dot = true) }) + "</div></span>"
 }
 
+/** DEB-7166 (FR-5) — the line under a song's, an album's and an artist's tag row. */
+internal const val MT_HELP = "A tag here reaches Jellyfin. Accounts with this tag on their allowed list can play it; accounts with it on their blocked list can’t. An album’s tag covers its songs, an artist’s covers everything in their folder."
+
+internal fun mtHelpLine(extra: String = ""): String = """<div class="tiny muted" style="margin-top:8px;line-height:1.6;">${MT_HELP.esc()}$extra</div>"""
+
 /** FR-9 — the album page's *Jellystructure tags* section, Genres tab: a chip per tag with a menu, then *＋ Add tag*. */
 internal fun mtAlbumSection(p: MusicAlbumPageDto): String = buildString {
     val id = p.album.id
@@ -60,7 +65,29 @@ internal fun mtAlbumSection(p: MusicAlbumPageDto): String = buildString {
     }
     append(mtAddMenu("album", id, p.jsTags, "＋ Add tag", "chip", "border-style:dashed;cursor:pointer"))
     append("</div>")
-    append("""<div class="tiny muted" style="margin-top:8px;line-height:1.6;">Kept in jellystructure only — never written into the files or sent to Jellyfin. An album’s tags and its songs’ tags are separate; <i>Apply to all songs in album</i> copies one once.</div>""")
+    append(mtHelpLine(" <i>Apply to all songs in album</i> copies one onto each song’s own tags, once."))
+}
+
+/**
+ * DEB-7166 (FR-5) — the artist page's *Jellystructure tags* section, Genres tab: the album page's row, without *Apply to songs* (an
+ * artist's tag already reaches everything in their folder). An artist with no folder takes none, and the section says so.
+ */
+internal fun mtArtistSection(id: String, tags: List<String>, hasFolder: Boolean): String = buildString {
+    append("""<div class="mu-sec">Jellystructure tags</div>""")
+    if (!hasFolder) {
+        append("""<div class="tiny muted">This artist has no folder of their own in the library, so Jellyfin has no artist item to tag.</div>""")
+        return@buildString
+    }
+    append("""<div class="mu-gchips">""")
+    for (t in tags) {
+        val oos = mtOutOfScope(t)
+        append("""<span class="menu-wrap" style="display:inline-block"><span class="chip menu-btn" style="cursor:pointer${if (oos) ";border-style:dashed" else ""}"${if (oos) """ title="outside this tag's scope"""" else ""}>${mtDot(t)} ${t.esc()} <span class="caret">▾</span></span><div class="menu">""")
+        append(mtItem("rm", "artist", id, t, "Remove", dot = false))
+        append("</div></span>")
+    }
+    append(mtAddMenu("artist", id, tags, "＋ Add tag", "chip", "border-style:dashed;cursor:pointer"))
+    append("</div>")
+    append(mtHelpLine())
 }
 
 /**
@@ -197,7 +224,7 @@ internal suspend fun mtOpenGone(scope: CoroutineScope, tag: String, changed: () 
         append("""<p class="tiny muted" style="line-height:1.6">They keep the tag in case the file comes back. Nothing removes it except you.</p>""")
         if (rows.isEmpty()) append("""<div class="muted tiny">Nothing left to list.</div>""")
         for (r in rows) {
-            append("""<div class="row center" style="gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:0"><b>${r.title.esc()}</b><div class="tiny muted">${listOfNotNull(r.artist.takeIf { it.isNotBlank() }, r.album, if (r.kind == "album") "album" else if (r.kind == "book") "book" else null).joinToString(" · ").esc()}</div></span>""")
+            append("""<div class="row center" style="gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:0"><b>${r.title.esc()}</b><div class="tiny muted">${listOfNotNull(r.artist.takeIf { it.isNotBlank() }, r.album, if (r.kind == "album") "album" else if (r.kind == "artist") "artist" else if (r.kind == "book") "book" else null).joinToString(" · ").esc()}</div></span>""")
             append("""<span class="btn sm ghost" data-gone-rm="${r.id.esc()}" data-kind="${r.kind.esc()}">Remove</span></div>""")
         }
         append("""<div class="row" style="justify-content:flex-end;margin-top:12px"><span class="btn ghost" data-m="no">Close</span></div></div>""")
