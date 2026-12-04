@@ -250,3 +250,116 @@ report.
    picture in the artist list is the same as before. A folder-backed artist's Artwork tab is unchanged.
 5. In Ravilo on the web, that folderless artist's page shows the same picture as before.
 
+
+## Amendment (2026-12-04) — a live song gets the words, never the timing (DEB-7427)
+
+**What was wrong.** FR-277-8 writes LRCLIB's synced lyrics whenever an entry answers within its length tolerance,
+and never asks whether the timing belongs to *this* recording. On a live recording it almost never does: LRCLIB's
+crowd copies the studio timing onto entries for live albums, so the length lookup matches while every line is late
+or early. The owner reported a live album whose songs drift (DEB-7427). Measured on 2026-12-04 against a
+read-only copy of prod's DB and LRCLIB:
+
+- On that album, **all 4 synced sidecars carry a studio timing.** LRCLIB holds byte-identical timestamps on a
+  version of a different length (a 252 s live song on a 164 s timing, whose last line sits at 2:41). Three came
+  from LRCLIB entries made for the live album itself, and one came from the studio album through the search fallback.
+- Across the library, there are **650 live songs with a synced sidecar: 591 written by jellystructure and 59 found
+  there.** In a random sample of 60 of ours, **34 (57 %) share their exact timing with another LRCLIB entry
+  whose length differs by more than 3 s**. One timing fits one length, so those are certainly wrong. The other 26
+  cannot be told apart from a copy.
+
+This is class 2 of the 2026-10-01 lyrics research (`research-reports/music-lyrics-that-do-not-belong-2026-10-01.md`,
+idea C). The owner chose (DEB-7427, 2026-12-04) the rule below over keeping the timings that are not provably
+copied: *rather nothing than something wrong*, and words without timing cannot drift.
+
+**FR-277-8a — A live song gets the words, never the timing.** A song is *live* when its shown version set (292,
+`MusicVersions.of`) matches Live, which means Live or Session, from **any** source: MusicBrainz, the title, or the
+owner's tick. 292's `matches(LIVE)` is the one test. Give `MusicVersions.Answer` a `wordsOnly` property beside
+`blocksLyrics`, so every reader asks the same function. `blocksLyrics` still comes first: an instrumental live
+song, a no-words piece or a `BLOCKED` song gets nothing, as today.
+
+1. **A new lookup.** When LRCLIB answers a live song with synced lyrics, `fetch_lyrics` writes `{track}.txt` and
+   never `{track}.lrc`. The text is LRCLIB's `plainLyrics` when it is not blank. Otherwise it is the synced text
+   with its timing removed (item 3). The track records `lyricsState = plain`, `lyricsSource = lrclib`, the LRCLIB
+   id, the hash of what was written as today, and a new `lyricsWordsOnly = true` (track JSON, no migration).
+2. **What is already on disk.** On every `fetch_lyrics` run, a live song whose sidecar is a `.lrc` or `.elrc`
+   that jellystructure wrote is converted: its source is `lrclib` and the file's hash still matches `lyricsHash`.
+   The run writes `{track}.txt` from that file by item 3's rule (no LRCLIB request), deletes the `.lrc`/`.elrc`,
+   and records `plain`, the new hash and `lyricsWordsOnly = true`. If a `.txt` that is not ours is already there,
+   the run only deletes our `.lrc` and keeps their `.txt`. Every album touched is refreshed in Jellyfin
+   recursively, as FR-277-8's refresh already does, and its History says *Timing removed from {n} live songs —
+   the words are kept*. **A sidecar jellystructure did not write is never touched:** source `found`, or a hash
+   that no longer matches.
+3. **Removing the timing** is one pure function in commonMain, tested on its own:
+   - Drop the ID-tag lines (`[ar:…]`, `[ti:…]`, `[al:…]`, `[au:…]`, `[by:…]`, `[length:…]`, `[offset:…]`, `[re:…]`,
+     `[ve:…]`, `[#:…]`).
+   - Drop every `[mm:ss]`/`[mm:ss.xx]` line tag and every enhanced-LRC `<mm:ss.xx>` word tag.
+   - A line carrying several line tags appears once per tag, in time order. Blank lines between verses are kept,
+     and leading and trailing blank lines are trimmed.
+4. **The way back is the owner's Live tick.** When a song stops being live, because the owner unticks Live or
+   Session or because a run no longer finds it automatically, the change clears its `lyricsCheckedAt`, the same
+   way 292's `afterChange` already does for a song that stops being Instrumental. On the next run, a song with
+   `lyricsWordsOnly = true` whose `.txt` is still ours (hash matches) is asked LRCLIB again:
+   - a synced answer writes `.lrc`, deletes our `.txt` and sets `lyricsWordsOnly = false`;
+   - a plain-only answer keeps the `.txt` and sets `lyricsWordsOnly = false`;
+   - no answer keeps everything as it is.
+
+   This is FR-277-8's one exception to *an existing sidecar is never overwritten*, and it applies only to a file
+   this rule wrote. Ticking Live back converts the song again (item 2).
+5. **Unchanged:**
+   - studio songs, and every song that is not live;
+   - the 30-day retry;
+   - 292's Instrumental, no-words and *Remove the lyrics* rules;
+   - embedded lyrics, and sidecars jellystructure did not write;
+   - Ravilo's lyrics route (Jellyfin first, then our sidecar), which now finds words and shows them as plain body
+     text (R322 FR-R322-7);
+   - the admin's Tracks tab, which shows *plain ✓* as for any plain song;
+   - the wire: no DTO is added, removed or retyped.
+
+**Not in this amendment:**
+- dropping a studio song's timing that LRCLIB shares with another length (the research's idea C for every song);
+- the 59 live songs whose synced sidecar jellystructure did not write;
+- a per-song *this timing fits* lock (the research's idea D). Unticking Live is the override for now.
+
+**Tests** (`linuxX64Test`, `dev.jellystructure.music` and the commonMain model):
+
+1. The strip function covers:
+   - ID tags dropped, line tags and word tags removed;
+   - a line with two tags appearing twice in time order;
+   - verse gaps kept;
+   - a text with no tags passing through unchanged.
+2. `MusicVersions.of`'s `wordsOnly` covers:
+   - true for Live from MusicBrainz, from the title, from the owner's tick, and for Session alone;
+   - false when the owner removed an automatic Live;
+   - false for a studio song;
+   - `blocksLyrics` winning for a live instrumental.
+3. `fetchLyrics` with a fake LRCLIB answer for a live song with a synced entry writes `.txt` (`plainLyrics` when
+   present, stripped synced text when not), no `.lrc`, and `lyricsWordsOnly = true`. A studio song still gets `.lrc`.
+4. The conversion covers:
+   - a live song with our `.lrc` (hash matches) ends with `.txt`, no `.lrc`, and its album refreshed;
+   - a `found` `.lrc` and an edited one (hash differs) are left byte-identical;
+   - a live song with our `.lrc` and someone else's `.txt` loses only the `.lrc`.
+5. The way back covers:
+   - unticking Live clears `lyricsCheckedAt`;
+   - the next run with a synced answer replaces our `.txt` with `.lrc`;
+   - a `.txt` that is not ours, or was edited, is never replaced.
+
+**Acceptance** (QA, after a deploy and the first `fetch_lyrics` run past it; `prod-backend` plus a browser, no
+device). A read-only DB copy from before the deploy is the "before". **Never name an album, an artist or a song in
+the report.**
+
+1. **The reported album:** the album in DEB-7427's link.
+   - The 4 songs that had synced lyrics show *plain ✓* on the Tracks tab.
+   - On disk, each has a `.txt` with the words and no `.lrc`.
+   - The 5 songs that were plain before are byte-identical.
+2. **Ravilo on the web:** playing one of those 4 songs shows its words as body text, with no lit or moving line.
+3. **The library:**
+   - live songs whose `.lrc`/`.elrc` jellystructure wrote: 0 (591 before);
+   - live songs with a `found` synced sidecar: unchanged (59 on 2026-12-04);
+   - songs that are not live and have a synced sidecar: unchanged, give or take songs added in between.
+
+   Report each before and after.
+4. **The override:**
+   - On one of the album's songs, untick Live in the admin and press *Fetch missing lyrics* on the album. That
+     song's `.lrc` comes back.
+   - Tick Live again and run *Fetch missing lyrics* once more. It is words only again.
+   - The album ends as it started (QA may induce this reversible state, and must undo it).
