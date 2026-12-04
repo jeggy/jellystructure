@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -101,6 +102,25 @@ class SeededBrowseHeaderTest {
             assertTrue(rowsOverlap(s.title, s.cluster))
             assertTrue(s.cluster.width > 100f)
         }
+
+    @Test fun `an ellipsised breadcrumb ends at its ellipsis so the gaps around the dot are even`() = runComposeUiTest {
+        var density = 1f
+        setContent {
+            density = LocalDensity.current.density
+            CompositionLocalProvider(LocalHandset provides false, LocalLayoutFamily provides LayoutFamily.TV) {
+                RaviloTheme {
+                    Box(Modifier.width(960.dp)) {
+                        BrowseHeader("Movies", "Quite A Long Made Up Breadcrumb Text That Is Cut Off Here", "Acting", 1, false)
+                    }
+                }
+            }
+        }
+        val crumb = onNodeWithTag(BROWSE_HEADER_CRUMB).fetchSemanticsNode().boundsInRoot
+        val role = onNodeWithTag(BROWSE_HEADER_ROLE).fetchSemanticsNode().boundsInRoot
+        val dot = onAllNodesWithTag(BROWSE_HEADER_DOT)[0].fetchSemanticsNode().boundsInRoot
+        assertTrue(crumb.width < 210f * density, "the breadcrumb's box ${crumb.width} is narrower than its cap")
+        assertEquals(dot.left - crumb.right, role.left - dot.right, 1f, "gap before the dot equals the gap after it")
+    }
 
     @Test fun `a short title on a handset is one row`() =
         ComposeUiTestShot(true, 412, "Nordic Noir", "Home", count = 24, loading = false) { s ->

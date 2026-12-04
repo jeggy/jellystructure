@@ -8,6 +8,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextLayoutResult
+import kotlin.math.ceil
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.FirstBaseline
@@ -32,6 +39,9 @@ import dev.jellystructure.ravilo.ui.theme.raviloHPad
 internal const val BROWSE_HEADER_TITLE = "browse-header-title"
 internal const val BROWSE_HEADER_CLUSTER = "browse-header-cluster"
 internal const val BROWSE_HEADER_COUNT = "browse-header-count"
+internal const val BROWSE_HEADER_CRUMB = "browse-header-crumb"
+internal const val BROWSE_HEADER_ROLE = "browse-header-role"
+internal const val BROWSE_HEADER_DOT = "browse-header-dot"
 
 /** The breadcrumb's cap (FR-2): it ellipsises here, and the title gives way after it. */
 private val CRUMB_MAX = 210.dp
@@ -124,24 +134,19 @@ private fun HeaderCluster(
         var leading = false
         @Composable fun Dot() = Text(
             "·", color = colors.textSecondary, fontSize = size, fontFamily = Sora, fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = side).alignByBaseline(),
+            modifier = Modifier.testTag(BROWSE_HEADER_DOT).padding(horizontal = side).alignByBaseline(),
         )
         if (breadcrumb != null) {
             // The glyph is part of the text, so an ellipsised breadcrumb ends at its `…` and the next `·` sits an even gap after it.
-            Text(
-                "◂ $breadcrumb", color = colors.textSecondary, fontSize = size, fontFamily = Sora, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).widthIn(max = CRUMB_MAX).alignByBaseline(),
+            ClusterText(
+                "◂ $breadcrumb", size,
+                Modifier.testTag(BROWSE_HEADER_CRUMB).weight(1f, fill = false).widthIn(max = CRUMB_MAX).alignByBaseline(),
             )
             leading = true
         }
         if (role != null) {
             if (leading) Dot()
-            Text(
-                role, color = colors.textSecondary, fontSize = size, fontFamily = Sora, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
-            )
+            ClusterText(role, size, Modifier.testTag(BROWSE_HEADER_ROLE).weight(1f, fill = false).alignByBaseline())
             leading = true
         }
         if (countText != null) {
@@ -160,4 +165,21 @@ private fun HeaderCluster(
             )
         }
     }
+}
+
+/** One ellipsising line of the cluster. When it is cut, Compose lays it out at the full constraint, so its box is shrunk to end at the `…` (FR-4). */
+@Composable
+private fun ClusterText(text: String, size: androidx.compose.ui.unit.TextUnit, modifier: Modifier) {
+    var result by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text, color = RaviloTheme.colors.textSecondary, fontSize = size, fontFamily = Sora, fontWeight = FontWeight.Medium,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { result = it },
+        modifier = modifier.layout { m, c ->
+            val p = m.measure(c)
+            val r = result
+            val w = if (r != null && r.hasVisualOverflow) minOf(p.width, ceil(r.getLineRight(0)).toInt()) else p.width
+            layout(w, p.height) { p.place(0, 0) }
+        },
+    )
 }
