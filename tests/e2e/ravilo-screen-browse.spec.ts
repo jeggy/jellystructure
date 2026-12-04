@@ -286,3 +286,140 @@ test.describe("a long grid stays light (DEB-5685 FR-64)", () => {
     await expect(page.locator("#browse-tile-0")).toHaveCount(1);
   });
 });
+
+// DEB-7460 (DEB-7398 FR-1, FR-2, FR-4, FR-5, FR-7) — the browse page's header is one line: the title left, `◂ crumb · role · count`
+// right-aligned to the page padding. The backend is stood in for by page.route; this proves the geometry the page draws from screen.css.
+test.describe("the browse header is one line (DEB-7398 FR-7)", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const API = "http://app:9505";
+  const seed = { children: [{ kind: "cond", facet: "genre", values: ["drama"] }] };
+  const cards = (n: number) => Array.from({ length: n }, (_, i) => ({ ...card(`w${i}`), title: `W ${i}` }));
+  const LONG = "A Remarkably Long Title That Goes On And On Past Any Sensible Width For A Header, And Then Further Still Again";
+
+  type Mock = { title?: string; person?: string; held?: Promise<void> };
+  async function boot(page: Page, { title = "Shelf a", person = "Bo Marsh", held }: Mock = {}) {
+    await page.routeWebSocket(/\/api\/tv\/events/, () => {});
+    await page.addInitScript(() => {
+      localStorage.setItem("ravilo.screen.serverUrl", "http://app:9505");
+      localStorage.setItem("ravilo.screen.profiles", JSON.stringify([{ userId: "viewer", displayName: "Test Viewer", token: "test-token" }]));
+    });
+    const json = (route: any, status: number, body: object = {}) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const feed = { heroes: [], channels: [], tile_shape: "POSTER", hero_height_pct: 48, focus_detail: "none",
+      rows: [{ id: "a", title, kind: "CUSTOM", items: cards(9), seedQuery: seed }] };
+    await page.route(`${API}/**`, async (route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (path === "/api/tv/home") return json(route, 200, feed);
+      if (path === "/api/tv/movie/w0") return json(route, 200, { card: { ...card("w0"), title: "A Quiet Crumb Title" }, synopsis: "A story.", runtime: 90, related: [], logo_url: null,
+        cast: [{ id: "102", name: person, role: "Director", image_url: null }] });
+      if (path === "/api/tv/browse/seeded") {
+        if (held) await held;
+        return json(route, 200, { items: cards(12).map(c => ({ card: c })), total: 12 });
+      }
+      if (path === "/api/tv/playstate") return json(route, 200, {});
+      if (path.startsWith("/api/tv/image/") || path.startsWith("/api/tv/playback/")) return route.fulfill({ status: 204 });
+      return json(route, 404);
+    });
+    await page.goto(SCREEN_URL);
+    await expect(page.locator("#shell-body .home-feed")).toBeVisible();
+  }
+
+  const openRowSeed = async (page: Page) => {
+    for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#home-row-0-see-all")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+  };
+  const openPerson = async (page: Page) => {
+    await page.keyboard.press("Enter");                              // the first tile's title page
+    await expect(page.locator("#detail-play")).toHaveClass(/focused/);
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-cast-0")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+  };
+  const rect = (page: Page, selector: string) => page.locator(selector).evaluate(el => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; });
+  /** The page's right padding edge: where #shell-body's content ends. */
+  const pageRight = (page: Page) => page.locator("#shell-body").evaluate(el => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight));
+  const near = (a: number, b: number, tolerance = 1) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tolerance);
+
+  test("a row-seed page: the title and the count share one line, the count at the page's right padding, no breadcrumb", async ({ page }) => {
+    await boot(page);
+    await openRowSeed(page);
+    await expect(page.locator(".browse-count")).toHaveText("12 titles");
+    await expect(page.locator(".browse-crumb, .browse-role, .browse-dot")).toHaveCount(0);   // FR-55: no breadcrumb, so the cluster is the count alone
+    const heading = await rect(page, ".browse-heading");
+    const count = await rect(page, ".browse-count");
+    expect(count.t).toBeLessThan(heading.b);                          // their boxes overlap vertically: one line
+    expect(count.b).toBeGreaterThan(heading.t);
+    expect(heading.l).toBeLessThan(count.l);
+    near(count.r, await pageRight(page));
+    expect(await page.locator(".browse-count").evaluate(el => getComputedStyle(el).fontSize)).toBe("26px");
+  });
+
+  test("a person page: heading, then ◂ crumb · role · count on the same line, right-aligned, 12 px either side of each middot", async ({ page }) => {
+    await boot(page);
+    await openPerson(page);
+    await expect(page.locator(".browse-count")).toHaveText("12 titles");
+    await expect(page.locator(".browse-crumb")).toHaveText("◂ A Quiet Crumb Title");
+    await expect(page.locator(".browse-role")).toHaveText("Director");
+    await expect(page.locator(".browse-dot")).toHaveCount(2);
+    const heading = await rect(page, ".browse-heading");
+    const count = await rect(page, ".browse-count");
+    const crumb = await rect(page, ".browse-crumb");
+    expect(count.t).toBeLessThan(heading.b);
+    expect(count.b).toBeGreaterThan(heading.t);
+    expect(crumb.l).toBeGreaterThan(heading.r);                      // the cluster is to the right of the title
+    near(count.r, await pageRight(page));
+    const dots = await page.locator(".browse-dot").evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [el.previousElementSibling!.getBoundingClientRect().right, r.left, r.right, el.nextElementSibling!.getBoundingClientRect().left]; }));
+    for (const [before, left, right, after] of dots) { near(left - before, 12); near(after - right, 12); }
+  });
+
+  test("a long person name ellipsises with 24 px before the cluster; the breadcrumb stays within 420 px; the count is whole", async ({ page }) => {
+    await boot(page, { person: LONG });
+    await openPerson(page);
+    await expect(page.locator(".browse-count")).toHaveText("12 titles");
+    const heading = await page.locator(".browse-heading").evaluate(el => ({ over: el.scrollWidth > el.clientWidth, r: el.getBoundingClientRect().right }));
+    expect(heading.over).toBe(true);
+    const crumb = await rect(page, ".browse-crumb");
+    const count = await rect(page, ".browse-count");
+    expect(crumb.r - crumb.l).toBeLessThanOrEqual(420);
+    expect(crumb.l - heading.r).toBeGreaterThanOrEqual(23);
+    near(count.r, await pageRight(page));
+    expect(await page.locator(".browse-count").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
+  test("a long row title ellipsises on one line and the count stays whole at the right padding", async ({ page }) => {
+    await boot(page, { title: LONG });
+    await openRowSeed(page);
+    await expect(page.locator(".browse-count")).toHaveText("12 titles");
+    const heading = await page.locator(".browse-heading").evaluate(el => ({ over: el.scrollWidth > el.clientWidth, r: el.getBoundingClientRect().right, text: getComputedStyle(el).textOverflow }));
+    expect(heading.over).toBe(true);                                 // it did not fit, and it ellipsised
+    expect(heading.text).toBe("ellipsis");
+    const count = await rect(page, ".browse-count");
+    expect(count.r - count.l).toBeGreaterThan(100);                  // the count is whole, not squeezed
+    near(count.r, await pageRight(page));
+    expect(count.l - heading.r).toBeGreaterThanOrEqual(23);          // FR-2: at least 24 px between the title and the cluster
+    expect(await page.locator(".browse-count").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
+  test("the header is the same height loading as loaded, and the skeleton sits where the count lands (FR-5)", async ({ page }) => {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await boot(page, { held });
+    await openRowSeed(page);
+    await expect(page.locator(".browse-head .skel-count")).toBeVisible();
+    await page.waitForTimeout(500);                                  // the page's slide-in (.lane-page, 220 ms) has settled
+    const loading = await rect(page, ".browse-head");
+    const loadingPage = await rect(page, ".browse-page");
+    const bar = await rect(page, ".browse-head .skel-count");
+    release();
+    await expect(page.locator(".browse-count")).toHaveText("12 titles");
+    await expect(page.locator(".browse-head .skel-count")).toHaveCount(0);
+    const loaded = await rect(page, ".browse-head");
+    const loadedPage = await rect(page, ".browse-page");
+    const count = await rect(page, ".browse-count");
+    near(loaded.b - loaded.t, loading.b - loading.t);
+    near(loaded.t - loadedPage.t, loading.t - loadingPage.t);         // measured from the page: the shell's own lane scroll (a skeleton holds the focus) is not the header
+    near(count.r, bar.r);                                            // the skeleton's right edge is the count's
+  });
+});

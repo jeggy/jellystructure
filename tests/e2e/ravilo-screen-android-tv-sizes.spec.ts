@@ -55,12 +55,13 @@ test("About, the language flags and the load failure are Android TV's at 2x (DEB
 
 test("Search and a person page are Android TV's at 2x (DEB-5852 FR-1)", async ({ page }) => {
   await mount(page, `<div id="shell-body" style="height:auto;padding:0"><div class="browse-page">
-    <p class="browse-crumb">Cast</p><h1 class="browse-heading">Name</h1><p class="browse-role">Actor</p><p class="browse-count">12 titles</p>
+    <div class="browse-head"><h1 class="browse-heading">Name</h1><div class="browse-cluster"><span class="browse-crumb">\u25C2 Cast</span><span class="browse-dot">\u00B7</span><span class="browse-role">Actor</span><span class="browse-dot">\u00B7</span><span class="browse-count">12 titles</span></div></div>
     <div class="search-bar"><input class="shell-target search-field" value="x"><div class="shell-target detail-btn search-clear">Clear</div></div>
     <div class="search-hint">Try</div></div></div>`);
   expect(await px(page, ".browse-heading", "font-size")).toBe("56px");
-  expect(await px(page, ".browse-count", "font-size")).toBe("28px");   // DEB-6630: 14 sp
-  expect(await px(page, ".browse-role", "font-size")).toBe("28px");
+  expect(await px(page, ".browse-count", "font-size")).toBe("26px");   // DEB-7460: the cluster is 13 sp (B · Split)
+  expect(await px(page, ".browse-role", "font-size")).toBe("26px");
+  expect(await px(page, ".browse-crumb", "font-size")).toBe("26px");
   expect((await box(page, ".search-field")).h).toBe(120);
   expect(await px(page, ".search-field", "font-size")).toBe("32px");
   expect(await px(page, ".search-field", "border-top-left-radius")).toBe("28px");

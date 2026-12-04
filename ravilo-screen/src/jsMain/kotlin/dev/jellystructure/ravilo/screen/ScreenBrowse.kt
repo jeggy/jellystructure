@@ -142,26 +142,40 @@ internal class ScreenBrowse(
         gridRows.clear()
         val pageNode = node("div", "browse-page lane-page")
         this.pageNode = pageNode
-        if (seed != null) {
-            // FR-49 — breadcrumb (the title the face was on), the person's name, the role line, then the count; R187 FR-RV-BROWSE1-3.
-            pageNode.appendChild(node("p", "browse-crumb").also { it.textContent = seed.source })
-            pageNode.appendChild(node("h1", "browse-heading").also { it.textContent = seed.person.name })
-            seed.person.role?.takeIf { it.isNotBlank() }?.let { role -> pageNode.appendChild(node("p", "browse-role").also { it.textContent = role }) }
-        } else if (rowSeed != null) {
-            // FR-55 — the row's title, then the count; no breadcrumb.
-            pageNode.appendChild(node("h1", "browse-heading").also { it.textContent = rowSeed.row.title })
-        } else {
-            val key = if (kind == "mylist") "nav.my_list" else "nav.${if (kind == "movie") "movies" else "series"}"
-            pageNode.appendChild(node("h1", "browse-heading").also { it.textContent = ScreenLanguage.t(key) })
+        // DEB-7460 (DEB-7398, FR-1, FR-2, FR-7) — B · Split: the title on the left; on the right one quiet cluster, `◂ crumb · role · count`,
+        // right-aligned to the page padding. The row-seed page (FR-55) and the lists have no breadcrumb, so their cluster is the count alone.
+        val title = when {
+            seed != null -> seed.person.name
+            rowSeed != null -> rowSeed.row.title
+            else -> ScreenLanguage.t(if (kind == "mylist") "nav.my_list" else "nav.${if (kind == "movie") "movies" else "series"}")
         }
+        val head = node("div", "browse-head")
+        head.appendChild(node("h1", "browse-heading").also { it.textContent = title })
+        val cluster = node("div", "browse-cluster")
+        // FR-49 — the breadcrumb (the title the face was on) and the role line; the ◂ is a glyph, drawn inside the breadcrumb so it ellipsises with it.
+        seed?.let { cluster.appendChild(node("span", "browse-crumb").also { crumb -> crumb.textContent = "\u25C2 ${it.source}" }) }
+        seed?.person?.role?.takeIf { it.isNotBlank() }?.let { role -> cluster.appendChild(node("span", "browse-role").also { it.textContent = role }) }
+        if (page == 0) {
+            // FR-5 (DEB-7398) — the count's place holds its skeleton, so the header is as high loading as loaded; a failure has no count.
+            if (!failed) cluster.appendChild(ScreenSkeleton.count())
+        } else {
+            val count = node("span", "browse-count").also { it.textContent = countText() }
+            countNode = count
+            cluster.appendChild(count)
+            if (fade) ScreenSkeleton.fadeIn(count)
+        }
+        // The parts are joined by their separator, so no page can lead the cluster with a middot.
+        var index = 1
+        while (index < cluster.childNodes.length) {
+            cluster.insertBefore(node("span", "browse-dot").also { it.textContent = "\u00B7" }, cluster.childNodes.item(index))
+            index += 2
+        }
+        if (cluster.childNodes.length > 0) head.appendChild(cluster)
+        pageNode.appendChild(head)
         if (page == 0) {
             // FR-20 — the real heading stays (it is the page's title, not a stand-in); under it a skeleton, or the failure and Retry.
             pageNode.appendChild(if (failed) ScreenSkeleton.failure(failedKind) else ScreenSkeleton.grid())
         } else {
-            val count = node("p", "browse-count").also { it.textContent = countText() }
-            countNode = count
-            pageNode.appendChild(count)
-            if (fade) ScreenSkeleton.fadeIn(count)
             if (kind == "mylist" && total == 0) {
                 pageNode.appendChild(node("p", "browse-empty").also {
                     it.textContent = t("browse.mylist_empty_hint", ScreenLanguage.lang,

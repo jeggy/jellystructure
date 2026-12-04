@@ -84,7 +84,7 @@ test.describe("DEB-5631 FR-49 — a face opens the person's titles", () => {
     await boot(page);
     await toFace(page);
     await page.keyboard.press("Enter");
-    await expect(page.locator(".browse-crumb")).toHaveText("Paper Moon");
+    await expect(page.locator(".browse-crumb")).toHaveText("\u25C2 Paper Moon");   // DEB-7460: the ◂ is part of the breadcrumb, in the cluster right of the name
     await expect(page.locator(".browse-heading")).toHaveText("Bo Marsh");
     await expect(page.locator(".browse-role")).toHaveText("Director");
     await expect(page.locator(".browse-count")).toHaveText("2 titles");

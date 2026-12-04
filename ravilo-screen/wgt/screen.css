@@ -471,11 +471,19 @@
     .browse-page { padding-bottom: 80px; }
     .browse-heading { margin-top: 30px; }
     .browse-count, .browse-empty { color: #AEB4CB; font-size: 32px; }
-    .browse-count { font-size: 28px; }   /* DEB-6630: 14 sp, as on Android TV (the empty line stays) */
-    /* DEB-5631 (FR-49) — a person page: the breadcrumb above the name, the role line under it (R187 FR-RV-BROWSE1-3). */
-    .browse-crumb { margin: 30px 0 0; color: #AEB4CB; font-size: 28px; }
-    .browse-crumb + .browse-heading { margin-top: 6px; }
-    .browse-role { margin: 6px 0 0; color: #AEB4CB; font-size: 28px; }   /* 14 sp (DEB-6630) */
+    .browse-count { font-size: 28px; }   /* DEB-6630: 14 sp, as on Android TV (the empty line stays); Search's line */
+    /* DEB-7460 (DEB-7398 FR-1, FR-2, FR-4, FR-7) — B · Split, the round's .bh-b at the TV stage pixel: the title on the left, one quiet
+       cluster `◂ crumb · role · count` on the right, right-aligned to the page padding. Margins, never flex gap (FR-13). The title is the only
+       part that gives way (it ellipsises, keeping 24 px before the cluster); the breadcrumb is capped at 420 px; the count never truncates. */
+    .browse-head { display: flex; align-items: baseline; min-width: 0; margin: 30px 0 8px; }
+    #shell-body .browse-head .browse-heading { flex: 0 1 auto; min-width: 0; margin: 0 24px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .browse-cluster { flex: none; display: flex; align-items: baseline; margin-left: auto; font-family: "Sora", system-ui, sans-serif; font-weight: 500; color: #AEB4CB; white-space: nowrap; }
+    .browse-cluster > * { font-size: 26px; }
+    .browse-cluster .browse-crumb { flex: 0 1 auto; min-width: 0; max-width: 420px; margin: 0; overflow: hidden; text-overflow: ellipsis; }
+    .browse-cluster .browse-role, .browse-cluster .browse-count { flex: none; margin: 0; }
+    .browse-cluster .browse-count { font-variant-numeric: tabular-nums; }
+    .browse-cluster .browse-dot { flex: none; margin: 0 12px; }
+    .browse-cluster .skel-count { flex: none; width: 144px; height: 20px; margin-top: 0; }   /* 72 dp: wide enough for a four-figure count */
     .browse-grid { display: flex; flex-wrap: wrap; margin: 18px -16px 0; }
     .browse-grid .home-tile { flex: 0 0 calc(16.666% - 32px); margin: 0 16px 40px; }
     /* DEB-5852 (FR-1) — a grid keeps six columns, so its tiles grow with the page: the holder keeps its shape by padding, not by a fixed height. */
@@ -527,7 +535,6 @@
     .skel-rail > * + * { margin-left: 32px; }
     .skel-rail .home-tile { flex: 0 0 310px; }
     .skel-caption { width: 100%; height: 64px; border-width: 22px 4px 14px; }
-    .skel-count { width: 200px; height: 22px; margin-top: 8px; }
     .skeleton-grid .browse-grid { overflow: hidden; height: calc(100vh - 290px); }
     .skel-backdrop { background: #161922; }
     .skel-title { width: 700px; height: 76px; border-width: 8px 0; }

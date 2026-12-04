@@ -46,10 +46,12 @@ internal object ScreenSkeleton {
         return root
     }
 
-    /** Under a grid's real heading: a count bar and six columns of poster blocks. The first is the focus block. */
+    /** The title count's place in a browse header's cluster (DEB-7460, DEB-7398 FR-5): the bar the landed count replaces, on the same baseline. */
+    fun count(): HTMLElement = node("span", "skel-bar skel-count")
+
+    /** Under a grid's real heading: six columns of poster blocks. The first is the focus block. The count's bar is the header's ([count]). */
     fun grid(): HTMLElement {
         val root = node("div", "skeleton skeleton-grid")
-        root.appendChild(node("div", "skel-bar skel-count"))
         val grid = node("div", "browse-grid")
         repeat(GRID_ROWS * 6) { index ->
             val tile = if (index == 0) target("home-tile", row = "body") else node("div", "home-tile")

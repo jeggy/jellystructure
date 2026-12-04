@@ -339,7 +339,7 @@ test.describe("DEB-4893 — the grids (FR-20)", () => {
   }
   const items = (n: number) => Array.from({ length: n }, (_, i) => card(`g${i}`, `Story ${i}`));
 
-  test("the heading stays; under it a count bar and six columns of poster blocks, no words; the grid replaces it with a fade", async ({ page }) => {
+  test("the heading stays with the count's bar in the header; under it six columns of poster blocks, no words; the grid replaces it with a fade", async ({ page }) => {
     const held = gate();
     await openMovies(page, async (route) => { await held.open; await json(route, 200, { query: "", items: items(12), total: 12 }); });
 
@@ -349,7 +349,7 @@ test.describe("DEB-4893 — the grids (FR-20)", () => {
     expect(await skeleton.evaluate((el) => el.textContent)).toBe("");
     await expect(page.locator(".shell-placeholder")).toHaveCount(0);
     await expectOnePulsingLayer(skeleton);
-    const count = await box(skeleton.locator(".skel-count")); near(count.width, 200); near(count.height, 22);
+    const count = await box(page.locator("#shell-body .browse-head .skel-count")); near(count.width, 144); near(count.height, 20);   // DEB-7460: the count's bar sits in the header cluster, 72 dp wide
     const tiles = await skeleton.locator(".home-tile").all();
     const lefts = new Set<number>();
     for (const tile of tiles.slice(0, 6)) lefts.add(Math.round((await box(tile.locator(".tile-art"))).x));
