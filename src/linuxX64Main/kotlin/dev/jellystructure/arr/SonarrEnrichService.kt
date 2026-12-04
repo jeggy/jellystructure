@@ -90,13 +90,13 @@ class SonarrEnrichService(
             }.getOrElse { return item.copy(sonarrStatus = "continuing") }
         }
 
-        val todayPrefix = todayUtcDateString()  // "yyyy-MM-dd"
-        val next = episodes
-            .filter { ep ->
-                ep.monitored && !ep.hasFile &&
-                    ep.airDateUtc != null && ep.airDateUtc.take(10) >= todayPrefix
-            }
-            .minByOrNull { it.airDateUtc!! }
+        // DEB-7410 (FR-1, FR-2): "arrived" is the library's word, not Sonarr's `hasFile`; `item` is the one being written.
+        val libraryEpisodes = item.episodes.mapNotNullTo(HashSet()) { ep ->
+            val season = ep.seasonNumber ?: return@mapNotNullTo null
+            val number = ep.episodeNumber ?: return@mapNotNullTo null
+            season to number
+        }
+        val next = pickNextAiring(episodes, libraryEpisodes, todayUtcDateString())
 
         return item.copy(
             sonarrStatus = "continuing",
@@ -108,6 +108,22 @@ class SonarrEnrichService(
         )
     }
 }
+
+/**
+ * DEB-7410 (FR-1, FR-4) — the next episode of a continuing series: the monitored Sonarr episode with the earliest
+ * `airDateUtc` whose UTC air date is [todayUtc] ("yyyy-MM-dd") or later and whose (season, episode) is not in
+ * [libraryEpisodes]. Sonarr's `hasFile` takes no part: it is set on import, before the viewer can play the episode.
+ */
+internal fun pickNextAiring(
+    sonarrEpisodes: List<ArrEpisode>,
+    libraryEpisodes: Set<Pair<Int, Int>>,
+    todayUtc: String,
+): ArrEpisode? = sonarrEpisodes
+    .filter { ep ->
+        ep.monitored && ep.airDateUtc != null && ep.airDateUtc.take(10) >= todayUtc &&
+            (ep.seasonNumber to ep.episodeNumber) !in libraryEpisodes
+    }
+    .minByOrNull { it.airDateUtc!! }
 
 /** Current UTC date as "yyyy-MM-dd" derived from POSIX epoch. UTC-pinned (no timezone shift). */
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
