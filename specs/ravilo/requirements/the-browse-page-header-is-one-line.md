@@ -38,13 +38,26 @@ The Tizen row-seed page has no breadcrumb today (FR-55); its person page has all
 
 ### FR-1 — One line
 The breadcrumb (when the page has one), the page title and the title count sit on **one line**, on every client in
-*Scope*. The person page's role joins the same line. The page title stays the line's dominant element, in the app's
-display face (R364 FR-R364-4); the breadcrumb and the count are quieter than it.
+*Scope*, except a long title on a phone (FR-8). The person page's role joins the same line. The page title stays
+the line's dominant element, in the app's display face (R364 FR-R364-4); the breadcrumb and the count are quieter than it.
 
-### FR-2 — The look is the owner's pick
-How the line is drawn — the order of its parts, the separators, the sizes and weights, the alignment — is the
-design round's to propose and the owner's to pick (see *Decisions*). The build draws the picked option and nothing
-else.
+### FR-2 — B · Split: the title left, one quiet cluster right
+The owner's pick, 2026-12-04 (decision `e95a617e`, option *B · Split*), drawn as `.bh-b` in
+`design/incoming/2026-12-04-browse-header/bh-header.css`. On one baseline:
+
+- **Left:** the page title at its shipped size and face (`PageTitle`, 28 sp on the TV, Bold, Space Grotesk), left at
+  `raviloHPad`.
+- **Right:** one cluster, right-aligned to the page's right padding (`raviloHPad`), so its right edge sits above the
+  Sort pill's: `◂ <breadcrumb> · <count>`, and on the person page `◂ <breadcrumb> · <role> · <count>`. Sora 13 sp
+  (Tizen 26 px), Medium, `textSecondary` (`--ink-soft`, `#AEB4CB` on Tizen), 6 dp (12 px) either side of each `·`.
+  The `◂` and the `·` are glyphs. A page with no breadcrumb (Movies, Series, Library) shows only the count. The
+  breadcrumb is capped at 210 dp (420 px) and ellipsises at the cap: that is FR-4's first step.
+- **Between them:** free space, never less than 12 dp (24 px). The title's ellipsis gives way before that gap does.
+- The header's foot to the facet bar stays the shipped 16 dp (32 px). The header still starts at the app bar's height
+  plus 24 dp. Its height on the TV is one line: 51.5 dp (103 px) from its top to the facet bar, as the round measured.
+
+The cluster's right edge does not move between pages, so the loading skeleton sits exactly where the count lands.
+That is why FR-4's 12 dp trailing clearance does not apply to B: its count is on the page's right edge by design.
 
 ### FR-3 — The space comes back to the grid
 The lines the header no longer uses move the facet bar and the grid up. Nothing new fills the space: no added
@@ -52,8 +65,9 @@ padding, no taller bar.
 
 ### FR-4 — A long line gives way in a fixed order
 When the line does not fit, the **count never truncates**. The breadcrumb gives way first (it ellipsises, then
-drops), then the page title ellipsises. Nothing wraps to a second line on a TV, a Mac, Linux or Ravilo Web. On a
-phone, the round proposes whether the title may wrap instead (see *Decisions*). When the line is full, the count
+drops), then the page title ellipsises. Nothing wraps to a second line on a TV, a Mac, Linux or Ravilo Web. The
+phone is the one exception (FR-8). The spacing around a `·` stays even when the breadcrumb beside it ellipsises: an
+ellipsised breadcrumb ends at its `…`, with no gap left inside its box. When the line is full, the count
 ends **12 dp (Tizen 24 px) inside the page's right padding**, not on it: a count flush with `raviloHPad` has no
 optical room against a TV's overscan (round of 2026-12-04, measured on the 1080p frame). A count that sits at
 the page's right edge by design keeps that edge.
@@ -70,22 +84,31 @@ string. If the picked option needs a new string, it is added in all three langua
 ### FR-7 — Tizen matches
 `ScreenBrowse` draws the same line from `screen.css`, in the same order and at the same proportions as Android TV.
 
+### FR-8 — On the phone, a long title wraps
+The owner's pick, 2026-12-04 (decision `9d5a49f7`, *Title wraps, phone only*), drawn as `.bh.is-phone.is-wrap`.
+On a handset (`LocalHandset`), and on Ravilo Web in a phone-width window, which draws the handset layout:
+
+- **The title fits beside the cluster:** one line, as FR-2, with the title at 20 sp and the cluster at 12.5 sp, with
+  18 dp side padding and 12 dp under the header.
+- **It does not fit:** the header becomes two rows. Row 1 is the cluster alone, right-aligned. Row 2 is the whole
+  title, wrapping to **at most two lines**, then ellipsising, with a line height of 1.18. Nothing is dropped: the breadcrumb
+  stays whole in the cluster unless the cluster alone is wider than the screen, and then FR-4's order applies to it.
+- **Which layout** is decided from the title, the breadcrumb and the role, with the count measured at its loading
+  skeleton's width (FR-5). A count that lands never flips the layout.
+
 ## Decisions
 
-The round draws these; the owner picks on the round's pictures. The round is
-`design/incoming/2026-12-04-browse-header/` (`REPORT.md`, `measurements.txt`): three directions — **C · Set**
-(hairline rules between the parts, the count's numeral in the display face), **A · Lead-in** (`◂ Home › title`
-then a quiet count), **B · Split** (title left, breadcrumb and count right-aligned over the sort pill). Every one
-saves the same height on the 1080p TV: 37 dp on a row's page, 57 dp on a person page, 18 dp on a tab.
+Taken by the owner on 2026-12-04 in the Decisions tab (bundle `20489c53`), on the round
+`design/incoming/2026-12-04-browse-header/` (`REPORT.md`, `measurements.txt`):
 
-1. **The line's treatment.** Lean: the breadcrumb as a quiet lead-in, then the title, then the count as quiet
-   trailing meta, all on the title's baseline.
-2. **The phone with a long title.** Lean: one line here too, the title ellipsising (FR-4); the alternative is to
-   let the title wrap on the phone only.
+1. **The line's look: B · Split** (FR-2). The round also drew *C · Set* (hairline rules, the count's numeral in the
+   display face; the designer's and Bárður's recommendation) and *A · Lead-in* (`◂ Home › title`, then the count).
+   All three save the same height on the 1080p TV: 37 dp on a row's page, 57 dp on a person page, 18 dp on a tab.
+2. **A long title on the phone: it wraps** (FR-8). One line with the title cut short was recommended, and was not picked.
 
 ## i18n
 
-No new strings unless decision 1's pick needs one (FR-6).
+No new strings: B draws only glyphs between existing strings (FR-6). The role is the server's, as today.
 
 ## Non-goals
 
@@ -103,12 +126,17 @@ No new strings unless decision 1's pick needs one (FR-6).
 5. The same on Tizen.
 6. Faroese and Danish: the same, with *heitir* / *titler*.
 7. While loading: the count's skeleton is on the line, and the grid does not move when it lands.
+8. On the TV, the count's right edge sits above the Sort pill's right edge on a row's page, a person page and Movies.
+9. Phone: *Nordic Noir* is one line. A 63-character title moves the cluster to a row of its own, and the title
+   wraps to two lines with nothing dropped.
 
 ## Proof
 
 - `:ravilo-ui:desktopTest` — on the seeded browse page, the breadcrumb, title and count nodes share one row (their
   vertical bounds overlap); with a 60-character title at TV width, the count's text is whole and the title is
-  ellipsised; the loading skeleton and the loaded count have the same height.
+  ellipsised; the loading skeleton and the loaded count have the same height; the count's right edge is at the
+  page's right padding. Handset: a short title gives one row; a 63-character title gives the cluster row above a
+  title of two lines or fewer; the layout is the same before and after the count lands.
 - `tests/e2e/ravilo-screen-*.spec.ts` (Tizen) — the same three nodes on one line, on a row-seed page and a person
   page.
 - On the TV, the look at 3 m goes to the QA queue: the TV's rendering of the picked option is not something CI sees.
