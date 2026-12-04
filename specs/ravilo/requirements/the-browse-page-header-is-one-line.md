@@ -53,7 +53,10 @@ padding, no taller bar.
 ### FR-4 — A long line gives way in a fixed order
 When the line does not fit, the **count never truncates**. The breadcrumb gives way first (it ellipsises, then
 drops), then the page title ellipsises. Nothing wraps to a second line on a TV, a Mac, Linux or Ravilo Web. On a
-phone, the round proposes whether the title may wrap instead (see *Decisions*).
+phone, the round proposes whether the title may wrap instead (see *Decisions*). When the line is full, the count
+ends **12 dp (Tizen 24 px) inside the page's right padding**, not on it: a count flush with `raviloHPad` has no
+optical room against a TV's overscan (round of 2026-12-04, measured on the 1080p frame). A count that sits at
+the page's right edge by design keeps that edge.
 
 ### FR-5 — Loading does not move the grid
 While the page loads, the count's place on the line holds its skeleton (DEB-5837 FR-2/FR-3, as DEB-6709 drew it);
@@ -69,7 +72,11 @@ string. If the picked option needs a new string, it is added in all three langua
 
 ## Decisions
 
-The round draws these; the owner picks on the round's pictures.
+The round draws these; the owner picks on the round's pictures. The round is
+`design/incoming/2026-12-04-browse-header/` (`REPORT.md`, `measurements.txt`): three directions — **C · Set**
+(hairline rules between the parts, the count's numeral in the display face), **A · Lead-in** (`◂ Home › title`
+then a quiet count), **B · Split** (title left, breadcrumb and count right-aligned over the sort pill). Every one
+saves the same height on the 1080p TV: 37 dp on a row's page, 57 dp on a person page, 18 dp on a tab.
 
 1. **The line's treatment.** Lean: the breadcrumb as a quiet lead-in, then the title, then the count as quiet
    trailing meta, all on the title's baseline.
