@@ -591,26 +591,14 @@ fun SeededBrowseScreen(
             ),
     ) {
         Column(Modifier.fillMaxSize().padding(top = RaviloDimens.appBarHeight + 24.dp)) {
-            // Header: breadcrumb + title + subtitle (FR-RV-BROWSE1-3).
-            Column(Modifier.padding(horizontal = raviloHPad)) {
-                if (breadcrumb != null) {
-                    Text(breadcrumb, color = colors.textSecondary, fontSize = 14.sp, fontFamily = Sora)
-                }
-                PageTitle(title)   // R364 (FR-R364-4) — the app's display face, like every page title
-                if (personRoleLine != null) {
-                    Text(personRoleLine, color = colors.textSecondary, fontSize = 14.sp, fontFamily = Sora)
-                }
-                val count = (state as? SeededBrowseState.Loaded)?.let { sortedFiltered(store, it.items).size }
-                val sub = listOfNotNull(subtitle, count?.let { n -> if (n == 1) str("browse.title_one") else str("browse.titles", mapOf("count" to n.toString())) })
-                    .joinToString(" · ")
-                if (sub.isNotBlank()) Text(sub, color = colors.textSecondary, fontSize = 14.sp, fontFamily = Sora)
-                // DEB-6709 (DEB-5837 FR-2/FR-3) — the count line is there when loaded, so it is a skeleton line while loading: the grid below does not move.
-                else if (state is SeededBrowseState.Loading) Text(
-                    " ", color = androidx.compose.ui.graphics.Color.Transparent, fontSize = 14.sp, fontFamily = Sora,
-                    modifier = Modifier.testTag(SEEDED_COUNT_SKELETON).width(120.dp).skeleton(RoundedCornerShape(4.dp)),
-                )
-            }
-            Spacer(Modifier.height(16.dp))
+            // DEB-7459 (DEB-7398, FR-1..FR-5, FR-8) — breadcrumb, title, role and count on one line (B · Split).
+            val count = (state as? SeededBrowseState.Loaded)?.let { sortedFiltered(store, it.items).size }
+            BrowseHeader(
+                title = title, breadcrumb = breadcrumb,
+                role = listOfNotNull(personRoleLine, subtitle).joinToString(" · ").ifBlank { null },
+                count = count, loading = state is SeededBrowseState.Loading,
+            )
+            Spacer(Modifier.height(if (handsetLayout) 12.dp else 16.dp))
 
             // DEB-2349 (FR-5) — the grid (or the error) fades in once over the loading line; the title above it does not.
             Column(Modifier.fillMaxWidth().weight(1f).fadeInOnLoad(loading = state is SeededBrowseState.Loading)) {
