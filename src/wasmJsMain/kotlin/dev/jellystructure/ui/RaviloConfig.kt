@@ -830,6 +830,10 @@ private fun renderHeroes(container: Element) {
             openHeroEditModal(container, i)
         }
     }
+    // The live preview's hero is the first enabled row of this list (FR-173-A3-4), so every redraw of the list —
+    // a resolved title, a reorder, add, delete, toggle or edit — redraws the preview too. renderPreview reads
+    // currentConfig only.
+    renderPreview(container)
     // Backfill display hints for heroes configured before hint fields were added.
     resolveHeroDisplayHints(container)
 }
