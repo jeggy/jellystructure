@@ -354,6 +354,9 @@ data class MusicTrack(
     val lyricsSource: String? = null,
     val lyricsLrclibId: Long? = null,
     val lyricsHash: String? = null,
+    /** 277 (FR-277-8a) — the `.txt` jellystructure wrote is LRCLIB's synced answer with its timing removed, because the
+     *  song is live. When the song stops being live, it is asked again and a synced answer brings the `.lrc` back. */
+    val lyricsWordsOnly: Boolean = false,
     val addedAt: Long? = null,
     val missingSince: Long? = null,
     val createdAt: Long = 0,

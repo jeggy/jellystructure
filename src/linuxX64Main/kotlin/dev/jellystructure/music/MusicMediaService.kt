@@ -13,6 +13,7 @@ import dev.jellystructure.model.MusicAlbum
 import dev.jellystructure.model.MusicArt
 import dev.jellystructure.model.MusicArtCandidate
 import dev.jellystructure.model.MusicArtist
+import dev.jellystructure.model.LrcText
 import dev.jellystructure.model.MusicLyrics
 import dev.jellystructure.model.MusicMatch
 import dev.jellystructure.model.MusicTrack
@@ -179,11 +180,13 @@ class MusicMediaService(
         val now = nowEpochSec()
         var found = 0; var none = 0
         val touched = LinkedHashSet<String>()
+        val converted = LinkedHashMap<String, Int>()
         val updates = mutableListOf<MusicTrack>()
         var skipped = 0
         for (t in snap.tracks.values.filter { it.missingSince == null && it.path != null && (albumIds == null || it.albumId in albumIds) }) {
             // Phase 292 (dev review 8b/8c) — *Remove the lyrics* is final; a song with no singing is never asked about.
             if (t.lyricsState == MusicLyrics.BLOCKED) continue
+            val answer by lazy { snap.versions.of(t) }
             val sidecar = lyricsSidecar(t)
             if (sidecar != null) {
                 val (file, state) = sidecar
@@ -193,38 +196,99 @@ class MusicMediaService(
                     if (t.lyricsCheckedAt != null && mtime != null && mtime >= t.lyricsCheckedAt) dev.jellystructure.model.MusicLyricsSource.LRCLIB else dev.jellystructure.model.MusicLyricsSource.FOUND
                 }
                 val hash = t.lyricsHash ?: if (source == dev.jellystructure.model.MusicLyricsSource.LRCLIB) fileHash(file) else null
+                val ours = source == dev.jellystructure.model.MusicLyricsSource.LRCLIB && hash != null && fileHash(file) == hash
+                // FR-277-8a item 2 — a live song's timing that jellystructure wrote is removed; the words stay.
+                if (state == MusicLyrics.SYNCED && ours && answer.wordsOnly) {
+                    val c = timingRemoved(t, file, now)
+                    if (c != null) { updates += c; t.albumId?.let { converted[it] = (converted[it] ?: 0) + 1 }; continue }
+                }
+                // Item 4 — the way back: a song that is no longer live is asked again, and our words-only `.txt` goes.
+                if (state == MusicLyrics.PLAIN && t.lyricsWordsOnly && ours && !answer.wordsOnly && !answer.blocksLyrics) {
+                    val c = timingBack(t, file, now)
+                    if (c != null) { updates += c.first; if (c.second) { found++; t.albumId?.let { touched += it } }; continue }
+                }
                 if (t.lyricsState != state || t.lyricsSource != source || t.lyricsHash != hash)
                     updates += t.copy(lyricsState = state, lyricsCheckedAt = if (t.lyricsState != state) now else t.lyricsCheckedAt, lyricsSource = source, lyricsHash = hash)
                 continue
             }
-            if (snap.versions.of(t).blocksLyrics) { skipped++; continue }
+            if (answer.blocksLyrics) { skipped++; continue }
             val due = force || scopeAll || t.lyricsCheckedAt == null || now - t.lyricsCheckedAt >= LYRICS_RETRY_SEC
             if (!due) continue
             val artist = t.artists.firstOrNull()?.name ?: continue
             val album = t.albumId?.let { snap.albums[it]?.title }
-            val l = Lrclib.find(artist, t.title, album, t.durationMs?.let { (it / 1000).toInt() }) ?: continue   // no answer: next time
+            val l = lrclibFind(artist, t.title, album, t.durationMs?.let { (it / 1000).toInt() }) ?: continue   // no answer: next time
             val base = t.path!!.substringBeforeLast('.')
+            // FR-277-8a — a live song gets the words of a synced answer, never its timing.
+            val wordsOnly = answer.wordsOnly && l.synced != null
+            val plainText = if (wordsOnly) (l.plain ?: LrcText.strip(l.synced!!)).takeIf { it.isNotBlank() } else l.plain
             val written = when {
+                wordsOnly -> plainText
                 l.synced != null -> l.synced
-                l.plain != null -> l.plain
-                else -> null
+                else -> plainText
             }
             val state = when {
+                wordsOnly -> plainText?.let { if (writeText("$base.txt", it)) MusicLyrics.PLAIN else null }
                 l.synced != null -> if (writeText("$base.lrc", l.synced)) MusicLyrics.SYNCED else null
-                l.plain != null -> if (writeText("$base.txt", l.plain)) MusicLyrics.PLAIN else null
+                plainText != null -> if (writeText("$base.txt", plainText)) MusicLyrics.PLAIN else null
                 l.instrumental -> MusicLyrics.INSTRUMENTAL
                 else -> MusicLyrics.NONE
             } ?: continue
             if (state == MusicLyrics.SYNCED || state == MusicLyrics.PLAIN) { found++; t.albumId?.let { touched += it } } else none++
             // Dev review 8a — what was written, so only our own file is ever removed.
-            updates += if (written != null) t.copy(lyricsState = state, lyricsCheckedAt = now, lyricsSource = dev.jellystructure.model.MusicLyricsSource.LRCLIB, lyricsLrclibId = l.id, lyricsHash = dev.jellystructure.auth.sha256Hex(written))
+            updates += if (written != null) t.copy(lyricsState = state, lyricsCheckedAt = now, lyricsSource = dev.jellystructure.model.MusicLyricsSource.LRCLIB, lyricsLrclibId = l.id, lyricsHash = dev.jellystructure.auth.sha256Hex(written), lyricsWordsOnly = wordsOnly)
                 else t.copy(lyricsState = state, lyricsCheckedAt = now)
         }
         store.putTracks(updates)
-        refreshInJellyfin(touched.mapNotNull { snap.albums[it] }, emptyList())
+        refreshInJellyfin((touched + converted.keys).mapNotNull { snap.albums[it] }, emptyList())
         touched.forEach { history?.record(it, "music_lyrics", "Lyrics fetched from LRCLIB") }
+        converted.forEach { (id, n) -> history?.record(id, "music_lyrics", "Timing removed from $n live song${if (n == 1) "" else "s"} — the words are kept") }
+        val timing = converted.values.sum()
         return MusicStepSummary(listOf(if (found > 0) "$found songs got lyrics" else "", if (none > 0) "$none without" else "",
+            if (timing > 0) "$timing live songs lost their timing" else "",
             if (skipped > 0) "$skipped not looked up (no singing)" else ""))
+    }
+
+    /** Seam for the lyrics tests: LRCLIB's answer for one song. */
+    internal var lrclibFind: suspend (artist: String, title: String, album: String?, durationSec: Int?) -> Lrclib.Lyrics? =
+        { artist, title, album, dur -> Lrclib.find(artist, title, album, dur) }
+
+    /**
+     * FR-277-8a item 2 — [t]'s `.lrc`/`.elrc` at [file] is ours (the caller checked the hash) and the song is live:
+     * write `{track}.txt` from it, delete [file]. A `.txt` that is not ours already there is kept, and only [file]
+     * goes. Null = nothing changed (the words could not be written).
+     */
+    private suspend fun timingRemoved(t: MusicTrack, file: String, now: Long): MusicTrack? {
+        val base = t.path!!.substringBeforeLast('.')
+        val txt = "$base.txt"
+        if (exists(txt)) {
+            if (platform.posix.remove(file) != 0) return null
+            return t.copy(lyricsState = MusicLyrics.PLAIN, lyricsSource = dev.jellystructure.model.MusicLyricsSource.FOUND, lyricsHash = null, lyricsWordsOnly = false)
+        }
+        val words = runCatching { LrcText.strip(FileIo.readText(Path(file))) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        if (!writeText(txt, words)) return null
+        platform.posix.remove(file)
+        return t.copy(lyricsState = MusicLyrics.PLAIN, lyricsCheckedAt = now, lyricsSource = dev.jellystructure.model.MusicLyricsSource.LRCLIB,
+            lyricsHash = dev.jellystructure.auth.sha256Hex(words), lyricsWordsOnly = true)
+    }
+
+    /**
+     * FR-277-8a item 4 — the song is no longer live and [file] is the words-only `.txt` we wrote: ask LRCLIB again.
+     * Synced: write `.lrc` and delete [file]. Plain only (or nothing): keep [file]. No answer = null, so the song is
+     * asked again on the next run. The flag says whether a file was written.
+     */
+    private suspend fun timingBack(t: MusicTrack, file: String, now: Long): Pair<MusicTrack, Boolean>? {
+        val snap = store.snapshot()
+        val artist = t.artists.firstOrNull()?.name ?: return null
+        val album = t.albumId?.let { snap.albums[it]?.title }
+        val l = lrclibFind(artist, t.title, album, t.durationMs?.let { (it / 1000).toInt() }) ?: return null
+        val synced = l.synced
+        if (synced != null) {
+            if (!writeText("${t.path!!.substringBeforeLast('.')}.lrc", synced)) return null
+            platform.posix.remove(file)
+            return t.copy(lyricsState = MusicLyrics.SYNCED, lyricsCheckedAt = now, lyricsSource = dev.jellystructure.model.MusicLyricsSource.LRCLIB,
+                lyricsLrclibId = l.id, lyricsHash = dev.jellystructure.auth.sha256Hex(synced), lyricsWordsOnly = false) to true
+        }
+        return t.copy(lyricsCheckedAt = now, lyricsWordsOnly = false) to false
     }
 
     private fun fileHash(path: String): String? = runCatching { FileIo.readText(Path(path)) }.getOrNull()?.let { dev.jellystructure.auth.sha256Hex(it) }

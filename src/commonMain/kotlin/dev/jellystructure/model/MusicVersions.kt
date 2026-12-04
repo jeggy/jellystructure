@@ -137,6 +137,12 @@ object MusicVersions {
 
         /** FR-292-5 (owner, 2026-10-01) — Instrumental from any source, and every piece never sung, gets no lyrics. */
         val blocksLyrics: Boolean get() = noWords || INSTRUMENTAL in shown
+
+        /**
+         * 277 (FR-277-8a, DEB-7427) — a live song (Live or Session, from any source) gets LRCLIB's words and never its
+         * timing: the crowd copies a studio timing onto live entries. [blocksLyrics] still comes first.
+         */
+        val wordsOnly: Boolean get() = !blocksLyrics && matches(LIVE)
     }
 
     /**

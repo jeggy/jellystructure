@@ -151,7 +151,8 @@ class MusicVersionService(private val store: MusicStore, private val history: Me
             val copies = before.versions.copiesOf(key)
             copies.mapNotNullTo(albums) { it.albumId }
             val now = copies.firstOrNull()?.let { after.tracks[it.id] }?.let { after.versions.of(it) } ?: continue
-            if (was.blocksLyrics && !now.blocksLyrics)
+            // FR-277-8a item 4 — a song that stops being live is asked again too: its words-only `.txt` may become a `.lrc`.
+            if ((was.blocksLyrics && !now.blocksLyrics) || (was.wordsOnly && !now.wordsOnly))
                 copies.mapNotNull { after.tracks[it.id] }.filter { it.lyricsState != MusicLyrics.BLOCKED && it.lyricsCheckedAt != null }
                     .forEach { reset += it.copy(lyricsCheckedAt = null) }
         }
