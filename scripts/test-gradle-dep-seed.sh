@@ -46,4 +46,27 @@ check "ci.yml saves the set only on main" "grep -q \"refs/heads/main\" .github/w
 check "ci.yml saves the set from the directory it restores it into (the cache version hashes the path)" "awk '/Carry the Gradle dependency set/{f=1} f&&/path:/{print \$2; exit}' .github/workflows/ci.yml | grep -qx /tmp/gradle-dep-seed"
 check "a pull request restores the set and never writes it" "awk '/export-gradle-dep-seed.sh/{print prev} {prev=\$0}' .github/workflows/ci.yml | grep -q 'refs/heads/main'"
 
+# --- FR-11/FR-12: every runner Gradle job restores the same set, read-only -----------------------------------------
+# The key is the one ci / e2e restores, and the path is part of the cache version, so a job that drifts from either
+# restores nothing and says nothing. FR-12: GRADLE_RO_DEP_CACHE is what keeps the set out of setup-gradle's own bundle.
+want_key="key: gradle-dep-seed-\${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}"
+e2e_keys=$(grep -c -F -- "$want_key" .github/workflows/ci.yml)
+for f in .github/workflows/ci.yml .github/workflows/deploy-play-store.yml .github/workflows/deploy-tizen-tv.yml; do
+  restores=$(grep -c 'name: Restore the carried Gradle dependency set (read-only)' "$f")
+  ro=$(grep -c 'GRADLE_RO_DEP_CACHE: /tmp/gradle-dep-seed$' "$f")
+  # each restore step: its path is /tmp/gradle-dep-seed, its key is e2e's, its prefix is gradle-dep-seed-
+  bad=$(awk '/name: Restore the carried Gradle dependency set \(read-only\)/{f=1;n=0;next} f{n++; if($1=="path:" && $2!="/tmp/gradle-dep-seed")b++; if($1=="restore-keys:" && $2!="gradle-dep-seed-")b++; if(n>6)f=0} END{print b+0}' "$f")
+  keys=$(awk '/name: Restore the carried Gradle dependency set \(read-only\)/{f=1;n=0;next} f{n++; if(index($0,k))c++; if(n>6)f=0} END{print c+0}' k="$want_key" "$f")
+  check "$f has a read-only restore step" "[ $restores -ge 1 ]"
+  check "$f sets GRADLE_RO_DEP_CACHE in every job that restores the set" "[ $ro -eq $restores ]"
+  check "$f restores the set under e2e's path and prefix" "[ $bad -eq 0 ]"
+  check "$f restores the set under e2e's key" "[ $keys -eq $restores ]"
+done
+for f in .github/workflows/deploy-play-store.yml .github/workflows/deploy-tizen-tv.yml; do
+  check "$f restores the set and never writes it" "! grep -q 'actions/cache/save' $f"
+done
+check "ci / unit and ci / android-release both read the set" "[ $(grep -c 'GRADLE_RO_DEP_CACHE: /tmp/gradle-dep-seed$' .github/workflows/ci.yml) -eq 2 ]"
+check "e2e's own restore uses the key the runner jobs use" "[ $e2e_keys -ge 4 ]"
+check "the Flatpak capture keeps its empty home (FR-11 exclusion)" "! grep -q 'gradle-dep-seed\\|GRADLE_RO_DEP_CACHE' .github/workflows/deploy-linux.yml"
+
 exit $fail

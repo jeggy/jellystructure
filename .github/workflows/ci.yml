@@ -102,6 +102,10 @@ jobs:
   unit:
     runs-on: ubuntu-24.04   # pinned (DEB-3837): ubuntu-latest became 26.04, whose ffmpeg 8 / mkvtoolnix 97 fail two tests; prod runs ffmpeg 5.1
     timeout-minutes: 60
+    # DEB-4106 FR-11/FR-12 — Gradle reads the carried set before any repository and never copies it into ~/.gradle,
+    # so setup-gradle does not store it a second time.
+    env:
+      GRADLE_RO_DEP_CACHE: /tmp/gradle-dep-seed
     steps:
       - uses: actions/checkout@v4
         with:
@@ -110,6 +114,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # DEB-4106 FR-11 — the runner's Gradle jobs start from the set FR-8 carries (written by ci / e2e on main), read-only, so a
+      # cold setup-gradle restore no longer sends the root buildscript classpath to Central's 429. Same key and path as the
+      # restore in e2e (the cache version hashes the path; scripts/test-gradle-dep-seed.sh holds them equal). A miss leaves
+      # the directory empty and Gradle fetches as before.
+      - name: Restore the carried Gradle dependency set (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/gradle-dep-seed
+          key: gradle-dep-seed-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
+          restore-keys: gradle-dep-seed-
+      - name: Make sure the seed directory exists
+        run: mkdir -p /tmp/gradle-dep-seed
       - uses: gradle/actions/setup-gradle@v4
       - name: Cache Kotlin/Native toolchain
         uses: actions/cache@v4
@@ -162,6 +178,10 @@ jobs:
   android-release:
     runs-on: ubuntu-24.04   # pinned (DEB-3837): ubuntu-latest became 26.04, whose ffmpeg 8 / mkvtoolnix 97 fail two tests; prod runs ffmpeg 5.1
     timeout-minutes: 60
+    # DEB-4106 FR-11/FR-12 — Gradle reads the carried set before any repository and never copies it into ~/.gradle,
+    # so setup-gradle does not store it a second time.
+    env:
+      GRADLE_RO_DEP_CACHE: /tmp/gradle-dep-seed
     steps:
       - uses: actions/checkout@v4
         with:
@@ -188,6 +208,18 @@ jobs:
         if: steps.robolectric-set.outputs.cache-hit != 'true'
         continue-on-error: true
         run: ./scripts/fetch-robolectric-android-all.sh /tmp/robolectric-android-all-set
+      # DEB-4106 FR-11 — the runner's Gradle jobs start from the set FR-8 carries (written by ci / e2e on main), read-only, so a
+      # cold setup-gradle restore no longer sends the root buildscript classpath to Central's 429. Same key and path as the
+      # restore in e2e (the cache version hashes the path; scripts/test-gradle-dep-seed.sh holds them equal). A miss leaves
+      # the directory empty and Gradle fetches as before.
+      - name: Restore the carried Gradle dependency set (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/gradle-dep-seed
+          key: gradle-dep-seed-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
+          restore-keys: gradle-dep-seed-
+      - name: Make sure the seed directory exists
+        run: mkdir -p /tmp/gradle-dep-seed
       - uses: gradle/actions/setup-gradle@v4
         with:
           # FR-10 — the jars are carried above; a Gradle-home entry that held them too stored a second copy.

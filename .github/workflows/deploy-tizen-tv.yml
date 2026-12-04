@@ -129,6 +129,8 @@ jobs:
     if: ${{ always() && needs.version.result == 'success' && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      GRADLE_RO_DEP_CACHE: /tmp/gradle-dep-seed
     steps:
       - uses: actions/checkout@v4
         with:
@@ -188,6 +190,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      # DEB-4106 FR-11 — start from the Gradle dependency set FR-8 carries (written by ci / e2e on main), read-only: a 429 from
+      # Central on a cold runner no longer holds the build script's classpath. Same key and path as ci.yml's restore.
+      - name: Restore the carried Gradle dependency set (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/gradle-dep-seed
+          key: gradle-dep-seed-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'settings.gradle.kts') }}
+          restore-keys: gradle-dep-seed-
+      - name: Make sure the seed directory exists
+        run: mkdir -p /tmp/gradle-dep-seed
 
       - uses: gradle/actions/setup-gradle@v4
 
