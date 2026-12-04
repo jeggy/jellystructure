@@ -7,7 +7,8 @@ questions) and the round-1 mockups. **Dev-reviewed 2026-09-28 against `main` `72
 idiom, `media.html`'s pagebar/tabs, and the triage dock. The seven §H questions are drawn as one live panel at the
 foot of every music page (`design/app/music-qs.js`, localStorage `js-music-q`). The leans below are the spec's
 defaults until the owner picks. **Amended 2026-10-14** (FR-278-14/15, at the foot of *Requirements*) — the Songs
-view's uncapped list, found when the library outgrew it by 180×.
+view's uncapped list, found when the library outgrew it by 180×. **Amended 2026-12-04** (FR-278-17) — the
+Music kind's explanatory sentence is withdrawn (owner, DEB-7411).
 
 ## Decisions (round 1 — leans; not yet answered)
 
@@ -197,6 +198,22 @@ audiobooks library holds **1 book / 14 parts**, the Metadata genres wall is **29
 Artists 377. **Songs is the only admin list that is both uncapped and large** — so the directive above is
 satisfied by FR-278-14/15/16 and does not imply a wider sweep.
 
+### Amendment 2026-12-04 — the Music kind says nothing about itself (DEB-7411)
+
+**Owner, 2026-12-04 (DEB-7411):** the sentence under the Music kind's status line — *Albums, artists and songs
+from Jellyfin's … library, matched against MusicBrainz — what this page maintains is written to album.nfo /
+artist.nfo …. Not the Music videos library …* — *"is only cluttering the site. Let's just say nothing and keep
+functionality as is."*
+
+**FR-278-17 — No explanatory sentence on the Music kind.** FR-278-1's *one sentence saying what this is* is
+withdrawn. The Music kind draws the segmented control and the status line, then goes straight to the facets (or
+to an FR-278-4 empty state); the `page-sub` paragraph `muRender` emits for it is gone, and nothing replaces it.
+Nothing else changes: the views, the facets, the empty states' own sentences, the status line, *Match now*, and
+what is written where (NFO files, and the files' tags while 284's switch is on) all stay as they are.
+`MusicBrowseDto.writeTags` and `libraries` stay on the wire — the empty states still read `libraries`, and a field
+is never removed because one reader stopped looking at it. FR-278-9's *Not the Music videos library* line on the
+Settings library card is not this sentence and stays.
+
 ## Acceptance
 
 1. `library.html?kind=music` on the household library, before the first match: 30 *unmatched* cells, one cover,
@@ -216,6 +233,11 @@ Added by the 2026-10-14 amendment:
 7. **(FR-278-15)** With three pages loaded, opening a filter dropdown, clicking outside it and ticking a song
    each leave all three pages in the DOM — i.e. the row count in the table does not change.
 8. **(FR-278-16)** Arriving on the Albums view issues cover requests for the cells in the viewport, not 809.
+
+Added by the 2026-12-04 amendment:
+
+9. **(FR-278-17)** `#/library?kind=music` shows no paragraph between the status line and the facets, in every
+   view and with *Write tags into music files* on or off; the facets, counts and actions are as before.
 
 ## Mockup
 
