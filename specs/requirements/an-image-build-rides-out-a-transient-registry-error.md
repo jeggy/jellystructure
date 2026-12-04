@@ -400,3 +400,89 @@ the one the list names. A mirror failure is not fatal: Gradle's download remains
     that restored the set still requests an `android-all-instrumented` jar from a repository, FR-9 is broken and that
     run is a bug against this spec. If every such run had no set (evicted or a new key), the
     mirror decision from the 2026-11-28 amendment goes to the owner, with these runs added to its measurements.
+
+## Amendment, 2026-12-04 — the runner's own Gradle jobs start cold while FR-8's set sits unused (DEB-7475)
+
+> CI watch (DEB-7473 → DEB-7475): Publish `47278839284` (`26867249b`, 2026-12-04 06:07Z) failed `ci / android-release` in
+> `Client unit tests + release APK`, configuring the root project: `Could not resolve all artifacts for configuration
+> 'classpath'`, with 82 `429 Too Many Requests` lines from `repo.maven.apache.org` (the SQLDelight Gradle plugin and its
+> `sql-psi` dependencies, the Kotlin Gradle plugin's jars, `kotlin-stdlib-jdk8`, …), after 43 min 44 s. Five Publish runs
+> after it passed with no change to the build.
+
+**What the log shows (read 2026-12-04).**
+
+- **The runner started without its dependencies.** `setup-gradle` restored the job's `gradle-home` entry and logged `Did not
+  restore dependencies with key gradle-dependencies-v1-ac8000834…`. The first configuration Gradle resolves, the root
+  `classpath` (every plugin in the root `plugins {}` block and what they depend on), therefore went to Central, and Central
+  refused it for the whole 43 minutes of Gradle's own retries. The failure came before any test or Robolectric task ran.
+- **FR-8's carried set was there, and only the image build used it.** In the same run, three minutes later, `ci / e2e`
+  restored `gradle-dep-seed-1a061dee…` on an exact key hit (1.18 GB, saved 2026-11-28). That set is the image fetch step's
+  `modules-2`. The fetch step resolves the root classpath and every `[plugins]` artifact (FR-6), so the set holds the
+  artifacts that failed here. FR-7 and FR-8 were written for the image builds. `ci / unit` and `ci / android-release` run
+  Gradle on the runner and rely only on `setup-gradle`'s entries, which are evicted. DEB-6209 found the same thing for the
+  Robolectric jars and fixed only those.
+- **The set that is read on every run survived, and the others did not.** At 06:40Z the Robolectric set had been evicted
+  entirely (`Cache not found` for its key and its prefix), and so had `android-release`'s dependencies bundle. The
+  `gradle-dep-seed` entry, six days old, was still present, because `ci / e2e` reads it on every run. GitHub does not log
+  evictions, so this is inferred from what was there.
+- **Acceptance 14, answered for this run:** no Robolectric set was restored. FR-9's fallback fetched all three jars from
+  Google's mirror in 3 s, so FR-9 held. This run is not a sighting against FR-9. It is also not a trigger for the mirror
+  decision (Acceptance 11), because a carried set that held the failing artifacts existed and was not used.
+
+**The trade-off.** A retry or a longer bound is still rejected, for FR-2's and the 2026-11-28 amendment's reasons. This run
+already spent 43 minutes of a 60-minute job inside Gradle's retries. A mirror ahead of Central is still the owner's call,
+and nothing here calls for it. The adopted fix gives the runner jobs the same carried set the image builds already use.
+
+**FR-11 — A Gradle job on a runner starts from FR-8's carried set.** Every job that runs `./gradlew` directly on a Linux
+runner restores FR-8's `gradle-dep-seed` set before Gradle starts, and Gradle resolves from it before it asks a repository.
+Today those jobs are `ci / unit`, `ci / android-release`, and the Gradle jobs in `deploy-play-store.yml` and
+`deploy-tizen-tv.yml`. When the set is restored, the job requests no artifact the set holds from any repository, even if
+`setup-gradle` restored no dependencies. That covers the root buildscript `classpath` that failed here. Artifacts the set
+lacks are fetched under FR-1's retry. Those are mainly the Android libraries and test classpaths that no image build
+resolves.
+- The runner jobs only read the set. FR-8's writer (`ci / e2e` on `main`, only on a key miss) stays the only job that
+  writes it. A runner job uses the same key and path as that restore, with the same prefix `restore-keys`.
+- A missing, partial or evicted set falls back to today's behaviour. A missing set never fails a job by itself.
+- **Excluded:** `deploy-linux.yml`'s Flatpak source capture. It runs Gradle on an empty home
+  (`-Dgradle.user.home="$RUNNER_TEMP/gh-capture"`) on purpose, so that every URL it downloads is recorded for the Flatpak's
+  offline sources. A seeded home would leave those URLs out of the manifest. The macOS jobs (`ci-macos.yml`,
+  `deploy-macos.yml`) are out of scope, because a cross-OS restore of the set has not been measured. A `429` sighting on
+  one of them is its own amendment.
+- FR-5 holds. Only `actions/cache` is used.
+
+**FR-12 — The runner does not store the set a second time.** A `gradle-dependencies` entry that `setup-gradle` saves from
+one of FR-11's jobs does not also contain the artifacts it read from the carried set. The `ac8000834…` bundle is 564 MB,
+and every copy of an artifact the set already holds adds to the eviction pressure that started this run cold. FR-10
+applied the same rule to the Robolectric jars.
+
+**Recommended approach (the build's call, measured).**
+1. In each FR-11 job, add the same `actions/cache/restore` step `ci / e2e` has: path `/tmp/gradle-dep-seed`, the same
+   `hashFiles(...)` key and the prefix restore. The `actions/cache` version includes the path, so the path must be
+   identical. Extend `scripts/test-gradle-dep-seed.sh` so that it fails when a runner job's key or path differs from the
+   e2e restore.
+2. Set `GRADLE_RO_DEP_CACHE=/tmp/gradle-dep-seed` for the Gradle steps. The set's layout (`modules-2/files-2.1` and
+   `metadata-2.107`, written by the same Gradle 9.2.1 wrapper) is what Gradle's read-only cache expects. On the image
+   build, the 2026-11-28 build note rejected the read-only cache because that build exports its home, and a read-only
+   cache would shrink the export to a delta. No runner job exports anything, so read-only is the right choice here. Gradle
+   then never copies the set's artifacts into `~/.gradle`, which also makes FR-12 hold. Do not use
+   `scripts/seed-gradle-cache.sh` on the runner: it copies into the writable home, and `setup-gradle` would then save that
+   copy.
+3. Measure the restore's time on the runner (1.18 GB, inside the job's 60-minute limit). If it costs more than the Gradle
+   time it saves on a warm run, restore the set only when `setup-gradle` did not restore the dependencies bundle. Record
+   the number in the build note either way.
+
+**Acceptance, added.**
+15. **A runner with the set asks Central nothing for the build script.** Locally or on a runner: start with an empty Gradle
+    home and FR-8's set at `/tmp/gradle-dep-seed` as `GRADLE_RO_DEP_CACHE`. Resolve `repo.maven.apache.org`,
+    `repo1.maven.org` and `plugins.gradle.org` to a closed port. `./gradlew help` then passes, so the root `classpath`
+    resolved with no request. Remove the set, use the real repositories, and the same command still passes.
+16. **What is still fetched is listed.** With the set present and the real repositories, the build note records the
+    modules that `./gradlew :ravilo-ui:testDebugUnitTest :ravilo-player:testDebugUnitTest :ravilo-android:assembleRelease`
+    downloads on top of the set, measured from an empty home. The list is the remaining exposure. If a later sighting
+    fails on a module on that list, that sighting is this spec's next amendment, not a reason to widen FR-1's bound.
+17. **Stored once.** On the first `main` run after this lands, the `gradle-dependencies` entry `android-release` saves is
+    smaller than the 564 MB measured above, and it holds no file that is also in the carried set.
+18. **Watched.** On each runner-side `429` sighting, the CI watch records whether the set was restored. If a job that
+    restored it still requests an artifact the set holds, FR-11 is broken, and that run is a bug against this spec. If
+    the job had no set (evicted, or the key changed), the 2026-11-28 mirror decision goes to the owner, with this run
+    added to its measurements.
