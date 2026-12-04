@@ -5,6 +5,13 @@ Brief: Bárður, 2026-12-04. Source spec: `specs/ravilo/requirements/the-browse-
 
 Three directions, 47 PNGs, every one looked at. Nothing is promoted by this commit.
 
+> **Pruned at adoption, 2026-12-04.** The owner picked *B · Split* and the phone wrap; both were
+> promoted by hand into `design/ravilo/ravilo.css` and `design/ravilo/mobile/ravilo-phone.css`, and
+> everything this report's *The package* table lists below — the directions doc, the frames, the
+> data file, `bh-header.css`, the measurements and the 47 PNGs — was removed in the same commit, as
+> `PROCESS.md`'s *The archive and the prune at adoption* says. **Read any of them from commit
+> `f0e6bceed`**, which is also what the spec cites.
+
 ## The package
 
 | File | What it is |

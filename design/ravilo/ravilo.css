@@ -618,7 +618,11 @@ body { font-family: 'Sora', sans-serif; }
 .gridhead h1 { font-family: 'Space Grotesk', sans-serif; font-size: 52px; letter-spacing: -1.5px; }
 .gridhead.small { margin: 8px 0 18px; }
 .gridhead.small h2 { font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 600; }
-.gridcount { color: var(--ink-dim); font-size: 18px; }
+/* --ink-soft, not --ink-dim: on the aurora page colour --ink-dim is 4.13 : 1 (midnight 4.33, noir
+   4.58), all under the TV floor, while --ink-soft is 9.48 : 1 — and --ink-soft (#AEB4CB) is what the
+   build already draws the quiet lines in. The reference was two stops darker than the product.
+   Round of 2026-12-04, finding 3. */
+.gridcount { color: var(--ink-soft); font-size: 18px; }
 .gridfilter { display: flex; gap: 12px; padding: 0 64px; margin-bottom: 30px; }
 .gchip { padding: 10px 24px; border-radius: 30px; background: var(--chip); color: var(--ink-soft); font-size: 18px; font-weight: 600; cursor: pointer; white-space: nowrap; border: 2px solid transparent; transition: transform .15s var(--ease), background .2s, color .2s, box-shadow .2s; }
 .gchip.cur { color: var(--ink); box-shadow: inset 0 0 0 2px var(--accent); }
@@ -631,12 +635,45 @@ body { font-family: 'Sora', sans-serif; }
 .pgrid .empty { color: var(--ink-dim); font-size: 20px; padding: 30px 0; }
 
 /* ---------- browse page (Direction A: facet bar + popover) ---------- */
-.browsehead { align-items: flex-start; }
-/* the head's text column takes the free width, or a long crumb wraps against the h1's
-   own width ("Dansk / TV") while the row still has room to spare */
-.browsehead > div:first-child { flex: 1 1 auto; min-width: 0; }
+/* The browse page's header is ONE LINE — B · Split.
+   Owner's pick, 2026-12-04 (decision e95a617e), promoted by hand from the round's `.bh-b` in
+   design/incoming/2026-12-04-browse-header/bh-header.css; the round directory is pruned, so read
+   that file from commit f0e6bceed. Spec:
+   specs/ravilo/requirements/the-browse-page-header-is-one-line.md, FR-2.
+
+   The page title is the line's only left-hand element. The breadcrumb, the person page's role and
+   the live count are ONE quiet cluster pinned to the page gutter, so the cluster's right edge sits
+   above the facet bar's Sort pill on every page and the count does not move between pages — which
+   is what lets the loading skeleton sit exactly where the count lands (FR-5). The cluster is flush
+   with raviloHPad by design, so FR-4's 12 dp trailing clearance does not apply to it. */
+.browsehead { align-items: baseline; gap: 0; flex-wrap: wrap; margin-bottom: 32px; }
+/* kept, and inert for the app: "Ravilo Browse - Filter UI Directions.html" is an archived round
+   whose frames still nest the title in a column div and redeclare the old rules in their own
+   inline <style>. Removing this would redraw a picture nobody asked to redraw. */
+.browsehead > div:first-child:not(.bhline) { flex: 1 1 auto; min-width: 0; }
 .browsehead .gridcount { margin-left: auto; align-self: baseline; }
-.crumb { font-size: 19px; color: var(--ink-dim); margin-bottom: 8px; font-weight: 500; }
+/* The one line is its OWN flex row, with the filter summary as a second row under it. Making the
+   summary a flex item of the header instead looked right and was not: `.gridsub`'s max-width:1100px
+   clamps its flex base size, so it fitted beside the cluster and sat on the header's line with no
+   space in front of it. Caught in the first render, invisible in the markup. */
+.browsehead .bhline { flex: 1 0 100%; min-width: 0; display: flex; align-items: baseline; }
+/* FR-4 — the title is the only part that may be cut, and only after the breadcrumb has given way */
+.browsehead .bhline h1 { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the free space the title grows into: never less than 12 dp (24 px) between the two (FR-2) */
+.browsehead .bhgap { flex: 1 1 auto; min-width: 24px; }
+/* 12 px either side of each `·` is the spec's 6 dp. The separators are glyphs, so no new string. */
+.browsehead .bhmeta { flex: none; display: flex; align-items: baseline; gap: 12px;
+  font-family: 'Sora', sans-serif; font-size: 26px; font-weight: 500; color: var(--ink-soft); }
+.browsehead .bhmeta .crumb,
+.browsehead .bhmeta .pmeta,
+.browsehead .bhmeta .gridcount { margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }
+/* FR-4 step one: the breadcrumb is capped at 210 dp and ellipsises there */
+.browsehead .bhmeta .crumb { max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* FR-4: the count never truncates, never wraps and never re-spaces the line as it changes */
+.browsehead .bhmeta .gridcount { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* R365 FR-R365-7: when a breadcrumb is shown nothing else repeats where the page came from, so the
+   breadcrumb names the origin only and never the page's own title (round of 2026-12-04, finding 2) */
+.crumb { font-size: 19px; color: var(--ink-soft); margin-bottom: 8px; font-weight: 500; }
 .crumb b { color: var(--ink-soft); font-weight: 600; }
 .gridsub { font-size: 20px; color: var(--ink-soft); margin-top: 10px; max-width: 1100px; }
 .browse .pmeta { font-size: 20px; color: var(--ink-soft); margin-top: 6px; font-weight: 500; }

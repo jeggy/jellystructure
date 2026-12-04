@@ -247,6 +247,36 @@
   .txnm{ flex:1 1 auto; min-width:0; font-size:12.5px; font-weight:600; color:var(--ink-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .txct{ flex:none; font-size:11px; color:var(--ink-dim); white-space:nowrap; }
   .txback{ display:inline-flex; align-items:center; min-height:44px; padding:0 4px; margin:0 18px; white-space:nowrap; font-size:13.5px; font-weight:600; color:var(--ink-soft); cursor:pointer; }
+
+  /* ---- the browse page's header is ONE LINE — B · Split, and the phone's wrap ----
+     Owner's picks, 2026-12-04 (decisions e95a617e and 9d5a49f7), promoted by hand from the round's
+     `.bh-b` and `.bh.is-phone.is-wrap` in design/incoming/2026-12-04-browse-header/bh-header.css —
+     that directory is pruned, so read it from commit f0e6bceed. Spec:
+     specs/ravilo/requirements/the-browse-page-header-is-one-line.md, FR-2 and FR-8.
+
+     This replaces the page's old two-block head (a 44 px `.txback` row above a `.row > h3` carrying
+     the count). The classes are namespaced `.brh-*` ON PURPOSE: the round's own tier class `phone`
+     collided with this file's 412 × 915 bezel and pushed the whole grid below the fold, and `.row`,
+     `.more` and `.tile` here are every page's shared chrome. ---- */
+  .brhead{ display:flex; align-items:baseline; padding:0 18px; margin:0 0 12px; }
+  .brh-title{ flex:0 1 auto; min-width:0; font-family:'Space Grotesk',sans-serif; font-size:20px; font-weight:600;
+    letter-spacing:-.3px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .brh-gap{ flex:1 1 auto; min-width:12px; }
+  .brh-meta{ flex:none; display:flex; align-items:baseline; gap:7px; font-family:'Sora',sans-serif;
+    font-size:12.5px; font-weight:500; color:var(--ink-soft); }
+  .brh-crumb{ max-width:190px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+  /* FR-4 — the count never truncates, never wraps, and tabular figures keep it from re-spacing the
+     line as it changes or when its loading skeleton lands */
+  .brh-count{ flex:none; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  /* FR-8 — a title that does not fit beside the cluster takes a row of its own UNDER it, two lines
+     at most. Nothing is dropped, and the cluster stays on row one, so the count does not move down
+     and the grid does not move (FR-5). The one place in this header anything takes a second line:
+     FR-4 forbids it on a TV, a Mac, Linux and Ravilo Web. */
+  .brhead.is-wrap{ display:grid; grid-template-columns:minmax(0,1fr) auto; row-gap:3px; }
+  .brhead.is-wrap .brh-gap{ display:none; }
+  .brhead.is-wrap .brh-meta{ grid-column:2; grid-row:1; justify-self:end; }
+  .brhead.is-wrap .brh-title{ grid-column:1 / -1; grid-row:2; white-space:normal; overflow:hidden;
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.18; }
   .txgrid{ display:grid; grid-template-columns:repeat(3,1fr); gap:13px 11px; padding:0 18px; }
   .txgrid .tile{ width:auto; }
   .txgrid .poster{ width:100%; height:auto; aspect-ratio:2/3; }

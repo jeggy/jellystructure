@@ -257,10 +257,31 @@
   }
   function renderTaxoList(kind, name){
     const items = (R.libraryFor ? R.libraryFor(me) : []).filter(it => (R.taxoValues ? R.taxoValues(it, kind) : []).indexOf(name) >= 0);
-    app.innerHTML = '<div class="txback" data-txback="1">‹ '+TAXO_LABEL[kind]+'</div>'
-      + '<div class="row" style="margin-top:0;"><h3>'+esc(name)+'<span class="more">'+countLabel(items.length)+'</span></h3></div>'
+    // B · Split (FR-2) — title left, one quiet cluster right. The cluster's parts are JOINED by
+    // their separator rather than each carrying one, so a page with no breadcrumb can never leave a
+    // middot leading the cluster. The breadcrumb is the way back, as the `.txback` row used to be.
+    app.innerHTML = '<div class="brhead"><h3 class="brh-title">'+esc(name)+'</h3><span class="brh-gap"></span>'
+      + '<span class="brh-meta"><span class="brh-crumb" data-txback="1">◂ '+TAXO_LABEL[kind]+'</span>'
+      + '<span class="brh-dot">·</span><span class="brh-count">'+countLabel(items.length)+'</span></span></div>'
       + '<div class="txgrid">'+items.map(tile).join('')+'</div>'
       + '<div style="height:30px;"></div>';
+    fitBrHead();
+  }
+
+  /* FR-8 — WHICH phone layout is a measurement, never a character count: the title either fits
+     beside the cluster or it does not. Measured with the wrap off, so the test is always against
+     the one-line box; run again once the webfont has swapped in, because on a cold load the first
+     measurement is of fallback metrics and a title can fit in one face and not the other. */
+  function fitBrHead(){
+    const run = () => {
+      app.querySelectorAll('.brhead').forEach(h => {
+        const t = h.querySelector('.brh-title'); if(!t) return;
+        h.classList.remove('is-wrap');
+        if(t.scrollWidth > t.clientWidth + 0.5) h.classList.add('is-wrap');
+      });
+    };
+    run(); requestAnimationFrame(run);
+    if(document.fonts && document.fonts.ready) document.fonts.ready.then(run);
   }
 
   /* R268 FR-R268-7 — the selected chip must be visible, whatever the strip's width. The mockup

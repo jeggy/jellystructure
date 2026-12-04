@@ -173,13 +173,22 @@
         : (v.genres && v.genres.length) ? v.genres.map(normGenre).join(' · ')
         : (v.row ? rowTitle(v.row) : v.title);
       const wrap = el('div', 'gridscreen browse');
+      // The breadcrumb names where the page came FROM and never the page's own title: the title is
+      // already the biggest thing on the line, and R365 FR-R365-7 says nothing repeats the origin.
       let crumb = '';
-      if (v.person) crumb = `<div class="crumb">◂ ${esc(v.personFrom || fromLabel())} · <b>${esc(title)}</b></div>`;
-      else if (v.taxo) crumb = `<div class="crumb">◂ ${esc(fromLabel())} · ${esc(t('seg_' + v.taxo.kind))} · <b>${esc(title)}</b></div>`;
-      else if (v.genres && v.genres.length) crumb = `<div class="crumb">◂ ${esc(v.genreFrom || fromLabel())} · <b>${esc(title)}</b></div>`;
-      else if (v.row) crumb = `<div class="crumb">◂ ${esc(fromLabel())} · <b>${esc(title)}</b></div>`;
-      const pmeta = (v.person && v.person.r) ? `<div class="pmeta">${esc(v.person.r)}</div>` : '';
-      wrap.innerHTML = `<div class="gridhead browsehead"><div>${crumb}<h1>${esc(title)}</h1>${pmeta}<div class="gridsub"></div></div><span class="gridcount"></span></div>`;
+      if (v.person) crumb = `◂ ${esc(v.personFrom || fromLabel())}`;
+      else if (v.taxo) crumb = `◂ ${esc(fromLabel())} · ${esc(t('seg_' + v.taxo.kind))}`;
+      else if (v.genres && v.genres.length) crumb = `◂ ${esc(v.genreFrom || fromLabel())}`;
+      else if (v.row) crumb = `◂ ${esc(fromLabel())}`;
+      // B · Split (FR-2) — one quiet cluster at the right gutter. The parts are JOINED by their
+      // separator rather than each carrying one, so a page with no breadcrumb, or a breadcrumb that
+      // FR-4 drops, can never leave a middot leading the cluster.
+      const parts = [];
+      if (crumb) parts.push(`<span class="crumb">${crumb}</span>`);
+      if (v.person && v.person.r) parts.push(`<span class="pmeta">${esc(v.person.r)}</span>`);
+      parts.push('<span class="gridcount"></span>');
+      const meta = parts.join('<span class="bhdot">·</span>');
+      wrap.innerHTML = `<div class="gridhead browsehead"><div class="bhline"><h1>${esc(title)}</h1><span class="bhgap"></span><span class="bhmeta">${meta}</span></div><div class="gridsub"></div></div>`;
       const fbar = el('div', 'fbar focus-row');
       wrap.appendChild(fbar);
       const grid = el('div', 'pgrid'); wrap.appendChild(grid);
