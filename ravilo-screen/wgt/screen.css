@@ -475,7 +475,7 @@
     /* DEB-7460 (DEB-7398 FR-1, FR-2, FR-4, FR-7) — B · Split, the round's .bh-b at the TV stage pixel: the title on the left, one quiet
        cluster `◂ crumb · role · count` on the right, right-aligned to the page padding. Margins, never flex gap (FR-13). The title is the only
        part that gives way (it ellipsises, keeping 24 px before the cluster); the breadcrumb is capped at 420 px; the count never truncates. */
-    .browse-head { display: flex; align-items: baseline; min-width: 0; margin: 30px 0 8px; }
+    .browse-head { display: flex; align-items: baseline; min-width: 0; margin: 0 0 8px; }   /* no top margin: it would collapse into the page box and move the load failure (FR-3: nothing new fills the space) */
     #shell-body .browse-head .browse-heading { flex: 0 1 auto; min-width: 0; margin: 0 24px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .browse-cluster { flex: none; display: flex; align-items: baseline; margin-left: auto; font-family: "Sora", system-ui, sans-serif; font-weight: 500; color: #AEB4CB; white-space: nowrap; }
     .browse-cluster > * { font-size: 26px; }
