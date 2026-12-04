@@ -18,6 +18,11 @@
       "name": "ravilo-mac-1.77.dmg",
       "url": "https://github.com/jeggy/jellystructure/releases/download/v1.77/ravilo-mac-1.77.dmg",
       "size": 95909348
+    },
+    "tizen": {
+      "name": "ravilo-tizen-1.77.wgt",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.77/ravilo-tizen-1.77.wgt",
+      "size": 771072
     }
   }
 }
