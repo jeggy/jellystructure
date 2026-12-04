@@ -10,7 +10,9 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import dev.jellystructure.shared.tv.BrowseCard
@@ -365,5 +367,42 @@ class BrowseFocusTest {
         focusedExactly("Stand-in 10")
         press(Key.DirectionDown)
         focusedExactly("Stand-in 16")
+    }
+
+    // DEB-7511 (R187 FR-RV-BROWSE1-4) — Sort is pinned at the page's right padding, under the header's count.
+    private fun boundsOf(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    private fun assertSortAtTheRightPadding() {
+        val sort = boundsOf(SEEDED_SORT_CHIP_TAG)
+        val count = boundsOf(BROWSE_HEADER_COUNT)
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(count.right, sort.right, 1f)
+        assertTrue(sort.right < root.right - 1f, "Sort ends inside the page, at its right padding")
+        assertTrue(sort.left >= 0f && sort.right <= root.right, "Sort is on screen at rest")
+    }
+
+    @Test fun `DEB-7511 — at rest, with the bar wider than the page, Sort ends where the count does`() {
+        render()
+        assertSortAtTheRightPadding()
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w1920dp-h1080dp")
+    fun `DEB-7511 — at rest, with the bar narrower than the page, Sort is at the right padding not after the last chip`() {
+        render()
+        assertSortAtTheRightPadding()
+    }
+
+    @Test fun `DEB-7511 — Sort, Up, Down lands on Sort, and Left from Sort lands on a chip on screen`() {
+        render()
+        press(Key.DirectionUp)
+        repeat(10) { press(Key.DirectionRight) }
+        focusedWith("Sort")
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        focusedWith("Sort")
+        focusedNode().assertIsDisplayed()
+        press(Key.DirectionLeft)
+        inFacetBar()
+        focusedNode().assertIsDisplayed()
     }
 }

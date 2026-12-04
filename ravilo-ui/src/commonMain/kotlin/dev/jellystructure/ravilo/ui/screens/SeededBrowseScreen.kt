@@ -538,7 +538,7 @@ fun SeededBrowseScreen(
             val info = store.facetBarState.layoutInfo
             val fully = info.visibleItemsInfo
                 .filter { it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset }
-                .map { it.key.toString() }.toSet()
+                .map { it.key.toString() }.toSet() + "sort"   // DEB-7511 — Sort is pinned outside the row: always on screen
             val target = facetEntryTarget(store.lastChipKey, fully)
             val fr = when (target) {
                 null -> null
@@ -781,13 +781,16 @@ private fun FacetBar(
     val chipPad = facetChipPadding()
     val chipFont = facetChipFont()
     val chipIdle = if (desk) colors.fg.copy(alpha = 0.07f) else colors.surfaceVariant
+    // R187 (FR-RV-BROWSE1-4, DEB-7511) — the Sort control is right-aligned: pinned outside the scrolling chips at the
+    // page's right padding, so it sits under the header's count at rest however wide the chips are.
+    Row(Modifier.fillMaxWidth().padding(end = raviloHPad).testTag(SEEDED_FACET_BAR_TAG), verticalAlignment = Alignment.CenterVertically) {
     LazyRow(
         // R187 (FR-RV-BROWSE1-10) — the strip comes back scrolled as it was left, like the grid.
         state = store.facetBarState,
         // R362 (review item 6) — no focusRestorer(): the screen's focusFacetBar() keeps the chip explicitly
         // (store.lastChipKey), and a restorer could redirect its request to a chip that is no longer composed.
-        modifier = Modifier.testTag(SEEDED_FACET_BAR_TAG),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = raviloHPad),
+        modifier = Modifier.weight(1f),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = raviloHPad, end = if (desk) 8.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(if (desk) 8.dp else 10.dp),
     ) {
         items(facets.size, key = { i -> facets[i].name }) { i ->
@@ -851,33 +854,33 @@ private fun FacetBar(
                 }
             }
         }
-        item(key = "sort") {
-            var focused by rememberFocusVisual()
-            Box(
-                Modifier
-                    .background(chipIdle, chipShape)
-                    .focusRing(focused, chipShape, colors.focusRing, 2.dp)
-                    .onGloballyPositioned { store.chipX["sort"] = it.positionInRoot().x }
-                    .dpadFocusable(
-                        focusRequester = sortChipFR,
-                        onFocused = { focused = true; store.lastChipKey = "sort" }, onBlurred = { focused = false },
-                        onDown = { if (!store.sortOpen) onBarDown() },
-                        onSelect = { store.sortOpen = !store.sortOpen; store.openFacet = null },
-                        onUp = onBarUp,
-                        // Bug fix -- see the matching comment on the facet chips above: this is always the
-                        // row's true last item, so Right here must no-op rather than escape to the avatar.
-                        onRight = { },
-                    )
-                    .padding(chipPad),
-                contentAlignment = Alignment.Center,
-            ) {
-                // R315 — the direction triangle is drawn, not typed.
-                val ink = if (focused) colors.text else colors.textSecondary
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(str("browse.sort") + ": " + sortLabel(store.sortField, store.sourceLabel), color = ink, fontSize = chipFont, fontFamily = Sora, fontWeight = if (desk) FontWeight.SemiBold else FontWeight.Normal)
-                    Spacer(Modifier.width(6.dp))
-                    TriangleGlyph(if (store.sortDir == SortDir.DESC) GlyphDirection.DOWN else GlyphDirection.UP, ink, 12.dp)
-                }
+    }
+        var focused by rememberFocusVisual()
+        Box(
+            Modifier
+                .testTag(SEEDED_SORT_CHIP_TAG)
+                .background(chipIdle, chipShape)
+                .focusRing(focused, chipShape, colors.focusRing, 2.dp)
+                .onGloballyPositioned { store.chipX["sort"] = it.positionInRoot().x }
+                .dpadFocusable(
+                    focusRequester = sortChipFR,
+                    onFocused = { focused = true; store.lastChipKey = "sort" }, onBlurred = { focused = false },
+                    onDown = { if (!store.sortOpen) onBarDown() },
+                    onSelect = { store.sortOpen = !store.sortOpen; store.openFacet = null },
+                    onUp = onBarUp,
+                    // Bug fix -- see the matching comment on the facet chips above: this is always the
+                    // row's true last item, so Right here must no-op rather than escape to the avatar.
+                    onRight = { },
+                )
+                .padding(chipPad),
+            contentAlignment = Alignment.Center,
+        ) {
+            // R315 — the direction triangle is drawn, not typed.
+            val ink = if (focused) colors.text else colors.textSecondary
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(str("browse.sort") + ": " + sortLabel(store.sortField, store.sourceLabel), color = ink, fontSize = chipFont, fontFamily = Sora, fontWeight = if (desk) FontWeight.SemiBold else FontWeight.Normal)
+                Spacer(Modifier.width(6.dp))
+                TriangleGlyph(if (store.sortDir == SortDir.DESC) GlyphDirection.DOWN else GlyphDirection.UP, ink, 12.dp)
             }
         }
     }
@@ -1303,6 +1306,9 @@ private fun BrowseCardGrid(
 
 /** R350 (FR-R350-9) — the browse page's facet bar, by tag for the focus tests. */
 internal const val SEEDED_FACET_BAR_TAG = "browse-facet-bar"
+
+/** DEB-7511 — the Sort control, pinned at the page's right padding. */
+internal const val SEEDED_SORT_CHIP_TAG = "browse-sort-chip"
 
 /**
  * R362 (FR-R362-6) — a popover's horizontal place: its left edge under the chip that opened it ([chipX], root px),
