@@ -21,6 +21,8 @@ private fun wireArtFallback() {
     document.addEventListener("error", { ev: Event ->
         val img = ev.target as? HTMLImageElement ?: return@addEventListener
         if (!img.classList.contains("art-fb")) return@addEventListener
+        // Only the on-disk route's miss is a "no artwork" answer; a TMDB CDN failure keeps the image as it always did.
+        if (img.getAttribute("src")?.startsWith("/api/tv/image/") != true) return@addEventListener
         val ph = document.createElement("div") as HTMLElement
         ph.className = img.getAttribute("data-ph-class") ?: ""
         img.getAttribute("data-ph-style")?.let { ph.style.cssText = it }
