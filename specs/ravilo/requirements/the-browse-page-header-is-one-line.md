@@ -42,8 +42,9 @@ The breadcrumb (when the page has one), the page title and the title count sit o
 the line's dominant element, in the app's display face (R364 FR-R364-4); the breadcrumb and the count are quieter than it.
 
 ### FR-2 — B · Split: the title left, one quiet cluster right
-The owner's pick, 2026-12-04 (decision `e95a617e`, option *B · Split*), drawn as `.bh-b` in
-`design/incoming/2026-12-04-browse-header/bh-header.css`. On one baseline:
+The owner's pick, 2026-12-04 (decision `e95a617e`, option *B · Split*), drawn as `.bh-b` in the
+round's `bh-header.css` (`design/incoming/2026-12-04-browse-header/`, commit `f0e6bceed`; read it from that commit
+once the round is pruned). On one baseline:
 
 - **Left:** the page title at its shipped size and face (`PageTitle`, 28 sp on the TV, Bold, Space Grotesk), left at
   `raviloHPad`.
