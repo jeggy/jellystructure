@@ -343,15 +343,18 @@ song, a no-words piece or a `BLOCKED` song gets nothing, as today.
    - the next run with a synced answer replaces our `.txt` with `.lrc`;
    - a `.txt` that is not ours, or was edited, is never replaced.
 
-**Acceptance** (QA, after a deploy and the first `fetch_lyrics` run past it; `prod-backend` plus a browser, no
-device). A read-only DB copy from before the deploy is the "before". **Never name an album, an artist or a song in
+**Acceptance** (QA, after a deploy and the first `fetch_lyrics` run past it; `prod-backend` plus a browser for
+the admin, no device). A read-only DB copy from before the deploy is the "before". **Never name an album, an artist or a song in
 the report.**
 
 1. **The reported album:** the album in DEB-7427's link.
    - The 4 songs that had synced lyrics show *plain ✓* on the Tracks tab.
    - On disk, each has a `.txt` with the words and no `.lrc`.
    - The 5 songs that were plain before are byte-identical.
-2. **Ravilo on the web:** playing one of those 4 songs shows its words as body text, with no lit or moving line.
+2. **What every client is served:** for each of those 4 songs, `GET /api/tv/music/track/{id}/lyrics` with a QA
+   device token answers `plain` and no `synced`. That route feeds every Ravilo client, and R322's plain lyrics
+   are body text with no lit line. Corrected 2026-12-04: the browser is not the place to check this, because
+   Ravilo on the web has no music player at all (its `MusicEngine` is a `supported = false` stub).
 3. **The library:**
    - live songs whose `.lrc`/`.elrc` jellystructure wrote: 0 (591 before);
    - live songs with a `found` synced sidecar: unchanged (59 on 2026-12-04);
