@@ -23,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,9 +73,13 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
     )
     // Said before the window exists, so its lights are in place the first time AppKit lays it out.
     if (mac) remember(title) { runCatching { MacNative.lib?.ravilo_window_lights_titled(title, LIGHTS, LIGHTS) } }
+    // The Mac's full-size title bar changes AWT's insets, so it is set while the window is still hidden and the window
+    // is shown (and sized) only after: a style change on a visible window raced the content resize (FR-R337-5).
+    var styled by remember { mutableStateOf(!mac) }
     Window(
         onCloseRequest = onClose,
         state = state,
+        visible = styled,
         title = title,
         resizable = false,
         undecorated = ownFrame,
@@ -102,7 +107,10 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
                     putClientProperty("apple.awt.transparentTitleBar", true)
                     putClientProperty("apple.awt.windowTitleVisible", false)
                 }
-                delay(120)   // AppKit has the full-size title bar by now; the lights are laid out again over it
+            }
+            styled = true
+            if (mac) {
+                delay(120)   // the window is on screen with its final style; the lights are laid out again over it
                 runCatching { MacNative.lib?.ravilo_window_lights_titled(title, LIGHTS, LIGHTS) }
             }
         }
@@ -117,12 +125,14 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
         var bodyPx by remember { mutableIntStateOf(0) }
         // As tall as what it holds: a tab with less in it is a shorter window, as a Mac's Settings is. The size goes to
         // the window itself as well as to its state — the state alone left GNOME's window at its first height.
-        LaunchedEffect(headPx, bodyPx) {
-            if (bodyPx == 0) return@LaunchedEffect
+        LaunchedEffect(headPx, bodyPx, styled) {
+            if (bodyPx == 0 || !styled) return@LaunchedEffect
             val wanted = with(density) { (headPx + bodyPx).toDp() }.coerceIn(200.dp, MAX_HEIGHT)
             if (kotlin.math.abs((wanted - state.size.height).value) > 0.5f) {
                 state.size = DpSize(WIDTH, wanted)
                 window.setSize(WIDTH.value.toInt(), wanted.value.toInt())
+                // Lay the Compose layer out against the window's current insets, not those of the size before.
+                window.validate()
             }
         }
         val corner = androidx.compose.foundation.shape.RoundedCornerShape(if (ownFrame) WINDOW_CORNER else 0.dp)
