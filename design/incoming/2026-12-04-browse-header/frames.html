@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The browse page's header on one line — frames</title>
+
+<!-- THE PRODUCTION STYLESHEETS ARE LINKED, NOT COPIED (PROCESS.md step 3), so every
+     token, component and font in the pictures is the product's own. ravilo.css's
+     Google Fonts @import is answered from design/app/fonts/ by render-design.sh
+     so this round needs NO CSP <meta> — the brief's note that a TV
+     frame needs a file:-only CSP describes the lane before that fix, and
+     scripts/render-design.sh --help says so in its own header.
+
+     Which stylesheet loads is the surface's, because the two of them define the
+     same token names at different values and loading both would be the defect
+     SKILL-house.md names. ?s=phone takes the phone's; everything else takes the
+     TV's, which the desktop tier extends. -->
+<script>
+  (function () {
+    const s = new URLSearchParams(location.search).get('s') || 'tv';
+    /* ravilo.css carries the font @import itself; ravilo-phone.css does NOT —
+       the phone mockup's fonts come from a <link> in its host page ("Ravilo
+       Mobile.html", line 25). Without it the phone frames rendered in the
+       browser's default serif, which is not what the product looks like. The
+       same link is emitted here, with the same families and weights that page
+       asks for, and render-design.sh answers it from design/app/fonts/
+       — so it is a faithful copy of the host page and still not a
+       network reference. */
+    if (s === 'phone') {
+      document.write('<link rel="stylesheet" href="https://fonts.googleapis.com/css2'
+        + '?family=Space+Grotesk:wght@500;600;700&family=Sora:wght@300;400;500;600;700&display=swap">');
+    }
+    const sheets = s === 'phone'
+      ? ['../../ravilo/mobile/ravilo-phone.css']
+      : ['../../ravilo/ravilo.css'];
+    /* the round's own files last, so a proposal rule wins over the shipped one
+       it is proposing to replace */
+    sheets.push('bh-today.css', 'bh-header.css', 'bh-frames.css');
+    document.write(sheets.map(h => '<link rel="stylesheet" href="' + h + '">').join(''));
+  })();
+</script>
+</head>
+<body>
+<!-- One frame per document. ?opt=today|a|b|c · ?s=tv|desk|phone ·
+     ?st=<state in bh-data.js> · ?wrap=1 for decision 2's phone alternative.
+     The render loop calls this once per picture; see REPORT.md for the commands. -->
+<div id="bh-root"></div>
+<script src="bh-data.js"></script>
+<script src="bh-build.js"></script>
+</body>
+</html>

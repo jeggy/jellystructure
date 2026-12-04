@@ -1,0 +1,82 @@
+/* ===========================================================================
+   TODAY — the shipped three-line header, for comparison only.
+
+   Kept in its own file so nothing here can be mistaken for part of the
+   proposal. It is a drawing of what the BUILD does, taken from the brief's
+   table and the spec's "Today" section:
+
+     breadcrumb   14 sp / Tizen 28 px   textSecondary (#AEB4CB) / Sora
+     page title   28 sp on a TV         Bold, Space Grotesk, tracking −0.5
+     role         14 sp / 28 px         textSecondary   (person page only)
+     count        14 sp / 28 px         textSecondary
+
+   At the TV stage's doubled scale that is 28 px quiet, 56 px title. Then a
+   16 dp (32 px) gap and the facet bar.
+
+   IT IS NOT the mockup's own `.gridhead.browsehead`, and that is the point of
+   a finding in the report: `design/ravilo/ravilo.css` already puts the count to
+   the RIGHT of the header block (`.browsehead .gridcount { margin-left: auto }`),
+   which is R187 FR-RV-BROWSE1-3 as written — and the Compose build never did
+   it, drawing the count as a third line instead. So the reference file and the
+   product disagree about this header today, and the direction the reference
+   file already draws is the one this round calls B.
+
+   The mockup's `.crumb` also repeats the page title inside the breadcrumb
+   (`◂ Home · <b>Nordic Noir</b>`). Today's header therefore says the title
+   twice. Drawn here as the build does it — ancestor only — because the
+   duplication is a separate defect, not the baseline this round is measured
+   against.
+   =========================================================================== */
+
+.bh-today {
+  padding: 0 64px;
+  margin-bottom: 32px;
+}
+.bh-today .t-crumb,
+.bh-today .t-role,
+.bh-today .t-count {
+  font-family: 'Sora', sans-serif;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bh-today .t-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 56px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The count's loading skeleton, drawn so that the comparison is fair: today's
+   count line must keep exactly the height it has when the count has landed, or
+   the saving measured against it would be measuring my own baseline's bug
+   instead of the shipped header. `display: block` with `overflow: visible`,
+   because an inline-block whose overflow is hidden takes its baseline from its
+   bottom margin edge and silently grows the line box by five pixels. */
+.bh-today .t-count.is-loading {
+  position: relative;
+  display: block;
+  overflow: visible;
+  color: transparent;
+}
+
+.bh-today.is-desk { padding: 0 40px; margin-bottom: 18px; }
+.bh-today.is-desk .t-crumb,
+.bh-today.is-desk .t-role,
+.bh-today.is-desk .t-count { font-size: 15px; }
+.bh-today.is-desk .t-title { font-size: 30px; letter-spacing: -.5px; }
+
+.bh-today.is-phone { padding: 0 18px; margin-bottom: 12px; }
+.bh-today.is-phone .t-crumb,
+.bh-today.is-phone .t-role,
+.bh-today.is-phone .t-count { font-size: 12.5px; }
+.bh-today.is-phone .t-title { font-size: 20px; letter-spacing: -.3px; }

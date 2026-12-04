@@ -1,0 +1,339 @@
+/* ===========================================================================
+   The browse page's header on one line — the three directions.
+
+   This file is the round's PROPOSAL. It is additive: it does not edit
+   design/ravilo/ravilo.css, and nothing here is promoted by this commit. The
+   shipped `.gridhead.browsehead` / `.crumb` / `.gridcount` rules are untouched
+   and are what the `today` frames draw.
+
+   Every size is a TV stage pixel. THE TV STAGE PIXEL IS THE TIZEN PIXEL: both
+   are the Android TV dp doubled (a 1920×1080 stage at density 2 is 960 dp
+   wide), so halve any number here for the Compose dp and carry it to
+   screen.css unchanged. FR-7 costs nothing in this round for that reason.
+
+   Two system choices that apply to all three directions:
+
+   1. THE QUIET PARTS ARE `--ink-soft`, NEVER `--ink-dim`. Measured on the
+      aurora page colour: `--ink-soft` #aeb4cb is 9.48:1, `--ink-dim` #6b7290 is
+      4.13:1 (midnight 4.33:1, noir 4.58:1 — no better).
+
+      `--ink-soft` is what the BUILD already uses: the brief's own table gives
+      the quiet lines as Compose `textSecondary` and Tizen #AEB4CB, and #AEB4CB
+      *is* `--ink-soft`. So this is not a change to shipped behaviour and not a
+      defect in prod.
+
+      It is a divergence in the MOCKUP: `design/ravilo/ravilo.css`'s `.crumb`
+      and `.gridcount` are both `--ink-dim`, i.e. the reference file draws the
+      quiet parts two stops darker than the product does, and under the brief's
+      TV floor. Reported, not fixed here — this round promotes nothing.
+
+      None of the three directions uses opacity anywhere, so the contrast
+      number in the report is the contrast number on the screen.
+   2. NO COLOUR CARRIES MEANING. The parts are told apart by size, face and
+      position only.
+   =========================================================================== */
+
+/* ---- the line itself, common to all three ------------------------------- */
+
+/* The shipped horizontal gutter (`raviloHPad`, 64 px = 32 dp), and THE SAME
+   32 px GAP TO THE FACET BAR THAT TODAY HAS — the brief's "then a 16 dp gap and
+   the facet bar". Both the `today` frames and all three directions use that one
+   number, so the height each direction saves is purely the lines it stopped
+   drawing and not a padding change smuggled in beside it. FR-3 says the
+   reclaimed height goes to the grid, so no direction may spend any of it back. */
+.bh {
+  display: flex;
+  align-items: baseline;
+  padding: 0 64px;
+  margin-bottom: 32px;
+  min-width: 0;
+}
+
+/* 56 px is the shipped page title unchanged — `PageTitle` is 28 sp on a TV and
+   the TV stage pixel is the dp doubled. Keeping it means the comparison with
+   today is about LINES, not about type size. The title stays the line's
+   dominant element in the display face (FR-1, R364 FR-R364-4). */
+.bh-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 56px;
+  font-weight: 700;
+  letter-spacing: -1.5px;
+  color: var(--ink);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+}
+
+/* FR-4 — the count never truncates, so it never shrinks and never wraps.
+   Tabular figures so the number does not re-space the line as it changes and
+   so the loading skeleton and the landed count occupy the same kind of box. */
+.bh-count {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bh-crumb {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* FR-4's give-way stages are DRAWN, not computed. The threshold at which the
+   breadcrumb stops ellipsising and drops is a measurement the build makes; a
+   canvas can only show what each stage looks like, so each one is a state in
+   bh-data.js and a class here. */
+.bh.bh-give-ellipsis .bh-crumb { max-width: 240px; }
+.bh.bh-give-drop .bh-crumb,
+.bh.bh-give-drop .bh-lead { display: none; }
+/* …and in C the breadcrumb's rule goes with it. Dropping the breadcrumb and
+   leaving its divider behind left a hairline hanging on its own at the left
+   gutter with nothing to divide — found by measuring the dropped frame's left
+   ink edge, not by looking at it. */
+.bh-c.bh-give-drop .bh-crumb + .bh-rule { display: none; }
+/* B has the same shape of bug one element along: its breadcrumb sits inside the
+   meta cluster with a middot after it, and dropping the breadcrumb left the
+   middot leading the cluster — `· 132 titles`. */
+.bh-b.bh-give-drop .bh-crumb + .bh-dot { display: none; }
+
+/* THE COUNT KEEPS 24 px (12 dp) OFF THE GUTTER WHEN THE LINE GIVES WAY.
+
+   In A and C the count floats along behind the title, so a title that shrinks
+   until the line just fits pushes the count's last glyph exactly onto the
+   64 px gutter. Measured, not seen: 1856.0 on a 1920 stage, which is inside
+   `raviloHPad` and therefore not a safe-area break — but a TV's overscan eats
+   the last few millimetres of the panel and SKILL-house.md calls an
+   edge-aligned string specifically bad for that reason (R205, R250). So the
+   title stops ellipsising a little earlier and the count keeps its distance.
+
+   B is deliberately not in this rule: there the meta cluster is pinned to the
+   gutter on EVERY page, aligned with the facet bar's sort pill directly below
+   it, and moving it in would break that alignment. Flush is B's design, and it
+   is one of the things to weigh about B. */
+.bh-a.bh-give-ellipsis .bh-meta,
+.bh-a.bh-give-drop .bh-meta,
+.bh-c.bh-give-ellipsis .bh-meta,
+.bh-c.bh-give-drop .bh-meta { margin-right: 24px; }
+
+/* FR-5 — the count's place on the line holds its skeleton while the page
+   loads, and the LINE'S HEIGHT DOES NOT CHANGE when the count lands. That is
+   why the box keeps a non-breaking space of its own: the line box is set by the
+   count's font metrics in both states, and the skeleton is painted inside it
+   rather than being a box of its own that could be taller. No animation — an
+   infinite one breaks the screenshot render, and the shipped skeleton
+   in the Compose build is the reference for the fill. */
+.bh-count.is-loading {
+  position: relative;
+  display: inline-block;
+  color: transparent;
+}
+.bh-skel {
+  position: absolute;
+  left: 0;
+  top: .2em;
+  width: 100%;
+  height: .8em;
+  border-radius: 6px;
+  background: var(--card-2);
+}
+
+/* ===========================================================================
+   A · LEAD-IN — the lean baseline, and the brief's own example.
+   `Home › Nordic Noir   24 titles`
+
+   The breadcrumb reads as a lead-in because it is to the LEFT of the title and
+   smaller than it; the count reads as trailing meta because it is to the right
+   and the same size as the breadcrumb. One size for both quiet parts, one size
+   for the title: the whole hierarchy is two steps, which is why it reads at
+   three metres with nothing to decode.
+   =========================================================================== */
+.bh-a .bh-crumb,
+.bh-a .bh-lead,
+.bh-a .bh-meta {
+  font-family: 'Sora', sans-serif;
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+.bh-a .bh-crumb { flex: 0 4 auto; }
+/* the glyph between the breadcrumb and the title — a glyph, not a string
+   (FR-6). At 26px a chevron is already the lightest mark on the line, so it is
+   drawn at full `--ink-soft` rather than at an opacity, and stays measurable. */
+.bh-a .bh-lead {
+  flex: none;
+  margin: 0 15px;
+}
+.bh-a .bh-meta {
+  flex: none;
+  margin-left: 30px;
+  display: flex;
+  align-items: baseline;
+  gap: 11px;
+}
+
+/* ===========================================================================
+   B · SPLIT — title left, one quiet meta cluster right.
+   `Nordic Noir ———————————————————— Home · 24 titles`
+
+   The count's x-position is then FIXED at the right gutter on every page, which
+   is the one thing A cannot give: the number does not move when the title's
+   length changes, and the loading skeleton sits exactly where the count will
+   land. The cost is that the count is as far from the title as the stage allows.
+   =========================================================================== */
+.bh-b .bh-meta {
+  flex: none;
+  margin-left: 40px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-family: 'Sora', sans-serif;
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  min-width: 0;
+}
+/* pushes the cluster to the right gutter, and is what the title's free space
+   runs into when it grows */
+.bh-b .bh-gap { flex: 1 1 auto; min-width: 24px; }
+.bh-b .bh-crumb { max-width: 420px; }
+
+/* ===========================================================================
+   C · SET — the three parts typeset as one object between hairline rules.
+   `Home │ Nordic Noir │ 24 titles`
+
+   Two things make this the one that is doing design rather than layout. The
+   rules turn three unrelated strings into a single typeset unit, so the eye
+   takes the header as one object instead of scanning three; and the count's
+   NUMERAL comes up into the display face at 34px while the word stays quiet at
+   24px, which is what finally makes the count legible at three metres instead
+   of being small grey print under the title.
+
+   The numeral is 34px against the title's 52px and the title alone is bold in
+   the display face at full `--ink`, so the title is still plainly the line's
+   dominant element (FR-1).
+   =========================================================================== */
+.bh-c .bh-crumb {
+  font-family: 'Sora', sans-serif;
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  flex: 0 4 auto;
+}
+/* A 2 px rule in `--ink-soft` rather than a tint of white: `--line` is
+   rgba(255,255,255,.09) and at that value the rule is gone at three metres
+   (round 11's lesson), and a hardcoded white would be wrong in noir, in
+   midnight and in the phone's daylight theme. `--ink-soft` is correct in all
+   five skins and needs no new token. */
+.bh-c .bh-rule {
+  flex: none;
+  align-self: center;
+  width: 2px;
+  height: 36px;
+  margin: 0 24px;
+  border-radius: 1px;
+  background: var(--ink-soft);
+}
+.bh-c .bh-meta {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 11px;
+  font-family: 'Sora', sans-serif;
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+.bh-c .bh-num {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -.5px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+/* the gap between the numeral and its word. An ordinary word space set at the
+   24 px word is too tight beside a 34 px numeral, so the builder drops the
+   string's own space and it is re-made here at a size that suits both. */
+.bh-c .bh-word { margin-left: 8px; }
+/* the role is a word, so it keeps the UI face and the quiet ink */
+.bh-c .bh-role { font-size: 26px; }
+
+/* ===========================================================================
+   The Mac / Linux / Ravilo Web desktop tier.
+
+   Not a scaled TV. The shipped PageTitle is 30 sp on the desktop against 28 sp
+   elsewhere, and the desktop is read at a desk, so the whole line comes down to
+   roughly the Compose dp rather than the TV's doubled stage.
+   =========================================================================== */
+.bh.is-desk { padding: 0 40px; margin-bottom: 18px; }
+.bh.is-desk .bh-title { font-size: 30px; letter-spacing: -.5px; }
+.bh.is-desk .bh-crumb,
+.bh.is-desk .bh-lead,
+.bh.is-desk .bh-meta { font-size: 15px; }
+.bh.is-desk.bh-a .bh-lead { margin: 0 9px; }
+.bh.is-desk.bh-a .bh-meta { margin-left: 18px; }
+.bh.is-desk.bh-c .bh-rule { height: 20px; margin: 0 14px; width: 1px; }
+.bh.is-desk.bh-c .bh-num { font-size: 20px; }
+.bh.is-desk.bh-c .bh-meta { font-size: 14px; }
+.bh.is-desk.bh-c .bh-word { margin-left: 5px; }
+.bh.is-desk.bh-c .bh-role { font-size: 15px; }
+.bh.is-desk .bh-skel { border-radius: 4px; }
+
+/* ===========================================================================
+   The phone, 412 wide.
+
+   Decision 2 is here. `.bh.is-phone` is one line with the title ellipsising
+   (FR-4's lean, consistent with every other client); `.bh.is-phone.is-wrap` lets the
+   title — and only the title — take a second line, with the breadcrumb and the
+   count staying on the first. The wrap variant is the only place in this round
+   where anything is allowed on a second line, and it is a phone-only
+   exception: FR-4 forbids it on a TV, a Mac, Linux and Ravilo Web.
+   =========================================================================== */
+.bh.is-phone { padding: 0 18px; margin-bottom: 12px; }
+.bh.is-phone .bh-title { font-size: 20px; letter-spacing: -.3px; }
+.bh.is-phone .bh-crumb,
+.bh.is-phone .bh-lead,
+.bh.is-phone .bh-meta { font-size: 12.5px; }
+.bh.is-phone.bh-a .bh-lead { margin: 0 7px; }
+.bh.is-phone.bh-a .bh-meta { margin-left: 12px; }
+.bh.is-phone.bh-b .bh-meta { margin-left: 12px; gap: 7px; }
+.bh.is-phone.bh-c .bh-rule { height: 15px; margin: 0 10px; width: 1px; }
+.bh.is-phone.bh-c .bh-num { font-size: 15px; }
+.bh.is-phone.bh-c .bh-meta { font-size: 12px; }
+.bh.is-phone.bh-c .bh-word { margin-left: 4px; }
+.bh.is-phone.bh-c .bh-role { font-size: 12.5px; }
+.bh.is-phone .bh-skel { border-radius: 4px; }
+
+/* decision 2, the alternative: the title wraps, the quiet parts do not. The
+   line becomes a two-row grid whose first row is breadcrumb + count and whose
+   second row is the title — so the count is still on the breadcrumb's line and
+   has NOT been pushed down by the title, which is what keeps FR-5's promise
+   that the grid does not move. */
+.bh.is-phone.is-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  row-gap: 3px;
+}
+.bh.is-phone.is-wrap .bh-crumb { grid-column: 1; grid-row: 1; }
+.bh.is-phone.is-wrap .bh-lead { display: none; }
+/* C's dividers go with it. They are grid items here, so auto-placement left
+   two hairlines hanging in the empty space under the breadcrumb with nothing
+   on either side of them — the third orphan-separator bug of this round, and
+   the third one that only the picture showed. In the wrapping layout the two
+   rows already separate the parts, so no rule is needed. */
+.bh.is-phone.is-wrap .bh-rule { display: none; }
+.bh.is-phone.is-wrap .bh-meta { grid-column: 2; grid-row: 1; justify-self: end; margin-left: 12px; }
+.bh.is-phone.is-wrap .bh-title {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  white-space: normal;
+  overflow: visible;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.18;
+}

@@ -1,0 +1,71 @@
+=== FR-3 · header block height, and what each direction gives back ===
+(TV stage px; dp is the stage px halved — a 1920x1080 stage at density 2 is 960 dp wide)
+
+state           today      A          B          C         | saved A    saved B    saved C
+seeded         177.6px    103px      103px      103px      | 74.6px / 37.3dp74.6px / 37.3dp74.6px / 37.3dp
+person         216.8px    103px      103px      103px      | 113.8px / 56.9dp113.8px / 56.9dp113.8px / 56.9dp
+movies         138.4px    103px      103px      103px      | 35.4px / 17.7dp35.4px / 17.7dp35.4px / 17.7dp
+long           177.6px    103px      103px      103px      | 74.6px / 37.3dp74.6px / 37.3dp74.6px / 37.3dp
+long-dropped   177.6px    103px      103px      103px      | 74.6px / 37.3dp74.6px / 37.3dp74.6px / 37.3dp
+loading        177.6px    103px      103px      103px      | 74.6px / 37.3dp74.6px / 37.3dp74.6px / 37.3dp
+faroese        177.6px    103px      103px      103px      | 74.6px / 37.3dp74.6px / 37.3dp74.6px / 37.3dp
+singular       177.6px    103px      103px      103px      | 74.6px / 37.3dp74.6px / 37.3dp74.6px / 37.3dp
+
+=== FR-3 · where the facet bar and the first grid row start ===
+
+state           today-fbar  A-fbar   B-fbar   C-fbar  | today-grid  A-grid   B-grid   C-grid
+seeded         297.6    223      223      223      | 375.6    301      301      301      
+person         336.8    223      223      223      | 414.8    301      301      301      
+movies         258.4    223      223      223      | 336.4    301      301      301      
+long           297.6    223      223      223      | 375.6    301      301      301      
+long-dropped   297.6    223      223      223      | 375.6    301      301      301      
+loading        297.6    223      223      223      | 375.6    301      301      301      
+faroese        297.6    223      223      223      | 375.6    301      301      301      
+singular       297.6    223      223      223      | 375.6    301      301      301      
+
+=== FR-4 · the longest line against the TV gutter ===
+the content box is 64..1856; anything at or past 1856 is flush to the gutter
+
+today / long           left     64  right    1770  slack to gutter      86px
+a / long               left     64  right    1832  slack to gutter      24px
+b / long               left     64  right    1856  slack to gutter       0px   <-- FLUSH
+c / long               left     64  right    1832  slack to gutter      24px
+today / long-dropped   left     64  right    1770  slack to gutter      86px
+a / long-dropped       left     64  right    1832  slack to gutter      24px
+b / long-dropped       left     64  right    1856  slack to gutter       0px   <-- FLUSH
+c / long-dropped       left     64  right    1832  slack to gutter      24px
+today / movies         left     64  right     247  slack to gutter    1609px
+a / movies             left     64  right     427  slack to gutter    1429px
+b / movies             left     64  right    1856  slack to gutter       0px   <-- FLUSH
+c / movies             left     64  right   456.5  slack to gutter  1399.5px
+today / person         left     64  right     465  slack to gutter    1391px
+a / person             left     64  right  1083.5  slack to gutter   772.5px
+b / person             left     64  right    1856  slack to gutter       0px   <-- FLUSH
+c / person             left     64  right    1113  slack to gutter     743px
+
+=== FR-5 · does the line move when the count lands? ===
+
+today  loading block 177.6px, fbar at 297.6  |  loaded 177.6px, fbar at 297.6  ->  HOLDS
+a      loading block 103px, fbar at 223  |  loaded 103px, fbar at 223  ->  HOLDS
+b      loading block 103px, fbar at 223  |  loaded 103px, fbar at 223  ->  HOLDS
+c      loading block 103px, fbar at 223  |  loaded 103px, fbar at 223  ->  HOLDS
+
+=== contrast of the quiet parts, as rendered ===
+
+today  (page rgb(10, 12, 19))
+   .t-crumb     rgb(174, 180, 203)     9.48:1
+   .t-count     rgb(174, 180, 203)     9.48:1
+   .t-role      rgb(174, 180, 203)     9.48:1
+a  (page rgb(10, 12, 19))
+   .bh-crumb    rgb(174, 180, 203)     9.48:1
+   .bh-count    rgb(174, 180, 203)     9.48:1
+   .bh-role     rgb(174, 180, 203)     9.48:1
+b  (page rgb(10, 12, 19))
+   .bh-crumb    rgb(174, 180, 203)     9.48:1
+   .bh-count    rgb(174, 180, 203)     9.48:1
+   .bh-role     rgb(174, 180, 203)     9.48:1
+c  (page rgb(10, 12, 19))
+   .bh-crumb    rgb(174, 180, 203)     9.48:1
+   .bh-count    rgb(174, 180, 203)     9.48:1
+   .bh-role     rgb(174, 180, 203)     9.48:1
+   .bh-num      rgb(243, 244, 251)     17.81:1
