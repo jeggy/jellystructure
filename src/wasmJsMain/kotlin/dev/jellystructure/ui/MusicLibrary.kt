@@ -272,7 +272,6 @@ private fun muRender(scope: CoroutineScope) {
         // slot is there to be re-filled by `muRenderTop`, not to lay anything out.
         append("""<span id="mu-stat" style="display:contents">${if (live) statusLine(d) else ""}</span>""")
         append("</div>")
-        append("""<p class="page-sub" style="margin-top:0">Albums, artists and songs from Jellyfin’s <b>${d.libraries.joinToString(" · ") { it.name.esc() }.ifEmpty { "music" }}</b> library, matched against <b>MusicBrainz</b> — what this page maintains is written to <span class="mono">album.nfo</span> / <span class="mono">artist.nfo</span>${if (d.writeTags) ", and into the music files’ tags (<i>Write tags into music files</i> is on)" else ""}. Not the <b>Music videos</b> library: those are films and stay under their own kind.</p>""")
         when {
             !d.mapped -> append("""<div class="mu-empty"><h3>No music library mapped</h3><p>Jellyfin’s music library appears under <b>Settings → Libraries</b> after <i>Refresh from Jellyfin</i>. Map it, and the next scan reads its albums, artists and songs.</p><a class="btn sm" href="#/settings?tab=libraries">Libraries ›</a></div>""")
             !live && !d.scanned -> {
