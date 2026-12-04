@@ -480,6 +480,8 @@
     .browse-cluster { flex: none; display: flex; align-items: baseline; margin-left: auto; font-family: "Sora", system-ui, sans-serif; font-weight: 500; color: #AEB4CB; white-space: nowrap; }
     .browse-cluster > * { font-size: 26px; }
     .browse-cluster .browse-crumb { flex: 0 1 auto; min-width: 0; max-width: 420px; margin: 0; overflow: hidden; text-overflow: ellipsis; }
+    /* DEB-7508 (FR-1): the ◂ is drawn, not set: Sora has no U+25C2, so Tizen 5.0's fallback face drew it a third the line's size, touching the text. 12 x 16 px at the 26 px line, 8 px before the breadcrumb. */
+    .browse-cluster .browse-back { display: inline-block; width: 0; height: 0; margin-right: 8px; vertical-align: -1px; border-style: solid; border-width: 8px 12px 8px 0; border-color: transparent currentColor transparent transparent; }
     .browse-cluster .browse-role, .browse-cluster .browse-count { flex: none; margin: 0; }
     .browse-cluster .browse-count { font-variant-numeric: tabular-nums; }
     .browse-cluster .browse-dot { flex: none; margin: 0 12px; }

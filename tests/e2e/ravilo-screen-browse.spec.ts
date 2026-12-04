@@ -296,8 +296,8 @@ test.describe("the browse header is one line (DEB-7398 FR-7)", () => {
   const cards = (n: number) => Array.from({ length: n }, (_, i) => ({ ...card(`w${i}`), title: `W ${i}` }));
   const LONG = "A Remarkably Long Title That Goes On And On Past Any Sensible Width For A Header, And Then Further Still Again";
 
-  type Mock = { title?: string; person?: string; held?: Promise<void> };
-  async function boot(page: Page, { title = "Shelf a", person = "Bo Marsh", held }: Mock = {}) {
+  type Mock = { title?: string; person?: string; crumb?: string; held?: Promise<void> };
+  async function boot(page: Page, { title = "Shelf a", person = "Bo Marsh", crumb = "A Quiet Crumb Title", held }: Mock = {}) {
     await page.routeWebSocket(/\/api\/tv\/events/, () => {});
     await page.addInitScript(() => {
       localStorage.setItem("ravilo.screen.serverUrl", "http://app:9505");
@@ -311,7 +311,7 @@ test.describe("the browse header is one line (DEB-7398 FR-7)", () => {
       const path = new URL(req.url()).pathname;
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
       if (path === "/api/tv/home") return json(route, 200, feed);
-      if (path === "/api/tv/movie/w0") return json(route, 200, { card: { ...card("w0"), title: "A Quiet Crumb Title" }, synopsis: "A story.", runtime: 90, related: [], logo_url: null,
+      if (path === "/api/tv/movie/w0") return json(route, 200, { card: { ...card("w0"), title: crumb }, synopsis: "A story.", runtime: 90, related: [], logo_url: null,
         cast: [{ id: "102", name: person, role: "Director", image_url: null }] });
       if (path === "/api/tv/browse/seeded") {
         if (held) await held;
@@ -360,7 +360,7 @@ test.describe("the browse header is one line (DEB-7398 FR-7)", () => {
     await boot(page);
     await openPerson(page);
     await expect(page.locator(".browse-count")).toHaveText("12 titles");
-    await expect(page.locator(".browse-crumb")).toHaveText("◂ A Quiet Crumb Title");
+    await expect(page.locator(".browse-crumb")).toHaveText("A Quiet Crumb Title");
     await expect(page.locator(".browse-role")).toHaveText("Director");
     await expect(page.locator(".browse-dot")).toHaveCount(2);
     const heading = await rect(page, ".browse-heading");
@@ -386,6 +386,27 @@ test.describe("the browse header is one line (DEB-7398 FR-7)", () => {
     expect(crumb.l - heading.r).toBeGreaterThanOrEqual(23);
     near(count.r, await pageRight(page));
     expect(await page.locator(".browse-count").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
+  test("an ellipsised breadcrumb ends at its …, with no gap inside its box, and the ◂ is drawn at the line's size with room after it (DEB-7508)", async ({ page }) => {
+    await boot(page, { crumb: "A Quiet Crumb Title That Runs Well Past The Cap Of Four Hundred And Twenty Pixels" });
+    await openPerson(page);
+    await expect(page.locator(".browse-count")).toHaveText("12 titles");
+    const crumb = await page.locator(".browse-crumb").evaluate(el => {
+      const text = el.lastChild as Text;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const box = el.getBoundingClientRect(), t = range.getBoundingClientRect(), back = el.querySelector(".browse-back")!.getBoundingClientRect();
+      return { text: text.data, overflow: el.scrollWidth - el.clientWidth, boxRight: box.right, textRight: t.right, textLeft: t.left, backRight: back.right, backWidth: back.width, backHeight: back.height };
+    });
+    expect(crumb.text.endsWith("\u2026")).toBe(true);
+    expect(crumb.text.endsWith(" \u2026")).toBe(false);                // no space before the …
+    expect(crumb.overflow).toBeLessThanOrEqual(0);                      // it fits: CSS had nothing left to cut
+    near(crumb.boxRight, crumb.textRight);                              // FR-4: the box ends at the …
+    expect(crumb.backHeight).toBeGreaterThanOrEqual(14);                // the ◂ reads at the line's size (26 px), not a third of it
+    expect(crumb.textLeft - crumb.backRight).toBeGreaterThanOrEqual(7); // and a space after it
+    const dots = await page.locator(".browse-dot").evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [el.previousElementSibling!.getBoundingClientRect().right, r.left, r.right, el.nextElementSibling!.getBoundingClientRect().left]; }));
+    for (const [before, left, right, after] of dots) { near(left - before, 12); near(after - right, 12); }
   });
 
   test("a long row title ellipsises on one line and the count stays whole at the right padding", async ({ page }) => {

@@ -152,8 +152,16 @@ internal class ScreenBrowse(
         val head = node("div", "browse-head")
         head.appendChild(node("h1", "browse-heading").also { it.textContent = title })
         val cluster = node("div", "browse-cluster")
-        // FR-49 — the breadcrumb (the title the face was on) and the role line; the ◂ is a glyph, drawn inside the breadcrumb so it ellipsises with it.
-        seed?.let { cluster.appendChild(node("span", "browse-crumb").also { crumb -> crumb.textContent = "\u25C2 ${it.source}" }) }
+        // FR-49 — the breadcrumb (the title the face was on) and the role line. The ◂ is drawn inside the breadcrumb so it ellipsises with it; it is
+        // a CSS triangle, not the U+25C2 glyph, because Sora has no such glyph and Tizen 5.0's fallback face draws it a third the line's size (DEB-7508).
+        var crumbBox: HTMLElement? = null
+        seed?.let {
+            val crumb = node("span", "browse-crumb")
+            crumb.appendChild(node("span", "browse-back"))
+            crumb.appendChild(document.createTextNode(it.source))
+            crumbBox = crumb
+            cluster.appendChild(crumb)
+        }
         seed?.person?.role?.takeIf { it.isNotBlank() }?.let { role -> cluster.appendChild(node("span", "browse-role").also { it.textContent = role }) }
         if (page == 0) {
             // FR-5 (DEB-7398) — the count's place holds its skeleton, so the header is as high loading as loaded; a failure has no count.
@@ -195,7 +203,29 @@ internal class ScreenBrowse(
             pageNode.appendChild(grid)
         }
         mount.appendChild(pageNode)
+        crumbBox?.let { crumb -> fitCrumb(crumb); document.asDynamic().fonts?.ready?.then { if (crumb.asDynamic().isConnected == true) fitCrumb(crumb) } }
         if (grid != null) sync()
+    }
+
+    /**
+     * DEB-7508 (DEB-7398, FR-4) — an ellipsised breadcrumb ends at its `…`, with no gap left inside its box. CSS `text-overflow` keeps the box at
+     * its cap and leaves up to a character's width between the `…` and the box's edge, which is a wider gap before the next `·` than the others,
+     * so the text is cut here instead: the longest prefix whose `…` fits the cap, with no space before the `…`. The box is then as wide as its text.
+     * Called again when the faces load, because Sora's widths are not the fallback's.
+     */
+    private fun fitCrumb(crumb: HTMLElement) {
+        val text = crumb.lastChild ?: return
+        val label = crumb.getAttribute("data-label") ?: (text.textContent ?: "").also { crumb.setAttribute("data-label", it) }
+        text.textContent = label
+        if (crumb.scrollWidth <= crumb.clientWidth) return
+        var low = 0
+        var high = label.length
+        while (low < high) {
+            val mid = (low + high + 1) / 2
+            text.textContent = label.take(mid).trimEnd() + "\u2026"
+            if (crumb.scrollWidth <= crumb.clientWidth) low = mid else high = mid - 1
+        }
+        text.textContent = label.take(low).trimEnd() + "\u2026"
     }
 
     /** FR-64 — the next page's cards go after the drawn ones; nothing already in the grid is built again. */

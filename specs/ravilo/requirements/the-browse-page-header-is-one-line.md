@@ -85,6 +85,11 @@ string. If the picked option needs a new string, it is added in all three langua
 ### FR-7 — Tizen matches
 `ScreenBrowse` draws the same line from `screen.css`, in the same order and at the same proportions as Android TV.
 
+*Note, 2026-12-04 (DEB-7508).* On Tizen the `◂` is a drawn triangle (12 × 16 px at the 26 px line, 8 px before the
+breadcrumb), not the U+25C2 glyph: Sora has no such glyph, and Tizen 5.0's fallback face drew it a third of the
+line's size, touching the breadcrumb. An ellipsised breadcrumb is cut in script to the longest prefix whose `…` fits
+its cap, so its box ends at the `…` (FR-4), not a character's width after it.
+
 ### FR-8 — On the phone, a long title wraps
 The owner's pick, 2026-12-04 (decision `9d5a49f7`, *Title wraps, phone only*), drawn as `.bh.is-phone.is-wrap`.
 On a handset (`LocalHandset`), and on Ravilo Web in a phone-width window, which draws the handset layout:
