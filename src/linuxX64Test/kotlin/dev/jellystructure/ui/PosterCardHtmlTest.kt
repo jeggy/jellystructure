@@ -61,4 +61,25 @@ class PosterCardHtmlTest {
         assertTrue(">3 issues<" in posterCardHtml(item(issues = 3)))
         assertTrue(">lang mix<" in posterCardHtml(item(mix = true)))
     }
+
+    // DEB-7451 (FR-173-A3-1) — one rule for every admin thumbnail of a library item.
+    @Test
+    fun `a TMDB path gives the CDN url for a poster and a backdrop`() {
+        assertEquals("https://x/w185/abc.jpg", artworkSrc("/abc.jpg", "id1", backdrop = false, tmdbPrefix = "https://x/w185", width = 185))
+        assertEquals("https://x/w300/abc.jpg", artworkSrc("/abc.jpg", "id1", backdrop = true, tmdbPrefix = "https://x/w300", width = 300))
+    }
+
+    @Test
+    fun `no TMDB path gives the on-disk route for the item at the requested width`() {
+        for (path in listOf(null, "", "   ")) {
+            assertEquals("/api/tv/image/id1/poster?w=185", artworkSrc(path, "id1", backdrop = false, tmdbPrefix = "https://x", width = 185))
+            assertEquals("/api/tv/image/id1/backdrop?w=300", artworkSrc(path, "id1", backdrop = true, tmdbPrefix = "https://x", width = 300))
+        }
+    }
+
+    @Test
+    fun `a Phase 133 sentinel path goes to the on-disk route and never the CDN`() {
+        assertEquals("/api/tv/image/id1/poster?w=185", artworkSrc("/tv/image/id1/poster", "id1", backdrop = false, tmdbPrefix = "https://x", width = 185))
+        assertEquals("/api/tv/image/id1/backdrop?w=780", artworkSrc("/tv/image/id1/backdrop", "id1", backdrop = true, tmdbPrefix = "https://x", width = 780))
+    }
 }

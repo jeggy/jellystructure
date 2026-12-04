@@ -17,6 +17,14 @@ internal const val TMDB_IMG = "https://image.tmdb.org/t/p/w342"
 internal fun posterSrc(posterPath: String, tmdbPrefix: String): String =
     if (posterPath.startsWith("/tv/image/")) posterPath else "$tmdbPrefix$posterPath"
 
+// DEB-7451 (FR-173-A3-1) — the one rule for every admin thumbnail of a library item. A TMDB file_path gives the
+// CDN URL (`tmdbPrefix` carries the size, e.g. ".../w185"); null, blank or a Phase 133 "/tv/image/…" sentinel gives
+// the on-disk serving route Ravilo itself uses, which 404s when the item has no art at all. [id] is `jellyfinId ?: id`.
+internal fun artworkSrc(path: String?, id: String, backdrop: Boolean, tmdbPrefix: String, width: Int): String =
+    if (path.isNullOrBlank() || path.startsWith("/tv/image/"))
+        "/api/tv/image/$id/${if (backdrop) "backdrop" else "poster"}?w=$width"
+    else "$tmdbPrefix$path"
+
 internal fun posterCardHtml(item: MediaItem): String {
     val id = (item.jellyfinId ?: item.id).esc()
     val badge = when {

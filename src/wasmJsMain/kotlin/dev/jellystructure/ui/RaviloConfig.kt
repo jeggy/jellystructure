@@ -681,15 +681,25 @@ private fun resolveHeroDisplayHints(container: Element) {
     }
 }
 
+// DEB-7451 (FR-173-A3-1, -2) — a backdrop as a CSS layer over the item's gradient. With no TMDB path the layer is the
+// item's own art via /api/tv/image; a 404 there leaves the gradient showing, exactly as before.
+private fun backdropBackground(path: String?, id: String, gradient: String, tmdbPrefix: String, width: Int): String =
+    if (id.isBlank() && path.isNullOrBlank()) gradient
+    else "url('${artworkSrc(path, id, backdrop = true, tmdbPrefix = tmdbPrefix, width = width)}') center/cover,$gradient"
+
+private fun backdropThumbStyle(path: String?, id: String, gradient: String): String =
+    "background:" + backdropBackground(path, id, gradient, "https://image.tmdb.org/t/p/w300", 300)
+
+private fun heroThumbStyle(h: HeroConfig, gradient: String): String =
+    backdropThumbStyle(h.displayBackdrop, h.itemId, gradient)
+
 private fun renderHeroes(container: Element) {
     val sect = container.querySelector("#sect-heroes") ?: return
     val rows = currentConfig.heroes.mapIndexed { i, h ->
         val title = h.displayTitle ?: h.itemId.take(24)
         val meta = h.displayMeta ?: ""
         val bg = heroGradient(h.itemId.ifBlank { "$i" })
-        val thumbStyle = if (!h.displayBackdrop.isNullOrBlank())
-            "background:url('https://image.tmdb.org/t/p/w300${h.displayBackdrop}') center/cover,$bg"
-        else "background:$bg"
+        val thumbStyle = heroThumbStyle(h, bg)
         val badgeHtml = h.badge?.takeIf { it.isNotBlank() }?.let {
             """<span class="badge" style="font-size:.6rem;vertical-align:middle">${it.htmlEsc()}</span>"""
         } ?: ""
@@ -865,9 +875,7 @@ private fun openHeroAddPicker(container: Element) {
             """<div class="tiny muted" style="padding:10px 2px">No results found.</div>"""
         else items.joinToString("") { item ->
             val bg = heroGradient(item.jellyfinId ?: item.id)
-            val thumbStyle = if (!item.backdropPath.isNullOrBlank())
-                "background:url('https://image.tmdb.org/t/p/w300${item.backdropPath}') center/cover,$bg"
-            else "background:$bg"
+            val thumbStyle = backdropThumbStyle(item.backdropPath, item.jellyfinId ?: item.id, bg)
             val kindStr = if (item.kind.name == "TV_SHOW") "Series" else "Film"
             val metaParts = listOfNotNull(kindStr, item.network ?: item.studio, item.year?.toString())
             val meta = metaParts.joinToString(" · ")
@@ -1369,7 +1377,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
                 return@launch
             }
             val tiles = (page?.items ?: emptyList()).joinToString("") { m ->
-                val img = if (!m.posterPath.isNullOrBlank()) """<img src="${posterSrc(m.posterPath, "https://image.tmdb.org/t/p/w185")}" alt="" style="width:100%;height:100%;object-fit:cover">""" else """<div style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:.7rem;color:var(--ink-soft)">${m.title.take(2).htmlEsc()}</div>"""
+                val img = posterImgHtml(m, "https://image.tmdb.org/t/p/w185", 185, phStyle = "display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:.7rem;color:var(--ink-soft)", imgStyle = "width:100%;height:100%;object-fit:cover")
                 """<div title="${m.title.htmlEsc()}" style="aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:var(--fill-2)">$img</div>"""
             }
             val lead = if (rows.isEmpty()) "No rows yet — all <b>$n</b> titles that match this collection would be unreachable." else "These <b>$n</b> titles match the collection filter but <b>aren’t shown by any content row</b>, so viewers browsing this collection won’t find them."
@@ -1770,9 +1778,7 @@ private fun openHeroEditorOverlay(
 
     fun rowHtml(i: Int, h: HeroConfig): String {
         val bg = heroGradient(h.itemId)
-        val thumbStyle = if (!h.displayBackdrop.isNullOrBlank())
-            "background:url('https://image.tmdb.org/t/p/w300${h.displayBackdrop}') center/cover,$bg"
-        else "background:$bg"
+        val thumbStyle = heroThumbStyle(h, bg)
         val displayTitle = h.displayTitle?.ifBlank { null } ?: h.itemId.take(14)
         val displayMeta = h.displayMeta ?: ""
         val shortTitle = displayTitle.take(8) + if (displayTitle.length > 8) "…" else ""
@@ -1892,9 +1898,7 @@ private fun openItemSearchPicker(scope: CoroutineScope, onPick: (MediaItem) -> U
             """<div class="tiny muted" style="padding:10px 2px">No results found.</div>"""
         else items.joinToString("") { item ->
             val bg = heroGradient(item.jellyfinId ?: item.id)
-            val thumbStyle = if (!item.backdropPath.isNullOrBlank())
-                "background:url('https://image.tmdb.org/t/p/w300${item.backdropPath}') center/cover,$bg"
-            else "background:$bg"
+            val thumbStyle = backdropThumbStyle(item.backdropPath, item.jellyfinId ?: item.id, bg)
             val kindStr = if (item.kind.name == "TV_SHOW") "Series" else "Film"
             val meta = listOfNotNull(kindStr, item.network ?: item.studio, item.year?.toString()).joinToString(" · ")
             val pickId = item.jellyfinId ?: item.id
@@ -2969,11 +2973,10 @@ private fun renderPreview(container: Element) {
     val host = container.querySelector("#rav-preview") ?: return
     val cfg = currentConfig
     val firstHero = cfg.heroes.firstOrNull { it.enabled }
-    val heroLabel = firstHero?.displayTitle?.takeIf { it.isNotBlank() }
-        ?: firstHero?.itemId?.takeIf { it.isNotBlank() } ?: "Hero"
-    val heroBg = firstHero?.displayBackdrop?.takeIf { it.isNotBlank() }
-        ?.let { "url('https://image.tmdb.org/t/p/w780$it') center/cover,${heroGradient(firstHero.itemId)}" }
-        ?: heroGradient(firstHero?.itemId ?: "")
+    // FR-173-A3-4: the resolved title, "Hero" until it has loaded — never the raw item id.
+    val heroLabel = firstHero?.displayTitle?.takeIf { it.isNotBlank() } ?: "Hero"
+    val heroBg = if (firstHero == null) heroGradient("")
+        else backdropBackground(firstHero.displayBackdrop, firstHero.itemId, heroGradient(firstHero.itemId), "https://image.tmdb.org/t/p/w780", 780)
     val heroPct = cfg.heroHeightPct.coerceIn(40, 100)
     val channels = cfg.channels.filter { it.enabled }
     val rowTitles = previewRowTitles(cfg)

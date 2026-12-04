@@ -126,7 +126,7 @@ private fun staleNote(id: String): String? {
 }
 
 private fun thumb(m: MediaItem): String =
-    if (!m.posterPath.isNullOrBlank()) """<img src="${posterSrc(m.posterPath, "https://image.tmdb.org/t/p/w185")}" alt="">""" else """<div class="wb-noimg">${m.title.take(2).esc()}</div>"""
+    posterImgHtml(m, "https://image.tmdb.org/t/p/w185", 185, phClass = "wb-noimg")
 
 internal fun wbOrderRender() {
     if (!ordActive) return
