@@ -86,6 +86,12 @@ second one:
 - Owner, 2026-11-30 (DEB-6526, Decisions tab): Listen, over the film Home (which would leave music mode) and over
   no tap in music mode.
 
+> **Correction, 2026-12-04 (DEB-6526; found by QA on DEB-6544).** Scope and acceptance 2 said Ravilo Web always draws
+> the wide row. It does not: in a phone-width window it draws the handset row. So FR-2 and FR-4's phone behaviour
+> apply to Ravilo Web there as well, with the frame's shared Home action and the re-tap scroll to the top. QA saw
+> exactly that at 412 px with touch emulation: the brand opened Home from Library and from Discover, and scrolled Home
+> to its top. No code changes; acceptance 2 now checks the row the window actually draws.
+
 ## What this does not do
 
 - It does not change what Home does on any surface. In particular, a second click on the web's Home tab (or on the
@@ -98,8 +104,8 @@ second one:
 1. **Ravilo Web, Chrome on a computer:** on Movies, a click on the logo or the word "Ravilo" opens Home, as a click on
    Home does. On Home, a click on either does nothing. The pointer is a hand over the lockup. Pressing Tab from the top
    of the page never stops on the lockup.
-2. **Ravilo Web on a phone's browser** (the wide row, scrolled sideways in compact mode): a tap on the lockup opens
-   Home.
+2. **Ravilo Web in a phone-width window** (it draws the handset row; see the correction under FR-5): a tap on the
+   lockup opens Home, and on Home it scrolls to the top.
 3. **Android phone, video mode:** from Library, from a film's page and from Discover, a tap on the lockup opens Home,
    and Back from there behaves as it does after a Home tap. On Home scrolled down, a tap scrolls Home to its top. A
    press shows the pressed look.
