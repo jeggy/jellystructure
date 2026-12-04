@@ -3,5 +3,21 @@
   "tag": "v1.77",
   "published_at": "2026-12-04T03:03:41Z",
   "url": "https://github.com/jeggy/jellystructure/releases/tag/v1.77",
-  "assets": {}
+  "assets": {
+    "android": {
+      "name": "ravilo-android-1.77.apk",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.77/ravilo-android-1.77.apk",
+      "size": 14033327
+    },
+    "linux": {
+      "name": "ravilo-linux-1.77.flatpak",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.77/ravilo-linux-1.77.flatpak",
+      "size": 74701760
+    },
+    "mac": {
+      "name": "ravilo-mac-1.77.dmg",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.77/ravilo-mac-1.77.dmg",
+      "size": 95909348
+    }
+  }
 }
