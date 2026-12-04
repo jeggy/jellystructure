@@ -93,9 +93,9 @@ val advisoryResolutions: List<Pair<String, String>> = listOf(
     "brace-expansion" to "^2.1.7",
     "js-yaml" to "^4.3.2",
     "fast-uri" to "^3.1.9",           // 2026-10-25: GHSA-333x-w4r6-6crp, GHSA-wjr9-j795-jxcr, GHSA-xhq7-xmqj-769h, GHSA-w74x-v6f9-j3xg
-    "ws" to "^8.21.0",                // Ktor's JS client pins ws exactly
+    "ws" to "^8.23.0",                // Ktor's JS client pins ws exactly; 2026-12-04: GHSA alerts 66 and 70 (fixed in 8.23.0), both roots
     "socket.io-parser" to "^4.2.7",
-    "engine.io" to "^6.6.10",
+    "engine.io" to "^6.6.12",         // 2026-12-04: alert 67 (fixed in 6.6.12)
     "compression" to "^1.8.2",
     "source-map-js" to "^1.2.2",
     "body-parser" to "^1.20.9",       // 2026-10-25: GHSA-27r3-jxmh-p828
@@ -107,7 +107,14 @@ val advisoryResolutions: List<Pair<String, String>> = listOf(
     "serialize-javascript" to "^7.1.3", // 2026-10-25: GHSA-m5mm-p8h7-m29v
     "diff" to "^8.0.3",
     "uuid" to "^11.1.1",
-    "**/mocha/glob" to "^14.0.2",       // 2026-10-31: GHSA-3g3m-2fjr-6pw4; mocha's copy only, karma, karma-webpack and rimraf need glob 7
+    "**/mocha/glob" to "^14.0.6",       // 2026-10-31: GHSA-3g3m-2fjr-6pw4; 2026-12-04: alert 62 (fixed in 14.0.6); mocha's copy only, karma, karma-webpack and rimraf need glob 7
+    "**/mocha/glob/minimatch" to "^11.0.8", // 2026-12-04: alerts 63, 64, 69 (fixed in 11.0.8); glob 14's own copy only, karma and glob 7 need minimatch 3
+    // 2026-12-04: alerts 68, 71-77, 61, 65, 74 — each one a patch above what the lockfile holds, none crosses a major.
+    "cross-spawn" to "^7.1.0",
+    "websocket-driver" to "^0.8.1",
+    "http-proxy-middleware" to "^2.0.12",
+    "webpack-dev-middleware" to "^7.4.6",
+    "terser" to "^5.51.3",
 )
 
 if (!desktopOnly) {

@@ -235,6 +235,37 @@ move the 1.x consumers onto 2.x, which is a major crossing nobody asked for.
 >   3 allows. The comments date both changed lines 2026-10-31 with the advisory ids, and the commit cites
 >   `restores FR-319-1`.
 
+> **Note, 2026-12-04 (DEB-1232) — seventeen alerts on nine floors, the same remedy.** Alerts 58 to 77 had opened on
+> the two lockfiles since 2026-11-30 (18 still open: 2 critical, 10 high, 6 medium). Raising what can be raised is **a
+> restore of FR-319-1 and acceptance 1, not a change to this spec**, read the way the notes above read it. Each package
+> is raised to the version Gradle resolved, which is at or above the alert's first patched version:
+>
+> | Alerts | Package | Locked before | Floor now | Crosses a major |
+> |---|---|---|---|---|
+> | 68 (critical) | `cross-spawn` | 7.0.6 | `^7.1.0` | no |
+> | 71, 72, 73, 76, 77 (one critical) | `websocket-driver` | 0.7.5 | `^0.8.1` | a 0.x minor, so FR-319-3 applies |
+> | 70 and 66 (high) | `ws`, **both lockfiles** | 8.22.0 | `^8.23.0` | no |
+> | 67 (high) | `engine.io` | 6.6.11 | `^6.6.12` | no |
+> | 75 and 65 | `http-proxy-middleware` | 2.0.10 | `^2.0.12` | no |
+> | 61 (high) | `webpack-dev-middleware` | 7.4.5 | `^7.4.6` | no |
+> | 74 | `terser` | 5.51.2 | `^5.51.3` | no |
+> | 62 | `glob`, mocha's copy only | 14.0.3 | `**/mocha/glob` raised to `^14.0.6` | no |
+> | 63, 64, 69 | `minimatch`, glob 14's copy only | 11.0.3 | `**/mocha/glob/minimatch` to `^11.0.8`, new | no |
+>
+> - **`minimatch` 11 by path, not by name.** The 2026-10-31 note's reason holds: a by-name resolution would move karma's
+>   `^3` and mocha's `^9` onto 11. Yarn v1 honours the path with no version in it (as it did for `**/mocha/glob`), and
+>   the regenerated lockfile keeps `minimatch` 3.1.5 and 9.0.9 and moves only the 11.x entry, to 11.0.10.
+> - **The `websocket-driver` crossing is kept.** Its one consumer is `sockjs`, which webpack-dev-server's `runDev` uses;
+>   nothing on CI or in a production bundle reaches it. The four distributions build on the new lockfiles and the
+>   shipped-bytes grep returns `0` for `permessage-deflate`, `webpack-dev-server`, `sockjs`, `socket.io`,
+>   `websocket-driver`, `cross-spawn`, `fast-uri`, `body-parser` and `serialize-javascript` in all four; ws's browser stub
+>   is in the Cast and screen bundles only, as before. `:ravilo-i18n:jsBrowserTest` ran under karma (Chromium from the
+>   Playwright cache as `CHROME_BIN`) and passed 27 tests; `scripts/check-tizen-bundle.sh` passes on the screen bundle.
+>   `:shared:jsTest` still stops at `compileTestKotlinJs` (`kotlin.test` unresolved) exactly as the 2026-10-15 note records.
+> - **Alert 58 stays open**, as alert 57 did: `minimatch` 3.1.5 (karma, glob 7) and 9.0.9 (mocha, karma-webpack) are below
+>   11.0.1 and cannot cross to 11 (FR-319-3, 2026-10-31 note). Dismissing it is the owner's (FR-319-5 item 2).
+> - **JS root for everything but `ws`.** The Wasm root keeps its `ws`-only filter and its lockfile holds two packages.
+
 ### FR-319-3 — A major crossing is kept only if the toolchain still works
 
 The three rows marked *yes* are kept only if every check in FR-319-4 passes with them. If one breaks
