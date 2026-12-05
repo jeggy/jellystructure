@@ -15,3 +15,9 @@ internal fun artworkCacheLine(diskBytes: Long?, memoryBytes: Long?): String =
 
 /** Writes one failed load's [artworkFailureLine] on Android; nothing elsewhere (FR-6 is the Stue TV's). */
 expect fun logArtworkFailure(throwable: Throwable, attempt: Int, inWakeWindow: Boolean, sinceOnScreenMs: Long)
+
+/** The HTTP status Coil's `HttpException` carries, or null when the failure had no HTTP answer. */
+expect fun artworkHttpStatus(throwable: Throwable): Int?
+
+/** DEB-7634 (DEB-4390, FR-1, 2026-12-05) — a 4xx other than 408 and 429 is the server's verdict: the tile is not retried. */
+internal fun isArtworkVerdict(status: Int?): Boolean = status != null && status in 400..499 && status != 408 && status != 429

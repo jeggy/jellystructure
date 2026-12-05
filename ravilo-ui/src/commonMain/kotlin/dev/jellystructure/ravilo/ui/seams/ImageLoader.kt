@@ -117,8 +117,13 @@ fun RemoteImage(
                     val wake = ArtworkWake.process
                     // DEB-6761 (FR-6) — which failure it was, for the Stue TV's case (a); never the URL.
                     logArtworkFailure(e.result.throwable, attempt + 1, wake.inWindow(), wake.sinceOnScreenMs())
-                    failures = ArtworkRetry.failuresAfter(failures, retryNudged, wake)
-                    failed = true; showFailed = true
+                    // DEB-7634 (FR-1) — a 4xx verdict draws the fallback but is never retried.
+                    if (isArtworkVerdict(artworkHttpStatus(e.result.throwable))) {
+                        showFailed = true
+                    } else {
+                        failures = ArtworkRetry.failuresAfter(failures, retryNudged, wake)
+                        failed = true; showFailed = true
+                    }
                 }
             },
             onSuccess = { failures = 0; retryNudged = false; showFailed = false },

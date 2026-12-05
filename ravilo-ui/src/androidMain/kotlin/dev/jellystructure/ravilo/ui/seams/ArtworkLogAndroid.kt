@@ -6,8 +6,10 @@ import coil3.network.HttpException
 
 private const val TAG = "RaviloArtwork"
 
+actual fun artworkHttpStatus(throwable: Throwable): Int? = (throwable as? HttpException)?.response?.code
+
 actual fun logArtworkFailure(throwable: Throwable, attempt: Int, inWakeWindow: Boolean, sinceOnScreenMs: Long) {
-    val status = (throwable as? HttpException)?.response?.code
+    val status = artworkHttpStatus(throwable)
     runCatching { android.util.Log.i(TAG, artworkFailureLine(throwable::class.simpleName ?: "Throwable", status, attempt, inWakeWindow, sinceOnScreenMs)) }   // a plain JVM unit test has no Log
 }
 

@@ -15,6 +15,12 @@ import kotlin.test.assertTrue
 /** DEB-4396 (DEB-4390, FR-1, FR-3) — the retry schedule, the "retry now" nudge, and the 60 s foreground rule. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ArtworkRetryTest {
+    @Test fun `a 4xx other than 408 and 429 is a verdict, nothing else is`() {
+        for (code in listOf(401, 403, 404, 410, 499)) assertTrue(isArtworkVerdict(code), "$code")
+        for (code in listOf(408, 429, 500, 503)) assertFalse(isArtworkVerdict(code), "$code")
+        assertFalse(isArtworkVerdict(null))
+    }
+
     @Test fun `the wait is 1 2 4 8 16 seconds, then 30 for as long as the tile stays`() {
         assertEquals(listOf(1_000L, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000), (1..8).map(ArtworkRetry::delayMs))
     }

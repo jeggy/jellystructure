@@ -21,6 +21,8 @@ import org.jetbrains.skia.Bitmap
 import coil3.decode.DataSource
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
+import coil3.network.HttpException
+import coil3.network.NetworkResponse
 import coil3.request.Options
 import coil3.serviceLoaderEnabled
 import java.io.IOException
@@ -88,6 +90,30 @@ class RemoteImageRetryTest {
             }
             assertTrue(!gap, "the slot stayed up while the retry loaded and failed")
             assertEquals(3, calls.get(), "two failures and the retry that worked")
+        }
+    }
+
+    @Test fun `a 404 is a verdict - one request, the onFailed slot, no retry however long it waits or nudges`() {
+        SingletonImageLoader.setUnsafe { ctx ->
+            ImageLoader.Builder(ctx).serviceLoaderEnabled(false).components {
+                add(Fetcher.Factory<Uri> { _, _, _ -> Fetcher { calls.incrementAndGet(); throw HttpException(NetworkResponse(code = 404)) } })
+            }.build()
+        }
+        runComposeUiTest {
+            setContent {
+                RemoteImage(
+                    url = "https://artwork.test/gone.png", contentDescription = null,
+                    modifier = Modifier.size(40.dp), placeholderColor = Color.Blue,
+                    onFailed = { Box(Modifier.testTag("failed").size(10.dp)) },
+                )
+            }
+            waitUntil(timeoutMillis = 30_000) { onAllNodesWithTag("failed").fetchSemanticsNodes().isNotEmpty() }
+            ArtworkRetrySignal.nudge()
+            mainClock.advanceTimeBy(20_000)
+            ArtworkRetrySignal.nudge()
+            mainClock.advanceTimeBy(20_000)
+            assertEquals(1, calls.get(), "a verdict is asked once")
+            assertTrue(onAllNodesWithTag("failed").fetchSemanticsNodes().isNotEmpty(), "the fallback stays")
         }
     }
 }
