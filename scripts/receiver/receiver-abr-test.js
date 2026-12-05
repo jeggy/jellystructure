@@ -159,5 +159,19 @@ if (!(picked.length === 1 && picked[0] === vs[1])) { console.log('FAIL: a fallin
     console.log('FAIL: variant lists were not said once each with their detail:', said.join(' // ')); ok = false;
   }
 }
+// --- DEB-6574 (fifth piece): a variant that leaves the list is said once, with whether Shaka disabled it (disabledUntilTime) or not.
+{
+  const nE = []; const mk = (bw) => ({ bandwidth: bw, video: { width: 1, height: 1, codecs: 'c' }, audio: { codecs: 'a', channelsCount: 2 }, language: 'en' });
+  const a = mk(12192000), b = mk(6192000), c = mk(2442000), d = mk(1092000);
+  Simple.prototype.chooseVariant = function () { return b; };
+  const wE = eval(body)(none, none, stallCap, 120000, 10000, {}, (n) => nE.push(n))();
+  wE.init(() => {}); wE.setVariants([a, b, c, d]);
+  b.disabledUntilTime = Date.now() / 1000 + 25;
+  wE.setVariants([a, c, d]); wE.setVariants([a, c, d]); wE.setVariants([a, d]);
+  const gone = nE.filter((n) => n.startsWith('309 abr: variants gone'));
+  if (gone.length !== 2 || !/^309 abr: variants gone \[6192000:disabled 2[0-9]s\]$/.test(gone[0]) || !/^309 abr: variants gone \[6192000:disabled 2[0-9]s 2442000:not disabled\]$/.test(gone[1])) {
+    console.log('FAIL: dropped variants were not said once each with their state:', gone.join(' // ')); ok = false;
+  }
+}
 console.log(ok ? 'PASS' : 'FAILED', '|', notes.filter(n => n.includes('step')).join(' / '));
 process.exit(ok ? 0 : 1);

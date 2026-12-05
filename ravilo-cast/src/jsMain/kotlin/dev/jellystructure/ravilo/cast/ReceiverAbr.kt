@@ -263,7 +263,24 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       listsSaid[text] = true; listsN++;
       note('309 abr: variants count=' + vs.length + ' [' + text + ']');
     }
-    w.setVariants = function (vs) { variants = vs || []; trace('setVariants', 'count=' + variants.length); sayList(variants); if (cur && variants.indexOf(cur) < 0) { cur = null; last = -1; } return inner.setVariants.apply(inner, arguments); };
+    // DEB-6574 (fifth piece) — DEB-7254: the list is cut after init (4 -> 3 -> 2), a different rung each load. A variant Shaka turned off
+    // after a failed request carries disabledUntilTime (seconds since the epoch) on the very object it handed us before; one a capability
+    // check dropped does not. Say which, once per dropped set.
+    var known = [], dropsSaid = {};
+    function sayDrops(vs) {
+      try {
+        var gone = known.filter(function (k) { return vs.indexOf(k) < 0; });
+        if (gone.length) {
+          var text = gone.map(function (g) {
+            var dis = g.disabledUntilTime > 0 ? 'disabled ' + Math.round(g.disabledUntilTime - Date.now() / 1000) + 's' : 'not disabled';
+            return g.bandwidth + ':' + dis + (g.allowedByApplication === false ? ':app-blocked' : '') + (g.allowedByKeySystem === false ? ':key-blocked' : '');
+          }).join(' ');
+          if (!dropsSaid[text] && Object.keys(dropsSaid).length < 8) { dropsSaid[text] = true; note('309 abr: variants gone [' + text + ']'); }
+        }
+        vs.forEach(function (v) { if (known.indexOf(v) < 0) known.push(v); });
+      } catch (e) { /* diagnostics only */ }
+    }
+    w.setVariants = function (vs) { variants = vs || []; trace('setVariants', 'count=' + variants.length); sayDrops(variants); sayList(variants); if (cur && variants.indexOf(cur) < 0) { cur = null; last = -1; } return inner.setVariants.apply(inner, arguments); };
     if (typeof inner.setMediaElement === 'function') {
       w.setMediaElement = function (el) { media = el; trace('setMediaElement'); return inner.setMediaElement.apply(inner, arguments); };
     }
@@ -275,7 +292,7 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
     };
     w.enable = function () { trace('enable'); enabled = true; if (!timer && cb) timer = setInterval(tick, 2000); return inner.enable.apply(inner, arguments); };
     w.disable = function () { trace('disable'); enabled = false; return inner.disable.apply(inner, arguments); };
-    w.stop = function () { trace('stop'); traced = {}; cb = null; if (timer) { clearInterval(timer); timer = null; } enabled = false; variants = []; cur = null; last = -1; media = null; ceiling = -1; starved = 0; if (hooks.stall === mine) hooks.stall = null; return inner.stop.apply(inner, arguments); };
+    w.stop = function () { trace('stop'); traced = {}; cb = null; known = []; if (timer) { clearInterval(timer); timer = null; } enabled = false; variants = []; cur = null; last = -1; media = null; ceiling = -1; starved = 0; if (hooks.stall === mine) hooks.stall = null; return inner.stop.apply(inner, arguments); };
     w.release = function () {
       trace('release');
       if (timer) { clearInterval(timer); timer = null; }
