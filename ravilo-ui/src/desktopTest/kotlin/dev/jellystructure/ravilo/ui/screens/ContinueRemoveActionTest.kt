@@ -2,6 +2,13 @@ package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -93,6 +100,39 @@ class ContinueRemoveActionTest {
         setContent { DetailMoreControl(ContinueMoreItem.RESTORE, onSelect = {}) }
         onNodeWithTag("detail-more").performClick()
         onNode(hasText("Show in Continue Watching")).assertExists()
+    }
+
+    @Test fun `the desktop menu is a menu under the control, not a strip across the window`() = runComposeUiTest {
+        var density = 1f
+        setContent {
+            density = androidx.compose.ui.platform.LocalDensity.current.density
+            Box(Modifier.fillMaxSize()) { DetailMoreControl(ContinueMoreItem.REMOVE, onSelect = {}, modifier = Modifier.align(Alignment.TopEnd).padding(top = 100.dp, end = 40.dp)) }
+        }
+        onNodeWithTag("detail-more").performClick()
+        waitForIdle()
+        val more = onNodeWithTag("detail-more").fetchSemanticsNode().boundsInRoot
+        val menu = onNodeWithTag("detail-more-menu").fetchSemanticsNode().boundsInRoot
+        val window = onAllNodes(isRoot())[0].fetchSemanticsNode().boundsInRoot
+        assertTrue(menu.width <= 400f * density, "menu is ${menu.width / density} dp wide in a ${window.width / density} dp window")
+        assertTrue(menu.top >= more.bottom, "menu top ${menu.top} must clear the ⋯'s bottom ${more.bottom}")
+        assertTrue(menu.right <= window.right && menu.left >= 0f)
+    }
+
+    @Test fun `a control at the foot of the window opens the menu above it, never over it`() = runComposeUiTest {
+        setContent {
+            Box(Modifier.fillMaxSize()) { DetailMoreControl(ContinueMoreItem.REMOVE, onSelect = {}, modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 8.dp, end = 40.dp)) }
+        }
+        onNodeWithTag("detail-more").performClick()
+        waitForIdle()
+        val more = onNodeWithTag("detail-more").fetchSemanticsNode().boundsInRoot
+        val menu = onNodeWithTag("detail-more-menu").fetchSemanticsNode().boundsInRoot
+        assertTrue(menu.bottom <= more.top, "menu bottom ${menu.bottom} must clear the ⋯'s top ${more.top}")
+    }
+
+    @Test fun `the pointer menu flips above when it does not fit below`() {
+        val anchor = IntRect(1_200, 780, 1_244, 824)
+        val at = anchoredMenuOffset(anchor, IntSize(1_600, 900), IntSize(300, 120), above = false, gap = 8)
+        assertTrue(at.y + 120 <= anchor.top, "bottom ${at.y + 120} must clear the control's top ${anchor.top}")
     }
 
     // ── The phone ──────────────────────────────────────────────────────────────────────────────────────────────────────

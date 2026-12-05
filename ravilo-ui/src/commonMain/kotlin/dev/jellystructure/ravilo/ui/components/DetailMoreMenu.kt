@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -64,12 +66,19 @@ fun continueMoreItem(playstate: CardPlayState?): ContinueMoreItem? = when {
 
 /**
  * DEB-5840 (FR-6) — where the pointer menu and the TV panel sit: left edges together, inside the window, [above] the anchor on a TV
- * (so the panel never covers the action row, the `⋯` or the title above it by growing downward) and below it on desktop and Ravilo Web.
+ * (so the panel never covers the action row, the `⋯` or the title above it by growing downward) and below it on desktop and Ravilo Web,
+ * flipping to the other side when the wanted one does not fit in the window (DEB-7595).
  * Pure, so a test can hold "never covers the row" to the pixel.
  */
 fun anchoredMenuOffset(anchor: IntRect, window: IntSize, content: IntSize, above: Boolean, gap: Int): IntOffset {
     val x = anchor.left.coerceIn(0, (window.width - content.width).coerceAtLeast(0))
-    val y = if (above) anchor.top - content.height - gap else anchor.bottom + gap
+    val below = anchor.bottom + gap
+    val over = anchor.top - content.height - gap
+    // Wanted side first; when it does not fit and the other does, the other — a clamp alone would slide the menu back over the anchor.
+    val y = when {
+        above -> if (over >= 0 || below + content.height > window.height) over else below
+        else -> if (below + content.height <= window.height || over < 0) below else over
+    }
     return IntOffset(x, y.coerceIn(0, (window.height - content.height).coerceAtLeast(0)))
 }
 
@@ -131,7 +140,8 @@ fun DetailMoreControl(item: ContinueMoreItem?, onSelect: (ContinueMoreItem) -> U
                     // The menu declares its own surface and ink: it must not inherit the hero's white-on-artwork ink (round report, defect e).
                     val shape = RoundedCornerShape(12.dp)
                     Column(
-                        Modifier.widthIn(min = 260.dp).shadow(16.dp, shape).clip(shape).background(colors.surface)
+                        // DEB-7595 — a menu is as wide as its item: the item's fillMaxWidth() otherwise takes the popup's whole window width.
+                        Modifier.width(IntrinsicSize.Max).widthIn(min = 260.dp).shadow(16.dp, shape).clip(shape).background(colors.surface)
                             .border(1.dp, colors.fg.copy(alpha = 0.10f), shape).padding(6.dp).testTag("$testTagPrefix-menu"),
                     ) {
                         LaunchedEffect(Unit) { runCatching { firstItemFR.requestFocus() } }
