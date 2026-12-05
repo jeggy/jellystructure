@@ -84,6 +84,21 @@ not only Android TV.
   4. **No retries while the app is off screen.** A failed tile, or a page, whose wait ends while the app
      is off screen waits for the app's return instead of retrying. The return nudges it. FR-R293-2 says a
      backgrounded Ravilo makes no network requests of its own, and this rule had broken that.
+- *Amendment 2026-12-05 (DEB-7634).* "A failed load" means a failure the server could recover from, as FR-7.2 already
+  says for a page. QA's re-run of case (a) on DEB-6764 passed, but its `RaviloArtwork` lines showed one image answered
+  `404` retried about 11 times after every wake, once a second through the wake window and then every 30 s, with the
+  attempt counter climbing across standbys. A missing picture does not appear because it is asked for again.
+  1. **Only a recoverable failure is retried.** No HTTP answer at all (a socket, DNS or timeout failure, or a decode
+     failure), `408`, `429` and any `5xx` keep the schedule above, the wake window and the nudges. A `401`, `403`, `404`
+     or any other `4xx` is a verdict. The tile is not retried, and neither a nudge nor a return on screen retries it.
+  2. **What the viewer sees does not change.** A verdict tile draws the same title fallback as a tile waiting for a
+     retry (the 2026-11-27 amendment). It loads again only when it is composed again: the tile leaves the screen and
+     comes back, or its URL changes.
+  3. **It is still logged.** A verdict writes its one `RaviloArtwork` `load failed` line, with its status, like any
+     other failure (FR-6, 2026-12-01). It writes it once, because it is not retried.
+  4. **Not changed.** The schedule, the wake window, FR-7, the wire and the image URLs. Why the server answers 404 for
+     an image it put on a tile is a separate question. The log line carries no URL, so this amendment does not answer
+     it.
 
 ### FR-2 — Artwork has its own lane
 
