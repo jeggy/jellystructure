@@ -605,7 +605,7 @@ private fun PlayerScreenEffects(s: PlayerScreenState) {
     LaunchedEffect(castLink) { s.castLinkChanged(castLink, castHandoff) }
     // R244 (FR-R244-10) — S · M · L applied live to the caption renderer; phone-local.
     LaunchedEffect(s.subtitleSize) {
-        if (s.handset) s.player.setSubtitleScale(s.subtitleScale())
+        if (subtitleSizeApplies(s.handset, isDesktopPlatform)) s.player.setSubtitleScale(s.subtitleScale())
     }
 
     // Stop the playback session for the item we are leaving. Bug fix: this used to be keyed on Unit together with the player
@@ -970,7 +970,7 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
             onTapBack     = { pickerBack() },
             onTapTab      = { tab -> pickerTapTab(tab) },
             handset = true,
-            extraRow = if (pickerTab == 1 && pickerLevel == 0) ({
+            extraRow = if (subtitleSizeRowShown(pickerTab, pickerLevel, handset = true, desktop = false)) ({
                 SubtitleSizeRow(colors, subtitleSize, str("pl.sub_size_note")) { subtitleSize = it; wake() }
             }) else null,
         )
@@ -1010,9 +1010,20 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
             onTapVersion  = { idx -> pickerVersionIdx = idx; pickerSelect() },
             onTapBack     = { pickerBack() },
             onTapTab      = { tab -> pickerTapTab(tab) },
+            // DEB-7956 (FR-R329-5) — the Mac's picker carries the same Subtitle size row; the TV's stays as it was.
+            extraRow = if (subtitleSizeRowShown(pickerTab, pickerLevel, handset = false, desktop = isDesktopPlatform)) ({
+                SubtitleSizeRow(colors, subtitleSize, str("pl.sub_size_note")) { subtitleSize = it; wake() }
+            }) else null,
         )
     }
 }
+
+/** DEB-7956 (FR-R329-5) — the Subtitle size row sits at the foot of the Subtitles list on a handset and on a desktop, never on a TV. */
+internal fun subtitleSizeRowShown(pickerTab: Int, pickerLevel: Int, handset: Boolean, desktop: Boolean): Boolean =
+    pickerTab == 1 && pickerLevel == 0 && (handset || desktop)
+
+/** The size is applied to the caption renderer wherever the row exists. */
+internal fun subtitleSizeApplies(handset: Boolean, desktop: Boolean): Boolean = handset || desktop
 
 /** The credits card, the episode rail, the handset's lock, and the shutter over everything. */
 @Composable
