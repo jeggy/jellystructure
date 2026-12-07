@@ -392,3 +392,10 @@ the build.
 chips. Artist pages and playlist pages keep their own *Play* and *Shuffle*: they have one order, so a ▾ there would hide
 *Shuffle* for nothing (Rannvá's report, DEB-2297). This is built in slice 2 of DEB-2254 (DEB-2280).
 
+
+## Amendment 2026-12-07 — a multi-disc album numbers each disc from 1 (DEB-7950)
+
+Point 4's *"numbered in the official order"* changes on an album whose official songs span more than one disc. A
+*Disc n* header now stands above each disc, drawn like the *Extras* divider, and the numbers start again from 1 under
+each header. A one-disc album keeps point 4 as written. The extras section, the play order and a row tap are unchanged.
+The requirements are in `a-multi-disc-album-shows-each-disc.md` (FR-1 to FR-6).
