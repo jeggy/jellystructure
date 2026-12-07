@@ -201,7 +201,7 @@ private fun UpcomingDetailContent(item: UpcomingItem, genres: List<String>, runt
             // when the enrichment succeeded; fall back to the single *arr-derived genre otherwise.
             val genreLabel = genres.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: item.genre
             // TMDB answers runtime 0 for a title it has no runtime for yet — unknown, not "0 min".
-            val runtimeLabel = runtime?.takeIf { it > 0 }?.let { str("up.runtime_min", mapOf("n" to it.toString())) }
+            val runtimeLabel = upcomingRuntimeMinutes(runtime)?.let { str("up.runtime_min", mapOf("n" to it.toString())) }
             Text(
                 upcomingDetailMetaLine(item.year?.toString(), kindLabel, genreLabel, epLine, runtimeLabel),
                 color = colors.textSecondary, fontSize = 14.sp,
@@ -335,3 +335,5 @@ private fun releaseTypeLabel(item: UpcomingItem): String? =
 
 internal fun upcomingDetailMetaLine(year: String?, kind: String, genre: String?, episodeLine: String?, runtimeLabel: String?): String =
     listOfNotNull(year, kind, genre, episodeLine, runtimeLabel).joinToString("  ·  ")
+
+internal fun upcomingRuntimeMinutes(runtime: Int?): Int? = runtime?.takeIf { it > 0 }
