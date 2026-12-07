@@ -314,7 +314,10 @@ fun ScreensSheet(
         when (val tap = sheetTap(loadedNow(), row.id, sessionsState.sessions, replace)) {
             is SheetTap.Move -> {
                 onClose()
-                dev.jellystructure.ravilo.ui.sessions.SessionRemote.move(tap.session.id, row.id)
+                // DEB-7939 — a Cast device the server says this phone sees is answered `load_here`: nothing else LOADs it.
+                dev.jellystructure.ravilo.ui.sessions.SessionRemote.move(tap.session.id, row.id) { castId, startMs ->
+                    cast.moveLoad(castId, tap.session.id, dev.jellystructure.ravilo.ui.sessions.SessionRemote.detail.value, startMs, sheetLang)
+                }
                 onOpenSession(tap.session)
             }
             is SheetTap.Start -> {

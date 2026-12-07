@@ -110,15 +110,24 @@ internal fun selectRoute(router: MediaRouter, routeId: String, attempt: Int = 0)
         android.os.Handler(android.os.Looper.getMainLooper()).post { selectRoute(router, routeId, attempt) }
         return
     }
-    val route = router.routes.firstOrNull { it.id == routeId } ?: return
+    val route = router.routes.firstOrNull { it.id == routeId } ?: run {
+        sessionLog("R353: route $routeId is not in the router's list (try ${attempt + 1}); nothing selected")
+        return
+    }
     val at = android.os.SystemClock.elapsedRealtime()
     route.select()
-    if (attempt >= CAST_SELECT_RETRIES) return
+    // DEB-7939 — the same lines go to the session log (RaviloSessions), where a move that never LOADed is read.
+    sessionLog("R353: selected ${route.name} (try ${attempt + 1})")
     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
         if (CastStartWatch.startedAt >= at) return@postDelayed
         val now = router.routes.firstOrNull { it.id == routeId } ?: return@postDelayed
         if (now.isSelected || !router.selectedRoute.isDefaultOrBluetooth) return@postDelayed
+        if (attempt >= CAST_SELECT_RETRIES) {
+            sessionLog("R353: no Cast session started from ${now.name} after ${attempt + 1} tries; giving up")
+            return@postDelayed
+        }
         android.util.Log.w("RaviloCast", "R353: no Cast session started from ${now.name}; selecting it again (try ${attempt + 2})")
+        sessionLog("R353: no Cast session started from ${now.name}; selecting it again (try ${attempt + 2})")
         selectRoute(router, routeId, attempt + 1)
     }, CAST_SELECT_WAIT_MS)
 }

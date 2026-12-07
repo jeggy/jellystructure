@@ -80,6 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
@@ -327,19 +328,40 @@ class CastController(
      */
     fun moveLoad(castDeviceId: String, sessionId: String, d: dev.jellystructure.shared.tv.SessionDetail?, startMs: Long, lang: String = "en") {
         dev.jellystructure.ravilo.ui.seams.sessionLog("R372: move $sessionId onto $castDeviceId at $startMs ms")
-        val r = routes.value.firstOrNull { it.deviceKey == castDeviceId } ?: return
-        val v = d?.session ?: return
         scope.launch {
-            val code = runCatching { api.castHandoff(castDeviceId, sessionId) }.getOrNull() ?: return@launch
+            // DEB-7939 (FR-R372-2) — every way out of here says why and ends the move where the person can see it: the old place
+            // keeps playing and the line reads *Couldn't move to {place}*, never a tap that did nothing.
+            fun failed(cause: String, place: String? = null) {
+                dev.jellystructure.ravilo.ui.seams.sessionLog("R372: move $sessionId onto $castDeviceId failed — $cause")
+                dev.jellystructure.ravilo.ui.sessions.SessionRemote.moveCouldntLoad()
+                dev.jellystructure.ravilo.ui.sessions.MoveFailedToast.show(sessionId,
+                    place ?: dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.state.value.sessions.firstOrNull { it.id == sessionId }?.movingTo ?: castDeviceId, lang)
+            }
+            // Play services republishes its route list while it connects, so the route may be missing for a moment between the
+            // server's answer and this tap's turn: wait for it a little before giving up.
+            val r = kotlinx.coroutines.withTimeoutOrNull(MOVE_ROUTE_WAIT_MS) { routes.first { l -> l.any { it.deviceKey == castDeviceId } } }
+                ?.firstOrNull { it.deviceKey == castDeviceId }
+            if (r == null) {
+                failed("no route here has the key; this phone's routes are ${routes.value.joinToString { "${it.name}=${it.deviceKey}" }}")
+                return@launch
+            }
+            // The open remote's detail, when it is this session's; the server's, when it is not (the sheet's *Move* opens it after).
+            val detail = d?.takeIf { it.session.id == sessionId } ?: runCatching { api.playbackSessionDetail(sessionId) }.getOrNull()
+            if (detail == null) { failed("no detail for the session", r.name); return@launch }
+            val v = detail.session
+            val code = runCatching { api.castHandoff(castDeviceId, sessionId) }.getOrNull()
+            if (code == null) { failed("the hand-off call failed", r.name); return@launch }
             val music = v.kind == "music"
-            val tracks = if (music) d.queue.map { CastTrackItem(id = it.id, title = it.title ?: "", artist = it.subtitle) } else emptyList()
-            val current = d.queue.getOrNull(d.queueIndex - d.queueOffset)
+            val tracks = if (music) detail.queue.map { CastTrackItem(id = it.id, title = it.title ?: "", artist = it.subtitle) } else emptyList()
+            val current = detail.queue.getOrNull(detail.queueIndex - detail.queueOffset)
+            val itemId = current?.id ?: detail.queue.firstOrNull()?.id
+            if (itemId == null) { failed("the session's queue is empty", r.name); return@launch }
             pendingMoveLoad = CastLoadData(
-                serverUrl = serverUrl, code = code.code, itemId = current?.id ?: d.queue.firstOrNull()?.id ?: return@launch,
+                serverUrl = serverUrl, code = code.code, itemId = itemId,
                 title = v.title ?: "", kicker = v.subtitle, artUrl = v.artwork?.let { if (it.startsWith("http")) it else serverUrl.trimEnd('/') + it },
                 positionMs = startMs, deviceName = sender.deviceName.value, tracks = tracks,
-                currentIndex = if (music) (d.queueIndex - d.queueOffset).coerceAtLeast(0) else -1, lang = lang,
-                shuffle = d.shuffle, repeat = d.repeat, sessionId = sessionId,
+                currentIndex = if (music) (detail.queueIndex - detail.queueOffset).coerceAtLeast(0) else -1, lang = lang,
+                shuffle = detail.shuffle, repeat = detail.repeat, sessionId = sessionId,
             )
             // Cast SDK and MediaRouter calls belong on the main thread (the hand-off above ran on Default).
             kotlinx.coroutines.withContext(Dispatchers.Main) {
@@ -737,3 +759,6 @@ fun castConnectedDeviceName(): String? {
     // R329 (found live 2026-10-09) — the film detail's Play never says *Play on* an audio-only speaker.
     return if (link == CastLinkState.CONNECTED && castsVideoTo(routes, device)) device else null
 }
+
+/** DEB-7939 — how long a move waits for the Cast route it was told to LOAD on to be listed (Play services republishes its list while it connects). */
+private const val MOVE_ROUTE_WAIT_MS = 3_000L

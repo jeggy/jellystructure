@@ -150,6 +150,9 @@ object SessionRemote {
         }
     }
 
+    /** DEB-7939 — this app could not LOAD the place a move named: nothing is in flight (the old place keeps playing). */
+    fun moveCouldntLoad() { _pending.value = null }
+
     /** R371 (review item 5) — this app's group rooms, on change only. */
     fun reportMembers(report: dev.jellystructure.shared.tv.SessionMembersReport) {
         val a = api ?: return

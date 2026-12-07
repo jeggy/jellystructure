@@ -4069,6 +4069,8 @@ fun RaviloApp(
                 }
             }
         }
+        // DEB-7939 (FR-R372-2) — a move that never reached its new place says so, on every remote.
+        dev.jellystructure.ravilo.ui.sessions.MoveFailedToastEffect(lang)
         // DEB-2254 — the song's ⋯ sheet, the playlist picker and name sheet, and the toast that answers them, on a computer
         // as well: they were drawn on the phone layout only, so a song's ⋯ opened nothing on the desktop.
         // DEB-3984 (FR-12) — the TV answers Surprise me's 204 with the same toast, so it needs the host too (it drew none).
