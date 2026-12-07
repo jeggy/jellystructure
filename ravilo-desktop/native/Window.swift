@@ -115,6 +115,8 @@ public func ravilo_window_debug() -> UnsafeMutablePointer<CChar>? {
         for w in NSApp.windows where w.isVisible {
             let h = w.frame.height
             out += "window '\(w.title)' \(Int(w.frame.width))x\(Int(h)) mask=\(w.styleMask.rawValue) full=\(w.styleMask.contains(.fullSizeContentView))"
+            // DEB-7395 — the content view's box and the layout rect AppKit keeps clear of the title bar, in points.
+            if let c = w.contentView { out += " content=\(Int(c.frame.minX)),\(Int(c.frame.minY)) \(Int(c.frame.width))x\(Int(c.frame.height)) layout=\(Int(w.contentLayoutRect.width))x\(Int(w.contentLayoutRect.height))" }
             for (name, kind) in [("close", NSWindow.ButtonType.closeButton), ("mini", .miniaturizeButton), ("zoom", .zoomButton)] {
                 if let b = w.standardWindowButton(kind) {
                     let f = b.convert(b.bounds, to: nil)

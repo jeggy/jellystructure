@@ -244,6 +244,11 @@ internal object TestDriver {
             "front" -> onEdt { window.toFront(); window.requestFocus(); target.requestFocus(); "ok" }
             "info" -> onEdt {
                 "ok window=${window.width}x${window.height} canvas=${layer.width}x${layer.height} scale=${layer.contentScale} " +
+                    // DEB-7395 (FR-R337-5) — the geometry the Settings window's frame and Compose's surface disagree about:
+                    // AWT's insets, the content pane's box and the layer's box, in the window's own points.
+                    "insets=${window.insets.top},${window.insets.left},${window.insets.bottom},${window.insets.right} " +
+                    "pane=${window.contentPane.x},${window.contentPane.y} ${window.contentPane.width}x${window.contentPane.height} " +
+                    "layerAt=${layer.x},${layer.y} " +
                     "focused=${window.isFocused} visible=${window.isVisible} at=${window.x},${window.y} idle=${idleSeconds()} " +
                     // R385 (FR-R385-7) — the two facts behind what an unreachable server is told to the viewer.
                     dev.jellystructure.ravilo.ui.components.MacDiagnosis.describe()
