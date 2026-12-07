@@ -55,6 +55,7 @@ import kotlin.concurrent.AtomicInt
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.buffered
+import kotlin.time.TimeSource
 import kotlinx.io.readByteArray
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -650,7 +651,10 @@ class LiveTvService(
         val key = "$channelId $path"
         val now = nowMs()
         sourceClasses[key]?.takeIf { it.until > now }?.let { return it.look }
+        val started = TimeSource.Monotonic.markNow()
         val head = fetchPlaylistHead(path, bearer)
+        // DEB-7930 — a failed look is classified from the URL and remembered; without this line nothing says which of the causes it was.
+        if (head == null) Logger.warn("LiveTv: the look at a source's master gave nothing after ${started.elapsedNow().inWholeMilliseconds} ms (bound ${SOURCE_FETCH_TIMEOUT_MS} ms) — classified from its URL for ${SOURCE_CLASS_FAILED_TTL_MS / 1000} s: ${hostOf(path)}", "livetv")
         val look = when {
             head == null -> SourceLook(classifyUnfetched(path))
             // An audio answer is never an HLS playlist, and its body is a stream: it was not read (DEB-2656), so it is `other`.
@@ -672,7 +676,7 @@ class LiveTvService(
     private sealed interface PlaylistStep {
         data class Redirect(val url: String) : PlaylistStep
         data class Body(val head: SourceHead) : PlaylistStep
-        data object Failed : PlaylistStep
+        data class Failed(val why: String) : PlaylistStep
     }
 
     /** The first [SOURCE_FETCH_MAX_BYTES] of [url] after at most [SOURCE_MAX_REDIRECTS] redirects, all inside [SOURCE_FETCH_TIMEOUT_MS]; null on any failure. */
@@ -691,7 +695,7 @@ class LiveTvService(
                                 resp.headers[HttpHeaders.Location]
                                     ?.let { URLBuilder(current).takeFrom(it).buildString() }
                                     ?.takeIf { it.startsWith("http", ignoreCase = true) }
-                                    ?.let { PlaylistStep.Redirect(it) } ?: PlaylistStep.Failed
+                                    ?.let { PlaylistStep.Redirect(it) } ?: PlaylistStep.Failed("${resp.status.value} with no absolute http Location")
                             resp.status.isSuccess() && isRelayableAudio(resp.headers[HttpHeaders.ContentType]) -> {
                                 // DEB-2656 — a station's stream never ends: its headers are the whole look. DEB-3051 (FR-4) — leaving the
                                 // lambda with the body unread hangs the call inside a handler until the 3 s bound, and the look was then lost
@@ -707,15 +711,19 @@ class LiveTvService(
                                 // A cut-off body ends mid-line: drop that line rather than read half an attribute.
                                 PlaylistStep.Body(SourceHead(if (bytes.size >= SOURCE_FETCH_MAX_BYTES) text.substringBeforeLast('\n') else text, contentType, null))
                             }
-                            else -> PlaylistStep.Failed
+                            else -> PlaylistStep.Failed("status ${resp.status.value}")
                         }
                     }
                     when (step) {
                         is PlaylistStep.Body -> return@withPermit step.head
                         is PlaylistStep.Redirect -> current = step.url
-                        PlaylistStep.Failed -> return@withPermit null
+                        is PlaylistStep.Failed -> {
+                            Logger.warn("LiveTv: a source's master at hop $hop (${hostOf(at)}) gave ${step.why}", "livetv")
+                            return@withPermit null
+                        }
                     }
                 }
+                Logger.warn("LiveTv: a source's master redirected more than $SOURCE_MAX_REDIRECTS times (last ${hostOf(current)})", "livetv")
                 null // redirected more than SOURCE_MAX_REDIRECTS times
             }
         } catch (e: CancellationException) {
@@ -725,6 +733,9 @@ class LiveTvService(
             null
         }
     }
+
+    /** Only the host of [url], for a log line: a path or query can carry a viewer's session. */
+    private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore('?')
 
     /** Puts [device]'s stream in the table (a tune replaces whatever it held) and tells the admin. */
     private fun register(

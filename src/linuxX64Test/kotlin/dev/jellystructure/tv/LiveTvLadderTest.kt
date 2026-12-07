@@ -7,9 +7,11 @@ import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.shared.tv.ClientCapabilities
 import dev.jellystructure.shared.tv.LiveTvLadderRung
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
@@ -109,6 +111,13 @@ class LiveTvLadderTest {
                 get("/up/redirect") {
                     fake.upstreamHits["redirect"] = fake.hits("redirect") + 1
                     call.respondRedirect("/up/five.m3u8?session=per-viewer-1")
+                }
+                get("/up/closing-redirect") {
+                    // DEB-7930 — the shape of a broadcaster's redirector: an empty 302 with Connection: close and an absolute Location.
+                    fake.upstreamHits["closing-redirect"] = fake.hits("closing-redirect") + 1
+                    call.response.header(HttpHeaders.Connection, "close")
+                    call.response.header(HttpHeaders.Location, "${fake.base}/up/five.m3u8")
+                    call.respond(HttpStatusCode.Found)
                 }
                 get("/up/loop.m3u8") {
                     fake.upstreamHits["loop.m3u8"] = fake.hits("loop.m3u8") + 1
@@ -213,6 +222,15 @@ class LiveTvLadderTest {
         fake.openPath = fake.up("loop.m3u8")
         assertEquals("hls", service.tuneC1(d).streamKind)
         assertEquals(4, fake.hits("loop.m3u8"), "the first request and three redirects, no more")
+    }
+
+    @Test
+    fun `an empty 302 that closes the connection and names an absolute Location is followed to the ladder`() = harness { fake, service, d ->
+        fake.openPath = fake.up("closing-redirect") + "?type=m3u8"
+        val t = service.tuneC1(d)
+        assertEquals("hls_ladder", t.streamKind)
+        assertEquals(5, t.ladder.size)
+        assertEquals(1, fake.hits("closing-redirect"))
     }
 
     @Test
