@@ -184,6 +184,7 @@ fun AppBar(
         innerFRs.mapIndexed { i, fr -> if (i == activeNav.coerceIn(0, innerFRs.lastIndex)) navFR else fr }
     }
     var focusedIdx by remember { mutableIntStateOf(-1) }
+    val focusVisible = dev.jellystructure.ravilo.ui.focus.LocalFocusVisible.current
     // R380 (FR-R380-6) — the TV's now-playing pill, between the tabs and Search, while the TV plays music.
     val openNowPlaying = dev.jellystructure.ravilo.ui.music.LocalOpenTvNowPlaying.current
     val musicNow by dev.jellystructure.ravilo.ui.music.MusicEngine.state.collectAsState()
@@ -314,7 +315,8 @@ fun AppBar(
             if (title != null && compact) PageContextLabel(title)
 
             items.forEachIndexed { i, label ->
-                val isFocused = focusedIdx == i
+                // DEB-7882 (FR-R298-2) — the tab's pill and inverted label are focus paint: drawn only where focus is.
+                val isFocused = focusedIdx == i && focusVisible
                 val isActive  = i == activeNav
 
                 val bgColor by animateColorAsState(
