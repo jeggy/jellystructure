@@ -567,3 +567,11 @@ The owner approved a server setting, `sign_in_sso_only` (decision bundle `eb2877
 - **Wire:** `SsoProviders` and `TvSignInCodeResponse` gain `passwordSignIn`, an additive field (FR-17 holds).
 
 Nothing changes while the setting is off. See `sign-in-can-be-single-sign-on-only.md`.
+
+## Amendment 2026-12-07 (DEB-7936) — what the live QA on DEB-2329 settled
+
+No code changes. The live run passed every step a QA seat could drive. These three points fix what the text and its QA plan left open.
+
+- **The phone has no *Add user* path.** FR-4 and FR-5 give *Add user* to the TV. A phone holds one viewer: R304 has no *Switch profile* on a phone (owner decision), and R337 Q12 says the same for the desktop. So on the phone, FR-12's button is reached only from the sign-in screen, at a first sign-in or after Sign out. A plan never asks for a phone *Add user* pass.
+- **Acceptance 10: where the other browser lands.** On the desktop the return address is a loopback (FR-11). A browser on another machine is therefore sent to its own `127.0.0.1`, and shows its own *can't be reached* page. That is the refusal working. Acceptance 10 asks only that the first device is not signed in, and no path promises a Ravilo page in the other browser.
+- **Closing the browser does not end the wait (FR-12).** On the phone, a viewer can close the Custom Tab without finishing, for example an outsider on the identity provider's refusal page (amendment 2026-10-30). The app then shows *Finish signing in in your browser* with **Cancel**. It stays there until they press Cancel or FR-9's ten minutes run out. That is FR-12 as written, and it is kept: Cancel is one tap and always on screen. Treating a closed tab as Cancel, as AppAuth does on Android, was not taken here. It would need an ask of its own.
