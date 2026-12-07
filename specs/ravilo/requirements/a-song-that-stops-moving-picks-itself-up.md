@@ -275,3 +275,43 @@ changes nothing, so asking is harmless on a good line.
 - **One build piece for the engineer, together with FR-279-13.** Either half is safe without the other. An old app
   sends a stop before it restarts, so the server rule never sees it. A new app on an old server counts one play per
   reload, as it does today.
+
+## Amendment 2026-12-07 — the silence that FR-9 can promise (DEB-7949)
+
+Task: DEB-7949. From QA on DEB-6459 (2026-12-07). The rig was a Mac on v1.77, with the 1 Mbit/s cap on the Mac itself
+(`dnctl`) and prod on the v1.77 line. FR-9 to FR-13 passed: one `asked again: lighter copy` for song 1, no `freeze ...
+restarted`, and one `AudioPlayback` row per song. One number failed. Song 1 was silent for about 13 s, and the 2026-11-30
+acceptance says "no more than about 8 s".
+
+**The 8 s was wrong when it was written.** It was set beside FR-1's 8 s freeze count, not worked out from FR-9. FR-9
+does not ask until the song has waited 6 s. After the ask, the server answers and the lighter copy has to start. On a
+line that the song has already filled, both of those queue behind the song's own bytes:
+
+| On the 6 s mark (QA's timings) | album C | album E |
+|---|---|---|
+| until the ask goes out (FR-12: the figure only appeared at the 6 s mark) | 1.6 s | 1.4 s |
+| the server's answer | 0.6 s | 0.5 s |
+| from the answer to the lighter copy's sound | 4.4 s | 4.7 s |
+| **from the 6 s mark to sound** | **6.6 s** | **6.6 s** |
+
+The last 4–5 s is how long the lighter copy takes to start on that line. On the same rig, later songs started as the
+lighter copy 4–7 s after the click, so it is not a cost of the reload. FR-12 is built as written: the report goes out
+on the first tick that the player has a figure. On this rig AVPlayer only had one near the 6 s mark.
+
+**What changes.** Only the acceptance. No requirement and no code changes. This replaces the capped leg's "the silence
+lasts no more than about 8 s" in the 2026-11-30 acceptance.
+
+**Acceptance (amended), capped leg.**
+- From the `waited 6 s` line to the lighter copy's first sound is no more than about 8 s. The 6 s of waiting comes
+  before that, so song 1 is silent for about 13–14 s. That is still far less than the 22–26 s that FR-1's restart took
+  before FR-9 (DEB-6062).
+- The rest of the 2026-11-30 capped leg stands: first sound within about 10 s, one `asked again: lighter copy` for
+  song 1, no `freeze ... restarted`, no song skipped, one `AudioPlayback` row per song.
+- The interval is timed from the log line to the client's own report that the wait ended. It is not timed by ear or
+  from a screenshot, because the screen bar lags the audio. QA's DEB-6459 run already passes it (6.6 s on both albums).
+
+**Not taken.**
+- *A shorter wait than 6 s.* Every second cut saves about a second, but the ask would also go out on ordinary stalls on
+  a good line, and FR-9 was set to land before FR-1's 8 s.
+- *Getting song 1 under 8 s.* The only lever big enough is the lighter copy's own start on a thin line, which is
+  4–7 s for every song, not only for a reload. That is new work with its own task. It is not a fix to this spec.
