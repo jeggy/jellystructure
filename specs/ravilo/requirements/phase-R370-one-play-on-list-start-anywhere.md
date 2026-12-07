@@ -5,8 +5,8 @@
 Written 2026-10-03 (design-authored) and dev-reviewed 2026-10-04 (see the end: the backend can't load a Cast device,
 so only the Android and desktop apps start on one, and the app's own discovery is half the list; books never cast).
 Phase 3 of R368's six. Depends on R368 and R369. Designs: `Playback Sessions - Directions.html` §B3 (one *Play on…*
-list) and §B6 (join-or-new moments). Amended 2026-10-12 (DEB-781, FR-R370-7/8) and 2026-11-16 (DEB-4765,
-FR-R370-9/10).
+list) and §B6 (join-or-new moments). Amended 2026-10-12 (DEB-781, FR-R370-7/8), 2026-11-16 (DEB-4765,
+FR-R370-9/10) and 2026-12-07 (DEB-7879, FR-R370-11).
 
 ## Requirements
 
@@ -580,3 +580,70 @@ per-run throwaway local `qa-…` user:
    its end. *UP NEXT* shows and autoplay advances (FR-R370-9 and FR-R370-10 together, which is QA's 2026-11-16 case).
 4. While anything plays, post `/api/remote/play` of a film. One Back press from the film lands on the page under the
    old player, never on the old player.
+
+## Amendment 2026-12-07 — a pushed episode binges one step and then stops (DEB-7879)
+
+QA saw this on DEB-6806 (2026-12-02, lab Android TV, prod `v1.76-1xx`). An episode was started on the TV by
+`/api/remote/play`. It ended and auto-advanced to the next episode, as FR-R370-8 promises. That next episode then ran
+to its end with **no** *UP NEXT* card and no countdown, and the player closed to Home. Logcat shows the media session
+`STOPPED` and released at the end. The earlier runs on that row ended the same way.
+
+Read on `main` `897c15ac2`, this is the push road, not the player:
+
+- The `live_play_item` collector (`RaviloApp.kt` ~1278–1302) opens `Dest.Player` with `nextEpId = env.nextId`,
+  `seriesId = env.jellyfinId` (the episode's own id) and no `episodes` or `seriesEpisodes`. The envelope carries one
+  hop (`next_id`, `next_title`, `next_kicker`) and no series id.
+- On the advance, the host's navigate lambda (`RaviloApp.kt` ~3443–3467) works out the episode after the new one from
+  `dest.seriesEpisodes` / `dest.episodes`. On this road both are empty, so `nextEpId` becomes `null`. Its own comment
+  says so: the fallback "carries no further next-episode target (so the binge stops cleanly at that episode)".
+- With no next episode, the second episode counts as the last one. FR-RV-SKIP1-2's card is skipped and the
+  end-of-file close (`endClosesPlayer`) pops the player.
+- The local road (`playerDestFor`, from a series page) carries the series' episodes and chains for as long as the
+  series lasts. A `session_load` hand-over chains through its queue (FR-R370-7). Only a plain push stops after one
+  hop.
+
+FR-R370-8 asked only that the first hop is read. It never said what comes after it, so this amendment adds it. The
+2026-10-12 amendment's *Not decided here* already named the missing piece: an additive `series_id` on the push.
+
+**FR-R370-11 — a pushed episode binges as far as the same episode started from its series page.** After a
+`play_item` of an episode, the app's own player advances episode after episode by the same rules as the local road
+(FR-R375-8/9's season crossing, a newest-first series' *nothing follows* from
+`a-newest-first-series-lists-and-plays-its-latest-episode.md`, FR-R370-10's latches). It does not stop after the first hop.
+
+- **Wire, additive.** A `play_item` whose `kind` is `episode` carries `series_id`, the episode's Jellyfin series id,
+  next to `series_name`. It is optional and never retyped. An older app ignores it. A newer app on an older server
+  finds it absent and keeps today's one hop.
+- **The app fills the series in.** When a pushed episode carries `series_id`, the push road loads that series the way
+  its page does (`TvApiClient.getSeries`) and hands the player the same `seriesEpisodes` the local road hands it.
+  `seriesId` is `series_id`. The load runs beside the play and never holds the start:
+  - Until it lands, `next_id` / `next_title` / `next_kicker` drive the first hop exactly as FR-R370-8 says.
+  - After it lands, each advance picks its next episode from the series, as `advanceSeriesEpisode` does on the local
+    road.
+  - If the load fails, the play goes on with today's one hop. It writes one log line and shows nothing to the viewer.
+- **Unchanged:** a push with `shuffled: true` (R343 FR-R343-8: the server picks each shuffle entry, so the app does not
+  invent an order); a `session_load` with a queue, which keeps chaining through `serverQueue` (FR-R370-7); a film; and
+  a push from a download.
+- **R181's remembered choices** now bucket under `series_id` on this road, as they already do on the local road. That
+  restores the case the 2026-10-12 amendment's *Not decided here* recorded as wrong. With no `series_id` they bucket
+  exactly as today.
+- **Out of scope:** the Cast receiver and Samsung (`ravilo-screen`) chain from their own payloads and were not part of
+  this report.
+- **Wire baseline:** the new field is recorded in `WireBaseline.kt` per R319.
+
+**Tests (CI).**
+- A backend `linuxX64Test`: an episode push writes `series_id`, and a film push does not.
+- A `:ravilo-ui:desktopTest` on the push road's mapping, pulled out as a pure function the collector calls. A pushed
+  episode with `series_id` and a loaded three-episode series gives a destination where two advances in a row each name
+  the following episode. With no `series_id`, the destination is today's one hop. With `shuffled`, the series is not
+  used.
+
+**Acceptance (devices, on the QA queue, not verified here).** On an Android TV (`lab-tv` is enough), with a per-run
+throwaway local `qa-…` viewer and a series of at least three episodes in one season:
+
+1. `POST /api/remote/play` the first episode, starting about 30 s before its end. *UP NEXT* shows and autoplay starts
+   episode 2.
+2. Seek episode 2 to about 30 s before its end. *UP NEXT* names episode 3, and autoplay starts it. The player does not
+   close to Home. This is QA's 2026-12-02 case.
+3. Push the last episode of a season that has a next season. Autoplay crosses into the next season's first episode,
+   and that episode's end offers the one after it.
+4. Control: the same as step 1–2, started from the series page on the TV. The behaviour is the same.

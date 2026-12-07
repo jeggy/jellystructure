@@ -849,3 +849,26 @@ Downloads page row. The film page's control itself is unchanged.
 **Proven in CI:** 30, 31 and 34 to 36 in `SeriesEpisodesTest` (`:ravilo-ui:desktopTest`), with a fake downloads controller in each phase;
 33's confirm text; the queue-once rule of 34 in `DownloadsControllerTest`. **QA on the Pixel:** 30, 31 and 32 with real downloads, 33, 35
 at both widths, and 37.
+
+## Amendment 2026-12-07: a series line counts its seasons in the plural (DEB-7881)
+
+QA saw *2 season · 3 episodes* on the Downloads page on DEB-5949 (2026-12-01, lab phone). The 2026-11-10 amendment
+(DEB-4071, *Headings*) told the series line to read `detail.season`, and that key is the singular label *Season*.
+`DownloadsScreen.kt:572` puts the count in front of it, so the line reads *2 season*, *2 sæson* and *2 sesong*. The
+episode half already picks `detail.episode` or `detail.episodes` by count.
+
+**FR-9, the series line, amended.** When a series line counts its seasons, it reads `fd.season_one` for one season and
+`fd.seasons` (`{n}`) for more than one. Both are lower-cased, as the line is today: *1 season*, *2 seasons*; *2
+sæsoner*; *2 sesongir*. These are the keys DEB-5836 FR-5 added for Android TV's focus detail, and they ship in en, da
+and fo. **No new string.**
+
+- A series with one season the admin named keeps the 2026-11-22 amendment's name (DEB-5321). One unnamed season with a
+  number keeps `detail.season` as its label (*Season 1*), because that is a label and not a count.
+- The episode half is unchanged.
+- **Wire:** none.
+
+**Acceptance, added.**
+- **38.** A downloaded series with episodes from two seasons reads *2 seasons · 3 episodes* in English, *2 sæsoner · 3
+  episoder* in Danish and *2 sesongir · 3 partar* in Faroese. One season still reads its label, as before.
+
+**Proven in CI:** 38, in `DownloadsScreenTest` (`:ravilo-ui:desktopTest`), which already builds a two-season series.
