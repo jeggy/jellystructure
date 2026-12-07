@@ -1233,14 +1233,15 @@ internal fun SeriesDetailLoaded(
                         fontFamily = spaceGrotesk, letterSpacing = (-0.5).sp,
                         modifier = Modifier.padding(horizontal = raviloHPad))
                     Spacer(Modifier.height(raviloRowHeadPadB))
+                    val castShown = detail.cast.distinctPeople()
                     ArrowRow(
                         modifier = Modifier.focusRestorer(),
                         state = castRowState,
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                     ) {
-                        items(detail.cast.size, key = { i -> detail.cast[i].id }) { i ->
-                            val person = detail.cast[i]
+                        items(castShown.size, key = { i -> castShown[i].id }) { i ->
+                            val person = castShown[i]
                             CastCircle(person = person, focusRequester = castFRs[person.id], onSelect = onCastSelect?.let { { returnTarget?.remember(SeriesReturnFocus.Cast(selectedSeasonIdx, person.id, listScrollNow())); it(person, detail.card.title) } })
                         }
                     }

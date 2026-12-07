@@ -212,7 +212,7 @@ private fun UpcomingDetailContent(item: UpcomingItem, genres: List<String>, runt
                 Spacer(Modifier.height(18.dp))
             }
             if (cast.isNotEmpty()) {
-                UpcomingCastRow(cast)
+                UpcomingCastRow(cast.distinctPeople())
                 Spacer(Modifier.height(18.dp))
             }
 

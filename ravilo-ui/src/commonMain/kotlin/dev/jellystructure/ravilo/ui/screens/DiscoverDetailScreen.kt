@@ -191,7 +191,7 @@ private fun DetailContent(
 
             if (detail.cast.isNotEmpty()) {
                 Spacer(Modifier.height(22.dp))
-                CastSection(detail.cast)
+                CastSection(detail.cast.distinctPeople())
             }
             Spacer(Modifier.height(8.dp))
         }
