@@ -30,16 +30,21 @@ private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 private fun ua() = "jellystructure/${ServerVersion.current.ifBlank { "dev" }} ( https://github.com/jeggy/jellystructure )"
 
 /** GET as text through the shared outbound gate; null on any failure or non-200 (logged once, never thrown). */
-internal suspend fun fetchText(url: String, context: String, limiter: FixedRateLimiter? = null): String? {
+internal suspend fun fetchText(url: String, context: String, limiter: FixedRateLimiter? = null): String? =
+    fetchTextStatus(url, context, limiter).second
+
+/** [fetchText] with the HTTP status kept, for a caller that reads a 404 as "nothing there" rather than "no answer".
+ *  Status null = the request failed; the text is non-null only on a 200. */
+internal suspend fun fetchTextStatus(url: String, context: String, limiter: FixedRateLimiter? = null): Pair<Int?, String?> {
     limiter?.acquire()
     return runCatching {
         OutboundHttp.withPermit {
             val r = OutboundHttp.client.get(url) { header(HttpHeaders.UserAgent, ua()); header(HttpHeaders.Accept, "application/json") }
-            if (r.status == HttpStatusCode.OK) r.bodyAsText() else null
+            r.status.value to (if (r.status == HttpStatusCode.OK) r.bodyAsText() else null)
         }
     }.getOrElse { e ->
         if (e is CancellationException) throw e
-        Logger.warn("$context failed: ${e.message}", "music"); null
+        Logger.warn("$context failed: ${e.message}", "music"); null to null
     }
 }
 
@@ -52,10 +57,19 @@ object CoverArtArchive {
     fun frontUrl(releaseGroupMbid: String) = "https://coverartarchive.org/release-group/$releaseGroupMbid/front-1200"
     fun releaseFrontUrl(releaseMbid: String) = "https://coverartarchive.org/release/$releaseMbid/front-1200"
 
-    /** Every image of the release (else the release-group's chosen release), `approved` marked. Null = no answer. */
-    suspend fun images(releaseMbid: String?, releaseGroupMbid: String?): List<MusicArtCandidate>? {
+    /** Every image of the release (else the release-group's chosen release), `approved` marked. Null = no answer: a
+     *  network failure or a 5xx. A 404 is the Archive saying it has none, which is an empty list (DEB-7997, FR-277-2a). */
+    suspend fun images(releaseMbid: String?, releaseGroupMbid: String?): List<MusicArtCandidate>? =
+        images(releaseMbid, releaseGroupMbid) { url -> fetchTextStatus(url, "Cover Art Archive", limiter) }
+
+    /** [get] answers a URL's status and its text (text only on a 200); a test hands it a canned one. */
+    internal suspend fun images(releaseMbid: String?, releaseGroupMbid: String?, get: suspend (String) -> Pair<Int?, String?>): List<MusicArtCandidate>? {
         val url = releaseMbid?.let { "https://coverartarchive.org/release/$it/" } ?: releaseGroupMbid?.let { "https://coverartarchive.org/release-group/$it/" } ?: return emptyList()
-        val body = fetchText(url, "Cover Art Archive", limiter) ?: return if (releaseMbid != null && releaseGroupMbid != null) images(null, releaseGroupMbid) else null
+        val (status, body) = get(url)
+        if (body == null) {
+            if (releaseMbid != null && releaseGroupMbid != null) return images(null, releaseGroupMbid, get)
+            return if (status == 404) emptyList() else null
+        }
         val images = runCatching { json.parseToJsonElement(body).jsonObject["images"]?.jsonArray }.getOrNull() ?: return emptyList()
         return images.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
