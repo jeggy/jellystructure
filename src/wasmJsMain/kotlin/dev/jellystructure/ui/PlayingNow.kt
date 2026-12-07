@@ -41,12 +41,11 @@ private val pnTargets = mutableMapOf<String, List<dev.jellystructure.shared.tv.P
 
 /** The section's frame; [loadPlayingNow] fills it. */
 internal fun playingNowHtml(): String = """
-    <div class="row center" style="gap:10px;margin:6px 0 6px"><h2 style="margin:0;font-size:1rem">Playing now</h2><span class="tiny muted" id="ses-count"></span><span class="spacer"></span><label class="tiny" style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Off: each person controls only their own; everyone still sees the others' with their name. The switch never limits you."><input type="checkbox" id="ses-ctl"> Household members can control each other's playing</label></div>
-    <div class="tiny muted" style="margin:-2px 0 8px">Click a row for the remote and its history. What you do here shows in the viewer's apps straight away, marked <i>from the admin</i>; <b>End</b> stops it and keeps the resume point.</div>
+    <div class="usr-sec"><h2>Playing now</h2><span class="usr-sec-n" id="ses-count"></span><span class="usr-rule"></span><span class="usr-sec-ctl"><label class="usr-ctl-lbl" title="Off: each person controls only their own; everyone still sees the others' with their name. The switch never limits you."><input type="checkbox" id="ses-ctl"> Household members can control each other's playing</label></span></div>
+    <div class="usr-mt usr-hint">Click a row for the remote and its history. What you do here shows in the viewer's apps straight away, marked <i>from the admin</i>; <b>End</b> stops it and keeps the resume point.</div>
     <div class="card" id="sessions" style="padding:8px 16px 10px;margin-bottom:18px">
       <div style="overflow-x:auto;"><table class="wf-table usr-table ses-tbl" style="min-width:760px;" id="ses-list"><tr><td class="muted tiny">Loading…</td></tr></table></div>
     </div>
-    <h2 style="margin:6px 0 6px;font-size:1rem">People</h2>
 """.trimIndent()
 
 internal fun loadPlayingNow(scope: CoroutineScope) {

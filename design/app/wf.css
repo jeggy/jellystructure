@@ -1500,3 +1500,32 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 
   .usr-hr .usr-hr-m { margin-left: 0; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   DEB-7938 (DEB-7902, FR-6) — the few classes the Kotlin needs that the round did not draw, because
+   the drawing used inline `style=` for them. Every colour is a token or one the block above already
+   measured: `--bad` ink is the `.usr-flag.bad` pair (4.90 dark / 5.30 light on the card tint).
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+/* The six avatar gradients (formerly an inline `background:` per chip). */
+.usr-g0 { background: linear-gradient(120deg,#7b6ef0,#3fb6f5); }
+.usr-g1 { background: linear-gradient(120deg,#e0792f,#f5b542); }
+.usr-g2 { background: linear-gradient(120deg,#19d6c6,#2a8cf0); }
+.usr-g3 { background: linear-gradient(120deg,#2dd49a,#3fb6f5); }
+.usr-g4 { background: linear-gradient(120deg,#e0567a,#7b6ef0); }
+.usr-g5 { background: linear-gradient(120deg,#e0639a,#b15cd0); }
+/* *Sign out everywhere*: the shipped `.btn.sm.ghost` in --bad. */
+.btn.usr-danger { color: var(--bad); }
+.usr-err { font-size: .78rem; color: #ff8a7e; }
+[data-theme="light"] .usr-err { color: #ad3528; }
+/* *Playing now*: the hint under its header, and its switch's label. */
+.usr-hint { margin: -4px 0 10px; max-width: 84ch; }
+.usr-ctl-lbl { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: .8rem; }
+/* *Recommended for …*: the line above the list, and a link inside a strip. */
+.usr-recs-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;
+  font-size: .78rem; color: var(--ink-soft); }
+.usr-recs-hd .spacer { flex: 1; }
+.usr-flag a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.usr-hist-more { margin-top: 8px; }
+/* The footer's body always exists (the folds are lazy), so it takes its bottom padding only while a fold in it is open. */
+.usr-foot-body { padding-bottom: 0; }
+.usr-foot-body:has(> .usr-fold-body.open) { padding-bottom: 13px; }

@@ -222,15 +222,28 @@ check "$RAVMOB"  "R222 episode-row note render, phone"             "function epS
 
 # 2026-09-05 — Users & devices (Phase 143/185/187): .usr-cap/.usr-av never made it into a served
 # stylesheet at all until now (found while building 187's admin photo chip, on the same page).
-check "$WF" "Users & devices: decode-ceiling line (.usr-cap)" ".usr-cap {"
+# DEB-7902 / DEB-7938 (FR-6) — the page's own rules, direction A: `.usr-cap`, `.usr-cap.unstable` and
+# `.usr-cap.behind` are replaced by their successors (the key/value list that holds the decode ceiling and
+# the version; the never-folded warning strips; the person card with its status rail and the per-device
+# *Details* fold). The old `.usr-cap*` and `.usr-vh-btn` rules are still in wf.css, no longer drawn — the prune
+# goes to Rannvá on its own row (see the comment after the Users & devices checks).
+check "$WF" "Users & devices: key/value list behind Details (.usr-kvs)" ".usr-kvs {"
+check "$WF" "Users & devices: person card status rail (.usr-p::before)" ".usr-p::before {"
+check "$WF" "Users & devices: device row (.usr-d)" ".usr-d {"
+check "$WF" "Users & devices: Details fold (.usr-det.open)" ".usr-det.open {"
+check "$WF" "Users & devices: avatar gradients (.usr-g0)" ".usr-g0 {"
 check "$WF" "Users & devices: read-only photo chip (.usr-av)" ".usr-av {"
 # Phase 259 — the per-device version history's timeline lives in the served wf.css, not only in the
 # mockup's inline <style>; a sync that strips it leaves the toggle opening an unstyled block.
 check "$WF" "Users & devices: version history (.usr-vh)" ".usr-vh {"
 check "$WF" "Users & devices: version history rows (.vh-r)" ".vh-r {"
 # Phase 256 — the unstable-connection and releases-behind lines on a device row (server-decided).
-check "$WF" "Users & devices: unstable-connection line (.usr-cap.unstable)" ".usr-cap.unstable"
-check "$WF" "Users & devices: releases-behind line (.usr-cap.behind)" ".usr-cap.behind"
+check "$WF" "Users & devices: warning strip, unstable / behind / quality (.usr-flag.warn)" ".usr-flag.warn {"
+check "$WF" "Users & devices: badge ink that reaches 4.5:1 (.usr-lift)" "[data-theme=\"light\"] .badge.ok.usr-lift"
+# DEB-7938 — after the Kotlin for direction A landed, these classes are no longer drawn by RaviloUsers.kt and
+# are Rannvá's to prune from wf.css (with their fences, in the same commit): `.usr-cap`, `.usr-cap b`,
+# `.usr-cap.unknown`, `.usr-cap.unstable`, `.usr-cap.behind` (replaced by `.usr-kvs` and `.usr-flag`) and
+# `.usr-vh-btn` (the version toggle is a `.usr-fold-btn` now). Still drawn: `.usr-av`, `.usr-vh*`, `.vh-*`.
 # Phase 304 (R368) — Users & devices ▸ *Playing now*: the session table was hand-ported into the served
 # wf.css from ravilo-users.html and amended 2026-10-12 (FR-304-8/9). The first full mirror of the design
 # project (DEB-792, 2026-10-12) found the studio's wf.css is this repo's minus exactly this block, and
