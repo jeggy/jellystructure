@@ -412,6 +412,17 @@ class DiscogsArtworkTest {
 
     // ── 7. the key check ──
 
+    @Test fun `Use on a Discogs tile records the source as discogs - like the automatic pass`() = runBlocking {
+        seed(listOf(album("u1")), listOf(artist("u2")))
+        val svc = service()
+        assertTrue(svc.useAlbumCover("u1", "https://img.test/pick.jpg", "Discogs"))
+        assertEquals("discogs", store.album("u1")!!.coverSource)
+        assertTrue(svc.useArtistImage("u2", "thumb", "https://img.test/who.jpg", "Discogs", null))
+        assertEquals("discogs", store.artist("u2")!!.imageSource)
+        assertTrue(svc.useAlbumCover("u1", "https://img.test/pick2.jpg", "fanart.tv"))
+        assertEquals("fanart.tv", store.album("u1")!!.coverSource, "another source's name is kept as sent")
+    }
+
     @Test fun `the key check reads 200 as ok - 401 as refused and anything else as no answer`() {
         val ok = ProviderKeyChecks.discogsVerdict(200)
         assertTrue(ok.ok && ok.answered)

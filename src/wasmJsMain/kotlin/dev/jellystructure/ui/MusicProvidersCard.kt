@@ -119,6 +119,16 @@ private fun render(p: MusicProvidersDto): String = buildString {
           ${if (p.fanartKeySet) """<button type="button" class="btn sm ghost" id="jmp-fanart-clear">Remove</button>""" else ""}
         </div>${checkLine("fanart")}
         <div class="hint">Free. Sign in to fanart.tv (or create an account), open <b>Get an API key</b>, and request a key under <b>Project API Keys</b>. Paste it here and press <b>Save</b>: the key is then tried against fanart.tv, and the dot turns green only when fanart.tv accepts it.</div>"""))
+    append(row("Discogs", "discogs", """
+        <div class="tiny muted" style="margin:3px 0 6px">The last source for an album cover or an artist picture, through MusicBrainz's own link.
+          ${if (p.discogsTokenSet) "A key is saved." else "Without a token, Discogs is not asked."}
+          <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">Get a personal token</a></div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <span class="tiny muted" style="width:70px">Token</span>
+          <input id="jmp-discogs" class="input mono" type="password" style="flex:1;min-width:200px" placeholder="${if (p.discogsTokenSet) "saved — type to replace" else "not set"}">
+          ${if (p.discogsTokenSet) """<button type="button" class="btn sm ghost" id="jmp-discogs-clear">Remove</button>""" else ""}
+        </div>${checkLine("discogs")}
+        <div class="hint">Free. Sign in to Discogs, open <b>Settings → Developers</b> and press <b>Generate new token</b>. Paste it here and press <b>Save</b>: the token is then tried against Discogs, and the dot turns green only when Discogs accepts it.</div>"""))
     append(row("Lyrics · LRCLIB", "lrclib", """
         <div class="tiny muted" style="margin:3px 0 6px">No key. Synced lyrics as a <span class="mono">.lrc</span> file beside each song, which Jellyfin reads too.</div>
         <label class="tiny" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="jmp-lyrics" ${if (p.lyricsEnabled) "checked" else ""}> Fetch lyrics</label>""", test = false))
@@ -167,6 +177,7 @@ private var musicLoaded: MusicProvidersDto? = null
 private var audiobooksLoaded: AudiobookProvidersDto? = null
 private var clearAcoustId = false
 private var clearFanart = false
+private var clearDiscogs = false
 private var clearGoogleBooks = false
 private var providersScope: CoroutineScope? = null
 
@@ -193,6 +204,7 @@ internal fun wireMusicProvidersCard(scope: CoroutineScope) {
     musicLoaded = null
     clearAcoustId = false
     clearFanart = false
+    clearDiscogs = false
     val body = document.getElementById("jmp-body") as? HTMLElement ?: return
     scope.launch {
         val p = MusicApi.providers()
@@ -209,7 +221,9 @@ internal fun wireMusicProvidersCard(scope: CoroutineScope) {
         document.getElementById("jmp-acoustid-clear")?.addEventListener("click") { clearAcoustId = true; note("The AcoustID key goes when you press Save.") }
         document.getElementById("jmp-fanart-clear")?.addEventListener("click") { clearFanart = true; note("The fanart.tv key goes when you press Save.") }
 
-        wireTests(body, scope, mapOf("acoustid" to (p.acoustIdKeySet to p.acoustIdCheck), "fanart" to (p.fanartKeySet to p.fanartCheck))) { MusicApi.testProvider(it) }
+        document.getElementById("jmp-discogs-clear")?.addEventListener("click") { clearDiscogs = true; note("The Discogs token goes when you press Save.") }
+
+        wireTests(body, scope, mapOf("acoustid" to (p.acoustIdKeySet to p.acoustIdCheck), "fanart" to (p.fanartKeySet to p.fanartCheck), "discogs" to (p.discogsTokenSet to p.discogsCheck))) { MusicApi.testProvider(it) }
     }
 }
 
@@ -223,11 +237,13 @@ internal suspend fun saveMetadataProviders(): Boolean {
     musicLoaded?.let { p ->
         val acoustid = input("jmp-acoustid")?.value?.trim().orEmpty()
         val fanart = input("jmp-fanart")?.value?.trim().orEmpty()
+        val discogs = input("jmp-discogs")?.value?.trim().orEmpty()
         val update = MusicProvidersUpdate(
             musicbrainzEnabled = input("jmp-mb-on")?.checked,
             musicbrainzContact = input("jmp-mb-contact")?.value?.trim(),
             acoustIdKey = if (clearAcoustId) "" else acoustid.ifBlank { null },
             fanartKey = if (clearFanart) "" else fanart.ifBlank { null },
+            discogsToken = if (clearDiscogs) "" else discogs.ifBlank { null },
             lyricsEnabled = input("jmp-lyrics")?.checked,
             writeTags = input("jmp-mutags")?.checked, keepId3Version = input("jmp-mutags-id3")?.checked, keepUnmanagedFrames = input("jmp-mutags-frames")?.checked,
         )

@@ -143,7 +143,7 @@ private fun arPanel(scope: CoroutineScope) {
     val el = document.getElementById("ar-panel") as? HTMLElement ?: return
     val p = arPage ?: return
     when (arTab) {
-        "artwork" -> { el.innerHTML = """<span class="muted tiny">Asking fanart.tv and Commons…</span>"""; scope.launch { el.innerHTML = arArtwork(p) } }
+        "artwork" -> { el.innerHTML = """<span class="muted tiny">Asking fanart.tv, Commons and Discogs…</span>"""; scope.launch { el.innerHTML = arArtwork(p) } }
         "genres" -> { el.innerHTML = arGenres(p) + mtArtistSection(p.artist.id, p.jsTags, p.artist.path != null); muWireMenus(el) }
         "nfo" -> { el.innerHTML = """<span class="muted tiny">Loading…</span>"""; scope.launch { el.innerHTML = arNfo(p) } }
         "history" -> { el.innerHTML = """<span class="muted tiny">Loading…</span>"""; scope.launch { el.innerHTML = muHistory(p.artist.id) } }
@@ -224,6 +224,7 @@ private suspend fun arArtwork(p: MusicArtistPageDto): String {
         art?.credit?.let { append("""<div class="tiny muted" style="margin-top:6px;">Picture: ${it.esc()} — the credit travels in artist.nfo</div>""") }
         val fan = art?.candidates.orEmpty().filter { it.source == "fanart.tv" }
         val commons = art?.candidates.orEmpty().filter { it.source == "Wikimedia Commons" }
+        val disc = art?.candidates.orEmpty().filter { it.source == "Discogs" }
         append("""<div class="mu-sec">Candidates · fanart.tv</div>""")
         append(when {
             art?.fanartKey == false -> """<div class="tiny muted"><a href="#/settings?tab=connections">Add a fanart.tv key in Settings</a> for artist thumbs, backgrounds and logos.</div>"""
@@ -233,6 +234,14 @@ private suspend fun arArtwork(p: MusicArtistPageDto): String {
         })
         append("""<div class="mu-sec">Candidates · Wikimedia Commons</div>""")
         append(if (commons.isEmpty()) """<div class="tiny muted">No image on Wikimedia Commons for this artist.</div>""" else artGrid(commons, "artist"))
+        append("""<div class="mu-sec">Candidates · Discogs</div>""")
+        append(when {
+            art == null -> ""
+            art.discogsToken == false -> """<div class="tiny muted">Add a Discogs token in <a href="#/settings?tab=connections">Settings → Music providers</a> to see Discogs images.</div>"""
+            !art.discogsLinked -> """<div class="tiny muted">MusicBrainz links this artist to no Discogs page.</div>"""
+            disc.isEmpty() -> """<div class="tiny muted">Discogs has no image for this artist.</div>"""
+            else -> artGrid(disc, "artist")
+        })
     }
 }
 

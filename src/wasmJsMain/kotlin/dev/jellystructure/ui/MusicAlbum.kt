@@ -446,16 +446,25 @@ private suspend fun alArtwork(p: MusicAlbumPageDto): String {
         append("""<label class="mu-aw" style="cursor:pointer;border-style:dashed;"><div class="im" style="display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;color:var(--ink-soft);font-size:.8rem;">⬆<span>Upload a cover</span><span class="tiny muted">JPG or PNG, square</span></div><input type="file" id="al-upload" accept="image/*" style="display:none"></label></div>""")
         val caa = art?.candidates.orEmpty().filter { it.source == "Cover Art Archive" }
         val fan = art?.candidates.orEmpty().filter { it.source == "fanart.tv" }
+        val disc = art?.candidates.orEmpty().filter { it.source == "Discogs" }
         append("""<div class="mu-sec">Candidates · Cover Art Archive</div>""")
         when {
             !alMatched(p) -> append("""<div class="tiny muted">A match fills this from the Cover Art Archive — front, back and booklet, as the release’s own scans.</div>""")
             art == null -> append("""<div class="tiny muted">The Cover Art Archive didn’t answer — try again in a moment.</div>""")
-            caa.none { it.kind == "front" } -> append("""<div class="mu-note w"><div class="t"><b>No cover on the Cover Art Archive for this release-group.</b> Nobody has uploaded one yet. Upload one here — it is written as <span class="mono">cover.jpg</span> in the album folder and Jellyfin reads it on the next sync.</div><label class="btn sm primary" for="al-upload">Upload…</label></div>""")
+            caa.none { it.kind == "front" } -> append("""<div class="mu-note w"><div class="t"><b>No cover on the Cover Art Archive for this release-group.</b> ${if (disc.isNotEmpty()) "Discogs has one to choose below, or upload one here" else "Nobody has uploaded one yet. Upload one here"} — it is written as <span class="mono">cover.jpg</span> in the album folder and Jellyfin reads it on the next sync.</div><label class="btn sm primary" for="al-upload">Upload…</label></div>""")
             else -> append(artGrid(caa, "cover"))
         }
         if (alMatched(p)) {
             append("""<div class="mu-sec">Candidates · fanart.tv</div>""")
             append(if (fan.isNotEmpty()) artGrid(fan, "cover") else """<div class="tiny muted">fanart.tv has nothing for this album${if (art?.candidates?.isEmpty() != false) " (or no fanart.tv key is set)" else ""}.</div>""")
+            append("""<div class="mu-sec">Candidates · Discogs</div>""")
+            append(when {
+                art == null -> ""
+                art.discogsToken == false -> """<div class="tiny muted">Add a Discogs token in <a href="#/settings?tab=connections">Settings → Music providers</a> to see Discogs images.</div>"""
+                !art.discogsLinked -> """<div class="tiny muted">MusicBrainz links this album to no Discogs release.</div>"""
+                disc.isEmpty() -> """<div class="tiny muted">Discogs has no image for this release.</div>"""
+                else -> artGrid(disc, "cover")
+            })
         }
     }
 }

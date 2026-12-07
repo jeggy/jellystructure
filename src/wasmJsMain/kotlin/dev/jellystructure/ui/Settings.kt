@@ -1642,7 +1642,7 @@ private fun buildLibraryCardHtml(i: Int, lib: LibraryMapping): String {
       </div>""" else if (lib.collectionType.equals("music", ignoreCase = true)) """
       <div class="lib-skip-gov" style="display:flex;gap:6px;align-items:baseline;margin-bottom:6px">
         <span style="font-size:.75rem;color:var(--ink-soft);width:80px;flex-shrink:0">Metadata</span>
-        <span style="font-size:.78rem"><a href="#/settings?tab=connections" title="The Metadata providers card (Music)">MusicBrainz · Covers: Cover Art Archive · Artist images: fanart.tv · Lyrics: LRCLIB</a>
+        <span style="font-size:.78rem"><a href="#/settings?tab=connections" title="The Metadata providers card (Music)">MusicBrainz · Covers: Cover Art Archive, then Discogs · Artist images: fanart.tv, Wikimedia Commons, then Discogs · Lyrics: LRCLIB</a>
           <span style="color:var(--ink-soft)">— music has no language cascade. Not the Music videos library.</span></span>
       </div>""" else """
       <div class="lib-skip-gov" style="display:flex;gap:6px;align-items:center;margin-bottom:6px">

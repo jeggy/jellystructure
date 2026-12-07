@@ -616,9 +616,9 @@ class MusicMediaService(
     suspend fun useAlbumCover(albumId: String, url: String, source: String): Boolean {
         val a = store.album(albumId) ?: return false
         val dest = coverPath(a) ?: return false
-        if (!artwork.downloadTo(url, dest)) return false
+        if (fetchCover(url, dest) != ArtworkFetch.OK) return false
         artwork.markManual(dest)
-        store.putAlbum(a.copy(coverState = MusicArt.FILE, coverSource = source, coverMissingOnCaa = false, updatedAt = nowEpochSec()))
+        store.putAlbum(a.copy(coverState = MusicArt.FILE, coverSource = pickedSource(source), coverMissingOnCaa = false, updatedAt = nowEpochSec()))
         history?.record(a.id, "music_cover", "Cover chosen by hand ($source)")
         refreshInJellyfin(listOf(a), emptyList())
         return true
@@ -627,12 +627,15 @@ class MusicMediaService(
     suspend fun useArtistImage(artistId: String, kind: String, url: String, source: String, credit: String?): Boolean {
         val ar = store.artist(artistId) ?: return false
         val dest = artistImagePath(ar, kind) ?: return false
-        if (!artwork.downloadTo(url, dest)) return false
+        if (fetchCover(url, dest) != ArtworkFetch.OK) return false
         artwork.markManual(dest)
-        store.putArtist(withArt(ar, kind, MusicArt.FILE, source, credit))
+        store.putArtist(withArt(ar, kind, MusicArt.FILE, pickedSource(source), credit))
         refreshInJellyfin(emptyList(), listOf(ar))
         return true
     }
+
+    /** DEB-7916 (FR-277-2a) — *Use* on a Discogs tile records `discogs`, the same word the automatic pass writes. */
+    private fun pickedSource(source: String) = if (source == "Discogs") "discogs" else source
 
     // DEB-5847 (FR-4) — a replaced picture moves `updatedAt`, which is the `?v=` of every grid and page URL, so a
     // day-long cache on a versioned URL never shows the old bytes.
