@@ -68,13 +68,78 @@ text a reader needs.
 **FR-8 — Server-pushed state only.** Every count, chip and badge is read from what the server sent. The page
 derives nothing it does not already derive today.
 
-## Open decisions (answered on DEB-7902 before the build)
+## Owner decisions (2026-12-07, DEB-7902)
 
-1. The direction, chosen from the round's pictures.
-2. Whether a device's technical lines (picture it can take, version and history, stream record) are shown at rest
-   or behind a per-device fold.
-3. Whether the `kids` badge goes. The access line already says *max rating …* for the same policy, and the
-   badge names a concept the product does not have. Dropping it is the one exception FR-1 would allow.
+Rannvá drew three directions (`design/incoming/2026-12-07-users-and-devices/`, commit `9863a5d42`). The owner
+answered in the Decisions tab:
+
+1. **Direction A — person cards, calm at rest.** C (the ledger card) was taller than today's page; B (roster first)
+   failed FR-2.
+2. **A device's technical lines go behind a per-device *Details* fold.**
+3. **The `kids` badge is dropped.** This is the one exception to FR-1.
+
+## Direction A (DEB-7902)
+
+The round's direction A is the drawing of record: `users-kit.js` (`personA` and what it calls) for the markup and
+`users-round.css` for the rules. Where they and this file disagree, this file wins.
+
+**FR-9 — The intro is one sentence.** *Every Jellyfin user with their **Ravilo devices** and **admin web sessions** —
+created, last used, and whether it's connected now.* The rest of today's paragraph moves, word for word, behind
+*How this page works ▾*, which is closed on every load.
+
+**FR-10 — One section header.** *Playing now*, *People* and *Removed in the last seven days* share one treatment:
+the title, its quiet count where it has one, and a rule to the right. *Playing now*'s switch, hint line, table,
+*Ended today* fold and remote are unchanged, except that its column heads and the fold row move from `--ink-dim`
+to `--ink-soft` (FR-7). The removed-users section appears only when the server sent at least one.
+
+**FR-11 — The person card.** Its header holds a larger avatar (photo or initials), the name, the `admin` and
+`restricted` badges, and *Sign out everywhere*. Under the name:
+- one summary line: *N devices · N connected*, then *▶ <title>* for each device that is playing now. The counts
+  and the titles come from the same `devices` the server sent;
+- the access line. When it says *not in Jellyfin*, *policy unknown* or *a device is still on an older policy*,
+  that clause is a warning pill.
+
+A 3 px **status rail** runs down the card's left edge. It is the warning colour when any of that person's devices
+carries an FR-12 warning or the access line carries a warning pill; otherwise the accent gradient when a device is
+playing; otherwise the neutral line. The rail never carries a state on its own: every state it shows is also a
+badge or a sentence inside the card.
+
+**FR-12 — The device row.** Two lines and the warnings, with *Revoke* on the right:
+- the platform glyph (FR-4; eight line glyphs, one stroke weight, `currentColor`), the device name, and the
+  `connected` pill with its dot;
+- the platform word · *last seen …* · *Details ▾*. A cast speaker's platform reads *Chromecast* with an
+  `audio only` badge;
+- when the device is playing, a strip reading *▶ <title>*. **It shows the title only.** The drawing also shows a
+  position and a progress bar, but the overview carries no position, and FR-8 and the non-goals rule out adding
+  one. The position lives in *Playing now*;
+- each FR-2 warning as a strip holding its badge and its full sentence, word for word as today: *Unstable
+  connection: N reconnects in the last hour*; *Ravilo X — N releases behind since …* with the Google Play hint;
+  the `quality` badge with its rebuffers, frozen pictures, dropped frames and link.
+
+**FR-13 — *Details*.** The fold holds a key/value list: *Picture it can take* (today's sentence, without its
+*picture it can take ·* prefix, which the key now carries), *Version* (with the *N versions ▾* toggle and phase
+259's timeline under it), *Created* and *Last seen*. Every device's *Details* starts closed on a page load. The
+ones the admin opens stay open across *Refresh* and a re-render after *Revoke*, the same way FR-267-4 keeps an
+opened device list open.
+
+**FR-14 — The card footer.** One quiet row of folds: *Admin web sessions · N ▾* (only when N > 0),
+*Recently watched ▾* and *Recommended for <name> ▾*. **This amends FR-5's web-session rule:** the sessions move
+inside their fold, and FR-267-3's "three shown, the rest behind one line" applies inside it. The fold starts closed
+and stays open across a re-render, as FR-13 does. History and recommendations stay lazy (FR-5).
+
+**FR-15 — No `kids` badge.** The badge is not rendered. The access line keeps *max rating …*.
+
+**FR-16 — A person with no Ravilo devices** reads *No Ravilo devices.* in place of the device list. The drawing
+adds an *Invite a viewer* link there; it is not built, because the bar already carries that action.
+
+**FR-17 — The badges pass FR-7 on this page.** The shipped `.badge` ink misses 4.5:1 on its own tint (light
+theme: ok, info, warn and bad; dark theme: bad). The page's badges take the round's `usr-lift` modifier. The shared
+`.badge` is not changed here (DEB-7909).
+
+**FR-18 — Promotion.** Direction A's `usr-*` rules, `usr-lift`, the glyphs' sizing and the `--ink-soft` moves move
+from `users-round.css` into `design/app/wf.css`. B's and C's rules (`usr-ros*`, `usr-led*`) and the canvas rules
+(`rnd-*`) do not. `design/app/ravilo-users.html` is redrawn to direction A, and `check-mobile-css.sh` names the new
+rules that replace `.usr-cap`.
 
 ## Non-goals
 
