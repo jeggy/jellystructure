@@ -806,3 +806,65 @@ It reports nothing, starts no `startPlayback`, and *Playing now* does not show i
 watched state the end-of-play stop already wrote. This answers the gap the 2026-10-13 build notes named (*A scrub back
 out of the end is not covered*) and closes DEB-808 with nothing to build. Pressing Play on the item again is a new play
 and a new session, exactly as today.
+
+## Amendment 2026-12-08 — a play sent to a screen signed in as someone else is not "stopped" (DEB-7917)
+
+Found on DEB-7915. A phone picked *Stue TV* in *Play on a TV*; the TV app is signed in as another household member. The
+TV opened the film one second later under its own account, as every Ravilo app plays: the `session_load` carries no
+user, and the TV reports with its own device token. That report reached `onStart` with the sender's `starting` row
+live on the TV, owned by a different user, so `startDecision` chose `Replace`: the sender's row ended `replaced` with
+`ended_by` set to the TV's person, and a fresh session was minted with `started_by_device_id` = the TV. The phone's
+remote then read *{person} stopped it · Stopped on Stue TV* (FR-R372-5's ended lines: any `ended_by` reads
+`session.stopped_by`) while the film played on. The viewer read that as "nothing was sent" and walked away from it.
+
+The row was wrong, not the words: nothing was stopped. The play the server sent arrived, under the account the screen
+is signed in as. So the fix is in the server's start rule, and the ended-lines rule stays as written.
+
+**FR-R372-16 — the screen that answers a load takes the session over; it does not replace it.** When a Ravilo app
+reports a start and the live session on that place and lane is a load this server sent there (a `starting` row with a
+`load_deadline`, FR-R370-3) whose current item is the one reported, the app **joins** that session whatever account it
+is signed in as. If the accounts differ, the session's `owner_user_id` and owner name become the reporting app's —
+R368 defines the owner as *the Jellyfin user whose account plays it*, and that is now the screen's. Everything else
+holds:
+
+- the session **keeps its id**, so the sender's remote, bar and *Playing everywhere* row stay attached (the same promise
+  FR-R372-2 makes for a move);
+- `started_by_device_id` **stays the sender**; it records who sent the play, not whose account plays it, and the admin
+  timeline keeps naming the phone;
+- it never enters `ended`, so no `ended_by` is written and no ended line is shown.
+
+What the sender sees is FR-R372-5's existing *someone else's* state, worded by the strings that already ship: the place
+line *Stue TV* and *{person} is watching* (`session.person_watching`; `session.person_listening` for music and books),
+with the title. Whether the sender can still pause or stop it is `controllableBy` as today (the household switch, 304);
+whether the device that sent a play keeps control of it on another account's screen is an owner question on DEB-7917
+and is not changed here.
+
+**A real replacement still reads as one.** If the screen reports a different item (someone on the sofa picked
+something else inside the 10 s) or the row is not a load this server sent, `Replace` stands, the sender's row ends
+`replaced` with `ended_by`, and *{person} stopped it* is the truth.
+
+**A move onto such a screen follows the same rule.** FR-R372-2's move already keeps the id; when the new place is
+signed in as another account, the owner becomes that account in the same step, for the same reason. Before this a moved
+row kept the sender as owner while the screen's account played it, which no other rule assumes.
+
+**Not changed:** what the screen plays under (its own account — a play does not carry the sender's credential, and 236's
+per-user pairing is not this road); `session.stopped_by`'s words; which screens *Play on a TV* lists. The last is the
+owner's on DEB-7917, because a viewer would notice it.
+
+**No wire change.** No field is added, removed or retyped; `owner`, `mine` and `controllable` are already on
+`SessionView` and already change per viewer. An installed client gets the fixed behaviour from the server alone.
+
+### Acceptance (this amendment)
+
+1. Phone signed in as A sends a film to a screen app signed in as B. After the screen reports: one live session, the
+   **same id** the start returned, `owner` B, `started_by_device_id` the phone, no `ended` event and no row with
+   `end_reason = 'replaced'`. A's remote shows the place and *{B} is watching*, never *{B} stopped it*.
+2. The same with the screen signed in as A: unchanged (it was already a join).
+3. The screen reports a **different** item inside the load window: A's row ends `replaced` by B, as today.
+4. A *Move to…* of A's session onto B's screen: the id is kept, the owner becomes B, the old place stops.
+
+### Tests (this amendment)
+
+- `tv/PlaybackSessionsTest` (server, `linuxX64Test`) — the four cases above on the injected clock, including the
+  `startDecision` boundary (a `starting` row with no `load_deadline` is not a sent load and still replaces).
+- The device leg (a phone and a TV on two accounts) goes on the QA queue after the build; it is not a condition of it.
