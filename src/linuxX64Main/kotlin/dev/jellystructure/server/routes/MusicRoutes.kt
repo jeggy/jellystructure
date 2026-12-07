@@ -188,11 +188,11 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
 
         get("/album/{id}/artwork") {
             val a = music.store.album(call.parameters["id"]!!) ?: return@get call.respond(HttpStatusCode.NotFound)
-            val cands = media.albumCandidates(a.id) ?: return@get call.respond(HttpStatusCode.BadGateway, mapOf("error" to "The Cover Art Archive didn't answer"))
+            val art = media.albumArtwork(a.id) ?: return@get call.respond(HttpStatusCode.BadGateway, mapOf("error" to "The Cover Art Archive didn't answer"))
             val inUse = media.existingCover(a)
             call.respond(MusicArtworkDto(
                 inUse = inUse?.substringAfterLast('/'), inUseBytes = inUse?.let { fileSize(it) }, locked = media.isLocked(media.coverPath(a)),
-                source = a.coverSource, candidates = cands,
+                source = a.coverSource, candidates = art.candidates, discogsToken = art.discogsToken, discogsLinked = art.discogsLinked,
             ))
         }
         post("/album/{id}/artwork/use") {
@@ -214,13 +214,14 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
 
         get("/artist/{id}/artwork") {
             val a = music.store.artist(call.parameters["id"]!!) ?: return@get call.respond(HttpStatusCode.NotFound)
-            val cands = media.artistCandidates(a.id) ?: emptyList()
+            val art = media.artistArtwork(a.id)
             call.respond(MusicArtistArtworkDto(
                 thumb = media.existingArtistImage(a, "thumb")?.substringAfterLast('/'),
                 background = media.existingArtistImage(a, "background")?.substringAfterLast('/'),
                 logo = media.existingArtistImage(a, "logo")?.substringAfterLast('/'),
                 locked = listOf("thumb", "background", "logo").filter { media.isLocked(media.artistImagePath(a, it)) },
-                credit = a.imageCredit, candidates = cands, fanartKey = media.fanart.available,
+                credit = a.imageCredit, candidates = art.candidates, fanartKey = media.fanart.available,
+                discogsToken = art.discogsToken, discogsLinked = art.discogsLinked,
             ))
         }
         post("/artist/{id}/artwork/use") {
@@ -702,11 +703,13 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
                 musicbrainzContactEffective = cfg.musicbrainz.effectiveContact, musicbrainzRate = cfg.musicbrainz.ratePerSec,
                 musicbrainzLast = matcher.mb.lastOutcome,
                 acoustIdKeySet = cfg.apiKeys.acoustidClientKey.isNotBlank(), fanartKeySet = cfg.apiKeys.fanartTvKey.isNotBlank(),
+                discogsTokenSet = cfg.apiKeys.discogsToken.isNotBlank(),
                 lyricsEnabled = cfg.music.fetchLyrics,
                 writeTags = cfg.music.writeTags, keepId3Version = cfg.music.keepId3Version,   // Phase 284 (FR-284-8)
                 keepUnmanagedFrames = cfg.music.keepUnmanagedFrames, taggerAvailable = music.tags?.available() == true,
                 acoustIdCheck = dev.jellystructure.music.ProviderKeyChecks.acoustId.last(cfg.apiKeys.acoustidClientKey),
                 fanartCheck = dev.jellystructure.music.ProviderKeyChecks.fanart.last(cfg.apiKeys.fanartTvKey),
+                discogsCheck = dev.jellystructure.music.ProviderKeyChecks.discogs.last(cfg.apiKeys.discogsToken),
             ))
         }
         put("/providers") {
@@ -720,6 +723,7 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
                 apiKeys = cur.apiKeys.copy(
                     acoustidClientKey = req.acoustIdKey?.trim() ?: cur.apiKeys.acoustidClientKey,
                     fanartTvKey = req.fanartKey?.trim() ?: cur.apiKeys.fanartTvKey,
+                    discogsToken = req.discogsToken?.trim() ?: cur.apiKeys.discogsToken,
                 ),
                 music = cur.music.copy(fetchLyrics = req.lyricsEnabled ?: cur.music.fetchLyrics, writeTags = req.writeTags ?: cur.music.writeTags,
                     keepId3Version = req.keepId3Version ?: cur.music.keepId3Version, keepUnmanagedFrames = req.keepUnmanagedFrames ?: cur.music.keepUnmanagedFrames),
@@ -731,6 +735,7 @@ fun Route.musicRoutes(configStore: ConfigStore, music: MusicPipeline, appScope: 
             val keys = configStore.current.apiKeys
             val checks = dev.jellystructure.music.ProviderKeyChecks
             val check = when (call.parameters["name"]) {
+                "discogs" -> keys.discogsToken.takeIf { it.isNotBlank() }?.let { checks.checkDiscogs(it) } ?: return@post call.respond(ProviderTestResult("No token yet"))
                 "fanart" -> keys.fanartTvKey.takeIf { it.isNotBlank() }?.let { checks.checkFanart(it) } ?: return@post call.respond(ProviderTestResult("No project key yet"))
                 "acoustid" -> keys.acoustidClientKey.takeIf { it.isNotBlank() }?.let { checks.checkAcoustId(it) } ?: return@post call.respond(ProviderTestResult("No client key yet"))
                 else -> return@post call.respond(ProviderTestResult(matcher.test(call.parameters["name"]!!)))

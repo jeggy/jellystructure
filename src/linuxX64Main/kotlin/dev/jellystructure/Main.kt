@@ -323,13 +323,14 @@ fun main(): Unit = runBlocking {
         }
     }
     val mediaHistory = MediaHistory(db)
+    val musicBrainz = dev.jellystructure.music.MusicBrainzClient(configStore)   // one client, one 1 req/s limiter, shared by the matcher and the artwork step (DEB-7916)
     val musicPipeline = dev.jellystructure.media.MusicPipeline(
         scanner = dev.jellystructure.music.MusicScanner(configStore, jellyfinClient, musicStore, history = mediaHistory),
         store = musicStore,
         // Phase 276 — MusicBrainz at one request a second, AcoustID only with a key.
         matcher = dev.jellystructure.music.MusicMatchService(
             musicStore,
-            dev.jellystructure.music.MusicBrainzClient(configStore),
+            musicBrainz,
             dev.jellystructure.music.AcoustIdClient({ configStore.current.apiKeys.acoustidClientKey }),
             configStore,
             fingerprint = { path -> dev.jellystructure.media.FfmpegRunner.acoustIdFingerprint(path) },
@@ -341,6 +342,8 @@ fun main(): Unit = runBlocking {
             dev.jellystructure.music.FanartTvClient { configStore.current.apiKeys.fanartTvKey },
             mediaHistory,
             dev.jellystructure.media.KnownFailures(db),
+            dev.jellystructure.music.DiscogsClient { configStore.current.apiKeys.discogsToken },
+            musicBrainz,
         ),
         // Phase 280 — audiobooks: the folder is the book.
         audiobooks = dev.jellystructure.audiobooks.AudiobooksScanner(configStore, jellyfinClient, dev.jellystructure.audiobooks.AudiobooksStore(db), tags = musicStore, history = mediaHistory),

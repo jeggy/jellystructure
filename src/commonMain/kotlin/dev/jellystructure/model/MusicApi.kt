@@ -84,6 +84,8 @@ data class MusicProvidersDto(
     @SerialName("musicbrainz_last") val musicbrainzLast: String? = null,
     @SerialName("acoustid_key_set") val acoustIdKeySet: Boolean,
     @SerialName("fanart_key_set") val fanartKeySet: Boolean,
+    /** DEB-7916 (FR-277-1d) — whether a Discogs token is saved; the token itself is never sent. */
+    @SerialName("discogs_token_set") val discogsTokenSet: Boolean = false,
     /** Phase 277 (FR-277-8) — the *Fetch lyrics* switch. */
     @SerialName("lyrics_enabled") val lyricsEnabled: Boolean = true,
     // Phase 284 (FR-284-8)
@@ -94,6 +96,8 @@ data class MusicProvidersDto(
     /** 2026-09-28 amendment — the saved key's last real check; null = no key, or this key not checked yet. */
     @SerialName("acoustid_check") val acoustIdCheck: ProviderKeyCheck? = null,
     @SerialName("fanart_check") val fanartCheck: ProviderKeyCheck? = null,
+    /** DEB-7916 (FR-277-1d) — the Discogs token's last real check; null = no token, or this one not checked yet. */
+    @SerialName("discogs_check") val discogsCheck: ProviderKeyCheck? = null,
 )
 
 /** Phase 276/281 (2026-09-28 amendment) — what a provider answered when a key was really used: [ok] it accepted the
@@ -117,7 +121,7 @@ data class MusicArtCandidate(
     val kind: String,
     val url: String,
     val thumb: String = url,
-    /** `Cover Art Archive` / `fanart.tv` / `Wikimedia Commons`. */
+    /** `Cover Art Archive` / `fanart.tv` / `Wikimedia Commons` / `Discogs`. */
     val source: String,
     val approved: Boolean = true,
     val credit: String? = null,
@@ -131,6 +135,10 @@ data class MusicArtworkDto(
     val locked: Boolean = false,
     val source: String? = null,
     val candidates: List<MusicArtCandidate> = emptyList(),
+    /** DEB-7916 (FR-277-2a) — what the *Candidates · Discogs* group says when it is empty: a token is saved, and
+     *  MusicBrainz links the album to a Discogs release or master. */
+    @SerialName("discogs_token") val discogsToken: Boolean = false,
+    @SerialName("discogs_linked") val discogsLinked: Boolean = false,
 )
 
 /** FR-277-2 — an artist's Artwork tab: thumb (1:1), background (16:9), logo (transparent). */
@@ -143,6 +151,9 @@ data class MusicArtistArtworkDto(
     val credit: String? = null,
     val candidates: List<MusicArtCandidate> = emptyList(),
     @SerialName("fanart_key") val fanartKey: Boolean = false,
+    /** DEB-7916 (FR-277-2a) — as on [MusicArtworkDto]: a token is saved, and MusicBrainz links the artist to Discogs. */
+    @SerialName("discogs_token") val discogsToken: Boolean = false,
+    @SerialName("discogs_linked") val discogsLinked: Boolean = false,
 )
 
 @Serializable data class MusicArtUseRequest(val url: String, val kind: String = "front", val source: String = "manual", val credit: String? = null)
@@ -159,6 +170,8 @@ data class MusicProvidersUpdate(
     /** Absent = keep; "" = remove the saved key. */
     @SerialName("acoustid_key") val acoustIdKey: String? = null,
     @SerialName("fanart_key") val fanartKey: String? = null,
+    /** DEB-7916 — absent = keep; "" = remove the saved token. */
+    @SerialName("discogs_token") val discogsToken: String? = null,
     @SerialName("lyrics_enabled") val lyricsEnabled: Boolean? = null,
     // Phase 284 (FR-284-8) — the switch and its two sub-choices.
     @SerialName("write_tags") val writeTags: Boolean? = null,

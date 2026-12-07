@@ -40,10 +40,16 @@ class MusicMediaService(
     private val history: MediaHistory? = null,
     // DEB-5537 (FR-1) — a cover the Cover Art Archive answered 404 for is not asked for again by the scheduled pass.
     private val knownFailures: KnownFailures? = null,
+    // DEB-7916 (FR-277-1c) — Discogs, the last source; it reaches an album through MusicBrainz's own release link.
+    val discogs: DiscogsClient = DiscogsClient { "" },
+    private val mb: MusicBrainzClient? = null,
 ) {
     /** Seams for the covers' tests: the download, and whether the Archive lists no front image for an album. */
     internal var fetchCover: suspend (url: String, dest: String) -> ArtworkFetch = { url, dest -> artwork.downloadResult(url, dest) }
-    internal var noFrontOnCaa: suspend (MusicAlbum) -> Boolean = { a -> CoverArtArchive.images(a.releaseMbid, a.releaseGroupMbid)?.none { it.kind == "front" } == true }
+    /** Seam for the artist pictures' tests: the Wikimedia Commons file behind an `image` link. */
+    internal var commonsPicture: suspend (filePageUrl: String) -> MusicArtCandidate? = { WikimediaCommons.picture(it) }
+    internal var caaImages: suspend (releaseMbid: String?, releaseGroupMbid: String?) -> List<MusicArtCandidate>? = { r, g -> CoverArtArchive.images(r, g) }
+    internal var noFrontOnCaa: suspend (MusicAlbum) -> Boolean = { a -> caaImages(a.releaseMbid, a.releaseGroupMbid)?.none { it.kind == "front" } == true }
 
     companion object {
         private val COVER_FILES = listOf("cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg", "folder.png", "front.jpg", "front.png")
@@ -109,51 +115,79 @@ class MusicMediaService(
         var covers = 0; var noCover = 0; var pictures = 0; var bios = 0
         val changedAlbums = mutableListOf<MusicAlbum>()
         val notOnCaa = knownFailures?.pass(KnownFailures.COVER_ART, "covers the Cover Art Archive does not have")
+        val notOnDiscogs = knownFailures?.pass(KnownFailures.DISCOGS_ART, "pictures Discogs does not have")
+        var fromDiscogs = 0
+        discogs.newPass()
         for (a in snap.albums.values.filter { it.missingSince == null && it.matchState == MusicMatch.MATCHED && it.releaseGroupMbid != null && (albumIds == null || it.id in albumIds) }) {
             val dest = coverPath(a) ?: continue
             if (isLocked(dest)) continue
-            if (!scopeAll && a.coverState == MusicArt.FILE) continue
+            // FR-277-1c.5 — a cover that came from Discogs counts as missing to the sources before it.
+            val discogsFile = a.coverState == MusicArt.FILE && a.coverSource == "discogs"
+            if (!scopeAll && a.coverState == MusicArt.FILE && !discogsFile) continue
             val url = CoverArtArchive.frontUrl(a.releaseGroupMbid!!)
             // FR-1 — only the scheduled pass leaves a known 404 alone; the Library's Fetch covers is an operator action and asks again.
-            if (scheduled && knownFailures?.skip(KnownFailures.COVER_ART, url, 0, 0, notOnCaa) == true) {
-                if (a.coverMissingOnCaa) noCover++
-                continue
-            }
-            val fetched = fetchCover(url, dest)
-            val ok = fetched == ArtworkFetch.OK
-            if (ok) {
-                knownFailures?.forget(KnownFailures.COVER_ART, url)
-                covers++
-                store.putAlbum(a.copy(coverState = MusicArt.FILE, coverSource = "caa", coverMissingOnCaa = false, updatedAt = nowEpochSec()))
-                changedAlbums += a
-                history?.record(a.id, "music_cover", "Cover from the Cover Art Archive")
-            } else {
+            val knownOnCaa = scheduled && knownFailures?.skip(KnownFailures.COVER_ART, url, 0, 0, notOnCaa) == true
+            val noFront: Boolean
+            if (knownOnCaa) noFront = a.coverMissingOnCaa
+            else {
+                val fetched = fetchCover(url, dest)
+                if (fetched == ArtworkFetch.OK) {
+                    knownFailures?.forget(KnownFailures.COVER_ART, url)
+                    covers++
+                    store.putAlbum(a.copy(coverState = MusicArt.FILE, coverSource = "caa", coverMissingOnCaa = false, updatedAt = nowEpochSec()))
+                    changedAlbums += a
+                    history?.record(a.id, "music_cover", "Cover from the Cover Art Archive")
+                    continue
+                }
                 // FR-1 — the Archive's own answer that the image is not there will not change by asking again; the downloader's WARN is the one line.
                 if (fetched == ArtworkFetch.NOT_FOUND) knownFailures?.record(KnownFailures.COVER_ART, url, 0, 0, "HTTP 404")
-                if (noFrontOnCaa(a)) {
-                    noCover++
-                    if (!a.coverMissingOnCaa) store.putAlbum(a.copy(coverMissingOnCaa = true))
+                noFront = noFrontOnCaa(a)
+                if (noFront && !a.coverMissingOnCaa) store.putAlbum(a.copy(coverMissingOnCaa = true))
+            }
+            if (!noFront) continue
+            // FR-277-1c — Discogs, only when the Archive has no front, and never over a file another source wrote.
+            if (discogs.available && !discogs.stopped && (a.coverState != MusicArt.FILE || (discogsFile && scopeAll))) {
+                if (discogsCover(store.album(a.id) ?: a, dest, scheduled, notOnDiscogs)) {
+                    covers++; fromDiscogs++; changedAlbums += a
+                    continue
                 }
             }
+            noCover++
         }
         notOnCaa?.log()   // FR-4 — one line for the pass, counts only
+        notOnDiscogs?.log()
         val changedArtists = mutableListOf<MusicArtist>()
         for (ar in snap.artists.values.filter { it.missingSince == null && it.matchState == MusicMatch.MATCHED && it.mbid != null && (artistIds == null || it.id in artistIds) }) {
             var updated = ar
             if (ar.path != null) {
                 val fa = if (fanart.available) fanart.artist(ar.mbid!!) else null
+                // FR-277-1c.5 — a picture that came from Discogs counts as missing to the sources before it.
+                val discogsFile = ar.imageState == MusicArt.FILE && ar.imageSource == "discogs"
+                val thumbState = if (discogsFile) MusicArt.NONE else ar.imageState
                 suspend fun put(kind: String, url: String?, state: String): Boolean {
                     val dest = artistImagePath(ar, kind) ?: return false
                     if (url == null || isLocked(dest) || (!scopeAll && state == MusicArt.FILE)) return false
-                    return artwork.downloadTo(url, dest)
+                    return fetchCover(url, dest) == ArtworkFetch.OK
                 }
+                var gotThumb = false
                 if (fa != null) {
-                    if (put("thumb", fa.thumbs.firstOrNull()?.url, ar.imageState)) { updated = updated.copy(imageState = MusicArt.FILE, imageSource = "fanart.tv", imageCredit = null, updatedAt = nowEpochSec()); pictures++ }
+                    if (put("thumb", fa.thumbs.firstOrNull()?.url, thumbState)) { gotThumb = true; updated = updated.copy(imageState = MusicArt.FILE, imageSource = "fanart.tv", imageCredit = null, updatedAt = nowEpochSec()); pictures++ }
                     if (put("background", fa.backgrounds.firstOrNull()?.url, ar.backdropState)) updated = updated.copy(backdropState = MusicArt.FILE, updatedAt = nowEpochSec())
                     if (put("logo", fa.logos.firstOrNull()?.url, ar.logoState)) updated = updated.copy(logoState = MusicArt.FILE, updatedAt = nowEpochSec())
-                } else if (ar.imageState != MusicArt.FILE || scopeAll) {
-                    ar.urls["image"]?.let { WikimediaCommons.picture(it) }?.let { pic ->
-                        if (put("thumb", pic.url, ar.imageState)) { updated = updated.copy(imageState = MusicArt.FILE, imageSource = "commons", imageCredit = pic.credit, updatedAt = nowEpochSec()); pictures++ }
+                }
+                // FR-277-1b — fanart.tv's thumb, then Commons (with a fanart.tv key too), then Discogs.
+                val thumbDest = artistImagePath(ar, "thumb")
+                val thumbWanted = !gotThumb && thumbDest != null && !isLocked(thumbDest) && (scopeAll || thumbState != MusicArt.FILE)
+                if (thumbWanted) {
+                    ar.urls["image"]?.let { commonsPicture(it) }?.let { pic ->
+                        if (put("thumb", pic.url, thumbState)) { gotThumb = true; updated = updated.copy(imageState = MusicArt.FILE, imageSource = "commons", imageCredit = pic.credit, updatedAt = nowEpochSec()); pictures++ }
+                    }
+                }
+                if (thumbWanted && !gotThumb && discogs.available && !discogs.stopped && !MusicBrainzSpecialArtists.isSpecial(ar.mbid) &&
+                    (ar.imageState != MusicArt.FILE || (discogsFile && scopeAll))) {
+                    if (discogsArtistPicture(ar, thumbDest!!, scheduled, notOnDiscogs)) {
+                        updated = updated.copy(imageState = MusicArt.FILE, imageSource = "discogs", imageCredit = null, updatedAt = nowEpochSec())
+                        pictures++; fromDiscogs++
                     }
                 }
             }
@@ -170,7 +204,75 @@ class MusicMediaService(
             if (noCover > 0) "$noCover without a cover on the Cover Art Archive" else "",
             if (pictures > 0) "$pictures artist pictures" else "",
             if (bios > 0) "$bios biographies" else "",
+            if (fromDiscogs > 0) "$fromDiscogs from Discogs" else "",
         ))
+    }
+
+    // ── Discogs (DEB-7916, FR-277-1c) ──
+
+    private class DiscogsTarget(val album: MusicAlbum, val ref: DiscogsUrl.Ref?)
+
+    /**
+     * The Discogs page of a matched album, through MusicBrainz only: the release id kept on the album, else the release's own
+     * `discogs` URL relationship (read once, and kept), else the `discogs` master link of the release-group. Null ref = MusicBrainz
+     * links no Discogs page. [persist] false reads without writing the album (the Artwork tab's GET).
+     */
+    private suspend fun discogsTargetOf(a: MusicAlbum, persist: Boolean): DiscogsTarget {
+        val mbid = a.releaseMbid
+        if (a.discogsReleaseId != null && a.discogsForRelease == mbid) return DiscogsTarget(a, DiscogsUrl.Ref(DiscogsUrl.Kind.RELEASE, a.discogsReleaseId))
+        var cur = a
+        if (mbid != null && mb != null && configStore.current.musicbrainz.enabled) {
+            val link = mb.releaseUrlRels(mbid)?.let { MusicScoring.urls(it.relations)["discogs"] }?.let { DiscogsUrl.parse(it) }?.takeIf { it.kind == DiscogsUrl.Kind.RELEASE }
+            if (link != null) {
+                cur = a.copy(discogsReleaseId = link.id, discogsForRelease = mbid)
+                if (persist) store.putAlbum(cur)
+                return DiscogsTarget(cur, link)
+            }
+        }
+        return DiscogsTarget(cur, DiscogsUrl.parse(a.urls["discogs"])?.takeIf { it.kind == DiscogsUrl.Kind.MASTER })
+    }
+
+    /** One Discogs lookup for an album's cover: true = `cover.jpg` was written from Discogs's `primary` image (else the first). */
+    private suspend fun discogsCover(a: MusicAlbum, dest: String, scheduled: Boolean, pass: KnownFailures.Pass?): Boolean {
+        // MusicBrainz links no Discogs page: asked again after a week, or by the operator's Fetch covers.
+        val none = "no-link/${a.releaseMbid ?: a.releaseGroupMbid}"
+        if (scheduled && knownFailures?.skip(KnownFailures.DISCOGS_ART, none, 0, 0, pass) == true) return false
+        val target = discogsTargetOf(a, persist = true)
+        val ref = target.ref
+        if (ref == null) {
+            knownFailures?.record(KnownFailures.DISCOGS_ART, none, 0, 0, "no Discogs link on MusicBrainz")
+            return false
+        }
+        val cur = target.album
+        if (!discogsImage(ref, "front", "other", scheduled, pass, dest)) return false
+        store.putAlbum(cur.copy(coverState = MusicArt.FILE, coverSource = "discogs", updatedAt = nowEpochSec()))
+        history?.record(a.id, "music_cover", "Cover from Discogs")
+        return true
+    }
+
+    /** One Discogs lookup for an artist's picture: true = `folder.jpg` was written from Discogs's `primary` image (else the first). */
+    private suspend fun discogsArtistPicture(ar: MusicArtist, dest: String, scheduled: Boolean, pass: KnownFailures.Pass?): Boolean {
+        val ref = DiscogsUrl.parse(ar.urls["discogs"])?.takeIf { it.kind == DiscogsUrl.Kind.ARTIST } ?: return false
+        return discogsImage(ref, "thumb", "thumb", scheduled, pass, dest)
+    }
+
+    /** Ask Discogs for [ref]'s images and download the first to [dest]. False = nothing written (a 404 or an empty page is a known failure). */
+    private suspend fun discogsImage(ref: DiscogsUrl.Ref, primaryKind: String, otherKind: String, scheduled: Boolean, pass: KnownFailures.Pass?, dest: String): Boolean {
+        val input = ref.input
+        if (scheduled && knownFailures?.skip(KnownFailures.DISCOGS_ART, input, 0, 0, pass) == true) return false
+        val answer = discogs.images(ref, primaryKind, otherKind)
+        when (answer.outcome) {
+            DiscogsClient.Outcome.NOT_FOUND -> { knownFailures?.record(KnownFailures.DISCOGS_ART, input, 0, 0, "HTTP 404"); return false }
+            DiscogsClient.Outcome.NO_IMAGE -> { knownFailures?.record(KnownFailures.DISCOGS_ART, input, 0, 0, "no image"); return false }
+            DiscogsClient.Outcome.OK -> Unit
+            else -> return false
+        }
+        val first = answer.images.first()
+        discogs.pace()
+        val fetched = fetchCover(first.url, dest)
+        if (fetched == ArtworkFetch.OK) { knownFailures?.forget(KnownFailures.DISCOGS_ART, input); return true }
+        if (fetched == ArtworkFetch.NOT_FOUND) knownFailures?.record(KnownFailures.DISCOGS_ART, input, 0, 0, "HTTP 404")
+        return false
     }
 
     // ── fetch_lyrics (FR-277-8) ──
@@ -479,20 +581,36 @@ class MusicMediaService(
 
     // ── the admin's own picks (FR-277-2) ──
 
-    suspend fun albumCandidates(albumId: String): List<MusicArtCandidate>? {
-        val a = store.album(albumId) ?: return emptyList()
-        if (a.releaseGroupMbid == null) return emptyList()
-        val caa = CoverArtArchive.images(a.releaseMbid, a.releaseGroupMbid) ?: return null
+    /** What an Artwork tab shows: every source's pictures, and what the *Candidates · Discogs* group says when it has none (FR-277-2a). */
+    data class Candidates(val candidates: List<MusicArtCandidate>, val discogsToken: Boolean = false, val discogsLinked: Boolean = false)
+
+    suspend fun albumCandidates(albumId: String): List<MusicArtCandidate>? = albumArtwork(albumId)?.candidates
+
+    /** Null = the Cover Art Archive did not answer. Discogs images follow fanart.tv's, with `source = "Discogs"`. */
+    suspend fun albumArtwork(albumId: String): Candidates? {
+        val a = store.album(albumId) ?: return Candidates(emptyList())
+        if (a.releaseGroupMbid == null) return Candidates(emptyList())
+        val caa = caaImages(a.releaseMbid, a.releaseGroupMbid) ?: return null
         val fa = a.albumArtists.firstNotNullOfOrNull { store.artist(it.artistId)?.mbid }?.let { if (fanart.available) fanart.artist(it) else null }
-        return caa + fa?.albums?.get(a.releaseGroupMbid).orEmpty()
+        var linked = false
+        val dg = if (discogs.available) {
+            val ref = discogsTargetOf(a, persist = false).ref
+            linked = ref != null
+            ref?.let { discogs.images(it, "front", "other").images }.orEmpty()
+        } else emptyList()
+        return Candidates(caa + fa?.albums?.get(a.releaseGroupMbid).orEmpty() + dg, discogs.available, linked)
     }
 
-    suspend fun artistCandidates(artistId: String): List<MusicArtCandidate>? {
-        val ar = store.artist(artistId) ?: return emptyList()
+    suspend fun artistCandidates(artistId: String): List<MusicArtCandidate>? = artistArtwork(artistId).candidates
+
+    suspend fun artistArtwork(artistId: String): Candidates {
+        val ar = store.artist(artistId) ?: return Candidates(emptyList())
         val out = mutableListOf<MusicArtCandidate>()
         ar.mbid?.let { if (fanart.available) fanart.artist(it) else null }?.let { out += it.thumbs + it.backgrounds + it.logos }
-        ar.urls["image"]?.let { WikimediaCommons.picture(it) }?.let { out += it }
-        return out
+        ar.urls["image"]?.let { commonsPicture(it) }?.let { out += it }
+        val ref = DiscogsUrl.parse(ar.urls["discogs"])?.takeIf { it.kind == DiscogsUrl.Kind.ARTIST && !MusicBrainzSpecialArtists.isSpecial(ar.mbid) }
+        if (discogs.available && ref != null) out += discogs.images(ref, "thumb", "thumb").images
+        return Candidates(out, discogs.available, ref != null)
     }
 
     suspend fun useAlbumCover(albumId: String, url: String, source: String): Boolean {

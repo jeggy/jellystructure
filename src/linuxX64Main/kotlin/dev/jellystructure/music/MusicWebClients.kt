@@ -75,7 +75,7 @@ object CoverArtArchive {
 }
 
 /** FR-277-1/2 — fanart.tv (needs a project key): artist thumbs, backgrounds, logos, and per-album covers and CD art. */
-class FanartTvClient(private val key: () -> String) {
+open class FanartTvClient(private val key: () -> String) {
     private val limiter = FixedRateLimiter(2.0, burst = 2.0)
     val available: Boolean get() = key().isNotBlank()
 
@@ -83,7 +83,7 @@ class FanartTvClient(private val key: () -> String) {
 
     /** Null = no key or no answer. The v3 answer carries `albums` as a map keyed by release-group id (v3.2 made it an
      *  array); both are read. */
-    suspend fun artist(artistMbid: String): Artist? {
+    open suspend fun artist(artistMbid: String): Artist? {
         val k = key().ifBlank { return null }
         limiter.acquire()
         // The answer also tells the providers card whether the key works (a 401 turns its dot red).
@@ -102,6 +102,105 @@ class FanartTvClient(private val key: () -> String) {
             else -> Unit
         }
         return Artist(list(o["artistthumb"], "thumb"), list(o["artistbackground"], "background"), list(o["hdmusiclogo"], "logo") + list(o["musiclogo"], "logo"), albums)
+    }
+}
+
+/** DEB-7916 (FR-277-1c) — a Discogs page as MusicBrainz links it: `/release/`, `/master/` or `/artist/` and the number, any slug ignored. */
+object DiscogsUrl {
+    enum class Kind(val path: String) { RELEASE("release"), MASTER("master"), ARTIST("artist") }
+    data class Ref(val kind: Kind, val id: Long) { val input get() = "${kind.path}/$id" }
+
+    private val SHAPE = Regex("^https?://(?:www\\.)?discogs\\.com/(release|master|artist)/(\\d+)(?:[-/?#].*)?$")
+
+    fun parse(url: String?): Ref? {
+        val m = SHAPE.find(url?.trim() ?: return null) ?: return null
+        val id = m.groupValues[2].toLongOrNull() ?: return null
+        return Ref(Kind.entries.first { it.path == m.groupValues[1] }, id)
+    }
+}
+
+/**
+ * DEB-7916 (FR-277-1c.2) — MusicBrainz's special-purpose artists (`musicbrainz.org/doc/Style/Unknown_and_untitled/Special_purpose_artist`,
+ * read 2026-12-07). Their Discogs page is a placeholder, not a picture of anyone, so none of these is ever sent to Discogs.
+ */
+object MusicBrainzSpecialArtists {
+    val MBIDS: Set<String> = setOf(
+        "89ad4ac3-39f7-470e-963a-56509c546377",   // Various Artists
+        "125ec42a-7229-4250-afc5-e057484327fe",   // [unknown]
+        "f731ccc4-e22a-43af-a747-64213329e088",   // [anonymous]
+        "33cf029c-63b0-41a0-9855-be2a3665fb3b",   // [data]
+        "314e1c25-dde7-4e4d-b2f4-0a7b9f7c56dc",   // [dialogue]
+        "eec63d3c-3b81-4ad4-b1e4-7c147d4d2b61",   // [no artist]
+        "9be7f096-97ec-4615-8957-8d40b5dcbc41",   // [traditional]
+        "66ea0139-149f-4a0c-8fbf-5ea9ec4a6e49",   // [Disney]
+        "7e84f845-ac16-41fe-9ff8-df12eb32af55",   // MusicBrainz Test Artist
+        "80a8851f-444c-4539-892b-ad2a49292aa9",   // [language instruction]
+        "90068d37-bae7-4292-be4a-704c145bd616",   // [church chimes]
+        "a0ef7e1d-44ff-4039-9435-7d5fefdeecc9",   // [theatre]
+    )
+    fun isSpecial(mbid: String?): Boolean = mbid != null && mbid.lowercase() in MBIDS
+}
+
+/**
+ * DEB-7916 (FR-277-1c, FR-277-1d) — Discogs, the last source for an album cover or an artist picture. Needs a personal
+ * access token (`Authorization: Discogs token=…`; without one every call is a 401). **One request a second, image
+ * downloads included** ([pace]); a 429 ends Discogs for the rest of the pass ([stopped], until [newPass]).
+ */
+open class DiscogsClient(private val limiter: FixedRateLimiter = FixedRateLimiter(1.0), private val token: () -> String) {
+    val available: Boolean get() = token().isNotBlank()
+
+    @kotlin.concurrent.Volatile var stopped: Boolean = false
+        private set
+
+    /** A new artwork pass starts: a 429 from the last one no longer applies. */
+    fun newPass() { stopped = false }
+
+    /** An image download is one of the second's requests, too. */
+    open suspend fun pace() = limiter.acquire()
+
+    enum class Outcome { OK, NO_IMAGE, NOT_FOUND, RATE_LIMITED, FAILED }
+    /** [images] are the page's pictures, the `primary` one first. */
+    data class Answer(val outcome: Outcome, val images: List<MusicArtCandidate> = emptyList())
+
+    /** Seam for the tests' fake HTTP layer: `(url, Authorization) → (status, body)`; a null status is no connection. */
+    internal var transport: suspend (String, String) -> Pair<Int?, String?> = { url, auth -> ProviderKeyChecks.probe(url, "Discogs", auth) }
+
+    /** The page's images (`GET /releases|masters|artists/{id}`); [primaryKind] names the `primary` one, [otherKind] the rest. */
+    open suspend fun images(ref: DiscogsUrl.Ref, primaryKind: String, otherKind: String): Answer {
+        val tok = token().trim().ifBlank { return Answer(Outcome.FAILED) }
+        limiter.acquire()
+        val api = when (ref.kind) { DiscogsUrl.Kind.RELEASE -> "releases"; DiscogsUrl.Kind.MASTER -> "masters"; DiscogsUrl.Kind.ARTIST -> "artists" }
+        val (status, body) = transport("https://api.discogs.com/$api/${ref.id}", authorization(tok))
+        // An authenticated answer, even a 404, says the token works; a 401 says it does not.
+        ProviderKeyChecks.discogs.record(tok, ProviderKeyChecks.discogsVerdict(if (status == 404) 200 else status))
+        return when {
+            status == 429 -> {
+                limiter.onRefused()
+                if (!stopped) { stopped = true; Logger.warn("Discogs answered 429; no more Discogs requests in this pass", "music") }
+                Answer(Outcome.RATE_LIMITED)
+            }
+            status == 404 -> Answer(Outcome.NOT_FOUND)
+            status != 200 || body == null -> Answer(Outcome.FAILED)
+            else -> {
+                val images = parse(body, primaryKind, otherKind)
+                Answer(if (images.isEmpty()) Outcome.NO_IMAGE else Outcome.OK, images)
+            }
+        }
+    }
+
+    private fun parse(body: String, primaryKind: String, otherKind: String): List<MusicArtCandidate> {
+        val arr = runCatching { json.parseToJsonElement(body).jsonObject["images"] as? JsonArray }.getOrNull() ?: return emptyList()
+        val all = arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val full = o["uri"].str()?.takeIf { it.isNotBlank() } ?: o["resource_url"].str()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val primary = o["type"].str() == "primary"
+            primary to MusicArtCandidate(if (primary) primaryKind else otherKind, full, o["uri150"].str()?.takeIf { it.isNotBlank() } ?: full, "Discogs")
+        }
+        return all.filter { it.first }.map { it.second } + all.filterNot { it.first }.map { it.second }
+    }
+
+    companion object {
+        fun authorization(token: String) = "Discogs token=${token.trim()}"
     }
 }
 

@@ -425,7 +425,8 @@ nothing in this amendment calls Discogs, and the chain behaves as before (apart 
 4. **Pacing.** One Discogs request a second, image downloads included, under phase 183's outbound pacing, with a
    User-Agent that names jellystructure and its version (Discogs refuses generic ones). A 429 ends Discogs for the
    rest of the pass, with one log line. A 404 or an answer with no image is recorded as a known failure, the way the
-   CAA's 404 is, so the scheduled pass does not ask again every six hours.
+   CAA's 404 is, so the scheduled pass does not ask again every six hours. A release MusicBrainz links to no Discogs page is
+   recorded the same way, so the scheduled pass does not read its relationships every six hours either.
 5. **Discogs is the last resort, so better sources take over.** An unlocked album whose cover came from Discogs,
    or an unlocked artist whose picture came from Discogs, counts as *missing* to the earlier sources on every
    pass. When one of them has an image, it replaces the Discogs one. A locked file is never replaced: *Use* and

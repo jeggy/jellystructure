@@ -36,6 +36,7 @@ object ProviderKeyChecks {
     val fanart = Memo()
     val acoustId = Memo()
     val googleBooks = Memo()
+    val discogs = Memo()
 
     private val json = Json { ignoreUnknownKeys = true }
     private fun now() = dev.jellystructure.nowEpochSec()
@@ -54,6 +55,13 @@ object ProviderKeyChecks {
         200 -> ok("fanart.tv")
         401, 403 -> refused("fanart.tv", body?.let { obj(it).str("error") })
         else -> noAnswer("fanart.tv", status, body?.let { obj(it).str("error") })
+    }
+
+    /** DEB-7916 (FR-277-1d) — `GET /oauth/identity` with the token: 200 is OK, 401 is refused, anything else is no answer. */
+    fun discogsVerdict(status: Int?): ProviderKeyCheck = when (status) {
+        200 -> ok("Discogs")
+        401 -> refused("Discogs", null)
+        else -> noAnswer("Discogs", status)
     }
 
     /** AcoustID answers 200 `{"status":"ok"}`, or `{"status":"error","error":{"code":4,…}}` for a bad client key. */
@@ -75,9 +83,10 @@ object ProviderKeyChecks {
     }
 
     /** One GET; the status and body whatever the status, or nulls when there was no connection. Never throws. */
-    internal suspend fun probe(url: String, context: String): Pair<Int?, String?> = runCatching {
+    internal suspend fun probe(url: String, context: String, authorization: String? = null): Pair<Int?, String?> = runCatching {
         OutboundHttp.withPermit {
             val r = OutboundHttp.client.get(url) {
+                authorization?.let { header(HttpHeaders.Authorization, it) }
                 header(HttpHeaders.UserAgent, "jellystructure/${ServerVersion.current.ifBlank { "dev" }} ( https://github.com/jeggy/jellystructure )")
                 header(HttpHeaders.Accept, "application/json")
             }
@@ -101,6 +110,11 @@ object ProviderKeyChecks {
     suspend fun checkAcoustId(key: String): ProviderKeyCheck {
         val (status, body) = probe("https://api.acoustid.org/v2/lookup?client=${key.trim().encodeURLParameter()}&trackid=$ACOUSTID_TEST_TRACK", "AcoustID check")
         return acoustIdVerdict(status, body).also { acoustId.record(key, it) }
+    }
+
+    suspend fun checkDiscogs(token: String): ProviderKeyCheck {
+        val (status, _) = probe("https://api.discogs.com/oauth/identity", "Discogs check", DiscogsClient.authorization(token))
+        return discogsVerdict(status).also { discogs.record(token, it) }
     }
 
     suspend fun checkGoogleBooks(key: String): ProviderKeyCheck {

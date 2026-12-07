@@ -701,6 +701,8 @@ data class ApiKeys(
     // Phase 281 (FR-281-4, dev review 2) — optional; without a key Google Books' shared quota is always spent, so the
     // provider is skipped and the card says so.
     @SerialName("google_books_key") val googleBooksKey: String = "",
+    // DEB-7916 (FR-277-1d) — optional personal access token; absent ⇒ Discogs is never asked for a cover or an artist picture.
+    @SerialName("discogs_token") val discogsToken: String = "",
 )
 
 @Serializable

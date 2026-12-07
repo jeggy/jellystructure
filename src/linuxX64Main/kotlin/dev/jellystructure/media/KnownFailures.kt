@@ -59,6 +59,8 @@ class KnownFailures(private val db: JellystructureDb, private val now: () -> Lon
     companion object {
         const val RETRY_AFTER_SEC = 7 * 86_400L
         const val COVER_ART = "cover_art"
+        /** DEB-7916 (FR-277-1c.4) — a Discogs page that answered 404 or had no image, or a release MusicBrainz links to no Discogs page. */
+        const val DISCOGS_ART = "discogs_art"
         const val WRITE_TAGS = "write_tags"
     }
 }

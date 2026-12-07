@@ -722,7 +722,8 @@ internal fun musicTriageCounts(music: dev.jellystructure.media.MusicPipeline?, c
             "MusicBrainz found several candidates and none clearly won, or found nothing. Open the album: Find match… searches, or identifies it by sound.",
             needs, needs),
         TriageTypeCount("music_no_cover", "Albums without a cover",
-            "Matched, but no cover on disk — nobody has uploaded one to the Cover Art Archive yet. Upload one on the album's Artwork tab.",
+            if (configStore.current.apiKeys.discogsToken.isNotBlank()) "Matched, but no cover on disk. No cover on the Cover Art Archive or Discogs. Upload one on the album's Artwork tab."
+            else "Matched, but no cover on disk — nobody has uploaded one to the Cover Art Archive yet. Upload one on the album's Artwork tab. A Discogs token in Settings → Music providers can fill some of these.",
             noCover, noCover),
         TriageTypeCount("music_no_picture", "Artists without a picture",
             "Neither fanart.tv nor Wikimedia Commons had one. Choose or upload one on the artist's Artwork tab.",

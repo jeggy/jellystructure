@@ -113,6 +113,8 @@ data class MbRelease(
     @SerialName("artist-credit") val artistCredit: List<MbArtistCredit> = emptyList(),
     @SerialName("release-group") val releaseGroup: MbReleaseGroup? = null,
     @SerialName("cover-art-archive") val coverArtArchive: MbCaa? = null,
+    /** DEB-7916 — the release's own URL relationships (a Discogs release link), only when asked for with `url-rels`. */
+    val relations: List<MbRelation> = emptyList(),
 )
 
 @Serializable
@@ -249,6 +251,10 @@ open class MusicBrainzClient(
 
     open suspend fun release(mbid: String): MbRelease? =
         get("/release/$mbid?inc=recordings+media+labels+artist-credits+release-groups", MbRelease.serializer())
+
+    /** DEB-7916 (FR-277-1c) — only the release's URL relationships: MusicBrainz files a Discogs *release* link here, not on the release-group. */
+    open suspend fun releaseUrlRels(mbid: String): MbRelease? =
+        get("/release/$mbid?inc=url-rels", MbRelease.serializer())
 
     /** Phase 292 (dev review 1) — the release with every recording's relationships: performances of works (with the
      *  work's language), remix/edit/instrumental links and remixer credits. One request, and only ever for one release

@@ -183,8 +183,12 @@ data class MusicAlbum(
     val genresOverride: List<String>? = null,
     val urls: Map<String, String> = emptyMap(),
     // ── Phase 277: cover, NFO, drift ──
-    /** `caa` / `fanart.tv` / `upload` / `jellyfin` — where the cover on disk came from. */
+    /** `caa` / `fanart.tv` / `discogs` / `upload` / `jellyfin` — where the cover on disk came from. */
     val coverSource: String? = null,
+    /** DEB-7916 (FR-277-1c) — the Discogs release MusicBrainz links the matched release to, read once (JSON, no migration). */
+    val discogsReleaseId: Long? = null,
+    /** The `releaseMbid` [discogsReleaseId] was read for; a rematch to another pressing makes it stale. */
+    val discogsForRelease: String? = null,
     /** FR-277-1 — matched, and the Cover Art Archive has no front for it: a triage item, not an error. */
     val coverMissingOnCaa: Boolean = false,
     val nfoWrittenAt: Long? = null,
