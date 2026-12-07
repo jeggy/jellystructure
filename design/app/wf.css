@@ -941,12 +941,6 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .blk-item .nm { font-weight: 600; font-size: .85rem; }
 .blk-item .ds { font-size: .72rem; color: var(--ink-soft); line-height: 1.3; }
 
-/* Users & devices (Phase 143/185/187) — never shipped to a served stylesheet before now; the mockup's
-   own <style> block had these but design/app/*.css never picked them up, so the real admin page
-   rendered with none of it. Phase 185's decode-ceiling line (.usr-cap) and Phase 187's read-only photo
-   chip (.usr-av/.has-photo/.av-img) both land here at once, not because they're related, but because
-   both were caught missing from the same page in the same pass. */
-.usr-cap { display: block; font-size: .68rem; color: var(--ink-soft); margin-top: 3px; }
 /* 304 (R368) — Users & devices → *Playing now*: every playback session, from the mockup (ravilo-users.html). */
 .ses-tbl td { vertical-align: middle; }
 .ses-tbl tr.ses-r { cursor: pointer; }
@@ -983,12 +977,9 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .ses-tl div::before { content: ''; position: absolute; left: -19px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
 .ses-tl .w { color: var(--ink-soft); font-variant-numeric: tabular-nums; margin-right: 8px; }
 .ses-sel { font: inherit; font-size: .78rem; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line-2); background: transparent; color: inherit; }
-.usr-cap b { color: var(--ink-soft); font-weight: 600; }
 /* Phase 259 — per-device version history on Users & devices. The mockup (design/app/ravilo-users.html)
    draws the timeline as a table row; the served page renders a block under the device's caption lines,
    so the wrapper is .usr-vh-wrap (open/closed) rather than a table-row. Fenced by check-mobile-css.sh. */
-.usr-vh-btn { margin-left: 8px; color: var(--hi); font-weight: 600; cursor: pointer; white-space: nowrap; }
-.usr-vh-btn:hover { text-decoration: underline; }
 .usr-vh-wrap { display: none; }
 .usr-vh-wrap.open { display: block; }
 .usr-vh { border-left: 2px solid var(--line-2, rgba(255,255,255,.22)); margin: 4px 0 4px 7px; padding: 0 0 2px 16px; max-width: 760px; }
@@ -1003,19 +994,17 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .vh-note { font-size: .7rem; color: var(--ink-soft); text-align: right; }
 .vh-foot { font-size: .68rem; color: var(--ink-soft); margin-top: 3px; line-height: 1.5; }
 @media (max-width: 640px) { .vh-r { grid-template-columns: minmax(0, 1fr); } .vh-note { text-align: left; } }
-.usr-cap.unknown b { font-weight: 500; font-style: italic; }
-/* Phase 256 — Users & devices: the unstable-connection line (FR-256-3) and the releases-behind line
-   (FR-256-5), both server-decided (present in the payload or not). Fenced by check-mobile-css.sh. */
-.usr-cap.unstable, .usr-cap.unstable b { color: var(--warn); }
-.usr-cap.behind, .usr-cap.behind b { color: var(--warn); }
+/* Phase 187 — Users & devices: the read-only photo chip. Never shipped to a served stylesheet before
+   2026-09-05; the mockup's own <style> block had it but design/app/*.css never picked it up, so the real
+   admin page rendered with none of it. */
 .usr-av { width: 34px; height: 34px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center;
   font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: .8rem; color: #fff; margin-right: 10px; }
 .usr-av.has-photo { color: transparent; overflow: hidden; }
 .usr-av .av-img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; display: block; }
 
 /* ── Phase 218 — Settings → Connections → Chromecast card (cc-, page-local). Moved here from the design's
-   inline <style> so the served admin bundle actually carries them (the 187 lesson: .usr-av/.usr-cap only
-   ever existed inline and never reached a served stylesheet). Fenced by scripts/check-mobile-css.sh. */
+   inline <style> so the served admin bundle actually carries them (the 187 lesson: .usr-av only ever
+   existed inline and never reached a served stylesheet). Fenced by scripts/check-mobile-css.sh. */
 .cc-step { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; margin-bottom: 12px; }
 .cc-step p { margin: 0; font-size: .85rem; line-height: 1.55; color: var(--ink-soft); }
 .cc-step p b { color: var(--ink); font-weight: 600; }
@@ -1247,9 +1236,10 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
    the Decisions tab 2026-12-07). Direction B's `.usr-ros*`, direction C's `.usr-led*`, the canvas
    furniture `.rnd-*` and the frames' `--blur: none` concession are NOT here: they promote to nothing.
 
-   The old `.usr-cap*`, `.usr-av`, `.usr-vh*` rules above are deliberately UNTOUCHED — wf.css ships
-   from `main` and the live page draws those classes until the Kotlin lands. The dead ones are pruned
-   on their own row after that, with the fence updated in the same commit.
+   DEB-7970 — now that direction A's Kotlin has landed, the classes it stopped drawing are gone from
+   above: `.usr-cap`, `.usr-cap b`, `.usr-cap.unknown`, `.usr-cap.unstable`, `.usr-cap.behind` (the
+   decode ceiling and the version live in `.usr-kvs`, the warnings in `.usr-flag`) and `.usr-vh-btn`
+   (the toggle is a `.usr-fold-btn`). Still drawn, so still above: `.usr-av`, `.usr-vh*`, `.vh-*`.
 
    Three places where this block departs from the drawing, because the spec does (FR-12, FR-15, FR-16):
    the playing strip carries the TITLE ONLY (the overview holds no position, so there is no clock and
