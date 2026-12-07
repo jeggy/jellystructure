@@ -59,19 +59,22 @@ actual fun warmAudioRendition(index: Int) {}
 actual val platformAirPlay: AirPlay? = null
 
 /**
- * R329 — HDR is claimed where the Mac decodes HEVC Main 10 (VideoToolbox on every Apple-silicon Mac), so 313's encoder
- * serves the HEVC HDR rungs instead of tone-mapping to H.264 SDR. Found live 2026-10-09 (M5 Mac): no HDR was ever
+ * R329 — HDR is withheld by default on the AVPlayer path (FR-R329-14 "If it fails", DEB-7955): the claim made 313's
+ * encoder serve a PQ HEVC master that AVPlayer refused with -1002 on an eligible XDR screen 4 of 4, so the viewer waited
+ * ~25 s and got Jellyfin's 1080p. With no claim the server tone-maps to H.264 SDR. `-Dravilo.hdr=true` claims it again
+ * (where the Mac decodes HEVC Main 10 and the screen is eligible) for a measurement. mpv always claims.
+ * Earlier history: found live 2026-10-09 (M5 Mac): no HDR was ever
  * claimed (an 8-bit-frame caution from before the spike), so an HDR film always came as H.264 SDR. The frame path still
  * hands Skia 8-bit BGRA: `Player.swift` asks AVFoundation for Rec. 709 frames, so AVFoundation (not the server) maps the
  * HDR picture to the window — a 10-bit HEVC stream at the same bitrate, not a re-encoded 8-bit one. Dolby Vision stays
- * unclaimed (a profile 8 file rides its HDR10 base). `-Dravilo.hdr=false` turns it off for a measurement.
+ * unclaimed (a profile 8 file rides its HDR10 base).
  */
 actual fun detectHdrSupport(): HdrSupport = macHdrSupport(
     mpv = mpv,
     hevc = hevc,
     main10 = MacNative.lib != null && playable("video/mp4; codecs=\"hvc1.2.4.L150.B0\""),
     eligible = hdrEligible(),
-    optOut = System.getProperty("ravilo.hdr") == "false",
+    optIn = System.getProperty("ravilo.hdr") == "true",
 )
 
 /** R329 (found live 2026-10-09) — asked at every start: the screen the window is on can change. No answer ⇒ not eligible. */
@@ -83,9 +86,9 @@ private fun hdrEligible(): Boolean = runCatching { MacNative.lib?.ravilo_caps_hd
  * [eligible] for HDR on this screen (an SDR monitor), so an HDR-only master would have nothing to play: claim HDR only
  * while it is.
  */
-internal fun macHdrSupport(mpv: Boolean, hevc: Boolean, main10: Boolean, eligible: Boolean, optOut: Boolean): HdrSupport = when {
+internal fun macHdrSupport(mpv: Boolean, hevc: Boolean, main10: Boolean, eligible: Boolean, optIn: Boolean): HdrSupport = when {
     mpv -> HdrSupport(hdr10 = true, hlg = true)
-    !optOut && hevc && main10 && eligible -> HdrSupport(hdr10 = true, hlg = true)
+    optIn && hevc && main10 && eligible -> HdrSupport(hdr10 = true, hlg = true)
     else -> HdrSupport.NONE
 }
 
