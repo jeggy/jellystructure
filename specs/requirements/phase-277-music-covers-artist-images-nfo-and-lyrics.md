@@ -5,8 +5,9 @@
 Written 2026-09-28 from the admin music brief (§B3 Artwork/Genres/NFO, §C2, §E2, §H6, §H7), the research report
 §2.3, §3.4, §3.5 and §4.2, and the mockups `design/app/album.js` and `artist.js`. **Dev-reviewed 2026-09-28
 against `main` `728f22ea`** (below). Builds on **275**, **276**, **133/151** (per-asset locks), **175** (the
-foreign-NFO rule) and the drift detector. Amended 2026-10-17 (an artist Jellyfin keeps no library folder for), at
-the end.
+foreign-NFO rule) and the drift detector. Amended 2026-10-17 (an artist Jellyfin keeps no library folder for),
+2026-12-04 (a live song's lyrics, DEB-7427) and 2026-12-07 (Discogs as the last picture source, DEB-7916, which
+overrides the research report's *not recommended* for Discogs as an image source), at the end.
 
 ## Decisions (round 1 — leans; not yet answered)
 
@@ -366,3 +367,137 @@ the report.**
      song's `.lrc` comes back.
    - Tick Live again and run *Fetch missing lyrics* once more. It is words only again.
    - The album ends as it started (QA may induce this reversible state, and must undo it).
+
+
+## Amendment (2026-12-07) — Discogs fills a cover or an artist picture no other source has (DEB-7916)
+
+**What the owner asked.** An album's Discogs page showed a cover that jellystructure never fetched, and the owner asked
+for Discogs lookups *"for fanart etc"* (DEB-7916, 2026-12-07). After the investigation note on that task, the owner
+chose all of it: an automatic fallback and Discogs picks on the Artwork tabs (comments `b8ac6d52`, `f0338533`). The
+owner also settled the licence question: *"we should be fully fine in downloading images from discogs"*.
+
+**What happens today.** FR-277-1 takes an album's cover from the Cover Art Archive alone, keyed by release-group. An
+artist's picture comes from fanart.tv with a key, and from Wikimedia Commons only **without** one
+(`MusicMediaService.fetchArtwork`). So with a fanart.tv key set, an artist fanart.tv has no picture for never reaches
+Commons. Measured on a read-only copy of prod's DB and the live APIs (2026-12-07):
+
+- The reported album is matched (from its tags), and the CAA answers 404 for both its release-group and its release.
+  MusicBrainz links the **release** to a Discogs release. We never see that link, because album URL relationships
+  are read from the **release-group** only, and MusicBrainz files a Discogs *release* link on the release (a
+  Discogs *master* link sits on the release-group).
+- Albums: 8 matched albums have no cover. 3 of them carry a Discogs release link on MusicBrainz, and none carries a
+  master link on the release-group. The other 46 coverless albums are unmatched or waiting on the admin, and no
+  source keyed on a match reaches them. **Not in this amendment:** a Discogs *search* by artist and title for them.
+  Discogs lists every pressing separately, and a compilation is where a title match would be wrong most often.
+- Artists: 77 matched artists with a folder have no picture. **67 of them carry a Discogs link** on MusicBrainz, and
+  10 of those also carry a Commons `image` link that is never tried today.
+- Discogs refuses every API call without authentication (`GET /releases/{id}` answers 401). A free **personal
+  access token** is enough, at 60 requests a minute.
+
+**FR-277-1b — The picture chain, one source at a time.** Each asset tries its sources in this order. A source is
+asked only when every earlier one has nothing for that asset, and the first image found is the one written:
+
+| Asset | 1 | 2 | 3 |
+|---|---|---|---|
+| Album cover (`cover.jpg`) | the CAA's approved front for the release-group (unchanged) | — | Discogs (FR-277-1c) |
+| Artist picture (`folder.jpg`) | fanart.tv `artistthumb` (with a key) | Wikimedia Commons, through the artist's `image` relationship, **now also when a fanart.tv key is set** | Discogs (FR-277-1c) |
+
+Backdrop and logo stay fanart.tv only. Everything FR-277-1 and FR-277-1a say about locks, the `missing`/`all`
+scopes, folderless artists and Jellyfin refreshes holds for every source. The record says which source wrote the
+file: `coverSource = "discogs"` on an album, `imageSource = "discogs"` on an artist.
+
+**FR-277-1c — Discogs as the last source.** It needs a Discogs personal access token (FR-277-1d). With no token,
+nothing in this amendment calls Discogs, and the chain behaves as before (apart from Commons in FR-277-1b).
+
+1. **Only through MusicBrainz's own link.** Discogs is never searched.
+   - **An album** uses the Discogs **release** linked from its matched release's URL relationships. jellystructure
+     reads those relationships (`/release/{mbid}?inc=url-rels`) only for an album the CAA had no front for, and
+     keeps the release id on the album. Without a release link, it uses the Discogs **master** linked from the
+     release-group (`urls["discogs"]` when that URL is a master).
+   - **An artist** uses the Discogs **artist** linked from its own URL relationships (`urls["discogs"]`).
+   - The id is the number after `/release/`, `/master/` or `/artist/` in the URL, ignoring any slug after it.
+2. **Never for MusicBrainz's special-purpose artists.** That means *Various Artists*
+   (`89ad4ac3-39f7-470e-963a-56509c546377`), *[unknown]* (`125ec42a-7229-4250-afc5-e057484327fe`) and the rest of
+   MusicBrainz's published list (`musicbrainz.org/doc/Style/Unknown_and_untitled/Special_purpose_artist`), kept as
+   one constant. Their Discogs page is a placeholder, not a picture of anyone.
+3. **The image** is the entry in the answer's `images[]` whose `type` is `primary`, else the first. With no images,
+   the asset stays without a picture.
+4. **Pacing.** One Discogs request a second, image downloads included, under phase 183's outbound pacing, with a
+   User-Agent that names jellystructure and its version (Discogs refuses generic ones). A 429 ends Discogs for the
+   rest of the pass, with one log line. A 404 or an answer with no image is recorded as a known failure, the way the
+   CAA's 404 is, so the scheduled pass does not ask again every six hours.
+5. **Discogs is the last resort, so better sources take over.** An unlocked album whose cover came from Discogs,
+   or an unlocked artist whose picture came from Discogs, counts as *missing* to the earlier sources on every
+   pass. When one of them has an image, it replaces the Discogs one. A locked file is never replaced: *Use* and
+   *Upload* lock as before (FR-277-2).
+6. **Triage and the step's summary.** A matched album with no cover after all of this stays in triage. The text
+   becomes *"No cover on the Cover Art Archive or Discogs"*. With no Discogs token, the text is unchanged and adds
+   *"A Discogs token in Settings → Music providers can fill some of these."* The `fetch_music_artwork` summary adds
+   `"<n> from Discogs"` when that count is above zero.
+
+**FR-277-1d — The token, beside the fanart.tv key.** Settings → Music providers gets a Discogs row shaped like the
+fanart.tv row:
+
+- a password field with *Remove*, and the line *"A key is saved."* or *"Without a token, Discogs is not asked."*;
+- a link to `https://www.discogs.com/settings/developers` (*Get a personal token*);
+- the row's dot from a key check, `GET https://api.discogs.com/oauth/identity` with the token: 200 is OK, 401 is
+  refused, and anything else is no answer. Real Discogs calls record their answer, as fanart.tv's do.
+
+The token is stored as `api_keys.discogs_token` in the config. The admin's providers answer gains
+`discogsTokenSet`, and its save request gains an optional `discogsToken`. Both are added fields, and nothing is
+removed or retyped. The token is never sent to a client.
+
+**FR-277-2a — Discogs on the Artwork tabs.** The album's tab gains a group **Candidates · Discogs** after
+fanart.tv. It shows every image of the Discogs release, or of the master when there is no release link, each with
+*Use*, exactly like the CAA and fanart.tv tiles. The artist's tab gains the same group with the Discogs artist's
+images. *Use* writes and locks the file, and sets the source to `discogs`. The group's empty lines:
+
+- no token: *"Add a Discogs token in Settings → Music providers to see Discogs images."*;
+- no link: *"MusicBrainz links this album to no Discogs release."* (on an artist: *"…links this artist to no
+  Discogs page."*);
+- a link with no images: *"Discogs has no image for this release."*
+
+The CAA-missing note above the candidates (`MusicAlbum.kt`) keeps its *Upload…* button, and its text names Discogs
+as well when the Discogs group has images. These reuse the existing `mu-sec` group heading and the `artGrid` tiles the other
+sources use. There is no new component and no design round.
+
+**Unchanged:** Ravilo and every client. A cover or artist picture is a file in the folder whichever source wrote it,
+and `/api/tv/image/music/*` serves it as before. No wire field a client reads changes.
+
+**Tests** (`linuxX64Test`, `dev.jellystructure.music`; a fake HTTP layer, no network):
+
+1. The URL parser: `/release/1234567`, `/release/1234567-Some-Title`, `/master/765432-…` and `/artist/12345-Name`
+   give the type and the number. A URL of any other shape gives nothing.
+2. Album chain: the CAA answers 404, the release has a Discogs release link, and the token is set → `cover.jpg` is
+   written from the `primary` image, with `coverSource = "discogs"`. Without the token, Discogs is not called. When
+   the CAA has a front, Discogs is not called.
+3. Album fallback to the master: no release link, and the release-group's `discogs` URL is a master → the master's
+   image is used.
+4. Artist chain: a fanart.tv key with no thumb → Commons is tried (FR-277-1b). With no Commons link either → the
+   Discogs artist's image is written with `imageSource = "discogs"`. The *Various Artists* MBID is never sent to
+   Discogs.
+5. Takeover: an unlocked album with `coverSource = "discogs"` whose CAA now has a front gets the CAA file in the
+   `missing` scope. A locked one does not.
+6. Pacing and failures: a 429 stops Discogs calls for the rest of the pass. A 404 is recorded and skipped by the
+   next scheduled pass, and *Fetch covers* asks again.
+7. The key check: 200 → OK, 401 → refused, 500 → no answer.
+
+**Acceptance** (QA, after a deploy, with the owner's Discogs token saved in Settings and one `fetch_music_artwork`
+pass; `prod-backend` plus a browser for the admin, no device). A read-only DB copy from before the deploy is the
+"before". **Never name an album or an artist in the report.**
+
+1. **The reported album** (the one linked on DEB-7916) has a `cover.jpg` whose source reads Discogs. Ravilo on the
+   web shows that cover on the album's page and in the album list.
+2. **The library:**
+   - matched albums with no cover fell by the number that carry a Discogs release link (3 on 2026-12-07);
+   - matched, folder-backed artists with no picture fell (77 on 2026-12-07; up to 67 carry a Discogs link, and 10
+     have a Commons link);
+   - no album or artist that had a file before has a different file now, except where a Discogs file gave way to
+     an earlier source.
+
+   Report each before and after.
+3. The *Various Artists* artist has no Discogs picture.
+4. In the admin, the album's Artwork tab shows the Discogs group with its images. Pressing *Use* on a different
+   Discogs image changes the cover and locks it. Then *Clear* returns the album to the state before *Use* (QA may
+   induce this reversible state, and must undo it).
+5. Settings → Music providers shows the Discogs row with a green dot.
