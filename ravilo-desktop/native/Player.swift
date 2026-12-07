@@ -289,7 +289,8 @@ public func ravilo_player_select_audio(_ h: Int64, _ index: Int32) {
 /// Fills [out] (at least [count] Int64s) with the player's state, in the order `MacPlayerState` reads it:
 /// 0 position ms · 1 duration ms (-1 unknown/live) · 2 buffered-to ms · 3 timeControl (0 paused, 1 waiting, 2 playing)
 /// · 4 item (0 loading, 1 ready, 2 failed) · 5 ended · 6 first frame shown · 7 width · 8 height · 9 dropped frames
-/// · 10 stalls · 11 seeking · 12 observed bitrate (bit/s) · 13 wants to play.
+/// · 10 stalls · 11 seeking · 12 observed bitrate (bit/s) · 13 wants to play
+/// · 14 the playing variant's indicated bitrate (bit/s; 0 = unknown), written only when [count] > 14.
 @_cdecl("ravilo_player_state")
 public func ravilo_player_state(_ h: Int64, _ out: UnsafeMutablePointer<Int64>, _ count: Int32) {
     let n = Int(count)
@@ -313,6 +314,8 @@ public func ravilo_player_state(_ h: Int64, _ out: UnsafeMutablePointer<Int64>, 
             // waits to minimize stalls. Each access-log event counts its own stalls; ignore unknown (-1).
             accessStalls = events.reduce(0) { $0 + Int64(max(0, $1.numberOfStalls)) }
             if let last = events.last, last.observedBitrate > 0 { out[12] = Int64(last.observedBitrate) }
+            // DEB-7931 (FR-5.1) — the rung on screen: the variant's own declared BANDWIDTH, which the live heartbeat reports.
+            if n > 14, let last = events.last, last.indicatedBitrate > 0 { out[14] = Int64(last.indicatedBitrate) }
         }
         out[7] = Int64(it.presentationSize.width)
         out[8] = Int64(it.presentationSize.height)

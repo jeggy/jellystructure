@@ -161,6 +161,8 @@ internal data class MacPlayerState(
     val seeking: Boolean,
     val observedBitrate: Long,
     val wantsPlay: Boolean,
+    /** DEB-7931 (FR-5.1) — the HLS variant's declared `BANDWIDTH` (AVPlayer's access-log `indicatedBitrate`), bits/s; 0 = unknown, and always 0 on mpv and on a library that predates the field. */
+    val variantBitrate: Long = 0,
 ) {
     val failed: Boolean get() = item == 2
     val ready: Boolean get() = item == 1
@@ -173,6 +175,7 @@ internal data class MacPlayerState(
             positionMs = r[0].coerceAtLeast(0), durationMs = r[1], bufferedMs = r[2], timeControl = r[3].toInt(),
             item = r[4].toInt(), ended = r[5] != 0L, firstFrame = r[6] != 0L, width = r[7].toInt(), height = r[8].toInt(),
             droppedFrames = r[9], stalls = r[10], seeking = r[11] != 0L, observedBitrate = r[12], wantsPlay = r[13] != 0L,
+            variantBitrate = if (r.size > 14) r[14].coerceAtLeast(0) else 0,
         )
     }
 }

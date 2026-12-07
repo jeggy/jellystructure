@@ -349,12 +349,16 @@ actual class RaviloPlayer actual constructor() {
         }
 
     actual fun qoeSnapshot(): PlayerQoeSnapshot = engine.state.let { s ->
+        // DEB-7931 (FR-5.1) — a live channel reports its rung; a film's QoE paths read these fields too, so a film leaves them null.
+        val rung = if (liveLoaded) liveRung(DesktopEngines.isMpv, rungStepper?.current, s) else null
         PlayerQoeSnapshot(
             droppedFrames = s.droppedFrames.toInt(),
             rebufferCount = s.stalls.toInt(),
             bandwidthEstimateBps = s.observedBitrate.takeIf { it > 0 },
             videoDecoder = if (engine.available) engine.decoderName else null,
             restoredAfterRecreate = restoredAfterRecreate,
+            variantBandwidthBps = rung?.first,
+            variantHeight = rung?.second,
         )
     }
 
@@ -450,3 +454,11 @@ actual fun PlayerLifecycleEffect(
 
 private const val FAILURE_VISIBLE_AFTER_MS = 1_000L
 
+/**
+ * DEB-7931 (FR-5.1) — the rung a live channel is on, for the heartbeat: its bandwidth and its picture height, each null when
+ * the engine cannot say. mpv plays the one rung Ravilo chose ([stepperRung], the stepper's `current`); AVPlayer picks its own
+ * and says which in the access log ([MacPlayerState.variantBitrate]). The height is the picture's own on both
+ * (`video-params/h`, `presentationSize`).
+ */
+internal fun liveRung(isMpv: Boolean, stepperRung: Long?, s: dev.jellystructure.ravilo.ui.desktop.MacPlayerState): Pair<Long?, Int?> =
+    (if (isMpv) stepperRung else s.variantBitrate)?.takeIf { it > 0 } to s.height.takeIf { it > 0 }
