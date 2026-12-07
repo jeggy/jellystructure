@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ravilo &middot; Users &amp; devices &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders.
+
+  One document, parameterised, rather than one document per picture:
+      ?w=1440 | 390          the frame width AND the viewport it must be rendered in
+      &theme=dark | light     written to data-theme on each frame
+
+  THE VIEWPORT IS THE PARAMETER THAT MATTERS. The admin's own narrow tiers are media queries
+  (980 px turns the sidebar into .app-topbar, 640 px wraps every .row), and a media query reads
+  the VIEWPORT, not the element. So a 390 frame rendered in a 1440 viewport would draw the desktop
+  layout at 390 px wide and prove nothing. ?w= therefore selects BOTH the frame width and which
+  frames are emitted, and each width is its own render-design.sh run at the matching --viewport.
+
+  render-design.sh has no --theme, so the theme is a query parameter too and each theme is its own
+  run. Every frame carries data-theme itself (not <html>), so a frame is a real theme boundary.
+
+  LINKED, NOT COPIED: ../../app/wf.css and ../../app/app.css are the production stylesheets. Every
+  token, badge, button, radius and font in these pictures is the shipped one, and the three faces
+  resolve to design/app/fonts/ with no copy and no network reference of any kind. The round's own
+  stylesheet always loads last, so it extends the shipped system and never precedes it.
+
+  Opened by hand in a browser this page works exactly as the renderer sees it.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="users-round.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="users-data.js"></script>
+<script src="users-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1440', 10);
+  var THEME = q.get('theme') === 'light' ? 'light' : 'dark';
+  var K = window.UDKit, UD = window.UD;
+  var root = document.getElementById('frames');
+
+  /* At 390 the body's own gutter would make the document wider than the viewport for no gain. */
+  if (W <= 980) document.body.style.padding = '18px 0 50px';
+
+  function add(id, opt, state, cap) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    var c = document.createElement('div');
+    c.className = 'rnd-cap';
+    c.innerHTML = 'users-' + id + '-' + THEME + '.png &mdash; ' + cap;
+    hold.appendChild(c);
+    hold.appendChild(K.frame(id + '-' + THEME, opt, state, THEME, W));
+    root.appendChild(hold);
+  }
+
+  /* ---------------------------------------------------------------------------------------------
+     The glyph sheet. Not one of the brief's four states — it is the thing Sjúrður ports and the
+     thing the owner can check FR-4 against in one picture, so it is drawn once per theme.
+     --------------------------------------------------------------------------------------------- */
+  function glyphSheet() {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    var c = document.createElement('div');
+    c.className = 'rnd-cap';
+    c.innerHTML = 'users-glyphs-all-' + THEME + '.png &mdash; <b>FR-4: the eight platforms</b>, each a ' +
+      'glyph <i>and</i> the word. One stroke weight (1.6 on a 24 viewBox), <i>currentColor</i>, no fill, ' +
+      'no gradient and therefore no SVG id. The three tints are the device states, never the only carrier.';
+    hold.appendChild(c);
+
+    var el = document.createElement('div');
+    el.className = 'rnd-frame';
+    el.id = 'glyphs-all-' + THEME;
+    el.setAttribute('data-theme', THEME);
+    el.style.width = Math.min(W, 1000) + 'px';
+
+    var order = ['tv', 'tizen', 'phone', 'web', 'cast', 'cast-audio', 'mac', 'linux'];
+    var cells = order.map(function (p) {
+      var word = UD.platforms[p].word + (UD.platforms[p].audioOnly ? ' <span class="badge flat">audio only</span>' : '');
+      return '<div style="display:flex;align-items:center;gap:11px">' +
+             '<span class="usr-ic">' + K.glyph(p) + '</span>' +
+             '<div><div class="usr-dn">' + word + '</div>' +
+             '<div class="usr-lb" style="margin-top:2px">' + p + '</div></div></div>';
+    }).join('');
+
+    var states = ['on', 'play', 'warn'].map(function (s) {
+      var label = s === 'on' ? 'connected' : s === 'play' ? 'playing' : 'a warning on the device';
+      return '<div style="display:flex;align-items:center;gap:11px">' +
+             '<span class="usr-ic ' + s + '">' + K.glyph('tv') + '</span>' +
+             '<div><div class="usr-dn">TV</div><div class="usr-lb" style="margin-top:2px">' + label + '</div></div></div>';
+    }).join('');
+
+    el.innerHTML = '<div class="app-main2" style="padding:26px 30px 30px;max-width:none">' +
+      K.sec('The platform glyphs', 'FR-4 — a glyph and the word, never colour alone') +
+      '<div class="card" style="padding:20px 22px"><div style="display:grid;' +
+      'grid-template-columns:repeat(' + (W <= 980 ? 2 : 4) + ',minmax(0,1fr));gap:20px 22px">' + cells + '</div></div>' +
+      K.sec('The medallion states', 'the resting glyph is --ink-soft on --fill-2') +
+      '<div class="card" style="padding:20px 22px"><div style="display:grid;' +
+      'grid-template-columns:repeat(' + (W <= 980 ? 2 : 4) + ',minmax(0,1fr));gap:20px 22px">' +
+      '<div style="display:flex;align-items:center;gap:11px"><span class="usr-ic">' + K.glyph('tv') + '</span>' +
+      '<div><div class="usr-dn">TV</div><div class="usr-lb" style="margin-top:2px">at rest</div></div></div>' +
+      states + '</div></div></div>';
+
+    hold.appendChild(el);
+    root.appendChild(hold);
+  }
+
+  /* ---------------------------------------------------------------------------------------------
+     THE 1440 FRAMES — the brief's states 1, 2 and 3 for each of the three directions, plus the
+     "today" frame the comparison is made against, plus open decision 3 drawn both ways.
+     --------------------------------------------------------------------------------------------- */
+  if (W >= 981) {
+    add('today-top', 'today', 'top',
+      '<b>TODAY</b>, the shipped page, same stand-in data &mdash; the thing the three directions are ' +
+      'measured against. Nine stacked lines of <i>.tiny muted</i> per device, one grey, one size: ' +
+      'a TV playing right now and a decode ceiling measured last week look the same.');
+    add('today-warn', 'today', 'warn',
+      '<b>TODAY</b> &middot; the warnings &mdash; J&oacute;nas, Marit, &Oacute;li, Sara and the removed line, as shipped.');
+
+    add('a-top', 'a', 'top',
+      '<b>A &middot; person cards, calm at rest</b> <i>(recommended)</i> &mdash; top of page. One quiet summary line per person ' +
+      '(FR-3), a two-line device row with the platform medallion, and the technical lines behind ' +
+      '<i>Details</i>. The intro is one sentence with the rest behind <i>How this page works</i>.');
+    add('a-warn', 'a', 'warn',
+      '<b>A</b> &middot; the warnings &mdash; every FR-2 line reads without opening anything: ' +
+      '<i>Unstable connection</i>, <i>3 releases behind</i> with its Play-track hint, the <i>quality</i> badge, ' +
+      '<i>policy unknown</i> and <i>a device is still on an older policy</i>.');
+    add('a-open', 'a', 'open',
+      '<b>A</b> &middot; Anna opened &mdash; <i>+ 2 devices</i> open, <i>Living room TV</i>&rsquo;s ' +
+      '<i>Details</i> and version history open, <i>Recently watched</i> open. <i>Recommended for &hellip;</i> stays closed.');
+
+    add('b-top', 'b', 'top',
+      '<b>B &middot; roster first</b> &mdash; one compact table of people. Most compact when there are many; ' +
+      'FR-2&rsquo;s warnings have to earn a column of their own on the closed row.');
+    add('b-warn', 'b', 'warn',
+      '<b>B</b> &middot; the warnings &mdash; four people in the height A gives two. ' +
+      '<em>But the warning column can only hold the badge, not the sentence</em>, so ' +
+      '<i>38 reconnects in the last hour</i> and the Play-track hint are a click away: an FR-2 cost, drawn.');
+    add('b-open', 'b', 'open',
+      '<b>B</b> &middot; Anna&rsquo;s row open in place &mdash; the full device list, details and history ' +
+      'inside the opened row.');
+
+    add('c-top', 'c', 'top',
+      '<b>C &middot; the ledger card</b> &mdash; a fixed identity column on the left and ' +
+      'the device column on the right, so the page&rsquo;s left edge is a column of faces at a constant x. ' +
+      'The device column has the width to show the technical lines <b>at rest</b>, ranked as a key/value grid.');
+    add('c-warn', 'c', 'warn',
+      '<b>C</b> &middot; the warnings &mdash; the card&rsquo;s 3&nbsp;px status rail says from across the page ' +
+      'which person has something wrong, and every flag it reflects is also a badge and a sentence inside the card.');
+    add('c-open', 'c', 'open',
+      '<b>C</b> &middot; Anna opened &mdash; <i>+ 2 devices</i> and the version history open. ' +
+      'The technical grid was already at rest, so opening adds the <i>history</i> and nothing else.');
+
+    /* Open decision 3, drawn both ways in the RECOMMENDED direction, which is A. */
+    add('a-kids', 'a', 'kids',
+      '<b>Open decision 3 &middot; WITH the <i>kids</i> badge</b> &mdash; Marit&rsquo;s card as it is today. ' +
+      'The badge and the access line say the same policy twice (<i>max rating 12</i>).');
+    add('a-nokids', 'a', 'nokids',
+      '<b>Open decision 3 &middot; WITHOUT it</b> <i>(recommended)</i> &mdash; the access line still says ' +
+      '<i>max rating 12</i>, and the badge named a concept the product does not have.');
+
+    glyphSheet();
+  }
+
+  /* ---------------------------------------------------------------------------------------------
+     THE 390 FRAMES — rendered in a 390 viewport, so the admin's own 980 and 640 tiers really fire.
+     --------------------------------------------------------------------------------------------- */
+  if (W <= 980) {
+    add('today-narrow', 'today', 'narrow',
+      '<b>TODAY</b> at 390 &mdash; the shipped page, for comparison.');
+    add('a-narrow', 'a', 'narrow',
+      '<b>A</b> at 390 &mdash; top of page and Anna&rsquo;s card at rest. The glyph keeps its column and ' +
+      '<i>Revoke</i> drops to a line of its own rather than squeezing the name into a two-word column.');
+    add('b-narrow', 'b', 'narrow',
+      '<b>B</b> at 390 &mdash; the roster&rsquo;s six columns collapse to a stack; the column heads are hidden, ' +
+      'so each value has to carry its own label.');
+    add('c-narrow', 'c', 'narrow',
+      '<b>C</b> at 390 &mdash; the identity column becomes the card&rsquo;s header band and the device column ' +
+      'falls under it, which is the same reading order as the desktop card.');
+    /* NO glyph sheet here. Its element id carries no width, so emitting it in both runs made the
+       390 pass overwrite the 1440 pass's PNG with a two-column copy — caught by `identify`, not by
+       any fence. The sheet is a reference drawing, not a width study: one render, at 1440. */
+  }
+})();
+</script>
+</body>
+</html>

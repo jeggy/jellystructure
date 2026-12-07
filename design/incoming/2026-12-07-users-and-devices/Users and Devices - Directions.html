@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ravilo &middot; Users &amp; devices &mdash; Directions</title>
+<!--
+  The directions doc for this round. Self-contained: its own CSS, no link to the production
+  stylesheets, no network reference of any kind, no font the host does not already have. It is
+  read on its own; the pictures it names live in png/ beside it and the sources it describes are
+  users-data.js, users-kit.js, users-round.css and frames.html.
+-->
+<style>
+  :root { --ink: #12141b; --ink2: #262a35; --line: #d4d8e0; --hi: #4d2fa6; --warn: #8a5e05; --bad: #992f23; --ok: #0d6646; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eceef2; color: var(--ink);
+    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 34px 26px 90px; }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -.02em; }
+  h2 { font-size: 20px; margin: 42px 0 10px; letter-spacing: -.01em;
+       border-top: 2px solid var(--ink); padding-top: 12px; }
+  h3 { font-size: 16px; margin: 26px 0 6px; }
+  p, li { color: var(--ink2); }
+  .lede { font-size: 17px; color: var(--ink2); max-width: 74ch; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: .88em;
+         background: #e0e3ea; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 4px; background: #fff;
+          border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line);
+           vertical-align: top; font-size: 14px; color: var(--ink2); }
+  th { background: #e4e7ee; color: var(--ink); font-weight: 700; font-size: 12px;
+       text-transform: uppercase; letter-spacing: .06em; }
+  tr:last-child td { border-bottom: 0; }
+  td b, th b { color: var(--ink); }
+  .pick { background: #fff; border: 2px solid var(--hi); border-radius: 10px; padding: 16px 18px; margin: 14px 0; }
+  .pick h3 { margin-top: 0; color: var(--hi); }
+  .box { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 17px; margin: 12px 0; }
+  .warnbox { background: #fdf6e7; border: 1px solid #e3cf9a; border-radius: 10px; padding: 14px 17px; margin: 12px 0; }
+  .warnbox b { color: var(--warn); }
+  .pass { color: var(--ok); font-weight: 700; }
+  .fail { color: var(--bad); font-weight: 700; }
+  ul { padding-left: 20px; } li { margin: 3px 0; }
+  .fn { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--hi); }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+         letter-spacing: .07em; padding: 2px 7px; border-radius: 5px; background: #ddd9f5;
+         color: var(--hi); vertical-align: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Ravilo &middot; Users &amp; devices &mdash; three directions</h1>
+<p class="lede">The owner asked for one thing: <i>&ldquo;the users page could be more attractive &mdash; can you
+please make it more beautiful to look at.&rdquo;</i> Every fact and every action on the page stays. This
+document says what is fixed, what the three directions are, how they compare, and which one I
+recommend.</p>
+
+<h2>What is fixed, and was not touched</h2>
+<ul>
+  <li><b>The shared Ravilo bar</b> &mdash; mark, title, <code>from Jellyfin</code>, the counts, the
+      <i>latest Ravilo</i> chip, <i>Refresh</i>, <i>Invite a viewer</i>. Out of scope, drawn exactly as shipped
+      in every frame of every direction.</li>
+  <li><b>Playing now&rsquo;s table, its <i>Ended today</i> fold and its remote.</b> Only the section header above
+      the card is this round&rsquo;s, and only so the page reads as one system.</li>
+  <li><b>Nothing is lost.</b> Every line today&rsquo;s page shows is still on the page in all three directions.
+      Where a fact moved, it moved behind a fold the admin opens on purpose &mdash; never one of the
+      warnings.</li>
+  <li><b>No new statistic.</b> Every count, chip and badge in these pictures is something the server
+      already sends. Nothing is derived, nothing is charted.</li>
+  <li><b>Every token is the production one.</b> The frames link <code>design/app/wf.css</code> and
+      <code>design/app/app.css</code> rather than copying them, so every colour, radius, weight and
+      font in the pictures is the shipped one.</li>
+</ul>
+
+<h2>The one change that does most of the work</h2>
+<p>Today every fact on this page is set at <code>.68&ndash;.8rem</code>, in one grey, at one weight. That is
+why a TV playing right now and a decode ceiling measured last week look the same. All three
+directions replace that single step with four:</p>
+<table>
+  <tr><th>Step</th><th>Size / weight</th><th>Face</th><th>Ink</th><th>What it carries</th></tr>
+  <tr><td><code>usr-nm</code></td><td>1.02rem / 600</td><td>Space Grotesk</td><td><code>--ink</code></td><td>a person&rsquo;s name</td></tr>
+  <tr><td><code>usr-dn</code></td><td>.9rem / 600</td><td>Sora</td><td><code>--ink</code></td><td>a device&rsquo;s name</td></tr>
+  <tr><td><code>usr-mt</code></td><td>.78rem / 400</td><td>Sora</td><td><code>--ink-soft</code></td><td>meta and quiet text</td></tr>
+  <tr><td><code>usr-lb</code></td><td>.64rem / 700</td><td>Sora, uppercase .08em</td><td><code>--ink-soft</code></td><td>a micro label</td></tr>
+</table>
+<p>And one place to spend boldness: <b>a device that is playing right now</b>. It is the only
+accent-filled thing on the page, and nothing else competes with it.</p>
+
+<h2>The three directions</h2>
+
+<div class="pick">
+<h3>A &mdash; person cards, calm at rest <span class="tag">recommended</span></h3>
+<p>A card header with a larger avatar, the name in the display face, the badges, one quiet summary
+line (<i>5 devices &middot; 1 connected &middot; &#9654; The Harbour Lights &middot; S2 E4</i>) and the access line under
+it. Each device is a tidy two-line row: a platform medallion, the name, a <code>connected</code>
+pill, the platform word and last seen. Warnings are coloured strips on the row, each carrying its
+<b>full sentence</b>. The technical lines sit behind a per-device <i>Details&nbsp;&#9662;</i>. <i>Admin web
+sessions</i>, <i>Recently watched</i> and <i>Recommended for &hellip;</i> become one quiet footer row of folds.
+The explaining paragraph becomes one sentence with the rest behind <i>How this page works&nbsp;&#9662;</i>.</p>
+<p><b>Gives:</b> the calmest page, every warning readable at rest with its figures, and 17&nbsp;% less
+height than today for the same two people.<br>
+<b>Costs:</b> a device&rsquo;s technical lines are one click away.</p>
+<p class="fn">users-a-top-&lsaquo;theme&rsaquo;.png &middot; users-a-warn-&lsaquo;theme&rsaquo;.png &middot; users-a-open-&lsaquo;theme&rsaquo;.png &middot; users-a-narrow-&lsaquo;theme&rsaquo;.png</p>
+</div>
+
+<div class="box">
+<h3>B &mdash; roster first</h3>
+<p>People as one compact table: avatar and name, badges, access, devices <i>n&nbsp;/&nbsp;connected</i>,
+watching now, warnings. A row opens that person&rsquo;s full detail in place underneath it.</p>
+<p><b>Gives:</b> by far the most compact page &mdash; 725&nbsp;px against today&rsquo;s 1694 for the same two
+people &mdash; and the one direction that stays readable with twenty people in the household.<br>
+<b>Costs:</b> <b>FR-2.</b> A warning column that holds badges cannot hold sentences, so
+<i>38 reconnects in the last hour</i>, <i>since 22 Nov</i> and the Play-track hint are a click away.
+At 390&nbsp;px the column heads disappear, so every value needs its own label, and the compactness
+advantage goes with them.</p>
+<p class="fn">users-b-top-&lsaquo;theme&rsaquo;.png &middot; users-b-warn-&lsaquo;theme&rsaquo;.png &middot; users-b-open-&lsaquo;theme&rsaquo;.png &middot; users-b-narrow-&lsaquo;theme&rsaquo;.png</p>
+</div>
+
+<div class="box">
+<h3>C &mdash; the ledger card</h3>
+<p>A person is a two-column card: a fixed identity column on the left (avatar, name, badges,
+summary, access, <i>Sign out everywhere</i>) and the device column on the right. The left edge of the
+page becomes a column of faces at a constant x. Because the device column has the full width, C can
+afford to show the technical lines <b>at rest</b>, as a ranked key/value grid &mdash; which makes it the
+other answer to open decision 2.</p>
+<p><b>Gives:</b> the strongest page rhythm of the three, and every technical fact with no click at all.<br>
+<b>Costs:</b> <b>it is taller than the page the owner complained about</b> &mdash; 1899&nbsp;px against today&rsquo;s
+1694 for the same two people, and 2309&nbsp;px for one person at 390. The identity column also runs
+empty: a person with five devices leaves roughly 500&nbsp;px of it blank.</p>
+<p class="fn">users-c-top-&lsaquo;theme&rsaquo;.png &middot; users-c-warn-&lsaquo;theme&rsaquo;.png &middot; users-c-open-&lsaquo;theme&rsaquo;.png &middot; users-c-narrow-&lsaquo;theme&rsaquo;.png</p>
+</div>
+
+<h2>How they compare</h2>
+<p>Height is measured off the rendered PNGs, 1440&nbsp;px wide, same data, Anna and J&oacute;nas at rest.
+It is the honest proxy for &ldquo;how much page do I scroll to read my household?&rdquo;</p>
+<table>
+  <tr><th></th><th>Today</th><th>A &mdash; cards</th><th>B &mdash; roster</th><th>C &mdash; ledger</th></tr>
+  <tr><td><b>Height, two people</b></td><td>1694 px</td><td><b>1410 px</b> (&minus;17&nbsp;%)</td><td><b>725 px</b> (&minus;57&nbsp;%)</td><td>1899 px (+12&nbsp;%)</td></tr>
+  <tr><td><b>Height at 390, one person</b></td><td>1861 px</td><td><b>1503 px</b></td><td>1001 px</td><td>2309 px</td></tr>
+  <tr><td><b>FR-2 warnings with their sentences, at rest</b></td><td><span class="pass">yes</span></td><td><span class="pass">yes</span></td><td><span class="fail">no &mdash; badge only</span></td><td><span class="pass">yes</span></td></tr>
+  <tr><td><b>A person reads at a glance (FR-3)</b></td><td><span class="fail">no summary line</span></td><td><span class="pass">yes</span></td><td><span class="pass">yes</span></td><td><span class="pass">yes</span></td></tr>
+  <tr><td><b>Technical lines</b></td><td>at rest, unranked</td><td>behind <i>Details</i></td><td>behind the row, then <i>Details</i></td><td>at rest, ranked</td></tr>
+  <tr><td><b>Scales to 20 people</b></td><td>poorly</td><td>fair</td><td><b>best</b></td><td>worst</td></tr>
+  <tr><td><b>New <code>usr-*</code> classes</b></td><td>&mdash;</td><td><b>55</b></td><td>63 (A&rsquo;s + 8 <code>usr-ros*</code>)</td><td>58 (A&rsquo;s + 3 <code>usr-led*</code>)</td></tr>
+</table>
+
+<h2>The platform glyphs (FR-4)</h2>
+<p>Eight line icons, one stroke weight (1.6 on a 24 viewBox), <code>currentColor</code>, no fill, no
+gradient and therefore no SVG id &mdash; which also sidesteps the paint-server trap. <b>TV and Tizen
+are deliberately close</b>: both are a flat screen, and the honest difference is the stand (two
+splayed legs against a centre stem and a base bar). They are never asked to carry the distinction
+alone &mdash; the word is beside the glyph on every row, which is exactly what FR-4 requires.</p>
+<p class="fn">users-glyphs-all-dark.png &middot; users-glyphs-all-light.png</p>
+
+<h2>Contrast, measured, both themes</h2>
+<p>Against the composited card surface &mdash; <code>#282c39</code> dark, <code>#fbfbfd</code> light.
+The threshold is 4.5:1.</p>
+<table>
+  <tr><th>What</th><th>Dark</th><th>Light</th></tr>
+  <tr><td>Body text <code>--ink</code></td><td class="pass">10.65</td><td class="pass">16.79</td></tr>
+  <tr><td>Quiet text <code>--ink-soft</code> (<code>usr-mt</code>, <code>usr-lb</code>)</td><td class="pass">5.35</td><td class="pass">5.77</td></tr>
+  <tr><td>Playing, <code>--acc-ink</code> on the accent strip</td><td class="pass">6.57</td><td class="pass">5.36</td></tr>
+  <tr><td>Warning strip ink on its tint</td><td class="pass">5.59</td><td class="pass">5.07</td></tr>
+  <tr><td><code>connected</code> badge on its tint, <b>with</b> <code>usr-lift</code></td><td class="pass">5.39</td><td class="pass">4.79</td></tr>
+  <tr><td><code>--ink-dim</code>, for reference &mdash; <b>not used for any text</b></td><td class="fail">2.43</td><td class="fail">1.75</td></tr>
+</table>
+
+<div class="warnbox">
+<p><b>Two findings about shipped <code>wf.css</code>, not about this round.</b> Both are why the
+directions needed a fix rather than just a layout:</p>
+<ol>
+  <li><b><code>.badge</code> misses 4.5:1 on its own <code>-soft</code> tint</b> &mdash; light theme
+      <code>ok</code> 3.80, <code>info</code> 3.78, <code>warn</code> 4.21, <code>bad</code> 4.44; dark
+      <code>bad</code> 4.10. FR-2 names the <code>connected</code>, <code>quality</code>,
+      <code>admin</code> and <code>restricted</code> badges as text that must read without opening
+      anything, so every direction would have failed FR-7 on the badges alone. Fixed here by a
+      <code>.usr-lift</code> <b>modifier</b>, deliberately not by editing <code>.badge</code> &mdash; that
+      class is shared by every page in the admin and deepening it everywhere is a cross-page change
+      this round has no mandate for.</li>
+  <li><b><code>--ink-dim</code> is used for text a reader needs on this page</b> &mdash;
+      <code>.vh-note</code> (<i>current</i>, <i>already on it when history began</i>),
+      <code>.vh-foot</code>, and <code>.ses-tbl tr.usr-hd td</code> (the Playing now column heads and
+      the <i>Ended today</i> fold row). At 2.43:1 and 1.75:1 these were the faintest thing in the
+      opened frame. Moved to <code>--ink-soft</code>. Nothing else about Playing now is touched.</li>
+</ol>
+</div>
+
+<h2>Every state the recommended direction holds</h2>
+<table>
+  <tr><th>State</th><th>Drawn</th><th>Picture</th></tr>
+  <tr><td>Top of page, at rest, 1440</td><td>yes, both themes</td><td class="fn">users-a-top-dark / -light</td></tr>
+  <tr><td>Every FR-2 warning, 1440</td><td>yes, both themes</td><td class="fn">users-a-warn-dark / -light</td></tr>
+  <tr><td>Opened &mdash; <i>+2 devices</i>, <i>Details</i>, version history, <i>Recently watched</i></td><td>yes, both themes</td><td class="fn">users-a-open-dark / -light</td></tr>
+  <tr><td>390 px</td><td>yes, both themes</td><td class="fn">users-a-narrow-dark / -light</td></tr>
+  <tr><td>Empty &mdash; a person with no devices</td><td>yes, inside the warnings frame (Sara Poulsen)</td><td class="fn">users-a-warn-&lsaquo;theme&rsaquo;</td></tr>
+  <tr><td>Unknown &mdash; <i>policy unknown</i>, <i>version not reported yet</i>, <i>not measured yet</i></td><td>yes (Sara, &Oacute;li)</td><td class="fn">users-a-warn-&lsaquo;theme&rsaquo;</td></tr>
+  <tr><td>The longest string &mdash; Marit&rsquo;s four-clause access line, the Play-track hint</td><td>yes</td><td class="fn">users-a-warn-&lsaquo;theme&rsaquo;</td></tr>
+  <tr><td>Open decision 3, both ways</td><td>yes, both themes</td><td class="fn">users-a-kids / users-a-nokids</td></tr>
+  <tr><td><b>Loading</b>, <b>error</b>, <b>offline</b></td><td><b>not drawn</b> &mdash; unchanged from today, and the brief did not name them</td><td>&mdash;</td></tr>
+  <tr><td><b>Danish and Faroese</b></td><td><b>not drawn</b> &mdash; the admin frontend has no translation layer at all (see below)</td><td>&mdash;</td></tr>
+</table>
+
+<h2>The three decisions for the owner</h2>
+<table>
+  <tr><th>#</th><th>The question</th><th>My recommendation</th></tr>
+  <tr><td>1</td><td>Which direction?</td><td><b>A &mdash; person cards.</b> It is the only one that is both calmer than today <i>and</i> keeps every warning sentence readable at rest. B is the compact one but pays for it in FR-2; C is the handsome one but is taller than the page being complained about.</td></tr>
+  <tr><td>2</td><td>A device&rsquo;s technical lines at rest, or behind <i>Details</i>?</td><td><b>Behind <i>Details</i>.</b> Drawing it both ways settled it: at rest (C) the page grows 35&nbsp;% over A and 12&nbsp;% over today, and the density is the thing that prompted the brief.</td></tr>
+  <tr><td>3</td><td>Does the <code>kids</code> badge go?</td><td><b>Yes, drop it.</b> The access line already says <i>max rating 12</i> for the same policy, and the badge names a concept the product does not have. Drawn both ways on Marit&rsquo;s card.</td></tr>
+</table>
+
+<h2>New strings</h2>
+<p><b>The admin frontend is English-only.</b> <code>i18n/*.json</code> is the Ravilo <i>client&rsquo;s</i> string
+set (1361 keys); the admin references it only to list which languages the clients support, and every
+string on this page is an English literal in <code>RaviloUsers.kt</code>. The Danish and Faroese drafts
+below are supplied because the house rule asks for them, but <b>there is nowhere for them to land
+today</b> &mdash; that is a finding, not a deliverable. Where a string already exists in the shipped set,
+the shipped set wins.</p>
+<table>
+  <tr><th>English</th><th>Danish</th><th>Faroese</th><th>Note</th></tr>
+  <tr><td>How this page works</td><td>S&aring;dan virker denne side</td><td>Soleiðis virkar henda síðan</td><td>new &mdash; the intro fold</td></tr>
+  <tr><td>Details</td><td>Detaljer</td><td>Sm&aacute;lutir</td><td>new &mdash; the per-device fold (A)</td></tr>
+  <tr><td>unstable</td><td>ustabil</td><td>&oacute;st&oslash;ðug</td><td>new &mdash; badge label beside the shipped sentence</td></tr>
+  <tr><td>behind</td><td>bagud</td><td>aftan&aacute;</td><td>new &mdash; badge label beside the shipped sentence</td></tr>
+  <tr><td>Picture it can take</td><td>Billede den kan klare</td><td>Mynd hon r&aacute;ður við</td><td>the shipped sentence&rsquo;s own words, now the grid label</td></tr>
+  <tr><td>Version / Created / Last seen</td><td>Version / Oprettet / Sidst set</td><td>&Uacute;tg&aacute;va / Stovna&eth; / S&iacute;&eth;st s&aelig;dd</td><td>new &mdash; grid labels for lines already on the page</td></tr>
+  <tr><td>Removed in the last seven days</td><td>Fjernet de sidste syv dage</td><td>Strika&eth; seinastu sjey dagarnar</td><td>new &mdash; a heading over a block that had none</td></tr>
+  <tr><td>Person / Access / Devices / Watching now / Warnings</td><td>Person / Adgang / Enheder / Ser nu / Advarsler</td><td>Persónur / Atgongd / Tól / S&aelig;r n&uacute; / &Aacute;varingar</td><td>option B only &mdash; its column heads</td></tr>
+</table>
+<p>Everything else on the page keeps the words it ships with: <i>connected</i>, <i>quality</i>,
+<i>Revoke</i>, <i>Sign out everywhere</i>, <i>Show less</i>, <i>+ N devices</i>, <i>Admin web sessions</i>,
+<i>Recently watched</i>, <i>Recommended for &hellip;</i>, <i>No Ravilo devices.</i>, <i>Full history lives in
+Jellyfin.</i> and every warning sentence.</p>
+
+<h2>What the build gets</h2>
+<ul>
+  <li><b><code>users-round.css</code></b> &mdash; the <code>usr-*</code> rules, ready to be hand-added to
+      <code>design/app/wf.css</code>. Every name was checked against <code>wf.css</code> and against every
+      <code>usr-</code>/<code>ud-</code> name in <code>design/app</code> and <code>src/wasmJsMain</code>
+      before it was used: <b>66 new names, zero collisions.</b> Two shipped names are deliberately
+      <i>extended</i> rather than replaced &mdash; <code>.usr-av</code> gains a size modifier
+      <code>.usr-av-lg</code>, and <code>.ses-tbl tr.usr-hd td</code> plus <code>.vh-note</code> /
+      <code>.vh-foot</code> get the contrast override above. The <code>rnd-*</code> rules in the same
+      file are canvas furniture and promote to nothing &mdash; if one appears in a promotion diff, the
+      promotion is wrong.</li>
+  <li><b><code>users-kit.js</code></b> &mdash; the exact markup each direction produces, which is what the
+      Kotlin gets ported from, plus the eight glyph paths.</li>
+  <li><b><code>users-data.js</code></b> &mdash; every number in every picture, in one array.</li>
+  <li>Promotion also needs: a line in <code>scripts/check-mobile-css.sh</code> for each new
+      hand-authored rule, and the existing fenced rules (<code>.usr-cap</code>, <code>.usr-av</code>,
+      <code>.usr-vh*</code>, <code>.ses-fold</code>) either kept or replaced by their successors in the
+      same commit, per FR-6.</li>
+</ul>
+
+</div>
+</body>
+</html>
