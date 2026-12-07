@@ -951,7 +951,10 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .ses-tbl td { vertical-align: middle; }
 .ses-tbl tr.ses-r { cursor: pointer; }
 .ses-tbl tr.ses-r:hover td { background: rgba(127,127,127,.06); }
-.ses-tbl tr.usr-hd td { font-size: .62rem; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; color: var(--ink-dim); padding-top: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+/* DEB-7902 (FR-10, FR-7) — the column heads and the *Ended today* fold row moved from --ink-dim to
+   --ink-soft. --ink-dim composites to 2.43:1 (dark) and 1.75:1 (light) against a card, and FR-7 says
+   --ink-dim is not used for text a reader needs: a table's column heads and its one fold control are. */
+.ses-tbl tr.usr-hd td { font-size: .62rem; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; color: var(--ink-soft); padding-top: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 /* 304 (FR-304-8) — *Ended today* is a fold on its own header row: the ▸/▾ pair the job queue already draws
    (.jq-pos), here inline in a header cell, clickable across the row's full width. */
 .ses-tbl tr.usr-hd.ses-fold td { cursor: pointer; user-select: none; }
@@ -994,8 +997,11 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .vh-r.now::before { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .vh-v { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .vh-when { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.vh-note { font-size: .7rem; color: var(--ink-dim); text-align: right; }
-.vh-foot { font-size: .68rem; color: var(--ink-dim); margin-top: 3px; line-height: 1.5; }
+/* DEB-7902 (FR-7) — both moved from --ink-dim to --ink-soft (5.35:1 dark, 5.77:1 light). The version
+   history's whole point is its notes (*current*, *already on it when history began*, *skipped 1.76*)
+   and they were the faintest thing in the opened card; the footnote is text a reader needs too. */
+.vh-note { font-size: .7rem; color: var(--ink-soft); text-align: right; }
+.vh-foot { font-size: .68rem; color: var(--ink-soft); margin-top: 3px; line-height: 1.5; }
 @media (max-width: 640px) { .vh-r { grid-template-columns: minmax(0, 1fr); } .vh-note { text-align: left; } }
 .usr-cap.unknown b { font-weight: 500; font-style: italic; }
 /* Phase 256 — Users & devices: the unstable-connection line (FR-256-3) and the releases-behind line
@@ -1233,4 +1239,264 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
   .vw-fold .btn { justify-self: start; }
   .vw-sk-row { grid-template-columns: minmax(0, 1fr) 54px; }
   .vw-sk.w3 { width: 110px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   DEB-7902 / DEB-7937 (FR-9..FR-18) — Users & devices, direction A: person cards, calm at rest.
+   Promoted by hand from the round `2026-12-07-users-and-devices` (`users-round.css`, owner's pick in
+   the Decisions tab 2026-12-07). Direction B's `.usr-ros*`, direction C's `.usr-led*`, the canvas
+   furniture `.rnd-*` and the frames' `--blur: none` concession are NOT here: they promote to nothing.
+
+   The old `.usr-cap*`, `.usr-av`, `.usr-vh*` rules above are deliberately UNTOUCHED — wf.css ships
+   from `main` and the live page draws those classes until the Kotlin lands. The dead ones are pruned
+   on their own row after that, with the fence updated in the same commit.
+
+   Three places where this block departs from the drawing, because the spec does (FR-12, FR-15, FR-16):
+   the playing strip carries the TITLE ONLY (the overview holds no position, so there is no clock and
+   no progress bar here); there is no `kids` badge; and the empty person has no second *Invite a
+   viewer* (the shared bar already carries that action).
+
+   Every colour is a shipped token or a measured override of one. No new palette, family or radius.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* ── FR-17 · a badge whose ink actually reaches 4.5:1 in BOTH themes.
+   MEASURED on shipped `.badge` ink over its own -soft tint, over a `.card` — dark / light:
+     ok   #2dd49a / #128a5f  5.39 / 3.80 ✗   warn #f5b542 / #9a6a06  5.59 / 4.21 ✗
+     info #3fb6f5 / #1f7fb8  4.65 / 3.78 ✗   bad  #ff6f61 / #c23b2d  4.10 ✗ / 4.44 ✗
+   FR-2 names the `connected`, `quality`, `admin` and `restricted` badges as text that reads without
+   opening anything, and FR-7 asks each for 4.5:1. `.usr-lift` is deliberately a MODIFIER and not an
+   edit to `.badge`: `.badge` is shared by every page in the admin and deepening it everywhere is a
+   cross-page change this row has no mandate for (that is DEB-7909). With it, on the same tint:
+     ok 5.39 / 4.79 · warn 5.59 / 5.07 · info 4.65 / 4.73 · bad 4.90 / 5.30 — all ✓ */
+.badge.bad.usr-lift  { color: #ff8a7e; }
+[data-theme="light"] .badge.ok.usr-lift   { color: #0f7852; }
+[data-theme="light"] .badge.warn.usr-lift { color: #8a5e05; }
+[data-theme="light"] .badge.info.usr-lift { color: #1b6f9f; }
+[data-theme="light"] .badge.bad.usr-lift  { color: #ad3528; }
+
+/* The `connected` dot. Colour is never alone — it sits inside the badge, beside the word (FR-4). */
+.usr-dot { width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 26%, transparent); }
+
+/* ── The type scale, four steps. Today every fact on this page is .68–.8rem in one grey at one
+   weight, which is why a TV playing right now and a decode ceiling measured last month look the
+   same. Nothing on the page is set outside these four. */
+.usr-nm { font-family: 'Space Grotesk', 'Sora', sans-serif; font-size: 1.02rem; font-weight: 600;
+  letter-spacing: -.01em; color: var(--ink); line-height: 1.2; }
+.usr-dn { font-size: .9rem; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.usr-mt { font-size: .78rem; color: var(--ink-soft); line-height: 1.5; }
+.usr-mt b { color: var(--ink); font-weight: 600; }
+.usr-lb { font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-soft); }
+/* A dot separator that never breaks a line on its own. */
+.usr-sep { opacity: .55; padding: 0 .35em; }
+
+/* ── FR-10 · one section header. *Playing now*, *People* and *Removed in the last seven days* share
+   it: the title, its quiet count where it has one, a hairline out to the right edge, then the
+   section's own control. *Playing now*'s switch, hint, table, fold and remote are unchanged. */
+.usr-sec { display: flex; align-items: center; gap: 12px; margin: 30px 0 12px; }
+.usr-sec:first-child { margin-top: 0; }
+.usr-sec h2 { margin: 0; font-size: 1.06rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+.usr-sec .usr-sec-n { font-size: .78rem; color: var(--ink-soft); white-space: nowrap; }
+.usr-sec .usr-rule { flex: 1; height: 1px; min-width: 18px;
+  background: linear-gradient(90deg, var(--line-2), transparent); }
+.usr-sec .usr-sec-ctl { display: flex; align-items: center; gap: 10px; flex: none; }
+
+/* ── FR-9 · the intro is one sentence; the rest of today's paragraph moves, word for word, behind
+   *How this page works ▾*, closed on every load. Block, not flex, so the toggle sits at the end of
+   the sentence it belongs to instead of being pushed to the far right of the page. */
+.usr-intro { margin: 2px 0 4px; }
+.usr-intro p { margin: 0; color: var(--ink-soft); font-size: .92rem; line-height: 1.6; max-width: 84ch; }
+.usr-intro p b { color: var(--ink); font-weight: 600; }
+.usr-intro .usr-fold-btn { margin-left: 8px; }
+.usr-fold-btn { background: none; border: 0; padding: 0; cursor: pointer;
+  font-family: 'Sora', sans-serif; font-size: .8rem; font-weight: 600;
+  color: var(--acc-ink); white-space: nowrap; line-height: 1.6; }
+.usr-fold-btn:hover { text-decoration: underline; text-underline-offset: 2px; }
+.usr-fold-body { display: none; }
+.usr-fold-body.open { display: block; }
+.usr-intro-rest { margin: 8px 0 0; padding: 12px 14px;
+  background: var(--fill-2); border: 1px solid var(--line); border-radius: var(--radius-s);
+  color: var(--ink-soft); font-size: .86rem; line-height: 1.65; max-width: 84ch; }
+.usr-intro-rest b { color: var(--ink); font-weight: 600; }
+
+/* ── FR-4 · the platform glyph: a glyph AND the word, never colour alone. Eight line icons, one
+   stroke weight (1.6 on a 24 viewBox), currentColor, no fill, and no SVG id at all — which also
+   sidesteps the paint-server trap. The medallion is the row's anchor and its tint is the device's
+   state; the word is beside it and the badge says it again. */
+.usr-ic { width: 32px; height: 32px; flex: none; border-radius: 9px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--fill-2); border: 1px solid var(--line);
+  color: var(--ink-soft); }                       /* 5.95 dark / 5.47 light on --fill-2 */
+.usr-ic svg { width: 18px; height: 18px; display: block; }
+.usr-ic.on { background: var(--ok-soft); border-color: rgba(45,212,154,.4); color: var(--ok); }
+[data-theme="light"] .usr-ic.on { color: #0f7852; }
+.usr-ic.play { background: var(--hi-soft); border-color: var(--hi); color: var(--acc-ink); }
+.usr-ic.warn { background: var(--warn-soft); border-color: rgba(245,181,66,.4); color: var(--warn); }
+[data-theme="light"] .usr-ic.warn { color: #8a5e05; }
+/* The word beside the glyph. */
+.usr-pf { font-size: .78rem; color: var(--ink-soft); white-space: nowrap; }
+
+/* ── FR-11 · the person card. `.usr-p` EXTENDS the shipped `.card`; the surface, radius, border and
+   shadow stay the system's. The 3 px status rail says, from across the page, whether this person has
+   something wrong or something playing — and never on its own: every state it shows is also a badge
+   and a sentence inside the card, which is what keeps it on the right side of FR-4. A WARNING
+   outranks something playing: the rail has one width, and the question an admin page answers is
+   "who needs attention", not "who is watching". */
+.usr-p { position: relative; padding: 0; margin-bottom: 14px; overflow: hidden; }
+.usr-p::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--line-2); }
+.usr-p.has-play::before { background: var(--grad); }
+.usr-p.has-warn::before { background: var(--warn); }
+
+.usr-p-hd { display: flex; align-items: flex-start; gap: 13px; padding: 15px 17px 13px; }
+.usr-p-hd .usr-p-who { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.usr-p-hd .usr-p-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* The larger avatar. `.usr-av` is shipped; this is a size modifier on it, not a second chip. */
+.usr-av.usr-av-lg { width: 44px; height: 44px; font-size: 1.02rem; margin-right: 0;
+  box-shadow: 0 2px 10px rgba(0,0,0,.22); }
+/* The one summary line FR-3 asks for: how many devices, how many connected, what is on.
+   ⚠ NOT display:flex. A flex container wraps each run of text between its element children in an
+   anonymous flex item and drops the whitespace at the run's edges, so `<b>5</b> devices` renders as
+   "5devices". It is a line of running text with emphasis in it, so it is a block. */
+.usr-p-sum { font-size: .8rem; color: var(--ink-soft); line-height: 1.55; }
+.usr-p-sum b { color: var(--ink); font-weight: 600; }
+.usr-p-sum .usr-on-now { color: var(--acc-ink); font-weight: 600; }   /* 7.95 dark / 6.44 light */
+/* The access line. FR-2: *not in Jellyfin*, *policy unknown* and *a device is still on an older
+   policy* read without opening anything, so that clause is a warning pill with its own ink.
+   ⚠ `.usr-acc-w` is NOT scoped to `.usr-p-acc` — the same pill is reused wherever an access warning
+   is drawn, and a descendant selector once left it as unstyled text running into the words before it. */
+.usr-p-acc { font-size: .78rem; color: var(--ink-soft); line-height: 1.5; }
+.usr-acc-w { display: inline-flex; align-items: center; gap: 5px;
+  padding: 1px 8px; border-radius: 7px; margin-left: 5px;
+  background: var(--warn-soft); border: 1px solid rgba(245,181,66,.4);
+  color: var(--warn); font-weight: 600; font-size: .74rem; }
+[data-theme="light"] .usr-acc-w { color: #8a5e05; }
+/* The card's one destructive action stays exactly the shipped `.btn.sm.ghost` in --bad. */
+.usr-p-hd .usr-p-act { flex: none; display: flex; align-items: center; gap: 8px; }
+
+/* ── FR-12 · the device row. Two lines at rest — [glyph] name + `connected`, then platform · last
+   seen · *Details ▾* — with *Revoke* on the right. Where the boldness goes is a device that is
+   PLAYING, and nothing else on the page. */
+.usr-dl { border-top: 1px solid var(--line); }
+.usr-d { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 0 12px; align-items: start; padding: 11px 17px; border-top: 1px solid var(--line); }
+.usr-dl > .usr-d:first-child { border-top: 0; }
+.usr-d:hover { background: rgba(127,127,127,.045); }
+.usr-d-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.usr-d-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.usr-d-act { grid-column: 3; display: flex; align-items: center; gap: 7px; }
+/* A full-width child of the row (a play strip, a flag strip, a Details body) lines up under the
+   name rather than under the glyph. */
+.usr-d-wide { grid-column: 2 / 4; }
+
+/* The playing strip. FR-12: it shows the TITLE ONLY — the overview carries no position, and the
+   position lives in *Playing now*. Capped, so the strip is a banner on the row rather than a bar
+   running the page's whole width. --acc-ink on the hi-soft tint: 6.57 dark / 5.36 light. */
+.usr-play, .usr-flag { max-width: 740px; }
+.usr-play { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 5px; padding: 7px 10px;
+  background: var(--hi-soft); border: 1px solid rgba(123,110,240,.34); border-radius: var(--radius-s); }
+.usr-play .usr-play-t { font-size: .8rem; font-weight: 600; color: var(--acc-ink); min-width: 0; }
+
+/* An FR-2 warning: the badge AND its full sentence, on a tinted strip, never folded. A pill on its
+   own would lose "38 reconnects in the last hour" and the Google Play hint, which FR-1 keeps. */
+.usr-flag { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap;
+  margin-top: 5px; padding: 7px 10px; border-radius: var(--radius-s);
+  font-size: .78rem; line-height: 1.5; }
+.usr-flag > .badge { flex: none; margin-top: 1px; }
+.usr-flag .usr-flag-t { min-width: 0; }
+.usr-flag .usr-flag-t b { font-weight: 700; }
+.usr-flag.warn { background: var(--warn-soft); border: 1px solid rgba(245,181,66,.34); color: var(--warn); }
+[data-theme="light"] .usr-flag.warn { color: #8a5e05; }          /* 5.07 on the tint */
+.usr-flag.bad { background: var(--bad-soft); border: 1px solid rgba(255,111,97,.34); color: #ff8a7e; }
+[data-theme="light"] .usr-flag.bad { color: #ad3528; }           /* 5.30 on the tint */
+/* The second sentence of a warning (the Play-track hint) is the same ink, not a quieter one:
+   FR-7 forbids --ink-dim for text a reader needs, and this is text a reader needs. */
+.usr-flag .usr-flag-h { display: block; margin-top: 3px; font-weight: 400; opacity: .92; }
+
+/* ── FR-13 · *Details*, per device. Closed on every page load; the ones the admin opens stay open
+   across *Refresh* and a re-render, the way FR-267-4 keeps an opened device list open. */
+.usr-det-btn { background: none; border: 0; padding: 2px 0 0; cursor: pointer;
+  font-family: 'Sora', sans-serif; font-size: .74rem; font-weight: 600;
+  color: var(--acc-ink); white-space: nowrap; }
+.usr-det-btn:hover { text-decoration: underline; text-underline-offset: 2px; }
+.usr-det { display: none; margin-top: 7px; padding: 10px 12px;
+  background: var(--fill-2); border: 1px solid var(--line); border-radius: var(--radius-s); }
+.usr-det.open { display: block; }
+/* The technical lines as a ranked key/value grid instead of stacked grey sentences. The shipped
+   *picture it can take · …* sentence becomes the KEY plus its value, so the words are all still on
+   the page — they are just the label now. */
+.usr-kvs { display: grid; grid-template-columns: minmax(104px, max-content) minmax(0, 1fr); gap: 5px 14px; }
+.usr-kvs dt { font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--ink-soft); padding-top: 2px; }
+.usr-kvs dd { margin: 0; font-size: .78rem; color: var(--ink-soft); line-height: 1.5;
+  min-width: 0; overflow-wrap: anywhere; }
+.usr-kvs dd b { color: var(--ink); font-weight: 600; }
+
+/* *+ N devices · N connected* / *Show less*, and the rows behind it. The shipped behaviour of
+   phase 267 is unchanged: three shown, the rest in the page but hidden, the open set surviving a
+   re-render. */
+.usr-plusn { width: 100%; text-align: left; background: none; border: 0;
+  border-top: 1px solid var(--line); padding: 9px 17px; cursor: pointer;
+  font-family: 'Sora', sans-serif; font-size: .78rem; font-weight: 600; color: var(--acc-ink); }
+.usr-plusn:hover { background: rgba(127,127,127,.045); }
+.usr-rest { display: none; }
+.usr-rest.open { display: block; }
+
+/* ── FR-14 · the card footer: one quiet row of folds instead of three stacked blocks. The web
+   sessions move INSIDE their fold (this amends FR-5), and FR-267-3's "three shown, the rest behind
+   one line" applies inside it. History and recommendations stay lazy. */
+.usr-foot { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap;
+  padding: 10px 17px; border-top: 1px solid var(--line); background: rgba(127,127,127,.035); }
+.usr-foot .usr-fold-btn { font-size: .78rem; }
+.usr-foot-body { padding: 0 17px 13px; }
+.usr-foot-body .usr-fold-body.open { padding-top: 10px; }
+/* An admin web session row — the same two-line shape as a device, with the browser glyph. */
+.usr-ses { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; gap: 0 12px;
+  align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.usr-ses:first-child { border-top: 0; }
+/* *Recently watched* rows. */
+.usr-hr { display: flex; align-items: baseline; gap: 0 10px; flex-wrap: wrap;
+  padding: 7px 0; border-top: 1px solid var(--line); font-size: .8rem; }
+.usr-hr:first-child { border-top: 0; }
+.usr-hr .usr-hr-t { font-weight: 600; color: var(--ink); }
+.usr-hr .usr-hr-w { color: var(--ink-soft); font-size: .76rem; }
+.usr-hr .usr-hr-m { color: var(--ink-soft); font-size: .76rem; margin-left: auto; white-space: nowrap; }
+.usr-hr .usr-hr-m.part { color: var(--acc-ink); font-weight: 600; }
+.usr-hfoot { font-size: .74rem; color: var(--ink-soft); margin-top: 8px; }
+
+/* ── FR-16 · a person with no Ravilo devices reads *No Ravilo devices.* in place of the list. The
+   drawing put a second *Invite a viewer* here; it is not built, because the shared bar carries it. */
+.usr-none { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 13px 17px; border-top: 1px solid var(--line); font-size: .8rem; color: var(--ink-soft); }
+
+/* The removed-users section's rows (FR-10: the section appears only when the server sent one). */
+.usr-rm { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.usr-rm div { font-size: .78rem; color: var(--ink-soft); }
+
+/* ── 390 px. The admin's own narrow tiers are 980 (sidebar → topbar) and 640 (rows wrap); this adds
+   no third breakpoint, it only makes the new rows survive the two that exist. */
+@media (max-width: 640px) {
+  .usr-sec { margin: 24px 0 10px; flex-wrap: wrap; }
+  .usr-sec .usr-rule { display: none; }
+  .usr-sec .usr-sec-ctl { width: 100%; }
+
+  .usr-p-hd { padding: 13px 13px 11px; flex-wrap: wrap; }
+  .usr-p-hd .usr-p-act { width: 100%; }
+  .usr-av.usr-av-lg { width: 38px; height: 38px; font-size: .9rem; }
+
+  /* The glyph keeps its column; the action drops to a line of its own rather than squeezing the
+     name into a two-word column. */
+  .usr-d { grid-template-columns: 32px minmax(0, 1fr); padding: 11px 13px; }
+  .usr-d-act { grid-column: 2; grid-row: 2; justify-content: flex-start; margin-top: 7px; }
+  .usr-d-wide { grid-column: 2; }
+  .usr-plusn { padding: 9px 13px; }
+  .usr-foot, .usr-foot-body { padding-left: 13px; padding-right: 13px; }
+  .usr-none { padding: 11px 13px; }
+  .usr-play { width: 100%; }
+
+  .usr-kvs { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .usr-kvs dd { margin-bottom: 7px; }
+
+  .usr-hr .usr-hr-m { margin-left: 0; }
 }
