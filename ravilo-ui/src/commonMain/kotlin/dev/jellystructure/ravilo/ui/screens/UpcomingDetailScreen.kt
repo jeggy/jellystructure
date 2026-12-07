@@ -200,9 +200,10 @@ private fun UpcomingDetailContent(item: UpcomingItem, genres: List<String>, runt
             // R167 FR-R167-2 #4 — Discover-detail parity: prefer the live TMDB genre list + runtime
             // when the enrichment succeeded; fall back to the single *arr-derived genre otherwise.
             val genreLabel = genres.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: item.genre
-            val runtimeLabel = runtime?.let { str("up.runtime_min", mapOf("n" to it.toString())) }
+            // TMDB answers runtime 0 for a title it has no runtime for yet — unknown, not "0 min".
+            val runtimeLabel = runtime?.takeIf { it > 0 }?.let { str("up.runtime_min", mapOf("n" to it.toString())) }
             Text(
-                listOfNotNull(item.year?.toString(), kindLabel, genreLabel, epLine, runtimeLabel).joinToString("  ·  "),
+                upcomingDetailMetaLine(item.year?.toString(), kindLabel, genreLabel, epLine, runtimeLabel),
                 color = colors.textSecondary, fontSize = 14.sp,
             )
             Spacer(Modifier.height(14.dp))
@@ -331,3 +332,6 @@ private fun relativeChip(item: UpcomingItem): String {
 @Composable
 private fun releaseTypeLabel(item: UpcomingItem): String? =
     releaseTypeLabelKey(item.releaseType, item.dateEstimated)?.let { str(it) } ?: item.releaseType
+
+internal fun upcomingDetailMetaLine(year: String?, kind: String, genre: String?, episodeLine: String?, runtimeLabel: String?): String =
+    listOfNotNull(year, kind, genre, episodeLine, runtimeLabel).joinToString("  ·  ")
