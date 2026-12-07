@@ -235,6 +235,12 @@ class DownloadsScreenTest {
         onNodeWithTag(DownloadsTags.row("a1")).assertDoesNotExist()
     }
 
+    @Test fun `a series with two seasons counts them in the plural`() = runComposeUiTest {
+        val r = foldRig()
+        setContent { WithLocale("en") { DownloadsScreen(r.controller, onBack = {}) } }
+        onNodeWithText("2 seasons · 2 episodes").assertIsDisplayed()
+    }
+
     @Test fun `an open series is still open on a new screen over the same controller`() = runComposeUiTest {
         val r = foldRig()
         var show by androidx.compose.runtime.mutableStateOf(true)

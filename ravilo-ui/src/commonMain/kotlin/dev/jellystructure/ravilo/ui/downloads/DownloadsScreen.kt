@@ -569,7 +569,7 @@ private fun SeriesCard(group: SeriesGroup, state: DownloadsPageState, onPlay: (D
     val ids = group.episodes.map { it.itemId }
     val allPicked = state.selecting && state.selected.containsAll(ids)
     val deleteSeriesLabel = "${str("download.delete")} ${group.title}"
-    val seasonLine = (if (group.seasons.size == 1 && group.seasons.first().season != null) group.seasons.first().label(str("detail.season")) else "${group.seasons.size} ${str("detail.season").lowercase()}") +
+    val seasonLine = (if (group.seasons.size == 1 && group.seasons.first().season != null) group.seasons.first().label(str("detail.season")) else group.seasons.size.let { n -> str(if (n == 1) "fd.season_one" else "fd.seasons", mapOf("n" to n.toString())).lowercase() }) +
         " · ${group.episodeCount} ${str(if (group.episodeCount == 1) "detail.episode" else "detail.episodes").lowercase()}"
     val open = state.isOpen(group.seriesId)
     Column(cardModifier(allPicked).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
