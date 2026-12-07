@@ -251,10 +251,19 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
     // DEB-6574 (fourth piece) — DEB-7022 saw setVariants count=4 and then a list of 2 (the floor 1.09 Mb/s above the 0.8 Mb/s cap): Shaka
     // narrows the list to the variants it can adapt between. Say each distinct list once, with what tells the variants apart.
     var listsSaid = {}, listsN = 0;
+    // DEB-7940 — what the device's own MediaCapabilities.decodingInfo said, which Shaka keeps on each variant: s=supported, m=smooth,
+    // p=powerEfficient (1/0/?), one group per decodingInfo. A rung Shaka dropped for 'better codec available' differs per load only here.
+    function decoding(v) {
+      var d = v && v.decodingInfos;
+      if (!d || !d.length) return 'none';
+      var f = function (x) { return x === true ? '1' : x === false ? '0' : '?'; };
+      return d.map(function (i) { return 's' + f(i && i.supported) + 'm' + f(i && i.smooth) + 'p' + f(i && i.powerEfficient); }).join(',');
+    }
     function describe(v) {
       var vid = v.video || {}, aud = v.audio || {};
       return v.bandwidth + '/' + (vid.width || '?') + 'x' + (vid.height || '?') + '/' + (vid.codecs || '?') + '/a:' + (aud.codecs || '?') + ':' + (aud.channelsCount || '?') + ':' + (v.language || '?') +
-        ((v.allowedByApplication === false || v.allowedByKeySystem === false) ? '/blocked' : '');
+        ((v.allowedByApplication === false || v.allowedByKeySystem === false) ? '/blocked' : '') +
+        (v.decodingInfos && v.decodingInfos.length ? '/di:' + decoding(v) : '');
     }
     function sayList(vs) {
       var text;
@@ -273,7 +282,7 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
         if (gone.length) {
           var text = gone.map(function (g) {
             var dis = g.disabledUntilTime > 0 ? 'disabled ' + Math.round(g.disabledUntilTime - Date.now() / 1000) + 's' : 'not disabled';
-            return g.bandwidth + ':' + dis + (g.allowedByApplication === false ? ':app-blocked' : '') + (g.allowedByKeySystem === false ? ':key-blocked' : '');
+            return g.bandwidth + ':' + dis + (g.allowedByApplication === false ? ':app-blocked' : '') + (g.allowedByKeySystem === false ? ':key-blocked' : '') + ':di=' + decoding(g);
           }).join(' ');
           if (!dropsSaid[text] && Object.keys(dropsSaid).length < 8) { dropsSaid[text] = true; note('309 abr: variants gone [' + text + ']'); }
         }
@@ -299,6 +308,9 @@ private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs
       if (hooks.stall === mine) hooks.stall = null;
       return typeof inner.release === 'function' ? inner.release.apply(inner, arguments) : undefined;
     };
+    // DEB-7940 — which Shaka filtered the list (the receiver pins no shakaVersion), once per wrapper. The player's own configuration
+    // (preferredDecodingAttributes, preferredVideoCodecs, restrictions) is not handed to an ABR manager, so it is not read here.
+    try { note('309 abr: shaka version=' + ((typeof shaka !== 'undefined' && shaka.Player && shaka.Player.version) || 'unknown') + ' config=unreachable-from-manager'); } catch (e) { /* diagnostics only */ }
     note('309 abr: Shaka bounded by the ladder rule');
     return w;
   };

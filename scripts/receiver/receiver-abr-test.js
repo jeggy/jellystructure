@@ -163,15 +163,28 @@ if (!(picked.length === 1 && picked[0] === vs[1])) { console.log('FAIL: a fallin
 {
   const nE = []; const mk = (bw) => ({ bandwidth: bw, video: { width: 1, height: 1, codecs: 'c' }, audio: { codecs: 'a', channelsCount: 2 }, language: 'en' });
   const a = mk(12192000), b = mk(6192000), c = mk(2442000), d = mk(1092000);
+  c.decodingInfos = [{ supported: true, smooth: false, powerEfficient: true }, { supported: true, smooth: true }];
   Simple.prototype.chooseVariant = function () { return b; };
   const wE = eval(body)(none, none, stallCap, 120000, 10000, {}, (n) => nE.push(n))();
   wE.init(() => {}); wE.setVariants([a, b, c, d]);
   b.disabledUntilTime = Date.now() / 1000 + 25;
   wE.setVariants([a, c, d]); wE.setVariants([a, c, d]); wE.setVariants([a, d]);
   const gone = nE.filter((n) => n.startsWith('309 abr: variants gone'));
-  if (gone.length !== 2 || !/^309 abr: variants gone \[6192000:disabled 2[0-9]s\]$/.test(gone[0]) || !/^309 abr: variants gone \[6192000:disabled 2[0-9]s 2442000:not disabled\]$/.test(gone[1])) {
+  if (gone.length !== 2 || !/^309 abr: variants gone \[6192000:disabled 2[0-9]s:di=none\]$/.test(gone[0]) || !/^309 abr: variants gone \[6192000:disabled 2[0-9]s:di=none 2442000:not disabled:di=s1m0p1,s1m1p\?\]$/.test(gone[1])) {
     console.log('FAIL: dropped variants were not said once each with their state:', gone.join(' // ')); ok = false;
   }
+}
+// --- DEB-7940: the Shaka version line, and decodingInfos on a variants line only when Shaka put them there.
+{
+  const nF = []; const f = { bandwidth: 1092000, video: { width: 640, height: 360, codecs: 'c' }, audio: { codecs: 'a', channelsCount: 2 }, language: 'en', decodingInfos: [{ supported: true, smooth: false, powerEfficient: false }] };
+  Simple.prototype.chooseVariant = function () { return f; };
+  global.shaka.Player = { version: 'v4.7.0-test' };
+  const wF = eval(body)(none, none, stallCap, 120000, 10000, {}, (n) => nF.push(n))(); wF.init(() => {}); wF.setVariants([f]);
+  if (!nF.includes('309 abr: shaka version=v4.7.0-test config=unreachable-from-manager')) { console.log('FAIL: no shaka version line:', nF.join(' / ')); ok = false; }
+  if (!nF.some((n) => n.endsWith('/di:s1m0p0]'))) { console.log('FAIL: no decodingInfo on the variants line:', nF.join(' / ')); ok = false; }
+  delete global.shaka.Player;
+  const nG = []; eval(body)(none, none, stallCap, 120000, 10000, {}, (n) => nG.push(n))();
+  if (!nG.includes('309 abr: shaka version=unknown config=unreachable-from-manager')) { console.log('FAIL: no unknown version line:', nG.join(' / ')); ok = false; }
 }
 console.log(ok ? 'PASS' : 'FAILED', '|', notes.filter(n => n.includes('step')).join(' / '));
 process.exit(ok ? 0 : 1);
