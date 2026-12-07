@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +52,7 @@ import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.SystemUiFont
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import java.awt.MouseInfo
 import java.awt.Point
 import javax.swing.SwingUtilities
@@ -97,6 +99,23 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
         },
     ) {
         val colors = RaviloTheme.colors
+        val density = LocalDensity.current
+        var headPx by remember { mutableIntStateOf(0) }
+        var bodyPx by remember { mutableIntStateOf(0) }
+        // As tall as what it holds: a tab with less in it is a shorter window, as a Mac's Settings is. The size goes to
+        // the window itself as well as to its state — the state alone left GNOME's window at its first height. What the
+        // window really is afterwards is read back and Compose's state is made to say the same (FR-R337-5, DEB-7395:
+        // one bad open had the frame at 476 and Compose's surface at the 420 it was created with).
+        fun fitWindow() {
+            if (bodyPx == 0) return
+            val wanted = with(density) { (headPx + bodyPx).toDp() }.coerceIn(200.dp, MAX_HEIGHT)
+            val h = wanted.value.toInt()
+            if (window.width != WIDTH.value.toInt() || window.height != h) window.setSize(WIDTH.value.toInt(), h)
+            state.size = DpSize(window.width.dp, window.height.dp)
+            // Lay the Compose layer out against the window's current insets, not those of the size before.
+            window.validate()
+            window.contentPane.run { setSize(window.width, window.height); revalidate() }
+        }
         LaunchedEffect(Unit) {
             DesktopWindow.secondWindow = window
             main?.iconImages?.takeIf { it.isNotEmpty() }?.let { window.iconImages = it }
@@ -107,11 +126,15 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
                     putClientProperty("apple.awt.transparentTitleBar", true)
                     putClientProperty("apple.awt.windowTitleVisible", false)
                 }
+                // Still hidden: wait for the first measure (a bound, not a delay the race depends on), size once, then show.
+                kotlinx.coroutines.withTimeoutOrNull(1_000) { snapshotFlow { bodyPx }.first { it > 0 } }
+                fitWindow()
             }
             styled = true
             if (mac) {
                 delay(120)   // the window is on screen with its final style; the lights are laid out again over it
                 runCatching { MacNative.lib?.ravilo_window_lights_titled(title, LIGHTS, LIGHTS) }
+                fitWindow()  // shown: if AppKit's frame and Compose's size disagree now, make them agree
             }
         }
         DisposableEffect(Unit) { onDispose { if (DesktopWindow.secondWindow === window) DesktopWindow.secondWindow = null } }
@@ -120,20 +143,9 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
         if (mac) LaunchedEffect(light) {
             window.rootPane.putClientProperty("apple.awt.windowAppearance", if (light) "NSAppearanceNameAqua" else "NSAppearanceNameDarkAqua")
         }
-        val density = LocalDensity.current
-        var headPx by remember { mutableIntStateOf(0) }
-        var bodyPx by remember { mutableIntStateOf(0) }
-        // As tall as what it holds: a tab with less in it is a shorter window, as a Mac's Settings is. The size goes to
-        // the window itself as well as to its state — the state alone left GNOME's window at its first height.
         LaunchedEffect(headPx, bodyPx, styled) {
-            if (bodyPx == 0 || !styled) return@LaunchedEffect
-            val wanted = with(density) { (headPx + bodyPx).toDp() }.coerceIn(200.dp, MAX_HEIGHT)
-            if (kotlin.math.abs((wanted - state.size.height).value) > 0.5f) {
-                state.size = DpSize(WIDTH, wanted)
-                window.setSize(WIDTH.value.toInt(), wanted.value.toInt())
-                // Lay the Compose layer out against the window's current insets, not those of the size before.
-                window.validate()
-            }
+            if (!styled) return@LaunchedEffect
+            fitWindow()
         }
         val corner = androidx.compose.foundation.shape.RoundedCornerShape(if (ownFrame) WINDOW_CORNER else 0.dp)
         // A dialog on GNOME has the close button alone, on the side the desktop keeps it.
