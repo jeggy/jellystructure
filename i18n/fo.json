@@ -1102,6 +1102,7 @@
   "music.minutes": "{n} min",
   "music.hours_minutes": "{h} t {m} min",
   "music.feat": "feat. {x}",
+  "music.disc": {"text": "Fløga {n}", "note": "Draft for a native speaker to check. {n} is the disc's number as tagged in the file; header above each disc on a multi-disc album."},
   "mnav.audiobooks": "Ljóðbøkur",
   "mode.music_books": "Tónleikur og ljóðbøkur",
   "mode.switch_music": "Skift til tónleik",

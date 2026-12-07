@@ -78,3 +78,25 @@ fun editionLabel(title: String?, country: String?, lang: String): String {
     }
     return t("ed.extras", lang)
 }
+
+/** One run of tracks on the same disc (DEB-7950). [firstIndex] is the run's first place in the list it was cut from. */
+data class DiscRun(val disc: Int, val tracks: List<MusicTrackItem>, val firstIndex: Int)
+
+/**
+ * DEB-7950 (FR-1, FR-2) — cuts [tracks] into runs wherever the disc changes from the row above; a track with no disc is
+ * disc 1. Nothing is re-sorted: the runs concatenate back to [tracks].
+ */
+fun discRuns(tracks: List<MusicTrackItem>): List<DiscRun> {
+    val runs = ArrayList<DiscRun>()
+    var disc = 0
+    var cur = ArrayList<MusicTrackItem>()
+    var start = 0
+    tracks.forEachIndexed { i, t ->
+        val d = t.disc ?: 1
+        if (cur.isNotEmpty() && d != disc) { runs.add(DiscRun(disc, cur, start)); cur = ArrayList(); start = i }
+        disc = d
+        cur.add(t)
+    }
+    if (cur.isNotEmpty()) runs.add(DiscRun(disc, cur, start))
+    return runs
+}

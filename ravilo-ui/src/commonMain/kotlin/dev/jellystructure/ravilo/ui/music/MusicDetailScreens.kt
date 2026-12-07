@@ -217,18 +217,31 @@ fun MusicAlbumScreen(
                             else -> ""
                         }
                     }
+                    // DEB-7950 — a header above each disc run when the list spans more than one disc; striping restarts per run.
+                    val unmatchedRuns = discRuns(d.tracks)
+                    val officialRuns = discRuns(official)
                     if (!editions) {
-                        itemsIndexed(d.tracks, key = { _, t -> t.id }) { i, t ->
-                            Box(Modifier.padding(horizontal = raviloHPad)) {
-                                TrackRow(t, number = (t.position ?: (i + 1)).toString(), subtitle = sub(t), striped = i % 2 == 0, onPlay = { onPlayQueue(d.tracks, i, context, false) }, onMore = { onTrackMore(t) })
+                        val multi = unmatchedRuns.size > 1
+                        unmatchedRuns.forEachIndexed { r, run ->
+                            if (multi) item(key = "disc-${run.disc}-$r") { EditionDivider(str("music.disc", mapOf("n" to run.disc.toString()))) }
+                            itemsIndexed(run.tracks, key = { _, t -> t.id }) { j, t ->
+                                val i = run.firstIndex + j
+                                Box(Modifier.padding(horizontal = raviloHPad)) {
+                                    TrackRow(t, number = (t.position ?: (i + 1)).toString(), subtitle = sub(t), striped = (if (multi) j else i) % 2 == 0, onPlay = { onPlayQueue(d.tracks, i, context, false) }, onMore = { onTrackMore(t) })
+                                }
                             }
                         }
                     } else {
                         // FR-R373-2 points 4–5 — the official songs numbered in the official order; a thin divider; the extras
                         // unnumbered, with no Bonus chip (the divider says it).
-                        itemsIndexed(official, key = { _, t -> t.id }) { i, t ->
-                            Box(Modifier.padding(horizontal = raviloHPad)) {
-                                TrackRow(t, number = (i + 1).toString(), subtitle = sub(t), striped = i % 2 == 0, showBonus = false, onPlay = { playFrom(t) }, onMore = { onTrackMore(t) })
+                        val multiDisc = officialRuns.size > 1
+                        officialRuns.forEachIndexed { r, run ->
+                            if (multiDisc) item(key = "disc-${run.disc}-$r") { EditionDivider(str("music.disc", mapOf("n" to run.disc.toString()))) }
+                            itemsIndexed(run.tracks, key = { _, t -> t.id }) { j, t ->
+                                val i = if (multiDisc) j else run.firstIndex + j
+                                Box(Modifier.padding(horizontal = raviloHPad)) {
+                                    TrackRow(t, number = (i + 1).toString(), subtitle = sub(t), striped = i % 2 == 0, showBonus = false, onPlay = { playFrom(t) }, onMore = { onTrackMore(t) })
+                                }
                             }
                         }
                         if (extras.isNotEmpty()) {

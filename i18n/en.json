@@ -1177,6 +1177,7 @@
   "music.minutes": "{n} min",
   "music.hours_minutes": "{h} h {m} min",
   "music.feat": "feat. {x}",
+  "music.disc": {"text": "Disc {n}", "note": "{n} is the disc's number as tagged in the file; header above each disc on a multi-disc album."},
   "mnav.audiobooks": "Audiobooks",
   "mode.music_books": "Music & audiobooks",
   "mode.switch_music": "Switch to music",

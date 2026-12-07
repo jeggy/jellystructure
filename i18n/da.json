@@ -1102,6 +1102,7 @@
   "music.minutes": "{n} min",
   "music.hours_minutes": "{h} t {m} min",
   "music.feat": "feat. {x}",
+  "music.disc": "Disk {n}",
   "mnav.audiobooks": "Lydbøger",
   "mode.music_books": "Musik og lydbøger",
   "mode.switch_music": "Skift til musik",
