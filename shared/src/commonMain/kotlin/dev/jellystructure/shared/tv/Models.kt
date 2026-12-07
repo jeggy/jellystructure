@@ -1183,6 +1183,9 @@ data class PlayItemEnvelope(
     /** R343 (FR-R343-8) — [nextId] is the next entry of a shuffle, not the next episode in order: the
      *  next-up card says *UP NEXT · SHUFFLED*. Additive; a receiver older than this shows *UP NEXT*. */
     val shuffled: Boolean = false,
+    /** DEB-7879 (R370 FR-R370-11) — the episode's Jellyfin series id, written for `kind` `episode` only. The app loads that
+     *  series and advances by the local road's rules; absent, the push keeps its one hop. Additive; an older app ignores it. */
+    @SerialName("series_id") val seriesId: String? = null,
 )
 
 /** R155 — a remote playstate command (stop/pause/unpause/seek) for whichever item is currently

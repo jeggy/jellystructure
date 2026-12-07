@@ -67,6 +67,7 @@ class PlayPushResolverTest {
         assertEquals("The Storm", r.title)
         assertEquals("S02E07", r.kicker)
         assertEquals("Havets Hjarta", r.seriesName)
+        assertEquals("jf-hh", r.seriesId, "DEB-7879 (R370 FR-R370-11) — the series' own Jellyfin id")
         assertNull(r.logoUrl, "no clearlogo on disk ⇒ no URL, never a URL that 404s")
         assertNull(r.logoInk)
     }
@@ -85,7 +86,7 @@ class PlayPushResolverTest {
         mediaStore.addOrUpdate(movie("bbb", "Big Buck Bunny"))
         mediaStore.addOrUpdate(series("hh", "Havets Hjarta", emptyList()))
         val m = resolver.resolve("jf-bbb")
-        assertEquals("movie", m.kind); assertEquals("Big Buck Bunny", m.title); assertNull(m.seriesName); assertNull(m.kicker)
+        assertEquals("movie", m.kind); assertEquals("Big Buck Bunny", m.title); assertNull(m.seriesName); assertNull(m.kicker); assertNull(m.seriesId)
         val s = resolver.resolve("jf-hh")
         assertEquals("series", s.kind); assertEquals("Havets Hjarta", s.title); assertNull(s.seriesName)
     }

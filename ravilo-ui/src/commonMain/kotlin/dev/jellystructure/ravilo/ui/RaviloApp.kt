@@ -1271,37 +1271,22 @@ fun RaviloApp(
                 when (env.kind) {
                     "series" -> push(Dest.SeriesDetail(env.jellyfinId, displayName))
                     else -> {
-                        // R370 (FR-R370-7, DEB-781) — a `session_load` hand-over's queue, claimed by the item it
-                        // opened for. The queue's own next entry stands in for a push that carries no `next_id`.
                         val handover = dev.jellystructure.ravilo.ui.sessions.ServerQueueHandover.claim(env.jellyfinId)
-                        val queueNext = handover?.queue?.getOrNull(handover.at + 1)
-                        val playerDest = Dest.Player(
-                            itemId = env.jellyfinId,
-                            title = env.title.orEmpty(),
-                            // R303 — the push carries the S·E kicker for an episode; a hand-over's comes off the
-                            // session's own queue entry (a `session_load` has no kicker field to carry it in).
-                            kicker = env.kicker ?: handover?.queue?.getOrNull(handover.at)?.subtitle,
-                            // R370 (FR-R370-8) / R264 (FR-R264-3, DEB-781) — the push's own next-up and markers were
-                            // read by the receiver only: every push road into THIS player opened with no next item, so
-                            // a `play_item` carrying `next_id` read *End of film* exactly as the hand-over did. One
-                            // mapping, every push road. The push's `shuffled` lands on [Dest.Player.shuffledNextUp]
-                            // (the card's wording), never on `shuffled` (the start's own rule — see that field).
-                            nextEpId = env.nextId ?: queueNext?.id,
-                            nextEpLabel = env.nextKicker ?: queueNext?.subtitle,
-                            nextEpTitle = env.nextTitle ?: queueNext?.title,
-                            segments = env.segments ?: dev.jellystructure.shared.tv.TvSegmentMarkers(),
-                            displayName = displayName,
-                            seriesId = env.jellyfinId,   // R181 — a movie is its own remembered bucket
-                            logoUrl = env.logoUrl, logoInk = env.logoInk, seriesName = env.seriesName,   // R303 (FR-R303-2)
-                            startAtMs = env.startPositionMs.takeIf { it > 0 },
-                            serverQueue = handover?.queue ?: emptyList(),
-                            serverQueueAt = handover?.at ?: 0,
-                            serverSessionId = handover?.sessionId,
-                            shuffledNextUp = env.shuffled,
-                            isFilm = env.kind == "movie",   // DEB-5841 (FR-1) — a session hand-over of a film
-                        )
+                        val playerDest = playerDestForPush(env, handover, displayName)
                         // DEB-4767 (FR-R370-9) — over the app's own player the push replaces it; it is not stacked above it.
                         if (playPushReplacesTop(stack.lastOrNull())) replaceTop(playerDest) else push(playerDest)
+                        // DEB-7879 (R370 FR-R370-11) — an episode push carries its series: load it beside the play, never holding
+                        // the start, and hand the player the series order so the binge goes past the first hop. A failed
+                        // load keeps today's one hop and writes one line; the viewer sees nothing.
+                        seriesToLoadForPush(env, handover)?.let { sid ->
+                            launch {
+                                runCatching { apiClient.getSeries(sid) }
+                                    .onFailure { println("R370: series $sid not loaded for a pushed episode (${it.message}); one hop only") }
+                                    .getOrNull()?.let { detail ->
+                                        withLoadedSeries(stack.lastOrNull(), sid, detail, lang)?.let { filled -> replaceTop(filled) }
+                                    }
+                            }
+                        }
                     }
                 }
             }

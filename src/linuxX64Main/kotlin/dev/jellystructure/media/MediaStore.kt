@@ -72,6 +72,8 @@ data class PlayPush(
     val legacyStinger: dev.jellystructure.model.Stinger? = null,
     /** R264 (FR-R264-3) — the episode that plays after this one; null for a film, a special, the last. */
     val next: NextEpisode? = null,
+    /** DEB-7879 (R370 FR-R370-11) — an episode's series, by its Jellyfin id; null for a film and for a series with no Jellyfin id. */
+    val seriesId: String? = null,
 )
 
 /** R264 — the next episode as a play push names it: what to play, and what the next-up card says. */
@@ -775,7 +777,8 @@ class MediaStore(
                 segmentItemId = series.id, episodeKey = ep.filename, episodeNumber = ep.episodeNumber ?: 0,
                 legacyStinger = ep.segments.stinger,
                 // DEB-2916 (FR-7) — nothing follows an episode of a newest-first series.
-                next = if (isNewestFirst(series)) null else dev.jellystructure.tv.nextEpisodeAfter(series, ep))
+                next = if (isNewestFirst(series)) null else dev.jellystructure.tv.nextEpisodeAfter(series, ep),
+                seriesId = series.jellyfinId)
         }
         return null
     }

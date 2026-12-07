@@ -12,6 +12,31 @@ import dev.jellystructure.shared.tv.EVENTS_FEATURE_SESSIONS
 
 private fun String.jsonEsc(): String = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+/** The `play_item` frame (R155, R303, R264, R343, DEB-7879) — pure, so a test reads the exact wire text. `series_id` is
+ *  written for an episode only (R370 FR-R370-11); a film push never carries it. */
+internal fun playItemFrame(
+    jellyfinId: String, kind: String, title: String?, startPositionMs: Long, sessionUserId: String?,
+    kicker: String?, seriesName: String?, seriesId: String?, logoUrl: String?, logoInk: String?,
+    segments: dev.jellystructure.shared.tv.TvSegmentMarkers?, next: dev.jellystructure.media.NextEpisode?, shuffled: Boolean,
+): String = buildString {
+    append("""{"type":"play_item","jellyfin_id":"$jellyfinId","kind":"$kind","start_position_ms":$startPositionMs""")
+    if (title != null) append(""","title":${title.jsonEsc()}""")
+    if (sessionUserId != null) append(""","session_user_id":${sessionUserId.jsonEsc()}""")
+    if (kicker != null) append(""","kicker":${kicker.jsonEsc()}""")
+    if (seriesName != null) append(""","series_name":${seriesName.jsonEsc()}""")
+    if (seriesId != null && kind == "episode") append(""","series_id":${seriesId.jsonEsc()}""")
+    if (logoUrl != null) append(""","logo_url":${logoUrl.jsonEsc()}""")
+    if (logoInk != null) append(""","logo_ink":${logoInk.jsonEsc()}""")
+    if (segments != null) append(""","segments":${kotlinx.serialization.json.Json.encodeToString(dev.jellystructure.shared.tv.TvSegmentMarkers.serializer(), segments)}""")
+    if (next != null) {
+        append(""","next_id":${next.jellyfinId.jsonEsc()}""")
+        next.title?.let { append(""","next_title":${it.jsonEsc()}""") }
+        next.kicker?.let { append(""","next_kicker":${it.jsonEsc()}""") }
+    }
+    if (shuffled) append(""","shuffled":true""")
+    append("}")
+}
+
 // Phase 134 (FR-OPS2 §D) — a defensive hard cap on distinct connected devices, so this class's own
 // growth is bounded by construction (unlike every other consumer in the FD budget, this one previously
 // had no ceiling at all: it registers unconditionally on every valid device token). 2.5× the stated
@@ -322,26 +347,14 @@ class TvEventBus(private val scope: CoroutineScope,
         segments: dev.jellystructure.shared.tv.TvSegmentMarkers? = null, next: dev.jellystructure.media.NextEpisode? = null,
         // R343 (FR-R343-8) — [next] is a shuffle's next entry; written only when true (additive).
         shuffled: Boolean = false,
+        // DEB-7879 (R370 FR-R370-11) — an episode's series, so the app loads it and the binge goes past the first hop; additive.
+        seriesId: String? = null,
     ) {
         scope.launch {
             val target = mutex.withLock { targetFor(userId, deviceId) } ?: return@launch
-            val msg = buildString {
-                append("""{"type":"play_item","jellyfin_id":"$jellyfinId","kind":"$kind","start_position_ms":$startPositionMs""")
-                if (title != null) append(""","title":${title.jsonEsc()}""")
-                if (sessionUserId != null) append(""","session_user_id":${sessionUserId.jsonEsc()}""")
-                if (kicker != null) append(""","kicker":${kicker.jsonEsc()}""")
-                if (seriesName != null) append(""","series_name":${seriesName.jsonEsc()}""")
-                if (logoUrl != null) append(""","logo_url":${logoUrl.jsonEsc()}""")
-                if (logoInk != null) append(""","logo_ink":${logoInk.jsonEsc()}""")
-                if (segments != null) append(""","segments":${kotlinx.serialization.json.Json.encodeToString(dev.jellystructure.shared.tv.TvSegmentMarkers.serializer(), segments)}""")
-                if (next != null) {
-                    append(""","next_id":${next.jellyfinId.jsonEsc()}""")
-                    next.title?.let { append(""","next_title":${it.jsonEsc()}""") }
-                    next.kicker?.let { append(""","next_kicker":${it.jsonEsc()}""") }
-                }
-                if (shuffled) append(""","shuffled":true""")
-                append("}")
-            }
+            val msg = playItemFrame(
+                jellyfinId, kind, title, startPositionMs, sessionUserId, kicker, seriesName, seriesId, logoUrl, logoInk, segments, next, shuffled,
+            )
             runCatching { target.send(Frame.Text(msg)) }
         }
     }

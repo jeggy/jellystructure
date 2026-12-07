@@ -32,6 +32,8 @@ class PlayPushResolver(
         val segments: dev.jellystructure.shared.tv.TvSegmentMarkers? = null,
         /** R264 — what plays next, for the receiver's next-up card and auto-advance. */
         val next: dev.jellystructure.media.NextEpisode? = null,
+        /** DEB-7879 (R370 FR-R370-11) — an episode's series' Jellyfin id, so the app can load the series and binge on. */
+        val seriesId: String? = null,
     )
 
     /** `("movie", no title, nothing)` for an id this library does not hold — the pre-R303 behaviour. */
@@ -50,6 +52,7 @@ class PlayPushResolver(
             logoInk = logoItem?.let { clearlogoInk?.inkFor(it) },
             segments = push.segmentItemId?.let { id -> segments?.invoke(id, push.episodeKey, push.episodeNumber, push.legacyStinger) },
             next = push.next,
+            seriesId = push.seriesId,
         )
     }
 }
