@@ -316,6 +316,8 @@ class ProductionWorld(
 
     override suspend fun tmdbSeriesName(id: Int): String? = tmdb.getTvDetails(id)?.name?.takeIf { it.isNotBlank() }
 
+    override suspend fun tmdbStillAiring(id: Int): Boolean? = tmdb.getTvDetails(id)?.let { StillAiring.of(it.inProduction, it.status, it.nextEpisodeToAir != null && it.nextEpisodeToAir !is kotlinx.serialization.json.JsonNull) }
+
     override suspend fun tmdbEpisodes(id: Int): List<TmdbEpisodeFact>? {
         val d = tmdb.getTvDetails(id) ?: return null
         val out = ArrayList<TmdbEpisodeFact>()

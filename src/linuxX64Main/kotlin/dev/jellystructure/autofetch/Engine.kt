@@ -151,7 +151,23 @@ class AutofetchEngine(
             if (held.size == 1) departed[held[0].first]?.takeIf { it.itemId != itemId }?.let { replacing[itemId] = it }
         }
         val candidates = RetentionPlanner.downloadable(rows.filter { r -> replacing.values.none { it.itemId == r.itemId } }, f.retention)
-        val tmdbEpisodes: Set<Pair<Int, Int>>? = if (!f.pageOnly && !f.proven && f.tmdbId != null) world.tmdbEpisodes(f.tmdbId)?.map { it.season to it.episode }?.toSet() ?: emptySet() else null
+        val tmdbFacts: List<TmdbEpisodeFact>? = if (!f.pageOnly && !f.proven && f.tmdbId != null) world.tmdbEpisodes(f.tmdbId) else null
+        val tmdbEpisodes: Set<Pair<Int, Int>>? = if (!f.pageOnly && !f.proven && f.tmdbId != null) tmdbFacts?.map { it.season to it.episode }?.toSet() ?: emptySet() else null
+
+        // FR-4.2 (DEB-8045, *Proven as it airs*) — an unproven `source` fetcher whose listing now gives two agreements with TMDB and none against is proven.
+        // This run still behaves as unproven; the next one files an episode TMDB lacks under *Not on TMDB yet*. A disagreement never unproves a fetcher.
+        if (tmdbFacts != null && recipe.numbering.kind == "source") {
+            val byKey = tmdbFacts.associateBy { it.season to it.episode }
+            var agree = 0; var against = 0
+            for ((item, se) in listed.values) {
+                val t = se?.let { byKey[it.season to it.episode] } ?: continue
+                if (TmdbAgreement.agrees(item, t)) agree++ else against++
+            }
+            if (agree >= 2 && against == 0) {
+                store.setRecipe(f.id, f.recipeJson, true, f.seriesDescription, f.seriesImage)
+                lines += RunLine("info", "pattern now proven: $agree episodes agree with TMDB")
+            }
+        }
 
         // FR-9.1 — for a proven fetcher TMDB is asked once, after the first episode is placed, which of them it lacks.
         var onTmdb: Set<Pair<Int, Int>>? = tmdbEpisodes

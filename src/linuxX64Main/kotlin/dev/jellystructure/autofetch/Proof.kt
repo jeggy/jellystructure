@@ -137,6 +137,48 @@ data class ProofResult(
 /** The id an item is kept under: its `id` field, else its link (the same key the store and a run use). */
 fun itemKeyOf(it: ListedItem): String = it.id?.takeIf { v -> v.isNotBlank() } ?: it.link.orEmpty()
 
+/**
+ * DEB-8046 (DEB-8045, FR-4.2, *The listing floor*) — how many listed items a series needs. Two, except for a TMDB fetcher whose series TMDB says is
+ * still airing, where it is one. TMDB's own fact from `/tv/{id}`, never the model's or the page's; unreachable is two.
+ */
+object StillAiring {
+    /** FR-4.2 — the failure for a lone item TMDB does not have or does not agree with; it ends on *Confirm this is a series*. */
+    const val LONE_UNCONFIRMED = "the listing yields 1 item, and TMDB does not confirm it as an episode of this series"
+
+    private val AIRING = setOf("returning series", "in production", "planned")
+
+    fun of(inProduction: Boolean, status: String, hasNextEpisode: Boolean): Boolean =
+        inProduction || status.trim().lowercase() in AIRING || hasNextEpisode
+
+    suspend fun floor(world: AutofetchWorld, pageOnly: Boolean, tmdbId: Int?): Int =
+        if (pageOnly || tmdbId == null) 2 else if (world.tmdbStillAiring(tmdbId) == true) 1 else 2
+}
+
+/** FR-4.2 — an item agrees with the TMDB episode its number names when it was published within 7 days of TMDB's air date, or carries the same name. */
+internal object TmdbAgreement {
+    fun agrees(item: ListedItem, t: TmdbEpisodeFact): Boolean =
+        datesWithin(item.published, t.airDate, 7) || (item.title != null && item.title.trim().equals(t.name.trim(), ignoreCase = true))
+
+    private fun datesWithin(a: String?, b: String?, days: Int): Boolean {
+        val x = Numbering.isoDate(a)?.let { epochDay(it) } ?: return false
+        val y = Numbering.isoDate(b)?.let { epochDay(it) } ?: return false
+        return kotlin.math.abs(x - y) <= days
+    }
+
+    /** The number of days since 1970-01-01 for a `yyyy-MM-dd`. */
+    private fun epochDay(iso: String): Long {
+        val p = iso.split('-').map { it.toInt() }
+        var y = p[0].toLong(); val m = p[1]; val d = p[2]
+        if (m <= 2) y -= 1
+        val era = (if (y >= 0) y else y - 399) / 400
+        val yoe = y - era * 400
+        val mp = (m + 9) % 12
+        val doy = (153 * mp + 2) / 5 + d - 1
+        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146097 + doe - 719468
+    }
+}
+
 class RecipeProof(private val tools: MediaTools, private val world: AutofetchWorld) {
 
     /** [mapping] is the model's proposed table when the recipe's numbering is `mapped` (FR-4.3); nothing else reads it. */
@@ -146,7 +188,10 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         if (read is ListingRead.Blocked) return fail(describe(read.outcome)).copy(blocked = read.outcome, robotsRefused = read.outcome is LaneOutcome.Forbidden)
         read as ListingRead.Read
         val listed = read.items
-        if (listed.size < 2) return fail("the listing yields ${listed.size} item${if (listed.size == 1) "" else "s"}; a series needs at least two", listed)
+        val floor = if (listed.size >= 2) 2 else StillAiring.floor(world, pageOnly, tmdbId)
+        if (listed.size < floor) return fail("the listing yields ${listed.size} item${if (listed.size == 1) "" else "s"}; a series needs at least ${if (floor == 1) "one" else "two"}", listed)
+        // FR-4.2 (DEB-8045) — a lone item is a series only when TMDB confirms it as an episode of this one: the check comes before the media is touched.
+        val lone = listed.size == 1
         for (it in listed) {
             if (it.link.isNullOrBlank()) return fail("an item has no link", listed)
             if (pageOnly) { if (it.title.isNullOrBlank() && Numbering.isoDate(it.published) == null) return fail("an item has neither a title nor a date", listed) }
@@ -197,6 +242,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         }
         if (byDate && numbered.map { Numbering.isoDate(it.first.published) }.distinct().size < 2)
             return fail("yt-dlp gives these items no date, so they cannot be numbered by date", items, numbered)
+        if (lone) loneConfirmed(tmdbId, numbered, items)?.let { return it }
         val shared = numbered.groupBy { it.second }.entries.filter { it.value.size > 1 }
         // DEB-3695 (FR-4.2) — under `date` and `datetime` a shared number is a re-upload or a double, not the numbering's fault: it fails the proof
         // only when three items share one number, or when more than a quarter of the numbered items share theirs. `source` and `mapped` keep any two.
@@ -230,14 +276,21 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         for ((it, se) in numbered) {
             val t = byKey[se.season to se.episode] ?: continue
             checked++
-            val ok = datesWithin(it.published, t.airDate, 7) || (it.title != null && it.title.trim().equals(t.name.trim(), ignoreCase = true))
-            if (ok) agree++ else against += "${Numbering.code(se)}: '${it.title ?: it.link}' against TMDB's '${t.name}' (${t.airDate ?: "no date"})"
+            if (TmdbAgreement.agrees(it, t)) agree++ else against += "${Numbering.code(se)}: '${it.title ?: it.link}' against TMDB's '${t.name}' (${t.airDate ?: "no date"})"
         }
         if (against.isNotEmpty()) {
             return ProofResult(false, "the pattern disagrees with TMDB on ${against.size} of $checked episode${if (checked == 1) "" else "s"} TMDB has",
                 items, numbered, agree, checked, against, false, null, facts)
         }
         return ProofResult(true, items = items, numbered = numbered, agreements = agree, tmdbChecked = checked, proven = agree >= 2, probe = facts, dated = dated)
+    }
+
+    /** DEB-8046 (FR-4.2, *The listing floor*) — the failure for a lone item TMDB does not have, or does not agree with; null when TMDB confirms it. */
+    private suspend fun loneConfirmed(tmdbId: Int?, numbered: List<Pair<ListedItem, SeasonEpisode>>, items: List<ListedItem>): ProofResult? {
+        val refusal = fail(StillAiring.LONE_UNCONFIRMED, items, numbered)
+        val (item, se) = numbered.singleOrNull() ?: return refusal
+        val t = world.tmdbEpisodes(tmdbId ?: return refusal)?.firstOrNull { it.season == se.season && it.episode == se.episode } ?: return refusal
+        return if (TmdbAgreement.agrees(item, t)) null else refusal
     }
 
     /**
@@ -257,7 +310,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         numbered.groupBy { it.second }.entries.firstOrNull { it.value.size > 1 }?.let { (se, group) ->
             return fail("${group.size} items both map to ${Numbering.code(se)}; every item needs a number of its own", items, numbered)
         }
-        if (numbered.isEmpty()) return fail("the proposal maps no item of the listing to an episode TMDB has", items)
+        if (numbered.isEmpty()) return fail(if (items.size == 1) StillAiring.LONE_UNCONFIRMED else "the proposal maps no item of the listing to an episode TMDB has", items)
         val probe = probeOne(recipe, numbered.first().first, lane) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
         if (probe.signIn) onSignInRefused()
         probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true) }
@@ -301,25 +354,6 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         "datetime" -> PageDates.read(recipe.numbering, item)?.let { p -> p.minute?.let { m -> Numbering.fromDateTime(p.date, m) } }
         "source" -> Numbering.fromSource(recipe.pattern, item)
         else -> null
-    }
-
-    private fun datesWithin(a: String?, b: String?, days: Int): Boolean {
-        val x = Numbering.isoDate(a)?.let { epochDay(it) } ?: return false
-        val y = Numbering.isoDate(b)?.let { epochDay(it) } ?: return false
-        return kotlin.math.abs(x - y) <= days
-    }
-
-    /** The number of days since 1970-01-01 for a `yyyy-MM-dd`. */
-    private fun epochDay(iso: String): Long {
-        val p = iso.split('-').map { it.toInt() }
-        var y = p[0].toLong(); val m = p[1]; val d = p[2]
-        if (m <= 2) y -= 1
-        val era = (if (y >= 0) y else y - 399) / 400
-        val yoe = y - era * 400
-        val mp = (m + 9) % 12
-        val doy = (153 * mp + 2) / 5 + d - 1
-        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146097 + doe - 719468
     }
 
     class Probed(

@@ -235,6 +235,10 @@ data class TmdbTvDetails(
     @SerialName("created_by") val createdBy: List<TmdbCreator> = emptyList(),       // R325
     // DEB-2476 (FR-4.2) — Auto-fetch's numbering check reads each season's episode list.
     val seasons: List<TmdbSeasonRef> = emptyList(),
+    // DEB-8046 (DEB-8045, FR-4.2) — Auto-fetch's listing floor asks whether the series is still airing; read-only, so no wire change.
+    val status: String = "",
+    @SerialName("in_production") val inProduction: Boolean = false,
+    @SerialName("next_episode_to_air") val nextEpisodeToAir: kotlinx.serialization.json.JsonElement? = null,
 )
 
 @Serializable

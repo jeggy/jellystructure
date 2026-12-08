@@ -82,6 +82,8 @@ interface AutofetchWorld {
     suspend fun episodePlaying(path: String): Boolean
     suspend fun tmdbKind(id: Int): TmdbKind
     suspend fun tmdbSeriesName(id: Int): String?
+    /** DEB-8046 (FR-4.2, *The listing floor*) — whether TMDB says the series is still airing; null when TMDB could not be reached (the floor is then two). */
+    suspend fun tmdbStillAiring(id: Int): Boolean? = null
     suspend fun tmdbEpisodes(id: Int): List<TmdbEpisodeFact>?
     /** FR-3.4 — why Sonarr already has this series (by TMDB id or folder path), or null. */
     suspend fun sonarrReason(tmdbId: Int?, seriesPath: String): String?

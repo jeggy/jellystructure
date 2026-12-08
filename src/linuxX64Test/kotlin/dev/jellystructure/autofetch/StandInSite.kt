@@ -51,6 +51,14 @@ class StandInSite(private val clock: FakeClock) : Transport {
         """<li class="ep"><a href="/sendingar/kvoldbok/$n">Kvøldbók · $n</a><span class="when">$at</span><p>Lýsing $n</p></li>"""
     }
 
+    /** DEB-8046 (DEB-8045) — Nordvest on `play.example.dk`: a series that has just started. Its second state, `nordvest-2`, adds `S1:E2` (published 2026-12-13). */
+    var nordvestEpisodes: Int = 1
+
+    fun nordvestListing(): String = (nordvestEpisodes downTo 1).joinToString("\n", "<html><body><h1>Nordvest</h1><ul>", "</ul></body></html>") { n ->
+        val day = when (n) { 1 -> "06"; 2 -> "13"; else -> "20" }
+        """<li class="ep" data-id="NV$n"><a href="/serier/nordvest/$n">Nordvest S1:E$n</a><time datetime="2026-12-$day">$day.12.2026</time></li>"""
+    }
+
     fun nonRobots() = requests.filter { !it.first.endsWith("/robots.txt") }.map { it.first }
     fun reset() = requests.clear()
 
@@ -108,6 +116,7 @@ high.m3u8
             path == "/sendingar/dagbok" -> if (listingStatus != 200) HttpReply(listingStatus, listingHeaders, "") else HttpReply(200, emptyMap(), dagbokListing())
             path == "/sendingar/kvoldbok" -> HttpReply(200, emptyMap(), kvoldbokListing())
             path.startsWith("/sendingar/kvoldbok/") -> HttpReply(200, emptyMap(), "<html><script>var media = 'KV${path.substringAfterLast('/')}';</script></html>")
+            Urls.host(url) == "play.example.dk" && path == "/serier/nordvest" -> HttpReply(200, emptyMap(), nordvestListing())
             path == "/sendingar/royndin" -> HttpReply(200, emptyMap(), royndinListing())
             path.startsWith("/sendingar/dagbok/") -> {
                 val d = path.substringAfterLast('/').toInt()
@@ -224,6 +233,8 @@ class FakeWorld(private val clock: FakeClock, val lib: String) : AutofetchWorld 
     var tmdbEps: List<TmdbEpisodeFact>? = emptyList()
     var sonarr: String? = null
     var tmdbCalls = 0
+    /** DEB-8046 — what TMDB says of whether the series is still airing; null is *could not be reached* (the listing floor is then two). */
+    var stillAiring: Boolean? = null
     val announced = ArrayList<Pair<String, String>>()
     val activities = ArrayList<String>()
     val histories = ArrayList<String>()
@@ -244,6 +255,7 @@ class FakeWorld(private val clock: FakeClock, val lib: String) : AutofetchWorld 
     override suspend fun episodePlaying(path: String) = path in playingPaths
     override suspend fun tmdbKind(id: Int): TmdbKind { tmdbCalls++; return kind }
     override suspend fun tmdbSeriesName(id: Int): String? { tmdbCalls++; return tmdbName }
+    override suspend fun tmdbStillAiring(id: Int): Boolean? = stillAiring
     override suspend fun tmdbEpisodes(id: Int): List<TmdbEpisodeFact>? { tmdbCalls++; return tmdbEps }
     override suspend fun sonarrReason(tmdbId: Int?, seriesPath: String) = sonarr
     override suspend fun announce(path: String, updateType: String) { announced += path to updateType }
@@ -321,6 +333,19 @@ class Harness {
         ),
         media = MediaSpec(kind = "hls", manifest = "https://media.example.fo/{id}/master.m3u8"),
         pattern = listOf(PatternRule("title", """(?<season>\d{4})"""), PatternRule("title", """(?<episode>\d+)\. partur""")),
+        language = LanguageSpec("fao", ""),
+    )
+
+    /** DEB-8046 — Nordvest: the season and episode come from the title (`Nordvest S1:E2`). */
+    val nordvestUrl = "https://play.example.dk/serier/nordvest"
+    val nordvestRecipe = Recipe(
+        source = RecipeSource(nordvestUrl, listOf("play.example.dk")),
+        list = ListSpec(
+            kind = "html", itemSelector = "li.ep",
+            fields = mapOf("title" to Field("a"), "link" to Field("a", "href"), "published" to Field("time", "datetime"), "id" to Field("", "data-id")),
+        ),
+        media = MediaSpec(kind = "hls", manifest = "https://play.example.dk/media/{id}/master.m3u8"),
+        pattern = listOf(PatternRule("title", """S(?<season>\d+):E\d+"""), PatternRule("title", """E(?<episode>\d+)""")),
         language = LanguageSpec("fao", ""),
     )
 
