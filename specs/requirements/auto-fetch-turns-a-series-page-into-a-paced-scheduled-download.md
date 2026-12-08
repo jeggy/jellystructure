@@ -221,6 +221,27 @@ needed: `item_page` reads `var media = '…'` and the template is on `vod.kringv
   - FR-5.1 and FR-5.7: an inline script past the 1.5 kB cut also keeps each line that assigns a short quoted string.
   - *Acceptance* 25 says the same. No route, DTO, screen or migration is added.
 
+**Amended 2026-12-08 (DEB-8045, owner on DEB-8045):** *"This should work. It's a new ongoing show. So each episode
+will come when it arrives in a few days time or weeks or whatever they decide to air it on."* The owner investigated a
+broadcaster's page for a series whose first episode had aired two days before, with its TMDB id. It ended *Not a
+series*: the page lists one episode, TMDB has one, and FR-3.1, FR-4.2's proof and the model's instructions all say a
+series needs two. That was right by this file and wrong for the household. A series that has just started is the case
+Auto-fetch is most for, because every later episode is exactly what it would fetch.
+- FR-3.1, FR-4.2 (new *The listing floor*): a TMDB fetcher whose series TMDB calls **still airing** needs one listed
+  item, not two. *Still airing* is TMDB's own fact from `/tv/{id}`, never the model's or the page's. The one item
+  must agree with an episode TMDB has, by FR-4.2's test. A one-item listing that TMDB does not back is still *Not a
+  series*.
+- FR-4.2 (new *Proven as it airs*): a fetcher saved unproven becomes proven on the first run where its own listing
+  gives two agreements with TMDB and none against. No model call and no admin step are needed.
+- FR-3.6, FR-5.8, FR-5.12 and FR-5.1's instructions: each *two items* counted there is the listing floor. The first
+  turn tells the model when the floor is one.
+- FR-3.3: the instructions told the model to answer `not_a_series` when it thinks a stream has DRM, so a DRM refusal
+  read *Not a series*, with the model's guess as the reason. That was against FR-3.3, which has its own words and
+  is the probe's call. The model now gives its recipe and lets the probe decide. This part restores FR-3.3 and
+  changes nothing it promises.
+- Unchanged: a page-only fetcher (FR-15) keeps two, because nothing outside the page says the programme recurs. A
+  TMDB series that has ended keeps two. *Acceptance* 26. No route, DTO, screen or migration is added.
+
 ### What the household does by hand today
 
 The household fetches broadcaster series with hand-run scripts kept outside this repository, one per title, plus an
@@ -443,6 +464,9 @@ one lane.
    film — Auto-fetch needs a series*. A page whose listing yields one item with no recurring title and no numbering is
    refused as drawn (*Not a series*), and nothing is written. A fetcher saved without a TMDB id on purpose is a
    page-only fetcher (FR-15, amended 2026-10-27). The page test in this item still applies to it.
+   *Amended 2026-12-08 (DEB-8045):* a series that has just started is a series. When TMDB says the fetcher's series is
+   still airing, a listing of one item is accepted if that item agrees with an episode TMDB has (FR-4.2, *The listing
+   floor*). TMDB's word that more episodes are coming is the recurrence the page cannot show yet.
 2. **A recurring annual broadcast is a series with year-seasons** (`S2026E01`), as the drawn *Royndin* example shows.
    The investigation looks for the recurrence (other years on the page, other editions on TMDB) before it calls a
    single item a film.
@@ -677,6 +701,29 @@ one lane.
 
    Anything else is the *Not a series* state with the failing check as its reason, and nothing is written. A
    page-only fetcher skips the TMDB check and has two of its own instead (FR-15.8).
+
+   *Amended 2026-12-08 (DEB-8045):*
+   - **The listing floor.** Every *at least two items* in this item, and in FR-3.6, FR-5.8 and FR-5.12, is the
+     fetcher's *listing floor*. The floor is two, except for a TMDB fetcher whose series is **still airing**, where it
+     is one. *Still airing* means TMDB's `/tv/{id}` answers `in_production: true`, or a `status` of `Returning Series`,
+     `In Production` or `Planned`, or a non-null `next_episode_to_air`. The engine reads this itself once per proof,
+     with the call it already makes for the series' name. If TMDB cannot be reached, the floor is two.
+     - With a floor of one, a single item must still map to an `SxxEyy` that TMDB has, and agree with it: its date
+       within 7 days of TMDB's air date, or the same name. Under `mapped`, it must be a row the proposal names. A lone
+       item TMDB does not have, or one that disagrees, fails with *the listing yields 1 item, and TMDB does not
+       confirm it as an episode of this series*. The failed step is *Confirm this is a series*.
+     - With a floor of one, `live` (FR-4.1) may match no item.
+     - A page-only fetcher, and a TMDB series whose status is `Ended` or `Canceled`, keep a floor of two.
+   - **Proven as it airs.** One agreement is not *proven* (Q1 still asks for two). A fetcher saved with one item is
+     therefore unproven, and it behaves as one: an episode TMDB has is fetched, and one TMDB lacks waits for a number.
+     The review's proof line reads *1 episode so far, and it agrees with TMDB. The pattern is proven when a second
+     one does; until then an episode TMDB lacks waits for your number.* On every run of an unproven `source`
+     fetcher, the engine compares its listing with TMDB's episodes, which the run already reads (FR-9.1), using
+     FR-4.2's test. On the first run with two agreements and none against, the fetcher is stored as proven. The run
+     line reads *pattern now proven: 2 episodes agree with TMDB*. From that run on it is like any proven fetcher:
+     it files an episode TMDB lacks under *Not on TMDB yet* (FR-9), and stops waiting for a number on it. A
+     disagreement never unproves a fetcher, and a `mapped` fetcher is never proven this way, because its numbers are
+     the admin's.
 3. **Mapped numbering fails closed** (Q2). For a source whose order is not an identity, the model
    proposes the item → `SxxEyy` table from the items' titles and descriptions against TMDB's episode names and
    overviews, and the review screen shows it row by row. Only rows the admin accepts are stored. A new item found on a
@@ -1670,7 +1717,11 @@ programme that airs more than once a day (`datetime`, FR-4.5), use `Kvøldbók` 
 It has no TMDB id, and its published text is printed as `3. Nov. 2026 18.30 | 25m`. Its listing has three items on
 2026-11-03 (6.00, 18.30, 21.00) and one each on 2026-11-02 and 2026-11-05 (added 2026-11-04, DEB-3567). A second
 state of the same listing, `kvoldbok-live`, adds a sixth item on 2026-11-06 printed `6. Nov. 2026 6.00 | 4t 0m`, with
-a `Beinleiðis` badge that no other item has (added 2026-11-04, DEB-3573). Tests and any
+a `Beinleiðis` badge that no other item has (added 2026-11-04, DEB-3573). For a series that has just started (FR-4.2's
+listing floor), use `Nordvest` at `play.example.dk/serier/nordvest`, TMDB `9000002`, `status: Returning Series`. TMDB has
+`S01E01` *Fyrsta kvøld*, aired 2026-12-06, and the listing has one item, `Nordvest S1:E1`, published 2026-12-06. Its
+second state, `nordvest-2`, adds `S1:E2`, published 2026-12-13, which TMDB has as `S01E02` aired 2026-12-13
+(added 2026-12-08, DEB-8045). Tests and any
 new picture use only these. No real broadcaster page, title, slug or
 TMDB id appears in this repository; a test that needs a live-looking listing uses a fixture served by the test itself.
 
@@ -1946,6 +1997,22 @@ Added 2026-11-04 (DEB-3591):
     - A fake model that answers `videos_not_found` with an empty `media` part ends *Videos not found* with no proof run.
     - On prod, after the build is deployed, *Re-investigate page* on the household's kvf.fo fetcher reaches the review.
       This step is QA's, not a unit test, and nothing is saved.
+26. **A series that has just started (FR-3.1, FR-4.2's listing floor and *Proven as it airs*, FR-3.3; DEB-8045).**
+    The fixture site serves `Nordvest` (*Stand-in data*). The fake TMDB answers its status.
+    - `Returning Series`, one item: the proof passes, unproven, with *1 episode so far, and it agrees with TMDB …*. A
+      fake model that answers `series` with that recipe reaches the review. The first user message says the floor is
+      one.
+    - The same listing with status `Ended`, with TMDB unreachable for the status, and as a page-only fetcher: each
+      fails *the listing yields 1 item …*, as today.
+    - `Returning Series`, one item published 2026-11-01 (outside 7 days) with a title that is not TMDB's: it fails
+      *… TMDB does not confirm it as an episode of this series*.
+    - A saved, unproven `Nordvest` fetcher. A run on the one-item listing leaves it unproven. A run on `nordvest-2`
+      fetches `S01E02`, stores the fetcher as proven, and writes the line *pattern now proven: 2 episodes agree with
+      TMDB*. A later item TMDB lacks is then filed under *Not on TMDB yet* rather than left waiting.
+    - With `nordvest-2` and TMDB's `S01E02` dated 2026-11-01 under another name, the fetcher stays unproven.
+    - A fake model whose recipe's manifest carries a Widevine key system ends with FR-3.3's words, not *Not a series*.
+    - On prod, after the build is deployed, QA investigates a still-airing series that has one episode on a
+      broadcaster page, and the investigation reaches the review. Nothing is saved. This step is QA's, not a unit test.
 
 ## Non-goals
 
@@ -2066,6 +2133,12 @@ is lost for good.
 lines (`autofetch/Investigation.kt`, `Investigations.kt`, `Proof.kt`). *Acceptance* 25. No route, DTO, screen or
 migration. Any one of the three would likely have rescued the owner's run. Together they mean a re-investigation of a
 fetcher that still works starts from what works, and a right recipe is never thrown away unproved.
+
+**Where the 2026-12-08 amendment lands (DEB-8045).** One backend piece: the listing floor, *Proven as it airs*, and the
+instructions' series and DRM lines (`autofetch/Proof.kt`, `Investigation.kt`, `Engine.kt`, `Ports.kt`,
+`ProductionPorts.kt`, and `tmdb/TmdbClient.kt`'s `TmdbTvDetails`, which gains `status`, `in_production` and
+`next_episode_to_air`, all read-only and defaulted). *Acceptance* 26. No route, DTO, screen or migration: `proven` is
+already a column.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
