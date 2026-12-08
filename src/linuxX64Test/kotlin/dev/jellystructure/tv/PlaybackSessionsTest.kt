@@ -999,4 +999,74 @@ class PlaybackSessionsTest {
         assertEquals("Song song-1 · The Lanterns · Paper Harbour", s.titleOn("speaker-1"))
         assertNull(s.titleOn("nowhere"))
     }
+
+    // ── DEB-7917 (FR-R372-16) — a screen on another account takes over the load it was sent ──
+
+    @Test fun `a screen on another account joins the load it was sent and owns it`() = runBlocking {
+        val s = service()
+        val phone = device("phone-1", user = "u-anna", name = "Anna")
+        val tv = device("stue-tv", user = "u-ben", name = "Ben", kind = "tv")
+        val sent = s.createStarting(phone, "app", tv.deviceId, "Stue TV", SessionKind.FILM, listOf(SessionItem("film-1", "Night Train")), 0, 0, SessionOptions(), phone)
+        assertNotNull(sent.loadDeadline)
+        val id = s.onStart(tv, "film-1", 0)
+        assertEquals(sent.id, id)
+        val row = s.get(id)!!
+        assertEquals("u-ben", row.ownerUserId)
+        assertEquals("Ben", row.ownerName)
+        assertEquals("phone-1", row.startedByDeviceId)
+        assertNull(row.endedAt)
+        assertNull(row.endedBy)
+        assertEquals(1, s.all().count { it.live })
+        assertTrue(s.all().none { it.endReason == "replaced" })
+    }
+
+    @Test fun `a screen on another account that reports a different item still replaces the load`() = runBlocking {
+        val s = service()
+        val phone = device("phone-1", user = "u-anna", name = "Anna")
+        val tv = device("stue-tv", user = "u-ben", name = "Ben", kind = "tv")
+        val sent = s.createStarting(phone, "app", tv.deviceId, "Stue TV", SessionKind.FILM, listOf(SessionItem("film-1", "Night Train")), 0, 0, SessionOptions(), phone)
+        val id = s.onStart(tv, "film-2", 0)
+        assertNotEquals(sent.id, id)
+        assertEquals("replaced", s.get(sent.id)!!.endReason)
+        assertEquals("Ben", s.get(sent.id)!!.endedBy)
+    }
+
+    @Test fun `a row with no load deadline on another account still replaces`() = runBlocking {
+        val s = service()
+        val phone = device("phone-1", user = "u-anna", name = "Anna")
+        val tv = device("stue-tv", user = "u-ben", name = "Ben", kind = "tv")
+        val first = s.onStart(tv, "film-1", 0)
+        val other = device("stue-tv", user = "u-cat", name = "Cat", kind = "tv")
+        val second = s.onStart(other, "film-1", 0)
+        assertNotEquals(first, second)
+        assertEquals("replaced", s.get(first)!!.endReason)
+    }
+
+    @Test fun `a move onto a screen of another account makes that account the owner and keeps the id`() = runBlocking {
+        val s = service()
+        val phone = device("phone-1", user = "u-anna", name = "Anna")
+        val tv = device("stue-tv", user = "u-ben", name = "Ben", kind = "tv")
+        val id = s.onStart(phone, "film-1", 0)
+        s.beginMove(id, tv.deviceId, "Stue TV")
+        assertEquals(id, s.onStart(tv, "film-1", 5_000))
+        val row = s.get(id)!!
+        assertEquals("u-ben", row.ownerUserId)
+        assertEquals("Ben", row.ownerName)
+        assertEquals("stue-tv", row.targetId)
+        assertEquals(1, s.all().count { it.live })
+    }
+
+    @Test fun `startDecision joins a load for the reported item on another account and replaces otherwise`() {
+        val base = SessionRec(
+            id = "s1", ownerUserId = "u-anna", ownerName = "Anna", targetKind = "app", targetId = "tv", targetName = "TV", lane = "video",
+            kind = SessionKind.FILM, itemId = "film-1", bookId = null, queue = listOf(SessionItem("film-1")), queueIndex = 0, positionMs = 0, positionAt = 0,
+            state = SessionState.STARTING, options = SessionOptions(), revision = 1, startedByDeviceId = "phone", jellyfinPlaySessionId = null,
+            offline = false, endReason = null, endedBy = null, createdAt = 0, updatedAt = 0, endedAt = null, loadDeadline = 10_000,
+        )
+        assertEquals(StartDecision.Join("s1"), startDecision(base, "u-ben", "film-1"))
+        assertEquals(StartDecision.Replace("s1"), startDecision(base, "u-ben", "film-2"))
+        assertEquals(StartDecision.Replace("s1"), startDecision(base, "u-ben"))
+        assertEquals(StartDecision.Replace("s1"), startDecision(base.copy(loadDeadline = null), "u-ben", "film-1"))
+        assertEquals(StartDecision.Replace("s1"), startDecision(base.copy(state = SessionState.PLAYING), "u-ben", "film-1"))
+    }
 }

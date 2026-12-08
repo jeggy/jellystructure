@@ -62,9 +62,14 @@ internal sealed interface StartDecision {
     data class Replace(val sessionId: String) : StartDecision
 }
 
-internal fun startDecision(live: SessionRec?, ownerUserId: String): StartDecision = when {
+/**
+ * FR-R372-16 — a screen that answers a load this server sent it (a `starting` row with a `load_deadline` whose current
+ * item is [itemId]) joins that session whatever account it is signed in as; any other start by another account replaces.
+ */
+internal fun startDecision(live: SessionRec?, ownerUserId: String, itemId: String? = null): StartDecision = when {
     live == null || live.endedAt != null -> StartDecision.Create
     live.ownerUserId == ownerUserId -> StartDecision.Join(live.id)
+    itemId != null && live.state == SessionState.STARTING && live.loadDeadline != null && live.itemId == itemId -> StartDecision.Join(live.id)
     else -> StartDecision.Replace(live.id)
 }
 
@@ -755,6 +760,7 @@ class PlaybackSessions(
                     // holding the link reports the new place's rooms).
                     val cast = device.kind == "cast"
                     val next = cur.abandonWait(device.deviceId).copy(
+                        ownerUserId = device.jellyfinUserId, ownerName = firstName(device.jellyfinUsername),
                         targetId = device.deviceId, targetKind = if (cast) "cast" else "app",
                         targetName = if (m.castDeviceId != null && m.targetName != m.castDeviceId) m.targetName else placeNameOf(device),
                         castDeviceId = if (cast) receiverCastDevice[device.deviceId] ?: m.castDeviceId ?: cur.castDeviceId else null,
@@ -778,7 +784,7 @@ class PlaybackSessions(
                 }
             }
             val live = liveOn(device.deviceId, lane)
-            when (val d = startDecision(live, device.jellyfinUserId)) {
+            when (val d = startDecision(live, device.jellyfinUserId, itemId)) {
                 is StartDecision.Join -> {
                     val cur = sessions.getValue(d.sessionId)
                     val sameItem = cur.itemId == itemId
@@ -786,6 +792,7 @@ class PlaybackSessions(
                     // queue yet, and the row then had no title (the Mac, 2026-10-05).
                     val queue = if (sameItem && cur.queue.any { it.id == itemId && it.title != null }) cur.queue else listOf(item)
                     val next = cur.abandonWait(device.deviceId).copy(
+                        ownerUserId = device.jellyfinUserId, ownerName = firstName(device.jellyfinUsername),
                         kind = kind, itemId = itemId, bookId = book ?: cur.bookId, queue = queue, queueIndex = if (cur.options.queueKnown) cur.queueIndex else 0,
                         loadDeadline = null,
                         positionMs = positionMs, positionAt = t, state = SessionState.STARTING,
