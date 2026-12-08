@@ -36,6 +36,16 @@ class PlaybackTargetsTest {
         assertFalse(t.capabilities.audio)
     }
 
+    @Test fun `FR-R370-12 - an app signed in as another account carries that first name and the viewer's own and a Cast row carry null`() {
+        val own = dev("tv-own", user = "u-anna", platform = "androidtv", kind = "tv")
+        val other = dev("tv-other", user = "ben.hansen", platform = "androidtv", kind = "tv")
+        val t = buildTargets(viewer, listOf(app(own, "video"), app(other, "video")), listOf(reach(dev("phone2"), "cast-1", "Office")), emptyList(), emptyMap(), { _, _ -> null }, 0)
+            .associateBy { it.id }
+        assertEquals("Ben", t.getValue("tv-other").signedInAs)
+        assertNull(t.getValue("tv-own").signedInAs)
+        assertNull(t.getValue("cast:cast-1").signedInAs)
+    }
+
     @Test fun `a Cast device seen by a relay app on the same public address is a free place`() {
         val t = buildTargets(viewer, emptyList(), listOf(reach(dev("phone2"), "cast-1", "Office")), emptyList(), emptyMap(), { _, _ -> null }, 0).single()
         assertEquals("cast:cast-1", t.id)

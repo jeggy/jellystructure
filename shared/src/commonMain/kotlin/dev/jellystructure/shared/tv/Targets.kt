@@ -37,6 +37,11 @@ data class PlaybackTarget(
     /** Why it is not reachable: `no_relay` (no Ravilo app on its network sees it) · `offline`. */
     val reason: String? = null,
     @SerialName("last_seen") val lastSeen: Long? = null,
+    /**
+     * FR-R370-12 (DEB-7917) — the first name of the account a Ravilo app row is signed in as, when that is not the
+     * viewer's own; null for the viewer's own account and for every Cast, speaker and unreachable row.
+     */
+    @SerialName("signed_in_as") val signedInAs: String? = null,
 )
 
 /** `GET /api/tv/playback/targets`. */

@@ -605,6 +605,7 @@
   "target.unreachable": "Fæst ikki samband við",
   "target.replace": "Spæl {title} her í staðin",
   "target.replace_person": "Steðga {title} hjá {person} og spæl her?",
+  "target.signed_in_as": "Ritað inn sum {person}",
   "group.add_speaker": "Legg ein hátalara afturat…",
   "group.left": "{room} fór úr bólkinum",
   "group.add_failed": "Fekk ikki lagt {room} afturat",

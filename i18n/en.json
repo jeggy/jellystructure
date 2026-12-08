@@ -620,6 +620,7 @@
   "target.unreachable": "Not reachable",
   "target.replace": "Play {title} here instead",
   "target.replace_person": "Stop {person}'s {title} and play here?",
+  "target.signed_in_as": "Signed in as {person}",
   "group.add_speaker": "Add a speaker…",
   "group.left": "{room} left",
   "group.add_failed": "Couldn't add {room}",

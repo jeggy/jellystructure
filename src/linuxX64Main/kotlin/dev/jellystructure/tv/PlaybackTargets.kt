@@ -109,6 +109,7 @@ internal fun buildTargets(
         out += PlaybackTarget(
             id = d.deviceId, kind = "app", name = d.displayName.ifBlank { d.deviceId }, icon = targetIcon(d.platform, d.kind),
             capabilities = appCapabilities(a.features, d.platform), busy = busyOf(d.deviceId, null), here = d.deviceId == viewer.deviceId,
+            signedInAs = if (d.jellyfinUserId != viewer.jellyfinUserId) firstName(d.jellyfinUsername) else null,
         )
     }
     // Cast devices a relay app on the viewer's network reports.

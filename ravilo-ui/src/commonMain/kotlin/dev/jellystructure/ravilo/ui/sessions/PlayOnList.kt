@@ -26,6 +26,10 @@ data class PlayOnRow(
      */
     val foreignApp: String?
         get() = route?.busyWith?.takeIf { it.isNotBlank() && !it.equals("Ravilo", ignoreCase = true) && (busy == null || busy.state == "ended") }
+
+    /** FR-R370-12 — the first name of the other account a free Ravilo app is signed in as (*Signed in as {person}*); null when it is the viewer's own or the server did not say. */
+    val signedInAs: String?
+        get() = target?.signedInAs?.takeIf { it.isNotBlank() }
 }
 
 /** FR-R370-2 — the four tiers, in this order. */

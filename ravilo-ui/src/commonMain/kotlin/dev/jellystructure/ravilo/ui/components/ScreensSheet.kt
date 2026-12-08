@@ -512,7 +512,7 @@ private fun PlayOnTiersSection(
     }
     if (tiers.free.isNotEmpty()) {
         SectionLabel(str("target.free"))
-        tiers.free.forEach { r -> row(r, null) }
+        tiers.free.forEach { r -> row(r, r.signedInAs?.let { str("target.signed_in_as", mapOf("person" to it)) }) }
     }
     if (tiers.unreachable.isNotEmpty()) {
         SectionLabel(str("target.unreachable"))

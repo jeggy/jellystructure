@@ -605,6 +605,7 @@
   "target.unreachable": "Kan ikke nås",
   "target.replace": "Afspil {title} her i stedet",
   "target.replace_person": "Stop {person}s {title} og afspil her?",
+  "target.signed_in_as": "Logget ind som {person}",
   "group.add_speaker": "Tilføj en højttaler…",
   "group.left": "{room} forlod gruppen",
   "group.add_failed": "Kunne ikke tilføje {room}",

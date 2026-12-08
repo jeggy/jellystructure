@@ -39,6 +39,19 @@ class PlayOnListTest {
         assertEquals(listOf("Bedroom"), tiers.unreachable.map { it.name })
     }
 
+    @Test fun `FR-R370-12 - a free app row signed in as another account gives the person and one without gives none`() {
+        val rows = mergeTargets(listOf(
+            t("pixel", "Pixel", "phone", here = true),
+            t("tv-b", "Living room", "tv").copy(signedInAs = "Ben"),
+            t("tv-a", "Den", "tv"),
+            t("tv-blank", "Hall", "tv").copy(signedInAs = " "),
+        ), emptyList())
+        val free = playOnTiers(rows, "film").free.associateBy { it.name }
+        assertEquals("Ben", free.getValue("Living room").signedInAs)
+        assertNull(free.getValue("Den").signedInAs)
+        assertNull(free.getValue("Hall").signedInAs)
+    }
+
     @Test fun `a speaker this app reaches itself is free even when the server calls its old receiver record unreachable`() {
         // The server's row is the receiver's own record (no Cast id, `no_relay`, seen hours ago); the phone's route has
         // its own id. One row, reachable, through the local route (found on the Pixel with the guest-room speaker).
