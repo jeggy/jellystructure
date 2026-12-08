@@ -6,7 +6,7 @@ Written 2026-10-03 (design-authored) and dev-reviewed 2026-10-04 (see the end: t
 so only the Android and desktop apps start on one, and the app's own discovery is half the list; books never cast).
 Phase 3 of R368's six. Depends on R368 and R369. Designs: `Playback Sessions - Directions.html` §B3 (one *Play on…*
 list) and §B6 (join-or-new moments). Amended 2026-10-12 (DEB-781, FR-R370-7/8), 2026-11-16 (DEB-4765,
-FR-R370-9/10) and 2026-12-07 (DEB-7879, FR-R370-11).
+FR-R370-9/10), 2026-12-07 (DEB-7879, FR-R370-11) and 2026-12-08 (DEB-7917, FR-R370-12).
 
 ## Requirements
 
@@ -647,3 +647,47 @@ throwaway local `qa-…` viewer and a series of at least three episodes in one s
 3. Push the last episode of a season that has a next season. Autoplay crosses into the next season's first episode,
    and that episode's end offers the one after it.
 4. Control: the same as step 1–2, started from the series page on the TV. The behaviour is the same.
+
+## Amendment 2026-12-08 — a free screen signed in as someone else says so (owner decision; DEB-7917)
+
+> Owner, 2026-12-08 (Decisions tab, decision `a13cd02c`, *"Should Play on a TV show a TV that is signed in as
+> someone else?"*): **"Show it, with 'Signed in as {person}'"** — chosen over listing it as before and over hiding it.
+
+A Ravilo app is a place for every member nearby, whichever account it is signed in as (`buildTargets`, the R368
+household rule). What is sent to it plays under **that** account, because a `session_load` carries no user. So the
+other member's Continue Watching, resume point and watched marks get the film, and the sender's do not. Until now a
+free row showed only the place's name, so nobody could know this before the tap. DEB-7917 is the result: a phone sent a
+film to a TV signed in as someone else, and the viewer read what followed as "nothing was sent". FR-R372-16 fixes what
+the sender sees *after* the tap. This rule covers what they see *before* it.
+
+**FR-R370-12 — a free Ravilo app signed in as another account names that account.** In tier 3 (*Free places*), a row
+for a Ravilo app whose signed-in account is not the viewer's reads its name and, under it,
+*Signed in as {person}* (`target.signed_in_as`). `{person}` is the account's first name, as a session's owner name
+already is (`firstName`). The row stays a normal free row: same tier, same order, tappable, no dimming, and no
+confirmation step.
+
+- **Only the Ravilo-app rows.** A Cast receiver, a speaker and an unreachable row are unchanged. So is this device's
+  own row, and any row signed in as the viewer's own account.
+- **Not in tier 2.** A place that is playing already names its viewer (*{person} is watching*, FR-R372-5). That line
+  stays as it is.
+- **Wire, additive.** `PlaybackTarget` gains `signed_in_as: String?`, filled by the server in `buildTargets` for an
+  app row whose `jellyfinUserId` differs from the viewer's, and null otherwise. It is optional and never retyped. An
+  older app ignores it and shows the row as before. A newer app on an older server finds it null and shows nothing
+  extra. Recorded in `WireBaseline.kt` per R319.
+- **One disclosure decision.** This is the same class of disclosure as R270's busy and offline rows (FR-R270-5): a
+  member's name shown to another member nearby. If a future guest mode ever withholds names, it withholds this one
+  too, in the same server-side place. The field then goes null, and the row falls back to its name alone.
+- **Strings** × en · da · fo (drafts): `target.signed_in_as` — *Signed in as {person}* · *Logget ind som {person}* ·
+  *Ritað inn sum {person}*.
+
+**Not changed:** what the screen plays under, which places are listed, and the order of the tiers.
+
+**Tests (CI).**
+- A backend `linuxX64Test` on `buildTargets`: for a viewer A and nearby apps signed in as A and as B, B's row carries
+  `signed_in_as` = B's first name and A's own row carries null. A Cast row carries null.
+- A `:ravilo-ui:desktopTest` on the free-tier line: a target with `signed_in_as` gives the `target.signed_in_as` line,
+  and one without it gives no line.
+
+**Acceptance (devices, on the QA queue).** A phone signed in as a throwaway viewer opens *Play on…* for a film, with an
+Android TV nearby signed in as a different account and idle. The TV is under *Free* and reads *Signed in as {person}*.
+The same TV signed in as the phone's own account reads its name alone.
