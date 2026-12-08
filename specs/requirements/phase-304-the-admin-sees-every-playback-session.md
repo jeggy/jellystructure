@@ -1,10 +1,11 @@
 # Phase 304 — The admin sees every playback, and the household chooses who can control whose
 
-## Status
+## Scope
 
-`Planned` — written 2026-10-03 (design-authored), **dev-reviewed 2026-10-04** against `main` `5210045a` (see *Dev review*: a section on the page, not a tab; admin routes and `/ws`, not `/api/tv/events`; the remote ships with R369; FR-304-5 cannot fire as written). **Phase 6 of 6** of playback sessions (see
-Ravilo R368). Depends on R368 (it can ship any time after it). Designs: `design/ravilo/Playback Sessions - Desktop, TV
-& Admin.html` §B10 (the Sessions tab and the Activity timeline).
+Written 2026-10-03 (design-authored), dev-reviewed 2026-10-04 against `main` `5210045a` (see *Dev review*: a section
+on the page, not a tab; admin routes and `/ws`, not `/api/tv/events`; the remote ships with R369; FR-304-5 cannot fire
+as written). Phase 6 of 6 of playback sessions (see Ravilo R368), depending on R368. Designs: `design/ravilo/Playback
+Sessions - Desktop, TV & Admin.html` §B10 (the Sessions tab and the Activity timeline).
 
 ## Requirements
 
@@ -331,3 +332,24 @@ one millisecond** — they change only what the admin's page draws over the sess
 **Tests.** `ravilo-users-sessions.spec.ts` gains: ended rows are not visible on load while the header reads
 `▸ Ended today · 2`; a click shows them and the glyph turns `▾`; a reload closes it again; and with one playing and
 two offline-paused sessions the count reads `1 playing · 2 paused`. No backend test — no backend change.
+
+## Amendment (2026-12-08) — QA accounts are not on the page
+
+Task: DEB-8066. Owner, from a screenshot of *Playing now* on prod whose *Ended today* was all `Qa-viewer-sso`:
+*"Please hard-code it in. So that whenever a user is called `QA-` prefix, then it will be excluded from this view."*
+This narrows FR-304-1's "every owner" and review item 2's "no visibility filter" for the admin's list only.
+
+### FR-304-10 — a `QA-` account's sessions are left out of *Playing now*
+
+- A session whose owner's Jellyfin name starts with `QA-`, **in any case** (`qa-viewer-sso`, shown as
+  *Qa-viewer-sso*), is not in `GET /api/tv/admin/playback/sessions` nor in the `playback_sessions` frame on `/ws`.
+  That covers the live rows, the live-channel rows (DEB-2627 FR-5) and *Ended today*, so FR-304-8's `N` and
+  FR-304-9's count leave them out too.
+- **Hard-coded, not a setting** (the owner's words). The prefix is `QA_OWNER_PREFIX` in `SessionPublisher.kt`.
+- Only the admin's list changes. The session itself, the viewers' apps (*Playing everywhere*, *Play on…*), the
+  admin's remote routes for a session by id, and the *People* section below are untouched.
+- `GET /api/tv/admin/playback/sessions?include_qa=true` returns the whole list, so a QA seat can still read its own
+  sessions there; the page never sends it.
+
+**Tests.** `AdminSessionListTest`: a `qa-…` live row and a `QA-…` ended row are absent, a `quality-…` owner is kept,
+and `includeQa` brings all four back.

@@ -242,12 +242,16 @@ class SessionPublisher(
     /** Owner decision 2 — an address change re-sends the list (another member's rows may come or go). */
     fun addressChanged() = publish(SessionChange.List)
 
-    /** 304 (FR-304-1, review items 1, 2, 9) — every live session plus today's ended ones, for every owner, in full. */
-    suspend fun adminList(): AdminSessionList {
+    /**
+     * 304 (FR-304-1, review items 1, 2, 9) — every live session plus today's ended ones, for every owner, in full.
+     * DEB-8066 (FR-304-10) — except a QA account's: an owner named `QA-…` is left out of the page's list and its `/ws`
+     * frame, live channels included. [includeQa] puts them back, for a QA seat reading the route by hand.
+     */
+    suspend fun adminList(includeQa: Boolean = false): AdminSessionList {
         val now = clock()
         val since = endedTodaySince(now, zoneOffsetMs(now))
         val index = deviceIndex()
-        val rows = sessions.adminRows(since).sortedWith(compareBy<SessionRec> { !it.live }.thenByDescending { it.updatedAt }).map { s ->
+        val rows = sessions.adminRows(since).filter { includeQa || !isQaOwner(it.ownerName) }.sortedWith(compareBy<SessionRec> { !it.live }.thenByDescending { it.updatedAt }).map { s ->
             val v = wholeView(s, index, controllable = false)
             AdminSessionRow(
                 id = s.id, revision = s.revision, ownerId = s.ownerUserId, ownerName = s.ownerName, kind = s.kind,
@@ -274,8 +278,15 @@ class SessionPublisher(
             }
         }
         // DEB-2627 (FR-5) — a live channel is playing now, so its row sits with the live sessions, after them.
-        val live = runCatching { liveRowsOf() }.getOrDefault(emptyList())
+        val live = runCatching { liveRowsOf() }.getOrDefault(emptyList()).filter { includeQa || !isQaOwner(it.ownerName) }
         return AdminSessionList(rows.filter { it.endedAt == null } + live + rows.filter { it.endedAt != null }, now, householdControl())
     }
 }
 
+/**
+ * DEB-8066 (FR-304-10, owner 2026-12-08) — a QA account is any Jellyfin user whose name starts `QA-`, in any case
+ * (`qa-viewer-sso` shows as *Qa-viewer-sso*). Hard-coded on purpose: the owner asked for no setting.
+ */
+internal const val QA_OWNER_PREFIX = "QA-"
+
+internal fun isQaOwner(name: String): Boolean = name.trimStart().startsWith(QA_OWNER_PREFIX, ignoreCase = true)

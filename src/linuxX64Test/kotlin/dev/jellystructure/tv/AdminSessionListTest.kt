@@ -43,6 +43,25 @@ class AdminSessionListTest {
         assertEquals(false, list.householdControl)
     }
 
+    @Test fun `a QA account's sessions are left out of the admin's list unless asked for`() = runBlocking {
+        // DEB-8066 (FR-304-10) — any user named QA-…, in any case, live and ended alike; nobody else is touched.
+        val db = createDatabase(dbPath)
+        val devices = RaviloDeviceService(db)
+        val sessions = PlaybackSessions(db) { now }
+        sessions.describe = { id, _ -> SessionKind.MUSIC to SessionItem(id, "Song $id", "The Lanterns") }
+        val publisher = SessionPublisher(sessions, devices, bus = null, canSee = { _, _, _, _ -> true }, clock = { now })
+        fun dev(id: String, user: String) = devices.loginDevice(id, id, user, user, "jf", false, false, kind = "phone").first
+        sessions.onStart(dev("phone-a", "anna"), "song-1", 0)
+        sessions.onStart(dev("phone-q", "qa-viewer-sso"), "song-2", 0)
+        val endedQa = sessions.onStart(dev("tv-q", "QA-tv"), "song-3", 0)
+        sessions.end(endedQa, "stopped")
+        sessions.onStart(dev("phone-n", "quality-anna"), "song-4", 0)   // starts "qa"/"q", not "qa-" — stays
+
+        assertEquals(setOf("Anna", "Quality-anna"), publisher.adminList().sessions.map { it.ownerName }.toSet())
+        assertEquals(4, publisher.adminList(includeQa = true).sessions.size)
+        assertTrue(isQaOwner("Qa-viewer-sso") && isQaOwner("QA-x") && !isQaOwner("Qatar") && !isQaOwner("Anna"))
+    }
+
     @Test fun `the sessions event round-trips with its type and the whole list`() {
         val json = Json { classDiscriminator = "type" }
         val ev: JobEvent = JobEvent.PlaybackSessions(dev.jellystructure.model.AdminSessionList(listOf(

@@ -45,7 +45,8 @@ internal fun Route.playbackSessionRoutes(
     get("/tv/admin/playback/sessions") {
         runCatching { call.attributes[SessionKey] }.getOrNull()
             ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Not logged in"))
-        call.respond(publisher.adminList())
+        // DEB-8066 (FR-304-10) — `?include_qa=true` keeps the QA accounts' sessions, which the page never shows.
+        call.respond(publisher.adminList(includeQa = call.request.queryParameters["include_qa"] == "true"))
     }
 
     if (sessions == null || control == null) return
