@@ -321,6 +321,8 @@ class CastController(
         private set
     /** R372 — a move onto a Cast device this app LOADs itself; it keeps the link afterwards (it is the mover). */
     private var pendingMoveLoad: CastLoadData? = null
+    /** DEB-8055 — the pending move leaves this phone's own playback behind, so the server's Stop for the old place will reach this app. */
+    private var pendingMoveFromHere = false
 
     /**
      * R372 (FR-R372-2) — move a session onto [castDeviceId] from this app: mint the hand-off naming the session (the
@@ -363,6 +365,7 @@ class CastController(
                 currentIndex = if (music) (detail.queueIndex - detail.queueOffset).coerceAtLeast(0) else -1, lang = lang,
                 shuffle = detail.shuffle, repeat = detail.repeat, sessionId = sessionId,
             )
+            pendingMoveFromHere = v.here
             // Cast SDK and MediaRouter calls belong on the main thread (the hand-off above ran on Default).
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 if (sender.link.value != CastLinkState.NONE) sender.leave()
@@ -382,6 +385,7 @@ class CastController(
             val code = runCatching { api.castHandoff(castDeviceId, sessionId) }.getOrNull() ?: return@launch
             pendingMoveLoad = CastLoadData(serverUrl = serverUrl, code = code.code, itemId = itemId, title = title, kicker = kicker, artUrl = artUrl,
                 positionMs = positionMs, deviceName = sender.deviceName.value, lang = lang, sessionId = sessionId)
+            pendingMoveFromHere = false
             // Cast SDK and MediaRouter calls belong on the main thread (the hand-off above ran on Default).
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 if (sender.link.value != CastLinkState.NONE) sender.leave()
@@ -391,7 +395,10 @@ class CastController(
     }
 
     /** R372 — the move's LOAD, once the route connected. */
-    fun moveLoaded(): CastLoadData? = pendingMoveLoad?.let { withSender(it) }.also { pendingMoveLoad = null }
+    fun moveLoaded(): CastLoadData? = pendingMoveLoad?.let { withSender(it) }.also {
+        if (it != null && pendingMoveFromHere) dev.jellystructure.ravilo.ui.music.OwnMoveStop.current.arm()
+        pendingMoveLoad = null; pendingMoveFromHere = false
+    }
 
     /** R266 (dev review item 1) — every LOAD this viewer sends says who is casting, for the Android TV app (Cast
      *  Connect), which plays under that viewer only if it already holds their token. The web receiver ignores it.

@@ -169,7 +169,11 @@ object MusicRemotePlayer : RemotePlayer {
     override fun pause() = MusicPlayback.pause(PauseSource.REMOTE)   // DEB-3034 (FR-7) — a session remote or the dashboard
     override fun toggle() = MusicPlayback.togglePlay(PauseSource.REMOTE)
     /** The song stops and the queue stays, paused where it was (FR-R322-12): the mini bar stays and Play resumes. */
-    override fun stop() { if (MusicCast.linked.value) MusicCast.stop() else MusicEngine.stopForVideo() }
+    override fun stop() {
+        // DEB-8055 (FR-R372-2) — the Stop that follows this app's own move onto a speaker is the old place (this phone) stopping.
+        val followsOwnMove = dev.jellystructure.ravilo.ui.music.OwnMoveStop.current.absorbs()
+        if (MusicCast.linked.value && !followsOwnMove) MusicCast.stop() else MusicEngine.stopForVideo()
+    }
     /**
      * R369 (FR-R369-9, amendment 2026-10-14, DEB-1099) — a **book's** seek is book time, and crosses parts through the
      * door R323's own whole-book scrubber uses. Until this arm existed, `seekTo` applied a book's position *inside the
