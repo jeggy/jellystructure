@@ -765,9 +765,11 @@ data class Row(
 )
 
 /** R187 / R318 — whether a row offers a "→ See all" tile: a seeded or Continue row past eight titles
- *  (R187's rule), or a Recommended row whose list holds more than the row shows (FR-R318-2b). */
+ *  (R187's rule), a seeded row whose seed matches more titles than it draws, cut short by its length
+ *  (FR-RV-BROWSE1-1a), or a Recommended row whose list holds more than the row shows (FR-R318-2b). */
 fun Row.offersSeeAll(): Boolean =
     (items.size > 8 && (kind == RowKind.CONTINUE || seedQuery != null || seedMediaKind != null)) ||
+        ((seedQuery != null || seedMediaKind != null) && (seedTotalCount ?: 0) > items.size) ||
         (recommendations && (seedTotalCount ?: 0) > items.size)
 
 @Serializable

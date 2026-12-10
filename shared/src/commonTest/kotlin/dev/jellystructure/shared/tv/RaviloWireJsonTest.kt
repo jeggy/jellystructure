@@ -52,6 +52,17 @@ class RaviloWireJsonTest {
         assertFalse(rec.copy(seedTotalCount = 20).offersSeeAll(), "the row already shows the whole list")
         assertFalse(rec.copy(recommendations = false).offersSeeAll(), "an app before R318 saw a CUSTOM row with no seed: no See all")
     }
+
+    @Test
+    fun aSeededRowCutShortByItsLengthOffersSeeAll() {
+        fun cards(n: Int) = (1..n).map { MediaCard(id = "m$it", title = "m$it", year = null, genre = null, rating = null, posterUrl = null, backdropUrl = null) }
+        val row = Row(id = "r", title = "Seeded", kind = RowKind.CUSTOM, items = cards(7), seedMediaKind = "MOVIE", seedTotalCount = 18)
+        assertTrue(row.offersSeeAll())
+        assertFalse(row.copy(seedTotalCount = 7).offersSeeAll(), "the row draws every title its seed matches")
+        assertTrue(row.copy(items = cards(3), seedTotalCount = 4).offersSeeAll())
+        assertFalse(row.copy(seedMediaKind = null, seedQuery = null, recommendations = false).offersSeeAll(), "no seed: no See all")
+        assertTrue(row.copy(items = cards(9), seedTotalCount = null).offersSeeAll(), "R187's eight-tile rule still holds")
+    }
 }
 
 /** R318 hotfix (2026-09-26) — a field given a default for lenient READING must still be WRITTEN when it
