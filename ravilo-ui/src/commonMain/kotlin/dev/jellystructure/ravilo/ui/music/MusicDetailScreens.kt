@@ -209,13 +209,8 @@ fun MusicAlbumScreen(
                         }
                         }
                     }
-                    fun sub(t: MusicTrackItem): String {
-                        val others = t.artists.filter { it.id !in albumArtistIds }
-                        return when {
-                            compilation -> artistLine(t)
-                            others.isNotEmpty() -> dev.jellystructure.ravilo.ui.i18n.t("music.feat", lang, mapOf("x" to others.joinToString(", ") { it.name }))
-                            else -> ""
-                        }
+                    fun sub(t: MusicTrackItem): String = songCreditLine(t, albumArtistIds, compilation) { x ->
+                        dev.jellystructure.ravilo.ui.i18n.t("music.feat", lang, mapOf("x" to x))
                     }
                     // DEB-7950 — a header above each disc run when the list spans more than one disc; striping restarts per run.
                     val unmatchedRuns = discRuns(d.tracks)

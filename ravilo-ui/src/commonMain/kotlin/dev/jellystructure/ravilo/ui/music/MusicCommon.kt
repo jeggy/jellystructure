@@ -146,6 +146,14 @@ fun musicTypeLabel(type: String): String? = when (type) {
 
 fun artistLine(t: MusicTrackItem): String = t.artists.joinToString(", ") { it.name }
 
+/** FR-R321-7 — feat. names a guest, never the performer: it is drawn only when the song's first artist is one of the album's. */
+fun songCreditLine(t: MusicTrackItem, albumArtistIds: Set<String>, compilation: Boolean, feat: (String) -> String): String {
+    if (t.artists.isEmpty()) return ""
+    if (compilation || t.artists.first().id !in albumArtistIds) return artistLine(t)
+    val others = t.artists.filter { it.id !in albumArtistIds }
+    return if (others.isEmpty()) "" else feat(others.joinToString(", ") { it.name })
+}
+
 // ── covers ──
 
 private fun wordmarkBrush(title: String): Brush {
