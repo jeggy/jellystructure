@@ -71,6 +71,18 @@ class AlbumPlayOrderTest {
         assertEquals(listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE), albumPlayRows(plain))
     }
 
+    @Test fun a_matched_album_with_no_extras_and_no_b_sides_has_two_rows() {
+        assertEquals(listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE), albumPlayRows(d.copy(extraIds = emptyList(), bsideTracks = emptyList())))
+    }
+
+    @Test fun a_matched_album_with_b_sides_but_no_extras_keeps_the_extras_rows() {
+        assertEquals(4, albumPlayRows(d.copy(extraIds = emptyList())).size)
+    }
+
+    @Test fun an_extra_missing_from_the_payload_does_not_count() {
+        assertEquals(listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE), albumPlayRows(d.copy(extraIds = listOf("kw-gone"), bsideTracks = emptyList())))
+    }
+
     @Test fun each_row_queues_its_own_order_and_the_button_never_relabels() {
         val official = (1..11).map { "kw-$it" }
         val extended = official + "kw-12" + KiteWeather.bsides.map { it.id }

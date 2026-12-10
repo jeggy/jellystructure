@@ -34,9 +34,9 @@ fun albumQueue(d: MusicAlbumDetail, withExtras: Boolean): List<MusicTrackItem> {
 /** A row of the split button's ▾ menu. Nothing is remembered: what a row does never depends on the last one picked. */
 enum class AlbumPlayRow { PLAY, SHUFFLE, PLAY_EXTRAS, SHUFFLE_EXTRAS }
 
-/** The ▾ menu's rows, top to bottom. The extras group, after a separator, exists only on an album with editions. */
+/** The ▾ menu's rows, top to bottom. The extras group, after a separator, exists only when the album has a resolved extra or a B-side (FR-R373-2, 2026-12-10). */
 fun albumPlayRows(d: MusicAlbumDetail): List<AlbumPlayRow> =
-    if (hasEditions(d)) listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE, AlbumPlayRow.PLAY_EXTRAS, AlbumPlayRow.SHUFFLE_EXTRAS)
+    if (hasEditions(d) && (extraTracks(d).isNotEmpty() || d.bsideTracks.isNotEmpty())) listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE, AlbumPlayRow.PLAY_EXTRAS, AlbumPlayRow.SHUFFLE_EXTRAS)
     else listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE)
 
 /** What a menu row (or the button's main part, which is [AlbumPlayRow.PLAY]) queues, and whether it shuffles it. */
