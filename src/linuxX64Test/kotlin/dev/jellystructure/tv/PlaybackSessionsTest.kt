@@ -444,6 +444,35 @@ class PlaybackSessionsTest {
         assertEquals("finished", s.get(id)!!.endReason)
     }
 
+    // DEB-8111 (FR-R372-4, FR-R372-10) — a song has no plan, so the duration the play-out test reads is the queue item's own.
+    @Test fun `a speaker's last song that plays out reads finished for sixty seconds and then leaves the list`() = runBlocking {
+        val s = service()
+        val phone = device("pixel")
+        val speaker = device("stue-receiver", kind = "cast")
+        val sent = s.createStarting(phone, "cast", speaker.deviceId, "Stue", SessionKind.MUSIC, listOf(SessionItem("song-1", "Song", durationMs = 200_000)), 0, 0, SessionOptions(), phone, castDeviceId = "cast-stue")
+        val id = s.onStart(speaker, "song-1", 0)
+        assertEquals(sent.id, id)
+        s.onStop(speaker, "song-1", 199_000)
+        now += 16_000; s.tick()
+        assertEquals(SessionState.ENDED, s.get(id)!!.state)
+        assertEquals("finished", s.get(id)!!.endReason)
+        now += 59_000; s.tick()
+        assertNotNull(s.get(id), "still listed inside its 60 s")
+        now += 2_000; s.tick()
+        assertNull(s.get(id), "gone once the 60 s are over")
+    }
+
+    @Test fun `a song stopped midway on a speaker still reads stopped`() = runBlocking {
+        val s = service()
+        val phone = device("pixel")
+        val speaker = device("stue-receiver", kind = "cast")
+        s.createStarting(phone, "cast", speaker.deviceId, "Stue", SessionKind.MUSIC, listOf(SessionItem("song-1", "Song", durationMs = 200_000)), 0, 0, SessionOptions(), phone, castDeviceId = "cast-stue")
+        val id = s.onStart(speaker, "song-1", 0)
+        s.onStop(speaker, "song-1", 60_000)
+        now += 16_000; s.tick()
+        assertEquals("stopped", s.get(id)!!.endReason)
+    }
+
     @Test fun `the last song paused at zero stays paused while it heartbeats`() = runBlocking {
         val s = service()
         val phone = device("pixel")

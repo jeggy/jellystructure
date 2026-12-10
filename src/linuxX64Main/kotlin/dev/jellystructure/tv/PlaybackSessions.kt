@@ -1233,7 +1233,8 @@ class PlaybackSessions(
                     endLocked(s.id, "failed")?.let { changes += SessionChange.List }
                 } else if (s.live && s.stopHoldUntil != null && t >= s.stopHoldUntil) {
                     // DEB-5706 — R347's one rule decides whether a stop was a play-out (*Finished*) or a stop midway.
-                    val finished = playbackFinished(s.positionMs, s.options.plan?.durationMs ?: 0L, s.options.plan?.creditsStartMs)
+                    // DEB-8111 (FR-R372-10) — a song carries no plan, so its play-out is read against the queue item's own length.
+                    val finished = playbackFinished(s.positionMs, s.options.plan?.durationMs?.takeIf { it > 0 } ?: s.current?.durationMs ?: 0L, s.options.plan?.creditsStartMs)
                     endLocked(s.id, if (finished) "finished" else "stopped")?.let { changes += SessionChange.List }
                 } else if (s.live && s.reconnecting && s.reconnectDeadline != null && t >= s.reconnectDeadline) {
                     onSilentAfterRestart(s, t)?.let { changes += it }
