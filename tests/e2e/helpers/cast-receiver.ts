@@ -25,6 +25,42 @@ export function fakeCafInitScript() {
   const interceptors: Record<string, (req: any) => any> = {};
   const listeners: Record<string, Array<(ev: any) => void>> = {};
   const noop = () => {};
+  // DEB-8090 — an opt-in model of CAF's media session and queue, for the receiver's song changes. It models what the spec
+  // (a-speakers-next-song-keeps-the-phones-card.md) asks CAF to do, NOT what a Chromecast has been seen to do: a LOAD opens a
+  // new media session (new id, a queue of one item); the item that follows in the queue is entered by CAF itself at the item's
+  // end or on a QUEUE_UPDATE jump, as the same media session, through the LOAD interceptor, with no IDLE in between; IDLE
+  // (FINISHED) goes out only when the queue has no item left. `frames` is what every sender's MEDIA_STATUS would carry.
+  // Whether a real CAF does exactly this is the on-device leg (spec acceptance 4).
+  const sim: any = w.__castSim = { on: false, session: 0, nextItemId: 1, queue: [] as any[], cur: null as any, frames: [] as any[], order: "finish-first", local: [] as any[], title: "", contentId: "" };
+  const fire = (type: string, ev: any = {}) => { for (const fn of listeners[type] ?? []) fn(ev); };
+  const frame = (state: string, idleReason: string | null = null) => sim.frames.push({ session: sim.session, state, idleReason, title: sim.title, contentId: sim.contentId });
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  async function enter(item: any, req: any, newSession: boolean) {
+    const r = await Promise.resolve(interceptors.LOAD(req));
+    if (!r) { w.__castState = "IDLE"; frame("IDLE", "ERROR"); return false; }
+    sim.cur = item.itemId;
+    sim.title = r.media?.metadata?.title ?? "";
+    sim.contentId = r.media?.contentId ?? "";
+    w.__castState = "BUFFERING"; frame("BUFFERING"); fire("BUFFERING");
+    await settle();
+    w.__castState = "PLAYING"; frame("PLAYING"); fire("PLAYING"); fire("TIME_UPDATE", { currentMediaTime: 1 });
+    return true;
+  }
+  async function advance(item: any, finish: any) {
+    // A CAF that moves to the item without asking the LOAD interceptor (the placeholder is what it tries to play): it fails, as
+    // an unplayable URL does — ERROR with the player idle, then MEDIA_FINISHED(ERROR).
+    if (sim.broken) {
+      if (sim.order === "finish-first") fire("MEDIA_FINISHED", finish);
+      w.__castState = "IDLE";
+      fire("ERROR", { detailedErrorCode: 301, reason: "LOAD_FAILED", error: null });
+      fire("MEDIA_FINISHED", { endedReason: "ERROR" });
+      return;
+    }
+    const req = { type: "LOAD", media: { ...item.media }, customData: item.media.customData };
+    if (sim.order === "finish-first") fire("MEDIA_FINISHED", finish);
+    await enter(item, req, false);
+    if (sim.order === "finish-last") fire("MEDIA_FINISHED", finish);
+  }
   const pm = {
     setMessageInterceptor(type: string, fn: (req: any) => any) { interceptors[type] = fn; },
     addEventListener(type: string, fn: (ev: any) => void) { (listeners[type] ??= []).push(fn); },
@@ -38,7 +74,30 @@ export function fakeCafInitScript() {
     play() { w.__castPlayerCalls.push("play"); w.__castState = "PLAYING"; },
     seek: noop,
     setTextTrackStyle: noop,
-    load(req: any) { w.__castLoads.push(req); },
+    load(req: any) {
+      w.__castLoads.push(req);
+      if (!sim.on) return;
+      sim.session++;
+      const item = { itemId: sim.nextItemId++, media: req.media };
+      sim.queue = [item];
+      return enter(item, req, true);
+    },
+    getQueueManager() {
+      return {
+        insertItems(items: any[]) { for (const it of items) sim.queue.push({ itemId: it.itemId ?? sim.nextItemId++, media: it.media }); return true; },
+        removeItems(ids: number[]) { sim.queue = sim.queue.filter((i: any) => !ids.includes(i.itemId)); return true; },
+        getItems() { return sim.queue; },
+      };
+    },
+    sendLocalMediaRequest(req: any) {
+      sim.local.push(req);
+      if (!sim.on) return;
+      const r = interceptors[req.type]?.(req);
+      if (r == null) return;
+      const target = sim.queue.find((i: any) => i.itemId === req.currentItemId);
+      if (target) return advance(target, { endedReason: "SKIPPED" });
+    },
+    stop() { w.__castState = "IDLE"; },
   };
   const ctx = {
     getPlayerManager() { return pm; },
@@ -58,13 +117,14 @@ export function fakeCafInitScript() {
     framework: {
       CastReceiverContext: { getInstance: () => ctx },
       messages: {
-        MessageType: { LOAD: "LOAD", EDIT_TRACKS_INFO: "EDIT_TRACKS_INFO", PLAY: "PLAY", PAUSE: "PAUSE", SEEK: "SEEK" },
+        MessageType: { LOAD: "LOAD", EDIT_TRACKS_INFO: "EDIT_TRACKS_INFO", PLAY: "PLAY", PAUSE: "PAUSE", SEEK: "SEEK", QUEUE_UPDATE: "QUEUE_UPDATE", PRELOAD: "PRELOAD" },
         StreamType: { BUFFERED: "BUFFERED" },
         TrackType: { TEXT: "TEXT" },
         TextTrackType: { SUBTITLES: "SUBTITLES", FORCED: "FORCED" },
         HlsSegmentFormat: { FMP4: "FMP4" },
         HlsVideoSegmentFormat: { FMP4: "FMP4" },
         Track: ctor, TextTrackStyle: ctor, GenericMediaMetadata: ctor, MediaInformation: ctor, LoadRequestData: ctor,
+        MusicTrackMediaMetadata: ctor, QueueItem: ctor,
       },
       events: {
         EventType: { TIME_UPDATE: "TIME_UPDATE", PLAYING: "PLAYING", PAUSE: "PAUSE", BUFFERING: "BUFFERING", MEDIA_FINISHED: "MEDIA_FINISHED", ERROR: "ERROR", SEEKED: "SEEKED" },
@@ -78,6 +138,18 @@ export function fakeCafInitScript() {
   w.__castLoad = (customData: any) =>
     Promise.resolve(interceptors.LOAD({ media: { customData }, customData }))
       .then((r: any) => (r ? { contentId: r.media?.contentId ?? null, contentType: r.media?.contentType ?? null, autoplay: r.autoplay } : null));
+  // DEB-8090 — the model's entry points. A sender's LOAD; the playing item reaching its end (CAF enters the queue's next item
+  // itself, or goes IDLE/FINISHED when there is none); the frames a sender would have read.
+  w.__castSimOn = (order = "finish-first") => { sim.on = true; sim.order = order; };
+  w.__castSimBroken = () => { sim.broken = true; };
+  w.__castSimLoad = (customData: any) => pm.load({ media: { customData }, customData });
+  w.__castSimEnd = async () => {
+    const at = sim.queue.findIndex((i: any) => i.itemId === sim.cur);
+    const next = sim.queue[at + 1];
+    if (next) { await advance(next, { endedReason: "END_OF_STREAM" }); return; }
+    w.__castState = "IDLE"; frame("IDLE", "FINISHED"); fire("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
+  };
+  w.__castSimState = () => ({ frames: sim.frames, queue: sim.queue.map((i: any) => i.media?.contentId), local: sim.local });
   w.__castFire = (type: string, ev: any) => { for (const fn of listeners[type] ?? []) fn(ev); return (listeners[type] ?? []).length; };
   // DEB-4994 — a phone's or a Mac's EDIT_TRACKS_INFO, through the receiver's interceptor as CAF routes it. Answers what
   // the interceptor hands back to CAF (the request itself, unchanged) or null.

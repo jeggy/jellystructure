@@ -23,6 +23,27 @@ class CastStatusMergeTest {
     }
 
     @Test
+    fun `DEB-8090 FR-4 a song change inside one media session is the new song playing, never the end, until the queue's own end`() {
+        // What both senders read when CAF's queue moves on: the SDK's media status (the phone) or MEDIA_STATUS (the Mac) goes
+        // PLAYING → BUFFERING → PLAYING with new media and no IDLE, and the receiver's own status names the new song.
+        val queue = listOf("a", "b", "c").map { CastTrackItem(id = it, title = "Song $it", durationMs = 180_000) }
+        fun said(i: Int) = CastReceiverMessage(type = "status", itemId = queue[i].id, title = queue[i].title, queue = queue, queueRev = 1, queueIndex = i, hasNext = i < 2)
+        fun media(state: String, i: Int, pos: Long) = CastMediaSnapshot(playerState = state, positionMs = pos, durationMs = 180_000, title = "Song ${queue[i].id}")
+        var st = mergeCastStatus(null, said(0), media("PLAYING", 0, 170_000), "status", 0)
+        // The change: the receiver names song b, the media reads BUFFERING on b (the session did not end).
+        st = mergeCastStatus(st, said(1), media("BUFFERING", 1, 0), "status", 1)
+        assertEquals("b", st.itemId); assertEquals(1, st.queueIndex); assertEquals("Song b", st.title)
+        assertFalse(st.ended, "no idle in between: not the end"); assertTrue(st.loaded); assertTrue(st.buffering)
+        assertTrue(st.playing, "buffering keeps the play state it had, as after a seek")
+        st = mergeCastStatus(st, null, media("PLAYING", 1, 2_000), null, 2)
+        assertTrue(st.playing); assertFalse(st.buffering); assertFalse(st.ended); assertEquals(180_000, st.durationMs); assertEquals(2_000, st.positionMs)
+        // The queue's end is the one IDLE/FINISHED, and then it is the end.
+        st = mergeCastStatus(st, said(2), media("PLAYING", 2, 1_000), "status", 3)
+        val over = mergeCastStatus(st, CastReceiverMessage(type = "ended", itemId = "c"), CastMediaSnapshot(playerState = "IDLE", idleFinished = true), "ended", 4)
+        assertTrue(over.ended); assertFalse(over.loaded)
+    }
+
+    @Test
     fun `finished is ended and idle with nothing said is not loaded`() {
         val done = mergeCastStatus(null, null, CastMediaSnapshot(playerState = "IDLE", idleFinished = true), null, 0)
         assertTrue(done.ended); assertFalse(done.loaded)

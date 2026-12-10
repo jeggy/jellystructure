@@ -76,6 +76,23 @@ class CastRemotePlayerTest {
     }
 
     @Test
+    fun `DEB-8090 FR-4 a new song on the card is the same player with new metadata, never released`() {
+        // The cast moves to the next song inside its media session: the card's next state replaces the song in place — the
+        // same player, the same controls, the title and the artwork of the new song, the new media item.
+        val p = player()
+        assertEquals("First", p.mediaMetadata.title.toString())
+        p.show(song().copy(key = "s2", title = "Second", album = "Album Two", positionMs = 0, durationMs = 180_000, buffering = true)); idle()
+        assertEquals("Second", p.mediaMetadata.title.toString())
+        assertEquals("Album Two", p.mediaMetadata.albumTitle.toString())
+        assertEquals("s2", p.currentMediaItem?.mediaId)
+        assertTrue(p.isCommandAvailable(Player.COMMAND_PLAY_PAUSE), "the card keeps its controls through the change")
+        assertEquals(Player.STATE_BUFFERING, p.playbackState)
+        p.show(song().copy(key = "s2", title = "Second", positionMs = 1_000, durationMs = 180_000)); idle()
+        assertEquals(Player.STATE_READY, p.playbackState)
+        assertEquals(emptyList(), heard, "nothing was sent to the device by the card changing")
+    }
+
+    @Test
     fun `the card carries the cast's route once it is known`() {
         val p = player()
         assertEquals(androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE, p.deviceInfo.playbackType)

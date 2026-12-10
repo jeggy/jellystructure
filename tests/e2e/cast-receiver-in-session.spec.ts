@@ -1,0 +1,186 @@
+import { test, expect, type Page } from "@playwright/test";
+import { openReceiver } from "./helpers/cast-receiver";
+
+// DEB-8090 (specs/ravilo/requirements/a-speakers-next-song-keeps-the-phones-card.md, FR-1..FR-5) — a speaker's song change
+// stays inside one CAF media session. The REAL ravilo-cast.js bundle runs against helpers/cast-receiver.ts's model of CAF's media
+// session and queue (`__castSim*`), and a stub of the server the receiver talks to (nothing of the library is read).
+//
+// What the model does is what the spec asks CAF to do; it is not a recording of a Chromecast. These tests prove the receiver's
+// half — it arms the right next song, takes the change through the LOAD interceptor, keeps the server to one song at a time,
+// falls back to a new load, and logs the road. Whether a real CAF keeps its session as modelled is the on-device leg (acceptance 4).
+const APP_URL = process.env.APP_URL ?? "http://localhost:9505";
+const STUB = "http://cast-stub.test";
+
+const SONGS = ["A", "B", "C"].map((n) => ({ id: `song-${n}`, title: `Song ${n}`, artist: "Band", album: "Album", duration_ms: 180_000 }));
+
+type Call = { op: "start" | "stop"; id: string };
+
+/** The server the receiver is pointed at: it answers the few calls a song makes and records which songs it was told started and stopped. */
+async function stubServer(page: Page): Promise<Call[]> {
+  const calls: Call[] = [];
+  await page.route(`${STUB}/**`, async (route) => {
+    const req = route.request();
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const path = new URL(req.url()).pathname;
+    const body = req.postData() ? JSON.parse(req.postData()!) : {};
+    if (path === "/api/tv/music/play") {
+      const id = body.item_id ?? body.track_id ?? body.id;
+      calls.push({ op: "start", id });
+      return route.fulfill({
+        status: 200, headers: cors, contentType: "application/json",
+        body: JSON.stringify({ jellyfin_base_url: "", access_token: "", item_id: id, container: "mp3", direct_play: true, hls_url: `/stream/${id}.mp3`, expires_at: 9_999_999_999 }),
+      });
+    }
+    if (path === "/api/tv/playback/stop") { calls.push({ op: "stop", id: body.item_id }); return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: "{}" }); }
+    if (path === "/api/tv/cast/redeem" || path === "/api/tv/config") return route.fulfill({ status: 404, headers: cors, body: "" });
+    return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: "{}" });
+  });
+  return calls;
+}
+
+async function openSpeaker(page: Page) {
+  await page.addInitScript(() => { localStorage.setItem("ravilo.cast.token", "stub-device-token"); });
+  const calls = await stubServer(page);
+  await openReceiver(page, APP_URL, { headless: true });
+  await page.evaluate(() => (window as any).__castSimOn());
+  return calls;
+}
+
+const load = (page: Page, extra: Record<string, unknown> = {}, tracks = SONGS) =>
+  page.evaluate((d) => (window as any).__castSimLoad(d), {
+    server_url: STUB, code: "code-1", item_id: tracks[0].id, title: tracks[0].title, device_name: "E2E Speaker", lang: "en",
+    tracks, current_index: 0, queue_id: "q1", ...extra,
+  });
+const settle = (page: Page) => page.waitForTimeout(150);
+const frames = (page: Page) => page.evaluate(() => (window as any).__castSimState().frames as Array<{ session: number; state: string; idleReason: string | null; title: string }>);
+const notes = (page: Page) => page.evaluate(() => ((window as any).__castNotes as any[]).map((n) => String(n.text ?? n.note ?? JSON.stringify(n))));
+const end = async (page: Page) => { await page.evaluate(() => (window as any).__castSimEnd()); await settle(page); };
+const command = (page: Page, cmd: Record<string, unknown>) => page.evaluate((c) => (window as any).__castCommand(c), cmd);
+
+/** The server is never told of two songs at once: every start finds the song before it already stopped. */
+function onlyOneAtATime(calls: Call[]) {
+  const open = new Set<string>();
+  for (const c of calls) {
+    if (c.op === "start") { expect([...open], `start ${c.id} while ${[...open]} is open`).toEqual([]); open.add(c.id); } else open.delete(c.id);
+  }
+}
+
+test.describe("a speaker's song change stays inside one media session (DEB-8090)", () => {
+  for (const order of ["finish-first", "finish-last"]) {
+    test(`a three-song queue played to its end: one session, no IDLE before the last song, one IDLE/FINISHED after it (${order})`, async ({ page }) => {
+      test.setTimeout(60_000);
+      const calls = await openSpeaker(page);
+      await page.evaluate((o) => (window as any).__castSimOn(o), order);
+      await load(page);
+      await settle(page);
+      await end(page);   // A → B
+      await end(page);   // B → C
+      const beforeLast = await frames(page);
+      expect(new Set(beforeLast.map((f) => f.session)).size, "one mediaSessionId throughout").toBe(1);
+      expect(beforeLast.filter((f) => f.state === "IDLE"), "no IDLE between songs").toEqual([]);
+      expect(beforeLast.filter((f) => f.state === "PLAYING").map((f) => f.title)).toEqual(["Song A", "Song B", "Song C"]);
+      await end(page);   // the queue's end
+      const all = await frames(page);
+      expect(all.filter((f) => f.state === "IDLE").map((f) => f.idleReason)).toEqual(["FINISHED"]);
+      // FR-5 — each change says which road it took; none of these was a new load.
+      const said = await notes(page);
+      expect(said.filter((n) => n.includes("next: in session")).map((n) => n.replace(/.*next: in session/, "next: in session"))).toEqual([
+        "next: in session song-A → song-B", "next: in session song-B → song-C",
+      ]);
+      expect(said.filter((n) => n.includes("next: new load"))).toEqual([]);
+      // FR-3 — the server saw one song at a time: A started, stopped, B started, stopped, C started, stopped.
+      onlyOneAtATime(calls);
+      // (The queue's end stops its last song twice, as it did before this change: onFinished and musicEnded each stop; the server
+      // takes the repeat as it always has, so a run of equal calls is read as one.)
+      const said1 = calls.map((c) => `${c.op} ${c.id}`).filter((c, i, a) => c !== a[i - 1]);
+      expect(said1).toEqual(["start song-A", "stop song-A", "start song-B", "stop song-B", "start song-C", "stop song-C"]);
+    });
+  }
+
+  test("a next pressed mid-song, and a previous and a pick, stay in the session too", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await load(page);
+    await settle(page);
+    await command(page, { type: "next" }); await settle(page);   // A → B
+    await page.evaluate(() => { (window as any).__castTime = 1; });
+    await command(page, { type: "play_at", index: 2 }); await settle(page);   // B → C (a pick)
+    await command(page, { type: "play_at", index: 0 }); await settle(page);   // C → A (a pick)
+    const f = await frames(page);
+    expect(new Set(f.map((x) => x.session)).size, "one mediaSessionId throughout").toBe(1);
+    expect(f.filter((x) => x.state === "IDLE")).toEqual([]);
+    expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B", "Song C", "Song A"]);
+    expect((await notes(page)).filter((n) => n.includes("next: new load"))).toEqual([]);
+    onlyOneAtATime(calls);
+  });
+
+  test("repeat one: the same song again inside the session; changing repeat changes what CAF holds next", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await load(page);
+    await settle(page);
+    expect((await page.evaluate(() => (window as any).__castSimState().queue as string[])).at(-1), "the next song is armed once the first plays").toBe("ravilo-next:1:song-B");
+    await command(page, { type: "repeat", mode: "one" }); await settle(page);
+    const queue = await page.evaluate(() => (window as any).__castSimState().queue as string[]);
+    expect(queue.at(-1), "repeat one arms the same song").toBe("ravilo-next:0:song-A");
+    await end(page); await end(page);
+    const f = await frames(page);
+    expect(new Set(f.map((x) => x.session)).size).toBe(1);
+    expect(f.filter((x) => x.state === "IDLE")).toEqual([]);
+    expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song A", "Song A"]);
+    onlyOneAtATime(calls);
+    await command(page, { type: "repeat", mode: "off" }); await settle(page);
+    expect((await page.evaluate(() => (window as any).__castSimState().queue as string[])).at(-1), "off arms the next song").toBe("ravilo-next:1:song-B");
+  });
+
+  test("a queue whose next song has not arrived keeps today's road: the song ends, the queue waits, the next loads when it comes", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openSpeaker(page);
+    // Two of three songs are here (queue_total says 3): after the second there is nothing to hand CAF.
+    await load(page, { queue_total: 3, queue_start: 0 }, SONGS.slice(0, 2));
+    await settle(page);
+    await end(page);   // A → B inside the session
+    await end(page);   // B ends: the next is not here yet; CAF ends the session
+    expect((await frames(page)).filter((f) => f.state === "IDLE" && f.idleReason === "FINISHED")).toHaveLength(1);
+    await command(page, { type: "queue_part", queue_id: "q1", offset: 2, tracks: SONGS.slice(2) });
+    await settle(page);
+    expect((await notes(page)).some((n) => n.includes("next: new load (wait)")), (await notes(page)).join("\n")).toBe(true);
+  });
+
+  test("a CAF that does not take the armed item: the song loads as before, once, and every change after it is a new load", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimBroken());
+    await load(page);
+    await settle(page);
+    await end(page);   // A ends; CAF fails on the armed item; the receiver loads B itself
+    await page.waitForTimeout(300);
+    let f = await frames(page);
+    expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title), "B plays after the fallback").toEqual(["Song A", "Song B"]);
+    expect(new Set(f.map((x) => x.session)), "the fallback is a new session, as today").toEqual(new Set([1, 2]));
+    const said = await notes(page);
+    expect(said.some((n) => n.includes("next: new load (error)")), said.join("\n")).toBe(true);
+    // From here every change is a new load: nothing is armed, the next end loads C the old way.
+    expect(await page.evaluate(() => (window as any).__castSimState().queue)).toHaveLength(1);
+    await end(page);
+    f = await frames(page);
+    await page.waitForTimeout(300);
+    f = await frames(page);
+    expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B", "Song C"]);
+    expect(new Set(f.map((x) => x.session)), "B → C is a new load too: a session per song").toEqual(new Set([1, 2, 3]));
+    expect((await notes(page)).filter((n) => /next: in session \S+ →/.test(n)), "nothing in session after the CAF refused one").toEqual([]);
+    onlyOneAtATime(calls);
+  });
+
+  test("a sender's LOAD still replaces the session, and says so", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openSpeaker(page);
+    await load(page);
+    await settle(page);
+    await load(page, { code: "code-2", queue_id: "q2" });
+    await settle(page);
+    expect(new Set((await frames(page)).map((f) => f.session))).toEqual(new Set([1, 2]));
+    expect((await notes(page)).some((n) => n.includes("next: new load (sender load)"))).toBe(true);
+  });
+});

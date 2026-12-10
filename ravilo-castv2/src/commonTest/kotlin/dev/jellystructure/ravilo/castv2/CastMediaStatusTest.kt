@@ -22,6 +22,24 @@ class CastMediaStatusTest {
     }
 
     @Test
+    fun `DEB-8090 FR-4 a song change inside one media session takes the new song's media and is idle only at the queue's end`() {
+        // CAF's own queue: one mediaSessionId, a new currentItemId and new media, BUFFERING then PLAYING — never IDLE between songs.
+        val a = status("""{"type":"MEDIA_STATUS","status":[{"mediaSessionId":7,"playerState":"PLAYING","currentTime":170,"currentItemId":1,""" +
+            """"media":{"duration":180,"metadata":{"title":"Song A","artist":"Band"}}}]}""")!!
+        val change = status("""{"type":"MEDIA_STATUS","status":[{"mediaSessionId":7,"playerState":"BUFFERING","currentTime":0,"currentItemId":2,""" +
+            """"media":{"duration":200,"metadata":{"title":"Song B","artist":"Band"}}}]}""")!!.withMediaFrom(a)
+        assertEquals("Song B", change.title); assertEquals(200.0, change.durationSec); assertEquals(a.mediaSessionId, change.mediaSessionId)
+        // The report after it carries no media (CAF sends it when it changed): it keeps B's, never A's.
+        val playing = status("""{"type":"MEDIA_STATUS","status":[{"mediaSessionId":7,"playerState":"PLAYING","currentTime":2,"currentItemId":2}]}""")!!
+            .withMediaFrom(change)
+        assertEquals("PLAYING", playing.playerState); assertNull(playing.idleReason)
+        assertEquals("Song B", playing.title); assertEquals(200.0, playing.durationSec)
+        // The queue's end is the one IDLE/FINISHED.
+        val over = status("""{"type":"MEDIA_STATUS","status":[{"mediaSessionId":7,"playerState":"IDLE","idleReason":"FINISHED","currentTime":200,"currentItemId":2}]}""")!!
+        assertEquals("IDLE", over.playerState); assertEquals("FINISHED", over.idleReason)
+    }
+
+    @Test
     fun `an empty status list means nothing is loaded and a paused position does not move`() {
         assertNull(status("""{"type":"MEDIA_STATUS","status":[]}"""))
         val paused = status("""{"type":"MEDIA_STATUS","status":[{"mediaSessionId":1,"playerState":"PAUSED","currentTime":10.25}]}""")!!

@@ -140,6 +140,12 @@ private const val ASSEMBLY_GIVE_UP_MS = 15_000L
 private const val MAX_WAITING_PARTS = 400
 /** DEB-4768 — a QA clock hold ends by itself this long after it began, so a forgotten one never leaves a picture stuck. */
 private const val QA_HOLD_MAX_MS = 60_000L
+/** DEB-8090 (FR-1) — the contentId of the song handed CAF's queue as the item after the current one: `ravilo-next:<place>:<song id>`. */
+private const val NEXT_PREFIX = "ravilo-next:"
+/** DEB-8090 — how long CAF has to take the queue's next item (its LOAD through the interceptor) before the receiver loads the song itself. */
+private const val ADVANCE_WAIT_MS = 4_000L
+/** DEB-8090 — how long after an in-session change the old song's own MEDIA_FINISHED is still the old song's. */
+private const val ADVANCE_FINISH_MS = 3_000L
 /** R359 (FR-R359-4) — what waits while a queue is still arriving: everything that names a place in it, or reorders it. */
 private val DEFERRED_WHILE_ARRIVING = setOf("play_at", "queue_move", "queue_remove", "queue_add", "queue_play_next", "shuffle")
 
@@ -307,6 +313,25 @@ private class Receiver {
     /** FR-R356-11 — the size of the first status without the queue after a full one is noted once. */
     private var slimNoted = false
 
+    // ── DEB-8090 — a song change inside one CAF media session ──
+    /** The song (its place and id) handed CAF's queue as the item after the current one; null = none. */
+    private var armedIndex: Int? = null
+    private var armedNext: String? = null
+    private var armedItemId: Int? = null
+    private var itemSeq = 1_000_000
+    /** A song the receiver asked CAF's queue to jump to (next, previous, a pick); its LOAD has not come through yet. */
+    private var pendingJump: Int? = null
+    /** CAF did not take an in-session change (or has no queue): every change of this cast is a new load, as before. */
+    private var inSessionOff = false
+    private var advanceWatch: Job? = null
+    /** When the last in-session change went through [advanceInSession]; the old song's MEDIA_FINISHED follows it. */
+    private var advanceAtMs = 0L
+    private var advanceTaken = false
+    /** The song's MEDIA_FINISHED came while the next was armed, before CAF's move to it: that finish is spent. */
+    private var finishSpent = false
+    /** When the receiver took the road of a new load after an in-session one failed (the error that follows is not the song's). */
+    private var fallbackAtMs = 0L
+
     // ── R359 (FR-R359-3/4) — a long queue arrives in parts ──
     /** `queue_part`s not joined yet: one that came before its LOAD, or one that came before the part next to it. */
     private val waitingParts = mutableListOf<CastCommand>()
@@ -399,6 +424,9 @@ private class Receiver {
             // MEDIA_FINISHED(ERROR), which onFinished turns into the same message.
             // 289 — not while a LOAD is being prepared: whatever failed then is the item before, and `current` is the new one.
             // DEB-3105 (FR-9) — a stream that had played is asked for again first ([recover]); the rest end as before.
+            // DEB-8090 — CAF moved to the item the receiver armed and played it as it stood (no LOAD came through): the road of
+            // a new load takes the song, and the rest of this cast takes it too.
+            if (loading == 0 && advanceWatch?.isActive == true && music) { inSessionFailed("the queue's next item failed to load"); return@addEventListener }
             if (loading == 0 && (playerManager.getPlayerState() as String) == "IDLE" && current != null) {
                 if (castShouldRecover(music, radio != null, false, qoePlayed, true) && recover()) return@addEventListener
                 // Shaka BAD_HTTP_STATUS (1001) carries the response status in data[1].
@@ -458,6 +486,8 @@ private class Receiver {
             if (type == null) continue
             runCatching { playerManager.setMessageInterceptor(type) { request: dynamic ->
                 if (!music) request
+                // DEB-8090 — the receiver's own jump to the song it armed (QUEUE_UPDATE with the item's id) is CAF's to carry out.
+                else if (pendingJump != null && request.type == "QUEUE_UPDATE" && request.currentItemId != null) request
                 else {
                     val jump = (request.jump as? Int) ?: (request.jump as? Double)?.toInt()
                     when {
@@ -471,6 +501,16 @@ private class Receiver {
                 }
             } }.onFailure { console.warn("ravilo-cast: no interceptor for $type on this framework (${it.message})") }
         }
+        // DEB-8090 (FR-3) — CAF may PRELOAD the item after the current one before the song ends. The armed item is a placeholder
+        // (its song is asked for at the change, so the server never sees two songs at once): a preload of it is refused.
+        runCatching {
+            val types: dynamic = messages.MessageType
+            val preload: dynamic = types["PRELOAD"]
+            if (preload != null) playerManager.setMessageInterceptor(preload) { request: dynamic ->
+                val cid = request.media?.contentId as? String
+                if (cid != null && cid.startsWith(NEXT_PREFIX)) { note("next: the preload of the armed song was refused"); null } else request
+            }
+        }.onFailure { console.warn("ravilo-cast: no interceptor for PRELOAD on this framework (${it.message})") }
         // DEB-5843 (FR-2, FR-6) — a PLAY, PAUSE or SEEK the framework hands the receiver (the TV's own remote reaches it this
         // way over HDMI-CEC) is input; a PLAY while the ask is up is *continue*. Each registered on its own, like the others.
         for (name in listOf("PLAY", "PAUSE", "SEEK")) {
@@ -735,6 +775,8 @@ private class Receiver {
     }
 
     private suspend fun intercept(request: dynamic): dynamic {
+        // DEB-8090 (FR-1, FR-3) — CAF moved on to the item the receiver armed: that is the next song, inside the same media session.
+        (request.media?.contentId as? String)?.takeIf { it.startsWith(NEXT_PREFIX) }?.let { return advanceInSession(request, it) }
         // R359 (FR-R359-2) — the media's customData is the one read (and has been since R245); senders from R359 on send
         // it once, there. The request's is read only when the media carries none.
         val raw = request.media?.customData ?: request.customData
@@ -755,6 +797,9 @@ private class Receiver {
         // own MEDIA_FINISHED for it arrives after `current` is the new item. The receiver's own loads (next song,
         // next episode, a restream) carry no code and have dealt with the item before themselves.
         note("load ${data.itemId} own=${data.code.isEmpty()} tracks=${data.tracks.size} state=${playerManager.getPlayerState()} before=${current?.itemId} open=$sessionOpen")
+        // DEB-8090 (FR-5) — a sender's LOAD is a new session by its own right (289); what was armed for the queue it replaces goes.
+        if (data.code.isNotEmpty() && music) note("next: new load (sender load)")
+        if (data.code.isNotEmpty()) disarm()
         if (data.code.isNotEmpty()) { recoverJob?.cancel(); recoveredTicket = null; recoveryFrom = -1L; heldStarts.forEach { it.dropStop() }; replaced(data.itemId) }
         // R384 (FR-R384-3) — a countdown belongs to the item it was for: a new load (a sender's, the next episode, a
         // restream) ends it, so one that runs on past a film's end cannot load "the next episode" over what came after.
@@ -1196,9 +1241,9 @@ private class Receiver {
     private fun nextIndex(byViewer: Boolean): Int? = (nextStep(byViewer) as? CastNext.To)?.index
 
     /** The next song by repeat's rule; at the end of the queue the screen IS the idle view (FR-286-5). */
-    private fun musicNext(byViewer: Boolean) {
+    private fun musicNext(byViewer: Boolean, why: String = "error") {
         when (val n = nextStep(byViewer)) {
-            is CastNext.To -> loadTrack(n.index)
+            is CastNext.To -> if (byViewer) changeSong(n.index, why) else loadTrack(n.index, why = why)
             // R359 (FR-R359-4) — past the window while parts are arriving: the queue has not ended; go on when it comes.
             CastNext.Wait -> { waitingStep = +1; waitingByViewer = byViewer; note("next waits for the rest of the queue") }
             CastNext.End -> musicEnded()
@@ -1209,7 +1254,7 @@ private class Receiver {
         val d = current ?: return
         if (positionMs <= 3_000L && castPreviousWaits(d.currentIndex, d.queueStart, d.queueTotal)) { waitingStep = -1; return }   // R359
         if (positionMs > 3_000L || d.currentIndex <= 0) { playerManager.seek(0.0); return }
-        loadTrack(d.currentIndex - 1)
+        changeSong(d.currentIndex - 1, "error")
     }
 
     // ── R359 (FR-R359-3/4) — a long queue arrives as a window, then in parts ──
@@ -1268,6 +1313,7 @@ private class Receiver {
             held.forEach { onCommand(it) }
         } else watchAssembly()
         catchUp()
+        rearm()
         paintNow(); sendStatus()
     }
 
@@ -1275,8 +1321,8 @@ private class Receiver {
     private fun catchUp() {
         val d = current ?: return
         when (waitingStep) {
-            +1 -> if (nextStep(waitingByViewer) != CastNext.Wait) { waitingStep = 0; musicNext(waitingByViewer) }
-            -1 -> if (!castPreviousWaits(d.currentIndex, d.queueStart, d.queueTotal)) { waitingStep = 0; if (d.currentIndex > 0) loadTrack(d.currentIndex - 1) else playerManager.seek(0.0) }
+            +1 -> if (nextStep(waitingByViewer) != CastNext.Wait) { waitingStep = 0; musicNext(waitingByViewer, why = "wait") }
+            -1 -> if (!castPreviousWaits(d.currentIndex, d.queueStart, d.queueTotal)) { waitingStep = 0; if (d.currentIndex > 0) loadTrack(d.currentIndex - 1, why = "wait") else playerManager.seek(0.0) }
         }
     }
 
@@ -1293,12 +1339,151 @@ private class Receiver {
             note("queue: the rest never came; playing the ${d.tracks.size} songs held")
             current = d.copy(queueTotal = null, queueStart = 0)
             deferred.clear()   // their places were the whole queue's
-            catchUp(); paintNow(); sendStatus()
+            catchUp(); rearm(); paintNow(); sendStatus()
         }
+    }
+
+    // ── DEB-8090 — a song change inside one CAF media session ──
+
+    private fun queueManager(): dynamic = runCatching { playerManager.getQueueManager() }.getOrNull()
+
+    /** Forgets what was armed (a new load, the queue's end): CAF's own queue is dropped with the session. */
+    private fun disarm() {
+        advanceWatch?.cancel(); advanceWatch = null
+        armedIndex = null; armedNext = null; armedItemId = null; pendingJump = null; finishSpent = false
+    }
+
+    /** The next song as `nextStep(byViewer = false)` names it, or null (the queue's end, or the rest not here yet). */
+    private fun wantedNext(): Int? = if (music && radio == null) nextIndex(false) else null
+
+    /**
+     * FR-2 — what CAF holds as the next item is the song [nextStep] names. Called whenever that answer may have changed
+     * (a song began, repeat, shuffle, an edit of the queue, a part arriving); cheap when nothing changed.
+     */
+    private fun rearm() {
+        if (inSessionOff || loading > 0 || pendingJump != null) return
+        val st = playerManager.getPlayerState() as String?
+        if (st == "IDLE" || st == null) return
+        val want = wantedNext()
+        val d = current
+        if (want == null || d == null) { unarm(); return }
+        if (armedIndex == want && armedNext == d.tracks.getOrNull(want)?.id) return
+        armSong(want)
+    }
+
+    private fun unarm() {
+        val id = armedItemId ?: return
+        runCatching { queueManager()?.removeItems(arrayOf(id)) }
+        armedIndex = null; armedNext = null; armedItemId = null
+    }
+
+    /** Puts song [i] in CAF's queue as the item after the current one, replacing what was armed. False: CAF would not take it. */
+    private fun armSong(i: Int): Boolean {
+        val d = current ?: return false
+        val t = d.tracks.getOrNull(i) ?: return false
+        val qm = queueManager()
+        if (qm == null) { inSessionOff = true; note("next: in session is not available on this framework"); return false }
+        return runCatching {
+            unarm()
+            val messages = cast.framework.messages
+            val media = js("new cast.framework.messages.MediaInformation()")
+            media.contentId = "$NEXT_PREFIX$i:${t.id}"
+            media.contentType = "audio/mpeg"
+            media.streamType = messages.StreamType.BUFFERED
+            t.durationMs?.takeIf { it > 0 }?.let { media.duration = it / 1000.0 }
+            val meta = js("new cast.framework.messages.MusicTrackMediaMetadata()")
+            meta.title = t.title
+            meta.artist = t.artist ?: ""
+            meta.albumName = t.album ?: ""
+            meta.albumArtist = t.albumArtist ?: t.artist ?: ""
+            absolute(t.coverUrl)?.let { c -> val img = js("({})"); img.url = c; val arr = js("[]"); arr.push(img); meta.images = arr }
+            media.metadata = meta
+            val item = js("new cast.framework.messages.QueueItem()")
+            item.itemId = ++itemSeq
+            item.media = media
+            item.autoplay = true
+            item.preloadTime = 0
+            val items = js("[]")
+            items.push(item)
+            qm.insertItems(items)
+            armedIndex = i; armedNext = t.id; armedItemId = item.itemId as Int
+            true
+        }.getOrElse { inSessionFailedQuietly("the queue refused the next item (${it.message})"); false }
+    }
+
+    /**
+     * A song change: [i] is the song to go to by the viewer's next, previous or a pick from the queue. Inside CAF's media
+     * session when it can (the song is armed as the next item and CAF is asked to move to it), as a new load when not.
+     */
+    private fun changeSong(i: Int, why: String) {
+        val d = current ?: return
+        d.tracks.getOrNull(i) ?: return
+        val st = playerManager.getPlayerState() as String?
+        if (!inSessionOff && loading == 0 && radio == null && st != null && st != "IDLE" && armSong(i)) {
+            pendingJump = i
+            val itemId = armedItemId
+            advanceWatch?.cancel()
+            advanceWatch = GlobalScope.launch { delay(ADVANCE_WAIT_MS); inSessionFailed("CAF did not move to the song asked for", i) }
+            val ok = runCatching {
+                val req: dynamic = js("({})")
+                req.type = "QUEUE_UPDATE"
+                req.currentItemId = itemId
+                playerManager.sendLocalMediaRequest(req)
+            }.isSuccess
+            if (!ok) inSessionFailed("no local request on this framework", i)
+            return
+        }
+        loadTrack(i, why = why)
+    }
+
+    /**
+     * CAF's queue did not take the song: a new load does, and every change after it in this cast is a new load too. [at] is
+     * the song to go to (the armed one, or the one a press asked for).
+     */
+    private fun inSessionFailed(reason: String, at: Int? = armedIndex ?: pendingJump) {
+        inSessionFailedQuietly(reason)
+        fallbackAtMs = nowMs()
+        val i = at ?: wantedNext()
+        if (i == null) musicEnded() else loadTrack(i, why = "error")
+    }
+
+    private fun inSessionFailedQuietly(reason: String) {
+        inSessionOff = true
+        advanceWatch?.cancel(); advanceWatch = null
+        pendingJump = null
+        note("next: in session gave up: $reason")
+    }
+
+    /**
+     * FR-1, FR-3 — CAF's queue moved to the item the receiver armed (the song's end, or a jump the receiver asked for). The
+     * item is a placeholder: the song's own work is [interceptMusic]'s, here, at the change — the old song's stop first, then
+     * its ticket, and the new song's start (CAF holds the session BUFFERING meanwhile). The server never sees two songs.
+     */
+    private suspend fun advanceInSession(request: dynamic, contentId: String): dynamic {
+        // A preload of the placeholder (the PRELOAD interceptor refuses it; a framework that routes it here gets the same answer).
+        if (request.type == "PRELOAD") { note("next: the preload of the armed song was refused"); return null }
+        val d = current
+        val parts = contentId.removePrefix(NEXT_PREFIX).split(':', limit = 2)
+        val id = parts.getOrNull(1)
+        val i = parts.getOrNull(0)?.toIntOrNull()?.takeIf { d?.tracks?.getOrNull(it)?.id == id } ?: d?.tracks?.indexOfFirst { it.id == id }?.takeIf { it >= 0 }
+        if (d == null || !music || i == null) {
+            // The queue changed under the armed song (a new load took the cast): what CAF holds is not ours any more.
+            GlobalScope.launch { delay(0); if (current != null) inSessionFailed("the armed song ${id ?: "?"} is no longer in the queue", wantedNext()) }
+            return null
+        }
+        advanceWatch?.cancel(); advanceWatch = null
+        armedIndex = null; armedNext = null; armedItemId = null; pendingJump = null
+        note("next: in session ${d.itemId} → $id")
+        advanceTaken = !finishSpent; finishSpent = false; advanceAtMs = nowMs()
+        stopSession()   // the old song: its stop goes to the server before the new one's start
+        endNextUp(); introSkipped = false; qaEnd("load"); qaArmed = false; commandsNarrowed = false
+        val data = d.copy(positionMs = null, currentIndex = i, code = "")
+        return interceptMusic(request, data, apiFor(d.serverUrl))
     }
 
     private fun musicEnded() {
         val d = current ?: return
+        disarm()
         stopSession()
         runCatching { playerManager.stop() }
         // R359 (FR-R359-5) — the queue rides along only when it fits; the senders hold it from the statuses.
@@ -1309,9 +1494,11 @@ private class Receiver {
     }
 
     /** A LOAD the receiver issues to itself for song [i]; [interceptMusic] does the rest. */
-    private fun loadTrack(i: Int, positionMs: Long? = null) {
+    private fun loadTrack(i: Int, positionMs: Long? = null, why: String = "error") {
         val d = current ?: return
         val t = d.tracks.getOrNull(i) ?: return
+        note("next: new load ($why)")   // DEB-8090 (FR-5)
+        disarm()
         stopSession()
         val data = d.copy(itemId = t.id, title = t.title, kicker = t.artist, artUrl = absolute(t.coverUrl), positionMs = positionMs, currentIndex = i, code = "")
         val req = js("new cast.framework.messages.LoadRequestData()")
@@ -1322,7 +1509,7 @@ private class Receiver {
         playerManager.load(req)
     }
 
-    private fun setRepeat(mode: String) { current = current?.copy(repeat = mode); sendStatus() }
+    private fun setRepeat(mode: String) { current = current?.copy(repeat = mode); rearm(); sendStatus() }
 
     private fun setShuffle(on: Boolean) {
         val d = current ?: return
@@ -1334,6 +1521,7 @@ private class Receiver {
         } else unshuffled.ifEmpty { d.tracks }
         val idx = list.indexOfFirst { it.id == cur?.id }.coerceAtLeast(0)
         current = d.copy(tracks = list, currentIndex = idx, shuffle = on)
+        rearm()
         paintNow(); sendStatus()
     }
 
@@ -1458,6 +1646,7 @@ private class Receiver {
         durationMs = if (said > 0) said else track()?.durationMs ?: 0L
         val data = current ?: return
         if (data.radio != null) { durationMs = 0L; return }   // DEB-2660 (FR-11) — a live item: no place, no progress report, no next-up
+        if (music) rearm()   // DEB-8090 (FR-2) — the first update of a song that CAF reached inside its session arms what follows
         // DEB-2312 — CAF can stay in BUFFERING after its own load of a direct song while the element plays on and the time
         // advances; no status goes out and the Mac's bar sits at 0:00. The press of play that settles it, once per load.
         val songKey = "${data.itemId}#$loadSeq"
@@ -1508,7 +1697,7 @@ private class Receiver {
         when (st) {
             // DEB-3105 (FR-5) — a film's stall draws nothing for its first 2 s (a start or a switch has its own loading view).
             "BUFFERING" -> if (music || radio != null) show("nowplaying", "buffering") else if (!el("loading").classList.contains("on")) drawBufferingLater()
-            "PLAYING" -> { bufferingDrawJob?.cancel(); paused = false; pausedBeat?.cancel(); pausedBeat = null; if (radio != null) show("nowplaying") else if (music) { show("nowplaying"); paintTransport() } else show() }
+            "PLAYING" -> { rearm(); bufferingDrawJob?.cancel(); paused = false; pausedBeat?.cancel(); pausedBeat = null; if (radio != null) show("nowplaying") else if (music) { show("nowplaying"); paintTransport() } else show() }
             // A paused station keeps its tune and its heartbeat (the tune's own); it has no playback session to report progress to.
             "PAUSED" -> if (radio != null) { bufferingDrawJob?.cancel(); paused = true; show("nowplaying") } else { bufferingDrawJob?.cancel(); paused = true; if (music) { show("nowplaying"); showTransport() } else show(); val vol = systemVolume(); GlobalScope.launch { runCatching { api?.reportProgress(current?.itemId ?: return@launch, positionMs, true, vol) } }; beatWhilePaused() }
             "IDLE" -> {}
@@ -2052,9 +2241,28 @@ private class Receiver {
         // picked from the queue, an album started over another and a film's track change all ended in silence.
         // Compared as text: a constant this framework build lacks would be `undefined`, and equal to no reason.
         // The same while a LOAD is being prepared, whatever reason this framework build gives.
-        if (endedReason == "INTERRUPTED" || loading > 0) return
+        if (endedReason == "INTERRUPTED") return
         // R297 (FR-R297-2) — only a real end moves on. An error used to walk the whole queue, ~2 s an episode.
         val reachedEnd = endedReason == null || endedReason == cast.framework.events.EndedReason.END_OF_STREAM
+        if (music) {
+            // DEB-8090 (FR-1) — the old song's own finish, arriving after CAF's queue moved on to the next (whatever the reason it
+            // gives: a jump says SKIPPED): `current` is the new song already, and this is neither its end nor a failure.
+            if (advanceTaken && nowMs() - advanceAtMs < ADVANCE_FINISH_MS) { advanceTaken = false; return }
+            // …and the finish of an item that failed after the receiver took the road of a new load.
+            if (!reachedEnd && nowMs() - fallbackAtMs < ADVANCE_FINISH_MS) return
+            // The song reached its end with the next one armed in CAF's queue: CAF moves to it (the LOAD interceptor then takes
+            // the song through [advanceInSession]). If it does not within a few seconds, the song is loaded as before.
+            // A jump the receiver asked for: the song it leaves reports whatever reason CAF gives (SKIPPED, END_OF_STREAM in a race).
+            if (pendingJump != null) return
+            if (reachedEnd && loading == 0 && armedIndex != null && !inSessionOff && radio == null) {
+                val at = armedIndex!!
+                finishSpent = true
+                advanceWatch?.cancel()
+                advanceWatch = GlobalScope.launch { delay(ADVANCE_WAIT_MS); inSessionFailed("no LOAD came for the armed song", at) }
+                return
+            }
+        }
+        if (loading > 0) return
         if (radio != null) { radioFinished(reachedEnd); return }   // DEB-2660 (FR-11)
         // R384 (FR-R384-3) — a film's end with the next episode to autoplay: the countdown runs its whole length over
         // the finished picture (started here when the last second was never seen), then the next episode. The end
@@ -2088,6 +2296,7 @@ private class Receiver {
         // item forgotten here, the second path finds nothing to stop or report (seen live: two
         // "stopped at 0ms" on one failed cast).
         current = null
+        disarm()
         idle()
     }
 
@@ -2173,8 +2382,8 @@ private class Receiver {
             is CastChannelStep.Status -> { if (step.full) fullDue = true; sendStatus() }
             CastChannelStep.MusicNext -> musicNext(byViewer = true)
             CastChannelStep.MusicPrevious -> musicPrevious()
-            is CastChannelStep.PlayAt -> loadTrack(step.index)
-            is CastChannelStep.QueueEdited -> { current = d?.copy(tracks = step.tracks, currentIndex = step.currentIndex); paintNow(); sendStatus() }
+            is CastChannelStep.PlayAt -> changeSong(step.index, "error")
+            is CastChannelStep.QueueEdited -> { current = d?.copy(tracks = step.tracks, currentIndex = step.currentIndex); rearm(); paintNow(); sendStatus() }
             is CastChannelStep.Repeat -> { setRepeat(step.mode); paintNow() }
             is CastChannelStep.Shuffle -> setShuffle(step.on)
             is CastChannelStep.Lyrics -> setLyrics(step.on)

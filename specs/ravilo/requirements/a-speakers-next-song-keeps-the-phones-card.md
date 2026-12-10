@@ -114,3 +114,29 @@ radio, films, and the receiver's messages on our channel.
    services' card stays on the shade and changes to the next song in place. In `dumpsys media_session`, the
    `cast_rcn_media_session` never goes to `NONE` or `STOPPED` between songs. Repeat with the phone as the sender, where
    Ravilo's card does the same, and with one *next* pressed on the card.
+
+## Road taken (DEB-8099)
+
+The spec left the road to CAF open ("pick what works on the real bundle"). The build, so a reader knows what it assumes:
+
+- **One armed item.** When a song plays, the receiver puts the song `nextStep(byViewer = false)` names into CAF's own queue as the
+  item after it (`QueueManager.insertItems`), as a *placeholder*: `contentId = ravilo-next:<place>:<song id>`, the song's
+  metadata and length, `preloadTime = 0`. It is replaced whenever the answer changes (FR-2: a song began, repeat, shuffle, an
+  edit, a part arriving) and removed when there is none.
+- **The change is a LOAD through our interceptor.** When CAF enters the item, its LOAD reaches `intercept`, which sees the prefix
+  and runs the song's own work (the old song's stop, then `interceptMusic`: ticket, rendition, metadata, `current`, status, QoE)
+  while the session reads `BUFFERING` (FR-1, FR-3). A PRELOAD of the placeholder is refused (a `PRELOAD` interceptor and the
+  same check in `intercept`), so no ticket is asked for, and no server session opened, before the change.
+- **A press is a jump to the armed item.** Next, previous and a pick arm the target and send `QUEUE_UPDATE {currentItemId}` as a
+  local media request; the receiver's own `QUEUE_UPDATE` interceptor lets that one through.
+- **Any failure falls back to today's road, once, for the rest of the cast.** CAF without a queue manager; an armed item that
+  plays as it stands (an ERROR with no LOAD); no LOAD within 4 s of the song's end or of a jump; a stale item. The receiver loads
+  the song itself (`next: new load (error)`) and every later change is a new load. Nothing is worse than before except one
+  blink, once.
+- **Log (FR-5):** `next: in session <old id> → <new id>`; `next: new load (wait | sender load | error)`; `next: in session gave up: …`.
+- **Not changed:** a queue still arriving (`CastNext.Wait`), a sender's LOAD, radio, films; the senders' code (the phone's and the
+  Mac's merge already read `ended` only from `IDLE`/`FINISHED`; FR-4 is pinned by tests only).
+- **Proof here is a model.** `helpers/cast-receiver.ts`'s `__castSim*` models CAF's session and queue as this spec asks CAF to
+  behave; it does not record a Chromecast. That CAF keeps one `mediaSessionId` and sends no `IDLE` across a queue item, and runs
+  the LOAD interceptor for an item it enters, is **acceptance 4** (on device) — the docs are silent on both.
+- The queue's end stops its last song twice (`onFinished` and `musicEnded` each stop), as it did before this change.

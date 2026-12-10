@@ -37,6 +37,16 @@ class CastCardTest {
     }
 
     @Test
+    fun `DEB-8090 FR-4 a song change inside the cast's one media session keeps the card, and only the queue's end gives it back`() {
+        // The receiver's change is a new song in the same live status: never a null between the two cards.
+        val during = live(1).copy(buffering = true, playing = true, positionMs = 0)
+        val card = castCard(CastLinkState.CONNECTED, during, 0.08, page(1))
+        assertEquals("s2", card?.key, "the card of the new song, while the device is still buffering it")
+        assertTrue(card!!.buffering)
+        assertNull(castCard(CastLinkState.CONNECTED, live(1).copy(ended = true), 0.08, page(1)), "the queue's end")
+    }
+
+    @Test
     fun `no card without a live cast`() {
         assertNull(castCard(CastLinkState.RECONNECTING, live(0), null, page(0)))
         assertNull(castCard(CastLinkState.CONNECTED, null, null, page(0)))
