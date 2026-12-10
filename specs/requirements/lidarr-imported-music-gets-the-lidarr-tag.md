@@ -86,3 +86,50 @@ holds and how many of them the library does not know.
 One slice. Deploy needs a `[lidarr]` block on prod (`enabled`, `url`, `api_key`: Settings → Download tools, or the file);
 without it the pass skips and says so. QA: the backfill's counts from the log, 3 Lidarr albums tagged and 1 hand-placed
 album untagged on the admin's album page, and a new import tagged within the half hour. No device is needed.
+
+## Amendment 2026-12-10 (DEB-8074) — a file Lidarr only found on disk is not a Lidarr import
+
+> Owner, DEB-8074, 2026-12-08: *"For some reason all songs on this album had a lidarr tag on them. This CD was not coming
+> from Lidarr, it came from me ripping the actual CD and then importing it over to jellyfin/jellystructure … we want to
+> make sure this won't happen again."*
+
+**What went wrong.** D1 assumed that a hand-placed album is never one of Lidarr's track files. That is false. When Lidarr
+scans an artist's folder, it adopts every file it can match to an album it knows as a track file of its own (it is not
+left `unmapped`). It scans on its own artist refresh, and also when it is told to: after `write_tags` writes an album,
+jellystructure sends Lidarr `RescanFolders` for that album's folder (`rescan_after_write`, on by default). A ripped CD
+placed in an artist folder that Lidarr manages therefore turns up in `/api/v1/trackfile`, and FR-1 tags it. Lidarr keeps
+the difference in its history: a download import writes a `trackFileImported` event, and a disk-scan adoption writes
+nothing (`EntityHistoryService.Handle(TrackImportedEvent)` returns early unless `NewDownload`).
+
+**FR-1 is amended. A track file is Lidarr's import only when Lidarr's history says Lidarr imported it.** Holding the file is
+no longer enough. For each artist that holds files, the pass reads `/api/v1/trackfile?artistId=` as before, and also
+that artist's `trackFileImported` history (`eventType` 3: `/api/v1/history/artist?artistId=&eventType=3`, or the paged
+`/api/v1/history?eventType=3` if the first route is not there). A track file counts when a `trackFileImported` event
+names it: the event's `data.fileId` equals the track file's `id` (a file Lidarr renamed later keeps its id), or the
+event's `data.importedPath` equals the track file's `path`. Read the `data` keys without regard to case, because Lidarr
+stores them PascalCase. Every other track file is a file Lidarr found, the same as `unmapped`, and gets no tag.
+- An import through Lidarr's own *Manual Import* is Lidarr's: Lidarr writes the event, because the owner told Lidarr to
+  import it.
+- An upgrade is a new download and a new event. Its new file counts.
+- The rest of FR-1 stands: the path swap, an album is Lidarr's when one of its present songs is, and a song Lidarr did
+  not import is not tagged even when its album is.
+
+**FR-3 is unchanged, and it covers the new read too.** A history call that throws, answers non-200 or does not parse
+ends the pass with nothing added.
+
+**FR-6's log line** now also counts the files Lidarr holds but did not import: *… Lidarr holds ‹n› files, ‹m› found on
+disk, not imported, ‹u› not in the library yet*. The scan-on-unknown rule applies only to imported files. A disk-found
+file never triggers a scan.
+
+**Not in this amendment.** The pass still never removes the tag (FR-2). A hand-ripped album that was tagged before this
+build keeps its tag until it is removed by hand. The ledger then stops it from coming back. Taking it off those albums
+automatically would need a removal writer, which is a separate ask. `rescan_after_write` is unchanged as well. Lidarr
+adopting an album it did not download is outside this tag.
+
+**Acceptance, added.**
+7. **Found on disk is not imported.** Lidarr holds three track files. A history event names the first by `fileId`, and
+   another event names the second by `importedPath`. No event names the third. The first two songs and their albums get
+   the tag. The third song, and its album if no other song in that album is tagged, get nothing.
+8. **History unreadable.** A history call that fails, answers non-200 or answers garbage: nothing is added (FR-3).
+9. **Renamed after import.** An event whose `importedPath` is an old path but whose `fileId` is the track file's id:
+   the song is tagged.
