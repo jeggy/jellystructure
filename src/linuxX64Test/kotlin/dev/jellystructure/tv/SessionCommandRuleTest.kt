@@ -239,4 +239,19 @@ class SessionCommandRuleTest {
         assertTrue(roomOps(music = true, reachable = false).isEmpty())
         assertTrue(roomOps(music = false, reachable = true).isEmpty())
     }
+
+    /** DEB-8110 (FR-R371-5) — a room at 0 % with no level held used to un-mute to `0` again. */
+    @Test fun `a room's mute keeps the level before it and un-mute restores it`() {
+        assertEquals(RoomMutePlan(0, remember = 40, forget = false), roomMutePlan(true, 40, null))
+        assertEquals(RoomMutePlan(40, remember = null, forget = true), roomMutePlan(false, 0, 40))
+    }
+
+    @Test fun `muting a room already at zero keeps what was held`() =
+        assertEquals(RoomMutePlan(0, remember = null, forget = false), roomMutePlan(true, 0, 40))
+
+    @Test fun `un-muting a room its slider took to zero never re-sends zero`() {
+        assertEquals(ROOM_UNMUTE_DEFAULT, roomMutePlan(false, 0, null).level)
+        assertEquals(ROOM_UNMUTE_DEFAULT, roomMutePlan(false, null, 0).level)
+        assertEquals(30, roomMutePlan(false, 30, null).level)
+    }
 }

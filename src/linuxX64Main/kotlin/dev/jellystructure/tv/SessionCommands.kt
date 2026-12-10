@@ -247,16 +247,15 @@ class SessionControl(
         if (s.kind != SessionKind.MUSIC) return CommandResult.NotOffered   // review item 4 — Cast groups carry audio only
         var c = c0
         // Review item 7 — a room's mute is a level of 0, with the level before it kept on the server.
+        val room = c.castDeviceId?.let { id -> s.options.rooms.firstOrNull { it.castDeviceId == id } }
         if (c.op == "set_mute" && c.castDeviceId != null) {
-            val room = s.options.rooms.firstOrNull { it.castDeviceId == c.castDeviceId }
-            c = if (c.muted == true) {
-                rememberRoomLevel(s.id, c.castDeviceId!!, room?.volume)
-                SessionCommandRequest(op = "set_volume", castDeviceId = c.castDeviceId, level = 0)
-            } else {
-                val back = s.options.roomLevelsBeforeMute[c.castDeviceId] ?: room?.volume ?: 50
-                rememberRoomLevel(s.id, c.castDeviceId!!, null)
-                SessionCommandRequest(op = "set_volume", castDeviceId = c.castDeviceId, level = back)
-            }
+            val plan = roomMutePlan(c.muted == true, room?.volume, s.options.roomLevelsBeforeMute[c.castDeviceId])
+            if (plan.remember != null) rememberRoomLevel(s.id, c.castDeviceId!!, plan.remember)
+            if (plan.forget) rememberRoomLevel(s.id, c.castDeviceId!!, null)
+            c = SessionCommandRequest(op = "set_volume", castDeviceId = c.castDeviceId, level = plan.level)
+        } else if (c.op == "set_volume" && c.castDeviceId != null && c.level == 0 && (room?.volume ?: 0) > 0) {
+            // DEB-8110 — a slider dragged to 0 is a mute too: keep the level it left, so the room's mute glyph can bring it back.
+            rememberRoomLevel(s.id, c.castDeviceId!!, room?.volume)
         }
         val minter = sessions.castMinterOf(s.targetId)
         val holderControl = minter != null && holdsGroupControl(minter)
@@ -328,3 +327,18 @@ class SessionControl(
         return CommandResult.Accepted
     }
 }
+
+/** DEB-8110 (FR-R371-4/5) — what a room's mute does: the [level] to send, the level to [remember] before a mute, and whether to [forget] one. */
+internal data class RoomMutePlan(val level: Int, val remember: Int?, val forget: Boolean)
+
+/** The level an un-mute falls back to when the server holds none: the room was muted by its slider with no level before it. */
+internal const val ROOM_UNMUTE_DEFAULT = 50
+
+/**
+ * FR-R371-5 — *a room's mute sets the level to 0; unmute restores that level.* Muting a room already at 0 keeps the level
+ * held before (it has nothing new to remember); an un-mute with nothing held, or only a held 0, goes to [ROOM_UNMUTE_DEFAULT]
+ * rather than re-sending `0` (the room that could not be un-muted).
+ */
+internal fun roomMutePlan(muted: Boolean, current: Int?, before: Int?): RoomMutePlan =
+    if (muted) RoomMutePlan(0, remember = current?.takeIf { it > 0 }, forget = false)
+    else RoomMutePlan(before?.takeIf { it > 0 } ?: current?.takeIf { it > 0 } ?: ROOM_UNMUTE_DEFAULT, remember = null, forget = true)

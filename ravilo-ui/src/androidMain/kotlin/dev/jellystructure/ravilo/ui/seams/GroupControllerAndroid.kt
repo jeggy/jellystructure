@@ -26,10 +26,17 @@ private class MediaRouter2GroupController : GroupController {
 
     private fun keyOf(r: MediaRoute2Info): String = r.id.substringAfterLast(':')
 
-    private fun room(r: MediaRoute2Info): SessionRoom {
+    /** What the route itself reports, 0–100; null for a fixed-volume route. */
+    private fun routeLevel(r: MediaRoute2Info): Int? {
         val max = r.volumeMax.coerceAtLeast(1)
-        val level = if (r.volumeHandling == MediaRoute2Info.PLAYBACK_VOLUME_FIXED) null else (r.volume * 100 / max).coerceIn(0, 100)
-        return SessionRoom(castDeviceId = keyOf(r), name = r.name.toString(), volume = level, muted = level == 0)
+        return if (r.volumeHandling == MediaRoute2Info.PLAYBACK_VOLUME_FIXED) null else (r.volume * 100 / max).coerceIn(0, 100)
+    }
+
+    private fun room(r: MediaRoute2Info): SessionRoom {
+        val level = routeLevel(r)
+        // DEB-8110 — the speaker's own answer to the last write, not the level that was asked for (see [RoomLevelOverlay]).
+        val shown = CastRoomVolume.answered.level(keyOf(r), level)
+        return SessionRoom(castDeviceId = keyOf(r), name = r.name.toString(), volume = shown, muted = shown == 0)
     }
 
     private fun find(list: List<MediaRoute2Info>, castDeviceId: String): MediaRoute2Info? =
@@ -80,7 +87,7 @@ private class MediaRouter2GroupController : GroupController {
         val c = controller() ?: return false.also { sessionLog("R371: room $castDeviceId level $percent — no routing controller for the Cast session") }
         val r = find(c.selectedRoutes, castDeviceId)
             ?: return false.also { sessionLog("R371: room $castDeviceId level $percent — not a member (members: ${c.selectedRoutes.joinToString { "${it.name}/${keyOf(it)}" }})") }
-        return CastRoomVolume.set(keyOf(r), r.name.toString(), percent)
+        return CastRoomVolume.set(keyOf(r), r.name.toString(), percent) { c.selectedRoutes.firstOrNull { keyOf(it) == keyOf(r) }?.let { routeLevel(it) } }
     }
 }
 
