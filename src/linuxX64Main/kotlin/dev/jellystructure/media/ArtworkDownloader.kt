@@ -114,6 +114,27 @@ fun posterArtworkExists(item: MediaItem): Boolean =
 fun isStaleArtworkSrc(recordedSrc: String?, expectedSrc: String?, manual: Boolean): Boolean =
     !manual && recordedSrc != null && expectedSrc != null && recordedSrc != expectedSrc
 
+/** FR-192-3 — rasterise SVG [bytes] to a PNG at [destPath]. ffmpeg picks its muxer from the output extension, so
+ *  the raster temp must end in `.png` (DEB-8103: `clearlogo.png.tmp` made every SVG save fail). Both throwaways are
+ *  always removed, so nothing but the final PNG (or nothing at all) survives. */
+internal suspend fun rasteriseSvgTo(bytes: ByteArray, destPath: String): Boolean {
+    val tmpSvg = "$destPath.svg.tmp"
+    val rasterTmp = "$destPath.raster.png"
+    FileIo.writeBytes(Path(tmpSvg), bytes)
+    val ok = runCatching { FfmpegRunner.resizeImage(tmpSvg, rasterTmp, height = 300) }.getOrDefault(false)
+    removeQuietly(tmpSvg)
+    if (!ok) {
+        removeQuietly(rasterTmp)
+        return false
+    }
+    platform.posix.rename(rasterTmp, destPath)
+    return true
+}
+
+private fun removeQuietly(path: String) {
+    runCatching { if (SystemFileSystem.exists(Path(path))) SystemFileSystem.delete(Path(path)) }
+}
+
 class ArtworkDownloader(private val tmdbClient: TmdbClient, private val screengrabber: Screengrabber) {
     // Phase 129 (FR-OPS1 §B.1) — shared client, one idle connection pool for all outbound callers.
     private val http = OutboundHttp.client
@@ -369,21 +390,11 @@ class ArtworkDownloader(private val tmdbClient: TmdbClient, private val screengr
             }
 
             if (sniffed == SniffedImage.SVG && destPath.endsWith(".png")) {
-                // FR-192-3 — a saved logo must be a real PNG matching its filename. resizeImage operates
-                // on files, so the SVG bytes need a throwaway path to rasterise FROM; the throwaway is
-                // always removed below, success or failure, so nothing but the final PNG (or nothing at
-                // all) survives this branch.
-                val tmpSvg = "$destPath.svg.tmp"
-                val rasterTmp = "$destPath.tmp"
-                FileIo.writeBytes(Path(tmpSvg), bytes)
-                val rasterOk = runCatching { FfmpegRunner.resizeImage(tmpSvg, rasterTmp, height = 300) }.getOrDefault(false)
-                deleteIfExists(tmpSvg)
-                if (!rasterOk) {
-                    deleteIfExists(rasterTmp)
+                // FR-192-3 — a saved logo must be a real PNG matching its filename.
+                if (!rasteriseSvgTo(bytes, destPath)) {
                     Logger.warn("Rejected artwork download (SVG rasterise failed): $url", "artwork")
                     return@withPermit ArtworkFetch.FAILED
                 }
-                platform.posix.rename(rasterTmp, destPath)
                 Logger.info("Downloaded + rasterised SVG artwork: $destPath", "artwork")
                 return@withPermit ArtworkFetch.OK
             }
