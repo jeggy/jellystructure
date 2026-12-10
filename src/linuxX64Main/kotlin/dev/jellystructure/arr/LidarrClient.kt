@@ -14,7 +14,9 @@ import io.ktor.http.contentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -90,13 +92,16 @@ class LidarrClient(private val http: HttpClient = OutboundHttp.client, private v
         )
     }.getOrNull()
 
+    /** DEB-8074 (FR-1) — what Lidarr holds: [imported] are the paths of files its history says it imported, [foundOnDisk] the count of the rest. */
+    data class LidarrHoldings(val imported: List<String>, val foundOnDisk: Int)
+
     /**
-     * DEB-7162 (FR-1, FR-3) — the path of every track file Lidarr holds, in Lidarr's terms: each artist that has files
-     * (`/artist`, `statistics.trackFileCount`), then its `/trackfile?artistId=`. `unmapped` files are not read: Lidarr found
-     * them, it did not import them. **Null on any failure** (a call that throws, a status that is not 200, a body that does
-     * not parse): a partial answer is never returned, so the caller cannot take a short list for the truth.
+     * DEB-7162 (FR-1, FR-3), DEB-8074 (FR-1) — each artist that has files (`/artist`, `statistics.trackFileCount`), its
+     * `/trackfile?artistId=` and its `trackFileImported` history (`eventType=3`; the paged `/history?eventType=3` when the
+     * artist route is not there). A file counts only when [holdings] finds an event naming it. **Null on any failure** (a
+     * call that throws, a status that is not 200, a body that does not parse): a partial answer is never returned.
      */
-    suspend fun trackFilePaths(url: String, apiKey: String): List<String>? = runCatching {
+    suspend fun trackFilePaths(url: String, apiKey: String): LidarrHoldings? = runCatching {
         val artists = get(url, apiKey, "/artist")
         if (artists.status != HttpStatusCode.OK) return@runCatching null
         val ids = json.parseToJsonElement(artists.bodyAsText()).jsonArray.mapNotNull { a ->
@@ -105,13 +110,24 @@ class LidarrClient(private val http: HttpClient = OutboundHttp.client, private v
             val files = o["statistics"]?.jsonObject?.get("trackFileCount")?.jsonPrimitive?.content?.toIntOrNull()
             id.takeIf { files == null || files > 0 }
         }
-        val out = ArrayList<String>()
+        val imported = ArrayList<String>()
+        var disk = 0
         for (id in ids) {
             val r = get(url, apiKey, "/trackfile?artistId=$id")
             if (r.status != HttpStatusCode.OK) return@runCatching null
-            for (f in json.parseToJsonElement(r.bodyAsText()).jsonArray) f.jsonObject["path"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { out += it }
+            val files = json.parseToJsonElement(r.bodyAsText()).jsonArray
+            var h = get(url, apiKey, "/history/artist?artistId=$id&eventType=3")
+            var events = if (h.status == HttpStatusCode.OK) json.parseToJsonElement(h.bodyAsText()) else null
+            if (h.status == HttpStatusCode.NotFound) {
+                h = get(url, apiKey, "/history?eventType=3&artistId=$id&page=1&pageSize=1000")
+                if (h.status != HttpStatusCode.OK) return@runCatching null
+                events = json.parseToJsonElement(h.bodyAsText()).jsonObject["records"]
+            } else if (h.status != HttpStatusCode.OK) return@runCatching null
+            val held = holdings(files, events as? JsonArray ?: return@runCatching null)
+            imported += held.imported
+            disk += held.foundOnDisk
         }
-        out
+        LidarrHoldings(imported, disk)
     }.getOrNull()
 
     /** Best-effort, like the *arr rescans: `RescanFolders` for the album folders just written. */
@@ -123,4 +139,34 @@ class LidarrClient(private val http: HttpClient = OutboundHttp.client, private v
         }
         r.status == HttpStatusCode.Created || r.status == HttpStatusCode.OK
     }.getOrDefault(false)
+
+    companion object {
+        /** DEB-8074 (FR-1) — a track file is imported when a `trackFileImported` event's `data.fileId` is its id or `data.importedPath` its path (keys in any case). */
+        fun holdings(trackFiles: JsonArray, history: JsonArray): LidarrHoldings {
+            val ids = HashSet<String>()
+            val paths = HashSet<String>()
+            for (e in history) {
+                val d = (e as? JsonObject)?.get("data") as? JsonObject ?: continue
+                for ((k, v) in d) {
+                    val c = (v as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: continue
+                    if (k.equals("fileId", true)) ids += c else if (k.equals("importedPath", true)) paths += c
+                }
+            }
+            val imported = ArrayList<String>()
+            var disk = 0
+            for (f in trackFiles) {
+                val o = f as? JsonObject ?: continue
+                val path = (o["path"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: continue
+                val id = (o["id"] as? JsonPrimitive)?.content
+                if ((id != null && id in ids) || path in paths) imported += path else disk++
+            }
+            return LidarrHoldings(imported, disk)
+        }
+
+        /** The same from raw bodies; null when either does not parse to an array. */
+        fun holdings(trackFilesBody: String, historyBody: String): LidarrHoldings? = runCatching {
+            val j = Json
+            holdings(j.parseToJsonElement(trackFilesBody) as JsonArray, j.parseToJsonElement(historyBody) as JsonArray)
+        }.getOrNull()
+    }
 }

@@ -1,5 +1,6 @@
 package dev.jellystructure.music
 
+import dev.jellystructure.arr.LidarrClient
 import dev.jellystructure.config.AppConfig
 import dev.jellystructure.config.ArrConfig
 import dev.jellystructure.config.ConfigStore
@@ -56,7 +57,7 @@ class MusicLidarrTagsTest {
     }
 
     private fun pass(w: World, scan: suspend () -> Unit = {}, busy: () -> Boolean = { false }, read: suspend (String, String) -> List<String>?) =
-        MusicLidarrTags(w.store, w.cfg, w.tags, read, scan, busy)
+        MusicLidarrTags(w.store, w.cfg, w.tags, { u, k -> read(u, k)?.let { LidarrClient.LidarrHoldings(it, 0) } }, scan, busy)
 
     private fun tagsOf(w: World, id: String) = w.store.snapshot().jsTagsOf(id)
 
@@ -78,6 +79,18 @@ class MusicLidarrTagsTest {
         assertEquals(2, o.albums); assertEquals(3, o.songs)
         for (id in listOf("a1", "a3", "t1", "t2", "t4")) assertEquals(listOf("lidarr"), tagsOf(w, id), id)
         for (id in listOf("a2", "t3", "t5")) assertEquals(emptyList(), tagsOf(w, id), id)
+    }
+
+    // ── DEB-8074, acceptance 7 ──
+
+    @Test
+    fun a_song_lidarr_only_found_on_disk_gets_no_tag_and_the_sentence_counts_it() = runBlocking<Unit> {
+        val w = world(threeAlbums, songs)
+        val o = MusicLidarrTags(w.store, w.cfg, w.tags, { _, _ -> LidarrClient.LidarrHoldings(listOf(held("a1", "01")), 2) }).run()
+        assertEquals(1, o.albums); assertEquals(1, o.songs); assertEquals(2, o.foundOnDisk)
+        for (id in listOf("a1", "t1")) assertEquals(listOf("lidarr"), tagsOf(w, id), id)
+        for (id in listOf("a2", "a3", "t2", "t3", "t4", "t5")) assertEquals(emptyList(), tagsOf(w, id), id)
+        assertTrue("2 found on disk, not imported" in o.sentence(), o.sentence())
     }
 
     // ── Acceptance 2 ──

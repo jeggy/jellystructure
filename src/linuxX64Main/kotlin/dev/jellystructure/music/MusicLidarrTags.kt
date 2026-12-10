@@ -1,5 +1,6 @@
 package dev.jellystructure.music
 
+import dev.jellystructure.arr.LidarrClient
 import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.config.LibraryMapping
 import dev.jellystructure.log.Logger
@@ -19,14 +20,14 @@ class MusicLidarrTags(
     private val store: MusicStore,
     private val configStore: ConfigStore,
     private val defined: JsTagStore,
-    private val read: suspend (url: String, apiKey: String) -> List<String>?,
+    private val read: suspend (url: String, apiKey: String) -> LidarrClient.LidarrHoldings?,
     private val scan: suspend () -> Unit = {},
     private val busy: () -> Boolean = { false },
 ) {
-    /** [skipped] is why nothing ran, or null. [lidarrFiles] counts what Lidarr holds under a music library, [unknown] those no present song has. */
-    data class Outcome(val skipped: String?, val albums: Int = 0, val songs: Int = 0, val lidarrFiles: Int = 0, val unknown: Int = 0) {
+    /** [skipped] is why nothing ran, or null. [lidarrFiles] counts what Lidarr holds under a music library, [foundOnDisk] those Lidarr found rather than imported (DEB-8074), [unknown] imported ones no present song has. */
+    data class Outcome(val skipped: String?, val albums: Int = 0, val songs: Int = 0, val lidarrFiles: Int = 0, val unknown: Int = 0, val foundOnDisk: Int = 0) {
         fun sentence(): String = skipped?.let { "Lidarr tag skipped — $it" }
-            ?: "Lidarr tag: $albums album${if (albums == 1) "" else "s"} and $songs song${if (songs == 1) "" else "s"} tagged · Lidarr holds $lidarrFiles file${if (lidarrFiles == 1) "" else "s"}, $unknown not in the library yet"
+            ?: "Lidarr tag: $albums album${if (albums == 1) "" else "s"} and $songs song${if (songs == 1) "" else "s"} tagged · Lidarr holds $lidarrFiles file${if (lidarrFiles == 1) "" else "s"}, $foundOnDisk found on disk, not imported, $unknown not in the library yet"
     }
 
     /** A file Lidarr holds that no present song has: how many times a scan was run for it (FR-6: twice at most). */
@@ -39,8 +40,8 @@ class MusicLidarrTags(
         if (!TagScope.applies(def.scopes, TagScope.MUSIC)) return Outcome("the tag '$TAG' is not used for Music")
         val libs = MusicScanner.musicLibraries(cfg)
         if (libs.isEmpty()) return Outcome("no music library is mapped")
-        val files = read(l.url, l.apiKey) ?: return Outcome("Lidarr could not be read")
-        val owned = files.mapNotNull { localPath(libs, it) }.toHashSet()
+        val held = read(l.url, l.apiKey) ?: return Outcome("Lidarr could not be read")
+        val owned = held.imported.mapNotNull { localPath(libs, it) }.toHashSet()
 
         var unknown = unknownOf(owned)
         if (unknown.isNotEmpty() && !busy() && unknown.any { (scanned[it] ?: 0) < MAX_SCANS_PER_FILE }) {
@@ -51,7 +52,7 @@ class MusicLidarrTags(
         scanned.keys.retainAll(unknown)
 
         val (albums, songs) = store.addJsTagsOnce(MusicJsTagWriter.LIDARR, TAG, plan(store.snapshot(), owned), nowEpochSec())
-        return Outcome(null, albums, songs, owned.size, unknown.size)
+        return Outcome(null, albums, songs, owned.size + held.foundOnDisk, unknown.size, held.foundOnDisk)
     }
 
     private fun unknownOf(owned: Set<String>): Set<String> {
