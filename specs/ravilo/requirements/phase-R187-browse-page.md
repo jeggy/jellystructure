@@ -8,13 +8,6 @@
 > exploration) whose filters stack on the seed. Maturity is a D-pad range picker over the Phase 155
 > normalized ages — viewers only ever see numbers.
 
-**Status:** Planned. Backend-reviewed 2026-07-31 (see addendum) — the design tool that authored this
-(no code access, only JS/HTML mockups + `specs/ravilo/constitution.md`/`plan.md`) got the "Reuse"
-section's targets largely right in spirit but pointed at JS mockup files instead of the real Compose
-code, and — more importantly — never addressed how a seeded, faceted, live-counted browse set is
-actually supposed to reach the client. That's now its own section (§G) and is the load-bearing gap to
-close before implementation starts.
-
 ## Goal
 From anywhere a viewer meets a long row — a genre row, a channel row, Continue Watching — one press on
 the row-end **→ See all** tile opens the full set as a filterable, sortable grid. The same page *is* the
@@ -264,17 +257,16 @@ project's design/code split.)
 - Continue Watching's See-all tile shows the viewer's real full in-progress/next-up set, not just the
   30-item window a Home row ships today.
 
-## Status
-Implemented 2026-07-31 — backend (§G) and Compose UI (facet bar, popovers, Maturity range picker, sort,
-See-all tiles) — see the two implementation addenda below. One deliberate scope trim: Movies/Series nav
-still uses the pre-existing `BrowseScreen`/`BrowseKind` flow rather than delegating to the new screen
-(FR-RV-BROWSE1-2) — see the UI addendum. Design lives in `design/ravilo/ravilo-browse.js`
-(the whole page + popover engine — a JS prototype, not the implementation target), wired via
-`design/ravilo/ravilo-app.js`, styled in `design/ravilo/ravilo.css`, localized in
+## Scope
+Written by the design tool with no code access; backend-reviewed 2026-07-31, which added §G (how a seeded,
+faceted, live-counted browse set reaches the client). Touches the backend (§G) and the Compose UI (facet bar,
+popovers, Maturity range picker, sort, See-all tiles) — see the two implementation addenda below. One
+deliberate scope trim at build: Movies/Series nav kept the pre-existing `BrowseScreen`/`BrowseKind` flow
+rather than delegating to the new screen (FR-RV-BROWSE1-2) — see the UI addendum. Design lives in
+`design/ravilo/ravilo-browse.js` (the whole page + popover engine — a JS prototype, not the implementation
+target), wired via `design/ravilo/ravilo-app.js`, styled in `design/ravilo/ravilo.css`, localized in
 `design/ravilo/ravilo-i18n.js`; exploration in `design/ravilo/Ravilo Browse - Filter UI Directions.html`
-(Direction A chosen). Depends on **Phase 155** (implemented). `scripts/check-phases.sh` will
-flag it for a `STATUS.md` row — **STATUS.md is code-owned; do not add the row from the design side.**
-**Next Ravilo number after this is R188.**
+(Direction A chosen). Depends on **Phase 155**.
 
 ## Implementation addendum (2026-07-31) — backend (§G)
 
@@ -541,3 +533,40 @@ plate (`surfaceVariant`) is at least **3 : 1**, and its label against its fill a
 - No device run is needed. A look at the TV popover on a BRAVIA goes on the build's QA ticket, parked on DEB-4608.
 
 No wire change. The web and the desktop browse page take the same rows; a phone is unchanged because it draws no focus.
+
+## Amendment 2026-12-10 (DEB-8079) — a row cut short by its own length still offers See all
+
+Found by the owner on Home in the browser: a row whose seed matches 18 titles, set in the row editor to *Show 7
+titles*, draws its seven tiles and *· 18* in its heading, but no → See all tile. The other eleven titles cannot be
+reached from that row. The cause is FR-RV-BROWSE1-1's rule, which counts the tiles the row draws (*exceeds 8*). It
+was written when every row drew up to 30. Phase 225 (FR-225-1b) later let a row draw 3 to 30, and its editor
+promises *the TV shows the first N in this order, See all shows every one* (FR-225-9). For a row set to 8 or fewer,
+the two rules disagree and the tile can never appear.
+
+**FR-RV-BROWSE1-1a — A row that draws fewer titles than its seed matches offers See all.** A seeded row (one carrying
+`seedQuery` or `seedMediaKind`) gains the → See all tile when either:
+- it draws more than 8 titles (FR-RV-BROWSE1-1, unchanged), or
+- its `seedTotalCount` is greater than the number of titles it draws: the row was cut short by its length
+  (`limit`, FR-225-1b) or by the 30-title ceiling.
+
+A seeded row that draws every title its seed matches, and 8 or fewer, still gets no tile. Continue Watching keeps
+FR-RV-BROWSE1-1's rule and the Recommended row keeps FR-R318-2b. A row with no seed gets no tile, as today. The
+tile's count stays `seedTotalCount`. This holds whatever length the row is set to: the case is *fewer drawn than
+matched*, not the number 7.
+
+The rule lives in one place, `Row.offersSeeAll()` in `shared/src/commonMain/kotlin/dev/jellystructure/shared/tv/Models.kt`.
+Home and a collection page in `ravilo-ui` (TV, phone, desktop, web) and the receiver-only TV app (`ravilo-screen`)
+all call it, so every client takes the rule with the build. No wire change: `seedTotalCount` has been on every
+seeded row since R187. An app installed before this build keeps the eight-tile rule until it updates.
+
+Acceptance, first line, now reads: a 9+-item row shows the tile; a row that draws all of its 8 or fewer matches
+doesn't; a row set to show 7 whose seed matches 18 does, and the tile says 18.
+
+**Proof (CI).** Cases in `RaviloWireJsonTest` (`:shared`, common tests): a seeded row drawing 7 with
+`seedTotalCount = 18` offers See all; the same row with `seedTotalCount = 7` does not; a seeded row drawing 3 with
+`seedTotalCount = 4` offers it; a row with no seed, drawing 7 with `seedTotalCount = 18`, does not; the existing
+9-item and Recommended cases are unchanged.
+
+**Proof on screen.** Ravilo Web against a test instance, never by changing the household's own Home layout: set a
+row to *Show 5 titles* where its seed matches more; the tile appears with the match count and opens the seeded page.
+No device is needed.
