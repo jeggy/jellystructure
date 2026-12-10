@@ -399,3 +399,24 @@ Point 4's *"numbered in the official order"* changes on an album whose official 
 *Disc n* header now stands above each disc, drawn like the *Extras* divider, and the numbers start again from 1 under
 each header. A one-disc album keeps point 4 as written. The extras section, the play order and a row tap are unchanged.
 The requirements are in `a-multi-disc-album-shows-each-disc.md` (FR-1 to FR-6).
+
+
+## Amendment 2026-12-10 — no extras, no extras rows (DEB-8146)
+
+> Owner, 2026-12-10 (DEB-8146): *"If there are no extras, then it shouldn't be shown in the dropdown"*.
+
+The 2026-10-23 amendment shows the extras group on "an album with editions", and the build read that as any album the
+server matched (`official_ids` present). A matched album with nothing beyond its official songs therefore offered
+*Play album + extras* and *Shuffle + extras*, which queued exactly what *Play album* and *Shuffle* queue.
+
+**FR-R373-2 point 3's two menu bullets now read:**
+- **The ▾ menu, when the album has anything beyond its official songs** (`apb-a-menu`): *Play album* · *Shuffle*, a
+  separator, then *Play album + extras* · *Shuffle + extras*. "Anything beyond" is at least one extra or at least one
+  B-side that the payload carries: the extended order (`official_ids` → `extra_ids` → `bside_tracks`) is longer than
+  the official one.
+- **The ▾ menu, otherwise** (`apb-plain-menu`): *Play album* · *Shuffle*, with no separator. This covers an unmatched
+  album and a matched album with no extras and no B-sides alike.
+
+An album with B-sides but no extras keeps the extras group: the owner's Q3 made *Play album + extras* the way to play
+the B-sides, and it is the only one on the button. Nothing else changes: the header's *+ N extra(s)* and the
+*Extras · {edition}* divider were already drawn only when there is an extra, and a tap on a row is unchanged.
