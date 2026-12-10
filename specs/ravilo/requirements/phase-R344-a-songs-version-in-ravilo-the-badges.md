@@ -3,9 +3,9 @@
 > Owner, 2026-10-01: *"Yes lets go with direction A. But this is only in jellystructure, we also want these badges in
 > ravilo."*
 
-## Status
+## Scope
 
-`✓ Built` 2026-10-01 (see *Build notes*) · **Dev-reviewed 2026-10-01** against `main` `44e26871` (see *Dev review* below). Written 2026-10-01 (design-authored) from `design/ravilo/Ravilo Mobile.html` and `design/ravilo/Ravilo Desktop.html`, both built the same day:
+**Dev-reviewed 2026-10-01** against `main` `44e26871` (see *Dev review* below). Written 2026-10-01 (design-authored) from `design/ravilo/Ravilo Mobile.html` and `design/ravilo/Ravilo Desktop.html`, both built the same day:
 - `mobile/ravilo-versions.js` (`window.RaviloVersions`), on `../app/versions.js`
 - `rv-*` in `mobile/ravilo-music.css` and `desktop/ravilo-desktop.css`
 - strings `ver.*` in `ravilo-i18n.js`
@@ -229,3 +229,32 @@ Android, web (wasm) and desktop compile. No device.
 
 **Needs a device:** acceptance 1–7 on the Pixel 9 and the Mac (and TalkBack / VoiceOver for 6), against a backend
 that runs `d6436271` and has 292's versions set.
+
+## Amendment 2026-12-10 — the tenth type, *Interlude* (DEB-8140)
+
+Admin 292 gains a tenth type, `interlude`, on the same date (FR-292-18, FR-292-19). It covers intros, outros,
+interludes, skits and silent tracks. It is found automatically only on a silent track, and otherwise set by hand.
+Ravilo reads it like the nine others.
+
+**FR-R344-5 — Interlude is a chip like the others.**
+- `versions` may carry `interlude`. It comes last in 292's order. It folds, truncates and shows in exactly the
+  places FR-R344-3 lists.
+- Its colour arrives in `MusicHome.version_types` as every type's does. `MusicVersionDefaults.TYPES` gains the
+  default `#b8c26a` for an answer that has none.
+- **Strings** (FR-R344-4's table gains a row; da and fo are drafts):
+
+  | Key | en | da | fo |
+  |---|---|---|---|
+  | `ver.interlude` | Interlude | Mellemspil | Millumspæl |
+
+- **Wire.** Nothing is added or retyped. `versions` is already a list of plain strings. An installed Ravilo that
+  does not know `interlude` draws nothing for it and does not count it in *+N* (dev review item 2, `foldVersions`).
+  So an old app shows no Interlude chip, and nothing else changes.
+- Still a non-goal: the filter before Shuffle (*without interludes*) belongs with *without live and remixes* in the
+  later filter piece. It is not built here.
+
+**Acceptance (amendment).**
+8. A song whose answer is `["interlude"]` shows one *Interlude* chip in an album's track list and on Now playing,
+   in en, da and fo.
+9. `VersionChipsTest`: `["live", "interlude"]` folds like any two keys, and a client without the key still drops it
+   and keeps *+N* honest.

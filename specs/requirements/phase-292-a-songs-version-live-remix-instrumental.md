@@ -678,3 +678,63 @@ first live publish, is 307's acceptance 3.
   phase's build notes owed has happened. `music_version_choice` is empty: nobody has ticked a version by hand yet.
 - **Owed:** the pages against the real library seen in a browser (album chips, Songs' Version facet, the Dashboard
   row's two buttons drawn); the LRCLIB publish is 307's acceptance 3 (the owner's **Publish** button).
+
+## Amendment 2026-12-10 — a tenth type, *Interlude*, found automatically only on a silent track (DEB-8140)
+
+> Owner, 2026-12-10 (DEB-8140): *"We have songs like "Intro", "Interlude" and songs like [an album] which has a bunch
+> of silent songs. Could we create a badge for these type of music as well. This badge will later on be used to
+> filter music."* Decided the same day on the Decisions tab: **one** badge, *Interlude*, which also covers silent
+> tracks; it is found **automatically only for silence**, and every other Interlude is set by hand. Then: go.
+
+This amends the closed type list (the table above, Q3 and *Non-goals: owner-defined types*). The list is still fixed
+in code. It now has ten types, and the owner still cannot add one. Where this file says *the nine types*,
+*Leave · Add · Remove × 9* or *the nine-colour palette*, read *every type*.
+
+**FR-292-18 — *Interlude* is the tenth type.**
+
+| Key | Name (chip) | Means | Found from |
+|---|---|---|---|
+| `interlude` | Interlude | an intro, outro, interlude, skit or silent track — not a song of its own | the sound (silence only) |
+
+- It sits **last** in the display order (FR-292-1).
+- Its default colour is `#b8c26a`, unlike any of the nine. The chip passes the light-theme rule of dev review item 16
+  with the same formula as the other types. If it does not, the build darkens the colour until it does and writes
+  the value used here.
+- It is a type like the others. It has a chip, a row in the panel, *Leave · Add · Remove* in *Set version…*, a value
+  with *Only* and *Hide* in the Version facet, a row in Metadata → Versions (colour and meaning editable), and a part
+  on the artist line (*3 interludes*). It is one more `MusicVersions.TYPES` entry, and none of these readers need
+  their own code.
+- It has no filter coupling. Unlike Session ⇒ Live, *Hide Interlude* hides exactly the songs that show the chip.
+
+**FR-292-19 — Found automatically only when the song is silent.**
+- A song's automatic set gains Interlude, with the new source `sound` (the panel's *from the sound*), when every
+  copy of its key (FR-292-2) that Jellyfin has measured is **silent**. At least one copy must be measured. The source
+  is the loudness Jellyfin's LUFS scan already writes, which 275/296 read into `MusicTrack.trackGainDb`; there is no
+  new scan and no decoding.
+- **Silent** means a track gain of **+40 dB or more**. Jellyfin aims at −18 LUFS, so this is a measured loudness of
+  −58 LUFS or quieter. A file of digital silence measures about −70 LUFS (+52 dB). The quietest real music is far
+  louder than −58 LUFS.
+- **Before the code, the build reads the values read-only** for the album that prompted the ask and for the
+  library's quietest songs that are not silent. A blank track above the cut, or a real song below it, stops the
+  build and goes back to Bárður. The number above is amended only by a dated line here.
+- A song Jellyfin has **not** measured (`trackGainDb` null) is never Interlude automatically.
+- A long track that is mostly silence but ends in a hidden song measures as that song, because integrated loudness
+  is gated, so it is not Interlude. That is intended.
+- **Nothing else finds it.** There is no title rule (*Intro*, *Interlude*, *Skit* …), no MusicBrainz attribute or
+  `[silence]` title, and no guess from length (owner, 2026-12-10). `MusicTitleVersions` is unchanged.
+- The owner's rows sit on top exactly as in FR-292-3. A tick adds Interlude to any song, by hand or through
+  *Set version…*. An untick of an automatic Interlude is a `removed` row, and a rescan never brings it back.
+- The answer is computed at read time from the stored gain, as the title part is (dev review item 3). There is **no
+  migration**: `music_version_choice` is keyed by the type string.
+
+**FR-292-20 — Nothing else changes for an Interlude.** The lyrics step, the *Lyrics on an instrumental* row and the
+album header phrase (FR-292-9) treat it as any other type. An album where half the songs are silent therefore shows
+*Interlude · 12 of 20 songs*, which is wanted. Ravilo's side is R344's amendment of the same date.
+
+**Acceptance (amendment).**
+14. A song whose stored track gain is +52 dB shows **Interlude** *from the sound* on its album, in Songs and in the
+    panel. A song with +12 dB, or with no measured gain, shows nothing.
+15. Unticking that Interlude keeps it off after a rescan, and *Back to automatic* brings it back.
+16. A song titled *Intro* with a normal gain shows **no** chip. Ticking Interlude by hand shows it *set by you*.
+17. Songs → Version → *Hide Interlude* removes exactly the songs that show the chip. Metadata → Versions lists
+    Interlude tenth, with its count linking to *Only Interlude*.
