@@ -55,6 +55,16 @@ class VersionChipsTest {
     }
 
     @Test
+    fun interlude_folds_like_any_key_and_an_old_client_drops_it() {
+        // FR-R344-5 — `["live", "interlude"]` is two chips; a client that does not know the key keeps *+N* honest.
+        assertEquals(VersionFold(listOf("live", "interlude"), 0, listOf("live", "interlude")), foldVersions(listOf("live", "interlude"), VERSION_FOLD_PHONE))
+        assertEquals(listOf("interlude"), foldVersions(listOf("interlude"), Int.MAX_VALUE).shown)
+        assertEquals(Color(0xFFB8C26A), MusicVersions.DEFAULTS["interlude"])
+        val three = foldVersions(listOf("live", "remix", "interlude"), VERSION_FOLD_PHONE)
+        assertEquals(listOf("live", "remix"), three.shown); assertEquals(1, three.more)
+    }
+
+    @Test
     fun colours_parse_or_fall_back() {
         assertEquals(Color(0xFFF0795B), parseVersionColor("#f0795b"))
         assertEquals(Color(0xFFF0795B), parseVersionColor("F0795B"))
@@ -62,7 +72,7 @@ class VersionChipsTest {
         assertNull(parseVersionColor("red"))
         assertNull(parseVersionColor(""))
         assertNull(parseVersionColor(null))
-        assertEquals(9, MusicVersions.DEFAULTS.size)
+        assertEquals(10, MusicVersions.DEFAULTS.size)
         assertEquals(Color(0xFF2DD49A), MusicVersions.colorOf("cover", emptyMap()), "no household colour: the default")
         assertEquals(Color.Red, MusicVersions.colorOf("cover", mapOf("cover" to Color.Red)))
         assertNull(MusicVersions.colorOf("karaoke", emptyMap()))

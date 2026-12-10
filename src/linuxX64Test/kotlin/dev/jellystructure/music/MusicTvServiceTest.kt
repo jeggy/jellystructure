@@ -136,7 +136,7 @@ class MusicTvServiceTest {
         assertEquals(listOf("session"), tracks.single().versions, "a Session whose Live the owner removed goes alone")
         assertEquals(emptyList(), svc.album(onlyA, "a2")!!.tracks.single().versions)
         val types = svc.home(onlyA).versionTypes
-        assertEquals(9, types.size)
+        assertEquals(10, types.size)
         assertEquals("#123456", types.single { it.key == "session" }.color)
         assertEquals("#f0795b", types.single { it.key == "live" }.color)
     }

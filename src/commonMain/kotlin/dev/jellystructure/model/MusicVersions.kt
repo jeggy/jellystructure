@@ -50,7 +50,7 @@ data class MusicRecordingFacts(
 @Serializable
 data class MusicVersionChoice(val type: String, val on: Boolean, val setAt: Long = 0)
 
-/** One of the nine types (fixed in round 1, Q3). [color] and [meaning] are the defaults; the owner can change both. */
+/** One of the ten types (fixed in round 1, Q3; the tenth, Interlude, added 2026-12-10). [color] and [meaning] are the defaults; the owner can change both. */
 @Serializable
 data class MusicVersionTypeInfo(
     val key: String,
@@ -73,16 +73,22 @@ object MusicVersions {
     const val EDIT = "edit"
     const val ALTERNATE = "alternate"
     const val SESSION = "session"
+    const val INTERLUDE = "interlude"
 
     /** The facet's value for a song with no version (*the originals*). */
     const val NONE = "none"
 
-    /** Where a type in the set came from — the panel's *from MusicBrainz* · *from the title* · *set by you* ·
-     *  *with Session*. A removed type has no source; it is in [Answer.removed]. */
+    /** Where a type in the set came from — the panel's *from MusicBrainz* · *from the title* · *from the sound* ·
+     *  *set by you* · *with Session*. A removed type has no source; it is in [Answer.removed]. */
     const val SRC_MUSICBRAINZ = "musicbrainz"
     const val SRC_TITLE = "title"
+    const val SRC_SOUND = "sound"
     const val SRC_USER = "user"
     const val SRC_SESSION = "session"
+
+    /** FR-292-19 — a track gain of +40 dB or more is a measured loudness of −58 LUFS or quieter (Jellyfin aims at
+     *  −18): silence. Digital silence measures +52 dB. */
+    const val SILENT_GAIN_DB = 40.0
 
     val TYPES: List<MusicVersionTypeInfo> = listOf(
         MusicVersionTypeInfo(LIVE, "Live", "Live", "recorded at a concert — and every Session", "#f0795b", "MusicBrainz · title"),
@@ -94,11 +100,12 @@ object MusicVersions {
         MusicVersionTypeInfo(EDIT, "Edit", "Edit", "the same recording made shorter or longer", "#9d95f7", "MusicBrainz · title"),
         MusicVersionTypeInfo(ALTERNATE, "Alternate version", "Alternate", "a different take or arrangement", "#e9709f", "title"),
         MusicVersionTypeInfo(SESSION, "Session", "Session", "recorded live in a studio for radio, TV or a website", "#f2a65a", "title"),
+        MusicVersionTypeInfo(INTERLUDE, "Interlude", "Interlude", "an intro, outro, interlude, skit or silent track — not a song of its own", "#b8c26a", "the sound (silence only)"),
     )
     val KEYS: List<String> = TYPES.map { it.key }
     private val ORDER = KEYS.withIndex().associate { (i, k) -> k to i }
 
-    /** The nine-colour palette the Metadata swatch cycles through. */
+    /** The ten-colour palette the Metadata swatch cycles through. */
     val PALETTE: List<String> = TYPES.map { it.color }
 
     fun info(key: String): MusicVersionTypeInfo? = TYPES.firstOrNull { it.key == key }
@@ -168,6 +175,10 @@ object MusicVersions {
         val titles = (copies.ifEmpty { listOf(track) }.map { it.title } + track.title).distinct()
         for (title in titles) MusicTitleVersions.find(title).forEach { add(it, SRC_TITLE) }
         val noWords = f?.noWords == true
+        // FR-292-19 — silence is the only sound that finds Interlude: every copy Jellyfin has measured is silent, and
+        // at least one is measured. No title rule, no MusicBrainz attribute, no guess from length.
+        val gains = copies.ifEmpty { listOf(track) }.mapNotNull { it.trackGainDb }
+        if (gains.isNotEmpty() && gains.all { it >= SILENT_GAIN_DB }) add(INTERLUDE, SRC_SOUND)
         // FR-292-5 — a piece never sung is not Instrumental, whatever its title says.
         if (noWords) auto.remove(INSTRUMENTAL)
         // FR-292-4 (owner, 2026-10-01) — Session ⇒ Live is a rule of the automatic set only.

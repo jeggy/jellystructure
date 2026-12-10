@@ -74,7 +74,7 @@ private fun vrClosePanel() {
 private fun vrSourceText(src: List<String>, removed: Boolean): String = when {
     removed -> "removed by you"
     else -> src.joinToString(" · ") {
-        when (it) { "musicbrainz" -> "from MusicBrainz"; "title" -> "from the title"; "user" -> "set by you"; "session" -> "with Session"; else -> it }
+        when (it) { "musicbrainz" -> "from MusicBrainz"; "title" -> "from the title"; "sound" -> "from the sound"; "user" -> "set by you"; "session" -> "with Session"; else -> it }
     }
 }
 
@@ -226,7 +226,7 @@ internal fun vrOpenBulk(scope: CoroutineScope, trackIds: List<String>, filter: d
 
 internal fun vrMetadataHtml(d: MusicVersionTypesDto): String = buildString {
     vrRemember(d.types)
-    append("""<div class="note blue" style="margin-bottom:16px;">A <b>version</b> belongs to a song — one set of types per MusicBrainz recording, so the same recording on an album, a best-of and a box set carries one answer. Found automatically (MusicBrainz, then the title) and yours to change on any song; what you change is kept across runs. The nine are fixed for now — the colour and the meaning are yours, and they reach Ravilo on its next fetch.</div>""")
+    append("""<div class="note blue" style="margin-bottom:16px;">A <b>version</b> belongs to a song — one set of types per MusicBrainz recording, so the same recording on an album, a best-of and a box set carries one answer. Found automatically (MusicBrainz, then the title; a silent track is an Interlude) and yours to change on any song; what you change is kept across runs. The ten are fixed for now — the colour and the meaning are yours, and they reach Ravilo on its next fetch.</div>""")
     append("""<div class="mu-scroll"><table class="mu-tbl vr-mt"><thead><tr><th>Colour</th><th>Type</th><th>Means</th><th>Found from</th><th>Songs</th><th>By you</th></tr></thead><tbody>""")
     for (t in d.types) {
         val byYou = listOfNotNull(t.setByYou.takeIf { it > 0 }?.let { "$it set" }, t.removedByYou.takeIf { it > 0 }?.let { "$it removed" }).joinToString(" · ").ifEmpty { "—" }

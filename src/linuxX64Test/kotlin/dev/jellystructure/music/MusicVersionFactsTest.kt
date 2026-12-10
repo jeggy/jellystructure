@@ -182,4 +182,22 @@ class MusicVersionFactsTest {
         assertEquals(listOf("4 live", "1 demo", "1 instrumental", "1 cover", "1 session"), svc.artistCounts("x").map { it.label })
         assertEquals(MusicVersions.KEYS.size, t.types.size)
     }
+
+    @Test
+    fun a_silent_song_is_an_interlude_in_the_facet_and_metadata() = runBlocking {
+        store.putTracks(listOf(store.track("u1")!!.copy(trackGainDb = 52.0), store.track("s1")!!.copy(trackGainDb = -9.0)))
+        val snap = store.snapshot()
+        assertEquals(listOf("interlude"), snap.versions.of(store.track("u1")!!).shown)
+        val only = MusicBrowse.browse(snap, MusicBrowse.SONGS, mapOf("version" to setOf("interlude")), null, emptyMap())
+        assertEquals(listOf("u1"), only.songs.map { it.id })
+        val hide = MusicBrowse.browse(snap, MusicBrowse.SONGS, emptyMap(), null, emptyMap(), excluded = mapOf("version" to setOf("interlude")), artist = "x")
+        assertEquals(setOf("c1", "s1", "p1", "f1"), hide.songs.map { it.id }.toSet(), "Hide Interlude hides exactly the songs that show the chip (one row per recording)")
+        assertEquals("Songs by Harbour Lights · without Interlude", hide.sentence)
+        val t = svc.types()
+        assertEquals(1, t.types.single { it.key == "interlude" }.songs)
+        assertEquals("interlude", t.types.last().key, "Metadata lists Interlude tenth")
+        assertEquals(10, t.types.size)
+        assertEquals(1, svc.artistCounts("x").single { it.key == "interlude" }.count)
+        assertEquals("1 interlude", svc.artistCounts("x").single { it.key == "interlude" }.label)
+    }
 }

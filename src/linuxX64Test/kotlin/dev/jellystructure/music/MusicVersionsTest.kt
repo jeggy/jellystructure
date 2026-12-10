@@ -12,6 +12,7 @@ import dev.jellystructure.model.MusicVersions.COVER
 import dev.jellystructure.model.MusicVersions.DEMO
 import dev.jellystructure.model.MusicVersions.EDIT
 import dev.jellystructure.model.MusicVersions.INSTRUMENTAL
+import dev.jellystructure.model.MusicVersions.INTERLUDE
 import dev.jellystructure.model.MusicVersions.LIVE
 import dev.jellystructure.model.MusicVersions.REMIX
 import dev.jellystructure.model.MusicVersions.SESSION
@@ -131,6 +132,61 @@ class MusicVersionsTest {
         val a = of(track("t", "Harbour", "r8"), MusicRecordingFacts("r8", disambiguation = "instrumental demo"))
         assertEquals(listOf(DEMO, INSTRUMENTAL), a.shown)
         assertEquals(listOf(MusicVersions.SRC_MUSICBRAINZ), a.sources[INSTRUMENTAL])
+    }
+
+    // ── 292 FR-292-18..20 — Interlude, found only from the sound ──
+
+    private fun gain(id: String, db: Double?, title: String = "Track $id", mbid: String? = null) =
+        track(id, title, mbid).copy(trackGainDb = db)
+
+    @Test
+    fun a_silent_song_is_an_interlude_from_the_sound() {
+        val a = of(gain("t", 52.0))
+        assertEquals(listOf(INTERLUDE), a.shown)
+        assertEquals(listOf(MusicVersions.SRC_SOUND), a.sources[INTERLUDE])
+        assertEquals(MusicVersions.TYPES.last().key, INTERLUDE, "the tenth type, last in the display order")
+        assertFalse(a.blocksLyrics, "an Interlude is treated as any other type (FR-292-20)")
+        assertEquals("Interlude · all 2 songs", MusicVersions.albumSummary(listOf(a, a)))
+        assertEquals(listOf(LIVE, INTERLUDE), of(gain("l", 52.0, "Silence (live)")).shown)
+    }
+
+    @Test
+    fun a_quiet_or_unmeasured_song_is_not_an_interlude() {
+        assertEquals(emptyList(), of(gain("t", 12.0)).shown)
+        assertEquals(emptyList(), of(gain("t", 39.9)).shown, "the cut is +40 dB")
+        assertEquals(listOf(INTERLUDE), of(gain("t", 40.0)).shown)
+        assertEquals(emptyList(), of(gain("t", null)).shown)
+        assertEquals(emptyList(), of(gain("t", -8.5)).shown)
+    }
+
+    @Test
+    fun no_title_finds_an_interlude() {
+        assertEquals(emptyList(), of(gain("t", -8.0, "Intro")).shown)
+        assertEquals(emptyList(), of(gain("t", -8.0, "Intro (interlude)")).shown)
+        assertEquals(emptySet(), MusicTitleVersions.find("Skit (interlude)"), "MusicTitleVersions is unchanged")
+    }
+
+    @Test
+    fun a_removed_interlude_holds_over_a_silent_song_and_a_tick_adds_one_by_hand() {
+        val silent = gain("t", 52.0)
+        val a = of(silent, choices = mapOf(INTERLUDE to false))
+        assertEquals(emptyList(), a.shown)
+        assertEquals(setOf(INTERLUDE), a.removed)
+        assertEquals(listOf(MusicVersions.SRC_SOUND), a.automatic[INTERLUDE], "Back to automatic brings it back")
+        val byHand = of(gain("u", -8.0, "Intro"), choices = mapOf(INTERLUDE to true))
+        assertEquals(listOf(INTERLUDE), byHand.shown)
+        assertEquals(listOf(MusicVersions.SRC_USER), byHand.sources[INTERLUDE])
+    }
+
+    @Test
+    fun one_silent_copy_and_one_loud_copy_give_nothing() {
+        val silent = gain("s", 52.0, mbid = "r1"); val loud = gain("l", -8.0, mbid = "r1")
+        assertEquals(emptyList(), of(silent, copies = listOf(silent, loud)).shown)
+        assertEquals(emptyList(), of(loud, copies = listOf(silent, loud)).shown)
+        // An unmeasured copy does not count against it, as long as one copy is measured.
+        val unmeasured = gain("u", null, mbid = "r1")
+        assertEquals(listOf(INTERLUDE), of(silent, copies = listOf(silent, unmeasured)).shown)
+        assertEquals(emptyList(), of(unmeasured, copies = listOf(unmeasured, track("v", "x", "r1"))).shown)
     }
 
     @Test

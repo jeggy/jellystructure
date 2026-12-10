@@ -21,7 +21,7 @@ import org.w3c.dom.HTMLTextAreaElement
 
 // Phase 155 — "ages" slots in after "tags" per the spec (FR-AGE1-3).
 // Phase 278 (FR-278-13, H3's lean) — "musicgenres", its own tab beside Genres: MusicBrainz's genres never merge with TMDB's.
-// Phase 292 (FR-292-13) — "versions" after "musicgenres": the nine version types, their colour and meaning.
+// Phase 292 (FR-292-13) — "versions" after "musicgenres": the ten version types, their colour and meaning.
 private val TAB_LABELS = listOf("studios", "networks", "genres", "musicgenres", "versions", "tags", "ages", "trackers")
 
 fun renderMetadata(container: Element, scope: CoroutineScope, initialTab: String = "studios") {

@@ -36,12 +36,12 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * R344 — a song's version, read-only: the household's types and colours. The colours come on `MusicHome`
- * (`version_types`, dev review 2); until it has answered, and from a server that sends none, the nine built-in colours
+ * (`version_types`, dev review 2); until it has answered, and from a server that sends none, the ten built-in colours
  * stand in (292's palette). The names are Ravilo's own strings (`ver.<key>`), so a key this app has no string for draws
  * nothing.
  */
 object MusicVersions {
-    /** The nine types in 292's order, each with its default colour (`shared`'s [MusicVersionDefaults], kept equal to
+    /** The ten types in 292's order, each with its default colour (`shared`'s [MusicVersionDefaults], kept equal to
      *  the admin's table by the server's test). */
     val DEFAULTS: Map<String, Color> =
         MusicVersionDefaults.TYPES.associate { t -> t.key to (parseVersionColor(t.color) ?: Color.Gray) }

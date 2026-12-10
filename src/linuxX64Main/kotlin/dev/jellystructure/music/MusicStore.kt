@@ -87,7 +87,7 @@ class MusicStore(private val db: JellystructureDb) {
             MusicOfficial.Fill({ versions.of(it).shown }, { t -> t.recordingMbid?.let { facts[it] }?.works })
         }
 
-        /** Phase 292 (FR-292-13) — the nine types with the owner's colour and meaning. */
+        /** Phase 292 (FR-292-13) — the ten types with the owner's colour and meaning. */
         val versionTypes: List<MusicVersionTypeInfo> by lazy {
             MusicVersions.TYPES.map { t -> typeOverrides[t.key]?.let { o -> t.copy(color = o.color ?: t.color, meaning = o.meaning ?: t.meaning) } ?: t }
         }

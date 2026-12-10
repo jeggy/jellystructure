@@ -1376,6 +1376,7 @@
   "ver.edit": "Edit",
   "ver.alternate": {"text": "Alternate", "note": "R344 — a chip after a song's title, so short: the admin's 'Alternate version'."},
   "ver.session": {"text": "Session", "note": "R344 — recorded live in a studio for radio, TV or a website."},
+  "ver.interlude": {"text": "Interlude", "note": "R344 — an intro, outro, interlude, skit or silent track: not a song of its own (292 FR-292-18)."},
   "ed.play_album": {"text": "Play album", "note": "R373 — the album page's primary button and the first item of its ▾ menu: the official album."},
   "ed.play_extras": {"text": "Play album + extras", "note": "R373 — the second ▾ item: the official album, then the extras, then the B-sides (305 Q3)."},
   "ed.shuffle_extras": {"text": "Shuffle + extras", "note": "DEB-2254 — the album ▾ menu's fourth row: the extended order (official, extras, B-sides), shuffled."},

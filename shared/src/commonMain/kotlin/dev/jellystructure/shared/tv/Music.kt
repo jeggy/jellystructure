@@ -89,8 +89,8 @@ data class MusicTrackCopies(
 @Serializable
 data class MusicVersionType(val key: String, val color: String)
 
-/** R344 (dev review 2) — the nine types and their default colours, so a chip can be drawn before `MusicHome` answers
- *  and against an old server that sends none. The server's admin table (292) holds the same nine; a test keeps them
+/** R344 (dev review 2) — the ten types and their default colours, so a chip can be drawn before `MusicHome` answers
+ *  and against an old server that sends none. The server's admin table (292) holds the same ten; a test keeps them
  *  equal. */
 object MusicVersionDefaults {
     val TYPES: List<MusicVersionType> = listOf(
@@ -103,6 +103,7 @@ object MusicVersionDefaults {
         MusicVersionType("edit", "#9d95f7"),
         MusicVersionType("alternate", "#e9709f"),
         MusicVersionType("session", "#f2a65a"),
+        MusicVersionType("interlude", "#b8c26a"),
     )
 }
 
