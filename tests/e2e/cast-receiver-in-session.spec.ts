@@ -9,7 +9,8 @@ import { openReceiver } from "./helpers/cast-receiver";
 // half — it arms the right next song, takes the change through the LOAD interceptor, keeps the server to one song at a time,
 // falls back to a new load, and logs the road. Whether a real CAF keeps its session as modelled is the on-device leg (acceptance 4).
 const APP_URL = process.env.APP_URL ?? "http://localhost:9505";
-const STUB = "http://cast-stub.test";
+// https: the receiver page's CSP (connect-src) refuses a plain-http origin other than its own.
+const STUB = "https://cast-stub.test";
 
 const SONGS = ["A", "B", "C"].map((n) => ({ id: `song-${n}`, title: `Song ${n}`, artist: "Band", album: "Album", duration_ms: 180_000 }));
 
