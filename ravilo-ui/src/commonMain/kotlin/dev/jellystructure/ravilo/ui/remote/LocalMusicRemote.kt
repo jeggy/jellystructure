@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.remote
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -34,9 +35,13 @@ import kotlinx.coroutines.delay
  *
  * The queue, the track's own facts and the book come from the player's state: that is what lets ♥, ⋯, the lyrics, the
  * cover's swipe and *Up next*'s reorder act on it ([MusicFace.local]).
+ *
+ * [attach] is true for the doors that build this driver themselves (the mini bar's and the *Playing* tab's): a cast's
+ * rooms and *Add a speaker…* are drawn from the server's session detail, so the remote attaches to the cast's row, as
+ * [rememberOneRemote] does for the doors that come through it (DEB-8112, FR-1, FR-10). That one passes false.
  */
 @Composable
-fun rememberLocalMusicRemote(cast: CastController?, extras: RemoteExtras): OneRemote? {
+fun rememberLocalMusicRemote(cast: CastController?, extras: RemoteExtras, attach: Boolean = true): OneRemote? {
     val st by MusicPlayback.state.collectAsState()
     val linked by MusicCast.linked.collectAsState()
     val device by MusicCast.deviceName.collectAsState()
@@ -50,8 +55,10 @@ fun rememberLocalMusicRemote(cast: CastController?, extras: RemoteExtras): OneRe
     val place = if (casting) device.orEmpty() else str(if (isDesktopPlatform) "mode.label_desk" else "mode.label")
 
     // The server's row for this playback, when it lists one: it is what *Move to…* is built on.
-    val row: SessionView? = list.sessions.filter { it.mine && it.state != "ended" && (it.kind == "music" || it.kind == "audiobook") && (if (casting) !it.here && it.target.name.trim().equals(place.trim(), ignoreCase = true) else it.here) }
-        .maxByOrNull { it.createdAt }
+    val row: SessionView? = localMusicRow(list.sessions, casting, place)
+    // DEB-8112 (FR-1, FR-10) — whichever door opened the remote, a cast's session detail is what carries its rooms.
+    val attachId = localMusicAttachId(row, casting, attach)
+    DisposableEffect(attachId) { if (attachId != null) SessionRemote.open(attachId); onDispose { if (attachId != null) SessionRemote.close() } }
     val rowDetail = row?.let { r -> detail?.takeIf { it.session.id == r.id } }
 
     val status = localMusicStatus(st, live)
@@ -72,6 +79,15 @@ fun rememberLocalMusicRemote(cast: CastController?, extras: RemoteExtras): OneRe
     }
     return OneRemote(model, actions, extras, linkVolume = { m -> LocalVolumeRow(place, m) })
 }
+
+/** The server's row for the playback this app holds: the cast's row (not this device's) while casting, this device's own otherwise. */
+internal fun localMusicRow(sessions: List<SessionView>, casting: Boolean, place: String): SessionView? =
+    sessions.filter { it.mine && it.state != "ended" && (it.kind == "music" || it.kind == "audiobook") && (if (casting) !it.here && it.target.name.trim().equals(place.trim(), ignoreCase = true) else it.here) }
+        .maxByOrNull { it.createdAt }
+
+/** DEB-8112 — the session this driver attaches to for a cast's detail (rooms, *Add a speaker…*); null when it should not. */
+internal fun localMusicAttachId(row: SessionView?, casting: Boolean, attach: Boolean): String? =
+    if (attach && casting) row?.id else null
 
 /** The status the remote's shared parts read, from the player's state. [live] is the song's (a book's own part) position. */
 @Composable

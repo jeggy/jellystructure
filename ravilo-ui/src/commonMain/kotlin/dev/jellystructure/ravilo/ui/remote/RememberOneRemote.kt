@@ -90,7 +90,7 @@ fun rememberOneRemote(
     // one driver, whichever door opened it: the player's state has the track, the queue and the book that a session row lacks.
     val ownMusic = (held.current != null || held.book != null) &&
         ((view?.here == true && (view.kind == "music" || view.kind == "audiobook")) || (holdsLink && (view?.kind == "music" || view?.kind == "audiobook" || castStatus?.music == true)))
-    if (ownMusic) return rememberLocalMusicRemote(cast, extras)
+    if (ownMusic) return rememberLocalMusicRemote(cast, extras, attach = false)
     if (holdsLink && cast != null) {
         val unreachable = link != CastLinkState.CONNECTED
         // The session's detail rides along with the link (DEB-2611): a song's rooms and shuffle come from it.
