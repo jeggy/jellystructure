@@ -9,6 +9,7 @@ import dev.jellystructure.config.MusicSteps
 import dev.jellystructure.config.PipelineStep
 import dev.jellystructure.db.createDatabase
 import dev.jellystructure.model.MusicArt
+import dev.jellystructure.model.MusicCredit
 import dev.jellystructure.model.MusicMatch
 import dev.jellystructure.model.MusicFormats
 import dev.jellystructure.model.reencodesOnPhone
@@ -42,6 +43,34 @@ class MusicIngestTest {
             year = 2004, albumArtists = listOf(band))),
         tracks = tracks.toList(),
     )
+
+    private fun noArtistAlbum(vararg tracks: JellyfinMusicItem) = jf(*tracks).let { l ->
+        l.copy(albums = l.albums.map { it.copy(albumArtists = emptyList(), artistItems = emptyList()) })
+    }
+
+    private fun albumArtistsOf(l: JellyfinMusicLibrary) =
+        MusicIngest.build(lib, l, emptyMap(), emptyMap(), emptyMap(), now = 1000, exists = { false }).albums.single().albumArtists
+
+    @Test
+    fun an_album_jellyfin_names_keeps_jellyfins_artist() {
+        assertEquals(listOf(MusicCredit("art1", "Harbour Lights")), albumArtistsOf(jf(track("t1", 1))))
+    }
+
+    @Test
+    fun an_unnamed_album_takes_the_artist_every_song_credits_first() {
+        val l = noArtistAlbum(track("t1", 1), track("t2", 2, artists = listOf(band, guest)))
+        assertEquals(listOf(MusicCredit("art1", "Harbour Lights")), albumArtistsOf(l))
+    }
+
+    @Test
+    fun an_unnamed_album_whose_songs_disagree_keeps_none() {
+        assertEquals(emptyList(), albumArtistsOf(noArtistAlbum(track("t1", 1), track("t2", 2, artists = listOf(guest)))))
+    }
+
+    @Test
+    fun an_unnamed_album_with_no_songs_keeps_none() {
+        assertEquals(emptyList(), albumArtistsOf(noArtistAlbum()))
+    }
 
     @Test
     fun paths_credits_counts_and_formats() {

@@ -117,7 +117,12 @@ object MusicIngest {
                 sortName = a.sortName,
                 year = a.year ?: own.mapNotNull { it.year }.minOrNull(),
                 path = path,
-                albumArtists = credits(a.albumArtists).ifEmpty { credits(a.artistItems) },
+                albumArtists = credits(a.albumArtists).ifEmpty { credits(a.artistItems) }.ifEmpty {
+                    // Jellyfin names none: take the artist every song credits first, else keep none.
+                    val firsts = own.map { it.artists.firstOrNull() }
+                    val first = firsts.firstOrNull()
+                    if (first != null && firsts.all { it?.artistId == first.artistId }) listOf(first) else emptyList()
+                },
                 genres = a.genres.filter { it.isNotBlank() }.ifEmpty { own.flatMap { it.genres } }.distinct(),
                 trackCount = own.size,
                 durationMs = own.sumOf { it.durationMs ?: 0L },
