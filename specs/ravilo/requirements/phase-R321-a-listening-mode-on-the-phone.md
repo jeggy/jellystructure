@@ -245,3 +245,25 @@ Built with R322 on `main` after 279. `:ravilo-ui` compiles for Android and the w
 The two states, the four-cover collage and the playlist page (*Play · Shuffle · songs*) stand. A playlist of the
 viewer's own gains a ⋯ (Edit, Rename, Delete playlist); a shared playlist is unchanged.
 
+## Amendment 2026-12-10 — *feat.* names a guest, never the performer (DEB-8077)
+
+> Owner, 2026-12-08 (DEB-8077), on a screenshot of the desktop album page where every song read *feat.* plus the
+> band's own name: *"It should not say 'Feat {artist}', this is {artist}."*
+
+That album had no album artist (spec 275's amendment of the same day). The page counted every credited artist
+outside the album's artists as a guest, so with no album artist the performer itself read as *feat.* on every
+song. This amendment pins FR-R321-7's song line. The rule was already in the wire's own words: `MusicTrackItem.artists`
+says *"the first is the performer, the rest read as feat. when they differ from the album's."*
+
+On an album page, a song's second line is:
+1. **A compilation:** the song's credited artists, joined with commas (unchanged).
+2. **The song's first credited artist is one of the album's artists** (same id): *feat.* plus the other credited
+   artists that are not the album's, or nothing when there are none (unchanged).
+3. **Otherwise**, which includes an album with no artist and a song by someone else on a split album or soundtrack:
+   the song's credited artists, joined with commas, exactly as on a compilation. **Never *feat.*** The performer is
+   never drawn as their own guest.
+
+Phone and desktop (one code path, `MusicDetailScreens`), every edition run and the extras. No wire change and no new
+words. Proof: the rule as a pure function, with a `:ravilo-ui:desktopTest` case for each of the three branches,
+including an album with an empty `artists` list.
+

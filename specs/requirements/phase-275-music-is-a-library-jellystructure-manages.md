@@ -39,6 +39,28 @@ FR-278-10's dev decision). Reads `/Artists`, albums and tracks with the fields l
 has one stream. `NormalizationGain` and `AlbumNormalizationGain` are stored (the phone's *Even out volume*,
 R322 FR-R322-9). A track gone from Jellyfin is kept and flagged, as films (the *no longer in Jellyfin* rule).
 
+> **Amendment, 2026-12-10 (DEB-8077).** Owner, on a screenshot of an album page where every song read *feat.* plus
+> the band's own name: *"It should not say 'Feat {artist}', this is {artist}."* The album had **no album artist**.
+> Jellyfin answered it with no `AlbumArtists` and no `ArtistItems` carrying an id, so the scan stored no
+> `album_artist` credit. On prod on 2026-12-10 that was **359 of 1,062 albums**. 356 of them are MusicBrainz-matched,
+> so this is not untagged files. **346 of the 359** credit the same single artist first on every one of their songs.
+> An album with no artist has no artist link on its page, no *More from*, no artist on its card, and is not on its
+> artist's page as their own album. Ravilo's album page also read the song's artist as a guest (R321 FR-R321-7,
+> amended the same day).
+>
+> **The rule.** When Jellyfin gives an album neither an `AlbumArtists` entry nor an `ArtistItems` entry with an id
+> (the two sources the scan reads today, in that order), the scan takes, as the album's artist, the artist that
+> **every one** of the album's songs in the same scan credits **first** (the same artist id on every song). The id
+> and name come from that credit, and the album gets one `album_artist` credit, as if Jellyfin had sent it. If the
+> songs disagree, or the album has no songs with a credit, the album keeps no album artist, as today. A split album
+> or an untagged compilation is never given one artist.
+>
+> The rule runs on every scan, so it follows the songs, and an album Jellyfin later names is taken from Jellyfin. A
+> held (match-locked) album keeps its stored artists, as today. **No route, DTO or migration:** the album's existing
+> `artists` field is filled where it was empty. An installed app gets the header link, *More from* and the artist
+> page without an update. Proof: a `MusicIngestTest` case for each branch (Jellyfin's own wins; all songs agree;
+> songs disagree; no songs).
+
 **FR-275-3 — The library row.** *Refresh from Jellyfin* adds a `[[libraries]]` row with
 `collection_type = "music"`. Its Settings card (278 FR-278-9) has **no fallback language** (music has no
 language cascade). The *Music videos* library keeps its own card and its `MUSIC_VIDEO` items (phase 168).
