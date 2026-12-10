@@ -88,6 +88,32 @@ class PlaybackSessionsTest {
         assertEquals("The Lanterns · Paper Harbour", s.get(id)?.current?.subtitle)
     }
 
+    @Test fun `a queue report that beats the first start still gives the row its whole queue`() = runBlocking {
+        // DEB-8109 (FR-R372-2), found on the Pixel: Play all of 1000 songs, then Move to Stue carried one song. The app reports a
+        // queue once per change; the report came before the player's start made the row, so it was dropped for good.
+        val s = service()
+        val phone = device("pixel")
+        val queue = (1..1000).map { "song-$it" }
+        s.onQueueReport(phone, dev.jellystructure.shared.tv.SessionQueueReport(itemId = "song-1", queue = queue, queueIndex = 0))
+        val id = s.onStart(phone, "song-1", 0, kindHint = SessionKind.MUSIC)
+        val rec = assertNotNull(s.get(id))
+        assertEquals(queue, rec.options.queueIds)
+        assertTrue(rec.options.queueKnown)
+    }
+
+    @Test fun `a queue report that waited too long or names another song is not applied to a later start`() = runBlocking {
+        val s = service()
+        val phone = device("pixel")
+        val report = dev.jellystructure.shared.tv.SessionQueueReport(itemId = "song-1", queue = listOf("song-1", "song-2"), queueIndex = 0)
+        s.onQueueReport(phone, report)
+        now += EARLY_QUEUE_REPORT_MS + 1
+        val late = s.onStart(phone, "song-1", 0, kindHint = SessionKind.MUSIC)
+        assertFalse(s.get(late)!!.options.queueKnown)
+        s.onQueueReport(phone, report.copy(itemId = "song-2"))
+        val other = s.onStart(phone, "song-3", 0, kindHint = SessionKind.MUSIC)
+        assertFalse(s.get(other)!!.options.queueKnown)
+    }
+
     @Test fun `music cast from a phone ends the phone's paused music session and leaves a film alone`() = runBlocking {
         // Found on the Pixel 9 Pro: after a relaunch the phone held the last song paused; casting it left that session
         // paused beside the speaker's, the same song twice in Playing everywhere.

@@ -438,6 +438,8 @@ internal const val SESSION_OFFLINE_KEEP_MS = 10L * 60_000
 /** R372 — *Couldn't move to {place}* is said for this long, then the place line goes back to the place (found
  *  2026-10-05: it stayed on the remote for good, minutes after the old place had carried on). */
 internal const val MOVE_FAILED_SHOWN_MS = 8_000L
+/** DEB-8109 — how long a queue report that beat its session's row waits for the start that makes it. */
+internal const val EARLY_QUEUE_REPORT_MS = 30_000L
 /** R372 (FR-R372-2, owner decision 2) — every move starts this far back, music included. */
 internal const val MOVE_REWIND_MS = 2_000L
 
@@ -841,8 +843,16 @@ class PlaybackSessions(
         }
         changes.distinct().forEach { notify(it) }
         stopOld.forEach { (s, from) -> runCatching { stopPlace(s, from) } }
+        // DEB-8109 — the queue report that came before this row existed (see [onQueueReport]), for this very song.
+        val early = mutex.withLock { earlyQueueReports.remove(device.deviceId) }
+        if (early != null && now() - early.first <= EARLY_QUEUE_REPORT_MS && early.second.itemId == itemId) {
+            onQueueReport(device, early.second.copy(sessionId = id))
+        }
         return id
     }
+
+    /** DEB-8109 — a queue report that found no row yet, by the device that sent it, with when it came. */
+    private val earlyQueueReports = HashMap<String, Pair<Long, dev.jellystructure.shared.tv.SessionQueueReport>>()
 
     /**
      * R372 (FR-R372-2) — a move begins: the place line reads *Moving to {place}…* until the new place reports (it then
@@ -1089,7 +1099,14 @@ class PlaybackSessions(
     suspend fun onQueueReport(device: DeviceData, r: dev.jellystructure.shared.tv.SessionQueueReport) {
         var change: SessionChange? = null
         mutex.withLock {
-            val cur = findLocked(device, r.itemId, r.sessionId) ?: return@withLock
+            val cur = findLocked(device, r.itemId, r.sessionId) ?: run {
+                // DEB-8109 (FR-R372-2) — a queue report that beats the row it describes: Play all reports its queue the moment
+                // the engine has it, and the row is made by the player's first start report a beat later. The app sends a
+                // queue once per change, so the report was dropped and the row's queue stayed the one song — the first move
+                // carried one song to the speaker. It waits here for that start ([onStart]), a little while.
+                if (r.queue.isNotEmpty()) earlyQueueReports[device.deviceId] = now() to r
+                return@withLock
+            }
             // R266 (found live 2026-10-09) — a film player has no queue to report, only its tracks (an empty queue): the
             // session's own queue, index and revision stand. A report that changes nothing changes nothing (the TV app
             // re-sends its tracks now and then, in case its first report came before the session existed).
