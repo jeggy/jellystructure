@@ -1,0 +1,367 @@
+/* ==================================================================================================
+   The admin title page on a phone — the round's proposed CSS.
+
+   This is the promotion, written as the diff it would be: every block below says which production
+   file it belongs in, and every inline `style=` in the Kotlin that currently BEATS it is named in a
+   comment beside the rule. Inline style wins over any stylesheet, so a rule whose blocker is not
+   removed in the same commit does nothing at all — that list is the build brief, not a footnote.
+
+   Three blocks (A, B, C) are decided and ship whichever header option is picked.
+   The header is two options; the two are scoped here by `body.o1` / `body.o2` so one render can draw
+   both. A promotion drops that scope — only the picked option ships.
+
+   Nothing here touches a width above 640 px. Desktop does not move; the round measures that.
+   ================================================================================================== */
+
+
+/* ──────────────────────────────────────────────────────────────────────────────────────────────────
+   A · THE SIDE COLUMN  →  detail.css
+   Today the rail is `<div class="col" style="width:220px;flex:none;">`. DEB-2145's
+   `.row > .fill { flex-basis: 100% }` already wraps the Metadata column below it at ≤ 640 px, but the
+   inline 220 px survives, so Poster / Series language / Identity stay ~218 px on a 412 px screen and
+   the page changes width as you scroll past them.
+
+   CSS cannot win against an inline width. The build moves it to a class.
+
+   BLOCKED BY, and removed in the same commit:
+     MediaDetail.kt:594   leftRailHtml          `class="col" style="width:220px;flex:none;"`  → `class="col det-rail"`
+     MediaDetail.kt:1611  votingCard            `class="card" style="width:220px;flex:none;"` → `class="card"`
+     MediaDetail.kt:1628  newestEpisodeCard     `class="override" style="width:220px;flex:none;"` → `class="override"`
+     MediaDetail.kt:1740  the episodes-tab rail `class="col" style="width:220px;flex:none;gap:14px;"` → `class="col det-rail" style="gap:14px;"`
+     MediaDetail.kt:352/360  posterHtml         `style="width:100%;height:auto;border-radius:4px;"` → `class="det-poster-img"`
+   and the poster card at MediaDetail.kt:595 gains `det-poster`:
+     `<div class="card det-poster">`
+   ────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* The desktop rail, unchanged in effect — the same two declarations the inline style carried. */
+.det-rail { width: 220px; flex: none; }
+
+/* The poster image, unchanged in effect — the same three the inline style carried. */
+.det-poster-img { width: 100%; height: auto; border-radius: 4px; }
+
+@media (max-width: 640px) {
+  /* Every card on the rail spans the content width. `flex: 1 1 100%` is the same line DEB-2145 gives
+     a `.fill`: the rail takes a row of its own rather than a 220 px slot with 194 px of nothing
+     beside it. `width: auto` is what actually retires the 220 px. */
+  .det-rail { width: auto; flex: 1 1 100%; }
+
+  /* The one thing on the rail that must NOT span it. A poster is 2:3, so a full-width image at
+     412 px is a 412 × 618 slab that pushes everything below it off the first two screens — and the
+     page already carries the poster at full size on the Artwork tab. 150 px is the width the image
+     is drawn at in the desktop rail (220 px card, 16 px padding each side = 186 px) rounded down to
+     a phone thumbnail, and it is inside the 140–160 px the brief decided.
+     Left-aligned, not centred: the card's heading is left-aligned and a centred thumbnail in a
+     full-width card reads as a placeholder. */
+  .det-poster-img { width: 150px; }
+}
+
+
+/* ──────────────────────────────────────────────────────────────────────────────────────────────────
+   B · BANNERS  →  wf.css (new shared component), and music.css adopts it
+
+   Five banners on these three pages are the same component built five times from inline styles:
+   a badge (`flex:none`), a sentence (`flex:1;min-width:200px` or `min-width:0`), a button row, and
+   sometimes a ✕. At phone width the badge takes a column of its own and the sentence is squeezed
+   into the ~150 px left over — the shape the DEB-2145 report already flagged ("keep a desktop
+   three-part layout at 390 px").
+
+   `.mu-note` in music.css is already this component, done properly, with a class. So B is not a new
+   design: it is `.mu-note` promoted to the shared system as `.pnote`, plus the phone rule neither
+   file has. `.mu-note` keeps its name and joins every selector, so the album's flag cards and
+   *Unmatched* / *Needs you* notes get the same treatment with no markup change at all.
+
+   BLOCKED BY, and replaced with `class="pnote …"` in the same commit:
+     MediaDetail.kt:823   #missing-banner   inline `display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap` + `--bad-soft`/`--bad` border → `class="pnote red"`
+     MediaDetail.kt:3167  the drift banner  the same inline flex + `--warn-soft`/`--warn` border    → `class="pnote w"`
+     MediaDetail.kt:3173  its button row    `style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;"` → `class="pill-row"`
+     MediaDetail.kt:4982  #nfo-perm-banner  inline `margin-left:auto;…;flex-shrink:0` on its ✕      → `class="x"`
+     MediaDetail.kt:846   #jf-lock-banner   inline flex, `align-items:center`                       → `class="pnote red"`
+     MusicAlbum.kt:231    the album drift   `class="note"` + inline `display:flex;gap:13px;align-items:flex-start` → `class="pnote w"`
+     MusicAlbum.kt:234    Locked in Jellyfin `class="note red"` + the same inline flex              → `class="pnote red"`
+   and each banner's sentence wrapper drops `style="flex:1;min-width:200px"` / `min-width:0` for
+   `class="t"`. The `min-width: 200px` is the specific declaration that makes the desktop three-part
+   layout survive: it is what stops the sentence column from collapsing, and it is also what stops it
+   from wrapping.
+   ────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* `.pnote` takes `.mu-note`'s BOX (a flex of badge · `.t` · `.x`) and `.note`'s TYPE, because `.note`
+   is the class it replaces on the album and `.note`'s three type declarations are what would
+   otherwise change at 1280 px. Measured: with `.mu-note`'s own `font-size: .82rem` instead, the
+   album banner's lead sentence went 517 → 477 px at 1280 and the film banner's ✕ 12 → 10 px. Four
+   elements per page changed width on a round whose target is zero — found by the element-by-element
+   diff, not by looking.
+   `.mu-note` is NOT redefined here: music.css loads after wf.css and already owns its desktop look.
+   Only the phone block below names both. */
+.pnote {
+  display: flex; gap: 12px; align-items: flex-start;
+  font-size: .9rem; line-height: 1.45;
+  padding: 12px 14px; border-radius: var(--radius-s); border: 1px solid var(--line-2);
+  background: var(--hi-soft); margin-bottom: 14px;
+}
+.pnote > .t     { flex: 1; min-width: 0; }
+/* 1rem, not inherited: today the film/series banners set no font-size at all, so their ✕ is the
+   body's 16 px, and `#nfo-perm-banner` already writes `font-size:1rem` on its own ✕ inline. Letting
+   it inherit `.9rem` here made it 1 px narrower at 1280 px on every page — a dismiss glyph should
+   not resize with the note anyway. Found by the element-by-element diff.
+   No `font-family` either, for the same reason: `.note` says `'Sora', sans-serif` and the body says
+   `'Sora', system-ui, -apple-system, sans-serif`, the two resolve a glyph Sora lacks (`○`, `⇄`) to
+   different fonts, and the film banner's `○ Not saved yet` badge measured 113.52 → 108.97 px. */
+.pnote > .x     { cursor: pointer; color: var(--ink-soft); flex: none; font-size: 1rem; }
+.pnote > .badge { flex: none; margin-top: 1px; }
+.pnote.w   { background: var(--warn-soft); border-color: rgba(245,181,66,.4); }
+.pnote.red { background: var(--bad-soft); border-color: rgba(255,111,97,.35); }
+.pnote.blue { background: var(--info-soft); border-color: rgba(63,182,245,.35); }
+.pnote .pill-row { margin-top: 10px; }
+
+@media (max-width: 640px) {
+  /* The stack, as a grid rather than a wrap, because a wrap cannot put the ✕ in the top-right corner
+     and the sentence under the badge at the same time: badge and ✕ share row 1, the sentence takes
+     both columns of row 2, and the button row rides inside the sentence where it already lives. */
+  .pnote, .mu-note {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; align-items: start;
+  }
+  .pnote > .badge, .mu-note > .badge { grid-area: 1 / 1; justify-self: start; margin-top: 0; }
+  .pnote > .x,     .mu-note > .x     { grid-area: 1 / 2; justify-self: end; }
+  .pnote > .t,     .mu-note > .t     { grid-column: 1 / -1; }
+  /* A banner with no ✕ (the album's, the missing-from-source one) would otherwise leave the badge
+     stranded in a 1fr column beside an empty `auto` one; `auto` collapses to 0, so nothing is lost. */
+}
+
+
+/* ──────────────────────────────────────────────────────────────────────────────────────────────────
+   C · THE TAB STRIP  →  app.css (`.tabs2` lives there)
+
+   `.tabs2 { flex-wrap: wrap }` turns the title page's seven tabs into two or three lines at phone
+   width, which is what pushes the strip off the first screen under a banner. One line that scrolls
+   sideways costs a swipe and keeps the first screen.
+
+   ⚠ `.tabs2` is SHARED. Settings' own strip (DEB-8240) and every other in-page strip in the admin
+   get this too, which is the point — it is drawn once here. Nothing below is page-scoped.
+
+   BLOCKED BY: nothing. `.tabs2` is a pure class on both pages
+   (MediaDetail.kt:697, MusicAlbum.kt:63) and carries no inline style.
+   NEEDS THREE LINES OF KOTLIN: after the strip is painted, the active tab has to be brought into
+   view, or opening *History* from a link shows a strip that starts at *Overview*:
+       val strip = document.querySelector(".tabs2") ?: return
+       val on = strip.querySelector(".on") ?: return
+       strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2
+   ⚠ NOT `on.scrollIntoView(…)`. `scrollIntoView` scrolls every ancestor that needs it, including
+   the page: on the album at 375 × 667 the strip starts below the fold, so the title page opened
+   scrolled half way down its own cover with the header off the screen. `scrollLeft` moves the strip
+   and nothing else. Drawn with `scrollIntoView` first, seen in the frame, fixed.
+   ────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .tabs2 {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;            /* Firefox */
+    -ms-overflow-style: none;          /* old Edge */
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    /* The fade at the cut edge, so a strip that continues does not look like a strip that ended.
+       28 px is about one-and-a-half characters of the next tab's label. The mask is on the
+       scroll container, so it stays at the right edge whatever the scroll position — including at
+       the end of the scroll, where there is nothing left to cut. That is the cost of doing it in
+       CSS alone; the alternative is a scroll listener toggling a class, and a fade that is
+       occasionally there when it need not be is cheaper than JS on every scroll frame. */
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .tabs2::-webkit-scrollbar { display: none; }
+  .tabs2 a, .tabs2 span { flex: none; white-space: nowrap; scroll-snap-align: start; }
+  /* The strip's own bottom hairline is on the scroll container, so it still spans the page. The
+     last tab needs room to clear the fade, or its label sits under it when scrolled to the end. */
+  .tabs2 a:last-child, .tabs2 span:last-child { margin-right: 28px; }
+}
+
+
+/* ──────────────────────────────────────────────────────────────────────────────────────────────────
+   THE HEADER · OPTION 1 (recommended) — "Title, chips, one action row"  →  app.css (`.pagebar`)
+
+   The film/series header is one `flex-wrap` row of thirteen children with four menus and TWO
+   primaries (*Refresh* and *Save & sync*). At ≤ 640 px it becomes four stacked rows:
+     ① ‹ Library
+     ② the title and year, full width, two lines allowed
+     ③ the chips, one wrapping line, at today's size
+     ④ Save & sync to Jellyfin ↻ ▾  +  one ⋯ menu
+
+   It is still a flex row: the rows are made by giving three children a 100 % flex basis, which is
+   how a wrapping flex container is told where to break. No grid, no wrappers, no new DOM nesting —
+   which matters because the pagebar's children are emitted from six different places in the Kotlin.
+
+   `⋯` holds *External links*, *Refresh* and *Re-pull* as labelled sections, in the shipped
+   `.menu` / `.menu-item` / `.mi-sub` vocabulary. It is drawn at every width and hidden above 640 px,
+   so nothing about this is a JS media query. *Refresh* keeps no primary styling at this width —
+   inside the menu it is a `.menu-item` and has none to lose.
+
+   BLOCKED BY: nothing inline — `.pagebar` carries no `style=`.
+   NEEDS MARKUP, in this order after the save split (MediaDetail.kt:816, MusicAlbum.kt:155):
+     <span class="menu-wrap pb-more"><span class="btn sm ghost menu-btn">⋯</span>
+       <div class="menu">
+         <div class="pb-sect"><div class="mh">External links</div>…the five links…</div>
+         <div class="pb-sect pfx"><div class="pf-menu">
+           <div class="mh">Refresh</div>…#refresh-menu-body's items…</div></div>
+         <div class="pb-sect"><div class="mh">Re-pull</div>…the two re-pull items…</div>
+       </div></span>
+   ⚠ `pfx`/`pf-menu` go on the REFRESH SECTION, never on the ⋯ menu itself. With them on the menu,
+   `.pfx .pf-menu .menu-item { display: grid; grid-template-columns: minmax(0,1fr) auto }`
+   (processing.css:331) also claims the External links and Re-pull items, which are the shipped
+   two-span `.menu-item` shape — the ↗ icon took the 1fr column and every label was pushed hard
+   right. Drawn and seen in a render before it was fixed; no fence can see it.
+   and three classes on the menus that already exist, so none of this is addressed by id:
+     MediaDetail.kt:777  #links-menu   → `class="menu-wrap pb-links"`
+     MediaDetail.kt:788  #refresh-menu → `class="menu-wrap pfx pb-refresh"`
+     MediaDetail.kt:792  #repull-menu  → `class="menu-wrap pb-repull"`
+     MusicAlbum.kt:127   External links → `class="menu-wrap pb-links"`
+     MusicAlbum.kt:136   Re-pull        → `class="menu-wrap pb-repull"`
+     MusicAlbum.kt:141   the album's ⋯  → `class="menu-wrap pb-more pb-desk"`   (`pb-desk` = already
+                                           there on desktop; the film/series one is phone-only)
+   ⚠ The *Refresh* list is server-pushed (MediaDetail.kt:3417 `draw(menu: RefreshMenu)`), and the
+   code that paints it also fits it inside a 412 px screen by hand (MediaDetail.kt:3431–3437). That
+   fitting has to follow the list into `⋯`, or the menu opens off the right edge — it is measured
+   from `#refresh-menu-body`'s own parent, which is no longer the element it sits in.
+   ────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* Above 640 px the phone-only ⋯ is not drawn at all, and its sections do not exist. */
+.pagebar > .pb-more:not(.pb-desk) { display: none; }
+.pb-more .pb-sect { display: none; }
+/* A shipped `.menu-item` is a ONE-LINE row: `white-space: nowrap` (wf.css:641) is what lets a
+   desktop dropdown size itself to its widest line. Inside a `⋯` capped at `calc(100vw - 28px)` that
+   line has nowhere to go, so *"Ask Jellyfin to re-read the album; the next scan brings the c…"* ran
+   straight off the right edge of the album's menu — measured at 389 px of text in a 325 px box.
+   `min-width: 0` on the text span alone does NOT fix it; the nowrap has to be undone too.
+   processing.css:329 already undoes the same declaration for the Refresh menu, for the same reason
+   and with the same comment. Seen in the render; nothing in the markup shows it. */
+.pb-more .menu-item { white-space: normal; }
+.pb-more .menu-item > span:last-child { min-width: 0; }
+.pb-more .menu-item .mi-sub { overflow-wrap: anywhere; }
+
+/* Each section's heading, the same type as processing.css's `.mh` — which is scoped to
+   `.pfx .pf-menu` and so does not reach the External links and Re-pull sections. */
+.pb-more .pb-sect > .mh {
+  font-size: .62rem; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--ink-soft); font-weight: 600; padding: 7px 10px 4px;
+}
+
+@media (max-width: 640px) {
+  body.o1 .pagebar { row-gap: 10px; }
+
+  /* ② The title takes a line of its own, which also leaves ① alone on the line above it: nothing
+     can share a line with a 100 %-basis item. Two lines allowed, and `balance` keeps a long title
+     from leaving one word on the second. `.pagebar h1` is already 1.5rem at ≤ 980 px (app.css);
+     `h2` has no such rule and arrives at 2rem — the same drop, applied to it. */
+  body.o1 .pagebar > h2,
+  body.o1 .pagebar > h1 { flex: 0 0 100%; font-size: 1.45rem; line-height: 1.18; text-wrap: balance; }
+
+  /* ③ needs no rule: the chips follow the title and wrap on their own, at today's size.
+     ④ `.spacer` is `flex: 1` and would eat the rest of line ③. A zero-height 100 % basis turns it
+     into the line break it already is in intent, and the actions start a row of their own. */
+  body.o1 .pagebar > .spacer { flex: 0 0 100%; height: 0; margin: 0; }
+
+  /* The four menus become one. */
+  body.o1 .pagebar > .pb-links,
+  body.o1 .pagebar > .pb-refresh,
+  body.o1 .pagebar > .pb-repull { display: none; }
+  body.o1 .pagebar > .pb-more:not(.pb-desk) { display: inline-flex; }
+  /* ⋯ comes AFTER the primary on every page. The album's own ⋯ is emitted BEFORE its save split
+     (MusicAlbum.kt:141 then :150), so on the album it drew to the left of the primary and on the
+     film/series to the right — the same control in two places on two pages of the same product.
+     `order` fixes it without moving anything in the Kotlin: every other child stays at the default
+     0 and keeps the line breaks above, and ⋯ sorts last. Found in the pictures, not in the markup. */
+  body.o1 .pagebar > .pb-more { order: 1; }
+  body.o1 .pb-more .pb-sect { display: block; }
+  body.o1 .pb-more .pb-sect + .pb-sect { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px; }
+
+  /* The ⋯ menu carries `pfx`/`pf-menu`, because the Refresh section inside it is the server-pushed
+     list that processing.css styles (`.mh`, `.menu-item.dis`, `.badge.flat`, the `.scope` segment).
+     That brings `.pfx .menu.pf-menu { left: 0; right: auto; width: 300px }` with it, and `left: 0`
+     from a button at the RIGHT edge of the header hangs the menu off the screen.
+     processing.css:470 already asks this question in a comment — "whether it should flip to
+     `right: 0` instead is a drawing" — and this is the drawing: at this width it flips. */
+  /* Pinned to the viewport, not hung off the button. Three sections is a long menu: anchored under
+     a button near the top of a 667 px screen it ran past the bottom with the Re-pull section
+     unreachable, and no `max-height` fixes that without knowing where the button landed. Fixed to
+     the bottom-right corner, the menu is always whole, always inside the screen, and always under a
+     thumb — and it is the same geometry Option 2's bar menu uses, so the two options differ in where
+     the BUTTON is and in nothing else. The menus close on an outside click and on navigation
+     (`closeAllPagebarMenus`), so nothing scrolls out from under it. */
+  .pagebar > .pb-more .menu {
+    position: fixed; inset: auto 14px 14px auto;
+    width: auto; min-width: 244px; max-width: calc(100vw - 28px);
+    max-height: calc(100vh - 110px); overflow: auto;
+  }
+
+  /* ⋯ is the page's only other control and a `.btn.ghost` is transparent with no border: beside a
+     full-bleed primary it read as three dots floating in the margin, in both themes. At this width
+     it takes the plain `.btn` surface. Seen in the pictures; nothing measures it. */
+  .pagebar > .pb-more > .btn.ghost,
+  .pb-bar > .pb-more > .btn.ghost {
+    background: var(--fill-3); border-color: var(--line-2); color: var(--ink);
+  }
+
+  /* The page's one primary takes the width that is left; ⋯ keeps its own. A `.split` is an
+     inline-flex of button + caret, so the growth has to reach the button inside it too. */
+  body.o1 .pagebar > .split { flex: 1 1 auto; }
+  body.o1 .pagebar > .split > .btn.primary:first-child { flex: 1; justify-content: center; }
+  /* The disabled, un-split variant the page renders when there is no TMDB match
+     (MediaDetail.kt:808) is a bare button and grows the same way. */
+  body.o1 .pagebar > button.btn.primary { flex: 1 1 auto; justify-content: center; }
+}
+
+
+/* ──────────────────────────────────────────────────────────────────────────────────────────────────
+   THE HEADER · OPTION 2 — "Sticky action bar"  →  app.css
+
+   ① ② ③ exactly as Option 1. *Save & sync ▾* and `⋯` move into a bar pinned to the bottom of the
+   viewport, so the page's one action is reachable from any scroll position.
+
+   Two things the drawing settled, both in the report:
+   · It covers NO content. `.app-main2` already reserves `padding-bottom: 120px` at ≤ 980 px
+     (app.css:299) and the bar is 62 px tall, so nothing is hidden and no new padding is needed.
+   · It DOES collide with the scan dock. `#dock-stack` is `position: fixed; right: 24px; bottom: 24px;
+     z-index: 80` (app.css:199) and sits ON the bar whenever a scan is running — which is four times
+     a day. The bar is drawn at `z-index: 75`, under the dock, so the dock stays readable and the
+     bar's ⋯ is what gets covered. Fixing that means moving the dock up at this width, which is
+     another surface's round, so it is listed and not fixed. See `titlephone-opt2-film-412-dock-dark.png`.
+   · The drawer and its backdrop (z-index 95 / 90) correctly cover the bar.
+   ────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.pb-bar { display: none; }
+
+@media (max-width: 640px) {
+  body.o2 .pagebar { row-gap: 10px; }
+  body.o2 .pagebar > h2,
+  body.o2 .pagebar > h1 { flex: 0 0 100%; font-size: 1.45rem; line-height: 1.18; text-wrap: balance; }
+  /* Nothing is left on the action line, so the spacer goes away entirely rather than breaking. */
+  body.o2 .pagebar > .spacer { display: none; }
+  body.o2 .pagebar > .pb-links,
+  body.o2 .pagebar > .pb-refresh,
+  body.o2 .pagebar > .pb-repull,
+  body.o2 .pagebar > .pb-more,
+  body.o2 .pagebar > .split,
+  body.o2 .pagebar > button.btn.primary { display: none; }
+
+  body.o2 .pb-bar {
+    display: flex; align-items: center; gap: 10px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 75;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--fill-2); border-top: 1px solid var(--line-2);
+    box-shadow: 0 -10px 30px rgba(0,0,0,.35);
+  }
+  body.o2 .pb-bar > .split { flex: 1 1 auto; }
+  body.o2 .pb-bar > .split > .btn.primary:first-child { flex: 1; justify-content: center; }
+  body.o2 .pb-bar .pb-more { display: inline-flex; }
+  body.o2 .pb-bar .pb-sect { display: block; }
+  body.o2 .pb-bar .pb-sect + .pb-sect { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px; }
+  /* A menu in a bar at the bottom of the screen opens UPWARDS, or it opens off-screen — and it
+     flips to the right edge for the same reason Option 1's does (processing.css:470). */
+  body.o2 .pb-bar .pb-more .menu {
+    /* 72 px clears the bar (62 px) by the same 10 px the bar's own padding uses. */
+    position: fixed; inset: auto 14px 72px auto;
+    width: auto; min-width: 244px; max-width: calc(100vw - 28px);
+    max-height: calc(100vh - 160px); overflow: auto;
+  }
+  /* The save split's own menu opens upwards out of the bar, where it already is. */
+  body.o2 .pb-bar > .split > .menu { top: auto; bottom: calc(100% + 8px); right: 0; left: auto; max-height: 60vh; overflow: auto; }
+}

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<!--
+  The directions doc for this round. Self-contained: its own CSS, no network reference, no
+  production stylesheet, no screenshot. The pictures are the PNGs in png/ and they go on the task;
+  this file is what the pictures mean.
+
+  Canvas rules (design/PROCESS.md): dark ink on the light backdrop, light ink only inside dark
+  frames; no content-visibility, no backdrop-filter, no large blur, no infinite animation.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The admin title page on a phone — directions</title>
+<style>
+  :root {
+    --ink: #12141b; --ink-2: #262a35; --ink-3: #555c6e;
+    --bg: #eef0f4; --card: #ffffff; --line: #d6dae3;
+    --hi: #5a4fd6; --ok: #0f7852; --warn: #8a5e05; --bad: #ad3528;
+    --dark: #14161e; --dark-2: #1c1f29; --dark-line: #2c3140; --dark-ink: #e7e9ef;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 28px 90px; background: var(--bg); color: var(--ink);
+    font: 400 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.15; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 1.25rem; margin: 46px 0 10px; padding-bottom: 7px; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 1rem; margin: 26px 0 8px; }
+  p, li { color: var(--ink-2); max-width: 82ch; }
+  .lede { font-size: 1.05rem; color: var(--ink-2); max-width: 78ch; }
+  .meta { color: var(--ink-3); font-size: .86rem; margin: 0 0 26px; }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .88em; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 14px 0; }
+  .pill { display: inline-block; font-size: .7rem; font-weight: 700; letter-spacing: .06em;
+          text-transform: uppercase; padding: 3px 9px; border-radius: 20px; border: 1px solid; }
+  .pill.rec { color: var(--ok); border-color: var(--ok); background: #e3f5ed; }
+  .pill.alt { color: var(--ink-3); border-color: var(--line); background: #f4f6fa; }
+  .pill.dec { color: var(--hi); border-color: var(--hi); background: #ece9fb; }
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: .9rem; }
+  th { text-align: left; font-size: .7rem; text-transform: uppercase; letter-spacing: .07em;
+       color: var(--ink-3); border-bottom: 2px solid var(--line); padding: 7px 10px; }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: top; }
+  td.n { font-family: ui-monospace, Menlo, monospace; white-space: nowrap; }
+  .good { color: var(--ok); font-weight: 600; }
+  .bad  { color: var(--bad); font-weight: 600; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+
+  /* The miniature phone frames. Dark frames, so light ink inside them is allowed. */
+  .phone { width: 212px; border-radius: 14px; background: var(--dark); border: 1px solid var(--dark-line);
+           padding: 10px; color: var(--dark-ink); font-size: 9px; line-height: 1.35; }
+  .phone .bk { color: #8b93a8; margin-bottom: 7px; }
+  .phone .ttl { font-size: 13px; font-weight: 700; line-height: 1.15; margin-bottom: 7px; }
+  .phone .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  .phone .chip { border: 1px solid var(--dark-line); border-radius: 20px; padding: 2px 7px; color: #b9c0d1; }
+  .phone .acts { display: flex; gap: 5px; align-items: center; margin-bottom: 8px; }
+  .phone .prim { flex: 1; text-align: center; background: linear-gradient(90deg,#8a63e8,#3f9fe0);
+                 color: #fff; font-weight: 700; border-radius: 7px; padding: 6px 0; }
+  .phone .more { border: 1px solid var(--dark-line); background: #262b38; border-radius: 7px; padding: 6px 8px; }
+  .phone .note { border: 1px solid #6b5410; background: #2b2410; border-radius: 7px; padding: 6px 7px; margin-bottom: 8px; }
+  .phone .note .bd { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .phone .note .bg { border: 1px solid #8a6a14; color: #e0b457; border-radius: 5px; padding: 1px 5px; }
+  .phone .note b { display: block; color: #fff; margin-bottom: 2px; }
+  .phone .note .btn { display: inline-block; border: 1px solid var(--dark-line); border-radius: 5px; padding: 3px 7px; margin-top: 5px; }
+  .phone .tabs { display: flex; gap: 9px; border-bottom: 1px solid var(--dark-line); padding-bottom: 5px;
+                 margin-bottom: 8px; overflow: hidden; white-space: nowrap; position: relative; }
+  .phone .tabs i { font-style: normal; color: #8b93a8; }
+  .phone .tabs i.on { color: #fff; font-weight: 700; border-bottom: 2px solid #8a63e8; padding-bottom: 4px; margin-bottom: -7px; }
+  .phone .tabs::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 26px;
+                        background: linear-gradient(90deg, rgba(20,22,30,0), var(--dark)); }
+  .phone .cardm { border: 1px solid var(--dark-line); background: var(--dark-2); border-radius: 8px; padding: 7px; margin-bottom: 7px; }
+  .phone .cardm .h { color: #fff; font-weight: 700; margin-bottom: 5px; }
+  .phone .poster { width: 56px; height: 84px; border-radius: 3px; background: linear-gradient(150deg,#2b3a63,#131722); }
+  .phone .bar { display: flex; gap: 5px; align-items: center; border-top: 1px solid var(--dark-line);
+                background: #1a1d26; margin: 8px -10px -10px; padding: 7px 10px; border-radius: 0 0 13px 13px; }
+  .cap { font-size: .78rem; color: var(--ink-3); margin-top: 7px; max-width: 30ch; }
+  ul.tight { margin: 8px 0; padding-left: 20px; }
+  ul.tight li { margin: 3px 0; }
+  .files { font-size: .82rem; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>The admin title page on a phone</h1>
+<p class="meta">Design round · 11 December 2026 · film, series and album, at 412 × 915 and 375 × 667 · desktop at 1280 px does not move</p>
+
+<p class="lede">
+  On a phone a title’s page uses about half the width, carries two primary buttons in a header that
+  wraps into five lines, and pushes its tab strip off the first screen. This round answers one
+  question — <b>how does a title’s page use the whole width and keep the title and its one primary
+  action on the first screen?</b> Three parts of the answer were decided before the drawing; the
+  header is two options and needs a pick.
+</p>
+
+<h2>What is fixed</h2>
+<ul class="tight">
+  <li><b>Desktop does not move.</b> Nothing in this round applies above 640 px. Measured element by
+    element at 1280 px: <b class="good">0 of 165</b> elements change width on the film,
+    <b class="good">0 of 188</b> on the series, <b>3 of 183</b> on the album — those three are one
+    <code>gap</code> declaration, 1 px, named below.</li>
+  <li><b>Touch-target sizes are not this round’s.</b> Every control is drawn at today’s size.</li>
+  <li><b>No new strings</b>, except three section headings inside the <code>⋯</code> menu, and those
+    are the three buttons’ own labels: <i>External links</i>, <i>Refresh</i>, <i>Re-pull</i>.</li>
+  <li><b>The tab strip is shared.</b> <code>.tabs2</code> is every in-page strip in the admin, so what
+    is drawn here is what Settings gets too.</li>
+</ul>
+
+<h2>Decided before the drawing — one treatment each, no options</h2>
+
+<div class="cols">
+  <div class="card">
+    <span class="pill dec">A</span>
+    <h3>Every card spans the content width</h3>
+    <p>The rail’s inline <code>width:220px</code> retires at ≤ 640 px, on the film and series overview
+      and on the series’ Seasons &amp; episodes tab. The page stops changing width as you scroll.</p>
+    <p><b>The poster caps at 150 px</b> and stays left-aligned in a full-width card. A full-width
+      poster at 412 px is a 412 × 618 slab that pushes everything below it off two screens, and the
+      page already carries the poster at full size on the Artwork tab. 150 px is the width it is
+      drawn at in today’s 220 px rail.</p>
+    <p>The space beside it is empty, and that is deliberate rather than finished: the album page
+      already ships exactly this shape — a 160 px cover in a full-width column — so the treatment is
+      the product’s own, not an invention. What belongs in that space is the Artwork tab’s poster
+      controls, which are a different surface.</p>
+  </div>
+
+  <div class="card">
+    <span class="pill dec">B</span>
+    <h3>Banners stack</h3>
+    <p>Badge on its own line, ✕ in the top-right corner, the sentence across the full width, the
+      buttons in one row under it. One treatment for all five banners on these pages and for the
+      album’s notes, as a new shared class <code>.pnote</code>.</p>
+    <p>It is not a new component: <code>.mu-note</code> in <code>music.css</code> is already this
+      object with a class, and <code>.pnote</code> is that box with <code>.note</code>’s type, which is
+      what keeps desktop still. Five banners stop being five inline-styled copies.</p>
+  </div>
+
+  <div class="card">
+    <span class="pill dec">C</span>
+    <h3>The tab strip is one line</h3>
+    <p>No wrap; it scrolls sideways with no visible scrollbar, a 28 px fade at the cut edge, and the
+      active tab brought into view on paint.</p>
+    <p>The cost, stated: the fade is drawn by a mask on the scroll container, so it is still there
+      when the strip has been scrolled to its end and there is nothing left to cut. The alternative
+      is a scroll listener on every frame.</p>
+  </div>
+</div>
+
+<h2>The header — two options</h2>
+
+<div class="cols">
+
+  <div class="card">
+    <span class="pill rec">Recommended</span>
+    <h3>Option 1 · Title, chips, one action row</h3>
+    <div class="phone">
+      <div class="bk">‹ Library</div>
+      <div class="ttl">Pebble &amp; Fern and the<br>Night Pirates <span style="color:#8b93a8">(2005)</span></div>
+      <div class="chips"><span class="chip">TMDB matched</span><span class="chip">EN DA SV</span><span class="chip">DK 7</span><span class="chip">★ 6.4</span><span class="chip">4.2 GB</span></div>
+      <div class="acts"><span class="prim">Save &amp; sync to Jellyfin ↻ ▾</span><span class="more">⋯</span></div>
+      <div class="note">
+        <div class="bd"><span class="bg">○ Not saved yet</span><span>✕</span></div>
+        <b>Your edits aren’t in the NFO yet.</b>
+        The stored metadata has changed since the NFO was last written.
+        <span class="btn">Save → NFO</span>
+      </div>
+      <div class="tabs"><i class="on">Overview</i><i>Tracks &amp; subtitles</i><i>Seeding</i><i>Artwork</i></div>
+      <div class="cardm"><div class="h">Poster</div><div class="poster"></div></div>
+    </div>
+    <p class="cap">Four stacked rows. The tab strip is on the first screen at every width except the
+      album at 375.</p>
+    <p><b>What it gives.</b> One primary and one <code>⋯</code> where there were four menus and two
+      primaries. The tab strip rises 96 px on the film and 160 px on the series, onto the first screen
+      at 375 × 667 where it is below it today. Nothing floats; the page is still one column you scroll.</p>
+    <p><b>What it costs.</b> The action row scrolls away with the header — on a long Metadata card
+      <i>Save &amp; sync</i> is three screens up. The <code>⋯</code> holds eleven items on the film and
+      thirteen on the album, which is a long menu.</p>
+  </div>
+
+  <div class="card">
+    <span class="pill alt">Alternative</span>
+    <h3>Option 2 · Sticky action bar</h3>
+    <div class="phone">
+      <div class="bk">‹ Library</div>
+      <div class="ttl">Pebble &amp; Fern and the<br>Night Pirates <span style="color:#8b93a8">(2005)</span></div>
+      <div class="chips"><span class="chip">TMDB matched</span><span class="chip">EN DA SV</span><span class="chip">DK 7</span><span class="chip">★ 6.4</span><span class="chip">4.2 GB</span></div>
+      <div class="note">
+        <div class="bd"><span class="bg">○ Not saved yet</span><span>✕</span></div>
+        <b>Your edits aren’t in the NFO yet.</b>
+        The stored metadata has changed since the NFO was last written.
+        <span class="btn">Save → NFO</span>
+      </div>
+      <div class="tabs"><i class="on">Overview</i><i>Tracks &amp; subtitles</i><i>Seeding</i><i>Artwork</i></div>
+      <div class="cardm"><div class="h">Poster</div><div class="poster"></div></div>
+      <div class="bar"><span class="prim">Save &amp; sync to Jellyfin ↻ ▾</span><span class="more">⋯</span></div>
+    </div>
+    <p class="cap">The same ① ② ③; the action moves to a bar pinned to the bottom of the viewport.</p>
+    <p><b>What it gives.</b> <i>Save &amp; sync</i> is reachable from any scroll position, and the tab
+      strip rises a further 58–62 px because the action row leaves the header.</p>
+    <p><b>What it costs.</b> It <b>collides with the scan dock</b> — <code>#dock-stack</code> is fixed
+      at <code>bottom: 24px</code> and sits on the bar whenever a scan is running, which is four times
+      a day; in the frame it covers half the primary’s label and all of the <code>⋯</code>. Fixing that
+      means moving the dock at this width, which is another surface’s round. It covers no page content:
+      <code>.app-main2</code> already reserves 120 px of bottom padding at this width and the bar is 62 px.</p>
+  </div>
+</div>
+
+<h2>What the two options and today measure</h2>
+
+<p>Every number below is from the render beside this file. <code>document.documentElement.scrollWidth</code>
+  equals the viewport width — 412 or 375 — on <b>all 60 frames</b>, today included.</p>
+
+<table>
+  <thead><tr><th>Page · width</th><th>Tab strip, y</th><th>Lines</th><th>On the first screen?</th><th>Primary, y</th><th>Page height</th></tr></thead>
+  <tbody>
+    <tr><td><b>Film · 412</b> today</td><td class="n">646</td><td class="n">2</td><td class="good">yes</td><td class="n">355</td><td class="n">3166</td></tr>
+    <tr><td>Film · 412 — option 1</td><td class="n">550</td><td class="n">1</td><td class="good">yes</td><td class="n">307</td><td class="n">2934</td></tr>
+    <tr><td>Film · 412 — option 2</td><td class="n">492</td><td class="n">1</td><td class="good">yes</td><td class="n">867 (bar)</td><td class="n">2876</td></tr>
+
+    <tr><td><b>Film · 375</b> today</td><td class="n">643</td><td class="n">2</td><td class="bad">no</td><td class="n">394</td><td class="n">3181</td></tr>
+    <tr><td>Film · 375 — option 1</td><td class="n">583</td><td class="n">1</td><td class="good">yes</td><td class="n">340</td><td class="n">2985</td></tr>
+    <tr><td>Film · 375 — option 2</td><td class="n">525</td><td class="n">1</td><td class="good">yes</td><td class="n">619 (bar)</td><td class="n">2927</td></tr>
+
+    <tr><td><b>Series · 412</b> today</td><td class="n">724</td><td class="n">2</td><td class="good">yes</td><td class="n">332</td><td class="n">3572</td></tr>
+    <tr><td>Series · 412 — option 1</td><td class="n">564</td><td class="n">1</td><td class="good">yes</td><td class="n">280</td><td class="n">3239</td></tr>
+    <tr><td>Series · 412 — option 2</td><td class="n">506</td><td class="n">1</td><td class="good">yes</td><td class="n">867 (bar)</td><td class="n">3181</td></tr>
+
+    <tr><td><b>Series · 375</b> today</td><td class="n">658</td><td class="n">2</td><td class="bad">no</td><td class="n">328</td><td class="n">3524</td></tr>
+    <tr><td>Series · 375 — option 1</td><td class="n">600</td><td class="n">1</td><td class="good">yes</td><td class="n">280</td><td class="n">3293</td></tr>
+    <tr><td>Series · 375 — option 2</td><td class="n">542</td><td class="n">1</td><td class="good">yes</td><td class="n">619 (bar)</td><td class="n">3235</td></tr>
+
+    <tr><td><b>Album · 412</b> today</td><td class="n">914</td><td class="n">2</td><td class="bad">no</td><td class="n">203</td><td class="n">1838</td></tr>
+    <tr><td>Album · 412 — option 1</td><td class="n">847</td><td class="n">1</td><td class="good">yes</td><td class="n">167</td><td class="n">1723</td></tr>
+    <tr><td>Album · 412 — option 2</td><td class="n">785</td><td class="n">1</td><td class="good">yes</td><td class="n">863 (bar)</td><td class="n">1661</td></tr>
+
+    <tr><td><b>Album · 375</b> today</td><td class="n">985</td><td class="n">2</td><td class="bad">no</td><td class="n">213</td><td class="n">1929</td></tr>
+    <tr><td>Album · 375 — option 1</td><td class="n">877</td><td class="n">1</td><td class="bad">no</td><td class="n">176</td><td class="n">1772</td></tr>
+    <tr><td>Album · 375 — option 2</td><td class="n">815</td><td class="n">1</td><td class="bad">no</td><td class="n">615 (bar)</td><td class="n">1711</td></tr>
+  </tbody>
+</table>
+
+<p>The title sits at <b>y 114</b> on the film and series under either option (117 today — the
+  <code>h2</code> takes the 1.45rem the <code>h1</code> already has at this width) and at
+  <b>y 119 / 129</b> on the album, where it is unchanged.</p>
+
+<p><b>The album at 375 is the one page and width where the strip is still below the fold</b>, under
+  either option. Its header is the cover, the artist, the release line, the match chip and the path
+  — 700 px of page before the banner. Nothing the header question can decide moves it; it would take
+  a treatment for <code>alHead</code> itself, which this round was not asked for.</p>
+
+<h3>The series’ Seasons &amp; episodes tab</h3>
+<p>Decided item A alone: the two 220 px cards and their 220 px wrapper become full width, the vote
+  bars become readable, and the tab’s page height goes <b>2120 → 1857 px</b> at 412.</p>
+
+<h2>Decided rows</h2>
+<table>
+  <thead><tr><th>Row</th><th>Decision</th></tr></thead>
+  <tbody>
+    <tr><td>Poster width at ≤ 640 px</td><td>150 px, left-aligned, in a full-width card.</td></tr>
+    <tr><td>What sits beside the poster</td><td>Nothing, this round. The space is the Artwork tab’s controls’ to claim.</td></tr>
+    <tr><td>Banner dismiss ✕</td><td>Top-right corner of the banner, on the badge’s line.</td></tr>
+    <tr><td>Banner buttons</td><td>One <code>.pill-row</code> under the sentence; it wraps to two lines at 375 when both buttons are present.</td></tr>
+    <tr><td>Tab fade</td><td>28 px, right edge only, always present.</td></tr>
+    <tr><td>Active tab</td><td>Scrolled into view by setting the strip’s <code>scrollLeft</code> — never <code>scrollIntoView</code>.</td></tr>
+    <tr><td><code>⋯</code> position</td><td>After the primary, on every page.</td></tr>
+    <tr><td><code>⋯</code> menu</td><td>Pinned to the bottom-right of the viewport, scrolling, max <code>100vw − 28px</code> wide.</td></tr>
+    <tr><td><code>⋯</code> button</td><td>Takes the plain <code>.btn</code> surface at this width; a ghost button beside a full-bleed primary reads as three dots in the margin.</td></tr>
+    <tr><td>Album banner gap</td><td>13 px → the shared 12 px. This is the album’s 3-element, 1 px desktop change.</td></tr>
+  </tbody>
+</table>
+
+<h2>New strings</h2>
+<p>Three, and each is an existing button label reused as a menu section heading:
+  <b>External links</b>, <b>Refresh</b>, <b>Re-pull</b>. Danish and Faroese drafts — the shipped
+  <code>i18n/*.json</code> wins wherever these already exist, since all three are already button labels:</p>
+<table>
+  <thead><tr><th>English</th><th>Danish (draft)</th><th>Faroese (draft)</th></tr></thead>
+  <tbody>
+    <tr><td>External links</td><td>Eksterne links</td><td>Ytri leinkjur</td></tr>
+    <tr><td>Refresh</td><td>Opdatér</td><td>Dagfør</td></tr>
+    <tr><td>Re-pull</td><td>Hent igen</td><td>Heinta av nýggjum</td></tr>
+  </tbody>
+</table>
+
+<h2>The files</h2>
+<p class="files">
+  <code>real-markup.html</code> — the shipped markup of all three pages with the brief’s stand-in data,
+  re-copied from today’s Kotlin; <code>?page=</code>, <code>?opt=today|1|2</code>, <code>?tab=</code>,
+  <code>?menu=1</code>, <code>?dock=1</code>.<br>
+  <code>round.css</code> — the proposal written as the promotion it would be, with every inline
+  <code>style=</code> in the Kotlin that blocks each rule named beside it.<br>
+  <code>render.mjs</code> — the 60 frames and every measurement in this doc.<br>
+  <code>png/</code> — <code>titlephone-&lt;option&gt;-&lt;page&gt;-&lt;width&gt;-&lt;state&gt;-&lt;theme&gt;.png</code>.<br>
+  <code>REPORT.md</code> — the build brief, and what the round saw and did not fix.
+</p>
+
+</div>
+</body>
+</html>
