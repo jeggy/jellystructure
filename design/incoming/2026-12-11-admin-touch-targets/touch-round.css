@@ -1,0 +1,307 @@
+/* ==============================================================================================
+   touch-round.css — the round's own stylesheet for *the admin on a touch screen*.
+
+   Loaded AFTER ../../app/wf.css, ../../app/app.css, ../../app/dashboard.css and
+   ../../app/metadata.css, which are the four production files the frames in this round draw
+   through. No new palette, no new family, no new radius: not one colour is declared here.
+
+   TWO PREFIXES, AND THE DIFFERENCE MATTERS AT PROMOTION
+
+     .tt-touch / .tt-touch-b / .btn-ico
+                    production candidates. §2 and §3 are the rule itself, written as overrides of
+                    the SHIPPED classes — `.btn`, `.btn.sm`, `.chip`, `.tabs2`, `.input`, `.toggle`,
+                    `.usr-fold-btn`, `#logout-btn` — and the build moves them under
+                    `@media (pointer: coarse)` verbatim, dropping the `.tt-touch` prefix. There is no
+                    parallel component set and no width breakpoint anywhere in this file.
+
+     rnd-*          canvas scaffolding — the frame strip, the captions, the specimen sheet, the
+                    diagnostics, the frame-local aurora. These promote to NOTHING. If one appears in
+                    a promotion diff, the promotion is wrong.
+
+   COLLISIONS CHECKED BY GREP, NOT BY MEMORY (round 9's lesson). `tt-touch`, `tt-touch-b`, `btn-ico`
+   and every `rnd-*` name below were grepped across design/**.css, design/**.html and
+   src/wasmJsMain before being used. Nothing matches `.tt-` or `btn-ico` anywhere in the repository.
+   The near misses, all of them harmless because they are different class tokens: `.tt` (scoped
+   `.tksup .tk-row .tt` in support.css, and `.rv-t .tt` in continue-hidden-tags.css) and `.ttl`
+   (app.css, music.css, versions.css). REPORT.md carries the list.
+
+   THE CANVAS CONCESSIONS (PROCESS.md; REPORT.md repeats all three)
+     * `--blur: none` on every frame. `backdrop-filter` IS production CSS (`--blur` on every .card
+       and .box) and it breaks the screenshot render. The live admin keeps its glass.
+     * The aurora field is `body.wf-body::before`, `position: fixed` — in a document holding thirty
+       frames it would paint once behind all of them. `.rnd-frame::before` redraws it per frame.
+     * The open drawer is `position: fixed` in app.css, which escapes a frame's `overflow: hidden`
+       and positions against the viewport. The drawer frame makes it `absolute` inside itself; every
+       other declaration (274 px, the padding, the shadow) is the shipped one.
+   ============================================================================================== */
+
+
+/* ==============================================================================================
+   1 · THE CANVAS (rnd-*) — furniture, promotes to nothing
+   ============================================================================================== */
+
+body.rnd-body {
+  margin: 0;
+  /* The host's light-gray backdrop. Captions on it are dark ink (SKILL-house.md): #12141b body,
+     #262a35 secondary, never a light gray. */
+  background: #eceef2;
+  color: #12141b;
+  font-family: 'Sora', system-ui, sans-serif;
+  padding: 26px 22px 60px;
+}
+
+.rnd-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.rnd-hold  { display: flex; flex-direction: column; gap: 9px; }
+
+.rnd-cap {
+  font-size: 13px; line-height: 20px; font-weight: 600; letter-spacing: .01em;
+  color: #12141b; max-width: 1280px;
+}
+.rnd-cap i  { color: #262a35; font-style: italic; font-weight: 500; }
+.rnd-cap em { color: #8a2b1f; font-style: normal; font-weight: 700; }   /* a warning in a caption */
+.rnd-cap b  { color: #12141b; }
+.rnd-cap code { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+/* The render target. The page frames take the phone's own width (375 / 412) or 1280, because the
+   frame IS the device; the specimen sheet and the diagnostics are `width: max-content`. Integer line
+   heights throughout, so `identify` reports whole pixels. */
+.rnd-frame {
+  position: relative; overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  border: 1px solid rgba(20,22,32,.22);
+  border-radius: 10px;
+  --blur: none;                                    /* the canvas concession. See the header. */
+}
+.rnd-frame::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.16), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.14), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.10), transparent 60%);
+}
+.rnd-frame > * { position: relative; z-index: 1; }
+
+/* A frame is a slice of the page, not a scrolling window: the shell's 100vh rules would otherwise
+   stretch every frame to the viewport's height whatever it holds. */
+.rnd-frame .shell { min-height: 0; }
+.rnd-frame .app-side { position: static; height: auto; min-height: 100%; }
+.rnd-frame .app-topbar { position: static; }
+.rnd-frame .app-main2 { padding-bottom: 26px; }
+.rnd-frame .rnd-pagebar { position: static; }
+
+/* ── the open drawer. See the third canvas concession in the header. */
+.rnd-frame .rnd-open { position: relative; }
+.rnd-frame .rnd-open .app-side {
+  position: absolute; top: 0; left: 0; bottom: auto; height: auto; min-height: 100%;
+  transform: none; box-shadow: 16px 0 50px rgba(0,0,0,.55); z-index: 3;
+}
+.rnd-frame .rnd-backdrop { position: absolute; inset: 0; opacity: 1; z-index: 2; }
+
+/* ── the specimen sheet: two columns of the same markup, left mouse, right touch. */
+.rnd-sheet { display: flex; gap: 20px; padding: 16px; }
+.rnd-scol { display: flex; flex-direction: column; }
+.rnd-scolhd {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 16px;
+  font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft);
+  border-bottom: 1px solid var(--line-2); padding-bottom: 8px; margin-bottom: 4px;
+}
+.rnd-srow {
+  display: grid; grid-template-columns: 104px minmax(0, 1fr) 84px;
+  gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--line);
+}
+.rnd-sname { font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 16px; color: var(--ink-soft); }
+.rnd-snum  { font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 16px; text-align: right; color: var(--ink); white-space: nowrap; }
+.rnd-snum.bad { color: var(--bad); font-weight: 700; }
+.rnd-snum.ok  { color: var(--ok); }
+/* `.tabs2` carries a 22 px bottom margin of its own; inside one specimen row it only adds air. */
+.rnd-sctl .tabs2 { margin-bottom: 0; }
+.rnd-sctl .input { width: 100%; }
+
+/* ── the drawn focus ring. The shipped `.input` has NO focus rule at all (the only `:focus` in
+   wf.css is `.code-inputs input:focus`), so the browser's own ring is what a sighted user sees
+   today. The focused specimen and the focused Connections field borrow exactly that declaration, so
+   the picture shows a focused 16 px field rather than an un-ringed one. Canvas: the rule this round
+   proposes adds no focus style, and REPORT.md says the gap is a separate defect. */
+.rnd-focus { border-color: var(--hi); box-shadow: 0 0 0 3px var(--hi-soft); }
+
+/* ── Metadata · Tags. The shipped heading row and cloud are built from inline styles in
+   Metadata.kt; these are those inline declarations, moved into the round so the frame is drawn from
+   CSS rather than from a style attribute. `gap` is the one the rule changes (§2). */
+.rnd-tagshd { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.rnd-tagshd h3 { font-size: .95rem; margin: 0; }
+.rnd-filter { width: 100%; margin-bottom: 14px; }
+.rnd-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ── the Dashboard attention group's rows. The shipped `.ov-row` carries no thumbnail; the brief
+   asks for the three rows as the shipped empty `.imgslot`, so the slot and the two-column row are
+   the brief's shape drawn with the shipped component. REPORT.md says so. */
+.rnd-ovt { display: flex; align-items: flex-start; gap: 11px; }
+.rnd-ovtx { min-width: 0; }
+.rnd-poster { width: 38px; height: 57px; flex: none; font-size: .52rem; }
+
+/* ── Settings · Connections, the card only (the tab list and Save are DEB-8240's round). */
+.rnd-cardh { font-size: 1rem; margin: 0 0 14px; }
+.rnd-cardact { margin-top: 2px; }
+
+/* ── the Ravilo page bar's shipped inline declarations, as a class. */
+.rnd-pagebar {
+  background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: 18px; padding-bottom: 8px;
+}
+.rnd-pagebar h1 { display: flex; align-items: center; gap: .4em; }
+.rnd-rmark { width: 1em; height: 1em; flex: none; }
+
+/* ── option B's hit areas, drawn. Dashed, 44 px tall, 4 px wider than the chip on each side: with
+   the 8 px gap §3 sets, two neighbours' hit areas meet exactly and never overlap. */
+.rnd-hit::before {
+  content: ''; position: absolute; left: -4px; right: -4px; top: 50%; transform: translateY(-50%);
+  height: 44px; border: 1px dashed var(--hi); border-radius: 22px; pointer-events: none;
+}
+
+/* ── the diagnostic readouts (dark only; a diagnostic has no second theme). */
+.rnd-diag { padding: 14px 16px; }
+.rnd-diag table { border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--ink); }
+.rnd-diag th { text-align: left; padding: 0 14px 3px 0; color: var(--ink-soft); font-weight: 600; }
+.rnd-diag td { padding: 0 14px 0 0; white-space: nowrap; }
+.rnd-diag .ok { color: var(--ok); }
+.rnd-diag .bad { color: var(--bad); font-weight: 700; }
+.rnd-diag h4 { font-family: 'Sora', sans-serif; font-size: 13px; margin: 0 0 8px; }
+.rnd-diag h4 + table { margin-bottom: 16px; }
+
+
+/* ==============================================================================================
+   2 · THE RULE  (option A, and the part option B shares)
+
+   Every declaration below is an override of a SHIPPED selector, and every one of them exists to
+   satisfy one of the brief's five clauses:
+
+     1 · every tappable control is at least 44 × 44 px, measured on its hit area
+     2 · adjacent targets are at least 8 px apart
+     3 · text fields and selects use 16 px type (labels and hints keep their size)
+     4 · mouse density is unchanged  → which is why this is a class, and why the 1280 frames
+         carry none of it
+     5 · text links and fold toggles become rows
+
+   `min-height` rather than `height` throughout: a control whose label wraps has to be allowed to
+   grow, and 44 is a floor, not a size.
+   ============================================================================================== */
+
+/* ── 1 · buttons. `.btn` is ~40 px today and `.btn.sm` is 28; the padding stays the shipped one
+   bar the two places where a 44 px box with 5 px of vertical padding would look like a mistake. */
+.tt-touch .btn { min-height: 44px; }
+.tt-touch .btn.sm { min-height: 44px; padding: 5px 13px; }
+/* Dashboard rows set their own smaller pair (`.ov-act .btn.sm { padding: 4px 10px; font-size: .76rem }`
+   in dashboard.css, which is page CSS and therefore loads AFTER app.css). The rule has to name it,
+   or the Dashboard's own actions stay at 24 px — and the build's `@media (pointer: coarse)` block
+   has to come after the page stylesheets for the same reason. REPORT.md carries this. */
+.tt-touch .ov-act .btn.sm { min-height: 44px; padding: 5px 13px; }
+
+/* An icon-only button is 44 × 44, not 44 × 26. `.btn-ico` is the one new class in the round: an
+   icon-only `.btn.sm.ghost` in the shipped markup carries nothing that tells it from a labelled
+   one, and a width cannot be set without a selector. Open question in REPORT.md, with a lean. */
+.tt-touch .btn.btn-ico {
+  width: 44px; min-width: 44px; padding: 0; justify-content: center; font-size: 1rem;
+}
+
+/* ── 2 · 8 px between adjacent targets, wherever the shipped gap is under it. */
+.tt-touch .ov-chips { gap: 8px; }
+.tt-touch .rnd-cloud { gap: 8px; }        /* the tag cloud's gap is inline in Metadata.kt today */
+.tt-touch .usr-d-act { gap: 8px; }
+.tt-touch .usr-foot { gap: 8px 18px; }
+
+/* ── 3 · fields and selects at 16 px, so iOS Safari does not zoom the page on focus. The label, the
+   hint and the field's own `.mono` all keep their sizes; only the editable text grows. */
+.tt-touch .input,
+.tt-touch .select,
+.tt-touch select.input {
+  font-size: 16px; min-height: 44px;
+}
+/* A 16 px select with a long option must cut the text short rather than widen the card. */
+.tt-touch select.input { max-width: 100%; text-overflow: ellipsis; }
+
+/* ── 5 · the in-page tab strip. 26 px today; the underline stays on the box's bottom edge. */
+.tt-touch .tabs2 a,
+.tt-touch .tabs2 span {
+  min-height: 44px; display: inline-flex; align-items: center; padding: 0 6px;
+}
+
+/* ── 5 · the fold toggles and the text buttons beside them. The brief names `.usr-fold-btn`;
+   `.usr-det-btn` (*Details ▾*) and `.usr-plusn` (*+ N devices*) are the same control with another
+   name, and leaving them at 20 px would answer the brief and not the problem. REPORT.md lists the
+   two additions. */
+.tt-touch .usr-fold-btn,
+.tt-touch .usr-det-btn {
+  min-height: 44px; display: inline-flex; align-items: center;
+}
+.tt-touch .usr-plusn { min-height: 44px; }
+/* The intro's toggle sits at the end of a sentence; as a 44 px row it needs the sentence's leading
+   back, or the paragraph's last line and the button fight for the same space. */
+.tt-touch .usr-intro .usr-fold-btn { margin-left: 8px; vertical-align: middle; }
+
+/* ── 5 · the drawer's *Sign out*: a full-width 44 px row at the foot of the status box, not a
+   52 × 18 px link. Shell.kt sets this element's colour and size in an INLINE style, which no
+   stylesheet can override — the build has to move those two declarations into CSS first.
+   REPORT.md carries that as a build note. */
+.tt-touch #logout-btn {
+  /* Its parent is `.status .row`, a flex container, so an anchor sized by its content would be a
+     44 px-tall row 52 px wide — a stripe, not a row. Only in the PNG was that visible: the hairline
+     above it stopped three quarters of the way across the box. */
+  display: flex; flex: 1; align-items: center; min-height: 44px;
+  margin: 4px -12px -11px; padding: 0 12px;
+  border-top: 1px solid var(--line);
+  font-size: .9rem; color: var(--ink-soft);
+}
+
+/* ── 5 · the checkbox gets a 44 px label row, the box is drawn at 22 px, and the whole label is
+   the target. 13 × 13 px today. */
+.tt-touch .usr-ctl-lbl { min-height: 44px; gap: 10px; }
+.tt-touch .usr-ctl-lbl input[type="checkbox"] { width: 22px; height: 22px; flex: none; margin: 0; }
+
+/* ── 1 · the switch keeps its shipped 44 × 25 look and gains a 44 px-tall hit area.
+   IT HAS TO BE `::before`: `.toggle::after` is the knob (wf.css), and a second `::after` would
+   replace it. The one place in this round where the shipped component dictates which pseudo-element
+   the rule may use. */
+.tt-touch .toggle::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  height: 44px;
+}
+
+/* ── 1 · the segmented controls. Contiguous by design — `.seg`'s children share borders and
+   `.seg-pill`'s sit 3 px apart inside one pill — so they are 44 px tall and NOT 8 px apart. That is
+   the one deliberate exception to clause 2 and it is an open question in REPORT.md, with a lean. */
+.tt-touch .seg span { min-height: 44px; display: inline-flex; align-items: center; }
+.tt-touch .seg-pill button { min-height: 44px; }
+.tt-touch .theme-seg button { height: 44px; }
+
+/* ── 1 · the shell's own controls. The brief's table does not name them, but the drawer frame it
+   asks for is made of them: a nav row is 40 px today, the search pill 36, the group toggle 22.
+   REPORT.md lists these three as additions to the brief's list. */
+.tt-touch .app-side a.nav { min-height: 44px; }
+.tt-touch .app-side .group-label.group-toggle { min-height: 44px; }
+.tt-touch .cmdk-pill { min-height: 44px; }
+
+/* ── option A's chips: visibly 44 px. What you see is what you can hit. */
+.tt-touch .chip { min-height: 44px; padding: 4px 14px; }
+
+
+/* ==============================================================================================
+   3 · OPTION B — the chips, and only the chips
+
+   B is A with these four declarations added. The chip is drawn 36 px tall, and an `::after` carries
+   a 44 px hit area that reaches 4 px past the chip on every side. With §2's 8 px gap in both
+   directions, two neighbours' hit areas meet exactly along one edge and never overlap — which is
+   the property that makes a 36 px chip honest rather than a 36 px chip with a lie under it.
+
+   `.chip` has NO `::before` and NO `::after` anywhere in the repository today (grepped across
+   design/**.css and src/wasmJsMain; the near miss is `.select::after`, the ⌄ chevron, on a
+   different class). So the hit area is free to be `::after`.
+   ============================================================================================== */
+
+.tt-touch.tt-touch-b .chip,
+.tt-touch .tt-touch-b .chip {
+  min-height: 36px; padding: 4px 12px; position: relative;
+}
+.tt-touch.tt-touch-b .chip::after,
+.tt-touch .tt-touch-b .chip::after {
+  content: ''; position: absolute; left: -4px; right: -4px; top: 50%; transform: translateY(-50%);
+  height: 44px;
+}

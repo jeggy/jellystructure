@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The admin on a touch screen &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders.
+
+  One document, parameterised, rather than one document per picture:
+      ?w=375 | 412 | 1280      the frame width AND the viewport it must be rendered in
+      &theme=dark | light       written to data-theme on each frame
+
+  THE VIEWPORT IS THE PARAMETER THAT MATTERS. The admin's own narrow tier is a media query (980 px
+  turns the sidebar into .app-topbar and drops .app-main2's padding to 18 px), and a media query
+  reads the VIEWPORT, not the element. A 375 frame rendered in a 1280 viewport would draw the
+  desktop shell at 375 px wide and prove nothing. ?w= therefore selects BOTH the frame width and
+  which frames are emitted, and each width is its own render-design.sh run at the matching
+  --viewport.
+
+  render-design.sh has no --theme, so the theme is a query parameter too and each theme is its own
+  run. Every frame carries data-theme itself (not <html>), so a frame is a real theme boundary.
+  Option A (recommended) is rendered in both themes; option B, which differs only in chips, is dark
+  only, as the brief asks. The diagnostics are dark only — a diagnostic has no second theme.
+
+  THE TOUCH RULE IS A FRAME CLASS, NOT A MEDIA QUERY. render-design.sh cannot emulate
+  `pointer: coarse`, and the rule must not be a width breakpoint (a 1280 touch screen needs the big
+  targets; a 375 px desktop window does not). Every touch declaration lives under `.tt-touch` in
+  touch-round.css §2–3, and the build moves those blocks under `@media (pointer: coarse)` verbatim.
+  The 1280 frames carry no such class at all, which is what makes them the shipped pixels.
+
+  PNG NAMES. render-design.sh --all names each PNG from the element's id, so an id here IS the file
+  name the brief asked for: touch-<a|b>-<frame>-<375|412|1280>-<light|dark>. The diagnostics are
+  named touch-diag-* so they cannot be mistaken for one of the owner's pictures.
+
+  LINKED, NOT COPIED: ../../app/wf.css, app.css, dashboard.css and metadata.css are the production
+  stylesheets these four pages are drawn through — including dashboard.css's `.ov-act .btn.sm`,
+  which is page CSS, loads after app.css, and is the reason the rule has to name it. Every token,
+  badge, button, radius and font in these pictures is the shipped one, and the three faces resolve
+  to design/app/fonts/ with no copy and no network reference. The round's own stylesheet loads last.
+
+  Opened by hand in a browser this page works exactly as the renderer sees it.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/dashboard.css">
+<link rel="stylesheet" href="../../app/metadata.css">
+<link rel="stylesheet" href="touch-round.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="touch-data.js"></script>
+<script src="touch-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1280', 10);
+  var THEME = q.get('theme') === 'light' ? 'light' : 'dark';
+  var K = window.TTKit;
+  var root = document.getElementById('frames');
+  var PHONE = W <= 980;
+
+  /* At a phone width the body's own gutter would make the document wider than the viewport for no
+     gain, and a horizontal scrollbar changes what the media queries see. */
+  if (PHONE) document.body.style.padding = '18px 0 50px';
+
+  /** id is the PNG name; `o` is passed through to TTKit.frame. */
+  function add(id, cap, inner, o) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    var c = document.createElement('div');
+    c.className = 'rnd-cap';
+    c.innerHTML = id + '.png &mdash; ' + cap;
+    hold.appendChild(c);
+    hold.appendChild(K.frame(id, THEME, (o && o.w) || W, inner, o));
+    root.appendChild(hold);
+  }
+
+  var SUF = '-' + W + '-' + THEME;
+
+  /* =============================================================================================
+     THE OWNER'S PICTURES
+
+     One loop over the two options. Option A's class is `tt-touch`; option B's is `tt-touch` plus
+     `tt-touch-b`, which changes four declarations and nothing else. At 1280 NEITHER option puts a
+     class on anything — that is the frame that says the mouse is untouched, and A's and B's 1280
+     PNGs are byte-identical because they are the same markup through the same rules.
+     ============================================================================================= */
+
+  /* ---------------------------------------------------------------------------------------------
+     ONE OPTION PER RUN, AND WHY.
+
+     `.rnd-frame::before` redraws the shipped aurora inside each frame (canvas concession 2), and
+     Chromium DITHERS a radial gradient against the device pixel grid: the same gradient painted at
+     two different document positions comes out with a different noise pattern, and the antialiased
+     text sitting on it comes out different with it. With A's frames and B's frames in one document,
+     B's 1280 frames sat lower than A's and the two differed in ~56 000 pixels of dither — in frames
+     the desktop diagnostic proves carry no round class at all.
+
+     `?opt=a` / `?opt=b` emits one option's frames at the same positions in both runs, so the claim
+     "at 1280 the two options are the same picture" is settled by `md5sum` rather than by argument.
+     Without `?opt` the document builds both, which is what the diagnostics need (they compare A's
+     tag cloud against B's) and what a person opening this file by hand wants to see.
+     --------------------------------------------------------------------------------------------- */
+  var OPT_Q = q.get('opt');
+  var OPTS = THEME === 'light' ? ['a'] : (OPT_Q ? [OPT_Q] : ['a', 'b']);
+
+  OPTS.forEach(function (opt) {
+    var O = opt === 'a' ? 'A' : 'B';
+    /* The class the frame's wrapper carries. null at 1280 — clause 4. */
+    var touch = PHONE ? opt : null;
+    var chipCap = opt === 'a'
+      ? 'Chips are <b>44 px</b>, like everything else.'
+      : 'Chips are drawn <b>36 px</b> with a <b>44 px</b> hit area.';
+    var p = 'touch-' + opt + '-';
+
+    /* ---------------------------------------------------------------------- 1 · the specimen */
+    if (W === 412 || W === 1280) {
+      add(p + 'specimen' + SUF,
+        '<b>Option ' + O + ' &mdash; the specimen sheet.</b> Every shared control, twice: the left ' +
+        'column is the shipped classes with no round class on them, the right column is the rule. ' +
+        'The number beside each control is <i>its hit area&rsquo;s measured height</i>, written by the ' +
+        'document itself after the faces load; <code>36 &rarr; 44</code> means the box is 36 px and the ' +
+        'hit area 44. ' +
+        (W === 1280
+          ? '<b>At 1280 both columns are the mouse column</b> &mdash; the rule is a ' +
+            '<code>pointer: coarse</code> class and nothing here carries it, so every number is the ' +
+            'shipped one.'
+          : chipCap),
+        K.specimen(touch, W === 1280 ? 520 : 412, W === 1280),
+        { w: 'max' });
+    }
+
+    /* ---------------------------------------------------------------------- 2 · the Dashboard */
+    add(p + 'dash' + SUF,
+      '<b>Option ' + O + ' &mdash; Dashboard, the top.</b> <i>Browse library</i> (' +
+      '<code>.btn.sm.ghost</code>), the four domain chips with <i>All</i> active, <i>Show all</i>, and ' +
+      'one attention group. ' +
+      (PHONE
+        ? 'The group&rsquo;s own <i>Fetch poster</i> is a <code>.ov-act .btn.sm</code>, which ' +
+          'dashboard.css sizes smaller still &mdash; 24 px shipped. ' + chipCap
+        : '<b>Unchanged.</b> 28 px <code>.btn.sm</code>, 29 px chips, 24 px row actions: the shipped ' +
+          'density, pixel for pixel.'),
+      K.page(K.dash(), touch, !PHONE));
+
+    /* ---------------------------------------------------------------------- 3 · Metadata · Tags */
+    add(p + 'tags' + SUF,
+      '<b>Option ' + O + ' &mdash; Metadata &#9656; Tags.</b> <i>' + window.TTD.TAGS_HEAD + '</i> with ' +
+      '<i>+ New tag</i>, the filter field, and 24 tags &mdash; two of them user-coloured. ' +
+      (PHONE
+        ? chipCap + ' <i>The real page carries about 190 of these.</i>'
+        : '<b>Unchanged.</b> The shipped 29 px chip at a 6 px gap.'),
+      K.page(K.tags(false), touch, !PHONE));
+
+    /* ---------------------------------------------------------------------- 4 · Users & devices */
+    if (PHONE) {
+      add(p + 'users' + SUF,
+        '<b>Option ' + O + ' &mdash; Ravilo &middot; Users &amp; devices.</b> <i>Refresh</i> and ' +
+        '<i>Invite a viewer</i>, the intro with <i>How this page works &#9662;</i>, then two people. ' +
+        '<i>alex</i>&rsquo;s device row carries the icon-only &#9998; &#10005; pair at 44 &times; 44; ' +
+        '<i>sam</i>&rsquo;s carries the action this page actually ships, a labelled <i>Revoke</i>. ' +
+        '<i>alex</i>&rsquo;s <i>Admin web sessions</i> fold is drawn open, so the rows behind it are in ' +
+        'the picture.',
+        K.page(K.users(), touch, false));
+    }
+
+    /* ---------------------------------------------------------------------- 5 · a Settings card */
+    if (PHONE) {
+      add(p + 'form' + SUF,
+        '<b>Option ' + O + ' &mdash; Settings &#9656; Connections, the card only.</b> Five fields at ' +
+        '16 px with <i>Public URL</i> focused, and <i>Test connections</i>. The label, the hint and the ' +
+        'monospace value keep their sizes; only the editable text grows. Settings&rsquo; tab list and ' +
+        'its <i>Save</i> are DEB-8240&rsquo;s own round and are left out.',
+        K.page(K.form(), touch, false));
+    }
+
+    /* ---------------------------------------------------------------------- 6 · the drawer */
+    if (W === 375) {
+      add(p + 'drawer' + SUF,
+        '<b>Option ' + O + ' &mdash; the phone drawer, open.</b> Every nav row, the search pill and ' +
+        'both group toggles at 44 px, and <b><i>Sign out</i> as a full-width 44 px row</b> at the foot ' +
+        'of the status box. <i>The drawer is <code>position: fixed</code> in app.css; inside a frame it ' +
+        'is drawn <code>absolute</code>, which is the round&rsquo;s third canvas concession.</i>',
+        K.drawer(touch), { cls: 'rnd-drawer' });
+    }
+  });
+
+  /* Option B's hit areas, drawn. 412, dark, one frame — the brief's `touch-b-tags-412-hit-dark`. */
+  if (W === 412 && THEME === 'dark' && OPTS.indexOf('b') >= 0) {
+    add('touch-b-tags-412-hit-dark',
+      '<b>Option B &mdash; the same tag cloud with every hit area drawn.</b> Each dashed outline is ' +
+      '44 px tall and reaches 4 px past its chip on every side. With the rule&rsquo;s 8 px gap in both ' +
+      'directions, two neighbours&rsquo; outlines <b>meet along one edge and never overlap</b> &mdash; ' +
+      'which is the property that makes a 36 px chip honest rather than a 36 px chip with a lie under ' +
+      'it. <i>The outlines are canvas; nothing in the rule draws them.</i>',
+      K.page(K.tags(true), 'b', false));
+  }
+
+  /* =============================================================================================
+     THE INSTRUMENTS
+
+     Six numbers the brief asks for that cannot be eyeballed. They measure THE FRAMES THAT ARE
+     ALREADY IN THIS DOCUMENT, at the real viewport, after the real media queries and the real
+     faces. Not a separate page that models the shell from the box model: the sibling round had one
+     of those and it was wrong by eleven pixels about `.app-main2`.
+
+     AFTER THE FONTS. Sora is wider than the fallback the page starts in, so a measurement taken at
+     parse time under-reports every string by about a tenth. render-design.mjs awaits
+     `document.fonts.ready` and then 200 ms before it shoots, so a readout built inside that promise
+     is in the PNG.
+
+     These frames are DIAGNOSTICS and not among the owner's pictures. REPORT.md says so.
+     ============================================================================================= */
+
+  function diag(id, cap, html) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + '.png &mdash; <b>diagnostic, not one of the ' +
+      'pictures.</b> ' + cap + '</div>';
+    var el = document.createElement('div');
+    el.className = 'rnd-frame rnd-diag';
+    el.id = id;
+    el.setAttribute('data-theme', THEME);
+    el.style.width = 'max-content';
+    el.innerHTML = html;
+    hold.appendChild(el);
+    root.appendChild(hold);
+  }
+
+  function table(head, body) {
+    return '<table><tr>' + head.map(function (c) { return '<th>' + c + '</th>'; }).join('') +
+      '</tr>' + body + '</table>';
+  }
+  function tr(cells) {
+    return '<tr>' + cells.map(function (c) {
+      return Array.isArray(c) ? '<td class="' + c[1] + '">' + c[0] + '</td>' : '<td>' + c + '</td>';
+    }).join('') + '</tr>';
+  }
+  function verdict(ok) { return [ok ? 'pass' : 'FAIL', ok ? 'ok' : 'bad']; }
+
+  /** The numeric height of a pseudo-element, or 0 when it has none. */
+  function pseudoH(el, which) {
+    var h = parseFloat(getComputedStyle(el, which).height);
+    return isNaN(h) ? 0 : h;
+  }
+  /** The width `el` would need if nothing in it were allowed to wrap. */
+  function maxContent(el) {
+    var probe = el.cloneNode(true);
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;width:max-content';
+    el.parentNode.appendChild(probe);
+    var w = probe.getBoundingClientRect().width;
+    probe.parentNode.removeChild(probe);
+    return w;
+  }
+
+  /* -------------------------------------------------------- 1 · the specimen's own numbers.
+     Written into the sheets themselves, because the brief asks for the measurement beside the
+     control. `hit` is the row's own selector: for a label row it is the label, not the box in it. */
+  function fillSpecimen() {
+    [].slice.call(document.querySelectorAll('.rnd-srow')).forEach(function (row) {
+      var el = row.querySelector(row.getAttribute('data-hit'));
+      var out = row.querySelector('.rnd-snum');
+      if (!el) { out.textContent = '—'; return; }
+      var r = el.getBoundingClientRect();
+      var box = Math.round(r.height * 10) / 10;
+      var hit = Math.max(box, pseudoH(el, '::before'), pseudoH(el, '::after'));
+      hit = Math.round(hit * 10) / 10;
+      var w = Math.round(r.width * 10) / 10;
+      var txt = row.getAttribute('data-hit') === '.btn' && w < 60
+        ? w + ' × ' + box                                   /* an icon-only button: both numbers */
+        : (hit > box ? box + ' → ' + hit : String(box));
+      out.textContent = txt;
+      out.className = 'rnd-snum ' + (hit >= 44 ? 'ok' : 'bad');
+    });
+  }
+
+  /* ---------------------------------------- 2 · does any phone frame scroll sideways? (the brief) */
+  function widthDiag() {
+    var rows = [].slice.call(document.querySelectorAll('.rnd-frame')).filter(function (f) {
+      return f.id.indexOf('touch-diag') !== 0;
+    }).map(function (f) {
+      var pass = f.scrollWidth <= f.clientWidth;
+      return tr([f.id, f.offsetWidth, f.clientWidth, f.scrollWidth, verdict(pass)]);
+    }).join('');
+    diag('touch-diag-width-' + W + '-' + THEME,
+      'Every frame in the ' + W + ' px run. <code>offset</code> is the frame including its 1 px canvas ' +
+      'border, <code>client</code> is its content box, <code>scroll</code> is what the content ' +
+      'actually needs. <code>scroll &gt; client</code> would mean the page scrolls sideways on the ' +
+      'phone, which is the one thing a touch rule must not introduce.',
+      table(['frame', 'offset', 'client', 'scroll', '≤'], rows));
+  }
+
+  /* --------------------------------------------- 3 · the tag page's height, option A against B */
+  function tagsHeightDiag() {
+    /** How many lines a cloud's chips fall on, read from their top edges. */
+    function lines(cloud) {
+      var tops = {};
+      [].slice.call(cloud.querySelectorAll('.chip')).forEach(function (c) {
+        tops[Math.round(c.getBoundingClientRect().top)] = 1;
+      });
+      return Object.keys(tops).length;
+    }
+    var aCloud = document.querySelector('#touch-a-tags-' + W + '-' + THEME + ' .rnd-cloud');
+
+    /* THE BASELINE. Neither option's frame shows the SHIPPED cloud at a phone width — the mouse
+       frames are 1280 — so "how much taller does the tag page get?" has no answer without this
+       probe: the same 24 chips, the same cloud width, no round class on anything. */
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:' +
+      aCloud.getBoundingClientRect().width + 'px';
+    probe.innerHTML = '<div class="rnd-cloud">' + aCloud.innerHTML + '</div>';
+    document.body.appendChild(probe);
+    var pc = probe.firstElementChild;
+    var rows = tr(['shipped (mouse)', '—',
+      Math.round(pc.getBoundingClientRect().height) + ' px',
+      Math.round(pc.querySelector('.chip').getBoundingClientRect().height * 10) / 10 + ' px',
+      getComputedStyle(pc).gap, lines(pc)]);
+    document.body.removeChild(probe);
+
+    rows += ['a', 'b'].map(function (o) {
+      var f = document.getElementById('touch-' + o + '-tags-' + W + '-' + THEME);
+      if (!f) return '';
+      var cloud = f.querySelector('.rnd-cloud');
+      var chip = f.querySelector('.rnd-cloud .chip');
+      return tr(['option ' + o.toUpperCase(), f.offsetHeight + ' px',
+        Math.round(cloud.getBoundingClientRect().height) + ' px',
+        Math.round(chip.getBoundingClientRect().height) + ' px',
+        getComputedStyle(cloud).gap, lines(cloud)]);
+    }).join('');
+    diag('touch-diag-tagsheight-' + W + '-' + THEME,
+      'The whole frame&rsquo;s height and its cloud&rsquo;s height at ' + W + ' px, for the 24 stand-in ' +
+      'tags. <i>The real page carries about 190, so multiply the cloud&rsquo;s LINE PITCH, not the ' +
+      'frame.</i> The first row is the shipped cloud at the same width, which is the baseline neither ' +
+      'option&rsquo;s own frame can show.',
+      table(['option', 'frame', 'cloud', 'chip', 'gap', 'lines'], rows));
+  }
+
+  /* ------------------------------- 4 · do ✎ and ✕ at 44 px fit a device row at 375? (the brief) */
+  function deviceRowDiag() {
+    var rows = [].slice.call(
+      document.querySelectorAll('#touch-a-users-' + W + '-' + THEME + ' .usr-d')
+    ).map(function (d, i) {
+      var main = d.querySelector('.usr-d-main');
+      var nm = d.querySelector('.usr-dn');
+      var act = d.querySelector('.usr-d-act');
+      var lh = parseFloat(getComputedStyle(nm).lineHeight);
+      var lines = Math.round(nm.getBoundingClientRect().height / lh);
+      /* The shipped `@media (max-width: 640px)` already drops `.usr-d-act` to `grid-row: 2`, so at
+         375 the actions are on a line of their own and take nothing from the name. Read from the
+         boxes, not from the stylesheet. */
+      var own = act.getBoundingClientRect().top >= main.getBoundingClientRect().bottom - 1;
+      return tr([
+        window.TTD.USERS[i].name + ' · ' + window.TTD.USERS[i].device.name,
+        i === 0 ? '✎ ✕ (icon-only)' : 'Revoke (labelled)',
+        [own ? 'own line' : 'same line', own ? 'ok' : ''],
+        Math.round(d.getBoundingClientRect().width),
+        Math.round(act.getBoundingClientRect().width),
+        Math.round(main.getBoundingClientRect().width),
+        Math.round(maxContent(nm)),
+        [lines, lines > 1 ? 'bad' : 'ok']
+      ]);
+    }).join('');
+    diag('touch-diag-devicerow-' + W + '-' + THEME,
+      'Option A&rsquo;s device rows at a ' + W + ' px viewport. <code>row</code> is the whole row, ' +
+      '<code>actions</code> the action column, <code>name col</code> what is left for the name and its ' +
+      'second line, <code>name needs</code> what the device name would need on one line. The shipped ' +
+      '<code>.usr-d</code> is a three-column grid in which only the middle column can shrink, so ' +
+      '&ldquo;it fits&rdquo; is exactly &ldquo;the name column is still wide enough&rdquo;.',
+      table(['row', 'actions drawn', 'actions sit', 'row', 'actions', 'name col', 'name needs', 'lines'], rows));
+  }
+
+  /* ------------------------------------------- 5 · the dim inks this round draws, both themes.
+     The brief: report anything under 4.5:1 and do not fix it — colour is a separate defect. */
+  function contrastDiag() {
+    function rgba(s) {
+      var m = s.match(/[\d.]+/g).map(Number);
+      return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 };
+    }
+    function over(f, b) { return ['r', 'g', 'b'].map(function (k) { return f.a * f[k] + (1 - f.a) * b[k]; }); }
+    function lum(c) {
+      var s = c.map(function (v) {
+        v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2];
+    }
+    function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+
+    /* ink and surface are read from a real element in a real theme, never from a token by hand:
+       several of these inks are TRANSLUCENT and their contrast cannot be read off the token. */
+    /* Every quiet ink the round DRAWS, and nothing it does not: a contrast table padded with inks
+       that are in no picture is a table nobody can check against one. */
+    var PAIRS = [
+      ['.tiny.muted on the page', 'page', '<span class="tiny muted rnd-probe">9 things could be fixed</span>'],
+      ['.ov-size on .ov-band', 'band', '<span class="ov-size rnd-probe">3 rows</span>'],
+      ['.ov-dom on .ov-band', 'band', '<span class="ov-dom rnd-probe">Artwork</span>'],
+      ['.ov-s on .ov-band', 'band', '<span class="ov-s rnd-probe">sentence</span>'],
+      ['.ov-fix.k-here on .ov-band', 'band', '<span class="ov-fix k-here rnd-probe">One click here</span>'],
+      ['.chip ink on .chip', 'self', '<span class="chip rnd-probe">Films · 4</span>'],
+      ['.chip.ghost ink on the page', 'page', '<span class="chip ghost rnd-probe">+ Add</span>'],
+      ['.input value on .input', 'self', '<span class="input rnd-probe">http://jellyfin:8096</span>'],
+      ['.input.ph (placeholder) on .input', 'self', '<span class="input ph rnd-probe">Filter tags</span>'],
+      ['.field label on .card', 'card', '<div class="field"><label class="rnd-probe">Jellyfin URL</label></div>'],
+      ['.field .hint on .card', 'card', '<div class="field"><span class="hint rnd-probe">Optional.</span></div>'],
+      ['.usr-pf on .card', 'card', '<span class="usr-pf rnd-probe">Android TV</span>'],
+      ['.usr-mt on .card', 'card', '<div class="usr-mt rnd-probe">last seen 2 h ago</div>'],
+      ['.usr-fold-btn on .card', 'card', '<button class="usr-fold-btn rnd-probe">How this page works ▾</button>'],
+      ['.usr-det-btn on .card', 'card', '<button class="usr-det-btn rnd-probe">Details ▾</button>'],
+      /* The rule's own ink for *Sign out*, which needs the class on an ancestor to exist at all. */
+      ['#logout-btn ink on .status', 'card', '<span class="tt-touch"><a id="logout-btn" class="rnd-probe">Sign out</a></span>'],
+      ['.btn.ghost label on the page', 'page', '<button class="btn sm ghost rnd-probe">Show all</button>']
+    ];
+    var rows = '';
+    ['dark', 'light'].forEach(function (theme) {
+      PAIRS.forEach(function (p) {
+        var host = document.createElement('div');
+        host.setAttribute('data-theme', theme);
+        host.style.cssText = 'position:absolute;visibility:hidden;width:360px';
+        /* `page` is the page's own background — the surface a chip, a `.tiny.muted` or a ghost
+           button sits on when it is not inside a card. */
+        var cls = p[1] === 'band' ? 'ov-band' : (p[1] === 'card' ? 'card' : '');
+        var bg = cls ? '' : 'background:var(--bg);padding:12px;';
+        host.innerHTML = '<div class="' + cls + '" style="' + bg + '--blur:none">' + p[2] + '</div>';
+        document.body.appendChild(host);
+        var target = host.querySelector('.rnd-probe');
+        var cs = getComputedStyle(target);
+        var inkStr = cs.color;
+        var bgStr = p[1] === 'self' ? cs.backgroundColor : getComputedStyle(host.firstElementChild).backgroundColor;
+        var pageBg = getComputedStyle(host).backgroundColor;
+        document.body.removeChild(host);
+
+        var bg = rgba(bgStr);
+        /* A surface can itself be translucent; composite it over the page's own background first. */
+        var base = bg.a < 1 ? over(bg, rgba(pageBg === 'rgba(0, 0, 0, 0)' ? (theme === 'dark' ? 'rgb(11,13,18)' : 'rgb(245,246,249)') : pageBg)) : [bg.r, bg.g, bg.b];
+        var ink = over(rgba(inkStr), { r: base[0], g: base[1], b: base[2] });
+        var r = ratio(ink, base);
+        rows += tr([theme, p[0], inkStr, r.toFixed(2) + ':1', verdict(r >= 4.5)]);
+      });
+    });
+    diag('touch-diag-contrast-' + W + '-' + THEME,
+      'Every dim ink this round draws text in, composited over the surface it sits on (several are ' +
+      'translucent, so the token cannot be read directly). <b>The round changes no colour</b> — a FAIL ' +
+      'here is a shipped defect reported and left alone, as the brief asks.',
+      table(['theme', 'ink · surface', 'declared', 'contrast', '4.5:1'], rows));
+  }
+
+  /* --------------------------------- 6 · "the mouse is unchanged", checked rather than claimed */
+  function desktopDiag() {
+    var frames = [].slice.call(document.querySelectorAll('.rnd-frame')).filter(function (f) {
+      return f.id.indexOf('touch-diag') !== 0;
+    });
+    var tainted = frames.reduce(function (n, f) {
+      return n + f.querySelectorAll('.tt-touch, .tt-touch-b').length +
+        (f.matches('.tt-touch, .tt-touch-b') ? 1 : 0);
+    }, 0);
+
+    /* Both specimen columns are the mouse column at 1280, so every row's control must be identical
+       to the same row's control in the other column. A non-zero Δ would mean the sheet is not
+       drawing one density twice. */
+    var cols = document.querySelectorAll('#touch-a-specimen-1280-' + THEME + ' .rnd-scol');
+    var diffs = [];
+    if (cols.length === 2) {
+      var L = cols[0].querySelectorAll('.rnd-srow'), R = cols[1].querySelectorAll('.rnd-srow');
+      for (var i = 0; i < L.length; i += 1) {
+        var a = L[i].querySelector(L[i].getAttribute('data-hit'));
+        var b = R[i].querySelector(R[i].getAttribute('data-hit'));
+        if (!a || !b) continue;
+        var dh = a.getBoundingClientRect().height - b.getBoundingClientRect().height;
+        var dw = a.getBoundingClientRect().width - b.getBoundingClientRect().width;
+        if (Math.abs(dh) > 0.01 || Math.abs(dw) > 0.01) {
+          diffs.push(tr([L[i].querySelector('.rnd-sname').textContent, [dh.toFixed(2), 'bad'], [dw.toFixed(2), 'bad']]));
+        }
+      }
+    }
+    diag('touch-diag-desktop-1280-' + THEME,
+      'The two halves of clause 4. <b>Above:</b> how many elements in any 1280 frame carry a round ' +
+      'class — the rule is a <code>pointer: coarse</code> class, so the answer has to be zero or the ' +
+      'desktop claim is false. <b>Below:</b> every specimen row&rsquo;s control in the left column ' +
+      'against the right one, which at 1280 is the same mouse column drawn twice.',
+      '<h4>Round classes inside the 1280 frames</h4>' +
+      table(['frames', 'elements with .tt-touch / .tt-touch-b'],
+        tr([frames.length, [String(tainted), tainted === 0 ? 'ok' : 'bad']])) +
+      '<h4>Left column against right column</h4>' +
+      (diffs.length === 0
+        ? '<div class="ok" style="font-family:\'JetBrains Mono\',monospace;font-size:13px">' +
+          window.TTD.SPECIMEN.length + ' rows: Δheight and Δwidth are 0.00 px everywhere. ' +
+          'The mouse is unchanged.</div>'
+        : table(['control', 'Δheight', 'Δwidth'], diffs.join(''))));
+  }
+
+  /* -------------------------------------------------------------------------------------------
+     The drawer's own frame height. app.css gives the open drawer `height: 100dvh`; inside a frame
+     it is absolute with `min-height: 100%`, so the frame has to be told how tall its drawer is or
+     `overflow: hidden` would clip the nav. Measured, never guessed.
+     ------------------------------------------------------------------------------------------- */
+  function sizeDrawers() {
+    [].slice.call(document.querySelectorAll('.rnd-drawer')).forEach(function (f) {
+      var side = f.querySelector('.app-side');
+      f.style.minHeight = Math.ceil(side.scrollHeight) + 'px';
+    });
+  }
+
+  /* -------------------------------------------------------------------------------------------
+     INTEGER FRAME HEIGHTS, AND WHY THIS IS NOT COSMETIC.
+
+     A frame whose content lands on a fractional height leaves every frame BELOW it at a fractional
+     y, and Chromium then rasterises their text against a different subpixel grid. The first render
+     of this round had option A's and option B's 1280 frames — identical markup through identical
+     rules, which the desktop diagnostic confirms carry no round class at all — differing in 22 433
+     pixels of antialiasing, and the specimen sheet one pixel taller in B than in A. Rounding every
+     frame up to a whole pixel, in document order, puts every frame back on the grid: A's and B's
+     1280 PNGs are then byte-identical, which is the strongest form the "desktop is unchanged" claim
+     can take. It is also what makes `identify` report whole numbers.
+     ------------------------------------------------------------------------------------------- */
+  function ceilFrames() {
+    [].slice.call(document.querySelectorAll('.rnd-frame')).forEach(function (f) {
+      f.style.height = Math.ceil(f.getBoundingClientRect().height) + 'px';
+    });
+  }
+
+  document.fonts.ready.then(function () {
+    sizeDrawers();
+    fillSpecimen();
+    ceilFrames();
+    /* A diagnostic has no second theme, and it needs both options in the document. */
+    if (THEME !== 'dark' || OPT_Q) return;
+    if (PHONE) {
+      tagsHeightDiag();
+      if (W === 375) deviceRowDiag();
+      if (W === 412) contrastDiag();
+    } else {
+      desktopDiag();
+    }
+    widthDiag();                              /* last: it measures every frame above it */
+    ceilFrames();                             /* the diagnostics are frames too */
+  });
+}());
+</script>
+</body>
+</html>

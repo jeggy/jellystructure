@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The admin on a touch screen &mdash; directions</title>
+<!-- Self-contained: no stylesheet link, no hosted font, no network reference of any kind. The faces
+     are the system's, because this document is read, not measured. -->
+<style>
+  :root { --ink:#12141b; --ink2:#262a35; --line:#d7dbe3; --acc:#4b3fd6; --bad:#8a2b1f; --ok:#126b4a; }
+  body { margin:0; background:#eceef2; color:var(--ink); font:15px/1.6 system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:40px 24px 80px; }
+  h1 { font-size:30px; line-height:1.15; margin:0 0 6px; letter-spacing:-.01em; }
+  h2 { font-size:21px; margin:38px 0 10px; letter-spacing:-.01em; }
+  h3 { font-size:16px; margin:24px 0 6px; }
+  p, li { color:var(--ink2); }
+  .lede { font-size:17px; color:var(--ink); }
+  table { border-collapse:collapse; width:100%; margin:10px 0 4px; font-size:14px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink2); }
+  th { color:var(--ink); font-weight:600; background:#e3e6ed; }
+  td.n { font-family:ui-monospace, monospace; white-space:nowrap; }
+  code { font-family:ui-monospace, monospace; font-size:13px; background:#e3e6ed; padding:1px 5px; border-radius:4px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin:14px 0; }
+  .card.rec { border-color:var(--acc); box-shadow:0 2px 14px rgba(75,63,214,.12); }
+  .tag { display:inline-block; font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+         color:#fff; background:var(--acc); border-radius:6px; padding:2px 8px; vertical-align:2px; margin-left:8px; }
+  .bad { color:var(--bad); font-weight:600; }
+  .ok { color:var(--ok); font-weight:600; }
+  ul { margin:6px 0 0; padding-left:20px; }
+  .q { background:#fff6e6; border:1px solid #e8cf9a; border-radius:10px; padding:14px 18px; margin:12px 0; }
+  .q b { color:var(--ink); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The admin on a touch screen</h1>
+<p class="lede">One size rule for every control on every admin page, drawn at phone width. Two options,
+which differ in one component: the chips.</p>
+
+<h2>What is fixed</h2>
+<p>These are not up for choice in this round; both options hold all five.</p>
+<ol>
+  <li><b>Every tappable control is at least 44 &times; 44 px</b>, measured on its hit area. Icon-only
+      buttons (&#9998; &#10005; &#9650; &#9660; &#8943;) are 44 &times; 44.</li>
+  <li><b>Adjacent targets are at least 8 px apart.</b></li>
+  <li><b>Text fields and selects use 16 px type</b>, so iOS Safari does not zoom the page on focus.
+      Labels and hints keep their size.</li>
+  <li><b>Mouse density is unchanged.</b> The rule is a <code>pointer: coarse</code> rule, not a width
+      breakpoint: a 1280 px touch screen gets the big targets and a 375 px desktop window does not.</li>
+  <li><b>Text links and fold toggles become rows.</b> <i>Sign out</i> in the drawer is a full-width
+      44 px row; every fold toggle is a 44 px-tall button; the checkbox gets a 44 px label row with the
+      box drawn at 22 px and the whole label tappable.</li>
+</ol>
+<p>Nothing in either option changes a word, a colour or a radius.</p>
+
+<h2>The two directions</h2>
+
+<div class="card rec">
+  <h3 style="margin-top:0">A &mdash; every control is visibly 44 px<span class="tag">recommended</span></h3>
+  <p>Buttons, chips, tabs and fields all grow to a 44 px box. What you see is what you can hit, which is
+  the only version of this rule that cannot be wrong on a device nobody has measured.</p>
+  <p><b>What it costs:</b> chip rows get taller. Measured on 24 stand-in tags at 412 px, the cloud goes
+  from 237 px to 408 px, and A&rsquo;s 6 px of extra side padding pushes one more line of chips than the
+  shipped cloud needs.</p>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">B &mdash; chips stay visibly smaller, with a 44 px hit area</h3>
+  <p>Buttons, tabs and fields are 44, exactly as in A. Chips are drawn <b>36 px</b> tall with an
+  invisible hit area that reaches 44 px, and 8 px gaps in both directions, so neighbouring hit areas
+  meet along one edge and never overlap. This is how Material sizes its chips (32 dp chip, 48 dp
+  target).</p>
+  <p><b>What it buys:</b> a denser tag page &mdash; 344 px against A&rsquo;s 408 at 412 px, and the
+  shipped line count at 375 px. <b>What it costs:</b> a pseudo-element hit area on <code>.chip</code>,
+  and a control whose drawn size is not its real size.</p>
+</div>
+
+<h2>How they compare</h2>
+<table>
+  <tr><th>&nbsp;</th><th>shipped</th><th>A</th><th>B</th></tr>
+  <tr><td><code>.btn.sm</code></td><td class="n">28 px</td><td class="n ok">44</td><td class="n ok">44</td></tr>
+  <tr><td>icon-only &#9998; / &#10005;</td><td class="n">36&times;28 / 34&times;28</td><td class="n ok">44&times;44</td><td class="n ok">44&times;44</td></tr>
+  <tr><td><code>.chip</code></td><td class="n">28.7 px</td><td class="n ok">44</td><td class="n">36, hit 44</td></tr>
+  <tr><td><code>.tabs2</code></td><td class="n">41.6 px</td><td class="n ok">44</td><td class="n ok">44</td></tr>
+  <tr><td><code>.input</code> / <code>select</code></td><td class="n">38&ndash;41.6 px, 14.4 px type</td><td class="n ok">44, 16 px</td><td class="n ok">44, 16 px</td></tr>
+  <tr><td><code>.toggle</code></td><td class="n">44&times;25</td><td class="n">25, hit 44</td><td class="n">25, hit 44</td></tr>
+  <tr><td><code>.usr-fold-btn</code></td><td class="n">20.5 px</td><td class="n ok">44</td><td class="n ok">44</td></tr>
+  <tr><td>drawer <i>Sign out</i></td><td class="n">52&times;18</td><td class="n ok">full-width 44</td><td class="n ok">full-width 44</td></tr>
+  <tr><td>tag cloud, 24 tags @412</td><td class="n">237 px, 7 lines</td><td class="n">408 px, 8</td><td class="n">344 px, 8</td></tr>
+  <tr><td>tag cloud, 24 tags @375</td><td class="n">272 px, 8 lines</td><td class="n">460 px, 9</td><td class="n">344 px, 8</td></tr>
+  <tr><td>Dashboard&rsquo;s 4 domain chips @375</td><td class="n">one line</td><td class="n bad">two lines</td><td class="n">one line</td></tr>
+  <tr><td>desktop at 1280</td><td class="n">&mdash;</td><td class="n ok">identical</td><td class="n ok">identical</td></tr>
+</table>
+<p>At 1280 the two options are not merely alike: their PNGs are <b>byte-identical</b>, because neither
+option puts a class on anything above the touch rule&rsquo;s own media query.</p>
+
+<h2>Every state the recommended direction holds</h2>
+<table>
+  <tr><th>state</th><th>what it shows</th></tr>
+  <tr><td>specimen</td><td>every shared control at mouse density beside the same control under the rule, each with its measured hit height</td></tr>
+  <tr><td>dash</td><td>a page bar, the domain chips with one active, an attention group, and the Dashboard&rsquo;s own smaller row buttons</td></tr>
+  <tr><td>tags</td><td>the densest chip surface in the admin, with two user-coloured tags</td></tr>
+  <tr><td>users</td><td>a page bar with two actions, a fold toggle in running text, a device row with icon-only actions, and an open fold of session rows</td></tr>
+  <tr><td>form</td><td>five 16 px fields with one focused, a hint, a monospace value, and a small button inside a card</td></tr>
+  <tr><td>drawer</td><td>the open phone sidebar: nav rows, the search pill, two group toggles, the theme segmented control, and <i>Sign out</i> as a row</td></tr>
+</table>
+<p>Each is drawn at 375 and 412 (the specimen at 412), in <b>both themes</b>, and the three page frames
+that carry chips or buttons are drawn again at 1280 to show the mouse untouched.</p>
+
+<h2>Decided in this round</h2>
+<ul>
+  <li><b>44, not 48.</b> It is Apple&rsquo;s minimum and it is what the four sibling rounds already drew.</li>
+  <li><b>A floor, not a size.</b> Every rule is <code>min-height</code>, so a control whose label wraps
+      still grows.</li>
+  <li><b>Segmented controls stay contiguous.</b> <code>.seg</code>, <code>.seg-pill</code> and
+      <code>.tabs2</code> are 44 px tall and not 8 px apart, because a segmented control that is
+      8 px apart is no longer a segmented control.</li>
+  <li><b>The switch keeps its look.</b> <code>.toggle</code> stays 44 &times; 25 and gains a 44 px hit
+      area, because growing it would change a component the owner has already seen everywhere.</li>
+</ul>
+
+<h2>Still open &mdash; for Bárður</h2>
+<div class="q"><b>1 &middot; Icon-only buttons need a marker class.</b> An icon-only
+<code>.btn.sm.ghost</code> carries nothing today that tells it from a labelled one, and
+&ldquo;44 &times; 44&rdquo; needs a width. The round draws it as <code>.btn-ico</code> (free of
+collisions). The lean: add the class where an icon-only button is drawn.</div>
+<div class="q"><b>2 &middot; Three shipped inline styles block the rule.</b> The drawer&rsquo;s
+<i>Sign out</i>, the tag cloud&rsquo;s gap, and several <code>&lt;select&gt;</code> font sizes are set
+in a <code>style=</code> attribute, which no stylesheet can override. They have to move into CSS before
+the rule can reach them.</div>
+<div class="q"><b>3 &middot; The <i>Other tags</i> cloud is not <code>.chip</code>.</b> It is an
+<code>&lt;a&gt;</code> with the chip&rsquo;s shape set inline. Unless it gains the class, the admin&rsquo;s
+biggest chip surface keeps its 29 px targets whichever option is chosen.</div>
+
+<h2>New strings</h2>
+<p><b>None.</b> This round adds no string, changes no wording, and keeps every
+&#9662; / &#9652; where it is.</p>
+
+</main>
+</body>
+</html>
