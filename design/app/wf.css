@@ -307,6 +307,109 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
 .field label { font-size: .76rem; font-weight: 600; letter-spacing: .02em; color: var(--ink-soft); text-transform: uppercase; }
 .field .hint { font-size: .76rem; color: var(--ink-soft); }
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   DEB-8240 — Settings saves from anywhere on a phone, and never loses an edit silently.
+   Spec: specs/requirements/settings-saves-from-anywhere-and-never-loses-an-edit.md (FR-1 … FR-10).
+   Drawing: design/incoming/2026-12-11-settings-on-a-phone/ (DEB-8249), direction A, §2–§4 of settings-save-round.css.
+   Ported without the canvas's concessions (`--blur: none`, `position: absolute`, `rnd-*`): the dialog, the dock and the drawer stay
+   `fixed`, and the glass stays on.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* FR-2 — a field whose value differs from what the server last sent, at every width (owner: every width). A border colour and an inset
+   bar: no box changes size, so nothing moves when a field becomes edited. */
+.set-edited { border-color: rgba(245,181,66,.55); box-shadow: inset 2px 0 0 var(--warn); }
+.toggle.set-edited { border-color: rgba(245,181,66,.55); }
+
+/* FR-9.1 — the refusal under a field. The bad ink `.badge.bad` uses in each theme (#ff8a7e; light #ad3528, DEB-8198), 4.5:1 on a card. */
+.set-hint-bad { color: #ff8a7e; }
+[data-theme="light"] .set-hint-bad { color: #ad3528; }
+
+/* FR-9.2 — a hint outside a `.field` (Notifications' `div.hint`, the API keys card's `p.hint`) takes a field hint's size and ink. */
+.set-section .hint { font-size: .76rem; color: var(--ink-soft); }
+
+/* The pill on Test connections, and the words after it (FR-9.3: a phone keeps the pill and drops the words). */
+.set-count { margin-left: 6px; background: var(--bad); color: #fff; border-radius: 99px; padding: 0 7px; font-size: .72rem; font-weight: 600; }
+.set-issues { display: none; }
+.set-issues.on { display: inline; }
+.set-tab .nav-badge { background: var(--bad); color: #fff; border-radius: 99px; padding: 0 6px; font-size: .7rem; font-weight: 600; flex-shrink: 0; }
+
+/* Processing's own note: shown while its draft differs (a class, so the phone can hide it — FR-6). */
+.pfx .set-pfnote { display: none; }
+.pfx .set-pfnote.set-pfshow { display: block; }
+
+/* The phone's strip, bar and the dialog are absent above 640 px — no box, no margin, no stacking context (FR-8). */
+.set-tabwrap, .set-bar { display: none; }
+.set-head { position: static; margin: 0; padding: 0; border: 0; background: none; }
+
+/* FR-5 — the leave dialog is the shipped modal (`.pair-back` + `.card.pair-modal`); these are its words and its two buttons, at every width.
+   The safe button is the primary: a dialog whose default action loses work is a dialog that loses work. */
+.set-leavecard { padding: 20px; }
+.set-leavebody { font-size: .9rem; line-height: 1.55; color: var(--ink); margin: 0 0 16px; }
+.set-leaveacts { display: flex; flex-wrap: wrap; gap: 10px; }
+.set-leaveacts .btn { min-height: 44px; flex: 1 1 auto; justify-content: center; }
+@media (min-width: 641px) { .set-leaveacts { flex-wrap: nowrap; justify-content: flex-end; } .set-leaveacts .btn { flex: 0 0 auto; min-height: 0; } }
+.set-leavestay { order: 2; }
+.set-leavego { color: #ff8a7e; border-color: rgba(255,111,97,.42); }
+[data-theme="light"] .set-leavego { color: #ad3528; border-color: rgba(173,53,40,.38); }
+/* One scrim, not two: with the drawer open beneath the dialog, the dialog's scrim is the page's. */
+body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
+
+@media (max-width: 640px) {
+  /* FR-1 — the eight tabs are one row of chips under the `.page-sub` line, where the rail starts on desktop. */
+  .set-rail { display: none; }
+  .set-tabwrap { display: block; position: relative; margin-bottom: 18px; }
+  /* Each edge fades only while there is more strip past it (the classes come off the strip's scroll). */
+  .set-tabwrap-r::after, .set-tabwrap-l::before { content: ''; position: absolute; top: 0; bottom: 0; width: 30px; pointer-events: none; z-index: 1; }
+  .set-tabwrap-r::after { right: -18px; background: linear-gradient(90deg, rgba(0,0,0,0), var(--bg) 78%); }
+  .set-tabwrap-l::before { left: -18px; background: linear-gradient(270deg, rgba(0,0,0,0), var(--bg) 78%); }
+  /* NO `scroll-snap-type` (scripts/check-mobile-css.sh keeps it out): a snap container re-snaps after a programmatic scrollLeft and eats the
+     strip's own padding, which drew the current chip with its first letter dissolving into the page. */
+  .set-tabs { display: flex; gap: 7px; margin: 0 -18px; padding: 2px 18px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -ms-overflow-style: none; }
+  .set-tabs::-webkit-scrollbar { display: none; }
+  .set-tab {
+    flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border-radius: var(--radius-s);
+    border: 1px solid var(--line-2); background: var(--fill-2); font-family: 'Sora', sans-serif; font-size: .85rem; font-weight: 600;
+    color: var(--ink-soft); white-space: nowrap; cursor: pointer;
+  }
+  /* The rail's own active treatment, so a column that becomes a row changes shape and not language. */
+  .set-tab.on { background: var(--hi-soft); border-color: rgba(123,110,240,.34); color: var(--acc-ink); }
+
+  /* The page bar's two buttons are the page's primary controls and a thumb's targets. */
+  #set-pagebar .btn { min-height: 44px; }
+  #set-pagebar #test-connections { flex: 1 1 auto; min-width: 0; justify-content: center; }
+  #set-pagebar #test-conn-label { overflow: hidden; text-overflow: ellipsis; }
+  .set-issues.on { display: none; }
+  .pfx .set-pfnote.set-pfshow { display: none; }
+
+  /* FR-3 — the save bar: `position: sticky; bottom: 0` at the END of the page content, not `fixed`, so it reserves its own room and never covers the
+     last card. z-index 85: above #dock-stack (80), below the drawer's backdrop (90) and the drawer (95). It is the bottom edge's owner. */
+  .set-bar.on {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px;
+    position: sticky; bottom: 0; z-index: 85;
+    margin: 24px -18px 0; padding: 11px 18px calc(11px + env(safe-area-inset-bottom, 0px));
+    background: var(--fill-2); border-top: 1px solid var(--line-2); box-shadow: 0 -10px 28px rgba(0,0,0,.30);
+  }
+  [data-theme="light"] .set-bar.on { box-shadow: 0 -10px 28px rgba(40,44,70,.16); }
+  .set-barmsg { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: 9px; font-size: .88rem; line-height: 1.4; color: var(--ink); }
+  .set-bartext { min-width: 0; }
+  /* Never state by colour alone: the dot sits beside a sentence that says the same in words. */
+  .set-bardot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--warn); box-shadow: 0 0 8px rgba(245,181,66,.6); }
+  .set-barlink { color: var(--acc-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+  .set-baracts { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; }
+  .set-barbtn { min-height: 44px; padding: 0 16px; }
+  .set-barsave { margin-left: auto; }
+  /* After a save the bar holds the result and nothing else. */
+  .set-bar-saved .set-barmsg { flex: 0 1 auto; justify-content: center; }
+  .set-bar-saved { justify-content: center; }
+  /* A refusal is the server's own words and it wraps; `.badge` is nowrap, which would push it off the bar's edge. */
+  .set-bar-refused .badge { white-space: normal; text-align: left; line-height: 1.45; padding: 6px 10px; }
+
+  /* FR-7 — the dock rises by the bar's measured height (published by Settings as --set-bar-h). FR-9.4 — the page's 120 px of bottom
+     padding is room for the dock, and the bar reserves its own, so the two do not stack. */
+  body.set-has-bar #dock-stack { bottom: calc(24px + var(--set-bar-h, 0px) + 12px); }
+  body.set-has-bar .app-main2 { padding-bottom: 0; }
+}
 .input, .select {
   background: var(--fill-2); border: 1px solid var(--line-2); border-radius: var(--radius-s);
   padding: 9px 12px; font-family: 'Sora', sans-serif; font-size: .9rem; color: var(--ink);

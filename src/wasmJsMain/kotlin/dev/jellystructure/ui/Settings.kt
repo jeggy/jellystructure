@@ -54,27 +54,23 @@ import dev.jellystructure.Router
 
 fun renderSettings(container: Element, scope: CoroutineScope, query: Map<String, String> = emptyMap()) {
     container.innerHTML = """
-        <div class="pagebar" id="set-pagebar">
-          <h1>Settings</h1>
-          <span class="spacer"></span>
-          <button id="test-connections" class="btn sm ghost"><span id="test-conn-label">Test connections</span><span id="test-conn-count" style="display:none;margin-left:6px;background:var(--bad);color:#fff;border-radius:99px;padding:0 7px;font-size:.72rem;font-weight:600"></span></button>
-          <button id="save-settings" class="btn primary">Save</button>
+        <div class="set-head">
+          <div class="pagebar" id="set-pagebar">
+            <h1>Settings</h1>
+            <span class="spacer"></span>
+            <button id="test-connections" class="btn sm ghost"><span id="test-conn-label">Test connections</span><span id="test-conn-issues" class="set-issues"> — issues found</span><span id="test-conn-count" class="set-count" style="display:none"></span></button>
+            <button id="save-settings" class="btn primary">Save</button>
+          </div>
         </div>
         <p class="page-sub">Configuration is persisted to <code>config.toml</code> on the server.</p>
         <div id="settings-msg" style="display:none;margin-bottom:14px"></div>
+        ${settingsTabStripHtml()}
 
         <div class="row" style="align-items:flex-start;gap:22px;flex-wrap:wrap">
 
-          <nav style="width:160px;flex-shrink:0;position:sticky;top:88px;">
+          <nav class="set-rail" style="width:160px;flex-shrink:0;position:sticky;top:88px;">
             <div style="display:flex;flex-direction:column;gap:2px;">
-              ${settingsNavItemHtml("connections", "Connections")}
-              ${settingsNavItemHtml("libraries", "Libraries")}
-              ${settingsNavItemHtml("processing", "Processing")}
-              ${settingsNavItemHtml("metadata", "Metadata")}
-              ${settingsNavItemHtml("downloads", "Download tools")}
-              ${settingsNavItemHtml("notifications", "Notifications")}
-              ${settingsNavItemHtml("ai", "AI")}
-              ${settingsNavItemHtml("advanced", "Advanced")}
+              ${SETTINGS_TAB_LABELS.entries.joinToString("\n              ") { (tab, label) -> settingsNavItemHtml(tab, label) }}
             </div>
           </nav>
 
@@ -740,6 +736,7 @@ ${aiSectionHtml()}
             <pre class="log" id="toml-preview" style="max-height:480px;font-size:.73rem;line-height:1.5"></pre>
           </div>
         </div>
+        <div class="set-bar" id="set-bar" role="status"></div>
     """.trimIndent()
 
     scope.launch {
@@ -747,12 +744,14 @@ ${aiSectionHtml()}
         if (response != null) populateForm(response)
         installLanguagePickerById("fallback-language")
         attachListeners(scope)
+        if (response != null) settingsRebaseline()   // DEB-8240 (FR-2) — what the server sent is what "unsaved" is measured from
     }
     scope.launch { loadApiKeysCard(scope) }
     wireMusicProvidersCard(scope)   // Phase 276 (FR-276-8)
     scope.launch { loadIngestCard() }
 
     wireSettingsTabs(container)
+    wireSettingsUnsaved(container, scope)   // DEB-8240 (FR-2, FR-3, FR-5)
     showTab(query["tab"]) // Phase 55 — URL-addressable tab (?tab=…), defaults to connections
 }
 
@@ -790,6 +789,18 @@ private fun arrBoxHtml(kind: String, label: String, kindBadge: String, urlPlaceh
                 </div>
               </div>
 """
+
+/** The tabs, in the order the rail and the phone strip draw them, with the words on them. */
+internal val SETTINGS_TAB_LABELS = linkedMapOf(
+    "connections" to "Connections", "libraries" to "Libraries", "processing" to "Processing", "metadata" to "Metadata",
+    "downloads" to "Download tools", "notifications" to "Notifications", "ai" to "AI", "advanced" to "Advanced",
+)
+
+/** DEB-8240 (FR-1) — the phone's one row of chips. The red count is the same `nav-badge` node the rail carries, so [applyHealthFailures] fills both. */
+private fun settingsTabStripHtml(): String =
+    """<div class="set-tabwrap"><div class="set-tabs" role="tablist">${SETTINGS_TAB_LABELS.entries.joinToString("") { (tab, label) ->
+        """<button data-tab="$tab" class="set-tab" role="tab"><span>$label</span><span class="nav-badge" data-badge="$tab" style="display:none"></span></button>"""
+    }}</div></div>"""
 
 private fun settingsNavItemHtml(tab: String, label: String): String =
     """<button data-tab="$tab" class="settings-nav-item" style="display:flex;align-items:center;gap:6px;background:none;border:none;text-align:left;padding:5px 8px;border-radius:5px;font-size:.85rem;cursor:pointer;color:var(--ink-soft);"><span style="flex:1">$label</span><span class="nav-badge" data-badge="$tab" style="display:none;background:var(--bad);color:#fff;border-radius:99px;padding:0 6px;font-size:.7rem;font-weight:600;flex-shrink:0"></span></button>"""
@@ -829,7 +840,7 @@ private val SECTION_TAB = mapOf(
 )
 // Phase 217 — the phase-162 tab is gone; its old `?tab=` value is unknown and the Phase-55 contract sends it to the default.
 
-private val SETTINGS_TABS = listOf("connections", "libraries", "processing", "metadata", "downloads", "notifications", "ai", "advanced")   // Phase 270 — "ai"
+internal val SETTINGS_TABS = listOf("connections", "libraries", "processing", "metadata", "downloads", "notifications", "ai", "advanced")   // Phase 270 — "ai"
 
 private fun applyHealthFailures(failsBySection: Map<String, Int>) {
     // Phase 55 — bubble section failures up to their owning tab.
@@ -852,15 +863,15 @@ private fun applyHealthFailures(failsBySection: Map<String, Int>) {
     // Top "Test connections" button danger state + count
     val total = failsBySection.values.sum()
     val btn = document.getElementById("test-connections") as? HTMLElement
-    val label = document.getElementById("test-conn-label") as? HTMLElement
+    val issues = document.getElementById("test-conn-issues") as? HTMLElement   // DEB-8240 (FR-9.3) — its own node, so a phone can drop it and keep the pill
     val countEl = document.getElementById("test-conn-count") as? HTMLElement
     if (total > 0) {
-        label?.textContent = "Test connections — issues found"
+        issues?.classList?.add("on")
         countEl?.let { it.textContent = total.toString(); it.style.display = "inline-block" }
         btn?.style?.setProperty("border-color", "var(--bad)")
         btn?.style?.setProperty("color", "var(--bad)")
     } else {
-        label?.textContent = "Test connections"
+        issues?.classList?.remove("on")
         countEl?.style?.display = "none"
         btn?.style?.removeProperty("border-color")
         btn?.style?.removeProperty("color")
@@ -927,7 +938,7 @@ private var settingsScope: CoroutineScope? = null
 private val ageRatingCascade: MutableList<String> = mutableListOf()
 private var rcDragFrom: String? = null
 
-private fun populateForm(response: ConfigResponse) {
+internal fun populateForm(response: ConfigResponse) {
     val config = response.config
     effectiveScanThreads = response.effectiveScanThreads
     populateAi(config.ai)   // Phase 270
@@ -1281,47 +1292,7 @@ private fun attachListeners(scope: CoroutineScope) {
     scope.launch { renderWebhookStatus() }
 
     document.getElementById("save-settings")?.addEventListener("click") {
-        scope.launch {
-            val config = readForm()
-            val result = ConfigApi.save(config)
-            val ok = result.ok
-            // Phase 276/281 (2026-09-28 amendment) — the Metadata providers card has no Save of its own; this one
-            // sends it too, after the config, since both writes rewrite config.toml.
-            val providersOk = !ok || saveMetadataProviders()
-            // Phase 166 (FR-166-4) — the save-path backstop: surface the backend's own rejection reason
-            // rather than a bare "Save failed" if an invalid schedule somehow reached PUT /api/config
-            // (the live check above should already have caught it and disabled this button, but a stale
-            // client-side check must never leave the admin without an explanation).
-            showSettingsMsg(when {
-                !ok -> result.error ?: "Save failed."
-                !providersOk -> "Saved, except the Metadata providers — couldn't save those."
-                else -> "Saved."
-            }, ok && providersOk)
-            if (result.field == "password_change_url") {
-                (document.getElementById("pw-change-hint") as? HTMLElement)?.innerHTML =
-                    """<span style="color:var(--bad)">${(result.error ?: "That does not look like a web address").esc()}</span>"""
-            }
-            if (result.field == "ravilo_web_url" || result.field == "jellyfin_internal_url") {
-                val hintId = if (result.field == "ravilo_web_url") "ravilo-web-hint" else "jellyfin-internal-hint"
-                (document.getElementById(hintId) as? HTMLElement)?.innerHTML =
-                    """<span style="color:var(--bad)">${(result.error ?: "That does not look like a web address").esc()}</span>"""
-            }
-            // DEB-6523 (FR-1) — the refusal sits beside the toggle, in the server's words.
-            if (result.field == "sign_in_sso_only") showSignInSsoOnlyError(result.error ?: "No single sign-on is set up on this server, so nobody could sign in.")
-            showProcessingScheduleError(result.field, result.error ?: "Invalid schedule")
-            if (ok) {
-                renderPathCheckInline(ConfigApi.pathCheck())
-                // The server derives the legacy pipeline and schedule from `[processing]` on every save (FR-2.4): take them
-                // as they are now, or the next save would send the old ones and look like a change to them (FR-2.5).
-                ConfigApi.get()?.config?.let { legacyPipeline = it.scan.pipeline; legacySchedule = it.scanSchedule }
-                processingSaved(scope)
-            }
-            if (ok) refreshAiNav()   // DEB-1253 (FR-3): a key saved or cleared swaps AI and Suggestions in the sidebar without a reload
-            // Phase 317 (FR-317-16) — the A/V sync line describes the SAVED config, so it is re-asked here
-            // rather than left describing the one before the save (switching the check off, or correcting
-            // the sidecar's address, changes what that line says).
-            if (ok) loadAvSyncStatus()
-        }
+        scope.launch { saveSettings(scope) }
     }
 
     document.getElementById("fetch-libraries")?.addEventListener("click") {
@@ -1399,6 +1370,56 @@ private fun attachListeners(scope: CoroutineScope) {
     }
 }
 
+/**
+ * The page's one Save — the page bar's button and the phone's save bar both end here (DEB-8240, FR-3), so they cannot differ.
+ * What was sent is what the server now holds: on success every tab is measured from it again (FR-2).
+ */
+internal suspend fun saveSettings(scope: CoroutineScope) {
+    if (!settingsSaveStarted()) return
+    val config = readForm()
+    val sent = settingsTabSignatures(config)
+    val result = ConfigApi.save(config)
+    val ok = result.ok
+    // Phase 276/281 (2026-09-28 amendment) — the Metadata providers card has no Save of its own; this one
+    // sends it too, after the config, since both writes rewrite config.toml.
+    val providersOk = !ok || saveMetadataProviders()
+    // Phase 166 (FR-166-4) — the save-path backstop: surface the backend's own rejection reason
+    // rather than a bare "Save failed" if an invalid schedule somehow reached PUT /api/config
+    // (the live check above should already have caught it and disabled this button, but a stale
+    // client-side check must never leave the admin without an explanation).
+    val message = when {
+        !ok -> result.error ?: "Save failed."
+        !providersOk -> "Saved, except the Metadata providers — couldn't save those."
+        else -> "Saved."
+    }
+    showSettingsMsg(message, ok && providersOk)
+    settingsSaveFinished(sent, ok, providersOk, message, scope)   // DEB-8240 (FR-2, FR-4) — the bar says it where Save was pressed
+    if (result.field == "password_change_url") {
+        (document.getElementById("pw-change-hint") as? HTMLElement)?.innerHTML =
+            """<span class="set-hint-bad">${(result.error ?: "That does not look like a web address").esc()}</span>"""
+    }
+    if (result.field == "ravilo_web_url" || result.field == "jellyfin_internal_url") {
+        val hintId = if (result.field == "ravilo_web_url") "ravilo-web-hint" else "jellyfin-internal-hint"
+        (document.getElementById(hintId) as? HTMLElement)?.innerHTML =
+            """<span class="set-hint-bad">${(result.error ?: "That does not look like a web address").esc()}</span>"""
+    }
+    // DEB-6523 (FR-1) — the refusal sits beside the toggle, in the server's words.
+    if (result.field == "sign_in_sso_only") showSignInSsoOnlyError(result.error ?: "No single sign-on is set up on this server, so nobody could sign in.")
+    showProcessingScheduleError(result.field, result.error ?: "Invalid schedule")
+    if (ok) {
+        renderPathCheckInline(ConfigApi.pathCheck())
+        // The server derives the legacy pipeline and schedule from `[processing]` on every save (FR-2.4): take them
+        // as they are now, or the next save would send the old ones and look like a change to them (FR-2.5).
+        ConfigApi.get()?.config?.let { legacyPipeline = it.scan.pipeline; legacySchedule = it.scanSchedule }
+        processingSaved(scope)
+    }
+    if (ok) refreshAiNav()   // DEB-1253 (FR-3): a key saved or cleared swaps AI and Suggestions in the sidebar without a reload
+    // Phase 317 (FR-317-16) — the A/V sync line describes the SAVED config, so it is re-asked here
+    // rather than left describing the one before the save (switching the check off, or correcting
+    // the sidecar's address, changes what that line says).
+    if (ok) loadAvSyncStatus()
+}
+
 private suspend fun fetchAndRenderLibraries() {
     val listEl = document.getElementById("library-mapping-list") as? HTMLElement ?: return
     listEl.innerHTML = """<span class="muted tiny">Loading…</span>"""
@@ -1411,7 +1432,8 @@ private suspend fun fetchAndRenderLibraries() {
         listEl.innerHTML = """<span class="badge bad">Failed to fetch libraries. Check URL and token.</span>"""
         return
     }
-    libraryMappings = reconciled.toMutableList()
+    // The server already holds this list (it saved the reconciliation), so a clean Libraries tab stays clean (DEB-8240, FR-2).
+    settingsAdopt("libraries") { libraryMappings = reconciled.toMutableList() }
 
     renderLibraryList()
     renderJellyfinAdvisor()
@@ -1762,7 +1784,7 @@ private fun renderLibraryList() {
     }
 }
 
-private fun readForm(): AppConfig = AppConfig(
+internal fun readForm(): AppConfig = AppConfig(
     apiKeys = ApiKeys(
         jellyfinUrl = getInputValue("jellyfin-url"),
         // Security fix (H3): these inputs are now always blank unless the admin is actively typing a
@@ -2776,7 +2798,7 @@ private fun updateRestartBanner() {
 }
 
 // Phase 55 — one panel visible at a time, selected by the rail and addressable in the URL.
-private fun showTab(name: String?) {
+internal fun showTab(name: String?) {
     val tab = name?.takeIf { it in SETTINGS_TABS } ?: "connections"
     if (tab != "ai") leaveAiSettingsTab()   // DEB-3558 — the one-time Hervør token goes when the AI section is left
     document.querySelectorAll(".settings-nav-item[data-tab]").let { nodes ->
@@ -2788,21 +2810,30 @@ private fun showTab(name: String?) {
             b.style.background = if (active) "var(--hi-soft)" else "transparent"
         }
     }
+    document.querySelectorAll(".set-tab[data-tab]").let { nodes ->
+        for (i in 0 until nodes.length) {
+            val b = nodes.item(i) as? HTMLElement ?: continue
+            val active = b.getAttribute("data-tab") == tab
+            b.classList.toggle("on", active)
+            b.setAttribute("aria-selected", active.toString())
+        }
+    }
     document.querySelectorAll(".set-section[data-tab]").let { nodes ->
         for (i in 0 until nodes.length) {
             val s = nodes.item(i) as? HTMLElement ?: continue
             if (s.getAttribute("data-tab") == tab) s.classList.add("tab-show") else s.classList.remove("tab-show")
         }
     }
+    settingsTabShown(tab)   // DEB-8240 (FR-1, FR-3) — the chip scrolls into view, the bar re-words itself
     // ?tab= via replaceState — same Router contract as detail/metadata tabs (Phase 28); no hashchange.
     Router.updateQuery(mapOf("tab" to tab), replace = true)
 }
 
 private fun wireSettingsTabs(container: Element) {
-    val navBtns = container.querySelectorAll(".settings-nav-item[data-tab]")
+    val navBtns = container.querySelectorAll(".settings-nav-item[data-tab], .set-tab[data-tab]")
     for (i in 0 until navBtns.length) {
         val btn = navBtns.item(i) as? HTMLElement ?: continue
-        btn.addEventListener("click") { _ -> btn.getAttribute("data-tab")?.let { showTab(it) } }
+        btn.addEventListener("click") { _ -> btn.getAttribute("data-tab")?.let { showTab(it); if (btn.classList.contains("set-tab")) settingsTabChosen() } }
     }
 }
 

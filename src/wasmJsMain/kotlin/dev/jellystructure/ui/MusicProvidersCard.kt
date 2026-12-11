@@ -227,39 +227,57 @@ internal fun wireMusicProvidersCard(scope: CoroutineScope) {
     }
 }
 
+private fun providerInput(id: String) = document.getElementById(id) as? HTMLInputElement
+private fun providerSelect(id: String) = (document.getElementById(id) as? org.w3c.dom.HTMLSelectElement)?.value
+
+/** What the card would send for music, and what it holds now — the same pair [saveMetadataProviders] compares, so "changed" means one thing. */
+private fun musicUpdates(p: MusicProvidersDto): Pair<MusicProvidersUpdate, MusicProvidersUpdate> {
+    val input = ::providerInput
+    val acoustid = input("jmp-acoustid")?.value?.trim().orEmpty()
+    val fanart = input("jmp-fanart")?.value?.trim().orEmpty()
+    val discogs = input("jmp-discogs")?.value?.trim().orEmpty()
+    val update = MusicProvidersUpdate(
+        musicbrainzEnabled = input("jmp-mb-on")?.checked,
+        musicbrainzContact = input("jmp-mb-contact")?.value?.trim(),
+        acoustIdKey = if (clearAcoustId) "" else acoustid.ifBlank { null },
+        fanartKey = if (clearFanart) "" else fanart.ifBlank { null },
+        discogsToken = if (clearDiscogs) "" else discogs.ifBlank { null },
+        lyricsEnabled = input("jmp-lyrics")?.checked,
+        writeTags = input("jmp-mutags")?.checked, keepId3Version = input("jmp-mutags-id3")?.checked, keepUnmanagedFrames = input("jmp-mutags-frames")?.checked,
+    )
+    val unchanged = MusicProvidersUpdate(musicbrainzEnabled = p.musicbrainzEnabled, musicbrainzContact = p.musicbrainzContact.trim(), lyricsEnabled = p.lyricsEnabled,
+        writeTags = if (input("jmp-mutags") != null) p.writeTags else null, keepId3Version = if (input("jmp-mutags-id3") != null) p.keepId3Version else null, keepUnmanagedFrames = if (input("jmp-mutags-frames") != null) p.keepUnmanagedFrames else null)
+    return update to unchanged
+}
+
+private fun audiobookUpdates(p: AudiobookProvidersDto): Pair<AudiobookProvidersUpdate, AudiobookProvidersUpdate> {
+    val key = providerInput("jmp-gbooks")?.value?.trim().orEmpty()
+    val tags = providerInput("jmp-abtags")
+    val update = AudiobookProvidersUpdate(
+        itunesStore = providerSelect("jmp-itunes"), audnexusRegion = providerSelect("jmp-audnexus"),
+        googleBooksKey = if (clearGoogleBooks) "" else key.ifBlank { null },
+        writeTags = tags?.checked,
+    )
+    val unchanged = AudiobookProvidersUpdate(itunesStore = p.itunesStore, audnexusRegion = p.audnexusRegion, writeTags = if (tags != null) p.writeTags else null)
+    return update to unchanged
+}
+
+/** DEB-8240 (FR-2) — whether the card holds something the page's Save would send. False until the card has loaded. */
+internal fun metadataProvidersDirty(): Boolean =
+    musicLoaded?.let { musicUpdates(it).let { (u, n) -> u != n } } == true ||
+        audiobooksLoaded?.let { audiobookUpdates(it).let { (u, n) -> u != n } } == true
+
 /** The card's part of the page's one Save, called after `PUT /api/config` succeeded. Sends each half only when
  *  something in it changed, one after the other (both write `config.toml`). False when a write failed. */
 internal suspend fun saveMetadataProviders(): Boolean {
-    fun input(id: String) = document.getElementById(id) as? HTMLInputElement
-    fun select(id: String) = (document.getElementById(id) as? org.w3c.dom.HTMLSelectElement)?.value
     var wrote = false
     var ok = true
     musicLoaded?.let { p ->
-        val acoustid = input("jmp-acoustid")?.value?.trim().orEmpty()
-        val fanart = input("jmp-fanart")?.value?.trim().orEmpty()
-        val discogs = input("jmp-discogs")?.value?.trim().orEmpty()
-        val update = MusicProvidersUpdate(
-            musicbrainzEnabled = input("jmp-mb-on")?.checked,
-            musicbrainzContact = input("jmp-mb-contact")?.value?.trim(),
-            acoustIdKey = if (clearAcoustId) "" else acoustid.ifBlank { null },
-            fanartKey = if (clearFanart) "" else fanart.ifBlank { null },
-            discogsToken = if (clearDiscogs) "" else discogs.ifBlank { null },
-            lyricsEnabled = input("jmp-lyrics")?.checked,
-            writeTags = input("jmp-mutags")?.checked, keepId3Version = input("jmp-mutags-id3")?.checked, keepUnmanagedFrames = input("jmp-mutags-frames")?.checked,
-        )
-        val unchanged = MusicProvidersUpdate(musicbrainzEnabled = p.musicbrainzEnabled, musicbrainzContact = p.musicbrainzContact.trim(), lyricsEnabled = p.lyricsEnabled,
-            writeTags = if (input("jmp-mutags") != null) p.writeTags else null, keepId3Version = if (input("jmp-mutags-id3") != null) p.keepId3Version else null, keepUnmanagedFrames = if (input("jmp-mutags-frames") != null) p.keepUnmanagedFrames else null)
+        val (update, unchanged) = musicUpdates(p)
         if (update != unchanged) { wrote = true; ok = MusicApi.saveProviders(update) && ok }
     }
     audiobooksLoaded?.let { p ->
-        val key = input("jmp-gbooks")?.value?.trim().orEmpty()
-        val tags = input("jmp-abtags")
-        val update = AudiobookProvidersUpdate(
-            itunesStore = select("jmp-itunes"), audnexusRegion = select("jmp-audnexus"),
-            googleBooksKey = if (clearGoogleBooks) "" else key.ifBlank { null },
-            writeTags = tags?.checked,
-        )
-        val unchanged = AudiobookProvidersUpdate(itunesStore = p.itunesStore, audnexusRegion = p.audnexusRegion, writeTags = if (tags != null) p.writeTags else null)
+        val (update, unchanged) = audiobookUpdates(p)
         if (update != unchanged) { wrote = true; ok = AudiobooksApi.saveProviders(update) && ok }
     }
     // Re-read so the rows say what is saved now ("A key is saved.", the dots) and the key fields empty again.

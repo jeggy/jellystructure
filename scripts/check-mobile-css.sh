@@ -815,6 +815,21 @@ check "$WF" "Activity's AI card: .jobrow wraps at 640 px, or its text is left ab
   ".jobrow { flex-wrap: wrap; row-gap: 9px; }"
 check "$WF" "Activity's AI card: the held-back sentence has a light twin (.aiq-held)" \
   '[data-theme="light"] .aiq-held { color: #9a6a06; }'
+# DEB-8240 — Settings on a phone: the tab strip never snaps, and the save bar is sticky at the end of the content (not fixed).
+check "$WF" "Settings tab strip: one scrolling row of chips (.set-tabs)" \
+  ".set-tabs { display: flex; gap: 7px; margin: 0 -18px; padding: 2px 18px; overflow-x: auto;"
+if grep -F ".set-tabs {" "$WF" | grep -qF "scroll-snap"; then
+  echo "REVERTED     the Settings tab strip (.set-tabs) carries scroll-snap-*"
+  echo "             (a snap container re-snaps after the programmatic scrollLeft that brings the current chip into view and eats the"
+  echo "              strip's own padding, so the current chip is drawn dissolving into the page — DEB-8240, FR-1)"
+  fail=1
+fi
+check "$WF" "Settings save bar: position: sticky at the end of the content, z-index 85 between the dock (80) and the drawer (90/95), not fixed (.set-bar)" \
+  "position: sticky; bottom: 0; z-index: 85;"
+check "$WF" "Settings save bar: the dock rises by the bar's measured height (--set-bar-h)" \
+  "body.set-has-bar #dock-stack { bottom: calc(24px + var(--set-bar-h, 0px) + 12px); }"
+check "$WF" "Settings: the refusal hint has a light ink that reads on a card (.set-hint-bad)" \
+  '[data-theme="light"] .set-hint-bad { color: #ad3528; }'
 check "$PROCCSS" "quiet choice: the label is the soft ink, not a second part name (.qv .pn)" \
   ".pfx .qv .pn { font-size: .82rem; font-weight: 600; color: var(--ink-soft); }"
 check "$PROCCSS" "Scan dialog: the summary is a band above the foot, not a line inside it (.sd-sum)" \

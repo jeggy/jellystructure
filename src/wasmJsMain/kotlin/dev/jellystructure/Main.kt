@@ -2,7 +2,12 @@ package dev.jellystructure
 
 import dev.jellystructure.api.AuthApi
 import dev.jellystructure.api.UserProfile
+import dev.jellystructure.ui.askLeaveSettings
 import dev.jellystructure.ui.installDelegatedActions
+import dev.jellystructure.ui.leaveSettingsPage
+import dev.jellystructure.ui.settingsHasUnsaved
+import dev.jellystructure.ui.settingsRoute
+import dev.jellystructure.ui.showTab
 import dev.jellystructure.ui.leaveAiPage
 import dev.jellystructure.ui.renderJellyfinCollections
 import dev.jellystructure.ui.renderActivity
@@ -85,9 +90,26 @@ object App {
         handleRoute()
     }
 
+    /** The route last drawn, so a leave can tell where it is leaving from (DEB-8240, FR-5). */
+    private var shownRoute = ""
+
     private fun handleRoute() {
         val path = Router.currentPath()
         val query = Router.currentQuery()
+        // DEB-8240 (FR-5) — Settings with edits that were never sent is not left without asking, whichever way the admin goes (a link, the
+        // palette, Back). The URL goes back to Settings first, then the dialog asks; *Leave without saving* takes the way they chose.
+        if (shownRoute.substringBefore('?') == "/settings" && settingsHasUnsaved()) {
+            if (path != "/settings") {
+                val target = Router.current()
+                Router.replaceRoute(settingsRoute())
+                askLeaveSettings { navigate(target) }
+            } else {
+                showTab(query["tab"])   // a ?tab= link to this very page: drawing it again would throw the edits away
+            }
+            return
+        }
+        shownRoute = Router.current()
+        if (path != "/settings") leaveSettingsPage()
         if (path != "/ai") leaveAiPage()
         if (path == "/segments") {
             shellMounted = false

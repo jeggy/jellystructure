@@ -179,7 +179,8 @@ it differs.
 
 ## Acceptance
 
-- `tests/e2e/settings-on-a-phone.spec.ts` (Playwright, the repo's harness beside `settings-processing.spec.ts`).
+- `tests/e2e/settings-save-bar.spec.ts` (Playwright, the repo's harness beside `settings-processing.spec.ts`; the name
+  `settings-on-a-phone.spec.ts` was taken by DEB-8241's spec).
 
   At **412×915** and **375×667**:
   - the strip is one row with the current chip in view;

@@ -105,7 +105,8 @@ async function openSettingsAi(p: Page) {
   await p.goto("/#/settings?tab=ai");
   await expect(p.locator("#ai-support-spent")).toContainText("Spent this month", { timeout: 15_000 });
 }
-const switchTab = (p: Page, tab: string) => p.locator(`.settings-nav-item[data-tab="${tab}"]`).click();
+// DEB-8240 (FR-1): at 640 px and under the rail is replaced by a strip of chips, so the visible one is the tab's control.
+const switchTab = (p: Page, tab: string) => p.locator(`.settings-nav-item[data-tab="${tab}"]:visible, .set-tab[data-tab="${tab}"]:visible`).click();
 
 const VIEWPORTS = [
   { name: "phone 412px", viewport: { width: 412, height: 800 }, mobile: true },

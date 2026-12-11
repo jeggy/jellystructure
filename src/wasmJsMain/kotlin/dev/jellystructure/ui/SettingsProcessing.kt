@@ -62,7 +62,7 @@ internal fun processingSectionHtml(): String = """
                 </div>
                 <div id="pf-hold-note" class="pf-note" style="display:none;margin-top:13px"></div>
               </div>
-              <div id="pf-dirty" class="pf-note warn" style="display:none;margin-bottom:14px">Changes on this tab apply when you press Save.</div>
+              <div id="pf-dirty" class="pf-note warn set-pfnote" style="margin-bottom:14px">Changes on this tab apply when you press Save.</div>
               <div class="card"><div class="pf-list" id="pf-list"></div></div>
               <div class="tiny muted" style="margin-top:14px">Nine features, and that is the whole list. There is no order to arrange: what runs when a title changes, and what order it runs in, is fixed.</div>
               <div id="pf-ff-stash" style="display:none">${fileFixSectionHtml()}</div>
@@ -408,7 +408,8 @@ private fun sw(on: Boolean, attrs: String, dis: Boolean = false, title: String? 
 private fun badge(kind: String, text: String) = """<span class="badge $kind">${text.esc()}</span>"""
 
 private fun refreshDirty() {
-    (document.getElementById("pf-dirty") as? HTMLElement)?.style?.display = if (draft != saved) "block" else "none"
+    // DEB-8240 (FR-6) — a class, not an inline display: on a phone the save bar says this and more, and an inline style would outrank the sheet that hides it.
+    (document.getElementById("pf-dirty") as? HTMLElement)?.classList?.toggle("set-pfshow", draft != saved)
 }
 
 private fun renderHold() {
