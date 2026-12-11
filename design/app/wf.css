@@ -1905,8 +1905,12 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .rc-item > .rcp-meta > .rc-top-tag { order: 7; }
 .rc-item > .rc-actions             { order: 8; }
 
-/* Above the switch width the ⋯ does not exist. See the note above on why this has to be here. */
-.rcp-more { display: none; }
+/* Above the switch width the ⋯ does not exist. See the note above on why this has to be here.
+   `.rc-item .rcp-more`, two classes: detail.css loads AFTER wf.css and repeats `.menu-wrap { display: inline-flex }` at one
+   class, so a bare `.rcp-more { display: none }` lost to it on source order and the ⋯ was drawn on a 1920 px desktop row
+   (found by the e2e spec at DEB-8267, FR-5). The same lift is on every `.rcp-menu` / `.rcp-mi` rule that restates a
+   `.menu` / `.menu-item` property below. */
+.rc-item .rcp-more { display: none; }
 
 /* ── FR-2 · the switch is a container query on `.rc-list`, never a media query ──────────────────
    The list's own width is what decides whether the row fits, and the same viewport gives the list
@@ -2010,16 +2014,16 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
   /* `order: 5`, because the desktop restore gives the head's other children 1–4 and those same
      values apply once `.rcp-head` becomes a real flex container here. Without it the ⋯ keeps the
      initial `order: 0` and sorts BEFORE the ordinal, at the far left of the row. */
-  .rcp-more { display: inline-flex; order: 5; margin-left: auto; flex: none; }
+  .rc-item .rcp-more { display: inline-flex; order: 5; margin-left: auto; flex: none; }
 
   /* FR-4 · the popover is the shipped `.menu-wrap`/`.menu-btn`/`.menu`/`.menu-item` with `.mi-ic`,
      wired by `muWireMenus()`, so it opens and closes like every other ⋯ menu in the admin. */
-  .rcp-menu { min-width: 200px; }
-  .rcp-mi {
+  .rc-item .rcp-menu { min-width: 200px; }
+  .rc-item .rcp-mi {
     align-items: center; min-height: 44px; padding: 0 12px; font-size: .88rem;
   }
-  .rcp-mi .mi-ic { opacity: .85; }
-  .rcp-mi-bad, .rcp-mi-bad .mi-ic { color: var(--bad); opacity: 1; }
+  .rc-item .rcp-mi .mi-ic { opacity: .85; }
+  .rc-item .rcp-mi-bad, .rc-item .rcp-mi-bad .mi-ic { color: var(--bad); opacity: 1; }
 }
 
 /* FR-4 · a disabled menu item — *Move to top* and *Move up* on row 1, *Move down* on the last row.

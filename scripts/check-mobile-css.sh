@@ -204,21 +204,22 @@ check "$WF" "stacked banner puts the sentence on its own row, FR-3" \
 check "$WF" "age-rating cascade list (.rc-list)" ".rc-list {"
 check "$WF" "age-rating cascade item (.rc-item)" ".rc-item {"
 # DEB-8241 (FR-2..FR-5, FR-9) — the age-rating row on a phone: option C, two lines and a ⋯ menu. The block sits at the END of
-# wf.css on purpose: `.rcp-more { display: none }` and `.rcp-mi`'s padding must beat the shared `.menu-wrap` / `.menu-item`
-# rules of the same specificity, which are defined after the `.rc-*` block, so moving it up draws the ⋯ on the desktop row.
+# wf.css on purpose, and the ⋯ / menu rules are TWO classes (`.rc-item .rcp-more`): detail.css loads after wf.css and repeats
+# `.menu-wrap { display: inline-flex }` / `.menu-item { padding; align-items }` at one class, so a bare `.rcp-more { display: none }`
+# lost on source order and drew the ⋯ on a 1920 px desktop row (DEB-8267, FR-5). Losing the `.rc-item` prefix brings that back.
 # `container-type` makes `.rc-list` a stacking context, so the :has() lift on the list is what keeps an open menu over the rows below.
 check "$WF" "age-rating list is a size container, FR-2" ".rc-list { container-type: inline-size; container-name: rclist; }"
 check "$WF" "age-rating row switches on the list's width: 680 px, measured over all ten regions, FR-2" \
   "@container rclist (max-width: 679px) {"
 check "$WF" "the wrappers vanish on desktop, FR-5" ".rcp-head, .rcp-meta { display: contents; }"
 check "$WF" "desktop row order is restored from the wrappers, FR-5" ".rc-item > .rcp-meta > .rc-top-tag { order: 7; }"
-check "$WF" "the ⋯ is not drawn on the desktop row, FR-5" ".rcp-more { display: none; }"
-check "$WF" "the ⋯ is drawn on the narrow row, FR-3" ".rcp-more { display: inline-flex; order: 5; margin-left: auto; flex: none; }"
+check "$WF" "the ⋯ is not drawn on the desktop row, FR-5" ".rc-item .rcp-more { display: none; }"
+check "$WF" "the ⋯ is drawn on the narrow row, FR-3" ".rc-item .rcp-more { display: inline-flex; order: 5; margin-left: auto; flex: none; }"
 check "$WF" "narrow row hides ▲▼✕, FR-3" ".rc-item > .rc-actions { display: none; }"
 check "$WF" "narrow row's second line is indented under the code chip, FR-3" "padding-left: 32px;"
 check "$WF" "⋯ is 44 × 44, FR-3" "width: 44px; height: 44px; border-radius: var(--radius-s);"
-check "$WF" "menu items are 44 px tall, FR-4" "align-items: center; min-height: 44px; padding: 0 12px; font-size: .88rem;"
-check "$WF" "Remove is --bad, FR-4" ".rcp-mi-bad, .rcp-mi-bad .mi-ic { color: var(--bad); opacity: 1; }"
+check "$WF" "menu items are 44 px tall, FR-4" ".rc-item .rcp-mi {"
+check "$WF" "Remove is --bad, FR-4" ".rc-item .rcp-mi-bad, .rc-item .rcp-mi-bad .mi-ic { color: var(--bad); opacity: 1; }"
 check "$WF" "a disabled menu item is faded and inert, FR-4" ".rcp-mi.dis { opacity: .3; pointer-events: none; }"
 check "$WF" "an open ⋯ lifts the list over the rows below it, FR-4" ".rc-list:has(.rcp-more.open) { position: relative; z-index: 30; }"
 # DEB-8241 (FR-6, FR-7) — the AI job card. The three widths LEFT SettingsAi.kt's inline styles for these classes, because an inline

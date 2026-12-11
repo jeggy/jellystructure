@@ -118,6 +118,23 @@ listed in `scripts/check-mobile-css.sh`.
   fixed numbers in the test), the ⋯ is not displayed, and ▲ ▼ ✕ are;
 - at 1280 × 800 on the AI tab, the Model select is 340 px wide.
 
+## Amendment 2026-12-12 (DEB-8267) — what the build measured
+
+The build ran the spec against the real Settings page and found two premises that do not hold. Neither changes a requirement; both change
+what "desktop" means in FR-5, FR-6 and FR-10.
+
+- **Settings' content column is narrow.** Settings is a three-column page (nav · content · `config.toml` preview). The age-rating list is
+  **418 px at a 1280 window, 578 at 1440, 738 at 1600 and 866 at 1920**; the AI card's control row is the same width. The "1020 px with the
+  sidebar as a column" figure was the round's rig, not this page. Because FR-2 and FR-6 answer to the list's and the card's *own* width,
+  the narrow row and the stacked controls apply to a 1280 window, and the shipped row and the 340 px Model select are what a window of
+  about **1580 px and up** (age ratings, switch 680 px) and **1460 px and up** (AI card, 598 px) draws. FR-5's "pixel for pixel" holds at
+  and above those widths. A 1280 window used to draw a row that did not fit its 418 px list; it now draws option C's two lines.
+  FR-10's two "at 1280 × 800" checks therefore run at **1920 × 1080**, and a 1280 check asserts only that both cards fit their column and
+  that the row is one layout or the other, never half of each.
+- **`detail.css` repeats `.menu-wrap` / `.menu-item`.** It loads after `wf.css`, so the promoted `.rcp-more { display: none }` (one class)
+  lost to `.menu-wrap { display: inline-flex }` on source order and drew the ⋯ on a wide desktop row, against FR-5. The ⋯ and menu rules are
+  `.rc-item .rcp-…` (two classes) and are fenced as such in `scripts/check-mobile-css.sh`.
+
 ## Stand-in order for tests and QA
 
 `GB, US, SE, NL, DK`: the round's cascade. It holds the longest name (*United Kingdom*), the longest board
