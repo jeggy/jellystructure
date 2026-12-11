@@ -1576,6 +1576,7 @@
   "samsung_requests.copy_all": "Avrita øll góðkend DUID",
   "samsung_requests.empty": "Ongar Samsung TV umbønir enn.",
   "samsung_requests.requester": "Umbiðjari",
+  "samsung_requests.removed_viewer": "Burturtikin áskoðari",
   "samsung_requests.model": "Modell",
   "samsung_requests.copy_duid": "Avrita DUID",
   "samsung_requests.copy": "Avrita",

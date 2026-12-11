@@ -748,7 +748,11 @@ fun startServer(
                     seerrDiscoverService?.suggestions = s
                     suggestionsRoutes(s)
                 }
-                if (samsungRequests != null && samsungRelease != null) samsungTvRoutes(samsungRequests, samsungRelease, deviceService)
+                if (samsungRequests != null && samsungRelease != null) samsungTvRoutes(samsungRequests, samsungRelease, deviceService) {
+                    val keys = configStore.current.apiKeys   // DEB-8275 (FR-13) — read per request; null when Jellyfin is unset or unreachable
+                    if (keys.jellyfinUrl.isBlank() || keys.jellyfinToken.isBlank()) null
+                    else jellyfinClient.getUsersOrNull(keys.jellyfinUrl, keys.jellyfinToken)?.associate { it.id.lowercase().replace("-", "") to it.name }
+                }
                 supportService?.let { supportRoutes(it, configStore) }   // Phase 320 — /api/tv/support/** and /api/support/**
                 samsungDirectPlayRoutes(configStore)   // DEB-5916 (DEB-5503, FR-46)
                 sessionPublisher?.let { playbackSessionRoutes(it, it.sessions, it.control, it.setHouseholdControl, it.starter) }   // R368 + 304 + R369

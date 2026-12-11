@@ -171,7 +171,8 @@ private fun samsungGroups(rows: List<SamsungTvAdminRequest>): String {
             val (withdrawn, live) = group.partition { it.state == "WITHDRAWN" }
             """
             <section class="samsung-viewer" data-samsung-viewer="${head.accountId.esc()}" style="margin-bottom:24px">
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">${head.requesterName.esc()}</h2>$counts</div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">${if (head.requesterRemoved) """<h2 class="wrap-any" style="margin:0">${samsungText("removed_viewer").esc()}</h2>""" else """<h2 class="wrap-any" style="margin:0">${head.requesterName.esc()}</h2>"""}$counts</div>
+              ${if (head.requesterRemoved) """<div class="mono tiny muted wrap-any" style="margin-bottom:8px">${head.accountId.esc()}</div>""" else ""}
               ${live.joinToString("") { samsungRow(it) }}
               ${if (withdrawn.isEmpty()) "" else """<details id="samsung-withdrawn-${head.accountId.esc()}"><summary class="tiny muted" style="cursor:pointer;margin-bottom:8px">${samsungText("withdrawn_group", mapOf("n" to withdrawn.size.toString())).esc()}</summary>${withdrawn.joinToString("") { samsungRow(it) }}</details>"""}
             </section>
@@ -182,8 +183,8 @@ private fun samsungGroups(rows: List<SamsungTvAdminRequest>): String {
 private fun samsungRow(row: SamsungTvAdminRequest): String = """
   <div class="card" style="padding:16px;margin-bottom:12px" data-samsung-row="${row.id}">
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><strong>${row.name.esc()}</strong><span class="badge info">${samsungText("state_${row.state.lowercase()}").esc()}</span><span class="spacer"></span><span class="tiny muted">${samsungDate(row.createdAt).esc()}</span></div>
-    <div class="tiny muted">${samsungText("requester").esc()}: ${row.requesterName.esc()} · ${samsungText("model").esc()}: ${row.model.esc()} · Tizen ${row.tizenVersion.esc()}</div>
-    <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><code>${row.duid.esc()}</code><button class="btn sm ghost" data-samsung-copy="${row.duid.esc()}" aria-label="${samsungText("copy_duid").esc()}">${samsungText("copy").esc()}</button></div>
+    <div class="tiny muted">${samsungText("requester").esc()}: ${(if (row.requesterRemoved) samsungText("removed_viewer") else row.requesterName).esc()} · ${samsungText("model").esc()}: ${row.model.esc()} · Tizen ${row.tizenVersion.esc()}</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><code class="wrap-any">${row.duid.esc()}</code><button class="btn sm ghost" data-samsung-copy="${row.duid.esc()}" aria-label="${samsungText("copy_duid").esc()}">${samsungText("copy").esc()}</button></div>
     ${row.decidedAt?.let { """<div class="tiny muted">${samsungText("decided").esc()}: ${samsungDate(it).esc()} · ${row.decidedBy?.esc() ?: "—"}</div>""" } ?: ""}
     ${row.decisionNote?.let { """<div class="tiny muted">${samsungText("note").esc()}: ${it.esc()}</div>""" } ?: ""}
     ${row.readyFromRelease?.let { """<div class="tiny muted">${samsungText("ready_release").esc()}: ${it.esc()}</div>""" } ?: ""}

@@ -28,8 +28,30 @@ private suspend inline fun <reified T : Any> ApplicationCall.receiveSamsung(): T
     null
 }
 
+private fun String.accountKey() = lowercase().replace("-", "")
+
+/**
+ * DEB-8275 (DEB-8243, FR-13, FR-14) — a paired device's name, else the Jellyfin user's name, else the account id. The users
+ * list is read once, and only when some row's account has no paired device; `removed` needs a successful read that lacks the id.
+ */
+private suspend fun resolveRequesters(
+    rows: List<SamsungTvRequests.Row>, devices: RaviloDeviceService, jellyfinUsers: suspend () -> Map<String, String>?,
+): Map<String, Pair<String, Boolean>> {
+    val deviceNames = devices.allDevices().associate { it.jellyfinUserId.accountKey() to it.jellyfinUsername }
+    val accounts = rows.map { it.accountId }.distinct()
+    val users = if (accounts.any { it !in deviceNames }) jellyfinUsers() else null
+    return accounts.associateWith { id ->
+        deviceNames[id]?.let { it to false }
+            ?: users?.get(id)?.let { it to false }
+            ?: (id to (users != null))
+    }
+}
+
 /** DEB-4842 (FR-2/3) — auth is enforced by AuthPlugin before these handlers. */
-internal fun Route.samsungTvRoutes(requests: SamsungTvRequests, release: SamsungTvRelease, devices: RaviloDeviceService) {
+internal fun Route.samsungTvRoutes(
+    requests: SamsungTvRequests, release: SamsungTvRelease, devices: RaviloDeviceService,
+    jellyfinUsers: suspend () -> Map<String, String>? = { null },
+) {
     get("/tv/samsung-requests") {
         val accountId = call.attributes[DeviceKey].jellyfinUserId.lowercase().replace("-", "")
         call.respond(SamsungTvRequestList(requests.mine(accountId).map { it.viewer() }))
@@ -56,10 +78,10 @@ internal fun Route.samsungTvRoutes(requests: SamsungTvRequests, release: Samsung
         }
     }
     get("/samsung-tv/requests") {
-        val names = devices.allDevices().associate { it.jellyfinUserId.lowercase().replace("-", "") to it.jellyfinUsername }
         val rows = requests.all()
+        val names = resolveRequesters(rows, devices, jellyfinUsers)
         call.respond(SamsungTvAdminList(
-            rows.map { it.admin(names[it.accountId] ?: it.accountId) },
+            rows.map { r -> names.getValue(r.accountId).let { r.admin(it.first, it.second) } },
             release.status(), release.verifiedExpiries().let { samsungCertificateStatus(distributorExpiresOn = it?.distributor, authorExpiresOn = it?.author) }, rows.count { it.state == "REQUESTED" },
         ))
     }
@@ -71,8 +93,9 @@ internal fun Route.samsungTvRoutes(requests: SamsungTvRequests, release: Samsung
         val result = requests.decide(id, input, by, release.verifiedRelease())
         when (result.kind) {
             SamsungTvRequests.Transition.SAVED -> {
-                val names = devices.allDevices().associate { it.jellyfinUserId.lowercase().replace("-", "") to it.jellyfinUsername }
-                call.respond(result.row!!.admin(names[result.row.accountId] ?: result.row.accountId))
+                val row = result.row!!
+                val (name, removed) = resolveRequesters(listOf(row), devices, jellyfinUsers).getValue(row.accountId)
+                call.respond(row.admin(name, removed))
             }
             SamsungTvRequests.Transition.NOT_FOUND -> call.respond(HttpStatusCode.NotFound, mapOf("error" to "not_found"))
             SamsungTvRequests.Transition.CONFLICT -> call.respond(HttpStatusCode.Conflict, mapOf("error" to "already_decided"))

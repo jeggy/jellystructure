@@ -1651,6 +1651,7 @@
   "samsung_requests.copy_all": "Copy all approved DUIDs",
   "samsung_requests.empty": "No Samsung TV requests yet.",
   "samsung_requests.requester": "Requester",
+  "samsung_requests.removed_viewer": "Removed viewer",
   "samsung_requests.model": "Model",
   "samsung_requests.copy_duid": "Copy DUID",
   "samsung_requests.copy": "Copy",

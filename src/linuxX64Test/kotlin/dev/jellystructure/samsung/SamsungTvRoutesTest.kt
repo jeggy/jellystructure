@@ -8,6 +8,8 @@ import dev.jellystructure.db.closeLastDatabaseForTests
 import dev.jellystructure.io.FileIo
 import dev.jellystructure.jobs.JobEvent
 import dev.jellystructure.shared.tv.SamsungTvAdminList
+import dev.jellystructure.shared.tv.SamsungTvAdminRequest
+import dev.jellystructure.shared.tv.SamsungTvRequestCreate
 import dev.jellystructure.server.routes.samsungTvRoutes
 import dev.jellystructure.shared.tv.SamsungTvRequest
 import dev.jellystructure.shared.tv.SamsungTvRequestList
@@ -234,6 +236,69 @@ class SamsungTvRoutesTest {
             }
             val overCap = client.post("/api/tv/samsung-requests") { header(HttpHeaders.Authorization, "Bearer anna"); contentType(ContentType.Application.Json); setBody("""{"duid":"ABCD12349999","model":"TV","tizen_version":"6","name":"Test"}""") }
             assertEquals(HttpStatusCode.Conflict, overCap.status)
+        } finally {
+            closeLastDatabaseForTests()
+            for (suffix in listOf("", "-wal", "-shm")) runCatching { platform.posix.remove("$path$suffix") }
+        }
+    }
+
+    /**
+     * DEB-8275 (DEB-8243, FR-13, FR-14) — the requester's name: a paired device's, else Jellyfin's, else the id; `requester_removed`
+     * only when the users list was read and lacks the account; the list is read once, and not at all when every account has a device.
+     */
+    @Test fun aRequestersNameComesFromADeviceThenJellyfinThenTheIdAndRemovedNeedsASuccessfulRead() = testApplication {
+        val path = "/tmp/jellystructure-test-samsung-names-${getpid()}.db"
+        val db = createDatabase(path)
+        val requests = SamsungTvRequests(db) { 1_800_000_000L }
+        val release = SamsungTvRelease(requests, { 1_800_000_000L })
+        val devices = RaviloDeviceService(db)
+        val sessions = SessionService(db)
+        val adminToken = sessions.create("root", "Root", "test")
+        var reads = 0
+        var users: Map<String, String>? = mapOf("bbbb2222" to "Bo Jellyfin", "aaaa1111" to "Anna Jellyfin")
+        application {
+            install(ContentNegotiation) { json(json) }
+            installAuthPlugin(sessions, validateDeviceToken = { _, _, _ -> null })
+            routing { route("/api") { samsungTvRoutes(requests, release, devices) { reads++; users } } }
+        }
+        fun input(duid: String) = SamsungTvRequestCreate(duid, "UE55AB1234", "6.0", "Living room")
+        suspend fun list() = json.decodeFromString(SamsungTvAdminList.serializer(), client.get("/api/samsung-tv/requests") { header(HttpHeaders.Cookie, "js_session=$adminToken") }.bodyAsText()).requests.associateBy { it.accountId }
+        try {
+            devices.loginDevice("tv-anna", "Living room", "AAAA-1111", "Anna Device", "tok", false, false)
+            val anna = (requests.create("aaaa1111", input("AAAAAAAA1111")) as SamsungTvRequests.CreateResult.Saved).row
+            // every account has a device: Jellyfin is not read, whatever it would say
+            var byAccount = list()
+            assertEquals("Anna Device", byAccount.getValue("aaaa1111").requesterName)
+            assertEquals(false, byAccount.getValue("aaaa1111").requesterRemoved)
+            assertEquals(0, reads)
+
+            val bo = (requests.create("bbbb2222", input("BBBBBBBB2222")) as SamsungTvRequests.CreateResult.Saved).row
+            val cy = (requests.create("cccc3333", input("CCCCCCCC3333")) as SamsungTvRequests.CreateResult.Saved).row
+            byAccount = list()
+            assertEquals(1, reads)                                                  // one read for the whole list
+            assertEquals("Anna Device", byAccount.getValue("aaaa1111").requesterName)   // a paired device's name wins over Jellyfin's
+            assertEquals("Bo Jellyfin", byAccount.getValue("bbbb2222").requesterName)
+            assertEquals(false, byAccount.getValue("bbbb2222").requesterRemoved)
+            assertEquals("cccc3333", byAccount.getValue("cccc3333").requesterName)      // the users list lacks it
+            assertEquals(true, byAccount.getValue("cccc3333").requesterRemoved)
+
+            users = null                                                            // a failed read proves nothing
+            byAccount = list()
+            assertEquals("bbbb2222", byAccount.getValue("bbbb2222").requesterName)
+            assertEquals(false, byAccount.getValue("bbbb2222").requesterRemoved)
+            assertEquals("cccc3333", byAccount.getValue("cccc3333").requesterName)
+            assertEquals(false, byAccount.getValue("cccc3333").requesterRemoved)
+
+            // the decision response resolves the same way, one read for its one row
+            users = mapOf("bbbb2222" to "Bo Jellyfin"); reads = 0
+            suspend fun decide(id: Long) = json.decodeFromString(SamsungTvAdminRequest.serializer(), client.post("/api/samsung-tv/requests/$id/decision") { header(HttpHeaders.Cookie, "js_session=$adminToken"); contentType(ContentType.Application.Json); setBody("""{"decision":"REJECT"}""") }.bodyAsText())
+            val rejectedBo = decide(bo.id)
+            assertEquals("Bo Jellyfin" to false, rejectedBo.requesterName to rejectedBo.requesterRemoved)
+            val rejectedCy = decide(cy.id)
+            assertEquals("cccc3333" to true, rejectedCy.requesterName to rejectedCy.requesterRemoved)
+            val rejectedAnna = decide(anna.id)
+            assertEquals("Anna Device" to false, rejectedAnna.requesterName to rejectedAnna.requesterRemoved)
+            assertEquals(2, reads)                                                  // bo and cy; anna has a device
         } finally {
             closeLastDatabaseForTests()
             for (suffix in listOf("", "-wal", "-shm")) runCatching { platform.posix.remove("$path$suffix") }

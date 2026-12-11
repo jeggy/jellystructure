@@ -46,6 +46,8 @@ data class SamsungTvAdminRequest(
     @SerialName("requester_name") val requesterName: String,
     @SerialName("account_id") val accountId: String,
     @SerialName("decided_by") val decidedBy: String? = null,
+    /** DEB-8275 (DEB-8243, FR-14) — true only when Jellyfin's users list was read and has no such account. Additive. */
+    @SerialName("requester_removed") val requesterRemoved: Boolean = false,
 )
 
 @Serializable

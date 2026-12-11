@@ -1576,6 +1576,7 @@
   "samsung_requests.copy_all": "Kopiér alle godkendte DUID’er",
   "samsung_requests.empty": "Ingen Samsung TV-anmodninger endnu.",
   "samsung_requests.requester": "Anmoder",
+  "samsung_requests.removed_viewer": "Fjernet seer",
   "samsung_requests.model": "Model",
   "samsung_requests.copy_duid": "Kopiér DUID",
   "samsung_requests.copy": "Kopiér",

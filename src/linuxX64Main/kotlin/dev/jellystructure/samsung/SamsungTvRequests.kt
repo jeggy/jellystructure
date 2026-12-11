@@ -23,7 +23,7 @@ class SamsungTvRequests(private val db: JellystructureDb, private val clock: () 
         val readyFromRelease: String?, val readyWgtUrl: String?,
     ) {
         fun viewer() = SamsungTvRequest(id, duid, model, tizenVersion, name, state, createdAt, decidedAt, decisionNote, readyFromRelease, readyWgtUrl)
-        fun admin(requesterName: String) = SamsungTvAdminRequest(id, duid, model, tizenVersion, name, state, createdAt, decidedAt, decisionNote, readyFromRelease, readyWgtUrl, requesterName, accountId, decidedBy)
+        fun admin(requesterName: String, requesterRemoved: Boolean = false) = SamsungTvAdminRequest(id, duid, model, tizenVersion, name, state, createdAt, decidedAt, decisionNote, readyFromRelease, readyWgtUrl, requesterName, accountId, decidedBy, requesterRemoved)
     }
 
     private fun row(id: Long): Row? = q.requestById(id).executeAsOneOrNull()?.let {
