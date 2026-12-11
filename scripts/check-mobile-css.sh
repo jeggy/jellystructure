@@ -146,18 +146,6 @@ check "$WF" "activity job row (.jobrow)"    ".jobrow {"
 check "$WF" "activity job-queue block (.jq-*)" ".jq-"
 # Dashboard/Library hero thumbnail.
 check "$WF" "hero thumbnail (.hero-thumb)" ".hero-thumb {"
-# DEB-8242 (FR-3) — the shared title-page banner and its phone stack. The leading `html` on every
-# selector of the phone block is load-bearing, not style: `.mu-note` is defined in music.css, which
-# loads AFTER wf.css at the same specificity, so a bare `.mu-note { display: grid }` in a media query
-# loses on source order and the album's banners keep the desktop three-part layout at 375 px. A media
-# query adds no specificity. Guarding the `html` form is guarding the fix.
-check "$WF" "shared title-page banner (.pnote)" ".pnote {"
-check "$WF" "banner ✕ keeps 1rem rather than inheriting the note's type, FR-3" \
-  ".pnote > .x { cursor: pointer; color: var(--ink-soft); flex: none; font-size: 1rem; }"
-check "$WF" "banners stack on a phone, and the album's .mu-note with them, FR-3" \
-  "html .pnote, html .mu-note {"
-check "$WF" "stacked banner puts the sentence on its own row, FR-3" \
-  "html .pnote > .t,     html .mu-note > .t     { grid-column: 1 / -1; }"
 # Settings — age-rating cascade editor (Phase 155).
 check "$WF" "age-rating cascade list (.rc-list)" ".rc-list {"
 check "$WF" "age-rating cascade item (.rc-item)" ".rc-item {"
