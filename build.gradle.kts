@@ -18,10 +18,11 @@ plugins {
 // The task must run LAST: a compile classpath is resolved when its compile task runs, so a capture that ran first
 // (Gradle's default order for two unrelated tasks) listed the plugins and nothing the app links against (R333 build
 // notes: 477 of ~740 artefacts the first time). The Linux natives (Skiko) are named so a capture on another host
-// would still list them.
+// would still list them. DEB-8278 (FR-1): each architecture's capture names its own — `-Pravilo.flatpakPlatform=linux-arm64`
+// on the ARM runner — so the merged list can mark them `only-arches`.
 extensions.findByType(org.meshtastic.flatpak.sources.FlatpakSourcesExtension::class.java)?.apply {
     mustRunAfterTasks.set(listOf(":ravilo-desktop:createDistributable"))
-    targetPlatforms.set(setOf("linux-x64"))
+    targetPlatforms.set(setOf(providers.gradleProperty("ravilo.flatpakPlatform").getOrElse("linux-x64")))
     platformDependencies.set(setOf("org.jetbrains.compose.desktop:desktop-jvm-{platform}:${libs.versions.compose.multiplatform.get()}"))
 }
 

@@ -50,9 +50,11 @@ jobs:
                 url: .html_url,
                 assets: ([.assets[]
                   | select(.state == "uploaded")
-                  | (.name | capture("^ravilo-(?<platform>android|mac|linux|tizen)-.+\\.(apk|dmg|flatpak|wgt)$")) as $m
+                  | (.name | capture("^ravilo-(?<platform>android|mac|linux|tizen)-(?<rest>.+)\\.(apk|dmg|flatpak|wgt)$")) as $m
                   | select($m != null)
-                  | {key: $m.platform, value: {name: .name, url: .browser_download_url, size: .size}}
+                  # DEB-8278 FR-5: the ARM Flatpak is `linux-aarch64`, so `linux` stays the x86_64 file (one key each).
+                  | {key: ($m.platform + (if ($m.rest | endswith("-aarch64")) then "-aarch64" else "" end)),
+                     value: {name: .name, url: .browser_download_url, size: .size}}
                 ] | from_entries)
               }' release.json > out/latest.json
           jq '{schemaVersion: 1, label: "Ravilo", message: .version, color: "7b6ef0"}' out/latest.json > out/badge.json

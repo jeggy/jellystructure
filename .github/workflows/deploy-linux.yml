@@ -1,14 +1,18 @@
 name: Deploy — Ravilo for Linux (.flatpak)
 
 # R334 — builds Ravilo as a Flatpak (R333) the way Flathub does, offline from the manifest, and makes
-# `ravilo-linux-<N>.flatpak`: a single-file bundle any distribution with Flatpak installs with one command.
+# `ravilo-linux-<N>.flatpak` (x86_64) and, since DEB-8278, `ravilo-linux-<N>-aarch64.flatpak`: single-file bundles any
+# distribution with Flatpak installs with one command.
 #
-# ── Three jobs, because three tools ─────────────────────────────────────────────────────────────────────────────
-#   sources   (ubuntu)     a JDK and network: captures every artefact the desktop build downloads from an EMPTY Gradle
-#                          home (R333 FR-R333-2), replays it offline (FR-R333-5), renders the manifest for this tag.
-#   flatpak   (container)  Flathub's own image: flatpak-builder builds the rendered manifest — no network, no
-#                          Android, the exact build Flathub's machines will run — and bundles it.
-#   attach    (ubuntu)     `gh release upload` on a published release, and one fixed paragraph in the notes.
+# ── Four jobs: three tools, two architectures ────────────────────────────────────────────────────────────────────
+#   sources   (ubuntu ×2)   a JDK and network: captures every artefact the desktop build downloads from an EMPTY Gradle
+#                           home (R333 FR-R333-2) and replays it offline (FR-R333-5) — once per architecture, each on
+#                           its own hardware (DEB-8278 FR-1): Compose and Skiko resolve per-architecture natives.
+#   manifest  (ubuntu)      merges the lists into one, the arch-only natives marked `only-arches` (FR-2), and renders
+#                           the manifest for this tag: one manifest builds both architectures.
+#   flatpak   (container×2) Flathub's own image: flatpak-builder builds the rendered manifest — no network, no
+#                           Android, the exact build Flathub's machines will run — and bundles it, per architecture.
+#   attach    (ubuntu)      `gh release upload` on a published release, of every bundle that built (FR-4).
 #
 # ── When it runs (R334 D1) ───────────────────────────────────────────────────────────────────────────────────────
 # By hand (workflow_dispatch on an existing vX.Y tag, or on `main` via `ref`) it keeps the bundle as this run's
@@ -92,16 +96,24 @@ jobs:
   sources:
     needs: [version, ci]
     if: ${{ always() && needs.version.result == 'success' && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
-    runs-on: ubuntu-latest
+    # DEB-8278 FR-1/FR-4: each architecture on its own runner (ARM natively, never QEMU); one failing never cancels the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            platform: linux-x64
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            platform: linux-arm64
+    name: sources (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
-    outputs:
-      commit: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.version.outputs.ref }}
-      - id: commit
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -113,19 +125,52 @@ jobs:
           ./gradlew --no-build-cache --no-daemon -Dgradle.user.home="$RUNNER_TEMP/gh-capture" \
             -Pravilo.desktopOnly=true -Pjellystructure.version=${{ needs.version.outputs.version }} \
             -Pravilo.macPackageVersion=${{ needs.version.outputs.version }}.0 \
+            -Pravilo.flatpakPlatform=${{ matrix.platform }} \
             :ravilo-desktop:createDistributable :captureFlatpakSources
           N=$(python3 -c "import json; print(len(json.load(open('build/flatpak-sources.json'))))")
           echo "captured $N artefacts"
           # The whole point of the capture is what the app links against; a short list means it ran too early.
-          python3 - <<'PY'
+          python3 - "${{ matrix.platform }}" <<'PY'
           import json, sys
+          platform = sys.argv[1]
           urls = [e["url"] for e in json.load(open("build/flatpak-sources.json"))]
-          for needle in ("org/jetbrains/compose/desktop/desktop-jvm-linux-x64", "skiko-awt-runtime-linux-x64", "com/squareup/okhttp3/okhttp", "org/jmdns/jmdns"):
+          for needle in (f"org/jetbrains/compose/desktop/desktop-jvm-{platform}", f"skiko-awt-runtime-{platform}", "com/squareup/okhttp3/okhttp", "org/jmdns/jmdns"):
               if not any(needle in u for u in urls):
                   sys.exit(f"::error::flatpak-sources.json lacks {needle} — the capture missed the app's own dependencies")
           PY
       - name: Replay the build offline from the captured list (R333 FR-R333-5)
         run: flatpak/verify-offline.sh "$RUNNER_TEMP/offline" "$RUNNER_TEMP/gh-capture"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-sources-${{ matrix.arch }}
+          path: build/flatpak-sources.json
+          retention-days: 30
+
+  # DEB-8278 FR-2 — one list, one manifest, both architectures. It runs on whatever captured (FR-4): a missing ARM list
+  # leaves the x86_64 build exactly as it was, and only the aarch64 bundle fails.
+  manifest:
+    needs: [version, sources]
+    if: ${{ always() && needs.version.result == 'success' && (needs.sources.result == 'success' || needs.sources.result == 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: flatpak-sources-*
+          path: captures
+      - name: Merge the per-architecture lists
+        run: |
+          set -euo pipefail
+          lists=()
+          for arch in x86_64 aarch64; do
+            f="captures/flatpak-sources-$arch/flatpak-sources.json"
+            if [ -f "$f" ]; then lists+=("$arch=$f"); else echo "::warning::no $arch capture — its bundle will not build"; fi
+          done
+          [ ${#lists[@]} -gt 0 ] || { echo "::error::no architecture captured its sources"; exit 1; }
+          mkdir -p build
+          python3 -I flatpak/merge-sources.py build/flatpak-sources.json "${lists[@]}"
       - name: Render the manifest for ${{ needs.version.outputs.tag }}
         run: |
           set -euo pipefail
@@ -145,11 +190,25 @@ jobs:
           retention-days: 30
 
   flatpak:
-    needs: [version, sources]
+    needs: [version, manifest]
     # always(): `ci` is skipped when the caller already ran it, and a skipped job skips everything downstream of it
     # unless the condition says otherwise — v1.48's release built the sources and then skipped the bundle.
-    if: ${{ always() && needs.sources.result == 'success' }}
-    runs-on: ubuntu-latest
+    if: ${{ always() && needs.manifest.result == 'success' }}
+    # DEB-8278 FR-3/FR-4: a bundle per architecture, on its own runner; the image is multi-arch (amd64 + arm64).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            bundle-suffix: ""
+            artifact: ravilo-linux-flatpak
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            bundle-suffix: "-aarch64"
+            artifact: ravilo-linux-flatpak-aarch64
+    name: flatpak (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
@@ -175,11 +234,11 @@ jobs:
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           manifest-path: manifest/${{ env.APP_ID }}.yml
-          bundle: ravilo-linux-${{ needs.version.outputs.version }}.flatpak
+          bundle: ravilo-linux-${{ needs.version.outputs.version }}${{ matrix.bundle-suffix }}.flatpak
           runtime-repo: https://flathub.org/repo/flathub.flatpakrepo
-          arch: x86_64
+          arch: ${{ matrix.arch }}
           upload-artifact: false
-          cache-key: flatpak-builder-${{ hashFiles('manifest/flatpak-sources.json', 'manifest/*.yml') }}
+          cache-key: flatpak-builder-${{ matrix.arch }}-${{ hashFiles('manifest/flatpak-sources.json', 'manifest/*.yml') }}
       - name: Lint what was built
         run: |
           set -euo pipefail
@@ -189,22 +248,20 @@ jobs:
           flatpak run --command=flatpak-builder-lint org.flatpak.Builder --exceptions --user-exceptions lint-exceptions.json repo repo
       - uses: actions/upload-artifact@v4
         with:
-          name: ravilo-linux-flatpak
-          path: ravilo-linux-${{ needs.version.outputs.version }}.flatpak
+          name: ${{ matrix.artifact }}
+          path: ravilo-linux-${{ needs.version.outputs.version }}${{ matrix.bundle-suffix }}.flatpak
           retention-days: 30
 
   attach:
-    needs: [version, sources, flatpak]
-    if: ${{ always() && github.event_name == 'release' && needs.flatpak.result == 'success' }}
+    needs: [version, flatpak]
+    # DEB-8278 FR-4: one failed leg still attaches the other, and the run stays red. `failure` = at least one leg failed.
+    if: ${{ always() && github.event_name == 'release' && (needs.flatpak.result == 'success' || needs.flatpak.result == 'failure') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ravilo-linux-flatpak
-      - uses: actions/download-artifact@v4
-        with:
-          name: ravilo-flatpak-manifest
-          path: manifest
+          pattern: ravilo-linux-flatpak*
+          merge-multiple: true
       - name: Attach to the GitHub Release (FR-R334-2)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -213,4 +270,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh release upload "$TAG" "ravilo-linux-$VERSION.flatpak" --clobber --repo "$REPO"
+          present=()
+          for b in "ravilo-linux-$VERSION.flatpak" "ravilo-linux-$VERSION-aarch64.flatpak"; do
+            if [ -f "$b" ]; then present+=("$b"); else echo "::warning::$b did not build — not attached"; fi
+          done
+          [ ${#present[@]} -gt 0 ] || { echo "::error::no bundle built"; exit 1; }
+          gh release upload "$TAG" "${present[@]}" --clobber --repo "$REPO"

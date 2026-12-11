@@ -209,11 +209,15 @@ local address (the signature covers the file, not its URL), and start the older 
 
 R333 packages the same app for Linux as `net.jebster.Ravilo`, built the way Flathub builds — offline, from a manifest
 whose sources are the Gradle distribution and every Maven artefact — and R334 attaches `ravilo-linux-<N>.flatpak` to
-each release. It is **not** submitted to Flathub: Flathub's generative-AI policy forbids AI-written manifests and
-AI-opened pull requests (R334 §Flathub's AI policy). The pieces:
+each release. Since DEB-8278 the release also carries `ravilo-linux-<N>-aarch64.flatpak` for ARM Linux (e.g. Fedora
+Asahi on Apple Silicon), built from the same manifest on a native ARM runner. It is **not** submitted to Flathub:
+Flathub's generative-AI policy forbids AI-written manifests and AI-opened pull requests (R334 §Flathub's AI policy).
+The pieces:
 
 - `flatpak/net.jebster.Ravilo.yml` — the manifest **template** (`@VERSION@`, `@COMMIT@`, `@DATE@`).
 - `flatpak/render.sh` — fills it for a release, or renders the working tree for a local build.
+- `flatpak/merge-sources.py` — merges the x86_64 and aarch64 captures into one list; arch-only natives get
+  `only-arches` (CI only; a local build renders its own capture as it is).
 - `flatpak/gradle-offline.init.gradle.kts` — makes every Gradle repository the offline directory.
 - `flatpak/verify-offline.sh` — proves the offline build here, without `flatpak-builder`.
 - `flatpak/ravilo` — the launcher (`/app/bin/ravilo` → jpackage's `bin/Ravilo`).
@@ -228,7 +232,7 @@ Node — which is all Flathub's sandbox can run. `ci.yml` compiles it on every p
 GH=$(mktemp -d)
 ./gradlew --no-build-cache --no-daemon -Dgradle.user.home="$GH" -Pravilo.desktopOnly=true \
   -Pravilo.macPackageVersion=1.0.0 :ravilo-desktop:createDistributable :captureFlatpakSources
-#    → build/flatpak-sources.json (≈830 artefacts, ≈250 MB)
+#    → build/flatpak-sources.json (≈830 artefacts, ≈250 MB). On an ARM machine add -Pravilo.flatpakPlatform=linux-arm64.
 
 # 2. Prove the offline build: an offline repository from that list, the manifest's own Gradle, an empty home.
 flatpak/verify-offline.sh /tmp/ravilo-offline "$GH"
