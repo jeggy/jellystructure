@@ -150,7 +150,65 @@ server fills it. This supersedes that one *Not changed* bullet; the rest of that
 - **The client re-reads the lineup at every programme end**, not once: a station left on across several boundaries turns over
   each time, in the audio layout and in the Now/Next overlay.
 
+### Amendment 2026-12-12 — the page on a phone, and the lineup fits its card on a desktop (DEB-8239)
+On a phone the page was 894 px wide at both 412 and 375 px, so mobile Chrome zoomed the whole page out to about 45 %. The cause
+is the B2 lineup table: eight columns, 859 px, with no scrolling parent. The round is
+`design/incoming/2026-12-11-livetv-lineup-on-a-phone/` (commit `89d59dfc`). Its `lineup-round.css` is the source for every rule
+below, sections 3 and 4A. On 2026-12-11 the owner picked **option A, a card per channel**, and agreed to fix the desktop
+faults the round found in the same change.
+
+**On a phone (`@media (max-width: 640px)`, the admin's existing narrow tier; no new breakpoint):**
+- **B4 — the page is no wider than the screen.** At 375 and 412 px, `document.documentElement.scrollWidth` equals the
+  viewport on this page, with the stand-in lineup or any longer one.
+- **B5 — a card per channel.** Each lineup row is drawn as a card built from the same markup, with no second renderer.
+  - The cells keep their DOM order and are placed on a grid of four columns, `68px 86px minmax(0,1fr) 44px`:
+    - line 1: the logo and the name field, with the *In Ravilo* toggle in the right-hand rail;
+    - line 2: `#` number and the category field;
+    - line 3: the guide badge, the Type select and the *Shown*/*Hidden* word;
+    - the ▲▼ pair is stacked in the rail across lines 2–3;
+    - a line 4 appears only for *✦ New since sync*, or for *No longer in Jellyfin* with *Remove from layout*.
+  - The column headings are not drawn. The `#` before the number is CSS punctuation, not a string.
+- **B6 — thumb-sized, inside the lineup only.**
+  - Every lineup text field, the Type select and the search field are 16 px text and at least 44 px tall, so iOS does not
+    zoom on focus.
+  - ▲ and ▼ are 44 × 44 px. The filter chips (`.fchip`) and the lineup's and banner's buttons are at least 44 px tall.
+  - The toggle keeps its painted size and gains a 44 px hit area.
+  - Only the page's own classes change. The shared `.btn`, `.chip` and `.toggle` keep their sizes everywhere else; the
+    admin-wide tap-target change is [DEB-8244](/DEB/issues/DEB-8244)'s.
+- **B7 — a hidden channel is marked, not dimmed.**
+  - Measured: the 0.5 fade puts a hidden row's name at 2.96:1 (light) and its *Hidden* word at 2.08:1, against a floor of
+    4.5:1, and no opacity rescues the `--ink-soft` text.
+  - On a phone, a hidden channel's card is therefore unfilled with a dashed edge, at full ink.
+  - An unavailable channel's card carries the shipped `--bad` 10 % wash as its surface, with a `--bad` edge, at full ink.
+  - The fenced `.lineup tr.off.new td { opacity: 1 }` (FR-12 of the radio spec) is unchanged.
+- **B8 — an unavailable channel says so.** `renderLineupBody` adds `<span class="badge bad ltv-gone-say">No longer in
+  Jellyfin</span>` before *Remove from layout*. The badge is `display: none` above 640 px, so the desktop does not change.
+- **A4 — the rest of the page fits.**
+  - The Guide card's inline `width:340px` becomes the class `ltv-guidecard`: 340 px above 640 px, the column's width below.
+  - The search field takes the whole line.
+  - The Source card's four readings are a 2 × 2 grid.
+  - The *Lineup changed* banner wraps: its sentence on one line, its two buttons on the next.
+
+**On a desktop (the owner agreed to these changing the desktop page):**
+- **B9 — the lineup fits its card.**
+  - At 1280 px and wider, no lineup column runs past the card's right edge. At 1280 it did: the table was 1045 px in a
+    922 px card. The causes are the name `<input>` asking for its default 20-character width inside a table cell, and
+    column widths that disagree with their content (Type is declared 86 px around a 110 px select).
+  - Between 641 and 1279 px, the table may scroll sideways inside its card, but it never widens the page.
+- **B10 — the lineup's hint says what the page does.** It reads *"Reorder with ▲▼ · toggle to show a channel in Ravilo ·
+  category is a free-text label (Jellyfin doesn't provide one). Hidden channels stay in Jellyfin — they just don't appear on
+  the TV."* Nothing on the page drags, at any width.
+- **D3 — the Guide card's hint is a hint.** *"How often jellystructure re-pulls…"* is drawn in the shared hint style
+  (`.field .hint`: .76rem, `--ink-soft`). Today it sits outside a `.field`, at body size.
+- **Not changed:** the desktop's hidden-row fade. It fails 4.5:1 on a desktop too, but changing it changes the desktop's
+  look, so it waits for a round of its own.
+
+**Not changed anywhere:** the wire, the server, B2's controls and their behaviour, and the filters and search. The number
+stays read-only, as it ships. B2's "editable number" has never been built; that gap is older than this amendment and is not
+closed here.
+
 ## Scope
 The admin half of Live TV. It is design-authored from `design/app/livetv.html`, and its viewing half is
-[R177](../ravilo/requirements/phase-R177-livetv-viewing.md). Amended by DEB-2628, which adds radio stations to the lineup (A2, B2), and by
-DEB-3067, which takes now/next off the cadence (D1).
+[R177](../ravilo/requirements/phase-R177-livetv-viewing.md). Amended by DEB-2628, which adds radio stations to the lineup (A2, B2), by
+DEB-3067, which takes now/next off the cadence (D1), and by DEB-8239, which lays the page out for a phone (A4, B4–B8) and makes the
+desktop lineup fit its card (B9, B10, D3). The owner picked DEB-8239's layout on 2026-12-11.
