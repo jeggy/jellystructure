@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings on a phone &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders.
+
+  One document, parameterised, rather than one document per picture:
+      ?w=375 | 412 | 1280     the frame width AND the viewport it must be rendered in
+      &theme=dark | light      written to data-theme on each frame
+
+  THE VIEWPORT IS THE PARAMETER THAT MATTERS. The admin's own narrow tiers are media queries (980 px
+  turns the sidebar into .app-topbar and drops .app-main2's padding to 18 px), and a media query
+  reads the VIEWPORT, not the element. A 375 frame rendered in a 1280 viewport would draw the desktop
+  shell at 375 px wide and prove nothing. ?w= therefore selects BOTH the frame width and which frames
+  are emitted, and each width is its own render-design.sh run at the matching --viewport.
+
+  render-design.sh has no --theme, so the theme is a query parameter too and each theme is its own
+  run. Every frame carries data-theme itself (not <html>), so a frame is a real theme boundary.
+
+  PNG NAMES. render-design.sh --all names each PNG from the element's id, so an id here IS the file
+  name the brief asked for: ratingrow-<a|b|c>-<375|412|1280> and aimodel-<375|412|1280>. Dark is the
+  admin's default theme and keeps the bare name; the light render of the same frame adds `-light`.
+  The brief did not name the theme, and two renders cannot share one file name.
+
+  LINKED, NOT COPIED: ../../app/wf.css and ../../app/app.css are the production stylesheets. Every
+  token, badge, button, radius and font in these pictures is the shipped one, and the three faces
+  resolve to design/app/fonts/ with no copy and no network reference of any kind. The round's own
+  stylesheet always loads last, so it extends the shipped system and never precedes it.
+
+  Opened by hand in a browser this page works exactly as the renderer sees it.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="settings-phone-round.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="settings-phone-data.js"></script>
+<script src="settings-phone-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1280', 10);
+  var THEME = q.get('theme') === 'light' ? 'light' : 'dark';
+  var K = window.SPKit;
+  var root = document.getElementById('frames');
+  var SUF = THEME === 'light' ? '-light' : '';
+
+  /* At a phone width the body's own gutter would make the document wider than the viewport for no
+     gain, and a horizontal scrollbar changes what the media queries see. */
+  if (W <= 980) document.body.style.padding = '18px 0 50px';
+
+  function add(id, cap, inner, mainCls) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    var c = document.createElement('div');
+    c.className = 'rnd-cap';
+    c.innerHTML = id + SUF + '.png &mdash; ' + cap;
+    hold.appendChild(c);
+    hold.appendChild(K.frame(id + SUF, THEME, W, inner, mainCls));
+    root.appendChild(hold);
+  }
+
+  /* =============================================================================================
+     THE PHONE WIDTHS — 375 and 412
+     ============================================================================================= */
+  if (W <= 980) {
+
+    add('ratingrow-a-' + W,
+      '<b>Option A &mdash; two lines, actions top-right (recommended).</b> Line 1 is the ordinal, the ' +
+      'code, the name and &#9650;&#9660;&#10005; at 44&times;44. Line 2 is indented under the code: the ' +
+      'board, the certification codes as a wrapping LINE, and <i>shown by default</i> on the first row. ' +
+      (W === 375
+        ? '<em>A does not fit at 375.</em> After the three 44 px buttons the name is left <b>61 px</b>, and ' +
+          'four of the five names need more: <i>United Kingdom</i> 121 (three lines), <i>United States</i> 99, ' +
+          '<i>Netherlands</i> 90 and <i>Denmark</i> 66 (two each). Only <i>Sweden</i> (59) fits. The brief says ' +
+          'draw what really happens rather than shrink the buttons or cut the name short, so this is the ' +
+          'wrap and not a workaround for it.'
+        : '<em>A does not fit at 412 either.</em> The name is left <b>98 px</b>: <i>United Kingdom</i> needs ' +
+          '121 and <i>United States</i> 99 &mdash; <b>one pixel</b> over &mdash; so both take two lines. ' +
+          '<i>Sweden</i>, <i>Netherlands</i> and <i>Denmark</i> fit.'),
+      K.rcCard('a'));
+
+    add('ratingrow-b-' + W,
+      '<b>Option B &mdash; three lines, a labelled action strip.</b> Line 1 code &middot; name &middot; ' +
+      '<i>shown by default</i>; line 2 board and chips; line 3 the three actions as 44 px-tall labelled ' +
+      'buttons with <i>Remove</i> at the right. <i>The brief&rsquo;s line 1 for B does not list the ordinal, ' +
+      'so B is the one option that drops it &mdash; a question for the report, not a decision taken here.</i>',
+      K.rcCard('b'));
+
+    add('ratingrow-c-' + W,
+      '<b>Option C &mdash; two lines and a &#8943; menu.</b> Option A with the three buttons replaced by one ' +
+      '44&times;44 &#8943;. Line 1 gains the room A is short of at 375 and no name wraps at either width.',
+      K.rcCard('c'));
+
+    add('aimodel-' + W,
+      '<b>Settings &#9656; AI.</b> <i>Recommendations re-rank</i> and <i>Auto-fetch</i>. The Model select ' +
+      'takes the card&rsquo;s full width and cuts its own text short with the OS&rsquo;s ellipsis; Effort, ' +
+      'Monthly limit and Steps wrap beneath it two to a line. The open list is drawn by the OS and is not ' +
+      'drawn here.',
+      K.aiSection());
+  }
+
+  /* ===============================================================================================
+     THE INSTRUMENT — three numbers the brief asks for that cannot be eyeballed.
+
+     It measures THE CARDS THAT ARE ALREADY IN THIS DOCUMENT, at the real viewport, after the real
+     media and container queries. It is deliberately not a separate page that models the shell from
+     the box model: this round had one of those, it was wrong by eleven pixels about `.app-main2`
+     and by a tenth about the font, and the frames are what disagreed with it. One instrument, in
+     the document it is describing.
+
+     AFTER THE FONTS. Sora is wider than the fallback the page starts in, so a measurement taken at
+     parse time under-reports every string by about a tenth — enough to report "Denmark fits" about
+     a row the picture plainly shows breaking, which is exactly what the first two versions of this
+     did. render-design.mjs awaits `document.fonts.ready` and then 200 ms before it shoots, so a
+     readout built inside that promise is in the PNG.
+
+     The two readout frames are DIAGNOSTICS and not among the owner's pictures. REPORT.md says so.
+     =============================================================================================== */
+
+  /** The width `el` would need if nothing in it were allowed to wrap. */
+  function maxContent(el) {
+    var probe = el.cloneNode(true);
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;width:max-content';
+    el.parentNode.appendChild(probe);
+    var w = probe.getBoundingClientRect().width;
+    probe.parentNode.removeChild(probe);
+    return w;
+  }
+
+  function table(head, body) {
+    var th = head.map(function (c) {
+      return '<th align="left" style="padding:0 12px 3px 0;color:var(--ink-soft);font-weight:600">' + c + '</th>';
+    }).join('');
+    return '<table style="border-collapse:collapse;font-family:\'JetBrains Mono\',monospace;' +
+           'font-size:12px;line-height:19px;color:var(--ink)"><tr>' + th + '</tr>' + body + '</table>';
+  }
+  function td(v, colour) {
+    return '<td style="padding:0 12px 0 0' + (colour ? ';color:' + colour : '') + '">' + v + '</td>';
+  }
+  var OK = 'var(--ok)', BAD = 'var(--bad)';
+
+  function readout(id, cap, html) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + SUF + '.png &mdash; <b>diagnostic, not one of the ' +
+      'pictures.</b> ' + cap + '</div>';
+    var el = document.createElement('div');
+    el.className = 'rnd-frame';
+    el.id = id + SUF;
+    el.setAttribute('data-theme', THEME);
+    el.style.cssText = 'width:max-content;padding:14px 16px';
+    el.innerHTML = html;
+    hold.appendChild(el);
+    root.appendChild(hold);
+  }
+
+  /* ----------------------------------------------------------- the phone readout: does A fit? */
+  function fitReadout() {
+    var rows = [].slice.call(root.querySelectorAll('.rcp-a .rc-item')).map(function (li, i) {
+      var nameEl = li.querySelector('.rcp-name');
+      var box = nameEl.getBoundingClientRect();
+      return {
+        name: window.SPD.CASCADE[i].name,
+        item: li.getBoundingClientRect().width,
+        head: li.querySelector('.rcp-head').getBoundingClientRect().width,
+        acts: li.querySelector('.rc-actions').getBoundingClientRect().width,
+        got: box.width,
+        need: maxContent(nameEl),
+        lines: Math.round(box.height / parseFloat(getComputedStyle(nameEl).lineHeight))
+      };
+    });
+    readout('ratingrow-fit-' + W,
+      'Option A&rsquo;s line 1 at a ' + W + ' px viewport. <code>name</code> is what the region name got, ' +
+      '<code>needs</code> what it would need on one line.',
+      table(['region', 'row', 'head', '▲▼✕', 'name', 'needs', 'lines'],
+        rows.map(function (r) {
+          return '<tr>' + td(r.name) + td(Math.round(r.item)) + td(Math.round(r.head)) +
+            td(Math.round(r.acts)) + td(r.got.toFixed(1)) + td(r.need.toFixed(1)) +
+            td(r.lines, r.lines > 1 ? BAD : OK) + '</tr>';
+        }).join('')));
+  }
+
+  /* ------------------------------- the desktop readout: the threshold, and the chips' contrast */
+  function thresholdReadout() {
+    /* The shipped row is a nowrap flex row in which only `.rc-scale` can shrink, so "it fits" is
+       exactly "the item's max-content width is available". Measured on the 1280 frame's own rows. */
+    var items = [].slice.call(root.querySelectorAll('.rcp-a .rc-item'));
+    var need = items.map(function (li, i) {
+      return { name: window.SPD.CASCADE[i].name, w: maxContent(li) };
+    });
+    /* No padding to add: `box-sizing: border-box` is global, so a `max-content` width on `.rc-item`
+       is already a BORDER-box width and carries the row's own 12px padding and 1px border. And
+       `.rc-list` has no padding of its own, so the item's number IS the list width required. */
+    var worst = Math.max.apply(null, need.map(function (p) { return p.w; }));
+
+    /* --ink-dim is a TRANSLUCENT ink, so its contrast cannot be read off the token: it has to be
+       composited over --fill-2 first. Both themes, WCAG 2.1 relative luminance. */
+    function rgba(s) { var m = s.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; }
+    function over(f, b) { return ['r', 'g', 'b'].map(function (k) { return f.a * f[k] + (1 - f.a) * b[k]; }); }
+    function lum(c) {
+      var s = c.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2];
+    }
+    function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+    function chip(theme) {
+      var box = document.createElement('div');
+      box.setAttribute('data-theme', theme);
+      box.style.cssText = 'position:absolute;visibility:hidden';
+      box.innerHTML = '<span class="rc-scale"><span>12</span></span>';
+      document.body.appendChild(box);
+      var cs = getComputedStyle(box.querySelector('span span'));
+      /* `getComputedStyle` returns a LIVE declaration: once the box is detached every property reads
+         as the empty string. Copy the two strings out BEFORE removing it — reading them after is why
+         the first render of this table had two blank columns beside a correct ratio. */
+      var inkStr = cs.color, bgStr = cs.backgroundColor;
+      var ink = rgba(inkStr), bg = rgba(bgStr);
+      var c = over(ink, bg);
+      document.body.removeChild(box);
+      return {
+        theme: theme, ink: inkStr, bg: bgStr,
+        hex: '#' + c.map(function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); }).join(''),
+        r: ratio(c, [bg.r, bg.g, bg.b])
+      };
+    }
+
+    readout('ratingrow-threshold',
+      'The <code>.rc-list</code> width each shipped row needs, and the code chips&rsquo; real contrast.',
+      table(['region', '.rc-list needs'],
+        need.map(function (p) { return '<tr>' + td(p.name) + td(p.w.toFixed(1) + ' px') + '</tr>'; }).join('') +
+        '<tr>' + td('<b>threshold</b>') + td('<b>' + Math.ceil(worst) + ' px</b>', BAD) + '</tr>') +
+      '<div style="height:14px"></div>' +
+      table(['theme', '--ink-dim', 'on --fill-2', 'effective ink', 'contrast', '4.5:1'],
+        [chip('dark'), chip('light')].map(function (c) {
+          return '<tr>' + td(c.theme) + td(c.ink) + td(c.bg) + td(c.hex) +
+            td(c.r.toFixed(2) + ':1') + td(c.r >= 4.5 ? 'pass' : 'FAIL', c.r >= 4.5 ? OK : BAD) + '</tr>';
+        }).join('')));
+
+    /* -------------------------------------------------------------------------------------------
+       "DESKTOP IS UNCHANGED, PIXEL FOR PIXEL" — checked rather than claimed.
+
+       The shipped flat markup (Settings.kt's renderAgeRatingCascade, child for child) is laid out in
+       a list of exactly the same width as the round's, and every child's left edge and width are
+       compared. A non-zero Δ anywhere means `display: contents` + `order` did NOT reproduce the
+       shipped row and the round's claim is false.
+       ------------------------------------------------------------------------------------------- */
+    var shipped = document.createElement('ol');
+    shipped.className = 'rc-list rnd-nocq';
+    shipped.style.cssText = 'position:absolute;visibility:hidden;margin:0;width:' +
+      items[0].parentNode.getBoundingClientRect().width + 'px';
+    shipped.innerHTML = window.SPD.CASCADE.map(function (r, i) {
+      return '<li class="rc-item' + (i === 0 ? ' top' : '') + '">' +
+        '<span class="rc-grip">&#10239;</span><span class="rc-ord">' + (i + 1) + '</span>' +
+        '<span class="rc-cc">' + r.code + '</span><span class="rc-name">' + r.name + '</span>' +
+        '<span class="rc-sys">' + r.system + '</span>' +
+        '<span class="rc-scale">' + r.scale.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</span>' +
+        (i === 0 ? '<span class="rc-top-tag">' + window.SPD.RC_CARD.topTag + '</span>' : '') +
+        '<span class="rc-actions"><span class="rc-btn up">&#9650;</span>' +
+        '<span class="rc-btn down">&#9660;</span><span class="rc-btn rm">&#10005;</span></span></li>';
+    }).join('');
+    document.body.appendChild(shipped);
+
+    var PARTS = ['.rc-grip', '.rc-ord', '.rc-cc', '.rc-name', '.rc-sys', '.rc-scale', '.rc-top-tag', '.rc-actions'];
+    var diffs = [];
+    items.forEach(function (li, i) {
+      var ref = shipped.children[i];
+      var base = li.getBoundingClientRect().left, refBase = ref.getBoundingClientRect().left;
+      PARTS.forEach(function (sel) {
+        var a = li.querySelector(sel), b = ref.querySelector(sel);
+        if (!a || !b) return;
+        var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        var dx = (ra.left - base) - (rb.left - refBase), dw = ra.width - rb.width;
+        if (Math.abs(dx) > 0.01 || Math.abs(dw) > 0.01) {
+          diffs.push({ row: window.SPD.CASCADE[i].code, part: sel, dx: dx, dw: dw });
+        }
+      });
+    });
+    document.body.removeChild(shipped);
+
+    /* The AI card's half of the same claim. Its desktop layout is "the shipped inline widths, moved
+       into CSS", so the check is simply that each control is still the number SettingsAi.kt sets. */
+    var WANT = { 'aim-model': 340, 'aim-effort': 120, 'aim-limit': 110, 'aim-steps': 110 };
+    Object.keys(WANT).forEach(function (k) {
+      var el = root.querySelector('.aim-row .' + k);
+      if (!el) return;
+      var w = el.getBoundingClientRect().width;
+      if (Math.abs(w - WANT[k]) > 0.01) diffs.push({ row: 'AI', part: '.' + k, dx: 0, dw: w - WANT[k] });
+    });
+
+    readout('ratingrow-desktop-identical',
+      'Every child of every row against the SHIPPED flat markup at the same list width, and every AI ' +
+      'control against the width SettingsAi.kt sets inline. A non-zero &Delta; would mean the round ' +
+      'does not reproduce the desktop.',
+      diffs.length === 0
+        ? '<div style="font-family:\'JetBrains Mono\',monospace;font-size:13px;line-height:20px;' +
+          'color:var(--ok)">8 children &times; 5 rows: &Delta;x and &Delta;width are 0.00 px everywhere.' +
+          '<br>4 AI controls: 340 / 120 / 110 / 110 px, exactly as shipped.' +
+          '<br>Desktop is unchanged.</div>'
+        : table(['row', 'child', '&Delta;x', '&Delta;width'],
+            diffs.map(function (d) {
+              return '<tr>' + td(d.row) + td(d.part) + td(d.dx.toFixed(2), BAD) + td(d.dw.toFixed(2), BAD) + '</tr>';
+            }).join('')));
+
+    /* AND THE SAME NUMBER AS A PICTURE. A measurement that nothing checks is a number somebody will
+       quote for a year. The widest row is drawn in a list of exactly the threshold width and again
+       one pixel under it: above, the shipped row; below, `.rc-scale` collapses and ▲▼✕ are pushed —
+       which is the defect this round exists to answer, caught at the pixel the instrument names. */
+    var t = Math.ceil(worst);
+    readout('ratingrow-threshold-proof',
+      'The widest row (<i>United Kingdom</i>) at a <code>.rc-list</code> width of exactly <b>' + t + ' px</b> ' +
+      'and at <b>' + (t - 1) + ' px</b>. One pixel is the whole difference between the shipped row and the ' +
+      'defect.',
+      [t, t - 1].map(function (w) {
+        return '<div style="margin-bottom:12px"><div class="tiny muted" style="margin-bottom:5px;' +
+          'font-family:\'JetBrains Mono\',monospace">.rc-list = ' + w + ' px</div>' +
+          '<ol class="rc-list rcp-a rnd-nocq" style="width:' + w + 'px;margin:0">' +
+          items[0].outerHTML + '</ol></div>';
+      }).join(''));
+  }
+
+  /* Option C with its popover open, on the SECOND row, 375 only. The popover is absolutely
+     positioned and cannot grow the frame, and .rnd-frame clips — so this frame reserves the room. */
+  if (W === 375) {
+    add('ratingrow-c-375-menu',
+      '<b>Option C, the &#8943; open on row 2.</b> <i>Move to top / Move up / Move down / Remove</i>, each ' +
+      'row 44 px tall. <i>Move to top</i> is the one new string in the round. The popover is the shipped ' +
+      '<code>.menu</code> / <code>.menu-item</code>, not a card.',
+      K.rcCard('c', 1), 'rnd-menu-room');
+  }
+
+  /* =============================================================================================
+     1280 — THE CURRENT ROW, PIXEL FOR PIXEL
+
+     These frames render from the SAME markup the phone frames use. Above the threshold the two
+     wrappers are `display: contents` and the shipped rules do all the work, so what comes out is
+     the shipped row and not a redrawing of it. One desktop frame serves all three options, because
+     all three produce the same desktop row — which is the claim the picture is here to settle.
+     ============================================================================================= */
+  if (W >= 981) {
+    add('ratingrow-a-1280',
+      '<b>Desktop, unchanged.</b> Drawn from the phone markup through the shipped <code>.rc-item</code> ' +
+      'rules: grip &middot; ordinal &middot; code &middot; name &middot; board &middot; chips &middot; ' +
+      '<i>shown by default</i> &middot; &#9650;&#9660;&#10005; at 24 px, one line, shipped 10 px gaps. ' +
+      '<b>Options B and C give exactly this row too</b> &mdash; <code>order</code> puts B&rsquo;s tag back ' +
+      'and C&rsquo;s &#8943; does not exist above the threshold. <code>.rc-list</code> is 956 &minus; 34 = ' +
+      '922 px here; it stops fitting at <b>662 px</b>.',
+      K.rcCard('a'));
+
+    add('aimodel-1280',
+      '<b>Settings &#9656; AI, unchanged.</b> 340 px Model, 120 px Effort, 110 px Monthly limit and 110 px ' +
+      'Steps, every field on one line. Same numbers as shipped &mdash; they have moved from the markup&rsquo;s ' +
+      'inline styles into <code>.aim-row .aim-model</code> and its siblings, which is the change that makes ' +
+      'the phone layout possible at all.',
+      K.aiSection());
+  }
+
+  /* The instruments, once the faces are real. Dark only — a diagnostic has no second theme. */
+  if (THEME === 'dark') {
+    document.fonts.ready.then(W <= 980 ? fitReadout : thresholdReadout);
+  }
+}());
+</script>
+</body>
+</html>

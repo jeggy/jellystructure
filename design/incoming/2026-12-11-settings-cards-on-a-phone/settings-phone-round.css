@@ -1,0 +1,333 @@
+/* ==============================================================================================
+   settings-phone-round.css — the round's own stylesheet for *Settings on a phone*.
+
+   Loaded AFTER ../../app/wf.css and ../../app/app.css, so it extends the shipped system and never
+   precedes it. No new palette, no new family, no new radius: every colour is a shipped token.
+
+   TWO PREFIXES, AND THE DIFFERENCE MATTERS AT PROMOTION
+
+     rcp-*, aim-*   production candidates — the classes the build would add to design/app/wf.css.
+                    Both prefixes were checked against the whole of design/app/*.css and
+                    src/wasmJsMain before being used, and against the `rc-*` family specifically,
+                    which is shared with detail.css's unrelated `.rc-trace`/`.rc-tr`. Nothing under
+                    `rcp-` or `aim-` exists anywhere in the repository. The round-9 lesson stands:
+                    linking production CSS instead of copying it buys an exact system and costs you
+                    collisions, so the check is done by grep, not by memory.
+
+     rnd-*          canvas scaffolding — the frame strip, the captions, the per-frame aurora. These
+                    are the picture's furniture and promote to NOTHING. If one appears in a
+                    promotion diff, the promotion is wrong.
+
+   THE CANVAS CONCESSIONS (PROCESS.md; REPORT.md repeats them)
+     * `--blur: none` on every frame. `backdrop-filter` IS production CSS (`--blur` on every .card
+       and .box) and it breaks the screenshot render. The glass is approximated with an opaque
+       surface; the live admin keeps its glass.
+     * The aurora field is `body.wf-body::before`, which is `position: fixed` — in a document holding
+       a dozen frames it would paint once, behind all of them. `.rnd-frame::before` redraws the same
+       three radial gradients inside each frame instead.
+   ============================================================================================== */
+
+
+/* ==============================================================================================
+   1 · THE CANVAS (rnd-*) — furniture, promotes to nothing
+   ============================================================================================== */
+
+body.rnd-body {
+  margin: 0;
+  /* The host's light-gray backdrop. Captions on it are dark ink (SKILL-house.md): #12141b body,
+     #262a35 secondary, never a light gray. */
+  background: #eceef2;
+  color: #12141b;
+  font-family: 'Sora', system-ui, sans-serif;
+  padding: 26px 22px 60px;
+}
+
+.rnd-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.rnd-hold  { display: flex; flex-direction: column; gap: 9px; }
+
+.rnd-cap {
+  font-size: 13px; line-height: 20px; font-weight: 600; letter-spacing: .01em;
+  color: #12141b; max-width: 1280px;
+}
+.rnd-cap i  { color: #262a35; font-style: italic; font-weight: 500; }
+.rnd-cap em { color: #8a2b1f; font-style: normal; font-weight: 700; }   /* a warning in a caption */
+.rnd-cap b  { color: #12141b; }
+.rnd-cap code { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+/* The render target. Width is set per frame by the kit; the VIEWPORT is what the admin's own media
+   queries read (980 turns the sidebar into .app-topbar), so a 375 frame is only ever rendered in the
+   375 viewport run. Integer line heights throughout so `identify` reports whole pixels. */
+.rnd-frame {
+  position: relative; overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  border: 1px solid rgba(20,22,32,.22);
+  border-radius: 10px;
+  --blur: none;                                    /* the canvas concession. See the header. */
+}
+.rnd-frame::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  opacity: var(--ambient, 1);
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.16), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.14), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.10), transparent 60%);
+}
+.rnd-frame > * { position: relative; z-index: 1; }
+
+/* A frame is a slice of the page, not a scrolling window: the shell's 100vh rules would otherwise
+   stretch every frame to the viewport's height whatever it holds. */
+.rnd-frame .shell { min-height: 0; }
+.rnd-frame .app-side { position: static; height: auto; min-height: 100%; padding-top: 18px; }
+.rnd-frame .app-main2 { padding-bottom: 30px; }
+.rnd-frame .app-topbar { position: static; }
+.rnd-frame .rnd-sidefade {
+  height: 70px; margin: 0 -14px -18px;
+  background: linear-gradient(180deg, transparent, var(--bg));
+}
+/* Option C's popover is absolutely positioned and therefore cannot grow the frame, and .rnd-frame
+   clips. The menu frame reserves the room it needs. */
+.rnd-frame .rnd-menu-room { padding-bottom: 150px; }
+
+/* The threshold-proof frame draws the shipped row at 662 px and at 661 px to show where it breaks.
+   661 is on the phone side of §3's query, so that copy would switch layout instead of breaking —
+   which would prove the query works and say nothing about the row. It opts out. Canvas only. */
+.rc-list.rnd-nocq { container-type: normal; }
+
+
+/* ==============================================================================================
+   2 · THE DESKTOP ROW, RESTORED FROM THE PHONE MARKUP  (rcp-*, production candidates)
+   ==============================================================================================
+
+   This is the block that makes "desktop is unchanged" a proof rather than a promise.
+
+   The phone markup wraps the row's children in `.rcp-head` and `.rcp-meta`. Here, at every width
+   above the threshold in §3, those wrappers are `display: contents` and each child carries an
+   `order`, so `.rc-item`'s flex children come out in exactly the shipped sequence —
+
+       grip · ord · code · name · board · chips · shown-by-default · actions
+
+   — with the shipped 10px gap, the shipped `margin-left: 2px` on `.rc-scale` and the shipped
+   `margin-left: auto` on `.rc-actions`. Not one shipped declaration is overridden. The 1280 frames
+   in this round render through exactly these rules, which is why they are the current row pixel for
+   pixel rather than a redrawing of it.
+
+   `display: contents` on a wrapper removes it from the box tree entirely; it generates no box, so
+   it contributes no size, no background and no stacking context. It is the one mechanism that lets
+   one DOM serve both layouts, and it is why the build does not need a second render path.
+   ---------------------------------------------------------------------------------------------- */
+
+.rcp-head, .rcp-meta { display: contents; }
+
+.rc-item > .rcp-head > .rc-grip     { order: 1; }
+.rc-item > .rcp-head > .rc-ord      { order: 2; }
+.rc-item > .rcp-head > .rc-cc       { order: 3; }
+.rc-item > .rcp-head > .rcp-name    { order: 4; }
+.rc-item > .rcp-meta > .rc-sys      { order: 5; }
+.rc-item > .rcp-meta > .rc-scale    { order: 6; }
+/* Option B carries the tag in the head and A and C in the meta; `order` puts it in the shipped
+   place either way, so the desktop row is identical in all three. */
+.rc-item > .rcp-head > .rc-top-tag,
+.rc-item > .rcp-meta > .rc-top-tag  { order: 7; }
+.rc-item > .rc-actions              { order: 8; }
+
+/* Above the threshold neither of the two phone-only affordances exists. */
+.rcp-more { display: none; }
+.rcp-lbl  { display: none; }
+
+/* `.rcp-g` only wraps a glyph so option B's button can put a label beside it. At desktop it is the
+   glyph and nothing else, inside the shipped 24px `.rc-btn`. */
+.rcp-g { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+
+
+/* ==============================================================================================
+   3 · THE SWITCH — a container query on `.rc-list`, not a media query on the viewport
+   ==============================================================================================
+
+   MEASURED, in the 1280 frame itself (png/ratingrow-threshold.png), and then PROVED as a picture
+   (png/ratingrow-threshold-proof.png):
+
+       the `.rc-list` width each shipped row needs, at max-content
+         1 United Kingdom   661.8 px   ← the widest, and therefore the threshold
+         2 United States    522.0 px
+         3 Sweden           509.0 px
+         4 Netherlands      537.0 px
+         5 Denmark          467.0 px
+
+   `.rc-item` is a nowrap flex row in which `.rc-scale` is the ONLY child that can shrink, so "the
+   row fits" is exactly "the item's max-content width is available". The proof frame draws the
+   widest row at 662 px and at 661 px: at 662 it is the shipped row; at 661 the `18` chip drops to a
+   second line. **662 px is the number**, and the query is `(max-width: 661px)`.
+
+   The build must NOT turn this into a viewport breakpoint. The same viewport gives the list two very
+   different widths depending on whether the sidebar is a column or a drawer:
+
+       equivalent viewport, sidebar as a column (≥981):  1020 px
+       equivalent viewport, sidebar as a drawer (≤980):   732 px
+
+   A future shell change moves those two numbers and does not move 662.
+
+   AND THE THRESHOLD IS A PROPERTY OF THE CASCADE, not of the component. 662 is what *United Kingdom*
+   with BBFC's five codes needs; a longer region name or a longer board name raises it. The query is
+   therefore a floor that is right for the shipped catalog and generous for most of it, and a cascade
+   whose widest row needs more than 662 will still collapse between its own figure and this one.
+   REPORT.md puts that to Bárður as the one thing in this round a spec has to decide rather than a
+   drawing.
+   ---------------------------------------------------------------------------------------------- */
+
+.rc-list { container-type: inline-size; container-name: rclist; }
+
+/* Option C's popover must paint over the rows under it. `container-type: inline-size` applies layout
+   containment, which makes `.rc-list` its own stacking context, so the shipped card-level lift
+   (`:is(.card,.box):has(.menu-wrap.open)` in wf.css) no longer reaches the menu on its own — the
+   list needs lifting too. This is a REAL production consequence of the container query and REPORT.md
+   names it. */
+.rc-list:has(.rcp-more.open) { position: relative; z-index: 30; }
+
+@container rclist (max-width: 661px) {
+
+  /* -------------------------------------------------------- the layout all three options share
+
+     The row stays a FLEX ROW and wraps, rather than becoming a column. That is what lets
+     `.rc-actions` — a direct child of `.rc-item`, and a sibling of the two wrappers — sit on line 1
+     beside `.rcp-head` in options A and C while still being a whole line of its own in option B.
+     `order` and a 100% flex-basis decide which, and the markup never changes.
+     (The first render of this round made `.rc-item` a column, and all three options came out with
+     the buttons marooned on a line of their own. Only the picture showed it.) */
+  .rc-item {
+    flex-direction: row; flex-wrap: wrap; align-items: center;
+    gap: 6px 10px; padding: 8px 12px;
+    /* Drag is not a touch control (the brief). The row stops advertising one. */
+    cursor: default;
+  }
+  .rc-item:active .rc-grip, .rc-grip { display: none; }
+
+  /* `flex-basis: 0`, not `auto`, and it is the whole trick. A flex container decides where the line
+     BREAKS from each item's hypothetical main size and only then shrinks what is on the line — so
+     with `flex: 1 1 auto` the head's max-content width (175 px for *United Kingdom*) plus the three
+     44 px buttons is 321 px, the line breaks, and the buttons are marooned below. With a basis of 0
+     the head contributes nothing to that decision, the buttons stay on line 1, and the head then
+     grows into whatever is left. The name wrapping inside it is the visible consequence, and it is
+     the honest one. */
+  .rcp-head {
+    order: 1; flex: 1 1 0; min-width: 0;
+    display: flex; align-items: center; gap: 10px; min-height: 44px;
+  }
+  /* `> `, because §2's desktop rule is `.rc-item > .rc-actions { order: 8 }` and a bare `.rc-actions`
+     here loses to it on specificity — which the second render showed as the buttons sitting on a
+     third line of their own in all three options. A container query changes nothing about the
+     cascade. */
+  .rc-item > .rc-actions { order: 2; }
+  .rcp-meta {
+    order: 3; flex: 1 0 100%;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
+    /* Line 2 is indented under the CODE chip: `.rc-ord` is 22px and the row gap is 10px. */
+    padding-left: 32px;
+  }
+
+  /* The name is the one thing allowed to take the slack, and it WRAPS rather than truncating —
+     the brief is explicit that the buttons are not to be shrunk and the name is not to be cut
+     short, so when there is not enough room the honest result is two lines. */
+  .rcp-name {
+    flex: 1 1 auto; min-width: 0;
+    white-space: normal; overflow-wrap: break-word;
+    line-height: 18px;
+  }
+
+  .rc-scale { margin-left: 0; row-gap: 4px; }
+
+  /* 44 × 44 touch targets (DEB-8244 will set the admin's house size; 44 is the brief's stand-in). */
+  .rc-actions { gap: 2px; margin-left: auto; flex: none; }
+  .rc-btn {
+    width: 44px; height: 44px; border-radius: var(--radius-s);
+    font-size: .82rem; line-height: 44px;
+  }
+
+  /* ------------------------------------------------------------------- A · two lines (recommended)
+     Nothing more to say: the shared block above IS option A. */
+
+  /* ----------------------------------------------- B · three lines, a labelled action strip */
+  .rcp-b .rc-ord { display: none; }          /* the brief's line 1 is code · name · tag */
+  .rcp-b .rcp-head { flex: 1 0 100%; flex-wrap: wrap; gap: 8px 10px; min-height: 0; }
+  .rcp-b .rcp-meta { order: 2; padding-left: 0; }
+  .rcp-b .rcp-name { flex: 0 1 auto; }
+
+  .rcp-b .rc-item > .rcp-strip {
+    order: 3; flex: 1 0 100%;
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-left: 0; margin-top: 3px;
+  }
+  .rcp-b .rcp-lbl-btn {
+    width: auto; height: 44px; padding: 0 11px; gap: 7px;
+    border: 1px solid var(--line-2); background: var(--fill-2); color: var(--ink);
+    font-family: 'Sora', sans-serif; font-size: .8rem; font-weight: 600; line-height: 44px;
+    white-space: nowrap;
+  }
+  .rcp-b .rcp-lbl { display: inline; }
+  .rcp-b .rcp-lbl-btn .rcp-g { font-size: .72rem; color: var(--ink-soft); }
+  .rcp-b .rcp-rm { margin-left: auto; }
+  .rcp-b .rcp-rm, .rcp-b .rcp-rm .rcp-g { color: var(--bad); }
+  .rcp-b .rcp-rm { border-color: rgba(255,111,97,.4); background: var(--bad-soft); }
+
+  /* ----------------------------------------------------------------- C · two lines and a ⋯ menu */
+  .rcp-c .rc-actions { display: none; }
+  /* `order: 5`, because §2 gives the head's other children orders 1–4 for the desktop restore and
+     those same values apply once `.rcp-head` becomes a real flex container here. Without it the ⋯
+     keeps the initial `order: 0` and sorts BEFORE the ordinal — which is where the first render of
+     option C put it, at the far left of the row. */
+  .rcp-c .rcp-more { display: inline-flex; order: 5; margin-left: auto; flex: none; }
+  .rcp-c .rcp-menu { min-width: 200px; }
+  .rcp-c .rcp-mi {
+    align-items: center; min-height: 44px; padding: 0 12px; font-size: .88rem;
+  }
+  .rcp-c .rcp-mi .mi-ic { opacity: .85; }
+  .rcp-c .rcp-mi-bad, .rcp-c .rcp-mi-bad .mi-ic { color: var(--bad); opacity: 1; }
+}
+
+
+/* ==============================================================================================
+   4 · THE AI JOB CARD  (aim-*, production candidates)
+   ==============================================================================================
+
+   The shipped markup puts the three control widths in INLINE styles —
+   `style="width:340px;max-width:100%"`, `width:120px`, `width:110px` — and an inline width cannot
+   be beaten from a stylesheet without `!important`. That is the whole reason the card is 392 px wide
+   at 375: `.field` is sized by its own content and the select never shrinks.
+
+   So the build's change here is a MARKUP change as well as a CSS one: the three numbers move out of
+   SettingsAi.kt's inline styles and into the rules below, unchanged. The desktop frame in this round
+   renders through exactly these rules with exactly those numbers, which is how it proves nothing
+   moved. REPORT.md states this as the one thing the engineer must not skip.
+   ---------------------------------------------------------------------------------------------- */
+
+.aim-box { container-type: inline-size; container-name: aicard; }
+
+.aim-row .aim-model  { width: 340px; max-width: 100%; }
+.aim-row .aim-effort { width: 120px; }
+.aim-row .aim-limit,
+.aim-row .aim-steps  { width: 110px; }
+
+/* A closed `<select>` is the OS's own control; all we can do is bound it and let it cut its own text
+   short. Chromium renders the ellipsis itself once the value is wider than the box, which is why the
+   phone frames show `Claude Opus 5 · $5 / $25 per M…` and not a wrapped or clipped line. The open
+   list is drawn by the OS and is deliberately not drawn here. */
+.aim-sel { text-overflow: ellipsis; }
+
+/* ----------------------------------------------------------------------------------------------
+   The switch. One line of controls needs 340 + 120 + 110 and two 14px gaps = 598 px of row width,
+   so 597 is the last width at which it does not fit. Auto-fetch's fourth field needs 722; between
+   598 and 722 it keeps the shipped wrap and `Steps per investigation` drops to a second line on its
+   own, which is the shipped behaviour and is fine on a tablet.
+   ---------------------------------------------------------------------------------------------- */
+@container aicard (max-width: 597px) {
+  /* `flex-grow: 0`. With `1`, Auto-fetch's third short field — `Steps per investigation`, alone on
+     its line — stretches to the full card width and reads as a different KIND of field from the two
+     above it. Half a line is what "two to a line" means even when the second half is empty. */
+  .aim-row .aim-f      { flex: 0 1 calc(50% - 7px); min-width: 0; }
+  .aim-row .aim-f-wide { flex: 0 1 100%; }
+
+  /* The Model field takes the card's full width; Effort, Monthly limit and Steps go two to a line. */
+  .aim-row .aim-model,
+  .aim-row .aim-effort,
+  .aim-row .aim-limit,
+  .aim-row .aim-steps { width: 100%; max-width: 100%; }
+}

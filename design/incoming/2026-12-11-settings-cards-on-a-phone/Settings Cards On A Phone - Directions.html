@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings on a phone &mdash; directions</title>
+<style>
+  :root { --ink: #12141b; --ink2: #262a35; --warn: #8a2b1f; --good: #0f5a3c; --line: rgba(20,22,32,.14); }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 32px 90px; background: #eceef2; color: var(--ink);
+    font-family: 'Sora', system-ui, -apple-system, sans-serif; font-size: 15px; line-height: 24px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 38px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 21px; line-height: 30px; margin: 46px 0 10px; letter-spacing: -.01em;
+       padding-bottom: 7px; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 16px; line-height: 24px; margin: 26px 0 6px; }
+  p, li { color: var(--ink2); }
+  .lede { font-size: 17px; line-height: 27px; color: var(--ink); margin: 0 0 4px; }
+  code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px;
+         background: rgba(20,22,32,.06); padding: 1px 5px; border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 4px; font-size: 14px; line-height: 21px; }
+  th, td { text-align: left; padding: 7px 14px 7px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink); font-weight: 600; }
+  td { color: var(--ink2); }
+  .no  { color: var(--warn); font-weight: 700; }
+  .yes { color: var(--good); font-weight: 700; }
+  .rec { display: inline-block; background: #d8f0e3; color: var(--good); font-size: 12px; font-weight: 700;
+         letter-spacing: .05em; text-transform: uppercase; padding: 2px 9px; border-radius: 20px;
+         vertical-align: middle; margin-left: 8px; }
+  .brief { display: inline-block; background: #e3e6f3; color: #3b3f72; font-size: 12px; font-weight: 700;
+           letter-spacing: .05em; text-transform: uppercase; padding: 2px 9px; border-radius: 20px;
+           vertical-align: middle; margin-left: 8px; }
+  figure { margin: 14px 0 0; }
+  figure img { display: block; border: 1px solid rgba(20,22,32,.22); border-radius: 10px; background: #fff; }
+  figcaption { font-size: 13px; line-height: 20px; color: var(--ink2); margin-top: 7px; }
+  .shelf { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+  .note { background: #fff; border: 1px solid var(--line); border-left: 4px solid #8a2b1f;
+          border-radius: 8px; padding: 12px 16px; margin: 14px 0; }
+  .note.ok { border-left-color: #0f5a3c; }
+  .note b { color: var(--ink); }
+  ul { margin: 8px 0; padding-left: 22px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Settings on a phone</h1>
+<p class="lede">Two Settings cards that are wider than a phone: the age-rating region cascade (566&nbsp;px at
+both 412 and 375) and the AI job card (392&nbsp;px at 375). Three directions for the first, one layout for
+the second, drawn at 375 and 412 against the shipped <code>wf.css</code>, with desktop proved unchanged.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li><b>Desktop at 1280 is the current row, pixel for pixel.</b> Not redrawn &mdash; <i>reproduced</i>, from the
+      phone markup, and checked child by child against the shipped markup.</li>
+  <li><b>Touch targets are 44&nbsp;&times;&nbsp;44</b> for &#9650;&#9660;&#10005; and for &#8943;. A stand-in until
+      DEB-8244 sets the admin's house size.</li>
+  <li><b>Drag is not a touch control.</b> The grip &#10239; is not drawn at phone width; &#9650;&#9660; are how a
+      region moves. The card's own hint already says <i>&ldquo;Reorder with &#9650;&#9660;&rdquo;</i>, so no
+      wording changes.</li>
+  <li><b>Wording is unchanged</b> &mdash; <i>shown by default</i>, <i>Move up</i>, <i>Move down</i>,
+      <i>Remove</i>, and the AI option text. One new string, in option C only; see the last section.</li>
+  <li><b>The switch is the list width, not the viewport.</b> A container query on <code>.rc-list</code>.</li>
+  <li><b>The chips keep <code>--ink-dim</code>.</b> It is below 4.5:1 in both themes. That is a shipped defect,
+      reported and not silently fixed inside a layout round.</li>
+</ul>
+
+<h2>The number everything turns on: 662&nbsp;px</h2>
+<p>The shipped <code>.rc-item</code> is a nowrap flex row in which <code>.rc-scale</code> is the only child that
+can shrink. So &ldquo;the row fits&rdquo; is exactly &ldquo;the item's max-content width is available&rdquo;.
+Measured in the 1280 frame itself, after the faces load:</p>
+
+<div class="shelf">
+  <figure><img src="png/ratingrow-threshold.png" alt="measured threshold and contrast" width="463">
+    <figcaption>Per region, and the chips' real contrast.</figcaption></figure>
+  <figure><img src="png/ratingrow-threshold-proof.png" alt="662 px fits, 661 px does not" width="520">
+    <figcaption>The same number as a picture: at 662 the shipped row; at 661 the <code>18</code> chip drops.</figcaption></figure>
+</div>
+
+<p>Equivalent viewports on today's shell: <b>1020&nbsp;px</b> with the sidebar as a column, <b>732&nbsp;px</b>
+with it as a drawer. Those two move if the shell changes; 662 does not. <b>662 is a property of this cascade,
+not of the component</b> &mdash; a longer region or board name raises it.</p>
+
+<h2>Option A &mdash; two lines, actions top-right <span class="brief">the brief's recommendation</span></h2>
+<p>Line 1: ordinal, code, name, and &#9650;&#9660;&#10005; at 44&nbsp;px. Line 2, indented 32&nbsp;px under the
+code: board, the certification codes as a wrapping line, and <i>shown by default</i> on the first row.</p>
+
+<div class="note">
+  <b>A does not fit, at either width.</b> After three 44&nbsp;px buttons the name is left 61&nbsp;px at 375 and
+  98&nbsp;px at 412. The brief asked for what really happens rather than a shrunk button or a cut name, so the
+  name wraps:
+  <table>
+    <tr><th>Region</th><th>name needs</th><th>375 (gets 61)</th><th>412 (gets 98)</th></tr>
+    <tr><td>United Kingdom</td><td>121.0&nbsp;px</td><td class="no">3 lines</td><td class="no">2 lines</td></tr>
+    <tr><td>United States</td><td>99.0&nbsp;px</td><td class="no">2 lines</td><td class="no">2 lines &mdash; by one pixel</td></tr>
+    <tr><td>Sweden</td><td>59.0&nbsp;px</td><td class="yes">1 line</td><td class="yes">1 line</td></tr>
+    <tr><td>Netherlands</td><td>90.0&nbsp;px</td><td class="no">2 lines</td><td class="yes">1 line</td></tr>
+    <tr><td>Denmark</td><td>66.0&nbsp;px</td><td class="no">2 lines</td><td class="yes">1 line</td></tr>
+  </table>
+  <i>Netherlands</i> and <i>Denmark</i> have no space to break at, so they break mid-word.
+</div>
+
+<div class="shelf">
+  <figure><img src="png/ratingrow-a-375.png" alt="option A at 375" width="300">
+    <figcaption>375 &mdash; four of five names wrap.</figcaption></figure>
+  <figure><img src="png/ratingrow-a-412.png" alt="option A at 412" width="330">
+    <figcaption>412 &mdash; two still wrap.</figcaption></figure>
+  <figure><img src="png/ratingrow-fit-375.png" alt="fit readout at 375" width="330">
+    <figcaption>Measured in the frame itself.</figcaption></figure>
+</div>
+
+<h2>Option B &mdash; three lines, a labelled action strip</h2>
+<p>Line 1 code &middot; name &middot; <i>shown by default</i>; line 2 board and chips; line 3 the three actions as
+44&nbsp;px-tall labelled buttons with <i>Remove</i> at the right.</p>
+
+<div class="note">
+  <b>B is four lines, not three, at both widths.</b> <i>&#9650; Move up</i> + <i>&#9660; Move down</i> +
+  <i>&#10005; Remove</i> need about 340&nbsp;px and the row has 279 at 375 and 316 at 412, so <i>Remove</i>
+  wraps to a line of its own. Shortening a label is not available &mdash; the wording is fixed. The first row
+  also loses <i>shown by default</i> to a second line at 375.
+</div>
+
+<div class="shelf">
+  <figure><img src="png/ratingrow-b-375.png" alt="option B at 375" width="300">
+    <figcaption>375 &mdash; every row is four lines.</figcaption></figure>
+  <figure><img src="png/ratingrow-b-412.png" alt="option B at 412" width="330">
+    <figcaption>412 &mdash; the same.</figcaption></figure>
+</div>
+<p>B also spends its one piece of boldness on <i>Remove</i>, the only destructive action in the card, which is
+worth a look before it is picked.</p>
+
+<h2>Option C &mdash; two lines and a &#8943; menu <span class="rec">fits at 375</span></h2>
+<p>Option A with the three buttons replaced by one 44&nbsp;&times;&nbsp;44 &#8943;. That returns 88&nbsp;px to
+line 1, which is more than any name in the catalog needs.</p>
+
+<div class="note ok">
+  <b>C is the only direction drawn here in which every row is two lines at 375.</b> No name wraps at either
+  width, the chips read as a row, and reorder and remove stay reachable with a thumb &mdash; one tap further away.
+</div>
+
+<div class="shelf">
+  <figure><img src="png/ratingrow-c-375.png" alt="option C at 375" width="300">
+    <figcaption>375 &mdash; two lines, every row.</figcaption></figure>
+  <figure><img src="png/ratingrow-c-412.png" alt="option C at 412" width="330">
+    <figcaption>412.</figcaption></figure>
+  <figure><img src="png/ratingrow-c-375-menu.png" alt="option C menu open" width="300">
+    <figcaption>The &#8943; open on row 2, 44&nbsp;px rows.</figcaption></figure>
+</div>
+
+<h2>How they compare</h2>
+<table>
+  <tr><th>&nbsp;</th><th>A</th><th>B</th><th>C</th></tr>
+  <tr><td>Lines per row at 375</td><td class="no">2&ndash;3 (name wraps)</td><td class="no">4</td><td class="yes">2</td></tr>
+  <tr><td>Lines per row at 412</td><td class="no">2&ndash;3</td><td class="no">4</td><td class="yes">2</td></tr>
+  <tr><td>Names intact at 375</td><td class="no">1 of 5</td><td class="yes">5 of 5</td><td class="yes">5 of 5</td></tr>
+  <tr><td>Chips as a row or wrapped line</td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">yes</td></tr>
+  <tr><td>Reorder reachable with a thumb</td><td class="yes">one tap</td><td class="yes">one tap, labelled</td><td>two taps</td></tr>
+  <tr><td>Remove reachable</td><td class="yes">one tap</td><td class="yes">one tap, labelled</td><td>two taps</td></tr>
+  <tr><td>Accidental Remove</td><td>&#10005; is 44&nbsp;px from &#9660;</td><td>labelled and set apart</td><td class="yes">behind a menu</td></tr>
+  <tr><td>Frame height at 375, same chrome</td><td>961&nbsp;px</td><td class="no">1357&nbsp;px</td><td class="yes">951&nbsp;px</td></tr>
+  <tr><td>Desktop row</td><td class="yes">identical</td><td class="yes">identical</td><td class="yes">identical</td></tr>
+</table>
+
+<h2>Desktop, proved rather than promised</h2>
+<p>All three options emit the same wrappers, and above 662&nbsp;px of list width those wrappers are
+<code>display: contents</code> with an <code>order</code> on each child. The li's flex children then come out in
+exactly the shipped sequence, with the shipped gaps and the shipped <code>margin-left: auto</code>. Not one
+shipped declaration is overridden.</p>
+<div class="shelf">
+  <figure><img src="png/ratingrow-a-1280.png" alt="desktop row at 1280" width="700">
+    <figcaption>1280, drawn from the phone markup.</figcaption></figure>
+  <figure><img src="png/ratingrow-desktop-identical.png" alt="identity check" width="380">
+    <figcaption>Every child of every row against the shipped markup, and every AI control against the width
+    SettingsAi.kt sets inline.</figcaption></figure>
+</div>
+
+<h2>The AI card &mdash; one layout, no options</h2>
+<p>The Model select takes the card's full width and cuts its own text short with the OS's ellipsis; Effort,
+Monthly limit and Steps go two to a line beneath it. The open list is drawn by the OS and is not drawn here.</p>
+<div class="shelf">
+  <figure><img src="png/aimodel-375.png" alt="AI card at 375" width="300">
+    <figcaption>375.</figcaption></figure>
+  <figure><img src="png/aimodel-412.png" alt="AI card at 412" width="330">
+    <figcaption>412.</figcaption></figure>
+  <figure><img src="png/aimodel-1280.png" alt="AI card at 1280" width="700">
+    <figcaption>1280 &mdash; 340 / 120 / 110 / 110, one line, unchanged.</figcaption></figure>
+</div>
+<div class="note">
+  <b>This one needs a markup change, not only CSS.</b> The three widths are inline in SettingsAi.kt
+  (<code>width:340px;max-width:100%</code>, <code>width:120px</code>, <code>width:110px</code>) and an inline
+  width cannot be beaten from a stylesheet without <code>!important</code>. They move, unchanged, into
+  <code>.aim-row .aim-model</code> and its siblings. The desktop frame renders through those rules with those
+  numbers, which is how it proves nothing moved.
+</div>
+
+<h2>Decided here</h2>
+<table>
+  <tr><th>Row</th><th>Decision</th></tr>
+  <tr><td>Switch mechanism</td><td>Container query on <code>.rc-list</code> at <code>max-width: 661px</code>, and on the AI job box at <code>597px</code>. Not a viewport media query.</td></tr>
+  <tr><td>One markup, two layouts</td><td><code>display: contents</code> + <code>order</code> on the wrappers. No second render path in the Kotlin.</td></tr>
+  <tr><td>The grip at phone width</td><td>Not drawn. <code>draggable</code> stays on the li for desktop.</td></tr>
+  <tr><td>Line 2's indent</td><td>32&nbsp;px &mdash; the ordinal's 22 plus the row's 10&nbsp;px gap, so the board sits under the code chip.</td></tr>
+  <tr><td>The overlong name</td><td>Wraps. Not truncated, not ellipsised, and the buttons are not shrunk.</td></tr>
+  <tr><td><code>+ Add region</code></td><td>Unchanged, as the brief says. It is a <code>.btn.sm</code>, about 30&nbsp;px tall &mdash; under the 44 this round uses for the row actions. Flagged, not changed.</td></tr>
+  <tr><td>Chip ink</td><td>Unchanged. <code>--ink-dim</code> measures 2.48:1 dark and 1.74:1 light on <code>--fill-2</code>. A separate defect.</td></tr>
+</table>
+
+<h2>New strings</h2>
+<table>
+  <tr><th>Where</th><th>English</th><th>Danish (draft)</th><th>Faroese (draft)</th></tr>
+  <tr><td>Option C's &#8943; menu, first row</td><td>Move to top</td><td>Flyt &oslash;verst</td><td>Flyt ovast</td></tr>
+</table>
+<p>It is the round's only new string, and only option C needs it. The admin is not in
+<code>i18n/*.json</code> &mdash; those are Ravilo's &mdash; so the drafts are for the record, not for a file.</p>
+
+</div>
+</body>
+</html>
