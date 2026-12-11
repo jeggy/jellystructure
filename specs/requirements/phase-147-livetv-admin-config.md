@@ -198,6 +198,14 @@ faults the round found in the same change.
     922 px card. The causes are the name `<input>` asking for its default 20-character width inside a table cell, and
     column widths that disagree with their content (Type is declared 86 px around a 110 px select).
   - Between 641 and 1279 px, the table may scroll sideways inside its card, but it never widens the page.
+  - **The name field is never squeezed to make room (added 2026-12-12, after the first build, `435f89141`).**
+    - At every width above 640 px, the channel name field is at least 200 px wide.
+    - Between 641 and 1279 px, the table scrolls in the shape it has at 1280; it is not crushed to its minimum first.
+    - Why: the first build set `.lineup .nameinput { width: 0 }`. That made the Channel column, the only `<th>` without a
+      declared width, absorb the whole squeeze. The name field came out at 124 px at 1280, and at 42 px between 641 and
+      about 1300, where a radio channel's name field was empty.
+    - Part of the room comes from columns sized by their heading words rather than their controls. *Order* and *In Ravilo*
+      render 62 and 81 px wide around 22 px buttons and a 25 px switch.
 - **B10 — the lineup's hint says what the page does.** It reads *"Reorder with ▲▼ · toggle to show a channel in Ravilo ·
   category is a free-text label (Jellyfin doesn't provide one). Hidden channels stay in Jellyfin — they just don't appear on
   the TV."* Nothing on the page drags, at any width.
