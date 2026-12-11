@@ -1,0 +1,681 @@
+/* ================================================================================================
+   lineup-round.css — the round's own stylesheet for Live TV's channel lineup at phone width.
+
+   Loaded AFTER ../../app/wf.css and ../../app/app.css, so it extends the shipped system and never
+   precedes it. There is no new colour, no new family, no new radius and no new token here: every
+   value is a shipped one or a measured derivation of one (the one derivation is section 3's fade
+   decision, and its arithmetic is in REPORT.md).
+
+   FOUR SECTIONS, AND THE DIFFERENCE MATTERS AT PROMOTION:
+
+     1  `rnd-*`, `ltvo-*`   the canvas and the option selector. BOTH promote to nothing. `ltvo-a`,
+                            `ltvo-b` and `ltvo-c` exist only so one document can hold one option in
+                            two themes; every rule under one of them names its shippable form in a
+                            `SHIP AS:` comment, which is the same rule with that one ancestor
+                            removed. If an `ltvo-` or `rnd-` name turns up in a promotion diff, the
+                            promotion is wrong.
+
+     2  THE SHIPPED PAGE-LOCAL RULES, REPRODUCED. The lineup's rules are page-local today — the
+                            `<style>` block `renderLiveTvFull` injects (LiveTv.kt). They are
+                            reproduced here character for character so the 1280 frame IS the shipped
+                            page, and so the phone rules below are read against the real desktop
+                            they have to leave alone. `design/ravilo/radio/radio.css:418` does the
+                            same thing for the same reason.
+
+     3  THE SHARED PHONE TIER, which all three options need and which is therefore not any option's
+                            cost. `@media (max-width: 640px)`, the admin's existing phone tier — no
+                            third breakpoint is added anywhere in this file.
+
+     4  THE THREE OPTIONS, each in its own block under `.ltvo-a` / `.ltvo-b` / `.ltvo-c`.
+
+   NEW CLASS NAMES, ALL CHECKED AGAINST design/app/wf.css, design/app/app.css, design/app/*.html AND
+   src/wasmJsMain/ BEFORE USE (none of them was taken; the shipped `ltv-` names are `ltv-filterrow`,
+   `ltv-searchwrap`, `ltv-kv`, `ltv-guide`, `ltv-body`, `ltv-more`, `ltv-banner`, `ltv-filters`,
+   `ltv-search`, `ltv-refresh`, `ltv-master-toggle`, `ltv-show-new`, `ltv-remove-missing`):
+
+     ltv-guidecard   shared by all three — the Guide card's width, which is an inline style today
+     ltv-gone-say    shared by all three — the *No longer in Jellyfin* badge, phone-only
+     ltv-ro          B — the read-only channel name on a closed line
+     ltv-ed          B — the open channel's editor row
+     ltv-edgrid      B — the editor's own two-column grid
+     ltv-edf         B — one labelled field in the editor
+     ltv-edrow       B — the editor's bottom row (order · remove · Done)
+     ltv-isopen      B — the open channel's own line
+     ltv-hint-desk   B — the hint above 640
+     ltv-hint-phone  B — the hint below 640
+     ltv-scroll      C — the positioned wrapper that carries the edge fade
+     ltv-scroll-in   C — the box that actually scrolls sideways
+     ltv-swipe       C — the line that says which way to swipe
+
+   THE ONE CANVAS CONCESSION:
+     * `--blur: none` on every frame. `backdrop-filter` IS production CSS (`--blur` on every `.card`
+       and `.box`) and it breaks the screenshot render. `--card-bg` is left at its shipped value, so
+       a card here is the shipped translucency over the shipped wash with the blur switched off —
+       one concession, not two. The live admin keeps its glass.
+
+   AND THE ONE THING THAT IS NOT A CONCESSION BUT A MEASUREMENT REQUIREMENT:
+     * `.rnd-frame` HAS NO `overflow: hidden`. The deliverable includes a NUMBER —
+       `document.documentElement.scrollWidth` must equal the viewport at every phone width — and a
+       clipped frame swallows the inner overflow instead of propagating it, which would make every
+       reading 375 and prove nothing. So the frame bleeds, an overflow is visible in the picture,
+       and the number means what it says.
+   ================================================================================================ */
+
+
+/* ==============================================================================================
+   1 · THE CANVAS (rnd-*) — furniture, promotes to nothing
+   ============================================================================================== */
+
+body.rnd-body {
+  margin: 0;
+  /* The host's light-gray backdrop. Captions on it are dark ink (SKILL-house.md): #12141b body,
+     #262a35 secondary, never a light gray. */
+  background: #eceef2;
+  color: #12141b;
+  font-family: 'Sora', system-ui, sans-serif;
+  padding: 26px 22px 60px;
+}
+
+/* At a phone width the canvas keeps NO horizontal padding: the frame is exactly the viewport wide,
+   so `document.documentElement.scrollWidth === viewport width` is a statement about the admin page
+   and not about this file's gutter. Set from frames.html, which knows the width. */
+body.rnd-body.rnd-flush { padding: 18px 0 50px; }
+
+.rnd-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.rnd-hold { display: flex; flex-direction: column; gap: 9px; }
+
+.rnd-cap {
+  font-size: 13px; font-weight: 600; letter-spacing: .01em;
+  color: #12141b; max-width: 1032px; line-height: 1.5;
+}
+.rnd-cap i  { color: #262a35; font-style: italic; font-weight: 500; }
+.rnd-cap em { color: #8a2b1f; font-style: normal; font-weight: 700; }   /* a break, in a caption */
+.rnd-cap b  { color: #12141b; }
+.rnd-flush .rnd-cap, .rnd-flush .rnd-measure { margin: 0 14px; }
+
+/* The measurement readout. Rendered as its own PNG so the number is evidence rather than a claim in
+   a sentence. Dark ink on the light backdrop, per the canvas rule. */
+.rnd-measure {
+  font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.75;
+  color: #12141b; background: #fff; border: 1px solid rgba(20,22,32,.22);
+  border-radius: 10px; padding: 14px 16px; white-space: pre-wrap;
+  max-width: 1032px; align-self: stretch; overflow-wrap: anywhere;
+}
+/* At a phone width the canvas is 375 px wide and nothing is clipped, so the readout is set small
+   enough for its longest line to fit inside the gutter it is given. It is also appended AFTER every
+   measurement has been taken (see frames.html), so even a line that did not fit could not change
+   the number it is reporting. */
+.rnd-flush .rnd-measure { font-size: 10.5px; line-height: 1.7; padding: 11px 12px; }
+.rnd-measure b.ok  { color: #0f5c38; }
+.rnd-measure b.bad { color: #8a2b1f; }
+
+/* The render target. Width is set per frame by the kit; the VIEWPORT is what the media queries read,
+   so a 375 frame is only ever rendered in the 375 viewport run. */
+.rnd-frame {
+  position: relative;
+  /* NO overflow: hidden — see the header. */
+  background: var(--bg); color: var(--ink);
+  border: 1px solid rgba(20,22,32,.22);
+  /* The canvas concession, and the only one. */
+  --blur: none;
+}
+/* `body.wf-body::before` is `position: fixed`, so in a document holding two frames it would paint
+   once behind both. The same three radial gradients are redrawn inside each frame instead, so each
+   picture carries the wash the real page has. The light theme's weight is lower, as shipped. */
+.rnd-frame::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.14), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.12), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.10), transparent 60%);
+}
+.rnd-frame.rnd-light::before {
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.10), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.09), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.07), transparent 60%);
+}
+.rnd-frame > * { position: relative; z-index: 1; }
+
+/* A frame is a slice of the page, not a scrolling window: the shipped 140 px (desktop) / 120 px
+   (phone) bottom padding exists so a real page can scroll past its last card, and here it only
+   makes every picture taller. */
+.rnd-frame .app-main2 { padding-bottom: 30px; }
+
+
+/* ==============================================================================================
+   2 · THE SHIPPED PAGE-LOCAL RULES, REPRODUCED
+   ----------------------------------------------------------------------------------------------
+   Character for character from the `<style>` block in `renderLiveTvFull`
+   (src/wasmJsMain/kotlin/dev/jellystructure/ui/LiveTv.kt). NOT a design proposal: this is what the
+   1280 frame has to be, and what the phone rules in sections 3 and 4 have to leave untouched.
+   Reformatted onto several lines; not one value changed.
+   ============================================================================================== */
+
+.tvlogo { width:46px;height:32px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
+  color:#fff;font-weight:700;font-family:'Space Grotesk',sans-serif;font-size:13px;letter-spacing:.5px;flex:none;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);background:linear-gradient(135deg,#3b2a78,#15102e); }
+.lineup { width:100%;border-collapse:collapse; }
+.lineup th { text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-soft);
+  font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line); }
+.lineup td { padding:10px;border-bottom:1px solid var(--line);vertical-align:middle; }
+.lineup tr:hover td { background:var(--hi-soft); }
+.lineup tr.off td { opacity:.5; }
+.lineup tr.removed td { opacity:.55;background:color-mix(in srgb,var(--bad) 10%,transparent); }
+.lineup .cnum { font-family:'JetBrains Mono',monospace;font-size:.9rem;color:var(--ink);width:54px; }
+.lineup .cname { font-weight:600;font-size:.95rem; }
+.lineup .ord { display:inline-flex;flex-direction:column;gap:1px; }
+.lineup .ord button { width:22px;height:16px;border:1px solid var(--line-2);background:var(--fill-2);color:var(--ink-soft);
+  border-radius:5px;cursor:pointer;font-size:.6rem;line-height:1;display:flex;align-items:center;justify-content:center; }
+.lineup .ord button:hover { border-color:var(--hi);color:var(--hi); }
+.lineup .catinput { width:110px;font-size:.78rem;padding:5px 7px;border-radius:6px;border:1px solid var(--line-2);background:var(--fill-2);color:var(--ink); }
+.lineup .nameinput { flex:1;min-width:0;padding:6px 9px;border-radius:6px;border:1px solid var(--line-2);background:var(--fill-2);color:var(--ink); }
+.lineup .catinput:focus, .lineup .nameinput:focus { outline:none;border-color:var(--hi); }
+.ltv-filterrow { display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:14px 0 6px; }
+.ltv-filterrow .fchip { cursor:pointer; }
+.ltv-filterrow .fchip.on { background:var(--hi);color:#fff;border-color:transparent; }
+.ltv-searchwrap input { font:inherit;font-size:.85rem;padding:8px 12px;border-radius:9px;border:1px solid var(--line-2);
+  background:var(--fill-2);color:var(--ink);width:200px; }
+.ltv-kv { display:flex;gap:26px;flex-wrap:wrap; }
+.ltv-kv .k { font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-soft); }
+.ltv-kv .v { font-size:1.15rem;font-weight:700;font-family:'Space Grotesk',sans-serif;margin-top:2px; }
+
+/* ──────────────────────────────────────────────────────────────────────────────────────────────
+   THE GUIDE CARD'S WIDTH — the one markup change all three options share.
+   Shipped: `<div class="card" style="width:340px">`. A media query cannot answer an inline style
+   (a stylesheet rule loses to the style attribute, and a round does not hand the promotion an
+   `!important`), so the width moves to a class. ABOVE 640 THIS IS THE SHIPPED MEASUREMENT: 340 px,
+   unchanged, in the same `.row` beside the `.fill` Source card.
+   SHIP AS: this rule verbatim, with LiveTv.kt's inline `style="width:340px"` replaced by
+            `class="card ltv-guidecard"`.
+   ────────────────────────────────────────────────────────────────────────────────────────────── */
+.ltv-guidecard { width: 340px; }
+
+/* The *No longer in Jellyfin* badge on an unavailable channel — the second markup change all three
+   options share, and the reason it is needed is that the shipped page does not draw it at all:
+   `renderLineupBody` puts EITHER the status badge OR the *Remove from layout* button in the Status
+   cell (`actions = if (c.unavailable) <button> else statusCellHtml(c)`), so on an unavailable row
+   the only cue that Jellyfin has lost the channel is the row's red tint. On a desktop that is read
+   under a Status heading, beside eight other rows, and the button's wording carries it. On a phone
+   there is no heading and no column, and the brief requires the state to read without opening
+   anything — so the badge is added and is PHONE-ONLY, because desktop does not move.
+   SHIP AS: this rule plus the phone rule in section 3, with `renderLineupBody` emitting
+            `<span class="badge bad ltv-gone-say">No longer in Jellyfin</span>` before the button. */
+.ltv-gone-say { display: none; }
+
+/* B only: the hint exists twice in the DOM because its wording differs by width. Above 640 the
+   shipped sentence; below it, B's own. A and C add neither class nor string.
+   SHIP AS: these two rules plus the phone twin in section 4B. */
+.ltv-hint-desk  { display: block; }
+.ltv-hint-phone { display: none; }
+/* B only: the read-only name and the editor row do not exist above 640 at all. */
+.ltv-ro { display: none; }
+.ltv-ed { display: none; }
+
+
+/* ==============================================================================================
+   3 · THE SHARED PHONE TIER — what all three options need
+   ----------------------------------------------------------------------------------------------
+   `@media (max-width: 640px)` is the admin's existing narrow tier (wf.css:245, app.css has the
+   980 px chrome tier above it). NO THIRD BREAKPOINT IS ADDED, here or anywhere below.
+
+   Everything in this block would be needed whichever option the owner picks, so none of it belongs
+   in any option's cost. SHIP AS: each rule verbatim.
+   ============================================================================================== */
+
+@media (max-width: 640px) {
+
+  /* ── the Guide card takes the column ──────────────────────────────────────────────────────────
+     Measured on the shipped page at 375: the inline 340 px card sits in a 339 px content column
+     (375 − the 18 px `.app-main2` padding either side), so the Guide card overflows the page by
+     1 px before any option is considered. It is also simply too wide to read a schedule control in.
+     `flex: 1 1 100%` is what `.row > .fill` already gets at this width (wf.css:248); the Guide card
+     is not `.fill`, so it needs the line. */
+  .ltv-guidecard { width: auto; flex: 1 1 100%; }
+
+  /* ── the lineup card's heading row ───────────────────────────────────────────────────────────
+     `.row.center` already wraps at this width, so the search field drops below the heading. Give
+     it the whole line rather than its shipped 200 px, and 16 px of text so iOS does not zoom the
+     page on focus. 44 px tall, like every other lineup control on a phone. */
+  .ltv-searchwrap { flex: 1 1 100%; }
+  .ltv-searchwrap input { width: 100%; font-size: 16px; min-height: 44px; }
+
+  /* ── the filter chips are controls, so they are thumb-sized ──────────────────────────────────
+     `.fchip` is the lineup's OWN class, added by the Live TV page and by nothing else, so this
+     touches no shared `.chip` anywhere in the admin. The shared `.chip` keeps its 4 px padding and
+     its .78rem everywhere else in the product. */
+  .ltv-filterrow { gap: 8px; margin: 12px 0 4px; }
+  .ltv-filterrow .fchip { min-height: 44px; padding: 0 14px; font-size: .84rem; }
+  .ltv-filterrow .muted.tiny { flex: 1 1 100%; margin-bottom: -2px; }
+
+  /* ── the Source card's four readings ─────────────────────────────────────────────────────────
+     A GRID, NOT A WRAPPING FLEX ROW. The shipped `.ltv-kv` is `display: flex; gap: 26px; wrap`,
+     which is one line of four at 1280 and, at 375, a ragged 1 + 2 + 1: the label CHANNELS
+     DISCOVERED is 160 px at .72rem with .1em of letter-spacing and takes a whole line to itself,
+     while SHOWN IN RAVILO and GUIDE DATA share the next one. Two equal columns put the four
+     readings in a 2 × 2 block and let the long labels wrap inside their own column. */
+  .ltv-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 18px; }
+
+  /* ── the *Lineup changed* banner ─────────────────────────────────────────────────────────────
+     NO MARKUP CHANGE. The banner's inline style sets `display:flex`, `gap`, `align-items`,
+     `background` and `border-color` — it does NOT set `flex-wrap`, and the sentence's inline
+     `flex:1` is a basis of 0 that `min-width: 100%` overrides without an `!important`. So the
+     sentence takes a line of its own and the two buttons take the next one, instead of the
+     sentence being squeezed into the ~90 px column that is left beside them at 375.
+     `#ltv-banner` is the shipped id (LiveTv.kt), not a new hook. */
+  #ltv-banner { flex-wrap: wrap; }
+  #ltv-banner > .tiny { min-width: 100%; }
+  #ltv-banner .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+
+  /* ── the unavailable channel says so ─────────────────────────────────────────────────────────
+     Phone-only, so the desktop Status column is untouched. See section 2's note. */
+  .ltv-gone-say { display: inline-flex; }
+
+  /* ── EVERY lineup text field and select is 16 px and 44 px ───────────────────────────────────
+     16 px because anything smaller makes mobile Safari zoom the page on focus, and the page it
+     would zoom is the one this whole round exists to stop zooming. 44 px because a thumb needs it.
+     Both selectors are the lineup's own classes, so no shared `.input`, `.select` or `.btn` moves.
+     The shipped `.catinput` width of 110 px goes: at this width a field is given its room by the
+     layout, not by a fixed number. */
+  .lineup .catinput, .lineup .nameinput {
+    font-size: 16px; min-height: 44px; padding: 8px 11px; border-radius: 8px;
+    width: auto; max-width: 100%;
+  }
+  .lineup select.catinput { padding-right: 6px; }
+
+  /* The ▲▼ pair: 22 × 16 px today, 44 × 44 px here. `.ord` is the lineup's own class. */
+  .lineup .ord { gap: 8px; }
+  .lineup .ord button { width: 44px; height: 44px; border-radius: 9px; font-size: .9rem; }
+
+  /* The *Remove from layout* button, and the banner's two, reach 44 px INSIDE THE LINEUP ONLY.
+     The shared `.btn` is not resized: `.lineup .btn` and `#ltv-banner .btn` are both scoped, and
+     the admin-wide tap-target change is somebody else's row. */
+  .lineup .btn { min-height: 44px; }
+
+  /* The *In Ravilo* toggle gets a 44 px hit area WITHOUT being resized — the brief's rule, and the
+     right one: a 44 px switch beside a 25 px switch on the next page is a worse product than a
+     25 px switch with room around it. `.toggle` is `position: relative` and uses `::after` for its
+     knob, so `::before` is free; `inset: -10px 0` makes the hit box 45 px tall and leaves every
+     painted pixel of the shipped control exactly where it was. Scoped to the lineup. */
+  .lineup .toggle::before {
+    content: ''; position: absolute; inset: -10px 0; border-radius: 20px;
+  }
+
+  /* ── THE FADE, AND WHY IT GOES ──────────────────────────────────────────────────────────────
+     Shipped: `.lineup tr.off td { opacity: .5 }` and `tr.removed td { opacity: .55 }`.
+     Measured, name text over the row's own surface (the arithmetic is in REPORT.md):
+
+       hidden row's name, opacity .5   dark 4.41:1   light 2.96:1   ← both fail 4.5:1, light badly
+       the same name, no fade          dark 11.84:1  light 15.68:1
+       the muted *Hidden* word, .5     dark 2.55:1   light 2.08:1
+       the same word, no fade          dark 5.94:1   light 5.47:1
+
+     The finding is that there is NO opacity that makes a faded row pass, because the row also
+     carries `--ink-soft` secondary text, which starts at 5.9:1 and has no headroom to give. Raising
+     .5 to .62 would carry the name (4.72:1 light) and still leave the word *Hidden* at 3.18:1 dark
+     and 2.56:1 light.
+
+     So on a phone a hidden channel is MARKED, NOT DIMMED — the fade is dropped outright and each
+     option says *hidden* with a surface instead (section 4). Every ink in the lineup then reads at
+     its shipped contrast at every width. On a desktop the fade stays exactly as it is, because
+     desktop does not move; that the same numbers fail there too is a finding for Bárður and a row
+     of its own, not something this round changes under cover.
+
+     wf.css:1085's fenced `.lineup tr.off.new td { opacity: 1 }` (FR-12) is untouched and stays
+     load-bearing at every width above 640; below 640 it becomes redundant rather than wrong, and
+     what distinguishes a new channel from a merely hidden one here is the badge it already has. */
+  .lineup tr.off td,
+  .lineup tr.removed td { opacity: 1; }
+}
+
+
+/* ==============================================================================================
+   4A · OPTION A (RECOMMENDED) — a card per channel
+   ----------------------------------------------------------------------------------------------
+   THE WHOLE OF OPTION A IS THIS BLOCK. Not one element, not one class, not one attribute is added
+   to `renderLineupBody` — the same markup and the same controls, restyled, so there is no second
+   renderer, no phone branch in the Kotlin, and desktop cannot move because nothing it reads has
+   changed. `td:nth-child(n)` is what makes that possible: the cells stay in their shipped DOM
+   order (order · In Ravilo · # · Channel · Type · Category · Guide · Status) and are PLACED, which
+   is the same idiom `.vw-row` already uses one page away (wf.css:1219).
+
+   THE LAYOUT, and why it is not quite the brief's suggestion. Four columns:
+
+        ┌─ auto ─┬─ 86px ─┬─ minmax(0,1fr) ─┬─ 44px ─┐
+     1  │ [NOR]  logo + the name field                │  the name takes the whole line
+     2  │ #1     │ the category field       │  ▲      │  the order pair spans rows 2–3
+     3  │ [EPG]  │ [TV ▾] │ Shown           │  ▼      │
+    (4) │ ✦ New since sync / No longer in Jellyfin + Remove from layout   │   only when needed
+
+     * The toggle sits at the end of row 1, in the 44 px rail, directly above ▲▼ — three controls
+       in one right-hand column, which is where a thumb is.
+     * The brief put the name field, the toggle and the logo on line 1 and `# · Type · Category` on
+       line 2. Measured at 375 that costs the name field 50 px: the ▲▼ pair side by side forces a
+       94 px column, and every row then pays for it. Stacking ▲▼ in a 44 px rail that spans two
+       rows gives the name field 168 px instead of 118 px and the category field 169 px instead of
+       119 px, at the same card height. The brief's layout is drawn in neither frame; this is the
+       one place the round departed from it, and the two numbers are why.
+     * NOTHING NEEDS A LABEL. The column headings go away, and every field says what it is without
+       one: the name and category fields carry the shipped placeholders (*Channel name*,
+       *Uncategorized*), `#1` is monospace and prefixed with a `#` by the CSS below, the Type select
+       reads *TV* or *Radio*, the guide badge reads *EPG* or *no guide*, and the status word next to
+       the toggle reads *Shown* or *Hidden* — which is what the *In Ravilo* heading used to say. No
+       `::before` label, no `data-` attribute, no new string.
+     * A long status takes a line of its own (row 4). `✦ New since sync` is 118 px and
+       `No longer in Jellyfin` is 140 px, and `.badge` is `white-space: nowrap`: in the 73 px status
+       cell either one would overflow the card. Ordinary rows never draw row 4.
+
+   SHIP AS: every rule below with the `.ltvo-a ` ancestor removed, inside the existing
+            `@media (max-width: 640px)` of section 3.
+   ============================================================================================== */
+
+@media (max-width: 640px) {
+
+  /* The table stops being a table. */
+  .ltvo-a .lineup,
+  .ltvo-a .lineup tbody { display: block; }
+  .ltvo-a .lineup thead { display: none; }
+
+  /* ── the card ────────────────────────────────────────────────────────────────────────────── */
+  /* COLUMN 1 IS A NUMBER, NOT `auto`. Every `<tr>` is its own grid — a table's column sizing does
+     not survive `display: grid` on the row — so an `auto` first column is sized by THAT card's own
+     content and nine cards then disagree with each other about where their fields start. Seen only
+     in the first render: the `no guide` badge is 17 px wider than `EPG`, and rows 4 and 6 drew
+     their name field, their category field and their Type select 17 px to the right of every other
+     card's. 68 px is the widest thing the column holds (`no guide`, 63 px) plus its air. It costs
+     the category field 34 px and the name field nothing at all: the name spans columns 1–3, so its
+     width is the card minus the 44 px rail and one gap however columns 1–3 divide between them. */
+  .ltvo-a .lineup tr {
+    display: grid;
+    grid-template-columns: 68px 86px minmax(0, 1fr) 44px;
+    gap: 8px 10px;
+    align-items: center;
+    background: var(--fill-2);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-s);
+    padding: 11px 12px;
+    margin-bottom: 10px;
+  }
+  /* A hidden channel is MARKED, not dimmed (section 3): no fill and a dashed edge, which is the
+     same "not in the layout" treatment `.chip.ghost` already uses in this system. Every ink inside
+     stays at its shipped strength. */
+  .ltvo-a .lineup tr.off {
+    background: transparent;
+    border-style: dashed;
+  }
+  /* An unavailable channel keeps the shipped `--bad` wash as a SURFACE rather than as a tint over a
+     faded row, and gains a `--bad` edge. The 10 % mix is the shipped one. */
+  .ltvo-a .lineup tr.removed {
+    background: color-mix(in srgb, var(--bad) 10%, transparent);
+    border-color: var(--bad);
+    border-style: solid;
+  }
+  /* THE CELL BACKGROUNDS GO, BECAUSE THE CARD CARRIES THEM NOW. Two shipped rules paint a `td`:
+     `tr:hover td` (the desktop row highlight — a card has its own edge and a phone has no hover)
+     and `tr.removed td` (the `--bad` wash). In a grid the cells are sized to their content, so the
+     unavailable row's wash drew as four separate pink blocks around the number, the guide badge and
+     the Type select instead of as one tinted row. Found in the light render; in dark it is faint
+     enough to miss at 1×. Option C keeps both rules, because option C keeps the table. */
+  .ltvo-a .lineup tr:hover td,
+  .ltvo-a .lineup tr.removed td { background: none; }
+
+  /* ── the cells ───────────────────────────────────────────────────────────────────────────── */
+  .ltvo-a .lineup td {
+    display: flex; align-items: center; gap: 8px;
+    padding: 0; border-bottom: none; min-width: 0;
+  }
+
+  .ltvo-a .lineup td:nth-child(4) { grid-area: 1 / 1 / 2 / 4; }                        /* Channel */
+  .ltvo-a .lineup td:nth-child(2) { grid-area: 1 / 4 / 2 / 5; justify-content: flex-end; } /* In Ravilo */
+  .ltvo-a .lineup td:nth-child(3) { grid-area: 2 / 1 / 3 / 2; }                        /* #       */
+  .ltvo-a .lineup td:nth-child(6) { grid-area: 2 / 2 / 3 / 4; }                        /* Category*/
+  .ltvo-a .lineup td:nth-child(1) { grid-area: 2 / 4 / 4 / 5; justify-content: flex-end;
+                                    align-items: center; }                             /* Order   */
+  .ltvo-a .lineup td:nth-child(7) { grid-area: 3 / 1 / 4 / 2; }                        /* Guide   */
+  .ltvo-a .lineup td:nth-child(5) { grid-area: 3 / 2 / 4 / 3; }                        /* Type    */
+  .ltvo-a .lineup td:nth-child(8) { grid-area: 3 / 3 / 4 / 4; }                        /* Status  */
+
+  /* A long status badge takes row 4, across the card. `tr.new` is the hidden-and-new channel and
+     `tr.removed` the unavailable one; both carry a badge no 73 px cell can hold. */
+  .ltvo-a .lineup tr.new td:nth-child(8),
+  .ltvo-a .lineup tr.removed td:nth-child(8) {
+    grid-area: 4 / 1 / 5 / 5;
+    flex-wrap: wrap; gap: 10px;
+  }
+  .ltvo-a .lineup tr.removed td:nth-child(8) .btn { flex: 1 1 auto; justify-content: center; }
+
+  /* The `#` the heading used to supply. Pure CSS, no string: a number prefix is punctuation.
+     `gap: 0` because the cell is a flex box and the `::before` is a flex ITEM in it — at the cell's
+     8 px gap the first render drew `# 1` with a space in it, which reads as two things. */
+  .ltvo-a .lineup .cnum { width: auto; font-size: .95rem; gap: 0; }
+  .ltvo-a .lineup .cnum::before { content: '#'; color: var(--ink-soft); margin-right: 1px; }
+
+  /* The name field takes the room on its own line. `.nameinput` is already `flex: 1; min-width: 0`
+     and its parent is the shipped `.row.center`, so it takes whatever the logo leaves. */
+  .ltvo-a .lineup td:nth-child(4) > .row { flex: 1 1 auto; min-width: 0; }
+
+  /* The Type select is the one control given a width, because a select sized by its content is
+     sized by the word *Radio* and would jump between rows. */
+  .ltvo-a .lineup select.catinput { width: 100%; }
+  /* The category field fills its two columns. */
+  .ltvo-a .lineup td:nth-child(6) > .catinput { flex: 1 1 auto; width: auto; }
+
+  /* The order rail: stacked, 44 × 44, two rows tall, aligned under the toggle. */
+  .ltvo-a .lineup .ord { flex-direction: column; gap: 8px; }
+}
+
+
+/* ==============================================================================================
+   4B · OPTION B — a compact list you open to edit
+   ----------------------------------------------------------------------------------------------
+   The closed line is two lines of its own (there is no way to carry a logo, a name, a number, a
+   guide badge, a status and a toggle on one 279 px line and still be readable), and the editor
+   opens underneath it as an extra `<tr>`. Nine channels are about 810 px instead of A's 1640 —
+   that is B's whole case, and it is a real one.
+
+        ┌─ auto ─┬─ auto ─┬─ minmax(0,1fr) ─┬─ 44px ─┐
+     1  │ [NOR]  the channel name (text)              │  (•)
+     2  │ #1     │ [EPG] │ Shown            │         │
+
+   WHAT IT COSTS IN KOTLIN, exactly:
+     * a read-only `<span class="ltv-ro">` beside the name field in every row, because a closed line
+       shows the name as TEXT and an input dressed up as text is a lie about what tapping does;
+     * one open/closed fold in the frontend — not server state, a fold like *Ended today* — and the
+       extra `<tr class="ltv-ed">` emitted for the one open channel;
+     * a second hint string, because the phone wording has to say *tap a channel to edit it*;
+     * and the rule that makes the editor and the read-only name vanish above 640, so that a window
+       dragged from 500 px to 1200 px does not leave a phone layout on a desktop.
+
+   SHIP AS: every rule below with the `.ltvo-b ` ancestor removed.
+   ============================================================================================== */
+
+@media (max-width: 640px) {
+
+  .ltvo-b .lineup,
+  .ltvo-b .lineup tbody { display: block; }
+  .ltvo-b .lineup thead { display: none; }
+
+  /* The hint swaps wording. */
+  .ltvo-b .ltv-hint-desk  { display: none; }
+  .ltvo-b .ltv-hint-phone { display: block; }
+
+  /* ── the closed line ─────────────────────────────────────────────────────────────────────── */
+  .ltvo-b .lineup tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) 44px;
+    gap: 2px 10px;
+    align-items: center;
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-s);
+    background: var(--fill-2);
+    padding: 9px 12px;
+    margin-bottom: 8px;
+  }
+  .ltvo-b .lineup tr.off { background: transparent; border-style: dashed; }
+  .ltvo-b .lineup tr.removed {
+    background: color-mix(in srgb, var(--bad) 10%, transparent);
+    border-color: var(--bad); border-style: solid;
+  }
+  /* As in A: in a grid the shipped `td` washes draw as blocks, not as a row. */
+  .ltvo-b .lineup tr:hover td,
+  .ltvo-b .lineup tr.removed td { background: none; }
+
+  .ltvo-b .lineup td {
+    display: flex; align-items: center; gap: 8px;
+    padding: 0; border-bottom: none; min-width: 0;
+  }
+
+  /* Closed: the name is text, the field is not there, and Type · Category · Order are in the
+     editor. The toggle stays on the line, because showing or hiding a channel is the one thing an
+     operator does to a whole screenful of them at once and should not have to open a row for. */
+  /* `flex: 1 1 0`, not `min-width: 0`. The shipped `.row` wraps at this width (wf.css:246) and a
+     flex line wraps on an item's HYPOTHETICAL size — its content — not on its minimum: row 5's
+     37-character name is 290 px, so with an auto basis it took a line of its own BELOW the logo
+     chip, un-indented, and the closed line became three lines tall for one channel. A zero basis
+     makes it take what is left of the line instead, and the ellipsis does the rest. Seen only in
+     the render; the markup gives nothing away. */
+  .ltvo-b .lineup .ltv-ro {
+    display: block; font-weight: 600; font-size: .95rem; flex: 1 1 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+  }
+  .ltvo-b .lineup .nameinput { display: none; }
+  /* The shipped `<div class="row center">` inside the Channel cell is a flex ITEM of that cell and
+     so defaults to `min-width: auto` — its content's minimum, which for a 37-character channel
+     name is 290 px. Without this line row 5 pushed the closed line 70 px past the right edge of a
+     375 px frame and dropped its logo onto a line of its own. The first render showed it; no fence
+     can. (Option A carries the same line, for the same reason.) */
+  .ltvo-b .lineup td:nth-child(4) > .row { flex: 1 1 auto; min-width: 0; }
+  /* *Remove from layout* is an EDIT, and in B edits are in the editor. The closed line of an
+     unavailable channel says `No longer in Jellyfin` and nothing else; the button is one tap away,
+     where the rest of that channel's editing is. */
+  .ltvo-b .lineup td:nth-child(8) > .btn { display: none; }
+  .ltvo-b .lineup td:nth-child(5),
+  .ltvo-b .lineup td:nth-child(6),
+  .ltvo-b .lineup td:nth-child(1) { display: none; }
+
+  .ltvo-b .lineup td:nth-child(4) { grid-area: 1 / 1 / 2 / 4; }                        /* Channel */
+  .ltvo-b .lineup td:nth-child(2) { grid-area: 1 / 4 / 2 / 5; justify-content: flex-end; }
+  .ltvo-b .lineup td:nth-child(3) { grid-area: 2 / 1 / 3 / 2; }                        /* #       */
+  .ltvo-b .lineup td:nth-child(7) { grid-area: 2 / 2 / 3 / 3; }                        /* Guide   */
+  .ltvo-b .lineup td:nth-child(8) { grid-area: 2 / 3 / 3 / 4; flex-wrap: wrap; gap: 8px; } /* Status */
+
+  /* The meta line is quieter than the name, as a second line should be. */
+  .ltvo-b .lineup td:nth-child(3),
+  .ltvo-b .lineup td:nth-child(7),
+  .ltvo-b .lineup td:nth-child(8) { font-size: .8rem; }
+  .ltvo-b .lineup .cnum { width: auto; font-size: .82rem; gap: 0; }
+  .ltvo-b .lineup .cnum::before { content: '#'; color: var(--ink-soft); margin-right: 1px; }
+
+  /* The whole closed line is the tap target: 44 px of it, at least, by the two lines it holds. */
+  .ltvo-b .lineup tr { min-height: 44px; cursor: pointer; }
+
+  /* The open line is lit, and keeps its bottom edge square against the editor under it. */
+  /* `border-style: solid` is said again because an open channel may also be a hidden one, and
+     `tr.off`'s dashed edge would otherwise carry into the lit line and its editor — a dashed box
+     around the thing you are editing reads as a drop zone. Row 5 is exactly that channel. */
+  .ltvo-b .lineup tr.ltv-isopen {
+    background: var(--hi-soft); border-color: var(--hi); border-style: solid;
+    border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+    margin-bottom: 0;
+  }
+
+  /* ── the editor ──────────────────────────────────────────────────────────────────────────── */
+  .ltvo-b .lineup tr.ltv-ed { display: block; padding: 0; margin: 0 0 8px; border: none; background: none; }
+  .ltvo-b .lineup tr.ltv-ed > td {
+    display: block; padding: 12px;
+    border: 1px solid var(--hi); border-top: none;
+    border-radius: 0 0 var(--radius-s) var(--radius-s);
+    background: var(--fill-2);
+  }
+  .ltvo-b .ltv-edgrid { display: flex; flex-direction: column; gap: 11px; }
+  .ltvo-b .ltv-edf { display: flex; flex-direction: column; gap: 5px; }
+  /* The editor's labels are the shipped `.field label` treatment — the admin's one label style. */
+  .ltvo-b .ltv-edf > span {
+    font-size: .76rem; font-weight: 600; letter-spacing: .02em;
+    color: var(--ink-soft); text-transform: uppercase;
+  }
+  .ltvo-b .ltv-edf .nameinput { display: flex; width: 100%; }
+  .ltvo-b .ltv-edf .catinput  { width: 100%; }
+  .ltvo-b .ltv-edrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  /* Inside the editor the order pair is side by side: it has the whole line and a column of two
+     44 px buttons there would be 96 px of empty space beside it. */
+  .ltvo-b .ltv-edrow .ord { flex-direction: row; gap: 8px; }
+}
+
+
+/* ==============================================================================================
+   4C · OPTION C — the table scrolls sideways inside its own box
+   ----------------------------------------------------------------------------------------------
+   The table keeps all eight columns and all eight headings; the page does not scroll sideways
+   because the box does. Two wrappers and a hint line, and that is the whole build — C is by some
+   distance the cheapest of the three, and it is drawn here honestly rather than kindly.
+
+   WHAT IT COSTS A READER, measured at 375 (the numbers are in REPORT.md):
+     * the table needs 980 px once its fields are 16 px and its buttons 44 px — 2.6 screens wide;
+     * what is on screen at rest is Order, In Ravilo and #, and the Channel column — the one thing
+       an operator is looking for — starts 150 px in and is cut off mid-name;
+     * Category, Guide and Status are off-screen on every row, so NONE of the four states the brief
+       requires to read without opening anything does;
+     * every edit is a sideways swipe followed by a tap on a 44 px target in a box that is itself
+       scrolling under the thumb.
+   The sticky first column the brief offers as an alternative cue would make it worse, not better:
+   the first column is Order, and sticking ▲▼ to the left edge pins the one control a reader is
+   least often reaching for over the name they are looking for. Sticking the NAME column instead
+   means reordering the columns at phone width, which is a markup change, a different column order
+   from the desktop the operator knows, and more Kotlin than option A needs — at which point C has
+   lost its own argument. So C is drawn with the edge fade and the hint line, and the sticky column
+   is reported as considered and rejected.
+
+   SHIP AS: every rule below with the `.ltvo-c ` ancestor removed, plus the two wrappers and the
+            hint line in `renderLiveTvFull`.
+   ============================================================================================== */
+
+.ltv-scroll { position: relative; }
+.ltv-scroll-in { overflow: visible; }
+.ltv-swipe { display: none; }
+
+@media (max-width: 640px) {
+
+  /* The hint that says there is more, and which way. */
+  .ltvo-c .ltv-swipe { display: block; margin: 0 0 8px; }
+
+  /* The box that scrolls. `-webkit-overflow-scrolling: touch` is iOS's momentum scroll; without it
+     the box stops dead under a flick. */
+  .ltvo-c .ltv-scroll-in {
+    overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    /* room for the fade, so the last column is never under it */
+    padding-right: 2px;
+  }
+  /* The table at its real minimum: 16 px fields and 44 px buttons make the shipped 859 px into
+     980 px. Below that the columns would squeeze and C would be A's problem in a smaller box. */
+  .ltvo-c .lineup { min-width: 980px; }
+
+  /* The edge fade. On the WRAPPER, not on the scroller: an absolutely positioned child of an
+     `overflow-x: auto` box scrolls with its content, so a fade drawn inside the scroller slides off
+     the right edge on the first swipe.
+     IT ENDS IN `--fill`, NOT `--bg`. A fade has to end in the colour BEHIND what it is covering,
+     and that is the card's own surface, not the page. `--card-bg` is translucent and cannot be used
+     in a gradient; `--fill` is what `--card-bg` resolves to over `--bg` within a point or two in
+     both themes. The first C render ended in `--bg` and in the LIGHT theme the fade was invisible
+     over a near-white card — which left option C with no cue at all that there was more to the
+     right, in the one theme where it needs one most. Seen only by opening the picture. */
+  .ltvo-c .ltv-scroll::after {
+    content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 46px;
+    pointer-events: none;
+    background: linear-gradient(to right, rgba(0, 0, 0, 0), var(--fill) 82%);
+  }
+
+  /* The order pair goes side by side INSIDE THE TABLE. `.ord` ships as a column, and at 44 × 44 a
+     column is 96 px tall, which made every row of the first C render 117 px — a nine-row table
+     1 050 px long in a box you are already swiping sideways. Side by side the row is 64 px and the
+     Order column is 96 px instead of 44; in a table that is already 3.4 screens wide, 52 px of
+     width costs less than 470 px of height. */
+  .ltvo-c .lineup .ord { flex-direction: row; }
+
+  /* An unavailable or hidden row has to be readable WITHOUT the Status column, which is off-screen:
+     a 3 px edge on the first cell, which is the one cell that is always on screen. Section 3 has
+     already dropped the fade. */
+  .ltvo-c .lineup tbody tr.off td:first-child  { box-shadow: inset 3px 0 0 var(--ink-dim); }
+  .ltvo-c .lineup tbody tr.removed td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+}

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live TV&rsquo;s channel lineup on a phone &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders.
+
+  One document, parameterised, rather than one document per picture:
+      ?w=375 | 412 | 1280    the frame width AND the viewport it must be rendered in
+      &opt=top | a | b | c   which frames are emitted
+      &open=5                option B only: the channel whose editor is open
+
+  THE VIEWPORT IS THE PARAMETER THAT MATTERS. Every phone rule in this round lives in the admin's
+  own 640 px tier, and a media query reads the VIEWPORT, not the element. A 375 frame rendered in a
+  1280 viewport would draw the desktop layout 375 px wide and prove nothing. ?w= therefore selects
+  BOTH the frame width and which frames are emitted, and each width is its own render-design.sh run
+  at the matching --viewport.
+
+  ONE OPTION PER RUN, BOTH THEMES IN IT. The deliverable includes
+  `document.documentElement.scrollWidth` per phone frame and it must equal the viewport; the frames
+  deliberately do NOT clip (see lineup-round.css), so a frame that overflowed would widen the
+  document and destroy the reading for every frame beside it. Two frames of the SAME option at the
+  SAME width, differing only in `data-theme`, cannot disagree about width — so dark and light share
+  a run, and the readout applies to both. Different options never do.
+
+  THE MEASUREMENT IS A PNG. `.rnd-measure` is filled in after layout with the document's
+  scrollWidth, each frame's own scrollWidth and the widths of the fields the report quotes, and it
+  renders as `lineup-<opt>-<w>-measure.png`. A number in a report that nobody can see measured is a
+  claim; this one is evidence.
+
+  LINKED, NOT COPIED: ../../app/wf.css and ../../app/app.css are the production stylesheets. Every
+  token, badge, button, toggle, chip, radius and font in these pictures is the shipped one, and the
+  three faces resolve to design/app/fonts/ with no copy and no network reference of any kind. The
+  round's own stylesheet always loads last, so it extends the shipped system and never precedes it.
+
+  Opened by hand in a browser this page works exactly as the renderer sees it.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="lineup-round.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="lineup-data.js"></script>
+<script src="lineup-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1280', 10);
+  var OPT = q.get('opt') || 'top';
+  var OPEN = parseInt(q.get('open') || '0', 10);
+  var K = window.LTVKit;
+  var root = document.getElementById('frames');
+  var phone = W <= 980;
+
+  /* The frame width. At a phone width it is the viewport exactly, so the scrollWidth reading is a
+     statement about the admin page. At 1280 the admin's shell is `248px minmax(0, 1fr)`, so the
+     content column — which is where the whole page lives — is 1280 - 248. */
+  var FW = phone ? W : W - 248;
+  if (phone) document.body.classList.add('rnd-flush');
+
+  var shots = [];
+
+  function add(id, cap, kind, option, open) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+
+    var c = document.createElement('div');
+    c.className = 'rnd-cap';
+    c.innerHTML = id + '.png &mdash; ' + cap;
+    hold.appendChild(c);
+
+    var f = K.frame(id, id.indexOf('-light') > 0 ? 'light' : 'dark', FW, kind, option, open || 0);
+    hold.appendChild(f);
+
+    root.appendChild(hold);
+    shots.push(f);
+    return f;
+  }
+
+  var CTX = phone
+    ? 'Rendered in a ' + W + '&times;2400 viewport, so the admin&rsquo;s own 980 px tier ' +
+      '(sidebar &rarr; top bar) and its 640 px tier both really fire. The frame is the viewport ' +
+      'exactly: ' + W + ' px, with no canvas gutter.'
+    : 'Rendered in a 1280&times;1200 viewport. The frame is ' + FW + ' px &mdash; the content column ' +
+      'the admin&rsquo;s <i>248px minmax(0, 1fr)</i> shell leaves at 1280. The sidebar is out of ' +
+      'scope and is not drawn; the phone top bar is in the markup and the shipped CSS hides it here.';
+
+  var OPT_CAP = {
+    top:
+      '<b>The page from the bar down to the lineup card&rsquo;s first rows.</b> The sticky Ravilo ' +
+      'bar, the paragraph, the Source card, the Guide card, the <i>Lineup changed</i> banner, the ' +
+      'lineup card&rsquo;s heading with its search field, the filter chips and the hint line. ' +
+      'This top is <b>the same for all three options</b> &mdash; everything in it is in the shared ' +
+      'phone tier &mdash; so it is drawn once. The first three channels under it are drawn in ' +
+      'option A&rsquo;s form, to show where the card list starts. ' + CTX,
+    a:
+      '<b>A &middot; a card per channel</b> <i>(recommended)</i> &mdash; the same table, the same ' +
+      'markup, the same controls, restyled by one <i>@media (max-width: 640px)</i> block. All nine ' +
+      'channels: five shown, two hidden, one new, one no longer in Jellyfin. Row 5 is the long ' +
+      'name. ' + CTX,
+    b:
+      '<b>B &middot; a compact list you open to edit</b> &mdash; two lines per channel closed, the ' +
+      'editor opening in place. All nine channels, nothing open. ' + CTX,
+    'b-open':
+      '<b>B &middot; row 5 open for editing</b> &mdash; the long name in the editor&rsquo;s own ' +
+      'full-width field, with Type, Category, the order pair and <i>Done</i>. One channel is open ' +
+      'at a time. ' + CTX,
+    c:
+      '<b>C &middot; the table scrolls inside its own box</b> &mdash; all eight columns kept, the ' +
+      'page still 375 px wide. What a reader sees at rest is Order, In Ravilo and #; Category, ' +
+      'Guide and Status are off-screen on every row. The edge fade and the hint line are the cue ' +
+      'that there is more. ' + CTX,
+    desktop:
+      '<b>The shipped page at 1280, with this round&rsquo;s stand-ins.</b> Pixel for pixel what ' +
+      'ships today: every rule in sections 2 and 3 of the round&rsquo;s stylesheet that is not ' +
+      'inside the 640 px tier is reproduced from the page&rsquo;s own injected <i>&lt;style&gt;</i> ' +
+      'block, and the two markup changes the options share (the Guide card&rsquo;s class, the ' +
+      'unavailable row&rsquo;s badge) are drawn in their desktop form, which is invisible. ' +
+      'One desktop frame serves all three options. <em>The Status column running off the right edge ' +
+      'is NOT this round:</em> the shipped table needs <b>1045 px</b> inside the <b>922 px</b> the ' +
+      'lineup card has at 1280, and the biggest single reason is that an <i>&lt;input&gt;</i> with ' +
+      'no <i>size</i> attribute asks a table for 20 characters&rsquo; worth of column whatever ' +
+      '<i>flex: 1; min-width: 0</i> says. Nothing below 640 px is involved and nothing here was ' +
+      'changed to produce it &mdash; it is reported as a finding of its own. ' + CTX
+  };
+
+  /* --------------------------------------------------------------------------------------------
+     THE FRAMES. One option per run; dark and light of it in the run.
+     -------------------------------------------------------------------------------------------- */
+  if (!phone) {
+    add('lineup-desktop-1280-dark',  OPT_CAP.desktop, 'desktop', 'a', 0);
+    add('lineup-desktop-1280-light', OPT_CAP.desktop, 'desktop', 'a', 0);
+  } else if (OPT === 'top') {
+    add('lineup-page-' + W + '-top-dark',  OPT_CAP.top, 'top', 'a', 0);
+    add('lineup-page-' + W + '-top-light', OPT_CAP.top, 'top', 'a', 0);
+  } else if (OPT === 'b' && OPEN) {
+    add('lineup-b-' + W + '-open-dark',  OPT_CAP['b-open'], 'lineup', 'b', OPEN);
+    add('lineup-b-' + W + '-open-light', OPT_CAP['b-open'], 'lineup', 'b', OPEN);
+  } else {
+    add('lineup-' + OPT + '-' + W + '-dark',  OPT_CAP[OPT], 'lineup', OPT, 0);
+    add('lineup-' + OPT + '-' + W + '-light', OPT_CAP[OPT], 'lineup', OPT, 0);
+  }
+
+  /* --------------------------------------------------------------------------------------------
+     THE READOUT. Measured after layout, from the frames above and from nothing else.
+     -------------------------------------------------------------------------------------------- */
+  if (true) {
+    /* Deferred to a frame, so layout has settled and every font is applied.
+       THE READOUT IS BUILT BEFORE IT IS APPENDED, deliberately. `.rnd-measure` is a block of
+       monospace lines in a 375 px canvas with nothing clipped, so appending it first and measuring
+       afterwards would let the readout itself contribute to `document.scrollWidth` — the one number
+       the whole round is reporting. Every value below is read while the document holds the frames
+       and nothing else; the element that displays them is created afterwards. */
+    requestAnimationFrame(function () {
+      var doc = document.documentElement;
+      var L = [];
+      var ok = function (cond) { return cond ? '<b class="ok">OK</b>' : '<b class="bad">OVERFLOW</b>'; };
+
+      L.push('viewport                       ' + window.innerWidth + ' px');
+      L.push('document.documentElement.scrollWidth   ' + doc.scrollWidth + ' px   ' +
+             ok(doc.scrollWidth <= window.innerWidth));
+      L.push('document.body.scrollWidth              ' + document.body.scrollWidth + ' px');
+      L.push('');
+
+      shots.forEach(function (f) {
+        L.push(f.id);
+        L.push('  frame offsetWidth / scrollWidth      ' + f.offsetWidth + ' / ' + f.scrollWidth +
+               ' px   ' + ok(f.scrollWidth <= f.offsetWidth));
+
+        var name = f.querySelector('.lineup tbody tr .nameinput');
+        var cat = f.querySelector('.lineup tbody tr td:nth-child(6) .catinput');
+        var ro = f.querySelector('.lineup tbody .ltv-ro');
+        var tbl = f.querySelector('.lineup');
+        var card = f.querySelector('.lineup') ? f.querySelector('.lineup').closest('.card') : null;
+        var tr = f.querySelector('.lineup tbody tr');
+        var scroller = f.querySelector('.ltv-scroll-in');
+        var tog = f.querySelector('.lineup .toggle');
+        var ordb = f.querySelector('.lineup .ord button');
+        var chip = f.querySelector('.ltv-filterrow .fchip');
+        var guide = f.querySelector('.ltv-guidecard');
+        var rnd = function (el) { return el ? Math.round(el.getBoundingClientRect().width) : '—'; };
+        var hgt = function (el) { return el ? Math.round(el.getBoundingClientRect().height) : '—'; };
+
+        if (card)     L.push('  lineup card inner width             ' + (rnd(card) - 32) + ' px');
+        if (tr)       L.push('  one row/card: width × height        ' + rnd(tr) + ' × ' + hgt(tr) + ' px');
+        if (name && name.offsetParent) L.push('  name field width                    ' + rnd(name) + ' px');
+        if (ro && ro.offsetParent)     L.push('  closed-line name width              ' + rnd(ro) + ' px');
+        if (cat && cat.offsetParent)   L.push('  category field width                ' + rnd(cat) + ' px');
+        if (tog)      L.push('  toggle painted / hit area height    ' + hgt(tog) + ' / ' +
+                             (hgt(tog) + 20) + ' px');
+        /* `.ord` is hidden on B's closed line, and an element that is `display: none` measures
+           0 × 0 — printing that reads as a 0 px tap target rather than as "not on this line". */
+        if (ordb && ordb.offsetParent) L.push('  one ▲▼ button                       ' + rnd(ordb) + ' × ' + hgt(ordb) + ' px');
+        if (chip)     L.push('  one filter chip height              ' + hgt(chip) + ' px');
+        if (guide)    L.push('  Guide card width                    ' + rnd(guide) + ' px');
+        if (scroller) {
+          L.push('  scroll box visible / content        ' + scroller.clientWidth + ' / ' +
+                 scroller.scrollWidth + ' px   (' +
+                 (scroller.scrollWidth / scroller.clientWidth).toFixed(2) + ' screens)');
+          if (tbl) {
+            var nameCell = f.querySelector('.lineup tbody tr td:nth-child(4)');
+            if (nameCell) {
+              L.push('  Channel column starts at            ' +
+                     Math.round(nameCell.getBoundingClientRect().left - scroller.getBoundingClientRect().left) +
+                     ' px into the box');
+            }
+          }
+        }
+        L.push('  lineup card total height            ' + (card ? hgt(card) : '—') + ' px');
+        L.push('');
+      });
+
+      var m = document.createElement('div');
+      m.className = 'rnd-measure';
+      m.id = 'lineup-' + (!phone ? 'desktop' : (OPT === 'b' && OPEN ? 'b-open' : OPT)) + '-' + W + '-measure';
+      m.innerHTML = L.join('\n');
+      root.appendChild(m);
+    });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live TV&rsquo;s channel lineup on a phone &mdash; directions</title>
+<!--
+  Self-contained on purpose: no stylesheet link, no hosted font, no script. The pictures this
+  document describes are in png/ beside it and on the round's task; the frames that produced them
+  are frames.html in this directory.
+-->
+<style>
+  :root { --ink: #12141b; --ink-2: #262a35; --rule: rgba(20,22,32,.16); --bad: #8a2b1f; --ok: #0f5c38; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 28px 90px; background: #eceef2; color: var(--ink);
+         font: 15px/1.62 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.18; margin: 0 0 6px; letter-spacing: -.015em; }
+  h2 { font-size: 20px; margin: 44px 0 10px; letter-spacing: -.01em; }
+  h3 { font-size: 16px; margin: 26px 0 6px; }
+  p, li { color: var(--ink-2); }
+  .lede { font-size: 17px; color: var(--ink-2); margin: 0 0 4px; }
+  code, .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .92em; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 4px; background: #fff;
+          border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--rule); vertical-align: top;
+           font-size: 14px; color: var(--ink-2); }
+  th { color: var(--ink); font-weight: 700; font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; }
+  tr:last-child td { border-bottom: none; }
+  td.num { font-family: ui-monospace, Menlo, monospace; white-space: nowrap; }
+  .rec { color: var(--ok); font-weight: 700; }
+  .no { color: var(--bad); font-weight: 700; }
+  .card { background: #fff; border: 1px solid var(--rule); border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+  .card h3 { margin-top: 0; }
+  ul { margin: 8px 0; padding-left: 20px; }
+  .files { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .05em;
+         text-transform: uppercase; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--rule);
+         color: var(--ink-2); background: #f4f6fa; vertical-align: 2px; }
+  .tag.rec { color: #0f5c38; border-color: rgba(15,92,56,.4); background: #eaf6f0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Live TV&rsquo;s channel lineup on a phone</h1>
+<p class="lede">Three drawn directions for <em>Ravilo &middot; Live TV</em> (<code>#/livetv</code>) at 375 and
+412&nbsp;px, with the shipped page at 1280 beside them. Admin surface; touch on a phone, mouse and
+keyboard on a desktop; no D-pad.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li><b>The admin&rsquo;s two existing tiers and no third one.</b> <code>max-width: 980px</code> swaps the
+    sidebar for the top bar; <code>max-width: 640px</code> is the narrow tier. Every phone rule this round
+    draws is inside the 640&nbsp;px tier.</li>
+  <li><b>The production stylesheets are the stylesheets.</b> <code>wf.css</code> + <code>app.css</code>,
+    linked rather than copied, so every token, badge, chip, toggle, button, radius and face in every
+    picture is the shipped one. New classes are named <code>ltv-*</code> and every one was checked against
+    <code>wf.css</code>, <code>app.css</code>, <code>design/app/*.html</code> and <code>src/wasmJsMain/</code>
+    before use.</li>
+  <li><b>The lineup&rsquo;s own rules are page-local today</b> &mdash; the <code>&lt;style&gt;</code> block
+    <code>renderLiveTvFull</code> injects. They are reproduced character for character in section 2 of
+    <code>lineup-round.css</code>, so the 1280 frame is the shipped page and the phone rules are read
+    against the real desktop they must not move.</li>
+  <li><b>Nothing is lost on a phone.</b> Order, the <i>In Ravilo</i> toggle, the name field, Type,
+    Category and <i>Remove from layout</i> are all reachable with a thumb; number, logo, radio mark,
+    guide badge and status are all still there.</li>
+  <li><b>Thumb-sized means 44&nbsp;px</b>, and the shared <code>.btn</code>, <code>.chip</code> and
+    <code>.toggle</code> are not resized to get it &mdash; every rule is scoped to the lineup.
+    Lineup text fields and selects are <b>16&nbsp;px</b> so iOS does not zoom on focus.</li>
+  <li><b>The frontend renders server-pushed state only.</b> No option needs a count, a label or a flag
+    the server does not already send. B&rsquo;s open/closed row is a fold, like <i>Ended today</i> &mdash;
+    view state, not data.</li>
+  <li><b>Desktop does not move.</b> One 1280 frame serves all three options.</li>
+</ul>
+
+<h2>The three directions</h2>
+
+<h3>A &mdash; a card per channel <span class="tag rec">recommended</span></h3>
+<div class="card">
+  <p>Below 640&nbsp;px each <code>&lt;tr&gt;</code> of the <em>same</em> table becomes a card: the same
+  markup, the same controls, placed by <code>td:nth-child(n)</code> into a four-column grid. The whole of
+  A is one <code>@media</code> block &mdash; <b>not one element, class or attribute is added to
+  <code>renderLineupBody</code></b>, so there is no second renderer, no phone branch in the Kotlin, and
+  desktop cannot move because nothing it reads has changed.</p>
+  <pre class="mono" style="font-size:12.5px;line-height:1.5;color:#262a35;margin:10px 0 6px">  &#9484;&#9472; 68px &#9472;&#9516;&#9472; 86px &#9472;&#9516;&#9472; 1fr &#9472;&#9472;&#9472;&#9472;&#9472;&#9516;&#9472; 44px &#9472;&#9488;
+1 &#9474;  [NOR]  the name field (the whole line)  &#9474;  (&bull;)
+2 &#9474;  #1     &#9474;  the category field       &#9474;  &#9650;
+3 &#9474;  [EPG]  &#9474;  [TV &#9662;]  &#9474;  Shown        &#9474;  &#9660;
+4 &#9474;  &#10022; New since sync / No longer in Jellyfin + Remove from layout</pre>
+  <p>The toggle sits above &#9650;&#9660; in one 44&nbsp;px right-hand rail. Nothing needs a label: the
+  shipped placeholders, the <code>#</code> prefix the CSS supplies, the Type select&rsquo;s own words, the
+  guide badge and the status word beside the toggle all say what they are. A long status badge
+  (<i>&#10022; New since sync</i>, <i>No longer in Jellyfin</i>) takes a line of its own, because
+  <code>.badge</code> is <code>white-space: nowrap</code> and would otherwise overflow the card.</p>
+  <p><b>Departs from the brief&rsquo;s suggested layout in one place, and the numbers are why.</b> With the
+  name field, the toggle and the logo on line 1 and <i>#&nbsp;&middot;&nbsp;Type&nbsp;&middot;&nbsp;Category</i>
+  on line 2, the &#9650;&#9660; pair side by side forces a 94&nbsp;px column and every row pays for it:
+  the name field measures 118&nbsp;px at 375. Stacking &#9650;&#9660; in a rail that spans rows 2&ndash;3
+  gives <b>166&nbsp;px</b>, at the same card height.</p>
+</div>
+
+<h3>B &mdash; a compact list you open to edit</h3>
+<div class="card">
+  <p>Two lines per channel closed &mdash; logo, name, toggle; then <i>#4 &middot; no guide &middot;
+  Shown</i> &mdash; with the editor opening underneath as an extra <code>&lt;tr&gt;</code>, one channel at a
+  time. <b>Half the height of A</b>: 1148&nbsp;px against 2100&nbsp;px for the same nine channels.</p>
+  <p>What it costs in Kotlin, exactly: a read-only <code>.ltv-ro</code> name beside the name field in every
+  row (a closed line shows the name as <em>text</em>, and an input dressed up as text is a lie about what
+  tapping does); one open/closed fold in the frontend and the <code>tr.ltv-ed</code> it emits for the open
+  channel; a second hint string, because the phone wording has to say <i>tap a channel to edit it</i>;
+  and the rules that make both vanish above 640&nbsp;px so a window dragged wide does not keep a phone
+  layout.</p>
+</div>
+
+<h3>C &mdash; the table scrolls inside its own box</h3>
+<div class="card">
+  <p>All eight columns and all eight headings kept; two wrappers and a hint line, and the page itself no
+  longer scrolls sideways. By some distance the cheapest build. Drawn honestly:</p>
+  <ul>
+    <li>the table needs <b>1086&nbsp;px</b> once its fields are 16&nbsp;px and its buttons 44&nbsp;px
+      &mdash; <b>3.58 screens</b> at 375;</li>
+    <li>what is on screen at rest is Order, In Ravilo and <code>#</code>. <b>The Channel column starts
+      225&nbsp;px into the box</b> and is cut off mid-name &mdash; the one thing an operator is looking
+      for is the first thing off the edge;</li>
+    <li>Category, Guide and Status are off-screen on every row, so <b>none</b> of the states the brief
+      requires to read without opening anything does. A 3&nbsp;px left edge on the first cell is what is
+      left to say <i>hidden</i> and <i>unavailable</i>;</li>
+    <li>every edit is a sideways swipe and then a tap on a 44&nbsp;px target inside a box that is itself
+      scrolling under the thumb.</li>
+  </ul>
+  <p><b>The sticky first column was considered and rejected.</b> The first column is Order, and pinning
+  &#9650;&#9660; to the left edge pins the control a reader reaches for least over the name they are
+  looking for. Sticking the <em>name</em> instead means reordering the columns at phone width &mdash; a
+  markup change, a column order that disagrees with the desktop the operator knows, and more Kotlin
+  than option A needs, at which point C has lost its own argument. C is drawn with the edge fade and the
+  hint line.</p>
+</div>
+
+<h2>How they compare</h2>
+<table>
+  <tr><th>Measured at 375&nbsp;px</th><th>A &mdash; cards</th><th>B &mdash; list + editor</th><th>C &mdash; scrolling table</th></tr>
+  <tr><td>Page overflows?</td><td class="num rec">no &mdash; 375</td><td class="num rec">no &mdash; 375</td><td class="num rec">no &mdash; 375</td></tr>
+  <tr><td>Nine channels, card height</td><td class="num">2100 px</td><td class="num rec">1148 px</td><td class="num">1079 px</td></tr>
+  <tr><td>One channel</td><td class="num">303 &times; 172 px</td><td class="num">303 &times; 77 px</td><td class="num">1084 &times; 65 px</td></tr>
+  <tr><td>Name field / name</td><td class="num">166 px</td><td class="num">166 px closed, 279 px open</td><td class="num">186 px, 225 px off-screen</td></tr>
+  <tr><td>Category field</td><td class="num">145 px</td><td class="num">279 px, in the editor</td><td class="num">231 px, off-screen</td></tr>
+  <tr><td>States readable without opening</td><td class="rec">all five</td><td class="rec">all five</td><td class="no">two of five</td></tr>
+  <tr><td>Taps to change a category</td><td class="num rec">1</td><td class="num">2 (open, then the field)</td><td class="num">swipe + 1</td></tr>
+  <tr><td>New markup</td><td class="rec">none</td><td>2 elements/row + a fold</td><td>2 wrappers + a hint</td></tr>
+  <tr><td>New strings</td><td class="rec">none</td><td>1</td><td>1</td></tr>
+  <tr><td>New CSS classes</td><td class="rec">none</td><td>7</td><td>3</td></tr>
+  <tr><td>Risk to desktop</td><td class="rec">none &mdash; nothing desktop reads changed</td><td>a fold that must be hidden above 640</td><td>two wrappers in the desktop DOM</td></tr>
+</table>
+<p>Both shared changes (the Guide card&rsquo;s class, the unavailable row&rsquo;s badge) are excluded from
+every column: all three options need them.</p>
+
+<h2>Every state A holds</h2>
+<table>
+  <tr><th>State</th><th>How it reads on the card</th></tr>
+  <tr><td><i>Shown</i></td><td>filled card, toggle on, the word <i>Shown</i> beside the Type select</td></tr>
+  <tr><td><i>Hidden</i></td><td><b>not faded</b> &mdash; an unfilled card with a dashed edge, toggle off, the word <i>Hidden</i>. Every ink stays at its shipped contrast; see the measurements below</td></tr>
+  <tr><td><i>&#10022; New since sync</i></td><td>the info badge, on a line of its own across the card. A new channel is hidden, so the card is dashed too &mdash; the badge is what tells the two apart</td></tr>
+  <tr><td><i>No longer in Jellyfin</i></td><td>the shipped <code>--bad</code> 10&nbsp;% wash as a surface, a <code>--bad</code> edge, the bad badge and <i>Remove from layout</i> full width on line 4, and an em dash where the toggle was</td></tr>
+  <tr><td>a radio station</td><td>the shipped <code>.radiomark</code> before the name, inside the name cell, exactly as the table draws it</td></tr>
+  <tr><td><i>no guide</i></td><td>the warn badge in the card&rsquo;s first column, where <i>EPG</i> sits on every other card</td></tr>
+  <tr><td>no category</td><td>the shipped <i>Uncategorized</i> placeholder, in placeholder ink &mdash; not a value</td></tr>
+  <tr><td>a name that does not fit</td><td>row 5. The field clips at its own edge and scrolls when focused, which is what a text input does; no ellipsis is drawn because there is no text to ellipsise</td></tr>
+</table>
+
+<h2>The fade, and why it goes on a phone</h2>
+<p>Shipped: <code>.lineup tr.off td { opacity: .5 }</code> and <code>tr.removed td { opacity: .55 }</code>.
+Measured over the row&rsquo;s own surface:</p>
+<table>
+  <tr><th></th><th>dark</th><th>light</th></tr>
+  <tr><td>hidden row&rsquo;s name, at the shipped <code>.5</code></td><td class="num no">4.41:1</td><td class="num no">2.96:1</td></tr>
+  <tr><td>the muted word <i>Hidden</i>, at <code>.5</code></td><td class="num no">2.55:1</td><td class="num no">2.08:1</td></tr>
+  <tr><td>the same two, unfaded</td><td class="num rec">11.84:1 / 5.94:1</td><td class="num rec">15.68:1 / 5.47:1</td></tr>
+</table>
+<p><b>There is no opacity that rescues it.</b> Raising <code>.5</code> to <code>.62</code> would carry the
+name (4.72:1 light) and still leave <i>Hidden</i> at 3.18:1 dark and 2.56:1 light, because the row also carries
+<code>--ink-soft</code> secondary text, which starts at 5.9:1 and has no headroom to give. So on a phone a
+hidden channel is <b>marked, not dimmed</b>: the fade is dropped and each option says <i>hidden</i> with a
+surface. On a desktop the fade stays exactly as it is &mdash; desktop does not move &mdash; and that the
+same numbers fail there too is a finding of its own, raised in <code>REPORT.md</code>, not something this
+round changes under cover.</p>
+
+<h2>Decided in the drawing</h2>
+<table>
+  <tr><th>#</th><th>Decision</th><th>Why</th></tr>
+  <tr><td class="num">1</td><td>A&rsquo;s first grid column is <code>68px</code>, not <code>auto</code></td><td>Every <code>&lt;tr&gt;</code> is its own grid, so an <code>auto</code> column is sized by that card&rsquo;s content: the <i>no guide</i> badge is 17&nbsp;px wider than <i>EPG</i> and two cards drew every field 17&nbsp;px right of the others. Costs the category field 34&nbsp;px and the name field nothing.</td></tr>
+  <tr><td class="num">2</td><td>&#9650;&#9660; stacked in a 44&nbsp;px rail (A), side by side (B&rsquo;s editor and C)</td><td>In a card the rail spans two rows and buys the name field 48&nbsp;px. In a table a stacked pair is 96&nbsp;px of row height on every one of nine rows.</td></tr>
+  <tr><td class="num">3</td><td>The toggle gets its 44&nbsp;px hit area from <code>::before</code>, not from being resized</td><td>A 44&nbsp;px switch beside a 25&nbsp;px switch on the next admin page is a worse product than a 25&nbsp;px switch with room around it. <code>.toggle</code> is <code>position: relative</code> and uses <code>::after</code> for its knob, so <code>::before</code> is free.</td></tr>
+  <tr><td class="num">4</td><td>The banner is fixed with no markup change</td><td>Its inline style sets <code>display:flex</code> but not <code>flex-wrap</code>, and the sentence&rsquo;s inline <code>flex:1</code> is a zero basis that <code>min-width: 100%</code> overrides. No <code>!important</code>, no Kotlin.</td></tr>
+  <tr><td class="num">5</td><td>The Guide card&rsquo;s width moves to a class</td><td>A media query cannot answer an inline style, and a round does not hand a promotion an <code>!important</code>. Shared by all three options. At 375 the shipped 340&nbsp;px card is also 1&nbsp;px wider than the column it sits in.</td></tr>
+  <tr><td class="num">6</td><td>An unavailable channel gains a phone-only badge</td><td>The shipped page draws <em>either</em> the status badge <em>or</em> the button, so the only cue is the red tint &mdash; read on a desktop under a Status heading, and on a phone under nothing. Shared by all three options; <code>display: none</code> above 640, so desktop does not move.</td></tr>
+  <tr><td class="num">7</td><td>The Source card&rsquo;s four readings become a 2&nbsp;&times;&nbsp;2 grid</td><td>The shipped wrapping flex row gives a ragged 1&nbsp;+&nbsp;2&nbsp;+&nbsp;1 at 375, because <span class="mono">CHANNELS DISCOVERED</span> is 160&nbsp;px of uppercase and takes a line to itself.</td></tr>
+  <tr><td class="num">8</td><td>C&rsquo;s edge fade ends in <code>--fill</code>, not <code>--bg</code></td><td>A fade has to end in the colour behind what it covers, which is the card. Ending in <code>--bg</code> made it invisible in the light theme, leaving C with no cue at all.</td></tr>
+  <tr><td class="num">9</td><td>A and C leave the shipped hint string alone</td><td>Neither changes how ordering works &mdash; it is &#9650;&#9660; on a phone as on a desktop &mdash; so there is nothing new to say. (That the shipped sentence opens with the word <i>Drag</i> when nothing drags at any width is a separate observation, in <code>REPORT.md</code>.)</td></tr>
+</table>
+
+<h2>New strings</h2>
+<table>
+  <tr><th>Option</th><th>String</th></tr>
+  <tr><td class="num">A</td><td class="rec">none</td></tr>
+  <tr><td class="num">B</td><td>the phone hint: &ldquo;Tap a channel to edit it &middot; toggle to show it in Ravilo &middot; &#9650;&#9660; and the category are in the editor. Hidden channels stay in Jellyfin &mdash; they just don&rsquo;t appear on the TV.&rdquo; &mdash; plus the editor&rsquo;s own <i>Name</i>, <i>Type</i>, <i>Category</i> and <i>Done</i>, which are the admin&rsquo;s existing field labels</td></tr>
+  <tr><td class="num">C</td><td>&ldquo;Swipe the table sideways to reach Category, Guide and Status &rarr;&rdquo;</td></tr>
+</table>
+
+<h2>New class names</h2>
+<table>
+  <tr><th>Class</th><th>Option</th><th>What it is</th></tr>
+  <tr><td class="mono">ltv-guidecard</td><td>shared</td><td>the Guide card&rsquo;s width, 340&nbsp;px above 640 and the column below it</td></tr>
+  <tr><td class="mono">ltv-gone-say</td><td>shared</td><td>the <i>No longer in Jellyfin</i> badge, phone-only</td></tr>
+  <tr><td class="mono">ltv-ro</td><td>B</td><td>the read-only channel name on a closed line</td></tr>
+  <tr><td class="mono">ltv-ed</td><td>B</td><td>the open channel&rsquo;s editor row</td></tr>
+  <tr><td class="mono">ltv-edgrid</td><td>B</td><td>the editor&rsquo;s own column of fields</td></tr>
+  <tr><td class="mono">ltv-edf</td><td>B</td><td>one labelled field in the editor</td></tr>
+  <tr><td class="mono">ltv-edrow</td><td>B</td><td>the editor&rsquo;s bottom row &mdash; order &middot; remove &middot; <i>Done</i></td></tr>
+  <tr><td class="mono">ltv-isopen</td><td>B</td><td>the open channel&rsquo;s own line</td></tr>
+  <tr><td class="mono">ltv-hint-desk / ltv-hint-phone</td><td>B</td><td>the two hint wordings</td></tr>
+  <tr><td class="mono">ltv-scroll</td><td>C</td><td>the positioned wrapper that carries the edge fade</td></tr>
+  <tr><td class="mono">ltv-scroll-in</td><td>C</td><td>the box that scrolls sideways</td></tr>
+  <tr><td class="mono">ltv-swipe</td><td>C</td><td>the line that says which way to swipe</td></tr>
+</table>
+<p>Checked against <code>design/app/wf.css</code>, <code>design/app/app.css</code>, <code>design/app/*.html</code>
+and <code>src/wasmJsMain/</code>; none was taken. The shipped <code>ltv-</code> names are
+<code>ltv-filterrow</code>, <code>ltv-searchwrap</code>, <code>ltv-kv</code>, <code>ltv-guide</code>,
+<code>ltv-body</code>, <code>ltv-more</code>, <code>ltv-banner</code>, <code>ltv-filters</code>,
+<code>ltv-search</code>, <code>ltv-refresh</code>, <code>ltv-master-toggle</code>,
+<code>ltv-show-new</code> and <code>ltv-remove-missing</code>.</p>
+
+<h2>The files</h2>
+<p class="files">
+frames.html &mdash; every frame, parameterised by <code>?w=</code>, <code>&amp;opt=</code>, <code>&amp;open=</code><br>
+lineup-data.js &mdash; the nine channels and every string, one array<br>
+lineup-kit.js &mdash; the builders; the markup is the shipped markup, with each option&rsquo;s delta marked<br>
+lineup-round.css &mdash; canvas, the reproduced page-local rules, the shared phone tier, the three options<br>
+png/ &mdash; 29 pictures, including the measurement readouts<br>
+REPORT.md &mdash; the recommendation, the numbers, and what the round found that the brief did not ask for
+</p>
+
+</main>
+</body>
+</html>
