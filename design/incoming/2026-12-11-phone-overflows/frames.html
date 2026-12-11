@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jellystructure admin on a phone &mdash; two overflows &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders.
+
+  One document, parameterised, rather than one document per picture:
+      ?w=375 | 412 | 1280     the frame width AND the viewport it must be rendered in
+      &today=1                emit the SHIPPED page instead of the two options
+
+  THE VIEWPORT IS THE PARAMETER THAT MATTERS. Both fixes in this round live in the admin's own
+  640 px tier, and a media query reads the VIEWPORT, not the element. A 375 frame rendered in a
+  1280 viewport would draw the desktop layout 375 px wide and prove nothing. ?w= therefore selects
+  BOTH the frame width and which frames are emitted, and each width is its own render-design.sh run
+  at the matching --viewport.
+
+  WHY `today` IS A SEPARATE RUN. The deliverable includes document.documentElement.scrollWidth per
+  phone frame, and it must equal the frame width. The `today` frames are the ones that overflow, and
+  .rnd-frame deliberately does NOT clip (see overflows-round.css), so a `today` frame in the same
+  document would widen that document and destroy the reading for the options beside it. The shipped
+  page therefore gets its own run and its own readout, which is where its overflow is reported.
+
+  LIGHT THEME ONLY. The brief: no colour changes in this round, so light is enough. Every frame
+  carries data-theme="light" itself (not <html>), so a frame is a real theme boundary.
+
+  LINKED, NOT COPIED: ../../app/wf.css and ../../app/app.css are the production stylesheets. Every
+  token, badge, button, toggle, radius and font in these pictures is the shipped one, and the three
+  faces resolve to design/app/fonts/ with no copy and no network reference of any kind. The round's
+  own stylesheet always loads last, so it extends the shipped system and never precedes it.
+
+  Opened by hand in a browser this page works exactly as the renderer sees it.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="overflows-round.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="overflows-data.js"></script>
+<script src="overflows-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1280', 10);
+  var TODAY = q.get('today') === '1';
+  var K = window.POKit;
+  var root = document.getElementById('frames');
+  var phone = W <= 980;
+
+  /* The frame width. At a phone width it is the viewport exactly, so the scrollWidth reading is a
+     statement about the admin page. At 1280 the admin's shell is `248px minmax(0, 1fr)`, so the
+     content column — which is all either surface lives in — is 1280 - 248. */
+  var FW = phone ? W : W - 248;
+  if (phone) document.body.classList.add('rnd-flush');
+
+  var shots = [];
+
+  function add(id, kind, option, cap) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+
+    var c = document.createElement('div');
+    c.className = 'rnd-cap';
+    c.innerHTML = id + '.png &mdash; ' + cap;
+    hold.appendChild(c);
+
+    var f = K.frame(id, kind, option, FW);
+    f.classList.add('rnd-shot');
+    hold.appendChild(f);
+
+    root.appendChild(hold);
+    shots.push(f);
+  }
+
+  var CTX = phone
+    ? 'Rendered in a ' + W + '&times;1400 viewport, so the admin&rsquo;s own 980 px tier ' +
+      '(sidebar &rarr; topbar) and 640 px tier (rows wrap) really fire. The frame is the viewport ' +
+      'exactly: ' + W + ' px, no canvas gutter.'
+    : 'Rendered in a 1280&times;1000 viewport. The frame is ' + FW + ' px &mdash; the content column ' +
+      'the admin&rsquo;s <i>248px minmax(0, 1fr)</i> shell leaves at 1280. The sidebar is out of scope ' +
+      'and is not drawn.';
+
+  /* -----------------------------------------------------------------------------------------------
+     THE SHIPPED PAGE. Its own run, because it is the one that overflows. Not part of the owner's
+     pick — it is what the pick is measured against, and it is where "the defect reproduced" is shown
+     rather than asserted.
+     ----------------------------------------------------------------------------------------------- */
+  if (TODAY) {
+    add('samsung-today-' + W, 'samsung', 'today',
+      '<b>TODAY &middot; Samsung TV requests</b>, as shipped, with this round&rsquo;s stand-ins. ' +
+      'The third block has no paired device left to take a name from, so the heading is the raw ' +
+      '32-character account id. <em>One word, no break opportunity, in an h2 at the UA&rsquo;s 1.5em ' +
+      'over Space Grotesk 600</em> &mdash; it sets the width of the whole page and the phone zooms ' +
+      'everything out to fit. ' + CTX);
+
+    add('hero-today-' + W, 'hero', 'today',
+      '<b>TODAY &middot; Ravilo &rarr; Layout, the hero rows</b>, as shipped. Seven flex children on ' +
+      'one line, six of them <i>flex-shrink: 0</i>; only the title column can give, and it has ' +
+      '<em>nothing left to give</em>. ' + CTX);
+  }
+
+  /* -----------------------------------------------------------------------------------------------
+     SAMSUNG TV REQUESTS — what heads a viewer's block.
+     Three blocks in both options: Ada (two TVs), Bruno (one TV, and in A his name came from the
+     Jellyfin account rather than a paired device — the point being that you cannot tell), and the
+     nameless viewer (one Withdrawn row, fold open).
+     ----------------------------------------------------------------------------------------------- */
+  if (!TODAY) {
+    add('samsung-a-' + W, 'samsung', 'a',
+      '<b>A &middot; the heading is always a name</b> <i>(recommended)</i> &mdash; when no paired ' +
+      'device carries the name the server looks it up from the Jellyfin account, so <i>Bruno</i> is ' +
+      'indistinguishable from <i>Ada</i>. Only an account Jellyfin no longer has is left nameless, ' +
+      'and it reads <b>Removed viewer</b>, with the raw id under the heading in a <i>tiny muted</i> ' +
+      'monospace line that wraps anywhere. The card&rsquo;s <i>Requester:</i> line repeats the ' +
+      'heading. ' + CTX);
+
+    add('samsung-b-' + W, 'samsung', 'b',
+      '<b>B &middot; the restore</b> &mdash; today&rsquo;s heading kept. A nameless viewer&rsquo;s ' +
+      'heading is still the id; it only stops setting the page&rsquo;s width, because the h2 now ' +
+      'wraps anywhere. The page fits, and the block is still headed by <em>something no person can ' +
+      'recognise</em>. ' + CTX);
+
+    /* -------------------------------------------------------------------------------------------
+       RAVILO → LAYOUT — the hero-item row. Four rows in both options, in the brief's order: a badge
+       and a tagline, switched off, a long title, a short one.
+       ------------------------------------------------------------------------------------------- */
+    add('hero-a-' + W, 'hero', 'a',
+      '<b>A &middot; the row wraps into two lines at phone width</b> <i>(recommended)</i> &mdash; ' +
+      'line one is the handle, the thumb and the title column, so the title gets everything they ' +
+      'leave; line two is ✎, <i>show/hidden</i>, the toggle and ✕, right-aligned under the edge the ' +
+      '✕ sits at on the desktop row. Desktop is one line, pixel-for-pixel today. Room is left for ' +
+      'the bigger thumb targets the sibling row is about to ask for. ' + CTX);
+
+    add('hero-b-' + W, 'hero', 'b',
+      '<b>B &middot; one line, the <i>show/hidden</i> word dropped at phone width</b> &mdash; one ' +
+      'declaration and no markup change, but the toggle is then the <em>only</em> carrier of the ' +
+      'state, and <em>the title column is still squeezed to almost nothing</em>. No room for a ' +
+      'bigger target. ' + CTX);
+  }
+
+  /* -----------------------------------------------------------------------------------------------
+     THE READOUT. Rendered as its own PNG so the number is evidence, not a sentence in a report.
+     Written once now and again when the three self-hosted faces have loaded, because a fallback
+     face measures differently and render-design.mjs waits for document.fonts.ready before it
+     screenshots anything.
+     ----------------------------------------------------------------------------------------------- */
+  var box = document.createElement('div');
+  box.className = 'rnd-measure rnd-shot';
+  box.id = 'measure-' + (TODAY ? 'today-' : '') + W;
+  root.appendChild(box);
+
+  function measure() {
+    var lines = [
+      'viewport          ' + W + ' px',
+      'frame width       ' + FW + ' px',
+      ''
+    ];
+    shots.forEach(function (f) {
+      /* NOT f.scrollWidth. The frame does not clip, and Chromium's scrollWidth on an
+         `overflow: visible` box reports its client width whatever hangs out of it — it would read
+         "fits" for a frame that plainly does not. The widest descendant's right edge, measured
+         against the frame's own right edge, is the honest number. */
+      var over = widestOverflow(f);
+      lines.push(
+        pad(f.id, 22) + 'widest content ' + pad(String(FW + Math.max(0, over)) + ' px', 9) +
+        (over <= 0 ? '  ✓ fits' : '  ✗ ' + over + ' px past the edge')
+      );
+    });
+    /* The hero row's geometry, in numbers. "The desktop row does not move" and "the title column is
+       squeezed to almost nothing" are both claims a picture cannot settle: the frames sit at
+       different fractional y in each run, so Chromium rasterises their text one pixel apart and a
+       raster diff reports a change that is not there. These four numbers per frame are the claim. */
+    var heroes = shots.filter(function (f) { return f.id.indexOf('hero-') === 0; });
+    if (heroes.length) {
+      lines.push('');
+      lines.push('hero row 1, relative to the .cfg-row box:');
+      heroes.forEach(function (f) {
+        var row = f.querySelector('.cfg-row');
+        var rr = row.getBoundingClientRect();
+        var title = row.children[2].getBoundingClientRect();           /* the flex:1 column */
+        var edit = row.querySelector('button').getBoundingClientRect(); /* ✎, first control */
+        lines.push(
+          '  ' + pad(f.id, 20) +
+          'title col ' + pad(Math.round(title.width) + ' px', 8) +
+          ' ✎ at y+' + pad(Math.round(edit.top - rr.top) + ' px', 7) +
+          ' row ' + Math.round(rr.height) + ' px tall'
+        );
+      });
+    }
+
+    var d = document.documentElement;
+    var over = d.scrollWidth - W;
+    lines.push('');
+    lines.push('document.documentElement.clientWidth   ' + d.clientWidth + ' px');
+    lines.push('document.documentElement.scrollWidth   ' + d.scrollWidth + ' px');
+    lines.push('');
+    lines.push(over <= 0
+      ? '=> scrollWidth === viewport width. Nothing overflows.'
+      : '=> ' + over + ' px wider than the viewport. The page overflows.');
+
+    box.innerHTML = lines.map(function (l) { return esc(l); }).join('\n')
+      .replace(/✓ fits/g, '<b class="ok">✓ fits</b>')
+      .replace(/✗ (\d+) px past the edge/g, '<b class="bad">✗ $1 px past the edge</b>')
+      .replace(/(Nothing overflows\.)/g, '<b class="ok">$1</b>')
+      .replace(/(The page overflows\.)/g, '<b class="bad">$1</b>');
+  }
+
+  /* How far past the frame's right edge the widest thing inside it reaches, in whole pixels. */
+  function widestOverflow(f) {
+    var right = f.getBoundingClientRect().right;
+    var max = right;
+    var all = f.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      var b = all[i].getBoundingClientRect();
+      if (b.width > 0 && b.right > max) max = b.right;
+    }
+    return Math.round(max - right);
+  }
+
+  function pad(s, n) { while (s.length < n) s += ' '; return s; }
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  measure();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+  window.addEventListener('load', measure);
+})();
+</script>
+</body>
+</html>

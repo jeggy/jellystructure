@@ -1,0 +1,163 @@
+/* ================================================================================================
+   overflows-round.css — the round's own stylesheet for the two admin phone overflows.
+
+   Loaded AFTER ../../app/wf.css and ../../app/app.css, so it extends the shipped system and never
+   precedes it. There is no new colour, no new family, no new radius and no new token here: every
+   value is a shipped one.
+
+   TWO PREFIXES, AND THE DIFFERENCE MATTERS AT PROMOTION:
+
+     hero-*   production candidates. Three names, all checked against design/app/wf.css and against
+              every hero-/cfg- name in design/app/ and src/wasmJsMain/ before being used:
+              `hero-row`, `hero-ctl`, `hero-state`. Taken and therefore NOT used: `hero-thumb`
+              (wf.css:505), `cfg-row`, `cf-sysrow`, `hascond`, `cw-*`.
+
+     po-*     the option selector, and `rnd-*` the canvas furniture. BOTH promote to nothing. `po-a`
+              and `po-b` exist only so the two options can live in one document; every rule below
+              names its shippable form in a `SHIP AS:` comment, which is the same rule with the one
+              `.po-X ` ancestor removed. If a `po-` or `rnd-` name ever turns up in a promotion diff,
+              the promotion is wrong.
+
+   SAMSUNG TV REQUESTS CONTRIBUTES NO CSS AT ALL. Both of its options are markup (and, for A, a
+   server-side name lookup): the wrapping is done by `.wrap-any`, which is already shipped in
+   design/app/app.css:124 as `overflow-wrap: anywhere; min-width: 0`. There is deliberately no
+   `.samsung-*` rule in this file — see REPORT.md.
+
+   THE ONE CANVAS CONCESSION:
+     * `--blur: none` on every frame. `backdrop-filter` IS production CSS (`--blur` on every `.card`
+       and `.box`) and it breaks the screenshot render. `--card-bg` is left at its shipped
+       `rgba(255,255,255,.74)`, so a card here is the shipped translucency over the shipped wash with
+       the blur switched off — one concession, not two. The live admin keeps its glass.
+
+   AND THE ONE THAT IS NOT A CONCESSION BUT A MEASUREMENT REQUIREMENT:
+     * `.rnd-frame` HAS NO `overflow: hidden`. Earlier rounds clip the frame, which is right when a
+       picture is all that comes home. This round's deliverable is a NUMBER —
+       `document.documentElement.scrollWidth` must equal the frame width — and a clipped frame
+       swallows the inner overflow instead of propagating it, which would make every reading 375 and
+       prove nothing. So the frame bleeds, the overflow is visible in the `today` pictures, and the
+       number means what it says.
+   ================================================================================================ */
+
+
+/* ==============================================================================================
+   1 · THE CANVAS (rnd-*, po-*) — furniture, promotes to nothing
+   ============================================================================================== */
+
+body.rnd-body {
+  margin: 0;
+  /* The host's light-gray backdrop. Captions on it are dark ink (SKILL-house.md): #12141b body,
+     #262a35 secondary, never a light gray. */
+  background: #eceef2;
+  color: #12141b;
+  font-family: 'Sora', system-ui, sans-serif;
+  padding: 26px 22px 60px;
+}
+
+/* At a phone width the canvas keeps NO horizontal padding: the frame is exactly the viewport wide,
+   so `document.documentElement.scrollWidth === viewport width` is a statement about the admin page
+   and not about this file's gutter. Set from frames.html, which knows the width. */
+body.rnd-body.rnd-flush { padding: 18px 0 50px; }
+
+.rnd-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.rnd-hold { display: flex; flex-direction: column; gap: 9px; }
+
+.rnd-cap {
+  font-size: 13px; font-weight: 600; letter-spacing: .01em;
+  color: #12141b; max-width: 1032px; line-height: 1.5;
+}
+.rnd-cap i  { color: #262a35; font-style: italic; font-weight: 500; }
+.rnd-cap em { color: #8a2b1f; font-style: normal; font-weight: 700; }   /* a break, in a caption */
+.rnd-cap b  { color: #12141b; }
+.rnd-flush .rnd-cap, .rnd-flush .rnd-measure { margin: 0 14px; }
+
+/* The measurement readout. Rendered as its own PNG so the number is evidence rather than a claim in
+   a sentence. Dark ink on the light backdrop, per the canvas rule. */
+.rnd-measure {
+  font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.7;
+  color: #12141b; background: #fff; border: 1px solid rgba(20,22,32,.22);
+  border-radius: 10px; padding: 14px 16px; white-space: pre-wrap;
+}
+.rnd-measure b.ok  { color: #0f5c38; }
+.rnd-measure b.bad { color: #8a2b1f; }
+
+/* The render target. Width is set per frame by the kit; the VIEWPORT is what the media queries read,
+   so a 375 frame is only ever rendered in the 375 viewport run. */
+.rnd-frame {
+  position: relative;
+  /* NO overflow: hidden — see the header. */
+  background: var(--bg); color: var(--ink);
+  border: 1px solid rgba(20,22,32,.22);
+  /* The canvas concession, and the only one. */
+  --blur: none;
+}
+/* `body.wf-body::before` is `position: fixed`, so in a document holding five frames it would paint
+   once behind all of them. The same three radial gradients are redrawn inside each frame instead, at
+   the light theme's lower weight, so each picture carries the wash the real page has. */
+.rnd-frame::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  opacity: var(--ambient, 1);
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.10), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.09), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.07), transparent 60%);
+}
+.rnd-frame > * { position: relative; z-index: 1; }
+
+/* A frame is a slice of the page, not a scrolling window: the shipped 140 px bottom padding exists
+   so a real page can scroll past its last card and only makes every picture taller here. */
+.rnd-frame .app-main2 { padding-bottom: 30px; }
+
+
+/* ==============================================================================================
+   2 · HERO ROW — OPTION A (recommended): the row wraps into two lines at phone width
+   ==============================================================================================
+
+   The whole of option A is these two blocks plus one wrapper div in renderHeroes(). It is the same
+   idiom wf.css already uses one screen away: `.cfg-row.hascond { flex-wrap: wrap }` with
+   `.cw-cond { flex-basis: 100% }` is how the Continue-Watching sub-row takes a line of its own
+   (wf.css:665). This is that pattern applied to the controls instead of to a sub-row.
+
+   SCOPED TO THE HERO ROW, AND THE BRIEF ASKED: yes. Every selector is `.cfg-row.hero-row`, and
+   `hero-row` is added by renderHeroes() and by nothing else. Collection rows, the Top 10 list, the
+   builders and `.cf-sysrow` carry no `hero-row`, match no selector here, and do not move — at any
+   width, in either theme.
+   --------------------------------------------------------------------------------------------- */
+
+/* DESKTOP, AND THEREFORE EVERY WIDTH ABOVE 640. The wrapper is `flex: none` and repeats the row's
+   own 12 px gap inside itself, so the four controls sit exactly where they sit today: the title
+   column is still `flex: 1` and still pushes the group to the right edge. This rule changes no
+   measurement on the desktop row — it only gives the group an element to be.
+   SHIP AS: .cfg-row.hero-row .hero-ctl { display: flex; align-items: center; gap: 12px; flex: none; } */
+.po-a .cfg-row.hero-row .hero-ctl {
+  display: flex; align-items: center; gap: 12px; flex: none;
+}
+
+/* PHONE — the admin's existing 640 px tier, no third breakpoint.
+   Line one is the handle, the thumb and the title column, which is `flex: 1` and therefore
+   `flex: 1 1 0%`: its hypothetical main size is zero, so it stays on line one and grows into
+   everything the handle and the thumb leave. Line two is the control group, right-aligned, which
+   keeps the toggle under the same edge the ✕ sits at on the desktop row.
+   `row-gap: 10px` is tighter than the row's own 12 px: the two lines are one control, not two rows.
+   SHIP AS: the same block with `.po-a ` removed from both selectors. */
+@media (max-width: 640px) {
+  .po-a .cfg-row.hero-row { flex-wrap: wrap; row-gap: 10px; }
+  .po-a .cfg-row.hero-row .hero-ctl { flex-basis: 100%; justify-content: flex-end; }
+}
+
+
+/* ==============================================================================================
+   3 · HERO ROW — OPTION B: stay on one line, drop the show/hidden word at phone width
+   ==============================================================================================
+
+   One declaration, no wrapper div, no change on the desktop. The toggle alone then carries the
+   state, which is the cost: `.toggle.on` is the accent gradient and `.toggle` off is `--fill-3`, so
+   the row says show/hidden by colour and knob position only — and `.cfg-row.off`'s `opacity: .5`
+   dims the whole row either way. SKILL-house.md: never express state by colour alone. The word is
+   the thing that made it not colour alone.
+
+   SHIP AS: @media (max-width: 640px) { .cfg-row.hero-row .hero-state { display: none; } }
+   --------------------------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .po-b .cfg-row.hero-row .hero-state { display: none; }
+}

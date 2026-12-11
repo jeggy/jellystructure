@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The admin on a phone &mdash; two overflows &mdash; directions</title>
+<!--
+  Self-contained. No network reference of any kind: the three faces are named but not fetched, and
+  this document is read, not rendered, so it falls back to the system UI face if it is opened
+  outside the repository. Dark ink on a light backdrop throughout.
+-->
+<style>
+  :root {
+    --ink: #12141b; --ink-2: #262a35; --ink-3: #555c6e;
+    --line: rgba(20,22,32,.14); --line-2: rgba(20,22,32,.22);
+    --ok: #0f5c38; --bad: #8a2b1f; --acc: #4a37a8;
+    --paper: #fff; --back: #eceef2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 28px 90px; background: var(--back); color: var(--ink);
+    font-family: 'Sora', system-ui, -apple-system, sans-serif; font-size: 15px; line-height: 1.6;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1, h2, h3 { font-family: 'Space Grotesk', 'Sora', system-ui, sans-serif; letter-spacing: -.01em; line-height: 1.15; }
+  h1 { font-size: 2.1rem; margin: 0 0 6px; }
+  h2 { font-size: 1.35rem; margin: 46px 0 12px; padding-top: 18px; border-top: 2px solid var(--line-2); }
+  h3 { font-size: 1.05rem; margin: 26px 0 8px; }
+  p  { margin: 0 0 12px; max-width: 76ch; }
+  .lede { color: var(--ink-2); font-size: 1.02rem; max-width: 76ch; }
+  code, .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-size: .86em; }
+  pre {
+    background: var(--paper); border: 1px solid var(--line-2); border-radius: 10px;
+    padding: 14px 16px; overflow-x: auto; font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    font-size: 12.5px; line-height: 1.65; color: var(--ink); margin: 0 0 14px;
+  }
+  table { border-collapse: collapse; width: 100%; margin: 0 0 18px; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  th { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); font-weight: 700; }
+  td.n { font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+  tr.hi td { background: rgba(74,55,168,.06); }
+  .card { background: var(--paper); border: 1px solid var(--line-2); border-radius: 12px; padding: 18px 22px; margin: 0 0 16px; }
+  .rec { border-color: rgba(74,55,168,.55); box-shadow: 0 0 0 3px rgba(74,55,168,.09); }
+  .tag {
+    display: inline-block; font-size: .68rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .09em; padding: 3px 9px; border-radius: 6px; vertical-align: 3px; margin-left: 8px;
+  }
+  .tag.rec { background: rgba(74,55,168,.12); color: var(--acc); box-shadow: none; }
+  .tag.no  { background: rgba(138,43,31,.10); color: var(--bad); }
+  b.ok  { color: var(--ok); }
+  b.bad { color: var(--bad); }
+  ul { margin: 0 0 12px; padding-left: 22px; max-width: 76ch; }
+  li { margin-bottom: 5px; }
+  .fileref { color: var(--ink-3); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>The jellystructure admin on a phone</h1>
+<p class="lede">Two overflows, two surfaces, two options each. Light theme only &mdash; neither option
+changes a colour. Rendered at 375, 412 and 1280 px; every picture is named
+<code>&lt;surface&gt;-&lt;option&gt;-&lt;width&gt;.png</code>.</p>
+
+<h2>What is fixed, before any option</h2>
+<ul>
+  <li><b>The admin has two narrow tiers and this round adds no third.</b> 980 px turns the sidebar
+      into <code>.app-topbar</code>; 640 px is the narrow-phone tier inside pages. Both fixes live in
+      the 640 tier.</li>
+  <li><b>The system is the shipped one.</b> Every token, badge, button, toggle, radius and face in
+      these pictures comes from <code>design/app/wf.css</code> and <code>design/app/app.css</code>,
+      linked and not copied.</li>
+  <li><b>The admin renders server-pushed state only.</b> Nothing below holds a local or optimistic
+      state.</li>
+  <li><b>Every other <code>.cfg-row</code> user must not move.</b> Collection rows, Top&nbsp;10 and the
+      builders share that class with the hero row, so every new hero rule is keyed on a second class
+      the hero row alone carries.</li>
+  <li><b>The wire stays backwards compatible.</b> Neither option retypes or deletes a field an
+      installed client reads; option A on the Samsung page adds a server-side lookup and changes no
+      field's meaning.</li>
+</ul>
+
+<h2>1 &middot; Samsung TV requests &mdash; what heads a viewer's block</h2>
+
+<p>The server takes the block's heading from the viewer's paired devices. When none of their devices
+is still paired it falls back to the raw account id: 32 hex characters, one word, no break
+opportunity, in an <code>h2</code> at the UA's 1.5em over Space Grotesk 600. Measured here, that one
+word makes the page <b class="bad">459&nbsp;px</b> wide inside a 375&nbsp;px frame &mdash;
+<b class="bad">84&nbsp;px past the edge</b> &mdash; and the phone zooms the whole page out to fit it.
+It is also not something a person can recognise.</p>
+
+<div class="card rec">
+<h3>A &middot; the heading is always a name<span class="tag rec">recommended</span></h3>
+<p>When no paired device carries the name, the server looks it up from the Jellyfin account. Only an
+account Jellyfin no longer has is left nameless, and its heading reads <b>Removed viewer</b>. The raw
+id moves under the heading into a <code>tiny muted</code> monospace line that wraps anywhere, so it is
+still there to copy and to search for, and no longer sets the page's width. The card's
+<i>Requester:</i> line repeats the heading.</p>
+<p><b>Gives:</b> every block is headed by something a person can read, and the one that cannot be is
+labelled as what it is rather than as a hash. <b>Costs:</b> one Jellyfin lookup on the request path,
+and one new string.</p>
+</div>
+
+<div class="card">
+<h3>B &middot; the restore</h3>
+<p>Today's heading kept. A nameless viewer's heading is still the id; it stops setting the page's
+width because the <code>h2</code> wraps anywhere.</p>
+<p><b>Gives:</b> the page fits, with no server change and no new string. <b>Costs:</b> the block is
+still headed by 32 characters of hex across two lines, and the owner still cannot tell whose TV it
+was.</p>
+</div>
+
+<h3>CSS to ship, for either option: none</h3>
+<p>Both options wrap with <code>.wrap-any</code>, which is already shipped
+(<span class="fileref">design/app/app.css:124</span> &mdash;
+<code>overflow-wrap: anywhere; min-width: 0</code>). A is markup plus the server-side lookup; B is
+markup only.</p>
+<pre>A   &lt;h2 style="margin:0"&gt;Removed viewer&lt;/h2&gt;
+    &lt;div class="tiny muted wrap-any" style="margin:-2px 0 9px"&gt;&lt;code&gt;4f1c…2a95&lt;/code&gt;&lt;/div&gt;
+
+B   &lt;h2 class="wrap-any" style="margin:0"&gt;4f1c…2a95&lt;/h2&gt;
+
+both  the card's Requester line gains  class="tiny muted wrap-any"
+      the DUID code gains              class="wrap-any"</pre>
+
+<h2>2 &middot; Ravilo &rarr; Layout &mdash; the hero-item row</h2>
+
+<p>Seven flex children on one line, six of them <code>flex-shrink: 0</code>. Only the title column can
+give, and at 375&nbsp;px it has nothing left: measured, it is <b class="bad">0&nbsp;px wide</b>, the
+title is invisible, the meta line breaks into three, the <code>✎</code> button is drawn over it, and
+the row still ends <b class="bad">3&nbsp;px past the edge</b>.</p>
+
+<div class="card rec">
+<h3>A &middot; the row wraps into two lines at phone width<span class="tag rec">recommended</span></h3>
+<p>Line one is the handle, the thumb and the title column, which takes everything they leave
+(<b class="ok">141&nbsp;px</b> at 375, <b class="ok">178&nbsp;px</b> at 412). Line two is
+<code>✎</code>, <i>show/hidden</i>, the toggle and <code>✕</code>, right-aligned under the edge the
+<code>✕</code> sits at on the desktop row. Desktop is one line and does not move: title column
+570&nbsp;px, controls at y+31, row 88&nbsp;px tall &mdash; the same three numbers as today.</p>
+<p><b>Gives:</b> a readable title, the <i>show/hidden</i> word kept, and room for the bigger thumb
+targets the sibling task is about to ask for. <b>Costs:</b> the phone row is 126&nbsp;px tall instead
+of 125, and one wrapper div in <code>renderHeroes()</code>.</p>
+</div>
+
+<div class="card">
+<h3>B &middot; one line, the <i>show/hidden</i> word dropped at phone width<span class="tag no">does not solve it</span></h3>
+<p>One declaration, no markup change, nothing moves on the desktop. <b>But the measurement says it
+buys the 3&nbsp;px and nothing else:</b> at 375 the title column is still <b class="bad">0&nbsp;px</b>
+&mdash; the same three numbers as today &mdash; the title is still invisible and <code>✎</code> is still
+drawn over the meta. At 412 the title column reaches 34&nbsp;px, which shows <i>Ex…</i>. The toggle
+also becomes the only carrier of show/hidden, which is state by colour alone.</p>
+</div>
+
+<h3>CSS to ship</h3>
+<pre>A   .cfg-row.hero-row .hero-ctl { display: flex; align-items: center; gap: 12px; flex: none; }
+
+    @media (max-width: 640px) {
+      .cfg-row.hero-row { flex-wrap: wrap; row-gap: 10px; }
+      .cfg-row.hero-row .hero-ctl { flex-basis: 100%; justify-content: flex-end; }
+    }
+
+    markup: the row gains  class="cfg-row hero-row"
+            the four controls (✎, the show/hidden span, .toggle, ✕) gain one wrapper
+              &lt;div class="hero-ctl"&gt;…&lt;/div&gt;
+
+B   @media (max-width: 640px) { .cfg-row.hero-row .hero-state { display: none; } }
+
+    markup: the row gains            class="cfg-row hero-row"
+            the show/hidden span gains  hero-state</pre>
+<p><b>Scoped to the hero row, and the brief asked:</b> yes. Every selector is
+<code>.cfg-row.hero-row</code>, and <code>hero-row</code> is added by <code>renderHeroes()</code> and
+by nothing else. Collection rows, Top&nbsp;10, the builders and <code>.cf-sysrow</code> match no
+selector here. <code>hero-row</code>, <code>hero-ctl</code> and <code>hero-state</code> were each
+checked against <code>wf.css</code> and against every <code>hero-</code>/<code>cfg-</code> name in
+<code>design/app/</code> and <code>src/wasmJsMain/</code>: all three are free.</p>
+
+<h2>How they compare, in numbers</h2>
+<p>Every row is read off the rendered frames, not calculated. <i>Widest content</i> is the right edge
+of the widest descendant measured against the frame's own right edge; <i>title col</i> is the hero
+row's <code>flex: 1</code> column; <i>controls at</i> is the <code>✎</code> button's top relative to
+the row box, so <code>y+31</code> is one line and <code>y+86</code> is two.</p>
+
+<table>
+  <tr><th>Frame</th><th>375 px</th><th>412 px</th><th>1280 px (1032 col)</th></tr>
+  <tr><td>samsung &middot; today</td><td class="n"><b class="bad">459 px · +84</b></td><td class="n"><b class="bad">459 px · +47</b></td><td class="n"><b class="ok">1032 · fits</b></td></tr>
+  <tr class="hi"><td>samsung &middot; A</td><td class="n"><b class="ok">375 · fits</b></td><td class="n"><b class="ok">412 · fits</b></td><td class="n"><b class="ok">1032 · fits</b></td></tr>
+  <tr><td>samsung &middot; B</td><td class="n"><b class="ok">375 · fits</b></td><td class="n"><b class="ok">412 · fits</b></td><td class="n"><b class="ok">1032 · fits</b></td></tr>
+  <tr><td>hero &middot; today</td><td class="n"><b class="bad">378 px · +3</b></td><td class="n">412 · fits</td><td class="n">1032 · fits</td></tr>
+  <tr class="hi"><td>hero &middot; A</td><td class="n"><b class="ok">375 · fits</b></td><td class="n"><b class="ok">412 · fits</b></td><td class="n"><b class="ok">1032 · fits</b></td></tr>
+  <tr><td>hero &middot; B</td><td class="n"><b class="ok">375 · fits</b></td><td class="n"><b class="ok">412 · fits</b></td><td class="n"><b class="ok">1032 · fits</b></td></tr>
+</table>
+
+<table>
+  <tr><th>Hero row 1</th><th>title col</th><th>controls at</th><th>row height</th></tr>
+  <tr><td>today &middot; 375</td><td class="n"><b class="bad">0 px</b></td><td class="n">y+49</td><td class="n">125 px</td></tr>
+  <tr class="hi"><td>A &middot; 375</td><td class="n"><b class="ok">141 px</b></td><td class="n">y+86</td><td class="n">126 px</td></tr>
+  <tr><td>B &middot; 375</td><td class="n"><b class="bad">0 px</b></td><td class="n">y+49</td><td class="n">125 px</td></tr>
+  <tr><td>today &middot; 412</td><td class="n"><b class="bad">0 px</b></td><td class="n">y+49</td><td class="n">125 px</td></tr>
+  <tr class="hi"><td>A &middot; 412</td><td class="n"><b class="ok">178 px</b></td><td class="n">y+86</td><td class="n">126 px</td></tr>
+  <tr><td>B &middot; 412</td><td class="n"><b class="bad">34 px</b></td><td class="n">y+40</td><td class="n">107 px</td></tr>
+  <tr><td>today &middot; 1032</td><td class="n">570 px</td><td class="n">y+31</td><td class="n">88 px</td></tr>
+  <tr class="hi"><td>A &middot; 1032</td><td class="n">570 px</td><td class="n">y+31</td><td class="n">88 px</td></tr>
+  <tr><td>B &middot; 1032</td><td class="n">570 px</td><td class="n">y+31</td><td class="n">88 px</td></tr>
+</table>
+
+<h2>The states this round drew, and the ones it did not</h2>
+<table>
+  <tr><th>State</th><th>Drawn?</th><th>Where, or why not</th></tr>
+  <tr><td>The round's own states</td><td>yes</td><td>three viewer blocks (named from a device, named from Jellyfin, nameless) with Requested, Ready, Approved and an open Withdrawn fold; four hero rows with a badge and tagline, switched off, a long title and a short one.</td></tr>
+  <tr><td>The longest string</td><td>yes</td><td>a 32-character account id with no break opportunity, and <i>An Example Film With a Rather Long Title That Will Not Fit</i>. The overflow is drawn, not avoided: the <code>today</code> frames are the overflow.</td></tr>
+  <tr><td>Empty</td><td>no</td><td>neither list's empty state is in the brief and neither changes. Samsung keeps <i>No Samsung TV requests yet.</i>, Ravilo keeps the <i>+ Add hero item</i> hint.</td></tr>
+  <tr><td>Loading / error / offline</td><td>no</td><td>no option touches any of them. Both pages already render server-pushed state and announce failures in a <code>role="status"</code> line, drawn empty here.</td></tr>
+  <tr><td>Danish and Faroese</td><td>drafts only</td><td>one new string, drafted below. No layout here depends on string length any more: both fixes make the width independent of the longest word.</td></tr>
+  <tr><td>Dark theme</td><td>no</td><td>the brief: light is enough, no colour changes. Both options are layout.</td></tr>
+  <tr><td>10-foot focus</td><td>n/a</td><td>admin, not a TV surface.</td></tr>
+</table>
+
+<h2>New strings</h2>
+<p>One, and only option A needs it. Danish and Faroese are <b>drafts</b> and want a reading before they
+ship; no existing <code>i18n</code> key carries a noun for a viewer, so there was nothing shipped to
+match.</p>
+<table>
+  <tr><th>Key</th><th>EN</th><th>DA (draft)</th><th>FO (draft)</th></tr>
+  <tr><td class="n">samsung_requests.removed_viewer</td><td>Removed viewer</td><td>Fjernet seer</td><td>Burturtikin áskoðari</td></tr>
+</table>
+
+<h2>Decided in the drawing</h2>
+<table>
+  <tr><th>Row</th><th>Decision</th><th>Why</th></tr>
+  <tr><td>Where the account id goes in A</td><td>under the heading, <code>tiny muted</code> + <code>&lt;code&gt;</code>, wrapping anywhere</td><td>the brief named it. It renders at ≈10.8&nbsp;px, which is <code>.tiny</code> (.8rem) times <code>code</code>'s .84em — see the open question below.</td></tr>
+  <tr><td>Whether the DUID needs to wrap</td><td>the class is applied, and it changes nothing today</td><td>the spec caps a DUID at <code>[A-Z0-9]{8,32}</code>, and 32 monospace characters at .84em fit inside a 375&nbsp;px card. It is a guard against a future longer id, not a fix.</td></tr>
+  <tr><td>Whether the hero fix is a new breakpoint</td><td>no — the admin's existing 640&nbsp;px tier</td><td>there is no formal breakpoint scale; match the page you are extending.</td></tr>
+  <tr><td>Where the control group sits on line two in A</td><td>right-aligned</td><td>it keeps the toggle and the <code>✕</code> under the edge they occupy on the desktop row, so the row reads the same way at both widths.</td></tr>
+</table>
+
+<h2>Open, and going back to Bárður in writing</h2>
+<ul>
+  <li><b>The hero badge disappears before the title does.</b> <code>.nm</code> carries the title
+      <i>and</i> the badge behind one <code>white-space: nowrap; text-overflow: ellipsis</code>, so at
+      375 option A shows <i>Example Film A&nbsp;…</i> and the <i>New</i> badge is ellipsised away
+      entirely. At 412 it survives. Letting the title wrap at phone width instead would fix it, but
+      the ellipsis is an <b>inline</b> style in <code>renderHeroes()</code> and an inline style beats
+      a stylesheet — so it is a markup change, it is outside this brief, and it is not drawn here.</li>
+  <li><b>Is ≈10.8&nbsp;px right for the account id line?</b> <code>tiny muted</code> + <code>&lt;code&gt;</code>
+      is the page's own idiom for a secondary technical line, and it fits on one line at 375. Dropping
+      <code>.tiny</code> would give ≈13.4&nbsp;px and still fit. The brief said <code>tiny muted</code>,
+      so that is what is drawn.</li>
+  <li><b>The brief did not name the dates, the release tag or the decider.</b> Four neutral stand-ins
+      were tabled in <code>overflows-data.js</code> and are flagged rather than filled silently.</li>
+  <li><b>Option B is drawn as asked and does not solve the hero overflow it was asked to solve.</b>
+      That is a measurement, not an opinion: identical geometry to today at 375.</li>
+</ul>
+
+</div>
+</body>
+</html>
