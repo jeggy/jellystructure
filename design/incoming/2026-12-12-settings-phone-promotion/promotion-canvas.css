@@ -1,0 +1,61 @@
+/* ==============================================================================================
+   promotion-canvas.css — canvas furniture for the promotion rig. EVERY RULE HERE IS `rnd-*` AND
+   PROMOTES TO NOTHING.
+
+   This rig deliberately links ONLY the production stylesheets (../../app/wf.css and app.css) and
+   carries no `rcp-*` or `aim-*` rule of its own. That is the whole point: the pictures and the
+   figures it produces are drawn by the rules that are now IN wf.css, not by a round's stylesheet
+   that loads after it. If a promoted rule were missing or ordered wrong, this rig would show it.
+
+   The canvas concessions are the ones PROCESS.md names: `--blur: none` per frame (backdrop-filter
+   breaks the screenshot render; the live admin keeps its glass), and the aurora redrawn inside each
+   frame because `body::before` is `position: fixed` and would paint once behind all of them.
+   ============================================================================================== */
+
+body.rnd-body {
+  margin: 0;
+  background: #eceef2;            /* the host's light-gray backdrop */
+  color: #12141b;                 /* dark ink on it — SKILL-house.md */
+  font-family: 'Sora', system-ui, sans-serif;
+  padding: 26px 22px 60px;
+}
+
+.rnd-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.rnd-hold  { display: flex; flex-direction: column; gap: 9px; }
+
+.rnd-cap {
+  font-size: 13px; line-height: 20px; font-weight: 600; letter-spacing: .01em;
+  color: #12141b; max-width: 1280px;
+}
+.rnd-cap i  { color: #262a35; font-style: italic; font-weight: 500; }
+.rnd-cap b  { color: #12141b; }
+.rnd-cap em { color: #8a2b1f; font-style: normal; font-weight: 700; }
+.rnd-cap code { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+.rnd-frame {
+  position: relative; overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  border: 1px solid rgba(20,22,32,.22);
+  border-radius: 10px;
+  --blur: none;
+}
+.rnd-frame::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.16), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.14), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.10), transparent 60%);
+}
+.rnd-frame > * { position: relative; z-index: 1; }
+
+/* A frame is a slice of the page, not a scrolling window. */
+.rnd-frame .shell { min-height: 0; }
+.rnd-frame .app-side { position: static; height: auto; min-height: 100%; padding-top: 18px; }
+.rnd-frame .app-main2 { padding-bottom: 30px; }
+.rnd-frame .app-topbar { position: static; }
+.rnd-frame .rnd-sidefade {
+  height: 70px; margin: 0 -14px -18px;
+  background: linear-gradient(180deg, transparent, var(--bg));
+}
+/* The popover is absolutely positioned and cannot grow the frame, and .rnd-frame clips. */
+.rnd-frame .rnd-menu-room { padding-bottom: 210px; }

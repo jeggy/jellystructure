@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings on a phone &mdash; promotion rig</title>
+<!--
+  frames.html — the promotion rig for the age-rating row and the AI card.
+
+  It answers the two things the source round (2026-12-11) did not settle:
+
+    ?w=1280                 the SWITCH WIDTH. Every one of the ten catalog regions is put FIRST in
+                            the cascade (so it carries `shown by default`) and the `.rc-list` width
+                            its row needs at max-content is measured, after document.fonts.ready.
+                            The maximum, rounded up to the next 10 px, is the figure FR-2 asks for.
+                            Also the desktop row, to show the ⋯ is not drawn above the switch.
+    ?w=375&theme=dark|light ROW 1's ⋯ MENU OPEN, with *Move to top* and *Move up* disabled, which is
+                            the frame the promotion task asks to see.
+
+  LINKED, NOT COPIED, AND NO ROUND STYLESHEET. ../../app/wf.css and ../../app/app.css are the only
+  stylesheets besides this rig's own `rnd-*` canvas furniture. There is deliberately no copy of the
+  round's `rcp-*`/`aim-*` rules here: everything the pictures show is drawn by what is now in
+  wf.css, in the order it is in wf.css. That is what makes this rig a check on the promotion rather
+  than a re-render of the round.
+
+  THE VIEWPORT IS A PARAMETER, because the admin's own tiers (980 px: sidebar → topbar) are media
+  queries and read the viewport, not the element. Each width is its own render-design.sh run at the
+  matching --viewport; each theme likewise, since render-design.sh has no --theme.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="promotion-canvas.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="promotion-data.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1280', 10);
+  var THEME = q.get('theme') === 'light' ? 'light' : 'dark';
+  var SUF = THEME === 'light' ? '-light' : '';
+  var D = window.PRD;
+  var root = document.getElementById('frames');
+
+  if (W <= 980) document.body.style.padding = '18px 0 50px';
+
+  /* ------------------------------------------------------------------ the shell, enough of it */
+  var JELLY =
+    '<svg viewBox="12 20 76 76" aria-hidden="true" style="width:1.12em;height:1.12em;flex:none">' +
+    '<defs><linearGradient id="prJelly" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#7b6ef0"/><stop offset="1" stop-color="#3fb6f5"/></linearGradient></defs>' +
+    '<path d="M22 52 C22 24 78 24 78 52 C66 45 59 45 50 49 C41 45 34 45 22 52 Z" fill="url(#prJelly)"/>' +
+    '<g stroke="url(#prJelly)" stroke-width="4.5" stroke-linecap="round" fill="none">' +
+    '<path d="M33 51 q-5 12 1 20 q5 8 0 14" opacity=".9"/><path d="M44 52 q-4 13 1 21 q4 9 0 13" opacity=".72"/>' +
+    '<path d="M56 52 q4 13 -1 21 q-4 9 0 13" opacity=".72"/><path d="M67 51 q5 12 -1 20 q-5 8 0 14" opacity=".9"/>' +
+    '</g></svg>';
+  /* PROCESS.md trap 1: every SVG id is minted from a counter, because a paint server defined in a
+     `display:none` subtree is not resolved and every LATER reference then paints nothing. */
+  var gradN = 0;
+  function jelly() { gradN += 1; return JELLY.replace(/prJelly/g, 'prJelly' + gradN); }
+
+  var NAV = [['Dashboard', 0], ['Library', 0], ['Activity', 0], ['Ravilo &middot; Overview', 0],
+             ['Users &amp; devices', 0], ['Live TV', 0], ['Settings', 1]];
+
+  function sidebar() {
+    return '<aside class="app-side"><div class="logo">' + jelly() + ' jellystructure</div>' +
+      NAV.map(function (n) {
+        return '<a class="nav' + (n[1] ? ' active' : '') + '"><span class="l">' + n[0] + '</span></a>';
+      }).join('') + '<div class="rnd-sidefade"></div></aside>';
+  }
+  function topbar() {
+    return '<div class="app-topbar"><span class="burger">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>' +
+      '<span class="tb-logo">' + jelly() + ' jellystructure</span></div>';
+  }
+
+  function frame(id, width, inner, extraMainCls) {
+    var el = document.createElement('div');
+    el.className = 'rnd-frame';
+    el.id = id;
+    el.setAttribute('data-theme', THEME);
+    el.style.width = width + 'px';
+    el.innerHTML = '<div class="shell">' + (width >= 981 ? sidebar() : '') +
+      '<main class="app-main2' + (extraMainCls ? ' ' + extraMainCls : '') + '">' +
+      (width <= 980 ? topbar() : '') + inner + '</main></div>';
+    return el;
+  }
+  function add(id, cap, inner, mainCls) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + SUF + '.png &mdash; ' + cap + '</div>';
+    hold.appendChild(frame(id + SUF, W, inner, mainCls));
+    root.appendChild(hold);
+  }
+
+  /* ------------------------------------------------------------------------- the shipped row
+     Child for child the markup the spec's FR-3/FR-5 describe: the two wrappers plus `.rc-actions`,
+     one DOM for both layouts. `menuOpen` is the row index whose ⋯ is open.
+     `dis` on a menu item is the spec's FR-4 table: row 1 disables *Move to top* and *Move up*, the
+     last row disables *Move down*. */
+  function moreMenu(i, n) {
+    var S = D.STRINGS;
+    return '<span class="menu-wrap rcp-more">' +
+      '<span class="rc-btn menu-btn rcp-more-btn" title="' + S.more + '">&#8943;</span>' +
+      '<span class="menu rcp-menu">' +
+        S.menu.map(function (m) {
+          var dis = (m.key === 'top' || m.key === 'up') ? i === 0 : (m.key === 'down' ? i === n - 1 : false);
+          return '<span class="menu-item rcp-mi' + (m.key === 'remove' ? ' rcp-mi-bad' : '') +
+                 (dis ? ' dis' : '') + '">' +
+                 '<span class="mi-ic">' + m.glyph + '</span>' + m.label + '</span>';
+        }).join('') +
+      '</span></span>';
+  }
+
+  function rcItem(r, i, n, openRow) {
+    var S = D.STRINGS;
+    var tag = i === 0 ? '<span class="rc-top-tag">' + S.topTag + '</span>' : '';
+    var wrap = document.createElement('div');
+    wrap.innerHTML =
+      '<li class="rc-item' + (i === 0 ? ' top' : '') + '" draggable="true">' +
+        '<span class="rcp-head">' +
+          '<span class="rc-grip">&#10239;</span>' +
+          '<span class="rc-ord">' + (i + 1) + '</span>' +
+          '<span class="rc-cc">' + r.code + '</span>' +
+          '<span class="rc-name rcp-name">' + r.name + '</span>' +
+          moreMenu(i, n) +
+        '</span>' +
+        '<span class="rcp-meta">' +
+          '<span class="rc-sys">' + r.system + '</span>' +
+          '<span class="rc-scale">' + r.scale.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</span>' +
+          tag +
+        '</span>' +
+        '<span class="rc-actions">' +
+          '<span class="rc-btn up' + (i === 0 ? ' dis' : '') + '" title="' + S.up + '">&#9650;</span>' +
+          '<span class="rc-btn down' + (i === n - 1 ? ' dis' : '') + '" title="' + S.down + '">&#9660;</span>' +
+          '<span class="rc-btn rm" title="' + S.remove + '">&#10005;</span>' +
+        '</span>' +
+      '</li>';
+    var li = wrap.firstChild;
+    /* `muWireMenus()` adds `.open` to the `.menu-wrap` on a tap; a still picture sets it directly. */
+    if (openRow === i) li.querySelector('.rcp-more').classList.add('open');
+    return li.outerHTML;
+  }
+
+  /** The shipped card, with its title, badge and hint verbatim from Settings.kt's #sect-ageratings. */
+  var HINT = 'TMDB carries a separate certification per country. Jellystructure picks the one to store &amp; show by ' +
+    'walking this <b>region cascade</b> top-to-bottom and using the <b>first region that has a rating</b> for a title ' +
+    '&mdash; the same first-match idea as the language cascade. Reorder with &#9650;&#9660;; the top region wins ' +
+    'whenever it has a certification. This is fetched from TMDB on scan and stored for Ravilo &amp; the filter ' +
+    'workbench to use.';
+
+  function rcCard(cascade, openRow) {
+    var n = cascade.length;
+    return '<div class="card set-section tab-show" id="sect-ageratings">' +
+      '<div class="row center"><h3 style="font-size:1rem;margin:0;">Age ratings</h3>' +
+        '<span class="badge info" style="margin-left:8px;">region cascade</span></div>' +
+      '<div class="tiny muted" style="margin:8px 0 2px;line-height:1.6;">' + HINT + '</div>' +
+      '<ol class="rc-list">' +
+        cascade.map(function (r, i) { return rcItem(r, i, n, openRow); }).join('') +
+      '</ol>' +
+      '<div class="rc-add"><span class="btn sm">&#65291; Add region</span>' +
+      '<span class="tiny muted">If none of these have a rating, the title&rsquo;s own primary certification is ' +
+      'shown as a last resort.</span></div></div>';
+  }
+
+  /* ------------------------------------------------------------------------- the AI job card
+     §4 of the promotion. The same markup at both widths — there is no phone switch in it, only the
+     container query on `.aim-box` — and REAL `<select>`/`<input>` controls, because the whole
+     question is how a closed native select behaves when its text is longer than the box. The three
+     widths are NOT inline here: that is the point of FR-7, and it is what lets this frame prove the
+     rules landed in wf.css. */
+  function aiField(label, key, value, wide, numeric, options) {
+    var ctl = 'input aim-' + key + (numeric ? ' aim-num' : ' aim-sel');
+    var control = numeric
+      ? '<input class="' + ctl + '" type="number" value="' + value + '">'
+      : '<select class="' + ctl + '">' + (options || [value]).map(function (o) {
+          return '<option' + (o === value ? ' selected' : '') + '>' + o + '</option>';
+        }).join('') + '</select>';
+    return '<div class="field aim-f' + (wide ? ' aim-f-wide' : '') + '" style="margin:0">' +
+      '<label>' + label + '</label>' + control + '</div>';
+  }
+
+  function aiCard(job) {
+    return '<div class="box aim-box" style="border:1px solid var(--line);border-radius:8px;' +
+      'padding:14px 16px;margin:14px 0 0">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between">' +
+        '<span style="font-size:.92rem;font-weight:600">' + job.title + '</span>' +
+        '<span class="toggle on" style="cursor:pointer;flex-shrink:0;margin-left:12px"></span></div>' +
+      '<p class="hint" style="margin:6px 0 10px">' + job.what + '</p>' +
+      '<div class="aim-row" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">' +
+        aiField('Model', 'model', job.model, true, false) +
+        aiField('Effort', 'effort', job.effort, false, false, ['Low', 'Medium', 'High']) +
+        aiField('Monthly limit (USD)', 'limit', job.limit, false, true) +
+        (job.steps ? aiField('Steps per investigation', 'steps', job.steps, false, true) : '') +
+      '</div></div>';
+  }
+
+  /* The shipped titles and `what` paragraphs from SettingsAi.kt's AI_JOBS, verbatim — their LENGTH
+     is part of what the picture has to prove. */
+  var AI_JOBS = [
+    { title: 'Recommendations re-rank', model: 'Claude Opus 5 · $5 / $25 per M tokens',
+      effort: 'High', limit: '10', steps: null,
+      what: "After the weekly recommendations build, the model reads each viewer's top 100 and keeps the 50 it " +
+            'would pick, in order, with a reason you can see on Users &amp; devices. It never adds a title of its ' +
+            'own. If anything goes wrong, the viewer keeps the standard list.' },
+    { title: 'Auto-fetch', model: 'Claude Sonnet 5 · $2 / $10 per M tokens',
+      effort: 'Medium', limit: '5', steps: '12',
+      what: 'When you set up a fetcher on AI &#9656; Fetchers, or press Re-investigate page, the model works out ' +
+            'how that page serves its videos and writes the fetcher&rsquo;s recipe. Once per fetcher: a scheduled ' +
+            'run makes no model call.' }
+  ];
+
+  function aiSection() {
+    return '<div class="card set-section tab-show" id="sect-ai" style="padding-top:2px">' +
+      AI_JOBS.map(aiCard).join('') + '</div>';
+  }
+
+  /* =============================================================================================
+     375 — THE FRAME THE TASK ASKS FOR: row 1's ⋯ open, both themes.
+     ============================================================================================= */
+  if (W <= 980) {
+    add('ratingrow-menu-row1-375',
+      '<b>Row 1&rsquo;s &#8943; open.</b> <i>Move to top</i> and <i>Move up</i> are <b>disabled</b> &mdash; ' +
+      '<code>.rcp-mi.dis</code>, the same faded, pointer-event-free treatment as the shipped ' +
+      '<code>.rc-btn.dis</code>. <i>Remove</i> is in <code>--bad</code>. Every item is at least 44 px tall and ' +
+      'the popover paints over the rows beneath it.',
+      rcCard(D.CASCADE, 0), 'rnd-menu-room');
+
+    add('aimodel-375',
+      '<b>Settings &#9656; AI, below the card&rsquo;s own switch.</b> Drawn from <code>wf.css</code> alone, with ' +
+      '<b>no inline width on any control</b>: <i>Model</i> takes the card&rsquo;s full width and cuts its own ' +
+      'text short with the browser&rsquo;s ellipsis, and <i>Effort</i> / <i>Monthly limit</i> / <i>Steps</i> sit ' +
+      'two to a line at half the line each &mdash; <i>Steps</i> alone on its line is <b>not</b> stretched.',
+      aiSection());
+  }
+
+  /* =============================================================================================
+     1280 — THE SWITCH WIDTH, over all ten regions, and the desktop row.
+     ============================================================================================= */
+
+  /** The width `el` would need if nothing in it were allowed to wrap. */
+  function maxContent(el) {
+    var probe = el.cloneNode(true);
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;width:max-content';
+    el.parentNode.appendChild(probe);
+    var w = probe.getBoundingClientRect().width;
+    probe.parentNode.removeChild(probe);
+    return w;
+  }
+
+  function table(head, body) {
+    var th = head.map(function (c) {
+      return '<th align="left" style="padding:0 14px 3px 0;color:var(--ink-soft);font-weight:600">' + c + '</th>';
+    }).join('');
+    return '<table style="border-collapse:collapse;font-family:\'JetBrains Mono\',monospace;' +
+           'font-size:12px;line-height:19px;color:var(--ink)"><tr>' + th + '</tr>' + body + '</table>';
+  }
+  function td(v, colour) {
+    return '<td style="padding:0 14px 0 0' + (colour ? ';color:' + colour : '') + '">' + v + '</td>';
+  }
+  var OK = 'var(--ok)', BAD = 'var(--bad)';
+
+  function readout(id, cap, html) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + '.png &mdash; <b>diagnostic, not one of the owner&rsquo;s ' +
+      'pictures.</b> ' + cap + '</div>';
+    var el = document.createElement('div');
+    el.className = 'rnd-frame';
+    el.id = id;
+    el.setAttribute('data-theme', THEME);
+    el.style.cssText = 'width:max-content;padding:14px 16px';
+    el.innerHTML = html;
+    hold.appendChild(el);
+    root.appendChild(hold);
+  }
+
+  if (W >= 981) {
+    add('ratingrow-desktop-1280',
+      '<b>Desktop, above the switch width.</b> The two wrappers are <code>display: contents</code> and each child ' +
+      'carries an <code>order</code>, so the row is grip &middot; ordinal &middot; code &middot; name &middot; ' +
+      'board &middot; chips &middot; <i>shown by default</i> &middot; &#9650;&#9660;&#10005; at 24 px. The ' +
+      '&#8943; is <b>not drawn</b>, which is the ordering this promotion had to get right: ' +
+      '<code>.rcp-more { display: none }</code> has to come AFTER wf.css&rsquo;s own ' +
+      '<code>.menu-wrap { display: inline-flex }</code>.',
+      rcCard(D.CASCADE));
+
+    add('aimodel-1280',
+      '<b>Settings &#9656; AI, unchanged.</b> 340 px <i>Model</i>, 120 px <i>Effort</i>, 110 px <i>Monthly ' +
+      'limit</i> and 110 px <i>Steps</i>, every field on one line &mdash; the same numbers SettingsAi.kt sets ' +
+      'inline today, now read from <code>wf.css</code> instead. The readout below checks all four.',
+      aiSection());
+
+    /* ----------------------------------------------------- FR-2: all ten regions, each one first */
+    document.fonts.ready.then(function () {
+      var host = document.createElement('ol');
+      host.className = 'rc-list';
+      /* The list is given the width it has in the 1280 shell (956 − 34 = 922 px), so the container
+         query is NOT in its narrow state while the probes are measured. The probe itself is
+         `width: max-content`, so the figure is the row's own requirement either way. */
+      host.style.cssText = 'position:absolute;left:-9999px;top:0;width:922px;margin:0';
+      document.body.appendChild(host);
+
+      var rows = D.REGIONS.map(function (r) {
+        /* Each region FIRST in the cascade: ordinal 1, `.top`, and `shown by default`. The rest of
+           the cascade never matters — only row 1 is measured, and row 1 is the widest a region can
+           make because it is the only one carrying the tag. */
+        host.innerHTML = rcItem(r, 0, D.REGIONS.length);
+        return { r: r, w: maxContent(host.firstChild) };
+      });
+      document.body.removeChild(host);
+
+      var worst = Math.max.apply(null, rows.map(function (p) { return p.w; }));
+      /* FR-2: rounded up to the NEXT 10 px. The round's own figure was ceil-to-1 (662); the spec
+         wins, so the switch width is a multiple of 10 and the query is one pixel under it. */
+      var sw = Math.ceil(worst / 10) * 10;
+
+      readout('ratingrow-switch-width',
+        'The <code>.rc-list</code> width each of the <b>ten</b> catalog regions needs when it is <b>first in the ' +
+        'cascade</b>, at max-content, after <code>document.fonts.ready</code>. FR-2&rsquo;s switch width is the ' +
+        'maximum rounded up to the next 10 px.',
+        table(['region', 'board', 'codes', '.rc-list needs'],
+          rows.slice().sort(function (a, b) { return b.w - a.w; }).map(function (p) {
+            var hi = Math.abs(p.w - worst) < 0.005;
+            return '<tr>' + td((hi ? '<b>' : '') + p.r.code + ' &middot; ' + p.r.name + (hi ? '</b>' : '')) +
+              td(p.r.system) + td(p.r.scale.length) +
+              td((hi ? '<b>' : '') + p.w.toFixed(1) + ' px' + (hi ? '</b>' : ''), hi ? BAD : null) + '</tr>';
+          }).join('')) +
+        '<div style="height:14px"></div>' +
+        table(['', ''],
+          '<tr>' + td('widest row') + td('<b>' + worst.toFixed(1) + ' px</b>') + '</tr>' +
+          '<tr>' + td('switch width (FR-2, &uarr; next 10 px)') + td('<b>' + sw + ' px</b>', BAD) + '</tr>' +
+          '<tr>' + td('the promoted query') + td('<b>@container rclist (max-width: ' + (sw - 1) + 'px)</b>', OK) +
+          '</tr>'));
+
+      /* FR-7's half of "desktop is unchanged": each AI control is still the number SettingsAi.kt
+         sets inline today, now read from wf.css. A non-zero Δ means the promotion moved the card. */
+      var WANT = { 'aim-model': 340, 'aim-effort': 120, 'aim-limit': 110, 'aim-steps': 110 };
+      readout('aimodel-desktop-identical',
+        'Every AI control against the width <code>SettingsAi.kt</code> sets inline today. A non-zero &Delta; ' +
+        'would mean FR-7&rsquo;s move out of the inline styles changed the desktop card.',
+        table(['control', 'inline today', 'from wf.css', '&Delta;'],
+          Object.keys(WANT).map(function (k) {
+            var el = root.querySelector('.aim-row .' + k);
+            var w = el ? el.getBoundingClientRect().width : NaN;
+            var d = w - WANT[k];
+            return '<tr>' + td('.' + k) + td(WANT[k] + ' px') + td(w.toFixed(2) + ' px') +
+              td(d.toFixed(2) + ' px', Math.abs(d) > 0.01 ? BAD : OK) + '</tr>';
+          }).join('')));
+
+      /* AND THE SAME NUMBER AS A PICTURE: the widest row drawn in a list of exactly the switch
+         width, and again one pixel under it, where the narrow layout takes over. A measurement
+         nothing checks is a number somebody quotes for a year. */
+      var widest = rows.filter(function (p) { return Math.abs(p.w - worst) < 0.005; })[0].r;
+      readout('ratingrow-switch-proof',
+        'The widest row (<i>' + widest.name + '</i>) at a <code>.rc-list</code> width of exactly <b>' + sw +
+        ' px</b> &mdash; the shipped desktop row &mdash; and at <b>' + (sw - 1) + ' px</b>, where the promoted ' +
+        'container query hands over to the two-line row with the &#8943;. One pixel is the whole switch.',
+        [sw, sw - 1].map(function (w) {
+          return '<div style="margin-bottom:12px"><div class="tiny muted" style="margin-bottom:5px;' +
+            'font-family:\'JetBrains Mono\',monospace">.rc-list = ' + w + ' px</div>' +
+            '<ol class="rc-list" style="width:' + w + 'px;margin:0">' + rcItem(widest, 0, 5) + '</ol></div>';
+        }).join(''));
+    });
+  }
+}());
+</script>
+</body>
+</html>
