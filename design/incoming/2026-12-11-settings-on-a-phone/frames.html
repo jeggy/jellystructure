@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings on a phone &mdash; the tabs in one row and Save within reach &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders.
+
+  One document, parameterised, rather than one document per picture:
+      ?w=375 | 412 | 1280     the frame width AND the viewport it must be rendered in
+      &theme=dark | light     written to data-theme on each frame
+
+  THE VIEWPORT IS THE PARAMETER THAT MATTERS. Two of the admin's own tiers are media queries —
+  980 px turns the sidebar into the 54 px .app-topbar and drops .app-main2's padding to 22/18, and
+  640 px is the narrow tier inside pages that this round's whole stylesheet lives in. A media query
+  reads the VIEWPORT, not the element, so a 375 frame rendered in a 1280 viewport would draw the
+  desktop shell at 375 px wide and prove nothing. ?w= therefore selects BOTH the frame width and
+  which frames are emitted, and each width is its own render-design.sh run at the matching
+  --viewport.
+
+  render-design.sh has no --theme, so the theme is a query parameter too and each theme is its own
+  run. Every frame carries data-theme ITSELF (not <html>), so a frame is a real theme boundary.
+
+  PNG NAMES. render-design.sh --all names each PNG from the element's id, so an id here IS the file
+  name the brief asked for: settings-<option>-<state>-<width>-<theme>.png, and
+  settings-desktop-top-1280-<theme>.png. The owner's card is built from those names, so they are
+  load-bearing and they are generated from the state table below rather than typed per frame.
+
+  LINKED, NOT COPIED: ../../app/wf.css and ../../app/app.css are the production stylesheets, and
+  processing.css too, because the Processing frame needs the ≤640 px .pf-head layout an earlier
+  round already landed there. Every token, badge, button, radius and font in these pictures is the
+  shipped one, and the three faces resolve to design/app/fonts/ with no copy and no network
+  reference of any kind. The round's own stylesheet always loads last, so it extends the shipped
+  system and never precedes it.
+
+  Opened by hand in a browser this page works exactly as the renderer sees it.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/processing.css">
+<link rel="stylesheet" href="settings-save-round.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="settings-save-data.js"></script>
+<script src="settings-save-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1280', 10);
+  var THEME = q.get('theme') === 'light' ? 'light' : 'dark';
+  var D = window.SSD, K = window.SSKit;
+  var root = document.getElementById('frames');
+  var PHONE = W <= 980;
+  var H = W === 375 ? 667 : (PHONE ? 915 : 900);
+
+  /* At a phone width the body's own gutter would make the document wider than the viewport for no
+     gain, and a horizontal scrollbar changes what every media query sees. */
+  if (PHONE) document.body.style.padding = '18px 0 50px';
+
+  var FAILS = D.STAND.testFails;
+
+  /* ===============================================================================================
+     THE STATE TABLE
+
+     Eight states, named exactly as the brief names them, each one a complete description of a
+     frame. Nothing below this table repeats a value: the file names, the captions and the markup
+     are all generated from it, so a frame cannot disagree with its own caption.
+     =============================================================================================== */
+  var STATES = {
+
+    top: {
+      cap: '<b>1 &middot; <code>top</code>.</b> Connections just opened, top of the page. The picker ' +
+           'carries <b>Connections 2</b> &mdash; two failing connections &mdash; and nothing is unsaved.',
+      o: { tab: 'connections', fails: FAILS }
+    },
+
+    scrolled: {
+      cap: '<b>2 &middot; <code>scrolled</code>.</b> Scrolled into the <i>Chromecast</i> card with the ' +
+           '<b>Ravilo Web address</b> edited and unsaved. Save is in reach without scrolling back. ' +
+           'The scroll is a real <code>scrollTop</code> on a real scrollport, so the sticky pieces are ' +
+           'pinned by the shipped <code>position: sticky</code> rules and not by a transform.',
+      o: { tab: 'connections', fails: FAILS, webEdited: true, bar: 'dirty',
+           dirtyTabs: ['Connections'], scrollTo: '#sect-cast' }
+    },
+
+    'other-tab': {
+      cap: '<b>3 &middot; <code>other-tab</code>.</b> The <b>Bazarr URL</b> was edited on <i>Download ' +
+           'tools</i>, then the admin switched to <i>Notifications</i>. The page still says which tab ' +
+           'holds the change &mdash; and the tab&rsquo;s name is a <b>link to it</b>, so the unsaved ' +
+           'edit is one tap away rather than somewhere to go and look for.',
+      o: { tab: 'notifications', fails: FAILS, bazarrEdited: true, bar: 'dirty',
+           dirtyTabs: ['Download tools'] }
+    },
+
+    saved: {
+      cap: '<b>4 &middot; <code>saved</code>.</b> Just after Save, in the same place Save was pressed ' +
+           '(R4). The bar holds the shipped <code>.badge.ok</code> result and drops both buttons: ' +
+           'there is nothing left to discard and Save has just run.',
+      o: { tab: 'connections', fails: FAILS, bar: 'saved', scrollTo: '#sect-cast' }
+    },
+
+    refused: {
+      cap: '<b>5 &middot; <code>refused</code>.</b> Save refused. The bar carries the server&rsquo;s own ' +
+           'words with the field named in front of them, and the field keeps <b>exactly</b> today&rsquo;s ' +
+           'red hint under it &mdash; the same <code>&lt;span style="color:var(--bad)"&gt;</code> the save ' +
+           'handler writes. The frame is scrolled to the field, so the picture holds both halves of R4 ' +
+           'at once.',
+      o: { tab: 'connections', fails: FAILS, refused: true, bar: 'refused',
+           dirtyTabs: ['Connections'], scrollTo: '.set-editedfield' }
+    },
+
+    leave: {
+      cap: '<b>6 &middot; <code>leave</code>.</b> The drawer is open, <i>Users &amp; devices</i> has been ' +
+           'tapped, and two tabs hold unsaved edits &mdash; so the dialog shows the <b>plural</b> string, ' +
+           'which is the one that can break. The surface is the shipped <code>.pair-back</code> modal, and ' +
+           'the safe button is the primary one: a dialog whose default act loses work is a dialog that ' +
+           'loses work.',
+      o: { tab: 'connections', fails: FAILS, webEdited: true, bazarrEdited: true, bar: 'dirty',
+           dirtyTabs: ['Connections', 'Download tools'], drawer: true, leave: true }
+    },
+
+    dock: {
+      cap: '<b>7 &middot; <code>dock</code>.</b> State 2 with the ambient scan dock up, mid-scan at ' +
+           '<b>412 of 1,280</b>. <i>The dock&rsquo;s own file line is drawn EMPTY: the brief names no ' +
+           'stand-in path for it and this round does not invent a filename.</i>',
+      o: { tab: 'connections', fails: FAILS, webEdited: true, bar: 'dirty',
+           dirtyTabs: ['Connections'], dock: true, scrollTo: '#sect-cast' }
+    },
+
+    /* NOT ONE OF THE BRIEF'S EIGHT. State 6 is really two moments, and the brief names only the
+       second: the dialog covers the drawer it was raised by, so the picture that answers *does the
+       guard fire on a drawer link?* cannot also show the drawer link being tapped. This is the
+       moment before — the drawer open under its own backdrop, `Users & devices` under the thumb,
+       the bar still naming both unsaved tabs. Extra information, named so it cannot be mistaken
+       for one of the eight. */
+    'leave-drawer': {
+      cap: '<b>6a &middot; <code>leave-drawer</code> &mdash; the moment before, and NOT one of the ' +
+           'brief&rsquo;s eight states.</b> The drawer is open over the shipped <code>.nav-backdrop</code>, ' +
+           '<i>Users &amp; devices</i> is under the thumb, and the save bar is still there behind the ' +
+           'scrim naming both unsaved tabs. Drawn because the dialog in state 6 covers the very link ' +
+           'that raised it.',
+      o: { tab: 'connections', fails: FAILS, webEdited: true, bazarrEdited: true, bar: 'dirty',
+           dirtyTabs: ['Connections', 'Download tools'], drawer: true }
+    },
+
+    processing: {
+      cap: '<b>8 &middot; <code>processing</code>.</b> <i>Subtitles</i> switched off and unsaved. The bar ' +
+           '<b>replaces</b> the tab&rsquo;s own <i>Changes on this tab apply when you press Save.</i> note ' +
+           'at this width &mdash; one signal, not two, and the bar says more than the note did: which tab, ' +
+           'and the two acts. The note is in the markup and hidden by the 640 px query, so it is untouched ' +
+           'at every other width.' +
+           ' <i>The frame is scrolled to the row that was switched, and the bar says ' +
+           '<b>Unsaved changes</b> with no tab name &mdash; the change is on the tab the admin is ' +
+           'standing on, and a name in this bar means it is somewhere else.</i>',
+      o: { tab: 'processing', fails: FAILS, bar: 'dirty', dirtyTabs: ['Processing'], showNote: false,
+           scrollTo: '.set-pfdirtyrow' }
+    }
+  };
+
+  var OPTION_CAP = {
+    a: '<b>Option A &mdash; bottom save bar (the brief&rsquo;s lean, and this round&rsquo;s ' +
+       'recommendation).</b> The tabs are a one-row scrolling strip; a sticky bar at the bottom appears ' +
+       'only when something is unsaved.',
+    b: '<b>Option B &mdash; sticky header.</b> The page bar and a native <code>&lt;select&gt;</code> ' +
+       'picker stick together under the 54 px top bar. Save is always there, unconditionally.',
+    c: '<b>Option C &mdash; floating Save.</b> A 56 px round Save bottom right, plus the ' +
+       '<code>&lt;select&gt;</code> picker.'
+  };
+
+  /* Which states each option draws at which width — straight out of the brief. */
+  var PLAN = {
+    412: { a: ['top', 'scrolled', 'other-tab', 'saved', 'refused', 'leave-drawer', 'leave', 'dock', 'processing'],
+           b: ['top', 'scrolled', 'other-tab', 'dock'],
+           c: ['top', 'scrolled', 'other-tab', 'dock'] },
+    375: { a: ['top', 'scrolled', 'other-tab'],
+           b: ['top', 'scrolled', 'other-tab', 'dock'],
+           c: ['top', 'scrolled', 'other-tab', 'dock'] }
+  };
+
+  function add(id, cap, o) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    var c = document.createElement('div');
+    c.className = 'rnd-cap';
+    c.innerHTML = id + '.png &mdash; ' + cap;
+    hold.appendChild(c);
+    hold.appendChild(K.frame(id, THEME, W, H, o));
+    root.appendChild(hold);
+    return hold;
+  }
+
+  /** A shallow copy of a state's options with the option letter mixed in. */
+  function opts(state, option) {
+    var src = STATES[state].o, out = { option: option };
+    Object.keys(src).forEach(function (k) { out[k] = src[k]; });
+    return out;
+  }
+
+  /* =============================================================================================
+     THE PHONE WIDTHS — 412 and 375
+     ============================================================================================= */
+  if (PHONE) {
+    ['a', 'b', 'c'].forEach(function (option) {
+      PLAN[W][option].forEach(function (state) {
+        add('settings-' + option + '-' + state + '-' + W + '-' + THEME,
+            OPTION_CAP[option] + ' ' + STATES[state].cap,
+            opts(state, option));
+      });
+    });
+  }
+
+  /* =============================================================================================
+     1280 — THE CURRENT PAGE, PIXEL FOR PIXEL
+
+     Rendered from THE SAME markup every phone frame uses. Above 640 px the strip, the picker, the
+     bar and the fab are `display: none` and `.set-head` generates no box of its own, so what comes
+     out is the shipped page and not a redrawing of it. One desktop frame serves all three options
+     because all three produce this page — which is the claim `settings-desktop-identical` settles
+     child by child.
+     ============================================================================================= */
+  if (!PHONE) {
+    add('settings-desktop-top-1280-' + THEME,
+      '<b>Desktop, unchanged (R5).</b> Connections at the top: the 2 rem <i>Settings</i> h1, the spacer, ' +
+      '<i>Test connections</i> in its failing state with the red <b>2</b>, the primary <b>Save</b>, the ' +
+      '<code>.page-sub</code> line, and the 160 px sticky rail with <b>Connections 2</b>. Drawn from the ' +
+      'phone markup through the shipped rules, with every class this round adds either hidden or ' +
+      'box-less. <b>Options B and C give exactly this page too.</b>',
+      opts('top', 'a'));
+  }
+
+  /* ===============================================================================================
+     THE INSTRUMENTS — the numbers the brief asks for that cannot be eyeballed.
+
+     They measure THE FRAMES THAT ARE ALREADY IN THIS DOCUMENT, at the real viewport, after the real
+     media queries — deliberately not a separate page that models the shell from the box model.
+
+     AFTER THE FONTS. Sora is wider and taller than the fallback the page starts in, so a
+     measurement taken at parse time under-reports every string and every band. render-design.sh
+     awaits `document.fonts.ready` and then 200 ms before it shoots, so a readout built inside that
+     promise is in the PNG.
+
+     Dark only — a diagnostic has no second theme — except the contrast table, which is about both
+     themes and composites them itself rather than being rendered twice.
+
+     These are DIAGNOSTICS and not among the owner's pictures. REPORT.md says so.
+     =============================================================================================== */
+
+  function table(head, body) {
+    var th = head.map(function (c) {
+      return '<th align="left" style="padding:0 14px 3px 0;color:var(--ink-soft);font-weight:600">' + c + '</th>';
+    }).join('');
+    return '<table style="border-collapse:collapse;font-family:\'JetBrains Mono\',monospace;' +
+           'font-size:12px;line-height:19px;color:var(--ink)"><tr>' + th + '</tr>' + body + '</table>';
+  }
+  function td(v, colour) {
+    return '<td style="padding:0 14px 0 0' + (colour ? ';color:' + colour : '') + '">' + v + '</td>';
+  }
+  var OK = 'var(--ok)', BAD = 'var(--bad)', WARN = 'var(--warn)';
+
+  function readout(id, cap, html) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + '.png &mdash; <b>diagnostic, not one of the ' +
+      'pictures.</b> ' + cap + '</div>';
+    var el = document.createElement('div');
+    el.className = 'rnd-frame';
+    el.id = id;
+    el.setAttribute('data-theme', THEME);
+    el.style.cssText = 'width:max-content;padding:14px 16px';
+    el.innerHTML = html;
+    hold.appendChild(el);
+    root.appendChild(hold);
+  }
+
+  /* ------------------------------------------------------------------- WCAG 2.1, both themes
+     A token may be TRANSLUCENT (`--ink-dim` is, and so is `--hi-soft`), so its contrast cannot be
+     read off the token: the ink has to be composited over its real background first, and the
+     background over ITS background. Every pair below is measured from a live node in the real
+     theme, not from a hex typed into this file. */
+  function rgba(s) {
+    var m = String(s).match(/[\d.]+/g);
+    if (!m) return { r: 0, g: 0, b: 0, a: 1 };
+    m = m.map(Number);
+    return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 };
+  }
+  function over(f, b) { return ['r', 'g', 'b'].map(function (k) { return f.a * f[k] + (1 - f.a) * b[k]; }); }
+  function lum(c) {
+    var s = c.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2];
+  }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function hex(c) {
+    return '#' + c.map(function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); }).join('');
+  }
+
+  /**
+   * Measures one ink against one background in one theme, by building the real nodes in a hidden
+   * box with `data-theme` on it. `bgChain` is innermost-first: a translucent fill is composited
+   * down the chain until an opaque colour is reached.
+   */
+  function pair(theme, label, inkHtml, inkSel, bgChain) {
+    var box = document.createElement('div');
+    box.setAttribute('data-theme', theme);
+    /* `color: var(--ink)` on the box, because inheritance has to START where the admin's own
+       inheritance starts. The canvas body is `.rnd-body` at #12141b — the dark ink the host's
+       light-gray backdrop needs — and a node whose rule sets no colour of its own would otherwise
+       be measured against THAT. It read three rows of this table as #12141b and #000000 once, and
+       the numbers looked like real failures. */
+    box.style.cssText = 'position:absolute;visibility:hidden;left:-4000px;top:0;color:var(--ink)';
+    box.innerHTML = '<div class="set-bar">' + inkHtml + '</div>' +
+      bgChain.map(function (c) { return '<span class="' + c + '"></span>'; }).join('');
+    document.body.appendChild(box);
+
+    var inkNode = box.querySelector(inkSel);
+    /* getComputedStyle returns a LIVE declaration: once the box is detached every property reads
+       as the empty string. Copy the strings out BEFORE removing it. */
+    var inkStr = getComputedStyle(inkNode).color;
+    var bgs = bgChain.map(function (c) {
+      return getComputedStyle(box.querySelector('.' + c.split(' ').join('.'))).backgroundColor;
+    });
+    document.body.removeChild(box);
+
+    /* Composite the background chain from the outermost opaque colour inwards. */
+    var base = rgba(bgs[bgs.length - 1]);
+    var bg = [base.r, base.g, base.b];
+    for (var i = bgs.length - 2; i >= 0; i -= 1) bg = over(rgba(bgs[i]), { r: bg[0], g: bg[1], b: bg[2] });
+
+    var ink = over(rgba(inkStr), { r: bg[0], g: bg[1], b: bg[2] });
+    return { theme: theme, label: label, ink: hex(ink), bg: hex(bg), r: ratio(ink, bg) };
+  }
+
+  function contrastReadout() {
+    /* `.rnd-bgfill` / `.rnd-bgbg` stand in for "the surface this ink really sits on": a one-class
+       span whose background IS the token, so the number comes from the stylesheet rather than from
+       a hex retyped here. */
+    var st = document.createElement('style');
+    st.textContent =
+      '.rnd-bgfill2{background:var(--fill-2)}.rnd-bgbg{background:var(--bg)}' +
+      '.rnd-bgfill3{background:var(--fill-3)}.rnd-bghisoft{background:var(--hi-soft)}' +
+      '.rnd-bgbadsoft{background:var(--bad-soft)}.rnd-bgoksoft{background:var(--ok-soft)}' +
+      '.rnd-bgcard{background:var(--card-bg)}' +
+      '.rnd-bgwarnsoft{background:var(--warn-soft)}';
+    document.head.appendChild(st);
+
+    var ROWS = [
+      ['the bar&rsquo;s sentence &middot; --ink',
+       '<div class="set-barmsg"><span class="set-bartext">x</span></div>', '.set-bartext',
+       ['rnd-bgfill2']],
+      ['the bar&rsquo;s tab link &middot; --acc-ink',
+       '<div class="set-barmsg"><a class="set-barlink">x</a></div>', '.set-barlink',
+       ['rnd-bgfill2']],
+      ['tab chip, not current &middot; --ink-soft',
+       '<button class="set-tab"><span>x</span></button>', '.set-tab',
+       ['rnd-bgfill2']],
+      ['tab chip, current &middot; --acc-ink',
+       '<button class="set-tab on"><span>x</span></button>', '.set-tab',
+       ['rnd-bghisoft', 'rnd-bgbg']],
+      ['Saved. &middot; .badge.ok',
+       '<span class="badge ok">x</span>', '.badge',
+       ['rnd-bgoksoft', 'rnd-bgfill2']],
+      ['the refusal &middot; .badge.bad',
+       '<span class="badge bad">x</span>', '.badge',
+       ['rnd-bgbadsoft', 'rnd-bgfill2']],
+      ['Leave without saving &middot; --bad',
+       '<button class="btn set-leavego">x</button>', '.set-leavego',
+       ['rnd-bgfill3']],
+      ['the page-sub line &middot; --ink-soft',
+       '<p class="page-sub">x</p>', '.page-sub',
+       ['rnd-bgbg']],
+      /* NOT THIS ROUND'S INK — the SHIPPED one. Settings.kt's save handler writes the field's
+         refusal as a literal `<span style="color:var(--bad)">`, and `--bad` is #ff6f61 in BOTH
+         themes, so on a light card it is the same 2-point-something as the leave button was. R4
+         asks for the field to be marked "the way it does today", so the frames draw today's ink
+         and this row puts the number on the record. The fix is one line and it is DEB-7909's
+         family, not this round's: REPORT.md says so. */
+      ['the field&rsquo;s refusal hint &middot; --bad <b>(SHIPPED)</b>',
+       '<span class="hint" style="color:var(--bad)">x</span>', '.hint',
+       ['rnd-bgcard', 'rnd-bgbg']],
+      ['Processing&rsquo;s unsaved tag &middot; .badge.warn',
+       '<span class="badge warn">x</span>', '.badge',
+       ['rnd-bgwarnsoft', 'rnd-bgfill2']]
+    ];
+
+    var body = '';
+    ROWS.forEach(function (r) {
+      ['dark', 'light'].forEach(function (theme) {
+        var p = pair(theme, r[0], r[1], r[2], r[3]);
+        body += '<tr>' + td(theme === 'dark' ? r[0] : '') + td(theme) + td(p.ink) + td(p.bg) +
+          td(p.r.toFixed(2) + ':1', p.r >= 4.5 ? OK : BAD) +
+          td(p.r >= 4.5 ? 'pass' : 'FAIL', p.r >= 4.5 ? OK : BAD) + '</tr>';
+      });
+    });
+
+    readout('settings-contrast',
+      'Every ink this round puts on the screen, against the surface it really sits on, in <b>both ' +
+      'themes</b>, WCAG 2.1 relative luminance. A translucent token (<code>--hi-soft</code>, ' +
+      '<code>--ok-soft</code>, <code>--bad-soft</code>, <code>--warn-soft</code>) is composited down ' +
+      'its chain first, which is the only way its number means anything. <b>No ' +
+      '<code>--ink-dim</code> anywhere in the round</b> (R8).',
+      table(['what', 'theme', 'effective ink', 'on', 'contrast', '4.5:1'], body));
+    document.head.removeChild(st);
+  }
+
+  /* ----------------------------------------------------------- what each option costs the screen
+     The brief asks option B to "show what it costs on a 375×667 screen". This is that, as a
+     number, for all three options at the width being rendered — measured off the frames in this
+     document rather than modelled. */
+  function headroomReadout() {
+    var rows = [];
+    ['a', 'b', 'c'].forEach(function (option) {
+      var f = root.querySelector('#settings-' + option + '-scrolled-' + W + '-' + THEME);
+      if (!f) return;
+      var topbar = f.querySelector('.app-topbar');
+      var head = f.querySelector('.set-head');
+      var bar = f.querySelector('.set-bar');
+      var fab = f.querySelector('.set-fab');
+      var sticky = topbar.getBoundingClientRect().height +
+        (option === 'b' ? head.getBoundingClientRect().height : 0);
+      var bottom = (bar && getComputedStyle(bar).display !== 'none') ? bar.getBoundingClientRect().height : 0;
+      rows.push({
+        option: option,
+        top: sticky,
+        bottom: bottom,
+        fab: fab ? Math.round(fab.getBoundingClientRect().height) + ' px, floating' : '—',
+        content: H - sticky - bottom
+      });
+    });
+
+    /* How much of the eight-tab strip is on the screen at once, and how far it scrolls. */
+    var strip = root.querySelector('#settings-a-top-' + W + '-' + THEME + ' .set-tabs');
+    var sw = strip ? strip.scrollWidth : 0, cw = strip ? strip.clientWidth : 0;
+    var chips = strip ? [].slice.call(strip.querySelectorAll('.set-tab')) : [];
+    var whole = 0, right = cw;
+    chips.forEach(function (c) { if (c.offsetLeft - chips[0].offsetLeft + c.offsetWidth <= right) whole += 1; });
+
+    readout('settings-headroom-' + W,
+      'What each option costs a ' + W + '&times;' + H + ' screen, measured off this document&rsquo;s own ' +
+      'frames. <code>sticky top</code> is the 54 px bar plus whatever the option pins under it; ' +
+      '<code>content</code> is what is left for the fields.',
+      table(['option', 'sticky top', 'sticky bottom', 'floating', 'content', 'of screen'],
+        rows.map(function (r) {
+          var pct = Math.round(r.content / H * 100);
+          return '<tr>' + td(r.option.toUpperCase()) + td(Math.round(r.top) + ' px') +
+            td(r.bottom ? Math.round(r.bottom) + ' px' : '—') + td(r.fab) +
+            td(Math.round(r.content) + ' px') +
+            td(pct + ' %', pct >= 80 ? OK : (pct >= 70 ? WARN : BAD)) + '</tr>';
+        }).join('')) +
+      '<div style="height:14px"></div>' +
+      table(['the tab strip at ' + W, 'px'],
+        '<tr>' + td('eight chips, laid end to end') + td(Math.round(sw) + ' px') + '</tr>' +
+        '<tr>' + td('on the screen at once') + td(Math.round(cw) + ' px') + '</tr>' +
+        '<tr>' + td('chips fully visible of 8') + td(whole, whole >= 3 ? OK : WARN) + '</tr>' +
+        '<tr>' + td('<b>scroll needed to reach the last</b>') + td('<b>' + Math.round(sw - cw) + ' px</b>') + '</tr>'));
+  }
+
+  /* -------------------------------------------- "DESKTOP IS UNCHANGED, PIXEL FOR PIXEL" — checked
+     The shipped page head (Settings.kt's renderSettings, child for child) is laid out in a column
+     of exactly the round's width, and every child's offset and size are compared. A non-zero Δ
+     anywhere means the round's wrappers and hidden nodes did NOT reproduce the shipped page and
+     R5 is false. */
+  function desktopIdenticalReadout() {
+    var frame = root.querySelector('#settings-desktop-top-1280-' + THEME);
+    var main = frame.querySelector('.app-main2');
+    var width = main.getBoundingClientRect().width -
+      parseFloat(getComputedStyle(main).paddingLeft) - parseFloat(getComputedStyle(main).paddingRight);
+
+    /* The shipped markup, flat: no .set-head wrapper, no strip, no picker, no bar, no fab. */
+    var shipped = document.createElement('div');
+    shipped.style.cssText = 'position:absolute;visibility:hidden;left:-6000px;top:0;width:' + width + 'px';
+    shipped.setAttribute('data-theme', THEME);
+    shipped.innerHTML =
+      K.pagebar(D.STAND.testFails) +
+      '<p class="page-sub">' + D.PAGE.sub + '</p>' +
+      '<div id="settings-msg" style="display:none"></div>' +
+      '<div class="row" style="align-items:flex-start;gap:22px;flex-wrap:wrap">' +
+        K.rail('connections') +
+        '<div class="col fill" style="min-width:280px">' + K.cardsFor('connections', {}) + '</div>' +
+      '</div>';
+    main.parentNode.appendChild(shipped);
+
+    var PARTS = [
+      ['.pagebar', 'the page bar'],
+      ['.pagebar h1', 'Settings h1'],
+      ['#test-connections', 'Test connections'],
+      ['#test-conn-count', 'its red 2'],
+      ['#save-settings', 'Save'],
+      ['.page-sub', 'the config.toml line'],
+      ['.set-rail', 'the 160 px rail'],
+      ['.set-rail .settings-nav-item', 'Connections, in the rail'],
+      ['.set-rail .nav-badge', 'its red 2'],
+      ['.col.fill', 'the content column'],
+      ['#sect-connections', 'the Connections card'],
+      ['#sect-screens-help', 'the last card']
+    ];
+
+    var mineBase = main.querySelector('.set-head').getBoundingClientRect();
+    var refBase = shipped.getBoundingClientRect();
+    var diffs = [];
+    PARTS.forEach(function (p) {
+      var a = main.querySelector(p[0]), b = shipped.querySelector(p[0]);
+      if (!a || !b) { diffs.push({ part: p[1], dx: NaN, dy: NaN, dw: NaN, dh: NaN }); return; }
+      var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      var dx = (ra.left - mineBase.left) - (rb.left - refBase.left);
+      var dy = (ra.top - mineBase.top) - (rb.top - refBase.top);
+      var dw = ra.width - rb.width, dh = ra.height - rb.height;
+      if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01 || Math.abs(dw) > 0.01 || Math.abs(dh) > 0.01) {
+        diffs.push({ part: p[1], dx: dx, dy: dy, dw: dw, dh: dh });
+      }
+    });
+
+    /* And the three things that must not merely match but be ABSENT above 640 px. */
+    var absent = [['.set-tabwrap', 'the tab strip'], ['.set-pickwrap', 'the select picker'],
+                  ['.set-bar', 'the save bar'], ['.set-fab', 'the floating Save']];
+    var present = absent.filter(function (p) {
+      var el = frame.querySelector(p[0]);
+      return el && getComputedStyle(el).display !== 'none';
+    });
+
+    main.parentNode.removeChild(shipped);
+
+    readout('settings-desktop-identical',
+      'Every child of the page head at 1280, the round&rsquo;s markup against the <b>shipped</b> markup ' +
+      'at the same column width. A non-zero &Delta; would mean R5 is false.',
+      (diffs.length === 0 && present.length === 0
+        ? '<div style="font-family:\'JetBrains Mono\',monospace;font-size:13px;line-height:20px;' +
+          'color:var(--ok)">' + PARTS.length + ' children: &Delta;x, &Delta;y, &Delta;width and ' +
+          '&Delta;height are 0.00 px everywhere.<br>' +
+          'The strip, the picker, the bar and the floating Save are <b>absent</b>, not restyled.<br>' +
+          '<code>.set-head</code> generates no box: the 8 px between the page bar and the ' +
+          '<code>.page-sub</code> line is the shipped collapse, unchanged.<br>Desktop is unchanged.</div>'
+        : table(['child', '&Delta;x', '&Delta;y', '&Delta;width', '&Delta;height'],
+            diffs.map(function (d) {
+              return '<tr>' + td(d.part) + td(d.dx.toFixed(2), BAD) + td(d.dy.toFixed(2), BAD) +
+                td(d.dw.toFixed(2), BAD) + td(d.dh.toFixed(2), BAD) + '</tr>';
+            }).join('') +
+            present.map(function (p) {
+              return '<tr>' + td(p[1] + ' is VISIBLE at 1280', BAD) + td('—') + td('—') + td('—') + td('—') + '</tr>';
+            }).join(''))));
+  }
+
+  /* ---------------------------------------------------------------------------------- go
+     Order matters: the bar's height has to be published before the dock can be offset from it,
+     and the scroll offsets have to be applied after both, because a sticky header's height is
+     part of how far a frame is scrolled. */
+  document.fonts.ready.then(function () {
+    K.publishBarHeight(root);
+    K.applyScrolls(root);
+    if (THEME === 'dark') {
+      /* 412 ONLY. Every ink this round adds lives inside the ≤640 px query, so at a 1280 viewport
+         none of those rules apply and the table would measure an UNSTYLED node — which is what
+         happened when this ran at every width and the 1280 copy overwrote the 412 one. 375 and 412
+         give the same inks (the query is the same), so one copy is the honest number of copies. */
+      if (W === 412) contrastReadout();
+      if (PHONE) headroomReadout(); else desktopIdenticalReadout();
+    }
+    /* One more pass: the readouts above add nodes to the document, and on a phone width that
+       moves nothing inside a fixed-height frame — but the scroll offsets are cheap to re-apply
+       and a picture of the wrong card is not. */
+    K.applyScrolls(root);
+  });
+}());
+</script>
+</body>
+</html>

@@ -1,0 +1,482 @@
+/* ==============================================================================================
+   settings-save-round.css — the round's own stylesheet for *Settings on a phone: the tabs in one
+   row and Save within reach*.
+
+   Loaded AFTER ../../app/wf.css and ../../app/app.css, so it extends the shipped system and never
+   precedes it. No new palette, no new family, no new radius: every colour below is a shipped
+   token, and the two new ink values this round needed did not turn out to be needed at all (see
+   §6 and REPORT.md's contrast table).
+
+   TWO PREFIXES, AND THE DIFFERENCE MATTERS AT PROMOTION
+
+     set-*     production candidates — the classes the build would add to design/app/wf.css.
+               Every one was checked against the WHOLE repository with `git grep -w` before use,
+               not against memory: `set-section` and `set-pagebar` already exist in wf.css and
+               Settings.kt, so `set-` is an established prefix here and a collision inside it is a
+               live possibility rather than a theoretical one. Free at the time of writing:
+               set-tabs set-tab set-tabwrap set-pick set-pickwrap set-head set-bar set-fab
+               set-leave set-dirty set-rail set-edited set-body set-pfnote set-pfdirty.
+
+     rnd-*     canvas scaffolding — the frame strip, the captions, the per-frame aurora, and the
+               three position fixups §1 explains. These are the picture's furniture and promote to
+               NOTHING. If one appears in a promotion diff, the promotion is wrong.
+
+   THE 640 px LINE. Everything this round adds lives inside `@media (max-width: 640px)` — the
+   house narrow tier (wf.css), which processing.css already uses for this same page. Above it not
+   one declaration here applies, which is what makes the 1280 frames the shipped page rather than
+   a redrawing of it. `settings-desktop-identical.png` is that claim checked child by child.
+
+   THE CANVAS CONCESSIONS (PROCESS.md; REPORT.md repeats them)
+     * `--blur: none` on every frame. `backdrop-filter` IS production CSS (`--blur` on every .card
+       and .box, and the 54 px top bar has its own `blur(8px)`) and it breaks the screenshot
+       render. The glass is approximated with an opaque surface; the live admin keeps its glass.
+     * The aurora field is `body.wf-body::before`, which is `position: fixed` — in a document
+       holding fifty-six frames it would paint once, behind all of them. `.rnd-frame::before`
+       redraws the same three radial gradients inside each frame instead.
+     * `position: fixed` resolves against the real viewport, not against a frame. The drawer, the
+       nav backdrop, the dock stack and the leave dialog are all `fixed` in production and are
+       made `absolute` inside `.rnd-frame` here, at the same offsets. Nothing about their geometry
+       changes; what changes is which box they are measured from. §1 is the whole of it.
+   ============================================================================================== */
+
+
+/* ==============================================================================================
+   1 · THE CANVAS (rnd-*) — furniture, promotes to nothing
+   ============================================================================================== */
+
+body.rnd-body {
+  margin: 0;
+  /* The host's light-gray backdrop. Captions on it are dark ink (SKILL-house.md): #12141b body,
+     #262a35 secondary, never a light gray. */
+  background: #eceef2;
+  color: #12141b;
+  font-family: 'Sora', system-ui, sans-serif;
+  padding: 26px 22px 60px;
+}
+
+.rnd-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.rnd-hold  { display: flex; flex-direction: column; gap: 9px; }
+
+.rnd-cap {
+  font-size: 13px; line-height: 20px; font-weight: 600; letter-spacing: .01em;
+  color: #12141b; max-width: 1280px;
+}
+.rnd-cap i  { color: #262a35; font-style: italic; font-weight: 500; }
+.rnd-cap em { color: #8a2b1f; font-style: normal; font-weight: 700; }   /* a warning in a caption */
+.rnd-cap b  { color: #12141b; }
+.rnd-cap code { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+/* The render target: the device's screen, exactly. Width AND height are set per frame by the kit;
+   the VIEWPORT is separately what the admin's own media queries read (980 turns the sidebar into
+   .app-topbar, 640 is the narrow tier inside pages), so a 375 frame is only ever rendered in the
+   375 viewport run. */
+.rnd-frame {
+  position: relative; overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  border: 1px solid rgba(20,22,32,.22);
+  border-radius: 10px;
+  --blur: none;                                    /* the canvas concession. See the header. */
+}
+.rnd-frame::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  opacity: var(--ambient, 1);
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.16), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.14), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.10), transparent 60%);
+}
+.rnd-frame > * { position: relative; z-index: 1; }
+
+/* THE SCROLLER. This is the one line that makes a `scrolled` frame honest: `overflow-y: auto` at
+   the device's own height makes `.rnd-screen` a scrollport, and `position: sticky` resolves
+   against a scrollport. The 54 px top bar pins to its top, option B's header pins under it and
+   the save bar pins to its bottom — all through the SHIPPED `position: sticky` rules, with
+   nothing faked by a transform or a negative margin. */
+.rnd-screen {
+  height: 100%; overflow-y: auto; overflow-x: hidden;
+  /* A scrollbar gutter would change the content width and therefore what every query sees. */
+  scrollbar-width: none;
+}
+.rnd-screen::-webkit-scrollbar { display: none; }
+
+.rnd-frame .shell { min-height: 0; }
+.rnd-frame .app-main2 { min-height: 0; }
+
+/* The desktop frame's sidebar is a column inside a frame that is 900 px tall, not 100vh. */
+.rnd-frame .app-side { height: auto; min-height: 100%; padding-top: 18px; }
+.rnd-frame .rnd-sidefade {
+  height: 70px; margin: 0 -14px -18px;
+  background: linear-gradient(180deg, transparent, var(--bg));
+}
+
+/* ---- the three `fixed` → `absolute` fixups. Same offsets, different containing block. ----
+   `#dock-stack` is an ID selector in app.css, so a class cannot beat it: these are written as
+   `.rnd-frame #dock-stack` (1-1-0) rather than `.rnd-frame .rnd-dockstack` (0-2-0), which the
+   production rule would simply have outranked. The id repeats across the document's frames — as
+   every shipped section id in this round does — because carrying the shipped id is what lets the
+   shipped `#dock-stack > .dock { position: static }` apply to the dock inside it for free. */
+.rnd-frame #dock-stack { position: absolute; }
+.rnd-frame .app-side.rnd-open {
+  position: absolute; top: 0; left: 0; bottom: auto; height: 100%;
+  transform: none; box-shadow: 16px 0 50px rgba(0,0,0,.55);
+}
+.rnd-frame .rnd-back { position: absolute; inset: 0; opacity: 1; }
+.rnd-frame .set-leave { position: absolute; }
+/* `.pair-back` and `.nav-backdrop` carry their own LITERAL `backdrop-filter: blur(…)` — not
+   `var(--blur)` — so the frame-level `--blur: none` does not reach them, and a literal blur breaks
+   the screenshot render (PROCESS.md). Both scrims keep their exact rgba and lose only the blur.
+   The live admin keeps its glass. */
+.rnd-frame .pair-back, .rnd-frame .nav-backdrop {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+/* The row the drawer frame shows being tapped. `:active` is not reachable in a screenshot, so the
+   shipped `a.nav:hover` treatment is applied by a class instead — same two declarations. */
+.rnd-frame .app-side a.nav.rnd-tapped { background: var(--fill-3); color: var(--ink); }
+
+
+/* ==============================================================================================
+   2 · ABOVE 640 px — EVERY NEW THING IS ABSENT
+   ==============================================================================================
+
+   Not "styled back to the default": absent. `display: none` on a flow element removes its box
+   entirely, so it contributes no size, no margin and no stacking context, and the siblings around
+   it lay out as though it had never been written. `.set-head` is the one that is not hidden — it
+   WRAPS the shipped page bar — so it is given no box of its own at all: no position, no margin, no
+   padding, no background, no border. A bare block wrapper around `.pagebar` leaves the margin
+   collapse between `.pagebar`'s 8 px bottom and `.page-sub`'s 2 px top exactly where it was,
+   because adjacent-sibling collapse and parent-bottom collapse both resolve to the same 8 px.
+
+   That is the whole of R5, and it is checked rather than claimed.
+   ---------------------------------------------------------------------------------------------- */
+
+.set-tabwrap, .set-pickwrap, .set-bar, .set-fab { display: none; }
+.set-head { position: static; margin: 0; padding: 0; border: 0; background: none; }
+
+
+/* ==============================================================================================
+   3 · 640 px AND UNDER — the shared half of all three options
+   ============================================================================================== */
+
+@media (max-width: 640px) {
+
+  /* The shipped 160 px rail is what this round replaces, and at a phone width it goes. Today it
+     wraps above the content as eight stacked 26 px rows, which is 208 px of list before the first
+     field of whichever tab you asked for — the defect the brief names. */
+  .set-rail { display: none; }
+
+  /* -------------------------------------------------------------------- the edited-field marker
+     `--warn` is the shipped semantic for dirty/mixed (SKILL-house), so an unsaved field carries
+     exactly it: a 2 px inset bar on the leading edge and a warn border. It is layout-free — an
+     inset shadow and a border COLOUR, no width change — so the field does not move when it
+     becomes dirty, and a row of them does not reflow the card.
+
+     IT IS PHONE-ONLY HERE, and that is a decision rather than an oversight: a border colour is a
+     pixel, and R5 asks for a desktop that is pixel-identical. Carrying it to every width is a
+     one-line change and REPORT.md puts it to Bárður as a question, because it is a nice thing
+     that costs the round its proof. */
+  .set-edited {
+    border-color: rgba(245,181,66,.55);
+    box-shadow: inset 2px 0 0 var(--warn);
+  }
+
+  /* ------------------------------------------------------------------ touch sizes, everywhere
+     44 px, which is the brief's stand-in until DEB-8244 sets the admin's house size. Stated in
+     the report rather than left for a reader to measure off a PNG. */
+  .set-tab, .set-barbtn, .set-pick { min-height: 44px; }
+
+  /* The page bar's own two buttons are `.btn.sm` (5px/11px padding, .8rem) and are 31 px tall
+     today. On a phone they are the page's primary control and a thumb target, so they take the
+     same 44 as everything else — which is also why option B's header costs what §5 measures. */
+  #set-pagebar .btn { min-height: 44px; }
+  /* `.pagebar` wraps, and at 375 the long failing label takes the whole second line. Letting the
+     two buttons share a line keeps the bar two rows instead of three. */
+  #set-pagebar #test-connections { flex: 1 1 auto; min-width: 0; justify-content: center; }
+  #set-pagebar #test-conn-label { overflow: hidden; text-overflow: ellipsis; }
+
+  /* Processing's `unsaved` marker beside the name of the feature that was switched. */
+  .set-pfdirty { margin-left: 8px; vertical-align: 1px; }
+}
+
+
+/* ==============================================================================================
+   4 · OPTION A — the tab strip and the save bar
+   ============================================================================================== */
+
+@media (max-width: 640px) {
+
+  /* --------------------------------------------------------------------------- R1 · one row
+     A horizontally scrolling strip, and the reason it is a strip rather than a `<select>` is R1's
+     second half: *every tab's red count still shows*. A closed native `<select>` can paint only
+     the selected option's text, so a count on a tab you are not on is invisible in B and C — and
+     the count is the one thing on this picker that is urgent. The strip is the only one of the
+     three pickers that holds the whole of R1.
+
+     The strip is full-bleed (`margin: 0 -18px`, `padding: 0 18px`) so the first chip starts on the
+     page's own left margin and the last one runs off the screen edge instead of stopping short of
+     it: a chip clipped by the edge is the affordance that says there is more to the right, and it
+     costs nothing. `.set-tabwrap`'s right-edge fade says it again for the case where the eighth
+     chip happens to land flush. */
+  /* §2 hides every picker above the phone tier, so option A has to turn ITS one back on here.
+     The first render of this round left this line out, and all sixteen option-A frames came back
+     with no tab picker at all — a page that answers R1 by not drawing it. No fence can see that;
+     opening the PNG is what saw it. */
+  .set-opt-a .set-tabwrap { display: block; }
+  .set-tabwrap { position: relative; margin-bottom: 18px; }
+  /* A fade on BOTH edges, because the strip scrolls both ways. The first render only had the
+     right-hand one, and the frame where the admin is on *Notifications* came back with
+     "…wnload tools" cut mid-word against a hard edge, which reads as a rendering accident rather
+     than as "there is more over here". */
+  .set-tabwrap-r::after, .set-tabwrap-l::before {
+    content: ''; position: absolute; top: 0; bottom: 0; width: 30px;
+    pointer-events: none; z-index: 1;
+  }
+  .set-tabwrap-r::after {
+    right: -18px;
+    background: linear-gradient(90deg, rgba(0,0,0,0), var(--bg) 78%);
+  }
+  /* Each edge's fade exists only while there is something past that edge — the class comes off a
+     `scroll` listener. An always-on left fade dimmed the first chip at scrollLeft 0, which is a
+     fade apologising for a scroll that has not happened. */
+  .set-tabwrap-l::before {
+    left: -18px;
+    background: linear-gradient(270deg, rgba(0,0,0,0), var(--bg) 78%);
+  }
+  .set-tabs {
+    display: flex; gap: 7px;
+    margin: 0 -18px; padding: 2px 18px 2px 18px;
+    overflow-x: auto; overflow-y: hidden;
+    scrollbar-width: none; -ms-overflow-style: none;
+    /* NO `scroll-snap-type`. It was here for a round and it has to be named as a trap rather than
+       quietly deleted: a snap container re-snaps AFTER a programmatic `scrollLeft`, and with
+       `scroll-snap-align: start` on every chip it aligned chip 1's own start to the scrollport's
+       start — eating the strip's 18 px `padding-left` and landing the chip at scrollLeft 18. The
+       left fade's "is there anything past this edge?" test then read 18 > 2 as *yes*, and the
+       CURRENT chip was drawn with its first letter, its border and its fill dissolving into the
+       page. At 1x that looked like a soft edge. At 4x it was unmistakable, and nothing but the
+       magnified picture would ever have shown it. `scroll-padding-inline-start` is the proper fix
+       if snapping is ever wanted; a tab strip does not want it. */
+  }
+  .set-tabs::-webkit-scrollbar { display: none; }
+
+  .set-tab {
+    flex: none;
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 0 14px; border-radius: var(--radius-s);
+    border: 1px solid var(--line-2); background: var(--fill-2);
+    font-family: 'Sora', sans-serif; font-size: .85rem; font-weight: 600;
+    color: var(--ink-soft); white-space: nowrap; cursor: pointer;
+  }
+  /* The active chip reuses the rail's own active treatment exactly — `--hi-soft` behind
+     `--acc-ink` — so switching from a column to a row changes the shape and not the language. */
+  .set-tab.on {
+    background: var(--hi-soft); border-color: rgba(123,110,240,.34); color: var(--acc-ink);
+  }
+  /* The shipped `nav-badge` node, unchanged, inside the chip. */
+  .set-tab .nav-badge { display: inline-block; }
+
+  /* --------------------------------------------------------------------------- R2 · the bar
+     `position: sticky; bottom: 0` on the LAST CHILD of the scroller. This is `.ar-bulk`'s pattern
+     (metadata.css) and not a `position: fixed` overlay, and the choice buys one thing a fixed bar
+     cannot: a sticky bar at the end of the document RESERVES ITS OWN ROOM, so the last card on
+     the tab is never hidden behind it. A fixed bar needs a `padding-bottom` on the page that
+     somebody has to keep in step with the bar's height forever, and the bar's height here is not
+     constant — it is one row at 412 and two at 375.
+
+     z-index 85: above `#dock-stack` (80, app.css) and below the drawer (95) and its backdrop
+     (90). The bar must never paint over an open drawer, and must always paint over the dock. */
+  .set-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px;
+    position: sticky; bottom: 0; z-index: 85;
+    padding: 11px 18px calc(11px + env(safe-area-inset-bottom, 0px));
+    background: var(--fill-2);
+    border-top: 1px solid var(--line-2);
+    box-shadow: 0 -10px 28px rgba(0,0,0,.30);
+  }
+  [data-theme="light"] .set-bar { box-shadow: 0 -10px 28px rgba(40,44,70,.16); }
+
+  /* R8 — the bar's text is `--ink`, the full-strength ink, not `--ink-soft` and certainly not
+     `--ink-dim`. It is the sentence that stops work being lost; it does not recede. */
+  .set-barmsg {
+    flex: 1 1 100%; min-width: 0;
+    display: flex; align-items: center; gap: 9px;
+    font-size: .88rem; line-height: 1.4; color: var(--ink);
+  }
+  .set-bartext { min-width: 0; }
+  /* Never state by colour alone (SKILL-house): the dot is beside a sentence that says the same
+     thing in words, and the words are what carry it. */
+  .set-bardot {
+    width: 8px; height: 8px; border-radius: 50%; flex: none;
+    background: var(--warn); box-shadow: 0 0 8px rgba(245,181,66,.6);
+  }
+  /* The tab name is a LINK to that tab. It is the whole answer to state 3: the bar does not only
+     say which tab has the unsaved change, it is one tap to that change. */
+  .set-barlink {
+    color: var(--acc-ink); font-weight: 600;
+    text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px;
+  }
+
+  .set-baracts { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; }
+  .set-barsave { margin-left: auto; }
+  /* Discard loses work, so it is the quiet one and it is on the far side of the bar from the
+     thumb's resting place. Save is the primary and sits under the thumb. */
+  .set-baracts .btn { padding: 0 16px; }
+
+  /* After a save the bar holds the result and nothing else: no Discard (there is nothing left to
+     discard) and no Save (it has just run). R4 — the result appears where the admin pressed. */
+  .set-bar-saved { justify-content: center; }
+  /* Centred, because a one-word result sitting in the left corner of a bar that is otherwise empty
+     reads as a bar that failed to draw the rest of itself — which is how the first render of this
+     frame looked. */
+  .set-bar-saved .set-barmsg { flex: 0 1 auto; justify-content: center; }
+
+  /* A refusal is the server's own words in a `.badge.bad`, and it wraps: the shipped refusal plus
+     the field name in front of it is 59 characters and does not fit one 412 px line. `.badge` is
+     `white-space: nowrap`, which would push it off the bar's right edge, so the badge inside the
+     bar — and only inside the bar — is allowed to wrap. */
+  .set-bar-refused .badge {
+    white-space: normal; text-align: left; line-height: 1.45; padding: 6px 10px;
+  }
+
+  /* ---------------------------------------------------------------- the dock stands clear of it
+     The scan dock is 340 px wide at `right: 24; bottom: 24` and the bar owns the full width of
+     the bottom edge, so on a phone they collide outright. The BAR WINS the bottom edge and the
+     dock rises above it: the bar is the thing that stops work being lost and it is dismissible
+     only by acting on it, while the dock is ambient, already dismissible, and about work that is
+     going to finish whether it is read or not.
+
+     `--set-bar-h` is published by the kit from the bar's own measured height, so this offset
+     cannot drift from the bar it is clearing — including at 375, where the bar is a row taller. */
+  .rnd-frame.set-dirty #dock-stack { bottom: calc(24px + var(--set-bar-h, 0px) + 12px); }
+
+  /* THE DOCK ITSELF IS DRAWN EXACTLY AS SHIPPED — 340 px wide at right 24 / bottom 24 — and is
+     not narrowed here. That is deliberate: at 375 the shipped dock leaves 11 px of page to its
+     left and reads as a sheet rather than a dock, and that is a finding about the dock which
+     belongs on DEB-8240's own list, not a change for this round to smuggle in under a save bar.
+     Narrowing it would also have hidden the collision these frames exist to show. */
+
+  /* ------------------------------------------------------------- Processing's note, on a phone
+     The brief's lean, and this round's recommendation: the bar replaces it. One signal, not two —
+     and the note says less than the bar does, because the bar also says WHICH tab and offers the
+     two acts. The note stays at every other width, untouched, which is why it is drawn in the
+     markup and hidden here rather than left out of it. */
+  .set-pfnote { display: none; }
+}
+
+
+/* ==============================================================================================
+   5 · OPTION B — the sticky header · and OPTION C — the floating Save
+   ============================================================================================== */
+
+@media (max-width: 640px) {
+
+  /* ------------------------------------------------------------------------------- B · sticky
+     The page bar and the picker stick together under the 54 px top bar, so Save is on the screen
+     at every scroll position with nothing conditional about it. `top: 54px` is the shipped top
+     bar's own height; `z-index: 65` is under it (70) and over the cards.
+
+     WHAT IT COSTS IS THE POINT, and it is measured in the readout rather than described: the
+     header is two rows of page bar plus a 44 px picker, and at 375×667 that plus the 54 px top
+     bar is a permanent band across the top of a 667 px screen. The brief asks to be shown it. */
+  .set-opt-b .set-head {
+    position: sticky; top: 54px; z-index: 65;
+    margin: -22px -18px 14px; padding: 14px 18px 12px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line-2);
+    box-shadow: 0 8px 22px rgba(0,0,0,.22);
+  }
+  [data-theme="light"] .set-opt-b .set-head { box-shadow: 0 8px 22px rgba(40,44,70,.12); }
+  .set-opt-b #set-pagebar { margin-bottom: 10px; }
+
+  /* The native picker, in both B and C. A real `<select>`: the closed control is the OS's own and
+     all a stylesheet can do is bound it and let it cut its own text short. The open list is drawn
+     by the OS and is deliberately not drawn here. */
+  .set-pickwrap { margin-bottom: 18px; }
+  .set-opt-b .set-pickwrap, .set-opt-c .set-pickwrap { display: block; }
+  .set-opt-b .set-head .set-pickwrap { margin-bottom: 0; }
+  .set-pick {
+    width: 100%; appearance: auto;
+    font-family: 'Sora', sans-serif; font-size: .9rem; font-weight: 600;
+    color: var(--ink); background: var(--fill-2);
+    border: 1px solid var(--line-2); border-radius: var(--radius-s);
+    padding: 0 12px;
+  }
+
+  /* ----------------------------------------------------------------------------- C · the fab
+     56 px round, the shipped `.btn.primary` fill, label hidden. It is `position: fixed` in
+     production (§1 makes it absolute inside a frame) because it must not reserve room: the whole
+     argument for a fab over a bar is that it costs no layout.
+
+     And the cost shows up instead as what it SITS ON. At `right: 18; bottom: 18` it covers the
+     bottom-right corner of whatever card is there, and with the scan dock up it covers the dock's
+     own close caret — so it moves above the dock, by the same `--set-bar-h`-shaped offset as the
+     bar uses, except there is no bar and the number is the dock's. */
+  .set-fab {
+    position: absolute; right: 18px; z-index: 85;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    width: 56px; height: 56px; padding: 0; border-radius: 50%;
+    justify-content: center;
+    box-shadow: 0 10px 26px rgba(123,110,240,.45);
+  }
+  .set-opt-c .set-fab { display: inline-flex; }
+  .set-fab svg { width: 23px; height: 23px; }
+  .set-fablbl { display: none; }
+  /* The one thing a round button can say about unsaved work, and the whole of what C can say:
+     THAT there is some, never which tab holds it. `--warn` again, the dirty semantic, and ringed
+     in the page background so it reads against the accent fill under it. */
+  .set-fabdirty::after {
+    content: ''; position: absolute; top: 1px; right: 1px; width: 13px; height: 13px;
+    border-radius: 50%; background: var(--warn); border: 2px solid var(--bg);
+  }
+  /* With the dock up the fab stands on top of it rather than in it. The dock is 14 px from the
+     bottom here (§4) and its own height is what the fab clears. */
+  .rnd-frame.set-opt-c:has(#dock-stack) .set-fab { bottom: 24px; right: 24px; }
+  .rnd-frame.set-opt-c:has(#dock-stack) #dock-stack { bottom: 92px; }
+
+
+  /* ======================================================================= THE LEAVE GUARD (R3)
+     Drawn for ALL THREE options and at EVERY width, which is the round's lean. It adds no pixel
+     until it fires, the loss it prevents is identical with a mouse, and a desktop admin loses the
+     same eight tabs' worth of edits as a phone one. The owner gets this as a question after the
+     pictures; the drawing takes the lean so that there is something to say no to.
+
+     The surface is the SHIPPED modal — `.pair-back` + a `.card.pair-modal` — not a new one. The
+     safe button is the primary: a dialog whose default action loses work is a dialog that loses
+     work. The browser's own prompt on a reload or a closed tab cannot have its wording set and is
+     therefore not drawn, per the brief. */
+  .set-leavecard { padding: 20px; }
+  .set-leavebody { font-size: .9rem; line-height: 1.55; color: var(--ink); margin: 0 0 16px; }
+  .set-leaveacts { display: flex; flex-wrap: wrap; gap: 10px; }
+  .set-leaveacts .btn { min-height: 44px; flex: 1 1 auto; justify-content: center; }
+  .set-leavestay { order: 2; }
+  /* The losing act is named, not coloured away: `--bad` ink on the shipped neutral `.btn` fill,
+     which is the shipped treatment for a destructive text button (`.btn.usr-danger`, wf.css). */
+  .set-leavego { color: var(--bad); border-color: rgba(255,111,97,.42); }
+}
+
+/* At every width above the phone tier the dialog is the shipped modal and nothing here changes
+   it; these three lines are the ones that must apply at EVERY width, because the guard does. */
+.set-leavebody { color: var(--ink); }
+.set-leaveacts { display: flex; gap: 10px; }
+.set-leavego { color: var(--bad); border-color: rgba(255,111,97,.42); }
+
+/* `--bad` is #ff6f61 in BOTH themes — the light theme overrides `--ink`, `--fill` and the rest, but
+   not the four status hues — so `--bad` as TEXT on a light surface is 2.37 : 1 and unreadable. The
+   round's first contrast readout caught it on this one button and nowhere else, because this is the
+   round's only place that puts `--bad` on an ink rather than in a `.badge`.
+   #ad3528 is not a new value: it is the light-theme bad ink DEB-8198 measured and landed on
+   `.badge.bad` on 2026-12-11, reused here rather than minted. 5.21 : 1 on `--fill-3`. */
+[data-theme="light"] .set-leavego { color: #ad3528; border-color: rgba(173,53,40,.38); }
+
+
+/* ==============================================================================================
+   6 · WHAT THIS ROUND DID *NOT* ADD
+   ==============================================================================================
+
+   No new colour value. The bar is `--fill-2` behind `--ink` with a `--line-2` top edge; the dirty
+   dot and the edited field are `--warn`; the result is the shipped `.badge.ok` and `.badge.bad`,
+   including the light-theme ink overrides DEB-8198 measured four days ago. The one place this
+   round nearly minted a value was the bar's message — `--ink-soft` on `--fill-2` reads 5.83 : 1
+   dark and 5.12 : 1 light, so it would have PASSED 4.5 : 1 — and it is `--ink` anyway, because R8
+   asks for the bar's text to be legible and a sentence that stops work being lost is not
+   secondary text. The numbers are in the readout and in REPORT.md.
+   ============================================================================================== */

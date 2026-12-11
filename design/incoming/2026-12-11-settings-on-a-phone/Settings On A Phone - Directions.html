@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings on a phone — the tabs in one row and Save within reach — directions</title>
+<!--
+  Self-contained on purpose: this file is read on its own, away from the repository, so it carries
+  its own type and colour rather than linking ../../app/wf.css. The FRAMES link the production
+  stylesheets; this document describes them. Every number in it is measured off those frames and
+  named with the PNG it was measured in.
+-->
+<style>
+  :root {
+    --ink: #12141b; --ink-2: #262a35; --ink-3: #4a5160;
+    --bg: #f2f3f7; --card: #ffffff; --line: #d8dbe4;
+    --hi: #5b4fd6; --ok: #0f7852; --warn: #8a5e05; --bad: #ad3528;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 28px 90px; background: var(--bg); color: var(--ink);
+    font-family: 'Sora', system-ui, -apple-system, sans-serif; font-size: 15px; line-height: 1.6;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.015em; margin: 0 0 6px; }
+  h2 { font-size: 20px; letter-spacing: -.01em; margin: 44px 0 10px; padding-top: 18px; border-top: 2px solid var(--line); }
+  h3 { font-size: 16px; margin: 24px 0 6px; }
+  p { margin: 0 0 12px; }
+  .lede { color: var(--ink-2); font-size: 16px; max-width: 72ch; }
+  code, .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-size: .86em; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 18px; background: var(--card); }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); font-weight: 700; }
+  td.num { font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+  .rec { background: var(--card); border: 2px solid var(--hi); border-radius: 14px; padding: 18px 20px; margin: 18px 0; }
+  .rec .tag { display: inline-block; background: var(--hi); color: #fff; font-size: 11px; font-weight: 700;
+              letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 6px; margin-bottom: 8px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin: 14px 0; }
+  .ok { color: var(--ok); font-weight: 700; }
+  .no { color: var(--bad); font-weight: 700; }
+  .part { color: var(--warn); font-weight: 700; }
+  ul { margin: 0 0 12px; padding-left: 22px; }
+  li { margin-bottom: 5px; }
+  .k { font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Settings on a phone</h1>
+<p class="lede">How the eight tabs get into one row, and how Save stays within reach from anywhere on
+a tab, so that an unsaved change is never lost silently. Three directions, drawn at 412&times;915 and
+375&times;667 in both themes, with the 1280 page proved unchanged.</p>
+
+<h2>What is fixed before any direction</h2>
+
+<ul>
+  <li><span class="k">The page is the shipped one.</span> Every frame links
+    <code>design/app/wf.css</code>, <code>app.css</code> and <code>processing.css</code>, so every
+    token, button, badge, toggle and face in the pictures is production&rsquo;s. The cards are
+    <code>Settings.kt</code>&rsquo;s own markup with the brief&rsquo;s stand-in values in them.</li>
+  <li><span class="k">One Save sends all eight tabs.</span> That is today&rsquo;s behaviour and no
+    direction changes it. It is the reason the page needs any of this: an edit on one tab waits,
+    unsent, while you look at another.</li>
+  <li><span class="k">Every new class is <code>set-*</code></span>, checked name by name against the
+    whole repository with <code>git grep -w</code>. <code>set-section</code> and
+    <code>set-pagebar</code> already exist, so the prefix is established and a collision inside it
+    was a live possibility rather than a theoretical one.</li>
+  <li><span class="k">44 px</span> on every tab item and every bar button, which is the brief&rsquo;s
+    stand-in until <a href="/DEB/issues/DEB-8244">the admin-wide touch size</a> is set.</li>
+  <li><span class="k">Everything lives inside <code>@media (max-width: 640px)</code></span>, the
+    house narrow tier. Above it not one declaration of this round applies.</li>
+</ul>
+
+<h2>The three directions</h2>
+
+<div class="rec">
+  <span class="tag">Recommended</span>
+  <h3 style="margin-top:0">A &middot; Tab strip + a save bar that appears when there is something to save</h3>
+  <p>The eight tabs become a <b>one-row horizontally scrolling strip</b> of 44 px chips, each
+  carrying its own red count. A sticky bar at the bottom of the page appears <b>only when something
+  is unsaved</b>: a dot, a sentence, <i>Discard</i> and <i>Save</i>. It also carries the result after
+  a save &mdash; <i>Saved.</i>, or the server&rsquo;s refusal in its own words.</p>
+  <p><b>What it alone can do:</b> name <i>which tab</i> holds the unsaved change, and make that name
+  a link to it. Of the three, it is the only one that answers <i>where did my edit go?</i></p>
+  <p><b>What it costs:</b> 96 px of the bottom of the screen while it is up, and nothing at all when
+  it is not. 84 % of a 412&times;915 screen is still the page; 78 % of a 375&times;667 one.</p>
+</div>
+
+<div class="box">
+  <h3 style="margin-top:0">B &middot; Sticky header</h3>
+  <p>The page bar &mdash; <i>Settings</i>, <i>Test connections</i>, <b>Save</b> &mdash; and a native
+  <code>&lt;select&gt;</code> tab picker stick together under the 54 px top bar. Save is on screen
+  unconditionally.</p>
+  <p><b>What it costs, measured:</b> a permanent band of <b>219 px</b> at 412 and <b>276 px</b> at
+  375 &mdash; <b>41 % of a 375&times;667 screen</b>, before a single field. See
+  <code>settings-headroom-375.png</code>.</p>
+  <p><b>What it cannot do:</b> say that anything is unsaved. <code>settings-b-other-tab-412-dark.png</code>
+  is a phone with an unsaved Bazarr URL on another tab and <i>nothing whatever on the screen says
+  so</i>.</p>
+</div>
+
+<div class="box">
+  <h3 style="margin-top:0">C &middot; Floating Save</h3>
+  <p>A 56 px round Save bottom right, plus the same <code>&lt;select&gt;</code> picker. Drawn
+  unconditional, like B&rsquo;s header, with a <code>--warn</code> dot when there is unsaved work &mdash;
+  without the dot it says nothing at all, and a direction drawn at its weakest is not one the owner
+  can fairly choose against.</p>
+  <p><b>What it costs:</b> no layout &mdash; 94 % of the screen is the page, the most of the three &mdash;
+  but it permanently covers the bottom-right corner of whatever is under it. At 375 it sits on the
+  <i>Scan finished</i> switch (<code>settings-c-other-tab-375-dark.png</code>).</p>
+  <p><b>What it cannot do:</b> say <i>which</i> tab, or offer Discard, or carry the result.</p>
+</div>
+
+<h2>How they compare</h2>
+
+<table>
+  <tr><th>&nbsp;</th><th>A &middot; bar</th><th>B &middot; sticky header</th><th>C &middot; floating</th></tr>
+  <tr><td><b>R1</b> tabs in one row</td>
+      <td class="ok">yes &mdash; and every tab&rsquo;s count is visible</td>
+      <td class="part">one row, but a closed <code>&lt;select&gt;</code> can only show the current tab&rsquo;s count</td>
+      <td class="part">same as B</td></tr>
+  <tr><td><b>R2</b> Save within reach</td>
+      <td class="part">whenever there is anything to save; when clean, Save is at the top of the page</td>
+      <td class="ok">always</td>
+      <td class="ok">always</td></tr>
+  <tr><td><b>R3</b> never lost silently</td>
+      <td class="ok">says so, and says which tab, wherever you are</td>
+      <td class="no">says nothing</td>
+      <td class="part">a dot: that there is some, never which</td></tr>
+  <tr><td><b>R4</b> result where you pressed</td>
+      <td class="ok"><i>Saved.</i> and the refusal, in the bar</td>
+      <td class="part">the shipped <code>#settings-msg</code>, at the top of the page</td>
+      <td class="no">nowhere &mdash; a round button cannot hold a sentence</td></tr>
+  <tr><td><b>R5</b> desktop unchanged</td>
+      <td class="ok" colspan="3">all three &mdash; &Delta; 0.00 px on twelve children, <code>settings-desktop-identical.png</code></td></tr>
+  <tr><td><b>R6</b> 44 px</td><td class="ok">yes</td><td class="ok">yes</td><td class="ok">56 px</td></tr>
+  <tr><td><b>R8</b> 4.5 : 1 both themes</td>
+      <td class="ok" colspan="3">all three &mdash; eighteen pairs, lowest 4.56 : 1, <code>settings-contrast.png</code></td></tr>
+  <tr><td><b>screen left for the page</b>, 412 / 375</td>
+      <td class="num">84 % / 78 %</td><td class="num">76 % / <b>59 %</b></td><td class="num">94 % / 92 %</td></tr>
+</table>
+
+<h2>The states A holds</h2>
+
+<table>
+  <tr><th>state</th><th>what it shows</th></tr>
+  <tr><td class="mono">top</td><td>Connections, nothing unsaved. The strip carries <b>Connections 2</b>. No bar.</td></tr>
+  <tr><td class="mono">scrolled</td><td>Scrolled into the Chromecast card, the Ravilo Web address edited. The bar is there; the edited field is three cards above and the page still says so.</td></tr>
+  <tr><td class="mono">other-tab</td><td>Bazarr URL edited on Download tools, the admin now on Notifications. The bar names <b>Download tools</b> as a link to it.</td></tr>
+  <tr><td class="mono">saved</td><td>The bar holds <i>Saved.</i> in the shipped <code>.badge.ok</code>, centred, both buttons gone.</td></tr>
+  <tr><td class="mono">refused</td><td>The bar holds the server&rsquo;s own words; the field keeps today&rsquo;s red hint. One picture, both halves of R4.</td></tr>
+  <tr><td class="mono">leave-drawer</td><td><i>Not one of the eight.</i> The drawer open, <i>Users &amp; devices</i> under the thumb &mdash; the moment the dialog covers.</td></tr>
+  <tr><td class="mono">leave</td><td><i>Leave Settings without saving?</i> naming both unsaved tabs. <i>Keep editing</i> is the primary.</td></tr>
+  <tr><td class="mono">dock</td><td>The scan dock up, mid-scan. The bar owns the bottom edge; the dock rises by the bar&rsquo;s own measured height.</td></tr>
+  <tr><td class="mono">processing</td><td>Subtitles switched off and unsaved. The bar replaces the tab&rsquo;s own note, and says <i>Unsaved changes</i> with no tab name &mdash; the change is on the tab you are standing on.</td></tr>
+</table>
+
+<h2>Decided in the drawing, with the reason</h2>
+
+<table>
+  <tr><th>question</th><th>decided</th><th>because</th></tr>
+  <tr><td>A&rsquo;s picker: strip or <code>&lt;select&gt;</code>?</td>
+      <td><b>Strip</b></td>
+      <td>R1 asks that <i>every tab&rsquo;s red count still shows</i>. A closed native
+          <code>&lt;select&gt;</code> paints only the selected option, so a count on a tab you are not
+          on is invisible. The strip is the only one of the two that holds the whole of R1.</td></tr>
+  <tr><td>Does the picker stick?</td>
+      <td><b>No</b>, and switching tab scrolls the content to the top</td>
+      <td>It is the brief&rsquo;s lean and the measurement agrees: sticking it is option B, and option B
+          costs 41 % of a 375 screen. Switching tabs is rare beside editing fields.</td></tr>
+  <tr><td>The leave guard: phone-only or every width?</td>
+      <td><b>Every width</b></td>
+      <td>It adds no pixel until it fires, the loss is identical with a mouse, and a desktop admin
+          loses the same eight tabs&rsquo; worth of edits. <i>The owner&rsquo;s to confirm.</i></td></tr>
+  <tr><td>Processing&rsquo;s <i>Changes on this tab apply when you press Save.</i> note on a phone</td>
+      <td><b>The bar replaces it</b></td>
+      <td>One signal, not two &mdash; and the bar says more than the note did: which tab, and the two
+          acts. The note stays at every other width, untouched.</td></tr>
+  <tr><td>Where the bar and the scan dock stack</td>
+      <td><b>The bar owns the bottom edge; the dock rises above it</b></td>
+      <td>The bar is the thing that stops work being lost and can only be dismissed by acting on it.
+          The dock is ambient, already dismissible, and about work that finishes whether it is read
+          or not.</td></tr>
+  <tr><td>When the only unsaved tab is the one you are on</td>
+      <td><b>The bar does not name it</b></td>
+      <td>A name in this bar then means the change is <i>somewhere else</i>, and it is a link that
+          goes there.</td></tr>
+</table>
+
+<h2>New strings</h2>
+
+<p>English source, with Danish and Faroese drafts. <code>Save</code> is not new &mdash; it is the shipped
+<code>action.save</code>, reused rather than renamed.</p>
+
+<table>
+  <tr><th>English</th><th>Dansk</th><th>Føroyskt</th></tr>
+  <tr><td>Unsaved changes</td><td>Ikke-gemte ændringer</td><td>Ikki goymdar broytingar</td></tr>
+  <tr><td>Unsaved changes on {tab}</td><td>Ikke-gemte ændringer på {tab}</td><td>Ikki goymdar broytingar á {tab}</td></tr>
+  <tr><td>Unsaved changes on {a} and {b}</td><td>Ikke-gemte ændringer på {a} og {b}</td><td>Ikki goymdar broytingar á {a} og {b}</td></tr>
+  <tr><td>Discard</td><td>Forkast</td><td>Vraka</td></tr>
+  <tr><td>Save <i>(shipped <code>action.save</code>)</i></td><td>Gem</td><td>Goym</td></tr>
+  <tr><td>Saved.</td><td>Gemt.</td><td>Goymt.</td></tr>
+  <tr><td>Leave Settings without saving?</td><td>Forlad Indstillinger uden at gemme?</td><td>Fara úr Innstillingum uttan at goyma?</td></tr>
+  <tr><td>Keep editing</td><td>Bliv og ret videre</td><td>Vera og rætta víðari</td></tr>
+  <tr><td>Leave without saving</td><td>Forlad uden at gemme</td><td>Fara uttan at goyma</td></tr>
+</table>
+
+<h2>What the build must not skip</h2>
+
+<ul>
+  <li><span class="k">The strip scrolls to its own current chip.</span> Eight chips are 932 px long
+    inside 412 px of screen; a tab past the third is simply not on the screen at
+    <code>scrollLeft 0</code>. Lead-in 44 px, which clears the edge fade.</li>
+  <li><span class="k">The edge fades follow the scroll.</span> Each is on only while there is
+    something past that edge.</li>
+  <li><span class="k">No <code>scroll-snap-type</code> on the strip.</span> A snap container re-snaps
+    after a programmatic <code>scrollLeft</code> and eats the strip&rsquo;s own
+    <code>padding-left</code>, which drew the current chip with its first letter dissolving into the
+    page.</li>
+  <li><span class="k">The bar is <code>position: sticky; bottom: 0</code> at the end of the page</span>,
+    not <code>position: fixed</code>. A sticky bar reserves its own room, so the last card is never
+    covered; a fixed one needs a <code>padding-bottom</code> somebody has to keep in step with a
+    height that is 96 px at 412 and taller at 375.</li>
+  <li><span class="k">The dock&rsquo;s offset comes from the bar&rsquo;s measured height</span>, published as a
+    custom property, so it cannot drift from the bar it is clearing.</li>
+  <li><span class="k"><code>z-index: 85</code> on the bar</span> &mdash; above <code>#dock-stack</code>
+    (80) and below the drawer (95) and its backdrop (90).</li>
+  <li><span class="k">One scrim, not two.</span> When the guard is up over an open drawer, the
+    guard&rsquo;s scrim is the page&rsquo;s scrim.</li>
+</ul>
+
+</div>
+</body>
+</html>
