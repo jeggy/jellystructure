@@ -83,18 +83,18 @@ internal fun aiSectionHtml(): String = """
 """
 
 private fun aiJobCardHtml(j: AiJobUi): String = """
-              <div class="box" style="border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:14px 0 0">
+              <div class="box aim-box" style="border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:14px 0 0">
                 <div style="display:flex;align-items:center;justify-content:space-between">
                   <span style="font-size:.92rem;font-weight:600">${j.title}</span>
                   <span id="ai-${j.key}-toggle" class="toggle" style="cursor:pointer;flex-shrink:0;margin-left:12px"></span>
                 </div>
                 <p class="hint" style="margin:6px 0 10px">${j.what}</p>
-                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">
-                  <div class="field" style="margin:0"><label>Model</label><select id="ai-${j.key}-model" class="input" style="width:340px;max-width:100%"></select></div>
-                  <div class="field" style="margin:0" id="ai-${j.key}-effort-field"><label>Effort</label>
-                    <select id="ai-${j.key}-effort" class="input" style="width:120px"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div>
-                  <div class="field" style="margin:0"><label>Monthly limit (USD)</label><input id="ai-${j.key}-limit" class="input" type="number" min="0" step="0.5" style="width:110px"></div>${if (j.key == "autofetch") """
-                  <div class="field" style="margin:0"><label>Steps per investigation</label><input id="ai-autofetch-turns" class="input" type="number" min="6" max="30" step="1" style="width:110px"></div>""" else ""}
+                <div class="aim-row" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">
+                  <div class="field aim-f aim-f-wide" style="margin:0"><label>Model</label><select id="ai-${j.key}-model" class="input aim-model aim-sel"></select></div>
+                  <div class="field aim-f" style="margin:0" id="ai-${j.key}-effort-field"><label>Effort</label>
+                    <select id="ai-${j.key}-effort" class="input aim-effort aim-sel"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div>
+                  <div class="field aim-f" style="margin:0"><label>Monthly limit (USD)</label><input id="ai-${j.key}-limit" class="input aim-limit" type="number" min="0" step="0.5"></div>${if (j.key == "autofetch") """
+                  <div class="field aim-f" style="margin:0"><label>Steps per investigation</label><input id="ai-autofetch-turns" class="input aim-steps" type="number" min="6" max="30" step="1"></div>""" else ""}
                 </div>
                 <div class="tiny muted" id="ai-${j.key}-inactive" style="margin-top:10px;display:none"></div>
                 <div class="tiny muted" id="ai-${j.key}-spent" style="margin-top:10px"></div>

@@ -2346,28 +2346,60 @@ private fun renderAgeRatingCascade() {
         li.className = "rc-item" + (if (i == 0) " top" else "")
         li.setAttribute("draggable", "true")
 
+        // DEB-8241 (FR-3, FR-5) — one DOM for both layouts: `.rcp-head` and `.rcp-meta` are `display: contents` above the
+        // switch width and the row's two lines below it (wf.css). `.rc-actions` stays a direct child of the li.
+        val head = document.createElement("span"); head.className = "rcp-head"
+        val meta = document.createElement("span"); meta.className = "rcp-meta"
         val grip = document.createElement("span"); grip.className = "rc-grip"; grip.textContent = "⠿"
         val ord = document.createElement("span"); ord.className = "rc-ord"; ord.textContent = (i + 1).toString()
         val ccEl = document.createElement("span"); ccEl.className = "rc-cc"; ccEl.textContent = region.code
-        val nameEl = document.createElement("span"); nameEl.className = "rc-name"; nameEl.textContent = region.name
+        val nameEl = document.createElement("span"); nameEl.className = "rc-name rcp-name"; nameEl.textContent = region.name
         val sysEl = document.createElement("span"); sysEl.className = "rc-sys"; sysEl.textContent = region.system
         val scaleEl = document.createElement("span"); scaleEl.className = "rc-scale"
         scaleEl.innerHTML = region.scale.joinToString("") { "<span>${it}</span>" }
-        li.appendChild(grip); li.appendChild(ord); li.appendChild(ccEl); li.appendChild(nameEl); li.appendChild(sysEl); li.appendChild(scaleEl)
+        val last = ageRatingCascade.size - 1
+        val moveUp = { if (i > 0) { ageRatingCascade.add(i - 1, ageRatingCascade.removeAt(i)); renderAgeRatingCascade() } }
+        val moveDown = { if (i < last) { ageRatingCascade.add(i + 1, ageRatingCascade.removeAt(i)); renderAgeRatingCascade() } }
+        val remove = { ageRatingCascade.removeAt(i); renderAgeRatingCascade() }
+        val moveTop = { if (i > 0) { ageRatingCascade.add(0, ageRatingCascade.removeAt(i)); renderAgeRatingCascade() } }
+        head.appendChild(grip); head.appendChild(ord); head.appendChild(ccEl); head.appendChild(nameEl)
+        // FR-4 — the ⋯ and its popover: the shipped `.menu-wrap` / `.menu-btn` / `.menu` / `.menu-item`, wired by muWireMenus() below.
+        val more = document.createElement("span") as HTMLElement; more.className = "menu-wrap rcp-more"
+        val moreBtn = document.createElement("span"); moreBtn.className = "rc-btn rcp-more-btn menu-btn"; moreBtn.textContent = "⋯"
+        moreBtn.setAttribute("title", "More actions")
+        val menu = document.createElement("span"); menu.className = "menu rcp-menu"
+        listOf(
+            Triple("⤒", "Move to top", i == 0) to moveTop,
+            Triple("▲", "Move up", i == 0) to moveUp,
+            Triple("▼", "Move down", i == last) to moveDown,
+            Triple("✕", "Remove", false) to remove,
+        ).forEach { (item, act) ->
+            val (glyph, label, disabled) = item
+            val mi = document.createElement("span") as HTMLElement
+            mi.className = "menu-item rcp-mi" + (if (label == "Remove") " rcp-mi-bad" else "") + (if (disabled) " dis" else "")
+            val ic = document.createElement("span"); ic.className = "mi-ic"; ic.textContent = glyph
+            mi.appendChild(ic); mi.appendChild(document.createTextNode(label))
+            mi.addEventListener("click") { act() }
+            menu.appendChild(mi)
+        }
+        more.appendChild(moreBtn); more.appendChild(menu)
+        head.appendChild(more)
+        meta.appendChild(sysEl); meta.appendChild(scaleEl)
         if (i == 0) {
             val tag = document.createElement("span"); tag.className = "rc-top-tag"; tag.textContent = "shown by default"
-            li.appendChild(tag)
+            meta.appendChild(tag)
         }
+        li.appendChild(head); li.appendChild(meta)
         val actions = document.createElement("span"); actions.className = "rc-actions"
         val up = document.createElement("span") as HTMLElement
         up.className = "rc-btn up" + (if (i == 0) " dis" else ""); up.textContent = "▲"; up.title = "Move up"
-        up.addEventListener("click") { if (i > 0) { ageRatingCascade.add(i - 1, ageRatingCascade.removeAt(i)); renderAgeRatingCascade() } }
+        up.addEventListener("click") { moveUp() }
         val down = document.createElement("span") as HTMLElement
-        down.className = "rc-btn down" + (if (i == ageRatingCascade.size - 1) " dis" else ""); down.textContent = "▼"; down.title = "Move down"
-        down.addEventListener("click") { if (i < ageRatingCascade.size - 1) { ageRatingCascade.add(i + 1, ageRatingCascade.removeAt(i)); renderAgeRatingCascade() } }
+        down.className = "rc-btn down" + (if (i == last) " dis" else ""); down.textContent = "▼"; down.title = "Move down"
+        down.addEventListener("click") { moveDown() }
         val rm = document.createElement("span") as HTMLElement
         rm.className = "rc-btn rm"; rm.textContent = "✕"; rm.title = "Remove"
-        rm.addEventListener("click") { ageRatingCascade.removeAt(i); renderAgeRatingCascade() }
+        rm.addEventListener("click") { remove() }
         actions.appendChild(up); actions.appendChild(down); actions.appendChild(rm)
         li.appendChild(actions)
 
@@ -2386,6 +2418,7 @@ private fun renderAgeRatingCascade() {
         }
         listEl.appendChild(li)
     }
+    muWireMenus(listEl)   // DEB-8241 (FR-4) — the rows were just rebuilt, so their ⋯ menus are wired again
     renderAgeRatingMenu()
 }
 

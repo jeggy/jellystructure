@@ -1,0 +1,232 @@
+import { test, expect, Browser, BrowserContext, Page } from "@playwright/test";
+
+/**
+ * DEB-8267 (specs/requirements/settings-age-ratings-and-ai-fit-a-phone.md, DEB-8241, FR-1..FR-10) — Settings ▸ Metadata's
+ * age-rating rows and Settings ▸ AI's job cards fit a phone, and a desktop window is the row it always was.
+ *
+ * The cascade is edited in the page only (nothing here presses Save), so the shared test stack's config is never touched. The stand-in
+ * order is the round's `GB, US, SE, NL, DK`: the longest name, the longest board and the most codes. Real catalog values only.
+ */
+const JF_USER = process.env.JELLYFIN_USER ?? "admin";
+const JF_PASS = process.env.JELLYFIN_PASS ?? "password";
+const STAND_IN = ["GB", "US", "SE", "NL", "DK"];
+
+async function login(page: Page) {
+  await page.goto("/login");
+  await page.fill('[id="username"], input[name="username"], input[type="text"]', JF_USER);
+  await page.fill('[id="password"], input[name="password"], input[type="password"]', JF_PASS);
+  await page.click('button[type="submit"], button:has-text("Sign in"), button:has-text("Login")');
+  await expect(page.locator('.statgrid, h1:has-text("Dashboard")').first()).toBeVisible({ timeout: 15_000 });
+}
+
+/** Opens a Settings tab on a fresh load, so the page holds what the server holds. */
+async function openTab(page: Page, tab: "metadata" | "ai") {
+  await page.goto(`/#/settings?tab=${tab}`);
+  await page.reload();
+  await expect(page.locator(tab === "metadata" ? "#rc-list" : ".aim-box").first()).toBeVisible({ timeout: 15_000 });
+}
+
+/** Puts the in-page cascade into the stand-in order by the page's own controls: remove every row, then add each region in turn. */
+async function setStandInCascade(page: Page) {
+  await page.evaluate(() => {
+    let rm: HTMLElement | null;
+    while ((rm = document.querySelector("#rc-list .rc-actions .rm"))) rm.click();
+  });
+  for (const code of STAND_IN) {
+    await page.evaluate((c) => {
+      (document.getElementById("rc-add") as HTMLElement).click();
+      (document.querySelector(`#rc-menu [data-add="${c}"]`) as HTMLElement).click();
+    }, code);
+  }
+  await expect(page.locator("#rc-list .rc-item")).toHaveCount(STAND_IN.length);
+}
+
+const codes = (page: Page) => page.locator("#rc-list .rc-item .rc-cc").allTextContents();
+
+const PHONES = [
+  { name: "phone 375px", viewport: { width: 375, height: 667 } },
+  { name: "phone 412px", viewport: { width: 412, height: 915 } },
+];
+
+/** Every box in `root` that is drawn and reaches past the right edge of `root` (a closed popover is not drawn). */
+async function overflowing(page: Page, rootSelector: string) {
+  return page.evaluate((sel) => {
+    const out: string[] = [];
+    for (const root of Array.from(document.querySelectorAll(sel))) {
+      const edge = root.getBoundingClientRect().right + 0.5;
+      for (const el of Array.from(root.querySelectorAll("*"))) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        if (r.right > edge) out.push(`${el.tagName.toLowerCase()}.${(el as HTMLElement).className} right=${r.right.toFixed(1)} > ${edge.toFixed(1)}`);
+      }
+    }
+    return out;
+  }, rootSelector);
+}
+
+test.describe.serial("Settings on a phone — age ratings and the AI cards (DEB-8267)", () => {
+  let storage: Awaited<ReturnType<BrowserContext["storageState"]>>;
+  test.beforeAll(async ({ browser }: { browser: Browser }) => {
+    const ctx = await browser.newContext();
+    await login(await ctx.newPage());
+    storage = await ctx.storageState();
+    await ctx.close();
+  });
+
+  for (const vp of PHONES) {
+    test(`${vp.name} — both tabs fit, nothing past a card's right edge (FR-1)`, async ({ browser }) => {
+      const ctx = await browser.newContext({ storageState: storage, viewport: vp.viewport, hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+
+      await openTab(page, "metadata");
+      await setStandInCascade(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(vp.viewport.width);
+      expect(await overflowing(page, "#sect-ageratings")).toEqual([]);
+      // the codes are a wrapping line, never a column: every code chip of a row sits within one chip's height of the first
+      const spread = await page.evaluate(() =>
+        Array.from(document.querySelectorAll("#rc-list .rc-scale")).map((s) => {
+          const tops = Array.from(s.children).map((c) => c.getBoundingClientRect().top);
+          return Math.max(...tops) - Math.min(...tops);
+        }),
+      );
+      for (const s of spread) expect(s).toBeLessThan(60);
+
+      await openTab(page, "ai");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(vp.viewport.width);
+      expect(await overflowing(page, ".aim-box")).toEqual([]);
+      await ctx.close();
+    });
+
+    test(`${vp.name} — the ⋯ menu: 44 px, Move to top, disabled on row 1, Remove (FR-3, FR-4)`, async ({ browser }) => {
+      const ctx = await browser.newContext({ storageState: storage, viewport: vp.viewport, hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+      await openTab(page, "metadata");
+      await setStandInCascade(page);
+
+      // line 1 is the ordinal, the code, the name and the ⋯; ▲ ▼ ✕ and the grip are gone from the narrow row
+      const row3 = page.locator("#rc-list .rc-item").nth(2);
+      await expect(row3.locator(".rc-actions")).toBeHidden();
+      await expect(row3.locator(".rc-grip")).toBeHidden();
+      await expect(row3.locator(".rc-name")).toBeVisible();
+      const more = row3.locator(".rcp-more-btn");
+      await expect(more).toHaveAttribute("title", "More actions");
+      const box = (await more.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+
+      await more.tap();
+      const menu = row3.locator(".rcp-menu");
+      await expect(menu).toBeVisible();
+      const items = menu.locator(".rcp-mi");
+      await expect(items).toHaveText(["⤒Move to top", "▲Move up", "▼Move down", "✕Remove"]);
+      for (let i = 0; i < 4; i++) expect((await items.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // the open popover paints over the rows below it, so the tap on its last item lands on it and not on row 5
+      const last = (await items.nth(3).boundingBox())!;
+      const hit = await page.evaluate(([x, y]) => (document.elementFromPoint(x, y) as HTMLElement).closest(".rcp-mi")?.textContent, [last.x + last.width / 2, last.y + last.height / 2]);
+      expect(hit).toContain("Remove");
+
+      // Move to top: row 3 (SE) becomes row 1 — ordinal 1, shown by default — and the rest keep their order
+      await items.nth(0).tap();
+      expect(await codes(page)).toEqual(["SE", "GB", "US", "NL", "DK"]);
+      const first = page.locator("#rc-list .rc-item").first();
+      await expect(first.locator(".rc-ord")).toHaveText("1");
+      await expect(first.locator(".rc-top-tag")).toHaveText("shown by default");
+      await expect(page.locator("#rc-list .rc-top-tag")).toHaveCount(1);
+
+      // on row 1, Move to top and Move up are disabled and do nothing; Move down and Remove are live
+      await first.locator(".rcp-more-btn").tap();
+      const m1 = first.locator(".rcp-menu .rcp-mi");
+      await expect(m1.nth(0)).toHaveClass(/\bdis\b/);
+      await expect(m1.nth(1)).toHaveClass(/\bdis\b/);
+      await expect(m1.nth(2)).not.toHaveClass(/\bdis\b/);
+      await expect(m1.nth(3)).not.toHaveClass(/\bdis\b/);
+      await m1.nth(0).dispatchEvent("click");
+      expect(await codes(page)).toEqual(["SE", "GB", "US", "NL", "DK"]);
+
+      // Move down swaps with the one below; the last row's Move down is disabled
+      await m1.nth(2).tap();
+      expect(await codes(page)).toEqual(["GB", "SE", "US", "NL", "DK"]);
+      await page.locator("#rc-list .rc-item").last().locator(".rcp-more-btn").tap();
+      await expect(page.locator("#rc-list .rc-item").last().locator(".rcp-mi").nth(2)).toHaveClass(/\bdis\b/);
+
+      // Remove, in --bad, takes the region out of the in-page cascade
+      await page.locator("#rc-list .rc-item").last().locator(".rcp-mi").nth(3).tap();
+      expect(await codes(page)).toEqual(["GB", "SE", "US", "NL"]);
+      await ctx.close();
+    });
+  }
+
+  test("desktop 1280px — the row is the shipped row: same boxes, no ⋯, ▲ ▼ ✕ shown (FR-5)", async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: storage, viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await openTab(page, "metadata");
+    await setStandInCascade(page);
+
+    await expect(page.locator("#rc-list .rcp-more").first()).toBeHidden();
+    await expect(page.locator("#rc-list .rc-actions .rc-btn")).toHaveCount(STAND_IN.length * 3);
+    await expect(page.locator("#rc-list .rc-actions").first()).toBeVisible();
+    await expect(page.locator("#rc-list .rc-item").first()).toHaveAttribute("draggable", "true");
+
+    // The boxes the shipped row drew. The parent commit's row was flat — grip · ordinal · code · name · board · codes · tag · ▲▼✕, all
+    // children of the li — so the same DOM is rebuilt flat here (wrappers unwrapped in that order) and measured again: the numbers are the
+    // parent's by construction, taken in the same browser, font and window, and so cannot drift with a renderer the way a recorded figure would.
+    const measure = (flat: boolean) =>
+      page.evaluate((flatten) => {
+        const li = document.querySelector("#rc-list .rc-item") as HTMLElement;
+        if (flatten) {
+          const order = [".rc-grip", ".rc-ord", ".rc-cc", ".rc-name", ".rc-sys", ".rc-scale", ".rc-top-tag", ".rc-actions"];
+          const kids = order.map((s) => li.querySelector(s) as HTMLElement).filter(Boolean);
+          li.querySelectorAll(".rcp-head, .rcp-meta").forEach((w) => w.remove());
+          kids.forEach((k) => li.appendChild(k));
+        }
+        const base = li.getBoundingClientRect();
+        return Array.from(li.querySelectorAll(".rc-grip, .rc-ord, .rc-cc, .rc-name, .rc-sys, .rc-scale, .rc-top-tag, .rc-actions")).map((el) => {
+          const r = el.getBoundingClientRect();
+          return { cls: (el as HTMLElement).className.split(" ")[0], x: +(r.left - base.left).toFixed(2), y: +(r.top - base.top).toFixed(2), w: +r.width.toFixed(2), h: +r.height.toFixed(2) };
+        }).sort((a, b) => a.x - b.x || a.cls.localeCompare(b.cls));
+      }, flat);
+    const wrapped = await measure(false);
+    expect(wrapped.map((b) => b.cls)).toEqual(["rc-grip", "rc-ord", "rc-cc", "rc-name", "rc-sys", "rc-scale", "rc-top-tag", "rc-actions"]);
+    const flat = await measure(true);
+    expect(wrapped).toEqual(flat);
+    await ctx.close();
+  });
+
+  test("desktop 1280px — the Model select is 340 px and the controls are the shipped widths (FR-7)", async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: storage, viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await openTab(page, "ai");
+    const w = (id: string) => page.locator(id).evaluate((el) => el.getBoundingClientRect().width);
+    expect(await w("#ai-rerank-model")).toBe(340);
+    expect(await w("#ai-rerank-effort")).toBe(120);
+    expect(await w("#ai-rerank-limit")).toBe(110);
+    expect(await w("#ai-autofetch-turns")).toBe(110);
+    // no inline width is left to beat (FR-7)
+    expect(await page.locator(".aim-row [style*='width']").count()).toBe(0);
+    // one line of controls on a desktop card: the four share a row
+    const tops = await page.locator("#ai-rerank-model, #ai-rerank-effort, #ai-rerank-limit").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+    await ctx.close();
+  });
+
+  test("phone 375px — Model takes the card's width, Effort and Limit sit two to a line (FR-6)", async ({ browser }) => {
+    const ctx = await browser.newContext({ storageState: storage, viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await openTab(page, "ai");
+    const card = page.locator(".aim-box").first();
+    const cw = (await card.boundingBox())!.width;
+    const content = cw - 2 - 32; // the card's border and its 16 px side padding
+    const model = (await page.locator("#ai-rerank-model").boundingBox())!;
+    expect(Math.abs(model.width - content)).toBeLessThan(1.5);
+    const eff = (await page.locator("#ai-rerank-effort").boundingBox())!;
+    const lim = (await page.locator("#ai-rerank-limit").boundingBox())!;
+    expect(Math.abs(eff.y - lim.y)).toBeLessThan(2); // two to a line
+    expect(eff.width).toBeLessThan(content / 2 + 1);
+    // Auto-fetch's Steps is alone on its line at half width, not stretched
+    const steps = (await page.locator("#ai-autofetch-turns").boundingBox())!;
+    const autoLimit = (await page.locator("#ai-autofetch-limit").boundingBox())!;
+    expect(steps.y).toBeGreaterThan(autoLimit.y + 20);
+    expect(steps.width).toBeLessThan(content / 2 + 1);
+    await ctx.close();
+  });
+});

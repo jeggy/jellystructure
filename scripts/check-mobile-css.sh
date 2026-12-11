@@ -146,9 +146,49 @@ check "$WF" "activity job row (.jobrow)"    ".jobrow {"
 check "$WF" "activity job-queue block (.jq-*)" ".jq-"
 # Dashboard/Library hero thumbnail.
 check "$WF" "hero thumbnail (.hero-thumb)" ".hero-thumb {"
+# DEB-8242 (FR-3) — the shared title-page banner and its phone stack. The leading `html` on every
+# selector of the phone block is load-bearing, not style: `.mu-note` is defined in music.css, which
+# loads AFTER wf.css at the same specificity, so a bare `.mu-note { display: grid }` in a media query
+# loses on source order and the album's banners keep the desktop three-part layout at 375 px. A media
+# query adds no specificity. Guarding the `html` form is guarding the fix.
+check "$WF" "shared title-page banner (.pnote)" ".pnote {"
+check "$WF" "banner ✕ keeps 1rem rather than inheriting the note's type, FR-3" \
+  ".pnote > .x { cursor: pointer; color: var(--ink-soft); flex: none; font-size: 1rem; }"
+check "$WF" "banners stack on a phone, and the album's .mu-note with them, FR-3" \
+  "html .pnote, html .mu-note {"
+check "$WF" "stacked banner puts the sentence on its own row, FR-3" \
+  "html .pnote > .t,     html .mu-note > .t     { grid-column: 1 / -1; }"
 # Settings — age-rating cascade editor (Phase 155).
 check "$WF" "age-rating cascade list (.rc-list)" ".rc-list {"
 check "$WF" "age-rating cascade item (.rc-item)" ".rc-item {"
+# DEB-8241 (FR-2..FR-5, FR-9) — the age-rating row on a phone: option C, two lines and a ⋯ menu. The block sits at the END of
+# wf.css on purpose: `.rcp-more { display: none }` and `.rcp-mi`'s padding must beat the shared `.menu-wrap` / `.menu-item`
+# rules of the same specificity, which are defined after the `.rc-*` block, so moving it up draws the ⋯ on the desktop row.
+# `container-type` makes `.rc-list` a stacking context, so the :has() lift on the list is what keeps an open menu over the rows below.
+check "$WF" "age-rating list is a size container, FR-2" ".rc-list { container-type: inline-size; container-name: rclist; }"
+check "$WF" "age-rating row switches on the list's width: 680 px, measured over all ten regions, FR-2" \
+  "@container rclist (max-width: 679px) {"
+check "$WF" "the wrappers vanish on desktop, FR-5" ".rcp-head, .rcp-meta { display: contents; }"
+check "$WF" "desktop row order is restored from the wrappers, FR-5" ".rc-item > .rcp-meta > .rc-top-tag { order: 7; }"
+check "$WF" "the ⋯ is not drawn on the desktop row, FR-5" ".rcp-more { display: none; }"
+check "$WF" "the ⋯ is drawn on the narrow row, FR-3" ".rcp-more { display: inline-flex; order: 5; margin-left: auto; flex: none; }"
+check "$WF" "narrow row hides ▲▼✕, FR-3" ".rc-item > .rc-actions { display: none; }"
+check "$WF" "narrow row's second line is indented under the code chip, FR-3" "padding-left: 32px;"
+check "$WF" "⋯ is 44 × 44, FR-3" "width: 44px; height: 44px; border-radius: var(--radius-s);"
+check "$WF" "menu items are 44 px tall, FR-4" "align-items: center; min-height: 44px; padding: 0 12px; font-size: .88rem;"
+check "$WF" "Remove is --bad, FR-4" ".rcp-mi-bad, .rcp-mi-bad .mi-ic { color: var(--bad); opacity: 1; }"
+check "$WF" "a disabled menu item is faded and inert, FR-4" ".rcp-mi.dis { opacity: .3; pointer-events: none; }"
+check "$WF" "an open ⋯ lifts the list over the rows below it, FR-4" ".rc-list:has(.rcp-more.open) { position: relative; z-index: 30; }"
+# DEB-8241 (FR-6, FR-7) — the AI job card. The three widths LEFT SettingsAi.kt's inline styles for these classes, because an inline
+# width cannot be beaten from a stylesheet without !important, and the inline 340 px is why the card was 392 px wide at 375.
+check "$WF" "AI job card is a size container, FR-6" ".aim-box { container-type: inline-size; container-name: aicard; }"
+check "$WF" "AI Model is 340 px at desktop width, FR-7" ".aim-row .aim-model  { width: 340px; max-width: 100%; }"
+check "$WF" "AI Effort is 120 px at desktop width, FR-7" ".aim-row .aim-effort { width: 120px; }"
+check "$WF" "AI Monthly limit and Steps are 110 px at desktop width, FR-7" ".aim-row .aim-steps  { width: 110px; }"
+check "$WF" "AI card goes to one column of full-width Model + two-up fields below 598 px, FR-6" \
+  "@container aicard (max-width: 597px) {"
+check "$WF" "AI Effort, Limit and Steps take half a line each, FR-6" ".aim-row .aim-f      { flex: 0 1 calc(50% - 7px); min-width: 0; }"
+check "$WF" "AI Model takes the whole line, FR-6" ".aim-row .aim-f-wide { flex: 0 1 100%; }"
 # DEB-6461 (DEB-6297, FR-5) — the Age rating card's stepper popover joins the :has() lift list. Without
 # it the card holding an open stepper keeps its own stacking context and the NEXT card paints over the
 # popover and takes its clicks (the DEB-5688 FR-3 class of bug). One token, easy to lose in a copy.
