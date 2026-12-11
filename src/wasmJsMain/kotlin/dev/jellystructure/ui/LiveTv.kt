@@ -66,35 +66,6 @@ fun renderLiveTv(container: Element, scope: CoroutineScope) {
 private fun renderLiveTvFull(container: Element, scope: CoroutineScope) {
     val ov = ltvOverview
     container.innerHTML = """
-    <style>
-      .tvlogo { width:46px;height:32px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;
-        color:#fff;font-weight:700;font-family:'Space Grotesk',sans-serif;font-size:13px;letter-spacing:.5px;flex:none;
-        box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);background:linear-gradient(135deg,#3b2a78,#15102e); }
-      .lineup { width:100%;border-collapse:collapse; }
-      .lineup th { text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-soft);
-        font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line); }
-      .lineup td { padding:10px;border-bottom:1px solid var(--line);vertical-align:middle; }
-      .lineup tr:hover td { background:var(--hi-soft); }
-      .lineup tr.off td { opacity:.5; }
-      .lineup tr.removed td { opacity:.55;background:color-mix(in srgb,var(--bad) 10%,transparent); }
-      .lineup .cnum { font-family:'JetBrains Mono',monospace;font-size:.9rem;color:var(--ink);width:54px; }
-      .lineup .cname { font-weight:600;font-size:.95rem; }
-      .lineup .ord { display:inline-flex;flex-direction:column;gap:1px; }
-      .lineup .ord button { width:22px;height:16px;border:1px solid var(--line-2);background:var(--fill-2);color:var(--ink-soft);
-        border-radius:5px;cursor:pointer;font-size:.6rem;line-height:1;display:flex;align-items:center;justify-content:center; }
-      .lineup .ord button:hover { border-color:var(--hi);color:var(--hi); }
-      .lineup .catinput { width:110px;font-size:.78rem;padding:5px 7px;border-radius:6px;border:1px solid var(--line-2);background:var(--fill-2);color:var(--ink); }
-      .lineup .nameinput { flex:1;min-width:0;padding:6px 9px;border-radius:6px;border:1px solid var(--line-2);background:var(--fill-2);color:var(--ink); }
-      .lineup .catinput:focus, .lineup .nameinput:focus { outline:none;border-color:var(--hi); }
-      .ltv-filterrow { display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:14px 0 6px; }
-      .ltv-filterrow .fchip { cursor:pointer; }
-      .ltv-filterrow .fchip.on { background:var(--hi);color:#fff;border-color:transparent; }
-      .ltv-searchwrap input { font:inherit;font-size:.85rem;padding:8px 12px;border-radius:9px;border:1px solid var(--line-2);
-        background:var(--fill-2);color:var(--ink);width:200px; }
-      .ltv-kv { display:flex;gap:26px;flex-wrap:wrap; }
-      .ltv-kv .k { font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-soft); }
-      .ltv-kv .v { font-size:1.15rem;font-weight:700;font-family:'Space Grotesk',sans-serif;margin-top:2px; }
-    </style>
     ${raviloPageBar("Ravilo · Live TV", "app config", """<span class="badge ${if (ov?.reachable == true) "ok" else "bad"}" title="Live TV is served by Jellyfin; jellystructure organizes how it appears in Ravilo.">${if (ov?.reachable == true) "● connected via Jellyfin" else "● not reachable"}</span><button id="ltv-refresh" class="btn sm ghost">⟲ Refresh from Jellyfin</button><span class="chip" style="gap:9px"><span class="tiny muted">Live TV in Ravilo</span><span class="toggle${if (ov?.enabled == true) " on" else ""}" id="ltv-master-toggle"></span></span>""")}
     <p class="page-sub">Ravilo watches Live TV through Jellyfin — <b>tuners and the program guide are configured in Jellyfin</b>. Here you choose <b>which channels appear in Ravilo</b>, set their number, logo &amp; order, and how often the guide refreshes. Per-user access (who sees Live TV, and which channels) lives in the <a href="#/ravilo?tab=layout">Ravilo config</a>.</p>
 
@@ -110,7 +81,7 @@ private fun renderLiveTvFull(container: Element, scope: CoroutineScope) {
         </div>
         <div class="note blue" style="margin-top:14px">The tuner (HDHomeRun / M3U) and EPG are managed in <b>Jellyfin ▸ Live TV</b>. Jellystructure reads the resulting channel list and guide — it never touches the tuner.</div>
       </div>
-      <div class="card" style="width:340px">
+      <div class="card ltv-guidecard">
         <h3 style="margin:0 0 4px;font-size:1.05rem">Guide</h3>
         <div id="ltv-guide" style="margin-top:12px">${guideScheduleField(scope)}</div>
         <span class="hint">How often jellystructure re-pulls now/next + the full schedule from Jellyfin's own guide.</span>
@@ -132,11 +103,13 @@ private fun renderLiveTvFull(container: Element, scope: CoroutineScope) {
         <span class="chip fchip${if (ltvFilter == "removed") " on" else ""}" data-f="removed">Unavailable</span>
         <span class="chip fchip${if (ltvFilter == "radio") " on" else ""}" data-f="radio">${radioMarkHtml()}Radio</span>
       </div>
-      <div class="tiny muted" style="margin:4px 0 12px">Drag order with ▲▼ · toggle to show a channel in Ravilo · category is a free-text label (Jellyfin doesn't provide one). Hidden channels stay in Jellyfin — they just don't appear on the TV.</div>
-      <table class="lineup">
-        <thead><tr><th style="width:44px">Order</th><th style="width:64px">In&nbsp;Ravilo</th><th style="width:60px">#</th><th>Channel</th><th style="width:86px">Type</th><th style="width:130px">Category</th><th style="width:90px">Guide</th><th style="width:160px">Status</th></tr></thead>
-        <tbody id="ltv-body"></tbody>
-      </table>
+      <div class="tiny muted" style="margin:4px 0 12px">Reorder with ▲▼ · toggle to show a channel in Ravilo · category is a free-text label (Jellyfin doesn't provide one). Hidden channels stay in Jellyfin — they just don't appear on the TV.</div>
+      <div class="ltv-tablebox">
+        <table class="lineup">
+          <thead><tr><th style="width:44px">Order</th><th style="width:64px">In&nbsp;Ravilo</th><th style="width:60px">#</th><th>Channel</th><th style="width:130px">Type</th><th style="width:130px">Category</th><th style="width:90px">Guide</th><th style="width:160px">Status</th></tr></thead>
+          <tbody id="ltv-body"></tbody>
+        </table>
+      </div>
       <div class="tiny muted" id="ltv-more" style="margin-top:12px"></div>
     </div>
     """.trimIndent()
@@ -205,7 +178,7 @@ private fun renderLineupBody() {
         // The mark's own 7 px of air is the gap to the name, so mark and field sit in one gap-less flex pair.
         val nameField = if (c.kind == "radio") """<span class="row center" style="flex:1;min-width:0;gap:0">${radioMarkHtml()}$nameInput</span>""" else nameInput
         val typeSelect = """<select class="catinput" data-kind="${c.channelId}"><option value="tv"${if (c.kind != "radio") " selected" else ""}>TV</option><option value="radio"${if (c.kind == "radio") " selected" else ""}>Radio</option></select>"""
-        val actions = if (c.unavailable) """<button class="btn sm" style="background:var(--bad);color:#fff;border-color:var(--bad)" data-rm="${c.channelId}">Remove from layout</button>"""
+        val actions = if (c.unavailable) """<span class="badge bad ltv-gone-say">No longer in Jellyfin</span><button class="btn sm" style="background:var(--bad);color:#fff;border-color:var(--bad)" data-rm="${c.channelId}">Remove from layout</button>"""
             else statusCellHtml(c)
         """<tr class="$rowCls" data-id="${c.channelId}">
              <td><span class="ord"><button data-up="${c.channelId}">▲</button><button data-dn="${c.channelId}">▼</button></span></td>

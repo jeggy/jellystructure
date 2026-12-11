@@ -369,6 +369,27 @@ check "$WF" "radio mark: takes the chip's own ink and gap in the filter row (.ch
 check "$WF" "lineup: a hidden row still badged new is drawn at full strength (FR-12)" \
   ".lineup tr.off.new td { opacity: 1; }"
 
+# DEB-8273 (DEB-8239, A4/B4–B10/D3, promoted 2026-12-12 from round `2026-12-11-livetv-lineup-on-a-phone`) —
+# the Live TV page fits a phone and its lineup fits its card on a desktop. The page-local <style> block
+# that used to carry the lineup's rules is gone from LiveTv.kt, so wf.css is the ONLY place any of these
+# lives: a sync that drops one draws a 894 px page that mobile Chrome zooms out to 45 %.
+check "$WF" "Live TV lineup: the moved cell rule (.lineup td), no longer page-local" \
+  ".lineup td { padding:10px;border-bottom:1px solid var(--line);vertical-align:middle; }"
+check "$WF" "Live TV: the Guide card's 340 px is a class, not an inline style (.ltv-guidecard)" \
+  ".ltv-guidecard { width: 340px; }"
+check "$WF" "Live TV: the Guide card takes the column on a phone" \
+  ".ltv-guidecard { width: auto; flex: 1 1 100%; }"
+check "$WF" "Live TV: the lineup's name field takes the Channel column's width, not its default size (B9)" \
+  ".lineup .nameinput { width: 0; }"
+check "$WF" "Live TV: the lineup scrolls inside its own box between 641 and 1279 px (B9, .ltv-tablebox)" \
+  ".ltv-tablebox { overflow-x: auto; }"
+check "$WF" "Live TV: the No-longer-in-Jellyfin badge is phone-only (B8)" \
+  ".ltv-gone-say { display: none; }"
+check "$WF" "Live TV on a phone: option A's card per channel, four grid columns (B5)" \
+  "grid-template-columns: 68px 86px minmax(0, 1fr) 44px;"
+check "$WF" "Live TV on a phone: a hidden or unavailable card is marked, not faded (B7)" \
+  ".lineup tr.removed td { opacity: 1; }"
+
 # Phase 223 — the segment editor's drag engine keeps its rules in the served segments.css; a sync that
 # drops them leaves touch users with 11 px handles, no bubble and an inert zoom strip.
 check "$SEGCSS" "Phase 223 coarse-pointer hit areas" "@media (pointer:coarse){.sx .track{height:56px}"
