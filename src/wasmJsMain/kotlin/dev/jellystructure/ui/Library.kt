@@ -216,7 +216,7 @@ fun renderLibrary(container: Element, scope: CoroutineScope, query: Map<String, 
           <button id="lib-clear" class="chip" style="display:none">✕ Clear filters</button>
           <a id="lib-collections" class="chip" href="#/jellyfin-collections" title="Hand-made collections, kept in Jellyfin">Jellyfin collections →</a>
           <span class="spacer" style="flex:1"></span>
-          <select id="lib-sort" class="input" style="width:auto;font-size:.83rem;">
+          <select id="lib-sort" class="input input-fs83" style="width:auto;">
             <option value="">recently added ▾</option>
             <option value="title">title A–Z</option>
             <option value="year">year newest first</option>

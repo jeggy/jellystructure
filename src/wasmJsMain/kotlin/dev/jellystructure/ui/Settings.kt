@@ -618,7 +618,7 @@ ${processingSectionHtml()}
               <div class="field" style="margin-top:14px">
                 <label>Where Jellyfin should reach this install</label>
                 <div style="display:flex;gap:8px">
-                  <input id="ingest-reach-url" class="input mono" type="text" placeholder="http://192.0.2.10:9505" style="width:100%;font-size:.78rem">
+                  <input id="ingest-reach-url" class="input mono input-fs78" type="text" placeholder="http://192.0.2.10:9505" style="width:100%;">
                   <button id="ingest-reach-url-save" class="btn sm ghost">Save</button>
                 </div>
                 <span class="hint">The address <b>Jellyfin itself</b> can reach — not necessarily what your browser sees here. Required before "Set up Jellyfin webhook" can complete.</span>
@@ -2226,10 +2226,10 @@ private fun renderRequestLanguageRows() {
           <input class="input rl-f" data-f="label" data-i="$i" value="${intent.label.esc()}" placeholder="Label" style="width:110px" title="Shown on TV, e.g. Dansk">
           <input class="input rl-f" data-f="flag" data-i="$i" value="${intent.flag.esc()}" placeholder="cc" style="width:52px" title="ISO-639-1 language code for the flag, e.g. da — blank = original-language flag">
           <input class="input rl-f" data-f="base_profile" data-i="$i" value="${intent.baseProfile.esc()}" placeholder="Base profile" style="width:130px" title="An existing Radarr/Sonarr quality profile name to clone">
-          <input class="input rl-f" data-f="match" data-i="$i" value="${intent.match.esc()}" placeholder="Release-title regex (blank = use base profile as-is)" style="flex:1;min-width:220px;font-family:'JetBrains Mono',monospace;font-size:.82rem">
+          <input class="input rl-f input-fs82" data-f="match" data-i="$i" value="${intent.match.esc()}" placeholder="Release-title regex (blank = use base profile as-is)" style="flex:1;min-width:220px;font-family:'JetBrains Mono',monospace;">
           <label class="tiny row center" style="gap:4px;white-space:nowrap;cursor:pointer"><input type="checkbox" class="rl-f" data-f="strict" data-i="$i"${if (intent.strict) " checked" else ""}> strict</label>
           <label class="tiny row center" style="gap:4px;white-space:nowrap;cursor:pointer"><input type="radio" name="rl-default" class="rl-f" data-f="default" data-i="$i"${if (intent.default) " checked" else ""}> default</label>
-          <button class="btn sm ghost" data-act="rl-remove" data-i="$i" type="button">✕</button>
+          <button class="btn sm ghost btn-ico" data-act="rl-remove" data-i="$i" type="button">✕</button>
         </div>"""
     }.joinToString("")
 
@@ -2781,10 +2781,10 @@ private fun renderQbPathMappings() {
     }
     container.innerHTML = qbPathMappings.mapIndexed { i, m ->
         """<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;" data-qb-mapping="$i">
-             <input class="input qb-local" style="flex:1;font-size:.82rem;" placeholder="local path" value="${m.local.esc()}">
+             <input class="input qb-local input-fs82" style="flex:1;" placeholder="local path" value="${m.local.esc()}">
              <span class="muted tiny">→</span>
-             <input class="input qb-remote" style="flex:1;font-size:.82rem;" placeholder="remote path" value="${m.remote.esc()}">
-             <button class="btn sm ghost qb-remove-mapping" data-idx="$i" style="flex-shrink:0;">✕</button>
+             <input class="input qb-remote input-fs82" style="flex:1;" placeholder="remote path" value="${m.remote.esc()}">
+             <button class="btn sm ghost qb-remove-mapping btn-ico" data-idx="$i" style="flex-shrink:0;">✕</button>
            </div>"""
     }.joinToString("")
     container.querySelectorAll(".qb-local,.qb-remote").let { nodes ->

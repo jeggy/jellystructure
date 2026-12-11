@@ -42,8 +42,8 @@ private fun buildMetadataShell(activeTab: String): String {
         <div class="pagebar">
           <h1>Metadata</h1>
           <span class="spacer"></span>
-          <input id="metadata-filter" class="input" type="search" placeholder="Filter…" autocomplete="off" style="width:160px;font-size:.85rem">
-          <select id="metadata-sort" class="input" style="width:130px;font-size:.85rem">
+          <input id="metadata-filter" class="input input-fs85" type="search" placeholder="Filter…" autocomplete="off" style="width:160px;">
+          <select id="metadata-sort" class="input input-fs85" style="width:130px;">
             <option value="count">Most items</option>
             <option value="name">A–Z</option>
           </select>
@@ -284,10 +284,10 @@ private fun renderTagsTab(data: TagsResponse): String = buildString {
     }
     if (data.otherTags.isNotEmpty()) {
         append("""<h3 style="font-size:.9rem;font-weight:600;margin:0 0 10px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.06em">Other tags</h3>""")
-        append("""<div style="display:flex;flex-wrap:wrap;gap:6px">""")
+        append("""<div class="tag-cloud">""")
         for (tag in data.otherTags) {
             val encOther = dev.jellystructure.encodeURIComponent(tag.name)
-            append("""<a href="#/library?tags=$encOther" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:99px;background:var(--fill-2);border:1px solid var(--line);font-size:.8rem;color:var(--ink);text-decoration:none;cursor:pointer">${tag.name}<span style="font-size:.72rem;color:var(--ink-soft)">${tag.count}</span></a>""")
+            append("""<a href="#/library?tags=$encOther" class="chip tag-pill">${tag.name}<span style="font-size:.72rem;color:var(--ink-soft)">${tag.count}</span></a>""")
         }
         append("</div>")
     }
@@ -683,7 +683,7 @@ private fun renderTrackersTab(trackers: List<TrackerEntry>, groups: List<Detecte
             append("""<span class="tiny muted">seen in <b>${g.torrentCount}</b> torrent${if (g.torrentCount != 1) "s" else ""}</span>""")
             append("""<span class="spacer"></span>""")
             if (trackers.isNotEmpty()) {
-                append("""<select class="input trk-assign-select" style="font-size:.78rem;padding:2px 8px;height:auto;width:auto" data-hosts="$hostsAttr">""")
+                append("""<select class="input trk-assign-select input-fs78" style="padding:2px 8px;height:auto;width:auto" data-hosts="$hostsAttr">""")
                 append("""<option value="">Assign to…</option>""")
                 trackers.forEach { t -> append("""<option value="${t.name.esc()}">${t.name.esc()}</option>""") }
                 append("</select>")
@@ -821,7 +821,7 @@ private fun showTrackerModal(content: HTMLElement, scope: CoroutineScope, existi
           </div>
           <div class="field">
             <label>Announce hosts <span class="tiny muted">— one per line; all mirrors of this tracker</span></label>
-            <textarea id="trk-hosts" class="input" rows="3" style="font-family:var(--font-mono);font-size:.78rem;resize:vertical;width:100%" placeholder="t.nordicswarm.org&#10;t.polarswarm.org">$hostLines</textarea>
+            <textarea id="trk-hosts" class="input input-fs78" rows="3" style="font-family:var(--font-mono);resize:vertical;width:100%" placeholder="t.nordicswarm.org&#10;t.polarswarm.org">$hostLines</textarea>
           </div>
           <div class="tiny muted" style="margin:-4px 0 8px;line-height:1.5;">Match is by host only — the passkey in the path differs per user and is ignored.</div>
           ${if (isEdit) """<div style="margin-bottom:10px"><button id="trk-delete" class="btn sm ghost" style="color:var(--bad)">Delete tracker</button></div>""" else ""}

@@ -359,7 +359,7 @@ private fun facetBar(d: MusicBrowseDto): String = buildString {
     }
     append("""<span class="spacer" style="flex:1"></span>""")
     if (muView == "albums") {
-        append("""<select id="mu-sort" class="input" style="width:auto;font-size:.83rem;">""")
+        append("""<select id="mu-sort" class="input input-fs83" style="width:auto;">""")
         for ((v, l) in listOf("" to "recently added ▾", "title" to "title A–Z", "year" to "year, newest first", "artist" to "artist A–Z"))
             append("""<option value="$v"${if ((muSort ?: "") == v) " selected" else ""}>$l</option>""")
         append("</select>")

@@ -171,7 +171,7 @@ internal fun edOpenCopies(scope: CoroutineScope, trackId: String, after: () -> U
     val panel = document.createElement("aside") as HTMLElement
     panel.id = "ed-panel"; panel.className = "mu-panel on"
     panel.setAttribute("aria-label", "Copies")
-    panel.innerHTML = """<div class="mu-ph"><h3>Copies</h3><span class="spacer"></span><span class="btn sm ghost" data-edx>✕</span></div><div class="mu-pbody"><span class="muted tiny">Loading…</span></div>"""
+    panel.innerHTML = """<div class="mu-ph"><h3>Copies</h3><span class="spacer"></span><span class="btn sm ghost btn-ico" data-edx>✕</span></div><div class="mu-pbody"><span class="muted tiny">Loading…</span></div>"""
     panel.addEventListener("click") { ev -> edPanelClick(ev.target as? Element ?: return@addEventListener, scope) }
     panel.addEventListener("input") { ev ->
         val inp = ev.target as? HTMLInputElement ?: return@addEventListener
@@ -199,7 +199,7 @@ private fun edPaint() {
     val panel = document.getElementById("ed-panel") as? HTMLElement ?: return
     val d = edPanelDto ?: return
     panel.innerHTML = buildString {
-        append("""<div class="mu-ph"><h3>${d.title.esc()}</h3><span class="tiny muted">${d.artist.esc()}</span><span class="spacer"></span><span class="btn sm ghost" data-edx>✕</span></div><div class="mu-pbody">""")
+        append("""<div class="mu-ph"><h3>${d.title.esc()}</h3><span class="tiny muted">${d.artist.esc()}</span><span class="spacer"></span><span class="btn sm ghost btn-ico" data-edx>✕</span></div><div class="mu-pbody">""")
         append("""<div class="mu-sec" style="margin-top:0">${if (d.copies.size > 1) "One song · ${d.copies.size} copies" else "One copy"}</div>""")
         for (c in d.copies) {
             val cover = c.albumId?.let { muImageStyle("/api/music/image/album/$it") } ?: muWordmarkStyle(c.album ?: d.title)

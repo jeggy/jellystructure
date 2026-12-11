@@ -57,7 +57,7 @@ internal fun vrOpenPanel(scope: CoroutineScope, trackId: String, after: () -> Un
     val panel = document.createElement("aside") as HTMLElement
     panel.id = "vr-panel"; panel.className = "mu-panel vr-panel on"
     panel.setAttribute("aria-label", "Version")
-    panel.innerHTML = """<div class="mu-ph"><h3>Version</h3><span class="spacer"></span><span class="btn sm ghost" data-vpx>✕</span></div><div class="mu-pbody"><span class="muted tiny">Loading…</span></div>"""
+    panel.innerHTML = """<div class="mu-ph"><h3>Version</h3><span class="spacer"></span><span class="btn sm ghost btn-ico" data-vpx>✕</span></div><div class="mu-pbody"><span class="muted tiny">Loading…</span></div>"""
     panel.addEventListener("click") { ev -> vrPanelClick(ev.target as? Element ?: return@addEventListener, scope) }
     document.body?.appendChild(scrim); document.body?.appendChild(panel)
     scope.launch {
@@ -83,7 +83,7 @@ private fun vrPaint() {
     val d = vrPanelDto ?: return
     val shown = d.rows.filter { it.on }.map { it.key }
     panel.innerHTML = buildString {
-        append("""<div class="mu-ph"><h3>Version</h3><span class="spacer"></span><span class="btn sm ghost" data-vpx>✕</span></div><div class="mu-pbody">""")
+        append("""<div class="mu-ph"><h3>Version</h3><span class="spacer"></span><span class="btn sm ghost btn-ico" data-vpx>✕</span></div><div class="mu-pbody">""")
         append("""<div class="vr-ph"><div class="ttl">${d.title.esc()}</div><div class="tiny muted">${listOfNotNull(d.artist.takeIf { it.isNotBlank() }, d.album, d.position?.let { "track $it" }).joinToString(" · ").esc()}</div>""")
         append("""<div class="vr-pv">${if (shown.isEmpty()) """<span class="tiny muted">No version — an ordinary recording shows nothing.</span>""" else vrChips(shown, 9)}</div></div>""")
         if (!d.matched) append("""<div class="mu-note"><div class="t"><b>Not matched yet.</b> Only the title can say anything. A match adds MusicBrainz’s answer, and what you tick here goes with the song.</div></div>""")

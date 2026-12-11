@@ -208,9 +208,9 @@ private fun renderOrderList(state: WizardState) {
              <span class="badge" style="min-width:24px;text-align:center;border-radius:999px;">${i + 1}</span>
              <span style="font-weight:500;">${lang.esc()}</span>
              <span class="spacer"></span>
-             <button class="btn sm ghost wiz-move-up" data-idx="$i" style="padding:2px 6px;" ${if (i == 0) "disabled" else ""}>▲</button>
-             <button class="btn sm ghost wiz-move-dn" data-idx="$i" style="padding:2px 6px;" ${if (i == state.targetOrder.lastIndex) "disabled" else ""}>▼</button>
-             <button class="btn sm ghost wiz-remove-lang" data-lang="$lang" style="padding:2px 6px;" ${if (state.targetOrder.size == 1) "disabled" else ""}>✕</button>
+             <button class="btn sm ghost wiz-move-up btn-ico" data-idx="$i" style="padding:2px 6px;" ${if (i == 0) "disabled" else ""}>▲</button>
+             <button class="btn sm ghost wiz-move-dn btn-ico" data-idx="$i" style="padding:2px 6px;" ${if (i == state.targetOrder.lastIndex) "disabled" else ""}>▼</button>
+             <button class="btn sm ghost wiz-remove-lang btn-ico" data-lang="$lang" style="padding:2px 6px;" ${if (state.targetOrder.size == 1) "disabled" else ""}>✕</button>
            </div>"""
     }.joinToString("")
     // update first-lang label

@@ -186,7 +186,7 @@ private fun abFacetBar(d: AudiobooksBrowseDto): String = buildString {
             append("""<div class="mu-fv${if (v.on) " on" else ""}${if (v.count == 0) " zero" else ""}" data-fk="${f.key}" data-fv="${v.value.esc()}"><span class="bx">${if (v.on) "✓" else ""}</span><span>${v.label.esc()}</span><span class="ct">${v.count}</span></div>""")
         append("</div></span>")
     }
-    append("""<span class="spacer" style="flex:1"></span><select id="ab-sort" class="input" style="width:auto;font-size:.83rem;">""")
+    append("""<span class="spacer" style="flex:1"></span><select id="ab-sort" class="input input-fs83" style="width:auto;">""")
     for ((v, l) in listOf("" to "recently added ▾", "title" to "title A–Z", "author" to "author A–Z", "series" to "series, in order"))
         append("""<option value="$v"${if ((abSort ?: "") == v) " selected" else ""}>$l</option>""")
     append("</select></div>")

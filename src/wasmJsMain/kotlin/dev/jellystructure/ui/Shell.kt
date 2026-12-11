@@ -658,7 +658,7 @@ private fun shellHtml(user: UserProfile, savedPref: String = "system"): String {
                 <span class="dot ok"></span> ${user.name}
               </div>
               <div class="row" style="margin-top:3px">
-                <a id="logout-btn" href="#" style="color:var(--ink-soft);font-size:.76rem;text-decoration:none">Sign out</a>
+                <a id="logout-btn" href="#">Sign out</a>
               </div>
             </div>
             <div style="padding:8px 0 4px">

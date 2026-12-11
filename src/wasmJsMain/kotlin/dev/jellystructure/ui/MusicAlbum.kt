@@ -138,7 +138,7 @@ private fun alBar(p: MusicAlbumPageDto): String {
         if (matched && locked) append("""<div class="menu-item mu-tip" style="opacity:.45;cursor:not-allowed"><span class="mi-ic">⟲</span><span>From MusicBrainz<span class="mi-sub">Locked — unlock to re-pull</span></span><span class="tp">This match is locked, so a re-pull would change nothing it filled. Unlock it first if MusicBrainz has something newer you want.</span></div>""")
         else if (matched) append("""<div class="menu-item" data-a="repull-mb"><span class="mi-ic">⟲</span><span>From MusicBrainz<span class="mi-sub">Re-read genres, credits and the release from its own ids</span></span></div>""")
         append("</div></span>")
-        append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn">⋯</span><div class="menu">""")
+        append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn btn-ico">⋯</span><div class="menu">""")
         if (matched || locked) append("""<div class="menu-item" data-a="lock"><span class="mi-ic">${if (locked) "🔓" else "🔒"}</span><span>${if (locked) "Unlock match" else "Lock match"}<span class="mi-sub">${if (locked) "Let the next run match it again" else "The next run leaves this match alone"}</span></span></div>""")
         if (matched) append("""<div class="menu-item" data-a="clear"><span class="mi-ic">✕</span><span>Clear match<span class="mi-sub">Forget the MusicBrainz ids and lock it; the fields it filled stay</span></span></div>""")
         append("""<div class="menu-item" data-a="find"><span class="mi-ic">⌕</span><span>${if (matched) "Change match…" else "Find match…"}<span class="mi-sub">Search MusicBrainz for this album</span></span></div>""")
@@ -716,7 +716,7 @@ private fun fmPaint() {
     val prevAr = (document.getElementById("fm-ar") as? HTMLInputElement)?.value
     val prevAl = (document.getElementById("fm-al") as? HTMLInputElement)?.value
     panel.innerHTML = buildString {
-        append("""<div class="mu-ph"><h3>${if (a.matchState == "needs_you") "Choose a match" else "Find a match"} · ${a.title.esc()}</h3><span class="spacer"></span><span class="btn sm ghost" data-f="close">✕</span></div><div class="mu-pbody">""")
+        append("""<div class="mu-ph"><h3>${if (a.matchState == "needs_you") "Choose a match" else "Find a match"} · ${a.title.esc()}</h3><span class="spacer"></span><span class="btn sm ghost btn-ico" data-f="close">✕</span></div><div class="mu-pbody">""")
         append("""<div class="mu-q3" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto"><div class="field"><label>Artist</label><input id="fm-ar" value="${(prevAr ?: artist.takeIf { !it.equals("Various Artists", true) } ?: "").esc()}"></div><div class="field"><label>Album — or a MusicBrainz URL</label><input id="fm-al" value="${(prevAl ?: fmPrefill ?: a.title).esc()}"></div><span class="btn" data-f="search">Search</span></div>""")
         append("""<div class="tiny muted" style="margin-top:6px;">Pre-filled from ${a.path?.let { "the folder <span class=\"mono\">${it.substringAfterLast('/').esc()}</span>" } ?: "the tags"}. Paste a <span class="mono">musicbrainz.org/release-group/…</span> or <span class="mono">/release/…</span> URL to take exactly that.</div>""")
         when {

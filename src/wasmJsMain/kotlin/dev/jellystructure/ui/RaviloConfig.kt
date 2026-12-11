@@ -305,7 +305,7 @@ private fun buildShell(): String {
               val sel = if (u.id == currentUserId) " selected" else ""
               """<option value="${u.id}"$sel>${u.displayName.htmlEsc()}</option>"""
           }
-          """<select id="rav-user-pick" class="input" style="width:auto;min-width:180px;font-size:.85rem">$selOpts</select>"""
+          """<select id="rav-user-pick" class="input input-fs85" style="width:auto;min-width:180px;">$selOpts</select>"""
       } else ""}
       <div class="tiny" id="rav-scope-hint" style="flex:1;color:var(--ink-soft)">
         ${if (currentScopeIsGlobal) "Default layout for all users. Any user without a custom layout sees this."
@@ -720,10 +720,10 @@ private fun renderHeroes(container: Element) {
             <div class="src">${meta.htmlEsc()}</div>
             $tagHtml
           </div>
-          <button class="btn sm ghost" data-hero-edit="$i" title="Edit badge &amp; tagline" style="flex-shrink:0;padding:4px 8px">✎</button>
+          <button class="btn sm ghost btn-ico hero-edit-btn" data-hero-edit="$i" title="Edit badge &amp; tagline" style="flex-shrink:0">✎</button>
           <span class="muted tiny" style="flex-shrink:0;font-size:.75rem">${if (h.enabled) "show" else "hidden"}</span>
           <span class="toggle$toggleCls" data-hero-tog="$i" style="cursor:pointer;flex-shrink:0"></span>
-          <button class="btn sm ghost" data-hero-del="$i" style="flex-shrink:0">✕</button>
+          <button class="btn sm ghost btn-ico" data-hero-del="$i" style="flex-shrink:0">✕</button>
         </div>
         """.trimIndent()
     }.joinToString("\n")
@@ -759,7 +759,7 @@ private fun renderHeroes(container: Element) {
             </div>
             <div style="width:180px">
               <label style="display:block;font-size:.85rem;margin-bottom:4px">Auto-advance</label>
-              <select id="auto-advance" class="input" style="width:100%;font-size:.85rem">$autoOptions</select>
+              <select id="auto-advance" class="input input-fs85" style="width:100%;">$autoOptions</select>
             </div>
           </div>
         </div>
@@ -852,7 +852,7 @@ private fun openHeroAddPicker(container: Element) {
           <div id="hero-pick-form" style="display:none;border-top:1px solid var(--line);margin-top:14px;padding-top:14px">
             <div class="tiny muted" style="margin-bottom:10px">Optional — add a badge or tagline for this hero:</div>
             <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
-              <select id="hero-pick-badge" class="input" style="width:148px;font-size:.85rem">
+              <select id="hero-pick-badge" class="input input-fs85" style="width:148px;">
                 <option value="">No badge</option>
                 <option>New Season</option><option>4K</option><option>Top 10</option><option>Premiere</option>
               </select>
@@ -1060,7 +1060,7 @@ private fun renderChannels(container: Element) {
           <span class="spacer" style="flex:1"></span>
           <button class="btn sm ghost" data-ch-edit="$i" title="Edit collection button + filter">✎ Edit</button>
           <label style="display:flex;align-items:center;gap:5px;font-size:.8rem;white-space:nowrap"><input type="checkbox" data-ch-enabled="$i"$showChecked> Show</label>
-          <button class="btn sm ghost" data-ch-del="$i">✕</button>
+          <button class="btn sm ghost btn-ico" data-ch-del="$i">✕</button>
         </div>
         """.trimIndent()
     }.joinToString("")
@@ -1140,20 +1140,20 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
     fun chItemRowHtml(i: Int, r: RowConfig, pos: Int): String {
         if (r.kind == RowKind.RECOMMENDED) {
             val name = r.title?.takeIf { it.isNotBlank() } ?: defaultRowTitle(r.kind)
-            return """<div class="cfg-row" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px">$grabHtml<span class="badge ok" style="flex:none;font-size:.65rem">for you</span><div style="flex:1;min-width:0"><input class="input" style="width:100%;max-width:220px;font-size:.84rem;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-ch-title="$i"><div class="src" style="margin-top:3px">${recommendedRowSource(r, "data-row-ch-limit=\"$i\"")} &middot; only this collection's titles</div></div><button class="btn sm ghost" data-row-ch-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
+            return """<div class="cfg-row" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px">$grabHtml<span class="badge ok" style="flex:none;font-size:.65rem">for you</span><div style="flex:1;min-width:0"><input class="input input-fs84" style="width:100%;max-width:220px;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-ch-title="$i"><div class="src" style="margin-top:3px">${recommendedRowSource(r, "data-row-ch-limit=\"$i\"")} &middot; only this collection's titles</div></div><button class="btn sm ghost btn-ico" data-row-ch-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
         }
         val eq = r.effectiveQuery()
         val condSrc = (if (eq.isLive()) groupSummary(eq.toWbGroup(), top = true) else "No filter — shows all media") +
             dev.jellystructure.shared.tv.RowOrder.summary(r).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()   // DEB-2837 (FR-6.6)
         val name = r.title?.takeIf { it.isNotBlank() } ?: "Custom row"
-        return """<div class="cfg-row" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px">$grabHtml<div style="flex:1;min-width:0"><input class="input" style="width:100%;max-width:220px;font-size:.84rem;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-ch-title="$i"><div class="src" style="margin-top:3px">${condSrc.htmlEsc()}${franchiseCountSlot(r)}</div></div><button class="btn sm ghost" data-row-ch-edit="$i" style="white-space:nowrap">Edit filter</button><button class="btn sm ghost" data-row-ch-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
+        return """<div class="cfg-row" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px">$grabHtml<div style="flex:1;min-width:0"><input class="input input-fs84" style="width:100%;max-width:220px;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-ch-title="$i"><div class="src" style="margin-top:3px">${condSrc.htmlEsc()}${franchiseCountSlot(r)}</div></div><button class="btn sm ghost" data-row-ch-edit="$i" style="white-space:nowrap">Edit filter</button><button class="btn sm ghost btn-ico" data-row-ch-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
     }
     val chOrder = (c.rows ?: ChannelRowsConfig(mode = "custom")).resolvedOrder()
     val chRowsListHtml = chOrder.mapIndexed { pos, token ->
         val off = " off"
         when (token) {
             CHANNEL_ORDER_CONTINUE -> """<div class="cfg-row hascond${if (!contShow) off else ""}" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px;${if (!contShow) "opacity:.5" else ""}">$grabHtml<span class="badge ok" style="flex:none;font-size:.65rem">system</span><div style="flex:1;min-width:0"><div class="nm">Continue Watching</div><div class="src">In-progress titles from this collection</div></div><span class="toggle${if (contShow) " on" else ""}" data-systog="continue" style="cursor:pointer;flex:none"></span>${hideTagsMountHtml("collection-continue")}</div>"""
-            CHANNEL_ORDER_NEWLY -> """<div class="cfg-row hascond${if (!newlyShow) off else ""}" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px;${if (!newlyShow) "opacity:.5" else ""}">$grabHtml<span class="badge ok" style="flex:none;font-size:.65rem">system</span><div style="flex:1;min-width:0"><input class="input" style="width:100%;max-width:220px;font-size:.84rem;padding:3px 8px;height:auto" placeholder="Newly Added" maxlength="60" value="${(chSys.newly.title ?: "").htmlEsc()}" data-sysnewly-title><div class="src" style="margin-top:3px">Newest titles in this collection${if (newlyMerge) " · combined" else " · Movies + Series"}</div></div><span class="toggle${if (newlyShow) " on" else ""}" data-systog="newly" style="cursor:pointer;flex:none"></span>${hideTagsMountHtml("collection-newly")}<label class="cf-sysmerge" style="flex-basis:100%;display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:.82rem;cursor:pointer"><span class="toggle${if (newlyMerge) " on" else ""}" data-sysmerge style="cursor:pointer;flex:none"></span>Merge movies &amp; series into one Newly Added row</label></div>"""
+            CHANNEL_ORDER_NEWLY -> """<div class="cfg-row hascond${if (!newlyShow) off else ""}" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px;${if (!newlyShow) "opacity:.5" else ""}">$grabHtml<span class="badge ok" style="flex:none;font-size:.65rem">system</span><div style="flex:1;min-width:0"><input class="input input-fs84" style="width:100%;max-width:220px;padding:3px 8px;height:auto" placeholder="Newly Added" maxlength="60" value="${(chSys.newly.title ?: "").htmlEsc()}" data-sysnewly-title><div class="src" style="margin-top:3px">Newest titles in this collection${if (newlyMerge) " · combined" else " · Movies + Series"}</div></div><span class="toggle${if (newlyShow) " on" else ""}" data-systog="newly" style="cursor:pointer;flex:none"></span>${hideTagsMountHtml("collection-newly")}<label class="cf-sysmerge" style="flex-basis:100%;display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:.82rem;cursor:pointer"><span class="toggle${if (newlyMerge) " on" else ""}" data-sysmerge style="cursor:pointer;flex:none"></span>Merge movies &amp; series into one Newly Added row</label></div>"""
             else -> rowsCustomItems.indexOfFirst { it.id == token }.let { i -> if (i < 0) "" else chItemRowHtml(i, rowsCustomItems[i], pos) }
         }
     }.joinToString("")
@@ -1192,7 +1192,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
                 <label class="tiny muted">Logo (for Logo style)</label>
                 ${(c.logoUrl ?: "").let { ls -> if (ls.isNotBlank()) """<div style="margin:6px 0 8px;height:44px;display:flex;align-items:center;justify-content:center;background:var(--fill-2);border-radius:8px;overflow:hidden;padding:4px"><img id="ch-logo-preview-img" src="${ls.htmlEsc()}" alt="" style="max-height:36px;max-width:140px;object-fit:contain"></div>""" else """<div id="ch-logo-preview-img" style="display:none"></div>""" }}
                 <div style="display:flex;gap:6px;margin-top:6px;align-items:center">
-                  <input id="ch-ed-logo" class="input" style="flex:1;font-size:.8rem" value="${(c.logoUrl ?: "").htmlEsc()}" placeholder="https://… or upload below">
+                  <input id="ch-ed-logo" class="input input-fs8" style="flex:1;" value="${(c.logoUrl ?: "").htmlEsc()}" placeholder="https://… or upload below">
                   <button id="ch-logo-upload-btn" class="btn" title="Upload image file" style="flex:none;padding:0 10px;height:34px;font-size:.8rem">⬆ Upload</button>
                   <input type="file" id="ch-logo-file" accept="image/png,image/svg+xml,image/jpeg,image/webp" style="display:none">
                 </div>
@@ -1204,7 +1204,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
                 <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">$swatchHtml</div>
                 <div style="display:flex;gap:8px;align-items:center">
                   <input type="color" id="ch-color-native" value="$solidHex" title="Custom colour" style="width:36px;height:36px;padding:2px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:transparent;flex:none">
-                  <input id="ch-ed-color" class="input" style="flex:1;font-size:.8rem" value="${(c.brandColor ?: "").htmlEsc()}" placeholder="#1a1a2e or linear-gradient(…)">
+                  <input id="ch-ed-color" class="input input-fs8" style="flex:1;" value="${(c.brandColor ?: "").htmlEsc()}" placeholder="#1a1a2e or linear-gradient(…)">
                 </div>
               </div>
 
@@ -1796,7 +1796,7 @@ private fun openHeroEditorOverlay(
                 <div class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${displayTitle.htmlEsc()}</div>
                 <div class="src">${displayMeta.htmlEsc()}</div>
               </div>
-              <button class="btn sm ghost" data-hov-del="$i">✕</button>
+              <button class="btn sm ghost btn-ico" data-hov-del="$i">✕</button>
             </div>
         """.trimIndent()
     }
@@ -1805,7 +1805,7 @@ private fun openHeroEditorOverlay(
         <div style="background:var(--fill);border-radius:14px;padding:24px;max-width:500px;width:100%;max-height:85vh;overflow:auto">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
             <b>${title.htmlEsc()}</b><span class="spacer"></span>
-            <button id="hero-ov-close" class="btn sm ghost">✕</button>
+            <button id="hero-ov-close" class="btn sm ghost btn-ico">✕</button>
           </div>
           <div id="hero-ov-list">
             ${if (editItems.isEmpty()) """<p class="tiny muted" style="padding:4px 0 12px">No items yet — click Add to pick from your library.</p>"""
@@ -2077,7 +2077,7 @@ private fun renderRows(container: Element) {
             """<div class="$rowCls" draggable="true" data-row-i="$i" style="${rowOpacity}transition:opacity .2s"><span class="grab" style="cursor:grab;user-select:none;flex-shrink:0">&#x2807;</span><span class="badge ok" style="flex:none;font-size:.65rem">system</span><div style="flex:1;min-width:0"><div class="nm">${name.htmlEsc()}</div>${if (srcLine.isNotEmpty()) """<div class="src">${srcLine.htmlEsc()}</div>""" else ""}</div>$toggleHtml${if (hasTags) hideTagsMountHtml(r.id) else ""}${if (hasNewlyTags) hideTagsMountHtml(r.id) else ""}</div>"""
         } else if (r.kind == RowKind.RECOMMENDED) {
             val name = r.title?.takeIf { it.isNotBlank() } ?: defaultRowTitle(r.kind)
-            """<div class="cfg-row" draggable="true" data-row-i="$i" style="${rowOpacity}transition:opacity .2s"><span class="grab" style="cursor:grab;user-select:none;flex-shrink:0">&#x2807;</span><span class="badge ok" style="flex:none;font-size:.65rem">for you</span><div style="flex:1;min-width:0"><input class="input" style="width:100%;max-width:200px;font-size:.84rem;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-title="$i"><div class="src" style="margin-top:3px">${recommendedRowSource(r, "data-row-limit=\"$i\"")}</div></div>$toggleHtml<button class="btn sm ghost" data-row-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
+            """<div class="cfg-row" draggable="true" data-row-i="$i" style="${rowOpacity}transition:opacity .2s"><span class="grab" style="cursor:grab;user-select:none;flex-shrink:0">&#x2807;</span><span class="badge ok" style="flex:none;font-size:.65rem">for you</span><div style="flex:1;min-width:0"><input class="input input-fs84" style="width:100%;max-width:200px;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-title="$i"><div class="src" style="margin-top:3px">${recommendedRowSource(r, "data-row-limit=\"$i\"")}</div></div>$toggleHtml<button class="btn sm ghost btn-ico" data-row-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
         } else {
             val badgeLabel = if (r.kind == RowKind.GENRE) "genre" else "filter"
             val eq = r.effectiveQuery()
@@ -2085,7 +2085,7 @@ private fun renderRows(container: Element) {
             val orderWords = dev.jellystructure.shared.tv.RowOrder.summary(r).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
             val condSrc = (if (eq.isLive()) groupSummary(eq.toWbGroup(), top = true) else "No filter — shows all media") + orderWords
             val name = r.title?.takeIf { it.isNotBlank() } ?: "Custom row"
-            """<div class="cfg-row" draggable="true" data-row-i="$i" style="${rowOpacity}transition:opacity .2s"><span class="grab" style="cursor:grab;user-select:none;flex-shrink:0">&#x2807;</span><span class="badge info" style="flex:none;font-size:.65rem">$badgeLabel</span><div style="flex:1;min-width:0"><input class="input" style="width:100%;max-width:200px;font-size:.84rem;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-title="$i"><div class="src" style="margin-top:3px">${condSrc.htmlEsc()}${franchiseCountSlot(r)}</div></div><button class="btn sm ghost" data-row-edit="$i" style="white-space:nowrap">Edit filter</button>$toggleHtml<button class="btn sm ghost" data-row-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
+            """<div class="cfg-row" draggable="true" data-row-i="$i" style="${rowOpacity}transition:opacity .2s"><span class="grab" style="cursor:grab;user-select:none;flex-shrink:0">&#x2807;</span><span class="badge info" style="flex:none;font-size:.65rem">$badgeLabel</span><div style="flex:1;min-width:0"><input class="input input-fs84" style="width:100%;max-width:200px;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-title="$i"><div class="src" style="margin-top:3px">${condSrc.htmlEsc()}${franchiseCountSlot(r)}</div></div><button class="btn sm ghost" data-row-edit="$i" style="white-space:nowrap">Edit filter</button>$toggleHtml<button class="btn sm ghost btn-ico" data-row-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
         }
     }.joinToString("")
 
@@ -2236,7 +2236,7 @@ private fun renderDiscover(container: Element) {
           </div>
           <span class="muted tiny">show</span>
           <span class="toggle${if (feed.visible) " on" else ""}" data-req-vistoggle="$i" style="cursor:pointer"></span>
-          <button class="btn sm ghost" data-req-del="$i">✕</button>
+          <button class="btn sm ghost btn-ico" data-req-del="$i">✕</button>
         </div>
         """.trimIndent()
     }.joinToString("")
@@ -2280,7 +2280,7 @@ private fun renderDiscover(container: Element) {
                      it's set, once the popover extends past the Request card's bottom edge. Anchoring
                      upward (bottom, not top) keeps it entirely within this card's own bounds instead. -->
                 <div id="req-addmenu" class="req-addmenu" style="display:none;position:absolute;right:0;bottom:calc(100% + 6px);z-index:30;width:284px;padding:10px;border-radius:12px;background:var(--fill);border:1px solid var(--line-2);box-shadow:0 18px 50px rgba(0,0,0,.45)">
-                  <select id="req-add-endpoint" class="input" style="width:100%;font-size:.85rem;margin-bottom:8px">
+                  <select id="req-add-endpoint" class="input input-fs85" style="width:100%;margin-bottom:8px">
                     <option value="">Choose a feed…</option>
                     $groupedOptions
                   </select>
@@ -2294,11 +2294,11 @@ private fun renderDiscover(container: Element) {
                     </div>
                     <div class="field" id="req-add-genre-wrap" style="margin-bottom:8px;display:none">
                       <label class="tiny">Genre</label>
-                      <select id="req-add-genre-select" class="input" style="width:100%;font-size:.85rem"><option value="">Loading…</option></select>
+                      <select id="req-add-genre-select" class="input input-fs85" style="width:100%;"><option value="">Loading…</option></select>
                     </div>
                     <div class="field" id="req-add-picker-wrap" style="margin-bottom:8px;display:none">
                       <label id="req-add-picker-label" class="tiny">Studio</label>
-                      <input id="req-add-picker-search" class="input" style="width:100%;font-size:.85rem;margin-bottom:6px" placeholder="Search…" autocomplete="off">
+                      <input id="req-add-picker-search" class="input input-fs85" style="width:100%;margin-bottom:6px" placeholder="Search…" autocomplete="off">
                       <div id="req-add-picker-results" style="display:flex;flex-direction:column;gap:2px;max-height:220px;overflow-y:auto"></div>
                     </div>
                     <input type="hidden" id="req-add-param">
@@ -2658,11 +2658,11 @@ private fun renderBehaviourGlobal(sect: Element) {
           <div style="display:grid;gap:14px">
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Interface language <span class="tiny muted">· viewer-editable on the TV</span></span>
-              <select id="beh-lang" class="input" style="width:160px;font-size:.85rem">$langOptions</select>
+              <select id="beh-lang" class="input input-fs85" style="width:160px;">$langOptions</select>
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Default theme <span class="tiny muted">· when the device does not follow its system · viewer-editable</span></span>
-              <select id="beh-theme" class="input" style="width:160px;font-size:.85rem">$themeAllOptions</select>
+              <select id="beh-theme" class="input input-fs85" style="width:160px;">$themeAllOptions</select>
             </label>
             <label style="display:flex;align-items:center;gap:10px;font-size:.9rem">
               <input type="checkbox" id="beh-theme-follow"$themeFollowChecked>
@@ -2670,11 +2670,11 @@ private fun renderBehaviourGlobal(sect: Element) {
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Light theme <span class="tiny muted">· when the device is light</span></span>
-              <select id="beh-theme-light" class="input" style="width:160px;font-size:.85rem">$themeLightOptions</select>
+              <select id="beh-theme-light" class="input input-fs85" style="width:160px;">$themeLightOptions</select>
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Dark theme <span class="tiny muted">· when the device is dark, and always on a TV</span></span>
-              <select id="beh-theme-dark" class="input" style="width:160px;font-size:.85rem">$themeDarkOptions</select>
+              <select id="beh-theme-dark" class="input input-fs85" style="width:160px;">$themeDarkOptions</select>
             </label>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <div><span style="font-size:.9rem">Tile shape</span><div class="tiny muted">How rows render on the TV. Continue Watching stays landscape.</div></div>
@@ -2682,11 +2682,11 @@ private fun renderBehaviourGlobal(sect: Element) {
             </div>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Content size <span class="tiny muted">· grid/row tiles on the TV</span></span>
-              <select id="beh-density" class="input" style="width:180px;font-size:.85rem">$densityOptions</select>
+              <select id="beh-density" class="input input-fs85" style="width:180px;">$densityOptions</select>
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Screen scale <span class="tiny muted">· whole TV screen</span></span>
-              <select id="beh-ui-scale" class="input" style="width:180px;font-size:.85rem">$uiScaleOptions</select>
+              <select id="beh-ui-scale" class="input input-fs85" style="width:180px;">$uiScaleOptions</select>
             </label>
             <div>
               <label style="display:block;font-size:.9rem">Items per row on grids <span class="mono" id="beh-grid-cols-val">${currentConfig.gridColumns}</span> <span class="tiny muted">· all-movies/series &amp; search, on TV/landscape</span></label>
@@ -2706,15 +2706,15 @@ private fun renderBehaviourGlobal(sect: Element) {
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Skip intros <span class="tiny muted">· R182</span></span>
-              <select id="beh-skip-intro" class="input" style="width:160px;font-size:.85rem">$skipIntroOptions</select>
+              <select id="beh-skip-intro" class="input input-fs85" style="width:160px;">$skipIntroOptions</select>
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Skip credits <span class="tiny muted">· R182</span></span>
-              <select id="beh-skip-credits" class="input" style="width:160px;font-size:.85rem">$skipCreditsOptions</select>
+              <select id="beh-skip-credits" class="input input-fs85" style="width:160px;">$skipCreditsOptions</select>
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Skip button countdown</span>
-              <select id="beh-skip-secs" class="input" style="width:160px;font-size:.85rem">$skipSecsOptions</select>
+              <select id="beh-skip-secs" class="input input-fs85" style="width:160px;">$skipSecsOptions</select>
             </label>
           </div>
         </div>
@@ -2736,7 +2736,7 @@ private fun renderBehaviourGlobal(sect: Element) {
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Wait before it appears <span class="mono" id="beh-fd-delay-val">${currentConfig.focusDetailDelayMs}ms</span>
                 <span class="tiny muted">· how still the D-pad must be first</span></span>
-              <input type="number" id="beh-fd-delay" min="0" step="10" value="${currentConfig.focusDetailDelayMs}" class="input" style="width:100px;font-size:.85rem">
+              <input type="number" id="beh-fd-delay" min="0" step="10" value="${currentConfig.focusDetailDelayMs}" class="input input-fs85" style="width:100px;">
             </label>
           </div>
         </div>
@@ -2818,12 +2818,12 @@ private fun renderBehaviourUser(sect: Element) {
             and its future updates.</div>
           ${behFieldRow(
               "Interface language", "Viewer-editable on the TV",
-              """<select id="beh-u-lang" class="input" style="width:160px;font-size:.85rem"$langDisabled>$langOptions</select>""",
+              """<select id="beh-u-lang" class="input input-fs85" style="width:160px;"$langDisabled>$langOptions</select>""",
               r.uiLanguage.source, "id=\"beh-reset-ui_language\"",
           )}
           ${behFieldRow(
               "Theme", "When the device does not follow its system · viewer-editable",
-              """<select id="beh-u-theme" class="input" style="width:160px;font-size:.85rem"${if (r.theme.source == "viewer") " disabled" else ""}>${userThemeOptions(RaviloThemes.all, r.theme.value)}</select>""",
+              """<select id="beh-u-theme" class="input input-fs85" style="width:160px;"${if (r.theme.source == "viewer") " disabled" else ""}>${userThemeOptions(RaviloThemes.all, r.theme.value)}</select>""",
               r.theme.source, "id=\"beh-reset-theme\"",
           )}
           ${behFieldRow(
@@ -2833,12 +2833,12 @@ private fun renderBehaviourUser(sect: Element) {
           )}
           ${behFieldRow(
               "Light theme", "When the device is light",
-              """<select id="beh-u-theme-light" class="input" style="width:160px;font-size:.85rem"${if (r.themeLight.source == "viewer") " disabled" else ""}>${userThemeOptions(RaviloThemes.lightThemes, r.themeLight.value)}</select>""",
+              """<select id="beh-u-theme-light" class="input input-fs85" style="width:160px;"${if (r.themeLight.source == "viewer") " disabled" else ""}>${userThemeOptions(RaviloThemes.lightThemes, r.themeLight.value)}</select>""",
               r.themeLight.source, "id=\"beh-reset-theme_light\"",
           )}
           ${behFieldRow(
               "Dark theme", "When the device is dark, and always on a TV",
-              """<select id="beh-u-theme-dark" class="input" style="width:160px;font-size:.85rem"${if (r.themeDark.source == "viewer") " disabled" else ""}>${userThemeOptions(RaviloThemes.darkThemes, r.themeDark.value)}</select>""",
+              """<select id="beh-u-theme-dark" class="input input-fs85" style="width:160px;"${if (r.themeDark.source == "viewer") " disabled" else ""}>${userThemeOptions(RaviloThemes.darkThemes, r.themeDark.value)}</select>""",
               r.themeDark.source, "id=\"beh-reset-theme_dark\"",
           )}
           ${behFieldRow(
@@ -2858,17 +2858,17 @@ private fun renderBehaviourUser(sect: Element) {
           )}
           ${behFieldRow(
               "Skip intros", "R182",
-              """<select id="beh-u-skip-intro" class="input" style="width:160px;font-size:.85rem"$skipIntroDisabled>$skipIntroOptions</select>""",
+              """<select id="beh-u-skip-intro" class="input input-fs85" style="width:160px;"$skipIntroDisabled>$skipIntroOptions</select>""",
               r.skipIntro.source, "id=\"beh-reset-skip_intro\"",
           )}
           ${behFieldRow(
               "Skip credits", "R182",
-              """<select id="beh-u-skip-credits" class="input" style="width:160px;font-size:.85rem"$skipCreditsDisabled>$skipCreditsOptions</select>""",
+              """<select id="beh-u-skip-credits" class="input input-fs85" style="width:160px;"$skipCreditsDisabled>$skipCreditsOptions</select>""",
               r.skipCredits.source, "id=\"beh-reset-skip_credits\"",
           )}
           ${behFieldRow(
               "Skip button countdown", null,
-              """<select id="beh-u-skip-secs" class="input" style="width:160px;font-size:.85rem"$skipSecsDisabled>$skipSecsOptions</select>""",
+              """<select id="beh-u-skip-secs" class="input input-fs85" style="width:160px;"$skipSecsDisabled>$skipSecsOptions</select>""",
               r.skipSecs.source, "id=\"beh-reset-skip_secs\"",
           )}
           ${if (requestLanguageOptions.isEmpty()) "" else {
@@ -2879,7 +2879,7 @@ private fun renderBehaviourUser(sect: Element) {
               }
               behFieldRow(
                   "Default request language", "Which language the Request/Discover tab pre-selects for this viewer",
-                  """<select id="beh-u-reqlang" class="input" style="width:160px;font-size:.85rem"$reqLangDisabled>$reqLangOptions</select>""",
+                  """<select id="beh-u-reqlang" class="input input-fs85" style="width:160px;"$reqLangDisabled>$reqLangOptions</select>""",
                   r.requestLanguage.source, "id=\"beh-reset-request_language\"",
               )
           }}

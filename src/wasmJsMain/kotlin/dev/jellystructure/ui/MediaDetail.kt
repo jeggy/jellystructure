@@ -528,8 +528,8 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
              $contentHtml
              <hr style="margin:10px 0 8px;border:none;border-top:1px solid var(--line);">
              <label style="font-size:.75rem;font-weight:600;display:block;margin-bottom:5px;">NFO language</label>
-             <input id="lang-override-input" class="input" style="width:100%;padding:3px 8px;font-size:.82rem;"
-               placeholder="e.g. en" maxlength="10" value="$overrideVal">
+             <input id="lang-override-input" class="input input-fs82" style="width:100%;padding:3px 8px;"
+ placeholder="e.g. en" maxlength="10" value="$overrideVal">
              <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
                <button id="lang-override-btn" class="btn sm ghost">Save</button>
                <span id="lang-override-msg" class="tiny muted"></span>
@@ -1705,7 +1705,7 @@ private fun buildEpisodesTab(item: MediaItem): String {
                    <span class="chip" style="margin-left:6px;font-size:.75rem;" title="This season's size on disk">${formatSize(item.seasonSizeBytes(season))}</span>
                    $issueSummary
                    <span class="spacer"></span>
-                   ${if (season != null) """<button class="btn sm ghost season-sync-btn" $seasonAttr style="padding:3px 9px;font-size:.75rem;" title="Sync season $season">↻</button>""" else ""}
+                   ${if (season != null) """<button class="btn sm ghost season-sync-btn btn-ico" $seasonAttr style="padding:3px 9px;font-size:.75rem;" title="Sync season $season">↻</button>""" else ""}
                  </div>
                  $rows
                  ${if (season != null) bazarrSeasonCardShellHtml(season) else ""}
@@ -1805,9 +1805,9 @@ private fun buildEpisodeRow(ep: Episode, season: Int?, idx: Int, mediaId: String
             <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">
               <button class="btn sm ghost ep-lang-quick-btn" data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" data-specifier="${t.specifier.esc()}" data-lang="dan" style="font-size:.7rem;padding:2px 6px;">dan</button>
               <button class="btn sm ghost ep-lang-quick-btn" data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" data-specifier="${t.specifier.esc()}" data-lang="eng" style="font-size:.7rem;padding:2px 6px;">eng</button>
-              <input class="input ep-lang-other-input" type="text" maxlength="8" placeholder="other…"
-                     style="width:70px;font-size:.7rem;padding:2px 5px;"
-                     data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" data-specifier="${t.specifier.esc()}">
+              <input class="input ep-lang-other-input input-fs7" type="text" maxlength="8" placeholder="other…"
+ style="width:70px;padding:2px 5px;"
+ data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" data-specifier="${t.specifier.esc()}">
               <span class="ep-lang-result tiny muted" data-specifier="${t.specifier.esc()}"></span>
             </div>""" else ""
         """<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;">
@@ -1851,13 +1851,13 @@ private fun buildEpisodeRow(ep: Episode, season: Int?, idx: Int, mediaId: String
             <div style="margin:8px 0 10px;display:flex;flex-direction:column;gap:6px;">
               <div class="field" style="margin:0;">
                 <label style="font-size:.75rem;">Title</label>
-                <input class="input ep-title-input" type="text" value="${ep.title?.esc() ?: ""}"
-                       data-ep-filename="${ep.filename.esc()}" style="width:100%;font-size:.85rem;">
+                <input class="input ep-title-input input-fs85" type="text" value="${ep.title?.esc() ?: ""}"
+ data-ep-filename="${ep.filename.esc()}" style="width:100%;">
               </div>
               <div class="field" style="margin:0;">
                 <label style="font-size:.75rem;">Overview</label>
-                <textarea class="input ep-overview-input" rows="3" data-ep-filename="${ep.filename.esc()}"
-                          style="width:100%;resize:vertical;font-size:.82rem;">${ep.overview?.esc() ?: ""}</textarea>
+                <textarea class="input ep-overview-input input-fs82" rows="3" data-ep-filename="${ep.filename.esc()}"
+ style="width:100%;resize:vertical;">${ep.overview?.esc() ?: ""}</textarea>
               </div>
               <div style="display:flex;gap:8px;align-items:center;">
                 <button class="btn sm primary ep-save-btn" data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" style="font-size:.8rem;">Save episode</button>
@@ -2360,7 +2360,7 @@ private fun showTmdbMatchModal(
         <div style="background:var(--fill);border:1px solid var(--line-2);border-radius:var(--radius);padding:24px;max-width:560px;width:92%;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:14px;">
           <div style="display:flex;align-items:center;gap:10px;">
             <h4 style="margin:0;flex:1;">Find / fix TMDB match</h4>
-            <button id="tmdb-match-close" class="btn sm ghost">✕</button>
+            <button id="tmdb-match-close" class="btn sm ghost btn-ico">✕</button>
           </div>
           <div style="display:flex;gap:8px;">
             <input id="tmdb-match-query" class="input" style="flex:1;" value="${item.title.esc()}" placeholder="Search query…">
@@ -2471,7 +2471,7 @@ private fun showMetadataLanguageModal(
         <div style="background:var(--fill);border:1px solid var(--line-2);border-radius:var(--radius);padding:24px;max-width:520px;width:92%;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:14px;">
           <div style="display:flex;align-items:center;gap:10px;">
             <h4 style="margin:0;flex:1;">Choose metadata language</h4>
-            <button id="mlang-modal-close" class="btn sm ghost">✕</button>
+            <button id="mlang-modal-close" class="btn sm ghost btn-ico">✕</button>
           </div>
           <input id="mlang-modal-filter" class="input" placeholder="Filter languages…" autocomplete="off">
           <div id="mlang-modal-results" style="display:flex;flex-direction:column;gap:4px;max-height:380px;overflow-y:auto;min-height:40px;">
@@ -3864,7 +3864,7 @@ private fun showDriftModal(id: String, drifts: List<DriftField>, scope: Coroutin
         <div style="background:var(--fill);border:1px solid var(--line-2);border-radius:var(--radius);padding:24px;max-width:560px;width:100%;box-shadow:var(--shadow);max-height:82vh;overflow-y:auto;">
           <div class="row center" style="margin-bottom:6px;">
             <h3 style="margin:0;flex:1;">Jellyfin ⇄ NFO differences</h3>
-            <button id="drift-modal-close" class="btn sm ghost" style="padding:2px 8px;">✕</button>
+            <button id="drift-modal-close" class="btn sm ghost btn-ico" style="padding:2px 8px;">✕</button>
           </div>
           <p class="tiny muted" style="margin:0 0 10px;">Jellystructure is the source of truth. <b>Re-assert</b> writes the NFO back to disk and tells Jellyfin to refresh. To take Jellyfin's values instead, use <b>Re-pull from Jellyfin…</b> in the page bar.</p>
           $rows
@@ -4505,11 +4505,11 @@ private fun buildLightboxHtml(t: ArtTarget): String = """
         <button id="lb-close" class="btn sm ghost">✕ Close</button>
       </div>
       <div style="position:relative;display:flex;align-items:center;justify-content:center;gap:12px;">
-        <button id="lb-prev" class="btn sm ghost" style="flex:none;">‹</button>
+        <button id="lb-prev" class="btn sm ghost btn-ico" style="flex:none;">‹</button>
         <div class="${if (t.asset == "clearlogo") "lb-imgwrap logo" else "lb-imgwrap"}">
           <img id="lb-img" src="" alt="" style="max-width:70vw;max-height:72vh;object-fit:contain;display:block;">
         </div>
-        <button id="lb-next" class="btn sm ghost" style="flex:none;">›</button>
+        <button id="lb-next" class="btn sm ghost btn-ico" style="flex:none;">›</button>
       </div>
       <div id="lb-info" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;"></div>
       <div style="margin-top:14px;display:flex;gap:10px;justify-content:flex-end;">
@@ -5057,7 +5057,7 @@ private fun showTagsDiffPopup(origTags: List<String>, currentTags: List<String>,
         <div class="row center" style="margin-bottom:2px;">
           <strong style="font-size:.95rem;">$label — changes</strong>
           <span class="spacer"></span>
-          <button id="diff-modal-close" class="btn sm ghost" style="padding:2px 8px;">✕</button>
+          <button id="diff-modal-close" class="btn sm ghost btn-ico" style="padding:2px 8px;">✕</button>
         </div>
         <div class="diff-section">
           <div class="diff-section-label">Before</div>
@@ -5605,7 +5605,7 @@ private fun showPersonSearchModal(scope: CoroutineScope, isCrew: Boolean, onSele
           <div class="row center" style="margin-bottom:14px;">
             <h4 style="margin:0;">Search person</h4>
             <span class="spacer"></span>
-            <button id="person-modal-close" class="btn sm ghost">✕</button>
+            <button id="person-modal-close" class="btn sm ghost btn-ico">✕</button>
           </div>
           <input id="person-search-input" class="input" type="text" placeholder="Search TMDB for a person…" style="width:100%;margin-bottom:10px;">
           <div id="person-search-results" style="max-height:320px;overflow:auto;"></div>

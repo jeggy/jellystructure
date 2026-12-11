@@ -90,7 +90,7 @@ private fun arBar(p: MusicArtistPageDto): String {
         r.mbid?.let { append(link("MusicBrainz", "https://musicbrainz.org/artist/$it", "musicbrainz.org/artist/${it.take(8)}…")) }
         for ((k, u) in r.urls) AR_URLS[k]?.let { append(link(it, u, "from MusicBrainz’s URL relationships")) }
         append("</div></span>")
-        append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn">⋯</span><div class="menu">""")
+        append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn btn-ico">⋯</span><div class="menu">""")
         if (matched || r.matchLocked) append("""<div class="menu-item" data-a="lock"><span class="mi-ic">${if (r.matchLocked) "🔓" else "🔒"}</span><span>${if (r.matchLocked) "Unlock match" else "Lock match"}<span class="mi-sub">${if (r.matchLocked) "Let the next album match update it" else "An album match never changes this artist"}</span></span></div>""")
         if (matched) append("""<div class="menu-item" data-a="clear"><span class="mi-ic">✕</span><span>Clear match<span class="mi-sub">Forget the MusicBrainz id and lock it</span></span></div>""")
         append("""<div class="menu-item" style="cursor:default;opacity:.7"><span class="mi-ic">ⓘ</span><span>Matched through albums<span class="mi-sub">An artist takes its id from an album match’s credits</span></span></div>""")

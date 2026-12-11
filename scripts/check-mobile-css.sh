@@ -75,6 +75,10 @@ check "$APP" "AI page lost-connection strip is revealed by main.ws-lost" "main.w
 check "$APP" "AI page lost-connection disables Download/No thanks/Rebuild, FR-7" \
   "main.ws-lost #ai-suggestions :is([data-dl],[data-no],#sg-rebuild)"
 
+# DEB-8244 (FR-10) — the admin's touch tier: one pointer-keyed block, and the chip's 44 px hit area inside it.
+check "$APP" "touch tier (@media (pointer: coarse))" "@media (pointer: coarse) {"
+check "$APP" "touch tier chip hit area (.chip::after)" "html .chip::after {"
+
 # ---- detail.css ----------------------------------------------------------------------------------
 # Phase 44 — the NFO raw viewer (tree + pane) on media/series detail.
 check "$DETAIL" "NFO raw viewer layout (.nfo-layout)" ".nfo-layout {"

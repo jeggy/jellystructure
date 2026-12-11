@@ -146,7 +146,7 @@ private fun bkBar(p: AudiobookPageDto): String = buildString {
     val b = p.book
     append("""<h1>${b.title.esc()}${b.year?.let { """ <span class="muted">($it)</span>""" } ?: ""}</h1><span class="spacer"></span>""")
     if (p.jellyfinUrl != null) append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn">External links <span class="caret">▾</span></span><div class="menu"><a class="menu-item" href="${p.jellyfinUrl.esc()}" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>Open in Jellyfin<span class="mi-sub">The book’s folder — Jellyfin lists ${muPlural(b.partCount, "separate item")}</span></span></a></div></span>""")
-    append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn">⋯</span><div class="menu">""")
+    append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn btn-ico">⋯</span><div class="menu">""")
     append("""<div class="menu-item" data-a="reread"><span class="mi-ic">⟲</span><span>Re-read the files<span class="mi-sub">Tags, part order and lengths from Jellyfin</span></span></div>""")
     append("""<div class="menu-item" data-a="ask"><span class="mi-ic">⌕</span><span>Ask the providers again<span class="mi-sub">iTunes · Google Books · Open Library · Audnexus</span></span></div>""")
     append("</div></span>")
@@ -268,7 +268,7 @@ internal fun bkValue(b: dev.jellystructure.model.Audiobook, key: String): String
 private fun bkSugCard(b: dev.jellystructure.model.Audiobook, s: AudiobookSuggestion): String = buildString {
     val where = when (s.provider) { "Audnexus" -> "ASIN"; else -> "" }
     val head = """<div class="h">${s.provider.esc()}${if (where.isNotEmpty()) """<span class="p">$where</span>""" else ""}</div>"""
-    val asin = if (s.provider == "Audnexus") """<div class="row center" style="gap:6px;margin-top:8px"><input id="bk-asin" class="input" placeholder="Audible ASIN, e.g. B0…" style="flex:1;font-size:.8rem;padding:5px 8px"><span class="btn sm ghost" data-a="asin">Ask</span></div>""" else ""
+    val asin = if (s.provider == "Audnexus") """<div class="row center" style="gap:6px;margin-top:8px"><input id="bk-asin" class="input input-fs8" placeholder="Audible ASIN, e.g. B0…" style="flex:1;padding:5px 8px"><span class="btn sm ghost" data-a="asin">Ask</span></div>""" else ""
     if (!s.found) { append("""<div class="ab-sug none">$head<div class="nt">${s.note.esc()}</div>$asin</div>"""); return@buildString }
     append("""<div class="ab-sug">$head<div class="hit"><div class="th" style="${s.coverUrl?.let { muImageStyle(it) } ?: muWordmarkStyle(s.title ?: b.title)}"></div><div><b style="font-size:.84rem">${(s.title ?: "").esc()}</b><div class="tiny muted">${listOfNotNull(s.author, s.year?.toString()).joinToString(" · ").esc()}</div></div></div>""")
     append("""<div class="tiny muted" style="margin:8px 0 2px">What it would fill</div>""")

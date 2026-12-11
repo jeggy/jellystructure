@@ -308,3 +308,83 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
   .statgrid { grid-template-columns: repeat(2,1fr); }
   .pagebar h1 { font-size: 1.5rem; }
 }
+
+/* DEB-8244 — the desktop values of declarations that used to be inline `style=` attributes in the admin's
+   Kotlin. An inline style cannot be overridden by the touch tier below, so each one is a class here, with the
+   same value it had inline (FR-6). Nothing on this block draws differently from before. */
+#logout-btn { color: var(--ink-soft); font-size: .76rem; text-decoration: none; }
+.tag-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-pill { gap: 5px; padding: 4px 10px; border-radius: 99px; border-color: var(--line); font-size: .8rem; font-weight: 400; white-space: normal; cursor: pointer; }
+.chip.tag-pill { text-decoration: none; }
+.btn.hero-edit-btn { padding: 4px 8px; }
+.input-fs7 { font-size: .7rem; }
+.input-fs78 { font-size: .78rem; }
+.input-fs8 { font-size: .8rem; }
+.input-fs82 { font-size: .82rem; }
+.input-fs83 { font-size: .83rem; }
+.input-fs84 { font-size: .84rem; }
+.input-fs85 { font-size: .85rem; }
+
+/* DEB-8244 — the admin on a touch screen (FR-1..FR-8). One block, keyed on the POINTER and never on a width,
+   so a narrow desktop window keeps mouse density and a tablet gets touch sizes. Every selector carries a
+   leading `html` so the block outranks the page stylesheets that load after this file (`dashboard.css`'s
+   `.ov-act .btn.sm` is 24 px) without depending on load order. `min-height`, never `height`: 44 is a floor.
+   Guarded by scripts/check-mobile-css.sh. */
+@media (pointer: coarse) {
+  /* FR-2 — buttons */
+  html .btn { min-height: 44px; }
+  html .btn.sm,
+  html .ov-act .btn.sm { min-height: 44px; padding: 5px 13px; }
+  html .btn.btn-ico { width: 44px; min-width: 44px; padding: 0; justify-content: center; font-size: 1rem; }
+
+  /* FR-4 — chips: 36 px to see, a 44 px hit area (owner's pick B, DEB-8250) */
+  html .chip { min-height: 36px; padding: 4px 12px; position: relative; }
+  html .chip::after {
+    content: ''; position: absolute; left: -4px; right: -4px; top: 50%; transform: translateY(-50%);
+    height: 44px;
+  }
+
+  /* FR-5 — 8 px between neighbours. Segmented controls stay contiguous. */
+  html .ov-chips { gap: 8px; }
+  html .tag-cloud { gap: 8px; }
+  html .usr-d-act { gap: 8px; }
+  html .usr-foot { gap: 8px 18px; }
+
+  /* FR-7 — fields at 16 px so iOS Safari does not zoom on focus; read-only `div.input` display boxes keep theirs */
+  html .input:not(div),
+  html .select,
+  html select.input { font-size: 16px; min-height: 44px; }
+  html select.input { max-width: 100%; text-overflow: ellipsis; }
+
+  /* FR-2 — in-page tabs, fold toggles, switch, checkbox label, segmented controls, shell controls */
+  html .tabs2 a,
+  html .tabs2 span { min-height: 44px; display: inline-flex; align-items: center; padding: 0 6px; }
+  html .usr-fold-btn { min-height: 44px; display: inline-flex; align-items: center; }
+  html .usr-plusn { min-height: 44px; }
+  html .usr-intro .usr-fold-btn { margin-left: 8px; vertical-align: middle; }
+  /* FR-8 — a toggle inside a line of text keeps the line's spacing: a hit area, not a 44 px box */
+  html .usr-det-btn { position: relative; }
+  html .usr-det-btn::after {
+    content: ''; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+    height: 44px;
+  }
+  html #logout-btn {
+    display: flex; flex: 1; align-items: center; min-height: 44px;
+    margin: 4px -12px -11px; padding: 0 12px;
+    border-top: 1px solid var(--line);
+    font-size: .9rem; color: var(--ink-soft);
+  }
+  html .usr-ctl-lbl { min-height: 44px; gap: 10px; }
+  html .usr-ctl-lbl input[type="checkbox"] { width: 22px; height: 22px; flex: none; margin: 0; }
+  /* `::before`, because `.toggle::after` is the knob */
+  html .toggle::before {
+    content: ''; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+    height: 44px;
+  }
+  html .seg span { min-height: 44px; display: inline-flex; align-items: center; }
+  html .seg-pill button { min-height: 44px; }
+  html .theme-seg button { height: 44px; }
+  html .app-side a.nav,
+  html .app-side .group-label.group-toggle,
+  html .cmdk-pill { min-height: 44px; }
+}
