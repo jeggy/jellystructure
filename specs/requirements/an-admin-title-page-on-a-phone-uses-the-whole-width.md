@@ -46,10 +46,13 @@ on a film or series, and the album's drift and locked notes. At ≤ 640 px a ban
 The album's existing `.mu-note` cards take the same phone layout. Above 640 px a banner looks as it does
 today. The one exception is the album banner's gap, which goes from 13 px to the shared 12 px (1 px).
 
-**FR-4 — The tab strip is one line.** At ≤ 640 px `.tabs2` does not wrap. It scrolls sideways, shows no
-scrollbar, and fades at the cut edge. When the page paints, the strip scrolls itself so the active tab is
-in view. That scroll moves the strip only, never the page (`strip.scrollLeft`, not `scrollIntoView`).
-`.tabs2` is shared, so this applies wherever the admin draws it, including Settings (DEB-8240).
+**FR-4 — The tab strip is one line.** At ≤ 640 px `.tabs2` does not wrap. It scrolls sideways and shows no
+scrollbar. Each edge fades only while there is more strip past that edge, and there is no
+`scroll-snap-type`. When the page paints, the strip scrolls itself so the active tab is in view. That scroll
+moves the strip only, never the page (`strip.scrollLeft`, not `scrollIntoView`). `.tabs2` is shared, so this
+applies wherever the admin draws it. Settings draws its own chip strip, not `.tabs2`, and is specified in
+`settings-saves-from-anywhere-and-never-loses-an-edit.md` FR-1 (DEB-8240). The two strips follow the same
+fade and scroll rules.
 
 **FR-5 — The header has one primary and one menu.** At ≤ 640 px a film's or series' header is four rows:
 1. `‹ Library`;
@@ -103,6 +106,6 @@ Then a desktop browser at 1280 px shows each of the three pages laid out as befo
   the season picker's `›`, `.ago` in the light theme, the Series-language summary's trailing `·`, and the
   album breadcrumb's alignment. Each is triaged separately.
 - Touch-target sizes, which belong to DEB-8244.
-- Settings' tab picker and its Save button (DEB-8240), beyond sharing FR-4's `.tabs2`.
+- Settings' tab picker and its Save button (DEB-8240).
 - The Language-voting card keeps counting episodes. The round's *x/60* stand-in came from the brief, not
   from the code.
