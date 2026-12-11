@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live TV&rsquo;s channel lineup &mdash; the promotion, rendered from the shipped wf.css</title>
+<!--
+  promotion-frames.html — the three frames the promotion of this round has to be read on.
+
+  THE DIFFERENCE FROM frames.html, AND IT IS THE ONLY ONE: this page does NOT link
+  lineup-round.css. It links the production stylesheets and a canvas file that holds nothing but the
+  backdrop and the readout. Every `.lineup`, `.ltv-*` and `@media (max-width: 640px)` rule in these
+  pictures comes from design/app/wf.css, where the promotion put it. So these PNGs are the shipped
+  page, and they show the four declarations the promotion DROPPED (the chips', the lineup buttons'
+  and the banner buttons' heights, and the toggle's hit box — all of them DEB-8244's job now) and the
+  three desktop fixes it ADDED, which the round never drew.
+
+      ?w=375     option A at 375, in the 375 viewport. The 640 px tier fires.
+      ?w=1024    the desktop table inside its card at a width where it does not fit: it scrolls.
+      ?w=1280    the desktop page. B9's frame — the table has to fit the card here, not scroll.
+
+  THE VIEWPORT IS STILL THE PARAMETER THAT MATTERS: a media query reads the viewport, not the
+  element, so each ?w= is its own render-design.sh run at the matching --viewport.
+
+  ONE THING IS DONE IN SCRIPT AND NOT IN THE KIT. B9's second half is a markup change — the page
+  wraps the table in `<div class="ltv-tablebox">` — and lineup-kit.js is the ROUND's kit, which is
+  reported and committed and is not edited after the fact. The wrapper is therefore put on by this
+  page, in the DOM, after the frame is built. It is the same single element the engineer adds.
+
+  NOTE ON `(pointer: coarse)`: the renderer drives a headless browser with a FINE pointer, so
+  DEB-8244's tier does not fire in these pictures, exactly as it does not fire in a desktop browser
+  narrowed to 375 px. Every chip, toggle and button below is therefore at its MOUSE size — which is
+  the right control for reading this promotion, because it shows what the Live TV rules alone do.
+  The thumb sizes come from app.css on a real touch screen and are that spec's pictures, not these.
+
+  LINKED, NOT COPIED, as the round is: the fonts resolve to design/app/fonts/ and there is no network
+  reference of any kind.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="promotion-canvas.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="lineup-data.js"></script>
+<script src="lineup-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1280', 10);
+  var K = window.LTVKit;
+  var root = document.getElementById('frames');
+  var phone = W <= 980;
+
+  /* The frame width. At a phone width it is the viewport exactly, so the scrollWidth reading is a
+     statement about the admin page. Above 980 the admin's shell is `248px minmax(0, 1fr)`, so the
+     content column — which is where the whole page lives — is W - 248. */
+  var FW = phone ? W : W - 248;
+  if (phone) document.body.classList.add('rnd-flush');
+
+  var shots = [];
+
+  /* B9's markup change, applied in the DOM: the one wrapper the engineer adds around the table. */
+  function wrapTable(f) {
+    var tbl = f.querySelector('table.lineup');
+    if (!tbl) return;
+    var box = document.createElement('div');
+    box.className = 'ltv-tablebox';
+    tbl.parentNode.insertBefore(box, tbl);
+    box.appendChild(tbl);
+  }
+
+  function add(id, cap, kind) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+
+    var c = document.createElement('div');
+    c.className = 'rnd-cap';
+    c.innerHTML = id + '.png &mdash; ' + cap;
+    hold.appendChild(c);
+
+    var f = K.frame(id, id.indexOf('-light') > 0 ? 'light' : 'dark', FW, kind, 'a', 0);
+    hold.appendChild(f);
+    wrapTable(f);
+
+    root.appendChild(hold);
+    shots.push(f);
+    return f;
+  }
+
+  var CTX = phone
+    ? 'Rendered in a ' + W + '&times;2400 viewport, so the admin&rsquo;s own 980 px tier ' +
+      '(sidebar &rarr; top bar) and its 640 px tier both really fire. The frame is the viewport ' +
+      'exactly: ' + W + ' px, with no canvas gutter.'
+    : 'Rendered in a ' + W + '&times;1400 viewport. The frame is ' + FW + ' px &mdash; the content ' +
+      'column the admin&rsquo;s <i>248px minmax(0, 1fr)</i> shell leaves at ' + W + '. The sidebar ' +
+      'is out of scope and is not drawn; the phone top bar is in the markup and the shipped CSS ' +
+      'hides it at this width.';
+
+  var CAP = {
+    a:
+      '<b>A &middot; a card per channel, drawn by the promoted wf.css.</b> All nine channels: five ' +
+      'shown, two hidden, one new, one no longer in Jellyfin; row 5 is the long name. Against the ' +
+      'round&rsquo;s own <i>lineup-a-375</i> picture, four things are deliberately different and ' +
+      'they are the four dropped declarations: the filter chips, the <i>Remove from layout</i> ' +
+      'button and the banner&rsquo;s two buttons are at their mouse heights rather than 44 px, and ' +
+      'the <i>In Ravilo</i> toggle has no 44 px hit box. All four are DEB-8244&rsquo;s ' +
+      '<i>@media (pointer: coarse)</i> tier, which a headless render does not trigger. What this ' +
+      'round still owns is here: the cards, the marked-not-dimmed hidden rows, the 16 px fields and ' +
+      'the 44 &times; 44 &#9650;&#9660; pair. ' + CTX,
+    fit:
+      '<b>B9 &middot; the lineup fits its card at 1280.</b> Before the promotion the table asked ' +
+      'for <b>1045 px</b> inside the <b>922 px</b> the card has and the Status column ran off the ' +
+      'right edge. The name <i>&lt;input&gt;</i> is now <i>width: 0</i>, so it stops asking the ' +
+      'table for a 20-character column, and the measurement under this frame is the table&rsquo;s ' +
+      'own width against the card&rsquo;s content width. D3 is in the Guide card above it: ' +
+      '<i>How often jellystructure re-pulls&hellip;</i> is drawn in the shared hint style now, ' +
+      'not at body size. ' + CTX,
+    scroll:
+      '<b>B9 &middot; at 1024 the table scrolls inside its card.</b> The content column is ' + FW +
+      ' px and the table still wants more than that, so <i>.ltv-tablebox</i> scrolls it sideways ' +
+      '<b>inside the card</b> instead of widening the page. The last column is cut by the ' +
+      'card&rsquo;s edge and a scrollbar track sits under the table; nothing runs past the card and ' +
+      'the page itself is exactly the viewport wide. ' + CTX
+  };
+
+  if (W === 1280) {
+    add('ltvp-fit-1280-dark',  CAP.fit, 'desktop');
+    add('ltvp-fit-1280-light', CAP.fit, 'desktop');
+  } else if (!phone) {
+    add('ltvp-scroll-' + W + '-dark',  CAP.scroll, 'desktop');
+    add('ltvp-scroll-' + W + '-light', CAP.scroll, 'desktop');
+  } else {
+    add('ltvp-a-' + W + '-dark',  CAP.a, 'lineup');
+    add('ltvp-a-' + W + '-light', CAP.a, 'lineup');
+  }
+
+  /* --------------------------------------------------------------------------------------------
+     THE READOUT. Built before it is appended, so the element that displays the numbers cannot
+     contribute to the document scrollWidth it is reporting.
+
+     THE TWO NUMBERS THE PROMOTION IS JUDGED ON are the last two lines per frame: the table's own
+     width and the card's content width. B9 is met when the first is not greater than the second at
+     1280, and when at 1024 the overflow is the BOX's (`.ltv-tablebox` scrolls) and not the page's.
+     -------------------------------------------------------------------------------------------- */
+  requestAnimationFrame(function () {
+    var doc = document.documentElement;
+    var L = [];
+    var ok = function (cond) { return cond ? '<b class="ok">OK</b>' : '<b class="bad">OVERFLOW</b>'; };
+
+    L.push('viewport                               ' + window.innerWidth + ' px');
+    L.push('document.documentElement.scrollWidth   ' + doc.scrollWidth + ' px   ' +
+           ok(doc.scrollWidth <= window.innerWidth));
+    L.push('document.body.scrollWidth              ' + document.body.scrollWidth + ' px');
+    L.push('');
+
+    shots.forEach(function (f) {
+      var rnd = function (el) { return el ? Math.round(el.getBoundingClientRect().width) : '—'; };
+      var hgt = function (el) { return el ? Math.round(el.getBoundingClientRect().height) : '—'; };
+
+      var tbl = f.querySelector('table.lineup');
+      var box = f.querySelector('.ltv-tablebox');
+      var card = tbl ? tbl.closest('.card') : null;
+      var tr = f.querySelector('.lineup tbody tr');
+      var name = f.querySelector('.lineup tbody tr .nameinput');
+      var cat = f.querySelector('.lineup tbody tr td:nth-child(6) .catinput');
+      var ordb = f.querySelector('.lineup .ord button');
+      var chip = f.querySelector('.ltv-filterrow .fchip');
+      var tog = f.querySelector('.lineup .toggle');
+      var guide = f.querySelector('.ltv-guidecard');
+      var ghint = f.querySelector('.ltv-guidecard > .hint');
+
+      L.push(f.id);
+      L.push('  frame offsetWidth / scrollWidth      ' + f.offsetWidth + ' / ' + f.scrollWidth +
+             ' px   ' + ok(f.scrollWidth <= f.offsetWidth));
+      if (tr)   L.push('  one row/card: width × height        ' + rnd(tr) + ' × ' + hgt(tr) + ' px');
+      if (name && name.offsetParent) L.push('  name field width                    ' + rnd(name) + ' px');
+      if (cat && cat.offsetParent)   L.push('  category field width                ' + rnd(cat) + ' px');
+      if (ordb && ordb.offsetParent) L.push('  one ▲▼ button                       ' + rnd(ordb) + ' × ' + hgt(ordb) + ' px');
+      if (chip) L.push('  one filter chip height              ' + hgt(chip) + ' px   (mouse size: (pointer: coarse) is off)');
+      if (tog)  L.push('  toggle painted height               ' + hgt(tog) + ' px   (its hit area is DEB-8244\'s)');
+      if (guide) L.push('  Guide card width                    ' + rnd(guide) + ' px');
+      if (ghint) L.push('  Guide card hint font-size           ' + getComputedStyle(ghint).fontSize +
+                        '   (.field .hint is .76rem = 12.16px)');
+      if (box) {
+        L.push('  table box visible / content         ' + box.clientWidth + ' / ' + box.scrollWidth +
+               ' px   ' + (box.scrollWidth > box.clientWidth ? '(scrolls inside the card)' : '(nothing to scroll)'));
+      }
+      /* B9's two numbers. The card's content width is its box minus its own padding either side —
+         read off the computed style rather than assumed, because a card's padding is a token.
+         A table WIDER than the card is a pass at 1024 and a fail at 1280: at 1024 `.ltv-tablebox`
+         is doing its job and the page has not widened, which is what B9 asks for between 641 and
+         1279. So the verdict is only ever printed as a failure when the PAGE widened. */
+      if (card && tbl) {
+        var cs = getComputedStyle(card);
+        var inner = Math.round(card.getBoundingClientRect().width -
+                               parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+        var fits = rnd(tbl) <= inner;
+        L.push('  TABLE width                         ' + rnd(tbl) + ' px');
+        L.push('  CARD content width                  ' + inner + ' px   ' +
+               (fits ? '<b class="ok">TABLE FITS THE CARD</b>'
+                     : (box && box.scrollWidth > box.clientWidth
+                        ? '<b class="ok">SCROLLS IN THE BOX</b>, the page does not widen'
+                        : '<b class="bad">RUNS PAST THE CARD</b>')));
+      }
+      /* THE COLUMN BUDGET, for B10's companion fix: every `<th>` but Channel carries an inline
+         width, so Channel is the only column that can absorb what the others ask for. Declared
+         against rendered, so the engineer aligning them has the arithmetic rather than a guess. */
+      if (tbl && !phone) {
+        var ths = f.querySelectorAll('.lineup thead th');
+        var sum = 0;
+        var cols = [];
+        ths.forEach(function (th) {
+          var w = Math.round(th.getBoundingClientRect().width);
+          sum += w;
+          cols.push(th.textContent.trim() + ' ' + (th.style.width || 'auto') + '→' + w);
+        });
+        L.push('  columns  declared→rendered          ' + cols.join(' · '));
+        L.push('  columns total                       ' + sum + ' px');
+      }
+      L.push('  lineup card total height            ' + (card ? hgt(card) : '—') + ' px');
+      L.push('');
+    });
+
+    var m = document.createElement('div');
+    m.className = 'rnd-measure';
+    m.id = 'ltvp-' + (W === 1280 ? 'fit' : (phone ? 'a' : 'scroll')) + '-' + W + '-measure';
+    m.innerHTML = L.join('\n');
+    root.appendChild(m);
+  });
+})();
+</script>
+</body>
+</html>
