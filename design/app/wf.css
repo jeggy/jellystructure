@@ -1508,3 +1508,211 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 /* The footer's body always exists (the folds are lazy), so it takes its bottom padding only while a fold in it is open. */
 .usr-foot-body { padding-bottom: 0; }
 .usr-foot-body:has(> .usr-fold-body.open) { padding-bottom: 13px; }
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   DEB-8241 — Settings ▸ Metadata's age-rating row, and Settings ▸ AI's job card, on a phone.
+
+   Spec: specs/requirements/settings-age-ratings-and-ai-fit-a-phone.md (FR-2 … FR-7).
+   Drawing: design/incoming/2026-12-11-settings-cards-on-a-phone/ (DEB-8247), §2–§4 of
+   settings-phone-round.css. The owner picked **option C** for the narrow row and the AI card **as
+   drawn** (2026-12-11, decisions c73b87c4 and 03b4c068), so only C is here: there is no option
+   class, and option B's `.rcp-strip`/`.rcp-lbl*`/`.rcp-rm`/`.rcp-g` rules were not promoted.
+
+   WHY THIS BLOCK IS AT THE END OF THE FILE AND NOT BESIDE `.rc-item` (line ~515).
+   Three of these rules have to beat a SHARED-COMPONENT rule of the same specificity:
+   `.rcp-more { display: none }` against `.menu-wrap { display: inline-flex }`, and `.rcp-mi`'s
+   `align-items`/`padding` against `.menu-item`'s. Those live at ~634–645, after the `.rc-*` block,
+   so a promotion written beside `.rc-item` would lose on source order and the ⋯ would be drawn on
+   the desktop row — exactly the thing FR-5 forbids. The round never met this: its stylesheet loaded
+   after the whole of wf.css. Moving the `.menu` block is not on the table (it is shared by every
+   page), and `!important` is not a scope, so the block goes last. Keep it last.
+
+   One DOM serves both layouts. Settings.kt wraps the row's children in `.rcp-head` (grip, ordinal,
+   code, name, ⋯) and `.rcp-meta` (board, code chips, *shown by default*); `.rc-actions` stays a
+   direct child of `.rc-item`. There is no second render path.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* ── FR-5 · the desktop row, restored from the phone markup, pixel for pixel ────────────────────
+   `display: contents` removes a wrapper from the box tree entirely — it generates no box, so it
+   contributes no size, no background and no stacking context — and an `order` on each child puts
+   the li's flex children back in the shipped sequence:
+
+       grip · ordinal · code · name · board · chips · shown-by-default · ▲▼✕
+
+   with the shipped 10px gap, the shipped `margin-left: 2px` on `.rc-scale` and the shipped
+   `margin-left: auto` on `.rc-actions`. Not one shipped declaration is overridden. The round's
+   identity check read Δx and Δwidth of 0.00 px for all eight children of all five rows against the
+   shipped flat markup at the same list width. */
+.rcp-head, .rcp-meta { display: contents; }
+
+.rc-item > .rcp-head > .rc-grip    { order: 1; }
+.rc-item > .rcp-head > .rc-ord     { order: 2; }
+.rc-item > .rcp-head > .rc-cc      { order: 3; }
+.rc-item > .rcp-head > .rcp-name   { order: 4; }
+.rc-item > .rcp-meta > .rc-sys     { order: 5; }
+.rc-item > .rcp-meta > .rc-scale   { order: 6; }
+.rc-item > .rcp-meta > .rc-top-tag { order: 7; }
+.rc-item > .rc-actions             { order: 8; }
+
+/* Above the switch width the ⋯ does not exist. See the note above on why this has to be here. */
+.rcp-more { display: none; }
+
+/* ── FR-2 · the switch is a container query on `.rc-list`, never a media query ──────────────────
+   The list's own width is what decides whether the row fits, and the same viewport gives the list
+   very different widths depending on the shell: 1020 px with the sidebar as a column (≥981 px
+   viewport), 732 px with it as a drawer (≤980 px). A future shell change moves those two numbers
+   and does not move the one below.
+
+   THE SWITCH WIDTH IS MEASURED, over all ten catalog regions
+   (CertificationCatalog.REGIONS in CertificationResolver.kt), each one placed FIRST in the cascade
+   so that it also carries *shown by default* — which is the widest a given region's row can be. The
+   `.rc-list` width each needs at max-content, after document.fonts.ready
+   (Sora is wider than the fallback the page starts in, so a measurement taken at parse time
+   under-reports every string by about a tenth):
+
+       NL  Netherlands      Kijkwijzer         6 codes    679.8 px   ← the widest
+       US  United States    MPA                5 codes    664.8 px
+       NO  Norway           Medietilsynet      6 codes    662.8 px
+       GB  United Kingdom   BBFC               5 codes    661.8 px
+       SE  Sweden           Statens medieråd   4 codes    651.8 px
+       IE  Ireland          IFCO               6 codes    617.8 px
+       DK  Denmark          Medierådet         4 codes    609.8 px
+       DE  Germany          FSK                5 codes    591.8 px
+       IS  Iceland          SMÁÍS              5 codes    590.8 px
+       FR  France           CNC                5 codes    585.8 px
+
+   `.rc-item` is a nowrap flex row in which `.rc-scale` is the only child that can shrink, so "the
+   row fits" is exactly "the item's max-content width is available"; and `box-sizing: border-box` is
+   global and `.rc-list` has no padding, so the item's figure IS the list width required.
+
+   Widest row 679.8 px → rounded up to the next 10 px (FR-2), the switch width is 680 px, and the
+   query is therefore `max-width: 679px`.
+   Measured and drawn by design/incoming/2026-12-12-settings-phone-promotion/.
+
+   THE ROUND MEASURED ONE REGION AND IT WAS NOT THE WIDEST. It put GB first and read 661.8 px, which
+   this rig reproduces to the tenth — but *Netherlands* with Kijkwijzer's six codes needs 18 px more,
+   and the longest NAME is not the widest ROW. A region added to the catalog later is measured the
+   same way, and a cascade whose widest row needs more than 680 px will still collapse between its
+   own figure and this one. */
+.rc-list { container-type: inline-size; container-name: rclist; }
+
+/* FR-4 · `container-type` applies layout containment, which makes `.rc-list` its own stacking
+   context — so wf.css's own card-level lift (`:is(.card,.box,…):has(.menu-wrap.open)` at ~line 210)
+   no longer reaches a popover inside the list on its own. The list needs lifting too, or the menu
+   paints under the rows below it. This is a real consequence of the container query, not a tidy-up. */
+.rc-list:has(.rcp-more.open) { position: relative; z-index: 30; }
+
+@container rclist (max-width: 679px) {
+
+  /* The row stays a FLEX ROW and wraps; it does not become a column. That is what lets the ⋯ sit on
+     line 1 at the right edge while `.rcp-meta` takes a whole line of its own. (The round's first
+     render made `.rc-item` a column and marooned the buttons on a line below. Only the picture
+     showed it.) Drag is not a touch control, so the row stops advertising one — the `draggable`
+     attribute and its handlers stay, harmlessly. */
+  .rc-item {
+    flex-direction: row; flex-wrap: wrap; align-items: center;
+    gap: 6px 10px; padding: 8px 12px;
+    cursor: default;
+  }
+  .rc-item:active .rc-grip, .rc-grip { display: none; }
+
+  /* `flex-basis: 0`, not `auto`, and it is the whole trick. A flex container decides where a line
+     BREAKS from each item's hypothetical main size and only then shrinks what is on the line, so
+     with `flex: 1 1 auto` the head's max-content width plus the 44 px ⋯ breaks the line and the ⋯
+     is marooned below. With a basis of 0 the head contributes nothing to that decision, the ⋯ stays
+     on line 1, and the head then grows into whatever is left. */
+  .rcp-head {
+    order: 1; flex: 1 1 0; min-width: 0;
+    display: flex; align-items: center; gap: 10px; min-height: 44px;
+  }
+  /* Line 2, indented under the CODE chip: `.rc-ord` is 22 px and the row gap is 10 px. */
+  .rcp-meta {
+    order: 3; flex: 1 0 100%;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
+    padding-left: 32px;
+  }
+
+  /* FR-3: the name is never cut short or ellipsised. It takes the slack and WRAPS when there is not
+     enough of it — with the ⋯ alone on line 1, every name in the catalog fits on one line at 375. */
+  .rcp-name {
+    flex: 1 1 auto; min-width: 0;
+    white-space: normal; overflow-wrap: break-word;
+    line-height: 18px;
+  }
+
+  /* The code chips wrap as a LINE, never as a column. */
+  .rc-scale { margin-left: 0; row-gap: 4px; }
+
+  /* FR-3: ▲▼✕ are hidden; the menu replaces them. `> `, because the desktop restore above is
+     `.rc-item > .rc-actions { order: 8 }` and a bare `.rc-actions` here would lose on specificity —
+     which the round's second render showed as the buttons on a third line of their own. A container
+     query changes nothing about the cascade. */
+  .rc-item > .rc-actions { display: none; }
+
+  /* The ⋯ is the shipped `.rc-btn` at 44 × 44 (FR-3; DEB-8244 owns the admin's house tap size and
+     this follows it if that round settles on something other than 44). */
+  .rc-btn {
+    width: 44px; height: 44px; border-radius: var(--radius-s);
+    font-size: .82rem; line-height: 44px;
+  }
+
+  /* `order: 5`, because the desktop restore gives the head's other children 1–4 and those same
+     values apply once `.rcp-head` becomes a real flex container here. Without it the ⋯ keeps the
+     initial `order: 0` and sorts BEFORE the ordinal, at the far left of the row. */
+  .rcp-more { display: inline-flex; order: 5; margin-left: auto; flex: none; }
+
+  /* FR-4 · the popover is the shipped `.menu-wrap`/`.menu-btn`/`.menu`/`.menu-item` with `.mi-ic`,
+     wired by `muWireMenus()`, so it opens and closes like every other ⋯ menu in the admin. */
+  .rcp-menu { min-width: 200px; }
+  .rcp-mi {
+    align-items: center; min-height: 44px; padding: 0 12px; font-size: .88rem;
+  }
+  .rcp-mi .mi-ic { opacity: .85; }
+  .rcp-mi-bad, .rcp-mi-bad .mi-ic { color: var(--bad); opacity: 1; }
+}
+
+/* FR-4 · a disabled menu item — *Move to top* and *Move up* on row 1, *Move down* on the last row.
+   The same treatment as the shipped `.rc-btn.dis` (~line 555), the pair of values verbatim, so a
+   disabled action in the menu and a disabled ▲ on the desktop row read as the same state. It is
+   shown and disabled, never hidden — the owner's own rule.
+   OUTSIDE the container query on purpose: the state is a property of the item, not of the width,
+   and the menu only exists below the switch width anyway. `.rcp-mi` is `.menu-item` as well, whose
+   `:hover` fill is at ~line 643; `pointer-events: none` is what stops that from reading as a live
+   target under a finger. */
+.rcp-mi.dis { opacity: .3; pointer-events: none; }
+
+/* ══ FR-6, FR-7 · Settings ▸ AI's job card ═════════════════════════════════════════════════════
+   The three control widths LEAVE SettingsAi.kt's inline styles and land here unchanged — 340 / 120
+   / 110 / 110 — because an inline width cannot be beaten from a stylesheet without `!important`,
+   and that inline 340 px is the whole reason the card is 392 px wide at a 375 px viewport: `.field`
+   is sized by its own content, so the select's `max-width: 100%` resolves back to 340 px and it
+   never shrinks. Same numbers, different file: that is what keeps the desktop card identical. */
+.aim-box { container-type: inline-size; container-name: aicard; }
+
+.aim-row .aim-model  { width: 340px; max-width: 100%; }
+.aim-row .aim-effort { width: 120px; }
+.aim-row .aim-limit,
+.aim-row .aim-steps  { width: 110px; }
+
+/* A closed `<select>` is the OS's own control; all we can do is bound it and let it cut its own
+   text short. Chromium draws the ellipsis itself once the value is wider than the box. The open
+   list is the phone's own picker and shows the full text. */
+.aim-sel { text-overflow: ellipsis; }
+
+/* One line of controls needs 340 + 120 + 110 and two 14 px gaps = 598 px of row width, so 597 is
+   the last width at which it does not fit. Auto-fetch's fourth field needs 722; between 598 and 722
+   it keeps the shipped wrap and *Steps per investigation* drops to a second line on its own, which
+   is today's behaviour and is fine on a tablet. */
+@container aicard (max-width: 597px) {
+  /* `flex-grow: 0`. With `1`, Auto-fetch's *Steps per investigation* — alone on its line — would
+     stretch to the full card width and read as a different KIND of field from the two above it.
+     Half a line is what "two to a line" means even when the second half is empty. */
+  .aim-row .aim-f      { flex: 0 1 calc(50% - 7px); min-width: 0; }
+  .aim-row .aim-f-wide { flex: 0 1 100%; }
+
+  /* Model takes the card's full width; Effort, Monthly limit and Steps go two to a line. */
+  .aim-row .aim-model,
+  .aim-row .aim-effort,
+  .aim-row .aim-limit,
+  .aim-row .aim-steps { width: 100%; max-width: 100%; }
+}
