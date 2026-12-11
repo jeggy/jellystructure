@@ -102,3 +102,36 @@ The distributor certificate was re-issued again on 2026-11-29 (DEB-6226, `Ravilo
 **No wire change.** The fields, types and the 60-day threshold are FR-3's and FR-5's.
 
 **Verification.** `:linuxX64Test`. The public v1.70 fixture (`src/linuxX64Test/resources/samsung/ravilo-tizen-v1.70.wgt`) reads distributor `2027-11-16` and author `2027-09-18`. A package whose signature lacks either certificate falls back to the built-in date for that field, and its device ids are read as before. `samsungCertificateStatus` with no verified release answers the fallbacks. Days left reach 0 at the date read.
+
+## Amendment — 2026-12-12 (DEB-8243): every viewer's block is headed by a name a person can read
+
+The admin-on-a-phone audit (DEB-8238) found the page 469 px wide on a 375 px phone. FR-11 heads each block with the viewer's display name, but FR-3's list takes that name only from the viewer's **paired devices**. When none of a viewer's devices is still paired, `requester_name` falls back to the raw `account_id`: 32 hex characters with no break opportunity. That word sets the page width, and nobody can recognise it. The owner picked option A of the round on 2026-12-11. The drawing of record is `design/incoming/2026-12-11-phone-overflows/`, option A. Where the drawing and this file disagree, this file wins.
+
+**FR-13 · The name comes from Jellyfin when no device has it.** For each row, the server resolves `requester_name` in this order:
+1. the Jellyfin user name of a paired device for that account, as today;
+2. otherwise, the `Name` of the Jellyfin user with that id, from the users list (`getUsersOrNull`), matched lowercase and dash-free like `account_id`;
+3. otherwise, `account_id`, as today.
+
+The users list is read at most once per request, and only when some row's account has no paired device. `POST /api/samsung-tv/requests/{id}/decision` resolves its one row the same way.
+
+**FR-14 · An account Jellyfin no longer has is a *Removed viewer*.** The admin row gains `requester_removed: Boolean` (`@SerialName("requester_removed")`, default `false`). It is `true` only when step 2 read the users list successfully and found no user with that id. A failed or skipped read leaves it `false`, because an unreachable Jellyfin does not prove the account is gone. On the page:
+- A block whose rows are `requester_removed` is headed ***Removed viewer*** (new key `samsung_requests.removed_viewer`: en *Removed viewer*, da *Fjernet seer*, fo *Burturtikin áskoðari*). Under the heading, a `tiny muted` monospace line holds the `account_id` with `.wrap-any`. Each card's *Requester:* line says *Removed viewer* too.
+- Every other block is headed by `requester_name`, as today. The `<h2>` carries `.wrap-any`, so an id that is still a fallback (step 3 with a failed read) wraps instead of widening the page.
+- The DUID `<code>` carries `.wrap-any` as a guard. FR-2 caps a DUID at 32 characters, which fit today.
+
+The state counts, the *Withdrawn (n)* fold and every FR-5 column and control are unchanged. The build needs no CSS: `.wrap-any` is already shipped in `design/app/app.css`.
+
+**FR-15 · The page fits a phone.** At a 375 × 667 and a 412 × 915 viewport, with a removed viewer, a viewer named only by Jellyfin and a viewer with a paired device, `document.documentElement.scrollWidth` equals the viewport width on `#/samsung-tv-requests`. At 1280 px the page looks as it does today, apart from the new heading text.
+
+**Wire.** The change is additive: one new field on the admin row, read only by the admin page of the same build. `requester_name` keeps its type and its id fallback, so an older admin page renders exactly as before. The viewer routes and every DTO an installed phone reads are unchanged. No migration.
+
+**Verification.**
+- `:linuxX64Test` in `SamsungTvRoutesTest`:
+  - a paired device's name wins;
+  - with no paired device, the Jellyfin user's name is used and `requester_removed` is `false`;
+  - an account the users list lacks answers its id and `requester_removed` `true`;
+  - a failed users read answers the id and `false`;
+  - the users list is not read when every account has a paired device;
+  - the decision response resolves the same way.
+- A Playwright spec at 375 and 412 asserts FR-15's widths and the *Removed viewer* heading.
+- QA on the Pixel 7 in Chrome against prod's admin, plus a desktop check.
