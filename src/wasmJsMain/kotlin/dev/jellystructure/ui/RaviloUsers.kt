@@ -138,7 +138,7 @@ private fun appVersionLine(d: dev.jellystructure.api.OverviewDevice, vhId: Strin
  *  never folded behind *Details*. */
 private fun unstableLine(d: dev.jellystructure.api.OverviewDevice): String {
     val n = d.reconnectsLastHour ?: return ""
-    return """<div class="usr-d-wide usr-flag warn"><span class="badge warn usr-lift">unstable</span><span class="usr-flag-t"><b>Unstable connection:</b> $n reconnects in the last hour</span></div>"""
+    return """<div class="usr-d-wide usr-flag warn"><span class="badge warn">unstable</span><span class="usr-flag-t"><b>Unstable connection:</b> $n reconnects in the last hour</span></div>"""
 }
 
 /** Phase 256 (FR-256-5) — a device that stopped updating: more than one release behind this backend for
@@ -147,7 +147,7 @@ private fun behindLine(d: dev.jellystructure.api.OverviewDevice): String {
     val n = d.releasesBehind ?: return ""
     val since = d.behindSince?.let { " since ${usersAt(it)}" } ?: ""
     val version = d.appVersion?.esc() ?: "?"
-    return """<div class="usr-d-wide usr-flag warn"><span class="badge warn usr-lift">behind</span><span class="usr-flag-t"><b>Ravilo $version — $n releases behind</b>$since.<span class="usr-flag-h">If this device installs from Google Play, check that its account is a tester on the track releases go to.</span></span></div>"""
+    return """<div class="usr-d-wide usr-flag warn"><span class="badge warn">behind</span><span class="usr-flag-t"><b>Ravilo $version — $n releases behind</b>$since.<span class="usr-flag-h">If this device installs from Google Play, check that its account is a tester on the track releases go to.</span></span></div>"""
 }
 
 /** Phase 259 (FR-259-7/8) — the timeline, newest first: version · first seen → next first seen (span) · one
@@ -356,7 +356,7 @@ private fun deviceRow(u: dev.jellystructure.api.OverviewUser, d: dev.jellystruct
         hasWarning(d) -> " warn"
         else -> ""
     }
-    val connBadge = if (d.connected) """<span class="badge ok usr-lift"><i class="usr-dot"></i>connected</span>""" else ""
+    val connBadge = if (d.connected) """<span class="badge ok"><i class="usr-dot"></i>connected</span>""" else ""
     // FR-12 — the title only; the overview carries no position, and the position lives in *Playing now*.
     val playing = d.nowPlaying?.let { """<div class="usr-d-wide usr-play"><span class="usr-play-t">▶ ${it.esc()}</span></div>""" } ?: ""
     // Phase 177 §FR-177-5 — a clean session is never badged; only rebuffers/dropped frames are.
@@ -366,7 +366,7 @@ private fun deviceRow(u: dev.jellystructure.api.OverviewUser, d: dev.jellystruct
             if (q.frozenCount > 0) add("${q.frozenCount} frozen picture${if (q.frozenCount != 1) "s" else ""} (${q.frozenMs / 1000}s)")
             if (q.droppedFrames > 0) add("${q.droppedFrames} dropped frames")
         }.joinToString(", ")
-        """<div class="usr-d-wide usr-flag warn"><span class="badge warn usr-lift">quality</span><span class="usr-flag-t">$bits · ${q.linkKind.esc()}${if (q.linkMbps > 0) " ${q.linkMbps} Mbps" else ""}${if (!q.directPlay) " · transcoding" else ""}</span></div>"""
+        """<div class="usr-d-wide usr-flag warn"><span class="badge warn">quality</span><span class="usr-flag-t">$bits · ${q.linkKind.esc()}${if (q.linkMbps > 0) " ${q.linkMbps} Mbps" else ""}${if (!q.directPlay) " · transcoding" else ""}</span></div>"""
     } ?: ""
     val kvs = """<dl class="usr-kvs"><dt>Picture it can take</dt><dd>${decodeCapabilityValue(d)}</dd><dt>Version</dt><dd>${appVersionLine(d, vhId)}</dd><dt>Created</dt><dd>${usersAt(d.createdAt)}</dd><dt>Last seen</dt><dd>${usersAgo(d.lastSeen)}</dd></dl>"""
     return """<div class="usr-d"><span class="usr-ic$iconState">${usrGlyph(d.platform)}</span>
@@ -381,7 +381,7 @@ private fun deviceRow(u: dev.jellystructure.api.OverviewUser, d: dev.jellystruct
 }
 
 private fun sessionRow(s: dev.jellystructure.api.OverviewSession): String {
-    val cur = if (s.isCurrent) """<span class="badge info usr-lift">this session</span>""" else ""
+    val cur = if (s.isCurrent) """<span class="badge info">this session</span>""" else ""
     return """<div class="usr-ses"><span class="usr-ic">${usrGlyph("web")}</span>
       <div class="usr-d-main"><div class="usr-d-top"><span class="usr-dn">Web session</span>$cur</div>
         <div class="usr-mt">created ${usersAt(s.createdAt)}<span class="usr-sep">·</span>last used ${usersAgo(s.lastUsedAt)}</div></div>
@@ -418,8 +418,8 @@ private fun personCard(u: dev.jellystructure.api.OverviewUser): String {
     val p = u.policy
     // FR-15 — no `kids` badge: the product has no kids concept. The access line keeps *max rating …*.
     val badges = buildString {
-        if (p.isAdmin) append("""<span class="badge info usr-lift">admin</span>""")
-        if (!p.allFolders) append("""<span class="badge warn usr-lift">restricted</span>""")
+        if (p.isAdmin) append("""<span class="badge info">admin</span>""")
+        if (!p.allFolders) append("""<span class="badge warn">restricted</span>""")
     }
     val (accessHtml, accessWarn) = accessLineHtml(p)
     // FR-11 — counts and titles from the same devices the server sent. The separator lives inside the item it

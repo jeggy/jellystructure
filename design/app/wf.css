@@ -357,7 +357,7 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 
 .badge { display: inline-flex; align-items:center; gap:5px; font-size: .72rem; font-weight: 600;
   padding: 3px 9px; border-radius: 7px; border:1px solid transparent; white-space: nowrap; }
-.badge.bad { background: var(--bad-soft); border-color: rgba(255,111,97,.4); color: var(--bad); }
+.badge.bad { background: var(--bad-soft); border-color: rgba(255,111,97,.4); color: #ff8a7e; }
 .badge.ok  { background: var(--ok-soft);  border-color: rgba(45,212,154,.4); color: var(--ok); }
 .badge.warn{ background: var(--warn-soft); border-color: rgba(245,181,66,.4); color: var(--warn); }
 .badge.info{ background: var(--info-soft); border-color: rgba(63,182,245,.4); color: var(--info); }
@@ -368,10 +368,14 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
    wanting the same class is what makes it the shared system's, not a third page file's.
    processing.css keeps its own `.pfx .badge.flat`, which is this rule's equal and harmless. */
 .badge.flat{ background: var(--fill-3); border-color: var(--line-2); color: var(--ink-soft); }
-[data-theme="light"] .badge.bad  { color: #c23b2d; }
-[data-theme="light"] .badge.ok   { color: #128a5f; }
-[data-theme="light"] .badge.warn { color: #9a6a06; }
-[data-theme="light"] .badge.info { color: #1f7fb8; }
+/* The shared badge ink reaches 4.5:1 in both themes (DEB-7909, FR-1). Measured on each ink over its
+   own -soft tint, over a `.card`, dark / light:
+     before: ok 5.39 / 3.80, info 4.65 / 3.78, warn 5.59 / 4.21, bad 4.10 / 4.44
+     after:  ok 5.39 / 4.79, info 4.65 / 4.73, warn 5.59 / 5.07, bad 4.90 / 5.30 */
+[data-theme="light"] .badge.bad  { color: #ad3528; }
+[data-theme="light"] .badge.ok   { color: #0f7852; }
+[data-theme="light"] .badge.warn { color: #8a5e05; }
+[data-theme="light"] .badge.info { color: #1b6f9f; }
 
 /* Phase 117/146 — dashboard "Needs your attention" breakdown grid. Same gap as .nav-group:
    the mockup's inline <style> (index.html) never made it into the shipped CSS files, so these
@@ -1248,21 +1252,6 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 
    Every colour is a shipped token or a measured override of one. No new palette, family or radius.
    ══════════════════════════════════════════════════════════════════════════════════════════════════ */
-
-/* ── FR-17 · a badge whose ink actually reaches 4.5:1 in BOTH themes.
-   MEASURED on shipped `.badge` ink over its own -soft tint, over a `.card` — dark / light:
-     ok   #2dd49a / #128a5f  5.39 / 3.80 ✗   warn #f5b542 / #9a6a06  5.59 / 4.21 ✗
-     info #3fb6f5 / #1f7fb8  4.65 / 3.78 ✗   bad  #ff6f61 / #c23b2d  4.10 ✗ / 4.44 ✗
-   FR-2 names the `connected`, `quality`, `admin` and `restricted` badges as text that reads without
-   opening anything, and FR-7 asks each for 4.5:1. `.usr-lift` is deliberately a MODIFIER and not an
-   edit to `.badge`: `.badge` is shared by every page in the admin and deepening it everywhere is a
-   cross-page change this row has no mandate for (that is DEB-7909). With it, on the same tint:
-     ok 5.39 / 4.79 · warn 5.59 / 5.07 · info 4.65 / 4.73 · bad 4.90 / 5.30 — all ✓ */
-.badge.bad.usr-lift  { color: #ff8a7e; }
-[data-theme="light"] .badge.ok.usr-lift   { color: #0f7852; }
-[data-theme="light"] .badge.warn.usr-lift { color: #8a5e05; }
-[data-theme="light"] .badge.info.usr-lift { color: #1b6f9f; }
-[data-theme="light"] .badge.bad.usr-lift  { color: #ad3528; }
 
 /* The `connected` dot. Colour is never alone — it sits inside the badge, beside the word (FR-4). */
 .usr-dot { width: 6px; height: 6px; border-radius: 50%; flex: none;

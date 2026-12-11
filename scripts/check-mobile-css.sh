@@ -239,7 +239,7 @@ check "$WF" "Users & devices: version history (.usr-vh)" ".usr-vh {"
 check "$WF" "Users & devices: version history rows (.vh-r)" ".vh-r {"
 # Phase 256 — the unstable-connection and releases-behind lines on a device row (server-decided).
 check "$WF" "Users & devices: warning strip, unstable / behind / quality (.usr-flag.warn)" ".usr-flag.warn {"
-check "$WF" "Users & devices: badge ink that reaches 4.5:1 (.usr-lift)" "[data-theme=\"light\"] .badge.ok.usr-lift"
+check "$WF" "Admin: shared badge ink reaches 4.5:1 (DEB-7909)" "[data-theme=\"light\"] .badge.ok   { color: #0f7852; }"
 # DEB-7938 — after the Kotlin for direction A landed, these classes are no longer drawn by RaviloUsers.kt and
 # are Rannvá's to prune from wf.css (with their fences, in the same commit): `.usr-cap`, `.usr-cap b`,
 # `.usr-cap.unknown`, `.usr-cap.unstable`, `.usr-cap.behind` (replaced by `.usr-kvs` and `.usr-flag`) and
