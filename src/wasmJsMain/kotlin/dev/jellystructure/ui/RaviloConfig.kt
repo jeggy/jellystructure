@@ -710,20 +710,22 @@ private fun renderHeroes(container: Element) {
         val rowCls = if (h.enabled) "" else " off"
         val shortTitle = title.take(12) + if (title.length > 12) "…" else ""
         """
-        <div class="cfg-row$rowCls" draggable="true" data-hero-i="$i">
+        <div class="cfg-row hero-row$rowCls" draggable="true" data-hero-i="$i">
           <span class="drag-handle" style="cursor:grab;user-select:none;flex-shrink:0">⠿</span>
           <div class="hero-thumb" style="$thumbStyle">
             <span class="t">${shortTitle.htmlEsc()}</span>
           </div>
           <div style="flex:1;min-width:0">
-            <div class="nm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title.htmlEsc()} $badgeHtml</div>
+            <div class="nm hero-nm">${title.htmlEsc()} $badgeHtml</div>
             <div class="src">${meta.htmlEsc()}</div>
             $tagHtml
           </div>
-          <button class="btn sm ghost btn-ico hero-edit-btn" data-hero-edit="$i" title="Edit badge &amp; tagline" style="flex-shrink:0">✎</button>
-          <span class="muted tiny" style="flex-shrink:0;font-size:.75rem">${if (h.enabled) "show" else "hidden"}</span>
-          <span class="toggle$toggleCls" data-hero-tog="$i" style="cursor:pointer;flex-shrink:0"></span>
-          <button class="btn sm ghost btn-ico" data-hero-del="$i" style="flex-shrink:0">✕</button>
+          <div class="hero-ctl">
+            <button class="btn sm ghost btn-ico hero-edit-btn" data-hero-edit="$i" title="Edit badge &amp; tagline" style="flex-shrink:0">✎</button>
+            <span class="muted tiny" style="flex-shrink:0;font-size:.75rem">${if (h.enabled) "show" else "hidden"}</span>
+            <span class="toggle$toggleCls" data-hero-tog="$i" style="cursor:pointer;flex-shrink:0"></span>
+            <button class="btn sm ghost btn-ico" data-hero-del="$i" style="flex-shrink:0">✕</button>
+          </div>
         </div>
         """.trimIndent()
     }.joinToString("\n")

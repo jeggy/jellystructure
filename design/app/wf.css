@@ -504,6 +504,13 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
    positioning still needs this. */
 .hero-thumb { width: 92px; height: 52px; border-radius: 8px; flex: none; position: relative; overflow: hidden; }
 .hero-thumb .t { position: absolute; left: 8px; bottom: 6px; font-family: 'Space Grotesk',sans-serif; font-weight: 700; font-size: .72rem; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.hero-ctl { display: flex; align-items: center; gap: 12px; flex: none; }
+.hero-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .cfg-row.hero-row { flex-wrap: wrap; row-gap: 10px; }
+  .cfg-row.hero-row .hero-ctl { flex-basis: 100%; justify-content: flex-end; }
+  .cfg-row.hero-row .hero-nm { white-space: normal; overflow-wrap: anywhere; }
+}
 
 /* Settings > Metadata's age-rating region-cascade editor (#rc-list/.rc-add/.rc-menu) — reorder
    (drag or ▲▼), remove, add-from-catalog. Never had a design pass at all (no mockup, no shipped
