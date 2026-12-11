@@ -70,6 +70,7 @@ private fun auPanel(scope: CoroutineScope) {
     val p = auPage ?: return
     val tabs = document.querySelectorAll("#au-tabs [data-tab]")
     for (i in 0 until tabs.length) (tabs.item(i) as? HTMLElement)?.let { it.className = if (it.getAttribute("data-tab") == auTab) "on" else "" }
+    wireTabStrip(document.getElementById("au-tabs"))   // DEB-8242 (FR-4) — `.tabs2` is shared
     if (auTab == "history") { el.innerHTML = """<span class="muted tiny">Loading…</span>"""; scope.launch { el.innerHTML = muHistory(auId) }; return }
     val a = p.author
     el.innerHTML = buildString {

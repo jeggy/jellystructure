@@ -29,6 +29,7 @@ fun renderMetadata(container: Element, scope: CoroutineScope, initialTab: String
     ageTabUi = AgeTabUi()   // DEB-6462 (FR-9)
     container.innerHTML = buildMetadataShell(activeTab)
     wireMetadataTabs(container, scope, activeTab)
+    wireTabStrip(document.getElementById("metadata-tabs"))   // DEB-8242 (FR-4) — `.tabs2` is shared
     loadTab(container, scope, activeTab, "count")
 }
 

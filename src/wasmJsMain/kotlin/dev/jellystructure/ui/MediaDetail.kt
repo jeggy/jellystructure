@@ -345,12 +345,30 @@ private fun buildTimestampsCard(item: MediaItem): String {
     </div>"""
 }
 
+/**
+ * The two Re-pull items, drawn in Re-pull ▾ (`withIds`) and again in the phone ⋯ menu's Re-pull section (DEB-8242, FR-5). The
+ * ids stay on the first copy only — no id may appear twice — and both are wired by class.
+ */
+private fun repullItemsHtml(item: MediaItem, withIds: Boolean): String {
+    val jfId = if (withIds) """ id="repull-jellyfin-btn"""" else ""
+    val tmdbId = if (withIds) """ id="repull-btn"""" else ""
+    // Phase 174 follow-up: a locked item's rescanMetadata now returns null (by design — see the Clear TMDB match button), so
+    // this menu item would just fail with a misleading "no TMDB match found" error. Gray it out with an accurate reason
+    // instead of leaving a live-looking button that can't do anything.
+    val tmdb = if (item.tmdbMatchLocked)
+        """<div class="menu-item repull-tmdb"$tmdbId style="opacity:.45;cursor:not-allowed;"><span class="mi-ic">⟲</span><span>From TMDB<span class="mi-sub">🔒 Locked — use Find/fix match… to re-enable</span></span></div>"""
+    else
+        """<div class="menu-item repull-tmdb"$tmdbId><span class="mi-ic">⟲</span><span>From TMDB<span class="mi-sub">Re-fetch metadata &amp; artwork</span></span></div>"""
+    return """<div class="menu-item repull-jellyfin"$jfId><span class="mi-ic">⟲</span><span>From Jellyfin…<span class="mi-sub">Re-discover name, path, IDs &amp; tracks</span></span></div>
+              $tmdb"""
+}
+
 private fun renderDetailView(container: Element, item: MediaItem, scope: CoroutineScope, fallbackLang: String = "en", jellyfinUrl: String = "", tmdbLangs: Set<String>? = null, jsTags: List<JsTag> = emptyList(), initialTab: String? = null, ageRatingCascade: List<String> = emptyList(), raviloWebUrl: String = "") {
     val isTvShow = item.kind == MediaKind.TV_SHOW
 
     val posterHtml = if (item.posterPath != null) {
         """<img src="${posterSrc(item.posterPath, TMDB_IMG_LG)}" alt="${item.title.esc()}"
-             style="width:100%;height:auto;border-radius:4px;">"""
+             class="det-poster-img">"""
     } else {
         // Bug fix: posterPath is only ever set from a TMDB match or a manual Artwork-tab save — a real
         // on-disk poster that arrived any other way (bundled with the download, or Phase 171's
@@ -358,7 +376,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         // back to the real serving route rather than assuming null means missing; a genuine miss swaps
         // to "No poster" via the error handler wired below.
         """<img id="detail-poster-fallback" src="/api/tv/image/${item.id}/poster?w=220" alt="${item.title.esc()}"
-             style="width:100%;height:auto;border-radius:4px;">"""
+             class="det-poster-img">"""
     }
 
     // Phase 94: genre provenance, derived from the TMDB baseline (item.tmdbGenres). A user-added genre
@@ -591,8 +609,8 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     // Left-rail cards (poster / series-language / identity). For TV shows these are lifted out of
     // the overview panel so they persist across every tab (design series.html).
     val leftRailHtml = """
-            <div class="col" style="width:220px;flex:none;">
-              <div class="card">
+            <div class="col det-rail">
+              <div class="card det-poster">
                 <h4 style="margin:0 0 10px;">Poster</h4>
                 $posterHtml
               </div>
@@ -755,6 +773,19 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     // Tabs at top level; left rail is inside the overview panel — other tabs are full-width.
     val bodyHtml = tabsAndPanelsHtml
 
+    // The header draws these items twice — in External links ▾ above 640 px and in the ⋯ menu's External links section below it (DEB-8242, FR-5): one string, so the two never differ.
+    val externalLinksItemsHtml = run {
+        val imdbUrl = item.imdbId?.takeIf { it.isNotBlank() }?.let { "https://www.imdb.com/title/$it/" }
+        val tvdbUrl = if (item.kind == MediaKind.TV_SHOW) item.tvdbId?.let { "https://www.thetvdb.com/?id=$it&tab=series" } else null
+        listOfNotNull(
+            jellyfinItemUrl?.let { """<a class="menu-item" href="$it" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>Open in Jellyfin<span class="mi-sub">Library item in the Jellyfin web UI</span></span></a>""" },
+            raviloItemUrl?.let { """<a class="menu-item" href="$it" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>Open in Ravilo<span class="mi-sub">Title page in Ravilo Web</span></span></a>""" },
+            tmdbUrl?.let { """<a class="menu-item" href="$it" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>View on TMDB<span class="mi-sub">themoviedb.org</span></span></a>""" },
+            imdbUrl?.let { """<a class="menu-item" href="$it" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>View on IMDb<span class="mi-sub">imdb.com</span></span></a>""" },
+            tvdbUrl?.let { """<a class="menu-item" href="$it" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>View on TheTVDB<span class="mi-sub">thetvdb.com</span></span></a>""" },
+        ).joinToString("\n")
+    }
+
     container.innerHTML = """
         <div class="pagebar">
           <button id="back-btn" class="btn sm ghost">‹ Library</button>
@@ -770,40 +801,18 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
           }}
           <span id="seeding-pill" style="display:none;cursor:pointer;" title="Click to open Seeding tab"></span>
           <span class="spacer"></span>
-          ${run {
-              val imdbUrl = item.imdbId?.takeIf { it.isNotBlank() }?.let { "https://www.imdb.com/title/$it/" }
-              val tvdbUrl = if (item.kind == MediaKind.TV_SHOW) item.tvdbId?.let { "https://www.thetvdb.com/?id=$it&tab=series" } else null
-              if (jellyfinItemUrl != null || raviloItemUrl != null || tmdbUrl != null || imdbUrl != null || tvdbUrl != null) """
-          <span class="menu-wrap" id="links-menu">
+          ${if (externalLinksItemsHtml.isNotEmpty()) """
+          <span class="menu-wrap pb-links" id="links-menu">
             <span class="btn sm ghost menu-btn">External links <span class="caret">▾</span></span>
-            <div class="menu">
-              ${if (jellyfinItemUrl != null) """<a class="menu-item" href="$jellyfinItemUrl" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>Open in Jellyfin<span class="mi-sub">Library item in the Jellyfin web UI</span></span></a>""" else ""}
-              ${if (raviloItemUrl != null) """<a class="menu-item" href="$raviloItemUrl" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>Open in Ravilo<span class="mi-sub">Title page in Ravilo Web</span></span></a>""" else ""}
-              ${if (tmdbUrl != null) """<a class="menu-item" href="$tmdbUrl" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>View on TMDB<span class="mi-sub">themoviedb.org</span></span></a>""" else ""}
-              ${if (imdbUrl != null) """<a class="menu-item" href="$imdbUrl" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>View on IMDb<span class="mi-sub">imdb.com</span></span></a>""" else ""}
-              ${if (tvdbUrl != null) """<a class="menu-item" href="$tvdbUrl" target="_blank" rel="noopener"><span class="mi-ic">↗</span><span>View on TheTVDB<span class="mi-sub">thetvdb.com</span></span></a>""" else ""}
-            </div>
-          </span>""" else ""
-          }}
-          <span class="menu-wrap pfx" id="refresh-menu">
+            <div class="menu">$externalLinksItemsHtml</div>
+          </span>""" else ""}
+          <span class="menu-wrap pfx pb-refresh" id="refresh-menu">
             <span class="btn sm primary menu-btn" id="refresh-menu-btn">Refresh <span class="caret">▾</span></span>
-            <div class="menu pf-menu" id="refresh-menu-body"><div class="mh">Loading…</div></div>
+            <div class="menu pf-menu refresh-body" id="refresh-menu-body"><div class="mh">Loading…</div></div>
           </span>
-          <span class="menu-wrap" id="repull-menu">
+          <span class="menu-wrap pb-repull" id="repull-menu">
             <span class="btn sm ghost menu-btn">Re-pull <span class="caret">▾</span></span>
-            <div class="menu">
-              <div class="menu-item" id="repull-jellyfin-btn"><span class="mi-ic">⟲</span><span>From Jellyfin…<span class="mi-sub">Re-discover name, path, IDs &amp; tracks</span></span></div>
-              ${
-                // Phase 174 follow-up: a locked item's rescanMetadata now returns null (by design — see
-                // the Clear TMDB match button), so this menu item would just fail with a misleading
-                // "no TMDB match found" error. Gray it out with an accurate reason instead of leaving a
-                // live-looking button that can't do anything.
-                if (item.tmdbMatchLocked)
-                  """<div class="menu-item" id="repull-btn" style="opacity:.45;cursor:not-allowed;"><span class="mi-ic">⟲</span><span>From TMDB<span class="mi-sub">🔒 Locked — use Find/fix match… to re-enable</span></span></div>"""
-                else
-                  """<div class="menu-item" id="repull-btn"><span class="mi-ic">⟲</span><span>From TMDB<span class="mi-sub">Re-fetch metadata &amp; artwork</span></span></div>"""
-              }
-            </div>
+            <div class="menu">${repullItemsHtml(item, withIds = true)}</div>
           </span>
           ${if (nfoDisabled) """<button id="write-nfo-refresh-btn" class="btn primary" disabled title="${nfoDisabledReason.esc()}">Save &amp; sync to Jellyfin ↻</button>""" else """
           <span class="split" id="save-split">
@@ -814,23 +823,31 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
               <div class="menu-item" id="write-nfo-btn"><span class="mi-ic">↓</span><span>Save → disk<span class="mi-sub">Write NFO &amp; artwork only — no Jellyfin refresh</span></span></div>
             </div>
           </span>"""}
+          <span class="menu-wrap pb-more">
+            <span class="btn sm ghost menu-btn" title="More actions">⋯</span>
+            <div class="menu">
+              ${if (externalLinksItemsHtml.isNotEmpty()) """<div class="pb-sect"><div class="mh">External links</div>$externalLinksItemsHtml</div>""" else ""}
+              <div class="pb-sect pfx"><div class="pf-menu"><div class="mh">Refresh</div><div class="refresh-body"><div class="mh">Loading…</div></div></div></div>
+              <div class="pb-sect"><div class="mh">Re-pull</div>${repullItemsHtml(item, withIds = false)}</div>
+            </div>
+          </span>
         </div>
 
         <div id="detail-msg" style="display:none;margin-bottom:14px"></div>
-        <div id="nfo-perm-banner" style="display:none;margin-bottom:14px"></div>
+        <div id="nfo-perm-banner" style="display:none"></div>
         ${if (item.missingFromSource) """
-        <div id="missing-banner" style="margin-bottom:14px">
-          <div style="background:var(--bad-soft);border:1px solid var(--bad);border-radius:6px;padding:10px 14px;display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-            <span class="badge bad" style="flex:none;margin-top:1px;">⚠ No longer in Jellyfin</span>
-            <div style="flex:1;min-width:200px;">
-              <b style="font-size:.9rem;">Jellyfin no longer has this title.</b>
+        <div id="missing-banner">
+          <div class="pnote red">
+            <span class="badge bad">⚠ No longer in Jellyfin</span>
+            <div class="t">
+              <b>Jellyfin no longer has this title.</b>
               <div class="tiny muted" style="margin-top:5px;line-height:1.6;">
                 ${item.missingSince?.let { "Missing since ${tsAgo(it)}. " } ?: ""}It's kept here so you can review
                 it, but it's hidden from Ravilo. If this was intentional — deleted, moved, or reorganized in
                 Jellyfin — you can remove it from Jellystructure too. It'll only come back if Jellyfin has it
                 again on a future scan.
               </div>
-              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+              <div class="pill-row">
                 <button id="missing-remove-btn" class="btn sm bad">Remove from Jellystructure</button>
               </div>
             </div>
@@ -842,18 +859,22 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         <div id="coverage-banner" style="display:none;margin-bottom:14px"></div>
         <div id="avsync-banner" style="display:none;margin-bottom:14px"></div>
         <div id="timeline-banner" style="display:none;margin-bottom:14px"></div>
-        <div id="drift-banner" style="display:none;margin-bottom:14px"></div>
-        <div id="jf-lock-banner" style="display:${if (item.jellyfinLockData || item.jellyfinLockedFields.isNotEmpty()) "block" else "none"};margin-bottom:14px">
-          <div style="background:var(--bad-soft);border:1px solid var(--bad);border-radius:6px;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <span style="font-size:.9rem;color:var(--bad);font-weight:600;">⚠ Jellyfin field lock detected</span>
-            <span style="font-size:.85rem;flex:1;">${
-              buildString {
-                if (item.jellyfinLockData) append("This item's metadata is locked (lockData=true). ")
-                if (item.jellyfinLockedFields.isNotEmpty()) append("Locked fields: ${item.jellyfinLockedFields.joinToString(", ")}.")
-              }.esc()
-            }</span>
-            <button id="jf-lock-recheck-btn" class="btn sm ghost" style="font-size:.8rem;">Re-check ↻</button>
-            <span id="jf-lock-recheck-result" style="font-size:.8rem;color:var(--muted)"></span>
+        <div id="drift-banner" style="display:none"></div>
+        <div id="jf-lock-banner" style="display:${if (item.jellyfinLockData || item.jellyfinLockedFields.isNotEmpty()) "block" else "none"}">
+          <div class="pnote red">
+            <span class="badge bad">⚠ Jellyfin field lock detected</span>
+            <div class="t">
+              <span style="font-size:.85rem;">${
+                buildString {
+                  if (item.jellyfinLockData) append("This item's metadata is locked (lockData=true). ")
+                  if (item.jellyfinLockedFields.isNotEmpty()) append("Locked fields: ${item.jellyfinLockedFields.joinToString(", ")}.")
+                }.esc()
+              }</span>
+              <div class="pill-row">
+                <button id="jf-lock-recheck-btn" class="btn sm ghost" style="font-size:.8rem;">Re-check ↻</button>
+                <span id="jf-lock-recheck-result" style="font-size:.8rem;color:var(--muted);align-self:center;"></span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -861,6 +882,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     """.trimIndent()
 
     installLanguagePickerById("lang-override-input", tmdbLangs)
+    wireTabStrip(document.getElementById("detail-tabs"))   // DEB-8242 (FR-4)
 
     document.getElementById("back-btn")?.addEventListener("click") {
         App.navigate("/library")
@@ -1025,7 +1047,9 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         }
     }
 
-    document.getElementById("repull-btn")?.addEventListener("click") {
+    // Class, not id: Re-pull ▾ and the phone ⋯ menu each carry the pair (DEB-8242, FR-5).
+    val repullTmdbItems = container.querySelectorAll(".repull-tmdb")
+    for (i in 0 until repullTmdbItems.length) repullTmdbItems.item(i)?.addEventListener("click") {
         if (item.tmdbMatchLocked) {
             showDetailMsg("TMDB match is locked — use Find/fix match… to re-match first.", false)
         } else {
@@ -1033,7 +1057,8 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         }
     }
 
-    document.getElementById("repull-jellyfin-btn")?.addEventListener("click") {
+    val repullJellyfinItems = container.querySelectorAll(".repull-jellyfin")
+    for (i in 0 until repullJellyfinItems.length) repullJellyfinItems.item(i)?.addEventListener("click") {
         showRepullJellyfinModal(item, container, scope)
     }
 
@@ -1608,7 +1633,7 @@ private fun buildEpisodesTab(item: MediaItem): String {
     }
 
     val votingCard = """
-        <div class="card" style="width:220px;flex:none;">
+        <div class="card">
           <h4 style="margin:0 0 10px;">Language voting</h4>
           $voteRows
           <div class="field" style="margin-top:12px;margin-bottom:0;">
@@ -1625,7 +1650,7 @@ private fun buildEpisodesTab(item: MediaItem): String {
         else newestEpisode.filename.substringBeforeLast('.')
         val title = newestEpisode.title?.takeIf { it.isNotBlank() } ?: code
         val helpTip = "<b>Created in Jellystructure</b> — when an episode was added to your library. A series' spot in Ravilo's <b>Newly Added</b> row uses its <b>most-recently-added episode</b>, shown here."
-        """<div class="override" style="width:220px;flex:none;">
+        """<div class="override">
           <div class="row center"><h4 style="margin:0;white-space:nowrap;">Newest episode</h4><span class="help-dot">?<span class="tip">$helpTip</span></span></div>
           <div class="ne-ep"><span class="num mono">${code.esc()}</span>${title.esc()}</div>
           <div style="margin-top:6px;">
@@ -1738,7 +1763,7 @@ private fun buildEpisodesTab(item: MediaItem): String {
           ${subtitleCheckCardShellHtml(bottom = true)}
           ${fileFixTitleCardShellHtml(bottom = true)}
           <div class="row" style="align-items:flex-start;gap:16px;flex-wrap:wrap;">
-            <div class="col" style="width:220px;flex:none;gap:14px;">
+            <div class="col det-rail" style="gap:14px;">
               $votingCard
               $newestEpisodeCard
             </div>
@@ -3070,14 +3095,12 @@ private suspend fun loadHistory(id: String, container: Element? = null, scope: C
 }
 
 private suspend fun handleRepull(item: MediaItem, container: Element, scope: CoroutineScope, fallbackLang: String = "en", jellyfinUrl: String = "", prevTmdbLangs: Set<String>? = null) {
-    val btn = document.getElementById("repull-btn") as? HTMLElement
-    btn?.setAttribute("disabled", "true")
-    btn?.textContent = "Pulling…"
+    val btns = document.querySelectorAll(".repull-tmdb")   // Re-pull ▾'s item and the phone ⋯ menu's
+    for (i in 0 until btns.length) (btns.item(i) as? HTMLElement)?.let { it.setAttribute("disabled", "true"); it.textContent = "Pulling…" }
 
     val updated = MediaApi.repull(item.id)
 
-    btn?.removeAttribute("disabled")
-    btn?.textContent = "Re-pull from TMDB"
+    for (i in 0 until btns.length) (btns.item(i) as? HTMLElement)?.let { it.removeAttribute("disabled"); it.textContent = "Re-pull from TMDB" }
 
     if (updated != null) {
         showDetailMsg("TMDB data refreshed. Reloading…", true)
@@ -3162,17 +3185,17 @@ private suspend fun loadDrift(id: String, scope: CoroutineScope) {
         else -> "Someone edited this item in Jellyfin (or another tool touched the NFO). <b>$n field${if (n != 1) "s" else ""}</b> differ from your last write — Jellystructure is the source of truth, so re-assert to restore it."
     }
     val reviewBtn = if (result.state == "external_drift") """<button id="drift-review-btn" class="btn sm ghost">Review differences</button>""" else ""
-    banner.innerHTML = """<div style="background:var(--warn-soft,#2d220b);border:1px solid var(--warn,#b8860b);border-radius:6px;padding:10px 14px;display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-      <span class="$badgeCls" style="flex:none;margin-top:1px;">${badgeText.esc()}</span>
-      <div style="flex:1;min-width:200px;">
-        <b style="font-size:.9rem;">${result.message.esc()}</b>
+    banner.innerHTML = """<div class="pnote w">
+      <span class="$badgeCls">${badgeText.esc()}</span>
+      <div class="t">
+        <b>${result.message.esc()}</b>
         <div class="tiny muted" style="margin-top:5px;line-height:1.6;">$detail</div>
-        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+        <div class="pill-row">
           $reviewBtn
           <button id="$ctaId" class="btn sm">${ctaLabel.esc()}</button>
         </div>
       </div>
-      <span id="drift-dismiss-btn" class="x" style="cursor:pointer;color:var(--ink-soft);">✕</span>
+      <span id="drift-dismiss-btn" class="x">✕</span>
     </div>"""
     banner.style.display = "block"
 
@@ -3409,15 +3432,16 @@ private val FEATURE_ACTIONS = setOf("find", "metadata", "segments", "health", "s
  */
 private fun wireRefreshMenu(item: MediaItem, scope: CoroutineScope, container: Element) {
     val btn = document.getElementById("refresh-menu-btn") as? HTMLElement ?: return
-    val body = document.getElementById("refresh-menu-body") as? HTMLElement ?: return
+    // DEB-8242 (FR-5) — the same list is drawn twice: in Refresh ▾ (`#refresh-menu-body`) and in the phone ⋯ menu's Refresh section. Both are filled from one response and wired by class, never by id.
+    val bodies = container.querySelectorAll(".refresh-body")
     var season: Int? = null
     var chooseSeason = false
     var reload: () -> Unit = {}   // set below: drawing a menu can ask for it again (a season was chosen)
 
-    fun draw(menu: dev.jellystructure.api.RefreshMenu) {
+    fun drawInto(body: HTMLElement, menu: dev.jellystructure.api.RefreshMenu) {
         val seasonScope = if (menu.seasons.isEmpty()) "" else """<div class="scope"><div class="mh" style="padding:0 0 7px">What to refresh</div>
             <span class="seg"><span data-scope="whole" class="${if (!chooseSeason) "on" else ""}">Whole series</span><span data-scope="season" class="${if (chooseSeason) "on" else ""}">One season</span></span>
-            ${if (chooseSeason) """<select class="select" id="refresh-season" style="margin-top:8px;width:100%;">${menu.seasons.joinToString("") { s -> """<option value="${s.season}"${if (s.season == season) " selected" else ""}>${s.name.esc()}</option>""" }}</select>""" else ""}
+            ${if (chooseSeason) """<select class="select refresh-season" style="margin-top:8px;width:100%;">${menu.seasons.joinToString("") { s -> """<option value="${s.season}"${if (s.season == season) " selected" else ""}>${s.name.esc()}</option>""" }}</select>""" else ""}
           </div>"""
         val noun = if (item.kind == MediaKind.TV_SHOW) "series" else "film"
         val items = menu.items.joinToString("") { it ->
@@ -3427,15 +3451,18 @@ private fun wireRefreshMenu(item: MediaItem, scope: CoroutineScope, container: E
                  ${if (it.skips > 0) """<span class="badge flat">skips ${it.skips}</span>""" else ""}
                </div>"""
         }
-        body.innerHTML = """$seasonScope<div class="mh">Run now, for this $noun</div>$items<div class="mfoot">${menu.note.esc()} <a href="/activity" id="refresh-activity-link">Activity →</a></div>"""
+        body.innerHTML = """$seasonScope<div class="mh">Run now, for this $noun</div>$items<div class="mfoot">${menu.note.esc()} <a href="/activity" class="refresh-activity-link">Activity →</a></div>"""
         // Open beside the button, but never off the right edge at 412 px: the menu is placed from the button, which the page bar may put right of centre.
-        body.style.removeProperty("right"); body.style.removeProperty("left")
-        val rect = body.getBoundingClientRect()
-        val wrapLeft = (body.parentElement as? HTMLElement)?.getBoundingClientRect()?.left ?: rect.left
-        val screen = kotlinx.browser.window.innerWidth.toDouble()
-        val fitted = rect.left.coerceAtMost(screen - 8 - rect.width).coerceAtLeast(8.0)   // inside the screen with an 8 px margin, whichever side the button sits
-        if (fitted != rect.left) { body.style.setProperty("right", "auto"); body.style.setProperty("left", "${fitted - wrapLeft}px") }
-        body.querySelector("#refresh-activity-link")?.addEventListener("click") { e -> e.preventDefault(); closeAllPagebarMenus(); App.navigate("/activity") }
+        // DEB-8242 — only the dropdown is fitted, and only while it is drawn: the ⋯ menu's copy is pinned to the viewport by CSS, and the dropdown is `display: none` at ≤ 640 px.
+        if (body.id == "refresh-menu-body" && body.offsetParent != null) {
+            body.style.removeProperty("right"); body.style.removeProperty("left")
+            val rect = body.getBoundingClientRect()
+            val wrapLeft = (body.parentElement as? HTMLElement)?.getBoundingClientRect()?.left ?: rect.left
+            val screen = kotlinx.browser.window.innerWidth.toDouble()
+            val fitted = rect.left.coerceAtMost(screen - 8 - rect.width).coerceAtLeast(8.0)   // inside the screen with an 8 px margin, whichever side the button sits
+            if (fitted != rect.left) { body.style.setProperty("right", "auto"); body.style.setProperty("left", "${fitted - wrapLeft}px") }
+        }
+        body.querySelector(".refresh-activity-link")?.addEventListener("click") { e -> e.preventDefault(); closeAllPagebarMenus(); App.navigate("/activity") }
         val segs = body.querySelectorAll(".seg span")
         for (i in 0 until segs.length) (segs.item(i) as? HTMLElement)?.addEventListener("click") { ev ->
             ev.stopPropagation()
@@ -3444,8 +3471,8 @@ private fun wireRefreshMenu(item: MediaItem, scope: CoroutineScope, container: E
             if (!chooseSeason) season = null
             reload()
         }
-        (body.querySelector("#refresh-season") as? HTMLElement)?.addEventListener("click") { it.stopPropagation() }
-        (body.querySelector("#refresh-season") as? HTMLElement)?.addEventListener("change") { ev ->
+        (body.querySelector(".refresh-season") as? HTMLElement)?.addEventListener("click") { it.stopPropagation() }
+        (body.querySelector(".refresh-season") as? HTMLElement)?.addEventListener("change") { ev ->
             ev.stopPropagation()
             season = ((ev.target as? org.w3c.dom.HTMLSelectElement)?.value)?.toIntOrNull()
             reload()
@@ -3468,10 +3495,14 @@ private fun wireRefreshMenu(item: MediaItem, scope: CoroutineScope, container: E
     }
     suspend fun load() {
         val menu = MediaApi.getRefreshMenu(item.id, season)
-        if (menu == null) body.innerHTML = """<div class="mh">Could not load what can be refreshed.</div>""" else draw(menu)
+        for (b in 0 until bodies.length) (bodies.item(b) as? HTMLElement)?.let { body ->
+            if (menu == null) body.innerHTML = """<div class="mh">Could not load what can be refreshed.</div>""" else drawInto(body, menu)
+        }
     }
     reload = { scope.launch { load() } }
     btn.addEventListener("click") { reload() }
+    // The phone's ⋯ menu opens the same list, so it asks for it the same way (it is `display: none` above 640 px and never clicked there).
+    (container.querySelector(".pb-more > .menu-btn") as? HTMLElement)?.addEventListener("click") { reload() }
 }
 
 /**
@@ -4975,13 +5006,13 @@ private fun showNfoPermBanner(message: String, path: String) {
     val el = document.getElementById("nfo-perm-banner") as? HTMLElement ?: return
     el.style.display = "block"
     el.innerHTML = """
-        <div style="background:color-mix(in srgb,var(--warn) 12%,transparent);border:1px solid var(--warn);border-radius:var(--radius-s);padding:12px 16px;">
-          <div style="display:flex;align-items:flex-start;gap:8px;">
-            <span class="badge warn" style="flex-shrink:0;">No write access</span>
+        <div class="pnote w">
+          <span class="badge warn">No write access</span>
+          <div class="t">
             <span style="$MONO_CODE_STYLE;word-break:break-all;">${message.esc()}</span>
-            <button data-hide-el="nfo-perm-banner" style="margin-left:auto;background:none;border:none;cursor:pointer;color:var(--ink-soft);font-size:1rem;padding:0 2px;flex-shrink:0;" title="Dismiss">✕</button>
+            ${buildNfoPermFixHtml(path)}
           </div>
-          ${buildNfoPermFixHtml(path)}
+          <span class="x" role="button" tabindex="0" data-hide-el="nfo-perm-banner" title="Dismiss">✕</span>
         </div>
     """.trimIndent()
 }

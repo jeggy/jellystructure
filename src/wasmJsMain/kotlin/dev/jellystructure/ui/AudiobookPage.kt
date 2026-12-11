@@ -204,6 +204,7 @@ private fun bkPanel(scope: CoroutineScope) {
     val p = bkPage ?: return
     val tabs = document.querySelectorAll("#bk-tabs [data-tab]")
     for (i in 0 until tabs.length) (tabs.item(i) as? HTMLElement)?.let { it.className = if (it.getAttribute("data-tab") == bkTab) "on" else "" }
+    wireTabStrip(document.getElementById("bk-tabs"))   // DEB-8242 (FR-4) — `.tabs2` is shared
     when (bkTab) {
         "parts" -> el.innerHTML = bkParts(p)
         "chapters" -> el.innerHTML = bkChapters(p)

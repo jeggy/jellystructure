@@ -100,7 +100,7 @@ internal fun muWireMenus(root: Element) {
         document.addEventListener("click") { ev -> if ((ev.target as? Element)?.closest(".menu-wrap, .split") == null) muCloseMenus() }
         document.addEventListener("keydown") { ev -> if ((ev as? KeyboardEvent)?.key == "Escape") muCloseMenus() }
         // A fixed menu would stay put while its row scrolls away; capture so a sideways scroll of the table counts.
-        document.addEventListener("scroll", { muCloseMenus() }, true)
+        document.addEventListener("scroll", { ev -> if ((ev.target as? Element)?.closest(".pb-more") == null) muCloseMenus() }, true)   // DEB-8242: the phone ⋯ menu scrolls inside itself and must stay open
         window.addEventListener("resize") { muCloseMenus() }
     }
 }

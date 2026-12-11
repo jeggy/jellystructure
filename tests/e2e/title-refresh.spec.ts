@@ -120,9 +120,11 @@ test.describe.serial("a title's Refresh and Checks (DEB-1664, FR-10)", () => {
       await login(phone);
       await phone.goto(`/#/media/${id}`);
       await phone.reload();
-      await phone.locator("#refresh-menu-btn").click();
-      const menu = phone.locator("#refresh-menu-body");
-      await expect(menu.locator(".menu-item[data-feature]").first()).toBeVisible({ timeout: 15_000 });
+      // DEB-8242 (FR-5) — at ≤ 640 px Refresh ▾ is one section of the ⋯ menu, which is pinned to the viewport.
+      await expect(phone.locator("#refresh-menu-btn")).toBeHidden();
+      await phone.locator(".pagebar > .pb-more .menu-btn").click();
+      const menu = phone.locator(".pagebar > .pb-more .menu");
+      await expect(menu.locator(".refresh-body .menu-item[data-feature]").first()).toBeVisible({ timeout: 15_000 });
       const box = await menu.boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(412);

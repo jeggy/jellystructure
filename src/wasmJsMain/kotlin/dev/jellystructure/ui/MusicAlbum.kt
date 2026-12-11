@@ -124,21 +124,26 @@ private fun alBar(p: MusicAlbumPageDto): String {
         append("""<h1>${a.title.esc()}${p.year?.let { """ <span class="muted">($it)</span>""" } ?: ""}</h1>""")
         if (p.type != "album") append("""<span class="mu-type">${MU_TYPE_LABEL[p.type] ?: p.type}</span>""")
         append("""<span class="spacer"></span>""")
-        append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn">External links <span class="caret">▾</span></span><div class="menu">""")
-        p.jellyfinUrl?.let { append(extLink("Open in Jellyfin", it, "Album in the Jellyfin web UI")) }
-        if (rg != null) {
-            append(extLink("MusicBrainz · release-group", "https://musicbrainz.org/release-group/$rg", "musicbrainz.org/release-group/${rg.take(8)}…"))
-            a.releaseMbid?.let { append(extLink("MusicBrainz · release", "https://musicbrainz.org/release/$it", "the pressing this page uses")) }
-            append(extLink("Cover Art Archive", "https://coverartarchive.org/release-group/$rg", "coverartarchive.org/release-group/${rg.take(8)}…"))
+        // DEB-8242 (FR-5) — the External links and Re-pull items are drawn twice: in their own menus above 640 px and as two sections of the ⋯ menu below it. Items are wired by `data-a`, which two copies share.
+        val linkItems = buildString {
+            p.jellyfinUrl?.let { append(extLink("Open in Jellyfin", it, "Album in the Jellyfin web UI")) }
+            if (rg != null) {
+                append(extLink("MusicBrainz · release-group", "https://musicbrainz.org/release-group/$rg", "musicbrainz.org/release-group/${rg.take(8)}…"))
+                a.releaseMbid?.let { append(extLink("MusicBrainz · release", "https://musicbrainz.org/release/$it", "the pressing this page uses")) }
+                append(extLink("Cover Art Archive", "https://coverartarchive.org/release-group/$rg", "coverartarchive.org/release-group/${rg.take(8)}…"))
+            }
+            for ((k, u) in a.urls) URL_LABELS[k]?.let { append(extLink(it, u, "from MusicBrainz’s URL relationships")) }
         }
-        for ((k, u) in a.urls) URL_LABELS[k]?.let { append(extLink(it, u, "from MusicBrainz’s URL relationships")) }
-        append("</div></span>")
-        append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn">Re-pull <span class="caret">▾</span></span><div class="menu">""")
-        append("""<div class="menu-item" data-a="repull-jf"><span class="mi-ic">⟲</span><span>From Jellyfin…<span class="mi-sub">Ask Jellyfin to re-read the album; the next scan brings the changes</span></span></div>""")
-        if (matched && locked) append("""<div class="menu-item mu-tip" style="opacity:.45;cursor:not-allowed"><span class="mi-ic">⟲</span><span>From MusicBrainz<span class="mi-sub">Locked — unlock to re-pull</span></span><span class="tp">This match is locked, so a re-pull would change nothing it filled. Unlock it first if MusicBrainz has something newer you want.</span></div>""")
-        else if (matched) append("""<div class="menu-item" data-a="repull-mb"><span class="mi-ic">⟲</span><span>From MusicBrainz<span class="mi-sub">Re-read genres, credits and the release from its own ids</span></span></div>""")
-        append("</div></span>")
-        append("""<span class="menu-wrap"><span class="btn sm ghost menu-btn btn-ico">⋯</span><div class="menu">""")
+        val repullItems = buildString {
+            append("""<div class="menu-item" data-a="repull-jf"><span class="mi-ic">⟲</span><span>From Jellyfin…<span class="mi-sub">Ask Jellyfin to re-read the album; the next scan brings the changes</span></span></div>""")
+            if (matched && locked) append("""<div class="menu-item mu-tip" style="opacity:.45;cursor:not-allowed"><span class="mi-ic">⟲</span><span>From MusicBrainz<span class="mi-sub">Locked — unlock to re-pull</span></span><span class="tp">This match is locked, so a re-pull would change nothing it filled. Unlock it first if MusicBrainz has something newer you want.</span></div>""")
+            else if (matched) append("""<div class="menu-item" data-a="repull-mb"><span class="mi-ic">⟲</span><span>From MusicBrainz<span class="mi-sub">Re-read genres, credits and the release from its own ids</span></span></div>""")
+        }
+        append("""<span class="menu-wrap pb-links"><span class="btn sm ghost menu-btn">External links <span class="caret">▾</span></span><div class="menu">$linkItems</div></span>""")
+        append("""<span class="menu-wrap pb-repull"><span class="btn sm ghost menu-btn">Re-pull <span class="caret">▾</span></span><div class="menu">$repullItems</div></span>""")
+        append("""<span class="menu-wrap pb-more pb-desk"><span class="btn sm ghost menu-btn btn-ico">⋯</span><div class="menu">""")
+        if (linkItems.isNotEmpty()) append("""<div class="pb-sect"><div class="mh">External links</div>$linkItems</div>""")
+        append("""<div class="pb-sect"><div class="mh">Re-pull</div>$repullItems</div>""")
         if (matched || locked) append("""<div class="menu-item" data-a="lock"><span class="mi-ic">${if (locked) "🔓" else "🔒"}</span><span>${if (locked) "Unlock match" else "Lock match"}<span class="mi-sub">${if (locked) "Let the next run match it again" else "The next run leaves this match alone"}</span></span></div>""")
         if (matched) append("""<div class="menu-item" data-a="clear"><span class="mi-ic">✕</span><span>Clear match<span class="mi-sub">Forget the MusicBrainz ids and lock it; the fields it filled stay</span></span></div>""")
         append("""<div class="menu-item" data-a="find"><span class="mi-ic">⌕</span><span>${if (matched) "Change match…" else "Find match…"}<span class="mi-sub">Search MusicBrainz for this album</span></span></div>""")
@@ -228,10 +233,10 @@ private fun alBanners(p: MusicAlbumPageDto): String = buildString {
     if (a.matchState == "needs_you")
         append("""<div class="mu-note w"><span class="badge warn">Needs you</span><div class="t"><b>${muPlural(a.candidates.size, "candidate")}, no clear winner.</b> ${alSentence(a.matchNote).esc()}</div><span class="btn sm primary" data-a="find">Choose…</span></div>""")
     p.drift?.let { n ->
-        append("""<div class="note" style="margin-bottom:14px;background:var(--warn-soft);border-color:rgba(245,181,66,.4);display:flex;gap:13px;align-items:flex-start;"><span class="badge warn" style="flex:none;margin-top:1px;">⇄ Drift detected</span><div style="flex:1;min-width:0;"><b>album.nfo was rewritten since we wrote it${a.nfoDriftAt?.let { " — found " + dev.jellystructure.formatStoredTs(it.toString()) } ?: ""}.</b><div class="tiny" style="margin-top:5px;line-height:1.6;"><b>${muPlural(n, "field")}</b> differ from our last write. When Jellyfin’s own NFO saver is on for this library it will keep happening — see <a href="#/settings?tab=libraries">the advisor finding on the library card</a>.</div><div class="pill-row" style="margin-top:10px;"><span class="btn sm" data-a="reassert">Re-assert NFO → Jellyfin</span></div></div></div>""")
+        append("""<div class="pnote w"><span class="badge warn">⇄ Drift detected</span><div class="t"><b>album.nfo was rewritten since we wrote it${a.nfoDriftAt?.let { " — found " + dev.jellystructure.formatStoredTs(it.toString()) } ?: ""}.</b><div class="tiny" style="margin-top:5px;line-height:1.6;"><b>${muPlural(n, "field")}</b> differ from our last write. When Jellyfin’s own NFO saver is on for this library it will keep happening — see <a href="#/settings?tab=libraries">the advisor finding on the library card</a>.</div><div class="pill-row"><span class="btn sm" data-a="reassert">Re-assert NFO → Jellyfin</span></div></div></div>""")
     }
     if (a.jellyfinLocked.isNotEmpty())
-        append("""<div class="note red" style="margin-bottom:14px;display:flex;gap:13px;align-items:flex-start;"><span class="badge bad" style="flex:none;margin-top:1px;">⚠ Locked in Jellyfin</span><div style="flex:1;min-width:0;"><b>This album has locked metadata in Jellyfin, so what jellystructure writes may be ignored.</b><div class="tiny" style="margin-top:5px;line-height:1.6;">Locked: ${a.jellyfinLocked.joinToString(" ") { """<span class="chip" style="font-size:.66rem;">${if (it == "All") "everything" else it.esc()}</span>""" }}. To fix it: open the album in Jellyfin → <b>Edit metadata</b> → uncheck the locks → save.</div></div></div>""")
+        append("""<div class="pnote red"><span class="badge bad">⚠ Locked in Jellyfin</span><div class="t"><b>This album has locked metadata in Jellyfin, so what jellystructure writes may be ignored.</b><div class="tiny" style="margin-top:5px;line-height:1.6;">Locked: ${a.jellyfinLocked.joinToString(" ") { """<span class="chip" style="font-size:.66rem;">${if (it == "All") "everything" else it.esc()}</span>""" }}. To fix it: open the album in Jellyfin → <b>Edit metadata</b> → uncheck the locks → save.</div></div></div>""")
 }
 
 /** The matcher's note as a sentence of its own, so the banner's next sentence doesn't run into it. */
@@ -306,6 +311,7 @@ private fun alFillGlyphs() {
 private fun alPanel(scope: CoroutineScope) {
     val tabs = document.querySelectorAll("#al-tabs [data-tab]")
     for (i in 0 until tabs.length) (tabs.item(i) as? HTMLElement)?.let { it.className = if (it.getAttribute("data-tab") == alTab) "on" else "" }
+    wireTabStrip(document.getElementById("al-tabs"))   // DEB-8242 (FR-4)
     val el = document.getElementById("al-panel") as? HTMLElement ?: return
     val p = alPage ?: return
     when (alTab) {

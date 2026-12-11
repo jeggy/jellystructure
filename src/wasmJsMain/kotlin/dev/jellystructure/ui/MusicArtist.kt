@@ -140,6 +140,7 @@ private fun arHead(p: MusicArtistPageDto): String {
 private fun arPanel(scope: CoroutineScope) {
     val tabs = document.querySelectorAll("#ar-tabs [data-tab]")
     for (i in 0 until tabs.length) (tabs.item(i) as? HTMLElement)?.let { it.className = if (it.getAttribute("data-tab") == arTab) "on" else "" }
+    wireTabStrip(document.getElementById("ar-tabs"))   // DEB-8242 (FR-4) — `.tabs2` is shared
     val el = document.getElementById("ar-panel") as? HTMLElement ?: return
     val p = arPage ?: return
     when (arTab) {
