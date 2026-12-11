@@ -171,10 +171,13 @@ faults the round found in the same change.
 - **B6 — thumb-sized, inside the lineup only.**
   - Every lineup text field, the Type select and the search field are 16 px text and at least 44 px tall, so iOS does not
     zoom on focus.
-  - ▲ and ▼ are 44 × 44 px. The filter chips (`.fchip`) and the lineup's and banner's buttons are at least 44 px tall.
-  - The toggle keeps its painted size and gains a 44 px hit area.
-  - Only the page's own classes change. The shared `.btn`, `.chip` and `.toggle` keep their sizes everywhere else; the
-    admin-wide tap-target change is [DEB-8244](/DEB/issues/DEB-8244)'s.
+  - ▲ and ▼ (`.ord button`, not a `.btn`) are 44 × 44 px.
+  - Nothing else is sized here. The filter chips, the toggle, and the lineup's and banner's buttons are shared `.chip`,
+    `.toggle` and `.btn`, so they take the admin-wide touch tier of
+    [`the-admin-is-sized-for-a-thumb-on-a-touch-screen.md`](the-admin-is-sized-for-a-thumb-on-a-touch-screen.md)
+    (DEB-8244, `@media (pointer: coarse)`). Under that tier, a chip is 36 px to see with a 44 px hit area, by the owner's
+    pick. The round drew the chips at 44 px as a stand-in, and FR-4 there supersedes it. No rule in this amendment sizes
+    `.fchip`, `.toggle` or `.btn`.
 - **B7 — a hidden channel is marked, not dimmed.**
   - Measured: the 0.5 fade puts a hidden row's name at 2.96:1 (light) and its *Hidden* word at 2.08:1, against a floor of
     4.5:1, and no opacity rescues the `--ink-soft` text.
