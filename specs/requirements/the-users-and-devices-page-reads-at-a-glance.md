@@ -136,6 +136,10 @@ adds an *Invite a viewer* link there; it is not built, because the bar already c
 theme: ok, info, warn and bad; dark theme: bad). The page's badges take the round's `usr-lift` modifier. The shared
 `.badge` is not changed here (DEB-7909).
 
+> *Amended 2026-12-11 (DEB-7909).* The shared `.badge` now carries these inks for every admin page
+> (`every-admin-badge-reads-at-4-5-to-1.md`, FR-1), and `usr-lift` is retired (FR-2 there). This page's badges are
+> plain `.badge` again and still pass FR-7. The page looks the same.
+
 **FR-18 — Promotion.** Direction A's `usr-*` rules, `usr-lift`, the glyphs' sizing and the `--ink-soft` moves move
 from `users-round.css` into `design/app/wf.css`. B's and C's rules (`usr-ros*`, `usr-led*`) and the canvas rules
 (`rnd-*`) do not. `design/app/ravilo-users.html` is redrawn to direction A, and `check-mobile-css.sh` names the new
