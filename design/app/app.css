@@ -116,6 +116,127 @@
 .pagebar { display: flex; align-items: center; gap: 13px; margin-bottom: 8px; flex-wrap: wrap; }
 .pagebar h1 { font-size: 2rem; margin: 0; }
 .pagebar .spacer { flex: 1; }
+
+/* ---------- a title page's header on a phone (`.pb-*`) ----------
+   DEB-8242 (FR-5) — one primary and one menu.
+
+   Spec: specs/requirements/an-admin-title-page-on-a-phone-uses-the-whole-width.md.
+   Drawing: design/incoming/2026-12-11-admin-title-page-phone/ (DEB-8246), Option 1 of its
+   round.css. The owner picked **Option 1, "Title, chips, one action row"** on 2026-12-11 (Decisions
+   tab, `174f79e1`). Option 2, the sticky action bar, is not built: there is no `.pb-bar` rule here
+   and no option class — the round's `body.o1` scope only existed so one render could draw both.
+
+   The film/series header is one wrapping `.pagebar` row of thirteen children with four menus and TWO
+   primaries (Refresh and Save & sync). At ≤ 640 px it becomes four rows:
+     ① ‹ Library
+     ② the title and year, full width, two lines allowed
+     ③ the chips, one wrapping line, at today's size
+     ④ Save & sync to Jellyfin ↻ ▾  +  one ⋯ menu
+   It stays a flex row: the rows are made by giving three children a 100 % flex basis, which is how a
+   wrapping flex container is told where to break. No grid, no wrappers, no new DOM nesting — which
+   matters, because the pagebar's children are emitted from six different places in the Kotlin.
+
+   WHY `:has(.pb-more)` AND NOT A BARE `.pagebar`. Four of the phone rules below address shared
+   children — `h1`, `h2`, `.spacer`, `.split`, `button.btn.primary` — and `.pagebar` is every page's
+   header, not a title page's. Unscoped, the Dashboard, Library, Activity and Settings headers would
+   all break their title onto a line of its own and stretch their primary to the full width at
+   ≤ 640 px, which is nobody's spec and is not what FR-5 asks for. `.pb-more` is the ⋯ the build adds
+   to exactly the three title pages, so the page that has one is the page this is about. It is also
+   why nothing here changes any page today: until the build lands, no `.pagebar` carries `.pb-more`.
+   (`:has()` is already house vocabulary in this system — wf.css uses it for the card-level lift.)
+
+   Guarded by scripts/check-mobile-css.sh. */
+
+/* Above 640 px the phone-only ⋯ is not drawn at all, and its sections do not exist. The album's own
+   ⋯ is `pb-more pb-desk` — it is already there on desktop and keeps its flat item list. */
+.pagebar > .pb-more:not(.pb-desk) { display: none; }
+.pb-more .pb-sect { display: none; }
+
+/* A shipped `.menu-item` is a ONE-LINE row: `white-space: nowrap` is what lets a desktop dropdown
+   size itself to its widest line. Inside a ⋯ capped at `calc(100vw - 28px)` that line has nowhere to
+   go, so *"Ask Jellyfin to re-read the album; the next scan brings the c…"* ran straight off the
+   right edge — 389 px of text in a 325 px box. `min-width: 0` on the text span alone does NOT fix
+   it; the nowrap has to be undone too. processing.css already undoes the same declaration for the
+   Refresh menu, for the same reason. Seen in the round's render; nothing in the markup shows it. */
+.pb-more .menu-item { white-space: normal; }
+.pb-more .menu-item > span:last-child { min-width: 0; }
+.pb-more .menu-item .mi-sub { overflow-wrap: anywhere; }
+
+/* Each section's heading, the same type as processing.css's `.mh` — which is scoped to
+   `.pfx .pf-menu` and so does not reach the External links and Re-pull sections. */
+.pb-more .pb-sect > .mh {
+  font-size: .62rem; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--ink-soft); font-weight: 600; padding: 7px 10px 4px;
+}
+
+@media (max-width: 640px) {
+  .pagebar:has(.pb-more) { row-gap: 10px; }
+
+  /* ② The title takes a line of its own, which also leaves ① alone on the line above it: nothing can
+     share a line with a 100 %-basis item. Two lines allowed, and `balance` keeps a long title from
+     leaving one word on the second. `.pagebar h1` is already 1.5rem at ≤ 980 px below; `h2` has no
+     such rule and arrives at 2rem — the same drop, applied to it. */
+  .pagebar:has(.pb-more) > h2,
+  .pagebar:has(.pb-more) > h1 { flex: 0 0 100%; font-size: 1.45rem; line-height: 1.18; text-wrap: balance; }
+
+  /* ③ needs no rule: the chips follow the title and wrap on their own, at today's size.
+     ④ `.spacer` is `flex: 1` and would eat the rest of line ③. A zero-height 100 % basis turns it
+     into the line break it already is in intent, and the actions start a row of their own. */
+  .pagebar:has(.pb-more) > .spacer { flex: 0 0 100%; height: 0; margin: 0; }
+
+  /* The four menus become one. */
+  .pagebar > .pb-links,
+  .pagebar > .pb-refresh,
+  .pagebar > .pb-repull { display: none; }
+  .pagebar > .pb-more:not(.pb-desk) { display: inline-flex; }
+  /* ⋯ comes AFTER the primary on every page. The album emits its ⋯ BEFORE its save split and the
+     film/series one comes after, so without this the same control drew to the left of the primary on
+     one page of the product and to the right on the other two. `order` fixes it without moving
+     anything in the Kotlin: every other child stays at the default 0 and keeps the line breaks
+     above, and ⋯ sorts last. Found in the pictures, not in the markup. */
+  .pagebar > .pb-more { order: 1; }
+  .pb-more .pb-sect { display: block; }
+  .pb-more .pb-sect + .pb-sect { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px; }
+
+  /* Pinned to the viewport, not hung off the button. Three sections is a long menu: anchored under a
+     button near the top of a 667 px screen it ran past the bottom with the Re-pull section
+     unreachable, and no `max-height` fixes that without knowing where the button landed. Fixed to
+     the bottom-right corner, the menu is always whole, always inside the screen and always under a
+     thumb. The menus close on an outside click and on navigation (`closeAllPagebarMenus`), so
+     nothing scrolls out from under it. This also answers the open question processing.css leaves in a
+     comment — whether `.pfx .menu.pf-menu`'s `left: 0` should flip to `right: 0` at this width: it
+     does not flip, it pins, and `pfx`/`pf-menu` belong on the Refresh SECTION inside this menu and
+     never on the menu itself (see below). */
+  .pagebar > .pb-more .menu {
+    position: fixed; inset: auto 14px 14px auto;
+    width: auto; min-width: 244px; max-width: calc(100vw - 28px);
+    max-height: calc(100vh - 110px); overflow: auto;
+  }
+
+  /* ⋯ is the page's only other control and a `.btn.ghost` is transparent with no border: beside a
+     full-bleed primary it read as three dots floating in the margin, in both themes. At this width it
+     takes the plain `.btn` surface. Seen in the pictures; nothing measures it. */
+  .pagebar > .pb-more > .btn.ghost {
+    background: var(--fill-3); border-color: var(--line-2); color: var(--ink);
+  }
+
+  /* The page's one primary takes the width that is left; ⋯ keeps its own. A `.split` is an
+     inline-flex of button + caret, so the growth has to reach the button inside it too. */
+  .pagebar:has(.pb-more) > .split { flex: 1 1 auto; }
+  .pagebar:has(.pb-more) > .split > .btn.primary:first-child { flex: 1; justify-content: center; }
+  /* The disabled, un-split variant the page renders when there is no TMDB match is a bare button and
+     grows the same way. When Save & sync is disabled because NFO writing is unavailable it is still
+     the button in the row, disabled, with its reason (FR-5). */
+  .pagebar:has(.pb-more) > button.btn.primary { flex: 1 1 auto; justify-content: center; }
+}
+
+/* ⚠ FOR THE BUILD, and it cannot be fenced: `pfx`/`pf-menu` go on the ⋯ menu's REFRESH SECTION,
+   never on the ⋯ menu itself. With them on the menu,
+   `.pfx .pf-menu .menu-item { display: grid; grid-template-columns: minmax(0,1fr) auto }`
+   (processing.css) also claims the External links and Re-pull items, which are the shipped two-span
+   `.menu-item` shape — the ↗ icon took the 1fr column and every label was pushed hard right. Drawn
+   and seen in a render before it was fixed; no fence can see it, and no rule here can prevent it. */
+
 .crumb { font-size: .85rem; color: var(--ink-soft); }
 .crumb a { color: var(--ink-soft); }
 .page-sub { color: var(--ink-soft); max-width: 78ch; margin: 2px 0 26px; font-size: .98rem; line-height: 1.6; }
@@ -204,6 +325,55 @@
 }
 .tabs2 a:hover, .tabs2 span:hover { color: var(--ink); text-decoration: none; }
 .tabs2 .on { color: var(--ink); border-bottom-color: var(--hi); }
+
+/* DEB-8242 (FR-4) — the strip is ONE line on a phone.
+   Spec: specs/requirements/an-admin-title-page-on-a-phone-uses-the-whole-width.md.
+   Drawing: design/incoming/2026-12-11-admin-title-page-phone/ (DEB-8246), block C of its round.css.
+
+   `flex-wrap: wrap` turns a title page's seven tabs into two or three lines at phone width, which is
+   what pushes the strip off the first screen under a banner. One line that scrolls sideways costs a
+   swipe and keeps the first screen.
+
+   `.tabs2` is SHARED and nothing here is page-scoped: every in-page strip in the admin gets this,
+   which is the point — it is drawn once. Guarded by scripts/check-mobile-css.sh.
+
+   THE EDGE FADE NEEDS A CLASS THE KOTLIN TOGGLES. FR-4 says each edge fades only while there is more
+   strip past that edge, and there is no `scroll-snap-type` — the same two rules Settings' own chip
+   strip follows (settings-saves-from-anywhere-and-never-loses-an-edit.md FR-1, DEB-8240), because the
+   two strips are the same control drawn twice. CSS alone cannot ask "is there more to the right": the
+   round's single permanent right-edge mask was the cost of doing it in CSS alone, and the spec chose
+   the honest version instead. So the build adds, on the `.tabs2` element itself:
+     · `more-l` — `strip.scrollLeft > 0`
+     · `more-r` — `strip.scrollLeft < strip.scrollWidth - strip.clientWidth` (allow 1 px of slack)
+   set once after the strip is painted and again on its `scroll` event, and the rules below do the
+   rest. Both absent is the common case — a strip that fits — and then nothing fades at all, which is
+   also why there is no trailing margin on the last tab any more: the round needed 28 px there to keep
+   the last label out from under a mask that was always present, and 28 px of permanent scroll width
+   would now make a two-tab strip report itself as scrollable and light `more-r` for nothing. */
+@media (max-width: 640px) {
+  .tabs2 {
+    flex-wrap: nowrap; overflow-x: auto;
+    scrollbar-width: none;             /* Firefox */
+    -ms-overflow-style: none;          /* old Edge */
+    -webkit-overflow-scrolling: touch;
+  }
+  .tabs2::-webkit-scrollbar { display: none; }
+  .tabs2 a, .tabs2 span { flex: none; white-space: nowrap; }
+  /* 28 px is about one-and-a-half characters of the next tab's label — enough to read as "there is
+     more" and not enough to hide one. */
+  .tabs2.more-l {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+            mask-image: linear-gradient(to right, transparent, #000 28px);
+  }
+  .tabs2.more-r {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .tabs2.more-l.more-r {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  }
+}
 
 /* ---------- AI page chrome (ai-suggestions-tab, 2026-10-16) ----------
    Shared, not page-scoped: the AI page's tab strip is drawn with one tab today and gains Support and

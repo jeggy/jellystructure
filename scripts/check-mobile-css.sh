@@ -79,6 +79,38 @@ check "$APP" "AI page lost-connection disables Download/No thanks/Rebuild, FR-7"
 check "$APP" "touch tier (@media (pointer: coarse))" "@media (pointer: coarse) {"
 check "$APP" "touch tier chip hit area (.chip::after)" "html .chip::after {"
 
+# DEB-8242 (FR-4, FR-5) — a title page on a phone: the one-line tab strip and the Option 1 header.
+# FR-4's strip: `flex-wrap: wrap` put seven tabs on two or three lines and pushed the strip off the
+# first screen under a banner. The fade is a CLASS THE KOTLIN TOGGLES (`more-l` / `more-r`), because
+# FR-4 says an edge fades only while there is more strip past it and CSS cannot ask that question —
+# so the three mask rules and the toggling are one fix in two halves, and the two-edge one is the
+# combination no single-edge test would notice.
+check "$APP" "tab strip is one scrolling line on a phone, FR-4" \
+  "flex-wrap: nowrap; overflow-x: auto;"
+check "$APP" "tab strip tabs do not shrink or wrap, FR-4" \
+  ".tabs2 a, .tabs2 span { flex: none; white-space: nowrap; }"
+check "$APP" "tab strip fades only where more strip is left, both edges, FR-4" \
+  ".tabs2.more-l.more-r {"
+# FR-5's header: the four rows are made by three 100 %-basis children of a wrapping flex row, scoped
+# to `.pagebar:has(.pb-more)` — a bare `.pagebar` is every page's header and would break the title
+# onto its own line on the Dashboard, Library, Activity and Settings too.
+check "$APP" "title header rows: the title takes a line of its own, FR-5" \
+  ".pagebar:has(.pb-more) > h1 { flex: 0 0 100%; font-size: 1.45rem; line-height: 1.18; text-wrap: balance; }"
+check "$APP" "title header rows: the spacer is the line break, FR-5" \
+  ".pagebar:has(.pb-more) > .spacer { flex: 0 0 100%; height: 0; margin: 0; }"
+check "$APP" "title header: one primary takes the width left, FR-5" \
+  ".pagebar:has(.pb-more) > .split > .btn.primary:first-child { flex: 1; justify-content: center; }"
+# FR-5's ⋯: three labelled sections, drawn at every width and hidden above 640 px, plus the two
+# things the round's pictures caught and no fence can — the undone `white-space: nowrap` (a `.mi-sub`
+# ran 389 px of text off the right edge of a 325 px menu) and the menu pinned to the viewport (three
+# sections ran past the bottom of a 667 px screen with Re-pull unreachable).
+check "$APP" "⋯ menu sections appear on a phone only, FR-5" \
+  ".pb-more .pb-sect { display: block; }"
+check "$APP" "⋯ menu items wrap instead of running off the edge, FR-5" \
+  ".pb-more .menu-item { white-space: normal; }"
+check "$APP" "⋯ menu is pinned to the viewport on a phone, FR-5" \
+  ".pagebar > .pb-more .menu {"
+
 # ---- detail.css ----------------------------------------------------------------------------------
 # Phase 44 — the NFO raw viewer (tree + pane) on media/series detail.
 check "$DETAIL" "NFO raw viewer layout (.nfo-layout)" ".nfo-layout {"
@@ -133,6 +165,16 @@ check "$DETAIL" "cascade trace is its own query container, FR-10 fix 3" \
   ".rc-trace { display: flex; flex-direction: column; container-type: inline-size; }"
 check "$DETAIL" "cascade trace row stops being one line in the rail, FR-10 fix 3" \
   "@container (max-width: 300px) {"
+# DEB-8242 (FR-1, FR-2) — a title page's side column at phone width. The two halves go together: the
+# 220 px has to live in a CLASS before any media query can retire it (an inline width cannot be
+# beaten from a stylesheet), so losing either line puts Poster / Series language / Identity back at
+# ~218 px on a 412 px screen. The poster cap is scoped to the Poster card, not to the image class.
+check "$DETAIL" "title-page rail carries the 220 px in a class, FR-1" \
+  ".det-rail { width: 220px; flex: none; }"
+check "$DETAIL" "title-page rail spans the content width on a phone, FR-1" \
+  ".det-rail { width: auto; flex: 1 1 100%; }"
+check "$DETAIL" "title-page poster stays a 150 px thumbnail on a phone, FR-2" \
+  ".det-poster .det-poster-img { width: 150px; }"
 
 # ---- wf.css --------------------------------------------------------------------------------------
 # Phase 117/146 — dashboard "Needs your attention" breakdown grid.
@@ -146,6 +188,18 @@ check "$WF" "activity job row (.jobrow)"    ".jobrow {"
 check "$WF" "activity job-queue block (.jq-*)" ".jq-"
 # Dashboard/Library hero thumbnail.
 check "$WF" "hero thumbnail (.hero-thumb)" ".hero-thumb {"
+# DEB-8242 (FR-3) — the shared title-page banner and its phone stack. The leading `html` on every
+# selector of the phone block is load-bearing, not style: `.mu-note` is defined in music.css, which
+# loads AFTER wf.css at the same specificity, so a bare `.mu-note { display: grid }` in a media query
+# loses on source order and the album's banners keep the desktop three-part layout at 375 px. A media
+# query adds no specificity. Guarding the `html` form is guarding the fix.
+check "$WF" "shared title-page banner (.pnote)" ".pnote {"
+check "$WF" "banner ✕ keeps 1rem rather than inheriting the note's type, FR-3" \
+  ".pnote > .x { cursor: pointer; color: var(--ink-soft); flex: none; font-size: 1rem; }"
+check "$WF" "banners stack on a phone, and the album's .mu-note with them, FR-3" \
+  "html .pnote, html .mu-note {"
+check "$WF" "stacked banner puts the sentence on its own row, FR-3" \
+  "html .pnote > .t,     html .mu-note > .t     { grid-column: 1 / -1; }"
 # Settings — age-rating cascade editor (Phase 155).
 check "$WF" "age-rating cascade list (.rc-list)" ".rc-list {"
 check "$WF" "age-rating cascade item (.rc-item)" ".rc-item {"

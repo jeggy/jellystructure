@@ -805,3 +805,45 @@
   .modal-back.cv-back { padding: 0; align-items: stretch; }
   .modal.cv-dlg { width: 100%; border-radius: 0; max-height: 100vh; overflow: auto; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   DEB-8242 (FR-1, FR-2) — a title page's side column at phone width.
+
+   Spec: specs/requirements/an-admin-title-page-on-a-phone-uses-the-whole-width.md.
+   Drawing: design/incoming/2026-12-11-admin-title-page-phone/ (DEB-8246), block A of its round.css.
+
+   Today the rail is `<div class="col" style="width:220px;flex:none;">`. DEB-2145's
+   `.row > .fill { flex-basis: 100% }` already wraps the Metadata column below it at ≤ 640 px, but an
+   inline width cannot be beaten from a stylesheet, so Poster / Series language / Identity stay about
+   218 px on a 412 px screen and the right half of the page stays empty. The first two rules below
+   carry exactly the declarations those inline styles carried, so the Kotlin can drop them with
+   nothing changing at any width; the phone block is the only thing here that is new.
+   Guarded by scripts/check-mobile-css.sh.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* The desktop rail, unchanged in effect — the same two declarations the inline style carried. */
+.det-rail { width: 220px; flex: none; }
+
+/* The poster image, unchanged in effect — the same three the inline style carried. */
+.det-poster-img { width: 100%; height: auto; border-radius: 4px; }
+
+@media (max-width: 640px) {
+  /* FR-1 — every card on the rail spans the content width. `flex: 1 1 100%` is the same line
+     DEB-2145 gives a `.fill`: the rail takes a row of its own rather than a 220 px slot with 194 px
+     of nothing beside it. `width: auto` is what actually retires the 220 px. */
+  .det-rail { width: auto; flex: 1 1 100%; }
+
+  /* FR-2 — the one thing on the rail that must NOT span it. A poster is 2:3, so a full-width image
+     at 412 px is a 412 × 618 slab that pushes everything below it off the first two screens, and the
+     page already carries the poster at full size on the Artwork tab. 150 px is the width the image
+     is drawn at in the desktop rail (a 220 px card less 16 px of padding each side = 186 px) rounded
+     down to a phone thumbnail, and it is inside the 140–160 px the brief decided. Left-aligned, not
+     centred: the card's heading is left-aligned and a centred thumbnail in a full-width card reads
+     as a placeholder.
+     Scoped to `.det-poster`, the Poster card — which is why that class is in the markup and carries
+     no declaration of its own. `.det-poster-img` reproduces an inline style that the Artwork tab
+     could reasonably reuse one day; the 150 px cap is a property of the RAIL's thumbnail, and FR-2
+     is written about the image inside the Poster card. An unscoped cap would follow the class
+     wherever it went next. */
+  .det-poster .det-poster-img { width: 150px; }
+}

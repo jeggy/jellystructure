@@ -581,6 +581,72 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
    warning, not an error (.red) and not merely informational (.blue). */
 .note.warn { background: var(--warn-soft, rgba(240,180,60,.15)); border-color: rgba(240,180,60,.35); }
 .note-row { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin: 10px 0; }
+
+/* ---------- page banner (`.pnote`) ----------
+   DEB-8242 (FR-3) — the shared banner on a title page, and its phone layout.
+
+   Spec: specs/requirements/an-admin-title-page-on-a-phone-uses-the-whole-width.md.
+   Drawing: design/incoming/2026-12-11-admin-title-page-phone/ (DEB-8246), block B of its round.css.
+
+   Five banners on the film, series and album pages are the same component built five times out of
+   inline styles: a badge (`flex: none`), a sentence (`flex: 1; min-width: 200px`), a button row and
+   sometimes a ✕. At phone width the badge takes a column of its own and the sentence is squeezed
+   into the ~150 px left over. That `min-width: 200px` is the specific declaration that keeps the
+   desktop three-part layout alive at 390 px, and equally what stops the sentence from wrapping, so
+   it has to leave the markup for the phone block below to do anything.
+
+   `.pnote` takes `.mu-note`'s BOX (a flex of badge · `.t` · `.x`) and `.note`'s TYPE, because
+   `.note` is the class it replaces on the album and `.note`'s three type declarations are what would
+   otherwise change at 1280 px. Measured in the round: with `.mu-note`'s own `font-size: .82rem`
+   instead, the album banner's lead sentence went 517 → 477 px at 1280 px and the film banner's ✕
+   12 → 10 px. Four elements per page changed width on a round whose target is zero, and the
+   element-by-element diff is what found it, not looking.
+   `.mu-note` is deliberately NOT redefined here: music.css loads after this file and already owns
+   its desktop look. Only the phone block names both. Guarded by scripts/check-mobile-css.sh. */
+.pnote {
+  display: flex; gap: 12px; align-items: flex-start;
+  font-size: .9rem; line-height: 1.45;
+  padding: 12px 14px; border-radius: var(--radius-s); border: 1px solid var(--line-2);
+  background: var(--hi-soft); margin-bottom: 14px;
+}
+.pnote > .t { flex: 1; min-width: 0; }
+/* 1rem, not inherited: today the film/series banners set no font-size at all, so their ✕ is the
+   body's 16 px, and `#nfo-perm-banner` already writes `font-size:1rem` on its own ✕ inline. Letting
+   it inherit `.9rem` here made it 1 px narrower at 1280 px on every page — a dismiss glyph should
+   not resize with the note anyway. Found by the element-by-element diff.
+   No `font-family` either, for the same reason: `.note` says `'Sora', sans-serif` and the body says
+   `'Sora', system-ui, -apple-system, sans-serif`, the two resolve a glyph Sora lacks (`○`, `⇄`) to
+   different fonts, and the film banner's `○ Not saved yet` badge measured 113.52 → 108.97 px. */
+.pnote > .x { cursor: pointer; color: var(--ink-soft); flex: none; font-size: 1rem; }
+.pnote > .badge { flex: none; margin-top: 1px; }
+.pnote.w    { background: var(--warn-soft); border-color: rgba(245,181,66,.4); }
+.pnote.red  { background: var(--bad-soft); border-color: rgba(255,111,97,.35); }
+.pnote.blue { background: var(--info-soft); border-color: rgba(63,182,245,.35); }
+.pnote .pill-row { margin-top: 10px; }
+
+@media (max-width: 640px) {
+  /* FR-3 — the stack, as a grid rather than a wrap, because a wrap cannot put the ✕ in the top-right
+     corner and the sentence under the badge at the same time: badge and ✕ share row 1, the sentence
+     takes both columns of row 2, and the button row rides inside the sentence where it already
+     lives.
+     EVERY selector here carries a leading `html`, and that is not decoration. `.mu-note` is defined
+     in music.css (`display: flex; gap: 12px`), which loads AFTER this file at the same specificity,
+     so a bare `.mu-note { display: grid }` in a media query LOSES on source order and the album's
+     banners would keep the desktop three-part layout at 375 px — the exact defect FR-3 exists to
+     fix. A media query adds no specificity. The round never met this: its own stylesheet was linked
+     after music.css. `html` is the same one-step bump DEB-8244's touch tier uses in app.css, and it
+     keeps music.css's desktop rules untouched, which is what the promotion was asked to do. */
+  html .pnote, html .mu-note {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; align-items: start;
+  }
+  html .pnote > .badge, html .mu-note > .badge { grid-area: 1 / 1; justify-self: start; margin-top: 0; }
+  html .pnote > .x,     html .mu-note > .x     { grid-area: 1 / 2; justify-self: end; }
+  html .pnote > .t,     html .mu-note > .t     { grid-column: 1 / -1; }
+  /* A banner with no ✕ (the album's, and the missing-from-source one) would otherwise leave the
+     badge stranded in a 1fr column beside an empty `auto` one; `auto` collapses to 0, so nothing is
+     lost. */
+}
+
 /* RaviloConfig's upload-failure notice — same red-alert treatment as .note.red, no
    reference anywhere (not in the mockup either); this is new, not a port.
    RESTORED 2026-07-31, again 2026-08-11, again 2026-09-02, again 2026-09-12, after a design-tool sync
