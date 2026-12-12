@@ -26,10 +26,20 @@ async function openSettings(page: Page, tab: string) {
   await expect(page.locator("#toml-preview")).not.toHaveText("", { timeout: 15_000 });
 }
 
-/** Switches Bazarr on and types its address: one edit on Download tools that Save sends. */
-async function editBazarr(page: Page, url = "http://bazarr-mock:6767") {
-  if (!(await page.locator("#bazarr-url").isVisible())) await page.locator("#bazarr-enabled-toggle").click();
-  await page.locator("#bazarr-url").fill(url);
+/**
+ * One edit on Download tools that Save sends: Bazarr on, at an address the server does not hold.
+ * Other specs leave Bazarr enabled at the mock's address, so the baseline is read, not assumed;
+ * the returned function types it back, which is what makes the tab clean again.
+ */
+async function editBazarr(page: Page) {
+  const wasOn = await page.locator("#bazarr-url").isVisible();
+  const was = wasOn ? await page.locator("#bazarr-url").inputValue() : "";
+  if (!wasOn) await page.locator("#bazarr-enabled-toggle").click();
+  await page.locator("#bazarr-url").fill("http://bazarr-edited:6767");
+  return async () => {
+    await page.locator("#bazarr-url").fill(was);
+    if (!wasOn) await page.locator("#bazarr-enabled-toggle").click();
+  };
 }
 
 /** One edit on Processing: opens the Metadata row and flips a part (never saved here). */
@@ -100,7 +110,7 @@ for (const [w, h] of [[412, 915], [375, 667]] as const) {
 
     test("FR-2, FR-3 — an edit on Download tools is named on Notifications, and the name goes back", async () => {
       await openSettings(page, "downloads");
-      await editBazarr(page);
+      const revertBazarr = await editBazarr(page);
       await expect(page.locator("#bazarr-url")).toHaveClass(/set-edited/);
       await expect(bar(page)).toBeVisible();
       await expect(bar(page).locator(".set-bartext")).toHaveText("Unsaved changes");   // the current tab is never named
@@ -115,8 +125,7 @@ for (const [w, h] of [[412, 915], [375, 667]] as const) {
       await expect(page.locator(".set-tab.on")).toHaveText(/Download tools/);
       await expect(bar(page).locator(".set-bartext")).toHaveText("Unsaved changes");
       // typing the saved value back makes the tab clean again
-      await page.locator("#bazarr-url").fill("");
-      await page.locator("#bazarr-enabled-toggle").click();
+      await revertBazarr();
       await expect(bar(page)).toBeHidden();
       await expect(page.locator("#bazarr-url")).not.toHaveClass(/set-edited/);
     });
@@ -159,7 +168,7 @@ for (const [w, h] of [[412, 915], [375, 667]] as const) {
     test("FR-4 — Save from the bar says Saved. for three seconds and sends exactly one PUT", async () => {
       await openSettings(page, "downloads");
       const puts = putConfigs(page);
-      await editBazarr(page);
+      const revertBazarr = await editBazarr(page);
       await bar(page).getByRole("button", { name: "Save" }).click();
       await expect(bar(page).locator(".badge.ok")).toHaveText("Saved.");
       await expect(bar(page).getByRole("button")).toHaveCount(0);   // no buttons: nothing left to discard or send
@@ -169,8 +178,7 @@ for (const [w, h] of [[412, 915], [375, 667]] as const) {
       // the edited mark is gone with the save
       await expect(page.locator("#bazarr-url")).not.toHaveClass(/set-edited/);
       // put it back
-      await page.locator("#bazarr-url").fill("");
-      await page.locator("#bazarr-enabled-toggle").click();
+      await revertBazarr();
       await page.locator("#save-settings").click();
       await expect(page.locator("#settings-msg")).toContainText("Saved");
     });
