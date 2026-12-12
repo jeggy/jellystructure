@@ -108,6 +108,20 @@ Five of the eleven accounts started this month. A new viewer meets several of th
   empty field still shows suggestions.
 - No new string.
 
+> **Amendment, 2026-12-12 (DEB-8378).** A request search that the request service refuses or does not answer is a
+> failed search, not an empty one. Today the backend turns any failure on that hop into `200` with no items, so the
+> client draws *0 results* and FR-4 never fires. The owner met exactly that: every query with a space was refused
+> (fixed by DEB-8380), and the phone said *0 results*.
+>
+> - `GET /api/tv/search/seerr` answers **`502`** when the request service gave no answer, a non-2xx answer, or a body
+>   that is not a results page. The client already classes a 5xx as *Couldn't reach the server* with Retry
+>   (`classifyLoadFailure`), which is honest: the viewer cannot tell our server from the one behind it, and Retry is
+>   the right way out. **No new string and no client change.**
+> - Still `200` with no items: a blank query, no request service configured, and an answered search that genuinely
+>   found nothing (or found only titles the library hides, DEB-2518).
+> - Wire: the response body is unchanged; only the status on failure changes. A client too old for FR-4 already treats
+>   a non-2xx as a failure, so no installed client reads it as a result.
+
 ### FR-5 — One toast says a change did not happen
 
 - The app's toast (today `MusicToasts` / `MusicToastHost`, reused as is) is drawn on every layout. Today the wide Ravilo
