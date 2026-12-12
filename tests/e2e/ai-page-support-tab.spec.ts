@@ -420,15 +420,18 @@ test.describe.serial("AI page — Support as a tab (DEB-1500)", () => {
         // The six filters are each whole and on one line of their own text, at either width. At ≤ 560 px the row wraps
         // to get there (amendment 2026-10-17): none hangs past the page, none is clipped, the page never scrolls sideways.
         const filters = await panel(page).locator("#tk-seg span").evaluateAll((els: Element[]) => els.map((el) => {
-          const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-          const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
-          return { text: el.textContent, left: r.left, right: r.right, lines: (r.height - pad) / parseFloat(cs.fontSize), clipped: el.scrollWidth > el.clientWidth };
+          const r = el.getBoundingClientRect();
+          // Count the text's own line boxes, not the chip's box: the touch tier (DEB-8244) floors the chip at 44 px.
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const lines = new Set(Array.from(range.getClientRects()).filter((q) => q.width > 0).map((q) => Math.round(q.top))).size;
+          return { text: el.textContent, left: r.left, right: r.right, lines, clipped: el.scrollWidth > el.clientWidth };
         }));
         expect(filters).toHaveLength(6);
         for (const f of filters) {
           expect(f.left, f.text ?? "").toBeGreaterThanOrEqual(0);
           expect(f.right, f.text ?? "").toBeLessThanOrEqual(vp.viewport.width);
-          expect(f.lines, `${f.text} breaks over more than one line`).toBeLessThan(1.8);
+          expect(f.lines, `${f.text} breaks over more than one line`).toBe(1);
           expect(f.clipped, `${f.text} is clipped`).toBe(false);
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
