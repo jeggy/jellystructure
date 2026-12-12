@@ -68,6 +68,8 @@ jobs:
         run: ./scripts/test-retry-transient.sh
       - name: mac-diff-base.sh picks the last Mac decision that held (DEB-7140)
         run: ./scripts/test-mac-diff-base.sh
+      - name: The Flatpak launcher starts the app with core dumps off (DEB-8301, FR-R333-9)
+        run: ./scripts/test-flatpak-launcher.sh
       - name: The image build fetches no test-only dependency and starts from the carried set (DEB-5992)
         run: ./scripts/test-gradle-dep-seed.sh
       - name: The Android unit tests take their Robolectric jars from the carried set (DEB-6209)

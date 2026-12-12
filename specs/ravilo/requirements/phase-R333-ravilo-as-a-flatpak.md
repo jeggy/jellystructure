@@ -308,3 +308,42 @@ FR. **The Mac app is unchanged.** macOS gives AWT the Retina scale itself, and n
 
 Open question 1 is closed by this amendment. The 2026-10-12 *"HiDPI on a real display"* owed test is the same thing,
 and acceptance 2 to 7 now covers it.
+
+## Amendment 2026-12-12 — opening Ravilo leaves no crash report (DEB-8301)
+
+> Found on DEB-8279, the aarch64 Flatpak on a MacBook under Fedora Asahi (KDE Plasma 6). Tróndur on DEB-8301,
+> 2026-12-12. This amends **FR-R333-6**'s launcher by one line and keeps its promise: `/app/bin/ravilo` still execs
+> jpackage's own `bin/Ravilo`.
+
+**What was measured** (the x86_64 v1.78 bundle in the Fedora 44 QA container; `strace -f -k`). jpackage's launcher
+(`bin/Ravilo`, `LinuxLauncher.c`) forks at the top of `main`. The child `dlopen`s `libapplauncher.so`, asks `rpm -qf` and
+`dpkg -S` which package owns the launcher, writes the answer to a pipe and returns from `main`. The parent reads it and
+starts the JVM. The child's `exit()` runs the library's finalisers, which call `__cxa_pure_virtual`, and the child dies
+by `SIGABRT` about 30 ms into every launch (`pure virtual method called`, `terminate called without an active
+exception`). The app carries on, because the parent never notices. The Flatpak's launcher links `libstdc++` dynamically
+and so the library stays mapped after `dlclose`; the JetBrains Runtime's launcher on this host and in the Debian
+container links it statically and does not abort. The fault is in the JDK's launcher, in a child process, and nothing in
+this repository's code runs there.
+
+**Why that is a defect on a real desktop.** The kernel hands every `SIGABRT` to the desktop's core handler. On Fedora
+KDE `systemd-coredump` stores a core and starts DrKonqi (`drkonqi-coredump-launcher@`). On GNOME ABRT raises its
+problem report. The viewer is told that Ravilo crashed each time it opens.
+
+**FR-R333-9 — Opening Ravilo produces no crashed process that a desktop reports.** `flatpak/ravilo` sets the **soft**
+core-size limit to 0 (`ulimit -S -c 0`) before it execs `bin/Ravilo`, so the launcher's child, and the app, are started
+with core dumps off. `systemd-coredump` reads that limit from the kernel's `%c` and then stores nothing and logs no dump;
+without a core there is no DrKonqi or ABRT prompt. The hard limit is left alone, so a user can raise the soft limit
+again for the app's own debugging. The launcher still execs `bin/Ravilo` with every argument it was given, and the app
+starts as it did.
+
+It deliberately does not remove the abort: the child is in the JDK's launcher and is invisible to the user. Removing
+the launcher (running the JVM from `Ravilo.cfg` directly, or shipping the JetBrains Runtime's launcher) changes FR-R333-6
+and D2, and is a decision of its own if `pure virtual method called` ever matters beyond a stderr line. A JVM crash of
+the app itself still writes `hs_err_pid*.log`; it just leaves no core.
+
+**Acceptance (FR-R333-9):**
+1. `scripts/test-flatpak-launcher.sh`, run in CI's first job: with the launcher's target swapped for a stub, the stub
+   sees a soft core limit of 0, the hard limit unchanged, and every argument as given.
+2. On `lab-kde` (and the aarch64 bundle on Fedora Asahi, as DEB-8279 did), with the Flatpak from the fix's commit: start
+   it three times, wait 5 s each, and `coredumpctl list` shows no `Ravilo` row and no `drkonqi-coredump-launcher@`
+   unit starts (`systemctl --user list-units 'drkonqi*'`). The window opens and signs in as before.
