@@ -31,7 +31,7 @@ const LIST = {
     row(4, UNREAD, UNREAD, false),
   ],
   release: { tag: "v1.70", checked_at: NOW },
-  certificates: { authorExpiresOn: "2027-09-18", authorDaysLeft: 300, distributorExpiresOn: "2027-11-29", distributorDaysLeft: 300 },
+  certificates: { author_expires_on: "2027-09-18", author_days_left: 300, distributor_expires_on: "2027-11-29", distributor_days_left: 300 },
   requested: 3,
 };
 
