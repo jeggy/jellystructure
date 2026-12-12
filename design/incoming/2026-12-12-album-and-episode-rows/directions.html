@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<!-- What the pictures mean. Self-contained: no stylesheet, no font, no script, no network reference. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The album header, the Tracks table and an episode row on a phone — directions</title>
+<style>
+  /* Dark ink on the light-gray canvas (design/PROCESS.md § canvas readability). No blur, no
+     content-visibility, no infinite animation. */
+  :root { --ink: #12141b; --ink-2: #262a35; --line: #d8dbe4; --rec: #146c43; --bad: #a3252a; }
+  body { margin: 0; padding: 40px 28px 80px; background: #eef0f6; color: var(--ink);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.3rem; margin: 46px 0 8px; padding-top: 14px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.02rem; margin: 26px 0 6px; }
+  p, li { color: var(--ink-2); }
+  .lede { font-size: 1.05rem; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 6px; font-size: .92rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: top; }
+  th { color: var(--ink); font-weight: 700; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .rec { color: var(--rec); font-weight: 700; }
+  .no { color: var(--bad); font-weight: 700; }
+  code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: .88em;
+         background: #e3e6ef; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  .card { background: #f7f8fc; border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 12px 0; }
+  .card.pick { border-color: #146c43; border-width: 2px; }
+  .tag { display: inline-block; font-size: .7rem; font-weight: 800; letter-spacing: .08em;
+         text-transform: uppercase; padding: 2px 8px; border-radius: 5px; background: #146c43; color: #fff; vertical-align: 2px; }
+  ul { margin: 6px 0 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The album header, the album’s Tracks table and a series’ episode row, on a phone</h1>
+<p class="lede">Three defects, each drawn at 375 and 412 px in both themes, each measured against the
+page as it ships today, and each proved not to move the 1280 px page. Six directions in all. The
+file names are <code>&lt;page&gt;-&lt;direction&gt;-&lt;width&gt;-&lt;state&gt;-&lt;theme&gt;.png</code>.</p>
+
+<h2>1 · The album header — four directions</h2>
+<p>The question is whether the tab strip is on the first screen at 375 × 667 with the drift banner
+showing. Today it ends at y 1038, which is 371 px below the fold.</p>
+
+<table>
+  <tr><th>Direction</th><th>What it is</th><th class="n">Header</th><th class="n">Strip ends</th><th>375 × 667</th><th>412 × 915</th></tr>
+  <tr><td><b>today</b></td><td>the page as it ships</td><td class="n">507</td><td class="n">1038</td><td class="no">no, by 371</td><td class="no">no, by 61</td></tr>
+  <tr><td><b>A</b></td><td>a 96 px thumbnail beside the text</td><td class="n">416</td><td class="n">948</td><td class="no">no, by 281</td><td class="rec">yes</td></tr>
+  <tr><td><b>B</b></td><td>a <i>Details</i> fold, cover unchanged</td><td class="n">402</td><td class="n">933</td><td class="no">no, by 266</td><td class="rec">yes</td></tr>
+  <tr><td><b>C</b> <span class="tag">recommended</span></td><td>A + B, and the match chip’s <code>release:</code> line joins the fold</td><td class="n">227</td><td class="n">758</td><td class="no">no, by 91</td><td class="rec">yes</td></tr>
+  <tr><td><b>C′</b></td><td>C, with the disclosure on the release line instead of a button of its own</td><td class="n">195</td><td class="n">726</td><td class="no">no, by 59</td><td class="rec">yes</td></tr>
+</table>
+
+<div class="card">
+  <b>375 × 667 with a banner is not reachable from the header, and that is the round’s answer, not a
+  failure to draw hard enough.</b> The blocks above the strip are the breadcrumb row (46), the
+  pagebar (89), the header, the banner (227) and the strip itself (42), plus 127 px of margins. With
+  a header of ZERO the strip would end at y 531 — so the header’s whole budget is 136 px, and the
+  artist line plus the action row FR-5 requires is already 116 px of it. C spends 227 and C′ 195.
+  With no banner showing, C ends the strip at y 517 and C′ at 485: both fit, with the first track
+  rows visible under the strip. <b>The remaining 59–91 px is the banner, which DEB-8242 owns.</b>
+</div>
+
+<h3>What each direction costs</h3>
+<ul>
+  <li><b>A</b> — nothing but three CSS rules; no markup change at all. Does not reach 375.</li>
+  <li><b>B</b> — one wrapper <code>div</code> and one button in <code>alHead</code>. Keeps the
+      160 px cover, which is the one thing on the page that says what the album looks like.</li>
+  <li><b>C</b> — both, plus one more rule. The thumbnail is 96 px, so the cover is still a picture
+      and not an icon, and five of the header’s eight blocks are one tap away rather than gone.</li>
+  <li><b>C′</b> — 32 px cheaper than C and one control fewer, but the control is then a 44 px tall
+      text line with a caret rather than a labelled button, and a reader has to know the line is a
+      control. Drawn and measured because C was short of the budget; it is short too.</li>
+</ul>
+
+<h2>2 · The album’s Tracks table — two directions</h2>
+<p>At 375 px the table is 762 px wide in a 339 px box: <i>Recording</i>, <i>Lyrics</i>, <i>Gain</i>,
+the play control and the Files glyph — five of the nine cells — are past the right edge, and nothing
+says so. At 412 px it is 386 px of table past the edge.</p>
+
+<table>
+  <tr><th>Direction</th><th>What it is</th><th class="n">Hidden at 375</th><th class="n">Table height 375 / 412</th><th>Markup change</th></tr>
+  <tr><td><b>today</b></td><td>nine columns in a silent scroller</td><td class="n">423 px</td><td class="n">1185 / 1185</td><td>—</td></tr>
+  <tr><td><b>A</b></td><td><code>#</code> and <i>Title</i> pinned, right edge fades while there is more</td><td class="n">423 px</td><td class="n">1185 / 1185</td><td>none; two classes the Kotlin sets</td></tr>
+  <tr><td><b>B</b> <span class="tag">recommended</span></td><td>two lines per track, no sideways scroll</td><td class="n">0</td><td class="n">1283 / 1075</td><td><b>none at all</b></td></tr>
+</table>
+
+<div class="card pick">
+  <b>B costs 98 px over the whole table at 375 px and SAVES 110 px at 412 px</b>, and shows every
+  column at both. The fade in A is the honest minimum — it says there is more and leaves the reader
+  to find it with a sideways swipe inside a box that is 339 px wide. A also has a standing cost: a
+  pinned cell paints over the row under it, so four row states have to be restated for the two
+  pinned columns and kept in step with the four rules they copy, forever.
+</div>
+<p>The brief asks whether A generalises to the eight <code>.mu-scroll</code> tables across the music
+and audiobook pages. <b>The fade does, the pinning does not</b>: the fade is a property of the box,
+the <code>left:</code> offsets are properties of <code>.mu-tbl</code>’s own first two columns.</p>
+
+<h2>3 · A series’ episode row — one direction</h2>
+<p>Measured first, as the brief asks. At 375 px the row’s seven parts and their six gaps want 471 px
+in a 313 px box, the row does not wrap, and the card is <code>overflow: hidden</code>:</p>
+<table>
+  <tr><th>Episode</th><th class="n">parts + gaps</th><th class="n">box</th><th class="n">parts cut off</th><th class="n">row height</th></tr>
+  <tr><td>S03E10</td><td class="n">471</td><td class="n">313</td><td class="n no">3</td><td class="n">108</td></tr>
+  <tr><td>S03E09</td><td class="n">476</td><td class="n">313</td><td class="n no">3</td><td class="n">95</td></tr>
+  <tr><td>S03E08 <i>(long title)</i></td><td class="n">617</td><td class="n">313</td><td class="n no">5</td><td class="n">139</td></tr>
+  <tr><td>S03E07 <i>(two badges)</i></td><td class="n">692</td><td class="n">313</td><td class="n no">4</td><td class="n">77</td></tr>
+</table>
+<p>So the previous round’s §7 had the symptom right and the element wrong: it is not the title that
+reads one word per line, it is <i>added 21 Nov 2026</i> — the row’s only part with no
+<code>flex: none</code>, squeezed from 90 px to 42 px. Everything after it is simply not drawn.</p>
+
+<div class="card pick">
+  <b>The direction:</b> two lines. The still, the code, the title and the <code>›</code> on line 1;
+  <i>added</i>, the language chip, the track chips and the badges on line 2. <b>Nothing is cut at
+  either width on any of the four rows</b>, and 1280 px is pixel-identical to today, card for card
+  (77 / 58 / 139 / 77 px). It costs 13–45 px of row height at 375 px and 0–32 at 412.
+</div>
+
+<h2>What is open</h2>
+<ul>
+  <li><b>The album at 375 × 667 with a banner</b> — the header cannot pay for it; 59–91 px would
+      have to come from the drift banner. For Bárður, not for this round.</li>
+  <li><b>The Tracks table’s ninth column has no header</b> — the table emits eight <code>&lt;th&gt;</code>
+      for nine body cells, so the blank one sits over the play control and the Files glyph has none.
+      A one-cell fix, in neither direction.</li>
+  <li><b>The disc header row wears the “not in library” stripe</b>, because the Kotlin gives it
+      <code>class="gap"</code>. True today at every width; both directions reproduce it.</li>
+</ul>
+
+</main>
+</body>
+</html>

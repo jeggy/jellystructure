@@ -1,0 +1,507 @@
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   THE ALBUM HEADER, THE ALBUM'S TRACKS TABLE AND A SERIES' EPISODE ROW AT PHONE WIDTH
+   The round's whole proposal, written as the promotion it would be.
+
+   Every rule below is scoped by a body class — `hd-a` / `hd-b` / `hd-c`, `tb-a` / `tb-b`, `ep-a` —
+   so one render can draw every direction and a reader can diff them. A PROMOTION DROPS THAT SCOPE
+   and the rule goes to the file named in its section's `SHIP AS` line.
+
+   ⚠ TWO RULES ABOUT WHERE THESE LAND, both load-bearing:
+
+   1. `music.css:217` already carries `@media (max-width:720px){ .mu-pb{grid-template-columns:
+      minmax(0,1fr)} }`. A media query adds no specificity, so section 1's `.mu-pb` rules — which are
+      the same specificity — WIN ONLY IF THEY COME LATER IN THE FILE. They are written to go at the
+      END of music.css, after line 217, and never before it. This is the trap DEB-8285 hit from the
+      other side (a promoted rule losing on a source order the round never met), so it is said here
+      rather than discovered again.
+   2. Inline `style=` beats any stylesheet. Section 3 cannot work at all until the Kotlin's inline
+      declarations are gone; the build brief at the end of this file lists every one of them, and a
+      promotion that lands the CSS without the Kotlin changes nothing on the page.
+
+   Canvas rules (design/PROCESS.md): no `content-visibility`, no `backdrop-filter`, no large
+   `filter: blur`, no infinite animations. Nothing below uses any of them. The `--blur: none`
+   override lives in the harness, not here.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   1 · THE ALBUM HEADER  (`alHead`, MusicAlbum.kt:179 — `.mu-pb`)
+
+   SHIPPED, measured at 375 × 667 with the drift banner showing: the header is 585 px, the tab strip
+   starts at y 1074 and ends at 1116 — 449 px below the fold. `music.css:217` stacks `.mu-pb` at
+   ≤ 720 px but `music.css:102` keeps the cover at 160 px, so the cover takes a 160 px row of its own
+   above the artist line, the release line, the action row, the partial-album note and the folder
+   path.
+
+   The arithmetic the brief's question comes down to, at 375 × 667:
+       backrow + pagebar + HEADER + banner + strip  ≤  667
+   Everything but HEADER is already decided by DEB-8242 and is not this round's to move, so the
+   header's budget is a subtraction, and section 1 of REPORT.md does it. All three directions below
+   are drawn; which of them reaches the budget is a measurement, not a preference.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* The directions are made of FOUR FEATURES, and every rule below names the feature it belongs to
+   rather than a letter, because three of the four directions share rules and a letter in a selector
+   would mean writing each rule three times:
+
+     A   = thumb
+     B   = fold
+     C   = thumb + fold + l2          ← the recommendation
+     C′  = thumb + fold + l2 + inline ← C with the disclosure on the release line instead of a button
+
+   A PROMOTION DROPS `.hdm-*` and keeps the features the owner picks. */
+
+/* ── thumb · a thumbnail beside the text  (direction A) ────────────────────────────────────────────
+   The cover shrinks to 96 px and stays BESIDE the artist and the release line, which is what
+   DEB-8242 FR-2 did to the film's poster one page over (`detail.css:845`, a 150 px cap in the rail).
+   96 px rather than 150: a poster is 2:3 and sits in a card of its own, an album cover is 1:1 and
+   sits in the header, so the same width costs the header 54 px more height for nothing — and at
+   96 px the text column beside it is still 229 px at 375 px, which is the width the action row needs
+   for its match chip.
+   Nothing in the markup changes. The wordmark steps down with the box, because `.mu-wm` at
+   1.15 rem (music.css:103) in a 96 px square puts two words on four lines.
+   SHIP AS: the three rules without `.hdm-thumb`, at the END of music.css. */
+@media (max-width: 640px) {
+  .hdm-thumb .mu-pb { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; }
+  .hdm-thumb .mu-pb .mu-cov { width: 96px; }
+  .hdm-thumb .mu-pb .mu-cov .mu-wm { font-size: .72rem; line-height: 1.15; }
+}
+
+/* ── fold · a details disclosure  (direction B) ────────────────────────────────────────────────────
+   The release line keeps its FIRST line and the rest of it, the official-album lines, the
+   partial-album note and the library · folder path go behind one *Details* disclosure, closed by
+   default.
+
+   WHY THE RELEASE LINE IS CLIPPED RATHER THAN HIDDEN. `.mu-pbm` is the line that says what the album
+   IS — *2016 · 11 of 13 songs · 48 min · album · FLAC + MP3* — and hiding it outright leaves a header
+   that is an artist name and two buttons. Clipped to one line it still says the year, the count and
+   the length, which is the order `alHead` already appends them in, and *Details* says there is more.
+   `max-height` on a flex row of spans, not `text-overflow`: the line is nine elements, not one text
+   node, so there is nothing for an ellipsis to attach to. The right-edge mask is what says it is cut
+   — the same 28 px edge rule DEB-8242 FR-4 gave `.tabs2` (app.css:364).
+
+   THE MARKUP THIS NEEDS, and why it cannot move desktop: ONE wrapper around the three trailing
+   blocks, plus the button. `.mu-fold` is `display: contents` at every width, so above 640 px it
+   generates no box at all — it is not in the layout, and it is not in the element diff either
+   (`getClientRects()` is empty for a `display: contents` element, which is how § 4 of REPORT.md can
+   still compare the two pages element for element).
+   SHIP AS: every rule below without `.hdm-fold`, at the END of music.css. */
+.mu-fold { display: contents; }
+.mu-foldb {
+  display: none;                       /* desktop never draws the disclosure: nothing is folded there */
+  align-items: center; gap: 6px;
+  margin-top: 10px; padding: 6px 11px;
+  font: inherit; font-size: .78rem; font-weight: 600;
+  color: var(--ink-soft);
+  background: var(--fill-2);
+  border: 1px solid var(--line-2); border-radius: 8px;
+  cursor: pointer;
+}
+.mu-foldb:hover { color: var(--ink); border-color: var(--hi); }
+.mu-foldx { display: none; }
+
+@media (max-width: 640px) {
+  /* The disclosure appears, and is a 44 px target like every other control at this width
+     (`wf.css:530`, DEB-8244's tier). */
+  .hdm-fold .mu-foldb { display: inline-flex; min-height: 44px; }
+
+  /* Closed: the trailing block is gone and the release line is one line with a faded right edge. */
+  .hdm-fold .mu-fold:not(.on) { display: none; }
+  .hdm-fold .mu-pb .mu-pbm {
+    flex-wrap: nowrap; overflow: hidden;
+    max-height: 1.35rem;               /* one line of `.mu-pbm`'s own .86rem × 1.55 line-height */
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  /* ⚠ EVERY PART OF THE LINE STAYS ON ONE LINE, and only the picture said so. `flex-wrap: nowrap`
+     stops the LINE wrapping; it does nothing about the spans ON it, which shrink and then wrap
+     their own text — so the clipped line read *2016 · 13 · 48* with *11 of* and *min* clipped out
+     of the middle of their own phrases by the `max-height`. Numbers that are cut in half are worse
+     than numbers that are not shown. With `flex: none` and `white-space: nowrap` each part keeps
+     its whole phrase, the line overflows horizontally instead of vertically, and the mask fades
+     whatever does not fit — which is what the mask is for. */
+  .hdm-fold .mu-pb:not(.on) .mu-pbm > * { flex: none; white-space: nowrap; }
+
+  /* The `Convert…` button is a CONTROL inside that line, and a control that is half-masked and
+     unreachable is worse than one that is not drawn: at 375 px it is the ninth element of a line
+     that fits three. It comes back with the fold. */
+  .hdm-fold .mu-pb .mu-pbm .btn { display: none; }
+
+  /* Open: the line is itself again and the trailing block is in the flow. */
+  .hdm-fold .mu-fold.on { display: block; }
+  .hdm-fold .mu-pb.on .mu-pbm {
+    flex-wrap: wrap; max-height: none;
+    -webkit-mask-image: none; mask-image: none;
+  }
+  .hdm-fold .mu-pb.on .mu-pbm .btn { display: inline-flex; }
+}
+
+/* ── l2 · the match chip's release line joins the fold  (direction C) ──────────────────────────────
+   `release: DK · 2016 · Saltmarsh Records · CD` is the only part of the action row that is a FACT
+   rather than a control — the dot, the *release-group* word and the mbid link say the match's state,
+   and that second line repeats what the release line above it already says. At 375 px it is what
+   turns the action row from one line into three.
+   SHIP AS: the rule below without `.hdm-l2`, at the END of music.css. */
+@media (max-width: 640px) {
+  .hdm-l2 .mu-pb:not(.on) .mu-match .l2 { display: none; }
+}
+
+/* ── inline · the release line IS the disclosure  (direction C′) ───────────────────────────────────
+   Drawn because C is still short of the 375 × 667 budget and this is the one place left to take a
+   row out of the header: the separate *Details* button costs 44 px of target plus its 10 px margin,
+   and the thing it reveals is the line it sits under. C′ puts a caret at the end of the clipped line
+   and makes the line itself the control. It is MEASURED in REPORT.md § 1 rather than argued: it
+   saves 54 px and does not reach the budget either, which is the finding — the header is not where
+   the remaining distance is.
+   The line then has to be a target in its own right, so it takes the same 44 px minimum as every
+   other control at this width, which gives 23 px of the 54 back.
+   SHIP AS: the rules below without `.hdm-inline`, at the END of music.css. */
+@media (max-width: 640px) {
+  .hdm-inline .mu-pb .mu-pbm {
+    min-height: 44px; max-height: 44px;
+    align-items: center;
+    cursor: pointer;
+  }
+  .hdm-inline .mu-pb.on .mu-pbm { max-height: none; }
+  /* ⚠ `--bg` AND A GRADIENT, not `--fill` and a block, which is what the light frame caught: the
+     caret has to hide the text running under it, so it carries a surface — and `--fill` is #ffffff
+     in the light theme against a #eef0f6 page, so it drew as a white tile stuck to the end of the
+     line. It carries the PAGE's colour, and it fades into it over its first 40 %, so the phrase it
+     covers ends in a fade rather than against a hard edge. */
+  .hdm-inline .mu-foldx {
+    display: inline-flex; align-items: center; justify-content: flex-end;
+    position: absolute; right: 0; top: 0;
+    width: 44px; min-height: 44px; padding-right: 2px;
+    font-size: .7rem; color: var(--ink-soft);
+    background: linear-gradient(to right, transparent, var(--bg) 40%);
+    cursor: pointer;
+  }
+  /* ⚠ AND THE MASK GOES, which is not obvious and was wrong in this round's first pass: a
+     `mask-image` applies to the element AND ITS DESCENDANTS, so the caret — a child of the line,
+     sitting in the one place the line always has free, which is where the fade is — was itself
+     faded to nothing, and no `z-index` escapes a mask. With a caret at the end of the line there is
+     a better cue than a fade anyway: the fade says *there is more to the right*, the caret says
+     *there is more, and here is how to see it*. */
+  .hdm-inline .mu-pb .mu-pbm {
+    position: relative; padding-right: 44px;
+    -webkit-mask-image: none; mask-image: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   2 · THE ALBUM'S TRACKS TABLE  (`alTracks`, MusicAlbum.kt:382 — `.mu-scroll > table.mu-tbl`)
+
+   SHIPPED, measured at 375 px: `.mu-scroll` is 339 px wide and its content is 762 px, so 423 px of
+   table — *Recording*, *Lyrics*, *Gain*, the play button and the Files glyph, five of the nine
+   cells — are past the right edge, and nothing on the page says so. At 412 px it is 386 px of table
+   past the edge. The document itself never scrolls (375 stays 375), which is exactly why this is
+   invisible: the page is fine and the box inside it is not.
+
+   ⚠ A defect found while measuring, in neither direction and not fixed by either: the table has
+   NINE body cells and EIGHT `<th>` (MusicAlbum.kt:430). The eighth, blank, `<th>` lands over the
+   play button and the Files glyph column has no header at all. Section 2 of REPORT.md has it.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* ── A · a hint ────────────────────────────────────────────────────────────────────────────────────
+   The table keeps all nine columns. `#` and *Title* are pinned to the left while the rest scrolls,
+   and the right edge fades while there is more table past it.
+
+   THE FADE IS THE SAME EDGE RULE AS `.tabs2` (app.css:364, DEB-8242 FR-4), and it needs the same two
+   Kotlin-set classes for the same reason: CSS cannot ask "is there more to the right". `more-l` is
+   NOT used here, and that is deliberate — a left-edge mask would fade the two PINNED columns, which
+   are the one thing that must stay readable. Once the first two columns are pinned there is nothing
+   on the left to hint at.
+
+   IT GENERALISES — PARTLY. `.mu-scroll` wraps eight tables across the music and audiobook pages, and
+   the fade is a property of the BOX, so one rule on `.mu-scroll` gives every one of them the hint.
+   The pinning is a property of THIS table's first two columns; `.mu-tbl`'s `#` is a 34 px `.n` cell
+   and `.ft-grid`'s first column is a 210 px filename, so a shared `left:` offset would be wrong for
+   the other seven. The fade ships for all eight, the pinning for `.mu-tbl` only — and that split is
+   the honest answer to the brief's "say whether it can".
+
+   THE PINNED CELLS NEED THEIR OWN BACKGROUND, and that is this direction's cost: a sticky cell
+   paints over the row beneath it, so every row state that colours a `td` has to be restated for the
+   two pinned cells — `tr:hover` (music.css:39), `tr.off` (:45), `tr.gap` (:44) and `tr.vr-on`
+   (versions.css:28). Four rules that must stay in step with four others forever; drawn so the cost
+   is visible rather than argued about.
+   SHIP AS: the `.mu-scroll` fade without `.tb-a`, in music.css; the pinning rules likewise, and a
+   line in scripts/check-mobile-css.sh for each. */
+@media (max-width: 640px) {
+  .tb-a .mu-scroll {
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tb-a .mu-scroll::-webkit-scrollbar { display: none; }
+  .tb-a .mu-scroll.more-r {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  /* The two pinned columns. 34 px is `.mu-tbl .n`'s own declared width (music.css:40), so the
+     second column's offset is not a number this round invented.
+     ⚠ `var(--bg)`, NOT `var(--fill)`, and this is the first of three things the picture caught in
+     this direction: `.mu-tbl` sits on the PAGE, not in a card, so a pinned cell filled with
+     `--fill` (#262a37 dark, #ffffff light) drew the two columns as a pale slab down the left of the
+     table in both themes. The pinned cells have to carry the surface they are covering, which here
+     is the page's own.
+     ⚠ GAP AND DIVIDER ROWS ARE EXCLUDED, which is the second: `tr.gap`'s *not in library · 2 tracks*
+     cell IS the second cell, so it was pinned and filled too — the 135° stripe that says "this is a
+     hole in the album" (music.css:44) survived for 34 px and then stopped dead. Those rows have no
+     column structure to pin and are left alone. */
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div) > :nth-child(1),
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div) > :nth-child(2) {
+    position: sticky; z-index: 2; background: var(--bg);
+  }
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div) > :nth-child(1) { left: 0; }
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div) > :nth-child(2) { left: 34px; }
+  /* A hairline on the pinned block's right edge, so a title that scrolls under it reads as going
+     behind something rather than being cut. */
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div) > :nth-child(2) { box-shadow: 1px 0 0 var(--line); }
+  /* The three row states, restated for the pinned cells (above) — the cost of this direction.
+     ⚠ THE `:not()` CHAIN HAS TO BE REPEATED HERE, and the picture is what said so: the pinning rule
+     carries two `:not()`s, which makes it MORE SPECIFIC than a plain `tr.off > td:nth-child(1)`, so
+     the first pass left row 4's `--warn-soft` wash starting at the third column — the two pinned
+     cells stayed page-coloured and the row read as two different rows. A selector that has to be
+     kept in step with another selector is the cost this direction is paying, stated twice over. */
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div):hover > td:nth-child(1),
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div):hover > td:nth-child(2) { background: var(--fill-2); }
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div).off > td:nth-child(1),
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div).off > td:nth-child(2) { background: var(--warn-soft); }
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div).vr-on > td:nth-child(1),
+  .tb-a .mu-tbl tr:not(.gap):not(.ed-div).vr-on > td:nth-child(2) { background: var(--hi-soft); }
+}
+
+/* ── B · a row per track ───────────────────────────────────────────────────────────────────────────
+   At ≤ 640 px each track is a two-line row: `#`, the title and the length on line 1 with the play
+   control at its right end, and format · recording · lyrics · gain on line 2, with the Files glyph.
+   This is the shape DEB-8273 gave Live TV's channels, and like that one it changes NO MARKUP — the
+   cells stay in their shipped DOM order and are placed, so there is no second renderer and no phone
+   branch in the Kotlin.
+
+   ⚠ THE BRIEF SAYS "with the ⋯ at the end of line 1". THE SHIPPED ROW HAS NO ⋯: cells 8 and 9 are
+   the play button (or *no direct play*) and the Files glyph (`muFileGlyph`). Line 1 ends with the
+   play control, which is the row's only real action, and the glyph goes to the end of line 2 beside
+   the state words it belongs with. Said here because it is a departure from the brief.
+
+   WHY FLEX AND NOT GRID. The line-2 cells are four chips of different widths that must flow and
+   wrap among themselves. In a grid each would need a column, and five cells × four widths × the gap
+   row's `colspan` is where this stops being declarable. In a flex row the break between line 1 and
+   line 2 is bought with ONE declaration — the title's `flex: 1 1 60%` — because flex breaks a line
+   on the sum of the items' FLEX-BASIS: at 375 px line 1's basis is 34 + 170 + 40 + 30 + 22 + four
+   8 px gaps = 328 of 339, so the format cell cannot join it, and at 412 px it is 364 of 376. The
+   title then grows into whatever line 1 has left.
+   ⚠ 50 %, NOT 60 %, and the 375 px picture is what settled it: at 60 % line 1 wanted 369 px of a
+   339 px row, so the Files glyph — the last cell on line 1 — fell to the START of line 2 and read
+   as a stray tick in front of the format. 50 % is the largest basis that keeps all five of line 1's
+   cells on line 1 at BOTH phone widths; the title is ~173 px either way, because it grows into the
+   slack after the line is formed. No `order`, no forced break, nothing to keep in
+   step with a count of cells.
+   SHIP AS: every rule below without `.tb-b`, in music.css, with a line in
+   scripts/check-mobile-css.sh. */
+@media (max-width: 640px) {
+  /* The table stops being a table, and the box around it stops scrolling — there is nothing to
+     scroll any more, which is the point. */
+  .tb-b .mu-scroll { overflow-x: visible; }
+  .tb-b .mu-tbl, .tb-b .mu-tbl tbody { display: block; }
+  .tb-b .mu-tbl thead { display: none; }
+
+  .tb-b .mu-tbl tr {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 4px 8px;
+    padding: 9px 2px;
+    border-bottom: 1px solid var(--line);
+  }
+  /* THE WASH MOVES TO THE ROW. Three shipped rules paint a `td` — `tr:hover` (music.css:39),
+     `tr.off` (:45) and `tr.vr-on` (versions.css:28). In a flex row the cells are sized to their
+     content, so each of those drew as four or five separate blocks with the row's own background
+     between them. This is the defect the Live TV round found in its own first render and it is the
+     same fix: the row carries the colour and the cells carry none. */
+  .tb-b .mu-tbl td { border-bottom: 0; padding: 0; }
+  /* NO `!important`. Each of the three shipped rules is named and reset by a selector of its own
+     EQUAL specificity — `.mu-tbl tr.off td` is (0,2,2) and a bare `.mu-tbl td` is (0,1,1), so a
+     short selector loses — and this block is promoted to the END of music.css, where equal
+     specificity means later-wins. An `!important` in a shared stylesheet is a rule the next round
+     has to fight. */
+  .tb-b .mu-tbl tr:hover td,
+  .tb-b .mu-tbl tr.off td,
+  .tb-b .mu-tbl tr.vr-on td,
+  .tb-b .mu-tbl tr.gap td { background: none; }
+  .tb-b .mu-tbl tr:hover { background: var(--fill-2); }
+  .tb-b .mu-tbl tr.off { background: var(--warn-soft); }
+  .tb-b .mu-tbl tr.vr-on { background: var(--hi-soft); }
+
+  /* Line 1. The `#` keeps `.n`'s declared 34 px so every row's title starts in the same place —
+     the trap the Live TV round hit with an `auto` first column (nine cards disagreeing about where
+     their fields start). `box-sizing` because `.n`'s width is a table-cell width today. */
+  .tb-b .mu-tbl td:nth-child(1) { flex: none; width: 34px; box-sizing: border-box; }
+  .tb-b .mu-tbl td:nth-child(2) { flex: 1 1 50%; min-width: 0; font-size: .88rem; }
+  .tb-b .mu-tbl td:nth-child(3) { flex: none; color: var(--ink-soft); }
+  .tb-b .mu-tbl td:nth-child(8) { flex: none; order: 1; margin-left: auto; }
+
+  /* Line 2 — format, recording, lyrics, gain, then the Files glyph. `order` puts the glyph after
+     the gain instead of beside the play control; everything else is in DOM order already. */
+  .tb-b .mu-tbl td:nth-child(4),
+  .tb-b .mu-tbl td:nth-child(5),
+  .tb-b .mu-tbl td:nth-child(6),
+  .tb-b .mu-tbl td:nth-child(7) { flex: none; order: 2; }
+  /* THE FILES GLYPH ENDS LINE 1, BESIDE THE PLAY CONTROL, and the 412 px picture is why: left at
+     the end of line 2 it was 22 px of box that did not fit beside the gain, so every ordinary row
+     took a third line for one tick. It is a per-file state the row LINKS to, which makes it the
+     play control's neighbour rather than the state words' — and it is already their neighbour in
+     the shipped DOM. */
+  .tb-b .mu-tbl td:nth-child(9) { flex: none; order: 1; }
+  /* The line-2 cells read as a strip of state, not as four sentences: the two state words
+     (`.mu-mt`, `.mu-ly`) take the chip surface the format cell already has. `Match this track…` is
+     a BUTTON inside the recording cell and it keeps its own surface. */
+  .tb-b .mu-tbl td:nth-child(5) .mu-mt,
+  .tb-b .mu-tbl td:nth-child(6) .mu-ly {
+    display: inline-flex; align-items: center;
+    padding: 2px 7px; border-radius: 6px;
+    border: 1px solid var(--line-2); background: var(--fill-2);
+  }
+  /* A gap row and the disc header are one cell plus a `colspan`, which means nothing to a flex row.
+     They stay one line, and the gap row's `#` keeps its column so `6–7` lines up with the numbers
+     above and below it. */
+  /* ⚠ AND THE GAP ROW KEEPS ITS STRIPE, which the first render lost: `tr.gap td`'s 135° stripe
+     (music.css:44) is on the CELL, and the cell backgrounds have just been nulled, so *6–7 · not in
+     library · 2 tracks* drew as two words of dim italic on the page with nothing marking it as a
+     hole in the album. The stripe moves to the row with the rest of them, at the same angle, the
+     same 7 px / 14 px period and the same two tokens. */
+  .tb-b .mu-tbl tr.gap {
+    flex-wrap: nowrap;
+    background: repeating-linear-gradient(135deg, transparent 0 7px, var(--fill-2) 7px 14px);
+  }
+  .tb-b .mu-tbl tr.gap td[colspan] { flex: 1 1 auto; min-width: 0; }
+  .tb-b .mu-tbl tr.ed-div { flex-wrap: nowrap; }
+  .tb-b .mu-tbl tr.ed-div td { flex: 1 1 auto; padding: 18px 2px 6px; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   3 · A SERIES' EPISODE ROW  (`buildEpisodeRow`, MediaDetail.kt:1778 — `.ep-toggle-row`)
+
+   SHIPPED, measured at 375 px in a 339 px card: the row's seven parts and their six 10 px gaps want
+   471 px. The card is `overflow: hidden`, the row does not wrap, and the parts that do not fit are
+   not shrunk but CUT: the language chip's right edge is at 344 px, the track chips start past the
+   card entirely, and the `›` is never drawn. The one part that does shrink is *added {date}*, which
+   is the row's only element with no `flex: none` and no `min-width` — it is squeezed from 90 px to
+   42 px and sets *added*, *21*, *Nov*, *2026* one word per line, which is what takes the row from
+   77 px tall on a desktop to 108 px on a phone.
+
+   So the previous round's §7 was right about the symptom and wrong about the element: it is not the
+   title that reads one word per line, it is the date. The title is `flex: none` with a 240 px cap
+   and keeps every pixel it asks for, which is part of why nothing is left for the chips.
+
+   ONE DIRECTION, as the brief asks. Two lines: the still, the code, the title and the `›` on line 1;
+   *added*, the language chip, the track chips and the badges on line 2.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* ── The inline styles, moved into classes with NOTHING changed ────────────────────────────────────
+   Every declaration below is copied from the Kotlin character for character. This block is what
+   makes the rest possible — inline style beats a stylesheet — and on its own it changes nothing at
+   any width, which is what § 4 of REPORT.md measures at 1280 px.
+   SHIP AS: every rule in this block, in detail.css beside `.ep-added` (:375), with the Kotlin
+   changes in the build brief below. */
+.ep-toggle-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; }
+.ep-still { width: 72px; height: 40px; flex-shrink: 0; border-radius: 3px; overflow: hidden; background: var(--fill-3); }
+.ep-still.nostill { display: flex; align-items: center; justify-content: center; }
+.ep-still.nostill span { font-size: .65rem; color: var(--ink-soft); }
+.ep-still img { width: 100%; height: 100%; object-fit: cover; }
+.ep-code { min-width: 64px; font-size: .82rem; }
+.ep-title { font-size: .85rem; font-weight: 500; flex: none; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-lang { font-size: .72rem; flex: none; }
+.ep-chips { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+.ep-chev { color: var(--ink-soft); font-size: .9rem; margin-left: 4px; }
+/* The open body, same treatment: the three inline flex rows the body writes. */
+.ep-body2 { padding: 0 12px 12px; }
+.ep-acts { display: flex; gap: 8px; align-items: center; }
+.ep-trk { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.ep-quick { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+/* The filename beside the two buttons. `flex: 1` is the inline declaration it carries today and it
+   has to stay at desktop width, or the file row moves — the phone rule below is what changes, and
+   only below 640 px. (The same shape as `.det-rail`, DEB-8242: reproduce, then override.) */
+.ep-fn { flex: 1; }
+/* `.ep-line2` is the one element the direction adds, and above the phone tier it has no box at all,
+   so the row is the same seven flex items it is today. */
+.ep-line2 { display: contents; }
+
+@media (max-width: 640px) {
+  /* The row becomes two lines. `.ep-line2` is one flex item taking a full line, and every item in
+     DOM order before it stays on line 1 — no `order` on anything but the wrapper, so a row that
+     happens to carry no title, no date or no language chip (each of them is conditional in the
+     Kotlin) cannot land its parts in the wrong place. */
+  .ep-toggle-row { flex-wrap: wrap; row-gap: 7px; }
+  .ep-line2 {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 6px; flex: 1 1 100%; order: 1; min-width: 0;
+  }
+  /* The title takes line 1's slack and cuts with its own ellipsis instead of claiming 240 px and
+     pushing the rest of the row off the card. `min-width: 0` is what lets it shrink at all.
+     ⚠ `flex-basis: 0`, NOT `auto`, and the picture is the only thing that says so. With `1 1 auto`
+     the basis is the title's own text width, so a long title is wider than the line has left and
+     flex breaks the line BEFORE it: S03E08 drew the still and the code on line 1, the title alone
+     on line 2 and the `›` alone on line 3, 227 px tall with a blank band in the middle. With a zero
+     basis the title never forces a break — it grows into whatever line 1 has left and cuts there. */
+  .ep-title { flex: 1 1 0; max-width: none; min-width: 0; }
+  /* The date is the part that was being squeezed; on a line of its own it needs none of the squeeze
+     and all of its width. */
+  .ep-added { flex: none; }
+  /* The track chips no longer take all of line 1's slack — on line 2 they flow after the date and
+     the language chip and wrap under them if there are many. */
+  .ep-chips { flex: 0 1 auto; }
+  /* The chevron ends line 1 rather than following the chips. A 44 px target, like every other
+     control at this width (wf.css:530). */
+  .ep-chev { margin-left: auto; min-width: 24px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+  /* ── the open body ────────────────────────────────────────────────────────────────────────────
+     ⚠ THE MEASUREMENT SAID THIS WAS FINE AND THE PICTURE SAID IT WAS NOT. `wf.css:246` already
+     wraps every `.row` at this width, so the file row's filename takes a line of its own, and the
+     div reports scrollWidth = clientWidth = 313 px — no overflow by any number this round could
+     read. In the light 375 px frame the shipped name reads
+     `…Winter.Mooring.1080p` / `DL.DDP5.1.H.264-standin.mkv`: the segment `WEB-` is GONE. The line
+     broke after `1080p.`, the next segment was wider than the box and was clipped by the card's
+     `overflow: hidden`, and an overflowing INLINE box does not grow its block's scrollWidth. The
+     filename of the file you are looking at is the one string on this page that has to be exact.
+       · the full line is DECLARED rather than left to the basis-0 flex, so it does not depend on the
+         two buttons beside it staying their current width;
+       · `overflow-wrap: anywhere` is what actually fixes it — a release name is one long token per
+         segment and there is no break opportunity inside a segment without it. */
+  .ep-file .ep-fn { flex: 1 1 100%; overflow-wrap: anywhere; }
+  /* `Save episode` · `Fetch still` and the quick-language buttons wrap instead of overflowing. */
+  .ep-acts { flex-wrap: wrap; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════════
+   THE BUILD BRIEF — what has to change in the Kotlin
+
+   Inline style beats any stylesheet, so a rule whose blocker is not removed in the same commit does
+   nothing at all. Sections 1A, 2A and 2B need NO markup change; 1B, 1C and 3 need these.
+
+   | Where                                   | Today                                                              | Becomes                                             |
+   |-----------------------------------------|--------------------------------------------------------------------|-----------------------------------------------------|
+   | MusicAlbum.kt:211–214 (direction B/C)   | the official lines, the partial note and the path, bare            | wrapped in one `<div class="mu-fold">…</div>`       |
+   | MusicAlbum.kt, after :214 (B/C)         | —                                                                  | `<button class="mu-foldb" aria-expanded="false">Details <span class="cv">▾</span></button>` |
+   | MusicAlbum.kt (B/C), on the click       | —                                                                  | toggle `on` on the `.mu-fold` and on `.mu-pb`, and `aria-expanded` on the button |
+   | MediaDetail.kt:1861 `.ep-toggle-row`    | `style="display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;"` | no `style`                         |
+   | MediaDetail.kt:1849–1857 `stillThumb`   | two inline-styled boxes                                            | `class="ep-still"` / `class="ep-still nostill"`, the `<img>` unstyled |
+   | MediaDetail.kt:1864 the code            | `class="num" style="min-width:64px;font-size:.82rem;"`             | `class="num ep-code"`                               |
+   | MediaDetail.kt:1865 the title           | `style="font-size:.85rem;font-weight:500;flex:none;max-width:240px;…"` | `class="ep-title"`                              |
+   | MediaDetail.kt:1867 the language chip   | `class="lang" style="font-size:.72rem;flex:none;"`                 | `class="lang ep-lang"`                              |
+   | MediaDetail.kt:1868 the chips box       | `style="display:flex;gap:4px;flex-wrap:wrap;flex:1;"`              | `class="ep-chips"`                                  |
+   | MediaDetail.kt:1866–1871                | date · language · chips · three badges, bare                       | wrapped in one `<div class="ep-line2">…</div>`      |
+   | MediaDetail.kt:1872 the chevron         | `class="ep-chev" style="color:…;font-size:.9rem;margin-left:4px;"` | `class="ep-chev"`                                   |
+   | MediaDetail.kt:1874 the body            | `style="display:none;padding:0 12px 12px;"`                        | `class="ep-body2" style="display:none;"`            |
+   | MediaDetail.kt:1887 the action row      | `style="display:flex;gap:8px;align-items:center;"`                 | `class="ep-acts"`                                   |
+   | MediaDetail.kt:1838 an edit row         | `style="display:flex;align-items:center;gap:8px;padding:4px 0;…"`  | `class="ep-trk"`                                    |
+   | MediaDetail.kt:1830 the quick languages | `style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;"`      | `class="ep-quick"`                                  |
+   | MediaDetail.kt:1894–1895 the file row   | `class="row center"` + `class="muted tiny" style="flex:1;…"`       | `class="row center ep-file"` + `class="muted tiny ep-fn" style="font-family:monospace;"` |
+   | MusicAlbum.kt:430 (defect, not a direction) | eight `<th>` for nine body cells                               | a ninth `<th></th>` for the Files glyph column      |
+
+   ⚠ `MediaDetail.kt:1874`'s `display:none` STAYS INLINE. The toggle at :2693 reads and writes
+   `body.style.display`, so a class that owns `display` would be fought by the wiring on the first
+   click. Only the padding moves.
+   ⚠ `MediaDetail.kt:1999` (`buildMultiEpisodeRow`) carries the SAME inline row and is NOT in this
+   round. It keeps its inline styles and keeps today's behaviour at phone width; a multi-episode file
+   is its own row shape and its own drawing, and a half-converted `.ep-toggle-row` would take the
+   phone rules with none of the classes. Named so the build does not do it by halves.
+   ══════════════════════════════════════════════════════════════════════════════════════════════════ */
