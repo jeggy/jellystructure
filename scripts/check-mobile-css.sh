@@ -391,6 +391,18 @@ check "$WF" "Live TV on a phone: option A's card per channel, four grid columns 
 check "$WF" "Live TV on a phone: a hidden or unavailable card is marked, not faded (B7)" \
   ".lineup tr.removed td { opacity: 1; }"
 
+# DEB-8286 (DEB-8285, 147 B9's second pass, promoted 2026-12-12 from round `2026-12-12-livetv-desktop-name-field`) —
+# the desktop lineup's column widths are declared on the <th>, so the name field is 200 px or more at 1024 and 1280
+# instead of taking the whole squeeze. The inline widths and the &nbsp; are gone from LiveTv.kt for the same reason.
+check "$WF" "Live TV lineup: the desktop column widths are declared, not emergent (147 B9)" \
+  ".lineup { table-layout: fixed; }"
+check "$WF" "Live TV lineup: the Type select is 70 px, not the Category field's 110 (147 B9)" \
+  ".lineup select.catinput { width: 70px; }"
+check "$WF" "Live TV lineup: the Channel column's width is what the other seven leave (147 B9)" \
+  ".lineup thead th:nth-child(8) { width: 174px; }"
+check "$WF" "Live TV lineup: 641-1279 scrolls in the shape the table has at 1280 (147 B9)" \
+  ".ltv-tablebox > .lineup { min-width: 920px; }"
+
 # Phase 223 — the segment editor's drag engine keeps its rules in the served segments.css; a sync that
 # drops them leaves touch users with 11 px handles, no bubble and an inert zoom strip.
 check "$SEGCSS" "Phase 223 coarse-pointer hit areas" "@media (pointer:coarse){.sx .track{height:56px}"

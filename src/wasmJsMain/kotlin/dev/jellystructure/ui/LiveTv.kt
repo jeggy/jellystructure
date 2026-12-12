@@ -106,7 +106,7 @@ private fun renderLiveTvFull(container: Element, scope: CoroutineScope) {
       <div class="tiny muted" style="margin:4px 0 12px">Reorder with ▲▼ · toggle to show a channel in Ravilo · category is a free-text label (Jellyfin doesn't provide one). Hidden channels stay in Jellyfin — they just don't appear on the TV.</div>
       <div class="ltv-tablebox">
         <table class="lineup">
-          <thead><tr><th style="width:44px">Order</th><th style="width:64px">In&nbsp;Ravilo</th><th style="width:60px">#</th><th>Channel</th><th style="width:130px">Type</th><th style="width:130px">Category</th><th style="width:90px">Guide</th><th style="width:160px">Status</th></tr></thead>
+          <thead><tr><th>Order</th><th>In Ravilo</th><th>#</th><th>Channel</th><th>Type</th><th>Category</th><th>Guide</th><th>Status</th></tr></thead>
           <tbody id="ltv-body"></tbody>
         </table>
       </div>

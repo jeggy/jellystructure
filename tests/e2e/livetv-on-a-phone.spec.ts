@@ -34,6 +34,7 @@ const OVERVIEW = {
 const VIEWPORTS = [
   { name: "phone 375px", viewport: { width: 375, height: 667 }, mobile: true },
   { name: "phone 412px", viewport: { width: 412, height: 915 }, mobile: true },
+  { name: "desktop 1024px", viewport: { width: 1024, height: 800 }, mobile: false },
   { name: "desktop 1280px", viewport: { width: 1280, height: 900 }, mobile: false },
 ];
 
@@ -120,6 +121,32 @@ test.describe.serial("Live TV on a phone (DEB-8239)", () => {
           }
         });
       } else {
+        test(`B9 — every channel name field is at least 200 px at ${vp.viewport.width}`, async () => {
+          await open();
+          const fields = page.locator(".lineup .nameinput");
+          expect(await fields.count()).toBe(CHANNELS.length);
+          // The field's slot is the width the Channel column hands the name: the <input> itself on a TV row, and the
+          // broadcast mark plus the <input> on a radio row (the mark's 22 px sits inside the slot, DEB-8285).
+          for (const f of await fields.all()) {
+            const slot = await f.evaluate((el) => {
+              const wrap = el.parentElement!.tagName === "SPAN" ? el.parentElement! : el;
+              return wrap.getBoundingClientRect().width;
+            });
+            expect(slot).toBeGreaterThanOrEqual(200);
+          }
+        });
+
+        if (vp.viewport.width < 1280) {
+          test("B9 — 641 to 1279 scrolls the table in its own box; the page does not widen", async () => {
+            await open();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(vp.viewport.width);
+            const box = page.locator(".ltv-tablebox");
+            expect(await box.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+          });
+        }
+      }
+
+      if (!vp.mobile && vp.viewport.width === 1280) {
         test("B9 — the table fits its card at 1280", async () => {
           await open();
           const card = page.locator(".card", { has: page.locator("#ltv-body") });
