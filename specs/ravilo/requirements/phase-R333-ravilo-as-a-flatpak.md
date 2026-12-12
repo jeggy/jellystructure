@@ -309,6 +309,17 @@ FR. **The Mac app is unchanged.** macOS gives AWT the Retina scale itself, and n
 Open question 1 is closed by this amendment. The 2026-10-12 *"HiDPI on a real display"* owed test is the same thing,
 and acceptance 2 to 7 now covers it.
 
+**Build note (DEB-8302, 2026-12-12) — how it is built.** The start-up path was taken, but not through
+`sun.java2d.uiScale`. OpenJDK 21's X11 toolkit (the Flatpak's, and `eclipse-temurin:21` here) **truncates** that
+property to a whole number: under Xvfb `1.7` and `1.25` both gave a JDK scale of 1.0, and only `2` took. So `Main.kt`
+(`UiScale.applyAtStartup`, before anything starts AWT) chooses the scale as above, **pins the JDK at 1**
+(`sun.java2d.uiScale=1`, which also stops its own `GDK_SCALE` / `Xft.dpi` reading from applying on top), and Compose
+draws every window's content at `density × scale` (`UiScale.Scaled`). A window's size is in AWT units, which are then
+device pixels, so it is the logical size times the scale; `WindowBounds` keeps a saved size logical and shrinks it to the
+work area. `Xft.dpi` is read through `libX11` and JNA (`X11Scale`), so no `finish-args` permission and no new
+artefact. Checked under Xvfb with `Xft.dpi: 163`: `scale=1.698`, a 1280×800-logical window of 2173×1358, and a saved
+3024×1890 opening at the 3024×1890 screen's work area.
+
 ## Amendment 2026-12-12 — opening Ravilo leaves no crash report (DEB-8301)
 
 > Found on DEB-8279, the aarch64 Flatpak on a MacBook under Fedora Asahi (KDE Plasma 6). Tróndur on DEB-8301,

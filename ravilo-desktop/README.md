@@ -252,6 +252,26 @@ flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest /tmp/rav
 Inside the Flatpak the app's files live in `~/.var/app/net.jebster.Ravilo/data/ravilo/` (`$XDG_DATA_HOME`, which
 the sandbox sets). It plays nothing yet on Linux — the player is a later phase; it browses, signs in and casts.
 
+### The window's scale on Linux (FR-R333-8)
+
+The window comes up at the scale the desktop asks X11 apps to draw at, chosen once at start-up from the first of these
+that is set and valid: **the override** `sun.java2d.uiScale` (used as given, even below 1), then `GDK_SCALE` (a whole
+number, 1 or more), then `Xft.dpi` ÷ 96 (from the root window's `RESOURCE_MANAGER`, or XSETTINGS `Xft/DPI`; clamped to
+1.0–4.0), else 1.0. A fractional scale stays fractional: 163 dpi draws at 1.70. The first line of the log says which
+one it was: `Ravilo <N> starting · scale=1.6979… (Xft.dpi)`, and the test driver's `info` reports the same `scale=`.
+
+To override it in the Flatpak (here 1.25; the app must be restarted):
+
+```sh
+flatpak override --user --env=JAVA_TOOL_OPTIONS=-Dsun.java2d.uiScale=1.25 net.jebster.Ravilo
+flatpak override --user --unset-env=JAVA_TOOL_OPTIONS net.jebster.Ravilo   # to go back to the desktop's scale
+```
+
+The JDK's own scaling is pinned at 1 and the scale is applied by Compose, so the two are never multiplied
+(`UiScale.kt`; the Flatpak's OpenJDK 21 truncates a fractional `sun.java2d.uiScale` on X11, so it could not do this).
+A saved window size is kept at a scale of 1 and shrunk to the screen's work area when the window opens. The Mac is not
+asked: macOS gives AWT its Retina scale itself.
+
 ### A release `.flatpak` in the Fedora QA container (DEB-2340)
 
 Before you test a release bundle there, check that the installed app is that bundle. All the bundles and local builds

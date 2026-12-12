@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
 import dev.jellystructure.ravilo.ui.i18n.t
+import dev.jellystructure.ravilo.ui.desktop.UiScale
 import dev.jellystructure.ravilo.ui.raviloBaseUrl
 import dev.jellystructure.shared.raviloVersion
 import kotlinx.coroutines.Dispatchers
@@ -91,14 +92,14 @@ internal fun AboutWindow(lang: String, onClose: () -> Unit) {
     }
     DialogWindow(
         onCloseRequest = onClose,
-        state = rememberDialogState(size = DpSize(360.dp, if (figures != null) 400.dp else 320.dp)),
+        state = rememberDialogState(size = UiScale.window(DpSize(360.dp, if (figures != null) 400.dp else 320.dp))),
         title = t("mac.menu_about", lang),
         resizable = false,
         icon = AppImages.icon,
         onPreviewKeyEvent = { ev -> (ev.type == KeyEventType.KeyDown && ev.key == Key.Escape).also { if (it) onClose() } },
     ) {
         SideEffect { AboutWindowText.lines = figureLines }
-        Column(
+        UiScale.Scaled { Column(
             modifier = Modifier.fillMaxSize().background(Color(0xFF000B25)).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -118,6 +119,6 @@ internal fun AboutWindow(lang: String, onClose: () -> Unit) {
                     Text(line, color = Color(0xFF8A8FA8), fontSize = 13.sp, textAlign = TextAlign.Center)
                 }
             }
-        }
+        } }
     }
 }

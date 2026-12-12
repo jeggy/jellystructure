@@ -48,6 +48,7 @@ import dev.jellystructure.ravilo.ui.components.CloseGlyph
 import dev.jellystructure.ravilo.ui.desktop.DesktopPaths
 import dev.jellystructure.ravilo.ui.desktop.DesktopWindow
 import dev.jellystructure.ravilo.ui.desktop.MacNative
+import dev.jellystructure.ravilo.ui.desktop.UiScale
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.SystemUiFont
@@ -68,9 +69,10 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
     val ownFrame = DesktopWindow.drawsOwnFrame
     val main = DesktopWindow.awtWindow
     val state = rememberWindowState(
-        size = DpSize(WIDTH, 420.dp),
+        // R333 (FR-R333-8) — a window's size is in AWT units, which are device pixels on a scaled Linux desktop.
+        size = UiScale.window(DpSize(WIDTH, 420.dp)),
         // Over the app's window, a little below its top — where a Mac puts a Settings window the first time.
-        position = main?.let { WindowPosition((it.x + (it.width - WIDTH.value.toInt()) / 2).dp, (it.y + 72).dp) }
+        position = main?.let { WindowPosition((it.x + (it.width - UiScale.window(WIDTH).value.toInt()) / 2).dp, (it.y + UiScale.units(72f).toInt()).dp) }
             ?: WindowPosition(Alignment.Center),
     )
     // Said before the window exists, so its lights are in place the first time AppKit lays it out.
@@ -108,9 +110,10 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
         // one bad open had the frame at 476 and Compose's surface at the 420 it was created with).
         fun fitWindow() {
             if (bodyPx == 0) return
-            val wanted = with(density) { (headPx + bodyPx).toDp() }.coerceIn(200.dp, MAX_HEIGHT)
+            val wanted = with(density) { (headPx + bodyPx).toDp() }.coerceIn(UiScale.window(200.dp), UiScale.window(MAX_HEIGHT))
             val h = wanted.value.toInt()
-            if (window.width != WIDTH.value.toInt() || window.height != h) window.setSize(WIDTH.value.toInt(), h)
+            val w = UiScale.window(WIDTH).value.toInt()
+            if (window.width != w || window.height != h) window.setSize(w, h)
             state.size = DpSize(window.width.dp, window.height.dp)
             // Lay the Compose layer out against the window's current insets, not those of the size before.
             window.validate()
@@ -150,7 +153,7 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
         val corner = androidx.compose.foundation.shape.RoundedCornerShape(if (ownFrame) WINDOW_CORNER else 0.dp)
         // A dialog on GNOME has the close button alone, on the side the desktop keeps it.
         val closeAtStart = ownFrame && DesktopWindow.controls.collectAsState().value.start.contains(DesktopWindow.Control.CLOSE)
-        Box(Modifier.fillMaxSize().clip(corner).background(colors.background)) {
+        UiScale.Scaled { Box(Modifier.fillMaxSize().clip(corner).background(colors.background)) {
             Column(Modifier.fillMaxSize()) {
                 if (ownFrame) {
                     // GNOME's header bar (`.gn.setw .hb`): the title in the middle, the close button alone on the right.
@@ -183,6 +186,6 @@ actual fun DesktopSettingsWindow(title: String, onClose: () -> Unit, content: @C
                 }
             }
             if (ownFrame) Box(Modifier.matchParentSize().border(1.dp, colors.fg.copy(alpha = 0.12f), corner))
-        }
+        } }
     }
 }

@@ -5,6 +5,7 @@ import dev.jellystructure.ravilo.ui.components.AppCommand
 import dev.jellystructure.ravilo.ui.components.AppCommands
 import dev.jellystructure.ravilo.ui.desktop.DesktopLog
 import dev.jellystructure.ravilo.ui.desktop.DesktopWindow
+import dev.jellystructure.ravilo.ui.desktop.UiScale
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Rect
@@ -243,7 +244,7 @@ internal object TestDriver {
             "size" -> onEdt { window.setSize(int(1), int(2)); "ok" }
             "front" -> onEdt { window.toFront(); window.requestFocus(); target.requestFocus(); "ok" }
             "info" -> onEdt {
-                "ok window=${window.width}x${window.height} canvas=${layer.width}x${layer.height} scale=${layer.contentScale} " +
+                "ok window=${window.width}x${window.height} canvas=${layer.width}x${layer.height} scale=${UiScale.scale} jdkScale=${layer.contentScale} " +
                     // DEB-7395 (FR-R337-5) — the geometry the Settings window's frame and Compose's surface disagree about:
                     // AWT's insets, the content pane's box and the layer's box, in the window's own points.
                     "insets=${window.insets.top},${window.insets.left},${window.insets.bottom},${window.insets.right} " +

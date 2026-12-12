@@ -39,6 +39,7 @@ import dev.jellystructure.ravilo.ui.desktop.DesktopShutdown
 import dev.jellystructure.ravilo.ui.desktop.DesktopWindow
 import dev.jellystructure.ravilo.ui.desktop.SelfTest
 import dev.jellystructure.ravilo.ui.desktop.SpaceKey
+import dev.jellystructure.ravilo.ui.desktop.UiScale
 import dev.jellystructure.ravilo.ui.desktop.UpdateCheck
 import dev.jellystructure.ravilo.ui.music.MusicEngine
 import kotlinx.coroutines.CoroutineScope
@@ -65,13 +66,15 @@ fun main(args: Array<String>) {
     // R335 (FR-R335-4) — path (b) draws the chrome over a native child window, which Compose does only with this set first.
     if (System.getProperty("ravilo.video") == "gpu") System.setProperty("compose.interop.blending", "true")
     args.indexOf("--mpv-window").takeIf { it >= 0 }?.let { dev.jellystructure.ravilo.ui.desktop.MpvBench.window(args.drop(it + 1)); exitProcess(0) }
+    // R333 (FR-R333-8) — Linux: the one scale this window is drawn at, decided before anything starts AWT.
+    dev.jellystructure.ravilo.ui.desktop.UiScale.applyAtStartup()
     DesktopLog.install()
     // R372 (FR-R372-11's desktop companion, amendment 2026-10-12) — ⌘Q is no longer the only end that reports: a
     // log-out, a shutdown or a plain SIGTERM runs the same two steps (DesktopShutdown.installShutdownHook), once.
     DesktopShutdown.installShutdownHook()
     // R337 (dev review 12) — one Ravilo per Linux session: a second launch shows the running one's window and leaves.
     if (!dev.jellystructure.ravilo.ui.desktop.SingleInstance.claim()) exitProcess(0)
-    println("${DesktopLog.stamp()} Ravilo ${dev.jellystructure.shared.raviloVersion()} starting · Mac library: ${if (dev.jellystructure.ravilo.ui.desktop.MacNative.lib != null) "loaded" else "absent (${dev.jellystructure.ravilo.ui.desktop.MacNative.loadError})"}")
+    println("${DesktopLog.stamp()} Ravilo ${dev.jellystructure.shared.raviloVersion()} starting · scale=${dev.jellystructure.ravilo.ui.desktop.UiScale.scale} (${dev.jellystructure.ravilo.ui.desktop.UiScale.source}) · Mac library: ${if (dev.jellystructure.ravilo.ui.desktop.MacNative.lib != null) "loaded" else "absent (${dev.jellystructure.ravilo.ui.desktop.MacNative.loadError})"}")
     // FR-R328-5 — before AWT loads: the menu bar in macOS's own bar, the app's name in it, a dark title bar.
     System.setProperty("apple.laf.useScreenMenuBar", "true")
     System.setProperty("apple.awt.application.name", "Ravilo")
@@ -157,7 +160,8 @@ private fun ApplicationScope.RaviloDesktopApp() {
     ) {
         val focused = LocalWindowInfo.current.isWindowFocused
         LaunchedEffect(Unit) {
-            window.minimumSize = Dimension(360, 600)   // R337 FR-R337-11 (was 960 × 600): a window can reach the phone layout
+            // R337 FR-R337-11 (was 960 × 600): a window can reach the phone layout. In AWT units, so times the scale (FR-R333-8).
+            window.minimumSize = Dimension(UiScale.units(360f).toInt(), UiScale.units(600f).toInt())
             DesktopWindow.awtWindow = window
             FrameCounter.install(window)   // R383 — off unless -Dravilo.debug.frames: frames drawn per minute, to the log
             DesktopWindow.setFullScreenHandler = ::setFullScreen
@@ -204,12 +208,13 @@ private fun ApplicationScope.RaviloDesktopApp() {
             onClose = ::close,
         )
         // DEB-4133 (FR-R337-10) — the watch counts the text-input sessions focused fields open, so Space knows to type.
-        if (!quitting) dev.jellystructure.ravilo.ui.seams.DesktopTextInputWatch {
+        // FR-R333-8 — everything in the window is drawn at the desktop's scale.
+        if (!quitting) UiScale.Scaled { dev.jellystructure.ravilo.ui.seams.DesktopTextInputWatch {
             if (DesktopWindow.drawsOwnFrame) Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(if (filled) 0.dp else dev.jellystructure.ravilo.ui.seams.WINDOW_CORNER)),
             ) { RaviloRoot() }
             else RaviloRoot()
-        }
+        } }
     }
 
     if (aboutOpen) AboutWindow(lang = lang, onClose = ::closeAbout)
