@@ -14,6 +14,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLParameter
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.add
@@ -305,7 +306,11 @@ class SeerrClient {
         }.getOrElse { SeerrCatalogPage() }
 
     suspend fun search(url: String, apiKey: String, query: String, page: Int = 1): SeerrCatalogPage = runCatching {
-        httpGet(base(url) + "/search", apiKey) { parameter("query", query); parameter("page", page) }.body<SeerrCatalogPage>()
+        httpGet(base(url) + "/search", apiKey) {
+            // Seerr's validator rejects a raw reserved character, `+` included, so the space goes out as %20 (R171 FR-3, DEB-8378).
+            url { encodedParameters.append("query", query.encodeURLParameter()) }
+            parameter("page", page)
+        }.body<SeerrCatalogPage>()
     }.getOrElse { SeerrCatalogPage() }
 
     suspend fun movieDetails(url: String, apiKey: String, tmdbId: Int): SeerrMovieDetails? = runCatching {
