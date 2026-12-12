@@ -241,6 +241,7 @@
 .crumb a { color: var(--ink-soft); }
 .page-sub { color: var(--ink-soft); max-width: 78ch; margin: 2px 0 26px; font-size: .98rem; line-height: 1.6; }
 .backrow { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+@media (max-width: 640px) { .backrow { align-items: baseline; } }
 /* A file name or path has no break opportunity; `anywhere` (unlike break-word) also shrinks the min-content width, so a flex/grid parent no longer widens the page. */
 .wrap-any { overflow-wrap: anywhere; min-width: 0; }
 

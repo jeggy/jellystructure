@@ -531,7 +531,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
                      <span class="tiny muted">$count</span>
                    </div>"""
             }
-            """<div class="tiny muted" style="margin-bottom:8px;">${epCount} episode${if (epCount != 1) "s" else ""} · $totalTracks tracks total${if (hasUntagged) " · <span class='badge bad' style='font-size:.7rem;'>untagged — use Episodes tab</span>" else ""}</div>
+            """<div class="tiny muted" style="margin-bottom:8px;">${epCount} episode${if (epCount != 1) "s" else ""} · $totalTracks tracks total${if (hasUntagged) " <span class=\"sl-untagged\">· <span class='badge bad' style='font-size:.7rem;'>untagged — use Episodes tab</span></span>" else ""}</div>
                $barsHtml"""
         } else {
             """<div class="tiny muted" style="margin-bottom:8px;">No episode data yet.</div>"""
@@ -1684,6 +1684,7 @@ private fun buildEpisodesTab(item: MediaItem): String {
         }
         """<div class="season-head">
              <h4 style="margin:0;white-space:nowrap;" id="season-title">${firstLabel.esc()}</h4>
+             <span class="sp-group">
              <span class="sp-step" id="sp-prev" title="Previous season" disabled>&#x2039;</span>
              <span style="position:relative;">
                <span class="sp-btn" id="sp-btn">${firstLabel.esc()} <span class="cnt" id="sp-btn-cnt">$firstEpCount $firstEpWord</span> <span class="muted" style="font-size:.7rem;">&#x25BE;</span></span>
@@ -1693,6 +1694,7 @@ private fun buildEpisodesTab(item: MediaItem): String {
                </span>
              </span>
              <span class="sp-step" id="sp-next" title="Next season">&#x203A;</span>
+             </span>
              <span class="spacer" style="flex:1"></span>
              <span class="btn sm ghost" id="expand-issues">Expand all issues</span>
            </div>

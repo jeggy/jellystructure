@@ -878,6 +878,7 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 
 /* scalable season picker (1 → 40+ seasons) — series*.html */
 .season-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sp-group { display: inline-flex; align-items: center; gap: 12px; flex: none; }
 .sp-step { width: 34px; height: 34px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--fill-3); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 1rem; }
 .sp-step:hover { background: var(--hi-soft); border-color: var(--hi); color: var(--hi); }
 .sp-step[disabled] { opacity: .35; pointer-events: none; }

@@ -175,6 +175,11 @@ check "$DETAIL" "title-page rail spans the content width on a phone, FR-1" \
   ".det-rail { width: auto; flex: 1 1 100%; }"
 check "$DETAIL" "title-page poster stays a 150 px thumbnail on a phone, FR-2" \
   ".det-poster .det-poster-img { width: 150px; }"
+# DEB-8271 (FR-1, FR-4) — small rows on a title page hold together on a phone.
+check "$WF" "season stepper never splits, DEB-8271 FR-1" \
+  ".sp-group { display: inline-flex; align-items: center; gap: 12px; flex: none; }"
+check "$APP" "back row aligns on the first baseline on a phone, DEB-8271 FR-4" \
+  "@media (max-width: 640px) { .backrow { align-items: baseline; } }"
 
 # ---- wf.css --------------------------------------------------------------------------------------
 # Phase 117/146 — dashboard "Needs your attention" breakdown grid.

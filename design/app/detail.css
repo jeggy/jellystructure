@@ -41,6 +41,10 @@
   .ts-k { font-size:.8rem; color:var(--ink-soft); display:inline-flex; align-items:center; }
   .ts-v { font-family:'JetBrains Mono',monospace; font-size:.76rem; color:var(--ink); white-space:nowrap; }
   .ts-v .ago { color:var(--ink-dim); }
+  /* DEB-2921 / DEB-8271 FR-2: --ink-dim is ~1.75:1 on the light card; same fix as .ep-added. */
+  [data-theme="light"] .ts-v .ago { color: var(--ink-soft); }
+  /* DEB-8271 FR-3: the · and the untagged badge wrap as one unit. */
+  .sl-untagged { white-space: nowrap; }
   .rc-trace { display: flex; flex-direction: column; container-type: inline-size; }
   .rc-tr { display: flex; align-items: center; gap: 9px; padding: 7px 4px; font-size: .78rem; }
   .rc-tr + .rc-tr { border-top: 1px dashed var(--line); }
