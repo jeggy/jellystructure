@@ -46,6 +46,11 @@ on a film or series, and the album's drift and locked notes. At ≤ 640 px a ban
 The album's existing `.mu-note` cards take the same phone layout. Above 640 px a banner looks as it does
 today. The one exception is the album banner's gap, which goes from 13 px to the shared 12 px (1 px).
 
+*Amendment 2026-12-12 (DEB-8270 build):* the Jellyfin-lock banner is the second exception. Its
+*Re-check ↻* button and result line used to sit on the sentence's row. They now sit under the sentence at
+every width, like every other banner, so on desktop that banner is 36 px taller when it shows. No width
+changes. The round never drew this banner; the build found it and the unification was accepted.
+
 **FR-4 — The tab strip is one line.** At ≤ 640 px `.tabs2` does not wrap. It scrolls sideways and shows no
 scrollbar. Each edge fades only while there is more strip past that edge, and there is no
 `scroll-snap-type`. When the page paints, the strip scrolls itself so the active tab is in view. That scroll
