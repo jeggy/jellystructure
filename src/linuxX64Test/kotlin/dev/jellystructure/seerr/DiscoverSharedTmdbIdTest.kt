@@ -88,7 +88,7 @@ class DiscoverSharedTmdbIdTest {
     private fun device() = DeviceData("d", "tok", "u1", "viewer", "", isAdmin = false, kind = "phone")
 
     @Test fun `a series card and a film card that share a number each carry their own id`() = runBlocking<Unit> {
-        val found = service.search("x", device())
+        val found = service.search("x", device())!!
         fun acq(id: Int, kind: MediaKind) = found.first { it.entry.tmdbId == id && it.entry.mediaKind == kind }.acquisition
         assertEquals("jf-film-500", acq(500, MediaKind.MOVIE).itemId)
         assertEquals("jf-series-500", acq(500, MediaKind.SERIES).itemId)
@@ -96,7 +96,7 @@ class DiscoverSharedTmdbIdTest {
     }
 
     @Test fun `a series card for a number only a film holds is requestable rather than available`() = runBlocking<Unit> {
-        val found = service.search("x", device())
+        val found = service.search("x", device())!!
         val series = found.first { it.entry.tmdbId == 600 && it.entry.mediaKind == MediaKind.SERIES }.acquisition
         assertNull(series.itemId)
         assertEquals(AcquisitionStatus.NOT_REQUESTED, series.status)

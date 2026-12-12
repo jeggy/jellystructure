@@ -927,7 +927,8 @@ fun Route.tvRoutes(
     get("/tv/search/seerr") {
         val device = call.attributes[DeviceKey]
         val q = call.request.queryParameters["q"].orEmpty()
-        val items = seerrDiscoverService?.search(q, device) ?: emptyList()
+        val items = if (seerrDiscoverService == null) emptyList()
+            else seerrDiscoverService.search(q, device) ?: return@get call.respond(HttpStatusCode.BadGateway)   // DEB-8378 (DEB-5835, FR-4)
         call.respond(dev.jellystructure.shared.tv.SeerrSearchResults(query = q, items = items))
     }
 

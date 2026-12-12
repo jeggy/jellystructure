@@ -185,11 +185,11 @@ class SeerrDiscoverService(
         firstAirDate = firstAirDate, voteAverage = voteAverage, genreIds = genreIds, mediaInfo = null,
     )
 
-    suspend fun search(query: String, device: DeviceData? = null): List<DiscoverEntry> {
+    suspend fun search(query: String, device: DeviceData? = null): List<DiscoverEntry>? {
         val seerr = seerr() ?: return emptyList()
         if (query.isBlank()) return emptyList()
         val lib = library(device)
-        val page = seerrClient.search(seerr.url, seerr.apiKey, query)
+        val page = seerrClient.search(seerr.url, seerr.apiKey, query) ?: return null   // Seerr refused or did not answer (DEB-8378)
         return page.results
             .filter { it.mediaType == "movie" || it.mediaType == "tv" }
             .filter { !lib.hides(kindOfMediaType(it.mediaType), it.id) }   // DEB-2518 (FR-4)

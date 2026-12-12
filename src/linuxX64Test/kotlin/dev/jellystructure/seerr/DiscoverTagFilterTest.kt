@@ -91,7 +91,7 @@ class DiscoverTagFilterTest {
     private fun List<dev.jellystructure.shared.tv.DiscoverEntry>.ids() = map { it.entry.tmdbId }
 
     @Test fun `search drops a held title the device cannot see and keeps the visible one available`() = runBlocking<Unit> {
-        val found = service.search("film", device(setOf("t")))
+        val found = service.search("film", device(setOf("t")))!!
         assertEquals(listOf(101, 103), found.ids())
         assertEquals(AcquisitionStatus.AVAILABLE, found.first { it.entry.tmdbId == 101 }.acquisition.status)
         assertNotNull(found.first { it.entry.tmdbId == 101 }.acquisition.itemId)
@@ -114,7 +114,7 @@ class DiscoverTagFilterTest {
 
     @Test fun `a device with no tag list sees every title as before`() = runBlocking<Unit> {
         val d = device()
-        assertEquals(listOf(101, 102, 103), service.search("film", d).ids())
+        assertEquals(listOf(101, 102, 103), service.search("film", d)!!.ids())
         assertEquals(listOf(103), service.getPersonOverflow(7, d).ids())
         assertNotNull(service.getEntry("movie", 102, "u1", device = d))
     }

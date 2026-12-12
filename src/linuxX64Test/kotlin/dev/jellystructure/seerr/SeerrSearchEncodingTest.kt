@@ -46,7 +46,7 @@ class SeerrSearchEncodingTest {
 
     private fun titlesFor(q: String): List<String?> = runBlocking {
         val port = seerr.engine.resolvedConnectors().first().port
-        SeerrClient().search("http://127.0.0.1:$port", "key", q).results.map { it.title }
+        SeerrClient().search("http://127.0.0.1:$port", "key", q)!!.results.map { it.title }
     }
 
     @Test fun `one word`() = assertEquals(listOf<String?>("alpha"), titlesFor("alpha"))

@@ -305,13 +305,13 @@ class SeerrClient {
             httpGet(base(url) + discoverPath(endpoint, param), apiKey) { parameter("page", page) }.body<SeerrCatalogPage>()
         }.getOrElse { SeerrCatalogPage() }
 
-    suspend fun search(url: String, apiKey: String, query: String, page: Int = 1): SeerrCatalogPage = runCatching {
+    suspend fun search(url: String, apiKey: String, query: String, page: Int = 1): SeerrCatalogPage? = runCatching {
         httpGet(base(url) + "/search", apiKey) {
             // Seerr's validator rejects a raw reserved character, `+` included, so the space goes out as %20 (R171 FR-3, DEB-8378).
             url { encodedParameters.append("query", query.encodeURLParameter()) }
             parameter("page", page)
-        }.body<SeerrCatalogPage>()
-    }.getOrElse { SeerrCatalogPage() }
+        }.takeIf { it.status == HttpStatusCode.OK }?.body<SeerrCatalogPage>()
+    }.getOrNull()   // null = Seerr refused or did not answer, which is not the same as an empty search (DEB-8378)
 
     suspend fun movieDetails(url: String, apiKey: String, tmdbId: Int): SeerrMovieDetails? = runCatching {
         httpGet(base(url) + "/movie/$tmdbId", apiKey).body<SeerrMovieDetails>()
