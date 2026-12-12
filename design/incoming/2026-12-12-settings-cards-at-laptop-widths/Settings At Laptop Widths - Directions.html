@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings at laptop widths — directions</title>
+<style>
+  :root { --ink: #12141b; --ink2: #262a35; --line: #c9cdd8; --bad: #8a2b1f; --ok: #1d6b47;
+          --hi: #4a3fd0; --paper: #ffffff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 36px 90px; background: #eceef2; color: var(--ink);
+         font: 15px/1.62 'Sora', system-ui, -apple-system, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.16; letter-spacing: -.015em; margin: 0 0 6px; }
+  h2 { font-size: 20px; letter-spacing: -.01em; margin: 44px 0 10px;
+       padding-bottom: 7px; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 16px; margin: 26px 0 6px; }
+  .lede { color: var(--ink2); font-size: 16px; margin: 0 0 4px; }
+  .meta { color: var(--ink2); font-size: 13px; margin: 0 0 8px; }
+  p, li { color: var(--ink2); }
+  p b, li b, td b { color: var(--ink); }
+  code { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-size: .86em;
+         background: #dfe3ea; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; background: var(--paper);
+          border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #e3e6ec;
+           vertical-align: top; color: var(--ink2); }
+  th { background: #f4f6f9; color: var(--ink); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  .num { font-family: 'JetBrains Mono', ui-monospace, monospace; white-space: nowrap; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .ok  { color: var(--ok);  font-weight: 600; }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
+          padding: 16px 18px; margin: 14px 0; }
+  .rec { border-left: 4px solid var(--hi); }
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .05em;
+          text-transform: uppercase; padding: 2px 9px; border-radius: 99px;
+          background: #ded9ff; color: #3a2fb0; vertical-align: 2px; margin-left: 8px; }
+  .pill.grey { background: #e1e5ec; color: #3c4252; }
+  pre { background: var(--paper); border: 1px solid var(--line); border-radius: 8px;
+        padding: 13px 15px; overflow-x: auto; font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-size: 12.5px; line-height: 1.62; color: var(--ink); }
+  ul { margin: 8px 0; padding-left: 22px; }
+  .shots { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+  .shots span { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px;
+                background: #dfe3ea; border-radius: 5px; padding: 3px 8px; color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Settings at laptop widths</h1>
+<p class="lede">The age-rating row and the AI job card drawn inside the <b>real</b> three-column
+Settings page, at a 1280 and a 1440 window — before, as built, and one direction that keeps
+▲ ▼ ✕ on a mouse.</p>
+<p class="meta">Round: <code>design/incoming/2026-12-12-settings-cards-at-laptop-widths/</code>
+ · stand-in cascade <code>GB, US, SE, NL, DK</code> · ten catalog regions from
+<code>CertificationCatalog.REGIONS</code> · no phase number, no task id.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li><b>Settings is three columns</b> — rail (160) · content · <code>config.toml</code> preview
+    (300), <code>gap: 22</code>, inside <code>.app-main2.wide</code>. Nothing in this round moves
+    any of those.</li>
+  <li><b>The content column is narrow.</b> Measured in the rig and agreeing with the spec's
+    2026-12-12 amendment to the pixel: <span class="num">418.0</span> px at a 1280 window,
+    <span class="num">578.0</span> at 1440, <span class="num">738.0</span> at 1600,
+    <span class="num">866.0</span> at 1920.</li>
+  <li><b>The switch is a container query on the list</b>, 680 px, and the AI card's is a container
+    query on <code>.aim-box</code>, 598 px. Both were measured in the promotion rig and neither is
+    re-opened here.</li>
+  <li><b>One DOM serves every layout.</b> Nothing proposed here adds a node, a class on a node or a
+    line to <code>Settings.kt</code>.</li>
+  <li><b>The wire is untouched.</b> This is CSS.</li>
+</ul>
+
+<h2>The consequence nobody had drawn</h2>
+<p>A list of 418 px is 262 px under the switch width, so <b>a 1280 window draws option C</b> — the
+one the owner approved for a phone. The real window widths at which each card leaves its narrow
+layout, bisected over whole window widths rather than derived:</p>
+<table>
+  <tr><th>card</th><th>container</th><th>at a 1280 window</th><th>at 1440</th>
+      <th>narrow until a window of</th><th>the amendment says</th></tr>
+  <tr><td>Age ratings</td><td><code>.rc-list</code> ≥ 680 px</td>
+      <td class="num bad">418.0 px</td><td class="num bad">578.0 px</td>
+      <td class="num"><b>1542 px</b></td><td class="num">“about 1580”</td></tr>
+  <tr><td>AI job card</td><td><code>.aim-box</code> content ≥ 598 px</td>
+      <td class="num bad">384.0 px</td><td class="num bad">544.0 px</td>
+      <td class="num"><b>1494 px</b></td><td class="num">“about 1460”</td></tr>
+</table>
+<p>Both of the amendment's round figures are off by about the same amount in opposite directions,
+and the AI one is off by 34 px — <code>.aim-box</code>'s own padding and border, which an
+<code>inline-size</code> container query takes off the card before the 598 px question is asked.
+Bárður's to correct in the spec, not this round's.</p>
+
+<h2>The three frames</h2>
+
+<h3>1 · <code>before</code> — the parent commit of <code>fff385767</code></h3>
+<p>One flat <code>nowrap</code> flex row in which only <code>.rc-scale</code> may shrink.</p>
+<ul>
+  <li><b>At 1280 the chips collapse into a vertical column</b>, five deep, and row 1 grows to
+    <span class="num">127.2</span> px tall against <span class="num">83.5</span> at 1440. The
+    cascade's five rows fill most of the card.</li>
+  <li><b>Row 1 still does not fit</b> and overruns its list by <span class="num bad">124 px</span>:
+    <i>shown by default</i> and ▲ ▼ ✕ are drawn <b>outside the card, on the page background</b>.
+    Rows 2–5 fit, by 2 px.</li>
+  <li><b>At 1440 it fits.</b> Every row is one line, only row 1's chips take a second. This matters:
+    at 1440 the shipped row was not broken.</li>
+</ul>
+<div class="shots"><span>laptop-before-1280.png</span><span>laptop-before-1280-light.png</span>
+<span>laptop-before-1440.png</span><span>laptop-before-1440-light.png</span>
+<span>laptop-before-overflow.png</span><span>laptop-row-height.png</span></div>
+
+<h3>2 · <code>built</code> — today's <code>main</code></h3>
+<p>Option C: two lines, the ⋯ at the right of line 1, no grip and no ▲ ▼ ✕.</p>
+<ul>
+  <li><b>Nothing overflows and nothing is cut short</b> at either width. Every name is whole.</li>
+  <li><b>Every reorder is now two presses</b> on a mouse where it was one, and drag is no longer
+    offered: the handle is hidden, though <code>draggable</code> and its handlers remain.</li>
+  <li><b>At 1440 line 1 is largely empty</b> — about 380 px of nothing between <i>United Kingdom</i>
+    and the ⋯.</li>
+</ul>
+<div class="shots"><span>laptop-built-1280.png</span><span>laptop-built-1440.png</span></div>
+
+<h3>3 · <code>pointer</code> — option C's two lines, with the shipped controls on a mouse
+  <span class="pill">recommended</span></h3>
+<p>One nested condition, <code>@media (pointer: fine)</code> inside the existing container query.
+The two-line layout stays; only the right-hand end of line 1 changes.</p>
+<pre>@container rclist (max-width: 679px) {
+  @media (pointer: fine) {
+    .rc-item { cursor: grab; }
+    .rc-item:active .rc-grip, .rc-item .rc-grip { display: inline; }
+    .rc-item .rcp-more { display: none; }
+    .rc-item &gt; .rc-actions { display: flex; order: 2; }
+    .rc-item .rc-btn { width: 24px; height: 24px; border-radius: 6px;
+                       font-size: .74rem; line-height: normal; }
+    .rc-item { padding: 10px 12px; }
+    .rcp-head { min-height: 0; }
+  }
+}</pre>
+<ul>
+  <li><b>Line 1 is grip · ordinal · code · name · ▲ ▼ ✕</b>, the buttons at the shipped 24 px, hard
+    right. Line 2 — board · chips · <i>shown by default</i> — is untouched.</li>
+  <li><b>A touch screen is untouched</b> and keeps the ⋯ menu, its 44 px targets and its disabled
+    items.</li>
+  <li><b>Every catalog name stays whole on one line beside the three buttons from 268 px</b> of
+    list — <i>United Kingdom</i> is the widest. The list is 418 px at a 1280 window, so there are
+    150 px to spare, and the ten regions span 227–268 px.</li>
+  <li><b>The row is draggable again</b> and says so with the cursor; nothing about the drag
+    handlers changed in either direction.</li>
+  <li>The last two rules are a judgement, not a requirement of the brief: with 24 px buttons a
+    44 px tap line makes the row half again as tall as the shipped desktop row it is now a wrapped
+    version of. Both values restored are the shipped ones. Reversing them costs two lines.</li>
+</ul>
+<div class="shots"><span>laptop-pointer-1280.png</span><span>laptop-pointer-1440.png</span>
+<span>laptop-pointer-fit.png</span><span>laptop-row-height-pointer.png</span></div>
+
+<h2>How they compare</h2>
+<table>
+  <tr><th></th><th><code>before</code></th><th><code>built</code></th><th><code>pointer</code></th></tr>
+  <tr><td>Fits the 418 px column</td><td class="bad">no — row 1 overruns by 124 px</td>
+      <td class="ok">yes</td><td class="ok">yes</td></tr>
+  <tr><td>Fits the 578 px column</td><td class="ok">yes</td><td class="ok">yes</td>
+      <td class="ok">yes</td></tr>
+  <tr><td>Reorder on a mouse</td><td>one press (▲ ▼) or drag</td>
+      <td class="bad">two presses, no drag offered</td><td class="ok">one press or drag</td></tr>
+  <tr><td>Reorder on a finger</td><td class="bad">24 px targets, partly off-card</td>
+      <td class="ok">44 px menu</td><td class="ok">44 px menu, unchanged</td></tr>
+  <tr><td>Row 1's height at 1280 / 1440</td><td class="num">127.2 / 83.5 px</td>
+      <td class="num">87.8 / 87.8 px</td><td class="num">73.0 / 73.0 px</td></tr>
+  <tr><td>Cost</td><td>—</td><td>shipped</td><td>8 declarations in <code>wf.css</code>,
+      no Kotlin</td></tr>
+</table>
+
+<h2>Settings ▸ AI's job card — shown, not asked</h2>
+<p>The brief asks for no option here. At a 1280 window the card's own container is 384 px, under
+its 598 px switch, so:</p>
+<ul>
+  <li><b><code>before</code>:</b> <i>Model</i> keeps <code>SettingsAi.kt</code>'s inline 340 px and
+    stops 44 px short of the card's right edge; <i>Effort</i> and <i>Monthly limit</i> wrap to a
+    line of their own at 120 and 110 px.</li>
+  <li><b><code>built</code>:</b> <i>Model</i> takes the card's full width and the other two sit two
+    to a line at half each. Neither state is broken; the built one is tidier.</li>
+</ul>
+<div class="shots"><span>laptop-ai-before-1280.png</span><span>laptop-ai-built-1280.png</span></div>
+
+<h2>Decided rows</h2>
+<table>
+  <tr><th>question</th><th>answer</th><th>by</th></tr>
+  <tr><td>Does the narrow row apply at 1280?</td><td>Yes — the list is 418 px</td>
+      <td>DEB-8267's measurement, confirmed here to the tenth</td></tr>
+  <tr><td>Is the switch width re-opened?</td><td>No — 680 px stands</td>
+      <td>promotion rig, 2026-12-12</td></tr>
+  <tr><td>Does <code>pointer</code> change the two-line layout?</td><td>No</td>
+      <td>this round</td></tr>
+  <tr><td>Does a touch device see any change?</td><td>No</td><td>this round</td></tr>
+</table>
+
+<h2>New strings</h2>
+<p><b>None.</b> <code>pointer</code> shows and hides controls that already exist and already have
+their titles (<i>Move up</i>, <i>Move down</i>, <i>Remove</i>, <i>More actions</i>).</p>
+
+<h2>Still open</h2>
+<ul>
+  <li><b>The owner's choice</b> between <code>built</code> as it stands and <code>pointer</code>.
+    Bárður's card, with the pictures.</li>
+  <li><b>The amendment's two window figures</b> (“about 1580” and “about 1460”) are 1542 and 1494.
+    Bárður's to correct.</li>
+  <li><b>If <code>pointer</code> is adopted</b>, FR-5's “pixel for pixel above the switch width”
+    needs a sentence for what a mouse draws below it, and <code>check-mobile-css.sh</code> needs a
+    line per promoted rule.</li>
+</ul>
+
+</div>
+</body>
+</html>

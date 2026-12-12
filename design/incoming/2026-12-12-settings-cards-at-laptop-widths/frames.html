@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings at laptop widths &mdash; the age-rating row inside the real three-column page</title>
+<!--
+  frames.html — the age-rating card and the AI job card drawn INSIDE THE REAL SETTINGS PAGE at a
+  1280 and a 1440 window.
+
+  WHY THIS ROUND EXISTS. The source round (design/incoming/2026-12-11-settings-cards-on-a-phone/)
+  and the promotion rig (…/2026-12-12-settings-phone-promotion/) both drew the card straight into
+  `.app-main2`, at a list width of 922 px for a 1280 window. The real page never gives it that:
+  Settings is three columns — rail · content · `config.toml` preview — and the list is 418 px at a
+  1280 window. The switch is a container query on the LIST, so a laptop draws option C. The owner
+  approved option C believing desktop was unchanged at 1280, so these are the true pictures.
+
+  EVERY NUMBER IN EVERY FRAME COMES FROM laptop-data.js, and the shell and page markup are
+  transcribed child for child from Shell.kt (`shellHtml`, `NAV`) and Settings.kt
+  (`renderSettings`, `settingsTabStripHtml`, `settingsNavItemHtml`, `renderAgeRatingCascade`,
+  `#sect-metadata`, `#sect-ageratings`) and SettingsAi.kt (`aiJobCardHtml`).
+
+  THE STYLESHEETS ARE LINKED, NOT COPIED. ../../app/wf.css and ../../app/app.css are production,
+  in production order. laptop-canvas.css is `rnd-*` only (plus one documented container-off switch
+  for the `before` frames). laptop-pointer.css is the one direction this round PROPOSES, and it is
+  linked ONLY for `?opt=pointer`, so the `before` and `built` frames cannot be flattered by it.
+
+  QUERY
+    ?w=1280|1440        the WINDOW width the frame stands for. The frame's own width is exactly
+                        that; `.rnd-frame` clips, because a window clips too.
+    ?opt=ab             `before` (the parent commit of fff385767) and `built` (today's main).
+    ?opt=pointer        `built` plus laptop-pointer.css — the proposed `@media (pointer: fine)`.
+    ?theme=light        the light theme. The brief asks for it on `before` only.
+    ?ai=1               the AI tab's job card instead of the age-rating card (1280 only).
+
+  THE RENDER VIEWPORT IS NOT THE WINDOW WIDTH. Each frame carries its own width, and every viewport
+  media query this page answers to is far below both (980 px sidebar→drawer, 640 px rail→tab strip),
+  so one render viewport wide enough to hold a 1440 px frame gives pixel-identical frames to six
+  separate runs. The switch itself is a CONTAINER query and reads the list, not the viewport.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="laptop-canvas.css">
+<script>
+  /* The proposed direction's stylesheet, for the `pointer` frames only. Written into <head> before
+     the body parses so it loads after the three above and in the place a promotion would put it. */
+  (function () {
+    if (new URLSearchParams(location.search).get('opt') !== 'pointer') return;
+    var l = document.createElement('link');
+    l.rel = 'stylesheet'; l.href = 'laptop-pointer.css';
+    document.head.appendChild(l);
+  }());
+</script>
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="laptop-data.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q     = new URLSearchParams(location.search);
+  var W     = parseInt(q.get('w') || '1280', 10);
+  var OPT   = q.get('opt') === 'pointer' ? 'pointer' : 'ab';
+  var THEME = q.get('theme') === 'light' ? 'light' : 'dark';
+  var AI    = q.get('ai') === '1';
+  var SUF   = THEME === 'light' ? '-light' : '';
+  var D     = window.LAP;
+  var root  = document.getElementById('frames');
+
+  /* ══════════════════════════════════════════════════════════ the shell, from Shell.kt ═══════ */
+
+  /* PROCESS.md trap 1: every SVG id is minted from a counter, because a paint server defined in a
+     `display: none` subtree is never resolved and every LATER reference to that id then paints
+     nothing — in a visible frame, and not reproducibly when that frame is opened alone. */
+  var gradN = 0;
+  var MARK =
+    '<svg viewBox="12 20 76 76" aria-hidden="true" class="brand-mark" style="width:1.12em;height:1.12em;flex:none">' +
+    '<defs><linearGradient id="lapJelly" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#7b6ef0"/><stop offset="1" stop-color="#3fb6f5"/></linearGradient></defs>' +
+    '<path d="M22 52 C22 24 78 24 78 52 C66 45 59 45 50 49 C41 45 34 45 22 52 Z" fill="url(#lapJelly)"/>' +
+    '<g stroke="url(#lapJelly)" stroke-width="4.5" stroke-linecap="round" fill="none">' +
+    '<path d="M33 51 q-5 12 1 20 q5 8 0 14" opacity=".9"/><path d="M44 52 q-4 13 1 21 q4 9 0 13" opacity=".72"/>' +
+    '<path d="M56 52 q4 13 -1 21 q-4 9 0 13" opacity=".72"/><path d="M67 51 q5 12 -1 20 q-5 8 0 14" opacity=".9"/>' +
+    '</g></svg>';
+  function mark() { gradN += 1; return MARK.replace(/lapJelly/g, 'lapJelly' + gradN); }
+
+  var CHEV = '<svg class="grp-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M6 9l6 6 6-6"/></svg>';
+
+  function navLink(label) {
+    var on = label === D.NAV.active;
+    return '<a class="nav' + (on ? ' active' : '') + '"><span class="l">' +
+      '<span class="ico"></span>' + label + '</span></a>';
+  }
+  function sidebar() {
+    return '<aside class="app-side">' +
+      '<div class="logo">' + mark() + ' Jellystructure</div>' +
+      '<button class="cmdk-pill"><span>&#8981; Search&hellip;</span><span class="kbd">&#8984;K</span></button>' +
+      D.NAV.pre.map(navLink).join('') +
+      D.NAV.groups.map(function (g) {
+        return '<div class="nav-group"><button type="button" class="group-label group-toggle">' +
+          g.label + CHEV + '</button><div class="nav-group-items">' +
+          g.items.map(navLink).join('') + '</div></div>';
+      }).join('') +
+      '<div class="rnd-sidefade"></div></aside>';
+  }
+
+  /* ══════════════════════════════════════════ the Settings page, from Settings.kt ═════════════ */
+
+  /** settingsTabStripHtml() — in the DOM at every width, drawn only at ≤ 640 px. */
+  function tabStrip(active) {
+    return '<div class="set-tabwrap"><div class="set-tabs" role="tablist">' +
+      D.TABS.map(function (t) {
+        return '<button class="set-tab' + (t[0] === active ? ' on' : '') + '" role="tab"><span>' +
+          t[1] + '</span></button>';
+      }).join('') + '</div></div>';
+  }
+
+  /** settingsNavItemHtml() + showTab()'s three inline properties for the active item. */
+  function rail(active) {
+    return '<nav class="set-rail" style="width:160px;flex-shrink:0;position:sticky;top:88px;">' +
+      '<div style="display:flex;flex-direction:column;gap:2px;">' +
+      D.TABS.map(function (t) {
+        var on = t[0] === active;
+        return '<button class="settings-nav-item" style="display:flex;align-items:center;gap:6px;' +
+          'background:' + (on ? 'var(--hi-soft)' : 'transparent') + ';border:none;text-align:left;' +
+          'padding:5px 8px;border-radius:5px;font-size:.85rem;cursor:pointer;color:' +
+          (on ? 'var(--ink)' : 'var(--ink-soft)') + ';' + (on ? 'font-weight:600;' : '') + '">' +
+          '<span style="flex:1">' + t[1] + '</span></button>';
+      }).join('') + '</div></nav>';
+  }
+
+  function tomlColumn() {
+    return '<div class="card" style="width:300px;flex-shrink:0">' +
+      '<h3 style="font-size:1rem;margin:0 0 10px">config.toml preview</h3>' +
+      '<pre class="log" style="max-height:480px;font-size:.73rem;line-height:1.5">' +
+      D.TOML.map(function (l) {
+        if (l[0] === 'b') return '<div>&nbsp;</div>';
+        return '<div' + (l[0] === 'c' ? ' class="muted"' : '') + '>' + l[1] + '</div>';
+      }).join('') + '</pre></div>';
+  }
+
+  /* ── the age-rating card (#sect-ageratings), hint verbatim from Settings.kt ─────────────────── */
+
+  var HINT = 'TMDB carries a separate certification per country. Jellystructure picks the one to ' +
+    'store &amp; show by walking this <b>region cascade</b> top-to-bottom and using the <b>first ' +
+    'region that has a rating</b> for a title &mdash; the same first-match idea as the language ' +
+    'cascade. Reorder with &#9650;&#9660;; the top region wins whenever it has a certification. ' +
+    'This is fetched from TMDB on scan and stored for Ravilo &amp; the filter workbench to use.';
+
+  function moreMenu(i, n) {
+    var S = D.STRINGS;
+    return '<span class="menu-wrap rcp-more">' +
+      '<span class="rc-btn menu-btn rcp-more-btn" title="' + S.more + '">&#8943;</span>' +
+      '<span class="menu rcp-menu">' +
+        S.menu.map(function (m) {
+          var dis = (m.key === 'top' || m.key === 'up') ? i === 0 : (m.key === 'down' ? i === n - 1 : false);
+          return '<span class="menu-item rcp-mi' + (m.key === 'remove' ? ' rcp-mi-bad' : '') +
+            (dis ? ' dis' : '') + '"><span class="mi-ic">' + m.glyph + '</span>' + m.label + '</span>';
+        }).join('') +
+      '</span></span>';
+  }
+
+  function parts(r, i, n) {
+    var S = D.STRINGS;
+    return {
+      /* U+283F BRAILLE PATTERN DOTS-123456 — `grip.textContent = "⠿"` in Settings.kt, decimal
+         10303. NOT U+27FF (`&#10239;`, LONG RIGHTWARDS SQUIGGLE ARROW), which is what the source
+         round and the promotion rig both drew; see the report. */
+      grip:    '<span class="rc-grip">&#10303;</span>',
+      ord:     '<span class="rc-ord">' + (i + 1) + '</span>',
+      cc:      '<span class="rc-cc">' + r.code + '</span>',
+      name:    '<span class="rc-name rcp-name">' + r.name + '</span>',
+      sys:     '<span class="rc-sys">' + r.system + '</span>',
+      scale:   '<span class="rc-scale">' +
+               r.scale.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</span>',
+      tag:     i === 0 ? '<span class="rc-top-tag">' + S.topTag + '</span>' : '',
+      more:    moreMenu(i, n),
+      actions: '<span class="rc-actions">' +
+               '<span class="rc-btn up' + (i === 0 ? ' dis' : '') + '" title="' + S.up + '">&#9650;</span>' +
+               '<span class="rc-btn down' + (i === n - 1 ? ' dis' : '') + '" title="' + S.down + '">&#9660;</span>' +
+               '<span class="rc-btn rm" title="' + S.remove + '">&#10005;</span></span>'
+    };
+  }
+
+  /** TODAY'S MAIN — Settings.kt after 11cd697ac: the two wrappers, one DOM for both layouts. */
+  function rcItemBuilt(r, i, n) {
+    var p = parts(r, i, n);
+    return '<li class="rc-item' + (i === 0 ? ' top' : '') + '" draggable="true">' +
+      '<span class="rcp-head">' + p.grip + p.ord + p.cc + p.name + p.more + '</span>' +
+      '<span class="rcp-meta">' + p.sys + p.scale + p.tag + '</span>' +
+      p.actions + '</li>';
+  }
+
+  /** BEFORE — Settings.kt at fff385767^: the flat row, no wrappers, and no &#8943; at all. */
+  function rcItemBefore(r, i, n) {
+    var p = parts(r, i, n);
+    return '<li class="rc-item' + (i === 0 ? ' top' : '') + '" draggable="true">' +
+      p.grip + p.ord + p.cc + p.name + p.sys + p.scale + p.tag + p.actions + '</li>';
+  }
+
+  function rcCard(before) {
+    var cas = D.CASCADE, n = cas.length;
+    var item = before ? rcItemBefore : rcItemBuilt;
+    return '<div class="card set-section tab-show" data-tab="metadata">' +
+      '<div class="row center"><h3 style="font-size:1rem;margin:0;">Age ratings</h3>' +
+        '<span class="badge info" style="margin-left:8px;">region cascade</span></div>' +
+      '<div class="tiny muted" style="margin:8px 0 2px;line-height:1.6;">' + HINT + '</div>' +
+      '<ol class="rc-list' + (before ? ' rnd-nocq' : '') + '">' +
+        cas.map(function (r, i) { return item(r, i, n); }).join('') +
+      '</ol>' +
+      '<div class="rc-add"><span class="btn sm">&#65291; Add region</span>' +
+      '<span class="tiny muted">If none of these have a rating, the title&rsquo;s own primary ' +
+      'certification is shown as a last resort.</span></div></div>';
+  }
+
+  /** #sect-metadata — the card ABOVE the age ratings on the same tab, verbatim. It is here because
+      the content column's real neighbours are part of "inside the real page". */
+  function metadataCard() {
+    return '<div class="card set-section tab-show" data-tab="metadata">' +
+      '<h3 style="font-size:1rem;margin:0 0 14px">Metadata</h3>' +
+      '<div class="field" style="margin-bottom:14px"><label>Fallback language</label>' +
+        '<input class="input" type="text" value="en" style="width:100%">' +
+        '<span class="hint">BCP-47 code used when TMDB has no result in any of the file&rsquo;s ' +
+        'track languages</span></div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
+        '<span style="font-size:.9rem">Overwrite existing NFO fields</span>' +
+        '<span class="toggle" style="cursor:pointer"></span></div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px">' +
+        '<span style="font-size:.9rem">Download missing artwork during a scan</span>' +
+        '<span class="toggle on" style="cursor:pointer"></span></div>' +
+      '<div class="hint" style="margin-bottom:8px">Each scanned title also gets its poster/fanart ' +
+      '(and series stills + season posters) pulled from TMDB if not already on disk.</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between"><div>' +
+        '<span style="font-size:.9rem">Auto-tell Jellyfin to refresh</span>' +
+        '<div class="hint" style="margin-top:2px">After writing NFO or artwork, trigger Jellyfin ' +
+        'metadata refresh automatically</div></div>' +
+        '<span class="toggle on" style="cursor:pointer;flex-shrink:0;margin-left:12px"></span></div>' +
+      '</div>';
+  }
+
+  /* ── the AI job card, from SettingsAi.kt's aiJobCardHtml ────────────────────────────────────── */
+
+  /** `before` carries SettingsAi.kt's INLINE widths at fff385767^ (340 / 120 / 110) and no
+      `aim-*` class, so neither the container query nor the promoted widths can reach it.
+      `built` carries the `aim-*` classes and no inline width at all. */
+  function aiField(label, key, value, wide, numeric, options, inlineW) {
+    var cls = 'input' + (inlineW ? '' : ' aim-' + key + (numeric ? '' : ' aim-sel'));
+    var style = inlineW ? ' style="' + inlineW + '"' : '';
+    var control = numeric
+      ? '<input class="' + cls + '" type="number" value="' + value + '"' + style + '>'
+      : '<select class="' + cls + '"' + style + '>' +
+        (options || [value]).map(function (o) {
+          return '<option' + (o === value ? ' selected' : '') + '>' + o + '</option>';
+        }).join('') + '</select>';
+    return '<div class="field' + (inlineW ? '' : ' aim-f' + (wide ? ' aim-f-wide' : '')) +
+      '" style="margin:0"><label>' + label + '</label>' + control + '</div>';
+  }
+
+  function aiCard(before) {
+    var j = D.AI_JOB;
+    return '<div class="box' + (before ? '' : ' aim-box') + '" style="border:1px solid var(--line);' +
+      'border-radius:8px;padding:14px 16px;margin:14px 0 0">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between">' +
+        '<span style="font-size:.92rem;font-weight:600">' + j.title + '</span>' +
+        '<span class="toggle on" style="cursor:pointer;flex-shrink:0;margin-left:12px"></span></div>' +
+      '<p class="hint" style="margin:6px 0 10px">' + j.what + '</p>' +
+      '<div class="' + (before ? '' : 'aim-row') + '" style="display:flex;gap:14px;flex-wrap:wrap;' +
+      'align-items:flex-end">' +
+        aiField('Model', 'model', j.model, true, false, null, before ? 'width:340px;max-width:100%' : '') +
+        aiField('Effort', 'effort', j.effort, false, false, ['Low', 'Medium', 'High'], before ? 'width:120px' : '') +
+        aiField('Monthly limit (USD)', 'limit', j.limit, false, true, null, before ? 'width:110px' : '') +
+      '</div>' +
+      '<div class="tiny muted" style="margin-top:10px">$0.00 of $' + j.limit +
+      ' this month &middot; no run yet</div></div>';
+  }
+
+  function aiSection(before) {
+    return '<div class="card set-section tab-show" data-tab="ai">' +
+      '<h3 style="font-size:1rem;margin:0 0 14px">AI</h3>' +
+      '<div class="field"><label>AI API key</label>' +
+      '<input class="input" type="password" value="xxxxxxxxxxxx" style="width:100%">' +
+      '<span class="hint">Stored in <code>config.toml</code>; never sent to a Ravilo app, never ' +
+      'shown again once saved.</span></div>' + aiCard(before) + '</div>';
+  }
+
+  /* ══════════════════════════════════════════════════════════════════ the frame ════════════════ */
+
+  function page(tab, cards) {
+    return '<div class="set-head"><div class="pagebar"><h1>Settings</h1>' +
+      '<span class="spacer"></span>' +
+      '<button class="btn sm ghost">Test connections</button>' +
+      '<button class="btn primary">Save</button></div></div>' +
+      '<p class="page-sub">Configuration is persisted to <code>config.toml</code> on the server.</p>' +
+      tabStrip(tab) +
+      '<div class="row" style="align-items:flex-start;gap:22px;flex-wrap:wrap">' +
+        rail(tab) +
+        '<div class="col fill" style="min-width:280px">' + cards + '</div>' +
+        tomlColumn() +
+      '</div>';
+  }
+
+  /* `cls` is `rnd-frame` for a frame that is screenshot and `rnd-wframe` for a measuring probe.
+     `--all .rnd-frame` names every PNG after the element's id, so a probe must NOT carry that
+     class: an id-less match would otherwise try to write a PNG with no name. */
+  function frame(id, width, inner, cls) {
+    var el = document.createElement('div');
+    el.className = cls || 'rnd-frame';
+    el.id = id;
+    el.setAttribute('data-theme', THEME);
+    el.style.width = width + 'px';
+    el.innerHTML = '<div class="shell">' + sidebar() +
+      '<main class="app-main2 wide">' + inner + '</main></div>';
+    return el;
+  }
+
+  function add(id, cap, inner) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + '.png &mdash; ' + cap + '</div>';
+    hold.appendChild(frame(id, W, inner));
+    root.appendChild(hold);
+    return hold.lastChild;
+  }
+
+  function readout(id, cap, html) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + '.png &mdash; <b>diagnostic, not one of the ' +
+      'owner&rsquo;s pictures.</b> ' + cap + '</div>';
+    var el = document.createElement('div');
+    el.className = 'rnd-read';
+    el.id = id;
+    el.setAttribute('data-theme', THEME);
+    el.innerHTML = html;
+    hold.appendChild(el);
+    root.appendChild(hold);
+  }
+
+  function tbl(head, rows) {
+    return '<table><tr>' + head.map(function (c) { return '<th>' + c + '</th>'; }).join('') +
+      '</tr>' + rows + '</table>';
+  }
+  function tr(cells) {
+    return '<tr>' + cells.map(function (c) {
+      return '<td' + (c[1] ? ' class="' + c[1] + '"' : '') + '>' + c[0] + '</td>';
+    }).join('') + '</tr>';
+  }
+
+  /* ══════════════════════════════════════════════════════════════════ the pictures ═════════════ */
+
+  var BUILT_CAP =
+    '<b>Today&rsquo;s <code>main</code>, inside the real page.</b> The content column is the ' +
+    'middle of three, so the list is far below the 680 px switch width and option C is what a ' +
+    'laptop draws: two lines, the &#8943; at the right of line 1, and <b>no &#9650; &#9660; ' +
+    '&#10005; and no drag grip</b>.';
+
+  var BEFORE_CAP =
+    '<b>The parent commit of <code>fff385767</code> &mdash; what a 1280 window drew before ' +
+    'DEB-8241.</b> One flat <code>nowrap</code> row in which only the code chips may shrink, so ' +
+    'the row cannot fit and <em>overflows its column to the right</em>. The preview card is later ' +
+    'in the DOM and paints over what spills. This is the state option C replaced.';
+
+  var PTR_CAP =
+    '<b>The proposed <code>@media (pointer: fine)</code>, inside option C&rsquo;s two lines.</b> ' +
+    'Line 1 keeps the grip <code>&#10239;</code> and the shipped <b>24 px</b> &#9650; &#9660; ' +
+    '&#10005; at the right; the &#8943; is gone and the row is draggable again. A touch screen is ' +
+    'untouched and still gets the &#8943;. Line 2 is unchanged.';
+
+  if (AI) {
+    add('laptop-ai-before-1280' + SUF,
+      '<b>Settings &#9656; AI at a 1280 window, before DEB-8241.</b> <code>SettingsAi.kt</code>&rsquo;s ' +
+      'inline <code>width:340px</code> on <i>Model</i> with <code>max-width:100%</code> on a field ' +
+      'that is sized by its own content, so <i>Model</i> keeps 340 px and <i>Effort</i> / ' +
+      '<i>Monthly limit</i> wrap to a line of their own.',
+      page('ai', aiSection(true)));
+    add('laptop-ai-built-1280' + SUF,
+      '<b>Settings &#9656; AI at a 1280 window, today.</b> The card&rsquo;s own container query ' +
+      '(<code>.aim-box</code>, 598 px) is below its width here too, so <i>Model</i> takes the ' +
+      'card&rsquo;s full width and <i>Effort</i> / <i>Monthly limit</i> sit two to a line. ' +
+      '<b>No option is being asked for &mdash; this is for the owner to see.</b>',
+      page('ai', aiSection(false)));
+  } else if (OPT === 'pointer') {
+    add('laptop-pointer-' + W + SUF, PTR_CAP, page('metadata', metadataCard() + rcCard(false)));
+  } else {
+    add('laptop-before-' + W + SUF, BEFORE_CAP, page('metadata', metadataCard() + rcCard(true)));
+    /* The brief asks for light AND dark on `before` only, so the light run stops here. */
+    if (THEME === 'dark') {
+      add('laptop-built-' + W, BUILT_CAP, page('metadata', metadataCard() + rcCard(false)));
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════════════ the measurements ═════════ */
+
+  /* Fonts first: Sora is wider than the fallback the page starts in, so a figure taken at parse
+     time under-reports every string by about a tenth (promotion rig, DEB-8265). */
+  document.fonts.ready.then(function () {
+
+    var probe = document.createElement('div');
+    probe.className = 'rnd-probe';
+    document.body.appendChild(probe);
+
+    /** A whole Settings page at an arbitrary window width, off-canvas, for measuring. */
+    function pageAt(width, cards, tab) {
+      probe.innerHTML = '';
+      var f = frame('', width, page(tab || 'metadata', cards), 'rnd-wframe');
+      probe.appendChild(f);
+      return f;
+    }
+    function listWidthAt(width) {
+      var f = pageAt(width, metadataCard() + rcCard(false));
+      return f.querySelector('.rc-list').getBoundingClientRect().width;
+    }
+    function aiWidthAt(width) {
+      var f = pageAt(width, aiSection(false), 'ai');
+      var b = f.querySelector('.aim-box');
+      var cs = getComputedStyle(b);
+      /* `container-type: inline-size` queries the CONTENT box, so the padding and border of
+         `.aim-box` itself come off the card's width before the 598 px question is asked. */
+      return b.getBoundingClientRect().width -
+        parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) -
+        parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+    }
+    /** The smallest integer window width at which `read(w) >= target`. */
+    function threshold(read, target, lo, hi) {
+      while (lo < hi) {
+        var mid = Math.floor((lo + hi) / 2);
+        if (read(mid) >= target) hi = mid; else lo = mid + 1;
+      }
+      return lo;
+    }
+
+    /* ── 1 · the three-column geometry, and where each card actually switches ───────────────────
+       A readout is named by its id, so it is written ONCE — from the dark 1280 `ab` run — rather
+       than overwritten identically by all six. The figures do not depend on which run reads them:
+       every probe builds its own page at its own width. */
+    var ONCE = !AI && THEME === 'dark' && OPT === 'ab' && W === 1280;
+
+    var L1280 = listWidthAt(1280), L1440 = listWidthAt(1440),
+        L1600 = listWidthAt(1600), L1920 = listWidthAt(1920);
+    var A1280 = aiWidthAt(1280), A1440 = aiWidthAt(1440);
+    var rowSwitch = threshold(listWidthAt, 680, 900, 2200);
+    var aiSwitch  = threshold(aiWidthAt, 598, 900, 2200);
+
+    if (ONCE) readout('laptop-columns',
+      'The content column measured in the real three-column page, against the figures the ' +
+      '2026-12-12 amendment records, and the <b>window</b> width at which each card leaves its ' +
+      'narrow layout &mdash; found by bisection over whole window widths, not derived.',
+      tbl(['window', '.rc-list', 'amendment', '&Delta;'], [
+        [1280, L1280, 418], [1440, L1440, 578], [1600, L1600, 738], [1920, L1920, 866]
+      ].map(function (r) {
+        var d = r[1] - r[2];
+        return tr([[r[0] + ' px'], [r[1].toFixed(1) + ' px'], [r[2] + ' px'],
+                   [d.toFixed(1) + ' px', Math.abs(d) < 0.55 ? 'rnd-ok' : 'rnd-bad']]);
+      }).join('')) +
+      '<hr>' +
+      tbl(['card', 'container', 'at 1280', 'at 1440', 'switches at a window of'], [
+        tr([['age ratings'], ['<code>.rc-list</code> &ge; 680 px'], [L1280.toFixed(1) + ' px', 'rnd-bad'],
+            [L1440.toFixed(1) + ' px', 'rnd-bad'], ['<b>' + rowSwitch + ' px</b>']]),
+        tr([['AI job card'], ['<code>.aim-box</code> content &ge; 598 px'], [A1280.toFixed(1) + ' px', 'rnd-bad'],
+            [A1440.toFixed(1) + ' px', 'rnd-bad'], ['<b>' + aiSwitch + ' px</b>']])
+      ].join('')));
+
+    /* ── 1b · row 1's height in each of the three states, at both widths ─────────────────────── */
+
+    function rowHeight(width, before) {
+      var f = pageAt(width, metadataCard() + rcCard(before));
+      return f.querySelector('.rc-item').getBoundingClientRect().height;
+    }
+    if (ONCE || (OPT === 'pointer' && W === 1280 && THEME === 'dark')) {
+      readout('laptop-row-height' + (OPT === 'pointer' ? '-pointer' : ''),
+        'Row 1&rsquo;s height in each state. <code>before</code> is tall because the chips collapse ' +
+        'into a column; <code>built</code> is two lines with a 44 px tap line; <code>pointer</code> ' +
+        'is two lines at the shipped row metrics. The <code>pointer</code> column is filled only by ' +
+        'the run that loads <code>laptop-pointer.css</code>.',
+        tbl(['window', OPT === 'pointer' ? 'pointer' : 'before', OPT === 'pointer' ? '' : 'built'],
+          [1280, 1440].map(function (w) {
+            return OPT === 'pointer'
+              ? tr([[w + ' px'], [rowHeight(w, false).toFixed(1) + ' px'], ['']])
+              : tr([[w + ' px'], [rowHeight(w, true).toFixed(1) + ' px'],
+                    [rowHeight(w, false).toFixed(1) + ' px']]);
+          }).join('')));
+    }
+
+    /* ── 2 · the `before` overflow, per row, at both widths ───────────────────────────────────── */
+
+    var overflow = [1280, 1440].map(function (w) {
+      var f = pageAt(w, metadataCard() + rcCard(true));
+      var list = f.querySelector('.rc-list');
+      var lw = list.getBoundingClientRect().width;
+      return {
+        w: w, lw: lw,
+        rows: [].map.call(list.children, function (li, i) {
+          return { i: i, code: D.CASCADE[i].code, over: li.scrollWidth - lw };
+        })
+      };
+    });
+
+    if (ONCE) readout('laptop-before-overflow',
+      'How far each <code>before</code> row overruns its own list, at the two window widths. The ' +
+      'row is one <code>nowrap</code> flex line in which only <code>.rc-scale</code> may shrink. ' +
+      '<i>Row occupies</i> is what the row takes AFTER the chips have collapsed into a column &mdash; ' +
+      'it is not the 680 px max-content figure the switch width comes from, which is what the row ' +
+      'would need with its chips in one line.',
+      overflow.map(function (o) {
+        return '<h4>window ' + o.w + ' px &middot; <code>.rc-list</code> ' + o.lw.toFixed(1) +
+          ' px</h4>' +
+          tbl(['#', 'region', 'row occupies', 'overruns by'], o.rows.map(function (r) {
+            var bad = r.over > 0.5;
+            return tr([[r.i + 1], [r.code], [(o.lw + r.over).toFixed(1) + ' px'],
+                       [(bad ? '+' : '') + r.over.toFixed(1) + ' px', bad ? 'rnd-bad' : 'rnd-ok']]);
+          }).join(''));
+      }).join('<hr>'));
+
+    /* ── 3 · the `pointer` fit: every catalog name on one line beside the three 24 px buttons ── */
+
+    if (OPT === 'pointer' && THEME === 'dark' && W === 1280) {
+      var fine = window.matchMedia('(pointer: fine)').matches;
+
+      /* The probe is a real list inside a real page at a real window width, so the pointer rules
+         are under the same container query they will ship under. Only the LIST's width is forced:
+         that is the number the question is about. */
+      var host = document.createElement('div');
+      host.className = 'rnd-probe';
+      host.innerHTML = '<ol class="rc-list" style="margin:0"></ol>';
+      document.body.appendChild(host);
+      var hostList = host.firstChild;
+
+      /** True when `r`, first in the cascade, keeps its name on ONE line with the three buttons
+          still on line 1, at a list width of `w`. */
+      function fits(r, w) {
+        hostList.style.width = w + 'px';
+        hostList.innerHTML = rcItemBuilt(r, 0, 5);
+        var li   = hostList.firstChild;
+        var head = li.querySelector('.rcp-head');
+        var acts = li.querySelector('.rc-actions');
+        var name = li.querySelector('.rcp-name');
+        if (getComputedStyle(acts).display === 'none') return false;        // the ⋯ layout, not this one
+        if (name.getClientRects().length !== 1) return false;              // the name wrapped
+        /* Line 1 is `align-items: center` and both boxes are 24 px tall, so on one line their tops
+           agree to within a pixel; marooned on a line of its own, `.rc-actions` is 24 px of line
+           plus the 6 px row gap below. 10 px separates the two cases with room to spare. */
+        return Math.abs(acts.getBoundingClientRect().top -
+                        head.getBoundingClientRect().top) < 10;
+      }
+
+      var fitRows = D.REGIONS.map(function (r) {
+        var lo = 200, hi = 679;
+        if (!fits(r, hi)) return { r: r, w: NaN };
+        while (lo < hi) { var mid = Math.floor((lo + hi) / 2); if (fits(r, mid)) hi = mid; else lo = mid + 1; }
+        return { r: r, w: lo };
+      });
+      var worst = Math.max.apply(null, fitRows.map(function (p) { return p.w; }));
+      var at418 = fitRows.every(function (p) { return p.w <= 418; });
+      document.body.removeChild(host);
+
+      readout('laptop-pointer-fit',
+        'The narrowest <code>.rc-list</code> width at which each of the <b>ten</b> catalog regions ' +
+        'keeps its whole name on <b>one line</b> beside the three 24 px buttons, with the region ' +
+        '<b>first in the cascade</b> (ordinal 1, <code>.top</code>, carrying <i>shown by ' +
+        'default</i> on line 2). Bisected to the whole pixel, after <code>document.fonts.ready</code>.',
+        tbl(['region', 'board', 'name fits from'], fitRows.slice().sort(function (a, b) {
+          return b.w - a.w;
+        }).map(function (p) {
+          var hi = p.w === worst;
+          return tr([[(hi ? '<b>' : '') + p.r.code + ' &middot; ' + p.r.name + (hi ? '</b>' : '')],
+                     [p.r.system],
+                     [(hi ? '<b>' : '') + p.w + ' px' + (hi ? '</b>' : ''), hi ? 'rnd-bad' : null]]);
+        }).join('')) +
+        '<hr>' +
+        tbl(['', ''], [
+          tr([['widest name&rsquo;s requirement'], ['<b>' + worst + ' px</b>']]),
+          tr([['the list at a 1280 window'], ['<b>' + L1280.toFixed(1) + ' px</b>']]),
+          tr([['every name whole at 418 px?'],
+              ['<b>' + (at418 ? 'yes' : 'NO') + '</b>', at418 ? 'rnd-ok' : 'rnd-bad']]),
+          tr([['<code>(pointer: fine)</code> in this render'],
+              ['<b>' + fine + '</b>', fine ? 'rnd-ok' : 'rnd-bad']])
+        ].join('')));
+    }
+
+    document.body.removeChild(probe);
+  });
+}());
+</script>
+</body>
+</html>
