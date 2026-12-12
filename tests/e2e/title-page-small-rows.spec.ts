@@ -117,7 +117,6 @@ test.describe.serial("Small rows on an admin title page (DEB-8271)", () => {
     await expect(page.locator("#sp-btn")).toBeVisible({ timeout: 15_000 });
     const t = await tops(page);
     expect(Math.max(...t) - Math.min(...t)).toBeLessThanOrEqual(2);
-    expect(await page.locator(".backrow").first().evaluate((e) => getComputedStyle(e).alignItems)).toBe("center");
     await page.locator('#detail-tabs [data-tab="overview"]').click();
     await setTheme(page, "dark");
     const dim = await page.evaluate(() => {
@@ -125,5 +124,11 @@ test.describe.serial("Small rows on an admin title page (DEB-8271)", () => {
       const c = getComputedStyle(p).color; p.remove(); return c;
     });
     expect(await colour(page, ".ts-v .ago")).toBe(dim);
+
+    // `.backrow` is the album page's row; the series page carries its `‹ Library` in `.pagebar`.
+    await page.goto("/#/album/" + ALBUM);
+    await page.reload();
+    await expect(page.locator("#al-tabs span.on")).toBeVisible({ timeout: 20_000 });
+    expect(await page.locator(".backrow").first().evaluate((e) => getComputedStyle(e).alignItems)).toBe("center");
   });
 });
