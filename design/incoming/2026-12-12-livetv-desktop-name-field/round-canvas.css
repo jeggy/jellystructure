@@ -1,0 +1,84 @@
+/* ================================================================================================
+   promotion-canvas.css — THE CANVAS ONLY, for the promotion render (`promotion-frames.html`).
+
+   This file is section 1 of `lineup-round.css` and nothing else: the light-gray backdrop, the
+   captions, the measurement readout and the frame. It carries NO `.lineup`, NO `.ltv-*` and NO
+   `@media (max-width: 640px)` rule of any kind, because every one of those now lives in
+   `design/app/wf.css`. That is the whole point of rendering twice: the pictures beside this file are
+   drawn by the PROMOTED production stylesheet, not by the round's proposal of it, so they show what
+   the four dropped declarations and the three desktop fixes really do.
+
+   What `lineup-round.css` has that this does not, and why:
+
+     section 2  the shipped page-local `<style>` block, reproduced. Promoted verbatim into wf.css
+                (it had to lead the phone rules there, or the in-page copy would beat them on load
+                order). Reproducing it here as well would load it twice and prove nothing.
+     section 3  the shared phone tier. Promoted, MINUS four declarations that size shared controls
+                (`.fchip`, `.lineup .btn`, `#ltv-banner .btn`'s height, `.lineup .toggle::before`) —
+                those are DEB-8244's admin-wide `@media (pointer: coarse)` tier now.
+     section 4A option A. Promoted with its `.ltvo-a` ancestor removed.
+     section 4B/4C  options B and C. Not picked, not promoted, and deliberately not drawable here.
+
+   The option ancestor `ltvo-a` is still put on the frame by `lineup-kit.js`, and it now selects
+   nothing at all — which is the honest state of affairs: after the promotion, option A is simply
+   what the Live TV page is at phone width.
+
+   THE CANVAS RULES ARE UNCHANGED FROM THE ROUND: dark ink on the light backdrop, no
+   `content-visibility`, no `backdrop-filter`, no large blur, no infinite animation, and no
+   `overflow: hidden` on the frame — a clipped frame swallows the overflow the measurement exists to
+   catch.
+   ================================================================================================ */
+
+body.rnd-body {
+  margin: 0;
+  background: #eceef2;
+  color: #12141b;
+  font-family: 'Sora', system-ui, sans-serif;
+  padding: 26px 22px 60px;
+}
+body.rnd-body.rnd-flush { padding: 18px 0 50px; }
+
+.rnd-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.rnd-hold { display: flex; flex-direction: column; gap: 9px; }
+
+.rnd-cap {
+  font-size: 13px; font-weight: 600; letter-spacing: .01em;
+  color: #12141b; max-width: 1032px; line-height: 1.5;
+}
+.rnd-cap i  { color: #262a35; font-style: italic; font-weight: 500; }
+.rnd-cap em { color: #8a2b1f; font-style: normal; font-weight: 700; }
+.rnd-cap b  { color: #12141b; }
+.rnd-flush .rnd-cap, .rnd-flush .rnd-measure { margin: 0 14px; }
+
+.rnd-measure {
+  font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.75;
+  color: #12141b; background: #fff; border: 1px solid rgba(20,22,32,.22);
+  border-radius: 10px; padding: 14px 16px; white-space: pre-wrap;
+  max-width: 1032px; align-self: stretch; overflow-wrap: anywhere;
+}
+.rnd-flush .rnd-measure { font-size: 10.5px; line-height: 1.7; padding: 11px 12px; }
+.rnd-measure b.ok  { color: #0f5c38; }
+.rnd-measure b.bad { color: #8a2b1f; }
+
+.rnd-frame {
+  position: relative;
+  background: var(--bg); color: var(--ink);
+  border: 1px solid rgba(20,22,32,.22);
+  --blur: none;
+}
+.rnd-frame::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.14), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.12), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.10), transparent 60%);
+}
+.rnd-frame.rnd-light::before {
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.10), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.09), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.07), transparent 60%);
+}
+.rnd-frame > * { position: relative; z-index: 1; }
+
+.rnd-frame .app-main2 { padding-bottom: 30px; }

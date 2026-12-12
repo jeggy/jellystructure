@@ -1,0 +1,159 @@
+/* ================================================================================================
+   name-field-round.css — THE PROPOSAL, and nothing else.
+
+   This file holds only what this round asks `design/app/wf.css` to gain. The canvas (the light-gray
+   backdrop, the captions, the readout, the frame) is `round-canvas.css`; every `.lineup`, `.ltv-*`
+   and `@media (max-width: 640px)` rule the page already has comes from wf.css, which `frames.html`
+   links directly. So a picture here is the shipped page PLUS this file, and `?th=shipped` — which
+   drops both this file and its markup — is the before.
+
+   ── THE QUESTION ────────────────────────────────────────────────────────────────────────────────
+
+   At a 1280 px window the lineup card has 922 px of content, the table fits it (the previous round,
+   DEB-8273) and the field the operator actually types in is **97 px wide — 75 px on a radio row**.
+   147's B9 now asks for at least 200 px above 640, and for 641–1279 to scroll in the shape it has
+   at 1280 rather than be crushed first.
+
+   Measured on the shipped page at 1280, every column against what it holds:
+
+       column       declared   rendered   what is in it
+       Order          44 px      68 px    a 22 px ▲▼ pair     — the word ORDER sets it
+       In Ravilo      64 px      90 px    a 44 px switch      — IN&nbsp;RAVILO, which cannot wrap
+       #              60 px      60 px    four mono characters, 35 px
+       Channel         —        174 px    a 46 px logo, an 11 px gap and the name field
+       Type          130 px     130 px    a two-option menu holding the word Radio, 110 px wide
+       Category      130 px     130 px    a 110 px text field
+       Guide          90 px      90 px    the *no guide* badge, 64 px
+       Status        160 px     178 px    *Remove from layout*, 158 px — it overruns its declaration
+
+   Three of the eight are sized by something that is not a control: two by their own heading word and
+   one by a declaration the button in it ignores. That is where the room is.
+
+   ── THE ANSWER ──────────────────────────────────────────────────────────────────────────────────
+
+   **The table's geometry stops being emergent and becomes declared.** `table-layout: fixed` above
+   640 px makes the column widths authoritative instead of advisory; the seven measured minima are
+   declared HERE rather than inline in the Kotlin; and the Channel column — the only one left
+   without a width — absorbs everything else. Then four levers, in the order of what they cost:
+
+     1. **The Type select is 70 px, not 110.** `.catinput` is one class on two different controls: a
+        Category field someone types a new word into, where 110 px is room, and a Type menu that can
+        only ever say *TV* or *Radio*, where 110 px is 40 px of nothing. Free: 32 px.
+     2. **The cell gutters are 8 px above 640, not 10.** Eight columns × two sides is the biggest
+        single win on the row, and 2 px off a gutter in a dense eight-column table is not a change
+        anyone reads as one. 28 px, of which the Channel cell gives 4 back.
+     3. **The header row's tracking is .05em, not .1em.** Size, case, weight, ink and the words are
+        untouched; only the letter-spacing halves, and only on this one header row. It is what the
+        two word-sized columns cost, and it buys 7 px.
+     4. **Nothing is taken from the Category field.** It stays at its shipped 110 px, because it is
+        the other field on the row that someone types into and this round exists to stop starving
+        exactly that.
+
+   At 1280 that leaves the Channel column 278 px and the name field **205 px — 183 px on a radio
+   row**, where the broadcast mark and its air take 22 px of the same column. `min-width: 920px`
+   then holds the 1280 shape down to 641 and `.ltv-tablebox` scrolls it, so the field is the same
+   205 px at every width above 640 and only ever grows above 1280.
+
+   ── WHY NOT A `min-width` ON THE FIELD ──────────────────────────────────────────────────────────
+
+   A minimum on a flex item inside an auto-layout table column is a request the table answers by
+   widening itself, which is the fault the previous round removed. The field is 205 px here because
+   the column is 278 px, and the column is 278 px because every other column was told what it is.
+
+   ── THE SEVEN NUMBERS ARE MINIMA, NOT ROUND NUMBERS ─────────────────────────────────────────────
+
+   Each is the column's measured intrinsic minimum under the four levers above, and there is no
+   guard px in any of them, because under fixed layout a pixel added to any of the seven is a pixel
+   taken out of the name field. A heading that ever needs one more pixel than its column has overruns
+   it by that pixel; it does not break the row. `#` is the one exception and is deliberate: the
+   stand-in data's two-digit numbers would fit 30 px, and it is declared 51 px — 35 px of content,
+   which is what the shipped `.cnum { width: 54px }` at the shipped gutter was already sized for —
+   because a channel number is up to four characters on a real lineup and stand-in data must not set
+   a production width.
+
+   ── NO `!important`, ANYWHERE ───────────────────────────────────────────────────────────────────
+
+   Which is why two things change in `LiveTv.kt`, both deletions, both in the report, neither a word
+   of text:
+
+     1. **the seven inline `style="width:…"` on the `<th>`s go.** A stylesheet cannot answer an
+        inline width without `!important`, and under `table-layout: fixed` the first row's widths
+        are the whole geometry — leaving them in would leave the numbers in the Kotlin, where no
+        media query can reach them.
+     2. **`In&nbsp;Ravilo` becomes `In Ravilo`.** The non-breaking space is the only reason that
+        heading cannot wrap, and a heading that cannot wrap is a heading that dictates a column.
+        The words do not change; the space between them does. Wrapped, it is two lines over its
+        switch and the header row grows from 34 px to 51 px — the one thing in this change that is
+        visible as a change.
+
+   ── THE PHONE DOES NOT MOVE ─────────────────────────────────────────────────────────────────────
+
+   Every rule below is inside `@media (min-width: 641px)`, so none of it is in the 640 px tier's
+   reach at all: not `table-layout` (which the phone tier's `display: block` would ignore anyway),
+   not the `min-width` that would break the card, not the gutters the phone tier sets for itself,
+   and not the narrower Type select — which, written as `.lineup select.catinput`, would otherwise
+   outrank the phone tier's `.lineup .catinput { width: auto }` on specificity and stick at 640 and
+   below. The 375 picture in this round is the proof: it is drawn from the proposed markup and must
+   be identical to the previous round's `ltvp-a-375`.
+   ================================================================================================ */
+
+@media (min-width: 641px) {
+
+  /* 1 · THE COLUMN WIDTHS ARE AUTHORITATIVE. In auto layout a column can never be narrower than its
+     min-content, so a heading word sets a control's column and a button overruns the width the
+     markup declared for it. Fixed layout reads the first row's widths and distributes the rest;
+     nothing in the body can widen a column, and the only column left unmeasured is the one that
+     should take the room. */
+  .lineup { table-layout: fixed; }
+
+  /* 2 · THE GUTTERS. 8 px a side instead of 10, on both the header row and the body cells, so the
+     row keeps its vertical rhythm (`padding: 8px 10px` and `10px` are wf.css's) and only the
+     horizontal gutter tightens. The phone tier sets its own cell padding and is outside this
+     query. */
+  .lineup th { padding-left: 8px; padding-right: 8px; }
+  .lineup td { padding-left: 8px; padding-right: 8px; }
+
+  /* 3 · THE HEADER ROW'S TRACKING. .05em, not .1em. The one typographic change in the round, and it
+     is the price of two columns whose own heading word is wider than the control beneath it. */
+  .lineup thead th { letter-spacing: .05em; }
+
+  /* 4 · THE TYPE SELECT. The control's width and nothing else about it: the height, the type size,
+     the radius and the border are untouched. `.lineup select.catinput` is the Type menu only — the
+     Category field is `input.catinput` and keeps its shipped 110 px. */
+  .lineup select.catinput { width: 70px; }
+
+  /* 5 · THE SEVEN WIDTHS, declared where a media query can reach them. They sum to 642 px, so at
+     the 920 px table the Channel column is 278 px: a 46 px logo, an 11 px gap and 16 px of gutter
+     leave the name field 205 px, and 183 px where the broadcast mark takes 22 px of it. Above 1280
+     every extra pixel goes to Channel as well, because it is still the only auto column.
+
+         Order      61    the ▲▼ pair is 22 px; ORDER is 45 px and keeps its single line
+         In Ravilo  64    the switch is 44 px; IN RAVILO wraps to two lines over it
+         #          51    four mono characters at .9rem — see the note on minima above
+         Channel     —    the auto column: everything the other seven do not take
+         Type       86    the 70 px menu
+         Category  126    the shipped 110 px field, untouched
+         Guide      80    the *no guide* badge at .62rem is the widest thing in it
+         Status    174    *Remove from layout* is 158 px, and a shrunk `.btn` spills its own label
+                          past its border — `.btn` is `white-space: nowrap`
+
+     `.lineup .cnum { width: 54px }` in wf.css is on a `<td>`, not on the header row, so under fixed
+     layout it is inert above 640 and still does its job inside the phone tier's card. */
+  .lineup thead th:nth-child(1) { width: 61px; }
+  .lineup thead th:nth-child(2) { width: 64px; }
+  .lineup thead th:nth-child(3) { width: 51px; }
+  .lineup thead th:nth-child(5) { width: 86px; }
+  .lineup thead th:nth-child(6) { width: 126px; }
+  .lineup thead th:nth-child(7) { width: 80px; }
+  .lineup thead th:nth-child(8) { width: 174px; }
+
+  /* 6 · 641–1279 SCROLLS IN THE 1280 SHAPE. 920 px is the width the table has at a 1280 window
+     (the card's content box measures 922 px and the table takes 920 of it), so this is not a new
+     number: it is that shape, held down to 641 so the columns do not reflow on the way, and
+     `.ltv-tablebox { overflow-x: auto }` (wf.css, the previous round) is what then scrolls it
+     inside the card instead of widening the page. At 1280 exactly, `width: 100%` and this minimum
+     are the same 920 px and there is nothing to scroll. It is `.ltv-tablebox > .lineup` and not
+     `.lineup` so that a table drawn outside the scrolling box can never be given a minimum it has
+     nowhere to overflow into. */
+  .ltv-tablebox > .lineup { min-width: 920px; }
+}

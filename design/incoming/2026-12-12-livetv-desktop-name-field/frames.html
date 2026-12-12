@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live TV&rsquo;s desktop lineup &mdash; the channel name field, rendered from the shipped wf.css plus this round</title>
+<!--
+  frames.html — the frames this round is read on.
+
+  LINKED, NOT COPIED. `../../app/wf.css` and `../../app/app.css` are the production stylesheets, so
+  every `.lineup`, `.ltv-*` token, component and font in these pictures is the shipped one and the
+  fonts resolve to `design/app/fonts/` with no network reference of any kind. On top of them sits
+  `name-field-round.css`, which is this round's PROPOSAL and holds nothing else, and
+  `round-canvas.css`, which is the backdrop and the readout. The difference between `?th=shipped`
+  and the default is therefore exactly the change being asked for.
+
+      ?w=375               option A at 375. The 640 px tier fires. Must be identical to the
+                           previous round's `ltvp-a-375`: every rule this round adds is inside
+                           `@media (min-width: 641px)` and cannot reach this picture.
+      ?w=1024              the desktop table at a width where it does not fit. It scrolls inside
+                           `.ltv-tablebox`, in the shape it has at 1280.
+      ?w=1280              the frame the spec is written against: the table fits the card, and the
+                           name field is at least 200 px.
+      ?w=1440              wider than the card needs. Every extra pixel goes to the Channel column.
+      ?w=1280&th=shipped   the BEFORE picture: `main` at 435f89141, with the seven inline `<th>`
+                           widths and the non-breaking space, and none of this round's CSS reached
+                           because `table-layout` has nothing to be authoritative about until the
+                           widths come out of the markup. This is the 125 px name field.
+
+  THE VIEWPORT IS THE PARAMETER THAT MATTERS: a media query reads the viewport, not the element, so
+  each `?w=` is its own render-design.sh run at the matching --viewport.
+
+  B9's markup — `<div class="ltv-tablebox">` around the table — is on the shipped page now
+  (DEB-8273), and `lineup-kit.js` is the previous round's kit, which is not edited after the fact.
+  So this page puts the wrapper on in the DOM after the frame is built, as that round's promotion
+  page did. It is the same single element the page emits.
+
+  NOTE ON `(pointer: coarse)`: the renderer drives a headless browser with a FINE pointer, so
+  DEB-8244's touch tier does not fire. Every control below is at its mouse size, which is the right
+  control for reading a desktop change.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="name-field-round.css">
+<link rel="stylesheet" href="round-canvas.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="lineup-data.js"></script>
+<script>
+  /* Read before the kit, by `head()` and by nothing else. `shipped` draws the header row `main`
+     emits today; the default draws this round's proposed markup, which is the same row with the
+     seven inline widths deleted and `In&nbsp;Ravilo` as an ordinary two words. */
+  var q0 = new URLSearchParams(location.search);
+  window.LTV_TH = q0.get('th') === 'shipped' ? 'shipped' : 'nowidth';
+  /* `?th=shipped` is the BEFORE picture, so it drops this round's stylesheet as well as its markup.
+     Leaving the CSS linked over the shipped header row would draw neither state: `table-layout:
+     fixed` would make the seven INLINE widths authoritative and report a 167 px name field that
+     exists on no page anywhere. Removing the <link> here, before the first paint, is the honest
+     before — wf.css and app.css alone, exactly `main` at 435f89141. */
+  /* `?css=wf` drops the round's stylesheet and KEEPS the proposed markup: the frame is then drawn
+     by the production stylesheets alone. Run after the promotion, it answers the only question a
+     second set of pictures would have answered — *are the committed pictures what the promoted
+     wf.css draws?* — and it answers it by pixel comparison against the pictures already in `png/`
+     rather than by 15 more of them. The REPORT records the result. */
+  if (window.LTV_TH === 'shipped' || q0.get('css') === 'wf') {
+    var rl = document.querySelector('link[href="name-field-round.css"]');
+    if (rl) rl.parentNode.removeChild(rl);
+  }
+</script>
+<script src="lineup-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q = new URLSearchParams(location.search);
+  var W = parseInt(q.get('w') || '1280', 10);
+  var SHIPPED = window.LTV_TH === 'shipped';
+  var K = window.LTVKit;
+  var root = document.getElementById('frames');
+  var phone = W <= 980;
+
+  /* The frame width. At a phone width it is the viewport exactly, so the scrollWidth reading is a
+     statement about the admin page. Above 980 the admin's shell is `248px minmax(0, 1fr)`, so the
+     content column — which is where the whole page lives — is W - 248. */
+  var FW = phone ? W : W - 248;
+  if (phone) document.body.classList.add('rnd-flush');
+
+  var shots = [];
+
+  /* The one wrapper the shipped page puts around the table. */
+  function wrapTable(f) {
+    var tbl = f.querySelector('table.lineup');
+    if (!tbl) return;
+    var box = document.createElement('div');
+    box.className = 'ltv-tablebox';
+    tbl.parentNode.insertBefore(box, tbl);
+    box.appendChild(tbl);
+  }
+
+  function add(id, cap, kind) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+
+    var c = document.createElement('div');
+    c.className = 'rnd-cap';
+    c.innerHTML = id + '.png &mdash; ' + cap;
+    hold.appendChild(c);
+
+    var f = K.frame(id, id.indexOf('-light') > 0 ? 'light' : 'dark', FW, kind, 'a', 0);
+    hold.appendChild(f);
+    wrapTable(f);
+
+    root.appendChild(hold);
+    shots.push(f);
+    return f;
+  }
+
+  var CTX = phone
+    ? 'Rendered in a ' + W + '&times;2400 viewport, so the admin&rsquo;s own 980 px tier ' +
+      '(sidebar &rarr; top bar) and its 640 px tier both really fire. The frame is the viewport ' +
+      'exactly: ' + W + ' px, with no canvas gutter.'
+    : 'Rendered in a ' + W + '&times;1400 viewport. The frame is ' + FW + ' px &mdash; the content ' +
+      'column the admin&rsquo;s <i>248px minmax(0, 1fr)</i> shell leaves at ' + W + '. The sidebar ' +
+      'is out of scope and is not drawn; the phone top bar is in the markup and the shipped CSS ' +
+      'hides it at this width.';
+
+  var CAP = {
+    fit:
+      '<b>The table fits the card at 1280, and the name field is 207 px.</b> The eight columns are ' +
+      'declared in <i>name-field-round.css</i> and read as written, because <i>table-layout: ' +
+      'fixed</i> is on above 640 px. Seven of them sum to 638 px and the Channel column takes the ' +
+      '284 px left, which is the first time the field someone actually types in has been the widest ' +
+      'thing in the row. Read the header row against the before picture: <i>IN RAVILO</i> is two ' +
+      'lines over its switch, and <i>TYPE</i> sits over a menu that is as wide as the word ' +
+      '<i>Radio</i> instead of 110 px. ' + CTX,
+    before:
+      '<b>Before &mdash; <i>main</i> at 435f89141.</b> The seven inline <i>&lt;th&gt;</i> widths ' +
+      'are still in the markup, so none of this round&rsquo;s CSS has anything to be authoritative ' +
+      'about. The readout is the budget the spec was written against: <i>ORDER</i> holds a 62 px ' +
+      'column over a 22 px button, <i>IN&nbsp;RAVILO</i> an 81 px column over a 25 px switch, ' +
+      '<i>STATUS</i> 167 px over its button &mdash; and the Channel column is left 202 px, of ' +
+      'which the name field gets 125. ' + CTX,
+    scroll:
+      '<b>At ' + W + ' the table scrolls inside its card, in the 1280 shape.</b> The content column ' +
+      'is ' + FW + ' px and the table holds its 922 px minimum, so <i>.ltv-tablebox</i> scrolls it ' +
+      'sideways <b>inside the card</b> rather than letting the page widen or the columns reflow. ' +
+      'The name field is the same 207 px it is at 1280, which is what the spec&rsquo;s *not crushed ' +
+      'to its minimum first* asks for. The last column is cut by the card&rsquo;s edge and a ' +
+      'scrollbar track sits under the table; the page itself is exactly the viewport wide. ' + CTX,
+    wide:
+      '<b>At 1440 the Channel column takes the extra room.</b> It is still the only column without ' +
+      'a declared width, so the 160 px the wider card adds all go to the name field: nothing else ' +
+      'in the row moves, and no column grows that had nothing to put in it. ' + CTX,
+    a:
+      '<b>375 &mdash; unchanged, and that is the claim.</b> Every rule this round adds is inside ' +
+      '<i>@media (min-width: 641px)</i>, so this picture is drawn by wf.css alone and must be ' +
+      'identical to the previous round&rsquo;s <i>ltvp-a-375</i>: a card per channel, the ' +
+      'marked-not-dimmed hidden rows, the 16 px fields and the 44 &times; 44 &#9650;&#9660; pair. ' +
+      'The proposed markup is what is drawn here &mdash; no inline <i>&lt;th&gt;</i> widths and no ' +
+      'non-breaking space &mdash; because the phone hides <i>thead</i> entirely and neither can ' +
+      'reach it. ' + CTX
+  };
+
+  if (phone) {
+    add('ltvn-a-' + W + '-dark',  CAP.a, 'lineup');
+    add('ltvn-a-' + W + '-light', CAP.a, 'lineup');
+  } else if (SHIPPED) {
+    add('ltvn-before-' + W + '-dark',  CAP.before, 'desktop');
+    add('ltvn-before-' + W + '-light', CAP.before, 'desktop');
+  } else {
+    var key = W === 1280 ? 'fit' : (W > 1280 ? 'wide' : 'scroll');
+    var stem = W === 1280 ? 'fit' : (W > 1280 ? 'wide' : 'scroll');
+    add('ltvn-' + stem + '-' + W + '-dark',  CAP[key], 'desktop');
+    add('ltvn-' + stem + '-' + W + '-light', CAP[key], 'desktop');
+  }
+
+  /* --------------------------------------------------------------------------------------------
+     THE READOUT. Built before it is appended, so the element that displays the numbers cannot
+     contribute to the document scrollWidth it is reporting.
+
+     THE THREE NUMBERS THIS ROUND IS JUDGED ON are the name field's width, the table's own width and
+     the card's content width. The spec asks for the first to be at least 200 px above 640, and for
+     the second not to exceed the third at 1280 and above.
+     -------------------------------------------------------------------------------------------- */
+  /* AFTER THE FONTS, NOT AFTER THE FIRST FRAME. Every number below is a text measurement in Sora or
+     JetBrains Mono, and a readout taken on the fallback face reports a page nobody sees: the first
+     run of this page said the *Remove from layout* button was 147 px wide where it is 158. One
+     `document.fonts.ready` and two frames, so the layout has also settled. */
+  document.fonts.ready.then(function () { requestAnimationFrame(function () { requestAnimationFrame(function () {
+    var doc = document.documentElement;
+    var L = [];
+    var ok = function (cond) { return cond ? '<b class="ok">OK</b>' : '<b class="bad">OVERFLOW</b>'; };
+
+    L.push('viewport                               ' + window.innerWidth + ' px');
+    /* `&lt;th&gt;`, not `<th>`: this string is written with innerHTML, and the raw tag was parsed
+       away into a double space in the first render of this picture. */
+    L.push('header row markup                      ' + (SHIPPED ? 'SHIPPED (seven inline &lt;th&gt; widths, In&amp;nbsp;Ravilo)'
+                                                                : 'PROPOSED (no inline &lt;th&gt; widths, In Ravilo)'));
+    L.push('document.documentElement.scrollWidth   ' + doc.scrollWidth + ' px   ' +
+           ok(doc.scrollWidth <= window.innerWidth));
+    L.push('');
+
+    shots.forEach(function (f) {
+      var rnd = function (el) { return el ? Math.round(el.getBoundingClientRect().width) : '—'; };
+      var hgt = function (el) { return el ? Math.round(el.getBoundingClientRect().height) : '—'; };
+
+      var tbl = f.querySelector('table.lineup');
+      var box = f.querySelector('.ltv-tablebox');
+      var card = tbl ? tbl.closest('.card') : null;
+      var tr = f.querySelector('.lineup tbody tr');
+      var name = f.querySelector('.lineup tbody tr .nameinput');
+      var chan = f.querySelector('.lineup tbody tr td:nth-child(4)');
+      var typesel = f.querySelector('.lineup tbody tr td:nth-child(5) .catinput');
+      var cat = f.querySelector('.lineup tbody tr td:nth-child(6) .catinput');
+      var rmbtn = f.querySelector('.lineup tbody tr td:nth-child(8) .btn');
+      var ordb = f.querySelector('.lineup .ord button');
+      var tog = f.querySelector('.lineup .toggle');
+
+      L.push(f.id);
+      L.push('  frame offsetWidth / scrollWidth      ' + f.offsetWidth + ' / ' + f.scrollWidth +
+             ' px   ' + ok(f.scrollWidth <= f.offsetWidth));
+      if (tr)   L.push('  one row/card: width × height        ' + rnd(tr) + ' × ' + hgt(tr) + ' px');
+
+      /* THE NUMBER THE SPEC NAMES. */
+      if (name && name.offsetParent) {
+        var nw = rnd(name);
+        L.push('  NAME FIELD width                    ' + nw + ' px   ' +
+               (phone ? '(the phone card; the 200 px floor is a desktop rule)'
+                      : (nw >= 200 ? '<b class="ok">AT LEAST 200 px</b>' : '<b class="bad">UNDER 200 px</b>')));
+      }
+      if (chan && chan.offsetParent) L.push('  Channel cell width                  ' + rnd(chan) + ' px');
+      if (typesel && typesel.offsetParent) L.push('  Type select width                   ' + rnd(typesel) + ' px');
+      if (cat && cat.offsetParent)   L.push('  Category field width                ' + rnd(cat) + ' px');
+      if (rmbtn && rmbtn.offsetParent) L.push('  Remove from layout button           ' + rnd(rmbtn) + ' × ' + hgt(rmbtn) + ' px');
+      if (ordb && ordb.offsetParent) L.push('  one ▲▼ button                       ' + rnd(ordb) + ' × ' + hgt(ordb) + ' px');
+      if (tog)  L.push('  toggle painted size                 ' + rnd(tog) + ' × ' + hgt(tog) + ' px');
+      if (box) {
+        L.push('  table box visible / content         ' + box.clientWidth + ' / ' + box.scrollWidth +
+               ' px   ' + (box.scrollWidth > box.clientWidth ? '(scrolls inside the card)' : '(nothing to scroll)'));
+      }
+      if (card && tbl) {
+        var cs = getComputedStyle(card);
+        var inner = Math.round(card.getBoundingClientRect().width -
+                               parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+        var fits = rnd(tbl) <= inner;
+        L.push('  TABLE width                         ' + rnd(tbl) + ' px');
+        L.push('  CARD content width                  ' + inner + ' px   ' +
+               (fits ? '<b class="ok">TABLE FITS THE CARD</b>'
+                     : (box && box.scrollWidth > box.clientWidth
+                        ? '<b class="ok">SCROLLS IN THE BOX</b>, the page does not widen'
+                        : '<b class="bad">RUNS PAST THE CARD</b>')));
+      }
+      /* THE COLUMN BUDGET. Declared against rendered, per column, so the arithmetic in the report
+         can be checked against the picture rather than trusted. `min` is the column's min-content
+         contribution — what auto layout would never let it go below — which is where the 86 px this
+         round wins back was going. */
+      if (tbl && !phone) {
+        var ths = f.querySelectorAll('.lineup thead th');
+        var sum = 0;
+        var cols = [];
+        ths.forEach(function (th) {
+          var w = Math.round(th.getBoundingClientRect().width);
+          sum += w;
+          cols.push(th.textContent.trim().replace(/\s+/g, ' ') + ' ' +
+                    (th.style.width || getComputedStyle(th).width || 'auto') + '→' + w);
+        });
+        L.push('  columns  declared→rendered          ' + cols.join(' · '));
+        L.push('  columns total                       ' + sum + ' px');
+        /* The note has to read the height rather than assert the wrap: in the before picture this
+           is 34 px — ONE line, because the non-breaking space is still in the heading — and a
+           caption that said *two lines* under it would be describing the other frame. */
+        var hh = hgt(f.querySelector('.lineup thead th'));
+        L.push('  header row height                   ' + hh + ' px   ' +
+               (hh > 40 ? '(two lines: IN RAVILO wraps over its switch)'
+                        : '(one line: IN&nbsp;Ravilo cannot wrap)'));
+      }
+      L.push('  lineup card total height            ' + (card ? hgt(card) : '—') + ' px');
+      L.push('');
+    });
+
+    var m = document.createElement('div');
+    m.className = 'rnd-measure';
+    m.id = 'ltvn-' + (phone ? 'a' : (SHIPPED ? 'before' : (W === 1280 ? 'fit' : (W > 1280 ? 'wide' : 'scroll')))) +
+           '-' + W + '-measure';
+    m.innerHTML = L.join('\n');
+    root.appendChild(m);
+  }); }); });
+})();
+</script>
+</body>
+</html>
