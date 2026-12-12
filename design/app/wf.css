@@ -1343,6 +1343,98 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 .ltv-guidecard > .hint { font-size: .76rem; color: var(--ink-soft); }
 
 /* ────────────────────────────────────────────────────────────────────────────────────────────────
+   B9, SECOND PASS — THE CHANNEL NAME FIELD IS AT LEAST 200 px ABOVE 640 px.
+   Promoted from the round `2026-12-12-livetv-desktop-name-field`
+   (design/incoming/2026-12-12-livetv-desktop-name-field/, DEB-8285), for B9's bullet of
+   2026-12-12 in specs/requirements/phase-147-livetv-admin-config.md (`250213c91`): "At every width
+   above 640 px, the channel name field is at least 200 px wide. Between 641 and 1279 px, the table
+   scrolls in the shape it has at 1280; it is not crushed to its minimum first."
+
+   `width: 0` above stopped the name field telling the table how wide to be, which is what made the
+   table fit the card. It did not give the field any room back: measured on the shipped page at
+   1280, the field is 97 px — 75 px on a radio row, where the broadcast mark takes 22 px of the
+   same cell — because three of the eight columns are sized by something that is not a control.
+   *ORDER* sets a 68 px column over a 22 px ▲▼ pair; `In&nbsp;Ravilo`, which has no wrap point in
+   it, sets a 90 px column over a 44 px switch; and *Remove from layout* is 158 px wide inside a
+   column the markup declared 160 and rendered at 178.
+
+   THE TABLE'S GEOMETRY BECOMES DECLARED. `table-layout: fixed` makes the column widths
+   authoritative instead of advisory; the seven widths live here, where a media query can reach
+   them, instead of inline on the `<th>`s; and the Channel column — the only one left without a
+   width — absorbs everything else: 278 px at 1280, of which the name field is 205 px.
+
+   THIS BLOCK NEEDS THE TWO DELETIONS IN LiveTv.kt (DEB-8285's build follow-up) TO DO ANYTHING: the
+   seven inline `style="width:…"` on the `<th>`s, which no stylesheet can answer without an
+   `!important` and which under fixed layout would be the whole geometry, and the non-breaking
+   space in *In Ravilo*, which is the only reason that heading cannot wrap. Until they land this is
+   inert where they win and the shipped page keeps its 97 px field.
+
+   EVERYTHING HERE IS INSIDE `@media (min-width: 641px)` AND THE PHONE DOES NOT MOVE: not
+   `table-layout`, which the phone tier's `display: block` would ignore anyway; not the `min-width`,
+   which would break the card; not the gutters, which the phone tier sets for itself; and not
+   `.lineup select.catinput`, which carries one more type selector than the phone tier's
+   `.lineup .catinput { width: auto }` and would otherwise outrank it at 640 and below. The round
+   rendered 375 with and without this block: 0 differing pixels, in both themes.
+   ──────────────────────────────────────────────────────────────────────────────────────────────── */
+@media (min-width: 641px) {
+
+  .lineup { table-layout: fixed; }
+
+  /* The gutters: 8 px a side, not 10, on the header row and the body cells alike, so the row keeps
+     its vertical rhythm and only the horizontal gutter tightens. Eight columns × two sides is the
+     biggest single win in this block. */
+  .lineup th { padding-left: 8px; padding-right: 8px; }
+  .lineup td { padding-left: 8px; padding-right: 8px; }
+
+  /* The header row's tracking, halved. Size, case, weight, ink and the words are untouched. It is
+     what the two columns whose own heading word is wider than their control cost. */
+  .lineup thead th { letter-spacing: .05em; }
+
+  /* `.catinput` is one class on two different controls: a Category field someone types a new word
+     into, which keeps its shipped 110 px, and a Type menu that can only ever say TV or Radio. The
+     control's width and nothing else about it — the height, the type size, the radius and the
+     border are untouched. */
+  .lineup select.catinput { width: 70px; }
+
+  /* THE SEVEN WIDTHS. They sum to 642 px, so at the 920 px table the Channel column is 278 px: a
+     46 px logo, an 11 px gap and 16 px of gutter leave the name field 205 px, and 183 px where the
+     broadcast mark takes 22 px of it. Above 1280 the extra goes to Channel as well, because it is
+     still the only auto column — 365 px at 1440.
+
+     EACH IS THE COLUMN'S MEASURED INTRINSIC MINIMUM AND CARRIES NO GUARD PIXEL, because under
+     fixed layout a pixel added to any of the seven is a pixel taken out of the name field. A
+     column that ever wants one more pixel overruns by that pixel; it does not reflow the row. `#`
+     is the deliberate exception at 51 px: that is 35 px of content, which is what the shipped
+     `.cnum { width: 54px }` at the shipped gutter was already sized for, because a channel number
+     is up to four characters on a real lineup and the round's stand-in numbers must not set it.
+
+       1 Order 61 (▲▼ 22)   2 In Ravilo 64 (switch 44, heading wraps)   3 # 51   4 Channel auto
+       5 Type 86 (menu 70)   6 Category 126 (field 110)   7 Guide 80   8 Status 174 (button 158)
+
+     Status is 174 and not the 160 the markup declared because `.btn` is `white-space: nowrap`: a
+     squeezed *Remove from layout* spills its own label past its border.
+     `.lineup .cnum { width: 54px }` above is on a `<td>`, not on the header row, so under fixed
+     layout it is inert here and still does its job inside the phone tier's card. */
+  .lineup thead th:nth-child(1) { width: 61px; }
+  .lineup thead th:nth-child(2) { width: 64px; }
+  .lineup thead th:nth-child(3) { width: 51px; }
+  .lineup thead th:nth-child(5) { width: 86px; }
+  .lineup thead th:nth-child(6) { width: 126px; }
+  .lineup thead th:nth-child(7) { width: 80px; }
+  .lineup thead th:nth-child(8) { width: 174px; }
+
+  /* 641–1279 SCROLLS IN THE 1280 SHAPE. 920 px is the width the table has at a 1280 window (the
+     card's content box is 922 px), so this is not a new number: it is that shape, held down to 641
+     so the columns do not reflow on the way and the name field is the same 205 px at every width
+     above 640. `.ltv-tablebox { overflow-x: auto }` above is what then scrolls it inside the card
+     instead of widening the page; at 1280 exactly, `width: 100%` and this minimum are the same
+     920 px and there is nothing to scroll. It is `.ltv-tablebox > .lineup` and not `.lineup` so
+     that a table drawn outside the scrolling box can never be given a minimum it has nowhere to
+     overflow into. */
+  .ltv-tablebox > .lineup { min-width: 920px; }
+}
+
+/* ────────────────────────────────────────────────────────────────────────────────────────────────
    THE LINEUP ON A PHONE — `@media (max-width: 640px)`, the admin's existing narrow tier
    (wf.css:245). No new breakpoint. B4–B7 and A4's phone half, then option A's card.
 
