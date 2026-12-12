@@ -47,6 +47,7 @@ test.describe("Admin sign-in with single sign-on only (DEB-6523 FR-8)", () => {
     const s = await stubServer(page, ["Harbour ID"], false);
     await page.goto("/");
     await expect.poll(() => s.idp, { timeout: 10_000 }).toBe(1);
+    await page.waitForURL(`${IDP}**`);   // the route answered, but the navigation may not have committed yet: a goto now is interrupted by it
     await page.goto("/");   // a refusal, a failure or a cancel: the identity provider sent the browser back
     const button = page.getByRole("button", { name: "Sign in with Harbour ID" });
     await expect(button).toBeVisible();
