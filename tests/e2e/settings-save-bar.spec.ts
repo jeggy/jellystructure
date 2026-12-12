@@ -28,12 +28,13 @@ async function openSettings(page: Page, tab: string) {
 
 /**
  * One edit on Download tools that Save sends: Bazarr on, at an address the server does not hold.
- * Other specs leave Bazarr enabled at the mock's address, so the baseline is read, not assumed;
+ * Other specs leave Bazarr enabled at the mock's address, and a fresh server can hold it disabled with
+ * a URL (the hidden input is still filled), so the baseline is read, not assumed, hidden or not;
  * the returned function types it back, which is what makes the tab clean again.
  */
 async function editBazarr(page: Page) {
   const wasOn = await page.locator("#bazarr-url").isVisible();
-  const was = wasOn ? await page.locator("#bazarr-url").inputValue() : "";
+  const was = await page.locator("#bazarr-url").inputValue();
   if (!wasOn) await page.locator("#bazarr-enabled-toggle").click();
   await page.locator("#bazarr-url").fill("http://bazarr-edited:6767");
   return async () => {
