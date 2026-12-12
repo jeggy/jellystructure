@@ -103,6 +103,7 @@ submission) · any change to the Mac app.
 
 1. **HiDPI under X11.** Java 2D reads `GDK_SCALE`/`GDK_DPI_SCALE`; whether the sandbox forwards them from a scaled
    desktop is unverified here (no HiDPI display). If not, the launcher can derive `-Dsun.java2d.uiScale` from Xft.dpi.
+   **Closed 2026-12-12 by FR-R333-8** (the amendment below, DEB-8300).
 2. **The window class.** `StartupWMClass` names AWT's default (the main class); giving the window the app id would
    need `--add-opens java.desktop/sun.awt.X11` and a reflective write, which a Mac build would warn about. Lean: leave
    it — the desktop file's field exists for exactly this mapping.
@@ -221,3 +222,89 @@ are superseded by:
 
 If acceptance 4 still shows no icon, the cause is that session's icon cache or `XDG_DATA_DIRS`, not the package.
 That goes back to DEB-5246 as a note to the owner, not as more code.
+
+## Amendment 2026-12-12 — the window comes up at the desktop's scale (DEB-8300)
+
+> Found on DEB-8279, the aarch64 Flatpak on a MacBook under Fedora Asahi (KDE Plasma 6 on Wayland). Tróndur on
+> DEB-8300, 2026-12-12: *"do it, next in the Ravilo queue."* This closes **Open question 1** with a promise.
+
+**What was measured.** The built-in display runs at **1.7×** (`kscreen-doctor`: physical 3024×1890, logical
+1779×1112). KWin is set to let X11 apps scale themselves (`kwinrc [Xwayland] Scale=1.7`), and it publishes that as
+`Xft.dpi: 163` (163 ÷ 96 ≈ 1.70). Ravilo runs on XWayland, because the manifest grants `x11` and not `wayland` (D5). Its
+TestDriver `info` reads `window=1280x800 … scale=1.0`. So the window is 1280×800 *physical* pixels, about 60 % of the
+size of every other app on that screen; Brave, beside it in the DEB-8279 screenshot, is at full size. Nothing in the app
+or the launcher (`flatpak/ravilo`) reads `Xft.dpi`, `GDK_SCALE` or `sun.java2d.uiScale` today. The JDK's own detection
+reads `GDK_SCALE` (integers only) and GNOME's `scaling-factor` setting, and on this KDE session it found neither. This
+answers the half of Open question 1 that was unverified. A Wayland desktop does not forward its scale to X11 apps
+through those variables. It forwards it through `Xft.dpi`, and only when it wants the app to draw at that scale. When the
+compositor scales the window itself (KDE's *Scaled by the system*, GNOME's default for X11 apps), `Xft.dpi` stays at 96.
+
+Nothing here is aarch64's. Any KDE Wayland session with fractional scaling shows it, and so does an X11 Plasma or GNOME
+session whose only scale signal is `Xft.dpi`.
+
+**FR-R333-8 — On Linux, the window comes up at the scale the desktop asks X11 apps to draw at.** At start-up the app
+takes **one** scale from the first of these that is set and valid, in this order, and uses it for the whole session:
+
+1. **The user's explicit override, which always wins.** That is `sun.java2d.uiScale` given to the JVM. The Flatpak way to
+   set it, for example `flatpak override --user --env=JAVA_TOOL_OPTIONS=-Dsun.java2d.uiScale=1.25 net.jebster.Ravilo`
+   or a variable the engineer names, is written in the Flatpak section of `ravilo-desktop/README.md`. A value the
+   user sets is used as given, even below 1.
+2. **`GDK_SCALE`** in the environment, when it is a whole number of 1 or more. That is the JDK's own variable, and
+   Plasma's and GNOME's X11 sessions set it to agree with `Xft.dpi`.
+3. **`Xft.dpi` ÷ 96.** The value comes from the X server's resource database (the root window's `RESOURCE_MANAGER`), or
+   from XSETTINGS `Xft/DPI` when the resource is absent. A result below 1.0 is taken as 1.0, and a result above 4.0 as
+   4.0.
+4. Otherwise **1.0**, which is today's behaviour.
+
+**A fractional scale stays fractional.** 163 dpi draws at 1.70 (±0.05). It is not rounded to 1 or 2. Ravilo has no
+separate text size, so a desktop's text-only enlargement that raises `Xft.dpi` (GNOME's *Large text*) enlarges Ravilo as
+a whole. Chromium-based browsers do the same on X11.
+
+**Two sources are never multiplied.** One scale is chosen, and the JDK's own detection must not apply on top of it. On a
+session where the compositor already scales the X11 window, `Xft.dpi` is 96 and Ravilo draws at 1.0. The window ends up
+the size of the desktop's other apps either way, never twice that size.
+
+**The window fits the screen.** The default window stays **1280×800 logical** (`WindowBounds`). At 1.7 that is
+2176×1360 physical pixels. A saved size from FR-R328-5 is also logical, and it may have been saved at 1.0 when the
+window was maximised. Whichever size the window opens at is shrunk to fit the work area of the screen it opens on,
+at the new scale. The 360×600 minimum (FR-R337-11) still holds, and a saved position that is still on a display is
+kept.
+
+The scale is read once, at start-up. Moving the window to a monitor with a different scale, or changing the desktop's
+scale while Ravilo runs, applies on the next start. X11 has one `Xft.dpi` for all monitors, so a mixed-scale
+multi-monitor desktop gets one scale for all of them. That is a limitation, not a defect.
+
+**How it is built is the engineer's choice.** Either the app's start-up decides the scale before AWT initialises (Java 2D
+reads `sun.java2d.uiScale` once), or the launcher (`flatpak/ravilo`) passes it in. Running natively on Wayland would also
+meet this FR. That path is not closed, but it is not cheap: the Flatpak jlinks the runtime's stock OpenJDK 21 (D2), which
+has no Wayland toolkit (D5). It would mean shipping the JetBrains Runtime as a build source and running Compose on its
+Wayland toolkit, and the manifest's `--socket=x11` would become `--socket=wayland` plus `--socket=fallback-x11`. If that
+path is taken, it amends D2 and D5 here first. Whichever path is taken, no `finish-args` permission is added for this
+FR. **The Mac app is unchanged.** macOS gives AWT the Retina scale itself, and none of these sources exists there.
+
+**Acceptance (FR-R333-8):**
+1. A desktop JVM test of the choice, written as a pure function of (override, `GDK_SCALE`, `Xft.dpi`). It checks:
+   - each source wins over the ones below it;
+   - 163 → 1.70 ±0.05, 96 → 1.0, 72 → 1.0, 480 → 4.0;
+   - empty, zero, negative and malformed values fall through to the next source;
+   - an override of 0.9 is kept as 0.9.
+
+   A second test covers the window. A saved 3024×1890 at 1.7 on a 1779×1112-logical work area opens inside that work
+   area, and the minimum holds.
+2. On `lab-kde` with the display above 1× and *Apply scaling themselves*, the Flatpak from the fix's commit reports
+   `scale=` equal to `Xft.dpi` ÷ 96 (±0.05). With no saved bounds, a first start opens the window at 1280×800
+   logical, and text in a screenshot is the same height as a Qt or Chromium app beside it. If the lab cannot run
+   KDE on Wayland with a scale, an X11 Plasma session with `Xft.dpi` set to 163 exercises the same path, and the verdict
+   says which one ran.
+3. On the same session set to *Scaled by the system*, Ravilo reports `scale=1.0` and the window is the size of the other
+   apps there, not twice that size.
+4. A GNOME control: at 1× it reports `scale=1.0`. At 2× on Wayland with GNOME's defaults, the window is the logical size
+   of GNOME's own apps, not double. The verdict records the `scale=` it read and `Xft.dpi`.
+5. With the override from the README set to 1.25 on the KDE session from step 2, Ravilo reports `scale=1.25`.
+6. A window that was maximised at 1.0, then started on a session at 1.7, opens inside the work area.
+7. On the MacBook from DEB-8279, if the board ticks it: the window opens at the desktop's scale, compared beside Brave
+   as in the DEB-8279 screenshot. This is the original report. If the device is not ticked, steps 2 to 6 stand for it
+   and the verdict says so.
+
+Open question 1 is closed by this amendment. The 2026-10-12 *"HiDPI on a real display"* owed test is the same thing,
+and acceptance 2 to 7 now covers it.
