@@ -199,7 +199,9 @@ faults the round found in the same change.
     column widths that disagree with their content (Type is declared 86 px around a 110 px select).
   - Between 641 and 1279 px, the table may scroll sideways inside its card, but it never widens the page.
   - **The name field is never squeezed to make room (added 2026-12-12, after the first build, `435f89141`).**
-    - At every width above 640 px, the channel name field is at least 200 px wide.
+    - At every width above 640 px, the channel name field is at least 200 px wide. On a station's row, the 200 px is the
+      name's slot: the radio mark and the field together (the field itself is about 183 px). The mark is part of how a
+      station's name reads, and shrinking Category to buy 17 px for the field alone would cost a field someone types into.
     - Between 641 and 1279 px, the table scrolls in the shape it has at 1280; it is not crushed to its minimum first.
     - Why: the first build set `.lineup .nameinput { width: 0 }`. That made the Channel column, the only `<th>` without a
       declared width, absorb the whole squeeze. The name field came out at 124 px at 1280, and at 42 px between 641 and
