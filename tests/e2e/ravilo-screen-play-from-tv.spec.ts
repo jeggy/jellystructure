@@ -446,11 +446,14 @@ test.describe("DEB-4661 — Ravilo on a Samsung TV plays from its own remote", (
     await expect(page.locator("#pk-tabs b.on")).toHaveCount(1);
     await expect(rows).toHaveCount(5);                       // one row per language
     expect(await names()).toEqual(["Dansk", "English", "Deutsch", "Svenska", "Norsk"]);
-    const flags = await rows.evaluateAll((els) => els.map((e) => {
+    const flagImgs = () => rows.evaluateAll((els) => els.map((e) => {
       const img = e.querySelector("img.pkr-flag") as HTMLImageElement | null;
       return img ? { src: img.getAttribute("src"), loaded: img.naturalWidth > 0 } : null;
     }));
-    expect(flags, "each flag is the packed PNG, and it loaded").toEqual(["dk", "gb", "de", "se", "no"].map((cc) => ({ src: `flags/${cc}.png`, loaded: true })));
+    // The picker sets each flag's src and does not wait for the PNG (a flag a frame late is fine on a TV), so `loaded` is polled; an
+    // image that 404s or will not decode never flips and still fails here. FR-21 asks for five flags with naturalWidth > 0, not at first paint.
+    expect((await flagImgs()).map((f) => f?.src), "each flag is the packed PNG").toEqual(["dk", "gb", "de", "se", "no"].map((cc) => `flags/${cc}.png`));
+    await expect.poll(async () => (await flagImgs()).map((f) => f?.loaded), { message: "each flag PNG loaded" }).toEqual([true, true, true, true, true]);
 
     await expect(rows.nth(0).locator("i")).toHaveText("E-AC-3 Atmos 5.1");   // the secondary line
     await expect(rows.nth(2).locator("i")).toHaveText("E-AC-3 5.1");
