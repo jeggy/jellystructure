@@ -1,0 +1,287 @@
+/* ================================================================================================
+   search-request.css — the round's own rules, on top of the shipped Ravilo stylesheets.
+
+   Round slug `search-request`, 2026-12-13. Surfaces: the Android TV (1920 x 1080 stage = 960 x 540
+   dp), the Android phone (Pixel 9, 412 x 915 dp) and the desktop window at 1280.
+
+   Loaded AFTER design/ravilo/ravilo.css, design/ravilo/mobile/ravilo-phone.css and the two desktop
+   stylesheets, so every colour, radius, weight, font and easing in these pictures is the shipped
+   one: --bg, --bg-2, --card, --card-2, --ink, --ink-soft, --ink-dim, --line, --accent, --accent-2,
+   --grad, --ring, --ring-glow, --tile-radius, --row-gap, --ease. Nothing here redefines one.
+
+   NOTHING here is production CSS. design/ravilo/ is reference only — no Gradle task consumes it —
+   so these rules are a specification of intent for the Compose port, which is why every hex, px,
+   weight and radius is written out rather than left to the implementer.
+
+   WHAT IS REUSED, not authored here. Every number below is read out of SearchScreen.kt, Tile.kt,
+   RequestScreen.kt or the shipped stylesheet, so a promotion is an addition and not a restyle:
+     - the page frame, app bar, 76 px search bar, `.gridhead`/`.gridhead.small`, `.pgrid`,
+       `.grid-row` (6 flexible cells, 24 px gap), `.tile.poster`, `.tile.seeall` and its
+       `.sa-ic`/`.sa-tx`/`.sa-n`, `.crow`/`.crow-head`, `.screen-end`  — design/ravilo/ravilo.css;
+     - the focus treatment: a 4 px `--ring` plus scale(1.07) on a tile (`.tile.focused`), and the
+       inverted `--ink` fill on a chip or nav item. SKILL-house.md allows those two and no third;
+     - the phone's `.srch`/`.fld`/`.srchmeta`/`.txgrid`/`.tile`/`.poster`/`.tlabel`/`.tsub`
+       — design/ravilo/mobile/ravilo-phone.css;
+     - the desktop's `.gside`/`.ghb`/`.seg`/`.sfield`/`.nav`/`.pad`/`.rh`/`.grid`/`.po`
+       — design/ravilo/desktop-directions.css.
+
+   WHAT THIS ROUND ADDS to the shipped system, and the whole of it:
+     1. `.sr-badge` — the request tile's live status badge, on the poster. Compose already draws
+        it (`Tile`'s `episodeBadge` + `episodeBadgeColor`, which `RequestTile` colours by
+        acquisition status); ravilo.css has no equivalent because its own request tile puts the
+        status in the subline instead (`.rstat`). The hexes are the shipped ones out of
+        `discoverStatusColor`, carried in the markup, not here.
+     2. `.searchbar.focused` — a focus ring on the search field. Compose draws one (a 3 dp
+        `focusRing` on the 60 dp field, SearchScreen.kt) and `ravilo.css` has NO rule for it at
+        all, so the mockup's field is the one focusable thing on that page that does not show it is
+        focused. R350 FR-8 says every focusable thing shows it is focused. Reported as a gap in the
+        shipped mockup, not fixed there by this round.
+     3. `.sr-fail` — FR-4's one line with Try again, in the group's place.
+     4. `.sr-crow` — the Request group's own top margin, so it reads as a group rather than a
+        fourth row of the grid above it.
+     5. The canvas: `.sr-band`, `.sr-note`, `.sr-ladder`, `.sr-fold`, `.sr-press`. Canvas only;
+        none of it is part of the product and none of it is ever promoted.
+
+   CANVAS RULES HELD: dark ink (#12141b body, #262a35 secondary) for every label on the light-gray
+   backdrop; light text only inside the dark frames. No content-visibility. No backdrop-filter —
+   ravilo.css's own `.rstat` and `.tile.land .play span` use it and this round draws neither; the
+   status badge below is a flat fill at the same alpha instead, and the REPORT says so. No large
+   blur. NO INFINITE ANIMATION: ravilo.css's `.rstat .dot` pulses and `.spin` rotates for ever, and
+   this round draws neither — a static badge carries the same words.
+   ================================================================================================ */
+
+/* ---- the canvas -------------------------------------------------------------------------------
+   The shipped stylesheets both declare `html, body { height:100%; overflow:hidden }` and the TV
+   one positions `#stage` fixed, because each is written for ONE screen filling the window. A frame
+   strip needs the document to scroll and each frame to sit in flow, so the two declarations are
+   re-made here and the stage geometry is re-declared verbatim on a class. The numbers are copied
+   from ravilo.css's `#stage`; nothing is invented. */
+html, body { height: auto; overflow: visible; background: #e8e9ee; }
+body { font-family: 'Sora', sans-serif; margin: 0; padding: 32px; }
+
+.sr-frames { display: flex; flex-direction: column; gap: 40px; align-items: flex-start; }
+.sr-frame { background: #e8e9ee; }
+
+/* ---- the annotation band (canvas) ---- */
+.sr-band { width: 1920px; max-width: 100%; padding: 0 0 16px; color: #12141b; }
+.sr-band-h { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.sr-band-h b { font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -.5px; color: #12141b; }
+.sr-tag { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: .12em;
+  text-transform: uppercase; padding: 4px 10px; border-radius: 7px; color: #262a35;
+  background: rgba(18,20,27,.07); border: 1px solid rgba(18,20,27,.16); }
+.sr-band-notes { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; }
+.sr-note { font-size: 16px; line-height: 1.45; color: #262a35; }
+.sr-note b { color: #12141b; font-weight: 600; }
+.sr-note.warn { color: #7a2318; font-weight: 600; }
+
+/* ---- the TV stage. Geometry copied from ravilo.css `#stage` (1920 x 1080, --bg, column). ---- */
+.sr-stage { position: relative; width: 1920px; height: 1080px; background: var(--bg); color: var(--ink);
+  display: flex; flex-direction: column; overflow: hidden; border-radius: 10px;
+  box-shadow: 0 24px 60px -24px rgba(0,0,0,.6); }
+/* The long case is drawn at its full height with the 1080 fold marked, because the thing it has to
+   show — that the Request group is three Downs away — is BELOW the fold and a 1080 crop would
+   prove the opposite of what is true. */
+.sr-stage.tall { height: auto; }
+.sr-tv { display: flex; align-items: flex-start; }
+.sr-fold { position: absolute; left: 0; right: 0; top: 1080px; height: 0; border-top: 2px dashed rgba(255,255,255,.55); z-index: 50; }
+/* The label's gutter: canvas, beside the picture, never over it. */
+.sr-foldlab { position: relative; width: 170px; flex: none; align-self: stretch; }
+.sr-foldlab span { position: absolute; left: 14px; top: 1080px; transform: translateY(-50%);
+  font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 15px; font-weight: 700;
+  letter-spacing: .1em; line-height: 1.5; color: #262a35; }
+.sr-foldlab::before { content: ""; position: absolute; left: 0; top: 1080px; width: 12px; height: 0;
+  border-top: 2px dashed rgba(18,20,27,.45); }
+
+/* `.screen` in ravilo.css pulls the page up under the app bar by -92 px and clips it; the Search
+   page sits under the same bar, so the same offset applies here. `.searchscreen`'s own 120 px
+   padding-top (ravilo.css) is what puts the title clear of it. */
+.sr-screen { position: relative; flex: 1; min-height: 0; margin-top: -92px; overflow: hidden; }
+.sr-stage.tall .sr-screen { overflow: visible; flex: none; }
+/* `.screen-end`'s shipped 120 px exists so the last row can scroll clear of the bottom of a 1080
+   screen; on a tall frame it would be 120 px of empty canvas under the picture, so these frames
+   carry a smaller one and say so. It is NOT a change to the page. */
+.sr-end { height: 40px; }
+
+/* The page title row: ravilo.css's `.gridhead` with Clear at its end (R365 — on a TV Clear is a
+   focusable control reached by Right from the field; it is drawn unfocused in every frame). */
+.sr-clear { margin-left: auto; font-size: 22px; color: var(--accent-2); font-family: 'Sora', sans-serif; }
+.searchbar .sq { display: inline-flex; align-items: center; }
+.sr-caret { display: inline-block; width: 3px; height: 30px; margin-left: 3px; background: var(--accent); }
+
+/* ADDITION 2 — the field's focus ring. 4 px of --ring, as every other focusable thing on a TV
+   draws (Compose uses 3 dp at the field, which is this ring at the stage's 2x). */
+.searchbar.focused { border-color: var(--ring); box-shadow: 0 0 0 4px var(--ring), 0 18px 44px rgba(0,0,0,.55); }
+
+/* The count line sits under the field; `.gridhead.small` is the shipped head and carries an h2. */
+.sr-count h2 { font-family: 'Sora', sans-serif; font-size: 20px; font-weight: 400; color: var(--ink-soft); letter-spacing: 0; }
+
+/* ADDITION 4 — the Request group. `.crow` already carries the row gap; the Request group gets a
+   little more air and a hairline above it, because it is a group of a different KIND from the
+   library's groups and the page should say so without a word. */
+.sr-crow { margin-top: 10px; padding-top: 26px; border-top: 1px solid var(--line); }
+.sr-crow .crow-head { padding-bottom: 14px; }
+
+/* ADDITION 1 — the status badge on the poster. Geometry from Tile.kt's episodeBadge (top-start,
+   10 px in at the stage's scale, radius 7, 13 px bold); the colour comes from the markup, which
+   carries `discoverStatusColor`'s own hex at the shipped 0.92 alpha. Flat, not glass: a
+   backdrop-filter breaks the render (PROCESS.md) and the shipped Compose badge is a flat fill. */
+.sr-badge { position: absolute; top: 12px; left: 12px; z-index: 4; color: #fff;
+  font-family: 'Sora', sans-serif; font-size: 16px; font-weight: 700; letter-spacing: .2px;
+  padding: 5px 11px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.45);
+  font-variant-numeric: tabular-nums; }
+
+/* ADDITION 3 — FR-4's failure. ONE line, Try again beside it, and it never takes focus: it is
+   drawn unfocused in every frame of this round, and the REPORT says which press reaches it. */
+.sr-fail { display: flex; align-items: center; gap: 20px; margin: 0 64px; padding: 20px 26px;
+  border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.sr-fail-tx { font-size: 22px; color: var(--ink-soft); }
+.sr-fail-btn { font-size: 20px; font-weight: 600; color: var(--ink); padding: 10px 22px;
+  border-radius: 11px; background: rgba(255,255,255,.10); border: 1px solid var(--line); }
+.sr-fail-btn.focused { background: var(--ink); color: #0a0c13; border-color: transparent; box-shadow: 0 0 0 4px var(--ring); }
+
+/* The See all cell's own glyph sizes, where `.tile.seeall` leaves them to the content. */
+.tile.seeall .sa-tx { text-align: center; padding: 0 14px; line-height: 1.15; }
+
+/* ADDITION 6 — room for the focus scale above a grid row.
+   `.tile.focused` is scale(1.07) (ravilo.css), which on a 388 px poster grows it ~13 px upward,
+   and `.pgrid .grid-row` has NO top padding — so a focused tile in the first row of a group draws
+   its ring THROUGH that group's heading. The first render of this round did exactly that under
+   "Available to request" and it reads at 1x as an underline on the heading. ravilo.css's own
+   `.track` already carries `padding: 20px 64px` for this reason and the grid was simply never
+   given the same; Compose carries it as `raviloTrackPadV` (20 dp) on the search grid's
+   contentPadding. 20 px here is that number, not a new one. A gap in the shipped mockup, reported
+   rather than fixed there. */
+.pgrid .grid-row { padding-top: 20px; }
+
+/* ---- the press rail (canvas) — the Downs from the field, drawn beside the frame it describes. */
+.sr-press { position: absolute; left: 10px; top: 0; bottom: 0; width: 44px; z-index: 60; pointer-events: none; }
+.sr-press i { position: absolute; left: 0; width: 44px; height: 44px; border-radius: 50%;
+  background: #ffd27a; color: #2a1c00; font-family: 'Space Grotesk', sans-serif; font-weight: 700;
+  font-size: 22px; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 6px 18px rgba(0,0,0,.5); font-style: normal; }
+
+/* ---- the press ladder (canvas) ---- */
+.sr-ladder { border-collapse: collapse; font-family: 'Sora', sans-serif; font-size: 16px; color: #262a35; background: #fff;
+  border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px -14px rgba(18,20,27,.4); }
+.sr-ladder th, .sr-ladder td { padding: 13px 18px; text-align: center; border-bottom: 1px solid rgba(18,20,27,.1); }
+.sr-ladder tr:first-child th { font-family: 'Space Grotesk', sans-serif; font-size: 17px; font-weight: 700;
+  color: #12141b; background: rgba(18,20,27,.05); }
+.sr-ladder th.k { text-align: left; font-weight: 600; color: #12141b; white-space: nowrap; }
+.sr-ladder td { font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; }
+.sr-ladder td.ok { color: #10603f; background: rgba(45,212,154,.14); }
+.sr-ladder td.bad { color: #7a2318; background: rgba(227,85,78,.14); }
+
+/* The strings study is the same plate, but its cells are STRINGS and must be read at the size the
+   product sets them, so the figure sizes here are the TV's own: 29 px for the group heading
+   (`.crow-head h2`) and 22 px for the failure line (`.sr-fail-tx`). */
+.sr-strings { max-width: 1920px; }
+.sr-strings td.sr-str { font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 600;
+  color: #12141b; text-align: left; white-space: nowrap; }
+.sr-strings td.sr-str:nth-child(4) { font-family: 'Sora', sans-serif; font-size: 18px; font-weight: 400; color: #262a35; }
+.sr-strings td.sr-str b { font-weight: 700; color: #12141b; }
+.sr-strings th.k { font-size: 15px; }
+
+/* ---- the phone. The bezel and screen are ravilo-phone.css's `.phone`/`.screen` geometry
+   (412 x 915, radius 46), re-declared on a class because that file positions `#fit` fixed. ---- */
+.sr-phone { position: relative; width: 412px; flex: none; }
+.sr-ph-screen { position: relative; width: 412px; height: 915px; border-radius: 30px; overflow: hidden;
+  background: var(--bg); color: var(--ink); display: flex; flex-direction: column;
+  box-shadow: 0 0 0 10px #15171d, 0 0 0 12px #2a2d36, 0 26px 60px -20px rgba(0,0,0,.6); }
+.sr-ph-scroll { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.sr-phone.tall .sr-ph-screen { height: auto; }
+.sr-phone.tall .sr-ph-scroll { overflow: visible; }
+.sr-ph-q { flex: 1; min-width: 0; font-size: 14.5px; color: var(--ink); font-family: 'Sora', sans-serif; }
+.srch .clr { display: flex; align-items: center; }
+
+/* The phone's group heading: the same 12 px uppercase-free secondary line the page already uses
+   for its count (`.srchmeta`), because the phone has no 2nd-level heading of its own on Search. */
+.sr-ph-head { padding: 14px 18px 8px; font-family: 'Space Grotesk', sans-serif; font-size: 17px;
+  font-weight: 700; letter-spacing: -.2px; color: var(--ink); }
+/* Scoped to the phone frame, NOT to `.sr-ph-head +`: the failed state draws no heading (see
+   sr-kit.js), so an adjacent-sibling selector would have left the block unstyled at 412 dp. */
+.sr-phone .sr-fail { margin: 14px 18px 0; padding: 14px 16px; gap: 12px; flex-wrap: wrap; border-radius: 12px; }
+.sr-phone .sr-fail-tx { font-size: 13.5px; }
+/* `min-height: 46px` is the fix for a defect only the measured note caught: at 9 px of vertical
+   padding this button rendered 35 dp tall, under the 46 dp touch floor the house rules set for a
+   thumb. The padding alone cannot be trusted to clear it — the line box changes with the language,
+   and Faroese's "Royn aftur" wrapped the block to two rows — so the floor is declared, not derived.
+   The measurement in the band is read back out of the picture and must now say it clears. */
+.sr-phone .sr-fail-btn { font-size: 13.5px; padding: 9px 16px; border-radius: 9px;
+  min-height: 46px; display: inline-flex; align-items: center; box-sizing: border-box; }
+
+.sr-ph-nav { flex: none; height: 74px; display: flex; align-items: center; border-top: 1px solid var(--line);
+  background: var(--bg); }
+.sr-ph-nav b { flex: 1; text-align: center; font-size: 11.5px; font-weight: 600; color: var(--ink-dim); }
+.sr-ph-nav b.on { color: var(--ink); }
+
+/* The phone's poster is the shipped `.poster`; `.ini` is a 30 px INITIALS span there, and this
+   round sets a whole title over it instead (the stand-in artwork is a gradient, and a poster with
+   nothing on it cannot be told from a missing one). At 30 px a title is wider than the cell, and
+   `.txgrid`'s `1fr` columns are min-content-floored — so the first render blew the grid out past
+   the 412 dp bezel and clipped the third column's label. The size below is the TV `.tt`'s role at
+   the phone's scale; `min-width: 0` is what actually lets the column be 1fr.
+   NOTE for the port: this is a property of the MOCKUP's stand-in artwork and of nothing else. The
+   product draws a real poster image here and no text at all. */
+.sr-phone .txgrid .tile { min-width: 0; }
+.sr-phone .poster { min-width: 0; }
+.sr-phone .poster .ini { font-size: 13px; line-height: 1.16; letter-spacing: -.2px;
+  white-space: normal; text-align: center; padding: 0 7px; }
+.sr-win .po .a span { white-space: normal; text-align: center; }
+
+/* ---- the See all cell, phone and desktop. The TV has `.tile.seeall`; neither of the other two
+   stylesheets has an equivalent, so the same dashed plate is specified for both. ---- */
+.sr-seeall { display: flex !important; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; background: linear-gradient(160deg, var(--card-2), var(--card)) !important;
+  border: 2px dashed var(--line); }
+.sr-seeall .sa-ic { font-size: 22px; color: var(--accent-2); }
+.sr-seeall .sa-tx { font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 600; color: var(--ink);
+  text-align: center; padding: 0 8px; line-height: 1.2; }
+.sr-seeall .sa-n { font-size: 11.5px; color: var(--ink-dim); }
+
+/* ---- the desktop window. `.win` in desktop-directions.css is 1200 x 760 with a sidebar; the
+   brief asks for 1280, so the width is the brief's and every other number is the file's. ---- */
+.sr-win { position: relative; width: 1280px; height: 800px; display: grid;
+  grid-template-columns: 236px minmax(0, 1fr); overflow: hidden; border-radius: 10px;
+  background: var(--bg); color: var(--ink); font-family: 'Sora', sans-serif; font-size: 13px;
+  box-shadow: 0 24px 60px -24px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.12); }
+.sr-win.tall { height: auto; }
+.sr-side { display: flex; flex-direction: column; gap: 10px; padding: 0 10px 10px;
+  background: var(--bg-2); border-right: 1px solid var(--line); }
+.sr-side .ghb { height: 44px; display: flex; align-items: center; padding: 0 4px; }
+.sr-side .ghb .tt { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 16px; letter-spacing: -.3px; color: var(--ink); }
+.sr-sfield { height: 32px; }
+.sr-sic { font-size: 14px; color: var(--ink-dim); }
+.sr-sfield span:last-child { color: var(--ink); font-weight: 600; }
+.sr-who { margin-top: auto; display: flex; align-items: center; gap: 9px; padding: 8px 6px; }
+.sr-av { width: 28px; height: 28px; border-radius: 50%; background: var(--grad); color: #fff;
+  font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
+.sr-nm { font-size: 13px; font-weight: 600; color: var(--ink); }
+.sr-sub { font-size: 11.5px; color: var(--ink-dim); }
+.sr-win .main { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.sr-win .ghb.center { height: 44px; display: flex; align-items: center; justify-content: center;
+  border-bottom: 1px solid var(--line); }
+.sr-win .ghb.center .tt { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.sr-main-scroll { flex: 1; min-height: 0; overflow: hidden; }
+.sr-win.tall .sr-main-scroll { overflow: visible; }
+.sr-win .po .a { font-size: 13px; }
+.sr-win .sr-fail { margin: 0; padding: 14px 16px; border-radius: 12px; }
+.sr-win .sr-fail-tx { font-size: 13.5px; }
+.sr-win .sr-fail-btn { font-size: 13px; padding: 8px 15px; border-radius: 8px; }
+.sr-win .sr-badge { top: 8px; left: 8px; font-size: 11px; padding: 3px 7px; border-radius: 6px; }
+.sr-phone .sr-badge { top: 7px; left: 7px; font-size: 10.5px; padding: 3px 7px; border-radius: 6px; }
+
+/* NOT changed, and the reason is worth writing down. `.po` keeps its shipped `width: 138px;
+   flex: none` inside `.grid`'s wider auto-fill cell, so the desktop's posters sit left in their
+   cells with uneven gutters — which LOOKS like a mockup bug beside `.grid .al { width: auto }`
+   one line above it. It is not: Compose draws the same thing. `GridCells.Adaptive(138.dp)` makes
+   the CELL at least 138 dp and `Tile` draws `DESK_POSTER_W = 138.dp` fixed inside it, so a wide
+   window leaves exactly this gutter in the product. Giving `.po` `width: auto` here made the
+   posters 200 px wide, pushed the request row's labels out of the 800 px window and closed the
+   gap the product actually has. The mockup is right; the picture keeps it. */
+
+/* The desktop's count line: SearchScreen.kt's 13 sp `colors.textSecondary` on a computer. The
+   shipped mockup has `.meta-l` for exactly this role but never declares it (it is used in
+   ravilo-desktop.js and missing from both desktop stylesheets), so the rule is written out here.
+   Another gap in the shipped reference, reported rather than fixed there. */
+.sr-desk-count { font-family: 'Sora', sans-serif; font-size: 13px; color: var(--ink-dim);
+  margin: 18px 0 10px; }

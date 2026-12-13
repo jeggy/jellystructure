@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search also finds what you can request &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders, built from sr-data.js through sr-kit.js.
+
+  One document, parameterised, rather than one document per picture:
+      ?s=tv | phone | desk     the surface, AND which stylesheet is loaded
+      &opt=a | b | c           the option for decision 1
+      &set=states | shared | study
+      &lang=en | da | fo       the strings study only
+
+  THE SURFACE IS THE PARAMETER THAT MATTERS, because it selects the stylesheet. The three Ravilo
+  surfaces have SEPARATE stylesheets with the SAME token names and DIFFERENT values
+  (SKILL-house.md: "a token copied from one into the other is a defect"), and both of them declare
+  bare `html, body` and `:root` rules. Loading two at once would let one answer for the other's
+  tokens and the picture would be a blend of two systems rather than either. One surface per run.
+
+  THE VIEWPORT IS THE FRAME. The TV stage is 1920 x 1080 and is rendered at --viewport 1920x1240
+  (the annotation band takes the rest); the phone at 412 wide; the desktop window at 1280. A frame
+  is screenshotted by its own element, so the viewport only has to be big enough not to reflow it.
+
+  LINKED, NOT COPIED: ../../ravilo/ravilo.css, ../../ravilo/mobile/ravilo-phone.css and the two
+  desktop stylesheets are the shipped reference stylesheets. Every token, component, radius, weight
+  and font in these pictures is the one Sjúrður ports from, and the three faces resolve to
+  design/app/fonts/ with no copy and no network reference — render-design.sh answers ravilo.css's
+  Google Fonts @import from design/app/fonts/ itself (DEB-2922), so this page carries NO CSP meta
+  and needs none. (DEB-8443's brief says a `file:`-only CSP is required for TV frames; that was
+  true of the rounds before DEB-2922 and is not true now. PROCESS.md wins and the REPORT says so.)
+  The round's own stylesheet always loads last, so it extends the shipped system and never
+  precedes it.
+
+  Opened by hand in a browser this page works exactly as the renderer sees it.
+-->
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var s = q.get('s') || 'tv';
+    var opt = q.get('opt') || 'a';
+    var set = q.get('set') || 'states';
+    var lang = q.get('lang') || 'en';
+    document.documentElement.lang = lang;
+    /* Aurora is the default TV skin and the phone's default dark one. The round draws one skin:
+       the placement question is a layout question and holds in all five (the REPORT says which
+       states were skipped and why). */
+    document.documentElement.setAttribute('data-skin', 'aurora');
+    if (s === 'phone') document.write('<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">');
+    else if (s === 'desk') {
+      document.write('<link rel="stylesheet" href="../../ravilo/desktop-directions.css">');
+      document.write('<link rel="stylesheet" href="../../ravilo/desktop/ravilo-desktop.css">');
+    } else document.write('<link rel="stylesheet" href="../../ravilo/ravilo.css">');
+    document.write('<link rel="stylesheet" href="search-request.css">');
+    window.SROPT = { s: s, opt: opt, set: set, lang: lang };
+  })();
+</script>
+</head>
+<body>
+<div class="sr-frames" id="frames"></div>
+
+<script src="sr-data.js"></script>
+<script src="sr-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var O = window.SROPT, S = window.SR, K = window.SRKit;
+  K.setLang(O.lang);
+  var root = document.getElementById('frames');
+  var o = S.OPTIONS[O.opt];
+
+  /* A frame: the annotation band (dark ink on the light backdrop) over the screen itself. The
+     element's id IS the PNG's name — render-design.sh --all names each file after it, and the
+     owner's card is built from those names, so they are the brief's `<option>-<state>` exactly. */
+  function frame(id, bandSpec, html, press) {
+    var d = document.createElement('div');
+    d.className = 'sr-frame';
+    d.id = id;
+    d.innerHTML = K.band(bandSpec) + html;
+    root.appendChild(d);
+    if (press) placePressRail(d);
+    return d;
+  }
+
+  /* The press rail: one numbered pip per Down from the field, placed AFTER layout at the real top
+     of the group that press lands on — measured from the drawing, never written by hand, so a pip
+     cannot disagree with the picture it sits on. Canvas, not product.
+
+     The order is DEB-5842 FR-5's page order, which is document order here: every `[data-zone]` in
+     the stage, one press each, and the title grid contributes one per drawn row because each row
+     is its own zone element. */
+  function placePressRail(frameEl) {
+    var stage = frameEl.querySelector('.sr-stage');
+    if (!stage) return;
+    var zones = stage.querySelectorAll('[data-zone]');
+    if (!zones.length) return;
+    var rail = document.createElement('div');
+    rail.className = 'sr-press';
+    var base = stage.getBoundingClientRect().top;
+    Array.prototype.forEach.call(zones, function (z, i) {
+      var pip = document.createElement('i');
+      pip.textContent = String(i + 1);
+      /* Centred on the zone's own poster row, not its heading, because that is what takes focus. */
+      pip.style.top = Math.round(z.getBoundingClientRect().top - base + 34) + 'px';
+      pip.setAttribute('data-zone-name', z.getAttribute('data-zone'));
+      rail.appendChild(pip);
+    });
+    stage.appendChild(rail);
+  }
+
+  var P = 'search-request-';
+
+  /* ============================================================================================
+     TV
+     ============================================================================================ */
+  function tvFrames() {
+    var reqCap = S.requestTileCap('tv');
+    var lanternGrid = S.titleGrid('lantern', 'tv', O.opt);
+    var nightGrid = S.titleGrid('night', 'tv', O.opt);
+    var lanternReq = S.requestRow('lantern', 'tv');
+
+    /* (a) — the field focused, keyboard down. */
+    frame(P + O.opt + '-tv-lantern-field', {
+      title: 'Option ' + O.opt.toUpperCase() + ' · ' + o.name + ' — “lantern”, focus on the field',
+      tag: 'TV · 1920 x 1080 (960 x 540 dp) · the brief’s state (a)',
+      notes: [
+        { text: '<b>' + S.LIBRARY.lantern.length + '</b> library titles, <b>' + lanternReq.total + '</b> request results drawn of ' + S.REQUESTS.lantern.length + ' returned.' },
+        { text: '<i>Lanternfall</i> (2021) came back from the request service as already in the library and is <b>left out</b> of the group (FR-3).' },
+        { text: 'The field shows its focus ring; the keyboard is down (R350 — OK raises it).' },
+        { text: 'Request group reached in <b>' + (o.requestAbove ? 1 : Math.ceil(lanternGrid.items.length / lanternGrid.cols) + 1) + ' Down ' + (o.requestAbove ? 'press' : 'presses') + '</b>.' }
+      ]
+    }, K.tvScreen({ query: 'lantern', opt: O.opt, focus: 'field' }));
+
+    /* (b) — focus on the first Request tile, with the presses from the field annotated. */
+    var rows = Math.ceil(lanternGrid.items.length / lanternGrid.cols) + (lanternGrid.truncated ? 0 : 0);
+    var presses = o.requestAbove ? 1 : rows + 1;
+    frame(P + O.opt + '-tv-lantern-tile', {
+      title: 'Option ' + O.opt.toUpperCase() + ' · ' + o.name + ' — “lantern”, focus on the first Request tile',
+      tag: 'TV · the brief’s state (b) · ' + presses + ' Down ' + (presses === 1 ? 'press' : 'presses') + ' from the field',
+      notes: [
+        { text: 'The numbered pips are <b>canvas, not product</b>: each one marks the group a Down from the field lands on.' },
+        { text: 'The focused tile draws the shipped ring — 4 px of <code>--ring</code> and scale(1.07), <code>.tile.focused</code>.' },
+        { text: 'OK here opens the title’s request page (R171); Back returns to this tile (FR-5, as R295 does for a library result).' },
+        { text: 'The badge words are the shipped ones: <i>Requested</i>, <i>Fetching · 42%</i>, <i>Failed</i>. A title nobody has asked for carries <b>no badge</b> — RequestScreen.kt dropped that badge on 2026-07-05.' }
+      ]
+    }, K.tvScreen({ query: 'lantern', opt: O.opt, focus: 'tile' }), true);
+
+    /* (c) — the long case, drawn tall with the fold marked. */
+    var nightRows = Math.ceil(nightGrid.items.length / nightGrid.cols);
+    var nightPresses = o.requestAbove ? 1 : nightRows + 1;
+    var html = K.tvScreen({ query: 'night', opt: O.opt, focus: 'field' });
+    frame(P + O.opt + '-tv-night-field', {
+      title: 'Option ' + O.opt.toUpperCase() + ' · ' + o.name + ' — “night”, the long case, focus on the field',
+      tag: 'TV · the brief’s state (c) · full page height, the 1080 fold marked',
+      notes: [
+        { text: '<b>' + S.LIBRARY.night.length + '</b> library titles — ' + (nightGrid.truncated ? 'the page draws <b>' + nightGrid.items.length + '</b> and a <i>See all titles</i> cell for the other ' + nightGrid.hidden : 'the page draws all ' + nightGrid.items.length) + '.' },
+        { text: 'Request group reached in <b>' + nightPresses + ' Down ' + (nightPresses === 1 ? 'press' : 'presses') + '</b>' + (nightPresses <= 3 ? ' — inside FR-5’s three.' : ' — <b>over</b> FR-5’s three.') , warn: nightPresses > 3 },
+        { text: 'It sits below the fold whatever the option: the press that reaches it is what scrolls it into view, and FR-5 counts presses, not pixels.' }
+      ]
+    }, html, true);
+
+    /* (d) — the request service failed. */
+    frame(P + O.opt + '-tv-lantern-failed', {
+      title: 'Option ' + O.opt.toUpperCase() + ' · ' + o.name + ' — “lantern”, the request service failed',
+      tag: 'TV · the brief’s state (d) · FR-4',
+      notes: [
+        { text: 'The library’s three results are <b>unaffected</b> — FR-2 and FR-4 both.' },
+        { text: 'One line in the group’s place, with <i>Try again</i>. <b>It never takes focus on arrival</b> — which is why it is drawn unfocused — and one Down from ' + (o.requestAbove ? 'the <b>field</b>' : 'the <b>last library row</b>') + ' puts focus on <i>Try again</i> (SearchScreen.kt’s <code>failureFR</code>).' },
+        /* No task id in the rendered text: a drawing carries neither a number nor a DEB-n
+           (PROCESS.md invariant 5), and the annotation band is part of the PNG. The spec this
+           sentence is about is named in the REPORT, which is prose and may cite it. */
+        { text: 'The library’s count line <b>stays</b>: the library answered and only the request service did not. The rule that blanks the count applies to a failed <i>library</i> search, which this is not.' },
+        { text: 'New string: “' + K.esc(S.STR.failed_line.en) + '” — it names no service, no plugin and no status code (constitution rule 12).' }
+      ]
+    }, K.tvScreen({ query: 'lantern', opt: O.opt, state: 'failed', focus: 'field' }), true);
+
+    /* (e) — request results only. Drawn once: with no library grid there is nothing for the group
+       to sit above or below, so all three options render the identical frame. */
+    if (O.opt === 'a') {
+      frame(P + 'tv-harbour', {
+        title: '“harbour” — request results only, every option',
+        tag: 'TV · the brief’s state (e) · identical in A, B and C',
+        notes: [
+          { text: 'No library result at all, so there is no title grid for the Request group to sit above or below: <b>the three options draw the same frame</b> and it is drawn once.' },
+          { text: '<b>No</b> <i>No results for “harbour”</i> sentence — FR-4: it shows only when the library’s groups <b>and</b> the Request group are all empty.' },
+          { text: 'One Down from the field reaches the group, in every option.' }
+        ]
+      }, K.tvScreen({ query: 'harbour', opt: O.opt, focus: 'field' }), true);
+    }
+  }
+
+  /* ============================================================================================
+     TV — the shared reference frame (f) and the press ladder (the study)
+     ============================================================================================ */
+  function sharedFrames() {
+    frame(P + 'tv-lantern-theo', {
+      title: '“lantern” as Theo, who may not request',
+      tag: 'TV · the brief’s state (f) · one reference frame, the same for every option',
+      notes: [
+        { text: '<b>No Request group</b>: no heading, no tiles, no See all, no failure line, and no second query goes out for him at all (FR-1).' },
+        { text: 'The page is today’s page, exactly. Nothing about this frame differs between the three options, which is why there is one of it.' },
+        { text: 'The title grid is <b>not capped</b> for him either — the cap exists to bring the Request group within three presses, and he has no Request group.' }
+      ]
+    }, K.tvScreen({ query: 'lantern', opt: 'b', viewer: 'theo', focus: 'field' }));
+  }
+
+  function studyFrames() {
+    var d = document.createElement('div');
+    d.className = 'sr-frame';
+    d.id = P + 'press-ladder';
+    d.innerHTML = K.band({
+      title: 'Downs from the field to the Request group',
+      tag: 'study · every option against every combination of groups',
+      notes: [
+        { text: 'Each cell is the number of Down presses from the field. Green is inside FR-5’s three; red is over it.' },
+        { text: 'The page’s D-pad order is the shipped one: the field, then the genre chips, then the People row, then the title grid — one press per group, and <b>one press per drawn row</b> of the grid.' },
+        { text: 'No library content appears here: the cells name <b>groups</b>, which is what the ladder is about.' }
+      ]
+    }) + K.pressLadder();
+    root.appendChild(d);
+
+    /* The strings study: the two candidate headings and the failure line, in all three languages,
+       at the TV's own type size, so the longest string is drawn rather than promised. */
+    var langs = [['en', 'English'], ['da', 'Dansk (draft)'], ['fo', 'Føroyskt (draft)']];
+
+    /* Which language is longest, per string, COUNTED rather than claimed. The first render's band
+       asserted "Danish is the longest in two of the four and English in one" and put the Danish
+       failure line at 42 characters. Both were wrong: the line is 43, and Faroese — not English or
+       Danish — is longest in the fourth string. The sentence had been written to make a point about
+       the "Faroese always wins" assumption and then not checked against the data it sits on. */
+    var keys = ['group', 'group_alt', 'failed_line', 'see_all_titles'];
+    var winner = {}, longest = { n: 0 };
+    keys.forEach(function (k) {
+      var best = null;
+      langs.forEach(function (L) {
+        var s = S.STR[k][L[0]], n = s.length;
+        if (!best || n > best.n) best = { lang: L[0], label: L[1], n: n, s: s };
+        if (n > longest.n) longest = { lang: L[0], label: L[1], n: n, s: s, key: k };
+      });
+      winner[k] = best;
+      (winner.byLang = winner.byLang || {})[best.lang] = (winner.byLang[best.lang] || 0) + 1;
+    });
+    var tally = langs.filter(function (L) { return winner.byLang[L[0]]; })
+      .map(function (L) { return '<b>' + L[1].replace(/ \(draft\)/, '') + '</b> in ' + winner.byLang[L[0]] + ''; })
+      .join(', ');
+    var rowsHtml = langs.map(function (L) {
+      K.setLang(L[0]);
+      return '<tr><th class="k">' + L[1] + '</th>'
+        + '<td class="sr-str">' + K.esc(K.t('group')) + '</td>'
+        + '<td class="sr-str">' + K.esc(K.t('group_alt')) + '</td>'
+        + '<td class="sr-str">' + K.esc(K.t('failed_line')) + ' &nbsp;<b>' + K.esc(K.t('try_again')) + '</b></td>'
+        + '<td class="sr-str">' + K.esc(K.t('see_all_titles')) + '</td></tr>';
+    }).join('');
+    K.setLang(O.lang);
+    var e = document.createElement('div');
+    e.className = 'sr-frame';
+    e.id = P + 'strings';
+    e.innerHTML = K.band({
+      title: 'The new strings, in all three languages',
+      tag: 'study · decision 3 · Danish and Faroese are drafts',
+      notes: [
+        { text: 'Four new strings. Column 2 is the <b>recommended</b> heading, column 3 the alternative the round drew beside it.' },
+        { text: 'Longest of the three languages, counted per string: ' + tally + ' of the four. No one language wins them all, so <b>each is drawn rather than assumed</b>.' },
+        { text: 'The longest string in the round is the <b>' + longest.label.replace(/ \(draft\)/, '') + '</b> ' + (longest.key === 'failed_line' ? 'failure line' : 'heading') + ' at <b>' + longest.n + ' characters</b> — “' + K.esc(longest.s) + '”. Even that one <b>fits on a single line at 412 dp</b> — the phone frames in Danish and Faroese both show it. What puts the failure block on two rows at that width is <i>Try again</i> wrapping below the line, not the line itself.' },
+        { text: 'Every one of them holds constitution rule 12: none names the service, a plugin, a protocol or a status code.' }
+      ]
+    }) + '<table class="sr-ladder sr-strings"><tr><th></th><th>Group heading (recommended)</th>'
+      + '<th>Group heading (alternative)</th><th>The failure line</th><th>The grid’s own cell</th></tr>'
+      + rowsHtml + '</table>';
+    root.appendChild(e);
+  }
+
+  /* ============================================================================================
+     Phone (g) and desktop (h)
+     ============================================================================================ */
+  /* The file-name suffix. English frames carry none, so `c-phone-lantern` is the brief's picture
+     and `c-phone-failed-fo` says what it is without anyone opening it. */
+  var sfx = O.lang === 'en' ? '' : '-' + O.lang;
+
+  /* A measured note, written into the band AFTER layout. A number in a report that nobody can see
+     measured is a claim; this one is evidence, and it cannot drift from the picture it describes
+     because it is read out of it. */
+  function measureNote(frameEl, sel, label, floor) {
+    var el = frameEl.querySelector(sel);
+    var note = document.createElement('span');
+    note.className = 'sr-note';
+    if (!el) { note.textContent = label + ': not drawn in this frame.'; }
+    else {
+      var r = el.getBoundingClientRect();
+      var h = Math.round(r.height), w = Math.round(r.width);
+      var under = floor && h < floor;
+      note.className = 'sr-note' + (under ? ' warn' : '');
+      note.innerHTML = label + ': <b>' + w + ' x ' + h + ' dp</b>'
+        + (floor ? (under ? ' — <b>under the ' + floor + ' dp touch floor</b>' : ' — clears the ' + floor + ' dp touch floor') : '');
+    }
+    frameEl.querySelector('.sr-band-notes').appendChild(note);
+  }
+
+  function phoneFrames() {
+    var r = S.requestRow('lantern', 'phone');
+    frame(P + O.opt + '-phone-lantern' + sfx, {
+      title: 'Option ' + O.opt.toUpperCase() + ' · ' + o.name + ' — the phone, “lantern”',
+      tag: 'phone · Pixel 9 · 412 x 915 dp · the brief’s state (g)',
+      notes: [
+        { text: 'Three columns (<code>.txgrid</code>), so one row’s worth is <b>' + S.requestTileCap('phone') + ' tiles and the See all cell</b> — decision 2 read at the phone’s own column count, not the TV’s.' },
+        { text: 'No D-pad here: a thumb scrolls, so the placement question is only about <b>order</b>, and the order is the page’s.' },
+        { text: 'The group heading is a real heading on the phone (17 px Space Grotesk 700); the TV’s <code>.crow-head h2</code> has no phone equivalent in the shipped stylesheet.' }
+      ]
+    }, K.phoneScreen({ query: 'lantern', opt: O.opt }).replace('class="sr-phone"', 'class="sr-phone tall"'));
+
+    frame(P + O.opt + '-phone-failed' + sfx, {
+      title: 'Option ' + O.opt.toUpperCase() + ' · ' + o.name + ' — the phone, the request service failed',
+      tag: 'phone · the brief’s state (g) · FR-4',
+      notes: [
+        { text: 'The same one line and <i>Try again</i> at 412 dp, ' + (o.requestAbove ? '<b>above</b>' : 'under') + ' the library’s untouched results. Neither string wraps at this width, in any of the three languages.' },
+        { text: 'The failure line and <i>Try again</i> are drawn at their real width here; the two measurements below are read out of this picture after layout, not written by hand.' }
+      ]
+    }, K.phoneScreen({ query: 'lantern', opt: O.opt, state: 'failed' }).replace('class="sr-phone"', 'class="sr-phone tall"'));
+    var f = document.getElementById(P + O.opt + '-phone-failed' + sfx);
+    measureNote(f, '.sr-fail-btn', 'Try again', 46);
+    measureNote(f, '.sr-fail', 'The failure block');
+  }
+
+  function deskFrames() {
+    frame(P + O.opt + '-desk-lantern' + sfx, {
+      title: 'Option ' + O.opt.toUpperCase() + ' · ' + o.name + ' — the desktop, “lantern”, in the real window',
+      tag: 'desktop · 1280 wide · the brief’s state (h)',
+      notes: [
+        { text: 'The whole window, as the brief asks: the sidebar, its own search field (R337 — <b>the page has no field of its own</b> on a computer), the title bar and the page.' },
+        /* Derived, not asserted: the first render's band said "six fit at 1280" while the picture
+           drew five cells, because the sentence was written by hand and `SURFACE.desk.cols` is 5. */
+        { text: 'The grid is <code>GridCells.Adaptive(138.dp)</code>, so the row length is the window’s. <b>' + S.SURFACE.desk.cols + '</b> cells fit at 1280 with the 236 px sidebar, so the Request row is ' + (S.requestTileCap('desk')) + ' tiles and the <i>See all</i> cell.' },
+        { text: 'A computer’s tile does not grow when focused (R337) — the ring alone says where the keyboard is, and no frame here is focused.' }
+      ]
+    }, K.deskScreen({ query: 'lantern', opt: O.opt })); /* NOT tall: the brief asks for the real window, and the real window is 800 high whatever
+          the page puts in it. */
+  }
+
+  if (O.set === 'shared') sharedFrames();
+  else if (O.set === 'study') studyFrames();
+  else if (O.s === 'phone') phoneFrames();
+  else if (O.s === 'desk') deskFrames();
+  else tvFrames();
+})();
+</script>
+</body>
+</html>

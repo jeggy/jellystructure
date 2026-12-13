@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search also finds what you can request — where the Request group sits — directions</title>
+<!--
+  Self-contained on purpose: this file is read on its own, away from the repository, so it carries
+  its own type and colour rather than linking a production stylesheet. The FRAMES link the shipped
+  Ravilo stylesheets; this document describes what they drew. Every number in it is read out of a
+  named PNG or out of sr-data.js, never written from memory.
+-->
+<style>
+  :root {
+    --ink: #12141b; --ink-2: #262a35; --ink-3: #4a5160;
+    --bg: #f2f3f7; --card: #ffffff; --line: #d8dbe4;
+    --hi: #5b4fd6; --ok: #0f7852; --warn: #8a5e05; --bad: #ad3528;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 28px 90px; background: var(--bg); color: var(--ink);
+    font-family: 'Sora', system-ui, -apple-system, sans-serif; font-size: 15px; line-height: 1.6;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.015em; margin: 0 0 6px; }
+  h2 { font-size: 20px; letter-spacing: -.01em; margin: 44px 0 10px; padding-top: 18px; border-top: 2px solid var(--line); }
+  h3 { font-size: 16px; margin: 24px 0 6px; }
+  p { margin: 0 0 12px; }
+  .lede { color: var(--ink-2); font-size: 16px; max-width: 72ch; }
+  code, .mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-size: .86em; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 18px; background: var(--card); }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); font-weight: 700; }
+  td.num { font-family: 'JetBrains Mono', monospace; white-space: nowrap; text-align: center; }
+  td.y { background: #e7f5ee; color: var(--ok); font-weight: 700; }
+  td.n { background: #fbe9e7; color: var(--bad); font-weight: 700; }
+  .rec { background: var(--card); border: 2px solid var(--hi); border-radius: 14px; padding: 18px 20px; margin: 18px 0; }
+  .rec .tag { display: inline-block; background: var(--hi); color: #fff; font-size: 11px; font-weight: 700;
+              letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 6px; margin-bottom: 8px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin: 14px 0; }
+  .ok { color: var(--ok); font-weight: 700; }
+  .no { color: var(--bad); font-weight: 700; }
+  .part { color: var(--warn); font-weight: 700; }
+  ul { margin: 0 0 12px; padding-left: 22px; }
+  li { margin-bottom: 5px; }
+  .k { font-weight: 700; }
+  .png { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Search also finds what you can request</h1>
+<p class="lede">Where the Request group sits on the one Search page, so the remote reaches it in
+three presses whatever the library found. Three placements drawn on the TV, the phone and the
+desktop, from one data file, with the press count measured rather than asserted.</p>
+
+<h2>What is fixed before any direction</h2>
+
+<ul>
+  <li><span class="k">The page is the shipped one.</span> Every frame links
+    <code>design/ravilo/ravilo.css</code>, <code>mobile/ravilo-phone.css</code> or the two desktop
+    stylesheets, so every token, tile, badge, radius and face in the pictures is the one Sjúrður
+    ports from. The round's own stylesheet loads last and only adds canvas furniture and the
+    <code>.sr-fail</code> block.</li>
+  <li><span class="k">The field, recent searches, the genre chips and the People row are untouched.</span>
+    The brief fences them, and no direction here redraws any of them.</li>
+  <li><span class="k">The tile is <code>RequestTile</code></span> — poster, title, year · genre ·
+    rating, and the live status badge, whose words are the shipped <code>acq.*</code> strings. A
+    title nobody has asked for carries <b>no badge</b>: <code>RequestScreen.kt</code> dropped that
+    one on 2026-07-05 and this round keeps it dropped.</li>
+  <li><span class="k">An <code>AVAILABLE</code> result is left out</span> (FR-3). <i>Lanternfall</i>
+    (2021) comes back from the request service and is filtered in one place,
+    <code>SR.requestRow()</code>, so no frame can disagree with another about it.</li>
+  <li><span class="k">A viewer who may not request sees nothing of this</span> (FR-1) —
+    <span class="png">search-request-tv-lantern-theo.png</span>, one frame, identical under all
+    three directions.</li>
+  <li><span class="k">No <i>No results</i> sentence while the Request group has tiles</span> (FR-4) —
+    <span class="png">search-request-tv-harbour.png</span>.</li>
+</ul>
+
+<h2>The three directions</h2>
+
+<p>They differ in exactly two fields of <code>sr-data.js</code>: how many rows of the library's title
+grid the Search page draws before its own <i>See all titles</i> cell, and whether the Request group
+is drawn above the grid or below it. Everything else about them is identical, which is what makes
+the comparison worth anything.</p>
+
+<table>
+  <tr><th>Direction</th><th>Title grid</th><th>Request group</th><th>Library-first order</th></tr>
+  <tr><td><span class="k">A</span> — Titles stop at two rows</td><td>2 rows, then <i>See all titles</i></td><td>below the grid</td><td class="ok">kept</td></tr>
+  <tr><td><span class="k">B</span> — Request above the titles</td><td>whole, uncapped</td><td>above the grid</td><td class="no">broken</td></tr>
+  <tr><td><span class="k">C</span> — Titles stop at one row</td><td>1 row, then <i>See all titles</i></td><td>below the grid</td><td class="ok">kept</td></tr>
+</table>
+
+<h2>How they compare: the press ladder</h2>
+
+<p>The page's D-pad order is DEB-5842 FR-5's — the field, then the genre chips, then the People row,
+then the title grid — one Down per drawn group, and <b>one Down per drawn row</b> of the grid. The
+brief's own queries ("lantern", "night") match no genre and no person, so they exercise only the
+easiest column of this table. The ladder is the round's answer to the question the brief actually
+asked, and it is drawn in <span class="png">search-request-press-ladder.png</span>.</p>
+
+<table>
+  <tr><th>What the search found</th><th>A</th><th>B</th><th>C</th></tr>
+  <tr><td>titles only (1 row)</td><td class="num y">2</td><td class="num y">1</td><td class="num y">2</td></tr>
+  <tr><td>titles only (3 rows — "night")</td><td class="num y">3</td><td class="num y">1</td><td class="num y">2</td></tr>
+  <tr><td>genres + titles (1 row)</td><td class="num y">3</td><td class="num y">2</td><td class="num y">3</td></tr>
+  <tr><td>genres + titles (3 rows)</td><td class="num n">4</td><td class="num y">2</td><td class="num y">3</td></tr>
+  <tr><td>genres + people + titles (1 row)</td><td class="num n">4</td><td class="num y">3</td><td class="num n">4</td></tr>
+  <tr><td>genres + people + titles (3 rows)</td><td class="num n">5</td><td class="num y">3</td><td class="num n">4</td></tr>
+  <tr><td>request results only ("harbour")</td><td class="num y">1</td><td class="num y">1</td><td class="num y">1</td></tr>
+</table>
+
+<p><span class="k">The brief's lean, A, is over three presses in three of the seven cases</span> —
+including <i>genres + titles</i>, which is an ordinary query like "drama". A is not wrong on the
+brief's own stand-in queries; it is wrong as soon as the query also matches a genre, which the brief
+never asked it to survive.</p>
+
+<p>There are two readings of FR-5 and the directions separate them:</p>
+<ul>
+  <li><span class="k">"However many library titles the search found."</span> C makes the press count
+    <b>independent of the title count</b> — one row is one row whether the library returned 3 or 14.
+    A does not: 3 presses at one row becomes 4 at three rows.</li>
+  <li><span class="k">"At most three Down presses."</span> Only <b>B</b> holds this in every
+    combination of groups. C holds it in every case except genres <i>and</i> people together.</li>
+</ul>
+
+<h2>What only the pictures showed</h2>
+
+<div class="box">
+  <p><span class="k">B's cost is not in the ladder — it is in the labelling.</span> The library's
+  count line ("3 results", "14 results") belongs to the title grid and has no heading of its own,
+  because on today's page the titles are the default content. Put the Request group above the grid
+  and that count line ends up sitting directly on top of <i>request</i> tiles, while the library's
+  own results appear below with nothing naming them at all. On the phone
+  (<span class="png">search-request-b-phone-lantern.png</span>) a viewer reads "3 results" and sees
+  three titles that are <b>not</b> in the library.</p>
+  <p>In B's failed state it stacks up three deep
+  (<span class="png">search-request-b-phone-failed.png</span>): "3 results", then the failure line,
+  then three unlabelled library posters.</p>
+</div>
+
+<div class="box">
+  <p><span class="k">The failure state had a contradictory heading, and the picture is what caught
+  it.</span> The first render drew the group heading <i>Available to request</i> directly above
+  <i>Couldn't check what you can request.</i> — the heading asserts the thing the line underneath
+  says it could not establish, and at three metres the two read as one sentence that argues with
+  itself. FR-4 asks for "one line in the group's place", and the group's place includes its heading.
+  <b>The failed state now draws no heading</b> on any of the three surfaces.</p>
+</div>
+
+<div class="box">
+  <p><span class="k">On the phone, <i>Try again</i> was 35 dp tall — under the 46 dp touch
+  floor.</span> The round measures that button out of its own rendered frame after layout rather
+  than asserting a padding, which is the only reason it was noticed. It now declares
+  <code>min-height: 46px</code> and the measurement in the band reads <b>102 × 46 dp — clears the
+  46 dp touch floor</b> (<span class="png">search-request-c-phone-failed-fo.png</span>). A padding
+  alone could not be trusted here: the line box changes with the language.</p>
+</div>
+
+<h2>The recommendation</h2>
+
+<div class="rec">
+  <span class="tag">Recommended</span>
+  <h3 style="margin-top:0">C — the title grid stops at one row</h3>
+  <p><span class="k">What it gives.</span> The library's results stay first and keep their count
+  line, the Request group is <b>two</b> presses from the field on every query the brief names — one
+  better than A everywhere — and the press count never moves with the number of titles found, which
+  is the invariant FR-5 is written around. It is the only direction that is both inside three
+  presses for every ordinary query <i>and</i> library-first.</p>
+  <p><span class="k">What it costs.</span> One row of titles on the Search page instead of two, with
+  the rest behind <i>See all titles</i> — on the TV that is 5 titles and a cell reading "9"
+  (<span class="png">search-request-c-tv-night-field.png</span>). And it is <b>4 presses</b>, not 3,
+  for the one combination where the query matches a genre and a person and a title at once.</p>
+</div>
+
+<p><span class="k">If "at most three" must hold with no exception</span>, B is the only direction
+that does it, and the labelling defect above is what you are buying. It is fixable — the library's
+titles would need a heading of their own when the Request group sits above them — but that is a
+change to DEB-5842's page, which this brief fences off, so it is Bárður's call and not this round's.</p>
+
+<p><span class="k">A is not recommended.</span> It is over three presses in three of seven cases,
+and in every case where it is inside three, C is inside it by one more press.</p>
+
+<h2>Decided rows</h2>
+
+<table>
+  <tr><th>Decision</th><th>The round's answer</th><th>Where it is drawn</th></tr>
+  <tr>
+    <td><span class="k">1 — where the Request group sits</span></td>
+    <td><b>C</b>: below the title grid, which stops at one row with its own <i>See all titles</i> cell.</td>
+    <td><span class="png">…-press-ladder.png</span>, and every <span class="png">…-c-…</span> frame</td>
+  </tr>
+  <tr>
+    <td><span class="k">2 — how many tiles before <i>See all</i></span></td>
+    <td>One row's worth <b>at each surface's own column count</b>, with the <i>See all</i> cell
+      taking the last cell of that row: <b>5 tiles</b> + See all on the TV, <b>2</b> + See all on
+      the phone (3 columns), <b>4</b> + See all on the desktop at 1280.</td>
+    <td>every state (a) frame</td>
+  </tr>
+  <tr>
+    <td><span class="k">3 — the group's heading</span></td>
+    <td><b><i>Available to request</i></b>. The alternative drawn beside it was <i>Not in your
+      library yet</i>, which is accurate but phrases the group as an absence; the recommended one
+      says what the viewer can do, which is what constitution rule 12 asks for.</td>
+    <td><span class="png">…-strings.png</span></td>
+  </tr>
+</table>
+
+<h2>New strings</h2>
+
+<p>Four. Danish and Faroese are drafts and need a review pass, as DEB-5836's did. None of them names
+the service, a plugin, a protocol or a status code (constitution rule 12). Counted rather than
+assumed: English is longest in one of the four, Danish in two, Faroese in one — no one language wins
+them all. The longest is the Danish failure line at 43 characters, and it still fits on one line at
+412 dp.</p>
+
+<table>
+  <tr><th>Key</th><th>English</th><th>Dansk (draft)</th><th>Føroyskt (draft)</th></tr>
+  <tr><td class="mono">search.request_group</td><td>Available to request</td><td>Kan anmodes</td><td>Kann biðjast um</td></tr>
+  <tr><td class="mono">search.request_failed</td><td>Couldn't check what you can request.</td><td>Kunne ikke se efter, hvad du kan anmode om.</td><td>Kundi ikki kanna, hvat tú kanst biðja um.</td></tr>
+  <tr><td class="mono">search.see_all_titles</td><td>See all titles</td><td>Se alle titler</td><td>Síggj allar heitir</td></tr>
+  <tr><td class="mono">(shipped) <span class="mono">try_again</span></td><td>Try again</td><td>Prøv igen</td><td>Royn aftur</td></tr>
+</table>
+
+<p><i>See all</i> on the Request group's last cell is the shipped <code>see_all</code> string and is
+not new. The key names above are this round's suggestion, not a decision: the keys are Sjúrður's.</p>
+
+<h2>Every state the recommended direction holds</h2>
+
+<table>
+  <tr><th>State</th><th>PNG</th><th>What it shows</th></tr>
+  <tr><td>(a) TV, "lantern", field focused</td><td class="png">search-request-c-tv-lantern-field.png</td><td>library first, Request group 2 Downs away</td></tr>
+  <tr><td>(b) TV, "lantern", first Request tile focused</td><td class="png">search-request-c-tv-lantern-tile.png</td><td>the shipped focus ring; the press pips</td></tr>
+  <tr><td>(c) TV, "night", the long case</td><td class="png">search-request-c-tv-night-field.png</td><td>5 titles + "9" behind <i>See all titles</i>; still 2 Downs</td></tr>
+  <tr><td>(d) TV, request service failed</td><td class="png">search-request-c-tv-lantern-failed.png</td><td>one line, <i>Try again</i>, no heading, library untouched</td></tr>
+  <tr><td>(e) TV, "harbour", request only</td><td class="png">search-request-tv-harbour.png</td><td>no <i>No results</i> sentence; one frame for all three directions</td></tr>
+  <tr><td>(f) TV, as Theo</td><td class="png">search-request-tv-lantern-theo.png</td><td>no Request group at all</td></tr>
+  <tr><td>(g) phone, 412 dp</td><td class="png">search-request-c-phone-lantern.png, -failed.png</td><td>3 columns; 2 tiles + See all</td></tr>
+  <tr><td>(g) phone, the two drafts</td><td class="png">…-c-phone-failed-da.png, -fo.png</td><td>the longest strings drawn, and the 46 dp floor cleared</td></tr>
+  <tr><td>(h) desktop 1280, in the window</td><td class="png">search-request-c-desk-lantern.png</td><td>the real shell, sidebar and its own field</td></tr>
+</table>
+
+<h2>Open, and not this round's to close</h2>
+
+<ul>
+  <li><span class="k">The genres + people + titles combination.</span> No direction that keeps the
+    library first is inside three presses there, because three groups above the Request group is
+    already three presses before it is reached. Closing it means changing DEB-5842's page — merging
+    the genre and People rows into one zone, or letting one of them not take focus — which is
+    outside this brief.</li>
+  <li><span class="k">B's unlabelled library grid</span>, if B is picked: the titles would need a
+    heading they do not have today.</li>
+  <li><span class="k">The <i>Fetching</i> badge's amount.</span> The brief names <i>Lanternfall 2</i>
+    as "downloading" but the shipped badge is <code>acq.fetching</code> = "Fetching · {amount}",
+    which needs a figure the brief does not give. <b>42 % is this round's assumption</b> and nothing
+    else depends on it.</li>
+  <li><span class="k">The mockup and the shipped tile disagree about where status goes.</span>
+    <code>ravilo.css</code>'s own <code>.rtile</code> puts it in the subline with a pulsing dot;
+    the shipped Compose <code>RequestTile</code> puts it on the poster as <code>episodeBadge</code>.
+    The brief says <code>RequestTile</code>, so these pictures draw the shipped form. The divergence
+    is reported, not fixed in either file.</li>
+</ul>
+
+</div>
+</body>
+</html>
