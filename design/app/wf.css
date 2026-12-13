@@ -2222,6 +2222,75 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
   .rc-item .rcp-mi-bad, .rc-item .rcp-mi-bad .mi-ic { color: var(--bad); opacity: 1; }
 }
 
+/* ══ FR-3a · a MOUSE keeps ▲ ▼ ✕ and the drag handle on the narrow row ═════════════════════════
+   Owner decision, 2026-12-13 (`a2ddfb8b`); the 2026-12-13 amendment in
+   specs/requirements/settings-age-ratings-and-ai-fit-a-phone.md. Promoted by hand from
+   design/incoming/2026-12-12-settings-cards-at-laptop-widths/laptop-pointer.css.
+
+   WHY. The switch above is the LIST's width (680 px), not the window's, and Settings is a
+   three-column page: the list is 418 px at a 1280 window and 578 at 1440. So every laptop window
+   narrower than about 1542 px draws the two-line row above and loses the one-click ▲ ▼ ✕ and the
+   drag handle a mouse has always had there. Two lines are right for a finger and wrong for a
+   trackpad, and the two can be told apart: `@media (pointer: fine)`.
+
+   The two-line layout STAYS. This changes only what sits at the right-hand end of line 1 — the ⋯ on
+   a touch screen, the grip and the 24 px ▲ ▼ ✕ on a mouse. One DOM still serves every case, nothing
+   is added to Settings.kt, and a touch device is untouched.
+
+   SPECIFICITY AND ORDER. Six of these rules answer a rule of EQUAL specificity inside the
+   `@container rclist (max-width: 679px)` block above, so this block has to come AFTER it in the
+   file; a container query changes nothing about the cascade, and neither does a media query nested
+   in one. Each rule carries the same selector shape as the one it answers, rather than a heavier
+   selector, so a reader can see what it overrides. `.rc-item .rc-btn` is the one lift: the narrow
+   block's 44 px square is a bare `.rc-btn`, and the shipped 24 px square it restores is a bare
+   `.rc-btn` too, ~1500 lines earlier. */
+@container rclist (max-width: 679px) {
+  @media (pointer: fine) {
+
+    /* The row advertises drag again. `draggable` and its five handlers never went away (the narrow
+       block only stopped saying so with the cursor), so this is the whole of "draggable". */
+    .rc-item { cursor: grab; }
+
+    /* The grip comes back. The narrow block hides it with
+       `.rc-item:active .rc-grip, .rc-grip { display: none }` — the first of those two selectors is
+       the heavier one, so it is the one that has to be answered; `.rc-grip`'s own `cursor: grab`
+       and `.rc-item:active .rc-grip`'s `cursor: grabbing` are ~1500 lines earlier and untouched. */
+    .rc-item:active .rc-grip, .rc-item .rc-grip { display: inline; }
+
+    /* The ⋯ is a touch control and this is not a touch screen. It is the only thing that leaves.
+       Two classes, not one: detail.css loads AFTER wf.css and repeats
+       `.menu-wrap { display: inline-flex }` at one class, which is the same lift every `.rcp-*`
+       rule above carries (DEB-8267, FR-5). */
+    .rc-item .rcp-more { display: none; }
+
+    /* ▲ ▼ ✕ come back, on LINE 1, at the right. `order: 2`, between `.rcp-head` (1) and
+       `.rcp-meta` (3): the head is `flex: 1 1 0` so it contributes nothing to where the line
+       breaks, the 78 px of buttons stay beside it, and the chips keep their own line. `order: 8`,
+       which the desktop restore gives this same selector, would put them after `.rcp-meta` and
+       maroon them on a third line. `margin-left: auto` is the shipped declaration and still
+       applies; with the head growing there is no free space for it to eat, so the buttons sit hard
+       against the right edge. The child combinator is load-bearing — a bare `.rc-actions` loses to
+       `.rc-item > .rc-actions { order: 8 }` above. */
+    .rc-item > .rc-actions { display: flex; order: 2; }
+
+    /* The SHIPPED 24 px square, value for value from `.rc-btn` (~line 659): 24 / 24 / 6px / .74rem.
+       `line-height` is restored to `normal` because the shipped rule sets none and the narrow
+       block's `line-height: 44px` would otherwise keep the glyph on a 44 px line inside a 24 px
+       box. A 44 px tap target beside a mouse pointer is the thing this undoes. */
+    .rc-item .rc-btn {
+      width: 24px; height: 24px; border-radius: 6px;
+      font-size: .74rem; line-height: normal;
+    }
+
+    /* With 24 px buttons a 44 px tap line is incoherent: the row would be half again as tall as the
+       shipped desktop row it is now a wrapped version of. Both values are the shipped ones —
+       `.rc-item`'s own `padding: 10px 12px` (~line 627) and no min-height on the head at all — so
+       line 1 of this row is the shipped row's own height, and line 2 is the only thing added. */
+    .rc-item { padding: 10px 12px; }
+    .rcp-head { min-height: 0; }
+  }
+}
+
 /* FR-4 · a disabled menu item — *Move to top* and *Move up* on row 1, *Move down* on the last row.
    The same treatment as the shipped `.rc-btn.dis` (~line 555), the pair of values verbatim, so a
    disabled action in the menu and a disabled ▲ on the desktop row read as the same state. It is

@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Verbatim from src/wasmJsMain/resources/index.html line 5, and NOT decoration: under
+     `isMobile: true` Chromium falls back to a 980 px layout width without it and then SCALES the
+     whole page to fit the viewport. The 375 frame came out laid out at 980 px and shrunk to 38 %
+     the first time this rig was rendered coarse. -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The age-rating row&rsquo;s `pointer` rules &mdash; promotion rig</title>
+<!--
+  frames.html — the promotion rig for FR-3a: a mouse keeps ▲ ▼ ✕ and the drag handle on the narrow
+  age-rating row. Owner decision 2026-12-13 (`a2ddfb8b`).
+
+  WHAT MAKES THIS A CHECK AND NOT A RE-RENDER. The source round
+  (design/incoming/2026-12-12-settings-cards-at-laptop-widths/) linked its own laptop-pointer.css
+  for the `pointer` frames. THERE IS NO ROUND STYLESHEET HERE. The only stylesheets are the three
+  production files, in the order src/wasmJsMain/resources/index.html links them —
+  wf.css, app.css, detail.css — plus this rig's own `rnd-*` canvas furniture. So anything these
+  pictures show is drawn by what is now in wf.css, under detail.css, and nothing else.
+
+  WHY detail.css IS LINKED AND THE SOURCE ROUND DID NOT LINK IT. detail.css loads AFTER wf.css and
+  repeats `.menu-wrap { display: inline-flex }` and `.menu-item` at ONE class. The last promotion
+  (DEB-8267, FR-5) was found by the e2e spec drawing the ⋯ on a 1920 px desktop row for exactly that
+  reason, and the fix was to lift every `.rcp-*` rule to two classes. FR-3a hides the ⋯ again, from
+  a later block, so the same trap is live and the rig has to be able to see it. Every other
+  stylesheet index.html links after wf.css was read: detail.css is the only one that carries a
+  `.rc-*`, `.rcp-*`, `.menu-wrap`, `.menu-btn` or `.menu-item` selector at all.
+
+  QUERY
+    ?w=1280             the promoted row inside the REAL three-column Settings page at a 1280 px
+                        window — the window the decision is about. `.rc-list` is 418 px there, far
+                        below the 680 px switch width, so the two-line layout is on and FR-3a is
+                        what decides the right-hand end of line 1.
+    ?w=375              the phone. The ⋯ has to still be there.
+    ?theme=light        the light theme.
+
+  THE POINTER IS THE BROWSER'S, NOT A CLASS. `scripts/render-design.sh` has no touch flag, so the
+  375 frame is rendered by render-coarse.mjs beside this file — a prototype, per PROCESS.md, which
+  opens the same Docker image with `hasTouch: true, isMobile: true`. Every frame prints what
+  `matchMedia` actually answered in the readout below, so a picture drawn under the wrong pointer
+  cannot pass for one drawn under the right one.
+
+  EVERY NUMBER COMES FROM data.js (a verbatim copy of the source round's laptop-data.js), and the
+  shell and page markup are transcribed child for child from Shell.kt and Settings.kt, as in the
+  source round.
+-->
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../app/detail.css">
+<link rel="stylesheet" href="canvas.css">
+</head>
+<body class="rnd-body">
+<div class="rnd-strip" id="frames"></div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var q     = new URLSearchParams(location.search);
+  var W     = parseInt(q.get('w') || '1280', 10);
+  var THEME = q.get('theme') === 'light' ? 'light' : 'dark';
+  var SUF   = THEME === 'light' ? '-light' : '';
+  var D     = window.LAP;
+  var root  = document.getElementById('frames');
+
+  if (W <= 980) document.body.style.padding = '26px 0 60px';
+
+  /* ══════════════════════════════════════════════════════════ the shell, from Shell.kt ═══════ */
+
+  /* PROCESS.md trap 1: every SVG id is minted from a counter, because a paint server defined in a
+     `display: none` subtree is never resolved and every LATER reference to that id then paints
+     nothing — in a visible frame, and not reproducibly when that frame is opened alone. */
+  var gradN = 0;
+  var MARK =
+    '<svg viewBox="12 20 76 76" aria-hidden="true" class="brand-mark" style="width:1.12em;height:1.12em;flex:none">' +
+    '<defs><linearGradient id="ptrJelly" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#7b6ef0"/><stop offset="1" stop-color="#3fb6f5"/></linearGradient></defs>' +
+    '<path d="M22 52 C22 24 78 24 78 52 C66 45 59 45 50 49 C41 45 34 45 22 52 Z" fill="url(#ptrJelly)"/>' +
+    '<g stroke="url(#ptrJelly)" stroke-width="4.5" stroke-linecap="round" fill="none">' +
+    '<path d="M33 51 q-5 12 1 20 q5 8 0 14" opacity=".9"/><path d="M44 52 q-4 13 1 21 q4 9 0 13" opacity=".72"/>' +
+    '<path d="M56 52 q4 13 -1 21 q-4 9 0 13" opacity=".72"/><path d="M67 51 q5 12 -1 20 q-5 8 0 14" opacity=".9"/>' +
+    '</g></svg>';
+  function mark() { gradN += 1; return MARK.replace(/ptrJelly/g, 'ptrJelly' + gradN); }
+
+  var CHEV = '<svg class="grp-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M6 9l6 6 6-6"/></svg>';
+
+  function navLink(label) {
+    var on = label === D.NAV.active;
+    return '<a class="nav' + (on ? ' active' : '') + '"><span class="l">' +
+      '<span class="ico"></span>' + label + '</span></a>';
+  }
+  function sidebar() {
+    return '<aside class="app-side">' +
+      '<div class="logo">' + mark() + ' Jellystructure</div>' +
+      '<button class="cmdk-pill"><span>&#8981; Search&hellip;</span><span class="kbd">&#8984;K</span></button>' +
+      D.NAV.pre.map(navLink).join('') +
+      D.NAV.groups.map(function (g) {
+        return '<div class="nav-group"><button type="button" class="group-label group-toggle">' +
+          g.label + CHEV + '</button><div class="nav-group-items">' +
+          g.items.map(navLink).join('') + '</div></div>';
+      }).join('') +
+      '<div class="rnd-sidefade"></div></aside>';
+  }
+  /** ≤ 980 px: the sidebar becomes a drawer and the topbar is what is drawn (Shell.kt). */
+  function topbar() {
+    return '<div class="app-topbar"><span class="burger">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>' +
+      '<span class="tb-logo">' + mark() + ' Jellystructure</span></div>';
+  }
+
+  /* ══════════════════════════════════════════ the Settings page, from Settings.kt ═════════════ */
+
+  /** settingsTabStripHtml() — in the DOM at every width, drawn only at ≤ 640 px. */
+  function tabStrip(active) {
+    return '<div class="set-tabwrap"><div class="set-tabs" role="tablist">' +
+      D.TABS.map(function (t) {
+        return '<button class="set-tab' + (t[0] === active ? ' on' : '') + '" role="tab"><span>' +
+          t[1] + '</span></button>';
+      }).join('') + '</div></div>';
+  }
+
+  /** settingsNavItemHtml() + showTab()'s three inline properties for the active item. */
+  function rail(active) {
+    return '<nav class="set-rail" style="width:160px;flex-shrink:0;position:sticky;top:88px;">' +
+      '<div style="display:flex;flex-direction:column;gap:2px;">' +
+      D.TABS.map(function (t) {
+        var on = t[0] === active;
+        return '<button class="settings-nav-item" style="display:flex;align-items:center;gap:6px;' +
+          'background:' + (on ? 'var(--hi-soft)' : 'transparent') + ';border:none;text-align:left;' +
+          'padding:5px 8px;border-radius:5px;font-size:.85rem;cursor:pointer;color:' +
+          (on ? 'var(--ink)' : 'var(--ink-soft)') + ';' + (on ? 'font-weight:600;' : '') + '">' +
+          '<span style="flex:1">' + t[1] + '</span></button>';
+      }).join('') + '</div></nav>';
+  }
+
+  function tomlColumn() {
+    return '<div class="card" style="width:300px;flex-shrink:0">' +
+      '<h3 style="font-size:1rem;margin:0 0 10px">config.toml preview</h3>' +
+      '<pre class="log" style="max-height:480px;font-size:.73rem;line-height:1.5">' +
+      D.TOML.map(function (l) {
+        if (l[0] === 'b') return '<div>&nbsp;</div>';
+        return '<div' + (l[0] === 'c' ? ' class="muted"' : '') + '>' + l[1] + '</div>';
+      }).join('') + '</pre></div>';
+  }
+
+  /* ── the age-rating card (#sect-ageratings), hint verbatim from Settings.kt ─────────────────── */
+
+  var HINT = 'TMDB carries a separate certification per country. Jellystructure picks the one to ' +
+    'store &amp; show by walking this <b>region cascade</b> top-to-bottom and using the <b>first ' +
+    'region that has a rating</b> for a title &mdash; the same first-match idea as the language ' +
+    'cascade. Reorder with &#9650;&#9660;; the top region wins whenever it has a certification. ' +
+    'This is fetched from TMDB on scan and stored for Ravilo &amp; the filter workbench to use.';
+
+  function moreMenu(i, n) {
+    var S = D.STRINGS;
+    return '<span class="menu-wrap rcp-more">' +
+      '<span class="rc-btn menu-btn rcp-more-btn" title="' + S.more + '">&#8943;</span>' +
+      '<span class="menu rcp-menu">' +
+        S.menu.map(function (m) {
+          var dis = (m.key === 'top' || m.key === 'up') ? i === 0 : (m.key === 'down' ? i === n - 1 : false);
+          return '<span class="menu-item rcp-mi' + (m.key === 'remove' ? ' rcp-mi-bad' : '') +
+            (dis ? ' dis' : '') + '"><span class="mi-ic">' + m.glyph + '</span>' + m.label + '</span>';
+        }).join('') +
+      '</span></span>';
+  }
+
+  /** Settings.kt after 11cd697ac: the two wrappers, one DOM for every layout. Nothing in FR-3a adds
+      a child, a class or a second render path, so this is the markup at 375 and at 1280 alike.
+      U+283F BRAILLE PATTERN DOTS-123456 (`&#10303;`) is `grip.textContent = "⠿"` in Settings.kt. */
+  function rcItem(r, i, n) {
+    var S = D.STRINGS;
+    return '<li class="rc-item' + (i === 0 ? ' top' : '') + '" draggable="true">' +
+      '<span class="rcp-head">' +
+        '<span class="rc-grip">&#10303;</span>' +
+        '<span class="rc-ord">' + (i + 1) + '</span>' +
+        '<span class="rc-cc">' + r.code + '</span>' +
+        '<span class="rc-name rcp-name">' + r.name + '</span>' +
+        moreMenu(i, n) +
+      '</span>' +
+      '<span class="rcp-meta">' +
+        '<span class="rc-sys">' + r.system + '</span>' +
+        '<span class="rc-scale">' +
+          r.scale.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</span>' +
+        (i === 0 ? '<span class="rc-top-tag">' + S.topTag + '</span>' : '') +
+      '</span>' +
+      '<span class="rc-actions">' +
+        '<span class="rc-btn up' + (i === 0 ? ' dis' : '') + '" title="' + S.up + '">&#9650;</span>' +
+        '<span class="rc-btn down' + (i === n - 1 ? ' dis' : '') + '" title="' + S.down + '">&#9660;</span>' +
+        '<span class="rc-btn rm" title="' + S.remove + '">&#10005;</span></span>' +
+      '</li>';
+  }
+
+  function rcCard() {
+    var cas = D.CASCADE, n = cas.length;
+    return '<div class="card set-section tab-show" id="sect-ageratings" data-tab="metadata">' +
+      '<div class="row center"><h3 style="font-size:1rem;margin:0;">Age ratings</h3>' +
+        '<span class="badge info" style="margin-left:8px;">region cascade</span></div>' +
+      '<div class="tiny muted" style="margin:8px 0 2px;line-height:1.6;">' + HINT + '</div>' +
+      '<ol class="rc-list">' +
+        cas.map(function (r, i) { return rcItem(r, i, n); }).join('') +
+      '</ol>' +
+      '<div class="rc-add"><span class="btn sm">&#65291; Add region</span>' +
+      '<span class="tiny muted">If none of these have a rating, the title&rsquo;s own primary ' +
+      'certification is shown as a last resort.</span></div></div>';
+  }
+
+  /** #sect-metadata — the card ABOVE the age ratings on the same tab, verbatim, because the content
+      column's real neighbours are part of "inside the real page". */
+  function metadataCard() {
+    return '<div class="card set-section tab-show" data-tab="metadata">' +
+      '<h3 style="font-size:1rem;margin:0 0 14px">Metadata</h3>' +
+      '<div class="field" style="margin-bottom:14px"><label>Fallback language</label>' +
+        '<input class="input" type="text" value="en" style="width:100%">' +
+        '<span class="hint">BCP-47 code used when TMDB has no result in any of the file&rsquo;s ' +
+        'track languages</span></div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
+        '<span style="font-size:.9rem">Overwrite existing NFO fields</span>' +
+        '<span class="toggle" style="cursor:pointer"></span></div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px">' +
+        '<span style="font-size:.9rem">Download missing artwork during a scan</span>' +
+        '<span class="toggle on" style="cursor:pointer"></span></div>' +
+      '<div class="hint" style="margin-bottom:8px">Each scanned title also gets its poster/fanart ' +
+      '(and series stills + season posters) pulled from TMDB if not already on disk.</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between"><div>' +
+        '<span style="font-size:.9rem">Auto-tell Jellyfin to refresh</span>' +
+        '<div class="hint" style="margin-top:2px">After writing NFO or artwork, trigger Jellyfin ' +
+        'metadata refresh automatically</div></div>' +
+        '<span class="toggle on" style="cursor:pointer;flex-shrink:0;margin-left:12px"></span></div>' +
+      '</div>';
+  }
+
+  /* ══════════════════════════════════════════════════════════════════ the frame ════════════════ */
+
+  function page(tab, cards) {
+    return '<div class="set-head"><div class="pagebar"><h1>Settings</h1>' +
+      '<span class="spacer"></span>' +
+      '<button class="btn sm ghost">Test connections</button>' +
+      '<button class="btn primary">Save</button></div></div>' +
+      '<p class="page-sub">Configuration is persisted to <code>config.toml</code> on the server.</p>' +
+      tabStrip(tab) +
+      '<div class="row" style="align-items:flex-start;gap:22px;flex-wrap:wrap">' +
+        rail(tab) +
+        '<div class="col fill" style="min-width:280px">' + cards + '</div>' +
+        tomlColumn() +
+      '</div>';
+  }
+
+  /* `cls` is `rnd-frame` for a frame that is screenshot and `rnd-wframe` for a measuring probe:
+     `--all .rnd-frame` names every PNG after the element's id, so a probe must NOT carry that
+     class — an id-less match would try to write a PNG with no name. */
+  function frame(id, width, inner, cls) {
+    var el = document.createElement('div');
+    el.className = cls || 'rnd-frame';
+    el.id = id;
+    el.setAttribute('data-theme', THEME);
+    el.style.width = width + 'px';
+    el.innerHTML = '<div class="shell">' + (width >= 981 ? sidebar() : '') +
+      '<main class="app-main2' + (width >= 981 ? ' wide' : '') + '">' +
+      (width <= 980 ? topbar() : '') + inner + '</main></div>';
+    return el;
+  }
+
+  function add(id, cap, inner) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + '.png &mdash; ' + cap + '</div>';
+    hold.appendChild(frame(id, W, inner));
+    root.appendChild(hold);
+  }
+
+  function readout(id, cap, html) {
+    var hold = document.createElement('div');
+    hold.className = 'rnd-hold';
+    hold.innerHTML = '<div class="rnd-cap">' + id + '.png &mdash; <b>diagnostic, not one of the ' +
+      'owner&rsquo;s pictures.</b> ' + cap + '</div>';
+    var el = document.createElement('div');
+    el.className = 'rnd-read';
+    el.id = id;
+    el.setAttribute('data-theme', THEME);
+    el.innerHTML = html;
+    hold.appendChild(el);
+    root.appendChild(hold);
+  }
+
+  function tbl(head, rows) {
+    return '<table><tr>' + head.map(function (c) { return '<th>' + c + '</th>'; }).join('') +
+      '</tr>' + rows + '</table>';
+  }
+  function tr(cells) {
+    return '<tr>' + cells.map(function (c) {
+      return '<td' + (c[1] ? ' class="' + c[1] + '"' : '') + '>' + c[0] + '</td>';
+    }).join('') + '</tr>';
+  }
+
+  /* ══════════════════════════════════════════════════════════════════ the pictures ═════════════ */
+
+  var CAP_1280 =
+    '<b>The promoted <code>@media (pointer: fine)</code>, from <code>wf.css</code> alone, inside ' +
+    'the real three-column Settings page at a 1280 px window.</b> The content column is the middle ' +
+    'of three, so <code>.rc-list</code> is 418 px &mdash; far below the 680 px switch width &mdash; ' +
+    'and the two-line layout is on. Line 1 keeps the drag grip <code>&#10303;</code> and the ' +
+    'shipped <b>24 px</b> &#9650; &#9660; &#10005; at the right; the &#8943; is gone and the row is ' +
+    'draggable again. Line 2 is unchanged.';
+
+  var CAP_375 =
+    '<b>The phone, under a COARSE pointer, from the same <code>wf.css</code>.</b> ' +
+    '<code>(pointer: fine)</code> does not match, so none of FR-3a&rsquo;s eight rules apply and ' +
+    'the row is option C exactly as it shipped: two lines, the <b>44 px &#8943;</b> at the right of ' +
+    'line 1, <b>no</b> &#9650; &#9660; &#10005; and <b>no</b> grip. This is the frame that proves ' +
+    'the promotion took nothing away from a finger.';
+
+  add('ratingrow-pointer-' + W + SUF, W <= 980 ? CAP_375 : CAP_1280,
+      page('metadata', metadataCard() + rcCard()));
+
+  /* ══════════════════════════════════════════════════════════════════ the measurements ═════════ */
+
+  /* Fonts first: Sora is wider than the fallback the page starts in, so a figure taken at parse
+     time under-reports every string by about a tenth (promotion rig, DEB-8265). */
+  document.fonts.ready.then(function () {
+
+    var li    = root.querySelector('.rc-item');
+    var list  = root.querySelector('.rc-list');
+    var grip  = li.querySelector('.rc-grip');
+    var acts  = li.querySelector('.rc-actions');
+    var more  = li.querySelector('.rcp-more');
+    var btn   = acts.querySelector('.rc-btn');
+    var head  = li.querySelector('.rcp-head');
+
+    var fine   = window.matchMedia('(pointer: fine)').matches;
+    var coarse = window.matchMedia('(pointer: coarse)').matches;
+    var want   = fine ? 'fine' : (coarse ? 'coarse' : 'none');
+
+    function disp(el) { return getComputedStyle(el).display; }
+    function px(el, prop) { return getComputedStyle(el)[prop]; }
+
+    /** On a fine pointer every row on the left is what FR-3a asks for; on a coarse one, the
+        shipped option C. One table serves both, with the expectation chosen by what matchMedia
+        answered — so a picture rendered under the WRONG pointer fails the table rather than
+        quietly passing it. */
+    /* `.rc-grip display` is `block`, not the `inline` FR-3a declares: `.rcp-head` is a real flex
+       container in this layout and a flex item's `display` is BLOCKIFIED. `inline` is still the
+       right declaration to promote — it is the shipped desktop value, where the head is
+       `display: contents` and the grip really is inline — and either way the test the picture
+       cares about is "not `none`". */
+    var EXPECT = fine
+      ? [['.rc-item cursor',          'grab'],
+         ['.rc-grip display',         'block'],
+         ['.rc-actions display',      'flex'],
+         ['.rc-actions order',        '2'],
+         ['.rcp-more display',        'none'],
+         ['.rc-btn width',            '24px'],
+         ['.rc-btn height',           '24px'],
+         ['.rc-btn line-height',      'normal'],
+         ['.rc-item padding',         '10px 12px'],
+         ['.rcp-head min-height',     '0px']]
+      /* `order: 8` and `display: flex`, not the `0` and `inline-flex` a reader expects: the
+         desktop restore's `.rc-item > .rc-actions { order: 8 }` is outside the container query and
+         still applies (the narrow block only hides the box), and `.rcp-more` is blockified for the
+         same reason `.rc-grip` is above. */
+      : [['.rc-item cursor',          'default'],
+         ['.rc-grip display',         'none'],
+         ['.rc-actions display',      'none'],
+         ['.rc-actions order',        '8'],
+         ['.rcp-more display',        'flex'],
+         ['.rc-btn width',            '44px'],
+         ['.rc-btn height',           '44px'],
+         ['.rc-btn line-height',      '44px'],
+         ['.rc-item padding',         '8px 12px'],
+         ['.rcp-head min-height',     '44px']];
+
+    var GOT = {
+      '.rc-item cursor':      px(li, 'cursor'),
+      '.rc-grip display':     disp(grip),
+      '.rc-actions display':  disp(acts),
+      '.rc-actions order':    px(acts, 'order'),
+      '.rcp-more display':    disp(more),
+      '.rc-btn width':        px(btn, 'width'),
+      '.rc-btn height':       px(btn, 'height'),
+      '.rc-btn line-height':  px(btn, 'lineHeight'),
+      '.rc-item padding':     [px(li, 'paddingTop'), px(li, 'paddingLeft')].join(' '),
+      '.rcp-head min-height': px(head, 'minHeight')
+    };
+    var allOk = EXPECT.every(function (e) { return GOT[e[0]] === e[1]; });
+
+    /* ── the cascade's ten regions at this list width, when the buttons are drawn ──────────────
+       The source round bisected the narrowest list width each region needs. The question HERE is
+       narrower and is about the promoted file: at the width this page actually gives the list, is
+       every name on one line with `.rc-actions` still on line 1? */
+    var rows = [].map.call(list.children, function (item, i) {
+      var nm = item.querySelector('.rcp-name');
+      var ac = item.querySelector('.rc-actions');
+      var hd = item.querySelector('.rcp-head');
+      var lines = nm.getClientRects().length;
+      var sameLine = getComputedStyle(ac).display === 'none' ||
+        Math.abs(ac.getBoundingClientRect().top - hd.getBoundingClientRect().top) < 10;
+      return tr([
+        [(i + 1) + ' &middot; ' + D.CASCADE[i].code + ' ' + D.CASCADE[i].name],
+        [item.getBoundingClientRect().height.toFixed(1) + ' px'],
+        [lines + (lines === 1 ? ' line' : ' lines'), lines === 1 ? 'rnd-ok' : 'rnd-bad'],
+        [sameLine ? 'yes' : 'NO', sameLine ? 'rnd-ok' : 'rnd-bad']
+      ]);
+    }).join('');
+
+    readout('ratingrow-pointer-' + W + SUF + '-readout',
+      'What the three production stylesheets, in the page&rsquo;s own order, computed for the frame ' +
+      'above &mdash; and what <code>matchMedia</code> answered in this render. The expectation ' +
+      'column is chosen by the pointer, so a frame rendered under the wrong one fails here.',
+      tbl(['what matchMedia says', ''], [
+        tr([['<code>(pointer: fine)</code>'], ['<b>' + fine + '</b>', fine ? 'rnd-ok' : null]]),
+        tr([['<code>(pointer: coarse)</code>'], ['<b>' + coarse + '</b>', coarse ? 'rnd-ok' : null]]),
+        tr([['so these rules apply'], ['<b>' + want + '</b>']]),
+        /* 416.0, not the source round's 418.0, and the 2 px is the FRAME's own border: this reads
+           the list in the visible `.rnd-frame`, which has `border: 1px` and global
+           `box-sizing: border-box`, so its content box is 1278 px. The round measured an
+           unbordered off-canvas probe. Either figure is 262 px below the switch width. */
+        tr([['<code>.rc-list</code> width'], ['<b>' + list.getBoundingClientRect().width.toFixed(1) +
+            ' px</b> (switch is 680)']])
+      ].join('')) +
+      '<hr>' +
+      tbl(['declaration', 'expected for a ' + want + ' pointer', 'computed'],
+        EXPECT.map(function (e) {
+          var ok = GOT[e[0]] === e[1];
+          return tr([['<code>' + e[0] + '</code>'], [e[1]],
+                     [GOT[e[0]], ok ? 'rnd-ok' : 'rnd-bad']]);
+        }).join('')) +
+      '<hr>' +
+      tbl(['', ''], tr([['every declaration as FR-3a asks?'],
+        ['<b>' + (allOk ? 'yes' : 'NO') + '</b>', allOk ? 'rnd-ok' : 'rnd-bad']]))) ;
+
+    readout('ratingrow-pointer-' + W + SUF + '-rows',
+      'Each row of the cascade as drawn above: its height, whether the region name is on one line, ' +
+      'and whether &#9650; &#9660; &#10005; are still on line 1 beside the name (a coarse pointer ' +
+      'draws no buttons at all, which counts as "yes" &mdash; nothing is marooned).',
+      tbl(['#', 'row height', 'name', '&#9650;&#9660;&#10005; on line 1'], rows));
+  });
+}());
+</script>
+</body>
+</html>

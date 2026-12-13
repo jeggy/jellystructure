@@ -1,0 +1,100 @@
+/* ==============================================================================================
+   canvas.css — canvas furniture for the PROMOTION RIG. EVERY RULE HERE IS `rnd-*` AND PROMOTES TO
+   NOTHING. There is no exception: the source round's one non-cosmetic rule (`.rnd-nocq`, which
+   switched the container query off for its `before` pictures) is gone, because this rig draws no
+   `before` and has nothing to switch off.
+
+   Copied from design/incoming/2026-12-12-settings-cards-at-laptop-widths/laptop-canvas.css with
+   that one section removed.
+
+   The rig links the production stylesheets in the REAL page order — ../../app/wf.css,
+   ../../app/app.css, ../../app/detail.css (src/wasmJsMain/resources/index.html lines 10-14) — plus
+   this file, and NO round stylesheet at all. Nothing here restates a `rc-*` or `rcp-*` rule: every
+   pixel in these pictures is drawn by what is now in wf.css, in wf.css's own order, under
+   detail.css. That is what makes this rig a check on the promotion rather than a re-render of the
+   round.
+
+   The canvas concessions are the ones PROCESS.md names: `--blur: none` per frame (backdrop-filter
+   breaks the screenshot render; the live admin keeps its glass) and the aurora redrawn inside each
+   frame, because `body::before` is `position: fixed` and would paint once behind all of them.
+   ============================================================================================== */
+
+/* ── §1 · the host canvas ──────────────────────────────────────────────────────────────────── */
+
+body.rnd-body {
+  margin: 0;
+  background: #eceef2;            /* the host's light-gray backdrop */
+  color: #12141b;                 /* dark ink on it — SKILL-house.md */
+  font-family: 'Sora', system-ui, sans-serif;
+  padding: 26px 22px 60px;
+}
+
+.rnd-strip { display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+.rnd-hold  { display: flex; flex-direction: column; gap: 9px; }
+
+.rnd-cap {
+  font-size: 13px; line-height: 20px; font-weight: 600; letter-spacing: .01em;
+  color: #12141b; max-width: 1440px;
+}
+.rnd-cap i  { color: #262a35; font-style: italic; font-weight: 500; }
+.rnd-cap b  { color: #12141b; }
+.rnd-cap em { color: #8a2b1f; font-style: normal; font-weight: 700; }
+.rnd-cap code { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+/* A frame IS the browser window at that width: its own width is the window width, and it CLIPS,
+   because a window clips too. That matters for the `before` frames, where the row overflows its
+   column — what the frame cuts off is exactly what the owner would not see without scrolling. */
+.rnd-frame {
+  position: relative; overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  border: 1px solid rgba(20,22,32,.22);
+  border-radius: 10px;
+  --blur: none;
+}
+.rnd-frame::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(900px 600px at 12% -8%, rgba(177,92,208,.16), transparent 60%),
+    radial-gradient(900px 700px at 100% 0%, rgba(0,164,220,.14), transparent 55%),
+    radial-gradient(700px 600px at 50% 120%, rgba(123,110,240,.10), transparent 60%);
+}
+.rnd-frame > * { position: relative; z-index: 1; }
+
+/* A frame is a slice of the page, not a scrolling window. */
+.rnd-frame .shell { min-height: 0; }
+/* `align-self: stretch` because app.css gives the live rail `align-self: start` with `height: 100vh`
+   — a viewport height this frame does not have. Stretching it to the frame makes the rail run the
+   whole window, which is what it does live; `.rnd-sidefade` closes it off under the last nav item
+   in place of the live `.grow` + status block. */
+.rnd-frame .app-side { position: static; height: auto; align-self: stretch; padding-top: 18px; }
+.rnd-frame .app-main2 { padding-bottom: 30px; }
+.rnd-frame .rnd-sidefade {
+  height: 70px; margin: 0 -14px -18px;
+  background: linear-gradient(180deg, transparent, var(--bg));
+}
+
+/* ── §3 · diagnostic readouts ──────────────────────────────────────────────────────────────── */
+
+.rnd-read {
+  background: var(--bg); color: var(--ink); --blur: none;
+  border: 1px solid rgba(20,22,32,.22); border-radius: 10px;
+  padding: 14px 16px; width: max-content;
+}
+.rnd-read table { border-collapse: collapse; font-family: 'JetBrains Mono', monospace;
+  font-size: 12px; line-height: 19px; color: var(--ink); }
+.rnd-read th { text-align: left; padding: 0 14px 3px 0; color: var(--ink-soft); font-weight: 600; }
+.rnd-read td { padding: 0 14px 0 0; }
+.rnd-read h4 { margin: 0 0 8px; font-size: 13px; }
+.rnd-read hr { border: 0; border-top: 1px solid var(--line); margin: 13px 0; }
+.rnd-ok  { color: var(--ok); }
+.rnd-bad { color: var(--bad); }
+
+/* The measuring host for the probes: off-canvas, never screenshot. `.rnd-wframe` is a whole
+   Settings page at an arbitrary window width, built only to be measured — deliberately NOT
+   `.rnd-frame`, because `--all .rnd-frame` names each PNG after the element's id and a probe has
+   none. Nothing in `.rnd-frame` above affects the inline width of the content column, so the two
+   measure identically; `--blur: none` is here for the same screenshot-render reason. */
+.rnd-probe { position: absolute; left: -99999px; top: 0; }
+.rnd-wframe { --blur: none; background: var(--bg); color: var(--ink); }
+.rnd-wframe .shell { min-height: 0; }
+.rnd-wframe .app-side { position: static; height: auto; }
