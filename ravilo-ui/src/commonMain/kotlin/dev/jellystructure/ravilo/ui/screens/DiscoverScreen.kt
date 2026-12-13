@@ -90,7 +90,6 @@ fun DiscoverScreen(
     val scope = rememberCoroutineScope()
 
     val navBarFR = remember { FocusRequester() }
-    var pillHadFocus by remember { mutableStateOf(false) }
     val pillFR = remember { FocusRequester() }     // R350 (FR-R350-20..22) — Search to request
     val segmentFR = remember { FocusRequester() }   // R350 (FR-R350-5) — the selected tab
     val upcomingColumnFR = remember { FocusRequester() }
@@ -174,12 +173,10 @@ fun DiscoverScreen(
                                 onSearchSeerr()
                             },
                             focusRequester = pillFR,
-                            onFocused = { pillHadFocus = true },
-                            // the first blur Compose reports is the attach, not a departure
-                            onBlurred = { if (pillHadFocus) { pillHadFocus = false; requestStore?.returnToSearchPill = false } },
-                            onLeft = { runCatching { segmentFR.requestFocus() } },
-                            onDown = { runCatching { segmentFR.requestFocus() } },
-                            onUp = { runCatching { navBarFR.requestFocus() } },
+                            // focus leaving the pill by key spends the flag; the pill's removal (the push) must not
+                            onLeft = { requestStore?.returnToSearchPill = false; runCatching { segmentFR.requestFocus() } },
+                            onDown = { requestStore?.returnToSearchPill = false; runCatching { segmentFR.requestFocus() } },
+                            onUp = { requestStore?.returnToSearchPill = false; runCatching { navBarFR.requestFocus() } },
                             onRight = {},
                         )
                     }

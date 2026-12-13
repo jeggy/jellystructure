@@ -1,5 +1,8 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ComposeUiTest
@@ -142,5 +145,27 @@ class DiscoverSearchPillFocusTest {
         val store = DiscoverStore(api).also { it.lastSelectedItemKey = "feed1:7" }
         render(DiscoverSegment.REQUEST, store)
         onNode(isFocused() and hasText("Search to request"), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun backAfterARealPushLandsOnThePill() = runComposeUiTest {
+        val store = DiscoverStore(api)
+        var onDiscover by mutableStateOf(true)
+        setContent {
+            if (onDiscover) DiscoverScreen(
+                segment = DiscoverSegment.REQUEST, segments = segments,
+                onSegment = {}, focusSegmentOnEntry = false, onFocusSegmentConsumed = {},
+                displayName = "Olivar", onNavSelect = {}, onProfile = {}, onSearch = {},
+                upcomingStore = null, onUpcomingItemSelect = {}, requestStore = store, onEntrySelect = { _, _ -> },
+                onSearchSeerr = { onDiscover = false }, taxonomyStore = TaxonomyStore { facets }, onTileSelect = { _, _, _ -> },
+            )
+        }
+        waitForIdle()
+        focus("Request"); press(Key.DirectionRight)
+        focusedWithText("Search to request")
+        press(Key.Enter)
+        onDiscover = true
+        mainClock.advanceTimeBy(500)
+        waitForIdle()
+        focusedWithText("Search to request")
     }
 }
