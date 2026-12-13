@@ -135,6 +135,34 @@ what "desktop" means in FR-5, FR-6 and FR-10.
   lost to `.menu-wrap { display: inline-flex }` on source order and drew the ⋯ on a wide desktop row, against FR-5. The ⋯ and menu rules are
   `.rc-item .rcp-…` (two classes) and are fenced as such in `scripts/check-mobile-css.sh`.
 
+## Amendment 2026-12-13 (DEB-8306, owner) — a mouse keeps ▲ ▼ ✕ and drag on the narrow row
+
+Round DEB-8306 drew the real three-column page at 1280 and 1440 and showed what the 12-12 amendment implies: on a laptop the narrow row
+took away one-click reorder and drag. At 1440 the pre-build row had fit, so for that window this was a straight loss. The owner picked
+`pointer` (decision `a2ddfb8b`, 2026-12-13). This amends FR-3, FR-5, FR-9 and FR-10, and corrects two figures above.
+
+**FR-3a — On a fine pointer, the narrow row keeps the desktop controls.** While FR-3's narrow layout applies **and** the primary pointer is
+fine (`@media (pointer: fine)`: a mouse or trackpad), line 1 is **grip ⠿ · ordinal · code · name · ▲ ▼ ✕**. ▲ ▼ ✕ are the shipped 24 px
+`.rc-btn`s at the right edge, with the shipped `.dis` states. The ⋯ is not shown, and the row is draggable and shows the grab cursor as on
+desktop. Line 2 is unchanged from FR-3: board, codes as a wrapping row, *shown by default*. On a coarse pointer (a phone, a tablet) FR-3
+and FR-4 are unchanged: the ⋯, no grip, no ▲ ▼ ✕. Every catalog name stays on one line beside the three buttons at the narrowest list
+the page gives a laptop (418 px). The widest, *United Kingdom* first, needs 268 px. The CSS is the eight rules in
+`design/incoming/2026-12-12-settings-cards-at-laptop-widths/`, with no new class and no Kotlin. They sit after `wf.css`'s
+`@container rclist` block, because they answer rules of equal specificity inside it.
+
+**FR-5, as amended.** Above the switch width nothing changes. Below it, a fine pointer draws FR-3a and a coarse pointer draws FR-3.
+
+**FR-9, as amended.** The FR-3a rules are fenced in `scripts/check-mobile-css.sh` like the rest.
+
+**FR-10, as amended.** The phone checks run with touch emulation (`hasTouch: true, isMobile: true`), so the page sees a coarse pointer
+there. Without it, desktop Chromium reports a fine pointer and FR-3a applies. A new check at a 1280 × 800 window with a fine pointer
+asserts that the first row is two lines, ▲ ▼ ✕ are displayed, the ⋯ is not, and ▲ on row 3 makes it row 2.
+
+**Corrected figures.** Measured over whole window widths in DEB-8306, the narrow row applies below a **1542 px** window, not "about
+1580", and the stacked AI controls below a **1494 px** window, not "about 1460". The AI figure was off because an `inline-size` query reads
+`.aim-box`'s content box, so its own padding and border come off before the 598 px test. No rule depends on either window figure; the
+switch widths (680 px list, 598 px card) are what the CSS carries.
+
 ## Stand-in order for tests and QA
 
 `GB, US, SE, NL, DK`: the round's cascade. It holds the longest name (*United Kingdom*), the longest board
@@ -148,6 +176,8 @@ Asked in the Decisions tab with the round's pictures inline on DEB-8241.
   44 px) left the name 61 px at 375 and broke *Netherlands* and *Denmark* mid-word. Option B (a labelled action
   strip) came out four lines tall. Both were turned down.
 - **The AI card is built as drawn** (decision `03b4c068`).
+- **2026-12-13: a mouse or trackpad keeps ▲ ▼ ✕ and drag on the narrow row** (`pointer`, decision `a2ddfb8b`; FR-3a). `built`, the
+  ⋯ menu on laptops too, was turned down.
 
 ## Non-goals
 
