@@ -319,3 +319,162 @@
 .ab-spart.drag{opacity:.4}
 .ab-spart .ab-mv{cursor:pointer;padding:0 6px;color:var(--ink-dim);font-size:1.1rem}
 .ab-sempty{padding:26px 8px;text-align:center;color:var(--ink-dim);font-size:.8rem;border:1px dashed var(--line-2);border-radius:8px}
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════
+   DEB-8271 (FR-7, FR-8, FR-10) — THE ALBUM HEADER AND THE ALBUM'S TRACKS TABLE AT PHONE WIDTH.
+   Promoted by hand from design/incoming/2026-12-12-album-and-episode-rows/round.css (DEB-8292,
+   722a54cea), header direction C and Tracks direction B, both the owner's picks of 2026-12-13.
+   The promotion harness is design/incoming/2026-12-13-album-and-episode-promotion/.
+
+   ⚠ THIS BLOCK IS AT THE END OF THE FILE ON PURPOSE. `music.css:217` carries
+   `@media (max-width:720px){ .mu-pb{grid-template-columns:minmax(0,1fr)} }`, and a media query adds
+   no specificity — the extra `.al-pb` is what beats it, and keeping these rules later in the file as
+   well leaves no source-order trap for the next edit (DEB-8285 is the same trap from the other side).
+
+   ⚠ EVERY PHONE RULE IS SCOPED TO A CLASS OF ITS OWN. `.mu-pb` is also the artist and audiobook
+   header and `.mu-tbl` is also the songs list, the audiobook tables, editions and versions; the
+   album page's Kotlin adds `al-pb`, `al-trk` and `al-trkbox` and nothing else carries them.
+   Guarded by scripts/check-mobile-css.sh.
+   ══════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* FR-7 — the *Details* fold. Three new classes, so they are bare: `.mu-fold` generates no box at any
+   width above the phone tier, which is why desktop cannot see it and an element-by-element diff of
+   the page does not change length (a `display: contents` element has no client rects). `.mu-foldx`
+   is C′'s caret, which was not picked — the declaration is what keeps it from ever drawing. */
+.mu-fold { display: contents; }
+.mu-foldb {
+  display: none;                       /* desktop never draws the disclosure: nothing is folded there */
+  align-items: center; gap: 6px;
+  margin-top: 10px; padding: 6px 11px;
+  font: inherit; font-size: .78rem; font-weight: 600;
+  color: var(--ink-soft);
+  background: var(--fill-2);
+  border: 1px solid var(--line-2); border-radius: 8px;
+  cursor: pointer;
+}
+.mu-foldb:hover { color: var(--ink); border-color: var(--hi); }
+.mu-foldx { display: none; }
+
+/* FR-10 — a disc header is not a gap. It used to be written as `tr.gap` plus an inline style that
+   undid the gap's italic, so it wore the striped *not in library* background. At every width. */
+.mu-tbl tr.disc td { font-weight: 600; color: var(--ink-soft); }
+
+@media (max-width: 640px) {
+  /* ── FR-7 · the header is a 96 px thumbnail beside the artist and the release line ────────────
+     96 px rather than the 150 px DEB-8242 gave the film poster: a cover is 1:1 and sits in the
+     header, and at 96 px the text column beside it is still 229 px at 375 px, which is the width the
+     action row's match chip needs. The wordmark steps down with the box — 1.15rem in a 96 px square
+     puts two words on four lines. */
+  .mu-pb.al-pb { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; }
+  .mu-pb.al-pb .mu-cov { width: 96px; }
+  .mu-pb.al-pb .mu-cov .mu-wm { font-size: .72rem; line-height: 1.15; }
+
+  /* The disclosure appears, and is a 44 px target like every other control at this width
+     (`wf.css:530`, DEB-8244's tier). */
+  .mu-pb.al-pb .mu-foldb { display: inline-flex; min-height: 44px; }
+
+  /* Closed: the trailing block is gone and the release line is one line with a faded right edge.
+     `max-height` on a flex row of spans, not `text-overflow`: the line is nine elements, not one
+     text node, so there is nothing for an ellipsis to attach to. The 28 px edge is the same rule
+     DEB-8242 FR-4 gave `.tabs2` (app.css:364). */
+  .mu-pb.al-pb .mu-fold:not(.on) { display: none; }
+  .mu-pb.al-pb .mu-pbm {
+    flex-wrap: nowrap; overflow: hidden;
+    max-height: 1.35rem;               /* one line of `.mu-pbm`'s own .86rem × 1.55 line-height */
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  /* ⚠ EVERY PART OF THE LINE KEEPS ITS WHOLE PHRASE, and only the round's picture said so.
+     `flex-wrap: nowrap` stops the LINE wrapping; it does nothing about the spans ON it, which shrink
+     and then wrap their own text — so the clipped line read *2016 · 13 · 48* with *11 of* and *min*
+     cut out of the middle of their own phrases. With `flex: none` and `white-space: nowrap` the line
+     overflows horizontally instead and the mask fades whatever does not fit. */
+  .mu-pb.al-pb:not(.on) .mu-pbm > * { flex: none; white-space: nowrap; }
+  /* *Convert…* is a CONTROL inside that line, and a half-masked unreachable control is worse than
+     one that is not drawn: at 375 px it is the ninth element of a line that fits three. */
+  .mu-pb.al-pb .mu-pbm .btn { display: none; }
+  /* The match chip's second line repeats what the release line above it already says, and it is what
+     turns the action row from one line into three at 375 px. It joins the fold. */
+  .mu-pb.al-pb:not(.on) .mu-match .l2 { display: none; }
+
+  /* Open: the line is itself again and the trailing block is in the flow. */
+  .mu-pb.al-pb .mu-fold.on { display: block; }
+  .mu-pb.al-pb.on .mu-pbm {
+    flex-wrap: wrap; max-height: none;
+    -webkit-mask-image: none; mask-image: none;
+  }
+  .mu-pb.al-pb.on .mu-pbm .btn { display: inline-flex; }
+
+  /* ── FR-8 · the Tracks table is a row per track ───────────────────────────────────────────────
+     Shipped at 375 px, `.mu-scroll` is 339 px wide and its content 762 px, so five of the nine cells
+     are past the right edge and nothing on the page says so. The cells keep their shipped DOM order
+     and are placed, so there is no second renderer and no phone branch in the Kotlin. */
+  .mu-scroll.al-trkbox { overflow-x: visible; }
+  .mu-tbl.al-trk, .mu-tbl.al-trk tbody { display: block; }
+  .mu-tbl.al-trk thead { display: none; }
+
+  .mu-tbl.al-trk tr {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 4px 8px;
+    padding: 9px 2px;
+    border-bottom: 1px solid var(--line);
+  }
+  /* THE WASH MOVES TO THE ROW. Three shipped rules paint a `td` — `tr:hover` (:39), `tr.off` (:45)
+     and `tr.vr-on` (versions.css:28). In a flex row the cells are sized to their content, so each of
+     those drew as four or five separate blocks with the row's own background between them. No
+     `!important`: each shipped rule is reset by a selector that carries `.al-trk` and therefore
+     outranks it. */
+  .mu-tbl.al-trk td { border-bottom: 0; padding: 0; }
+  .mu-tbl.al-trk tr:hover td,
+  .mu-tbl.al-trk tr.off td,
+  .mu-tbl.al-trk tr.vr-on td,
+  .mu-tbl.al-trk tr.gap td { background: none; }
+  .mu-tbl.al-trk tr:hover { background: var(--fill-2); }
+  .mu-tbl.al-trk tr.off { background: var(--warn-soft); }
+  .mu-tbl.al-trk tr.vr-on { background: var(--hi-soft); }
+
+  /* Line 1 — `#`, title, length, then the play control and the Files glyph at the right end. The `#`
+     keeps `.n`'s declared 34 px so every row's title starts at the same x. The title's `flex: 1 1
+     50%` is the one declaration that buys the break: flex breaks a line on the sum of the items'
+     flex-basis, so at 375 px line 1's basis is 328 of 339 and the format cell cannot join it. 50 %,
+     not 60 %: at 60 % the Files glyph fell to the start of line 2 and read as a stray tick. */
+  .mu-tbl.al-trk td:nth-child(1) { flex: none; width: 34px; box-sizing: border-box; }
+  .mu-tbl.al-trk td:nth-child(2) { flex: 1 1 50%; min-width: 0; font-size: .88rem; }
+  .mu-tbl.al-trk td:nth-child(3) { flex: none; color: var(--ink-soft); }
+  .mu-tbl.al-trk td:nth-child(8) { flex: none; order: 1; margin-left: auto; }
+  .mu-tbl.al-trk td:nth-child(9) { flex: none; order: 1; }
+
+  /* Line 2 — format, recording, lyrics, gain. Everything there is in DOM order already. */
+  .mu-tbl.al-trk td:nth-child(4),
+  .mu-tbl.al-trk td:nth-child(5),
+  .mu-tbl.al-trk td:nth-child(6),
+  .mu-tbl.al-trk td:nth-child(7) { flex: none; order: 2; }
+  /* The two state words read as a strip of state, not as two sentences: they take the chip surface
+     the format cell already has. *Match this track…* is a button inside the recording cell and keeps
+     its own surface. */
+  .mu-tbl.al-trk td:nth-child(5) .mu-mt,
+  .mu-tbl.al-trk td:nth-child(6) .mu-ly {
+    display: inline-flex; align-items: center;
+    padding: 2px 7px; border-radius: 6px;
+    border: 1px solid var(--line-2); background: var(--fill-2);
+  }
+
+  /* A gap row, an editions divider and a disc header are one cell plus a `colspan`, which means
+     nothing to a flex row. They stay one line, and the gap row's `#` keeps its column so `6–7` lines
+     up with the numbers above and below it.
+     ⚠ THE GAP ROW KEEPS ITS STRIPE: `tr.gap td`'s 135° stripe (:44) is on the CELL, and the cell
+     backgrounds have just been nulled. It moves to the row with the rest of them, at the same angle,
+     the same 7 px / 14 px period and the same two tokens. */
+  .mu-tbl.al-trk tr.gap {
+    flex-wrap: nowrap;
+    background: repeating-linear-gradient(135deg, transparent 0 7px, var(--fill-2) 7px 14px);
+  }
+  .mu-tbl.al-trk tr.gap td[colspan] { flex: 1 1 auto; min-width: 0; }
+  .mu-tbl.al-trk tr.ed-div { flex-wrap: nowrap; }
+  .mu-tbl.al-trk tr.ed-div td { flex: 1 1 auto; padding: 18px 2px 6px; }
+  /* FR-10 — the disc header is one line like the gap row. Its single cell IS `:nth-child(1)`, so the
+     34 px `#` width above would otherwise squash *Disc 2*; `td[colspan]` is the more specific
+     selector and is what gives the cell the row. */
+  .mu-tbl.al-trk tr.disc { flex-wrap: nowrap; }
+  .mu-tbl.al-trk tr.disc td[colspan] { flex: 1 1 auto; min-width: 0; }
+}

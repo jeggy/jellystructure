@@ -180,6 +180,12 @@ check "$WF" "season stepper never splits, DEB-8271 FR-1" \
   ".sp-group { display: inline-flex; align-items: center; gap: 12px; flex: none; }"
 check "$APP" "back row aligns on the first baseline on a phone, DEB-8271 FR-4" \
   "@media (max-width: 640px) { .backrow { align-items: baseline; } }"
+# DEB-8271 (FR-11, guarded by FR-14) — a series' episode row takes two lines on a phone. The scope
+# class is part of the pattern on purpose: `buildMultiEpisodeRow` writes the same `.ep-toggle-row`
+# and is not in that change, so a check that passed on the bare selector would pass while the rule
+# was doing damage. Its two companions are in the music.css section below.
+check "$DETAIL" "a series' episode row takes two lines on a phone, DEB-8271 FR-11" \
+  ".ep-toggle-row.ep-one { flex-wrap: wrap; row-gap: 7px; }"
 
 # ---- wf.css --------------------------------------------------------------------------------------
 # Phase 117/146 — dashboard "Needs your attention" breakdown grid.
@@ -452,6 +458,16 @@ check "$MUSICCSS" "audiobook split preview part row (.ab-spart)" \
   ".ab-spart{display:grid;grid-template-columns:18px 26px minmax(0,1fr) auto;"
 check "$MUSICCSS" "audiobook split preview empty column (.ab-sempty)" \
   ".ab-sempty{padding:26px 8px;text-align:center;"
+
+# DEB-8271 (FR-7, FR-8, guarded by FR-14) — the album header and the album's Tracks table at phone
+# width. Both rules carry a scope class, and the class is part of the pattern: `.mu-pb` is also the
+# artist and audiobook header and `.mu-tbl` is also the songs list, the audiobook tables, editions
+# and versions, so a check that passed on the bare selector would pass while the rule was doing
+# damage one page over. The third of the three, FR-11's, is in the detail.css section above.
+check "$MUSICCSS" "album header is a 96 px thumbnail on a phone, DEB-8271 FR-7" \
+  ".mu-pb.al-pb { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; }"
+check "$MUSICCSS" "album Tracks table is a row per track on a phone, DEB-8271 FR-8" \
+  ".mu-tbl.al-trk tr {"
 
 # R332 (2026-09-29) — a finished audiobook can be marked not finished. Made repo-side in the phone mockup and its
 # string table; the 2026-09-30 export (18th incident) dropped both, the strings under R340's new ones.

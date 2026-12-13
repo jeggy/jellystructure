@@ -397,6 +397,99 @@
 .ep.open .ep-body { display: block; }
 .ep-body .grid2 { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
 @media (max-width: 1100px) { .ep-body .grid2 { grid-template-columns: 1fr; } }
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════
+   DEB-8271 (FR-11) — A SERIES' EPISODE ROW TAKES TWO LINES ON A PHONE.
+   Promoted by hand from design/incoming/2026-12-12-album-and-episode-rows/round.css (DEB-8292,
+   722a54cea), the one direction it drew; the owner picked it on 2026-12-13. The promotion harness is
+   design/incoming/2026-12-13-album-and-episode-promotion/.
+
+   Shipped, at 375 px in a 339 px card: the row's seven parts and their six 10 px gaps want 471 px.
+   The card is `overflow: hidden` and the row does not wrap, so the parts that do not fit are not
+   shrunk but CUT — the `›` is never drawn at all. The one part that does shrink is *added {date}*,
+   the row's only element with no `flex: none`, which is squeezed to 42 px and sets *added*, *21*,
+   *Nov*, *2026* one word per line.
+
+   The first block below carries `buildEpisodeRow`'s inline `style=` declarations, character for
+   character, so the Kotlin can drop them with nothing changing at any width. Inline style beats a
+   stylesheet, so the phone block under it does nothing until that happens.
+
+   ⚠ THE PHONE RULES ARE SCOPED TO `.ep-toggle-row.ep-one`. `buildMultiEpisodeRow` writes the same
+   `.ep-toggle-row` with the same inline styles and is NOT in this change; the base declarations are
+   harmless there (its inline style says the same thing and wins), the phone rules would not be.
+   ⚠ `.ep-chev` IS SCOPED TO THE ROW, which the round's `SHIP AS` line did not do. `.ep-chev` already
+   exists at detail.css:394 at 1.1rem for the `.ep` accordion in design/app/series-*.html, and it is
+   LATER in the file than this block — a bare `.ep-chev` here would lose the cascade on the very
+   declaration it is reproducing, and would shrink the mockups' chevrons if it won.
+   Guarded by scripts/check-mobile-css.sh.
+   ══════════════════════════════════════════════════════════════════════════════════════════════ */
+.ep-toggle-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; }
+.ep-still { width: 72px; height: 40px; flex-shrink: 0; border-radius: 3px; overflow: hidden; background: var(--fill-3); }
+.ep-still.nostill { display: flex; align-items: center; justify-content: center; }
+.ep-still.nostill span { font-size: .65rem; color: var(--ink-soft); }
+.ep-still img { width: 100%; height: 100%; object-fit: cover; }
+.ep-code { min-width: 64px; font-size: .82rem; }
+.ep-title { font-size: .85rem; font-weight: 500; flex: none; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-lang { font-size: .72rem; flex: none; }
+.ep-chips { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+.ep-toggle-row .ep-chev { color: var(--ink-soft); font-size: .9rem; margin-left: 4px; }
+/* The open body, same treatment: the three inline flex rows the body writes. */
+.ep-body2 { padding: 0 12px 12px; }
+.ep-acts { display: flex; gap: 8px; align-items: center; }
+.ep-trk { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.ep-quick { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+/* The filename beside the two buttons. `flex: 1` is the inline declaration it carries today and has
+   to keep at desktop width, or the file row moves. (The same shape as `.det-rail`, DEB-8242:
+   reproduce, then override below 640 px.) */
+.ep-fn { flex: 1; }
+/* The one element the direction adds. Above the phone tier it has no box at all, so the row is the
+   same seven flex items it is today and an element-by-element diff of the page does not change
+   length. */
+.ep-line2 { display: contents; }
+
+@media (max-width: 640px) {
+  /* The row becomes two lines. `.ep-line2` is one flex item taking a full line, and every item in
+     DOM order before it stays on line 1 — no `order` on anything but the wrapper, so a row that
+     happens to carry no title, no date or no language chip (each is conditional in the Kotlin)
+     cannot land its parts in the wrong place. */
+  .ep-toggle-row.ep-one { flex-wrap: wrap; row-gap: 7px; }
+  .ep-toggle-row.ep-one .ep-line2 {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 6px; flex: 1 1 100%; order: 1; min-width: 0;
+  }
+  /* The title takes line 1's slack and cuts with its own ellipsis instead of claiming 240 px and
+     pushing the rest of the row off the card.
+     ⚠ `flex-basis: 0`, NOT `auto`, and only the round's picture says so. With `1 1 auto` the basis
+     is the title's own text width, so a long title is wider than the line has left and flex breaks
+     the line BEFORE it: S03E08 drew the still and the code on line 1, the title alone on line 2 and
+     the `›` alone on line 3, 227 px tall with a blank band in the middle. */
+  .ep-toggle-row.ep-one .ep-title { flex: 1 1 0; max-width: none; min-width: 0; }
+  /* The date is the part that was being squeezed; on a line of its own it needs none of the squeeze
+     and all of its width. */
+  .ep-toggle-row.ep-one .ep-added { flex: none; }
+  /* The track chips no longer take all of line 1's slack — on line 2 they flow after the date and
+     the language chip and wrap under them if there are many. */
+  .ep-toggle-row.ep-one .ep-chips { flex: 0 1 auto; }
+  /* The chevron ends line 1 rather than following the chips, and is a 44 px target like every other
+     control at this width (wf.css:530). */
+  .ep-toggle-row.ep-one .ep-chev {
+    margin-left: auto; min-width: 24px; min-height: 44px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  /* ── the open body ───────────────────────────────────────────────────────────────────────────
+     ⚠ THE MEASUREMENT SAID THIS WAS FINE AND THE PICTURE SAID IT WAS NOT. `wf.css:246` already wraps
+     every `.row` at this width, so the filename takes a line of its own and the div reports
+     scrollWidth = clientWidth — no overflow by any number the round could read. In the light 375 px
+     frame a whole segment of the name was simply GONE: the line broke after a `.`, the next segment
+     was wider than the box and was clipped by the card's `overflow: hidden`, and an overflowing
+     INLINE box does not grow its block's scrollWidth. The filename of the file you are looking at is
+     the one string on this page that has to be exact. `overflow-wrap: anywhere` is the fix — a
+     release name is one long token per segment with no break opportunity inside it. */
+  .ep-file .ep-fn { flex: 1 1 100%; overflow-wrap: anywhere; }
+  /* *Save episode* · *Fetch still* and the quick-language buttons wrap instead of overflowing. */
+  .ep-acts { flex-wrap: wrap; }
+}
 .seasonbar { display: flex; align-items: center; gap: 12px; padding: 4px 2px 14px; flex-wrap: wrap; }
 .lang-dist .barline { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: .76rem; }
 .lang-dist .track { flex: 1; height: 8px; border-radius: 20px; background: var(--fill-3); overflow: hidden; }
