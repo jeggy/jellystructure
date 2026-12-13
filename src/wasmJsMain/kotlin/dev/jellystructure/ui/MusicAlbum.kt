@@ -192,7 +192,7 @@ private fun alHead(p: MusicAlbumPageDto): String {
     }
     val by = a.albumArtists.joinToString(" &amp; ") { """<a href="#/artist/${it.artistId}">${it.name.esc()}</a>""" }.ifEmpty { "—" }
     return buildString {
-        append("""<div class="mu-pb">""")
+        append("""<div class="mu-pb al-pb">""")
         append(muCoverHtml(a.title, p.coverUrl, extraClass = "al-cover"))
         append("""<div><div class="mu-by">by $by</div><div class="mu-pbm">""")
         p.year?.let { append("<span>$it</span><span class=\"sep\">·</span>") }
@@ -208,10 +208,14 @@ private fun alHead(p: MusicAlbumPageDto): String {
         if (alMatched(p)) append("""<span class="chip" style="cursor:pointer" data-a="lock">${if (a.matchLocked) "$MU_LOCK Locked" else "Lock"}</span>""")
         append("</div>")
         // Phase 305 (FR-305-12) — the official album's line under the release line; a single says where it lives.
+        // DEB-8271 (FR-7) — the four trailing blocks sit in one fold, which a phone draws only after *Details*.
+        append("""<div class="mu-fold">""")
         append(edOfficialLine(p))
         append(edSingleLine(p))
         if (total != null) append("""<div class="tiny muted" style="margin-top:10px;">Partial album — the release has $total tracks, the library holds $have. Tracks shows the gaps.</div>""")
         p.library?.let { append("""<div class="tiny muted" style="margin-top:6px;">${it.esc()}${a.path?.let { path -> " · <span class=\"mono\">${path.esc()}</span>" } ?: ""}</div>""") }
+        append("</div>")
+        append("""<button class="mu-foldb" aria-expanded="false">Details <span class="cv">▾</span></button>""")
         append("</div></div>")
     }
 }
@@ -413,7 +417,7 @@ private fun alTracks(p: MusicAlbumPageDto): String {
     } else {
         var disc: Int? = null
         for (t in p.tracks) {
-            if (!oneDisc && t.disc != disc) { disc = t.disc; rows.append("""<tr class="gap"><td colspan="$cols" style="font-style:normal;font-weight:600">Disc ${disc ?: 1}</td></tr>""") }
+            if (!oneDisc && t.disc != disc) { disc = t.disc; rows.append("""<tr class="disc"><td colspan="$cols">Disc ${disc ?: 1}</td></tr>""") }
             rows.append(alTrackRow(p, t, cols))
         }
     }
@@ -427,7 +431,7 @@ private fun alTracks(p: MusicAlbumPageDto): String {
         if (!alMatched(p)) append("""<div class="note blue" style="margin-bottom:12px;">Positions come from the files’ tags. A match tells us how many tracks the release has — then the gaps show here.</div>""")
         // Phase 292 (FR-292-8) — the selection bar.
         if (alSel.isNotEmpty()) append("""<div class="mu-selbar on"><b>${alSel.size}</b> song${if (alSel.size == 1) "" else "s"} selected${muVersionBulkBtnHtml(vrBulkPressBusy())}<span class="spacer" style="flex:1"></span><span class="tiny" style="cursor:pointer;color:var(--ink-soft)" data-vall>select all</span><span class="tiny" style="cursor:pointer;color:var(--ink-soft)" data-vnone>✕ clear</span></div>""")
-        append("""<div class="mu-scroll${if (alSel.isNotEmpty()) " vr-selecting" else ""}"><table class="mu-tbl"><thead><tr><th>#</th><th>Title</th><th>Length</th><th>Format</th><th>Recording</th><th>Lyrics</th><th>Gain</th><th></th></tr></thead><tbody>$rows</tbody></table></div>""")
+        append("""<div class="mu-scroll al-trkbox${if (alSel.isNotEmpty()) " vr-selecting" else ""}"><table class="mu-tbl al-trk"><thead><tr><th>#</th><th>Title</th><th>Length</th><th>Format</th><th>Recording</th><th>Lyrics</th><th>Gain</th><th></th><th></th></tr></thead><tbody>$rows</tbody></table></div>""")
         append(mtHelpLine())   // DEB-7166 (FR-5) — under the songs' tag dots, as under the album's and the artist's row
         if (oneDisc && official == null) append("""<div class="tiny muted" style="margin-top:10px;">No disc numbers in these files — every track is disc 1. Positions are the files’ own.</div>""")
         // Phase 305 (FR-305-12) — the singles that live under this album, and their B-sides.
@@ -551,6 +555,14 @@ private fun alClick(t: Element, ev: org.w3c.dom.events.Event, scope: CoroutineSc
         alTab = tab.getAttribute("data-tab") ?: "tracks"
         Router.updateQuery(mapOf("tab" to alTab, "find" to null))
         alPanel(scope); return
+    }
+    // DEB-8271 (FR-7) — *Details* opens and closes the header's fold. The header is redrawn closed on every paint, so the
+    // open state is not remembered; the listener is the page's, because the button is not there long enough to own one.
+    t.closest(".mu-foldb")?.let { b ->
+        val on = b.closest(".mu-pb")?.classList?.toggle("on") ?: return
+        b.parentElement?.querySelector(".mu-fold")?.classList?.toggle("on", on)
+        b.setAttribute("aria-expanded", on.toString())
+        return
     }
     if (t.closest(".al-cover") != null) { alLightbox(p); return }
     // Phase 305 — *Change…*, *Back to automatic*, *Move to…*, the B-sides fold.
