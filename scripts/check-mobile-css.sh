@@ -227,6 +227,23 @@ check "$WF" "menu items are 44 px tall, FR-4" ".rc-item .rcp-mi {"
 check "$WF" "Remove is --bad, FR-4" ".rc-item .rcp-mi-bad, .rc-item .rcp-mi-bad .mi-ic { color: var(--bad); opacity: 1; }"
 check "$WF" "a disabled menu item is faded and inert, FR-4" ".rcp-mi.dis { opacity: .3; pointer-events: none; }"
 check "$WF" "an open ⋯ lifts the list over the rows below it, FR-4" ".rc-list:has(.rcp-more.open) { position: relative; z-index: 30; }"
+# DEB-8241 (FR-3a, FR-9) — a MOUSE keeps ▲ ▼ ✕ and the drag handle on the narrow row: eight rules in one
+# `@media (pointer: fine)` nested in the `@container rclist` block, AFTER the narrow block (they answer rules of equal specificity
+# in it, and a container or media query adds none). The patterns carry their 4-space nesting indent on purpose: `.rc-item .rcp-more
+# { display: none; }` is also the desktop rule above, and a check that passed on that one would pass with the fence
+# gone. `order: 2` is what keeps ▲ ▼ ✕ on line 1 (the desktop `order: 8` strands them on line 3); `.rc-item .rc-btn` is the lift over a
+# bare `.rc-btn` 44 px square; `.rc-item > .rc-actions` needs its child combinator to beat `.rc-item > .rc-actions { order: 8 }`.
+check "$WF" "FR-3a: the narrow row's mouse rules sit in a (pointer: fine) block" "  @media (pointer: fine) {"
+check "$WF" "FR-3a: the row advertises drag again" "    .rc-item { cursor: grab; }"
+check "$WF" "FR-3a: the grip comes back (both selectors, the :active one is the heavier)" \
+  "    .rc-item:active .rc-grip, .rc-item .rc-grip { display: inline; }"
+check "$WF" "FR-3a: the ⋯ is not drawn on a mouse (two classes, indented)" "    .rc-item .rcp-more { display: none; }"
+check "$WF" "FR-3a: ▲ ▼ ✕ come back on line 1 (child combinator, order 2)" \
+  "    .rc-item > .rc-actions { display: flex; order: 2; }"
+check "$WF" "FR-3a: ▲ ▼ ✕ are the shipped 24 px square" "      width: 24px; height: 24px; border-radius: 6px;"
+check "$WF" "FR-3a: the 44 px line-height goes with the 44 px button" "      font-size: .74rem; line-height: normal;"
+check "$WF" "FR-3a: line 1 is the shipped row's height (padding)" "    .rc-item { padding: 10px 12px; }"
+check "$WF" "FR-3a: line 1 is the shipped row's height (head min-height)" "    .rcp-head { min-height: 0; }"
 # DEB-8241 (FR-6, FR-7) — the AI job card. The three widths LEFT SettingsAi.kt's inline styles for these classes, because an inline
 # width cannot be beaten from a stylesheet without !important, and the inline 340 px is why the card was 392 px wide at 375.
 check "$WF" "AI job card is a size container, FR-6" ".aim-box { container-type: inline-size; container-name: aicard; }"

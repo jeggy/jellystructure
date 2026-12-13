@@ -226,18 +226,45 @@ test.describe.serial("Settings on a phone — age ratings and the AI cards (DEB-
     await ctx.close();
   });
 
-  test("desktop 1280px — both cards fit their column: the narrow row and the stacked controls apply to the 418 px column (FR-2, FR-6)", async ({ browser }) => {
+  // FR-3a: a 1280 window is a three-column page, so the list is 418 px and the narrow row applies — and a mouse (desktop Chromium's
+  // default is a fine pointer) keeps ▲ ▼ ✕ and the drag handle on it. The ⋯ is the coarse pointer's, which the phone tests above run.
+  test("desktop 1280px, fine pointer — the narrow row is two lines, ▲ ▼ ✕ and the grip are shown, the ⋯ is not, ▲ moves a row (FR-3a, FR-5)", async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: storage, viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
+    expect(await page.evaluate(() => matchMedia("(pointer: fine)").matches && !matchMedia("(pointer: coarse)").matches)).toBe(true);
     await openTab(page, "metadata");
     await setStandInCascade(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
     expect(await overflowing(page, "#sect-ageratings")).toEqual([]);
     const listWidth = await page.locator("#rc-list").evaluate((el) => el.getBoundingClientRect().width);
-    // the row is whichever of the two layouts the list's own width asks for — never a half-way row
-    const narrow = listWidth < 680;
-    expect(await page.locator("#rc-list .rcp-more").first().isVisible()).toBe(narrow);
-    expect(await page.locator("#rc-list .rc-actions").first().isVisible()).toBe(!narrow);
+    expect(listWidth).toBeLessThan(680); // the narrow row applies: this is the premise of the test
+
+    const row3 = page.locator("#rc-list .rc-item").nth(2);
+    await expect(row3.locator(".rcp-more")).toBeHidden();
+    await expect(row3.locator(".rc-actions")).toBeVisible();
+    await expect(row3.locator(".rc-actions .rc-btn")).toHaveCount(3);
+    await expect(row3.locator(".rc-grip")).toBeVisible();
+    await expect(row3).toHaveAttribute("draggable", "true");
+    expect(await row3.evaluate((el) => getComputedStyle(el).cursor)).toBe("grab");
+    // ▲ ▼ ✕ are the shipped 24 px squares, on line 1 with the name; the chips are line 2 — two lines, not three
+    const btn = (await row3.locator(".rc-actions .rc-btn").first().boundingBox())!;
+    expect(btn.width).toBe(24);
+    expect(btn.height).toBe(24);
+    const name = (await row3.locator(".rc-name").boundingBox())!;
+    expect(Math.abs(btn.y + btn.height / 2 - (name.y + name.height / 2))).toBeLessThan(12);
+    const lines = await row3.evaluate((li) => {
+      const tops = Array.from(li.querySelectorAll(".rc-grip, .rc-ord, .rc-cc, .rc-name, .rc-actions, .rc-sys, .rc-scale")).map((e) => Math.round(e.getBoundingClientRect().top));
+      return new Set(tops.map((t) => Math.round(t / 20))).size;
+    });
+    expect(lines).toBeLessThanOrEqual(2);
+    const chips = (await row3.locator(".rc-scale").boundingBox())!;
+    expect(chips.y).toBeGreaterThanOrEqual(name.y + name.height); // the codes sit below line 1
+    expect((await row3.boundingBox())!.height).toBeLessThan(100);
+
+    // ▲ on row 3 makes it row 2
+    await row3.locator(".rc-actions .rc-btn").first().click();
+    expect(await codes(page)).toEqual(["GB", "SE", "US", "NL", "DK"]);
+
     await openTab(page, "ai");
     expect(await overflowing(page, ".aim-box")).toEqual([]);
     await ctx.close();
