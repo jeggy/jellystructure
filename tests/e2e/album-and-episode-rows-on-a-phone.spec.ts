@@ -226,3 +226,101 @@ test.describe.serial("The album page on a phone (DEB-8271)", () => {
     expect(d.span).toBe("9");
   });
 });
+
+/**
+ * DEB-8441 (DEB-8271, FR-11, FR-13, FR-15) — an episode row takes two lines on a phone and is untouched on a desktop.
+ *
+ * The series is an invented stand-in served by `page.route` over `GET /api/media/{id}`. Nothing is written.
+ */
+const EP_SERIES = "8441f000000000000000000000000001";
+const EP_FILE = "Example Show S01E04 With A Rather Long Stand-in Filename For The Test.mkv";
+
+const audio = (specifier: string, kind: string, language: string | null, def = false) =>
+  ({ streamIndex: Number(specifier.split(":")[1]), specifier, kind, language, codec: "aac", default: def, forced: false, title: null });
+
+const EP_EPISODES = [
+  { n: 1, title: "An Example Episode Title That Is Forty-Eight Chars", still: "/still1.jpg", tracks: [audio("0:1", "AUDIO", "eng", true)], issueCount: 0 },
+  { n: 2, title: "No Still Here", still: null, tracks: [audio("0:1", "AUDIO", "eng", true)], issueCount: 0 },
+  { n: 3, title: "Two Badges", still: "/still3.jpg", tracks: [audio("0:1", "AUDIO", null, true)], issueCount: 2 },
+  { n: 4, title: "Ordinary", still: "/still4.jpg", tracks: [audio("0:1", "AUDIO", "eng", true), audio("0:2", "AUDIO", "dan")], issueCount: 0 },
+];
+
+function epSeries() {
+  const episodes = EP_EPISODES.map((e) => ({
+    filename: e.n === 4 ? EP_FILE : `Example Show S01E0${e.n}.mkv`, path: `/fixture/series/Example S01E0${e.n}.mkv`,
+    seasonNumber: 1, episodeNumber: e.n, title: e.title, stillPath: e.still, tracks: e.tracks, issueCount: e.issueCount,
+    resolvedLanguage: "eng", createdAt: 1700000000, partCount: 1,
+  }));
+  return JSON.stringify({
+    id: EP_SERIES, title: "An Example Series", year: 2001, kind: "TV_SHOW", path: "/fixture/series", jellyfinId: EP_SERIES,
+    tmdbId: 603, imdbId: "tt0000001", originalLanguage: "en", posterPath: null, backdropPath: null, overview: "An example overview.",
+    tracks: [], episodes, issueCount: 2, scannedAt: 0,
+  });
+}
+
+async function epOpen(page: Page, vp: { width: number; height: number }) {
+  await page.setViewportSize(vp);
+  await page.route(`**/api/media/${EP_SERIES}`, (r) => r.fulfill({ contentType: "application/json", body: epSeries() }));
+  await page.route(`**/api/media/${EP_SERIES}/drift`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ state: "in_sync", fields: [] }) }));
+  await page.route(`**/api/media/${EP_SERIES}/refresh`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ items: [], seasons: [], note: "" }) }));
+  await page.route("**/image.tmdb.org/**", (r) => r.abort());
+  await page.goto(`/#/media/${EP_SERIES}`);
+  await page.reload();
+  await expect(page.locator("#detail-tabs")).toBeVisible({ timeout: 20_000 });
+  await page.locator('#detail-tabs [data-tab="episodes"]').click();
+  await expect(page.locator(".ep-toggle-row.ep-one").first()).toBeVisible({ timeout: 20_000 });
+}
+
+test.describe.serial("episode rows", () => {
+  let page: Page;
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage({ viewport: PHONES[0] });
+    await login(page);
+  });
+  test.afterAll(async () => { await page.close(); });
+
+  for (const vp of PHONES) {
+    test(`at ${vp.width}: every part of a row lies inside its card, › is visible, the filename is whole, no sideways scroll (FR-11)`, async () => {
+      await epOpen(page, vp);
+      const rows = page.locator(".ep-toggle-row.ep-one");
+      expect(await rows.count()).toBe(EP_EPISODES.length);
+      const bad = await rows.evaluateAll((els) => {
+        const out: string[] = [];
+        for (const row of els) {
+          const card = row.parentElement!.getBoundingClientRect();
+          const kids = [...Array.from(row.children), ...Array.from(row.querySelectorAll(".ep-line2 > *"))];
+          for (const k of kids) {
+            const b = k.getBoundingClientRect();
+            if (b.width > 0 && (b.left < card.left - 1 || b.right > card.right + 1)) out.push(`${row.id}:${(k as HTMLElement).className}`);
+          }
+        }
+        return out;
+      });
+      expect(bad).toEqual([]);
+      for (const c of await page.locator(".ep-chev").all()) await expect(c).toBeVisible();
+
+      await rows.nth(3).click();
+      const fn = page.locator(".ep-fn:visible").first();
+      await expect(fn).toBeVisible();
+      expect(await fn.evaluate((e) => e.scrollWidth === e.clientWidth)).toBe(true);
+      await expect(fn).toHaveText(EP_FILE);
+
+      const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+      expect(sw).toBe(w);
+    });
+  }
+
+  test("at 1280: .ep-line2 is display: contents and each row is one line (FR-13)", async () => {
+    await epOpen(page, { width: 1280, height: 800 });
+    const rows = page.locator(".ep-toggle-row.ep-one");
+    expect(await rows.count()).toBe(EP_EPISODES.length);
+    expect(await page.locator(".ep-line2").first().evaluate((e) => getComputedStyle(e).display)).toBe("contents");
+    const spread = await rows.evaluateAll((els) => els.map((row) => {
+      const kids = [...Array.from(row.children), ...Array.from(row.querySelectorAll(".ep-line2 > *"))]
+        .filter((k) => !k.classList.contains("ep-line2"))
+        .map((k) => { const b = k.getBoundingClientRect(); return b.top + b.height / 2; });
+      return Math.max(...kids) - Math.min(...kids);
+    }));
+    for (const s of spread) expect(s).toBeLessThanOrEqual(2);
+  });
+});
