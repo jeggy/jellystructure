@@ -1829,7 +1829,7 @@ private fun buildEpisodeRow(ep: Episode, season: Int?, idx: Int, mediaId: String
             """<button class="btn sm ghost ep-set-default-btn" style="font-size:.7rem;padding:2px 6px;"
                  data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" data-specifier="${t.specifier.esc()}">set default ★</button>"""
         val quickLangs = if (t.language == null) """
-            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">
+            <div class="ep-quick">
               <button class="btn sm ghost ep-lang-quick-btn" data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" data-specifier="${t.specifier.esc()}" data-lang="dan" style="font-size:.7rem;padding:2px 6px;">dan</button>
               <button class="btn sm ghost ep-lang-quick-btn" data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" data-specifier="${t.specifier.esc()}" data-lang="eng" style="font-size:.7rem;padding:2px 6px;">eng</button>
               <input class="input ep-lang-other-input input-fs7" type="text" maxlength="8" placeholder="other…"
@@ -1837,7 +1837,7 @@ private fun buildEpisodeRow(ep: Episode, season: Int?, idx: Int, mediaId: String
  data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" data-specifier="${t.specifier.esc()}">
               <span class="ep-lang-result tiny muted" data-specifier="${t.specifier.esc()}"></span>
             </div>""" else ""
-        """<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;">
+        """<div class="ep-trk">
              <span class="num mono" style="font-size:.75rem;min-width:48px;">${t.specifier.esc()}</span>
              <span class="muted tiny">${t.kind.name.lowercase()}</span>
              $langBadge
@@ -1849,31 +1849,32 @@ private fun buildEpisodeRow(ep: Episode, season: Int?, idx: Int, mediaId: String
     }
 
     val stillThumb = if (!ep.stillPath.isNullOrBlank()) {
-        """<div style="width:72px;height:40px;flex-shrink:0;border-radius:3px;overflow:hidden;background:var(--fill-3);">
-             <img src="$TMDB_IMG_LG${ep.stillPath}" alt="" style="width:100%;height:100%;object-fit:cover;">
+        """<div class="ep-still">
+             <img src="$TMDB_IMG_LG${ep.stillPath}" alt="">
            </div>"""
     } else {
-        """<div style="width:72px;height:40px;flex-shrink:0;border-radius:3px;background:var(--fill-3);display:flex;align-items:center;justify-content:center;">
+        """<div class="ep-still nostill">
              <span style="font-size:.65rem;color:var(--ink-soft);">no still</span>
            </div>"""
     }
 
     return """
         <div style="border:1px solid var(--line);border-radius:6px;margin-bottom:6px;overflow:hidden;background:var(--fill-2);">
-          <div id="$toggleId" class="ep-toggle-row" data-body="$bodyId"
-               style="display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;">
+          <div id="$toggleId" class="ep-toggle-row ep-one" data-body="$bodyId">
             $stillThumb
-            <span class="num" style="min-width:64px;font-size:.82rem;">${epCode.esc()}</span>
-            ${if (!ep.title.isNullOrBlank()) """<span style="font-size:.85rem;font-weight:500;flex:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${ep.title.esc()}">${ep.title.esc()}</span>""" else ""}
+            <span class="num ep-code">${epCode.esc()}</span>
+            ${if (!ep.title.isNullOrBlank()) """<span class="ep-title" title="${ep.title.esc()}">${ep.title.esc()}</span>""" else ""}
+            <div class="ep-line2">
             ${if (ep.createdAt != null) """<span class="tiny ep-added">added ${tsAbs(ep.createdAt).substringBefore(' ')}</span>""" else ""}
-            ${if (!ep.resolvedLanguage.isNullOrBlank()) """<span class="lang" style="font-size:.72rem;flex:none;">${ep.resolvedLanguage.esc()}</span>""" else ""}
-            <div style="display:flex;gap:4px;flex-wrap:wrap;flex:1;">$trackChips</div>
+            ${if (!ep.resolvedLanguage.isNullOrBlank()) """<span class="lang ep-lang">${ep.resolvedLanguage.esc()}</span>""" else ""}
+            <div class="ep-chips">$trackChips</div>
             $multiDefaultBadge
             $issueBadge
             $zeroAudioBadge
-            <span class="ep-chev" style="color:var(--ink-soft);font-size:.9rem;margin-left:4px;">›</span>
+            </div>
+            <span class="ep-chev">›</span>
           </div>
-          <div id="$bodyId" style="display:none;padding:0 12px 12px;">
+          <div id="$bodyId" class="ep-body2" style="display:none;">
             $multiDefaultNote
             <div style="margin:8px 0 10px;display:flex;flex-direction:column;gap:6px;">
               <div class="field" style="margin:0;">
@@ -1886,15 +1887,15 @@ private fun buildEpisodeRow(ep: Episode, season: Int?, idx: Int, mediaId: String
                 <textarea class="input ep-overview-input input-fs82" rows="3" data-ep-filename="${ep.filename.esc()}"
  style="width:100%;resize:vertical;">${ep.overview?.esc() ?: ""}</textarea>
               </div>
-              <div style="display:flex;gap:8px;align-items:center;">
+              <div class="ep-acts">
                 <button class="btn sm primary ep-save-btn" data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" style="font-size:.8rem;">Save episode</button>
                 <button class="btn sm ghost ep-fetch-still-btn" data-media-id="$mediaId" data-ep-filename="${ep.filename.esc()}" style="font-size:.8rem;">Fetch still</button>
                 <span class="ep-save-msg tiny muted" data-ep-filename="${ep.filename.esc()}"></span>
               </div>
             </div>
             ${if (editRows.isNotEmpty()) """<div style="margin-bottom:8px;">$editRows</div>""" else ""}
-            <div class="row center" style="margin-top:6px;gap:8px;">
-              <div class="muted tiny" style="flex:1;font-family:monospace;">${ep.filename.esc()}</div>
+            <div class="row center ep-file">
+              <div class="muted tiny ep-fn" style="font-family:monospace;">${ep.filename.esc()}</div>
               <button class="btn sm ghost ep-still-upload-btn" style="font-size:.72rem;"
                 data-form-id="still-form-$bodyId">Upload still</button>
               <button class="btn sm ghost ep-trk-btn" style="font-size:.72rem;"
