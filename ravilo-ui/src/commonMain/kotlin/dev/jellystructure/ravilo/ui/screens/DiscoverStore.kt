@@ -30,6 +30,8 @@ class DiscoverStore(private val apiClient: TvApiClient) {
     /** Bug fix: the exact tile (matching `StaticContentRow`'s `itemKey` format, "<feedId>:<tmdbId>") to
      *  re-focus on Back-return, so the user lands back on the tile they opened instead of the nav bar. */
     var lastSelectedItemKey: String? = null
+    /** R350 (FR-R350-22) — the *Search to request* pill opened the search, so Back lands on the pill (not a tile, not the bar). */
+    var returnToSearchPill: Boolean = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<DiscoverState>(DiscoverState.Loading)
     val state: StateFlow<DiscoverState> = _state.asStateFlow()

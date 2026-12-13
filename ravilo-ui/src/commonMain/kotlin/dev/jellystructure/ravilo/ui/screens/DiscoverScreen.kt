@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +90,8 @@ fun DiscoverScreen(
     val scope = rememberCoroutineScope()
 
     val navBarFR = remember { FocusRequester() }
+    var pillHadFocus by remember { mutableStateOf(false) }
+    val pillFR = remember { FocusRequester() }     // R350 (FR-R350-20..22) — Search to request
     val segmentFR = remember { FocusRequester() }   // R350 (FR-R350-5) — the selected tab
     val upcomingColumnFR = remember { FocusRequester() }
     val requestColumnFR = remember { FocusRequester() }
@@ -119,8 +123,19 @@ fun DiscoverScreen(
     // this frame to know each content composable's row/tile shape.
     val activeHasPendingRestore = when (segment) {
         DiscoverSegment.COMING_SOON -> upcomingStore?.lastSelectedItemKey != null
-        DiscoverSegment.REQUEST -> requestStore?.lastSelectedItemKey != null
+        DiscoverSegment.REQUEST -> requestStore?.lastSelectedItemKey != null || requestStore?.returnToSearchPill == true
         else -> taxonomyStore.lastSelectedKey != null
+    }
+
+    // R350 (FR-R350-22) — Back from the request search lands on the pill; the flag is spent the instant it does.
+    val pillReturn = segment == DiscoverSegment.REQUEST && requestStore?.returnToSearchPill == true
+    LaunchedEffect(pillReturn) {
+        if (!pillReturn) return@LaunchedEffect
+        // the pill is placed (and the tab's own entry focus has run) a frame or two after composition: ask until it takes it
+        repeat(10) {
+            withFrameNanos { }
+            if (runCatching { pillFR.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }   // the flag stays up until focus leaves the pill, so the tab's focus-on-entry cannot take it back
     }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
@@ -152,7 +167,21 @@ fun DiscoverScreen(
                             )
                             if (segment != null) Text(discoverHeaderSubtitle(segment), color = colors.textSecondary, fontSize = 13.sp)
                         }
-                        if (segment == DiscoverSegment.REQUEST) SeerrSearchPill(onSelect = onSearchSeerr)
+                        if (segment == DiscoverSegment.REQUEST) SeerrSearchPill(
+                            onSelect = {
+                                // FR-R350-22 — the pill (not a tile) opened the search, so a stale tile restore is dropped.
+                                requestStore?.let { it.lastSelectedItemKey = null; it.returnToSearchPill = true }
+                                onSearchSeerr()
+                            },
+                            focusRequester = pillFR,
+                            onFocused = { pillHadFocus = true },
+                            // the first blur Compose reports is the attach, not a departure
+                            onBlurred = { if (pillHadFocus) { pillHadFocus = false; requestStore?.returnToSearchPill = false } },
+                            onLeft = { runCatching { segmentFR.requestFocus() } },
+                            onDown = { runCatching { segmentFR.requestFocus() } },
+                            onUp = { runCatching { navBarFR.requestFocus() } },
+                            onRight = {},
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     if (segments.isNotEmpty()) DiscoverSegmentBar(
@@ -163,6 +192,8 @@ fun DiscoverScreen(
                         onFocusConsumed = onFocusSegmentConsumed,
                         activeFocusRequester = segmentFR,
                         onUp = { runCatching { navBarFR.requestFocus() } },
+                        // FR-R350-20 — the pill when it is on screen; otherwise nothing, so focus never leaves sideways.
+                        onRightFromLast = { if (segment == DiscoverSegment.REQUEST) runCatching { pillFR.requestFocus() } },
                     )
                 }
                 // FR-R262-2 — loading/error are content-region states; the frame above never changes.

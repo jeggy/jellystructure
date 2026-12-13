@@ -180,6 +180,8 @@ fun DiscoverSegmentBar(
     // R350 (FR-R350-5) — Up from any tab: the page's own nav item in the app bar (not whichever bar item sits
     // nearest above the chip).
     onUp: (() -> Unit)? = null,
+    // R350 (FR-R350-20) — Right from the LAST tab only; every other chip keeps the strip's own Right.
+    onRightFromLast: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = RaviloTheme.colors
@@ -268,6 +270,7 @@ fun DiscoverSegmentBar(
                         },
                         onBlurred = { focused = false },
                         onUp = onUp,
+                        onRight = if (seg == segments.last()) onRightFromLast else null,
                         onSelect = { if (!isCur) onSelect(seg) },
                     )
                     .padding(horizontal = 16.dp, vertical = 8.dp),

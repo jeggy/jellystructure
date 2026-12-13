@@ -96,7 +96,7 @@ fun RequestContent(
         if (idx >= 0) {
             listState.scrollToItem(idx.coerceAtLeast(0))
         }
-        if (store.lastSelectedItemKey == null && !focusSegmentOnEntry) runCatching { navBarFR.requestFocus() }
+        if (store.lastSelectedItemKey == null && !store.returnToSearchPill && !focusSegmentOnEntry) runCatching { navBarFR.requestFocus() }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -162,7 +162,17 @@ fun RequestContent(
 // R262 — not private: the frame's shared header (screens/DiscoverScreen.kt) renders this beside the
 // title on the Request segment, same file boundary as RequestTile/tmdbImg below.
 @Composable
-internal fun SeerrSearchPill(onSelect: () -> Unit) {
+internal fun SeerrSearchPill(
+    onSelect: () -> Unit,
+    focusRequester: FocusRequester? = null,
+    onFocused: () -> Unit = {},
+    onBlurred: () -> Unit = {},
+    // R350 (FR-R350-21) — Left/Down: the selected tab; Up: the top bar's Discover item; Right: nothing (swallowed).
+    onLeft: (() -> Unit)? = null,
+    onDown: (() -> Unit)? = null,
+    onUp: (() -> Unit)? = null,
+    onRight: (() -> Unit)? = null,
+) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
     Text(
@@ -174,7 +184,12 @@ internal fun SeerrSearchPill(onSelect: () -> Unit) {
         modifier = Modifier
             .background(if (focused) colors.text else colors.surfaceVariant, RoundedCornerShape(20.dp))
             .focusRing(focused, RoundedCornerShape(20.dp), colors.focusRing, 2.dp)
-            .dpadFocusable(onFocused = { focused = true }, onBlurred = { focused = false }, onSelect = onSelect)
+            .dpadFocusable(
+                focusRequester = focusRequester,
+                onFocused = { focused = true; onFocused() }, onBlurred = { focused = false; onBlurred() },
+                onLeft = onLeft, onDown = onDown, onUp = onUp, onRight = onRight,
+                onSelect = onSelect,
+            )
             .padding(horizontal = 16.dp, vertical = 8.dp),
     )
 }
