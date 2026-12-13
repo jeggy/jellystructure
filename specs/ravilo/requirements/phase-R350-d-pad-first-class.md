@@ -12,7 +12,9 @@ FR-16: Search arrival without the keyboard, Change your password and sign-in fie
 Settings opening at the top), see *Re-test on the TV*. **Amended again 2026-10-02** after the final Mac re-test (FR-17:
 the ring after a keyboard Back; FR-18: the cast remote fits the window). **Amended 2026-10-25** (DEB-2447, owner's card
 `d1cf49e8` on DEB-2204): FR-19 carries FR-11's arrow keys to the web app, see that amendment. **Amended 2026-10-25**
-(DEB-2495): FR-7's hide re-arms on any resume, not only on the TV's own play, see the last amendment.
+(DEB-2495): FR-7's hide re-arms on any resume, not only on the TV's own play, see the last amendment. **Amended 2026-12-13**
+(DEB-8433, owner's card *Both*): FR-20 to FR-23 make Discover's *Search to request* pill a D-pad stop, see that
+amendment.
 
 **Supersedes, in part:**
 - **R178 FR-RV-SEL1-1** (hiding the chrome resets the player's focus to Play) — see FR-R350-7. R178's Select guard
@@ -503,3 +505,46 @@ The non-goal above ("Back from a related title or a cast face on the series page
 [Ravilo feels fast](it-feels-fast.md) FR-1. Back from a cast face, a related title or a genre chip now lands on
 that control, at the page's scroll as it was, on the series page and the film page alike. FR-R350-2's rule is
 unchanged: the target is read once, and a control the page no longer holds falls back to Play.
+
+## Amendment (2026-12-13, DEB-8433) — *Search to request* is a stop the remote can reach
+
+> Owner, on DEB-8433: *"Pressing search Seerr on the Android TV app is almost impossible. Let's make it way better."*
+> He picked *Both* on the decision card of 2026-12-13: this amendment now, and one search on the TV after it
+> ([Search also finds what you can request](search-also-finds-what-you-can-request.md)).
+
+**Seen** (QA on DEB-8434, a Sony BRAVIA, Play build 1.79): on Discover's Request tab the *Search to request* pill sits
+beside the page title, above the tab strip (R262, R268). FR-R350-5 wires top bar ↔ the selected tab and the tab strip's
+`onEnter` sends the content's Up to the selected tab, so none of Up, Down, Left or Right from the Request tab, and no
+top bar Down, reaches the pill. Right past the last tab (Request is last) jumps up to the top bar's library search. The
+only route was Down into the first row and Right off its last tile: 7 presses from opening Discover, and only because
+that row had exactly as many tiles as fit under the strip. Back from the search screen left focus on the top bar.
+
+FR-R350-5 is unchanged: top bar → the selected tab → the content, both ways. Added to it:
+
+### FR-R350-20 — Right off the end of the tab strip goes to *Search to request*
+When the pill is on screen, **Right from the last tab** focuses it. When it is not (any tab but Request), Right from
+the last tab does nothing: focus never leaves the strip sideways into the top bar. Right from any other tab still walks
+the strip (R268's scroll and reveal unchanged).
+
+### FR-R350-21 — The pill's own D-pad edges
+From the pill: **Left** and **Down** go to the selected tab; **Up** goes to the top bar's Discover item (the same
+target as Up from a tab); **Right** does nothing. OK opens the request search, as now (R171 FR-R171-3).
+
+### FR-R350-22 — Back from the request search lands on the pill
+Back from the request search screen returns to Discover's Request tab with focus **on the pill**, not on the top bar.
+The Request tab's own restore (R257, a tile last opened from the wall) is unchanged; the pill wins only when the pill is
+what opened the screen.
+
+### FR-R350-23 — No other route moves
+This amendment adds the routes above and takes none away. Right off a row's last tile, which happened to reach the pill,
+is not touched and is not a route this spec promises. The phone, the web app and the desktop keep their pointer and touch behaviour;
+FR-20 to FR-22 are D-pad and arrow-key edges, so the desktop's arrow keys (FR-R350-11) follow them too.
+
+**Verification.**
+- **Unit** (Robolectric, `DiscoverFocusTest`, beside FR-R350-5's cases). On the Request tab: from the last tab, Right
+  focuses the pill. From the pill, Left and Down focus the Request tab and Up focuses the top bar's Discover item. On the
+  Coming Soon tab, Right from the last tab leaves focus on that tab. OK on the pill calls `onSearchSeerr`; returning to
+  the screen with the pill as the return target puts focus on the pill.
+- **On the TV** (a QA leg, not this seat). From the moment Discover opens: Down, Right to Request, OK, Right → the pill
+  is focused, its ring visible. OK → the request search. Back → focus on the pill. From any other tab, Right past the last
+  tab stays put.
