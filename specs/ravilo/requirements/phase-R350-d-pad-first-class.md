@@ -541,7 +541,8 @@ is not touched and is not a route this spec promises. The phone, the web app and
 FR-20 to FR-22 are D-pad and arrow-key edges, so the desktop's arrow keys (FR-R350-11) follow them too.
 
 **Verification.**
-- **Unit** (Robolectric, `DiscoverFocusTest`, beside FR-R350-5's cases). On the Request tab: from the last tab, Right
+- **Unit** (a desktop key test beside `ArrowKeysMoveFocusTest`, `:ravilo-ui:desktopTest`; the edges are not TV-gated, so
+  the desktop's arrow keys prove them). On the Request tab: from the last tab, Right
   focuses the pill. From the pill, Left and Down focus the Request tab and Up focuses the top bar's Discover item. On the
   Coming Soon tab, Right from the last tab leaves focus on that tab. OK on the pill calls `onSearchSeerr`; returning to
   the screen with the pill as the return target puts focus on the pill.
