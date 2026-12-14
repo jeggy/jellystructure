@@ -2070,9 +2070,10 @@ Added 2026-11-04 (DEB-3591):
       that answers a number another item has is still `422`.
     - Unit: the system prompt's step 5 and the *Propose* request both say an episode TMDB does not list yet may be named
       when the item's own number or its place in the listing says which one it is.
-    - On prod, after the build is deployed, QA re-investigates the owner's failing page from DEB-8645 (the URL is on that
-      task, never in this file). The investigation reaches the review. Nothing is saved. This step is QA's, not a unit
-      test.
+    - On prod, after the build is deployed, QA investigates a broadcaster's page for a still-airing series whose newest
+      listed episode TMDB does not have yet. DEB-8645's screenshot shows the host the owner used, and its series
+      numbers its items in the title with no season. The investigation reaches the review with that row marked *not on
+      TMDB*. Nothing is saved. This step is QA's, not a unit test.
 
 ## Non-goals
 
