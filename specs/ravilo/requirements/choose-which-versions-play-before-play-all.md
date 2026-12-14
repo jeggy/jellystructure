@@ -46,7 +46,8 @@ selection route's answer, and the album's tracklist. So this work is **client on
 | D3 | Where the choice is remembered (PO call) | **On this device**, per artist and per album, beside the listening mode and the queue. One choice per page, shared by all of that page's rows |
 | D4 | The artist page's main half has no row, so no ⋯ (PO call) | The ▾ gains ***Newest first*** at the top, so every order has a ⋯. The main half still plays newest first on a tap |
 | D5 | The artist's *Shuffle* (PO call) | The ▾ gains ***Shuffle*** at the bottom, after a separator, with its own ⋯. That is the owner's 2026-10-01 case (*"shuffle all songs, excluding Remixes and Live"*). The *Shuffle* pill stays and is unchanged |
-| D6 | The look of the ⋯ and the popup | **Rannvá's design round**, reviewed by the owner on its pictures. The behaviour below does not depend on it |
+| D6 | The look of the ⋯ and the popup | **Rannvá's design round** (DEB-8580, `design/incoming/2026-12-14-choose-versions-before-play/`), reviewed by the owner on its pictures. The behaviour below does not depend on it |
+| D7 | The round's open points (PO calls, 2026-12-14) | The count line shows in the *no version* state too (*11 of 11 songs*). No Faroese frames: Danish is the longer language for every string here. The album ▾ running under the phone's bottom bar is fixed in this work (FR-1). The desktop focus ring is the app's own (focus-rings spec), not the tick's accent |
 
 ## Requirements
 
@@ -62,6 +63,10 @@ button at its trailing end.
 - On the phone the ⋯'s touch target is at least 48 × 48 dp, and it never shrinks the row's own target below 48 dp tall.
 - Its accessible name is `music.filter.open`, read with the row's label (*"Choose songs, Oldest first"*).
 - On the desktop the ⋯ is its own focus stop after its row. Return on it opens the popup.
+- On the phone the whole ▾ menu stays above the bottom bar and inside the window. Today the album page's menu with
+  extras runs under the bottom bar on a 412 × 915 phone (DEB-8580, `s05-album-menu`), so its last row,
+  *Shuffle + extras*, and that row's ⋯ cannot be reached. When the menu does not fit below the control, it opens
+  above it, and when it fits neither way, it scrolls.
 
 **FR-2 — Which songs a row plays.** Each row's song set is exactly what a plain tap on it plays today:
 
@@ -92,11 +97,12 @@ Dismissing the popup (outside tap, Back, Escape) plays nothing and remembers not
 
 States:
 
-- **Loading.** For a row whose set comes from the selection route, the popup opens at once and shows the music mode's
-  busy ring in place of the type rows while the request runs. The button is disabled until the answer arrives. The
+- **Loading.** For a row whose set comes from the selection route, the popup opens at once and shows a busy
+  indicator in place of the type rows while the request runs. On the phone it is the music mode's three-dot pulse. The
+  desktop has none today, and the round draws the same pulse there. The button is disabled until the answer arrives. The
   request is the one the row makes today: one in flight, and the same failure toast. On a failure the popup closes.
 - **No version at all.** When no song in the set has a type, the popup shows `music.filter.none` in place of the type
-  rows, and the button plays the whole set.
+  rows, and the button plays the whole set. The count line still shows (*11 of 11 songs*) (D7).
 - **Nothing left.** When the ticks leave no song, the count line reads `music.filter.empty` and the button is disabled.
 
 **FR-4 — The filter.** A song plays unless one of its types is unticked.
@@ -135,9 +141,9 @@ New keys, in `i18n/en.json`, `da.json` and `fo.json` (da and fo are drafts, and 
 
 | key | en | da | fo |
 |---|---|---|---|
-| `music.filter.open` | `Choose songs` | `Vælg sange` | `Vel sangir` |
-| `music.filter.count` | `{n} of {m} songs` | `{n} af {m} sange` | `{n} av {m} sangum` |
-| `music.filter.none` | `None of these songs has a version.` | `Ingen af disse sange har en version.` | `Eingin av hesum sangunum hevur eina útgávu.` |
+| `music.filter.open` | `Choose songs` | `Vælg sange` | `Vel løg` |
+| `music.filter.count` | `{n} of {m} songs` | `{n} af {m} sange` | `{n} av {m} løgum` |
+| `music.filter.none` | `None of these songs has a version.` | `Ingen af disse sange har en version.` | `Einki av hesum løgunum hevur eina útgávu.` |
 | `music.filter.empty` | `Nothing left to play` | `Intet tilbage at afspille` | `Einki eftir at spæla` |
 
 Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_played`, `music.shuffle`, `music.play`,
@@ -160,6 +166,8 @@ Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_play
      release's track order, and holds no song with a *Live*, *Session* or *Remix* chip.
    - Reopen the popup on *Most played*. *Live* and *Remix* start unticked.
    - An album page's ⋯ on *Play album* lists only that album's types, and its memory is separate from the artist's.
+   - On a 412 × 915 phone, an album with extras: every row of the ▾, *Shuffle + extras* included, and its ⋯ can be
+     tapped, with nothing under the bottom bar.
    - Danish holds. TalkBack and VoiceOver read the ⋯'s name with its row.
 
 ## Build
