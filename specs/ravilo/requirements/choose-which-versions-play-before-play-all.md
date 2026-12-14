@@ -49,6 +49,7 @@ selection route's answer, and the album's tracklist. So this work is **client on
 | D6 | The look of the ⋯ and the popup | **Rannvá's design round** (DEB-8580, `design/incoming/2026-12-14-choose-versions-before-play/`), reviewed by the owner on its pictures. The behaviour below does not depend on it |
 | D7 | The round's open points (PO calls, 2026-12-14) | The count line shows in the *no version* state too (*11 of 11 songs*). No Faroese frames: Danish is the longer language for every string here. The album ▾ running under the phone's bottom bar is fixed in this work (FR-1). The desktop focus ring is the app's own (focus-rings spec), not the tick's accent |
 | D8 | Songs with no version (owner, 2026-12-14, on the round's pictures) | *"Show clearly that some songs have no version (basically all normal songs) and these should also be possible to check/uncheck."* They get a ***No version*** row of their own, ticked by default like every type (FR-3, FR-4). This replaces the earlier PO call that such songs always play |
+| D9 | A song with a ticked and an unticked type (PO call, 2026-12-14, raised by the redraw DEB-8595) | **Left out: an unticked type wins.** The owner's case is leaving things out (*"filtering live songs, remixes, interlude"*), and a *Live + Acoustic* song must stay out when *Live* is unticked. The other reading (a song plays when any one of its types is ticked) would let it through. The cost: with only *Live* ticked, a *Live + Acoustic* song and a *Session* song stay out until their other type is ticked too |
 
 ## Requirements
 
@@ -117,7 +118,11 @@ States:
   comes free with D8.
 - *Live* unticked also leaves out every song whose `versions` holds `session`. That is 292's filter reading (FR-292-4),
   and the count on the *Live* row counts those songs too. *Session* unticked leaves out only songs with `session`.
-- A song with two types (*Live + Acoustic*) is left out when either one is unticked.
+- A song with two types (*Live + Acoustic*) is left out when either one is unticked. **An unticked type always wins
+  over a ticked one** (D9). That is the admin's facet rule too (292 FR-292-11: *"Hide wins over Only"*).
+- A type row's count is how many songs in the set **have** that type, not how many will play. The count line is what
+  plays. With overlapping types the two can differ: with only *Live* ticked, *Live* says *9 songs* and the count line
+  says *6 of 52*, because three of the nine also carry an unticked type.
 
 **FR-5 — Remembering (D3).** Pressing the popup's button stores the **unticked** types for that page on this device,
 under `play_filter.artist.<artistId>` or `play_filter.album.<albumId>`. That choice is shared by every row of the page.
@@ -175,7 +180,8 @@ Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_play
    - ⋯ on *Oldest first*, untick *Live* and *Remix*, press *Play*. The queue runs oldest release first, keeps each
      release's track order, and holds no song with a *Live*, *Session* or *Remix* chip.
    - Reopen the popup on *Most played*. *Live* and *Remix* start unticked.
-   - Untick *No version* and every type but *Live*, press *Play*. Only songs with a *Live* or *Session* chip play.
+   - Untick *No version* and every type but *Live*, press *Play*. Only songs whose every chip is *Live* play. A *Live +
+     Acoustic* song and a *Session* song stay out until *Acoustic* or *Session* is ticked too (D9).
    - An album page's ⋯ on *Play album* lists only that album's types, and its memory is separate from the artist's.
    - On a 412 × 915 phone, an album with extras: every row of the ▾, *Shuffle + extras* included, and its ⋯ can be
      tapped, with nothing under the bottom bar.
