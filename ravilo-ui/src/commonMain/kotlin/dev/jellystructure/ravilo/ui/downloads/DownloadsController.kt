@@ -29,6 +29,8 @@ data class DownloadTarget(
     val runtimeMinutes: Int = 0,
     /** DEB-5321 (FR-8) — the season's `custom_name` when the episode was queued; captured once, never refreshed. */
     val seasonCustomName: String? = null,
+    /** DEB-8559 (DEB-4891 FR-9) — the episode's `still_url` from the page it was queued from; the row draws it before the series page is saved. */
+    val stillUrl: String? = null,
 )
 
 /** DEB-4072 — what the app must do after [DownloadsController.onReachable]. */
@@ -188,7 +190,7 @@ class DownloadsController(
                 u,
                 DownloadRecord(
                     itemId = t.itemId, kind = t.kind, title = t.title, seriesId = t.seriesId, seriesTitle = t.seriesTitle,
-                    season = t.season, seasonCustomName = t.seasonCustomName, episode = t.episode, mediaSourceId = t.mediaSourceId, quality = option.quality,
+                    season = t.season, seasonCustomName = t.seasonCustomName, stillUrl = t.stillUrl, episode = t.episode, mediaSourceId = t.mediaSourceId, quality = option.quality,
                     height = option.height, bytes = option.bytes, runtimeMinutes = t.runtimeMinutes,
                     queuedAt = now() * 1000 + (tick++ % 1000), state = RecordState.QUEUED,
                 ),
@@ -302,14 +304,19 @@ class DownloadsController(
         return media?.artwork(u, itemId, type)
     }
 
-    /** FR-9 — an episode's own `still_url` from the series page saved beside its download; null for a film, no saved page or text that does not parse. */
+    /**
+     * FR-9 — an episode's own `still_url`: from the series page saved beside its download, else the one captured when it was queued (a copy
+     * waiting its turn has no saved page yet, DEB-8559). Null for a film or when neither says.
+     */
     fun serverStill(itemId: String): String? {
         val u = userId() ?: return null
-        val text = media?.savedItem(u, itemId) ?: return null
-        return runCatching {
-            stillJson.decodeFromString(dev.jellystructure.shared.tv.SeriesDetail.serializer(), text)
-                .seasons.firstNotNullOfOrNull { s -> s.episodes.firstOrNull { it.id == itemId } }?.stillUrl
-        }.getOrNull()
+        val saved = media?.savedItem(u, itemId)?.let { text ->
+            runCatching {
+                stillJson.decodeFromString(dev.jellystructure.shared.tv.SeriesDetail.serializer(), text)
+                    .seasons.firstNotNullOfOrNull { s -> s.episodes.firstOrNull { it.id == itemId } }?.stillUrl
+            }.getOrNull()
+        }
+        return saved ?: library.get(u, itemId)?.stillUrl
     }
 
     /** FR-15 — what the server last said about this title, the base the outbox's conflict rule compares to. */

@@ -8,8 +8,9 @@ import kotlin.test.assertNull
 
 /** DEB-4894 (DEB-3995 FR-9) — an episode's still, read from the series page saved beside its download. */
 class DownloadsServerStillTest {
-    private fun controller(saved: String?, user: String? = "alice"): DownloadsController {
+    private fun controller(saved: String?, user: String? = "alice", queued: DownloadRecord? = null): DownloadsController {
         val rig = PageRig()
+        queued?.let { rig.library.upsert("alice", it) }
         val media = object : LocalMediaSource {
             override fun read(userId: String, itemId: String): SavedDownload? = null
             override fun savedItem(userId: String, itemId: String): String? = saved
@@ -35,5 +36,20 @@ class DownloadsServerStillTest {
         assertNull(controller(null).serverStill("e1"))
         assertNull(controller("{not json").serverStill("e1"))
         assertNull(controller(page, user = null).serverStill("e1"))
+    }
+
+    // DEB-8559 — a copy waiting its turn has no saved page (it is written when the engine takes the ticket), so the still captured when it was queued stands in.
+    @Test fun `a queued copy with no saved page draws the still captured when it was queued`() {
+        val r = DownloadRecord(itemId = "e2", kind = "episode", title = "Two", quality = "480p", stillUrl = "/api/tv/image/e2/still")
+        assertEquals("/api/tv/image/e2/still", controller(null, queued = r).serverStill("e2"))
+    }
+
+    @Test fun `the saved page wins over the captured still once there is one`() {
+        val r = DownloadRecord(itemId = "e1", kind = "episode", title = "One", quality = "480p", stillUrl = "/old")
+        assertEquals("/api/tv/image/e1/still", controller(page, queued = r).serverStill("e1"))
+    }
+
+    @Test fun `a film with no captured still gives null`() {
+        assertNull(controller(null, queued = DownloadRecord(itemId = "m", kind = "movie", title = "M", quality = "480p")).serverStill("m"))
     }
 }

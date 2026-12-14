@@ -35,6 +35,8 @@ data class DownloadRecord(
     val serverResumeMs: Long = 0L,
     /** DEB-5321 (FR-8) — the season's `custom_name` as captured when queued; a record written before it reads null. */
     val seasonCustomName: String? = null,
+    /** DEB-8559 (DEB-4891 FR-9) — the episode's `still_url` as captured when queued: what a row draws until the series page is saved beside the download. */
+    val stillUrl: String? = null,
     /**
      * DEB-4248 (FR-7, FR-9) — the viewer paused it. It stays paused until the viewer resumes it, whatever it was doing (running, queued, waiting),
      * across retries, an app restart and a phone restart: nothing hands it to the engine or asks the server for it while this is true. A record

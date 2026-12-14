@@ -107,6 +107,12 @@ class SeriesEpisodesTest {
         assertEquals(11, t.runtimeMinutes)
     }
 
+    @Test fun `DEB-8559 — an episode's target carries the still the page showed, so a queued row can draw it`() {
+        val e = ep(1, 3).copy(stillUrl = "/api/tv/image/s1e3/still")
+        assertEquals("/api/tv/image/s1e3/still", episodeDownloadTarget(listOf(e), "series", "Nordvest", null).stillUrl)
+        assertNull(episodeDownloadTarget(listOf(ep(1, 4)), "series", "Nordvest", null).stillUrl)
+    }
+
     // ── R350 (FR-R350-3) ───────────────────────────────────────────────────────────────────────────
 
     @Test fun `R350-3 — the page opens on the season holding the primary button's episode`() {

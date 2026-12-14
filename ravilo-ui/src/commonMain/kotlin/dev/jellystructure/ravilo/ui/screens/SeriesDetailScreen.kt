@@ -289,7 +289,7 @@ internal fun episodeDownloadTarget(
     val first = group.minByOrNull { it.partIndex } ?: group.first()
     return dev.jellystructure.ravilo.ui.downloads.DownloadTarget(
         itemId = first.id, kind = "episode", title = first.title, seriesId = seriesId, seriesTitle = seriesTitle,
-        season = season?.index, seasonCustomName = season?.customName, episode = first.episodeNumber, runtimeMinutes = group.sumOf { it.runtime },
+        season = season?.index, seasonCustomName = season?.customName, stillUrl = first.stillUrl, episode = first.episodeNumber, runtimeMinutes = group.sumOf { it.runtime },
     )
 }
 
