@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<!--
+  PLAY COUNTS, OPTION A — D4: the count as the tracklist row's META LINE. The phone frames.
+
+  A short follow-up to design/incoming/2026-12-14-music-play-counts/ (DEB-8515). The owner picked
+  option A; Bárður's D4 moves the count on a row with no meta line OFF the row's right and into a
+  second line, so the title keeps its full width. These are the pictures the client slice is
+  reviewed against (a-song-shows-how-often-you-played-it.md § Build, step 2).
+
+  Not a capture. Every element below is the markup the shipped phone builders write, with the
+  household's data replaced by invented stand-ins, and the production stylesheets LINKED
+  (design/PROCESS.md § 3) so every token, component and font in the pictures is the production one.
+
+  Sources, as of this commit:
+    design/ravilo/mobile/ravilo-phone-markup.js             the bezel + .screen / .statusbar / .bnav
+    design/ravilo/mobile/ravilo-music.js:232  trRow         .mu-tr — the tracklist row
+                                        :252  albumHTML     the album page
+    design/ravilo/mobile/ravilo-music.css:105-113 .mu-tr    the 54 dp grid row
+                                         :428-430 .re-t2    the shipped TWO-LINE tracklist row
+    design/ravilo/mobile/ravilo-versions.js:9 chips         the version chips, folded at two
+    ravilo-ui/.../music/MusicCommon.kt:244-307 TrackRow     the product's row, which already HAS a
+                                                            meta line and already puts `feat. …` in
+                                                            it (songCreditLine, :149). The mockup's
+                                                            trRow draws the credit INLINE in the
+                                                            title instead — REPORT.md § 5 finding 1.
+                                                            These frames draw the PRODUCT.
+
+  Query:  ?skin=aurora|midnight|noir|graphite|daylight   (default aurora)
+-->
+<html class="pc-canvas" lang="en">
+<head>
+<meta charset="utf-8">
+<title>Play counts, option A — D4, the phone</title>
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-mobile-player.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-music.css">
+<link rel="stylesheet" href="round.css">
+<script src="data.js"></script>
+</head>
+<body>
+<div class="pc-head">
+  <h1>Play counts, option A &mdash; D4: the count is the tracklist row&rsquo;s meta line</h1>
+  <p>The count does <b>not</b> sit at the row&rsquo;s right. A track with plays gains a second line in the
+  meta-line colour; a track with 0 plays stays as it is today. Where the row already has a credit, the count
+  follows it after &nbsp;<code>&middot;</code>&nbsp; &mdash; the credit ellipsizes first and the count never does.
+  Every number comes from <code>data.js</code>.</p>
+</div>
+<div class="pc-set" id="set"></div>
+
+<script>
+(function () {
+  const P = window.PC;
+  const U = new URLSearchParams(location.search);
+  const skin = U.get('skin') || 'aurora';
+  document.documentElement.setAttribute('data-skin', skin);
+  if (skin === 'daylight') document.documentElement.setAttribute('data-appearance', 'light');
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const S = l => P.S[l];
+
+  /* ---- glyphs, from ravilo-music.js:27 G ---- */
+  const G = {
+    more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>',
+    lyr: '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h9M4 16h6"/><circle cx="17.5" cy="16.5" r="2.5"/><path d="M20 16.5V8l-2 1"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.5c5 0 6 10 11 10H21"/><path d="M3 17h3.5c2 0 3.2-1.6 4.2-3.5M14 8.5c1-1 2-1.5 3.5-1.5H21"/><path d="M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/></svg>',
+    listen: '<svg viewBox="0 0 24 24"><circle cx="7.5" cy="17.5" r="2.8"/><path d="M10.3 17.5V5.5l9.2-2v12"/><circle cx="16.7" cy="15.5" r="2.8"/></svg>',
+    browse: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+    nowp: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 15.5v-3M11 15.5V9M13.5 15.5v-5M16 15.5v-2"/></svg>',
+    queue: '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M16 14l5 3.2-5 3.2z"/></svg>'
+  };
+
+  /* =======================================================================================
+     D4 — the tracklist row.
+       count === 0 (or null, an old server) ⇒ NOTHING, and the row stays exactly as today.
+       a credit and a count ⇒ one meta line, joined with " · ", the credit giving way.
+       a credit and no count ⇒ today's meta line, unchanged.
+       a count and no credit ⇒ the count alone, as the row's new meta line.
+     ======================================================================================= */
+  function trRow(x, o) {
+    o = o || {}; const lang = o.lang || 'en';
+    const n = o.count ? x.plays : 0;
+    const credit = x.feat ? S(lang).feat + x.feat : '';
+    const two = !!(credit || n);                       /* the row has a meta line at all */
+    const ch = chips(x);
+    const titleLine = '<span class="rv-tt">' + esc(x.title) + '</span>' + ch;
+
+    let sub = '';
+    if (two) {
+      sub = '<small class="pc-sub">'
+        + (credit ? '<span class="pc-grow">' + esc(credit) + '</span>' : '')
+        + (n && credit ? '<span class="pc-sep">&middot;</span>' : '')
+        + (n ? '<span class="pc">' + esc(S(lang).playsN(n)) + '</span>' : '')
+        + '</small>';
+    }
+    const t = two
+      ? '<span class="t pc-two"><span class="pc-tl">' + titleLine + '</span>' + sub + '</span>'
+      : '<span class="t">' + titleLine + '</span>';
+
+    return '<div class="mu-tr' + (x.playing ? ' on' : '') + '"><span class="n">'
+      + (x.playing ? '<span class="mu-bars paused"><i></i><i></i><i></i></span>' : x.n) + '</span>'
+      + t
+      + '<span class="ln">' + (x.lyrics ? '<span class="ly" title="' + esc(S(lang).lyricsTitle) + '">' + G.lyr + '</span>' : '') + P.fmtLen(x.len) + '</span>'
+      + '<button class="mu-more" aria-label="More">' + G.more + '</button></div>';
+  }
+
+  /* the previous round's row, for the control: the credit INLINE in the title, no second line.
+     This is what the mockup's trRow draws today and what the client does NOT. */
+  function trRowToday(x, o) {
+    o = o || {}; const lang = o.lang || 'en';
+    const credit = x.feat ? ' <small>' + esc(S(lang).feat + x.feat) + '</small>' : '';
+    return '<div class="mu-tr' + (x.playing ? ' on' : '') + '"><span class="n">'
+      + (x.playing ? '<span class="mu-bars paused"><i></i><i></i><i></i></span>' : x.n) + '</span>'
+      + '<span class="t"><span class="rv-tt">' + esc(x.title) + credit + '</span>' + chips(x) + '</span>'
+      + '<span class="ln">' + (x.lyrics ? '<span class="ly" title="' + esc(S(lang).lyricsTitle) + '">' + G.lyr + '</span>' : '') + P.fmtLen(x.len) + '</span>'
+      + '<button class="mu-more" aria-label="More">' + G.more + '</button></div>';
+  }
+
+  /* ---- the version chips: ravilo-versions.js:9, folded at two. No Bonus on a song's own album page. ---- */
+  function chips(x) {
+    const ks = x.chips || [];
+    if (!ks.length) return '';
+    const sh = ks.slice(0, 2), more = ks.length - sh.length;
+    return '<span class="rv-vb">' + sh.map(([l, c]) => '<span class="rv-v" style="--c:hsl(' + c + ' 70% 56%)">' + esc(l) + '</span>').join('')
+      + (more ? '<span class="rv-vm">+' + more + '</span>' : '') + '</span>';
+  }
+
+  const cover = (title, cls) => '<div class="mu-cv' + (cls ? ' ' + cls : '') + '" style="' + P.wordmarkStyle(title) + '"><span class="wm">' + esc(title) + '</span></div>';
+
+  /* Every SVG id is minted from a counter — design/PROCESS.md § "Two traps": Chromium will not
+     resolve a paint server defined inside a display:none subtree, and a canvas with many frames
+     has them. */
+  let GID = 100;
+  const gid = () => 'pag' + (++GID);
+  function mark() {
+    const id = gid();
+    return '<svg class="mark" viewBox="12 20 76 76" aria-hidden="true"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>'
+      + '<path d="M22 52 C22 24 78 24 78 52 C66 45 59 45 50 49 C41 45 34 45 22 52 Z" fill="url(#' + id + ')"/>'
+      + '<g stroke="url(#' + id + ')" stroke-width="4.5" stroke-linecap="round" fill="none"><path d="M33 51 q-5 12 1 20 q5 8 0 14" opacity=".9"/><path d="M44 52 q-4 13 1 21 q4 9 0 13" opacity=".72"/><path d="M56 52 q4 13 -1 21 q-4 9 0 13" opacity=".72"/><path d="M67 51 q5 12 -1 20 q-5 8 0 14" opacity=".9"/></g></svg>';
+  }
+
+  const statusbar = '<div class="statusbar"><span>9:41</span><span class="ic">'
+    + '<svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.5" y="4.5" width="3" height="7.5" rx="1"/><rect x="9" y="2" width="3" height="10" rx="1"/><rect x="13.5" y="0" width="3" height="12" rx="1"/></svg>'
+    + '<svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="1" y="1" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5" fill="none"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.5" fill="currentColor"/><rect x="22.5" y="4" width="1.6" height="4" rx=".8" fill="currentColor" fill-opacity=".6"/></svg>'
+    + '</span></div>';
+
+  /* ---- the album page of Low Tide Radio — ravilo-music.js:252 albumHTML ---- */
+  function albumPage(o) {
+    const a = P.byAlbum['low-tide-radio'], row = o.today ? trRowToday : trRow;
+    return '<div class="mu-tint" style="background:linear-gradient(180deg,hsl(206 42% 20%) 0,var(--bg) 560px);min-height:100%">'
+      + '<div class="mu-dtop"><button class="mu-dback" aria-label="Back">‹</button>' + cover(a.title) + '</div>'
+      + '<div class="mu-dbody"><div class="mu-dt">' + esc(a.title) + '</div><div class="mu-dby">' + esc(a.artist) + '</div>'
+      + '<div class="mu-dm"><span>' + a.year + '</span><span>·</span><span>' + esc(S(o.lang).songsN(P.tracklist.length)) + '</span><span>·</span><span>' + P.fmtTotal(P.albumLen()) + '</span></div>'
+      + '<div class="mu-dacts"><button class="pri">' + G.play + esc(S(o.lang).play) + '</button><button>' + G.shuffle + esc(S(o.lang).shuffle) + '</button></div>'
+      + '<div class="mu-trs">' + P.tracklist.map(x => row(x, o)).join('') + '</div>'
+      + '<div style="height:40px"></div></div></div>';
+  }
+
+  function frame(o) {
+    const w360 = o.w === 360;
+    return '<div class="frame' + (o.cls ? ' ' + o.cls : '') + '" id="' + o.id + '">'
+      + '<div class="pc-cap"><b>' + esc(o.id) + '</b><span>' + o.cap + '</span></div>'
+      + '<div class="phone' + (w360 ? ' w360' : '') + '"><div class="punch"></div><div class="screen">' + statusbar
+      + '<div class="detail on"><div class="dscroll">' + o.html + '</div></div>'
+      + '</div></div></div>';
+  }
+
+  /* =======================================================================================
+     THE FRAME SET — the brief's frames 1, 2 and 5, plus the controls they are diffed against.
+     ======================================================================================= */
+  const out = [];
+  /* a frame marked aurora-only is drawn ONCE: it is a control or a divergence, not a skin state,
+     and a second copy of it in every dark skin is noise in the attachment list. */
+  const AURORA = skin === 'aurora';
+
+  /* --- frame 1 --- */
+  out.push(frame({
+    id: 'd4-album-412', lang: 'en',
+    cap: 'Frame 1 · 412 dp — the album page of Low Tide Radio under D4. Track 1 joins its credit and its count on one meta line; track 3 (12 plays) takes the count alone; track 5 has a credit and no plays, so its line is today’s; tracks 2, 4 and 6 are one line, exactly as today.',
+    html: albumPage({ lang: 'en', count: true })
+  }));
+
+  /* --- frame 2 --- */
+  out.push(frame({
+    id: 'd4-album-360', w: 360, lang: 'en',
+    cap: 'Frame 2 · 360 dp — the same page at the narrow width. The tightest row is track 3: Slow Weather, a Remix chip, the lyrics mark, 5:12, ⋯, and 12 plays under it. Nothing in the title line gives way to the count.',
+    html: albumPage({ lang: 'en', count: true })
+  }));
+
+  /* --- frame 5: Danish and Faroese --- */
+  out.push(frame({
+    id: 'd4-album-da-412', lang: 'da',
+    cap: 'Frame 5a · 412 dp, Danish — "214 afspilninger", the longest of the three words, joined to the credit on track 1. In the old F1 placement this string took the chipped row down to one character.',
+    html: albumPage({ lang: 'da', count: true })
+  }));
+  out.push(frame({
+    id: 'd4-album-fo-412', lang: 'fo',
+    cap: 'Frame 5b · 412 dp, Faroese — the spec’s string, "spælt 214 ferðir", which leads with the verb. DEB-8515’s draft "{n} spæl" is gone: it read as the Spæl button.',
+    html: albumPage({ lang: 'fo', count: true })
+  }));
+
+  /* --- the controls: today, so "the title loses nothing" is a diff and not a claim --- */
+  if (AURORA) out.push(frame({
+    id: 'today-album-412', cls: 'aurora-only', lang: 'en',
+    cap: 'Control · 412 dp, today — the same page with no counts, drawn the way the PRODUCT draws it (the credit on the meta line, MusicCommon.kt:292). What frame 1 is diffed against.',
+    html: albumPage({ lang: 'en', count: false })
+  }));
+  if (AURORA) out.push(frame({
+    id: 'today-album-360', cls: 'aurora-only', w: 360, lang: 'en',
+    cap: 'Control · 360 dp, today — the same, so frame 2’s title widths can be compared row for row.',
+    html: albumPage({ lang: 'en', count: false })
+  }));
+  if (AURORA) out.push(frame({
+    id: 'mockup-album-412', cls: 'aurora-only', lang: 'en',
+    cap: 'Divergence · 412 dp — the MOCKUP’s row (ravilo-music.js:232): the credit sits INLINE in the title and eats its width. The product has not drawn it this way since MusicCommon.kt’s songCreditLine. Information for Bárður, not a frame to build from.',
+    html: albumPage({ lang: 'en', count: false, today: true })
+  }));
+
+  document.getElementById('set').innerHTML = out.join('');
+})();
+</script>
+</body>
+</html>

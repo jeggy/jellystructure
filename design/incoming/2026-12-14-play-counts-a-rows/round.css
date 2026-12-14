@@ -1,0 +1,130 @@
+/* Play counts, option A — D4 and D5. THIS ROUND'S RULES ONLY.
+   The shipped stylesheets are LINKED, never copied (design/PROCESS.md § 3):
+     design/ravilo/mobile/ravilo-phone.css + ravilo-music.css + ravilo-mobile-player.css   (the phone)
+     design/ravilo/desktop-directions.css + desktop/ravilo-desktop.css                     (the window)
+   Everything below is either (a) a new rule this round proposes for production, or (b) a CANVAS
+   rule that exists only so the screenshot tool can see the frames. The two are fenced apart and
+   the canvas block is never promoted. */
+
+/* =========================================================================================
+   (a) THE NEW RULES
+   ========================================================================================= */
+
+/* ---- D4 · the tracklist row's meta line -------------------------------------------------
+   `.mu-tr` is a 54 dp grid row (30px | title | ln | 46px) whose `.t` is a single nowrap line.
+   The shipped tracklist ALREADY has a two-line form — `.t.re-t2` + `.re-tl`, the "from the single
+   X" row in Singles & B-sides (ravilo-music.css:428-430) — so D4 reuses it rather than minting a
+   second two-line shape. The count (and the credit, where there is one) go in a `<small>` under
+   the title line. 15px + 2px + 12px = 37px inside a 54px row: the second line costs no height.
+   The title line keeps its full width, which is the whole point of D4. */
+.mu-tr .t.pc-two { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; }
+.mu-tr .t.pc-two .pc-tl { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; }
+
+/* The meta line itself. --ink-soft, NOT --ink-dim: the previous round measured --ink-dim at
+   4.13 : 1 on aurora (midnight 4.33), under AA for 12px text, against --ink-soft's 9.48 : 1.
+   The WHOLE line lifts, never the number inside a dim line — one rule, both systems, the same
+   way the album and artist cards' lines lift (DEB-8515 § 3a, spec FR-6). */
+.mu-tr .t.pc-two .pc-sub {
+  display: flex; align-items: baseline; min-width: 0;
+  font-size: 12px; font-weight: 400; color: var(--ink-soft);
+}
+/* The credit gives way; the count never does (brief: "The credit ellipsizes first and the count
+   never does"). This is the fix the previous round learned the hard way: a plain text meta line
+   ellipsizes the LAST thing in it, which would be the number. */
+.mu-tr .t.pc-two .pc-sub .pc-grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-tr .t.pc-two .pc-sub .pc { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The separator is its OWN element with symmetric padding, not a character inside the count: the
+   count must be able to appear with no separator (a row with no credit) without a stray dot, and
+   the separator must not be what the ellipsis eats.
+   Known and accepted: when the credit DOES ellipsize, the gap before the dot is up to one
+   character wider than the gap after it. `text-overflow: ellipsis` truncates at a character
+   boundary inside a box that is already the full available width, so the leftover slack sits
+   between the ellipsis and the next element. It is inherent to an ellipsized flex meta line — the
+   Compose row will do the same — and it is only visible at 3x. REPORT.md § 5, observation 4. */
+.mu-tr .t.pc-two .pc-sub .pc-sep { flex: none; padding: 0 4px; }
+
+/* A version chip on a two-line row hangs off the title line, not the row — otherwise `margin-left:
+   auto` (ravilo-music.css:398) would push it against the meta line's baseline instead. */
+.mu-tr .t.pc-two .pc-tl .rv-vb { margin-left: auto; padding-left: 8px; }
+
+/* ---- D5 · the desktop column ------------------------------------------------------------
+   Every cell carries the word, because Ravilo's desktop track lists have NO header row
+   (MusicBrowseScreen.kt:562 goes from the page title straight to the rows). Right-aligned, in its
+   own column, immediately before the lyrics mark and the length.
+   --pc-col is set per list by the frame, measured from "9,999 plays" in the list's own language
+   (spec FR-5: "measured, not a constant per language"). An empty cell keeps the width. */
+.dx-win .trk.pc-plays .tr { grid-template-columns: 34px minmax(0, 1fr) auto auto var(--pc-col) auto 60px; }
+.dx-win .trk.pc-plays.songs .tr { grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 150px var(--pc-col) auto 60px; }
+.dx-win .trk.pc-plays .tr .pl {
+  text-align: right; color: var(--ink-soft);
+  font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
+}
+
+/* The sort pill, right of the page title with Play all 10 dp after it (MusicBrowseScreen.kt:311).
+   NOT IN THIS MOCKUP — the desktop's library pages carry no sort control at all
+   (ravilo-desktop.js phead) — so it is carried over from DEB-8515's round.css unchanged, built out
+   of the desktop's own chip vocabulary rather than a new shape. Without these rules the inline
+   chevron has no intrinsic size and paints as a half-page triangle; the first render showed it. */
+.dx-win .pc-sort {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 11px 0 13px; border-radius: 15px;
+  background: rgba(var(--fg), .07); border: 1px solid var(--line);
+  color: var(--ink); font-family: 'Sora', sans-serif; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+}
+.dx-win .pc-sort svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; flex: none; }
+.dx-win .dx-ph { display: flex; align-items: center; gap: 10px; }
+.dx-win .dx-ph .h1 { margin-right: auto; }
+
+/* The lyrics mark. It is in the product's desktop row (MusicCommon.kt:304, between the chip
+   column and the length) and NOT in this mockup, so it is drawn here from the phone's own rule —
+   the count has to be seen next to it, since that is where D5 puts it. REPORT.md § 5. */
+.dx-win .trk .tr .ly { display: flex; align-items: center; color: var(--ink-dim); }
+.dx-win .trk .tr .ly svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; display: block; }
+.dx-win .trk .tr .ly.off { visibility: hidden; }
+
+/* =========================================================================================
+   (b) CANVAS ONLY — never promoted. The shipped phone CSS is written for ONE phone filling the
+   viewport (html,body{height:100%;overflow:hidden} + #fit{position:fixed}); a canvas holds many
+   frames in flow. And .mside carries backdrop-filter: blur(30px), which is production CSS and
+   breaks the screenshot render (design/PROCESS.md § "Two traps"), so it is flattened here and the
+   live window keeps its glass.
+   ========================================================================================= */
+@font-face { font-family: 'Sora'; font-style: normal; font-weight: 400; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-style: normal; font-weight: 500; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-style: normal; font-weight: 600; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-style: normal; font-weight: 700; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 500; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 600; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 700; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 500; font-display: block; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 700; font-display: block; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+
+html.pc-canvas, html.pc-canvas body { height: auto; overflow: visible; }
+html.pc-canvas body {
+  margin: 0; padding: 28px 28px 60px;
+  background: #e9eaee;            /* the host's light-gray backdrop */
+  color: #12141b;                 /* dark ink on it, always (SKILL-house § canvas) */
+  font-family: 'Sora', sans-serif;
+}
+.pc-canvas .pc-head { max-width: 1240px; margin: 0 0 22px; }
+.pc-canvas .pc-head h1 { font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -.01em; color: #12141b; margin: 0 0 6px; }
+.pc-canvas .pc-head p { margin: 0; font-size: 14px; line-height: 1.55; color: #262a35; max-width: 980px; }
+.pc-canvas .pc-head code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; }
+
+.pc-canvas .pc-set { display: flex; flex-wrap: wrap; gap: 30px 26px; align-items: flex-start; }
+.pc-canvas .frame { position: relative; }
+.pc-canvas .pc-cap { margin: 0 0 9px; }
+.pc-canvas .pc-cap b { display: block; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #262a35; }
+.pc-canvas .pc-cap span { display: block; font-size: 13px; line-height: 1.4; color: #12141b; max-width: 420px; margin-top: 3px; }
+
+/* the brief's 360 dp frame — the shipped bezel is Pixel 9 412x915 only */
+.pc-canvas .phone.w360 { width: 360px; height: 780px; }
+
+/* the desktop window, flattened for the render and placed in flow */
+.pc-canvas .dx-win { box-shadow: 0 18px 50px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .12); }
+.pc-canvas .mside, .pc-canvas .gl { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.pc-canvas .mside { background: #141722; }
+.pc-canvas [data-skin="midnight"] .mside { background: #0b1a25; }
+
+/* the hidden ruler the frames measure --pc-col with; never promoted, and never rendered */
+.pc-canvas .pc-ruler { position: absolute; visibility: hidden; white-space: nowrap; font-size: 13px; font-family: 'Sora', sans-serif; font-variant-numeric: tabular-nums; left: -9999px; top: 0; }

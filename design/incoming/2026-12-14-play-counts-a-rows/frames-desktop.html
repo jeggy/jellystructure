@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<!--
+  PLAY COUNTS, OPTION A — D5: every desktop cell carries the WORD. The window frames, 1280 wide.
+
+  A short follow-up to design/incoming/2026-12-14-music-play-counts/ (DEB-8515). That round gave the
+  desktop a header row carrying "Plays" once so the cells could carry a bare number. Ravilo's
+  desktop track lists have no header row — MusicBrowseScreen.kt:562 goes from the page title
+  straight to the rows — so D5 puts the word in every cell instead, right-aligned, in its own
+  column before the lyrics mark and the length.
+
+  The production stylesheets are LINKED, in the order Ravilo.html?surface=desktop links them, so the
+  window chrome, the sidebar and the striped track list are the production ones.
+
+  Sources, as of this commit:
+    design/ravilo/desktop/ravilo-desktop.js:104 phead       .dx-ph — the page title (+ Play all)
+                                           :117 songRows    .trk / .trk.songs
+    design/ravilo/desktop-directions.css:141 .trk           the striped list: 38 px rows, odd tinted
+    design/ravilo/desktop/ravilo-desktop.css:71-82          the row's columns and the .hd header
+    ravilo-ui/.../music/MusicCommon.kt:270-307 TrackRow     the product's desktop row
+                              :333 DESK_CHIP_COLUMN         the 188 dp chip column
+                              :304 the lyrics mark          between the chips and the length
+    ravilo-ui/.../music/MusicBrowseScreen.kt:311-321        the sort pill, right of the page title,
+                                                            10 dp before Play all
+
+  THREE THINGS THIS DOCUMENT DRAWS THAT THE MOCKUP DOES NOT HAVE, all named in REPORT.md § 5:
+    · the Plays column itself;
+    · the lyrics mark in a desktop row (it is in the product, not in this mockup) — the count has to
+      be seen beside it, because that is where D5 puts it;
+    · the sort pill right of the page title (the mockup's phead has no sort control at all).
+  And ONE the mockup has that the product does not: the `.hd` header row on Browse ▸ Songs, which is
+  the whole reason D5 exists. It is dropped here; `today-songs-desk-1280` keeps it, as the control.
+
+  Query:  ?skin=aurora|midnight|noir|graphite|daylight   (default aurora)
+-->
+<html class="pc-canvas" lang="en">
+<head>
+<meta charset="utf-8">
+<title>Play counts, option A — D5, the desktop</title>
+<link rel="stylesheet" href="../../ravilo/desktop-directions.css">
+<link rel="stylesheet" href="../../ravilo/desktop/ravilo-desktop.css">
+<link rel="stylesheet" href="round.css">
+<script src="../../ravilo/desktop-kit.js"></script>
+<script src="data.js"></script>
+</head>
+<body>
+<div class="pc-head">
+  <h1>Play counts, option A &mdash; D5: the desktop cell carries the word</h1>
+  <p>No header row, because Ravilo&rsquo;s desktop track lists have none. Every cell reads
+  <code>214 plays</code>, right-aligned, in its own column before the lyrics mark and the length. The column
+  is one width per list, measured from <code>9,999 plays</code> in that list&rsquo;s language; an empty cell
+  (0 plays) keeps the width. Every number comes from <code>data.js</code>.</p>
+</div>
+<div class="pc-set" id="set"></div>
+<span class="pc-ruler" id="ruler"></span>
+
+<script>
+(function () {
+  const P = window.PC, DK = window.DK;
+  const U = new URLSearchParams(location.search);
+  const skin = U.get('skin') || 'aurora';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const S = l => P.S[l];
+  const ic = (n, c) => (DK ? DK.ic(n, c) : '');
+  const W = 1280, H = 760;
+
+  const EQ = '<span class="eq"><i style="height:60%"></i><i style="height:100%"></i><i style="height:40%"></i></span>';
+  const CHEV = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+  const LYR = '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h9M4 16h6"/><circle cx="17.5" cy="16.5" r="2.5"/><path d="M20 16.5V8l-2 1"/></svg>';
+
+  /* FR-5: the column is as wide as "9,999 plays" IN THE CURRENT LANGUAGE, measured — not a constant
+     per language, and not a constant across languages. The ruler carries the cell's own font.
+     Measured again on document.fonts.ready: a woff2 that lands after the first pass would otherwise
+     leave every column sized from the fallback face. */
+  const ruler = document.getElementById('ruler');
+  const COLPAD = 2;                                  /* so a 5-digit count is not flush to the edge */
+  function colWidth(lang) {
+    ruler.textContent = P.colSample(lang);
+    return Math.ceil(ruler.getBoundingClientRect().width) + COLPAD;
+  }
+  const LISTS = [];                                  /* every .trk drawn, so fonts.ready can re-measure */
+
+  /* ---- the striped track list — ravilo-desktop.js:117 songRows ----------------------------- */
+  function songRows(list, o) {
+    o = o || {};
+    const wide = !!o.wide, plays = !!o.plays, lang = o.lang || 'en', header = !!o.header;
+    const hd = header ? '<div class="hd"><span>#</span><span>' + esc(S(lang).title) + '</span><span>' + esc(S(lang).artist)
+      + '</span><span>' + esc(S(lang).album) + '</span><span></span><span>' + esc(S(lang).length) + '</span></div>' : '';
+    const id = 'trk' + LISTS.length;
+    if (plays) LISTS.push({ id: id, lang: lang });
+    return '<div class="trk' + (wide ? ' songs' : '') + (plays ? ' pc-plays' : '') + '" id="' + id + '"'
+      + (plays ? ' style="--pc-col:' + colWidth(lang) + 'px"' : '') + '>' + hd + list.map((x, i) => {
+      const ch = (x.chips || []).length
+        ? '<span class="rv-vb">' + (x.chips || []).map(([l, c]) => '<span class="rv-v" style="--c:hsl(' + c + ' 70% 56%)">' + esc(l) + '</span>').join('') + '</span>'
+        : '';
+      /* the count: 0 (or null, an old server) leaves the cell EMPTY and the column keeps its width */
+      const n = plays && x.plays ? esc(S(lang).playsN(x.plays)) : '';
+      return '<div class="tr' + (x.playing ? ' now' : '') + '">'
+        + '<span class="nr">' + (x.playing ? EQ : (o.ownAlbum ? x.n : i + 1)) + '</span>'
+        + '<span class="tt"><span>' + esc(x.title) + '</span></span>'
+        + (wide
+          ? '<span class="dim">' + esc(x.artist + (x.feat ? ' ' + S(lang).feat + x.feat : '')) + '</span><span class="dim">' + esc(x.album) + '</span>'
+          : '<span class="ar2">' + esc(x.feat ? S(lang).feat + x.feat : '') + '</span>')
+        + '<span class="vc">' + ch + '</span>'
+        + (plays ? '<span class="pl">' + n + '</span>' : '')
+        + (plays ? '<span class="ly' + (x.lyrics ? '' : ' off') + '">' + LYR + '</span>' : '')
+        + '<span class="du">' + P.fmtLen(x.len) + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  /* ---- the page head: title · sort pill · Play all — MusicBrowseScreen.kt:311 --------------- */
+  const pa = lab => '<span class="dx-pa"><button class="a">' + ic('play') + esc(lab) + '</button><button class="b">▾</button></span>';
+  const phead = (title, sortLabel, lang) => '<div class="dx-ph"><div class="h1">' + esc(title) + '</div>'
+    + (sortLabel ? '<span class="pc-sort">' + esc(sortLabel) + CHEV + '</span>' : '')
+    + pa(S(lang || 'en').playAll) + '</div>';
+
+  /* ---- the window: mac sidebar + toolbar + body — ravilo-desktop.js:237/:250 ---------------- */
+  const LIGHTS = '<div class="lights"><i></i><i></i><i></i></div>';
+  const NAV = lang => [[null, [['phones', S(lang).listen, ''], ['wave', S(lang).playing, ''], ['queue', S(lang).queue, '']]],
+    ['Library', [['person', S(lang).artists, 4], ['disc', S(lang).albums, 4], ['note', S(lang).songs, P.songs.length], ['tag', S(lang).genres, 3], ['plist', 'Playlists', ''], ['book', 'Audiobooks', 1]]]];
+  const side = (on, lang) => '<aside class="mside">' + LIGHTS
+    + '<div class="seg"><b>Films &amp; series</b><b class="on">Music</b></div>'
+    + '<div class="sfield">' + ic('search') + '<span>Search music</span></div>'
+    + '<div class="nav">' + NAV(lang).map(([h, items]) => (h ? '<h6>' + h + '</h6>' : '')
+      + items.map(([i, l, n]) => '<a class="' + (l === on ? 'on' : '') + '">' + ic(i) + '<span>' + esc(l) + '</span>'
+        + (n ? '<span class="n">' + n + '</span>' : '') + '</a>').join('')).join('')
+    + '</div>'
+    + '<div class="who"><span class="av">E</span><div><div class="nm">Eyð</div><div class="sub">Profile</div></div></div></aside>';
+  const mtb = title => '<div class="mtb"><span class="gl two"><span class="off" style="display:flex">' + ic('back') + '</span>' + ic('fwd', 'dim') + '</span>'
+    + (title ? '<span class="tt">' + esc(title) + '</span>' : '') + '<span class="sp"></span></div>';
+
+  function frame(o) {
+    const lang = o.lang || 'en';
+    return '<div class="frame' + (o.cls ? ' ' + o.cls : '') + '" id="' + o.id + '">'
+      + '<div class="pc-cap"><b>' + esc(o.id) + '</b><span>' + o.cap + '</span></div>'
+      + '<div class="win mac dx-win" data-skin="' + skin + '" style="width:' + W + 'px;height:' + H + 'px">'
+      + side(o.nav, lang) + '<div class="main">' + mtb(o.title) + '<div class="body">' + o.html() + '</div></div></div></div>';
+  }
+
+  /* the album page's hero — ravilo-desktop.js P.album */
+  function albumHero(lang) {
+    const a = P.byAlbum['low-tide-radio'];
+    return '<div class="alh"><span class="cv" style="' + P.wordmarkStyle(a.title) + '"></span><div>'
+      + '<div class="k">' + esc(S(lang).album) + ' · ' + a.year + '</div><div class="h1">' + esc(a.title) + '</div>'
+      + '<div class="by">' + esc(a.artist) + '</div>'
+      + '<div class="mt">' + esc(S(lang).songsN(P.tracklist.length)) + ' · ' + P.fmtTotal(P.albumLen()) + '</div>'
+      + '<div class="btns"><button class="bt pri">' + ic('play') + esc(S(lang).play) + '</button><button class="bt">' + ic('shuffle') + esc(S(lang).shuffle) + '</button></div>'
+      + '</div></div>';
+  }
+
+  /* =======================================================================================
+     THE FRAME SET — the brief's frames 3 and 4, plus the controls they are diffed against.
+     ======================================================================================= */
+  const out = [];
+  /* a frame marked aurora-only is drawn ONCE: it is a control or a divergence, not a skin state,
+     and a second copy of it in every dark skin is noise in the attachment list. */
+  const AURORA = skin === 'aurora';
+
+  /* --- frame 3 --- */
+  out.push(frame({
+    id: 'd5-album-desk-1280', nav: 'Albums', title: 'Low Tide Radio', lang: 'en',
+    cap: 'Frame 3 · 1280 — the desktop album page under D5. Two of six cells carry "214 plays" / "12 plays"; the other four are empty and keep the column’s width, so the two figures line up over nothing.',
+    html: () => albumHero('en') + songRows(P.tracklist, { ownAlbum: true, plays: true, lang: 'en' })
+  }));
+
+  /* --- frame 4 --- */
+  out.push(frame({
+    id: 'd5-songs-desk-1280', nav: 'Songs', title: 'Songs', lang: 'en',
+    cap: 'Frame 4 · 1280 — Browse ▸ Songs, Most played, under D5. NO header row: the word is in every cell. This replaces DEB-8515’s header-plus-bare-number frame.',
+    html: () => '<div class="pad">' + phead('Songs', S('en').sort, 'en') + '</div>'
+      + songRows(P.songs, { wide: true, plays: true, lang: 'en' })
+  }));
+
+  /* --- the Danish column, so "one width per list, in the current language" is a picture --- */
+  if (AURORA) out.push(frame({
+    id: 'd5-songs-desk-da-1280', cls: 'aurora-only', nav: 'Sange', title: 'Sange', lang: 'da',
+    cap: 'Frame 4, Danish · 1280 — the same list with "afspilninger". The column is measured from "9.999 afspilninger", so it is wider here than in English and the title column gives way, not the figures.',
+    html: () => '<div class="pad">' + phead('Sange', S('da').sort, 'da') + '</div>'
+      + songRows(P.songs, { wide: true, plays: true, lang: 'da' })
+  }));
+
+  /* --- the controls --- */
+  if (AURORA) out.push(frame({
+    id: 'today-album-desk-1280', cls: 'aurora-only', nav: 'Albums', title: 'Low Tide Radio', lang: 'en',
+    cap: 'Control · 1280, today — the album page with no column. What frame 3 is diffed against; note the lengths already sit in their own 60 px column here.',
+    html: () => albumHero('en') + songRows(P.tracklist, { ownAlbum: true, lang: 'en' })
+  }));
+  if (AURORA) out.push(frame({
+    id: 'today-songs-desk-1280', cls: 'aurora-only', nav: 'Songs', title: 'Songs', lang: 'en',
+    cap: 'Control · 1280, today — Browse ▸ Songs as the MOCKUP draws it, header row and all. The product has no such header (MusicBrowseScreen.kt:562), which is what D5 answers. Information for Bárður.',
+    html: () => '<div class="pad">' + phead('Songs', null, 'en') + '</div>'
+      + songRows(P.songs, { wide: true, header: true, lang: 'en' })
+  }));
+
+  document.getElementById('set').innerHTML = out.join('');
+
+  /* re-measure once the self-hosted faces have landed */
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () {
+      LISTS.forEach(function (l) {
+        const el = document.getElementById(l.id);
+        if (el) el.style.setProperty('--pc-col', colWidth(l.lang) + 'px');
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>
