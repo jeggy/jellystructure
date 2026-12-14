@@ -5,10 +5,22 @@ package dev.jellystructure.shared.tv
  * The three players (`ravilo-ui`, the Samsung app, the Chromecast receiver) all call this one rule.
  *
  * It counts unattended auto-advances: next episodes started by a countdown running out since the viewer's last input.
- * The ask is due when this advance would be the [STILL_WATCHING_EPISODES]th unattended one (episodes 1 to 10 played,
- * the 11th asks). A TV-class player also needs [STILL_WATCHING_TV_MS] since the last input; elsewhere the count alone decides.
+ * The ask is due when this advance would be the n-th unattended one, n being the viewer's `still_watching_episodes`
+ * (DEB-8666, FR-1; [STILL_WATCHING_EPISODES], 10, is the household default: episodes 1 to 10 played, the 11th asks).
+ * 0 never asks. A TV-class player also needs [STILL_WATCHING_TV_MS] since the last input; elsewhere the count alone decides.
  */
 const val STILL_WATCHING_EPISODES = 10
+
+/** DEB-8666 (FR-1) — the counts a viewer can pick; 0 = never ask. [snapStillWatchingEpisodes] maps every other number onto these. */
+val STILL_WATCHING_OPTIONS = listOf(0, 3, 5, 10)
+
+/** DEB-8666 (FR-1) — the one place a stray count is snapped: below 1 → 0, 1–3 → 3, 4–7 → 5, 8 and above → 10. */
+fun snapStillWatchingEpisodes(v: Int): Int = when {
+    v < 1 -> 0
+    v <= 3 -> 3
+    v <= 7 -> 5
+    else -> 10
+}
 
 /** On a TV-class player the ask also needs this long since the last input: ten short episodes do not ask on a TV. */
 const val STILL_WATCHING_TV_MS = 90L * 60_000L
@@ -16,9 +28,13 @@ const val STILL_WATCHING_TV_MS = 90L * 60_000L
 /** An ask nobody answers for this long closes the player as Back would (FR-4). */
 const val STILL_WATCHING_CLOSE_MS = 30L * 60_000L
 
-/** The decision as a pure function: [unattended] advances already made since the last input, [sinceInputMs] since it. */
-fun stillWatchingDue(unattended: Int, sinceInputMs: Long, tvClass: Boolean): Boolean {
-    if (unattended + 1 < STILL_WATCHING_EPISODES) return false
+/**
+ * The decision as a pure function: [unattended] advances already made since the last input, [sinceInputMs] since it,
+ * [episodes] the viewer's count (DEB-8666, FR-3): 0 is never due.
+ */
+fun stillWatchingDue(unattended: Int, sinceInputMs: Long, tvClass: Boolean, episodes: Int = STILL_WATCHING_EPISODES): Boolean {
+    if (episodes <= 0) return false
+    if (unattended + 1 < episodes) return false
     return !tvClass || sinceInputMs >= STILL_WATCHING_TV_MS
 }
 
@@ -40,7 +56,8 @@ class StillWatching(private val tvClass: Boolean, startMs: Long = 0L) {
     }
 
     /** True when the countdown running out must ask instead of starting the next episode. Does not change the count. */
-    fun askIsDue(nowMs: Long): Boolean = stillWatchingDue(unattended, nowMs - lastInputMs, tvClass)
+    fun askIsDue(nowMs: Long, episodes: Int = STILL_WATCHING_EPISODES): Boolean =
+        stillWatchingDue(unattended, nowMs - lastInputMs, tvClass, episodes)
 
     /** The next episode starts by itself, unattended. */
     fun onAutoAdvance() {
@@ -48,8 +65,8 @@ class StillWatching(private val tvClass: Boolean, startMs: Long = 0L) {
     }
 
     /** The one call a player makes when its countdown ends: true = ask (do not advance), false = advance, counted. */
-    fun decide(nowMs: Long): Boolean {
-        if (askIsDue(nowMs)) return true
+    fun decide(nowMs: Long, episodes: Int = STILL_WATCHING_EPISODES): Boolean {
+        if (askIsDue(nowMs, episodes)) return true
         onAutoAdvance()
         return false
     }

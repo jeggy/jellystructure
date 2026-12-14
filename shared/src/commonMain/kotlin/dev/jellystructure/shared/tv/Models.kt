@@ -1524,6 +1524,10 @@ data class RaviloConfig(
     @SerialName("skip_intro") val skipIntro: SkipMode = SkipMode.PROMPT,
     @SerialName("skip_credits") val skipCredits: SkipMode = SkipMode.PROMPT,
     @SerialName("skip_secs") val skipSecs: Int = 6, // 4/6/8
+    // DEB-8666 (FR-1, FR-2) — how many episodes in a row start by themselves before the next one asks "Are you still
+    // watching?": 0 (never), 3, 5 or 10. The household default here; the viewer's resolved value on a per-user read.
+    // An app from before this ignores it and keeps its ten; a server from before it sends none, which reads as 10.
+    @SerialName("still_watching_episodes") val stillWatchingEpisodes: Int = 10,
     @SerialName("tile_shape") val tileShape: TileShape = TileShape.POSTER,
     @SerialName("ui_density") val uiDensity: UiDensity = UiDensity.COMFORTABLE,
     // DEB-3966 (FR-1) — the whole TV screen drawn at 100 / 95 / 90 / 85 %; global only. An app that does not know
@@ -1655,6 +1659,9 @@ data class BehaviourOverlay(
     @SerialName("skip_credits_writer") val skipCreditsWriter: String? = null,
     @SerialName("skip_secs") val skipSecs: Int? = null,
     @SerialName("skip_secs_writer") val skipSecsWriter: String? = null,
+    // DEB-8666 (FR-2) — the viewer's still-watching count (0 / 3 / 5 / 10), viewer-writable from every client's Settings.
+    @SerialName("still_watching_episodes") val stillWatchingEpisodes: Int? = null,
+    @SerialName("still_watching_episodes_writer") val stillWatchingEpisodesWriter: String? = null,
     // Phase 139 — per-viewer default request-language intent id (e.g. "nordic"). Unlike the other
     // fields above, its "global default" fallback is NOT a RaviloConfig field — it's whichever
     // request-language intent the admin flagged `default = true` in AppConfig (resolved in
@@ -1680,6 +1687,8 @@ data class ResolvedBehaviour(
     @SerialName("skip_intro") val skipIntro: ResolvedBehaviourField<SkipMode>,
     @SerialName("skip_credits") val skipCredits: ResolvedBehaviourField<SkipMode>,
     @SerialName("skip_secs") val skipSecs: ResolvedBehaviourField<Int>,
+    // DEB-8666 (FR-2) — defaulted so an admin page from before this still decodes the answer.
+    @SerialName("still_watching_episodes") val stillWatchingEpisodes: ResolvedBehaviourField<Int> = ResolvedBehaviourField(10, "global"),
     // Phase 139 — "global" here means "the catalog's default-flagged intent" (or the kids-default
     // intent for a kids device), resolved server-side since only the backend has the AppConfig catalog.
     @SerialName("request_language") val requestLanguage: ResolvedBehaviourField<String>,
@@ -1868,6 +1877,8 @@ data class ViewerSettingsRequest(
     @SerialName("skip_intro") val skipIntro: SkipMode? = null,
     @SerialName("skip_credits") val skipCredits: SkipMode? = null,
     @SerialName("skip_secs") val skipSecs: Int? = null,
+    // DEB-8666 (FR-2) — viewer-writable (every client's Settings) and admin-writable; the server snaps it to 0/3/5/10.
+    @SerialName("still_watching_episodes") val stillWatchingEpisodes: Int? = null,
     // R338 (FR-R338-3) — theme ids ([RaviloThemes]); a light id in theme_dark (or the reverse) is refused with a 400.
     val theme: String? = null,
     @SerialName("theme_follow") val themeFollow: Boolean? = null,

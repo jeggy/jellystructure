@@ -1339,6 +1339,7 @@ fun Route.tvRoutes(
         req.skipIntro?.let { raviloConfigService.setAdminSkipIntro(userId, it) }
         req.skipCredits?.let { raviloConfigService.setAdminSkipCredits(userId, it) }
         req.skipSecs?.let { raviloConfigService.setAdminSkipSecs(userId, it) }
+        req.stillWatchingEpisodes?.let { raviloConfigService.setAdminStillWatchingEpisodes(userId, it) }
         call.respond(raviloConfigService.resolveBehaviour(userId))
     }
 
@@ -1619,6 +1620,7 @@ fun Route.tvRoutes(
             themeFollow = req.themeFollow,
             themeLight = req.themeLight,
             themeDark = req.themeDark,
+            stillWatchingEpisodes = req.stillWatchingEpisodes,
         )
         call.respond(mapOf("status" to "ok"))
     }

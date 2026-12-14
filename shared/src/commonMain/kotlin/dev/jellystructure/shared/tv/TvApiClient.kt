@@ -1081,12 +1081,15 @@ class TvApiClient(
         themeFollow: Boolean? = null,
         themeLight: String? = null,
         themeDark: String? = null,
+        // DEB-8666 (FR-2, FR-5) — the still-watching count (0 = never, 3, 5, 10); null = unchanged.
+        stillWatchingEpisodes: Int? = null,
     ) {
         client.put("$baseUrl/api/tv/settings") {
             auth()
             jsonBody(json.encodeToString(ViewerSettingsRequest(
                 skin = skin, showContinueProgress = showContinueProgress, autoplayNext = autoplayNext, tileShape = tileShape,
                 uiLanguage = uiLanguage, theme = theme, themeFollow = themeFollow, themeLight = themeLight, themeDark = themeDark,
+                stillWatchingEpisodes = stillWatchingEpisodes,
             )))
         }.assertSuccess()
     }

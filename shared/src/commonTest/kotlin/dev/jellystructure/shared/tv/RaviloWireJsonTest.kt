@@ -34,6 +34,18 @@ class RaviloWireJsonTest {
         assertEquals(listOf(RowKind.RECOMMENDED, RowKind.CUSTOM), decoded.rows.map { it.kind }, "RECOMMENDED is known; an unknown kind is a plain row")
     }
 
+    @Test
+    fun theStillWatchingCountDefaultsToTenOnEveryShapeThatLacksIt() {
+        // DEB-8666 (FR-2): a server from before the field sends none; an admin page from before it gets no resolved field.
+        assertEquals(10, RaviloWireJson.decodeFromString(RaviloConfig.serializer(), """{"skip_secs":8}""").stillWatchingEpisodes)
+        assertEquals(3, RaviloWireJson.decodeFromString(RaviloConfig.serializer(), """{"still_watching_episodes":3}""").stillWatchingEpisodes)
+        val overlay = RaviloWireJson.decodeFromString(BehaviourOverlay.serializer(), """{"skip_secs":4}""")
+        assertEquals(null, overlay.stillWatchingEpisodes)
+        assertEquals(null, overlay.stillWatchingEpisodesWriter)
+        assertEquals(null, RaviloWireJson.decodeFromString(ViewerSettingsRequest.serializer(), """{"autoplay_next":false}""").stillWatchingEpisodes)
+        assertEquals(0, RaviloWireJson.decodeFromString(ViewerSettingsRequest.serializer(), """{"still_watching_episodes":0}""").stillWatchingEpisodes)
+    }
+
     @Serializable private enum class Flavour { SWEET, SOUR }
     @Serializable private data class Basket(@Serializable(with = FlavourList::class) val flavours: List<Flavour> = emptyList())
     private object FlavourList : kotlinx.serialization.KSerializer<List<Flavour>> by LenientListSerializer(Flavour.serializer())

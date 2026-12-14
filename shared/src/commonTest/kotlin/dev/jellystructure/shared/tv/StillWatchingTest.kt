@@ -76,4 +76,48 @@ class StillWatchingTest {
         assertTrue(stillWatchingDue(STILL_WATCHING_EPISODES - 1, STILL_WATCHING_TV_MS, tvClass = true))
         assertEquals(30 * min, STILL_WATCHING_CLOSE_MS)
     }
+
+    @Test
+    fun `0 is never due, whatever has been counted and however long since input`() {
+        assertFalse(stillWatchingDue(0, 0L, tvClass = false, episodes = 0))
+        assertFalse(stillWatchingDue(500, STILL_WATCHING_TV_MS * 10, tvClass = false, episodes = 0))
+        assertFalse(stillWatchingDue(500, STILL_WATCHING_TV_MS * 10, tvClass = true, episodes = 0))
+        val s = StillWatching(tvClass = false)
+        repeat(40) { assertFalse(s.decide(0L, episodes = 0)) }
+        assertEquals(40, s.unattended, "the count goes on, harmlessly")
+    }
+
+    @Test
+    fun `3 and 5 are due at the third and the fifth unattended advance`() {
+        for (count in listOf(3, 5)) {
+            assertFalse(stillWatchingDue(count - 2, 0L, tvClass = false, episodes = count))
+            assertTrue(stillWatchingDue(count - 1, 0L, tvClass = false, episodes = count))
+            val s = StillWatching(tvClass = false)
+            repeat(count - 1) { assertFalse(s.decide(0L, count), "advance ${it + 1} of $count") }
+            assertTrue(s.decide(0L, count))
+        }
+    }
+
+    @Test
+    fun `the TV clock still applies with a shorter count`() {
+        assertFalse(stillWatchingDue(2, STILL_WATCHING_TV_MS - 1, tvClass = true, episodes = 3))
+        assertTrue(stillWatchingDue(2, STILL_WATCHING_TV_MS, tvClass = true, episodes = 3))
+    }
+
+    @Test
+    fun `no count given is the household default of 10`() {
+        assertEquals(10, STILL_WATCHING_EPISODES)
+        assertTrue(stillWatchingDue(9, 0L, tvClass = false))
+        assertFalse(stillWatchingDue(8, 0L, tvClass = false))
+    }
+
+    @Test
+    fun `any number snaps to 0, 3, 5 or 10`() {
+        val expected = mapOf(
+            Int.MIN_VALUE to 0, -1 to 0, 0 to 0, 1 to 3, 2 to 3, 3 to 3, 4 to 5, 5 to 5, 6 to 5, 7 to 5,
+            8 to 10, 9 to 10, 10 to 10, 11 to 10, 1000 to 10, Int.MAX_VALUE to 10,
+        )
+        for ((input, want) in expected) assertEquals(want, snapStillWatchingEpisodes(input), "snap($input)")
+        assertEquals(STILL_WATCHING_OPTIONS.toSet(), expected.values.toSet())
+    }
 }

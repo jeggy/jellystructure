@@ -3,6 +3,7 @@ package dev.jellystructure.tv
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.shared.tv.BehaviourOverlay
 import dev.jellystructure.shared.tv.RaviloConfig
+import dev.jellystructure.shared.tv.snapStillWatchingEpisodes
 import dev.jellystructure.shared.tv.snapUiScalePct
 import dev.jellystructure.shared.tv.firstValueProblem
 import dev.jellystructure.shared.tv.RaviloThemes
@@ -119,6 +120,7 @@ class RaviloConfigService(
             skipIntro = resolved.skipIntro.value,
             skipCredits = resolved.skipCredits.value,
             skipSecs = resolved.skipSecs.value,
+            stillWatchingEpisodes = resolved.stillWatchingEpisodes.value,
         ).withResolvedFocusDetail()
             .let { cfg -> screensCapability?.invoke(userId)?.let { cfg.copy(screens = it) } ?: cfg }
             .withResolvedPasswordManagement(userId)
@@ -236,6 +238,8 @@ class RaviloConfigService(
         // R182 — the countdown is one of exactly three lengths; snap a stray value (hand-edited config,
         // or a future UI slider) to the nearest of them rather than silently accepting an odd number.
         skipSecs = snapSkipSecs(config.skipSecs),
+        // DEB-8666 (FR-1) — the household still-watching count is one of 0/3/5/10; a stray one snaps.
+        stillWatchingEpisodes = snapStillWatchingEpisodes(config.stillWatchingEpisodes),
         focusDetailDelayMs = clampFocusDetailDelayMs(config.focusDetailDelayMs),
     )
 
@@ -280,7 +284,7 @@ class RaviloConfigService(
         return runCatching { json.decodeFromString<BehaviourOverlay>(stored) }.getOrDefault(BehaviourOverlay())
     }
 
-    private fun saveBehaviourOverlay(userId: String, overlay: BehaviourOverlay) {
+    internal fun saveBehaviourOverlay(userId: String, overlay: BehaviourOverlay) {
         db.raviloBehaviourQueries.upsert(user_id = userId, json = json.encodeToString(overlay), updated_at = nowMs())
         eventBus?.notifyConfigChanged(userId)
     }
@@ -310,6 +314,10 @@ class RaviloConfigService(
             skipIntro = field(overlay.skipIntro, overlay.skipIntroWriter, global.skipIntro),
             skipCredits = field(overlay.skipCredits, overlay.skipCreditsWriter, global.skipCredits),
             skipSecs = field(overlay.skipSecs, overlay.skipSecsWriter, global.skipSecs),
+            // DEB-8666 (FR-1) — snapped on resolve too, so a hand-edited stored value never reaches a client.
+            stillWatchingEpisodes = snapStillWatchingEpisodes(global.stillWatchingEpisodes).let { g ->
+                field(overlay.stillWatchingEpisodes?.let(::snapStillWatchingEpisodes), overlay.stillWatchingEpisodesWriter, g)
+            },
             requestLanguage = field(overlay.requestLanguage, overlay.requestLanguageWriter, catalogDefault),
         )
     }
@@ -325,6 +333,7 @@ class RaviloConfigService(
     fun applyViewerSettings(
         userId: String, skin: Skin?, showContinueProgress: Boolean?, autoplayNext: Boolean?, tileShape: TileShape?, uiLanguage: String? = null,
         theme: String? = null, themeFollow: Boolean? = null, themeLight: String? = null, themeDark: String? = null,
+        stillWatchingEpisodes: Int? = null,
     ) {
         val global = getGlobalConfig()
         var current = getBehaviourOverlay(userId)
@@ -364,6 +373,11 @@ class RaviloConfigService(
         val (thf, thfW) = next(themeFollow, current.themeFollow, current.themeFollowWriter, global.globalThemeFollow())
         val (thl, thlW) = next(themeLight, current.themeLight, current.themeLightWriter, global.globalThemeLight())
         val (thd, thdW) = next(inThemeDark, current.themeDark, current.themeDarkWriter, global.globalThemeDark())
+        // DEB-8666 (FR-1) — snapped before the comparison, so 4 stored against a default of 5 follows the default.
+        val (swe, sweW) = next(
+            stillWatchingEpisodes?.let(::snapStillWatchingEpisodes), current.stillWatchingEpisodes, current.stillWatchingEpisodesWriter,
+            snapStillWatchingEpisodes(global.stillWatchingEpisodes),
+        )
         saveBehaviourOverlay(
             userId,
             current.copy(
@@ -376,6 +390,7 @@ class RaviloConfigService(
                 tileShape = ts, tileShapeWriter = tsW,
                 showContinueProgress = scp, showContinueProgressWriter = scpW,
                 autoplayNext = apn, autoplayNextWriter = apnW,
+                stillWatchingEpisodes = swe, stillWatchingEpisodesWriter = sweW,
             ),
         )
     }
@@ -464,6 +479,15 @@ class RaviloConfigService(
         saveBehaviourOverlay(userId, cur.copy(skipSecs = v, skipSecsWriter = w))
     }
 
+    /** DEB-8666 (FR-1) — the admin's per-viewer still-watching count: snapped, then the same stickiness as the rest. */
+    fun setAdminStillWatchingEpisodes(userId: String, value: Int) {
+        val cur = getBehaviourOverlay(userId); val global = getGlobalConfig()
+        val (v, w) = setAdminBehaviourOverride(
+            cur.stillWatchingEpisodes, cur.stillWatchingEpisodesWriter, snapStillWatchingEpisodes(value), snapStillWatchingEpisodes(global.stillWatchingEpisodes),
+        )
+        saveBehaviourOverlay(userId, cur.copy(stillWatchingEpisodes = v, stillWatchingEpisodesWriter = w))
+    }
+
     /** Reset (clears back to "follow global") — works on both admin- and viewer-tagged entries; this
      *  is the editor's only action on a viewer-set value. */
     fun resetBehaviourField(userId: String, field: String) {
@@ -482,6 +506,7 @@ class RaviloConfigService(
             "skip_intro" -> cur.copy(skipIntro = null, skipIntroWriter = null)
             "skip_credits" -> cur.copy(skipCredits = null, skipCreditsWriter = null)
             "skip_secs" -> cur.copy(skipSecs = null, skipSecsWriter = null)
+            "still_watching_episodes" -> cur.copy(stillWatchingEpisodes = null, stillWatchingEpisodesWriter = null)
             else -> cur
         }
         saveBehaviourOverlay(userId, next)
