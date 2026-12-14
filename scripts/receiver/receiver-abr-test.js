@@ -2,6 +2,7 @@
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 const body = src.split('private const val FACTORY = """')[1].split('"""')[0];
+const criteria = src.split('private const val CRITERIA = """')[1].split('"""')[0];
 let interval = null;
 global.setInterval = (f) => { interval = f; return 1; }; global.clearInterval = () => { interval = null; };
 let buffered = { start: 0, end: 0 }, now = 0;
@@ -185,6 +186,46 @@ if (!(picked.length === 1 && picked[0] === vs[1])) { console.log('FAIL: a fallin
   delete global.shaka.Player;
   const nG = []; eval(body)(none, none, stallCap, 120000, 10000, {}, (n) => nG.push(n))();
   if (!nG.includes('309 abr: shaka version=unknown config=unreachable-from-manager')) { console.log('FAIL: no unknown version line:', nG.join(' / ')); ok = false; }
+}
+// --- DEB-8547 (DEB-4541, FR-7): on a TS master RELOAD's AdaptationSet keeps only the rungs whose mime type equals the loaded start rung's,
+// and a rung not loaded yet carries Shaka's guessed one. The criteria wrapper puts the others back (scripts/receiver/ts-ladder-measure.mjs
+// measures the same thing in a real Shaka); stand-ins below apply the same rules as Shaka's own AdaptationSet.
+{
+  const split = (c) => (c || '').split(',').map((x) => x.trim()).filter(Boolean), base = (c) => c.split('.')[0];
+  const cmp = (a, b) => a.mimeType === b.mimeType && split(a.codecs).map(base).sort().join() === split(b.codecs).map(base).sort().join();
+  class AdaptationSet {
+    constructor(root, cands, compareCodecs = true) { this.root = root; this.set = new Set([root]); for (const c of cands) if (AdaptationSet.areAdaptable(root, c, compareCodecs)) this.set.add(c); }
+    values() { return this.set.values(); }
+    static areAdaptable(a, b, compareCodecs) {
+      if (a.language !== b.language || !!a.audio !== !!b.audio || !!a.video !== !!b.video) return false;
+      if (a.audio && a.audio.channelsCount !== b.audio.channelsCount) return false;
+      return !compareCodecs || ((!a.video || cmp(a.video, b.video)) && (!a.audio || cmp(a.audio, b.audio)));
+    }
+  }
+  class Stock { configure() {} getConfiguration() { return null; } create(vs) { return new AdaptationSet(vs[0], vs, true); } }
+  let made = 0;
+  class Player { constructor() { made++; } getConfiguration() { return { adaptationSetCriteriaFactory: () => new Stock() }; } destroy() { return Promise.resolve(); } }
+  const prior = global.shaka;
+  global.shaka = { abr: prior.abr, Player, media: { AdaptationSet }, util: { MimeUtils: { splitCodecs: split, getCodecBase: base } } };
+  const audio = { mimeType: 'video/mp2t', codecs: 'mp4a.40.2', channelsCount: 2 };
+  const mkr = (bw, mimeType, codecs) => ({ bandwidth: bw, video: { mimeType, codecs }, audio, language: 'en' });
+  const start = mkr(6192000, 'video/mp2t', 'hvc1.2.4.L93.B0');
+  const rest = [mkr(30192000, 'video/mp4', 'hvc1.2.4.L153.B0'), mkr(12192000, 'video/mp4', 'hvc1.2.4.L123.B0'), mkr(2442000, 'video/mp4', 'hvc1.2.4.L90.B0')];
+  const other = mkr(1000000, 'video/mp4', 'avc1.640028'), mono = { ...mkr(900000, 'video/mp4', 'hvc1.2.4.L90.B0'), language: 'fo' };
+  const nC = []; const state = {};
+  const factory = eval(criteria)((n) => nC.push(n), state);
+  const c = factory();
+  const got = [...c.create([start, ...rest, other, mono]).values()].map((v) => v.bandwidth);
+  if (got.join() !== '6192000,30192000,12192000,2442000') { console.log('FAIL: the TS ladder was not kept, or a rung of another codec/language was let in:', got.join()); ok = false; }
+  if (!nC.some((n) => n.startsWith('309 abr: kept 3 rung(s)'))) { console.log('FAIL: no line said the rungs were kept:', nC.join(' / ')); ok = false; }
+  eval(criteria)(() => {}, state); factory();
+  if (made !== 1) { console.log('FAIL: the stock criteria were read from a throwaway player more than once per page:', made); ok = false; }
+  // a list that was whole stays whole (no new set), and a Shaka without the pieces leaves the stock criteria alone
+  const whole = [start, mkr(2442000, 'video/mp2t', 'hvc1.2.4.L90.B0')];
+  if ([...factory().create(whole).values()].length !== 2) { console.log('FAIL: a whole list lost a rung'); ok = false; }
+  global.shaka = { abr: prior.abr };
+  const nH = []; if (eval(criteria)((n) => nH.push(n), {}) !== null || !nH.length) { console.log('FAIL: a Shaka without AdaptationSet must give null and say so'); ok = false; }
+  global.shaka = prior;
 }
 console.log(ok ? 'PASS' : 'FAILED', '|', notes.filter(n => n.includes('step')).join(' / '));
 process.exit(ok ? 0 : 1);

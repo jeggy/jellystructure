@@ -1777,6 +1777,8 @@ private class Receiver {
                 ReceiverAbr.oursEncoder = t.encoder == "ours"
                 ReceiverAbr.segmentsFetched = { qoeSegments }
                 runCatching { sc.abrFactory = ReceiverAbr.factory { line: String -> note(line) } }
+                // DEB-8547 (FR-7) — Shaka keeps only the start rung of a TS master (a rung not yet loaded has a guessed mime type); keep the ladder.
+                runCatching { val criteria: dynamic = ReceiverAbr.criteriaFactory { line: String -> note(line) }; if (criteria != null) sc.adaptationSetCriteriaFactory = criteria }
                 // DEB-3105 (FR-5) — an adaptive play (re)starts at 4 s buffered.
                 sc.streaming.rebufferingGoal = CastRecovery.RESUME_BUFFER_SEC
             }

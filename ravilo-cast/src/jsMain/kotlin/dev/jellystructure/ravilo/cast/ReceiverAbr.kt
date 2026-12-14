@@ -89,12 +89,73 @@ internal object ReceiverAbr {
     private var saidNoHook = false
     private var say: (String) -> Unit = {}
 
+    /**
+     * DEB-8547 (DEB-4541, FR-7) — the `adaptationSetCriteriaFactory` to put in `shakaConfig`, or null when this framework build's
+     * Shaka does not export what the wrapper needs (Shaka's own criteria then run, as before).
+     *
+     * Measured on Shaka 4.16 (`scripts/receiver/ts-ladder-measure.mjs`) and on a Chromecast (DEB-7942): on a TS master Shaka keeps
+     * only the start rung. The start rung's media playlist is the one loaded, and a loaded TS stream is `video/mp2t`, while a rung
+     * not yet loaded still carries Shaka's guessed `video/mp4`. A device without MSE `changeType` (every Chromecast) uses the RELOAD
+     * codec strategy, whose `AdaptationSet` refuses to adapt between two mime types, so it drops every rung but the loaded one
+     * before the ABR manager sees the list. The wrapper below puts back the rungs that differ from the root only by that guess.
+     */
+    fun criteriaFactory(note: (String) -> Unit): dynamic = js(CRITERIA)(note, criteriaState)
+
+    /** The stock criteria factory, read once per page from a throwaway player. */
+    private val criteriaState: dynamic = js("({})")
+
     /** The `abrFactory` to put in `shakaConfig`; [note] writes the receiver's debug line. */
     fun factory(note: (String) -> Unit): dynamic {
         say = note; saidNoHook = false
         return js(FACTORY)(decide, estimateDown, stallCap, LadderRules.STALL_CAP_HOLD_MS.toDouble(), LadderRules.STALL_CAP_GAP_MS.toDouble(), hooks, note)
     }
 }
+
+private const val CRITERIA = """(function (note, state) {
+  var S = (typeof shaka !== 'undefined') ? shaka : null;
+  var A = S && S.media && S.media.AdaptationSet, M = S && S.util && S.util.MimeUtils;
+  // The compiled Shaka exports AdaptationSet and MimeUtils but not its PreferenceBasedCriteria, so the stock criteria are taken from
+  // the configuration of a throwaway player (once per page) and wrapped; nothing below runs when any piece is missing.
+  if (!S || !S.Player || !A || typeof A.areAdaptable !== 'function' || !M || typeof M.splitCodecs !== 'function' || typeof M.getCodecBase !== 'function') {
+    note('309 abr: no AdaptationSet/MimeUtils here; Shaka picks the rungs alone');
+    return null;
+  }
+  if (!state.tried) {
+    state.tried = true;
+    var p = null;
+    try {
+      p = new S.Player();
+      var f = p.getConfiguration().adaptationSetCriteriaFactory;
+      if (typeof f === 'function') state.stock = f;
+    } catch (e) { note('309 abr: stock criteria unreadable: ' + e); }
+    try { if (p) Promise.resolve(p.destroy()).catch(function () {}); } catch (e) { /* a probe player only */ }
+  }
+  var stock = state.stock;
+  if (!stock) { note('309 abr: no stock adaptationSetCriteriaFactory here; Shaka picks the rungs alone'); return null; }
+  // The same base codecs, whatever the mime type says: the one check RELOAD's AdaptationSet makes that a not-yet-loaded rung fails.
+  function bases(s) { return M.splitCodecs(s.codecs || '').map(M.getCodecBase).sort().join(','); }
+  function sameCodecs(a, b) { return !a || !b ? !a === !b : bases(a) === bases(b); }
+  var said = {}, saidN = 0;
+  return function () {
+    var c = stock.apply(null, arguments);
+    var create = c.create;
+    c.create = function (variants) {
+      var set = create.apply(c, arguments);
+      try {
+        var kept = Array.from(set.values()), root = kept[0];
+        if (!root) return set;
+        var extra = (variants || []).filter(function (v) {
+          return kept.indexOf(v) < 0 && sameCodecs(root.video, v.video) && sameCodecs(root.audio, v.audio) && A.areAdaptable(root, v, false);
+        });
+        if (!extra.length) return set;
+        var text = extra.map(function (v) { return v.bandwidth + ':' + ((v.video && v.video.mimeType) || '?') + '!=' + ((root.video && root.video.mimeType) || '?'); }).join(' ');
+        if (!said[text] && saidN < 4) { said[text] = true; saidN++; note('309 abr: kept ' + extra.length + ' rung(s) Shaka dropped for a mime type it had only guessed [' + text + ']'); }
+        return new A(root, kept.concat(extra), false);
+      } catch (e) { return set; }
+    };
+    return c;
+  };
+})"""
 
 private const val FACTORY = """(function (decide, estimateDown, stallCap, holdMs, gapMs, hooks, note) {
   return function () {
