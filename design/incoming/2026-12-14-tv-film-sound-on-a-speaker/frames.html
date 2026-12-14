@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>Where a TV film&rsquo;s sound goes &mdash; frames</title>
+<!--
+  frames.html — every frame this round renders, built from sound-data.js through sound-kit.js.
+
+  ONE DOCUMENT, NO PARAMETERS. Unlike the rounds that drew three surfaces, this one draws ONE:
+  the Ravilo Android TV player at 1920 x 1080. There is no second stylesheet that could answer for
+  the first's tokens, so there is nothing to serialise and every frame lives in one page. The
+  element's id IS the PNG's name — render-design.sh --all names each file after it — and the names
+  are `tv-sound-<option>-<state>` exactly, so the comment that puts the pictures in front of the
+  owner can be built from the file list without opening a single one.
+
+  LINKED, NOT COPIED:
+      ../../ravilo/ravilo.css          the TV tokens and skins
+      ../../ravilo/ravilo-player.css   the player chrome this round extends
+      ../../flags.css                  the picker's flags (self-hosted SVGs, no network)
+  Every token, radius, weight, easing and font in these pictures is the production one. The three
+  faces resolve to design/app/fonts/ with no copy and no network reference: render-design.sh
+  answers ravilo.css's and ravilo-player.css's Google Fonts @import from design/app/fonts/ itself
+  (DEB-2922), so this page carries NO CSP meta and needs none.
+
+  The round's own stylesheet loads LAST, so it extends the shipped system and never precedes it.
+
+  Opened by hand in a browser this page works exactly as the renderer sees it.
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../ravilo/ravilo-player.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="tv-speaker-sound.css">
+</head>
+<body>
+<div class="snd-frames" id="frames"></div>
+
+<script src="sound-data.js"></script>
+<script src="sound-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.SND, K = window.SNDKit;
+  var root = document.getElementById('frames');
+  var P = 'tv-sound-';
+
+  function frame(id, band, html) {
+    var d = document.createElement('div');
+    d.className = 'snd-frame';
+    d.id = P + id;
+    d.innerHTML = K.band(band) + html;
+    root.appendChild(d);
+  }
+
+  var STUE = S.byId('stue').name, GAESTE = S.byId('gaeste').name, SOVE = S.byId('sove').name;
+  var GROUP = ['stue', 'gaeste'];
+
+  /* ==============================================================================================
+     OPTION A — everything in the Speakers panel
+     ============================================================================================== */
+
+  /* (1) chrome up, sound on this TV, the Speakers button focused. */
+  frame('a-01-entry', {
+    title: 'A1 · The entry point — <i>Speakers</i> at the end of the transport, focused',
+    tag: 'Option A · state 1 · TV 1920 × 1080 · D-pad',
+    notes: [
+      { text: 'A film on the TV’s own sound. The button is the shipped <code>.pl-text-ctrl</code> — same height, radius, fill and focus treatment as <i>' + K.esc(S.t('tracks_btn')) + '</i> beside it — and it carries the shipped <code>tv.speakers</code> words. <b>Nothing in the chrome changes except that a film now has this button at all</b>, and only when the TV can see a speaker.' },
+      { text: 'There is no <i>Next Episode</i> on a film, so the button takes the slot that one occupies on an episode. On an episode the row is five controls wide; the REPORT measures it.' },
+      { text: 'Focus is the shipped inverted fill — white plate, dark ink, 4 px of <code>--ring</code>, <code>scale(1.05)</code>. No new focus treatment is minted anywhere in this round.' }
+    ],
+    keys: { presses: ['▶', '▶'], to: 'from the play button, two Rights — or one Right from Audio &amp; Subs' }
+  }, K.player({ chrome: true, spkBtn: 'plain', focus: 'speakers' }));
+
+  /* (2) the choice open. */
+  frame('a-02-choice', {
+    title: 'A2 · The choice — <i>' + K.esc(S.t('this_tv')) + '</i> marked, focus on ' + K.esc(STUE),
+    tag: 'Option A · state 2 · FR-1',
+    notes: [
+      { text: 'One list, one subject: where the sound plays. <i>' + K.esc(S.t('this_tv')) + '</i> carries the tick because that is where it is; the row in use is marked (FR-1).' },
+      { text: K.esc(SOVE) + ' <b>is listed and cannot be chosen</b>, dimmed to .46 with <i>' + K.esc(S.t('busy_with', { app: S.byId('sove').busyApp })) + '</i> under its name — the shipped <code>cast.busy_with</code>, not a sentence of this round’s. The reason is readable <b>without focusing the row</b>, which is why it is a second line and not a focus-only hint.' },
+      { text: 'No Nest Hub, no display, no Google Home group is in the list (FR-1). The hardware under each name is what tells two identically-sized boxes apart.' },
+      { text: '<b>The hint line is not the shipped one.</b> <code>tv.speakers_keys</code> promises Left/Right volume and OK mute; in this state nothing is on a speaker, Left and Right change nothing, and OK has to <i>choose</i>. A second key is needed and the REPORT drafts it.', warn: true }
+    ],
+    keys: { presses: ['OK', '▼'], to: 'open the panel, then down one row to ' + K.esc(STUE) }
+  }, K.player({ chrome: true, spkBtn: 'plain',
+      panel: K.panel({ where: null, showList: true, focus: 'stue', hint: 'pick' }) }));
+
+  /* (4) on Stue, the delay row focused. */
+  frame('a-04-on-stue-delay', {
+    title: 'A4 · Sound on ' + K.esc(STUE) + ' — <i>' + K.esc(S.t('delay')) + '</i> focused at ' + K.esc(S.delayLabel(S.DELAY_FOCUSED)) + ', <i>' + K.esc(S.t('add_speaker')) + '</i> disabled',
+    tag: 'Option A · state 4 · FR-9, FR-10',
+    notes: [
+      { text: 'The panel keeps the choice list — that is the whole of Option A’s case. Going back to the TV’s own sound is the first row of the control you just used, not a different button in a different place.' },
+      { text: '<i>' + K.esc(S.t('volume')) + '</i> is ' + S.byId('stue').level + ' %, on <code>.pl-bar</code>’s own 8 px track with <code>--grad</code> as the fill. The delay reads <b>' + K.esc(S.delayLabel(S.DELAY_FOCUSED)) + '</b> between two chevrons, because Left and Right are what move it — ' + S.DELAY_STEP + ' ms a press, ' + K.esc(S.delayLabel(S.DELAY_MIN)) + ' to ' + K.esc(S.delayLabel(S.DELAY_MAX)) + ' (FR-9).' },
+      { text: '<i>' + K.esc(S.t('add_speaker')) + '</i> is <b>shown and disabled</b>, with the reason under it rather than behind a focus. There is no gateway phone at home.' },
+      { text: 'The reason drawn here is the <b>shipped</b> <code>group.needs_phone</code>, not the brief’s new draft — a string that says this already exists in all three languages. The strings frame draws both.', warn: true },
+      { text: 'The delay row takes the hint line over, because the panel’s standing Left/Right is volume and here it is milliseconds. <b>OK is deliberately absent from it</b>: the panel’s standing OK is mute, and a mute fired from the delay row is the kind of thing nobody would predict. The REPORT asks what OK should do there.' }
+    ],
+    keys: { presses: ['OK', '▼', '▼', '▼', '▼', '▼', '▼'], to: 'the panel, past the four rooms and Volume, to ' + K.esc(S.t('delay')) }
+  }, K.player({ chrome: true, spkBtn: 'room',
+      panel: K.panel({ where: 'stue', showList: true, focus: 'delay', hint: 'delay', delay: S.DELAY_FOCUSED }) }));
+
+  /* (5) Add a speaker… enabled and opened. */
+  frame('a-05-add-open', {
+    title: 'A5 · With a gateway phone — <i>' + K.esc(S.t('add_speaker')) + '</i> enabled and opened, ' + K.esc(GAESTE) + ' offered',
+    tag: 'Option A · state 5 · FR-10',
+    notes: [
+      { text: 'An Android phone at home has Ravilo open, so the row is live: full ink, no reason line, and the rooms it can still add hang under it.' },
+      { text: '<b>One press adds one room. No confirm, and the panel stays open</b> (FR-10) — which is why the offer is a nested row under the control rather than a sheet over it. A sheet would have to be dismissed, and the next room would be two presses further away each time.' },
+      { text: K.esc(SOVE) + ' is not offered: it is busy with ' + K.esc(S.OTHER) + '’s music and cannot be chosen (FR-1), so offering it would be a row that does nothing.' }
+    ],
+    keys: { presses: ['▼', 'OK'], to: 'down to ' + K.esc(S.t('add_speaker')) + ', then one press' }
+  }, K.player({ chrome: true, spkBtn: 'room',
+      panel: K.panel({ where: 'stue', showList: true, focus: 'offer', hint: 'keys', gateway: true, addOpen: true }) }));
+
+  /* (6) the group. */
+  frame('a-06-group', {
+    title: 'A6 · The group — <i>' + K.esc(S.placeLine(GROUP)) + '</i>, master ' + S.MASTER + ' %, ' + K.esc(STUE) + ' ' + S.byId('stue').level + ' %, ' + K.esc(GAESTE) + ' ' + S.byId('gaeste').level + ' %',
+    tag: 'Option A · state 6 · FR-10',
+    notes: [
+      { text: 'Both rooms carry the tick in the choice list, and the place line reads <i>' + K.esc(S.placeLine(GROUP)) + '</i>. A third room would make it <i>' + K.esc(S.placeLine(['stue', 'gaeste', 'sove'])) + '</i> (FR-10), which is why the line is built from the room list and never written out.' },
+      { text: '<i>' + K.esc(S.t('volume')) + '</i> is the master at ' + S.MASTER + ' %; each room keeps its own level under it, indented and in the softer ink, so the master reads as the thing that moves them both.' },
+      { text: '<b>This is the state that broke the shipped panel geometry.</b> Nine rows and two section labels come to ~740 px, and <code>.pl-cols</code> ships at <code>max-height: 640px</code> — the last rows fall out of the panel’s own picture. The panel takes 820 px here, which is what the bottom-right anchor allows on 1080. It is a line of the proposal, not a screenshot workaround.', warn: true }
+    ],
+    keys: { presses: ['▼'], to: 'Volume rows; ' + S.DELAY_STEP + ' ms steps still on Left/Right at the delay' }
+  }, K.player({ chrome: true, spkBtn: 'room', room: S.placeLine(GROUP),
+      panel: K.panel({ where: GROUP, showList: true, focus: 'volume', hint: 'keys', gateway: true }) }));
+
+  /* (8) the drop, chrome down. */
+  frame('a-08-drop', {
+    title: 'A8 · The drop — <i>' + K.esc(S.t('stopped', { speaker: STUE })) + '</i> over the playing film',
+    tag: 'Option A · state 8 · FR-7 · chrome down',
+    notes: [
+      { text: '<b>The film does not pause</b> (FR-7). The sound is already back on the TV by the time this line appears; the line reports what happened, it does not ask anything.' },
+      { text: 'This is a <b>new element</b>. The TV player has no transient line of any kind today, and two of the three states that need one happen with the chrome down, so it cannot live inside <code>.pl-chrome</code>.' },
+      { text: 'Bottom-left at the chrome’s own 64 px gutter, deliberately: it clears the subtitle line (centred, <code>bottom: 220px</code>) and the <i>Skip Intro</i> pill (<code>right: 64px; bottom: 210px</code>), which are the only two things that can be on screen with the chrome down. The ' + S.TOAST_SECONDS + ' s is drawn as a count so the duration is visible in the picture; the product shows no number.' }
+    ]
+  }, K.player({ chrome: false, sline: K.sline(S.t('stopped', { speaker: STUE })) }));
+
+  /* (8b) after the drop, chrome up — where A and B part company. */
+  frame('a-08b-after-drop', {
+    title: 'A8b · After the drop, chrome up — the button is still there, and reads <i>' + K.esc(S.t('speakers')) + '</i> again',
+    tag: 'Option A · state 8, continued · the A-vs-B difference',
+    notes: [
+      { text: 'The sound is on the TV, so the room token is gone from the button and the control is back at rest. <b>Trying ' + K.esc(STUE) + ' again is one press from where the viewer already was.</b>' },
+      { text: 'This is the frame to compare with <code>' + P + 'b-08b-after-drop</code>, where the same moment leaves the viewer with no Speakers button at all.' }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'plain', focus: 'speakers' }));
+
+  /* (11) the two indicators. */
+  frame('a-11-indicator-room', {
+    title: 'A11 · Seeing where the sound is, without opening anything — <b>the button keeps its name and adds the room</b>',
+    tag: 'Option A · state 11 · open decision 2 · RECOMMENDED',
+    notes: [
+      { text: 'The shipped <code>.pl-text-ctrl .tk</code> slot — the secondary token the control already has — holds the room in the accent ink. The button is still called <i>' + K.esc(S.t('speakers')) + '</i>, and it still says ' + K.esc(STUE) + '.' },
+      { text: 'This is the variant this round recommends. A control that says what happens and <b>keeps the same name through the flow</b> is the house copy rule; a button whose label is sometimes <i>' + K.esc(S.t('speakers')) + '</i> and sometimes <i>' + K.esc(STUE) + '</i> is two controls to learn, and in the ' + K.esc(S.placeLine(GROUP)) + ' group its label would be a place line rather than a name.' },
+      { text: 'It is the owner’s pick, not this round’s. Both are drawn, at the same size, in the same state.' }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'room' }));
+
+  frame('a-11-indicator-label', {
+    title: 'A11 · The same state, the brief’s lean — <b>the label is replaced by the room</b>',
+    tag: 'Option A · state 11 · open decision 2 · the brief’s lean',
+    notes: [
+      { text: 'Shorter, and at three metres it reads cleanly. What it costs: the word <i>' + K.esc(S.t('speakers')) + '</i> is gone from the screen while the sound is on a speaker, so the control a viewer is looking for is the one control not named after what it does.' },
+      { text: 'In a group it would have to read <i>' + K.esc(S.placeLine(GROUP)) + '</i> — 22 characters at 19 px, which fits here but not in Danish or Faroese with three rooms. The variant above carries the same information in a slot built for it.', warn: true }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'label' }));
+
+  /* (10) a room leaves, in A's panel. */
+  frame('a-10-room-left', {
+    title: 'A10 · <i>' + K.esc(S.t('room_left', { room: GAESTE })) + '</i> — the place line has already dropped it',
+    tag: 'Option A · state 10 · FR-10',
+    notes: [
+      { text: 'The group was <i>' + K.esc(S.placeLine(GROUP)) + '</i>; ' + K.esc(GAESTE) + ' went on its own, so the place line is <i>' + K.esc(STUE) + '</i>, its level row is gone, the master is gone with it, and the heading is <i>' + K.esc(S.t('sound_on', { speaker: STUE })) + '</i> again.' },
+      { text: 'The ' + S.TOAST_SECONDS + ' s line is the <b>shipped</b> <code>group.left</code>, in all three languages. It is drawn beside the place line rather than over the film, because the panel is open and the place line is the thing that changed. With the panel closed the same words take the bottom-left line of A8.' },
+      { text: 'The room comes back into the choice list, un-ticked, ready to be added again — which is the whole reason the list stays in the panel.' }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'room',
+      panel: K.panel({ where: ['stue'], showList: true, focus: 'volume', hint: 'keys', gateway: true, left: 'gaeste' }) }));
+
+  /* ==============================================================================================
+     STATES THAT DO NOT DEPEND ON THE OPTION — drawn once
+     ============================================================================================== */
+
+  /* (3) connecting. */
+  frame('shared-03-connecting', {
+    title: 'S3 · Just chosen — <i>' + K.esc(S.t('connecting', { speaker: STUE })) + '</i> on the held first frame',
+    tag: 'states 3 · FR-6 · identical under A and B',
+    notes: [
+      { text: '<b>No new treatment.</b> This is the shipped buffering screen — <code>.pl-buffer</code>, <code>.pl-spin</code>, <code>.blab</code> — with the speaker’s name in the label. FR-6 says this wait is the TV’s normal buffering state, so it is drawn as the TV’s normal buffering state and nothing else.' },
+      { text: 'The words are the <b>shipped</b> <code>cast.connecting</code>: the brief’s draft <i>Connecting to {speaker}…</i> is that string, character for character, already translated. No key is minted.' },
+      { text: 'It comes back after every start, seek, pause→play and audio-track change (FR-6) — the same 1–3 s, the same picture, so a viewer learns one thing rather than five. The spinner is frozen here; the render cannot take an infinite animation.' }
+    ]
+  }, K.player({ chrome: false, buffering: true, blab: '<b>' + K.esc(S.t('connecting', { speaker: STUE })) + '</b>' }));
+
+  /* (7) the volume keys. */
+  frame('shared-07-volume-key', {
+    title: 'S7 · The remote’s volume keys drive ' + K.esc(STUE) + ' — the level shown at ' + S.KEY_VOL + ' %',
+    tag: 'states 7 · FR-8 · chrome down · identical under A and B',
+    notes: [
+      { text: '<b>Also a new element.</b> The TV player has no volume readout of any kind today, because on a TV the platform draws its own. Once the sound is on a speaker the platform’s overlay is the wrong number for the wrong output, so the player has to draw this one.' },
+      { text: 'Top-right, where Android TV’s own volume overlay sits, so the gesture reads as volume rather than as something new. It names the room, because the number the viewer is moving is not this TV’s.' },
+      { text: '<b>This only works if the app consumes the volume keys.</b> If it does not, Android TV draws its own overlay for the TV’s output on top of this one and the viewer gets two bars and two numbers, one of them meaningless. FR-8 does not say so and the REPORT raises it.', warn: true }
+    ]
+  }, K.player({ chrome: false, tvvol: K.tvvol('stue', S.KEY_VOL) }));
+
+  /* (9) the start fallback. */
+  frame('shared-09-fallback', {
+    title: 'S9 · The start that did not happen — <i>' + K.esc(S.t('unavailable', { speaker: STUE })) + '</i>',
+    tag: 'states 9 · FR-2 · identical under A and B',
+    notes: [
+      { text: 'The next film started with its sound aimed at ' + K.esc(STUE) + ' (FR-2), and ' + K.esc(STUE) + ' was not there or did not start inside ' + S.START_TIMEOUT + ' s. <b>The film is playing</b> — on the TV’s own sound, from the first frame, with no question asked.' },
+      { text: 'Same element, same place, same ' + S.TOAST_SECONDS + ' s as the drop line. The two sentences differ only in what happened, which is the point: a viewer learns one line, not two.' },
+      { text: 'This is the longest of the three sentences in all three languages. The Faroese frame below is where it is measured.' }
+    ]
+  }, K.player({ chrome: false, sline: K.sline(S.t('unavailable', { speaker: STUE })) }));
+
+  /* ==============================================================================================
+     OPTION B — the choice in Audio & Subs, the controls in Speakers
+     ============================================================================================== */
+
+  frame('b-01-entry', {
+    title: 'B1 · The entry point — <i>' + K.esc(S.t('tracks_btn')) + '</i> focused, and <b>no Speakers button at all</b>',
+    tag: 'Option B · state 1',
+    notes: [
+      { text: 'The transport is exactly as it ships. Nothing is added until the sound is on a speaker, which is Option B’s whole saving.' },
+      { text: 'And its whole cost: a viewer who wants the film’s sound in the room has to open a control named after <b>which track</b> plays, and find the room two levels inside it. Nothing on this screen says the choice exists.' }
+    ],
+    keys: { presses: ['▶'], to: 'from the play button, one Right' }
+  }, K.player({ chrome: true, spkBtn: 'none', focus: 'tracks' }));
+
+  frame('b-02a-picker', {
+    title: 'B2a · Inside <i>' + K.esc(S.t('tracks_btn')) + '</i> — the new row at the foot of the audio list',
+    tag: 'Option B · the row the brief describes',
+    notes: [
+      { text: 'The four audio tracks are the existing corpus, drawn through the shipped <code>.pl-opt</code> with its flags, format chips and <i>Playing now</i> badge. The new row sits under them, with R195’s own <code>.pl-more</code> chevron and the current value — <i>' + K.esc(S.t('this_tv')) + '</i> — on its right.' },
+      { text: '<b>The brief’s premise for this row is wrong in two ways, and both are in the shipped code.</b> <code>TrackPicker</code>’s <code>extraRow</code> does exist — but the one caller that fills it is the Subtitle size row, which sits at the foot of the <b>subtitles</b> list, not the audio list; and on a TV the slot is passed <code>null</code>. <code>PlayerScreen.kt</code> says so in its own comment: <i>“never on a TV”</i>. So this is not reuse of an existing TV slot. It is the first row that slot has ever held on a TV.', warn: true },
+      { text: 'Which does not make B undrawable — the parameter is there and the picker renders it on any surface. It makes B’s Kotlin cost the same order as A’s, with none of A’s one-place-for-everything.' }
+    ],
+    keys: { presses: ['OK', '▼', '▼', '▼', '▼', '▼'], to: 'the picker, past four tracks, to the new row' }
+  }, K.player({ chrome: true, spkBtn: 'none',
+      picker: K.picker({ level: 'list', focus: 'where', whereLabel: S.t('this_tv') }) }));
+
+  frame('b-02-choice', {
+    title: 'B2 · The choice, one level further in — <i>' + K.esc(S.t('this_tv')) + '</i> marked, focus on ' + K.esc(STUE),
+    tag: 'Option B · state 2 · FR-1',
+    notes: [
+      { text: 'R195’s second level: the crumb, then the same four rows Option A puts in its panel, with the same tick, the same dimmed busy row and the same reason. The <b>rows</b> are not what differs between A and B — the place they live is.' },
+      { text: 'Seven presses from the transport to ' + K.esc(STUE) + ', against two in A. For a thing a viewer does once per film that is survivable; the REPORT counts it rather than calling it a break.' },
+      { text: 'The crumb is drawn with the speaker glyph in <code>.pl-flag.none</code>’s neutral plate, because the picker’s crumb slot is flag-shaped and a room has no flag.' }
+    ],
+    keys: { presses: ['OK', '▼', '▼', '▼', '▼', '▼', 'OK', '▼'], to: K.esc(STUE) + ' — eight presses from the transport' }
+  }, K.player({ chrome: true, spkBtn: 'none',
+      picker: K.picker({ level: 'where', where: null, focus: 'stue' }) }));
+
+  frame('b-04-on-stue-delay', {
+    title: 'B4 · Sound on ' + K.esc(STUE) + ' — the Speakers panel, <b>without the choice</b>',
+    tag: 'Option B · state 4 · FR-9, FR-10',
+    notes: [
+      { text: 'Volume, the delay and <i>' + K.esc(S.t('add_speaker')) + '</i>, in the same panel, with the same rows and the same geometry as A. The one difference is the missing first section — and it is the difference that matters.' },
+      { text: '<b>Putting the sound back on the TV is not in this panel.</b> The viewer who opened <i>' + K.esc(S.t('speakers')) + '</i> to change where the sound plays has to close it and open <i>' + K.esc(S.t('tracks_btn')) + '</i> instead. The control that got them here cannot take them back.', warn: true },
+      { text: 'It also fits comfortably — five rows, no scroll, no 820 px. That is Option B’s one real advantage over A and the REPORT says so plainly.' }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'room',
+      panel: K.panel({ where: 'stue', showList: false, focus: 'delay', hint: 'delay', delay: S.DELAY_FOCUSED }) }));
+
+  frame('b-05-add-open', {
+    title: 'B5 · With a gateway phone — <i>' + K.esc(S.t('add_speaker')) + '</i> enabled and opened',
+    tag: 'Option B · state 5 · FR-10',
+    notes: [
+      { text: 'Identical to A5 inside the panel: one press adds one room, no confirm, the panel stays open, ' + K.esc(SOVE) + ' is not offered.' },
+      { text: 'Worth seeing beside A5: in B the panel can <b>add</b> a room but cannot <b>choose</b> one, which is a distinction no viewer has a reason to hold.' }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'room',
+      panel: K.panel({ where: 'stue', showList: false, focus: 'offer', hint: 'keys', gateway: true, addOpen: true }) }));
+
+  frame('b-06-group', {
+    title: 'B6 · The group — <i>' + K.esc(S.placeLine(GROUP)) + '</i>, master ' + S.MASTER + ' %',
+    tag: 'Option B · state 6 · FR-10',
+    notes: [
+      { text: 'The master and both rooms, the delay, <i>' + K.esc(S.t('add_speaker')) + '</i>. Five rows and no section label — the heading already names the place — so ~460 px, inside the shipped 640 px. B’s panel never needs the taller list.' },
+      { text: 'The place line is the same built line as A’s, from the same room list.' }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'room', room: S.placeLine(GROUP),
+      panel: K.panel({ where: GROUP, showList: false, focus: 'volume', hint: 'keys', gateway: true }) }));
+
+  frame('b-08b-after-drop', {
+    title: 'B8b · After the drop, chrome up — <b>the Speakers button has gone</b>',
+    tag: 'Option B · state 8, continued · the A-vs-B difference',
+    notes: [
+      { text: 'The sound is back on the TV, so under B’s own rule the button is not shown. The viewer has just read <i>' + K.esc(S.t('stopped', { speaker: STUE })) + '</i> and pressed a key to see the chrome, and the control they were using five seconds ago is <b>not on the screen</b>.' },
+      { text: 'Trying ' + K.esc(STUE) + ' again means <i>' + K.esc(S.t('tracks_btn')) + '</i> → down past four tracks → the row → the second level → ' + K.esc(STUE) + '. Eight presses, through a control named after something else. In A it is one press on a button that never moved.', warn: true },
+      { text: '<b>This is the one state where the two options genuinely diverge rather than merely cost differently</b>, and it is the state FR-7 guarantees will happen.' }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'none', focus: 'tracks' }));
+
+  frame('b-10-room-left', {
+    title: 'B10 · <i>' + K.esc(S.t('room_left', { room: GAESTE })) + '</i> — the same line, in the shorter panel',
+    tag: 'Option B · state 10 · FR-10',
+    notes: [
+      { text: 'The place line drops the room and the heading follows, exactly as in A10.' },
+      { text: 'What B cannot do here: ' + K.esc(GAESTE) + ' has left, and there is no list in this panel to add it back from. <i>' + K.esc(S.t('add_speaker')) + '</i> does offer it again — so the room that left is reachable, but through a row called <i>add</i> rather than through the list it left.' }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'room',
+      panel: K.panel({ where: ['stue'], showList: false, focus: 'volume', hint: 'keys', gateway: true, left: 'gaeste' }) }));
+
+  frame('b-11-indicator-room', {
+    title: 'B11 · Seeing where the sound is — the same button, the same slot',
+    tag: 'Option B · state 11 · open decision 2',
+    notes: [
+      { text: 'State 11 is answered the same way under both options, because the indicator is the button and not the panel behind it. Nothing about decision 2 depends on decision 1.' }
+    ]
+  }, K.player({ chrome: true, spkBtn: 'room' }));
+
+  /* ==============================================================================================
+     THE SKINS — a direction that only works in aurora is not done
+     ============================================================================================== */
+  ['midnight', 'noir'].forEach(function (skin) {
+    frame('a-04-skin-' + skin, {
+      title: 'A4 in <b>' + skin + '</b> — the same state, the other tokens',
+      tag: 'Option A · state 4 · skin ' + skin,
+      notes: [
+        { text: 'Every colour in the panel is a token: the ring, the level fill, the accent on the place line, the dimmed disabled row. Nothing is a literal, so the panel follows the skin with no second rule.' },
+        { text: skin === 'noir'
+            ? 'Noir inverts the accent to amber, which is exactly where a round gets caught: the place line and the chosen room’s glyph would be amber-on-near-black. Both are re-pointed at <code>--ink-soft</code> and <code>--accent</code> under <code>[data-skin="noir"]</code>, which is the pattern the shipped phone round already uses.'
+            : 'Midnight’s accent is teal and its ink is cooler; the only thing to check is that the level fill still separates from the well, and it does.' }
+      ]
+    }, K.player({ skin: skin, chrome: true, spkBtn: 'room',
+        panel: K.panel({ where: 'stue', showList: true, focus: 'delay', hint: 'delay', delay: S.DELAY_FOCUSED }) }));
+  });
+
+  /* ==============================================================================================
+     DANISH AND FAROESE — the longest strings, not a promise to translate later
+     ============================================================================================== */
+  [['da', 'Danish'], ['fo', 'Faroese']].forEach(function (pair) {
+    S.LANG = pair[0];
+    frame('a-02-choice-' + pair[0], {
+      title: 'A2 in <b>' + pair[1] + '</b> — the choice, every string in ' + pair[1],
+      tag: 'Option A · state 2 · ' + pair[0],
+      notes: [
+        { text: 'The reused keys are the <b>shipped</b> ' + pair[1] + '; only the new ones are drafts. <i>' + K.esc(S.t('this_tv')) + '</i>, <i>' + K.esc(S.t('sound_plays_on')) + '</i> and the new hint line are this round’s and want a native speaker.' },
+        { text: 'The hint line is the longest thing in the panel in both languages and it is the one that would wrap. It is measured here at the panel’s full 760 px.' }
+      ]
+    }, K.player({ chrome: true, spkBtn: 'plain',
+        panel: K.panel({ where: null, showList: true, focus: 'stue', hint: 'pick' }) }));
+
+    frame('a-04-' + pair[0], {
+      title: 'A4 in <b>' + pair[1] + '</b> — the disabled reason at its longest',
+      tag: 'Option A · state 4 · ' + pair[0] + ' · THE LONGEST STRING',
+      notes: [
+        { text: 'The shipped <code>group.needs_phone</code> in ' + pair[1] + ' is the longest string this round puts on the screen: <i>' + K.esc(S.t('needs_phone')) + '</i>. It is drawn wrapping inside the row at 600 px, which is what the overflow actually looks like — not avoided.' },
+        { text: '<i>' + K.esc(S.t('delay')) + '</i> and <i>' + K.esc(S.t('volume')) + '</i> both fit the 236 px label column. The delay row’s own hint is the second-longest line and sits on one line.' }
+      ]
+    }, K.player({ chrome: true, spkBtn: 'room',
+        panel: K.panel({ where: 'stue', showList: true, focus: 'delay', hint: 'delay', delay: S.DELAY_FOCUSED }) }));
+
+    frame('shared-09-' + pair[0], {
+      title: 'S9 in <b>' + pair[1] + '</b> — the longest of the three transient lines',
+      tag: 'states 9 · ' + pair[0] + ' · THE LONGEST STRING',
+      notes: [
+        { text: '<i>' + K.esc(S.t('unavailable', { speaker: STUE })) + '</i> — drawn at 26 px against the line’s 1180 px ceiling, so it is one line with room to spare in both languages and in English.' },
+        { text: 'The em dash is deliberate and is in all three drafts: the sentence is two facts, and the second one is the reassurance.' }
+      ]
+    }, K.player({ chrome: false, sline: K.sline(S.t('unavailable', { speaker: STUE })) }));
+  });
+  S.LANG = 'en';
+
+  /* ==============================================================================================
+     THE STRINGS, FLAT
+     ============================================================================================== */
+  (function () {
+    var order = ['speakers', 'this_tv', 'sound_plays_on', 'sound_on', 'connecting', 'busy_with',
+                 'volume', 'delay', 'add_speaker', 'needs_phone', 'needs_phone_brief', 'room_left',
+                 'unavailable', 'stopped', 'keys', 'keys_pick', 'keys_delay', 'tracks_btn', 'tab_audio', 'tab_subs', 'found_n'];
+    var rows = order.map(function (n) {
+      var r = S.STR[n];
+      return '<tr><td class="k">' + K.esc(r.key) + '</td>'
+        + '<td><span class="src' + (r.src === 'new' ? ' new' : '') + '">' + r.src + '</span></td>'
+        + '<td><b>' + K.esc(r.en) + '</b></td><td>' + K.esc(r.da) + '</td><td>' + K.esc(r.fo) + '</td></tr>';
+    }).join('');
+    var d = document.createElement('div');
+    d.className = 'snd-frame';
+    d.id = P + 'strings';
+    d.innerHTML = K.band({
+      title: 'Every string this round draws, with its provenance',
+      tag: 'strings · en / da / fo',
+      notes: [
+        { text: '<b>shipped</b> means the key is in <code>i18n/*.json</code> today and the Danish and Faroese below are the <b>shipped</b> values, not drafts. Eleven of the twenty-one are already there, which is most of the vocabulary this feature needs.' },
+        { text: '<b>new</b> means this round drafts all three and a native speaker checks Danish and Faroese before release.' },
+        { text: 'Two rows are the same sentence twice: <code>group.needs_phone</code> is shipped and translated, and the brief’s draft says the same thing in new words. <b>Reuse the shipped one and mint nothing.</b>' },
+        { text: 'The brief’s <i>Connecting to {speaker}…</i> is <code>cast.connecting</code> character for character, so no key is minted for it either.' }
+      ]
+    }) + '<table class="snd-strings"><thead><tr><th>key</th><th>source</th><th>English</th><th>Dansk</th><th>Føroyskt</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    root.appendChild(d);
+  })();
+})();
+</script>
+</body>
+</html>

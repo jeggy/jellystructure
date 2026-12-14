@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>Ravilo TV — where a film&rsquo;s sound goes to a speaker: directions</title>
+<!--
+  The directions doc. PROCESS.md: "what is fixed → the named directions → how they compare → every
+  state the recommended direction holds → decided rows → new strings."
+
+  It is built from the SAME sound-data.js and sound-kit.js as frames.html, so a number in a table
+  here and a number in a picture there cannot disagree: both read window.SND. The screens below are
+  the real screens at 1920 x 1080, scaled down by CSS transform for the page — not redrawn.
+
+  Linked, not copied: ../../ravilo/ravilo.css, ../../ravilo/ravilo-player.css, ../../flags.css.
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../ravilo/ravilo-player.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="tv-speaker-sound.css">
+<style>
+/* Page-local. Dark ink on the host's light-gray backdrop; light text only inside the dark screens. */
+body { padding: 56px 64px 120px; max-width: 2100px; }
+h1 { font-family: 'Space Grotesk', sans-serif; font-size: 44px; font-weight: 700; letter-spacing: -1px; color: #12141b; margin: 0 0 10px; }
+.lede { font-size: 20px; line-height: 1.6; color: #262a35; max-width: 1180px; margin: 0 0 10px; }
+h2 { font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -.5px; color: #12141b; margin: 54px 0 14px; }
+h3 { font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; color: #12141b; margin: 30px 0 10px; }
+p  { font-size: 17px; line-height: 1.62; color: #262a35; max-width: 1180px; margin: 0 0 12px; }
+p b, li b, td b { color: #12141b; }
+code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 15px; color: #12141b; }
+ul { margin: 0 0 14px 22px; max-width: 1180px; }
+li { font-size: 17px; line-height: 1.6; color: #262a35; margin-bottom: 7px; }
+.rule { height: 1px; background: rgba(18,20,27,.14); margin: 44px 0 0; }
+.tbl { width: 100%; max-width: 1760px; border-collapse: collapse; font-size: 16px; color: #262a35;
+  background: #f4f5f8; border-radius: 12px; overflow: hidden; margin: 14px 0 18px; }
+.tbl th { text-align: left; font-size: 12.5px; letter-spacing: .1em; text-transform: uppercase; color: #4a5063;
+  padding: 11px 14px; background: #eceef3; border-bottom: 1px solid rgba(18,20,27,.16); }
+.tbl td { padding: 11px 14px; border-bottom: 1px solid rgba(18,20,27,.08); vertical-align: top; line-height: 1.5; }
+.tbl td.k { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; white-space: nowrap; color: #12141b; }
+.rec { display: inline-block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: .08em;
+  text-transform: uppercase; padding: 4px 10px; border-radius: 7px; background: rgba(21,110,76,.1);
+  border: 1px solid rgba(21,110,76,.34); color: #156e4c; vertical-align: 5px; margin-left: 12px; }
+.alt { background: rgba(18,20,27,.07); border-color: rgba(18,20,27,.2); color: #262a35; }
+.open { background: rgba(122,35,24,.08); border-color: rgba(122,35,24,.3); color: #7a2318; }
+/* A screen, at its real 1920 x 1080, scaled for the page. */
+.sc { width: 960px; height: 540px; overflow: hidden; flex: none; }
+.sc > * { transform: scale(.5); transform-origin: 0 0; }
+.sc.q { width: 672px; height: 378px; } .sc.q > * { transform: scale(.35); }
+.strip { display: flex; flex-wrap: wrap; gap: 26px 26px; margin: 14px 0 6px; }
+.shot { width: 960px; }
+.shot.q { width: 672px; }
+.cap { font-size: 15px; line-height: 1.5; color: #262a35; margin-top: 9px; }
+.cap b { color: #12141b; }
+.cap .n { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #4a5063; display: block; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<h1>Where a TV film&rsquo;s sound goes to a speaker</h1>
+<p class="lede">Two directions for one question: where a viewer watching a film on the Ravilo TV
+chooses whether its sound plays on the TV or in the room, and how the speaker states look once it
+is there. Android TV player, 1920&nbsp;&times;&nbsp;1080, D-pad only. <b>Every screen below is the
+real screen at 1920, scaled for this page</b>, and every number in it comes from the same file the
+PNGs do.</p>
+
+<div class="rule"></div>
+<h2>What is fixed</h2>
+<ul>
+  <li><b>The chrome is the shipped chrome.</b> <code>.pl-chrome</code>, <code>.pl-bottom</code>,
+      <code>.pl-controls</code>, <code>.pl-text-ctrl</code>, <code>.pl-picker</code>,
+      <code>.pl-buffer</code> &mdash; nothing is restyled, and the only focus treatments used are the
+      two the house already has: the inverted white plate on a control, and the 3&ndash;4&nbsp;px
+      <code>--ring</code> on a row.</li>
+  <li><b>Eleven of the twenty-one strings already ship</b>, Danish and Faroese included. The round
+      mints no key where one exists; two of the brief&rsquo;s drafts are existing strings in new
+      words and are not taken.</li>
+  <li><b>Every colour is a token.</b> The panel is drawn once and follows aurora, midnight and noir
+      with one <code>[data-skin="noir"]</code> rule, for the same reason the shipped phone round
+      carries one.</li>
+  <li><b>Three states do not depend on the direction at all</b> &mdash; connecting, the volume keys,
+      and the start that fell back. They are drawn once and belong to both.</li>
+</ul>
+
+<div class="rule"></div>
+<h2>The two directions</h2>
+
+<h3>A &mdash; everything in the Speakers panel <span class="rec">recommended</span></h3>
+<p>The transport&rsquo;s <i>Speakers</i> button appears for a film whenever the TV can see a speaker.
+Its panel opens with <b>where the sound plays</b> &mdash; <i>This TV</i> and each room &mdash; and,
+once the sound is on a speaker, adds Volume, the rooms, <i>Audio delay</i> and
+<i>Add a speaker&hellip;</i> under it. One button, one panel, one subject.</p>
+
+<h3>B &mdash; the choice in Audio &amp; Subs, the controls in Speakers <span class="rec alt">drawn in full</span></h3>
+<p>A <i>Sound plays on</i> row at the foot of the audio list opens a second level with the same four
+rows. The <i>Speakers</i> button appears only once the sound is on a speaker, and holds Volume, the
+rooms, the delay and <i>Add a speaker&hellip;</i>.</p>
+
+<div class="strip" id="dirshots"></div>
+
+<div class="rule"></div>
+<h2>How they compare</h2>
+<table class="tbl">
+  <thead><tr><th style="width:280px">&nbsp;</th><th>A &mdash; one panel</th><th>B &mdash; split</th></tr></thead>
+  <tbody id="cmp"></tbody>
+</table>
+
+<p><b>The one place they genuinely diverge rather than merely cost differently is the drop</b>
+(FR-7), which the spec guarantees will happen. Under A the button is still on the screen and reads
+<i>Speakers</i> again, one press from trying the room once more. Under B it has gone, because the
+sound is on the TV, and the viewer who was using it five seconds ago has to go to
+<i>Audio &amp; Subs</i> instead.</p>
+
+<div class="strip" id="dropshots"></div>
+
+<div class="rule"></div>
+<h2>Every state the recommended direction holds</h2>
+<div class="strip" id="states"></div>
+
+<div class="rule"></div>
+<h2>Decided here, and why</h2>
+<table class="tbl">
+  <thead><tr><th style="width:300px">Row</th><th>Drawn as</th><th>Because</th></tr></thead>
+  <tbody>
+    <tr><td><b>The busy room</b></td><td>Listed, name and glyph faded to .46, <b>reason at full
+      strength</b></td><td>A row a viewer cannot choose still has to say why. <code>--ink-dim</code>
+      under a .46 fade is about 2:1 on this panel &mdash; at three metres the reason is not there.</td></tr>
+    <tr><td><b><i>Add a speaker&hellip;</i> with no gateway</b></td><td>Shown, disabled, reason on a
+      second line, always visible</td><td>Shown-and-disabled, and the reason readable without having
+      to focus the row first.</td></tr>
+    <tr><td><b>The offered room</b></td><td>A nested row under the control, not a sheet</td>
+      <td>FR-10: one press adds one room, no confirm, the panel stays open. A sheet would have to be
+      dismissed and the next room would be two presses further away each time.</td></tr>
+    <tr><td><b>The delay</b></td><td>The value between two chevrons, its own hint line</td>
+      <td>FR-9 gives Left/Right to the delay, which is the panel&rsquo;s volume gesture. The row has
+      to say so where it happens.</td></tr>
+    <tr><td><b>The three transient lines</b></td><td>One treatment, bottom-left at the 64&nbsp;px
+      gutter</td><td>A new element &mdash; the player has no toast today &mdash; and two of the three
+      happen with the chrome down. Bottom-left clears the subtitle line and the <i>Skip Intro</i>
+      pill, the only two things that share that screen.</td></tr>
+    <tr><td><b>Connecting</b></td><td>The shipped buffering screen, speaker in the label</td>
+      <td>FR-6 calls it the TV&rsquo;s normal buffering state, so it is drawn as exactly that and
+      nothing else. It happens after every start, seek, pause&rarr;play and track change &mdash; a
+      viewer should learn one picture, not five.</td></tr>
+    <tr><td><b>The panel&rsquo;s list height</b></td><td>820&nbsp;px, not the shipped 640</td>
+      <td>A&rsquo;s group state is ~740&nbsp;px and would fall out of its own panel at 640. 820 is
+      what the bottom-right anchor allows on a 1080 screen.</td></tr>
+  </tbody>
+</table>
+
+<div class="rule"></div>
+<h2>Still open &mdash; the owner&rsquo;s, not this round&rsquo;s</h2>
+<table class="tbl">
+  <thead><tr><th style="width:300px">Decision</th><th>Drawn</th><th>This round&rsquo;s recommendation</th></tr></thead>
+  <tbody>
+    <tr><td><b>1. A or B</b></td><td>Both, every state</td><td><b>A.</b> One place for everything
+      about sound; the button already exists; and it is the only one of the two that survives the
+      drop without moving the control the viewer was just using.</td></tr>
+    <tr><td><b>2. The state-11 indicator</b></td><td>Both variants, same state, same size</td>
+      <td><b>The button keeps its name and adds the room</b> in the <code>.tk</code> slot it already
+      has. A control that keeps the same name through the flow is the house rule, and in a group the
+      replaced label would have to be a place line rather than a name.</td></tr>
+    <tr><td><b>3. &ldquo;+0 ms&rdquo; or &ldquo;Auto&rdquo; at the default</b></td><td><b>+0 ms</b>,
+      as the brief leans</td><td><b>+0 ms.</b> The row is a number the viewer moves in 10&nbsp;ms
+      steps; a word at one end of a numeric range makes zero look like a different kind of value from
+      +10. The measured per-model default is applied underneath and stays unshown, which is what
+      FR-9 asks for.</td></tr>
+    <tr><td><b>4. What OK does on the delay row</b> <span class="rec open">raised here</span></td>
+      <td>Nothing &mdash; the hint omits it</td><td>The panel&rsquo;s standing OK is mute, and a mute
+      fired from the delay row is the kind of thing nobody would predict. The spec does not say. This
+      needs an answer before it is built.</td></tr>
+  </tbody>
+</table>
+
+<div class="rule"></div>
+<h2>Every string, with its provenance</h2>
+<p><b>shipped</b> &mdash; the key is in <code>i18n/*.json</code> today and the Danish and Faroese
+below are the shipped values, not drafts. <b>new</b> &mdash; this round drafts all three, and a
+native speaker checks Danish and Faroese before release.</p>
+<table class="tbl" id="strings"></table>
+
+<script src="sound-data.js"></script>
+<script src="sound-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.SND, K = window.SNDKit;
+  var STUE = S.byId('stue').name, GAESTE = S.byId('gaeste').name, GROUP = ['stue', 'gaeste'];
+
+  function shot(into, html, cap, quarter) {
+    var d = document.createElement('div');
+    d.className = 'shot' + (quarter ? ' q' : '');
+    d.innerHTML = '<div class="sc' + (quarter ? ' q' : '') + '">' + html + '</div><div class="cap">' + cap + '</div>';
+    document.getElementById(into).appendChild(d);
+  }
+
+  /* ---- the two directions, side by side at the same state ---------------------------------- */
+  shot('dirshots',
+    K.player({ chrome: true, spkBtn: 'plain', panel: K.panel({ where: null, showList: true, focus: 'stue', hint: 'pick' }) }),
+    '<b>A</b> &mdash; the choice is the first thing in the panel the button opens. Two presses from the transport.'
+    + '<span class="n">tv-sound-a-02-choice.png</span>');
+  shot('dirshots',
+    K.player({ chrome: true, spkBtn: 'none', picker: K.picker({ level: 'where', where: null, focus: 'stue' }) }),
+    '<b>B</b> &mdash; the same four rows, one level inside <i>' + K.esc(S.t('tracks_btn')) + '</i>. Eight presses from the transport.'
+    + '<span class="n">tv-sound-b-02-choice.png</span>');
+
+  /* ---- the drop, the state that parts them -------------------------------------------------- */
+  shot('dropshots',
+    K.player({ chrome: true, spkBtn: 'plain', focus: 'speakers' }),
+    '<b>A, after the drop</b> &mdash; the button is where it was, reading <i>' + K.esc(S.t('speakers')) + '</i> again.'
+    + '<span class="n">tv-sound-a-08b-after-drop.png</span>');
+  shot('dropshots',
+    K.player({ chrome: true, spkBtn: 'none', focus: 'tracks' }),
+    '<b>B, after the drop</b> &mdash; no <i>' + K.esc(S.t('speakers')) + '</i> button at all.'
+    + '<span class="n">tv-sound-b-08b-after-drop.png</span>');
+
+  /* ---- every state A holds ------------------------------------------------------------------ */
+  var states = [
+    [K.player({ chrome: true, spkBtn: 'plain', focus: 'speakers' }),
+     '<b>1 &middot; the entry point.</b> The shipped control, at the end of the transport, only when a speaker is in reach.', 'a-01-entry'],
+    [K.player({ chrome: true, spkBtn: 'plain', panel: K.panel({ where: null, showList: true, focus: 'stue', hint: 'pick' }) }),
+     '<b>2 &middot; the choice.</b> <i>' + K.esc(S.t('this_tv')) + '</i> marked; ' + K.esc(S.byId('sove').name) + ' listed, dimmed, with its reason.', 'a-02-choice'],
+    [K.player({ chrome: false, buffering: true, blab: '<b>' + K.esc(S.t('connecting', { speaker: STUE })) + '</b>' }),
+     '<b>3 &middot; connecting.</b> The shipped buffering screen, nothing new.', 'shared-03-connecting'],
+    [K.player({ chrome: true, spkBtn: 'room', panel: K.panel({ where: 'stue', showList: true, focus: 'delay', hint: 'delay', delay: S.DELAY_FOCUSED }) }),
+     '<b>4 &middot; on ' + K.esc(STUE) + '.</b> The delay focused at ' + K.esc(S.delayLabel(S.DELAY_FOCUSED)) + '; <i>' + K.esc(S.t('add_speaker')) + '</i> disabled with its reason.', 'a-04-on-stue-delay'],
+    [K.player({ chrome: true, spkBtn: 'room', panel: K.panel({ where: 'stue', showList: true, focus: 'offer', hint: 'keys', gateway: true, addOpen: true }) }),
+     '<b>5 &middot; with a gateway phone.</b> One press adds ' + K.esc(GAESTE) + '; the panel stays open.', 'a-05-add-open'],
+    [K.player({ chrome: true, spkBtn: 'room', room: S.placeLine(GROUP), panel: K.panel({ where: GROUP, showList: true, focus: 'volume', hint: 'keys', gateway: true }) }),
+     '<b>6 &middot; the group.</b> Master ' + S.MASTER + '&nbsp;%, ' + K.esc(STUE) + ' ' + S.byId('stue').level + '&nbsp;%, ' + K.esc(GAESTE) + ' ' + S.byId('gaeste').level + '&nbsp;%.', 'a-06-group'],
+    [K.player({ chrome: false, tvvol: K.tvvol('stue', S.KEY_VOL) }),
+     '<b>7 &middot; the volume keys.</b> A new readout, top-right, naming the room.', 'shared-07-volume-key'],
+    [K.player({ chrome: false, sline: K.sline(S.t('stopped', { speaker: STUE })) }),
+     '<b>8 &middot; the drop.</b> The film does not pause.', 'a-08-drop'],
+    [K.player({ chrome: false, sline: K.sline(S.t('unavailable', { speaker: STUE })) }),
+     '<b>9 &middot; the start that fell back.</b> Same line, same place, same ' + S.TOAST_SECONDS + '&nbsp;s.', 'shared-09-fallback'],
+    [K.player({ chrome: true, spkBtn: 'room', panel: K.panel({ where: ['stue'], showList: true, focus: 'volume', hint: 'keys', gateway: true, left: 'gaeste' }) }),
+     '<b>10 &middot; a room left.</b> The place line has already dropped it; the room is back in the list.', 'a-10-room-left'],
+    [K.player({ chrome: true, spkBtn: 'room' }),
+     '<b>11 &middot; the indicator.</b> The button keeps its name and adds the room. The other variant is drawn beside it in the PNGs.', 'a-11-indicator-room'],
+  ];
+  states.forEach(function (s) {
+    shot('states', s[0], s[1] + '<span class="n">tv-sound-' + s[2] + '.png</span>', true);
+  });
+
+  /* ---- the comparison table ------------------------------------------------------------------ */
+  var rows = [
+    ['Presses from the transport to a room', '<b>2</b> &mdash; open, down one', '<b>8</b> &mdash; open, past four tracks, the row, the level, down one'],
+    ['Where <i>' + K.esc(S.t('this_tv')) + '</i> lives', 'The first row of the panel you just used', 'Two levels inside a control named after which track plays'],
+    ['After the drop (FR-7)', 'Button still there, reads <i>' + K.esc(S.t('speakers')) + '</i>', '<b>Button gone.</b> Eight presses to try again'],
+    ['A room that left (FR-10)', 'Comes back into the list, un-ticked', 'Reachable only through <i>' + K.esc(S.t('add_speaker')) + '</i>'],
+    ['Panel height, group state', '~740&nbsp;px &mdash; needs the 820&nbsp;px list', '~460&nbsp;px &mdash; inside the shipped 640'],
+    ['Chrome when the sound is on the TV', 'One extra control', 'Unchanged'],
+    ['New hint strings', 'Two (<code>_pick</code>, <code>_delay</code>)', 'Two, the same ones'],
+    ['Kotlin', 'A new panel and a transport button', 'A new panel, a transport button, a picker row <b>and</b> a second picker level'],
+  ];
+  document.getElementById('cmp').innerHTML = rows.map(function (r) {
+    return '<tr><td><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td>' + r[2] + '</td></tr>';
+  }).join('');
+
+  /* ---- the strings --------------------------------------------------------------------------- */
+  var order = ['speakers', 'this_tv', 'sound_plays_on', 'sound_on', 'connecting', 'busy_with',
+               'volume', 'delay', 'add_speaker', 'needs_phone', 'needs_phone_brief', 'room_left',
+               'unavailable', 'stopped', 'keys', 'keys_pick', 'keys_delay', 'tracks_btn',
+               'tab_audio', 'tab_subs', 'found_n'];
+  document.getElementById('strings').innerHTML =
+    '<thead><tr><th>key</th><th>source</th><th>English</th><th>Dansk</th><th>F&oslash;royskt</th></tr></thead><tbody>'
+    + order.map(function (n) {
+        var r = S.STR[n];
+        return '<tr><td class="k">' + K.esc(r.key) + '</td>'
+          + '<td><span class="rec ' + (r.src === 'new' ? 'open' : 'alt') + '" style="margin:0;vertical-align:0">' + r.src + '</span></td>'
+          + '<td><b>' + K.esc(r.en) + '</b></td><td>' + K.esc(r.da) + '</td><td>' + K.esc(r.fo) + '</td></tr>';
+      }).join('')
+    + '</tbody>';
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,265 @@
+/* ================================================================================================
+   tv-speaker-sound.css — the round's own sheet. Loaded LAST, after design/ravilo/ravilo.css and
+   design/ravilo/ravilo-player.css, so it extends the shipped system and never precedes it.
+
+   It holds four things and nothing else:
+
+     1. THE CANVAS — `.snd-frame`, `.snd-band`, `.snd-note`, `.snd-rail`, `.snd-key`. Dark ink on
+        the host's light-gray backdrop. Canvas only; never promoted, never ported.
+     2. THE CANVAS OVERRIDES the screenshot tool needs. Named, scoped to the stage, and listed in
+        the REPORT so nobody reads one as a design decision:
+          · `backdrop-filter: none` — it breaks the render. ravilo-player.css uses it on
+            `.pl-picker`, `.pl-pill`, `.pl-pausemark` and `.pl-skipintro`, so each of those gets a
+            FLAT fill at the same apparent darkness here. The live player keeps its glass.
+          · `animation: none` — `plspin` (the buffering spinner), `epbob` and `plflash` are
+            infinite or forward-filling and break the render. The spinner is drawn frozen at a
+            fixed rotation instead, which is what a screenshot of it looks like anyway.
+     3. THE NEW PRODUCT CLASSES this round proposes, which is what Sjúrður ports: `.pl-spk`
+        (the Speakers panel), `.spk-row` (a control row), `.pl-sline` (the transient line over the
+        film) and `.pl-tvvol` (the speaker's volume readout under the remote's volume keys).
+        Every one of them is built out of the shipped vocabulary — `.pl-picker`'s shell, `.pl-opt`'s
+        focus treatment, `.pl-bar`'s track, `.pl-pill`'s plate. No third focus treatment is minted.
+     4. Nothing else. No token is redefined, no shipped selector is restyled outside the two
+        canvas overrides above.
+
+   SAFE AREA: every panel, line and readout drawn here stays inside the 64 px gutter the shipped
+   chrome already uses (`.pl-top`/`.pl-bottom`/`.pl-picker` are all 64 px off the edge), so no text
+   node reaches `screenWidth − raviloHPad`.
+   ================================================================================================ */
+
+/* ---- the host page ------------------------------------------------------------------------- */
+html, body { height: auto; overflow: visible; background: #e8e9ee; }
+body { margin: 0; padding: 40px; font-family: 'Sora', sans-serif; }
+
+.snd-frames { display: flex; flex-direction: column; gap: 44px; align-items: flex-start; }
+.snd-frame { background: #e8e9ee; }
+
+/* ---- the annotation band (canvas) ----------------------------------------------------------- */
+.snd-band { width: 1920px; max-width: 100%; padding: 0 0 16px; color: #12141b; }
+.snd-band-h { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.snd-band-h b { font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -.5px; color: #12141b; }
+.snd-tag { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: .12em;
+  text-transform: uppercase; padding: 4px 10px; border-radius: 7px; color: #262a35;
+  background: rgba(18,20,27,.07); border: 1px solid rgba(18,20,27,.16); }
+.snd-band-notes { display: flex; flex-direction: column; gap: 7px; margin-top: 11px; max-width: 1600px; }
+.snd-note { font-size: 16px; line-height: 1.45; color: #262a35; }
+.snd-note b { color: #12141b; font-weight: 600; }
+.snd-note code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; color: #12141b; }
+.snd-note.warn { color: #7a2318; font-weight: 500; }
+.snd-note.warn b { color: #5d1a12; }
+
+/* ---- the TV stage. Geometry copied from ravilo.css `#stage`: 1920 x 1080, --bg, column. ------ */
+.snd-stage { position: relative; width: 1920px; height: 1080px; background: var(--bg); color: var(--ink);
+  overflow: hidden; border-radius: 10px; box-shadow: 0 24px 60px -24px rgba(0,0,0,.6); }
+
+/* ================================================================================================
+   CANVAS OVERRIDES — scoped to the stage, named in the REPORT, never a design decision.
+   ================================================================================================ */
+.snd-stage *, .snd-stage *::before, .snd-stage *::after { animation: none !important; }
+.snd-stage * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* The flat stand-ins for the four blurred surfaces, at the apparent darkness the blur produced. */
+.snd-stage .pl-pill { background: rgba(6,8,14,.72); }
+/* OPAQUE, not "the shipped alpha minus the blur". The shipped panel is `rgba(14,17,27,.94)` OVER a
+   20 px backdrop blur, and the blur is what makes the chrome behind it a smear. Drop the blur and
+   keep the alpha and the focused white `Audio & Subs` plate reads straight through the panel — the
+   first render of this round did exactly that, and a legible button under a panel is a rendering
+   accident that a reviewer would reasonably take for a design. The live player keeps its glass. */
+.snd-stage .pl-picker { background: #0d101a; }
+.snd-stage .pl-pausemark { background: rgba(6,8,14,.66); }
+.snd-stage .pl-skipintro { background: rgba(8,10,17,.82); }
+/* The buffering spinner, frozen where a screenshot of it would catch it. */
+.snd-stage .pl-spin { transform: rotate(132deg); }
+
+/* ---- the "video": a neutral still, drawn in CSS. No artwork file, no real title's picture. --- */
+.snd-still { position: absolute; inset: 0;
+  background:
+    radial-gradient(58% 44% at 24% 30%, rgba(255,214,150,.30), transparent 70%),
+    radial-gradient(46% 52% at 78% 66%, rgba(80,130,190,.34), transparent 72%),
+    linear-gradient(176deg, #17202e 0%, #121a26 38%, #0c121b 70%, #080c13 100%); }
+.snd-still::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 46%;
+  background: linear-gradient(0deg, rgba(4,6,11,.82), transparent); }
+
+/* ================================================================================================
+   NEW: the Speakers panel. It is `.pl-picker`'s shell — same anchor, same width, same radius,
+   border, shadow and padding — with a heading instead of tabs.
+   ================================================================================================ */
+/* PRODUCT, not canvas: the Speakers panel's list is taller than the track picker's. `.pl-cols`
+   ships at `max-height: 640px`, and A's group state (the choice list, a master Volume, two rooms,
+   Audio delay and Add a speaker…) is ~740 px — at 640 the last rows fall out of the panel's own
+   picture, which is round 9's clipped-dialog defect exactly. 820 px is what the anchor allows:
+   56 px of inset + 28 px of padding + the heading and the hint line leave 860 px on a 1080 screen.
+   This is a real line of the proposal, not a screenshot workaround. */
+.pl-spk .pl-cols { max-height: 820px; }
+
+/* AND IT NEEDS ROOM FOR ITS OWN FOCUS RING. `.pl-cols` sets `overflow-y: auto`, which makes the X
+   axis `auto` too, and `.pl-opt.focused` draws `translateX(2px)` plus a 3 px outer box-shadow — so
+   the focused row's ring is clipped flat 5 px short on the right and 1 px on the left. At 1× that
+   reads as a ring drawn on three sides, which on a D-pad is the difference between "this row is
+   the target" and "something is wrong with this row". The padding/negative-margin pair gives the
+   ring room without moving the rows a pixel.
+   THIS IS A SHIPPED DEFECT, NOT THIS ROUND'S: the same two rules meet in the track picker today.
+   The REPORT raises it; it is not fixed from here. */
+.pl-cols { padding: 0 6px; margin: 0 -6px; }
+
+.pl-spk .spk-head { display: flex; align-items: baseline; gap: 14px; padding: 0 4px 18px; }
+.pl-spk .spk-head h2 { font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700;
+  letter-spacing: -.5px; color: var(--ink); }
+.pl-spk .spk-head .where { font-size: 19px; color: var(--accent-2); font-weight: 600; }
+[data-skin="noir"] .pl-spk .spk-head .where { color: var(--ink-soft); }
+
+/* A section label inside the panel — the shipped uppercase column-head voice. */
+.pl-spk .spk-sec { font-size: 15px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--ink-dim); padding: 16px 6px 9px; }
+.pl-spk .spk-sec:first-child { padding-top: 2px; }
+/* The room-that-left line when there is no section label to hang it on (Option B). */
+.pl-spk .spk-left { padding: 4px 6px 10px; font-size: 18px; color: var(--ink-soft); }
+
+/* The choice rows ARE `.pl-opt` — tick, label, sub-label, and `.pl-opt.focused`'s own ring.
+   The only addition is the disabled state, which is shown-and-dimmed, never hidden, and keeps its
+   reason legible without having to be focused. */
+.pl-spk .pl-opt .on2, .pl-picker .pl-opt .spk-ic + .ol .on2 { font-size: 22px; }
+/* Same rule as the disabled Add row below: the busy ROOM is faded, its busy REASON is not. A row
+   a viewer cannot choose still has to say why, and `--ink-dim` at .46 says nothing at 3 m. */
+.pl-opt.off { opacity: 1; }
+.pl-opt.off .tick, .pl-opt.off .spk-ic, .pl-opt.off .on2 { opacity: .46; }
+.pl-opt .why { display: block; margin-top: 5px; font-size: 17px; color: var(--ink-soft); }
+.pl-opt .spk-ic { width: 34px; height: 34px; flex: none; display: flex; align-items: center;
+  justify-content: center; color: var(--ink-soft); }
+.pl-opt .spk-ic svg { width: 30px; height: 30px; fill: none; stroke: currentColor;
+  stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pl-spk .pl-opt.sel .spk-ic { color: var(--accent-2); }
+[data-skin="noir"] .pl-spk .pl-opt.sel .spk-ic { color: var(--accent); }
+
+/* ---- a control row: Volume, a room's level, Audio delay, Add a speaker… ---------------------- */
+/* Focus is `.pl-opt.focused`'s treatment exactly — 3 px of --ring, the same wash, the same 2 px
+   shift. SKILL-house.md allows two treatments on a TV and this is one of them. */
+.spk-row { display: flex; align-items: center; gap: 16px; padding: 13px 16px; border-radius: 14px;
+  border: 2px solid transparent; transition: background .15s, box-shadow .15s, transform .12s; }
+.spk-row.focused { background: rgba(255,255,255,.10); box-shadow: 0 0 0 3px var(--ring); transform: translateX(2px); }
+.spk-row .lb { font-size: 22px; font-weight: 600; color: var(--ink); flex: none; min-width: 236px; }
+.spk-row.sub .lb { min-width: 212px; margin-left: 24px; font-size: 20px; font-weight: 500; color: var(--ink-soft); }
+.spk-row.off { opacity: .46; }
+
+/* The level track is `.pl-bar`'s: 8 px, radius 6, the same well, the same --grad fill. */
+.spk-row .tr { flex: 1; position: relative; height: 8px; border-radius: 6px; background: rgba(255,255,255,.22); }
+.spk-row .tr > i { position: absolute; left: 0; top: 0; height: 100%; border-radius: 6px; background: var(--grad); }
+.spk-row .tr > u { position: absolute; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px;
+  border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
+.spk-row.focused .tr { height: 12px; }
+.spk-row.focused .tr > u { width: 26px; height: 26px; margin: -13px 0 0 -13px; box-shadow: 0 0 0 6px var(--ring-glow), 0 4px 14px rgba(0,0,0,.6); }
+.spk-row .v { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 22px; font-weight: 600;
+  color: var(--ink); font-variant-numeric: tabular-nums; width: 92px; text-align: right; flex: none; }
+.spk-row.sub .v { color: var(--ink-soft); }
+
+/* The delay stepper: the value between two chevrons, because Left and Right are what move it. */
+.spk-row .step { margin-left: auto; display: flex; align-items: center; gap: 18px; flex: none; }
+.spk-row .step .ch { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+  color: var(--ink-dim); }
+.spk-row .step .ch svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6;
+  stroke-linecap: round; stroke-linejoin: round; }
+.spk-row.focused .step .ch { color: var(--ink); }
+.spk-row .step .val { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 26px; font-weight: 700;
+  color: var(--ink); font-variant-numeric: tabular-nums; min-width: 134px; text-align: center; }
+
+/* Add a speaker… — the plus, the words, and the reason under them when it cannot run. */
+.spk-row.add { align-items: flex-start; }
+.spk-row.add .plus { width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.spk-row.add .plus svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.spk-row.add .tx { min-width: 0; }
+.spk-row.add .tx b { display: block; font-size: 22px; font-weight: 600; color: var(--ink); }
+.spk-row.add .tx span { display: block; margin-top: 6px; font-size: 18px; line-height: 1.4; color: var(--ink-soft); max-width: 620px; }
+/* THE DIMMING STOPS AT THE CONTROL. `.spk-row.off` fades the row to .46, and `--ink-dim` at .46
+   over the panel is about 2:1 against its own background — at 4x it is grey on grey and at three
+   metres it is not there at all. The owner's shown-and-disabled rule is only worth anything if the
+   REASON can be read, so the plus and the label carry the disabled fade and the reason does not.
+   Round 11's "offset layers that vanished into the page at three metres", found the same way. */
+.spk-row.add.off { opacity: 1; }
+.spk-row.add.off .plus, .spk-row.add.off .tx b { opacity: .46; }
+
+/* The panel's key hint. One line, at the foot, in the shipped `.er-hint` voice. */
+.pl-spk .spk-keys { padding: 18px 6px 0; font-size: 17px; color: var(--ink-dim); line-height: 1.4; }
+.pl-spk .spk-keys b { color: var(--ink-soft); font-weight: 600; }
+
+/* The offered room, when Add a speaker… is open (state 5). A nested one-row list, not a new sheet:
+   FR-10 says one press adds one room, no confirm, and the panel stays open. */
+.pl-spk .spk-offer { margin: 4px 0 0 58px; padding-left: 20px; border-left: 2px solid var(--line); }
+
+/* ================================================================================================
+   NEW: the transient line over the film (FR-2's fallback, FR-7's drop, FR-10's room that left).
+   One treatment for all three, anchored bottom-LEFT at the chrome's own 64 px gutter. It has to
+   live outside `.pl-chrome`, because two of the three states happen with the chrome down.
+   It clears the subtitle line (`bottom: 220px`, centred) and the Skip Intro pill (bottom right).
+   ================================================================================================ */
+.pl-sline { position: absolute; left: 64px; bottom: 56px; z-index: 20; max-width: 1180px;
+  display: inline-flex; align-items: center; gap: 18px; padding: 20px 30px; border-radius: 16px;
+  background: rgba(8,10,17,.86); border: 1px solid rgba(255,255,255,.22);
+  box-shadow: 0 18px 50px rgba(0,0,0,.6); font-size: 26px; font-weight: 600; color: #fff; }
+.pl-sline svg { width: 32px; height: 32px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9;
+  stroke-linecap: round; stroke-linejoin: round; color: var(--ink-soft); }
+.pl-sline .secs { margin-left: 8px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 18px;
+  font-weight: 600; color: var(--ink-dim); flex: none; }
+
+/* ================================================================================================
+   NEW: the speaker's volume, under the remote's volume keys (FR-8). The TV player has no volume
+   readout of any kind today — on a TV the platform draws its own — so this is a new element, and
+   it is placed top-right where Android TV's own overlay sits, so the gesture reads as "volume".
+   ================================================================================================ */
+.pl-tvvol { position: absolute; top: 64px; right: 64px; z-index: 20; width: 520px;
+  display: flex; align-items: center; gap: 20px; padding: 22px 28px; border-radius: 18px;
+  background: rgba(8,10,17,.86); border: 1px solid rgba(255,255,255,.22); box-shadow: 0 18px 50px rgba(0,0,0,.6); }
+.pl-tvvol svg { width: 32px; height: 32px; flex: none; fill: none; stroke: var(--ink-soft); stroke-width: 1.9;
+  stroke-linecap: round; stroke-linejoin: round; }
+.pl-tvvol .who { font-size: 22px; font-weight: 600; color: #fff; flex: none; max-width: 190px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-tvvol .tr { flex: 1; position: relative; height: 10px; border-radius: 6px; background: rgba(255,255,255,.22); }
+.pl-tvvol .tr > i { position: absolute; left: 0; top: 0; height: 100%; border-radius: 6px; background: var(--grad); }
+.pl-tvvol .v { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 22px; font-weight: 700;
+  color: #fff; font-variant-numeric: tabular-nums; width: 76px; text-align: right; flex: none; }
+
+/* ================================================================================================
+   The transport's Speakers button. It is `.pl-text-ctrl`, unchanged — the only new thing is that a
+   film can now carry one, and that it may hold a `.tk` naming the room (indicator variant 2).
+   ================================================================================================ */
+.pl-text-ctrl .tk.room { font-weight: 600; color: var(--accent-2); }
+.pl-text-ctrl.focused .tk.room { color: rgba(10,12,19,.74); }
+[data-skin="noir"] .pl-text-ctrl .tk.room { color: var(--accent); }
+
+/* ---- Option B's row at the foot of a list: the shipped `.pl-opt` with `.pl-more`'s chevron ---- */
+.pl-xrow { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.pl-xrow .pl-opt { padding-left: 16px; }
+/* `.pl-more` ships with NO svg rule — R195's own chevron is a text glyph, so nothing sized one.
+   An inline SVG with no width defaults to 300 x 150 px and tears the row apart. */
+.pl-more svg { width: 22px; height: 22px; flex: none; }
+
+/* TWO MOCKUP DEFECTS FOUND AND PATCHED HERE, scoped to the stage, never promoted from this sheet.
+   Both are in design/ravilo/ravilo-player.css today and the REPORT raises them for Bárður:
+     · `.pl-back .chev` holds `I.chev`, an inline SVG, and nothing anywhere sizes it. Same 300 x 150.
+     · `.pl-opt .tick` centres its glyph with `font-size: 15px` on a 26 px circle, which puts the
+       ✓ a shade high. Nudged by 1 px here so the tick in these pictures is the tick QA will see. */
+.snd-stage .pl-back .chev svg { width: 24px; height: 24px; }
+.snd-stage .pl-opt .tick { line-height: 1; padding-top: 1px; }
+
+/* ================================================================================================
+   CANVAS: the key rail. One pip per D-pad press from the state's entry point to the focused thing,
+   placed beside the picture, never over it. Canvas; the product draws no such thing.
+   ================================================================================================ */
+.snd-keys { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.snd-key { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px;
+  padding: 0 11px; border-radius: 9px; font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 15px; font-weight: 700; color: #12141b; background: rgba(18,20,27,.08);
+  border: 1px solid rgba(18,20,27,.2); }
+.snd-keys .arrow { color: #5b6071; font-size: 15px; }
+.snd-keys .dst { font-size: 16px; color: #262a35; font-weight: 600; }
+
+/* ---- the strings study: a flat table on the light backdrop --------------------------------- */
+.snd-strings { width: 1920px; max-width: 100%; border-collapse: collapse; font-size: 16px; color: #262a35; background: #f4f5f8;
+  border-radius: 12px; overflow: hidden; }
+.snd-strings th { text-align: left; font-size: 13px; letter-spacing: .1em; text-transform: uppercase;
+  color: #4a5063; padding: 12px 14px; border-bottom: 1px solid rgba(18,20,27,.16); background: #eceef3; }
+.snd-strings td { padding: 11px 14px; border-bottom: 1px solid rgba(18,20,27,.08); vertical-align: top; line-height: 1.45; }
+.snd-strings td.k { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; color: #12141b; white-space: nowrap; }
+.snd-strings td b { color: #12141b; }
+.snd-strings .src { display: inline-block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px;
+  letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px;
+  background: rgba(18,20,27,.08); border: 1px solid rgba(18,20,27,.18); color: #262a35; }
+.snd-strings .src.new { background: rgba(122,35,24,.08); border-color: rgba(122,35,24,.3); color: #7a2318; }
