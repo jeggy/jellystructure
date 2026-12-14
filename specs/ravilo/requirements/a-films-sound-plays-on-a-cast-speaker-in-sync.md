@@ -99,6 +99,13 @@ holds. That covers direct play, Jellyfin's transcode and our own encoder.
   corrected on the server, never in the TV.
 - **Route:** a new route beside R291's on the same playback stream id. The id is the capability, so the speaker fetches
   it with no sign-in. The engineer names the route. It lives exactly as long as the stream id does.
+- **The route, as built (2026-12-14, DEB-8496).** A direct play holds no playback stream id (its ticket has no `hls_url`), so the route cannot
+  hang off one for every playback. The id is therefore minted: `POST /api/tv/sound` (device token, the same visibility gate as a start) takes
+  `{item_id, audio_stream_index?}` (Jellyfin's number for the picked track; null = the file's default) and answers
+  `{url, duration_ms, audio_stream_index}`. `url` is `/api/tv/stream/{id}/sound/main.m3u8`, public like R291's (the id is the capability), with
+  its segments at `/api/tv/stream/{id}/sound/{n}.ts`, 3 s each, MPEG-TS. The id lives as long as the ticket does (every read renews it) and ends with
+  the film's play. The picked track is placed in the file by R382's rule; a sidecar track or a mismatch answers 422, and the TV then plays on
+  *This TV* (FR-2's fallback). An unknown id answers 404.
 - **Track change:** when the viewer picks another audio track on the TV, the speaker gets that track's stream. That is
   a re-start under FR-6.
 - **Seek:** the stream starts near the seek point within about a second, as R291's renditions do, not from the
