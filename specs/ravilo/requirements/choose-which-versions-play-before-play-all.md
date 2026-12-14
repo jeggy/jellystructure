@@ -48,6 +48,7 @@ selection route's answer, and the album's tracklist. So this work is **client on
 | D5 | The artist's *Shuffle* (PO call) | The ▾ gains ***Shuffle*** at the bottom, after a separator, with its own ⋯. That is the owner's 2026-10-01 case (*"shuffle all songs, excluding Remixes and Live"*). The *Shuffle* pill stays and is unchanged |
 | D6 | The look of the ⋯ and the popup | **Rannvá's design round** (DEB-8580, `design/incoming/2026-12-14-choose-versions-before-play/`), reviewed by the owner on its pictures. The behaviour below does not depend on it |
 | D7 | The round's open points (PO calls, 2026-12-14) | The count line shows in the *no version* state too (*11 of 11 songs*). No Faroese frames: Danish is the longer language for every string here. The album ▾ running under the phone's bottom bar is fixed in this work (FR-1). The desktop focus ring is the app's own (focus-rings spec), not the tick's accent |
+| D8 | Songs with no version (owner, 2026-12-14, on the round's pictures) | *"Show clearly that some songs have no version (basically all normal songs) and these should also be possible to check/uncheck."* They get a ***No version*** row of their own, ticked by default like every type (FR-3, FR-4). This replaces the earlier PO call that such songs always play |
 
 ## Requirements
 
@@ -83,14 +84,17 @@ The filter (FR-4) runs on that set, after the server's fold and order. It never 
 popover (`HandsetSheet`). It holds, top to bottom:
 
 1. **A heading:** the row's label (*Oldest first*, *Shuffle + extras*), and under it the artist's or the album's name.
-2. **One row per type that at least one song in the set has.** Types are listed in 292's order. Each row shows the
+2. **A *No version* row** (`ver.none`), first, when at least one song in the set has no type this app knows: the
+   normal songs, usually most of the set (D8). It has the same count and checkbox as a type row. Its label is not a
+   version chip, because it is not a version: the round draws how it reads apart from the chips.
+3. **One row per type that at least one song in the set has.** Types are listed in 292's order. Each row shows the
    type's chip as the song rows draw it (R344 FR-R344-2), the number of songs in the set that have it
    (`music.songs_n` / `music.songs_one`), and a checkbox at the trailing end. A tap anywhere on the row toggles it.
    *Ticked* means "these songs play".
    - A type the set has no song of is not listed.
    - A key this app does not know is not listed and never filters.
-3. **A count line:** `music.filter.count`, for example *"38 of 52 songs"*, updated as the ticks change.
-4. **The primary button:** the row's verb. *Play* (`music.play`) for every play row, and *Shuffle* (`music.shuffle`)
+4. **A count line:** `music.filter.count`, for example *"38 of 52 songs"*, updated as the ticks change.
+5. **The primary button:** the row's verb. *Play* (`music.play`) for every play row, and *Shuffle* (`music.shuffle`)
    for a shuffle row.
 
 Dismissing the popup (outside tap, Back, Escape) plays nothing and remembers nothing.
@@ -101,13 +105,16 @@ States:
   indicator in place of the type rows while the request runs. On the phone it is the music mode's three-dot pulse. The
   desktop has none today, and the round draws the same pulse there. The button is disabled until the answer arrives. The
   request is the one the row makes today: one in flight, and the same failure toast. On a failure the popup closes.
-- **No version at all.** When no song in the set has a type, the popup shows `music.filter.none` in place of the type
-  rows, and the button plays the whole set. The count line still shows (*11 of 11 songs*) (D7).
+- **No version at all.** When no song in the set has a type, the popup holds the *No version* row alone, ticked
+  (*11 songs*), and the count line (*11 of 11 songs*) (D7, D8). Unticking it leaves nothing, as below.
 - **Nothing left.** When the ticks leave no song, the count line reads `music.filter.empty` and the button is disabled.
 
 **FR-4 — The filter.** A song plays unless one of its types is unticked.
 
-- A song with no type always plays.
+- A song with no type this app knows plays when *No version* is ticked, and is left out when it is unticked (D8). A
+  song whose only keys are unknown to this app counts as *No version*.
+- With only *Live* ticked, the set plays only its live songs. That is the reverse of the owner's first case, and it
+  comes free with D8.
 - *Live* unticked also leaves out every song whose `versions` holds `session`. That is 292's filter reading (FR-292-4),
   and the count on the *Live* row counts those songs too. *Session* unticked leaves out only songs with `session`.
 - A song with two types (*Live + Acoustic*) is left out when either one is unticked.
@@ -115,6 +122,7 @@ States:
 **FR-5 — Remembering (D3).** Pressing the popup's button stores the **unticked** types for that page on this device,
 under `play_filter.artist.<artistId>` or `play_filter.album.<albumId>`. That choice is shared by every row of the page.
 
+- *No version* is stored as `none` among the unticked keys.
 - The next popup for the same page starts from it. A type that was not unticked, including one the page did not have
   last time, starts ticked.
 - The first popup for a page has every type ticked (the owner's *"the default should be checked"*).
@@ -133,7 +141,7 @@ playing, and never toggles a row. Escape closes the popup.
 ## Wire
 
 None. `versions` is already on every song item the sets come from (R344 FR-R344-1). An app built from this spec
-against a server older than R344 gets empty `versions`, so every popup shows *No version at all* and plays everything.
+against a server older than R344 gets empty `versions`, so every popup holds only the *No version* row and, left ticked, plays everything.
 
 ## Strings
 
@@ -143,7 +151,7 @@ New keys, in `i18n/en.json`, `da.json` and `fo.json` (da and fo are drafts, and 
 |---|---|---|---|
 | `music.filter.open` | `Choose songs` | `Vælg sange` | `Vel løg` |
 | `music.filter.count` | `{n} of {m} songs` | `{n} af {m} sange` | `{n} av {m} løgum` |
-| `music.filter.none` | `None of these songs has a version.` | `Ingen af disse sange har en version.` | `Einki av hesum løgunum hevur eina útgávu.` |
+| `ver.none` | `No version` | `Ingen version` | `Eingin útgáva` |
 | `music.filter.empty` | `Nothing left to play` | `Intet tilbage at afspille` | `Einki eftir at spæla` |
 
 Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_played`, `music.shuffle`, `music.play`,
@@ -152,11 +160,13 @@ Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_play
 ## Acceptance
 
 1. **Client logic (`:ravilo-ui:desktopTest` or common tests).**
-   - The type rows for a set: only the types present, in 292's order, with their counts. `session` counts under *Live*
+   - The rows for a set: *No version* first when the set has a song with no known type, then only the types present, in
+     292's order, with their counts. `session` counts under *Live*
      too. An unknown key gives no row.
-   - The filter: no-type songs always play; `["live","acoustic"]` is out when either is unticked; `["session"]` is out
+   - The filter: no-type songs play only while *No version* is ticked, and a song whose keys are all unknown counts as
+     one; `["live","acoustic"]` is out when either is unticked; `["session"]` is out
      when *Live* is unticked; the order of the set is kept.
-   - Remembering: the first open is all ticked; a stored `{live, remix}` pre-unticks those two and leaves a newly
+   - Remembering: the first open is all ticked; a stored `{none}` pre-unticks *No version*; a stored `{live, remix}` pre-unticks those two and leaves a newly
      present `interlude` ticked; dismissing stores nothing; sign-out clears the key.
    - The count line and the disabled button when nothing is left.
 2. **On a device (QA).** On the phone at 412 dp and on the Mac, signed in as a viewer:
@@ -165,6 +175,7 @@ Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_play
    - ⋯ on *Oldest first*, untick *Live* and *Remix*, press *Play*. The queue runs oldest release first, keeps each
      release's track order, and holds no song with a *Live*, *Session* or *Remix* chip.
    - Reopen the popup on *Most played*. *Live* and *Remix* start unticked.
+   - Untick *No version* and every type but *Live*, press *Play*. Only songs with a *Live* or *Session* chip play.
    - An album page's ⋯ on *Play album* lists only that album's types, and its memory is separate from the artist's.
    - On a 412 × 915 phone, an album with extras: every row of the ▾, *Shuffle + extras* included, and its ⋯ can be
      tapped, with nothing under the bottom bar.
@@ -184,5 +195,5 @@ Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_play
   choice for. If wanted, they are a follow-up that reuses FR-3 and FR-4.
 - A plain tap, or the *Shuffle* pill, using the remembered choice (D2).
 - The choice following the viewer to another device (D3).
-- A *No version* row (songs with no type always play), and filtering by anything other than the version types.
+- Filtering by anything other than the version types and *No version*.
 - Changing a song's version from Ravilo (R344's non-goal stands).
