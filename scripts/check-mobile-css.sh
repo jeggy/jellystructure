@@ -78,6 +78,9 @@ check "$APP" "AI page lost-connection disables Download/No thanks/Rebuild, FR-7"
 # DEB-8244 (FR-10) — the admin's touch tier: one pointer-keyed block, and the chip's 44 px hit area inside it.
 check "$APP" "touch tier (@media (pointer: coarse))" "@media (pointer: coarse) {"
 check "$APP" "touch tier chip hit area (.chip::after)" "html .chip::after {"
+# DEB-8522 (FR-7) — the schedule control's fields: wf.css's `.sch .input` and processing.css's `.pfx .pf-age` rules outrank the generic field rule.
+check "$APP" "touch tier schedule fields (.sch)" "html .sch .input,"
+check "$APP" "touch tier Processing tier fields (.sch-n)" "html .pfx .pf-age .pf-agectl .sch-n { font-size: 16px; min-height: 44px; }"
 
 # DEB-8242 (FR-4, FR-5) — a title page on a phone: the one-line tab strip and the Option 1 header.
 # FR-4's strip: `flex-wrap: wrap` put seven tabs on two or three lines and pushed the strip off the

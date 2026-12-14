@@ -526,6 +526,13 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
   html .select,
   html select.input { font-size: 16px; min-height: 44px; }
   html select.input { max-width: 100%; text-overflow: ellipsis; }
+  /* …and over the two stylesheets that size the schedule control's fields more specifically (DEB-8522): wf.css's
+     `.sch .input` (0,2,0) and processing.css's `.pfx .pf-age .select` (0,3,0) / `.pfx … .sch-n` (0,4,0) each beat
+     the line above. Same declarations, one specificity step past the rule each one has to beat. */
+  html .sch .input,
+  html .sch .select,
+  html .pfx .pf-age .select,
+  html .pfx .pf-age .pf-agectl .sch-n { font-size: 16px; min-height: 44px; }
 
   /* FR-2 — in-page tabs, fold toggles, switch, checkbox label, segmented controls, shell controls */
   html .tabs2 a,
