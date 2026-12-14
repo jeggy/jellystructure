@@ -111,8 +111,52 @@ check "$APP" "⋯ menu sections appear on a phone only, FR-5" \
   ".pb-more .pb-sect { display: block; }"
 check "$APP" "⋯ menu items wrap instead of running off the edge, FR-5" \
   ".pb-more .menu-item { white-space: normal; }"
+# The title page's ⋯ moved inside `.pb-acts` (DEB-8583), so the pinned menu and the ⋯ surface are keyed on both parents: the album's ⋯ is still a
+# direct child of its `.pagebar`. Each guard line below is the line that ENDS the selector list, because the check is a one-line substring.
 check "$APP" "⋯ menu is pinned to the viewport on a phone, FR-5" \
-  ".pagebar > .pb-more .menu {"
+  ".pb-acts > .pb-more .menu {"
+check "$APP" "the album's ⋯ menu is still pinned to the viewport on a phone, FR-5" \
+  ".pagebar > .pb-more .menu,"
+check "$APP" "⋯ takes the plain .btn surface beside a full-bleed primary, on a title page, FR-5" \
+  ".pb-acts > .pb-more > .btn.ghost {"
+
+# DEB-8583 (FR-1–FR-7) — a title page's header: Pull from TMDB, Save & sync and one ⋯ in `.pb-acts`, the facts in `.pb-facts`, the reason
+# in `.pb-why`. Every rule is keyed to one of the three (or to `.pagebar:has(.pb-more)` above) and never to a bare `.pagebar`, so the
+# Dashboard, Library, Activity, Settings and album headers do not move (FR-7).
+check "$APP" "the three actions are one group that wraps as a unit, DEB-8583 FR-6" \
+  ".pb-acts { display: flex; align-items: center; gap: 9px; margin-left: auto; }"
+check "$APP" "the ⋯ is drawn at every width on a title page, DEB-8583 FR-4" \
+  ".pb-acts > .pb-more { display: inline-flex; }"
+check "$APP" "the ⋯ shows its sections at every width on a title page, DEB-8583 FR-4" \
+  ".pb-acts .pb-more .pb-sect { display: block; }"
+check "$APP" "the desktop ⋯ has a floor, a ceiling and a scroll, DEB-8583 FR-4" \
+  ".pb-acts > .pb-more .menu { min-width: 320px; max-width: 360px; max-height: calc(100vh - 170px); overflow: auto; }"
+check "$APP" "Pull from TMDB is a plain button that does not shrink, DEB-8583 FR-1" \
+  ".pb-tmdb { flex: none; }"
+check "$APP" "Save & sync's short label is phone-only, DEB-8583 FR-1" \
+  ".pb-lab-min { display: none; }"
+check "$APP" "Save & sync's long label is hidden on a phone, DEB-8583 FR-1" \
+  ".pb-lab-full { display: none; }"
+check "$APP" "the facts are one full-width line, DEB-8583 FR-5" \
+  ".pb-facts {"
+check "$APP" "TMDB matched is a tick and the words, not a pill, DEB-8583 FR-5" \
+  ".pb-facts > .badge.ok::before { content: '✓'; color: var(--ok); font-weight: 700; }"
+check "$APP" "the size chip is a fact, not a 44 px tap target, DEB-8583 FR-5" \
+  "html .pb-facts > .chip { min-height: 0; }"
+check "$APP" "the seeding pill drops its tracker count on a phone, DEB-8583 FR-5" \
+  ".pb-facts .sd-pill .sd-sub { display: none; }"
+check "$APP" "the reason line is a block paragraph, not a flex row, DEB-8583 FR-3" \
+  "flex: 0 0 100%; display: block;"
+check "$APP" "on a phone the actions sort after the facts, DEB-8583 FR-6" \
+  ".pagebar > .pb-acts { order: 1; flex: 0 0 100%; margin-left: 0; flex-wrap: wrap; gap: 8px 6px; }"
+check "$APP" "on a phone the reason sorts after the actions, DEB-8583 FR-3" \
+  ".pagebar > .pb-why { order: 2; }"
+check "$APP" "on a phone Pull from TMDB and the primary share the line, DEB-8583 FR-6" \
+  ".pb-acts > .pb-tmdb { flex: 1 1 auto; justify-content: center; padding-left: 8px; padding-right: 8px; }"
+check "$APP" "on a phone the primary takes the width left, DEB-8583 FR-6" \
+  ".pb-acts > .split > .btn.primary:first-child { flex: 1; justify-content: center; }"
+check "$APP" "at 375 px the ⟲ glyph is dropped so the row fits on one line, DEB-8583 FR-1" \
+  ".pb-acts > .pb-tmdb > .mi-ic { display: none; }"
 
 # ---- detail.css ----------------------------------------------------------------------------------
 # Phase 44 — the NFO raw viewer (tree + pane) on media/series detail.
