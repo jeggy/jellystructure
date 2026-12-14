@@ -62,34 +62,41 @@ R355, R370 and R378's relay are unchanged.
 
 ## Requirements
 
-### FR-1 — The TV offers its film's sound on a speaker, in the Speakers panel
+### FR-1 — The TV offers its film's sound on a speaker, in Audio & Subs
 
-While a film or an episode plays on the Ravilo TV app, the player's chrome shows the **Speakers** button whenever the
-TV sees at least one speaker it can use: a Cast device of kind `speaker` (R378), our receiver available on it (R330
-D2), and the server capability present (FR-12). The panel's first rows choose where the sound plays:
-- *This TV*;
-- then each such speaker by its name.
+*(Owner, 2026-12-14, Decisions tab: layout **B**, from DEB-8495's round, `19b50bd29`. Not the lean, A.)*
 
-The row in use is marked.
-- Displays (a Nest Hub, another TV) and groups made in Google Home are not listed.
-- A speaker that is busy is listed but can't be chosen, with the shipped busy reason (`cast.busy_with`,
+**Choosing where the sound plays is part of Audio & Subs.**
+- **The row:** while a film or an episode plays on the Ravilo TV app, the audio list in the player's *Audio & Subs*
+  picker ends with one more row, **Sound plays on** (`sound.plays_on`), with the current place on its right (*This
+  TV*, *Stue*) and a chevron. Frame `tv-sound-b-02a-picker`.
+- **When it shows:** whenever the TV sees at least one speaker it can use. That means a Cast device of kind `speaker`
+  (R378), our receiver available on it (R330 D2), and the server capability present (FR-12).
+- **OK on the row** opens a second level of the picker (frame `tv-sound-b-02-choice`), headed by the row's name with
+  `sound.speakers_found` (*{n} speakers found*) as its secondary line. It lists *This TV*, then each such speaker by
+  its name. The row in use is marked. OK chooses; Back returns to the audio list. Its hint is `sound.keys_pick`.
+- **Not listed:** displays (a Nest Hub, another TV) and groups made in Google Home.
+- **Busy:** a busy speaker is listed but can't be chosen, with the shipped busy reason (`cast.busy_with`,
   *Busy · {app}*). A Cast device reports the app that holds it, not the person who started it.
-- **While the TV is still looking:** the button shows once the first usable speaker is found. Speakers found after
-  the panel has opened are added at the end of the list; focus stays on the row it is on.
-- **Hint line:** the shipped `tv.speakers_keys` speaks of volume and mute, which mean nothing before the sound is on a
-  speaker. While the panel is choosing, its hint is `sound.keys_pick`.
+- **While the TV is still looking:** the row shows once the first usable speaker is found. Speakers found while the
+  second level is open are added at the end of the list; focus stays on the row it is on.
+- **Code:** this is a new row in the audio column and a new picker level. `TrackPicker`'s `extraRow` sits under
+  *Subtitles* and is passed `null` on a TV (`PlayerScreen.kt:1021`), so it isn't reused as it stands.
 
-The Speakers button keeps its R372 meaning for a music group. The layout comes from the design round (DEB-8495).
-**Amended 2026-12-14 from the round:**
-- **The button:** while the sound is on a speaker, it keeps its name and adds the place (*Speakers · Stue*,
-  *Speakers · Stue + 1*). It never takes the place's name as its label.
-- **The panel's width:** it is widened to fit a group's rows.
+**The Speakers button is for a speaker that is playing.**
+- **When it shows:** only while the sound is on a speaker. Its label keeps its name and adds the place (*Speakers ·
+  Stue*, *Speakers · Stue + 1*). The button appearing and disappearing is how the viewer sees where the sound is
+  (frame `tv-sound-b-11-indicator-room`).
+- **Its panel** (frame `tv-sound-b-04-on-stue-delay`) holds *Volume*, the rooms, *Audio delay* and *Add a speaker…*.
+  There is no *This TV* row in it: putting the sound back on the TV is done in Audio & Subs.
+- **Hint line:** its hint is the shipped `tv.speakers_keys`, and `sound.keys_delay` on the delay row.
+- **Music:** the button keeps its R372 meaning for a music group.
 
 ### FR-2 — The speaker is chosen for each film
 
 *(Owner, 2026-12-14, Decisions tab: choose each film. Not the lean, which was to remember the speaker.)*
 - **Every new title starts on *This TV*.** A film or an episode opened from anywhere starts with the TV's own sound,
-  and the viewer picks a speaker in the Speakers panel if they want one. Nothing is remembered between titles.
+  and the viewer picks a speaker under Audio & Subs → *Sound plays on* if they want one. Nothing is remembered between titles.
 - **Within one sitting, the speaker stays.** The next episode that plays on from the end of the last one (the
   countdown, or *Next episode*) keeps its sound on the same speaker, as FR-6 says. That is the same viewing, not a
   new title. Leaving the player ends it.
@@ -190,9 +197,9 @@ The TV is the follower; the speaker is never steered.
     - `sound.try_again` re-starts the sound on that speaker (FR-6). If that fails too (FR-2's 8 s), the same question
       comes back.
   - Back closes the question and leaves the film paused with its sound on *This TV*. The paused chrome comes up with
-    focus on the Speakers button, which no longer names the speaker (FR-1). That is how the viewer sees where the
-    sound went, with no extra line. *Try again* is then one press (OK, then the speaker's row). Play plays on with the
-    TV's sound.
+    focus on **Audio & Subs**. The Speakers button has gone (FR-1), which is how the viewer sees where the sound
+    went, with no extra line. Going back to the speaker is through Audio & Subs → *Sound plays on* (frame
+    `tv-sound-b-08b-after-drop`). Play plays on with the TV's sound.
 
   Nothing plays until the viewer chooses.
 - **A room of a group** that leaves on its own is R371's *{room} left* (FR-10). The sound goes on in the others.
@@ -300,6 +307,7 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
 | `sound.try_again` | Try {speaker} again | Prøv {speaker} igen | Royn {speaker} aftur |
 | `sound.delay` | Audio delay | Lydforsinkelse | Ljóðseinking |
 | `sound.plays_on` | Sound plays on | Lyden spiller på | Ljóðið spælir á |
+| `sound.speakers_found` | {n} speakers found | {n} højttalere fundet | {n} hátalarar funnir |
 | `sound.keys_pick` | Up and down: speakers · OK: choose · Back: close | Op og ned: højttalere · OK: vælg · Tilbage: luk | Upp og niður: hátalarar · OK: vel · Aftur: lat aftur |
 | `sound.keys_delay` | Left and right: 10 ms at a time · Up and down: rows · Back: close | Venstre og højre: 10 ms ad gangen · Op og ned: rækker · Tilbage: luk | Vinstru og høgru: 10 ms í senn · Upp og niður: rað · Aftur: lat aftur |
 
@@ -326,7 +334,7 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
    (go on without pausing). Written into FR-7.
 4. **Calibration (FR-9):** withdrawn 2026-12-14. The owner said it is ours to pick; FR-9 has the pick.
 
-All four are settled. The panel's layout is still the owner's pick on pictures, from DEB-8495.
+All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, is **B** (FR-1).
 
 ## Tests (CI)
 
@@ -343,8 +351,8 @@ All four are settled. The panel's layout is still the owner's pick on pictures, 
   - the remote clock drives video frame release (a fake clock moves, frames follow);
   - audio is off while the sound is on a speaker and back on at a drop, at the same position.
 - **The panel model** (`:ravilo-ui:desktopTest`, pure functions as `tvSpeakersKey` is):
-  - the Speakers button shows for a film when a usable speaker exists and the capability is present, and not
-    otherwise;
+  - the *Sound plays on* row shows in the audio list when a usable speaker exists and the capability is present,
+    and not otherwise; the Speakers button shows only while the sound is on a speaker;
   - the rows and the busy rule;
   - *Add a speaker…* is disabled with `group.needs_phone`;
   - OK on the delay row does nothing, and the hint follows the focused row;
