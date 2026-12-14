@@ -53,7 +53,8 @@ jobs:
                   | (.name | capture("^ravilo-(?<platform>android|mac|linux|tizen)-(?<rest>.+)\\.(apk|dmg|flatpak|wgt)$")) as $m
                   | select($m != null)
                   # DEB-8278 FR-5: the ARM Flatpak is `linux-aarch64`, so `linux` stays the x86_64 file (one key each).
-                  | {key: ($m.platform + (if ($m.rest | endswith("-aarch64")) then "-aarch64" else "" end)),
+                  # DEB-8673 A-2: both shapes — `aarch64-1.80` / `x86_64-1.80` from v1.80, `1.79-aarch64` / `1.79` before.
+                  | {key: ($m.platform + (if ($m.rest | startswith("aarch64-") or endswith("-aarch64")) then "-aarch64" else "" end)),
                      value: {name: .name, url: .browser_download_url, size: .size}}
                 ] | from_entries)
               }' release.json > out/latest.json

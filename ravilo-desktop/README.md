@@ -208,9 +208,10 @@ local address (the signature covers the file, not its URL), and start the older 
 ## The Flatpak (Linux)
 
 R333 packages the same app for Linux as `net.jebster.Ravilo`, built the way Flathub builds — offline, from a manifest
-whose sources are the Gradle distribution and every Maven artefact — and R334 attaches `ravilo-linux-<N>.flatpak` to
-each release. Since DEB-8278 the release also carries `ravilo-linux-<N>-aarch64.flatpak` for ARM Linux (e.g. Fedora
-Asahi on Apple Silicon), built from the same manifest on a native ARM runner. It is **not** submitted to Flathub:
+whose sources are the Gradle distribution and every Maven artefact — and R334 attaches `ravilo-linux-x86_64-<N>.flatpak`
+to each release. Since DEB-8278 the release also carries `ravilo-linux-aarch64-<N>.flatpak` for ARM Linux (e.g. Fedora
+Asahi on Apple Silicon), built from the same manifest on a native ARM runner. (DEB-8673 put the architecture before the
+version from v1.80; v1.79 and older are `ravilo-linux-<N>.flatpak` and `ravilo-linux-<N>-aarch64.flatpak`.) It is **not** submitted to Flathub:
 Flathub's generative-AI policy forbids AI-written manifests and AI-opened pull requests (R334 §Flathub's AI policy).
 The pieces:
 
@@ -285,7 +286,7 @@ install is what `flatpak run` starts.
 # as ravilo, in the container (docker exec -u ravilo -e XDG_RUNTIME_DIR=/run/user/1500 fedora-desktop …)
 flatpak list --app --all --columns=application,version,installation,origin | grep -i ravilo   # every copy
 flatpak uninstall --user -y net.jebster.Ravilo; sudo flatpak uninstall --system -y net.jebster.Ravilo   # all of them
-flatpak install --user -y --bundle ~/ravilo-linux-<N>.flatpak
+flatpak install --user -y --bundle ~/ravilo-linux-x86_64-<N>.flatpak
 flatpak info --user net.jebster.Ravilo | grep -E 'Version|Commit'    # must say <N> before anything is tested
 pkill -f 'app/Ravilo/bin/Ravilo'   # a running dev build holds the single-instance socket, and the Flatpak shares it
 ```

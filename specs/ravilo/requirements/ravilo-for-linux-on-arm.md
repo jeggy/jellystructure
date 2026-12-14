@@ -55,5 +55,28 @@ built from source by the SDK's aarch64 toolchain. DEB-8279 proves it on the devi
 ## Acceptance
 
 1. A `workflow_dispatch` run of `deploy-linux.yml` produces both run artifacts, each passing `flatpak-builder-lint`.
-2. The x86_64 bundle has the same name and artifact as before.
+2. The x86_64 bundle has the same name and artifact as before. (Superseded by the 2026-12-14 amendment below: from
+   v1.80 on it is `ravilo-linux-x86_64-<N>.flatpak`.)
 3. DEB-8279 installs the aarch64 bundle on the MacBook M2 under Fedora Asahi, and it starts and plays.
+
+## Amendment 2026-12-14 — the architecture comes before the version (DEB-8673)
+
+The owner asked, on DEB-8673, that both Linux files say their architecture and that the version is always the last
+part of the name before the extension. The FR-3 table becomes:
+
+| Architecture | Bundle | Run artifact |
+| --- | --- | --- |
+| x86_64 | `ravilo-linux-x86_64-<N>.flatpak` | `ravilo-linux-flatpak` (unchanged) |
+| aarch64 | `ravilo-linux-aarch64-<N>.flatpak` | `ravilo-linux-flatpak-aarch64` (unchanged) |
+
+- **A-1 · Forward only.** The names apply to every release cut after this commit. Files already attached to a release
+  (`ravilo-linux-1.79.flatpak`, `ravilo-linux-1.79-aarch64.flatpak` and older) are never renamed or re-uploaded.
+- **A-2 · `latest.json` reads both shapes.** FR-5's keys are unchanged: `linux` is the x86_64 file and `linux-aarch64`
+  the ARM file, whichever naming the latest release used. A Linux file whose name carries neither `x86_64` nor
+  `aarch64` is the x86_64 one, as it was before DEB-8278.
+- **A-3 · The site offers the ARM file.** The "Out of scope" line about jellystructure.jebster.net no longer holds: the
+  owner asked for it here. The site's source is still not in this repository (`~/jellystructure/site` on the server);
+  its Ravilo page gets a Linux ARM card reading `linux-aarch64`, beside the x86_64 one reading `linux`.
+
+The other platforms' names (`ravilo-<platform>-<N>.<ext>`, owner 2026-09-30) are unchanged; each ships one
+architecture.

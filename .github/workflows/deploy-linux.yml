@@ -1,7 +1,8 @@
 name: Deploy — Ravilo for Linux (.flatpak)
 
 # R334 — builds Ravilo as a Flatpak (R333) the way Flathub does, offline from the manifest, and makes
-# `ravilo-linux-<N>.flatpak` (x86_64) and, since DEB-8278, `ravilo-linux-<N>-aarch64.flatpak`: single-file bundles any
+# `ravilo-linux-x86_64-<N>.flatpak` and, since DEB-8278, `ravilo-linux-aarch64-<N>.flatpak` (DEB-8673 put the architecture
+# before the version; v1.79 and older read `ravilo-linux-<N>.flatpak` / `-<N>-aarch64`): single-file bundles any
 # distribution with Flatpak installs with one command.
 #
 # ── Four jobs: three tools, two architectures ────────────────────────────────────────────────────────────────────
@@ -199,13 +200,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # DEB-8673: the bundle is ravilo-linux-<arch>-<N>.flatpak — the version is always the last part of the name.
           - arch: x86_64
             runner: ubuntu-latest
-            bundle-suffix: ""
             artifact: ravilo-linux-flatpak
           - arch: aarch64
             runner: ubuntu-24.04-arm
-            bundle-suffix: "-aarch64"
             artifact: ravilo-linux-flatpak-aarch64
     name: flatpak (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
@@ -234,7 +234,7 @@ jobs:
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           manifest-path: manifest/${{ env.APP_ID }}.yml
-          bundle: ravilo-linux-${{ needs.version.outputs.version }}${{ matrix.bundle-suffix }}.flatpak
+          bundle: ravilo-linux-${{ matrix.arch }}-${{ needs.version.outputs.version }}.flatpak
           runtime-repo: https://flathub.org/repo/flathub.flatpakrepo
           arch: ${{ matrix.arch }}
           upload-artifact: false
@@ -249,7 +249,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: ravilo-linux-${{ needs.version.outputs.version }}${{ matrix.bundle-suffix }}.flatpak
+          path: ravilo-linux-${{ matrix.arch }}-${{ needs.version.outputs.version }}.flatpak
           retention-days: 30
 
   attach:
@@ -271,7 +271,7 @@ jobs:
         run: |
           set -euo pipefail
           present=()
-          for b in "ravilo-linux-$VERSION.flatpak" "ravilo-linux-$VERSION-aarch64.flatpak"; do
+          for b in "ravilo-linux-x86_64-$VERSION.flatpak" "ravilo-linux-aarch64-$VERSION.flatpak"; do
             if [ -f "$b" ]; then present+=("$b"); else echo "::warning::$b did not build — not attached"; fi
           done
           [ ${#present[@]} -gt 0 ] || { echo "::error::no bundle built"; exit 1; }
