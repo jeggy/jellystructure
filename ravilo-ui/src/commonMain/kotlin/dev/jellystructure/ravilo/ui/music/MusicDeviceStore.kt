@@ -48,6 +48,7 @@ private const val RETIRED_ALBUM_PICK_KEY = "album_pick"
 fun forgetListening() {
     ListeningMode.write(ListeningMode.VIDEO)
     MusicQueueStore.clear()
+    runCatching { MusicDeviceStore.put("play_filter", null) }
     runCatching { MusicDeviceStore.put(RETIRED_ALBUM_PICK_KEY, null) }
     BookLastStore.clear()
     runCatching { MusicEngine.clear() }
