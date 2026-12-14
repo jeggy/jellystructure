@@ -55,6 +55,7 @@
 .pl-back { display: inline-flex; align-items: center; gap: 14px; font-size: 20px; font-weight: 600; color: var(--ink-soft); }
 .pl-back .chev { width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.10);
   border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 24px; transition: all .15s var(--ease); }
+.pl-back .chev svg { width: 24px; height: 24px; }  /* DEB-8495: nothing sized this; an inline SVG with no width is 300x150 */
 .pl-back.focused .chev { background: #fff; color: #0a0c13; box-shadow: 0 0 0 4px var(--ring); }
 .pl-top .spacer { flex: 1; }
 
@@ -202,7 +203,12 @@
 .pl-tab-flag:empty { display: none; }
 .pl-tab-flag .fi { width: 1.5em; height: 1.12em; font-size: 20px; border-radius: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.2), 0 2px 6px rgba(0,0,0,.4); }
 .pl-tab.focused .pl-tab-flag .fi { box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.3); }
-.pl-cols { display: flex; flex-direction: column; gap: 7px; max-height: 640px; overflow-y: auto; }
+/* DEB-8495: `overflow-y: auto` makes the X axis `auto` too, and `.pl-opt.focused` draws
+   translateX(2px) plus a 3 px outer box-shadow — so the focused row's ring was clipped flat 5 px
+   short on the right and 1 px on the left, which on a D-pad reads as a ring drawn on three sides.
+   The padding/negative-margin pair gives the ring room without moving a row a pixel. */
+.pl-cols { display: flex; flex-direction: column; gap: 7px; max-height: 640px; overflow-y: auto;
+  padding: 0 6px; margin: 0 -6px; }
 .pl-cols::-webkit-scrollbar { width: 0; }
 .pl-opt { display: flex; align-items: center; gap: 16px; padding: 13px 16px; border-radius: 14px; cursor: pointer;
   border: 2px solid transparent; transition: background .15s, box-shadow .15s, transform .12s; }
@@ -224,6 +230,9 @@
 .pl-opt.focused { background: rgba(255,255,255,.10); box-shadow: 0 0 0 3px var(--ring); transform: translateX(2px); }
 /* R195 — two-level picker: languages first, versions inside */
 .pl-more { margin-left: auto; flex: none; display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; color: var(--ink-soft); }
+/* DEB-8495: R195's own chevron is a text glyph, so nothing ever sized an SVG here — and an inline
+   SVG with no width defaults to 300 x 150 px and tears the row apart. */
+.pl-more svg { width: 22px; height: 22px; flex: none; }
 .pl-opt.focused .pl-more { color: var(--ink); }
 .pl-crumb { display: flex; align-items: center; gap: 14px; padding: 2px 4px 16px; }
 .pl-crumb .pl-flag { font-size: 34px; flex: none; border-radius: 6px; box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 6px 16px rgba(0,0,0,.45); }

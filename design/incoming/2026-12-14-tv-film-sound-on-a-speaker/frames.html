@@ -78,7 +78,7 @@
       { text: 'One list, one subject: where the sound plays. <i>' + K.esc(S.t('this_tv')) + '</i> carries the tick because that is where it is; the row in use is marked (FR-1).' },
       { text: K.esc(SOVE) + ' <b>is listed and cannot be chosen</b>, dimmed to .46 with <i>' + K.esc(S.t('busy_with', { app: S.byId('sove').busyApp })) + '</i> under its name — the shipped <code>cast.busy_with</code>, not a sentence of this round’s. The reason is readable <b>without focusing the row</b>, which is why it is a second line and not a focus-only hint.' },
       { text: 'No Nest Hub, no display, no Google Home group is in the list (FR-1). The hardware under each name is what tells two identically-sized boxes apart.' },
-      { text: '<b>The hint line is not the shipped one.</b> <code>tv.speakers_keys</code> promises Left/Right volume and OK mute; in this state nothing is on a speaker, Left and Right change nothing, and OK has to <i>choose</i>. A second key is needed and the REPORT drafts it.', warn: true }
+      { text: '<b>The hint line is not the shipped one, and no longer needs to argue for itself.</b> <code>tv.speakers_keys</code> promises Left/Right volume and OK mute; here nothing is on a speaker, Left and Right change nothing, and OK has to <i>choose</i>. Round 1 raised it and the spec settled it — this is <code>sound.keys_pick</code> (FR-14), drawn verbatim.' }
     ],
     keys: { presses: ['OK', '▼'], to: 'open the panel, then down one row to ' + K.esc(STUE) }
   }, K.player({ chrome: true, spkBtn: 'plain',
@@ -92,8 +92,8 @@
       { text: 'The panel keeps the choice list — that is the whole of Option A’s case. Going back to the TV’s own sound is the first row of the control you just used, not a different button in a different place.' },
       { text: '<i>' + K.esc(S.t('volume')) + '</i> is ' + S.byId('stue').level + ' %, on <code>.pl-bar</code>’s own 8 px track with <code>--grad</code> as the fill. The delay reads <b>' + K.esc(S.delayLabel(S.DELAY_FOCUSED)) + '</b> between two chevrons, because Left and Right are what move it — ' + S.DELAY_STEP + ' ms a press, ' + K.esc(S.delayLabel(S.DELAY_MIN)) + ' to ' + K.esc(S.delayLabel(S.DELAY_MAX)) + ' (FR-9).' },
       { text: '<i>' + K.esc(S.t('add_speaker')) + '</i> is <b>shown and disabled</b>, with the reason under it rather than behind a focus. There is no gateway phone at home.' },
-      { text: 'The reason drawn here is the <b>shipped</b> <code>group.needs_phone</code>, not the brief’s new draft — a string that says this already exists in all three languages. The strings frame draws both.', warn: true },
-      { text: 'The delay row takes the hint line over, because the panel’s standing Left/Right is volume and here it is milliseconds. <b>OK is deliberately absent from it</b>: the panel’s standing OK is mute, and a mute fired from the delay row is the kind of thing nobody would predict. The REPORT asks what OK should do there.' }
+      { text: 'The reason is the <b>shipped</b> <code>group.needs_phone</code>, in every frame. Round 1 found that the brief’s draft said the same thing in new words; FR-14 now names this one as reused, so the draft is gone rather than drawn beside it.' },
+      { text: 'The delay row takes the hint line over, because the panel’s standing Left/Right is volume and here it is milliseconds — <code>sound.keys_delay</code> (FR-14). <b>OK is absent from it on purpose</b>, and that is settled now too: round 1 asked what OK should do here and the spec answers <b>nothing</b>, because the panel’s standing OK is mute and a mute fired from the delay row is the kind of thing nobody would predict.' }
     ],
     keys: { presses: ['OK', '▼', '▼', '▼', '▼', '▼', '▼'], to: 'the panel, past the four rooms and Volume, to ' + K.esc(S.t('delay')) }
   }, K.player({ chrome: true, spkBtn: 'room',
@@ -125,24 +125,31 @@
   }, K.player({ chrome: true, spkBtn: 'room', room: S.placeLine(GROUP),
       panel: K.panel({ where: GROUP, showList: true, focus: 'volume', hint: 'keys', gateway: true }) }));
 
-  /* (8) the drop, chrome down. */
-  frame('a-08-drop', {
-    title: 'A8 · The drop — <i>' + K.esc(S.t('stopped', { speaker: STUE })) + '</i> over the playing film',
-    tag: 'Option A · state 8 · FR-7 · chrome down',
+  /* (8) the drop question — PAUSE AND ASK (FR-7 as the owner rewrote it, 2026-12-14).
+     Option-independent: the question is a player card, not a panel, so it is the same under A and
+     B and is drawn once. */
+  frame('shared-08-drop', {
+    title: 'S8 · The drop — the film <b>pauses</b> and the TV asks: <i>' + K.esc(S.t('dropped', { speaker: STUE })) + '</i>',
+    tag: 'states 8 · FR-7 (owner, 2026-12-14) · identical under A and B',
     notes: [
-      { text: '<b>The film does not pause</b> (FR-7). The sound is already back on the TV by the time this line appears; the line reports what happened, it does not ask anything.' },
-      { text: 'This is a <b>new element</b>. The TV player has no transient line of any kind today, and two of the three states that need one happen with the chrome down, so it cannot live inside <code>.pl-chrome</code>.' },
-      { text: 'Bottom-left at the chrome’s own 64 px gutter, deliberately: it clears the subtitle line (centred, <code>bottom: 220px</code>) and the <i>Skip Intro</i> pill (<code>right: 64px; bottom: 210px</code>), which are the only two things that can be on screen with the chrome down. The ' + S.TOAST_SECONDS + ' s is drawn as a count so the duration is visible in the picture; the product shows no number.' }
-    ]
-  }, K.player({ chrome: false, sline: K.sline(S.t('stopped', { speaker: STUE })) }));
+      { text: '<b>Nothing plays until the viewer chooses</b> (FR-7). The question sits over the player’s <b>own</b> paused dim — the shipped <code>rgba(4,5,9,.5)</code> — and not over a scrim of its own, because the film is paused rather than failed, and <code>.pl-fail</code>’s 86 % would hide the frame it stopped at. <b>How much of that frame a viewer actually sees is the scene’s business, not the design’s:</b> this stand-in is a dark one and at 1× it reads as nearly black. The question carries its own contrast and does not depend on it.' },
+      { text: '<b>Centred, not bottom-right.</b> This player’s bottom-right corner is where it puts what a viewer may ignore — Next Up, the track picker, <i>Skip Intro</i>. A question that stops everything cannot live there.' },
+      { text: 'Built from the shipped vocabulary and nothing else: <code>.pl-fail .pf-h</code>’s title face at 46 px, <code>.pl-nu-btn</code> and <code>.pl-nu-btn.primary</code> for the two choices, and <code>.focused</code>’s own white plate and lift. <i>' + K.esc(S.t('play_on_tv')) + '</i> carries focus, as FR-7 says. <b>Only the retry carries the speaker glyph</b>, deliberately: at three metres it is what tells the two choices apart before either is read.' },
+      { text: '<b>The pause glyph is suppressed while the question is up.</b> Both are centred and both say the same thing — that nothing is playing — so on a 1920 stage they would overlap outright, and two cards saying one thing twice is a defect in its own right.' },
+      { text: '<b>Back’s consequence is invisible, and nothing on this screen can say it.</b> FR-7 gives Back two effects — it closes the question <i>and</i> moves the sound to <i>' + K.esc(S.t('this_tv')) + '</i> — and a viewer pressing Back to dismiss a question has no way to know the second one happened. FR-14 has three strings for this state and a fourth would be minting; raised in the REPORT instead.', warn: true }
+    ],
+    keys: { presses: ['OK'], to: 'plays on from 0:41:12 with the TV’s own sound' }
+  }, K.player({ chrome: false, paused: true, ask: K.dropAsk('stue') }));
 
-  /* (8b) after the drop, chrome up — where A and B part company. */
+  /* (8b) after the viewer picked *Play on the TV* — where A and B part company. */
   frame('a-08b-after-drop', {
-    title: 'A8b · After the drop, chrome up — the button is still there, and reads <i>' + K.esc(S.t('speakers')) + '</i> again',
+    title: 'A8b · After <i>' + K.esc(S.t('play_on_tv')) + '</i> — the button is still there, and reads <i>' + K.esc(S.t('speakers')) + '</i> again',
     tag: 'Option A · state 8, continued · the A-vs-B difference',
     notes: [
-      { text: 'The sound is on the TV, so the room token is gone from the button and the control is back at rest. <b>Trying ' + K.esc(STUE) + ' again is one press from where the viewer already was.</b>' },
-      { text: 'This is the frame to compare with <code>' + P + 'b-08b-after-drop</code>, where the same moment leaves the viewer with no Speakers button at all.' }
+      { text: 'The film plays on from 0:41:12 with the TV’s own sound, so the room token is gone from the button and the control is back at rest. <b>Going back to ' + K.esc(STUE) + ' is one press from where the viewer already was.</b>' },
+      { text: '<b>The rewritten FR-7 narrows this gap, and it is worth saying by how much.</b> The question itself carries <i>' + K.esc(S.t('try_again', { speaker: STUE })) + '</i>, so the <i>first</i> retry is one press under both options — that difference is gone. What is left is <b>every retry after the question has closed</b>: the viewer who picked <i>' + K.esc(S.t('play_on_tv')) + '</i>, watched two minutes, and then wants the room back. A: one press on a button that never moved. B: eight, through a control named after which audio track plays.' },
+      { text: 'And FR-7’s Back makes that case ordinary rather than rare — Back leaves the film paused with the sound on the TV and <b>no</b> retry offered, so the viewer who dismisses the question is in exactly this state with no second chance inside it.' },
+      { text: 'Compare with <code>' + P + 'b-08b-after-drop</code>: the same moment, no Speakers button at all.' }
     ]
   }, K.player({ chrome: true, spkBtn: 'plain', focus: 'speakers' }));
 
@@ -200,7 +207,7 @@
     notes: [
       { text: '<b>Also a new element.</b> The TV player has no volume readout of any kind today, because on a TV the platform draws its own. Once the sound is on a speaker the platform’s overlay is the wrong number for the wrong output, so the player has to draw this one.' },
       { text: 'Top-right, where Android TV’s own volume overlay sits, so the gesture reads as volume rather than as something new. It names the room, because the number the viewer is moving is not this TV’s.' },
-      { text: '<b>This only works if the app consumes the volume keys.</b> If it does not, Android TV draws its own overlay for the TV’s output on top of this one and the viewer gets two bars and two numbers, one of them meaningless. FR-8 does not say so and the REPORT raises it.', warn: true }
+      { text: '<b>This only works if the app consumes the volume keys</b> — otherwise Android TV draws its own overlay for the TV’s output on top of this one and the viewer gets two bars and two numbers, one meaningless. Round 1 raised it; <b>FR-8 now says it</b>: the app consumes the keys and draws this readout, or, if the platform takes them first, it draws <b>none</b>.' }
     ]
   }, K.player({ chrome: false, tvvol: K.tvvol('stue', S.KEY_VOL) }));
 
@@ -209,9 +216,10 @@
     title: 'S9 · The start that did not happen — <i>' + K.esc(S.t('unavailable', { speaker: STUE })) + '</i>',
     tag: 'states 9 · FR-2 · identical under A and B',
     notes: [
-      { text: 'The next film started with its sound aimed at ' + K.esc(STUE) + ' (FR-2), and ' + K.esc(STUE) + ' was not there or did not start inside ' + S.START_TIMEOUT + ' s. <b>The film is playing</b> — on the TV’s own sound, from the first frame, with no question asked.' },
-      { text: 'Same element, same place, same ' + S.TOAST_SECONDS + ' s as the drop line. The two sentences differ only in what happened, which is the point: a viewer learns one line, not two.' },
-      { text: 'This is the longest of the three sentences in all three languages. The Faroese frame below is where it is measured.' }
+      { text: 'The viewer picked ' + K.esc(STUE) + ' and it did not start inside ' + S.START_TIMEOUT + ' s. <b>The film plays on</b>, with the TV’s own sound, and the line says what happened. No question — this is the one failure FR-2 still handles without stopping anything.' },
+      { text: '<b>FR-2 was rewritten with FR-7 (owner, 2026-12-14): the speaker is chosen for each film and nothing is remembered.</b> So this is no longer "the next film started on the speaker you used last" — every new title starts on <i>' + K.esc(S.t('this_tv')) + '</i>, which state 1 already shows, and only the next episode in the same sitting keeps the speaker. The state survives the rewrite; only its cause changed, from a remembered choice to a mid-film one.' },
+      { text: '<b>This is now the only line of its kind in the feature</b> — the drop’s sentence became a question (state 8), so the transient-line treatment has exactly one user. It is still worth being an element rather than a one-off, because it is also where <i>' + K.esc(S.t('room_left', { room: GAESTE })) + '</i> lands when the panel is shut (state 10).' },
+      { text: 'It is the longest sentence in the feature in all three languages. The Faroese frame below is where it is measured.' }
     ]
   }, K.player({ chrome: false, sline: K.sline(S.t('unavailable', { speaker: STUE })) }));
 
@@ -285,12 +293,12 @@
       panel: K.panel({ where: GROUP, showList: false, focus: 'volume', hint: 'keys', gateway: true }) }));
 
   frame('b-08b-after-drop', {
-    title: 'B8b · After the drop, chrome up — <b>the Speakers button has gone</b>',
+    title: 'B8b · After <i>' + K.esc(S.t('play_on_tv')) + '</i> — <b>the Speakers button has gone</b>',
     tag: 'Option B · state 8, continued · the A-vs-B difference',
     notes: [
-      { text: 'The sound is back on the TV, so under B’s own rule the button is not shown. The viewer has just read <i>' + K.esc(S.t('stopped', { speaker: STUE })) + '</i> and pressed a key to see the chrome, and the control they were using five seconds ago is <b>not on the screen</b>.' },
-      { text: 'Trying ' + K.esc(STUE) + ' again means <i>' + K.esc(S.t('tracks_btn')) + '</i> → down past four tracks → the row → the second level → ' + K.esc(STUE) + '. Eight presses, through a control named after something else. In A it is one press on a button that never moved.', warn: true },
-      { text: '<b>This is the one state where the two options genuinely diverge rather than merely cost differently</b>, and it is the state FR-7 guarantees will happen.' }
+      { text: 'The sound is on the TV, so under B’s own rule the button is not shown. The viewer answered the question five seconds ago and the control they were using is <b>not on the screen</b>.' },
+      { text: 'Going back to ' + K.esc(STUE) + ' means <i>' + K.esc(S.t('tracks_btn')) + '</i> → down past four tracks → the row → the second level → ' + K.esc(STUE) + '. Eight presses, through a control named after something else. In A it is one press on a button that never moved.', warn: true },
+      { text: '<b>The rewritten FR-7 narrows the gap but does not close it.</b> The question now carries <i>' + K.esc(S.t('try_again', { speaker: STUE })) + '</i>, so the <b>first</b> retry costs one press under both options and that part of the argument is gone. What survives is every retry <b>after</b> the question has closed — and FR-7’s Back makes that the ordinary path, not the rare one: Back leaves the film paused with the sound on the TV and offers no retry at all, so a viewer who dismisses the question lands here with nothing inside it to go back to.', warn: true }
     ]
   }, K.player({ chrome: true, spkBtn: 'none', focus: 'tracks' }));
 
@@ -338,7 +346,7 @@
       title: 'A2 in <b>' + pair[1] + '</b> — the choice, every string in ' + pair[1],
       tag: 'Option A · state 2 · ' + pair[0],
       notes: [
-        { text: 'The reused keys are the <b>shipped</b> ' + pair[1] + '; only the new ones are drafts. <i>' + K.esc(S.t('this_tv')) + '</i>, <i>' + K.esc(S.t('sound_plays_on')) + '</i> and the new hint line are this round’s and want a native speaker.' },
+        { text: 'Every string here is either <b>shipped</b> or <b>FR-14</b>, in the spec’s own ' + pair[1] + ' — including <i>' + K.esc(S.t('this_tv')) + '</i> and the hint line, which round 1 drafted and the spec has since settled. <b>One string on this screen is still a draft:</b> <i>' + K.esc(S.t('sound_plays_on')) + '</i>, the section label, which FR-14 has no key for.' },
         { text: 'The hint line is the longest thing in the panel in both languages and it is the one that would wrap. It is measured here at the panel’s full 760 px.' }
       ]
     }, K.player({ chrome: true, spkBtn: 'plain',
@@ -355,13 +363,25 @@
         panel: K.panel({ where: 'stue', showList: true, focus: 'delay', hint: 'delay', delay: S.DELAY_FOCUSED }) }));
 
     frame('shared-09-' + pair[0], {
-      title: 'S9 in <b>' + pair[1] + '</b> — the longest of the three transient lines',
+      title: 'S9 in <b>' + pair[1] + '</b> — the longest sentence in the feature',
       tag: 'states 9 · ' + pair[0] + ' · THE LONGEST STRING',
       notes: [
         { text: '<i>' + K.esc(S.t('unavailable', { speaker: STUE })) + '</i> — drawn at 26 px against the line’s 1180 px ceiling, so it is one line with room to spare in both languages and in English.' },
-        { text: 'The em dash is deliberate and is in all three drafts: the sentence is two facts, and the second one is the reassurance.' }
+        { text: 'The em dash is FR-14’s, in all three languages: the sentence is two facts, and the second one is the reassurance.' }
       ]
     }, K.player({ chrome: false, sline: K.sline(S.t('unavailable', { speaker: STUE })) }));
+
+    /* The drop question is the only state with two choices side by side, so it is the only one
+       where a translation can break the LAYOUT rather than just wrap. Measured in both. */
+    frame('shared-08-drop-' + pair[0], {
+      title: 'S8 in <b>' + pair[1] + '</b> — the question, and the two choices at their widest',
+      tag: 'states 8 · ' + pair[0] + ' · FR-14',
+      notes: [
+        { text: '<i>' + K.esc(S.t('dropped', { speaker: STUE })) + '</i> · <i>' + K.esc(S.t('play_on_tv')) + '</i> · <i>' + K.esc(S.t('try_again', { speaker: STUE })) + '</i> — FR-14’s ' + pair[1] + ', character for character.' },
+        { text: '<b>This is the one state where a translation can break the layout rather than merely wrap</b>, because the two choices sit side by side on one line. ' + (pair[0] === 'fo' ? 'Faroese is the wider pair — <i>' + K.esc(S.t('play_on_tv')) + '</i> alone is 18 characters — and the row still holds inside the 1400 px it is given, with the title above it on one line.' : 'Danish is the shorter of the two and holds comfortably; Faroese below is the case that decides the width.') },
+        { text: 'If a fourth language ever pushes the pair past 1400 px the row wraps to two stacked buttons, which the D-pad reads as up/down instead of left/right. Worth a QA line rather than a redraw.' }
+      ]
+    }, K.player({ chrome: false, paused: true, ask: K.dropAsk('stue') }));
   });
   S.LANG = 'en';
 
@@ -370,8 +390,9 @@
      ============================================================================================== */
   (function () {
     var order = ['speakers', 'this_tv', 'sound_plays_on', 'sound_on', 'connecting', 'busy_with',
-                 'volume', 'delay', 'add_speaker', 'needs_phone', 'needs_phone_brief', 'room_left',
-                 'unavailable', 'stopped', 'keys', 'keys_pick', 'keys_delay', 'tracks_btn', 'tab_audio', 'tab_subs', 'found_n'];
+                 'volume', 'delay', 'add_speaker', 'needs_phone', 'room_left', 'unavailable',
+                 'dropped', 'play_on_tv', 'try_again',
+                 'keys', 'keys_pick', 'keys_delay', 'tracks_btn', 'tab_audio', 'tab_subs', 'found_n'];
     var rows = order.map(function (n) {
       var r = S.STR[n];
       return '<tr><td class="k">' + K.esc(r.key) + '</td>'
@@ -385,10 +406,10 @@
       title: 'Every string this round draws, with its provenance',
       tag: 'strings · en / da / fo',
       notes: [
-        { text: '<b>shipped</b> means the key is in <code>i18n/*.json</code> today and the Danish and Faroese below are the <b>shipped</b> values, not drafts. Eleven of the twenty-one are already there, which is most of the vocabulary this feature needs.' },
-        { text: '<b>new</b> means this round drafts all three and a native speaker checks Danish and Faroese before release.' },
-        { text: 'Two rows are the same sentence twice: <code>group.needs_phone</code> is shipped and translated, and the brief’s draft says the same thing in new words. <b>Reuse the shipped one and mint nothing.</b>' },
-        { text: 'The brief’s <i>Connecting to {speaker}…</i> is <code>cast.connecting</code> character for character, so no key is minted for it either.' }
+        { text: '<b>shipped</b> — the key is in <code>i18n/*.json</code> today and the Danish and Faroese below are the <b>shipped</b> values, not drafts. <b>Eleven of the twenty-one</b> are already there, which is most of the vocabulary this feature needs.' },
+        { text: '<b>spec</b> — FR-14 in <code>de076398e</code>, verbatim. Round 1 drafted these under <code>tv.*</code> names of its own; the spec has since settled them as <code>sound.*</code> and reworded two of the Danish ones (<i>Dette TV</i>, <i>TV’et</i>). <b>They are no longer this round’s drafts to defend</b> — they are what is written down, and the frames draw them character for character.' },
+        { text: '<b>new</b> — only two are left, and FR-14 has no key for either: the section label Option A puts over the choice list, and the count in Option B’s crumb. Both want a native speaker, and both want a decision about whether they are worth a key at all.' },
+        { text: '<b>Two of round 1’s own drafts are gone rather than reworded.</b> <code>tv.speaker_stopped</code> (<i>… sound is back on the TV</i>) described the drop the owner overruled, and nothing shows that sentence any more; and the brief’s <i>Open Ravilo on an Android phone at home…</i> was a second way of saying the shipped <code>group.needs_phone</code>, which the spec now names as reused.' }
       ]
     }) + '<table class="snd-strings"><thead><tr><th>key</th><th>source</th><th>English</th><th>Dansk</th><th>Føroyskt</th></tr></thead><tbody>' + rows + '</tbody></table>';
     root.appendChild(d);

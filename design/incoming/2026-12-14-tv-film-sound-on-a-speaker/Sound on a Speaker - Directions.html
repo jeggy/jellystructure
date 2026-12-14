@@ -104,10 +104,17 @@ rooms, the delay and <i>Add a speaker&hellip;</i>.</p>
 </table>
 
 <p><b>The one place they genuinely diverge rather than merely cost differently is the drop</b>
-(FR-7), which the spec guarantees will happen. Under A the button is still on the screen and reads
-<i>Speakers</i> again, one press from trying the room once more. Under B it has gone, because the
-sound is on the TV, and the viewer who was using it five seconds ago has to go to
-<i>Audio &amp; Subs</i> instead.</p>
+(FR-7), which the spec guarantees will happen. The speaker drops, the film pauses, the TV asks, and
+the viewer picks <i>Play on the TV</i>. Under A the button is still on the screen, reading
+<i>Speakers</i> again — one press to go back to the room. Under B it has gone, because the sound is
+on the TV, and the viewer who was using it a minute ago has to go to <i>Audio &amp; Subs</i> instead.</p>
+
+<p><b>The owner's rewrite of FR-7 narrows this gap, and it is worth saying by how much.</b> The
+question itself now carries <i>Try Stue again</i>, so the <b>first</b> retry is one press under both
+options and that part of the argument is gone. What survives is every retry <b>after</b> the question
+has closed — and FR-7's Back makes that the ordinary path rather than the rare one: Back leaves the
+film paused with the sound on the TV and offers no retry at all, so a viewer who dismisses the
+question lands in exactly this state with nothing inside it to go back to.</p>
 
 <div class="strip" id="dropshots"></div>
 
@@ -205,11 +212,11 @@ native speaker checks Danish and Faroese before release.</p>
   /* ---- the drop, the state that parts them -------------------------------------------------- */
   shot('dropshots',
     K.player({ chrome: true, spkBtn: 'plain', focus: 'speakers' }),
-    '<b>A, after the drop</b> &mdash; the button is where it was, reading <i>' + K.esc(S.t('speakers')) + '</i> again.'
+    '<b>A, after <i>Play on the TV</i></b> &mdash; the button is where it was, reading <i>' + K.esc(S.t('speakers')) + '</i> again.'
     + '<span class="n">tv-sound-a-08b-after-drop.png</span>');
   shot('dropshots',
     K.player({ chrome: true, spkBtn: 'none', focus: 'tracks' }),
-    '<b>B, after the drop</b> &mdash; no <i>' + K.esc(S.t('speakers')) + '</i> button at all.'
+    '<b>B, after <i>Play on the TV</i></b> &mdash; no <i>' + K.esc(S.t('speakers')) + '</i> button at all.'
     + '<span class="n">tv-sound-b-08b-after-drop.png</span>');
 
   /* ---- every state A holds ------------------------------------------------------------------ */
@@ -228,8 +235,8 @@ native speaker checks Danish and Faroese before release.</p>
      '<b>6 &middot; the group.</b> Master ' + S.MASTER + '&nbsp;%, ' + K.esc(STUE) + ' ' + S.byId('stue').level + '&nbsp;%, ' + K.esc(GAESTE) + ' ' + S.byId('gaeste').level + '&nbsp;%.', 'a-06-group'],
     [K.player({ chrome: false, tvvol: K.tvvol('stue', S.KEY_VOL) }),
      '<b>7 &middot; the volume keys.</b> A new readout, top-right, naming the room.', 'shared-07-volume-key'],
-    [K.player({ chrome: false, sline: K.sline(S.t('stopped', { speaker: STUE })) }),
-     '<b>8 &middot; the drop.</b> The film does not pause.', 'a-08-drop'],
+    [K.player({ chrome: false, paused: true, ask: K.dropAsk('stue') }),
+     '<b>8 &middot; the drop.</b> The film <b>pauses</b> and the TV asks. <i>' + K.esc(S.t('play_on_tv')) + '</i> carries focus.', 'shared-08-drop'],
     [K.player({ chrome: false, sline: K.sline(S.t('unavailable', { speaker: STUE })) }),
      '<b>9 &middot; the start that fell back.</b> Same line, same place, same ' + S.TOAST_SECONDS + '&nbsp;s.', 'shared-09-fallback'],
     [K.player({ chrome: true, spkBtn: 'room', panel: K.panel({ where: ['stue'], showList: true, focus: 'volume', hint: 'keys', gateway: true, left: 'gaeste' }) }),
@@ -245,7 +252,7 @@ native speaker checks Danish and Faroese before release.</p>
   var rows = [
     ['Presses from the transport to a room', '<b>2</b> &mdash; open, down one', '<b>8</b> &mdash; open, past four tracks, the row, the level, down one'],
     ['Where <i>' + K.esc(S.t('this_tv')) + '</i> lives', 'The first row of the panel you just used', 'Two levels inside a control named after which track plays'],
-    ['After the drop (FR-7)', 'Button still there, reads <i>' + K.esc(S.t('speakers')) + '</i>', '<b>Button gone.</b> Eight presses to try again'],
+    ['After the drop question closes (FR-7)', 'Button still there, reads <i>' + K.esc(S.t('speakers')) + '</i>', '<b>Button gone.</b> Eight presses to go back'],
     ['A room that left (FR-10)', 'Comes back into the list, un-ticked', 'Reachable only through <i>' + K.esc(S.t('add_speaker')) + '</i>'],
     ['Panel height, group state', '~740&nbsp;px &mdash; needs the 820&nbsp;px list', '~460&nbsp;px &mdash; inside the shipped 640'],
     ['Chrome when the sound is on the TV', 'One extra control', 'Unchanged'],
@@ -258,8 +265,9 @@ native speaker checks Danish and Faroese before release.</p>
 
   /* ---- the strings --------------------------------------------------------------------------- */
   var order = ['speakers', 'this_tv', 'sound_plays_on', 'sound_on', 'connecting', 'busy_with',
-               'volume', 'delay', 'add_speaker', 'needs_phone', 'needs_phone_brief', 'room_left',
-               'unavailable', 'stopped', 'keys', 'keys_pick', 'keys_delay', 'tracks_btn',
+               'volume', 'delay', 'add_speaker', 'needs_phone', 'room_left', 'unavailable',
+               'dropped', 'play_on_tv', 'try_again',
+               'keys', 'keys_pick', 'keys_delay', 'tracks_btn',
                'tab_audio', 'tab_subs', 'found_n'];
   document.getElementById('strings').innerHTML =
     '<thead><tr><th>key</th><th>source</th><th>English</th><th>Dansk</th><th>F&oslash;royskt</th></tr></thead><tbody>'

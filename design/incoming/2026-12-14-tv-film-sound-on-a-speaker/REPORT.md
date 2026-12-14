@@ -3,9 +3,12 @@
 Surface: the Ravilo Android TV player, 1920 × 1080, D-pad only. Both options drawn through every
 state the brief names. Product design round; it lands under `design/incoming/`.
 
-- **31 PNGs**, rendered with `scripts/render-design.sh` in Docker, **every one looked at magnified,
-  one at a time**, before this was written. Nine defects came out of that pass and are listed at the
-  end; five of them no fence could have seen.
+**Round 2 (2026-12-14).** The owner rewrote FR-7 and FR-2 while round 1 was being drawn, and Bárður
+sent the changes back as a revision brief. What that changed is in *The revision* below; everything
+else in this report describes the round as it now stands.
+
+- **33 PNGs**, rendered with `scripts/render-design.sh` in Docker, **every one looked at magnified,
+  one at a time**, before this was written.
 - The round carries **no CSP meta** and needs none: `render-design.sh` answers `ravilo.css`'s and
   `ravilo-player.css`'s Google Fonts `@import` from `design/app/fonts/` itself (DEB-2922). Every
   render completed with no off-host request.
@@ -14,136 +17,147 @@ state the brief names. Product design round; it lands under `design/incoming/`.
   the production one.
 - Nothing in the round's inputs was a file that never lands under `design/`. Nothing was dropped.
 
+## The revision (Bárður, 2026-12-14)
+
+| Asked | Done |
+|---|---|
+| **State 8 redrawn: pause and ask** (FR-7, `de076398e`) | `tv-sound-shared-08-drop.png`, plus Danish and Faroese. The old `tv-sound-a-08-drop.png` is **deleted**, not kept beside it. |
+| **State 8b: the moment after *Play on the TV*, and how much gap the in-question retry leaves** | Both 8b frames redrawn and the gap measured in their bands — see below. |
+| ***Rói*, not *Jógvan*; the busy reason is an app** | `S.OTHER = 'Rói'` in `sound-data.js`; the busy row reads *Busy · Spotify*. |
+| **Shipped `cast.connecting` and `group.needs_phone` everywhere; add the question's three strings; drop `tv.speaker_stopped`** | Done, and the whole table re-pointed at FR-14 — see *Strings*. |
+
+**The question is option-independent, so it is drawn once.** It is a player card, not a panel: under
+both A and B the speaker drops, the film pauses, and the same question appears. The file is named
+`shared-08-drop` rather than `a-08-drop` for that reason. **The 8b frames are where A and B still
+differ**, and they carry the comparison.
+
+### How much of the A-vs-B gap the rewrite leaves
+
+Round 1's case for A rested on the drop, so this is the honest accounting rather than a restatement:
+
+- **Gone:** the *first* retry. The question itself carries *Try Stue again*, so under both options
+  the viewer who wants the room back right now is one press away. That part of round 1's argument
+  does not survive and is not repeated.
+- **Left:** every retry **after the question has closed** — the viewer who picked *Play on the TV*,
+  watched two minutes, and then wants the room back. A: one press on a button that never moved.
+  B: eight, through a control named after which audio track plays.
+- **And the rewrite makes that the ordinary path rather than the rare one.** FR-7's Back closes the
+  question, leaves the film paused with the sound on the TV, and offers **no** retry. So a viewer who
+  dismisses the question — the most ordinary thing to do with a question — lands in exactly the state
+  where B has no Speakers button and nothing inside the question to go back to.
+
+**The recommendation is unchanged: Option A.** It is a narrower margin than round 1 claimed, and the
+report says so rather than leaving the old sentence standing.
+
 ## The recommendation
 
-**Option A**, and it is not close. The two differ in cost almost everywhere and in *behaviour* in
-exactly one place — and that place is a state FR-7 guarantees will happen.
+**Option A.** The two differ in cost almost everywhere and in behaviour in one place, above.
 
-When the speaker drops, the sound goes back to the TV. Under A the button is still on the screen,
-reading *Speakers* again: trying the room once more is one press from where the viewer already was.
-Under B the button is gone — B only shows it while the sound is on a speaker — so the viewer who was
-using that control five seconds ago finds it missing, and getting back to *Stue* is eight presses
-through a control named after which audio *track* plays. Compare `tv-sound-a-08b-after-drop.png` with
-`tv-sound-b-08b-after-drop.png`; they are the same moment.
-
-Everything else is cost, counted rather than asserted: two presses to a room against eight;
-*This TV* as the first row of the panel you just used against two levels inside *Audio & Subs*; a
-room that left coming back into the list against being reachable only through a row called *add*.
+Counted rather than asserted: two presses to a room against eight; *This TV* as the first row of the
+panel you just used against two levels inside *Audio & Subs*; a room that left coming back into the
+list against being reachable only through a row called *add*.
 
 B's one real advantage is honest and is in the pictures: its panel is five rows and fits the shipped
 `.pl-cols` without change, where A's group state needs a taller list.
 
+## The drop question, as drawn
+
+- **Over the player's own paused dim** (`rgba(4,5,9,.5)`), not a scrim of its own. The film is paused,
+  not failed, and `.pl-fail`'s 86 % would hide the frame it stopped at. **How much of that frame a
+  viewer sees is the scene's business, not the design's** — the stand-in still is a dark one and at 1×
+  it reads as nearly black. The question carries its own contrast and does not depend on it.
+- **Centred.** FR-7: *nothing plays until the viewer chooses*. This player's bottom-right corner is
+  where it puts what a viewer may ignore — Next Up, the track picker, *Skip Intro* — so a question
+  that stops everything cannot live there.
+- **The pause glyph is suppressed while the question is up.** Both are centred, both say the same
+  thing, and on a 1920 stage they would overlap outright.
+- **Only the retry carries the speaker glyph**, deliberately: at three metres it is what tells the two
+  choices apart before either is read.
+- Built from `.pl-fail .pf-h`'s title face at 46 px, `.pl-nu-btn` / `.pl-nu-btn.primary` and
+  `.focused`'s own plate and lift. No new focus treatment, no new face, no new radius.
+
+**One thing the frame cannot say, and it needs an answer.** FR-7 gives Back two effects — it closes
+the question **and** moves the sound to *This TV*. A viewer pressing Back to dismiss a question has no
+way to know the second one happened. FR-14 has three strings for this state and a fourth would be
+minting, so it is raised here rather than drawn: either Back's consequence wants a line, or FR-7 wants
+Back to leave the choice open and the sound where it was.
+
+## Strings
+
+**Eleven of the twenty-one ship today**, Danish and Faroese included. Of the rest, **eight are now in
+the spec** — FR-14 in `de076398e`, drawn verbatim — and **two are still this round's drafts**.
+
+- The spec settled round 1's drafts under `sound.*` names and **reworded two of the Danish ones**
+  (`Dette TV`, `TV'et`). The frames carry FR-14's wording, not round 1's.
+- **Two of round 1's drafts are gone rather than reworded.** `tv.speaker_stopped`
+  (*… sound is back on the TV*) described the drop the owner overruled and nothing shows that
+  sentence any more; and the brief's *Open Ravilo on an Android phone at home…* was a second way of
+  saying the shipped `group.needs_phone`, which FR-14 now names as reused.
+- **The two still outstanding**, neither of which FR-14 has a key for: *Sound plays on* (the section
+  label over A's choice list, and the row label in B's picker) and *{n} speakers found* (B's crumb
+  count). Both want a native speaker, and both want a decision about whether they are worth a key.
+
+`tv-sound-strings.png` is the whole table with each row's provenance.
+
 ## What the round found that the brief did not ask for
 
-**1. Option B's premise is wrong in the shipped code, in two ways.** The brief says "the picker
-already has an extra-row slot under the audio list; the subtitle-size row uses it today". The
-`extraRow` parameter does exist on `TrackPicker` — but
+Round 1's findings #2, #4, #5, #6 and #7 are **settled in the spec** (`de076398e`) and are not
+repeated here. What remains:
 
-- it sits at the foot of the **Subtitles** list, not the audio list; and
-- **on a TV it is passed `null`.** `PlayerScreen.kt:1021` says so in its own comment: *"the Subtitle
-  size row sits at the foot of the Subtitles list on a handset and on a desktop, **never on a TV**"*,
-  and `subtitleSizeRowShown` is `pickerTab == 1 && pickerLevel == 0 && (handset || desktop)`.
+**1. Option B's premise is wrong in the shipped code, in two ways.** `TrackPicker`'s `extraRow`
+exists — but it sits at the foot of the **Subtitles** list, not the audio list, and **on a TV it is
+passed `null`**. `PlayerScreen.kt:1021`: *"the Subtitle size row sits at the foot of the Subtitles
+list on a handset and on a desktop, never on a TV."* B is drawn in full and is drawable; it is just
+not reuse. It is a new row **and** a second picker level, so B's Kotlin is larger than A's, not
+smaller — the opposite of what the brief assumed.
 
-That does not make B undrawable and it is drawn in full. It does mean B is **not** reuse of an
-existing TV slot: it is the first row that slot has ever held on a TV, plus a second picker level,
-so B's Kotlin is larger than A's rather than smaller.
-
-**2. The shipped key hint cannot answer for the choice state.** `tv.speakers_keys` promises
-*Left and right: volume · OK: mute*. In the state where nothing is on a speaker yet, Left and Right
-change nothing and OK has to **choose**. And FR-9 gives Left/Right to the delay, which is the
-panel's volume gesture, so that row needs its own line too — the brief says as much. Two new keys
-are drafted (`tv.speakers_keys_pick`, `tv.speakers_keys_delay`), in all three languages.
-
-**3. Two of the brief's new strings already ship, translated.** Mint neither:
-
-- *Open Ravilo on an Android phone at home to add a speaker* is **`group.needs_phone`**, which has
-  shipped Danish and Faroese. Both wordings are drawn in the strings frame; the pictures use the
-  shipped one.
-- *Connecting to {speaker}…* is **`cast.connecting`**, character for character.
-
-**4. The transport button's shipped words are "Audio & Subs", not "Audio & Subtitles".**
-`player.audio_subs` in `i18n/*.json` says *Audio & Subs*; `design/ravilo/ravilo-player.js` draws
-*Audio & Subtitles*. The shipped string wins (SKILL-house.md) and that is what the pictures carry.
-A design-mirror disagreement, reported rather than fixed.
-
-**5. FR-8 needs a new element, and a decision the spec does not make.** The TV player has **no
-volume readout of any kind** today, because on a TV the platform draws its own. Once the sound is on
-a speaker, the platform's overlay is the wrong number for the wrong output. So this round adds one
-(`.pl-tvvol`, top-right where Android TV's own overlay sits, naming the room) — and **it only works
-if the app consumes the volume keys**. If it does not, Android TV draws its overlay for the TV's
-output on top of ours and the viewer gets two bars and two numbers, one of them meaningless. FR-8
-does not say. Worth a line in the spec.
-
-**6. The TV Speakers panel has never been drawn.** `tv.speakers`, `tv.speakers_muted` and
+**2. The TV Speakers panel had never been drawn.** `tv.speakers`, `tv.speakers_muted` and
 `tv.speakers_keys` exist only as i18n strings; nothing under `design/` or `ravilo-ui/` draws a
-speakers panel on a TV, for music or anything else. So this round does not extend a music-mode panel
-— **it defines the panel's shape, and music mode should follow it** rather than the two diverging.
+speakers panel on a TV, for music or anything else. This round defines its shape, and music mode
+should follow it rather than the two diverging.
 
-**7. `cast.busy_with` may be the wrong key for FR-1's busy reason.** It is *Busy · {app}*, and a
-Cast device reports the **app** that holds it — *Spotify*, *YouTube Music* — not who started it. The
-brief's stand-in is "Jógvan's music", a household member's media. Either the TV cannot learn that and
-the busy reason can never name a person, or FR-1 wants a different sentence. Drawn as the brief asks;
-raised as a question. The Faroese frame shows the consequence plainly: *Upptikið · Jógvan's music*,
-an English possessive inside a Faroese line.
+**3. The transport button's shipped words are "Audio & Subs", not "Audio & Subtitles".**
+`player.audio_subs` says the former; `design/ravilo/ravilo-player.js` draws the latter. The shipped
+string wins (SKILL-house.md) and that is what the pictures carry. Reported, not fixed.
 
-**8. English `group.left` is ambiguous in this panel specifically, and only the picture shows it.**
-`tv-sound-a-10-room-left.png` has *Gæsteværelse left* three rows above *Left and right: volume*. The
-shipped Danish and Faroese are unambiguous (*forlod gruppen*, *fór úr bólkinum*); only English reads
-as a direction. Its other surface is a phone, which has no key hint, so this is a TV-only collision.
-Worth an English rewording — *Gæsteværelse has gone* — but it is a shipped string and the call is
-Bárður's, not mine.
+**4. Rói cannot be drawn, and that is a finding rather than an omission.** The brief names him as the
+other household member "only in a busy reason" — but the busy reason is the shipped
+`cast.busy_with` = *Busy · {app}*, and a Cast device reports the **app** holding it, never who
+started it. The spec settled the key; the consequence is that the household member is unreachable
+from this screen. He is in `sound-data.js` as the brief names him and appears in no frame.
 
-**9. A shipped defect, in today's track picker as well as in this panel.** `.pl-cols` sets
-`overflow-y: auto`, which makes the X axis `auto` too; `.pl-opt.focused` draws `translateX(2px)` plus
-a 3 px outer box-shadow. **The focused row's focus ring is clipped flat 5 px short on the right and
-1 px on the left.** On a D-pad that is the difference between "this row is the target" and "something
-is wrong with this row", and it is in the shipped picker today. The round's own sheet gives the ring
-room; the production fix is not mine to make.
+**5. A spec gap the state list exposed, still open: the panel opened while the TV is still finding
+speakers.** FR-1 says what the list holds, not what it holds in the first second. Not drawn, because
+there is nothing to draw it from. (FR-1 now covers speakers found *while the panel is open* — this is
+the second before that, when the list is empty.)
 
-**10. Two mockup defects in `ravilo-player.css`.** `.pl-back .chev` holds an inline SVG and nothing
-anywhere sizes it; `.pl-more` likewise, because R195's own chevron is a text glyph. An inline SVG
-with no width defaults to **300 × 150 px**. Patched inside the round's stage, named here, not fixed
-from here.
+**6. A QA line rather than a redraw.** The question is the only state with two choices side by side,
+so it is the only one where a translation can break the **layout** rather than merely wrap. Faroese
+is the wider pair and holds inside the 1400 px it is given. A fourth language that pushes past it
+wraps to two stacked buttons, which the D-pad reads as up/down instead of left/right.
 
-## States drawn, and states skipped
+## The three reference-CSS defects — fixed at source
 
-Drawn: all eleven the brief names, under each option where it applies; plus the Speakers button's two
-state-11 variants side by side; plus **aurora, midnight and noir**; plus **Danish and Faroese** on the
-choice, the longest disabled reason and the longest transient line; plus the strings, flat.
+Bárður confirmed (2026-12-14) that `.pl-cols`, `.pl-back .chev` and `.pl-more` exist only in
+`design/ravilo/ravilo-player.css`, the design reference, and that no Kotlin or shipped CSS carries
+them. All three are **fixed there in the same commit as this round**, and the round's own sheet no
+longer patches them:
 
-Three of the brief's states do not depend on the option — connecting, the volume keys, the start
-fallback — and are drawn once, named `shared-`.
+1. **`.pl-cols` clipped its own focus ring.** `overflow-y: auto` makes the X axis `auto` too, and
+   `.pl-opt.focused` draws `translateX(2px)` plus a 3 px outer box-shadow — so the focused row's ring
+   was cut flat 5 px short on the right and 1 px on the left, in the **track picker** as well as this
+   panel. On a D-pad that is the difference between "this row is the target" and "something is wrong
+   with this row".
+2. **`.pl-back .chev svg`** — an inline SVG that nothing anywhere sized. 300 × 150 px by default.
+3. **`.pl-more svg`** — same, because R195's own chevron is a text glyph so nothing ever sized one.
 
-Skipped, deliberately, and each one named rather than quietly omitted:
+`ravilo-player.css` is named by neither `check-mobile-css.sh` nor `check-css-scoping.sh`. Invariant 6
+would want a fence line for a hand-authored fix in a design-managed file; **I do not write
+`scripts/`**, so whether these three get one is Bárður's or Sjúrður's call, not mine. Nothing can
+copy over them any more — the sync that made that invariant necessary is retired — so the risk it
+guards against is gone for this file.
 
-- **Empty — no speaker found.** Under both options nothing is added to the chrome, so the empty state
-  *is* the shipped transport: `tv-sound-b-01-entry.png` is that picture.
-- **Loading — the panel opened while the TV is still finding speakers.** Not drawn, because **the
-  spec does not describe it.** FR-1 says what the list holds, not what it holds in the first second.
-  A viewer who opens the panel immediately after the chrome gets an empty list with no explanation.
-  **This is a gap in the spec, not in the round** — it wants a sentence before it is built.
-- **Offline / lost connection.** FR-7's drop is this state, and it is drawn.
-- **Phone, desktop, web, receiver, Tizen.** The brief scopes the round to the TV player.
-
-## Still open — the owner's
-
-1. **A or B.** Recommendation above: **A**.
-2. **The state-11 indicator.** Both drawn at the same size in the same state. Recommendation:
-   **the button keeps its name and adds the room** in the `.tk` slot it already has, rather than the
-   brief's lean of replacing the label. A control that keeps the same name through the flow is the
-   house copy rule, and in the *Stue + Gæsteværelse* group the replaced label would have to be a
-   place line rather than a name — which does not fit at 19 px in Danish or Faroese with three rooms.
-3. **"+0 ms" or "Auto" at the default.** Drawn as **+0 ms**, as the brief leans, and recommended: the
-   row is a number the viewer moves in 10 ms steps, and a word at one end of a numeric range makes
-   zero look like a different kind of value from +10. The measured per-model default stays applied
-   underneath and unshown, which is what FR-9 asks for.
-4. **What OK does on the *Audio delay* row** — new, raised by this round. The panel's standing OK is
-   mute. A mute fired from the delay row is the kind of thing nobody would predict, so the hint
-   deliberately omits OK, and the spec says nothing. This wants an answer before it is built.
-
-## Two product lines, not canvas workarounds
-
-Both are in `tv-speaker-sound.css` with the reason beside them:
+## Two product lines that are not canvas workarounds
 
 - **The panel's list is 820 px, not the shipped 640.** A's group state — the choice list, a master
   Volume, two rooms, the delay and *Add a speaker…* — is about 740 px, and at 640 the last rows fall
@@ -158,40 +172,59 @@ Both are in `tv-speaker-sound.css` with the reason beside them:
 
 Scoped to `.snd-stage`, never promoted:
 
-- **`backdrop-filter: none`** — it breaks the render. `ravilo-player.css` uses it on `.pl-picker`,
-  `.pl-pill`, `.pl-pausemark` and `.pl-skipintro`. Each gets a flat fill. **The panel's stand-in is
-  opaque, not "the shipped alpha minus the blur"**: the blur is what makes the chrome behind it a
-  smear, and at the shipped 94 % the focused white *Audio & Subs* plate reads straight through. The
-  live player keeps its glass.
+- **`backdrop-filter: none`** — it breaks the render. **The panel's stand-in is opaque, not "the
+  shipped alpha minus the blur"**: the blur is what makes the chrome behind it a smear, and at the
+  shipped 94 % the focused white *Audio & Subs* plate reads straight through. The live player keeps
+  its glass.
 - **`animation: none`** — `plspin`, `epbob` and `plflash` are infinite or forward-filling. The
-  buffering spinner is drawn frozen at a fixed rotation, which is what a screenshot of it looks like.
+  buffering spinner is drawn frozen at a fixed rotation.
+- `.pl-opt .tick` nudged 1 px; it centres its ✓ with `font-size: 15px` on a 26 px circle.
 - The "film" is a CSS gradient. **No artwork file, no capture, nothing from the library.**
 
-## The nine defects the look-at-every-PNG pass caught
+## States drawn, and states skipped
 
-Listed because it is the pass that keeps paying, and no fence can see any of them:
+Drawn: all eleven the brief names, under each option where it applies; the Speakers button's two
+state-11 variants side by side; **aurora, midnight and noir**; **Danish and Faroese** on the choice,
+the longest disabled reason, the longest transient line **and the new question**; and the strings,
+flat.
 
-1. **Ten frames had no panel in them at all.** `.pl-picker` ships at `opacity: 0` and is raised by
-   `.player.picker`; the Speakers panel reuses that shell and was not getting the class.
-2. **The panel's flat fill let the transport read through it** — see above.
-3. **The disabled reason was invisible at 4×**, grey on grey, in both the busy row and the Add row.
-   Round 11's "vanished into the page at three metres", found the same way.
-4. **The focus ring was clipped on three sides** by `.pl-cols`'s overflow — and it turned out to be a
-   shipped defect, not the round's.
-5. **Two focused things in one frame.** Every panel-open frame drew the transport button focused as
-   well as the row inside the panel. A D-pad user reads that as two targets (round 11 again).
-6. **The crumb collapsed into one run** — *"Sound plays onCannery Lights"* — because `.cr-t` and
-   `.cr-s` were wrapped in a span instead of being direct flex children of `.pl-crumb`.
-7. **The busy row was not dimmed at all in Option B's picker**, because the disabled styling was
-   scoped to the Speakers panel.
-8. **A stray empty tick circle** on the *Sound plays on* navigation row, which read as an option
-   nobody had picked.
-9. **The D-pad key rail drew ◀ where its own sentence said "two Rights".**
+Four states do not depend on the option — connecting, the volume keys, the start fallback and now the
+drop question — and are drawn once, named `shared-`.
 
-Plus one caught before the first render rather than in it: the round's new glyphs carried no
-`fill`/`stroke` attributes, and the shipped CSS sets only `width`/`height` on `.pl-text-ctrl svg` and
-`.pl-flag.none svg` — they would have painted as solid black shapes in exactly those two places,
-which is round 8's defect.
+Skipped, each named rather than quietly omitted:
+
+- **Empty — no speaker found.** Under both options nothing is added to the chrome, so the empty state
+  *is* the shipped transport: `tv-sound-b-01-entry.png` is that picture.
+- **Loading — the panel opened while the TV is still finding speakers.** Finding #5 above.
+- **Offline / lost connection.** FR-7's drop is this state, and it is drawn.
+- **Phone, desktop, web, receiver, Tizen.** The brief scopes the round to the TV player.
+
+## Still open — the owner's
+
+1. **A or B.** Recommendation: **A**, on a narrower margin than round 1 claimed.
+2. **The state-11 indicator.** Settled in the spec from round 1 — the button keeps its name and adds
+   the place — so this is no longer an open row. Both variants stay drawn for the comparison.
+3. **"+0 ms" or "Auto".** Settled: **+0 ms**.
+4. **New, from this round: what Back does after the drop question.** Its second effect — moving the
+   sound to *This TV* — is invisible, and the state has no string left to say it with.
+
+## The defects the look-at-every-PNG pass caught
+
+**Round 2.** (1) The new question's band claimed the paused frame behind it stays visible; **the
+picture showed it reading as nearly black**, so the claim is now about contrast rather than the
+scene. (2) Four band notes still argued for findings the spec had since settled — a round that
+re-renders after a spec change has to re-read its own prose, not just its pictures. (3) The strings
+preamble still described a row that had been deleted and did not explain the new `spec` badge.
+(4) The Danish and Faroese frames still called FR-14's wording "this round's draft".
+
+**Round 1**, kept because it is the pass that keeps paying: ten frames rendered with no panel in them
+at all (`.pl-picker` ships at `opacity: 0`); the flat fill let the transport read through the panel;
+the disabled reasons were invisible at 4×; the focus ring was clipped on three sides (a shipped
+defect, now fixed at source); every panel-open frame drew two focused things at once; the picker
+crumb collapsed to one run; the busy row was undimmed in B's picker; a stray empty tick circle on a
+navigation row; and the key rail drew ◀ where its own sentence said "two Rights". Plus, before the
+first render: the round's new glyphs carried no `fill`/`stroke` attributes and would have painted as
+solid black in the two places the shipped CSS sizes but does not paint.
 
 ## Files
 
@@ -200,9 +233,9 @@ which is round 8's defect.
 | `frames.html` | every frame; the element id is the PNG name |
 | `sound-data.js` | every number and every string, with each string's provenance |
 | `sound-kit.js` | the markup, copied from the source it names at the top |
-| `tv-speaker-sound.css` | the canvas, the two canvas overrides, and the four new product classes |
+| `tv-speaker-sound.css` | the canvas, the canvas overrides, and the five new product classes |
 | `Sound on a Speaker - Directions.html` | the directions doc |
-| `png/` | 31 PNGs, `tv-sound-<option>-<state>.png` |
+| `png/` | 33 PNGs, `tv-sound-<option>-<state>.png` |
 
 Re-render with:
 

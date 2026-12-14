@@ -79,6 +79,10 @@
     var cls = ['player', 'on'];
     if (spec.chrome) cls.push('chrome');
     if (spec.paused) cls.push('paused');
+    /* The question REPLACES the pause glyph. Both are centred, and both say the same thing — that
+       nothing is playing — so drawing them together is two cards saying one thing twice, and on a
+       1920 stage they would overlap outright. */
+    if (spec.ask) cls.push('asking');
     if (spec.buffering) cls.push('buffering');
     /* `.pl-picker` ships at `opacity: 0` and is raised by `.player.picker`. The Speakers panel uses
        that same shell, so it needs the same class — the first render of this round drew ten frames
@@ -139,6 +143,7 @@
       +   '</div>'
       +   (spec.picker || '')
       +   (spec.panel || '')
+      +   (spec.ask || '')
       +   (spec.sline || '')
       +   (spec.tvvol || '')
       + '</div></div>';
@@ -325,6 +330,27 @@
   /* ================================================================================================
      THE TRANSIENT LINE and THE VOLUME READOUT
      ================================================================================================ */
+  /* ================================================================================================
+     THE DROP QUESTION (FR-7, owner 2026-12-14: pause and ask).
+     Built from the shipped card vocabulary, not a new one:
+       the plate   `.pl-nextup`'s radius, border, shadow and padding
+       the title   `.pl-fail .pf-h`'s face and size — it is the same weight of moment
+       the choices `.pl-nu-btn` and `.pl-nu-btn.primary`, with `.focused`'s own treatment
+     CENTRED, not bottom-right, because FR-7 says *nothing plays until the viewer chooses*: the
+     bottom-right corner is where this player puts things a viewer may ignore (Next Up, the picker).
+     And it sits over the player's OWN paused dim, so the frame the speaker reached stays visible —
+     which is the thing FR-7 pauses at.
+     ================================================================================================ */
+  K.dropAsk = function (id, focus) {
+    var sp = S.byId(id);
+    return '<div class="pl-ask">'
+      + '<div class="ask-h">' + esc(S.t('dropped', { speaker: sp.name })) + '</div>'
+      + '<div class="ask-acts">'
+      +   '<div class="pl-nu-btn primary' + (focus !== 'retry' ? ' focused' : '') + '">' + esc(S.t('play_on_tv')) + '</div>'
+      +   '<div class="pl-nu-btn' + (focus === 'retry' ? ' focused' : '') + '">' + I.speaker + '<span>' + esc(S.t('try_again', { speaker: sp.name })) + '</span></div>'
+      + '</div></div>';
+  };
+
   K.sline = function (text) {
     return '<div class="pl-sline">' + I.speaker + '<span>' + esc(text) + '</span>'
       + '<span class="secs">' + S.TOAST_SECONDS + ' s</span></div>';

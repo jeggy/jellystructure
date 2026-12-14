@@ -39,16 +39,21 @@
   /* ---- the people and the set -------------------------------------------------------------- */
   S.TV = 'Stue TV';
   S.VIEWER = 'Eyð';
-  S.OTHER = 'Jógvan';
+  /* The brief names Rói as "another household member (only in a busy reason)". He is here because
+     the brief names him exactly — but NO FRAME CAN DRAW HIM. The busy reason is the shipped
+     `cast.busy_with` = "Busy · {app}", and a Cast device reports the APP holding it, never who
+     started it. So the busy row says *Busy · Spotify* and the household member is unreachable from
+     this screen. Named in the REPORT rather than drawn as a person the TV cannot learn. */
+  S.OTHER = 'Rói';
 
   /* ---- the speakers the TV found ----------------------------------------------------------- */
-  /* `level` is the room's own volume. `busyApp` is the brief's busy reason, rendered through the
-     SHIPPED cast.busy_with ("Busy · {app}") rather than a sentence of this round's own. */
+  /* `level` is the room's own volume. `busyApp` goes through the SHIPPED cast.busy_with, so it is
+     an app name — the spec settled this from round 1's finding (DEB-8494, FR-1). */
   S.TV_ROW = { id: 'tv', key: 'this_tv', tv: true };
   S.SPEAKERS = [
     { id: 'stue',   name: 'Stue',         model: 'Nest Wifi point', level: 35 },
     { id: 'gaeste', name: 'Gæsteværelse', model: 'Nest Wifi point', level: 50 },
-    { id: 'sove',   name: 'Soveværelse',  model: 'Nest Mini', busyApp: S.OTHER + '’s music' },
+    { id: 'sove',   name: 'Soveværelse',  model: 'Nest Mini', busyApp: 'Spotify' },
   ];
   S.byId = function (id) {
     if (id === 'tv') return S.TV_ROW;
@@ -92,47 +97,49 @@
     keys:          { src: 'shipped', key: 'tv.speakers_keys',  en: 'Up and down: rooms · Left and right: volume · OK: mute · Back: close',
                                                                da: 'Op og ned: rum · Venstre og højre: lydstyrke · OK: slå lyden fra · Tilbage: luk',
                                                                fo: 'Upp og niður: rúm · Vinstru og høgru: ljóðstyrki · OK: doyv · Aftur: lat aftur' },
-    /* The brief drafts "Open Ravilo on an Android phone at home to add a speaker". A string that
-       says this is ALREADY SHIPPED, in all three languages. Drawn both ways in the strings study;
-       the REPORT recommends the shipped one and mints no key. */
     needs_phone:   { src: 'shipped', key: 'group.needs_phone', en: 'Adding a speaker needs Ravilo open on an Android phone nearby',
                                                                da: 'For at tilføje en højttaler skal Ravilo være åben på en Android-telefon i nærheden',
                                                                fo: 'Fyri at leggja ein hátalara afturat má Ravilo vera opið á einari Android-telefon í nándini' },
     /* The transport button's SHIPPED words are "Audio & Subs", not the mockup's "Audio &
-       Subtitles" and not the brief's "audio & subtitles picker" — design/ravilo/ravilo-player.js
-       disagrees with i18n/*.json here and the shipped string wins (SKILL-house.md). */
+       Subtitles" — design/ravilo/ravilo-player.js disagrees with i18n/*.json and the shipped
+       string wins (SKILL-house.md). */
     tracks_btn:    { src: 'shipped', key: 'player.audio_subs', en: 'Audio & Subs', da: 'Lyd & undertekster', fo: 'Ljóð & undirtekstir' },
     tab_audio:     { src: 'shipped', key: 'player.tab_audio',  en: 'Audio', da: 'Lyd', fo: 'Ljóð' },
     tab_subs:      { src: 'shipped', key: 'pl.subtitles',      en: 'Subtitles', da: 'Undertekster', fo: 'Undirtekstir' },
 
-    /* ---- the brief's drafts, drawn as written --------------------------------------------- */
-    this_tv:       { src: 'new', key: 'tv.this_tv',        en: 'This TV', da: 'Dette tv', fo: 'Hetta sjónvarpið' },
-    sound_on:      { src: 'new', key: 'tv.sound_on',       en: 'Sound on {speaker}', da: 'Lyd på {speaker}', fo: 'Ljóð á {speaker}' },
-    unavailable:   { src: 'new', key: 'tv.speaker_absent', en: '{speaker} isn’t available — sound is on the TV',
-                                                            da: '{speaker} er ikke tilgængelig — lyden er på tv’et',
-                                                            fo: '{speaker} er ikki tøkur — ljóðið er á sjónvarpinum' },
-    stopped:       { src: 'new', key: 'tv.speaker_stopped', en: '{speaker} stopped — sound is back on the TV',
-                                                            da: '{speaker} stoppede — lyden er tilbage på tv’et',
-                                                            fo: '{speaker} steðgaði — ljóðið er aftur á sjónvarpinum' },
-    delay:         { src: 'new', key: 'tv.audio_delay',     en: 'Audio delay', da: 'Lydforsinkelse', fo: 'Ljóðseinking' },
-    needs_phone_brief: { src: 'new', key: '(brief draft)',  en: 'Open Ravilo on an Android phone at home to add a speaker',
-                                                            da: 'Åbn Ravilo på en Android-telefon derhjemme for at tilføje en højttaler',
-                                                            fo: 'Lat Ravilo upp á eini Android-telefon heima fyri at leggja ein hátalara afturat' },
+    /* ================================================================================================
+       SPEC — FR-14's table in `de076398e`, VERBATIM, keys and all three languages.
+       Round 1 drafted these under `tv.*` names of its own; the spec has since settled them as
+       `sound.*` and reworded two of the Danish ones (`Dette TV`, `TV'et`). The spec wins, so these
+       are no longer this round's drafts to defend — they are what is written down, and the frames
+       draw them character for character.
+       ================================================================================================ */
+    this_tv:       { src: 'spec', key: 'sound.this_tv',  en: 'This TV', da: 'Dette TV', fo: 'Hetta sjónvarpið' },
+    sound_on:      { src: 'spec', key: 'sound.on_speaker', en: 'Sound on {speaker}', da: 'Lyd på {speaker}', fo: 'Ljóð á {speaker}' },
+    unavailable:   { src: 'spec', key: 'sound.speaker_unavailable', en: '{speaker} isn\u2019t available \u2014 sound is on the TV',
+                                                            da: '{speaker} er ikke tilgængelig \u2014 lyden er på TV\u2019et',
+                                                            fo: '{speaker} er ikki tøkur \u2014 ljóðið er á sjónvarpinum' },
+    /* FR-7, rewritten by the owner on 2026-12-14: a drop PAUSES and ASKS. The round's old
+       `tv.speaker_stopped` ("sound is back on the TV") described the behaviour he overruled and is
+       gone — not reworded, gone, because nothing shows that sentence any more. */
+    dropped:       { src: 'spec', key: 'sound.speaker_dropped', en: '{speaker} stopped playing',
+                                                            da: '{speaker} stoppede med at spille',
+                                                            fo: '{speaker} steðgaði at spæla' },
+    play_on_tv:    { src: 'spec', key: 'sound.play_on_tv', en: 'Play on the TV', da: 'Afspil på TV\u2019et', fo: 'Spæl á sjónvarpinum' },
+    try_again:     { src: 'spec', key: 'sound.try_again',  en: 'Try {speaker} again', da: 'Prøv {speaker} igen', fo: 'Royn {speaker} aftur' },
+    delay:         { src: 'spec', key: 'sound.delay',      en: 'Audio delay', da: 'Lydforsinkelse', fo: 'Ljóðseinking' },
+    keys_pick:     { src: 'spec', key: 'sound.keys_pick',  en: 'Up and down: speakers · OK: choose · Back: close',
+                                                            da: 'Op og ned: højttalere · OK: vælg · Tilbage: luk',
+                                                            fo: 'Upp og niður: hátalarar · OK: vel · Aftur: lat aftur' },
+    keys_delay:    { src: 'spec', key: 'sound.keys_delay', en: 'Left and right: 10 ms at a time · Up and down: rows · Back: close',
+                                                            da: 'Venstre og højre: 10 ms ad gangen · Op og ned: rækker · Tilbage: luk',
+                                                            fo: 'Vinstru og høgru: 10 ms í senn · Upp og niður: rað · Aftur: lat aftur' },
 
-    /* ---- this round's own, because a state in the brief has no words for it ---------------- */
-    /* The panel's one shipped hint line cannot answer for the CHOICE state: nothing is on a
-       speaker yet, so Left/Right change nothing and OK must choose, not mute. */
-    keys_pick:     { src: 'new', key: 'tv.speakers_keys_pick',  en: 'Up and down: speakers · OK: choose · Back: close',
-                                                                da: 'Op og ned: højttalere · OK: vælg · Tilbage: luk',
-                                                                fo: 'Upp og niður: hátalarar · OK: vel · Aftur: lat aftur' },
-    /* FR-9 gives Left/Right to the delay, which is the panel's volume gesture. The row needs its
-       own hint and the brief says so. OK is deliberately absent — see the REPORT's open question. */
-    keys_delay:    { src: 'new', key: 'tv.speakers_keys_delay', en: 'Left and right: 10 ms at a time · Up and down: rows · Back: close',
-                                                                da: 'Venstre og højre: 10 ms ad gangen · Op og ned: rækker · Tilbage: luk',
-                                                                fo: 'Vinstru og høgru: 10 ms í senn · Upp og niður: rað · Aftur: lat aftur' },
-    sound_plays_on:{ src: 'new', key: 'tv.sound_plays_on',      en: 'Sound plays on', da: 'Lyden spiller på', fo: 'Ljóðið spælir á' },
+    /* ---- still this round's own: FR-14 has no key for either ------------------------------- */
+    /* Option A's section label and Option B's picker row both need a name for the subject. */
+    sound_plays_on:{ src: 'new', key: 'sound.plays_on (proposed)', en: 'Sound plays on', da: 'Lyden spiller på', fo: 'Ljóðið spælir á' },
     /* Option B only: the crumb's secondary slot, which in R195 carries "{n} versions". */
-    found_n:       { src: 'new', key: 'tv.speakers_found',      en: '{n} speakers found', da: '{n} højttalere fundet', fo: '{n} hátalarar funnir' },
+    found_n:       { src: 'new', key: 'sound.speakers_found (proposed)', en: '{n} speakers found', da: '{n} højttalere fundet', fo: '{n} hátalarar funnir' },
   };
 
   /* A string, in the chosen language, with {placeholders} filled. */

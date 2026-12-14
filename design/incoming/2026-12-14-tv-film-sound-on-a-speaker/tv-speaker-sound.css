@@ -91,15 +91,11 @@ body { margin: 0; padding: 40px; font-family: 'Sora', sans-serif; }
    This is a real line of the proposal, not a screenshot workaround. */
 .pl-spk .pl-cols { max-height: 820px; }
 
-/* AND IT NEEDS ROOM FOR ITS OWN FOCUS RING. `.pl-cols` sets `overflow-y: auto`, which makes the X
-   axis `auto` too, and `.pl-opt.focused` draws `translateX(2px)` plus a 3 px outer box-shadow — so
-   the focused row's ring is clipped flat 5 px short on the right and 1 px on the left. At 1× that
-   reads as a ring drawn on three sides, which on a D-pad is the difference between "this row is
-   the target" and "something is wrong with this row". The padding/negative-margin pair gives the
-   ring room without moving the rows a pixel.
-   THIS IS A SHIPPED DEFECT, NOT THIS ROUND'S: the same two rules meet in the track picker today.
-   The REPORT raises it; it is not fixed from here. */
-.pl-cols { padding: 0 6px; margin: 0 -6px; }
+/* The focus ring's room is NOT here any more. `.pl-cols`'s `overflow-y: auto` clipped
+   `.pl-opt.focused`'s ring flat — 5 px right, 1 px left — in the track picker too, so it was a
+   defect in the reference rather than this round's. Bárður confirmed (2026-12-14) that
+   `ravilo-player.css` is the design reference and no shipped CSS carries these rules, so it is
+   fixed at source in `design/ravilo/ravilo-player.css` and this sheet no longer patches it. */
 
 .pl-spk .spk-head { display: flex; align-items: baseline; gap: 14px; padding: 0 4px 18px; }
 .pl-spk .spk-head h2 { font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700;
@@ -227,16 +223,10 @@ body { margin: 0; padding: 40px; font-family: 'Sora', sans-serif; }
 /* ---- Option B's row at the foot of a list: the shipped `.pl-opt` with `.pl-more`'s chevron ---- */
 .pl-xrow { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .pl-xrow .pl-opt { padding-left: 16px; }
-/* `.pl-more` ships with NO svg rule — R195's own chevron is a text glyph, so nothing sized one.
-   An inline SVG with no width defaults to 300 x 150 px and tears the row apart. */
-.pl-more svg { width: 22px; height: 22px; flex: none; }
-
-/* TWO MOCKUP DEFECTS FOUND AND PATCHED HERE, scoped to the stage, never promoted from this sheet.
-   Both are in design/ravilo/ravilo-player.css today and the REPORT raises them for Bárður:
-     · `.pl-back .chev` holds `I.chev`, an inline SVG, and nothing anywhere sizes it. Same 300 x 150.
-     · `.pl-opt .tick` centres its glyph with `font-size: 15px` on a 26 px circle, which puts the
-       ✓ a shade high. Nudged by 1 px here so the tick in these pictures is the tick QA will see. */
-.snd-stage .pl-back .chev svg { width: 24px; height: 24px; }
+/* The two unsized inline SVGs — `.pl-more svg` and `.pl-back .chev svg`, both 300 x 150 by default
+   — are fixed at source in `design/ravilo/ravilo-player.css` in the same commit as this round, so
+   they are no longer patched here either. What stays is the one thing that is genuinely a canvas
+   nicety: `.pl-opt .tick` centres its ✓ with `font-size: 15px` on a 26 px circle, a shade high. */
 .snd-stage .pl-opt .tick { line-height: 1; padding-top: 1px; }
 
 /* ================================================================================================
@@ -263,3 +253,30 @@ body { margin: 0; padding: 40px; font-family: 'Sora', sans-serif; }
   letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px;
   background: rgba(18,20,27,.08); border: 1px solid rgba(18,20,27,.18); color: #262a35; }
 .snd-strings .src.new { background: rgba(122,35,24,.08); border-color: rgba(122,35,24,.3); color: #7a2318; }
+
+/* ================================================================================================
+   NEW: the drop question (FR-7, owner 2026-12-14 — pause and ask).
+
+   The film pauses at the place the speaker reached and the TV asks. It is built out of the shipped
+   card vocabulary: `.pl-nextup`'s plate, `.pl-fail .pf-h`'s title face, `.pl-nu-btn`'s choices and
+   `.pl-nu-btn.focused`'s own treatment. No new focus treatment, no new face, no new radius.
+
+   CENTRED. FR-7: *nothing plays until the viewer chooses*. This player's bottom-right corner is
+   where it puts what a viewer may ignore — Next Up, the track picker, Skip Intro — so a question
+   that stops everything cannot live there. It sits over the player's own `.player.paused` dim, so
+   the frame the speaker reached stays visible behind it, which is what FR-7 pauses at.
+   ================================================================================================ */
+.pl-ask { position: absolute; inset: 0; z-index: 16; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 40px; pointer-events: none; }
+.pl-ask .ask-h { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 46px;
+  letter-spacing: -1px; line-height: 1.1; color: #fff; text-align: center; max-width: 1200px;
+  text-shadow: 0 2px 20px rgba(0,0,0,.7); }
+.pl-ask .ask-acts { display: flex; gap: 18px; align-items: stretch; flex-wrap: wrap; justify-content: center;
+  max-width: 1400px; }
+/* `.pl-nu-btn` ships at 58 px with 20 px text, sized for the Next-Up card. This is the only thing
+   on the screen, so it takes the taller end of the same control rather than a new one. */
+.pl-ask .pl-nu-btn { height: 74px; padding: 0 34px; font-size: 24px; }
+.pl-ask .pl-nu-btn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* The pause glyph is suppressed while the question is up — see sound-kit.js. */
+.snd-stage .player.asking .pl-pausemark { opacity: 0; }
