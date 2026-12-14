@@ -467,11 +467,17 @@ actual object MusicEngine {
         loadJob?.cancel()
         loadJob = scope.launch {
             val c = client()
-            val ticket = runCatching { c?.playMusic(track.id, ClientCapabilities(), startMs.takeIf { it > 0 }) }.getOrNull()
+            val result = runCatching { c?.playMusic(track.id, ClientCapabilities(), startMs.takeIf { it > 0 }) }
+            val ticket = result.getOrNull()
             // A load replaced by a newer one (a quick skip) was cancelled, not failed: runCatching caught the
             // cancellation, and flagging it would raise the failure sheet over the song that is now playing.
             if (!isActive) return@launch
-            if (ticket == null) { failed = true; publish(); return@launch }
+            if (ticket == null) {
+                // DEB-8663 — the song that never starts on a TV left no trace: say why the ticket did not come.
+                android.util.Log.w("RaviloMusic", "no play ticket for ${track.id}: " +
+                    (result.exceptionOrNull()?.let { "${it::class.simpleName}: ${it.message}" } ?: if (c == null) "no API client (no server address)" else "the server answered no ticket"))
+                failed = true; publish(); return@launch
+            }
             openTrackId = track.id
             val p = player()
             p.volume = musicVolumeScale(track, context, q.shuffled, MusicPrefs.evenVolume) * userVolume
