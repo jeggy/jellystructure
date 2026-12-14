@@ -492,4 +492,33 @@ class CastSessionTest {
         assertTrue(Regex("""last ping [0-9.]+ s ago · last frame [0-9.]+ s ago""").matches(s.silenceNote()), s.silenceNote())
         s.close(); advanceUntilIdle()
     }
+
+    @Test
+    fun `the sync namespace goes both ways, stamped at send time, and sends nothing before an app is joined`() = runTest {
+        val device = FakeDevice { m, body ->
+            if (m.namespace == CastNamespaces.RECEIVER && body?.let(CastParse::type) == "GET_STATUS") listOf(receiverStatus(reqId(body), app(APP))) else emptyList()
+        }
+        val s = session(device)
+        s.sendSync { """{"type":"ping","seq":0,"t1":1.0}""" }; runCurrent()
+        assertTrue(device.heard.none { it.namespace == CastNamespaces.RAVILO_SYNC })
+        val joined = async { s.joinIfRunning() }
+        runCurrent(); joined.await()
+
+        // the payload is built when the frame goes to the socket, not when it was queued
+        var stamp = 0
+        s.sendSync { """{"type":"ping","seq":${++stamp},"t1":2.5}""" }; runCurrent()
+        val sent = device.heard.single { it.namespace == CastNamespaces.RAVILO_SYNC }
+        assertEquals("web-7", sent.destinationId)
+        assertEquals("""{"type":"ping","seq":1,"t1":2.5}""", sent.payloadUtf8)
+
+        val got = mutableListOf<String>()
+        s.syncSink = { got += it }
+        val pong = """{"type":"pong","seq":1,"t1":2.5,"t2":10.0,"t3":10.5}"""
+        device.say(CastMessage("web-7", "*", CastNamespaces.RAVILO_SYNC, pong)); runCurrent()
+        assertEquals(listOf(pong), got)
+        // the Ravilo channel is not the sync channel
+        device.say(CastMessage("web-7", "*", CastNamespaces.RAVILO, """{"type":"status"}""")); runCurrent()
+        assertEquals(1, got.size)
+        s.close(); advanceUntilIdle()
+    }
 }

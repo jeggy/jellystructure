@@ -6,6 +6,7 @@ import dev.jellystructure.ravilo.receiver.hms
 import dev.jellystructure.ravilo.receiver.nowMs
 import dev.jellystructure.ravilo.receiver.subtitleTracksOf
 import dev.jellystructure.shared.tv.CAST_LOG_NAMESPACE
+import dev.jellystructure.shared.tv.SoundForTvMark
 import dev.jellystructure.shared.tv.CAST_NAMESPACE
 import dev.jellystructure.shared.tv.CastCommand
 import dev.jellystructure.shared.tv.CastQaClock
@@ -153,6 +154,8 @@ private class Receiver {
     private val cast: dynamic = js("window.cast")
     private val context: dynamic = cast.framework.CastReceiverContext.getInstance()
     private val playerManager: dynamic = context.getPlayerManager()
+    /** DEB-8494 (FR-4) — the sync channel for a film's sound on this speaker; inert unless a LOAD armed it (see [interceptSoundForTv]). */
+    private val sync = ReceiverSync(context, playerManager)
 
     private var serverUrl: String = ""
     private var token: String? = localStorage.getItem(TOKEN_KEY)
@@ -572,6 +575,7 @@ private class Receiver {
         // receiver hands it (startQoe: buffer goal, ABR targets). Found by the 2026-10-08 review: the 29 s stall with
         // zero step-downs fits MPL, not Shaka. With Shaka, the 308 tuning applies at last.
         opts.useShakaForHls = true
+        runCatching { sync.install() }.onFailure { console.warn("ravilo-cast: sync channel: ${it.message}") }
         context.start(opts)
         eventLoop()
     }
@@ -774,7 +778,30 @@ private class Receiver {
         return TvApiClient(client = HttpClient(Js) { install(WebSockets) /* R354 */ }, baseUrl = serverUrl, deviceToken = { token }, platform = if (isHeadless()) "cast-audio" else "cast" /* R252 */).also { api = it }
     }
 
+    /**
+     * DEB-8494 (FR-4) — the LOAD that marks its stream as the sound of a film playing on a TV. It plays as it stands, on the audio-only
+     * path whatever the device: no session of ours, nothing reported to Jellyfin or the server (the TV owns the playback state and the
+     * watched mark), no queue, no hand-back. What was playing on this receiver before is closed as any LOAD closes it.
+     */
+    private suspend fun interceptSoundForTv(request: dynamic, mark: SoundForTvMark.Mark): dynamic {
+        if (sessionOpen) { stopSession(); sessionOpen = false }
+        endNextUp(); qaEnd("load"); radioTune.stopInBackground()
+        disarm(); current = null
+        isHeadless()
+        request.media.contentId = mark.url
+        request.media.contentUrl = mark.url
+        request.media.contentType = mark.contentType
+        request.media.streamType = cast.framework.messages.StreamType.BUFFERED
+        request.autoplay = true
+        note("sound for a TV (session ${mark.sessionId})")
+        sync.arm()
+        return request
+    }
+
     private suspend fun intercept(request: dynamic): dynamic {
+        // DEB-8494 (FR-4) — a LOAD marked as a film's sound for a TV is taken whole; every other LOAD ends that mode and goes on as before.
+        SoundForTvMark.parse(runCatching { JSON.stringify(request.media?.customData) as String? }.getOrNull())?.let { return interceptSoundForTv(request, it) }
+        sync.disarm()
         // DEB-8090 (FR-1, FR-3) — CAF moved on to the item the receiver armed: that is the next song, inside the same media session.
         (request.media?.contentId as? String)?.takeIf { it.startsWith(NEXT_PREFIX) }?.let { return advanceInSession(request, it) }
         // R359 (FR-R359-2) — the media's customData is the one read (and has been since R245); senders from R359 on send
@@ -1639,6 +1666,7 @@ private class Receiver {
 
     // ── playback events ──
     private fun onTime(ms: Double?) {
+        if (sync.armed) return   // DEB-8494 — a TV's sound has no place of ours to keep
         // 312/313 (2026-10-09) — the stop used to be reported at 0 ms: the idle player's last update overwrote the place.
         positionMs = dev.jellystructure.shared.tv.castPositionAfterUpdate(positionMs, ms?.toLong())
         // A speaker's player reports no length for a FLAC; the song's own, from the queue, stands in (289 FR-289-3).
@@ -1689,6 +1717,7 @@ private class Receiver {
     }
 
     private fun onPlayerState() {
+        if (sync.armed) return   // DEB-8494 — a TV's sound draws none of our screens and keeps no QoE
         val st = playerManager.getPlayerState() as String
         // DEB-2312 — BUFFERING notes where it began (a real rebuffer starts a fresh count); a settled state clears it.
         if (st == "BUFFERING") { if (bufferingFromMs == null) bufferingFromMs = positionMs } else if (st == "PLAYING" || st == "PAUSED") bufferingFromMs = null
@@ -2234,6 +2263,7 @@ private class Receiver {
     }
 
     private fun onFinished(endedReason: String?) {
+        if (sync.armed) return   // DEB-8494 — the TV is told (a FINISHED report) and decides; the receiver does not move on
         if (current == null) return   // R299 — already reported as failed
         // 289 (FR-289-1) — a new LOAD took the player. That is neither an end nor a failure: `current` is already
         // the new item, so a stop sent from here stopped THAT one on the server (which then ended the session the
@@ -2358,6 +2388,7 @@ private class Receiver {
 
     // ── phone → receiver ──
     private fun onCommand(raw: String, senderId: String? = null) {
+        if (sync.armed) return   // DEB-8494 — no music or film command applies to a TV's sound
         val cmd = runCatching { json.decodeFromString(CastCommand.serializer(), raw) }.getOrNull() ?: return
         stillWatching.onInput(nowMs())   // DEB-5843 (FR-2) — a person sent it
         // R359 (FR-R359-3) — the rest of a long queue; it may come before its LOAD has been taken up.

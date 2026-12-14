@@ -56,7 +56,7 @@ class CastSession(
     enum class State { CONNECTING, CONNECTED, JOINED, CLOSED }
 
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
-    private val outbox = Channel<CastMessage>(Channel.UNLIMITED)
+    private val outbox = Channel<() -> CastMessage>(Channel.UNLIMITED)
     private val reader = CastFrameReader()
     private val lock = Mutex()
     private val pending = mutableMapOf<Int, CompletableDeferred<JsonObject>>()
@@ -102,7 +102,7 @@ class CastSession(
     private var lastFrameAt: TimeMark? = null
 
     fun start() {
-        scope.launch { for (m in outbox) runCatching { transport.send(m.frame()) }.onFailure { close("send failed") } }
+        scope.launch { for (m in outbox) runCatching { transport.send(m().frame()) }.onFailure { close("send failed") } }
         scope.launch {
             try {
                 for (chunk in transport.incoming) for (m in reader.feed(chunk)) dispatch(m)
@@ -213,10 +213,22 @@ class CastSession(
         postRequest(CastNamespaces.MEDIA, a.transportId, obj("type" to type, "mediaSessionId" to id, *extra))
     }
 
+    /**
+     * DEB-8494 (FR-4) — a frame on [CastNamespaces.RAVILO_SYNC]. [payload] is built on the sender loop the moment the frame goes to
+     * the socket, so a timestamp taken inside it (a ping's `t1`) is the send time and not the time the command was queued.
+     */
+    fun sendSync(payload: () -> String) {
+        val a = app ?: return
+        outbox.trySend { CastMessage(senderId, a.transportId, CastNamespaces.RAVILO_SYNC, payload()) }
+    }
+
+    /** DEB-8494 (FR-4) — called on the reader loop, synchronously, with every frame the app sent on [CastNamespaces.RAVILO_SYNC]; the caller stamps its own clock (a pong's arrival time). */
+    @kotlin.concurrent.Volatile var syncSink: ((String) -> Unit)? = null
+
     /** Our own channel ([CastNamespaces.RAVILO]): a `CastCommand`, already JSON. */
     fun sendCustom(json: String) {
         val a = app ?: return
-        outbox.trySend(CastMessage(senderId, a.transportId, CastNamespaces.RAVILO, json))
+        outbox.trySend { CastMessage(senderId, a.transportId, CastNamespaces.RAVILO, json) }
     }
 
     /** FR-R324-5 — the device's (or group's) volume, 0.0–1.0. */
@@ -243,7 +255,7 @@ class CastSession(
         if (_state.value == State.CLOSED) return
         closedReason = reason
         _state.value = State.CLOSED
-        app?.let { outbox.trySend(CastMessage(senderId, it.transportId, CastNamespaces.CONNECTION, obj("type" to "CLOSE").toString())) }
+        app?.let { outbox.trySend { CastMessage(senderId, it.transportId, CastNamespaces.CONNECTION, obj("type" to "CLOSE").toString()) } }
         val later = scope.launch {
             delay(50)   // let the CLOSE go out
             teardown()
@@ -262,7 +274,7 @@ class CastSession(
     // ── the wire ──
 
     private fun post(namespace: String, destination: String, body: JsonObject) {
-        outbox.trySend(CastMessage(senderId, destination, namespace, body.toString()))
+        outbox.trySend { CastMessage(senderId, destination, namespace, body.toString()) }
     }
 
     private fun postRequest(namespace: String, destination: String, body: JsonObject) {
@@ -330,6 +342,7 @@ class CastSession(
             }
             CastNamespaces.RAVILO -> m.payloadUtf8?.let { _custom.tryEmit(it) }
             CastNamespaces.RAVILO_LOG -> m.payloadUtf8?.let { _notes.tryEmit(it) }
+            CastNamespaces.RAVILO_SYNC -> m.payloadUtf8?.let { syncSink?.invoke(it) }
         }
         val id = body?.let(CastParse::requestId) ?: return
         if (id == 0) return

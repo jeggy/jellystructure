@@ -30,6 +30,8 @@ object CastNamespaces {
     const val RAVILO = "urn:x-cast:dev.jellystructure.ravilo"
     /** 289 — the receiver's own notes on what its player did; text for a log, never state. */
     const val RAVILO_LOG = "urn:x-cast:dev.jellystructure.ravilo.log"
+    /** DEB-8494 (FR-4) — a film's sound on a speaker: ping/pong, the receiver's position reports, the TV's play/pause/seek/stop. The shapes are `shared`'s `SyncMessage`. */
+    const val RAVILO_SYNC = "urn:x-cast:dev.jellystructure.ravilo.sync"
 }
 
 const val PLATFORM_RECEIVER = "receiver-0"
