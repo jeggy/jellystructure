@@ -163,6 +163,26 @@ asserts that the first row is two lines, ▲ ▼ ✕ are displayed, the ⋯ is n
 `.aim-box`'s content box, so its own padding and border come off before the 598 px test. No rule depends on either window figure; the
 switch widths (680 px list, 598 px card) are what the CSS carries.
 
+## Amendment 2026-12-14 (DEB-8253) — the rating codes read at 4.5 : 1
+
+The codes on each row (`.rc-scale span`: `U`, `PG`, `12A` …) are drawn in `--ink-dim` on `--fill-2`. `--ink-dim` is a translucent
+ink, so it composites to **2.47 : 1** on dark and **1.74 : 1** on light, where the codes very nearly vanish. That is below AA's 4.5 : 1
+for text this size, at every width. The editor's original drawing, `design/app/settings.html`, drew them in `--ink-soft`: the production
+rule drifted from it. This is the same defect DEB-6348 fixed on the processing surfaces, and it takes the same ink.
+
+**FR-11 — The rating codes are `--ink-soft`.** The one `color` declaration in the `.rc-scale span` rule in `design/app/wf.css` changes
+from `var(--ink-dim)` to `var(--ink-soft)`. Nothing else in that rule changes: the chip keeps `--fill-2`, its font, size, padding and radius.
+That gives **5.95 : 1** dark (`#9aa0b4` on `#20242f`) and **5.47 : 1** light (`#5d6378` on `#f3f5fa`). The chip's background is opaque,
+so a top row's `--hi-soft` tint under it changes neither figure. `--ink-dim` itself is not touched: it is admin-wide. The grip ⠿
+(`.rc-grip`) is a non-text control on a separate question and also stays as it is. The rule is fenced in `scripts/check-mobile-css.sh`, as
+DEB-6348's were, because no layout check would notice a regression to `--ink-dim`.
+
+**FR-5, as amended again.** The codes' colour is the one thing on a desktop row that changes. Every position, size, gap and order that
+FR-5 pins stays as it is, and so does the 0.00 px identity check.
+
+No picture was drawn. The change is one declaration, moving to the ink the drawing already used and that `.rc-sys` beside it already uses,
+and the contrast is a measured figure.
+
 ## Stand-in order for tests and QA
 
 `GB, US, SE, NL, DK`: the round's cascade. It holds the longest name (*United Kingdom*), the longest board
@@ -181,8 +201,8 @@ Asked in the Decisions tab with the round's pictures inline on DEB-8241.
 
 ## Non-goals
 
-- **The code chips' contrast.** `.rc-scale span` on `--ink-dim` reads at 2.48 : 1 dark and 1.74 : 1 light, on
-  desktop too. That is DEB-8253, kept out of here because this file promises desktop does not change.
+- **The code chips' contrast**, at first. It was kept out of the original FRs because FR-5 promised desktop does not
+  change. It came in later as FR-11, in the 2026-12-14 amendment (DEB-8253).
 - **The house tap size and *+ Add region*'s height** (~30 px). Those belong to DEB-8244 and its round. If that
   round settles a size other than 44 px before this is built, the ⋯ and the menu items take that size.
 - **The Settings tab list and the Save button on a phone** belong to DEB-8240.
