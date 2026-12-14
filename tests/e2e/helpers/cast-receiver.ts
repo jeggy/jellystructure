@@ -107,7 +107,11 @@ export function fakeCafInitScript() {
     },
     addEventListener: noop,
     // 289 — the receiver's log channel (…ravilo.log) is kept apart: notes are text, never what a phone's state is built from.
-    addCustomMessageListener(ns: string, cb: (ev: any) => void) { if (!/\.log$/.test(ns)) w.__castCommand = (data: any) => cb({ data }); },
+    // DEB-8497 — the sync namespace has a listener of its own (the sound-for-a-TV mode); it must not take the Ravilo channel's place.
+    addCustomMessageListener(ns: string, cb: (ev: any) => void) {
+      if (/\.sync$/.test(ns)) w.__castSyncCommand = (data: any) => cb({ data });
+      else if (!/\.log$/.test(ns)) w.__castCommand = (data: any) => cb({ data });
+    },
     sendCustomMessage(ns: string, _sender: unknown, msg: any) { (/\.log$/.test(ns) ? w.__castNotes : w.__castSent).push(msg); },
     getDeviceCapabilities() { return { display_supported: !w.__castHeadless }; },
     start(opts: any) { w.__castStarted = opts; },
