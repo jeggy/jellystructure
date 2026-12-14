@@ -204,7 +204,7 @@ fun buildUnifiedTrackEditorShell(prefix: String, filePath: String): String {
             </span>
             <span class="spacer"></span>
             <span class="chip seeded" id="$prefix-guard" title="qBittorrent seeding guard active — edits blocked while this file is being seeded." style="display:none;">⛨ guard active</span>
-            <span class="mono tiny muted" id="$prefix-file">${fileName.esc()}</span>
+            <span class="mono tiny muted wrap-any" id="$prefix-file">${fileName.esc()}</span>
           </div>
           <hr class="dash" style="margin:12px 0;">
           <div class="trk-cols" style="display:grid;grid-template-columns:30px 30px 58px 1fr auto;gap:12px;align-items:center;padding:0 12px 8px;font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-dim);font-weight:600;">

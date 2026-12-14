@@ -26,12 +26,20 @@ async function login(page: Page) {
   await expect(page.locator("#page-content, .statgrid").first()).toBeVisible({ timeout: 15_000 });
 }
 
+// DEB-8568 (FR-7) — real titles carry unbroken tokens (a file name, a 32-hex Jellyfin id) that the stand-ins did not, and one such
+// token in a box with `overflow-wrap: normal` widened the page on 19 of 20 titles in Chrome on a phone.
+const LONG = "Example.Title.2001.1080p.BluRay.DDP5.1.x264-EXAMPLEGROUP-sample-name.mkv";
+const HISTORY = JSON.stringify([
+  { id: "h1", mediaId: FILM, timestamp: 1700000000, action: "metadata_edit", detail: `jellyfinId=${"8270f0000000000000000000000000ab".repeat(2)}`, revertable: false, beforeSnapshot: "" },
+  { id: "h2", mediaId: FILM, timestamp: 1700000100, action: "set_default", detail: `file=/fixture/title/${LONG}`, revertable: true, beforeSnapshot: "" },
+]);
+
 function media(id: string, kind: "MOVIE" | "TV_SHOW") {
   const episodes = kind === "TV_SHOW"
     ? [1, 2].map((n) => ({ filename: `Example S01E0${n}.mkv`, path: `/fixture/series/Example S01E0${n}.mkv`, seasonNumber: 1, episodeNumber: n, tracks: [], issueCount: 0 }))
     : [];
   return JSON.stringify({
-    id, title: "An Example Title With A Rather Long Name That Takes Two Lines", year: 2001, kind, path: "/fixture/title", jellyfinId: id,
+    id, title: "An Example Title With A Rather Long Name That Takes Two Lines", year: 2001, kind, path: kind === "MOVIE" ? `/fixture/title/${LONG}` : "/fixture/title", jellyfinId: id,
     tmdbId: 603, imdbId: "tt0000001", originalLanguage: "en", posterPath: null, backdropPath: null, overview: "An example overview.",
     tracks: [], episodes, issueCount: 0, scannedAt: 0,
     missingFromSource: true, missingSince: 1700000000, jellyfinLockData: true, jellyfinLockedFields: ["Name"],
@@ -62,6 +70,7 @@ async function stub(page: Page) {
   for (const id of [FILM, SERIES]) {
     const kind = id === FILM ? "MOVIE" : "TV_SHOW";
     await page.route(`**/api/media/${id}`, (r) => r.fulfill({ contentType: "application/json", body: media(id, kind) }));
+    await page.route(`**/api/media/${id}/history`, (r) => r.fulfill({ contentType: "application/json", body: HISTORY }));
     await page.route(`**/api/media/${id}/drift`, (r) => r.fulfill({ contentType: "application/json", body: DRIFT }));
     await page.route(`**/api/media/${id}/refresh`, (r) => r.fulfill({ contentType: "application/json", body: REFRESH }));
   }
@@ -180,6 +189,13 @@ test.describe.serial("The admin title page on a phone (DEB-8242)", () => {
         expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
         expect(box.y).toBeGreaterThanOrEqual(0);
         expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+        // DEB-8568 (FR-5): the menu's top clears the sticky top bar. Chrome's URL bar makes `100vh` taller than the visible viewport, so
+        // the menu's height has to be in `dvh`; the rule is checked as CSS because a headless run has no URL bar to show it.
+        const bar = await page.locator(".app-topbar").first().boundingBox();
+        if (bar) expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+        expect(await menu.evaluate((m) => [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules]; } catch { return []; } })
+          .flatMap((r) => r instanceof CSSMediaRule ? [...r.cssRules] : [r])
+          .some((r) => r instanceof CSSStyleRule && r.selectorText?.includes(".pb-more .menu") && r.cssText.includes("100dvh")))).toBeTruthy();
         // no sub-line runs off the menu's edge
         const wide = await menu.evaluate((m) => [...m.querySelectorAll(".mi-sub")].filter((s) => s.getBoundingClientRect().right > m.getBoundingClientRect().right + 1).length);
         expect(wide).toBe(0);

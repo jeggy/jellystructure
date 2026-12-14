@@ -190,6 +190,18 @@ check "$APP" "back row aligns on the first baseline on a phone, DEB-8271 FR-4" \
 check "$DETAIL" "a series' episode row takes two lines on a phone, DEB-8271 FR-11" \
   ".ep-toggle-row.ep-one { flex-wrap: wrap; row-gap: 7px; }"
 
+# DEB-8568 (DEB-8291, FR-5) — the ⋯ menu's height is in `dvh`. `100vh` is the LARGE viewport on Android
+# Chrome, so with the URL bar showing the menu was 80 px taller than the screen and its top sat under
+# the sticky top bar. The `vh` line before it is the fallback for a browser that lacks `dvh`.
+check "$APP" "the ⋯ menu's height follows the visible viewport, DEB-8568 FR-5" \
+  "max-height: calc(100dvh - 110px);"
+check "$APP" "an unbroken token may break anywhere (.wrap-any), DEB-8568 FR-7" \
+  ".wrap-any { overflow-wrap: anywhere; min-width: 0; }"
+check "src/wasmJsMain/kotlin/dev/jellystructure/ui/MediaDetail.kt" "a History row's text breaks anywhere, DEB-8568 FR-7" \
+  '<div class="wrap-any" style="flex:1;">'
+check "src/wasmJsMain/kotlin/dev/jellystructure/ui/TrackEditor.kt" "the Tracks file name breaks anywhere, DEB-8568 FR-7" \
+  '<span class="mono tiny muted wrap-any" id="$prefix-file">'
+
 # ---- wf.css --------------------------------------------------------------------------------------
 # Phase 117/146 — dashboard "Needs your attention" breakdown grid.
 check "$WF" "dashboard attention breakdown (.attn-breakdown)" ".attn-breakdown {"

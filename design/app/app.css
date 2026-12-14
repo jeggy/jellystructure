@@ -210,7 +210,9 @@
   .pagebar > .pb-more .menu {
     position: fixed; inset: auto 14px 14px auto;
     width: auto; min-width: 244px; max-width: calc(100vw - 28px);
-    max-height: calc(100vh - 110px); overflow: auto;
+    /* `dvh` second: Android Chrome's `100vh` is the large viewport, so with the URL bar showing the menu
+       was ~80 px taller than the screen and its top 38 px sat under the sticky top bar (DEB-8568, FR-5). */
+    max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); overflow: auto;
   }
 
   /* ⋯ is the page's only other control and a `.btn.ghost` is transparent with no border: beside a

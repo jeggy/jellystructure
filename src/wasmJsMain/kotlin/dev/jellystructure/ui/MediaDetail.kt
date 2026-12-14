@@ -3067,7 +3067,7 @@ private suspend fun loadHistory(id: String, container: Element? = null, scope: C
         } else ""
         """<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);align-items:center;">
              <span class="muted tiny" style="width:160px;flex-shrink:0;">${formatTimestamp(entry.timestamp.toDouble() * 1000.0)}</span>
-             <div style="flex:1;">
+             <div class="wrap-any" style="flex:1;">
                <span class="chip" style="font-size:.72rem;">$actionLabel</span>
                <span class="muted tiny" style="margin-left:6px;">${entry.detail.esc()}</span>
              </div>
