@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<!-- Play counts on Ravilo music — the directions doc. Self-contained: what is fixed, the named
+     directions, how they compare, every state the recommended direction holds, the decided rows and
+     the new strings. Shape follows design/ravilo/Mobile Player - Directions.html. Pictures are the
+     round's own PNGs, by relative path; nothing here loads anything off this host. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Play counts on Ravilo music — directions</title>
+<style>
+  @font-face { font-family:'Sora'; font-weight:400; font-display:block; src:url('../../app/fonts/sora.woff2') format('woff2'); }
+  @font-face { font-family:'Sora'; font-weight:600; font-display:block; src:url('../../app/fonts/sora.woff2') format('woff2'); }
+  @font-face { font-family:'Space Grotesk'; font-weight:700; font-display:block; src:url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+  @font-face { font-family:'JetBrains Mono'; font-weight:700; font-display:block; src:url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+  :root { --ink:#12141b; --ink-2:#262a35; --line:#cfd2da; --ok:#1d6b4a; --bad:#9b2334; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:40px 36px 90px; background:#e9eaee; color:var(--ink);
+         font-family:'Sora',sans-serif; font-size:15px; line-height:1.55; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  h1 { font-family:'Space Grotesk',sans-serif; font-size:34px; line-height:1.12; letter-spacing:-.01em; margin:0 0 6px; }
+  h2 { font-family:'Space Grotesk',sans-serif; font-size:23px; letter-spacing:-.01em; margin:46px 0 10px;
+       padding-top:18px; border-top:1px solid var(--line); }
+  h3 { font-family:'Space Grotesk',sans-serif; font-size:17px; margin:26px 0 8px; }
+  p { margin:0 0 12px; max-width:900px; text-wrap:pretty; color:var(--ink-2); }
+  p.lede { font-size:17px; color:var(--ink); }
+  b, strong { color:var(--ink); }
+  code, .k { font-family:'JetBrains Mono',monospace; font-size:12.5px; font-weight:700; }
+  table { border-collapse:collapse; margin:14px 0 18px; font-size:13.5px; background:#f4f5f8; }
+  th, td { border:1px solid var(--line); padding:7px 11px; text-align:left; vertical-align:top; color:var(--ink-2); }
+  th { background:#dfe1e8; color:var(--ink); font-weight:600; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .yes { color:var(--ok); font-weight:600; } .no { color:var(--bad); font-weight:600; }
+  .pick { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
+          background:#1d6b4a; color:#fff; padding:3px 8px; border-radius:5px; vertical-align:3px; margin-left:8px; }
+  .drop { background:#9b2334; }
+  figure { margin:0; }
+  .strip { display:flex; flex-wrap:wrap; gap:20px; margin:14px 0 6px; align-items:flex-start; }
+  .strip figure { width:300px; }
+  .strip.wide figure { width:560px; }
+  .strip img { width:100%; display:block; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .strip figcaption { font-size:12.5px; line-height:1.4; color:var(--ink-2); margin-top:6px; }
+  .strip figcaption b { display:block; font-family:'JetBrains Mono',monospace; font-size:10.5px;
+                        letter-spacing:.05em; text-transform:uppercase; color:var(--ink); }
+  ul { margin:0 0 14px; padding-left:20px; color:var(--ink-2); max-width:900px; }
+  li { margin-bottom:5px; }
+  .note { border-left:3px solid #7b6ef0; padding:2px 0 2px 14px; margin:14px 0 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Play counts on Ravilo music</h1>
+<p class="lede">Songs, albums and artists, on the phone and on the desktop. The number is <b>how many
+times this viewer has played it</b> — a song shows its own plays, an album or an artist shows the sum
+of its songs'. Drawn, rendered and measured 2026-12-14 for <span class="k">DEB-8515</span>.</p>
+
+<h2>What is fixed before anything is drawn</h2>
+<ul>
+  <li><b>A song never played shows nothing</b>, not <code>0</code>.</li>
+  <li><b>Nothing may depend on a count being present.</b> A new app can talk to an old server, which
+      sends no count — a row without one must look exactly like today's row.</li>
+  <li><b>The sort already exists.</b> <i>Most played</i> is in the sort sheet today and already orders
+      by the viewer's plays. This work only makes the number visible. The sheet is unchanged.</li>
+  <li><b>One copy of every song.</b> A song on several releases is one row, and its count is all its
+      copies' plays summed.</li>
+  <li><b>Ties</b> under <i>Most played</i> fall A–Z. Most of a library is 0, so the tail is drawn.</li>
+  <li><b>Whole numbers with the locale's grouping</b> — <code>1,204</code> English, <code>1.204</code>
+      Danish and Faroese. Never <code>1.2k</code>.</li>
+  <li>Type is Space Grotesk (display) · Sora (UI), by the constitution. No new family, no new shape.</li>
+</ul>
+
+<h2>The two options, and how little separates them</h2>
+<p><b>Option A</b> puts the count on every song row in every list, and on cards only while the list is
+sorted by plays. <b>Option B</b> puts it only where the list is ordered by plays. Comparing the two
+options' screen markup state by state (<code>measure.mjs</code> § 4), <b>nine of the thirteen states
+are identical</b>. They differ in four places, and all four are one question:</p>
+
+<div class="note"><b>Does a list that is <i>not</i> ordered by plays show the number?</b></div>
+
+<table>
+  <tr><th>State</th><th>Option A</th><th>Option B</th><th>Same?</th></tr>
+  <tr><td>Browse ▸ Songs / Albums / Artists, <i>Most played</i></td><td>count</td><td>count</td><td class="yes">identical</td></tr>
+  <tr><td>Artist page ▸ Songs (already by plays)</td><td>count</td><td>count</td><td class="yes">identical</td></tr>
+  <tr><td>Desktop Songs / Albums, <i>Most played</i></td><td>count</td><td>count</td><td class="yes">identical</td></tr>
+  <tr><td>Browse ▸ Songs, <i>Recently added</i></td><td>count</td><td>today</td><td class="no">differs</td></tr>
+  <tr><td>The album's tracklist, phone (and at 360 dp)</td><td>count</td><td>today</td><td class="no">differs</td></tr>
+  <tr><td>The album's tracklist, desktop</td><td>count</td><td>today</td><td class="no">differs</td></tr>
+</table>
+
+<div class="strip wide">
+  <figure><img src="png/play-counts-aurora-a-songs-added.png" alt="Option A, Recently added, counts still on the rows">
+    <figcaption><b>a-songs-added</b>Option A in a sort that is not by plays: — · 1 play · 214 plays · 12 plays · 87 plays · —. Three rows with, three without, in no pattern.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-songs-added.png" alt="Option B, Recently added, today's rows">
+    <figcaption><b>b-songs-added</b>Option B: today's row, unchanged.</figcaption></figure>
+</div>
+
+<h2>The figure — three directions drawn<span class="pick">F3 recommended</span></h2>
+
+<h3>F1 · the word at the row's right<span class="pick drop">declined</span></h3>
+<p>The brief's lean. It is <code>flex:none</code> in <code>.ln</code>, so the <b>title column is the
+only thing that can give</b>. There is no width-driven fold in this row to spend instead: the version
+chips fold at a fixed two, and <i>Bonus</i> never folds.</p>
+<div class="strip">
+  <figure><img src="png/play-counts-aurora-fig-f1.png" alt="F1 at 412 dp"><figcaption><b>fig-f1</b>412 dp, English. The chipped row keeps 46 of the 103 px its title wants.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-fig-f1-360.png" alt="F1 at 360 dp"><figcaption><b>fig-f1-360</b>360 dp. The chipped row has <b>no title at all</b> — “Remix Bonus 12 plays 5:12 ⋯”, and the Bonus chip is clipped too.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-fig-f1-da.png" alt="F1 in Danish"><figcaption><b>fig-f1-da</b>412 dp, Danish. <code>214 afspilninger</code> is 104 px where <code>214 plays</code> is 61, and the title is down to one character. The longest string breaks F1 on the <b>wide</b> phone.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-fig-f1-dim.png" alt="F1 in --ink-dim"><figcaption><b>fig-f1-dim</b>The brief's “dim meta style”, drawn so it can be compared. Measured <b>4.13:1</b> on aurora — it fails AA at 12.5 px.</figcaption></figure>
+</div>
+
+<h3>F2 · a small play glyph and the bare number<span class="pick drop">declined</span></h3>
+<p>The most compact of the three (37 px against F1's 61), language-free and column-alignable. But a
+filled triangle beside a duration reads as a <b>control</b>, and on the tracklist it lands beside the
+lyrics mark and the length — three small marks in a row. It still costs 33 px of title where F3 costs
+none.</p>
+<div class="strip">
+  <figure><img src="png/play-counts-aurora-fig-glyph.png" alt="F2 on Browse Songs"><figcaption><b>fig-glyph</b>412 dp.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-fig-tr-glyph.png" alt="F2 on the tracklist"><figcaption><b>fig-tr-glyph</b>On the tracklist at 360 dp: glyph, lyrics mark, length.</figcaption></figure>
+</div>
+
+<h3>F3 · in the meta line the row already has<span class="pick">recommended</span></h3>
+<p><code>.mu-song</code> already carries <i>Artist — Album</i>. The figure joins that line as a
+<code>flex:none</code> segment, so the <b>artist—album part gives way and the figure never does</b>.
+It costs the song title <b>nothing</b> — 103 px of 103 at 412 dp, 57 of 57 at 360, English and
+Danish, identical to today. The album tracklist has no meta line, so there F3 is F1; see the next
+section, which is why option B matters.</p>
+<div class="strip">
+  <figure><img src="png/play-counts-aurora-today-songs-412.png" alt="today at 412"><figcaption><b>today-songs-412</b>Today, no counts. The control every frame is diffed against.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-fig-f3.png" alt="F3 at 412"><figcaption><b>fig-f3</b>F3 at 412 dp. Every title full; the album name's tail gives way instead.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-today-songs-360.png" alt="today at 360"><figcaption><b>today-songs-360</b>Today at 360 dp — already “Slow …”.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-fig-f3-360.png" alt="F3 at 360"><figcaption><b>fig-f3-360</b>F3 at 360 dp — the same “Slow …”. The count is free.</figcaption></figure>
+</div>
+
+<h3>How much of the title survives</h3>
+<p>The chipped row (<i>Slow Weather</i>, Remix + <i>Bonus</i>), px of title shown out of the 103 px it
+wants. Measured, not asserted — <code>measure.mjs</code> § 2.</p>
+<table>
+  <tr><th>Width / language</th><th class="n">today</th><th class="n">F1</th><th class="n">F2</th><th class="n">F3</th></tr>
+  <tr><td>412 dp, English</td><td class="n">103</td><td class="n">46</td><td class="n">70</td><td class="n"><b>103</b></td></tr>
+  <tr><td>412 dp, <b>Danish</b></td><td class="n">103</td><td class="n"><b>3</b></td><td class="n">—</td><td class="n"><b>103</b></td></tr>
+  <tr><td>360 dp, English</td><td class="n">57</td><td class="n"><b>0</b></td><td class="n">—</td><td class="n"><b>57</b></td></tr>
+</table>
+
+<h3>The contrast of the figure</h3>
+<p>AA normal text needs 4.5:1; the figure is 12.5–13 px. The brief's <code>--ink-dim</code> fails on
+two of four skins on the phone and on <b>all four</b> on the desktop's striped row, so the figure is
+<code>--ink-soft</code> everywhere.</p>
+<table>
+  <tr><th>Skin</th><th>Surface</th><th class="n">--ink-dim</th><th class="n">--ink-soft</th></tr>
+  <tr><td>aurora</td><td>phone row on --bg</td><td class="n no">4.13</td><td class="n yes">9.48</td></tr>
+  <tr><td>midnight</td><td>phone row on --bg</td><td class="n no">4.33</td><td class="n yes">10.14</td></tr>
+  <tr><td>noir</td><td>phone row on --bg</td><td class="n yes">4.58</td><td class="n yes">10.96</td></tr>
+  <tr><td>daylight</td><td>phone row on --bg</td><td class="n yes">4.62</td><td class="n yes">7.85</td></tr>
+  <tr><td>aurora</td><td>desktop striped row</td><td class="n no">3.96</td><td class="n yes">9.09</td></tr>
+  <tr><td>midnight</td><td>desktop striped row</td><td class="n no">4.13</td><td class="n yes">9.68</td></tr>
+  <tr><td>noir</td><td>desktop striped row</td><td class="n no">4.42</td><td class="n yes">10.57</td></tr>
+  <tr><td>daylight</td><td>desktop striped row</td><td class="n no">4.40</td><td class="n yes">7.47</td></tr>
+</table>
+
+<h2>What option A costs where option B does not reach</h2>
+<div class="strip">
+  <figure><img src="png/play-counts-aurora-a-tight-tr-360.png" alt="A, album tracklist at 360"><figcaption><b>a-tight-tr-360</b>Option A, 360 dp: two of six titles cut — <i>Harbour St…</i> and <i>Slo…</i>. The tracklist has no meta line, so F3 cannot help here.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-tight-tr-360.png" alt="B, album tracklist at 360"><figcaption><b>b-tight-tr-360</b>Option B, 360 dp: today. Nothing cut.</figcaption></figure>
+</div>
+<div class="strip wide">
+  <figure><img src="png/play-counts-aurora-a-album-desk.png" alt="A, desktop album page"><figcaption><b>a-album-desk</b>Option A on the desktop album page: <b>214</b> and <b>12</b> with no header over them — that list has no header row today. It reads as another duration.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-album-desk.png" alt="B, desktop album page"><figcaption><b>b-album-desk</b>Option B: today. No column, no header, nothing moved.</figcaption></figure>
+</div>
+
+<h2>Every state the recommended direction holds</h2>
+<p>Option B with F3, aurora. All thirteen states are in <code>png/</code> for both options, in aurora,
+midnight and noir, with daylight probed.</p>
+<div class="strip">
+  <figure><img src="png/play-counts-aurora-b-songs-played.png" alt="Browse Songs, Most played"><figcaption><b>1 · Browse ▸ Songs</b><i>Most played</i>. Row 1 playing; rows 5 and 6 are the 0-play tail in A–Z order and show nothing.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-albums-played.png" alt="Browse Albums"><figcaption><b>2 · Browse ▸ Albums</b>The card's second line reads <i>Artist · N plays</i>; the 0-play card keeps its year.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-artists-played.png" alt="Browse Artists"><figcaption><b>3 · Browse ▸ Artists</b>The count replaces the album count; the 0-play card keeps “1 album”.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-songs-added.png" alt="Recently added"><figcaption><b>4 · Recently added</b>Today, unchanged.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-album-page.png" alt="Album page"><figcaption><b>5 · The album page</b>Today, unchanged.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-artist-page.png" alt="Artist page"><figcaption><b>6 · The artist page</b>The five <i>Songs</i> are ordered by plays already, so they carry the count.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-tight-song-360.png" alt="tightest row 360"><figcaption><b>7b · 360 dp, the tightest Browse row</b>Remix + <i>Bonus</i> + 5:12 + ⋯ and a count. “Slow …” — exactly today's width.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-big-360.png" alt="big number 360"><figcaption><b>8 · 1,204 plays at 360 dp</b>Whole and grouped.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-songs-da.png" alt="Danish"><figcaption><b>9 · Danish</b><i>Mest afspillet</i> · <code>214 afspilninger</code> · <code>1 afspilning</code>. Every title full.</figcaption></figure>
+</div>
+<div class="strip wide">
+  <figure><img src="png/play-counts-aurora-b-songs-desk.png" alt="Desktop songs"><figcaption><b>10 · Desktop ▸ Songs</b>A right-aligned <b>Plays</b> column before the length; the header carries the word once. 0-play cells are empty.</figcaption></figure>
+  <figure><img src="png/play-counts-aurora-b-albums-desk.png" alt="Desktop albums"><figcaption><b>11 · Desktop ▸ Albums</b>Same card line as the phone.</figcaption></figure>
+</div>
+
+<h3>The skins</h3>
+<div class="strip">
+  <figure><img src="png/play-counts-midnight-b-songs-played.png" alt="midnight"><figcaption><b>midnight</b></figcaption></figure>
+  <figure><img src="png/play-counts-noir-b-songs-played.png" alt="noir"><figcaption><b>noir</b>The chips keep their own hues; the accent is amber.</figcaption></figure>
+  <figure><img src="png/play-counts-daylight-a-songs-played.png" alt="daylight"><figcaption><b>daylight</b>Probed, not one of the three music skins: <code>ravilo-music.css</code> re-skins noir and midnight, and daylight reaches music from the phone's own tokens.</figcaption></figure>
+</div>
+
+<h2>Decided rows</h2>
+<table>
+  <tr><th>Row</th><th>Decision</th></tr>
+  <tr><td>Where the count appears</td><td><b>Option B</b> — only where the list is ordered by plays, plus cards while sorted by plays</td></tr>
+  <tr><td>The figure, <code>.mu-song</code></td><td>In the meta line: <code>Artist — Album · 214 plays</code>, the figure <code>flex:none</code></td></tr>
+  <tr><td>The figure, <code>.mu-tr</code></td><td>Right of the title, left of the lyrics mark and length (no meta line exists there)</td></tr>
+  <tr><td>The figure, desktop</td><td>A right-aligned <b>Plays</b> column, 84 px, before the length; bare number, word in the header</td></tr>
+  <tr><td>Colour</td><td><code>--ink-soft</code>, never <code>--ink-dim</code> (measured)</td></tr>
+  <tr><td>Zero</td><td>Nothing. On a card, the line falls back to today's (year / album count)</td></tr>
+  <tr><td>No count from the server</td><td>Identical to zero: today's row, today's card</td></tr>
+  <tr><td>Card line while sorted by plays</td><td>The whole <code>.s</code> line lifts to <code>--ink-soft</code>, so it stays one colour</td></tr>
+  <tr><td>Grouping</td><td>Tabled per language, never <code>toLocaleString</code> (Chromium has no Faroese locale)</td></tr>
+  <tr><td>Row heights</td><td>Unchanged: phone <code>.mu-song</code> 62, <code>.mu-tr</code> 54, desktop 38 (measured)</td></tr>
+</table>
+
+<h2>New strings</h2>
+<table>
+  <tr><th>Key</th><th>English</th><th>Danish</th><th>Faroese (draft)</th></tr>
+  <tr><td><code>music.plays_n</code></td><td>{n} plays</td><td>{n} afspilninger</td><td>{n} spæl</td></tr>
+  <tr><td><code>music.plays_one</code></td><td>1 play</td><td>1 afspilning</td><td>1 spæl</td></tr>
+  <tr><td><code>music.plays_col</code></td><td>Plays</td><td>Afspilninger</td><td>Spæl</td></tr>
+</table>
+<p>Shipped strings win and are unchanged: <code>music.sort_played</code> is already <i>Most played</i> /
+<i>Mest afspillet</i> / <i>Mest spælt</i>. <b>The Faroese is a draft</b> — <code>spæl</code> as a
+count-noun is terse and fits the column; <code>spælt {n} ferðir</code> is the natural alternative and
+~40 px longer. Worth one line from someone who speaks it.</p>
+
+<h2>Still open</h2>
+<ul>
+  <li><b>The choice</b>, as one question: does a list that is not ordered by plays show the number?</li>
+  <li><b>The album's arithmetic.</b> The brief's tracklist (214, 12, 0, 0, 3, 0) cannot hold with
+      <i>Slow Weather</i> at 12, at track 3, and the album at 226 — 214 + 12 is exactly 226. The
+      3-play track is dropped; restoring it makes the album and the artist <b>229</b> in four places.</li>
+  <li><b>The desktop sort pill</b> is in the spec excerpt and not in the mockup. If it is not shipped
+      either, the desktop half needs it before a Plays column means anything.</li>
+  <li><b>The Faroese string.</b></li>
+  <li><b><code>--ink-dim</code> fails AA on the desktop striped row in all four skins</b> — shipped,
+      measured here, separate work.</li>
+</ul>
+
+<p style="margin-top:34px;font-size:13px;color:var(--ink-2)">Full findings, the measurements and what
+only the pictures showed: <code>REPORT.md</code> beside this file.</p>
+
+</div>
+</body>
+</html>

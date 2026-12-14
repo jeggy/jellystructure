@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<!--
+  PLAY COUNTS ON RAVILO MUSIC — the phone frames.
+
+  Not a mockup of a mockup and not a capture. Every element below is the markup the shipped phone
+  builders write, with the household's data replaced by the brief's invented stand-ins, and the
+  production stylesheets LINKED (design/PROCESS.md § 3) so every token, component and font in the
+  pictures is the production one.
+
+  Sources, as of this commit:
+    design/ravilo/mobile/ravilo-phone-markup.js            the bezel + .screen / .statusbar / .appbar / .bnav
+    design/ravilo/mobile/ravilo-music.js:60   cover        .mu-cv + the wordmark fallback
+                                        :71   acard        the album card
+                                        :72   arc          the artist card
+                                        :78   songRow      .mu-song  — the mixed list row (has a cover and a meta line)
+                                        :176  paintSort    the sort pill in the app bar's page slot
+                                        :232  trRow        .mu-tr    — the tracklist row (has a number and a lyrics mark)
+                                        :252  albumHTML    the album page
+                                        :273  artistHTML   the artist page
+    design/ravilo/mobile/ravilo-versions.js:9 chips        the version chips, folded at two with +N
+    design/ravilo/mobile/ravilo-editions.js:24 bonus       Bonus — appended after the chips, never folded,
+                                                           and drawn on every row EXCEPT the one on its own album page
+    design/ravilo/ravilo-i18n.js:487-538                   every shipped string quoted in data.js
+
+  Query:  ?skin=aurora|midnight|noir|graphite|daylight   (default aurora)
+
+  What this document does NOT carry, so the frames are shorter than the live screens: the cast
+  button's server-pushed states, the now-playing mini bar, the queue sheet, Genres and Playlists
+  chips' own pages, and the album page's Singles & B-sides block. None of them is a song row, a
+  card or a count.
+-->
+<html class="pc-canvas" lang="en">
+<head>
+<meta charset="utf-8">
+<title>Play counts — the phone</title>
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-mobile-player.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-music.css">
+<link rel="stylesheet" href="round.css">
+<script src="data.js"></script>
+</head>
+<body>
+<div class="pc-head">
+  <h1>Play counts on Ravilo music — the phone</h1>
+  <p>Option <b>A</b> puts the count on every song row in every list and on the cards only while the list is
+  sorted by <i>Most played</i>. Option <b>B</b> puts it only where the list is ordered by plays. A song never
+  played shows <b>nothing</b>, not &ldquo;0&rdquo;. Every number comes from <code>data.js</code>.</p>
+</div>
+<div class="pc-set" id="set"></div>
+
+<script>
+(function () {
+  const P = window.PC;
+  const U = new URLSearchParams(location.search);
+  const skin = U.get('skin') || 'aurora';
+  document.documentElement.setAttribute('data-skin', skin);
+  if (skin === 'daylight') document.documentElement.setAttribute('data-appearance', 'light');
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const S = l => P.S[l];
+
+  /* ---- glyphs, from ravilo-music.js:27 G ---- */
+  const G = {
+    more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>',
+    lyr: '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h9M4 16h6"/><circle cx="17.5" cy="16.5" r="2.5"/><path d="M20 16.5V8l-2 1"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.5c5 0 6 10 11 10H21"/><path d="M3 17h3.5c2 0 3.2-1.6 4.2-3.5M14 8.5c1-1 2-1.5 3.5-1.5H21"/><path d="M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/></svg>',
+    listen: '<svg viewBox="0 0 24 24"><circle cx="7.5" cy="17.5" r="2.8"/><path d="M10.3 17.5V5.5l9.2-2v12"/><circle cx="16.7" cy="15.5" r="2.8"/></svg>',
+    browse: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+    nowp: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 15.5v-3M11 15.5V9M13.5 15.5v-5M16 15.5v-2"/></svg>',
+    queue: '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M16 14l5 3.2-5 3.2z"/></svg>',
+    chevd: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+    tri: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5l12 7.5-12 7.5z"/></svg>'
+  };
+
+  /* =======================================================================================
+     THE FIGURE — one function, four treatments, so a picture cannot disagree with the report.
+     fig: 'f1'   the word at the row's right, --ink-soft              (the brief's lean)
+          'dim'  the same, in --ink-dim                              (the measured reject)
+          'glyph' a small play triangle + the bare number
+          'f3'   in the meta line where the row has one (.mu-song only; on .mu-tr it is f1)
+     n === 0 ⇒ NOTHING. An old server sends no count at all ⇒ pass null, also nothing.
+     ======================================================================================= */
+  function figure(n, lang, fig) {
+    if (n == null || n === 0) return '';
+    if (fig === 'glyph') return '<span class="pc glyph">' + G.tri + P.fmtN(n, lang) + '</span>';
+    return '<span class="pc' + (fig === 'dim' ? ' dim' : '') + '">' + esc(S(lang).playsN(n)) + '</span>';
+  }
+
+  /* ---- cover: ravilo-music.js:60. Always the wordmark fallback here — never a real cover. ---- */
+  const cover = (title, cls) => '<div class="mu-cv' + (cls ? ' ' + cls : '') + '" style="' + P.wordmarkStyle(title) + '"><span class="wm">' + esc(title) + '</span></div>';
+
+  /* ---- the version chips: ravilo-versions.js:9, folded at two, Bonus after them (editions.js:24) ---- */
+  function chips(x, withBonus) {
+    const ks = x.chips || [];
+    if (!ks.length && !(withBonus && x.bonus)) return '';
+    const sh = ks.slice(0, 2), more = ks.length - sh.length;
+    return '<span class="rv-vb">' + sh.map(([l, c]) => '<span class="rv-v" style="--c:hsl(' + c + ' 70% 56%)">' + esc(l) + '</span>').join('')
+      + (more ? '<span class="rv-vm">+' + more + '</span>' : '')
+      + (withBonus && x.bonus ? '<span class="rv-bonus">Bonus</span>' : '') + '</span>';
+  }
+
+  /* ---- .mu-song — ravilo-music.js:78. Browse ▸ Songs, Recently played, search, the artist page. ---- */
+  function songRow(x, o) {
+    o = o || {}; const lang = o.lang || 'en';
+    const n = o.count ? x.plays : null;
+    const inMeta = o.fig === 'f3' && n;
+    const ch = chips(x, true);
+    const title = ch ? '<span class="rv-tt">' + esc(x.title) + '</span>' + ch : esc(x.title);
+    const who = esc(x.artist + (x.feat ? ' feat. ' + x.feat : '') + ' — ' + x.album);
+    const sub = inMeta
+      ? '<span class="pc-grow">' + who + '</span><span class="pc">&nbsp;· ' + esc(S(lang).playsN(n)) + '</span>'
+      : who;
+    return '<div class="mu-song' + (x.playing ? ' on' : '') + '">' + cover(x.album, 'sm')
+      + '<div class="b"><div class="t">' + title + '</div><div class="s' + (inMeta ? ' pc-meta' : '') + '">' + sub + '</div></div>'
+      + '<span class="ln">' + (inMeta ? '' : figure(n, lang, o.fig || 'f1')) + P.fmtLen(x.len) + '</span>'
+      + '<button class="mu-more" aria-label="More">' + G.more + '</button></div>';
+  }
+
+  /* ---- .mu-tr — ravilo-music.js:232. The album page's tracklist; no Bonus on its own album page. ---- */
+  function trRow(x, o) {
+    o = o || {}; const lang = o.lang || 'en';
+    const n = o.count ? x.plays : null;
+    const ch = chips(x, false);
+    const inner = '<span class="rv-tt">' + esc(x.title) + '</span>' + ch;
+    return '<div class="mu-tr' + (x.playing ? ' on' : '') + '"><span class="n">'
+      + (x.playing ? '<span class="mu-bars paused"><i></i><i></i><i></i></span>' : x.n) + '</span>'
+      + '<span class="t">' + inner + '</span>'
+      + '<span class="ln">' + figure(n, lang, o.fig === 'f3' ? 'f1' : (o.fig || 'f1'))
+      + (x.lyrics ? '<span class="ly" title="' + esc(S(lang).lyricsTitle) + '">' + G.lyr + '</span>' : '') + P.fmtLen(x.len) + '</span>'
+      + '<button class="mu-more" aria-label="More">' + G.more + '</button></div>';
+  }
+
+  /* ---- the cards — ravilo-music.js:71 acard (grid form, :150) and :72 arc (grid form, :151) ---- */
+  /* A card with no count falls back to what it says today (the year / the album count) — never "0
+     plays", and never an empty half-line. This is the same rule as a row: no count ⇒ today's card. */
+  const acard = (a, o) => { const on = !!(o && o.count && a.plays);
+    return '<div class="mu-acard">' + cover(a.title)
+      + '<div class="t">' + esc(a.title) + '</div>'
+      + '<div class="s' + (on ? ' pc-line' : '') + '">' + esc(a.artist) + ' · ' + (on ? esc(S(o.lang || 'en').playsN(a.plays)) : a.year) + '</div></div>'; };
+  const arc = (r, o) => { const on = !!(o && o.count && r.plays);
+    return '<div class="mu-arc"><div class="c" style="' + P.artistStyle(r.hue) + '">' + esc(initials(r.name)) + '</div>'
+      + '<div class="t">' + esc(r.name) + '</div>'
+      + '<div class="s' + (on ? ' pc-line' : '') + '">' + (on ? esc(S(o.lang || 'en').playsN(r.plays)) : esc(S((o && o.lang) || 'en').albumsN(r.albums))) + '</div></div>'; };
+  const initials = n => String(n).replace(/[^\p{L}\s]/gu, '').split(/\s+/).filter(Boolean).map(s => s[0]).slice(0, 2).join('').toUpperCase();
+
+  /* ---- chrome ---- */
+  const sortPill = lab => '<button class="mu-sortpill">' + esc(lab) + G.chevd + '</button>';
+  const playAll = lab => '<span class="mu-pa top"><button class="a">' + G.play + esc(lab) + '</button><button class="b">' + G.chevd + '</button></span>';
+  const metaRow = (txt, lang) => '<div class="mu-meta mu-parow"><span>' + esc(txt) + '</span>' + playAll(S(lang).playAll) + '</div>';
+  const tabs = (on, lang) => '<div class="tabs discsegs">' + ['artists', 'albums', 'songs', 'genres']
+    .map(k => '<div class="tab' + (k === on ? ' on' : '') + '">' + esc(S(lang)[k]) + '</div>').join('') + '</div>';
+
+  /* Every SVG id is minted from a counter — design/PROCESS.md § "Two traps": Chromium will not
+     resolve a paint server defined inside a display:none subtree, and a document with many frames
+     has them. gid() is used for every gradient below. */
+  let GID = 100;
+  const gid = () => 'pcg' + (++GID);
+  function mark() {
+    const id = gid();
+    return '<svg class="mark" viewBox="12 20 76 76" aria-hidden="true"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>'
+      + '<path d="M22 52 C22 24 78 24 78 52 C66 45 59 45 50 49 C41 45 34 45 22 52 Z" fill="url(#' + id + ')"/>'
+      + '<g stroke="url(#' + id + ')" stroke-width="4.5" stroke-linecap="round" fill="none"><path d="M33 51 q-5 12 1 20 q5 8 0 14" opacity=".9"/><path d="M44 52 q-4 13 1 21 q4 9 0 13" opacity=".72"/><path d="M56 52 q4 13 -1 21 q-4 9 0 13" opacity=".72"/><path d="M67 51 q5 12 -1 20 q-5 8 0 14" opacity=".9"/></g></svg>';
+  }
+
+  const statusbar = '<div class="statusbar"><span>9:41</span><span class="ic">'
+    + '<svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.5" y="4.5" width="3" height="7.5" rx="1"/><rect x="9" y="2" width="3" height="10" rx="1"/><rect x="13.5" y="0" width="3" height="12" rx="1"/></svg>'
+    + '<svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="1" y="1" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5" fill="none"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.5" fill="currentColor"/><rect x="22.5" y="4" width="1.6" height="4" rx=".8" fill="currentColor" fill-opacity=".6"/></svg>'
+    + '</span></div>';
+
+  /* the music mode's bottom bar — ravilo-music.js:52, the shipped default (q.j2 = 'cnp') */
+  function bnav(on, lang, width) {
+    const items = [['listen', S(lang).listen, G.listen], ['browse', S(lang).browse, G.browse], ['nowp', S(lang).playing, G.nowp], ['queue', S(lang).queue, G.queue]];
+    const i = items.findIndex(x => x[0] === on);
+    /* a % inside translateX() resolves against the ELEMENT's own width, not its parent's, so the
+       pill's offset is computed in px from the frame's width. It was drawn over the wrong item
+       the first time round and only the picture showed it. */
+    const cell = (width || 412) / items.length;
+    const w = (cell * i + (cell - 56) / 2).toFixed(1) + 'px';
+    return '<nav class="bnav"><div class="brow"><i class="bnind" style="transform:translateX(' + w + ')"></i>'
+      + items.map(([k, l, g]) => '<button class="bn' + (k === on ? ' on' : '') + '"><span class="p">' + g + '</span><b>' + esc(l) + '</b></button>').join('')
+      + '</div><div class="bnsafe"></div></nav>';
+  }
+
+  /* ---- a frame: the bezel, the screen, and either a page or a pushed detail page ---- */
+  function frame(o) {
+    const w360 = o.w === 360;
+    const body = o.detail
+      ? '<div class="detail on"><div class="dscroll">' + o.html + '</div></div>'
+      : '<div class="scroll"><div class="appbar">' + '<div class="brand">' + mark() + '<span class="wm">Ravilo</span></div><span class="sp"></span>'
+        + (o.pill ? '<div class="libslot">' + o.pill + '</div>' : '')
+        + '<button class="iconbtn" aria-label="Cast"><span class="rc-ic"><span class="bx"></span><span class="fl"></span></span></button>'
+        + '</div><div id="app">' + o.html + '</div></div>' + bnav(o.tab || 'browse', o.lang || 'en', w360 ? 360 : 412);
+    return '<div class="frame' + (o.cls ? ' ' + o.cls : '') + '" id="' + o.id + '">'
+      + '<div class="pc-cap"><b>' + esc(o.id) + '</b><span>' + o.cap + '</span></div>'
+      + '<div class="phone' + (w360 ? ' w360' : '') + '"><div class="punch"></div><div class="screen">' + statusbar + body + '</div></div></div>';
+  }
+
+  /* =======================================================================================
+     THE PAGES
+     ======================================================================================= */
+  const songsPage = o => tabs('songs', o.lang) + metaRow(S(o.lang).songsN(P.songs.length), o.lang)
+    + '<div class="mu-list">' + o.list.map(x => songRow(x, o)).join('') + '</div>';
+
+  const albumsPage = o => tabs('albums', o.lang) + metaRow(S(o.lang).albumsN(P.albums.length), o.lang)
+    + '<div class="mu-g2">' + P.albums.map(a => acard(a, o)).join('') + '</div>';
+
+  const artistsPage = o => tabs('artists', o.lang) + metaRow(P.artists.length + ' ' + S(o.lang).artists.toLowerCase(), o.lang)
+    + '<div class="mu-g3">' + P.artists.map(r => arc(r, o)).join('') + '</div>';
+
+  function albumPage(o) {
+    const a = P.byAlbum['low-tide-radio'];
+    return '<div class="mu-tint" style="background:linear-gradient(180deg,hsl(206 42% 20%) 0,var(--bg) 560px);min-height:100%">'
+      + '<div class="mu-dtop"><button class="mu-dback" aria-label="Back">‹</button>' + cover(a.title) + '</div>'
+      + '<div class="mu-dbody"><div class="mu-dt">' + esc(a.title) + '</div><div class="mu-dby">' + esc(a.artist) + '</div>'
+      + '<div class="mu-dm"><span>' + a.year + '</span><span>·</span><span>' + esc(S(o.lang).songsN(P.tracklist.length)) + '</span><span>·</span><span>' + P.fmtTotal(P.albumLen()) + '</span></div>'
+      + '<div class="mu-dacts"><button class="pri">' + G.play + esc(S(o.lang).play) + '</button><button>' + G.shuffle + esc(S(o.lang).shuffle) + '</button></div>'
+      + '<div class="mu-trs">' + P.tracklist.map(x => trRow(x, o)).join('') + '</div>'
+      + '<div style="height:40px"></div></div></div>';
+  }
+
+  function artistPage(o) {
+    const r = P.artists[0], five = P.artistFive();
+    return '<div class="mu-ahead"><div class="bgf" style="' + P.artistStyle(r.hue) + '"></div><button class="mu-dback" aria-label="Back">‹</button>'
+      + '<div class="img" style="' + P.artistStyle(r.hue) + '">' + esc(initials(r.name)) + '</div><div class="mu-dt">' + esc(r.name) + '</div></div>'
+      + '<div class="mu-dbody"><div class="mu-dacts"><button class="pri">' + G.play + esc(S(o.lang).playAll) + '</button><button>' + G.shuffle + esc(S(o.lang).shuffle) + '</button></div>'
+      + '<div class="mu-sec">' + esc(S(o.lang).albums) + '</div><div class="mu-g2" style="padding:0">'
+      + P.albums.filter(a => a.artist === r.name).map(a => '<div class="mu-acard">' + cover(a.title) + '<div class="t">' + esc(a.title) + '</div><div class="s">' + a.year + '</div></div>').join('')
+      + '</div>'
+      + '<div class="mu-sec">' + esc(S(o.lang).songs) + '<span class="more">' + esc(S(o.lang).seeAll) + ' ›</span></div>'
+      + '<div class="mu-list" style="margin:0 -10px">' + five.map(x => songRow(normalise(x, r), o)).join('') + '</div>'
+      + '<div style="height:40px"></div></div>';
+  }
+  /* a tracklist entry seen on the artist page is a .mu-song row: it needs the artist and album the
+     tracklist does not carry. Low Tide Radio is the album for all of Lena Vík's five. */
+  const normalise = (x, r) => Object.assign({}, x, { artist: x.artist || r.name, album: x.album || 'Low Tide Radio' });
+
+  /* =======================================================================================
+     THE FRAME SET
+     ======================================================================================= */
+  /* The figure the STATE frames draw. F3 is this round's recommendation; the fig-* set below
+     carries F1, F2 and the --ink-dim reject so the choice can be read off the pictures. */
+  const FIG = 'f3';
+  const out = [];
+  const byPlays = P.songs;
+  const byAdded = P.songsOrdered(P.addedOrder);
+
+  /* --- states 1-3: Browse, sorted Most played. A and B agree here: the list IS ordered by plays. --- */
+  [['a', 'A'], ['b', 'B']].forEach(([o, N]) => {
+    out.push(frame({
+      id: o + '-songs-played', cls: o === 'a' ? 'pc-probe' : '', lang: 'en', pill: sortPill(S('en').sort),
+      cap: 'State 1 · Option ' + N + ' — Browse ▸ Songs, Most played. Row 1 is playing. Rows 5 and 6 are the 0-play tail, in A–Z order, and show nothing.',
+      html: songsPage({ lang: 'en', list: byPlays, count: true, fig: FIG })
+    }));
+    out.push(frame({
+      id: o + '-albums-played', cls: o === 'a' ? 'pc-probe' : '', lang: 'en', pill: sortPill(S('en').sort),
+      cap: 'State 2 · Option ' + N + ' — Browse ▸ Albums, Most played. The second line is Artist · N plays; Winter Ledger at 0 keeps its year.',
+      html: albumsPage({ lang: 'en', count: true })
+    }));
+    out.push(frame({
+      id: o + '-artists-played', lang: 'en', pill: sortPill(S('en').sort),
+      cap: 'State 3 · Option ' + N + ' — Browse ▸ Artists, Most played. The count replaces the album count; Old Pier Choir at 0 keeps "1 album".',
+      html: artistsPage({ lang: 'en', count: true })
+    }));
+    /* --- state 4: the discriminator. A keeps the counts in a sort that is not by plays; B is today. --- */
+    out.push(frame({
+      id: o + '-songs-added', lang: 'en', pill: sortPill(S('en').sortAdded),
+      cap: 'State 4 · Option ' + N + ' — Browse ▸ Songs, Recently added. ' + (o === 'a' ? 'A keeps the counts, so they run 0 · 1 · 214 · 12 · 87 · 0 down the list.' : 'B is today\'s row, unchanged.'),
+      html: songsPage({ lang: 'en', list: byAdded, count: o === 'a', fig: FIG })
+    }));
+    /* --- state 5: the album page --- */
+    out.push(frame({
+      id: o + '-album-page', cls: o === 'a' ? 'pc-probe' : '', lang: 'en', detail: true,
+      cap: 'State 5 · Option ' + N + ' — the album page of Low Tide Radio. ' + (o === 'a' ? 'Two of six tracks carry a count; 214 + 12 = the album\'s 226.' : 'B is today\'s tracklist, unchanged.'),
+      html: albumPage({ lang: 'en', count: o === 'a', fig: FIG })
+    }));
+    /* --- state 6: the artist page's Songs, already ordered by plays in both options --- */
+    out.push(frame({
+      id: o + '-artist-page', lang: 'en', detail: true,
+      cap: 'State 6 · Option ' + N + ' — the artist page of Lena Vík. The five are by play count already, so both options show the counts.',
+      html: artistPage({ lang: 'en', count: true, fig: FIG })
+    }));
+    /* --- state 7: the tightest rows at 360. TWO of them, because the brief's single row is two
+           different rows in the shipped code: .mu-tr has the lyrics mark and no Bonus, .mu-song has
+           Bonus and no lyrics mark. --- */
+    out.push(frame({
+      id: o + '-tight-tr-360', w: 360, lang: 'en', detail: true,
+      cap: 'State 7a · Option ' + N + ' · 360 dp — the album page\'s tightest row: Slow Weather, Remix chip, lyrics mark, 5:12, ⋯. No Bonus: a song never carries it on its own album page.',
+      html: albumPage({ lang: 'en', count: o === 'a', fig: FIG })
+    }));
+    out.push(frame({
+      id: o + '-tight-song-360', w: 360, lang: 'en', pill: sortPill(S('en').sort),
+      cap: 'State 7b · Option ' + N + ' · 360 dp — Browse ▸ Songs\' tightest row: Slow Weather, Remix chip, Bonus, 5:12, ⋯. Both options carry a count here: the list is ordered by plays.',
+      html: songsPage({ lang: 'en', list: byPlays, count: true, fig: FIG })
+    }));
+    /* --- state 8: the big number on the same rows --- */
+    out.push(frame({
+      id: o + '-big-360', w: 360, lang: 'en', pill: sortPill(S('en').sort),
+      cap: 'State 8 · Option ' + N + ' · 360 dp — Harbour Static at 1,204 plays, whole, grouped, never 1.2k.',
+      html: songsPage({ lang: 'en', list: byPlays.map(x => (x.id === 'harbour-static' ? Object.assign({}, x, { plays: P.BIG }) : x)), count: true, fig: FIG })
+    }));
+    /* --- state 9: Danish --- */
+    out.push(frame({
+      id: o + '-songs-da', lang: 'da', pill: sortPill(S('da').sort),
+      cap: 'State 9 · Option ' + N + ' — Browse ▸ Songs, Mest afspillet, in Danish. "afspilninger" is the longest of the three words.',
+      html: songsPage({ lang: 'da', list: byPlays, count: true, fig: FIG })
+    }));
+  });
+
+  /* --- the figure, drawn once each (aurora only — the brief: "alternatives worth one frame") --- */
+  out.push(frame({
+    id: 'fig-f1', cls: 'aurora-only', lang: 'en', pill: sortPill(S('en').sort),
+    cap: 'The figure · F1 — "214 plays" at the row\'s right in --ink-soft, left of the length. The brief\'s lean for where it goes. Measured: the chipped row keeps 46 of the 103 px its title wants.',
+    html: songsPage({ lang: 'en', list: byPlays, count: true, fig: 'f1' })
+  }));
+  out.push(frame({
+    id: 'fig-f1-dim', cls: 'aurora-only', lang: 'en', pill: sortPill(S('en').sort),
+    cap: 'The figure · F1 in --ink-dim — the brief\'s lean, "the row\'s dim meta style". Measured 4.13:1 on aurora: it fails AA at 12.5 px. Drawn so the two can be compared.',
+    html: songsPage({ lang: 'en', list: byPlays, count: true, fig: 'dim' })
+  }));
+  out.push(frame({
+    id: 'fig-f1-360', cls: 'aurora-only', w: 360, lang: 'en', pill: sortPill(S('en').sort),
+    cap: 'The figure · F1 at 360 dp — the chipped row loses its title ENTIRELY: "Remix Bonus" with no words. The figure is flex:none in .ln, so the title column is the only thing that can give.',
+    html: songsPage({ lang: 'en', list: byPlays, count: true, fig: 'f1' })
+  }));
+  out.push(frame({
+    id: 'fig-f1-da', cls: 'aurora-only', lang: 'da', pill: sortPill(S('da').sort),
+    cap: 'The figure · F1 in Danish at 412 dp — "214 afspilninger" is 110 px, and the chipped row is down to one character. The longest string breaks F1 on the WIDE phone, not just the narrow one.',
+    html: songsPage({ lang: 'da', list: byPlays, count: true, fig: 'f1' })
+  }));
+  out.push(frame({
+    id: 'today-songs-412', cls: 'aurora-only', lang: 'en', pill: sortPill(S('en').sort),
+    cap: 'Control · today at 412 dp — Browse ▸ Songs with no counts at all. What every A/B frame is diffed against.',
+    html: songsPage({ lang: 'en', list: byPlays, count: false })
+  }));
+  out.push(frame({
+    id: 'today-songs-360', cls: 'aurora-only', w: 360, lang: 'en', pill: sortPill(S('en').sort),
+    cap: 'Control · today at 360 dp — the same, so "F3 costs the title nothing" is a diff and not a claim.',
+    html: songsPage({ lang: 'en', list: byPlays, count: false })
+  }));
+  out.push(frame({
+    id: 'fig-glyph', cls: 'aurora-only', lang: 'en', pill: sortPill(S('en').sort),
+    cap: 'The figure · F2 — a small play glyph and the bare number. Column-alignable and language-free; reads as a control.',
+    html: songsPage({ lang: 'en', list: byPlays, count: true, fig: 'glyph' })
+  }));
+  out.push(frame({
+    id: 'fig-f3', cls: 'aurora-only', lang: 'en', pill: sortPill(S('en').sort),
+    cap: 'The figure · F3 (RECOMMENDED) — in the meta line the row already has. Measured: the title keeps all 103 px, exactly as today; the album name\'s tail gives way instead.',
+    html: songsPage({ lang: 'en', list: byPlays, count: true, fig: 'f3' })
+  }));
+  out.push(frame({
+    id: 'fig-f3-360', cls: 'aurora-only', w: 360, lang: 'en', pill: sortPill(S('en').sort),
+    cap: 'The figure · F3 at 360 dp — the same tightest row as 7b, with the count in the meta line instead of beside the length.',
+    html: songsPage({ lang: 'en', list: byPlays, count: true, fig: 'f3' })
+  }));
+  out.push(frame({
+    id: 'fig-tr-glyph', cls: 'aurora-only', w: 360, lang: 'en', detail: true,
+    cap: 'The figure · F2 on the tracklist at 360 dp — the glyph beside a lyrics mark and a length, which is three small marks in a row.',
+    html: albumPage({ lang: 'en', count: true, fig: 'glyph' })
+  }));
+
+  /* --- the stress frame: the row the brief describes, which the shipped code cannot produce --- */
+  out.push(frame({
+    id: 'stress-combined-360', cls: 'aurora-only', w: 360, lang: 'en', detail: true,
+    cap: 'Stress · 360 dp — the brief\'s row as described: chip + Bonus + lyrics mark + length + ⋯ together. NOT REACHABLE TODAY (Bonus is never drawn on a song\'s own album page). Drawn to show the worst case if that ever changes.',
+    html: (function () {
+      const stressed = P.tracklist.map(x => (x.id === 'slow-weather' ? Object.assign({}, x, { bonus: true }) : x));
+      return '<div class="mu-tint" style="background:linear-gradient(180deg,hsl(206 42% 20%) 0,var(--bg) 560px);min-height:100%">'
+        + '<div class="mu-dbody" style="padding-top:60px"><div class="mu-dt">Low Tide Radio</div><div class="mu-dby">Lena Vík</div>'
+        + '<div class="mu-trs">' + stressed.map(x => stressRow(x)).join('') + '</div><div style="height:40px"></div></div></div>';
+    })()
+  }));
+  function stressRow(x) {
+    const ch = (x.chips || []).length || x.bonus ? '<span class="rv-vb">'
+      + (x.chips || []).map(([l, c]) => '<span class="rv-v" style="--c:hsl(' + c + ' 70% 56%)">' + esc(l) + '</span>').join('')
+      + (x.bonus ? '<span class="rv-bonus">Bonus</span>' : '') + '</span>' : '';
+    return '<div class="mu-tr' + (x.playing ? ' on' : '') + '"><span class="n">' + (x.playing ? '<span class="mu-bars paused"><i></i><i></i><i></i></span>' : x.n) + '</span>'
+      + '<span class="t"><span class="rv-tt">' + esc(x.title) + '</span>' + ch + '</span>'
+      + '<span class="ln">' + figure(x.plays, 'en', 'f1') + (x.lyrics ? '<span class="ly">' + G.lyr + '</span>' : '') + P.fmtLen(x.len) + '</span>'
+      + '<button class="mu-more" aria-label="More">' + G.more + '</button></div>';
+  }
+
+  document.getElementById('set').innerHTML = out.join('');
+})();
+</script>
+</body>
+</html>

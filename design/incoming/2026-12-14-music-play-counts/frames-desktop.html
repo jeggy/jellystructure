@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<!--
+  PLAY COUNTS ON RAVILO MUSIC — the desktop frames (macOS window, 1280 wide, real page shell).
+
+  The production stylesheets are LINKED, in the order Ravilo.html?surface=desktop links them
+  (design/ravilo/platform/ravilo-platforms.js), so the window chrome, the sidebar and the striped
+  track list are the production ones.
+
+  Sources, as of this commit:
+    design/ravilo/desktop/ravilo-desktop.js:72  albumCard    .al
+                                           :73  artistCard   .ar
+                                           :104 phead        .dx-ph — the page title + Play all
+                                           :118 songRows     .trk / .trk.songs + the .hd header row
+                                           :154 P.albums  ·  :155 P.songs  ·  :181 P.album
+                                           :237 sideHTML  ·  :250 header (the .mtb toolbar)
+    design/ravilo/desktop-kit.js:37  ic                      the icon set, loaded for its paths only
+    design/ravilo/desktop-directions.css:141 .trk            the striped list: 38 px rows, odd rows tinted
+    design/ravilo/desktop/ravilo-desktop.css:78 .trk.songs    the Songs page's six columns and its header
+
+  Query:  ?skin=aurora|midnight|noir|graphite|daylight   (default aurora)
+
+  TWO THINGS THIS DOCUMENT DRAWS THAT THE MOCKUP DOES NOT HAVE TODAY, both from the brief's spec
+  excerpt and both called out in REPORT.md § 6:
+    · the sort pill right of the page title, with Play all after it. P.songs / P.albums / P.artists
+      carry no sort control at all today, so "sorted by Most played" has nowhere to be shown.
+    · the Plays column itself.
+  Nothing else here is new. The sidebar's per-page counts come from data.js, not from the kit's own
+  stand-in corpus, so no picture says "30 albums" over a list of four.
+-->
+<html class="pc-canvas" lang="en">
+<head>
+<meta charset="utf-8">
+<title>Play counts — the desktop</title>
+<link rel="stylesheet" href="../../ravilo/desktop-directions.css">
+<link rel="stylesheet" href="../../ravilo/desktop/ravilo-desktop.css">
+<link rel="stylesheet" href="round.css">
+<script src="../../ravilo/desktop-kit.js"></script>
+<script src="data.js"></script>
+</head>
+<body>
+<div class="pc-head">
+  <h1>Play counts on Ravilo music — the desktop, 1280 wide</h1>
+  <p>A right-aligned <b>Plays</b> column before the length. The header carries the word once, so the cells
+  carry the bare number — the phone has no header and cannot do this. A song never played leaves the cell
+  empty. Every number comes from <code>data.js</code>.</p>
+</div>
+<div class="pc-set" id="set"></div>
+
+<script>
+(function () {
+  const P = window.PC, DK = window.DK;
+  const U = new URLSearchParams(location.search);
+  const skin = U.get('skin') || 'aurora';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const S = l => P.S[l];
+  const ic = (n, c) => (DK ? DK.ic(n, c) : '');
+  const W = 1280, H = 820;
+
+  /* the equaliser the playing row draws in place of its number (ravilo-desktop.js EQ) */
+  const EQ = '<span class="eq"><i style="height:60%"></i><i style="height:100%"></i><i style="height:40%"></i></span>';
+  const CHEV = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+
+  function figure(n) { return (n == null || n === 0) ? '' : P.fmtN(n, 'en'); }
+
+  /* ---- the striped track list — ravilo-desktop.js:118 songRows ----------------------------- */
+  function songRows(list, o) {
+    o = o || {};
+    const wide = !!o.wide, plays = !!o.plays;
+    const hd = wide ? '<div class="hd"><span>#</span><span>Title</span><span>Artist</span><span>'
+      + esc(S('en').album) + '</span><span></span>' + (plays ? '<span class="pl">' + esc(S('en').playsCol) + '</span>' : '')
+      + '<span>Length</span></div>' : '';
+    return '<div class="trk' + (wide ? ' songs' : '') + (plays ? ' plays' : '') + '">' + hd + list.map((x, i) => {
+      const ch = (x.chips || []).length || (!o.ownAlbum && x.bonus)
+        ? '<span class="rv-vb">' + (x.chips || []).map(([l, c]) => '<span class="rv-v" style="--c:hsl(' + c + ' 70% 56%)">' + esc(l) + '</span>').join('')
+          + ((!o.ownAlbum && x.bonus) ? '<span class="rv-bonus">Bonus</span>' : '') + '</span>'
+        : '';
+      return '<div class="tr' + (x.playing ? ' now' : '') + '">'
+        + '<span class="nr">' + (x.playing ? EQ : (o.ownAlbum ? x.n : i + 1)) + '</span>'
+        + '<span class="tt"><span>' + esc(x.title) + '</span></span>'
+        + (wide ? '<span class="dim">' + esc(x.artist + (x.feat ? ' feat. ' + x.feat : '')) + '</span><span class="dim">' + esc(x.album) + '</span>'
+          : '<span class="ar2">' + esc(x.feat ? 'feat. ' + x.feat : '') + '</span>')
+        + '<span class="vc">' + ch + '</span>'
+        + (plays ? '<span class="pl">' + figure(x.plays) + '</span>' : '')
+        + '<span class="du">' + P.fmtLen(x.len) + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  /* ---- cards — ravilo-desktop.js:72 / :73 --------------------------------------------------- */
+  const albumCard = (a, plays) => { const on = !!(plays && a.plays);
+    return '<div class="al"><div class="a" style="' + P.wordmarkStyle(a.title) + '"><span style="position:relative">' + esc(a.title) + '</span></div>'
+      + '<div class="t">' + esc(a.title) + '</div>'
+      + '<div class="s' + (on ? ' pc-line' : '') + '">' + esc(a.artist) + ' · ' + (on ? esc(S('en').playsN(a.plays)) : a.year) + '</div></div>'; };
+  const artistCard = (r, plays) => { const on = !!(plays && r.plays);
+    return '<div class="ar"><div class="a" style="' + P.artistStyle(r.hue) + '">' + esc(initials(r.name)) + '</div>'
+      + '<div class="t">' + esc(r.name) + '</div>'
+      + '<div class="s' + (on ? ' pc-line' : '') + '">' + (on ? esc(S('en').playsN(r.plays)) : esc(S('en').albumsN(r.albums))) + '</div></div>'; };
+  const initials = n => String(n).replace(/[^\p{L}\s]/gu, '').split(/\s+/).filter(Boolean).map(s => s[0]).slice(0, 2).join('').toUpperCase();
+
+  /* ---- the page head: title · sort pill · Play all ------------------------------------------ */
+  /* "On the desktop the pill sits right of the page title, with Play all after it" — the brief's
+     spec excerpt. Play all is the desktop's existing split control (ravilo-desktop.js pa()). */
+  const pa = lab => '<span class="dx-pa"><button class="a">' + ic('play') + esc(lab) + '</button><button class="b">▾</button></span>';
+  const phead = (title, sortLabel, lang) => '<div class="dx-ph"><div class="h1">' + esc(title) + '</div>'
+    + (sortLabel ? '<span class="pc-sort">' + esc(sortLabel) + CHEV + '</span>' : '')
+    + pa(S(lang || 'en').playAll) + '<span class="pc-sp"></span></div>';
+
+  /* ---- the window: mac sidebar + toolbar + body — ravilo-desktop.js:237/:250/:347 ----------- */
+  const LIGHTS = '<div class="lights"><i></i><i></i><i></i></div>';
+  const NAV = [[null, [['phones', 'Listen', ''], ['wave', 'Playing', ''], ['queue', 'Queue', '']]],
+    ['Library', [['person', 'Artists', P.artists.length], ['disc', 'Albums', P.albums.length], ['note', 'Songs', P.songs.length], ['tag', 'Genres', 3], ['plist', 'Playlists', ''], ['book', 'Audiobooks', 1]]]];
+  const side = on => '<aside class="mside">' + LIGHTS
+    + '<div class="seg"><b>Films &amp; series</b><b class="on">Music</b></div>'
+    + '<div class="sfield">' + ic('search') + '<span>Search music</span></div>'
+    + '<div class="nav">' + NAV.map(([h, items]) => (h ? '<h6>' + h + '</h6>' : '')
+      + items.map(([i, l, n]) => '<a class="' + (l === on ? 'on' : '') + '">' + ic(i) + '<span>' + l + '</span>'
+        + (n ? '<span class="n">' + n + '</span>' : '') + '</a>').join('')).join('')
+    + '</div>'
+    + '<div class="who"><span class="av">E</span><div><div class="nm">Eyð</div><div class="sub">Profile</div></div></div></aside>';
+  const mtb = title => '<div class="mtb"><span class="gl two"><span class="off" style="display:flex">' + ic('back') + '</span>' + ic('fwd', 'dim') + '</span>'
+    + (title ? '<span class="tt">' + esc(title) + '</span>' : '') + '<span class="sp"></span></div>';
+
+  function frame(o) {
+    return '<div class="frame' + (o.cls ? ' ' + o.cls : '') + '" id="' + o.id + '">'
+      + '<div class="pc-cap"><b>' + esc(o.id) + '</b><span>' + o.cap + '</span></div>'
+      + '<div class="win mac dx-win" data-skin="' + skin + '" style="width:' + W + 'px;height:' + H + 'px">'
+      + side(o.nav) + '<div class="main">' + mtb(o.title) + '<div class="body">' + o.html + '</div></div></div></div>';
+  }
+
+  /* =======================================================================================
+     THE FRAMES
+     ======================================================================================= */
+  const out = [];
+  [['a', 'A'], ['b', 'B']].forEach(([o, N]) => {
+    /* state 10 — the Songs page, sorted Most played */
+    out.push(frame({
+      id: o + '-songs-desk', cls: o === 'a' ? 'pc-probe' : '', nav: 'Songs', title: 'Songs',
+      cap: 'State 10 · Option ' + N + ' — Songs, Most played. A right-aligned Plays column before the length; the 0-play tail leaves its cells empty.',
+      html: '<div class="pad">' + phead('Songs', S('en').sort) + '<div class="meta-l">' + esc(S('en').songsN(P.songs.length)) + '</div></div>'
+        + songRows(P.songs, { wide: true, plays: true })
+    }));
+    /* state 11 — the Albums page, sorted Most played */
+    out.push(frame({
+      id: o + '-albums-desk', nav: 'Albums', title: 'Albums',
+      cap: 'State 11 · Option ' + N + ' — Albums, Most played. The card\'s second line reads Artist · N plays; the 0-play card keeps its year.',
+      html: '<div class="pad">' + phead('Albums', S('en').sort) + '<div class="meta-l">' + esc(S('en').albumsN(P.albums.length)) + '</div>'
+        + '<div class="grid">' + P.albums.map(a => albumCard(a, true)).join('') + '</div></div>'
+    }));
+    /* state 12 — the album page */
+    out.push(frame({
+      id: o + '-album-desk', cls: o === 'a' ? 'pc-probe' : '', nav: 'Albums', title: 'Low Tide Radio',
+      cap: 'State 12 · Option ' + N + ' — the album page of Low Tide Radio. ' + (o === 'a' ? 'A carries the column here too, with four of six cells empty.' : 'B is today\'s tracklist: no column, no header, nothing moved.'),
+      html: (function () {
+        const a = P.byAlbum['low-tide-radio'];
+        return '<div class="alh"><span class="cv" style="' + P.wordmarkStyle(a.title) + '"></span><div>'
+          + '<div class="k">Album · ' + a.year + '</div><div class="h1">' + esc(a.title) + '</div>'
+          + '<div class="by">' + esc(a.artist) + '</div>'
+          + '<div class="mt">' + esc(S('en').songsN(P.tracklist.length)) + ' · ' + P.fmtTotal(P.albumLen()) + '</div>'
+          + '<div class="btns"><button class="bt pri">' + ic('play') + 'Play</button><button class="bt">' + ic('shuffle') + 'Shuffle</button></div>'
+          + '</div></div>' + songRows(P.tracklist, { ownAlbum: true, plays: o === 'a' });
+      })()
+    }));
+  });
+
+  /* the Artists page is not one of the brief's desktop states; one frame so the artist card's line
+     can be read on the desktop as well as on the phone */
+  out.push(frame({
+    id: 'a-artists-desk', cls: 'aurora-only', nav: 'Artists', title: 'Artists',
+    cap: 'Extra · Artists, Most played — the artist card\'s line on the desktop, for comparison with state 3.',
+    html: '<div class="pad">' + phead('Artists', S('en').sort) + '<div class="meta-l">' + P.artists.length + ' artists</div>'
+      + '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">' + P.artists.map(r => artistCard(r, true)).join('') + '</div></div>'
+  }));
+
+  /* the Danish column header, which is the longest of the three and has a fixed 72 px column */
+  out.push(frame({
+    id: 'fig-songs-desk-da', cls: 'aurora-only', nav: 'Songs', title: 'Sange',
+    cap: 'Extra · the Danish header — "Afspilninger" in the 84 px column. Not one of the brief\'s states; drawn because the header is the one place the word cannot ellipsize quietly.',
+    html: '<div class="pad">' + phead('Sange', S('da').sort) + '<div class="meta-l">' + esc(S('da').songsN(P.songs.length)) + '</div></div>'
+      + (function () {
+        const h = songRows(P.songs, { wide: true, plays: true });
+        return h.replace('>' + S('en').playsCol + '<', '>' + S('da').playsCol + '<')
+          .replace('>Title<', '>Titel<').replace('>Artist<', '>Kunstner<').replace('>Album<', '>Album<').replace('>Length<', '>Længde<');
+      })()
+  }));
+
+  document.getElementById('set').innerHTML = out.join('');
+})();
+</script>
+</body>
+</html>
