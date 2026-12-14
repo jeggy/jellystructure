@@ -56,7 +56,7 @@ class CastSyncClockTest {
     }
 
     @Test
-    fun `there is no lock before PLAYING, nor from a LOAD`() {
+    fun `there is no lock before PLAYING nor from a LOAD`() {
         val sim = Sim(offset = 100.0)
         val clock = CastSyncClock()
         for (i in 0 until 10) sim.pong(clock, i * 200.0)

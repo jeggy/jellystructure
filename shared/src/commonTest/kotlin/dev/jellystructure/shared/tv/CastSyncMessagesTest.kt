@@ -35,7 +35,7 @@ class CastSyncMessagesTest {
     }
 
     @Test
-    fun `a message missing a field, of an unknown type, or not JSON is refused`() {
+    fun `a message missing a field or of an unknown type or not JSON is refused`() {
         assertNull(SyncMessage.parse("""{"type":"pong","seq":1,"t1":1.0,"t2":2.0}"""))
         assertNull(SyncMessage.parse("""{"type":"pos","seq":1,"pos":2.0,"rx":10.0,"state":"SPINNING"}"""))
         assertNull(SyncMessage.parse("""{"type":"seek"}"""))
