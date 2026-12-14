@@ -13,6 +13,7 @@ import dev.jellystructure.shared.tv.CastQaClock
 import dev.jellystructure.shared.tv.CastChannelMusic
 import dev.jellystructure.shared.tv.CastChannelStep
 import dev.jellystructure.shared.tv.castChannelStep
+import dev.jellystructure.shared.tv.castCardOf
 import dev.jellystructure.shared.tv.CastDecodeProbe
 import dev.jellystructure.shared.tv.CastHeldKind
 import dev.jellystructure.shared.tv.CastHeldPosts
@@ -922,9 +923,16 @@ private class Receiver {
         else if (restream != null) defaultSub = restream.third.takeIf { it >= 0 }?.let { 100 + it }
         request.media.tracks = tracks
         request.media.textTrackStyle = textStyle()
-        request.media.metadata = request.media.metadata ?: js("new cast.framework.messages.GenericMediaMetadata()")
-        request.media.metadata.title = data.title
-        request.media.metadata.subtitle = data.kicker ?: ""
+        // DEB-8622 (FR-1) — every film or episode load reports the card the shared builder gives, whoever made the load: a sender's, the
+        // next or previous episode, a restream, a recovery, a resumed session. Those the receiver makes itself carry an empty MediaInformation
+        // and used to fall back to a bare generic record with no picture.
+        val card = castCardOf(data)
+        val meta = js("new cast.framework.messages.MovieMediaMetadata()")
+        meta.metadataType = card.metadataType
+        meta.title = card.title
+        card.subtitle?.let { meta.subtitle = it }
+        if (card.images.isNotEmpty()) { val arr = js("[]"); card.images.forEach { u -> val img = js("({})"); img.url = u; arr.push(img) }; meta.images = arr }
+        request.media.metadata = meta
         if (defaultSub != null) { val active = js("[]"); active.push(defaultSub); request.activeTrackIds = active }
         // DEB-4994 (FR-R285-4 b′) — a LOAD sets the position from the ticket: its shown text track, or none.
         setTextPosition(defaultSub?.let { it - 100 } ?: -1)

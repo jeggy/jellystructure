@@ -3,6 +3,7 @@ package dev.jellystructure.ravilo.ui.seams
 import dev.jellystructure.shared.tv.CastCommand
 import dev.jellystructure.shared.tv.CastLoadData
 import dev.jellystructure.shared.tv.RaviloWireJsonWithDefaults
+import dev.jellystructure.shared.tv.castCardOf
 import dev.jellystructure.shared.tv.castLoadPlan
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -33,10 +34,12 @@ internal fun castLoadMedia(data: CastLoadData, json: Json = RaviloWireJsonWithDe
             song.album?.let { put("albumName", it) }
             abs(song.coverUrl ?: data.artUrl)?.let { url -> putJsonArray("images") { add(buildJsonObject { put("url", url) }) } }
         } else {
-            put("metadataType", 1)
-            put("title", data.title)
-            data.kicker?.let { put("subtitle", it) }
-            data.artUrl?.let { url -> putJsonArray("images") { add(buildJsonObject { put("url", url) }) } }
+            // DEB-8622 (FR-1) — the one card the receiver and the Android sender build too.
+            val card = castCardOf(data)
+            put("metadataType", card.metadataType)
+            put("title", card.title)
+            card.subtitle?.let { put("subtitle", it) }
+            if (card.images.isNotEmpty()) putJsonArray("images") { card.images.forEach { url -> add(buildJsonObject { put("url", url) }) } }
         }
     }
     return buildJsonObject {

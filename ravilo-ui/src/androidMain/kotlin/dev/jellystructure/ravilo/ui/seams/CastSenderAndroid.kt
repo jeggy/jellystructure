@@ -25,6 +25,7 @@ import dev.jellystructure.ravilo.ui.music.CastSessionRemote
 import dev.jellystructure.shared.tv.CAST_NAMESPACE
 import dev.jellystructure.shared.tv.CastLoadData
 import dev.jellystructure.shared.tv.CastReceiverMessage
+import dev.jellystructure.shared.tv.castCardOf
 import dev.jellystructure.shared.tv.castLoadLog
 import dev.jellystructure.shared.tv.castLoadPlan
 import dev.jellystructure.shared.tv.castWireBytes
@@ -48,12 +49,13 @@ internal fun castLoadRequest(data: CastLoadData): MediaLoadRequestData {
         song.artist?.let { putString(MediaMetadata.KEY_ARTIST, it) }
         song.album?.let { putString(MediaMetadata.KEY_ALBUM_TITLE, it) }
         (song.coverUrl ?: data.artUrl)?.let { addImage(WebImage(Uri.parse(if (it.startsWith("http")) it else data.serverUrl.trimEnd('/') + it))) }
-    } else MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-        putString(MediaMetadata.KEY_TITLE, data.title)
-        data.kicker?.let { putString(MediaMetadata.KEY_SUBTITLE, it) }
-        // FR-R245-11 — a landscape still/backdrop for the notification, never a poster.
-        data.artUrl?.let { addImage(WebImage(Uri.parse(it))) }
-    }
+    } else castCardOf(data).let { card -> MediaMetadata(card.metadataType).apply {
+        // DEB-8622 (FR-1) — the card the receiver reports for every load of this item, built by the one function it uses too.
+        putString(MediaMetadata.KEY_TITLE, card.title)
+        card.subtitle?.let { putString(MediaMetadata.KEY_SUBTITLE, it) }
+        // FR-R245-11 / DEB-8622 (FR-4) — the landscape still/backdrop first, absolute.
+        card.images.forEach { addImage(WebImage(Uri.parse(it))) }
+    } }
     val info = MediaInfo.Builder("ravilo://${data.itemId}")
         .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
         .setContentType(if (song != null) "audio/mpeg" else "application/x-mpegURL")
