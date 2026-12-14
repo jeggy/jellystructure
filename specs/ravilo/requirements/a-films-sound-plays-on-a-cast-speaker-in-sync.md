@@ -72,10 +72,18 @@ D2), and the server capability present (FR-12). The panel's first rows choose wh
 
 The row in use is marked.
 - Displays (a Nest Hub, another TV) and groups made in Google Home are not listed.
-- A speaker that is busy with someone else's session is listed but can't be chosen, with R370's busy reason.
+- A speaker that is busy is listed but can't be chosen, with the shipped busy reason (`cast.busy_with`,
+  *Busy · {app}*). A Cast device reports the app that holds it, not the person who started it.
+- **While the TV is still looking:** the button shows once the first usable speaker is found. Speakers found after
+  the panel has opened are added at the end of the list; focus stays on the row it is on.
+- **Hint line:** the shipped `tv.speakers_keys` speaks of volume and mute, which mean nothing before the sound is on a
+  speaker. While the panel is choosing, its hint is `sound.keys_pick`.
 
-The Speakers button keeps its R372 meaning for a music group. The panel's layout and words come from the design round
-(DEB-8494's child). Until the owner has answered, the rows above are the lean.
+The Speakers button keeps its R372 meaning for a music group. The layout comes from the design round (DEB-8495).
+**Amended 2026-12-14 from the round:**
+- **The button:** while the sound is on a speaker, it keeps its name and adds the place (*Speakers · Stue*,
+  *Speakers · Stue + 1*). It never takes the place's name as its label.
+- **The panel's width:** it is widened to fit a group's rows.
 
 ### FR-2 — The speaker is chosen for each film
 
@@ -188,6 +196,10 @@ While the sound is on a speaker, the TV remote's volume and mute keys set the sp
 the TV's. The TV's own speakers are silent anyway. The level shows in the player as the TV's own volume would.
 - **How:** the player's media session uses remote playback with a volume provider. Otherwise the TV sets the volume
   over CASTV2 (`SET_VOLUME` on the platform receiver, as R330 does).
+- **The app consumes the keys** in that case and draws its own level readout. The TV player has none today, and the
+  round draws it (state 7). If the app can't consume them on a TV (the platform takes them first), it draws **no**
+  readout: two bars, one of them for a silent TV, is worse than none. The keys then stay the TV's, and the panel's
+  *Volume* is the way. Which of the two happens on the BRAVIA is checked in QA leg C.
 - **Rooms:** each room's level in a group follows R371 FR-4, through the panel.
 - **On *This TV*:** the keys are the TV's, as today.
 
@@ -219,7 +231,8 @@ The pick is a mix, in layers. Each layer ships only if proof leg A shows it is n
   the gap per speaker. Its spec and its design come then. Otherwise it is not built.
 - **Always: Audio delay.** The Speakers panel has an **Audio delay** row, from −300 to +300 ms in 10 ms steps, ◀▶ on
   the D-pad. It is kept on this TV per speaker (Cast device id), or per set of rooms for a group. It sits on top of
-  the automatic value, and shows *+0 ms* when untouched.
+  the automatic value, and shows *+0 ms* when untouched. On this row, **OK does nothing**: the panel's standing OK
+  is mute, and a mute fired from the delay row would surprise. Its hint is `sound.keys_delay`.
 - **Who decides:** Bárður decides which layers ship, from leg A's numbers. The decision is written here, dated.
 
 ### FR-10 — A second speaker, only through an Android phone gateway
@@ -235,7 +248,7 @@ works as music mode does: one press adds one room, with no confirm, and the pane
 - **The TV follows the move.** It finds where the receiver now runs (the group's `_googlecast._tcp` record on the
   leader; the TV's discovery reads groups for this purpose only) and reconnects the sync channel. It keeps the last
   lock meanwhile (FR-5), then re-locks without a pause. The sound must not stop on the speaker that was already playing.
-- **No gateway:** with no gateway online, the row is shown disabled with `sound.no_gateway`, and one speaker stays the
+- **No gateway:** with no gateway online, the row is shown disabled with the shipped `group.needs_phone`, and one speaker stays the
   whole feature.
 - **Removing and naming:** removing a room, *{room} left*, and the place line (*Stue + Gæsteværelse*, *Stue + 2*) are
   R371's. Removing the **first** room is R371's move: here a re-start of the sound on the remaining speaker (FR-6).
@@ -274,15 +287,18 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
 |---|---|---|---|
 | `sound.this_tv` | This TV | Dette TV | Hetta sjónvarpið |
 | `sound.on_speaker` | Sound on {speaker} | Lyd på {speaker} | Ljóð á {speaker} |
-| `sound.connecting` | Connecting to {speaker}… | Forbinder til {speaker}… | Bindur í {speaker}… |
 | `sound.speaker_unavailable` | {speaker} isn't available — sound is on the TV | {speaker} er ikke tilgængelig — lyden er på TV'et | {speaker} er ikki tøkur — ljóðið er á sjónvarpinum |
 | `sound.speaker_dropped` | {speaker} stopped playing | {speaker} stoppede med at spille | {speaker} steðgaði at spæla |
 | `sound.play_on_tv` | Play on the TV | Afspil på TV'et | Spæl á sjónvarpinum |
 | `sound.try_again` | Try {speaker} again | Prøv {speaker} igen | Royn {speaker} aftur |
 | `sound.delay` | Audio delay | Lydforsinkelse | Ljóðseinking |
-| `sound.no_gateway` | Open Ravilo on an Android phone at home to add a speaker | Åbn Ravilo på en Android-telefon derhjemme for at tilføje en højttaler | Lat Ravilo upp á einari Android-telefon heima fyri at leggja ein hátalara afturat |
+| `sound.keys_pick` | Up and down: speakers · OK: choose · Back: close | Op og ned: højttalere · OK: vælg · Tilbage: luk | Upp og niður: hátalarar · OK: vel · Aftur: lat aftur |
+| `sound.keys_delay` | Left and right: 10 ms at a time · Up and down: rows · Back: close | Venstre og højre: 10 ms ad gangen · Op og ned: rækker · Tilbage: luk | Vinstru og høgru: 10 ms í senn · Upp og niður: rað · Aftur: lat aftur |
 
-`group.add_speaker`, `group.left`, `cast.volume` and `tv.speakers` are reused.
+**Reused, never minted again** (the round found them shipped, translated):
+- `cast.connecting` (*Connecting to {device}…*);
+- `group.needs_phone` (*Adding a speaker needs Ravilo open on an Android phone nearby*);
+- `cast.busy_with`, `group.add_speaker`, `group.left`, `cast.volume`, `tv.speakers`, `tv.speakers_keys`.
 
 ## Non-goals
 
@@ -322,7 +338,8 @@ All four are settled. The panel's layout is still the owner's pick on pictures, 
   - the Speakers button shows for a film when a usable speaker exists and the capability is present, and not
     otherwise;
   - the rows and the busy rule;
-  - *Add a speaker…* is disabled with `sound.no_gateway`;
+  - *Add a speaker…* is disabled with `group.needs_phone`;
+  - OK on the delay row does nothing, and the hint follows the focused row;
   - the delay row's steps and limits;
   - FR-2: a new title starts on *This TV*, the next episode in a sitting keeps the speaker, and the 8 s fallback.
 - **The backend** (`:linuxX64Test`):
