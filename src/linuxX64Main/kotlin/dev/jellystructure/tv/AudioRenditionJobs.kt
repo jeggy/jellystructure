@@ -104,8 +104,14 @@ internal fun renditionCommand(src: RenditionSource, codec: String, startSegment:
         "-ss ${startMs / 1000}.${(startMs % 1000).toString().padStart(3, '0')} -i ${q(src.path)} " +
         "-map 0:a:${src.audioOrder} -sn -dn -vn -map_metadata -1 -map_chapters -1 " +
         "-c:a $encoder -b:a $bitrate -ac $channels " + (if (src.stereoSound) "-ar 48000 " else "") +
-        "-copyts -avoid_negative_ts disabled -max_muxing_queue_size 2048 " +
-        "-f hls -max_delay 5000000 -hls_time 3 " +
+        // DEB-8494 (FR-3) — a speaker plays this stream ALONE, so its time must be the film's: no `-copyts` (that keeps the file's own
+        // start time) and no `-max_delay 5000000` (the TS muxer adds twice it to every timestamp: measured on ffmpeg 5.1.9, the first
+        // packet of a job at 0 s landed at 10 s, and a 10 s container start at 20 s). `-output_ts_offset` puts the job's first sample at
+        // the film's own second whatever the container starts at; the muxer's own delay is off. A job at segment 0 lands ≤ 21 ms late
+        // (the muxer cannot write the AAC priming before 0); one at k lands within one AAC frame.
+        (if (src.stereoSound) "-avoid_negative_ts disabled -output_ts_offset ${startMs / 1000}.${(startMs % 1000).toString().padStart(3, '0')} -max_muxing_queue_size 2048 -max_delay 0 -muxdelay 0 "
+        else "-copyts -avoid_negative_ts disabled -max_muxing_queue_size 2048 ") +
+        "-f hls " + (if (src.stereoSound) "" else "-max_delay 5000000 ") + "-hls_time 3 " +
         (if (src.fmp4) "-hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options use_editlist=0 " else "-hls_segment_type mpegts ") +
         "-hls_flags temp_file -start_number $startSegment -hls_segment_filename ${q("$dir/s%d.${if (src.fmp4) "m4s" else "ts"}")} -hls_playlist_type vod -hls_list_size 0 " +
         "-progress pipe:1 -nostats -y ${q("$dir/p.m3u8")}"

@@ -48,7 +48,10 @@ class SoundStreamsTest {
     @Test fun `a seek starts the job at the film's own time and keeps the film's timestamps`() {
         val cmd = renditionCommand(SoundStreams.sourceOf(source), "aac", 100, "/d")
         assertContains(cmd, "-ss 300.000 ", message = "segment 100 of 3 s is the film's 300 s")
-        assertContains(cmd, "-copyts -avoid_negative_ts disabled ")
+        assertContains(cmd, "-avoid_negative_ts disabled -output_ts_offset 300.000 ", message = "the job's first sample is the film's 300 s, whatever the container starts at")
+        assertContains(cmd, "-max_delay 0 -muxdelay 0 ", message = "the TS muxer's own delay would move every timestamp (10 s measured with R291's flags)")
+        assertFalse("-copyts" in cmd, "-copyts keeps the file's own start time: a speaker reads time 0 as the film's 0")
+        assertFalse("-max_delay 5000000" in cmd)
         assertContains(cmd, "-start_number 100 ")
     }
 

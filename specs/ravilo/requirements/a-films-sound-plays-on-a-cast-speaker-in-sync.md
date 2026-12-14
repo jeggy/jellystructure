@@ -114,6 +114,10 @@ holds. That covers direct play, Jellyfin's transcode and our own encoder.
   its segments at `/api/tv/stream/{id}/sound/{n}.ts`, 3 s each, MPEG-TS. The id lives as long as the ticket does (every read renews it) and ends with
   the film's play. The picked track is placed in the file by R382's rule; a sidecar track or a mismatch answers 422, and the TV then plays on
   *This TV* (FR-2's fallback). An unknown id answers 404.
+  **Timeline, measured (2026-12-14, ffmpeg 5.1.9):** R291's `-copyts … -max_delay 5000000` puts a job's first packet 10 s past the film's time (the TS
+  muxer adds twice `max_delay`) and keeps a container's own start. The sound's command therefore uses `-output_ts_offset <job start>` with
+  `-max_delay 0 -muxdelay 0` and no `-copyts`: a job at segment k lands within one AAC frame of 3k s whatever the container starts at, and one at
+  segment 0 at most 21 ms late (the muxer cannot write the AAC priming before 0). QA's ffprobe check of a real file is the proof.
 - **Track change:** when the viewer picks another audio track on the TV, the speaker gets that track's stream. That is
   a re-start under FR-6.
 - **Seek:** the stream starts near the seek point within about a second, as R291's renditions do, not from the
