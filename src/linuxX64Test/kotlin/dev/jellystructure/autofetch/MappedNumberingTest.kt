@@ -73,13 +73,39 @@ class MappedNumberingTest {
     }
 
     @Test
-    fun `a proposal naming an episode tmdb lacks or one number twice or nothing is refused with its reason`() {
+    fun `a proposal naming one number twice or nothing is refused with its reason`() {
         tmdb(1, 2)
-        assertTrue("which TMDB does not have" in refused(listOf(row(1), row(3, 1, 9))), "S01E09")
         assertTrue("both map to S01E01" in refused(listOf(row(1), row(2, 1, 1))))
         assertTrue("proposal maps no item" in refused(listOf(MapRow("/nowhere", "Nothing", 1, 1))))
         assertTrue("proposal maps no item" in refused(emptyList()))
         assertTrue(h.store.fetchers().isEmpty(), "nothing is written")
+    }
+
+    @Test
+    fun `a row naming an episode tmdb lacks is kept and when ticked is placed and filed under Not on TMDB yet`() = runBlocking<Unit> {
+        tmdb(1)
+        val lane = h.lanes.forSite("varpid.example.fo")
+        val pr = RecipeProof(h.tools, h.world).prove(mappedRecipe, false, 9000001, lane, listOf(row(1), row(2, 1, 9)))
+        assertTrue(pr.ok, pr.failure); assertTrue(pr.mapped); assertFalse(pr.proven)
+        assertEquals(listOf("S01E01", "S01E09"), pr.numbered.map { Numbering.code(it.second) })
+
+        val f = save(accept = listOf("R1", "R2"), mapping = listOf(row(1), row(2, 1, 9)))
+        assertEquals(SeasonEpisode(1, 9), h.store.item(f.id, "R2")!!.approved)
+        val r = run(f)
+        assertEquals(2, h.tools.downloads.size, r.lines.toString())
+        assertTrue(r.lines.any { it.kind == "placed" && it.text.endsWith("· not on TMDB → queued") && "S01E09" in it.text }, r.lines.toString())
+        val queued = h.store.queueOf(f.id).single()
+        assertEquals(9, queued.episode); assertEquals("queued", queued.state)
+        assertEquals("R2", queued.itemId, "only the episode TMDB lacks is filed, S01E01 is TMDB's")
+    }
+
+    @Test
+    fun `a mapped row TMDB lacks that the admin leaves unticked is not downloaded`() {
+        tmdb(1)
+        val f = save(accept = listOf("R1"), mapping = listOf(row(1), row(2, 1, 9)))
+        run(f)
+        assertEquals(1, h.tools.downloads.size)
+        assertTrue(h.store.queueOf(f.id).isEmpty())
     }
 
     @Test

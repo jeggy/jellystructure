@@ -145,7 +145,7 @@ private fun mappedRows(r: AfReview, d: AfReviewDraft): String {
     val body = shown.joinToString("") { row ->
         val proposed = row.code.isNotEmpty()
         val on = proposed && row.itemId in d.accept
-        val lib = if (!proposed) """<span class="badge flat">waiting for a number</span>""" else if (row.have) """<span class="badge ok">have · skipped</span>""" else """<span class="badge warn">missing</span>"""
+        val lib = if (!proposed) """<span class="badge flat">waiting for a number</span>""" else if (row.have) """<span class="badge ok">have · skipped</span>""" else """<span class="badge warn">missing</span>""" + if (row.notOnTmdb) """ <span class="badge" title="TMDB has no ${afEsc(row.code)} yet — it will be queued under Not on TMDB yet after download">not on TMDB</span>""" else ""
         """<tr${if (on) " class=\"keep\"" else ""}><td class="tk">${if (proposed) """<span class="af-tick${if (on) " on" else ""}" data-rv-tick="${afEsc(row.itemId)}">✓</span>""" else ""}</td>
           <td class="item">${afEsc(row.title)}</td><td class="arr">→</td><td class="se mono">${afEsc(row.code.ifEmpty { "—" })}</td>
           <td class="tmdb">${afEsc(row.tmdbName.orEmpty())}</td><td class="why">${afEsc(row.why ?: if (proposed) "" else "the model left it out — you give it a number later")}</td><td class="lib">$lib</td></tr>"""

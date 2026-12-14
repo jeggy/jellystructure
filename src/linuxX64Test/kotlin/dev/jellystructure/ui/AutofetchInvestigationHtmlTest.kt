@@ -286,6 +286,15 @@ class AutofetchInvestigationHtmlTest {
     }
 
     @Test
+    fun `a mapped row TMDB lacks wears the not on TMDB badge with the hover text a source review uses`() {
+        val r = mappedReview().copy(notOnTmdb = 1, rows = mappedReview().rows.mapIndexed { i, row -> if (i == 1) row.copy(tmdbName = null, notOnTmdb = true) else row })
+        val h = card(inv("review", "done", "done", "done", "done", "done", review = r), d = draft(r).copy(showAll = true))
+        assertEquals(1, Regex(""">not on TMDB</span>""").findAll(h).count(), "only the one row TMDB lacks")
+        assertTrue("""title="TMDB has no S01E02 yet — it will be queued under Not on TMDB yet after download">not on TMDB</span>""" in h)
+        assertTrue("<b>1 not on TMDB yet</b>" in h)
+    }
+
+    @Test
     fun `ticking a row marks it and counts the kept ones`() {
         val r = mappedReview()
         val h = card(inv("review", "done", "done", "done", "done", "done", review = r), d = draft(r).copy(showAll = true, accept = setOf("R2")))

@@ -294,23 +294,20 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
     }
 
     /**
-     * FR-4.3 — the model's proposed table, held against the listing and TMDB. Every row it names must resolve to an item and to an episode
-     * TMDB has, and no two items may share one. It is never *proven*: the admin's tick on each row is what approves it, so nothing here
+     * FR-4.3 — the model's proposed table, held against the listing and TMDB. A row may name an episode TMDB does not have yet (DEB-8645): it is kept,
+     * badged in the review and filed under *Not on TMDB yet* once approved. The proof refuses only when two items share a number or no row
+     * resolves to an item. It is never *proven*: the admin's tick on each row is what approves it, so nothing here
      * decides a number. A listing item the proposal leaves out is simply an item waiting for a number.
      */
     private suspend fun proveMapped(recipe: Recipe, pageOnly: Boolean, tmdbId: Int?, lane: SiteLane, items: List<ListedItem>, mapping: List<MapRow>, onSignInRefused: () -> Unit): ProofResult {
         if (pageOnly || tmdbId == null) return fail(RecipeRefusal.MAPPED_PAGE_ONLY, items)
-        val tmdb = world.tmdbEpisodes(tmdbId) ?: return fail("TMDB could not be reached to check the numbering", items)
-        val has = tmdb.map { it.season to it.episode }.toSet()
+        world.tmdbEpisodes(tmdbId) ?: return fail("TMDB could not be reached to check the numbering", items)
         val resolved = resolveMapping(recipe.source.url, items, mapping)
-        for ((item, row) in resolved) {
-            if ((row.season to row.episode) !in has) return fail("'${item.title ?: item.link}' is mapped to ${Numbering.code(SeasonEpisode(row.season, row.episode))}, which TMDB does not have", items)
-        }
         val numbered = resolved.map { (item, row) -> item to SeasonEpisode(row.season, row.episode) }
         numbered.groupBy { it.second }.entries.firstOrNull { it.value.size > 1 }?.let { (se, group) ->
             return fail("${group.size} items both map to ${Numbering.code(se)}; every item needs a number of its own", items, numbered)
         }
-        if (numbered.isEmpty()) return fail(if (items.size == 1) StillAiring.LONE_UNCONFIRMED else "the proposal maps no item of the listing to an episode TMDB has", items)
+        if (numbered.isEmpty()) return fail(if (items.size == 1) StillAiring.LONE_UNCONFIRMED else "the proposal maps no item of the listing", items)
         val probe = probeOne(recipe, numbered.first().first, lane) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
         if (probe.signIn) onSignInRefused()
         probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true) }

@@ -24,11 +24,11 @@ class NotOnTmdbQueue(
 ) {
     /**
      * FR-9.1 — files [item], just placed at [path] and probed at [durationSec] (kept on the row for FR-9.2, since the listing may give none), when its fetcher is one the queue is for. Returns true when a row was filed.
-     * Only a TMDB fetcher whose pattern is proven (Q1): a page-only fetcher never files (FR-15.6), and an unproven one does not place an
-     * episode TMDB lacks at all (FR-4.3).
+     * Only a TMDB fetcher (Q1): a page-only fetcher never files (FR-15.6). Whether the fetcher's pattern is proven is the engine's question
+     * (DEB-8645): a number the admin approved is filed whatever the proof says.
      */
     suspend fun file(f: Fetcher, item: FetchItem, path: String, durationSec: Double): Boolean {
-        if (f.pageOnly || !f.proven || f.tmdbId == null) return false
+        if (f.pageOnly || f.tmdbId == null) return false
         val season = item.season ?: return false
         val episode = item.episode ?: return false
         // The marker is field by field: a field the page left empty has no page text for a blank TMDB field to protect.

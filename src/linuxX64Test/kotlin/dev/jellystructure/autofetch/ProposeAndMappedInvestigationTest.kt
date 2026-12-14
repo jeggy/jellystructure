@@ -99,17 +99,17 @@ class ProposeAndMappedInvestigationTest {
     }
 
     @Test
-    fun `a proposal for an episode tmdb lacks or a number another item has is refused and kept as nothing`() {
+    fun `a proposal for an episode tmdb lacks is kept and a number another item has is refused and kept as nothing`() {
         val f = fetcher()
         match(1, 9)
-        val lacks = propose(f, "R2") as ProposeResult.Refused
-        assertEquals(422, lacks.status); assertTrue("S01E09" in lacks.reason && "TMDB does not have" in lacks.reason, lacks.reason)
+        assertTrue(propose(f, "R2") is ProposeResult.Proposed)
+        assertEquals(SeasonEpisode(1, 9), h.store.item(f.id, "R2")!!.proposed)
         match(1, 1)
         val taken = propose(f, "R2") as ProposeResult.Refused
         assertEquals(422, taken.status); assertTrue("already the number of" in taken.reason, taken.reason)
         ai.answer("not json")
         assertEquals(422, (propose(f, "R2") as ProposeResult.Refused).status)
-        assertNull(h.store.item(f.id, "R2")!!.proposed)
+        assertEquals(SeasonEpisode(1, 9), h.store.item(f.id, "R2")!!.proposed, "a refusal leaves the earlier proposal as it was")
     }
 
     @Test
@@ -172,16 +172,16 @@ class ProposeAndMappedInvestigationTest {
     }
 
     @Test
-    fun `a proposal naming an episode tmdb lacks is told back to the model and corrected`() {
+    fun `a proposal naming an episode tmdb lacks reaches the review kept and badged not on tmdb`() {
         tmdb()
         ai.tool("fetch", """{"url":"$url"}""")
         ai.answer(mappedAnswer(mrow(1), mrow(2, 1, 9)))
-        ai.answer(mappedAnswer(mrow(1), mrow(2)))
         val out = investigate()
         assertEquals("review", out.view.state, out.view.reason)
-        val told = Json.parseToJsonElement(ai.sent[2]).jsonObject["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
-        assertTrue("S01E09, which TMDB does not have" in told, told)
-        assertEquals("S01E02", out.view.review!!.rows[1].code)
+        val review = out.view.review!!
+        assertEquals("S01E09", review.rows[1].code); assertNull(review.rows[1].tmdbName)
+        assertEquals(listOf(false, true, false), review.rows.map { it.notOnTmdb })
+        assertEquals(1, review.notOnTmdb)
     }
 
     @Test

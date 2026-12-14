@@ -231,7 +231,7 @@ class AutofetchEngine(
                 is OneResult.Placed -> {
                     placed++; takenThisRun[se] = airedAt(recipe, listedItem)
                     // TMDB unreachable is not evidence the episode is there: it is filed, and the daily check clears it if TMDB has it.
-                    val queued = replaced == null && !f.pageOnly && f.proven && tmdbHas(se) != true && queue.file(f, item, r.path, r.durationSec)
+                    val queued = replaced == null && !f.pageOnly && (f.proven || item.approved != null) && tmdbHas(se) != true && queue.file(f, item, r.path, r.durationSec)
                     val text = r.text + if (queued) " · not on TMDB → queued" else ""
                     placedLines += text; lines += RunLine("placed", text)
                 }
