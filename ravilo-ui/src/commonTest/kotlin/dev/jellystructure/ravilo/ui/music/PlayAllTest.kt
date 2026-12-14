@@ -200,6 +200,45 @@ class PlayAllTest {
         assertNull(empty.runner.busy.value)
     }
 
+    // ── DEB-8599: the ▾'s Shuffle row and the choose-songs popup's set (FR-1, FR-2, FR-6) ──
+
+    @Test
+    fun `the Shuffle row plays the page's songs shuffled from a random one, with no request`() = runTest {
+        val rig = Rig({ _, _ -> error("must not be asked") })
+        assertNull(artistPlayAllRequest("hl", ArtistPlayOrder.SHUFFLE))
+        assertTrue(rig.artist(ArtistPlayOrder.SHUFFLE))
+        val p = rig.played.single()
+        assertEquals(top, p.tracks); assertEquals(1, p.index); assertTrue(p.shuffle); assertEquals(artistContext, p.context)
+    }
+
+    @Test
+    fun `the popup's set is the route's answer for a release order and topTracks for a local row, with no busy ring`() = runTest {
+        val rig = Rig({ _, _ -> MusicSelection(three, 9, true) })
+        val answer = rig.runner.artistSet(ArtistPlayOrder.OLDEST, "hl", top)
+        assertEquals(MusicSelection(three, 9, true), answer)
+        assertEquals(PlayAllRequest("artist", sort = "oldest", artist = "hl"), rig.asked.single().first)
+        assertNull(rig.runner.busy.value)
+        assertEquals(top, rig.runner.artistSet(ArtistPlayOrder.MOST_PLAYED, "hl", top)?.tracks)
+        assertEquals(top, rig.runner.artistSet(ArtistPlayOrder.SHUFFLE, "hl", top)?.tracks)
+        assertEquals(1, rig.asked.size, "a local row makes no request")
+    }
+
+    @Test
+    fun `the popup's set is null for a failure and for an empty answer`() = runTest {
+        assertNull(Rig({ _, _ -> error("offline") }).runner.artistSet(ArtistPlayOrder.NEWEST, "hl", top))
+        assertNull(Rig({ _, _ -> MusicSelection(emptyList(), 0, false) }).runner.artistSet(ArtistPlayOrder.NEWEST, "hl", top))
+    }
+
+    @Test
+    fun `a filtered set plays from the first song with shuffle off, and a shuffle row from a random one with it on`() {
+        val rig = Rig({ _, _ -> error("must not be asked") })
+        rig.runner.playArtistSet(ArtistPlayOrder.OLDEST, three, artistContext)
+        rig.runner.playArtistSet(ArtistPlayOrder.SHUFFLE, three, artistContext)
+        rig.runner.playArtistSet(ArtistPlayOrder.NEWEST, emptyList(), artistContext)
+        assertEquals(listOf(0 to false, 1 to true), rig.played.map { it.index to it.shuffle })
+        assertTrue(rig.played.all { it.tracks == three && it.context == artistContext })
+    }
+
     @Test
     fun `the capped toast groups digits the way the locale does`() {
         assertEquals("1,000", groupedCount(1000, "en"))

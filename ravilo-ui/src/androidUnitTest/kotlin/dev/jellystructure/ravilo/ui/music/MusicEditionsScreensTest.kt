@@ -11,7 +11,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import dev.jellystructure.shared.tv.MusicAlbumCard
@@ -337,5 +339,24 @@ class MusicArtistEditionsTest {
         rule.waitUntil(5_000) { played.size == 3 }
         assertEquals(2, asked.size, "Most played makes no request")
         assertEquals(mp, played.last().first)
+    }
+
+    /** DEB-8599 (DEB-8577 FR-1, FR-3, FR-6) — on the phone every ▾ row has a ⋯ named with its row, and it opens the bottom sheet, which plays the filtered set. */
+    @Test fun the_phone_menu_rows_have_dots_and_the_sheet_plays_the_filtered_set() {
+        val mp = listOf(MusicTrackItem("p1", "Plain One"), MusicTrackItem("l1", "Live One", versions = listOf("live")), MusicTrackItem("p2", "Plain Two"))
+        render(MusicArtistDetail(MusicArtistCard("hl", "Harbour Lights"), topTracks = mp))
+        rule.onNodeWithTag("artist-play-more").performClick()
+        for (label in listOf("Newest first", "Oldest first", "Most played", "Shuffle")) rule.onNodeWithContentDescription("Choose songs, $label").assertExists()
+        rule.onNodeWithTag("artist-filter-most_played").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("filter-row-live").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("filter-count", useUnmergedTree = true).assertTextEquals("3 of 3 songs")
+        rule.onNodeWithTag("filter-row-live").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.waitForIdle()
+        rule.onNodeWithTag("filter-count", useUnmergedTree = true).assertTextEquals("2 of 3 songs")
+        // Robolectric's window is smaller than the sheet's 3000 px root, so a touch down there misses: the action is the press.
+        rule.onNodeWithTag("filter-button").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { played.isNotEmpty() }
+        assertEquals(listOf(mp[0], mp[2]), played.single().first)
     }
 }

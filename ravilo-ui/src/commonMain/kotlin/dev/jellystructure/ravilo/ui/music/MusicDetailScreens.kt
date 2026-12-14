@@ -405,12 +405,17 @@ private fun TypeBadge(label: String) {
 
 /**
  * DEB-3619 (FR-1, FR-2, FR-5, FR-7) — the artist page's *▶ Play all | ▾*: the album page's split button in its primary fill, at the
- * size and place of the pill it replaces. The main half plays newest first; the ▾ holds *Oldest first* and *Most played*. The main
+ * size and place of the pill it replaces. The main half plays newest first; the ▾ holds *Newest first*, *Oldest first*, *Most played*,
+ * a separator and *Shuffle* (DEB-8599, FR-1, D4, D5), each with a ⋯ that opens the *choose songs* popup for that row. The main
  * half shows the busy ring while the route answers ([PlayAll]); *Most played* plays [topTracks] locally and is never busy. Both
- * halves are focusable, so Tab reaches *Play all*, then ▾; the menu opens with *Oldest first* focused.
+ * halves are focusable, so Tab reaches *Play all*, then ▾; the menu opens with *Newest first* focused.
  */
 @Composable
-private fun ArtistPlayAll(playAll: PlayAll, artistId: String, context: MusicContext, topTracks: List<MusicTrackItem>, modifier: Modifier) {
+internal fun ArtistPlayAll(
+    playAll: PlayAll, artistId: String, context: MusicContext, topTracks: List<MusicTrackItem>, modifier: Modifier,
+    /** DEB-8599 — the ⋯ on a row asks for its popup; on the desktop the popover hangs under this control, so it is drawn here, on the phone the page draws the sheet. */
+    pick: ArtistPick? = null, artistName: String = "", memory: PlayFilterMemory = PlayFilterMemory.Default, onPick: (ArtistPick?) -> Unit = {},
+) {
     val colors = RaviloTheme.colors
     val desk = dev.jellystructure.ravilo.ui.theme.isDesktopLayout
     val scope = rememberCoroutineScope()
@@ -461,17 +466,23 @@ private fun ArtistPlayAll(playAll: PlayAll, artistId: String, context: MusicCont
         }
         androidx.compose.material3.DropdownMenu(
             expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface,
-            modifier = if (desk) Modifier.width(220.dp) else Modifier,
+            modifier = if (desk) Modifier.width(260.dp) else Modifier,
         ) {
-            listOf(ArtistPlayOrder.OLDEST to "browse.sort.oldest", ArtistPlayOrder.MOST_PLAYED to "music.sort_played").forEachIndexed { i, (order, key) ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(str(key), color = colors.text, fontSize = if (desk) 13.5.sp else 14.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora) },
-                    leadingIcon = { MusicGlyph(MusicIcon.PLAY, colors.textSecondary, if (desk) 16.dp else 18.dp) },
-                    onClick = { open = false; press(order) },
-                    modifier = Modifier.then(if (i == 0) Modifier.focusRequester(firstRow) else Modifier).heightIn(min = if (desk) 42.dp else 52.dp).testTag("artist-row-" + order.name.lowercase()),
-                )
+            listOf(ArtistPlayOrder.NEWEST, ArtistPlayOrder.OLDEST, ArtistPlayOrder.MOST_PLAYED, ArtistPlayOrder.SHUFFLE).forEachIndexed { i, order ->
+                val label = str(artistOrderLabelKey(order))
+                if (order == ArtistPlayOrder.SHUFFLE) Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.fg.copy(alpha = 0.12f)))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(label, color = colors.text, fontSize = if (desk) 13.5.sp else 14.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora) },
+                        leadingIcon = { MusicGlyph(if (order == ArtistPlayOrder.SHUFFLE) MusicIcon.SHUFFLE else MusicIcon.PLAY, colors.textSecondary, if (desk) 16.dp else 18.dp) },
+                        onClick = { open = false; press(order) },
+                        modifier = Modifier.weight(1f).then(if (i == 0) Modifier.focusRequester(firstRow) else Modifier).heightIn(min = if (desk) 42.dp else 52.dp).testTag("artist-row-" + order.name.lowercase()),
+                    )
+                    FilterDots(label, desk, "artist-filter-" + order.name.lowercase()) { open = false; onPick(ArtistPick(order)) }
+                }
             }
         }
+        if (desk) ArtistFilterPopup(pick, playAll, artistId, artistName, context, topTracks, memory) { onPick(null) }
     }
 }
 
@@ -488,6 +499,7 @@ fun MusicArtistScreen(
     val state by loader.state.collectAsState()
     var bioOpen by remember { mutableStateOf(false) }
     var allSongs by remember { mutableStateOf(false) }
+    var filterPick by remember { mutableStateOf<ArtistPick?>(null) }
     LaunchedEffect(Unit) { loader.load() }
     Box(Modifier.fillMaxSize().background(colors.background)) {
         val d = (state as? Load.Ready)?.value
@@ -519,7 +531,7 @@ fun MusicArtistScreen(
                                         Text(str(if (bioOpen) "music.less" else "music.more"), color = colors.accentSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, modifier = Modifier.tap { bioOpen = !bioOpen }.padding(vertical = 4.dp))
                                     }
                                     if (d.topTracks.isNotEmpty()) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        ArtistPlayAll(playAll, r.id, context, d.topTracks, Modifier)
+                                        ArtistPlayAll(playAll, r.id, context, d.topTracks, Modifier, filterPick, r.name, onPick = { filterPick = it })
                                         PillButton(str("music.shuffle"), MusicIcon.SHUFFLE, primary = false) { MusicPlayback.playQueue(d.topTracks, d.topTracks.indices.randomOrNull() ?: 0, context, shuffle = true) }
                                     }
                                 }
@@ -549,7 +561,7 @@ fun MusicArtistScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                             if (d.topTracks.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ArtistPlayAll(playAll, r.id, context, d.topTracks, pillWidth())
+                                ArtistPlayAll(playAll, r.id, context, d.topTracks, pillWidth(), filterPick, r.name, onPick = { filterPick = it })
                                 PillButton(str("music.shuffle"), MusicIcon.SHUFFLE, primary = false, pillWidth()) { MusicPlayback.playQueue(d.topTracks, d.topTracks.indices.randomOrNull() ?: 0, context, shuffle = true) }
                             }
                         }
@@ -610,6 +622,10 @@ fun MusicArtistScreen(
             else MusicDetailLoading(dev.jellystructure.ravilo.ui.theme.isDesktopLayout, round = true)   // DEB-4091 FR-1, FR-3
         }
         DetailBack(onBack, title = d?.artist?.name)
+        // DEB-8599 (FR-3) — on the phone the popup is a bottom sheet over the page; the desktop's popover hangs under the control instead.
+        if (d != null && !dev.jellystructure.ravilo.ui.theme.isDesktopLayout) {
+            ArtistFilterPopup(filterPick, playAll, d.artist.id, d.artist.name, MusicContext("artist", d.artist.name, d.artist.id), d.topTracks, PlayFilterMemory.Default) { filterPick = null }
+        }
     }
 }
 
