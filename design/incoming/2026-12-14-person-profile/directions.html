@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The person page as a profile — directions</title>
+<style>
+  :root { --ink: #12141b; --ink2: #262a35; --line: #c9ccd6; --lean: #cdebdd; --leanb: #8fc9ad; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9eaee; color: var(--ink);
+    font: 16px/1.55 'Sora', system-ui, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 44px 28px 96px; }
+  h1 { font-family: 'Space Grotesk', system-ui, sans-serif; font-size: 36px; letter-spacing: -.02em;
+    margin: 0 0 6px; }
+  h2 { font-family: 'Space Grotesk', system-ui, sans-serif; font-size: 25px; letter-spacing: -.01em;
+    margin: 52px 0 10px; padding-top: 18px; border-top: 2px solid var(--line); }
+  h3 { font-family: 'Space Grotesk', system-ui, sans-serif; font-size: 19px; margin: 28px 0 6px; }
+  p, li { color: var(--ink2); max-width: 86ch; }
+  .sub { font-size: 17px; margin: 0 0 4px; }
+  b, strong { color: var(--ink); }
+  code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: .88em;
+    background: #dcdfe7; padding: 1px 5px; border-radius: 4px; }
+  table { border-collapse: collapse; margin: 14px 0 6px; font-size: 14.5px; width: 100%; }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top;
+    color: var(--ink2); }
+  th { background: #dcdfe7; color: var(--ink); font-weight: 600; }
+  td.y { color: #0b5e3a; font-weight: 600; } td.n { color: #8a2b2b; font-weight: 600; }
+  .tag { display: inline-block; font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    background: #d3d6de; border: 1px solid #b9bdc8; border-radius: 6px; padding: 2px 7px;
+    margin-left: 8px; vertical-align: middle; color: var(--ink); }
+  .tag.lean { background: var(--lean); border-color: var(--leanb); }
+  figure { margin: 16px 0 26px; }
+  figure img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 8px;
+    background: #000; }
+  figcaption { font-size: 13.5px; color: var(--ink2); margin-top: 7px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .phones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .phones img { background: #0a0c13; }
+  .give { margin: 8px 0 0; padding-left: 0; list-style: none; }
+  .give li { padding-left: 1.6em; position: relative; }
+  .give li::before { position: absolute; left: 0; font-weight: 700; color: var(--ink); }
+  .give li.g::before { content: '+'; } .give li.c::before { content: '−'; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>The person page as a profile</h1>
+<p class="sub">Three directions on the TV, two on the phone, plus Tizen and one desktop frame.
+Drawn 2026-12-14. The spec is <code>specs/ravilo/requirements/the-person-page-shows-who-they-are.md</code>;
+what the page <em>holds</em> is settled there, and this round decides the <em>look</em> and FR-5's layout.</p>
+
+<h2>What is fixed before a direction starts</h2>
+<ul>
+  <li><b>The photo</b> is TMDB's profile picture, 2:3 portrait, on screen from the moment the page
+    opens (the <code>w185</code> the cast face already drew), swapped for <code>h632</code> without
+    the box changing size. No picture → the cast face's own fallback: the person's initial on
+    <code>grad(name)</code>, the same hash the circle uses.</li>
+  <li><b>Who they are</b>: the name in the display face; the role line and the count in the quiet
+    cluster with the breadcrumb; the born / died lines, each only when TMDB has it, the place after
+    the date with a <code>·</code>; the biography's first few lines. <b>A fact TMDB does not have
+    leaves no gap, no label and no placeholder.</b></li>
+  <li><b>The profile never moves the grid</b> (FR-4). The space the facts and the biography take is
+    the design's, not the answer's.</li>
+  <li><b>Focus lands on the grid</b>, as it does today. The profile adds <b>one</b> focus stop and
+    only one: <i>More</i>, the way to the rest of the biography. Back closes it and returns focus.</li>
+  <li><b>The baseline is DEB-7398's one line</b>: the app bar is 120 px (60 dp), the header block
+    runs y 120 → 223, the facet bar sits at y 223 and the grid's first row at y 301. Every number
+    below is TV stage px; <b>the TV stage px is the Tizen px</b> and both are the Android TV dp
+    doubled, so dp is the px halved and Tizen costs nothing.</li>
+</ul>
+
+<h2>The three TV directions</h2>
+
+<h3>A · Collapsing band <span class="tag lean">the lean, and my pick</span></h3>
+<p>The profile is a band above the facet bar — photo, name, cluster, facts, three lines of
+biography, <i>More</i>. Once focus moves below the grid's first row the band collapses into
+DEB-7398's one-line header with a 64 px round photo before the name, and comes back when focus
+returns to the first row. 220 ms on <code>cubic-bezier(.22,.61,.36,1)</code>.</p>
+<figure><img src="png/person-profile-a-arrival.png" alt="A, arrival">
+  <figcaption>A on arrival. Band y 120–532, facet bar y 532, first grid row y 610, its posters
+  ending at y 1061 — the whole first row is on screen, not just its top.</figcaption></figure>
+<div class="pair">
+  <figure><img src="png/person-profile-a-collapsed.png" alt="A, collapsed">
+    <figcaption>Collapsed: facet bar back at y 223, grid at y 301 — DEB-7398's own numbers, to the
+    pixel.</figcaption></figure>
+  <figure><img src="png/person-profile-a-transition.png" alt="A, mid-transition">
+    <figcaption>Halfway: every value is the midpoint of the two end states.</figcaption></figure>
+</div>
+<ul class="give">
+  <li class="g">The whole profile is there on arrival <em>and</em> the first poster row is on screen
+    at the same time — the only direction that does both.</li>
+  <li class="g">Once the viewer is browsing, all 301 px of the 2026-12-04 saving come back.</li>
+  <li class="c">It is the only direction with a moving part, so it is the only one that can be got
+    wrong on a slow panel. 220 ms is the budget.</li>
+</ul>
+
+<h3>B · Side column</h3>
+<p>A fixed 536 px column at the left gutter — name, photo, facts, three lines of biography,
+<i>More</i> — and the grid beside it in <b>four columns of 282 px</b> against today's six of 279.
+The header line keeps the quiet cluster alone; the page title moves into the column, so the name is
+in one place.</p>
+<figure><img src="png/person-profile-b-arrival.png" alt="B, arrival">
+  <figcaption>B on arrival. The facet bar and the first grid row never move: y 223 and y 301, the
+  shipped numbers, in every state.</figcaption></figure>
+<ul class="give">
+  <li class="g">Costs the grid's first row nothing, ever. No motion, nothing to tune.</li>
+  <li class="g">The profile stays readable while the viewer browses, instead of collapsing.</li>
+  <li class="c">A third of the screen is spent on the profile <em>permanently</em> — two of six
+    columns, on every person page, forever. The 2026-12-04 ask was for the header to take
+    <em>less</em> room.</li>
+  <li class="c">The page's top-left is empty, which no other page in the app does, and reaching
+    <i>More</i> from the grid is a four-poster journey left.</li>
+</ul>
+
+<h3>C · Header photo</h3>
+<p>DEB-7398's one line stays, with a 104 px round photo before the name and <i>More</i> after it.
+The facts and the biography live behind <i>More</i> only. Facet bar y 288, grid y 366.</p>
+<figure><img src="png/person-profile-c-arrival.png" alt="C, arrival">
+  <figcaption>C on arrival — 65 px of the saving given back, and nothing else.</figcaption></figure>
+<ul class="give">
+  <li class="g">By far the cheapest: 65 px, one line, no motion, no new region.</li>
+  <li class="c">It is not a profile view. The owner asked for "a nice profile view of the person";
+    C shows a thumbnail and hides everything else behind a control.</li>
+  <li class="c">Every state that distinguishes one person from another — died, no biography, no
+    dates — looks identical on the page.</li>
+</ul>
+
+<h3>How they compare</h3>
+<table>
+  <tr><th>&nbsp;</th><th>A · Collapsing band</th><th>B · Side column</th><th>C · Header photo</th></tr>
+  <tr><th>Facet bar on arrival</th><td>y 532</td><td>y 223</td><td>y 288</td></tr>
+  <tr><th>First grid row on arrival</th><td>y 610 (whole row on screen)</td><td>y 301</td><td>y 366</td></tr>
+  <tr><th>Cost over DEB-7398</th><td>309 px, <b>only while focus is on row 1</b></td><td>0 px vertically; <b>2 of 6 columns, always</b></td><td>65 px, always</td></tr>
+  <tr><th>Grid columns at 1920</th><td class="y">6 (unchanged)</td><td class="n">4</td><td class="y">6 (unchanged)</td></tr>
+  <tr><th>Photo size</th><td>248 × 372</td><td>300 × 420</td><td>104 round</td></tr>
+  <tr><th>Facts and biography on the page</th><td class="y">yes</td><td class="y">yes</td><td class="n">behind <i>More</i></td></tr>
+  <tr><th>Moving part</th><td>yes, 220 ms</td><td>no</td><td>no</td></tr>
+  <tr><th>Focus stops added</th><td>1 (<i>More</i>)</td><td>1 (<i>More</i>)</td><td>1 (<i>More</i>)</td></tr>
+</table>
+
+<h2>The two phone directions</h2>
+<h3>P1 · Photo band <span class="tag lean">the lean, and my pick</span></h3>
+<p>A dark full-width band, 500 px, the photo cropped <b>from the top</b> so the face stays in frame;
+the name over the band's foot; then the same cluster the TV draws, the facts and three lines of
+biography. A tap expands the biography in place and the control becomes <i>Less</i>.</p>
+<div class="phones">
+  <figure><img src="png/person-profile-p1-arrival.png" alt="P1 arrival"><figcaption>Arrival</figcaption></figure>
+  <figure><img src="png/person-profile-p1-expanded.png" alt="P1 expanded"><figcaption>Expanded in place</figcaption></figure>
+  <figure><img src="png/person-profile-p1-died.png" alt="P1 died"><figcaption>Died, no biography</figcaption></figure>
+  <figure><img src="png/person-profile-p1-light.png" alt="P1 light"><figcaption>Light theme — the band stays dark</figcaption></figure>
+</div>
+<ul class="give">
+  <li class="g">It is the "nice profile view" that was asked for, and the only one of the two that
+    reads as a person rather than a row.</li>
+  <li class="c">500 px of a 915 px screen before the facet bar. The profile scrolls away, so this
+    costs the first scroll and nothing after it.</li>
+</ul>
+
+<h3>P2 · Compact</h3>
+<p>The photo at 96 dp beside the name, the cluster and the facts; the biography under them; the full
+text in a bottom sheet, with the page beneath it unmoved.</p>
+<div class="phones">
+  <figure><img src="png/person-profile-p2-arrival.png" alt="P2 arrival"><figcaption>Arrival</figcaption></figure>
+  <figure><img src="png/person-profile-p2-sheet.png" alt="P2 sheet"><figcaption>The sheet</figcaption></figure>
+  <figure><img src="png/person-profile-p2-died.png" alt="P2 died"><figcaption>Died</figcaption></figure>
+  <figure><img src="png/person-profile-p2-light.png" alt="P2 light"><figcaption>Light theme</figcaption></figure>
+</div>
+<ul class="give">
+  <li class="g">The grid starts at y 414 instead of y 827 — twice as much library on the first
+    screen.</li>
+  <li class="c">A 96 dp thumbnail beside two lines of grey is a list row, not a profile.</li>
+</ul>
+
+<h2>Every state the recommended direction holds</h2>
+<table>
+  <tr><th>State</th><th>A (TV)</th><th>P1 (phone)</th></tr>
+  <tr><td>Loading — carried-in photo, name, role, the count's skeleton</td><td>drawn</td><td>drawn</td></tr>
+  <tr><td>Arrived, beside loading, proving nothing moved (FR-4)</td><td>drawn (<code>a-fr4-proof</code>)</td><td>measured: every state at y 767</td></tr>
+  <tr><td>Failed / older server / TMDB knows nothing — no error text</td><td>drawn</td><td>drawn</td></tr>
+  <tr><td>Data set 1 — Sigrun Restorff</td><td>drawn</td><td>drawn</td></tr>
+  <tr><td>Data set 2 — the long biography, opened whole</td><td>drawn</td><td>drawn</td></tr>
+  <tr><td>Data set 3 — died, no biography</td><td>drawn</td><td>drawn</td></tr>
+  <tr><td>Data set 4 — no photo, one-sentence biography, no dates</td><td>drawn</td><td>drawn</td></tr>
+  <tr><td>Data set 5 — the longest name and role</td><td>drawn</td><td>drawn, 412 and 360</td></tr>
+  <tr><td>Danish and Faroese</td><td>drawn</td><td>drawn</td></tr>
+  <tr><td>10-foot focus on every focusable (poster, facet, Sort, More, the view's Close)</td><td>drawn</td><td>n/a — touch</td></tr>
+  <tr><td>Light theme, with the band behind the photo dark</td><td>n/a</td><td>drawn</td></tr>
+  <tr><td>The Seerr overflow row, still under the grid</td><td>unchanged</td><td>drawn, scrolled</td></tr>
+  <tr><td>Tizen — arrival, collapsed, the full biography, no blur or mask</td><td>drawn</td><td>n/a</td></tr>
+  <tr><td>Desktop 1280 × 800 inside the real shell</td><td>drawn</td><td>n/a</td></tr>
+</table>
+<p><b>Skipped, and reportable as such:</b> <i>empty</i> (a person page always has at least the title
+the viewer came from, so the grid is never empty — the empty case is the facts, which is data set 4);
+<i>offline</i> (the page's own offline behaviour is unchanged, FR-6); the <i>midnight</i>,
+<i>noir</i> and <i>graphite</i> skins (nothing in this round carries a hardcoded colour or an
+opacity — every value resolves through the skin's tokens — but that is an argument, not a picture).</p>
+
+<h2>Decided in the drawing, for the spec to carry</h2>
+<table>
+  <tr><th>Decision</th><th>Value</th></tr>
+  <tr><td>The photo's box, A</td><td>248 × 372 (124 × 186 dp), radius 14 px</td></tr>
+  <tr><td>The collapsed line's round photo</td><td>64 px (32 dp), inside the existing 71 px line box, 20 px before the name</td></tr>
+  <tr><td>The collapse</td><td>220 ms, <code>cubic-bezier(.22,.61,.36,1)</code>; facts and biography fade over the first 120 ms; the grid translates on the same curve and duration</td></tr>
+  <tr><td>The band's foot to the facet bar</td><td>32 px (16 dp) — the shipped header foot</td></tr>
+  <tr><td>Name</td><td>Space Grotesk 700, 56 px, <code>-1.6px</code>, <code>--ink</code> (17.81 : 1)</td></tr>
+  <tr><td>Cluster</td><td>Sora 500, 26 px, <code>--ink-soft</code> (9.48 : 1), 12 px either side of each <code>·</code> — DEB-7398 FR-2 unchanged</td></tr>
+  <tr><td>Facts</td><td>Sora 500, 24 px, <code>--ink-soft</code>, line-height 1.35</td></tr>
+  <tr><td>Biography</td><td>Sora 400, 25 px / 1.5, clamped to 3 lines, max-width 1340 px</td></tr>
+  <tr><td><i>More</i></td><td>pill, 52 px tall, <code>--chip</code>; focused = inverted fill + 4 px <code>--ring</code>; at a gutter it grows from its left edge, never symmetrically</td></tr>
+  <tr><td>The opened biography</td><td>1560 px wide, up to 920 px tall, 21 px / 1.6; a longer text scrolls and <i>Close</i> keeps the panel's foot</td></tr>
+  <tr><td>Phone band</td><td>412 × 500, photo cropped from the top, name 25 px over the foot</td></tr>
+  <tr><td>Phone reserve (FR-4)</td><td>150 px (75 dp) for the facts and the biography, in every state</td></tr>
+  <tr><td>Grid columns</td><td>A and C: six, unchanged. B: four at 282 px.</td></tr>
+</table>
+
+<h2>The strings</h2>
+<p>Three, in all three languages. <i>More</i> is <b>not new</b>: it is the shipped
+<code>music.more</code> with <code>music.less</code>, which the music artist page already uses for
+exactly this. Role lines and places are TMDB's own text and are not translated.</p>
+<table>
+  <tr><th>Key</th><th>English</th><th>Danish</th><th>Faroese</th></tr>
+  <tr><td>born</td><td>Born 14 March 1981</td><td>Født 14. marts 1981</td><td>f. 14. mars 1981</td></tr>
+  <tr><td>died (with the age)</td><td>Died 11 January 2019 (aged 80)</td><td>Død 11. januar 2019 (80 år)</td><td>d. 11. januar 2019 (80 ár)</td></tr>
+  <tr><td><code>music.more</code> · <code>music.less</code> (existing)</td><td>More · Less</td><td>Mere · Mindre</td><td>Meira · Minni</td></tr>
+  <tr><td><code>browse.titles</code> · <code>browse.title_one</code> (existing)</td><td>{count} titles · 1 title</td><td>{count} titler · 1 titel</td><td>{count} heitir · 1 heiti</td></tr>
+</table>
+<p>Faroese uses <i>f.</i> and <i>d.</i> because <i>føddur / fødd</i> and <i>deyður / deyð</i> take
+the person's gender and the page does not know it (FR-2). Months are tabled in the round's data
+file: <b>Chromium has no Faroese locale</b> and <code>toLocaleDateString</code> falls back to
+English in silence.</p>
+
+<h2>Tizen and the desktop</h2>
+<div class="pair">
+  <figure><img src="png/person-profile-tizen-arrival.png" alt="Tizen arrival">
+    <figcaption>Tizen draws A at the same numbers: the app bar's gradient becomes a flat
+    <code>#0b0d15</code>, the photo's shadow a 1 px hairline, the biography view's scrim a flat
+    tint. No blur, no <code>backdrop-filter</code>, no mask anywhere.</figcaption></figure>
+  <figure><img src="png/person-profile-desktop-arrival.png" alt="Desktop">
+    <figcaption>1280 × 800 inside the real window shell. A holds at two thirds of the TV's width;
+    the grid auto-fills to five columns.</figcaption></figure>
+</div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,405 @@
+/* The person page as a profile — the round's own geometry.
+ *
+ * `design/ravilo/ravilo.css` (TV), `design/ravilo/mobile/ravilo-phone.css` (phone) and
+ * `design/ravilo/desktop/ravilo-desktop.css` (desktop) are LINKED, never copied (PROCESS.md step
+ * 3), so every token, skin, font, poster tile, facet pill and header rule in these pictures is the
+ * production one. This file adds the profile and nothing else.
+ *
+ * Two rules about what is here:
+ *   1. Every class is `pp-` prefixed, except where a frame deliberately reuses a shipped class
+ *      (`.browsehead`, `.bhline`, `.bhmeta`, `.crumb`, `.pmeta`, `.gridcount`, `.facet`, `.fsort`,
+ *      `.tile.poster`, `.navitem`, `.seerrtag`). The 2026-12-04 round's tier class `phone`
+ *      collided with the production 412 x 915 bezel and pushed its whole grid below the fold.
+ *   2. No number is invented here. Every px is written into the markup by pp-tv.js / pp-phone.js
+ *      out of pp-data.js, or is a shipped value quoted with its source in a comment.
+ */
+
+/* ravilo.css locks the page to one scaled stage; a sheet of frames needs the page back. */
+html, body { height: auto; overflow: visible; background: #e9eaee; }
+body { font-family: 'Sora', sans-serif; }
+
+/* ---- the canvas: DARK INK on the light backdrop (PROCESS.md, the standing preamble) ---- */
+.pp-sheet { padding: 28px 28px 72px; }
+/* An integer margin. A canvas that lays text out to a fractional height makes every frame after it
+   start at a fractional y, which Playwright rounds outwards — the 2026-11-08 round's first render
+   produced 1920 x 1081 TV pictures that way. */
+.pp-frame { background: #e9eaee; margin-bottom: 44px; width: fit-content; }
+.pp-h { font-family: 'Space Grotesk', sans-serif; color: #12141b; font-size: 22px; font-weight: 700;
+  letter-spacing: -.2px; margin: 0 0 4px; }
+.pp-sub { color: #262a35; font-size: 14px; line-height: 1.45; margin: 0 0 14px; max-width: 1180px; }
+.pp-sub b { color: #12141b; }
+.pp-note { color: #262a35; font-size: 13px; line-height: 1.5; margin: 12px 0 0; max-width: 1180px; }
+.pp-tag { display: inline-block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px;
+  font-weight: 600; letter-spacing: .3px; color: #12141b; background: #d3d6de;
+  border: 1px solid #b9bdc8; border-radius: 6px; padding: 2px 7px; margin: 0 6px 6px 0; }
+.pp-tag.lean { background: #cdebdd; border-color: #8fc9ad; }
+
+/* ============================================================
+   THE TV STAGE — 1920 x 1080, every child sized in px by the JS
+   ============================================================ */
+.pp-tv { position: relative; width: 1920px; height: 1080px; overflow: hidden;
+  background: var(--bg); color: var(--ink); }
+.pp-tv * { box-sizing: border-box; }
+/* The stage is a flex column and the page is TALLER than 1080 — it scrolls in the app. Without
+   this every block shrank to share the height and the band collapsed into the grid. The stage's
+   own `overflow: hidden` is the screen edge. */
+.pp-tv > * { flex: none; }
+
+/* The app bar at the SHIPPED 60 dp (120 px). `ravilo.css`'s own `.appbar` is 92 px — the mockup
+   has drifted from the shipped bar, as the 2026-11-08 slim-header round found — and DEB-7398
+   measured this page against 120 px, so these frames draw the product. */
+.pp-appbar { height: 120px; flex: none; display: flex; align-items: center; gap: 38px;
+  padding: 0 64px; position: relative; z-index: 40;
+  background: linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,0)); }
+.pp-appbar .brand { display: flex; align-items: center; gap: 14px;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 31px; letter-spacing: -1px; }
+.pp-appbar .mark { width: 48px; height: 48px; flex: none; filter: drop-shadow(0 0 16px var(--ring-glow)); }
+.pp-appbar .topnav { display: flex; align-items: center; gap: 8px; }
+.pp-appbar .navitem { font-size: 21px; font-weight: 500; color: var(--ink-soft); padding: 9px 20px;
+  border-radius: 11px; white-space: nowrap; }
+.pp-appbar .navitem.cur { color: var(--ink); font-weight: 600; }
+.pp-appbar .right { margin-left: auto; display: flex; align-items: center; gap: 22px; }
+.pp-appbar .clock { font-size: 19px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.pp-appbar .search-ic { font-size: 26px; color: var(--ink-soft); }
+.pp-appbar .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--grad);
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; color: #fff; }
+
+/* ---- the header line: DEB-7398 B · Split, drawn by its own shipped rules ----
+   `.browsehead` + `.bhline` + `.bhmeta` come from ravilo.css. `.pp-head` supplies only what
+   `.gridhead` would have (display:flex and the 64 px gutter), so the collapsed state below is the
+   shipped header and not a redraw of it. */
+.pp-head { display: flex; align-items: baseline; padding: 0 64px; }
+.pp-head h1 { font-family: 'Space Grotesk', sans-serif; font-size: 52px; letter-spacing: -1.5px;
+  font-weight: 700; line-height: 71px; }
+.pp-head .bhline { align-items: center; }
+.bhdot { color: var(--ink-soft); }
+/* A and B draw the SAME cluster outside the header block, where ravilo.css's
+   `.browsehead .bhmeta` rules cannot reach it. These three mirror that rule exactly — the 12 px
+   either side of each `·` (the spec's 6 dp), and the three parts taking the cluster's own size,
+   weight and colour instead of `.crumb`'s 19 px and `.gridcount`'s 18 px. Without them the first
+   render read `◂ Nordvest·Detective·24 titles`, in three different sizes, with no space at all. */
+.pp-band .bhmeta, .pp-split .bhmeta, .pp-p1body .bhmeta, .pp-p2 .bhmeta {
+  display: flex; align-items: baseline; gap: 12px; width: max-content; max-width: 100%;
+  font-family: 'Sora', sans-serif; font-weight: 500; color: var(--ink-soft); }
+.pp-band .bhmeta .crumb, .pp-band .bhmeta .pmeta, .pp-band .bhmeta .gridcount,
+.pp-split .bhmeta .crumb, .pp-split .bhmeta .pmeta, .pp-split .bhmeta .gridcount,
+.pp-p1body .bhmeta .crumb, .pp-p1body .bhmeta .pmeta, .pp-p1body .bhmeta .gridcount,
+.pp-p2 .bhmeta .crumb, .pp-p2 .bhmeta .pmeta, .pp-p2 .bhmeta .gridcount {
+  margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }
+.pp-p1body .bhmeta, .pp-p2 .bhmeta { gap: 7px; flex-wrap: wrap; }
+.pp-cpart { display: inline-flex; align-items: baseline; gap: inherit; min-width: 0; }
+.pp-band .bhmeta, .pp-split .bhmeta { flex-wrap: wrap; }
+
+/* the facet bar: the shipped `.facet` / `.fsort`, held to an exact 48 px so every frame's grid y
+   is the same number the report quotes */
+.pp-fbar { display: flex; gap: 12px; padding: 0 64px; align-items: center; height: 48px; }
+.pp-fbar .facet, .pp-fbar .fsort { height: 48px; padding: 0 20px; }
+.pp-fbar .fsort { margin-left: auto; }
+
+/* the grid: the shipped `.grid-row > .tile.poster` exactly as it ships — six equal columns via
+   `flex: 1 1 0` capped at the 6-up width. The cap is the ONE number a direction changes, and it
+   has to be a flex-basis cap rather than a width: `.tile.poster` carries `flex: 0 0 210px`
+   (ravilo.css:1098), which beats an inline width in a flex row. */
+.pp-grid { padding: 0 64px; }
+/* B gives the grid four columns in a narrower box; same rule, its own cap */
+.pp-grid.pp-cols-4 .grid-row .tile.poster { max-width: calc((100% - 72px) / 4); }
+
+/* the Seerr overflow row — unchanged; shown only to prove it still sits under the grid */
+.pp-seerr { margin-top: 46px; padding: 30px 64px 0; border-top: 1px solid var(--line); }
+.pp-seerr-head { display: flex; align-items: center; gap: 16px; padding: 0 0 18px; }
+.pp-seerr-head h2 { font-family: 'Space Grotesk', sans-serif; font-size: 29px; font-weight: 600;
+  letter-spacing: -.5px; }
+.pp-seerr-track { display: flex; gap: 24px; }
+
+/* ============================================================
+   THE PROFILE
+   ============================================================ */
+/* the photo's box. The picture is 2:3 and the box never changes size when the sharper one lands
+   (FR-1): the box is sized here, the picture fills it. */
+.pp-photo { position: relative; overflow: hidden; border-radius: 14px; flex: none;
+  background: var(--card); box-shadow: 0 18px 44px rgba(0,0,0,.5); }
+.pp-photo .pp-por { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pp-photo.round { border-radius: 50%; box-shadow: 0 10px 26px rgba(0,0,0,.45); }
+/* FR-1's fallback: the initial on the cast face's own colour, scaled to the photo's box */
+.pp-ini { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: #fff;
+  text-shadow: 0 2px 10px rgba(0,0,0,.35); }
+
+.pp-name { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -1.6px;
+  color: var(--ink); line-height: 1.04; }
+.pp-facts { color: var(--ink-soft); font-weight: 500; }
+.pp-fact { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-mid { color: var(--ink-dim); padding: 0 2px; }
+.pp-bio { color: var(--ink-soft); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
+  text-wrap: pretty; }
+
+/* `More` — the ONLY focus stop the profile adds (FR-5). A pill, so it takes the established
+   inverted fill on focus rather than a third focus treatment (SKILL-house). */
+.pp-more { display: inline-flex; align-items: center; gap: 10px; border-radius: 26px;
+  background: var(--chip); color: var(--ink); font-family: 'Sora', sans-serif; font-weight: 600;
+  white-space: nowrap; }
+.pp-more::after { content: '▾'; font-size: .7em; opacity: .6; }
+.pp-more.focused { background: var(--ink); color: #0a0c13; box-shadow: 0 0 0 4px var(--ring);
+  transform: scale(1.05); }
+.pp-more.focused::after { opacity: .7; }
+
+/* the loading skeleton. There is no skeleton token anywhere in design/ravilo/ (the shipped one is
+   DEB-6709's, in Compose), so it is drawn as --card-2, and FLAT: a canvas may carry no infinite
+   animation. The report says what that costs at three metres. */
+.pp-sk { display: block; background: var(--card-2); border-radius: 6px; height: 1em; }
+.pp-sk-count { display: inline-block; width: 150px; height: .72em; vertical-align: baseline; }
+.pp-skblock { display: flex; flex-direction: column; }
+
+/* ---- A · Collapsing band (the lean) ---- */
+.pp-band { display: flex; align-items: flex-start; padding: 8px 64px 32px; gap: 36px;
+  overflow: hidden; }
+.pp-band .pp-col { min-width: 0; flex: 1 1 auto; }
+.pp-band .pp-name { font-size: 56px; margin-bottom: 14px; }
+.pp-band .bhmeta { font-size: 26px; }
+.pp-band .pp-facts { font-size: 24px; margin-top: 16px; line-height: 1.35; }
+.pp-band .pp-bio { font-size: 25px; line-height: 1.5; margin-top: 18px; max-width: 1340px; }
+.pp-band .pp-more { height: 52px; padding: 0 26px; font-size: 22px; margin-top: 18px; }
+.pp-band .pp-skblock { gap: 14px; margin-top: 16px; }
+.pp-band .pp-skblock .pp-sk { height: 24px; }
+
+/* A collapsed: DEB-7398's one line to the pixel, with a round photo INSIDE the existing 71 px box
+   so the line's height — and therefore the facet bar's y and the grid's y — does not change. */
+.pp-head .pp-photo.round { margin-right: 20px; align-self: center; }
+
+/* A mid-transition: one frame at t = 110 ms of 220 ms, the house --ease. Drawn as a static frame
+   with the band at the interpolated height and the text at the interpolated opacity — a canvas may
+   not animate (the screenshot tool), so the motion is STATED rather than played. */
+.pp-band.pp-mid .pp-col { opacity: .45; }
+.pp-band.pp-mid .pp-photo { box-shadow: 0 14px 34px rgba(0,0,0,.48); }
+
+/* ---- B · Side column ---- */
+.pp-split { display: flex; padding: 0 64px; gap: 56px; align-items: flex-start; }
+.pp-split .pp-sidecol { flex: none; }
+.pp-split .pp-sidecol .pp-name { font-size: 42px; margin: 0 0 18px; }
+.pp-split .pp-sidecol .pp-facts { font-size: 22px; margin-top: 18px; line-height: 1.4; white-space: normal; }
+.pp-split .pp-sidecol .pp-fact { white-space: normal; }
+.pp-split .pp-sidecol .pp-bio { font-size: 22px; line-height: 1.5; margin-top: 16px; }
+.pp-split .pp-sidecol .pp-more { height: 48px; padding: 0 22px; font-size: 20px; margin-top: 16px; }
+/* B's column starts AT the gutter, so the pill's shipped scale(1.05) painted its focused state
+   7 px OUTSIDE raviloHPad — the thing SKILL-house calls specifically bad against overscan. Found
+   by the measurement, invisible in the markup and at 1x. It grows rightwards instead. */
+.pp-split .pp-sidecol .pp-more.focused { transform-origin: left center; }
+.pp-split .pp-gridside { flex: 1 1 auto; min-width: 0; }
+.pp-split .pp-grid { padding: 0; }
+
+/* ---- C · Header photo ---- */
+.pp-head.pp-c { align-items: center; }
+.pp-head.pp-c .pp-photo.round { margin-right: 22px; }
+.pp-head.pp-c .pp-more { height: 44px; padding: 0 20px; font-size: 20px; margin-left: 22px; }
+
+/* ---- the full biography, opened whole (FR-5: Back closes it and returns focus) ---- */
+.pp-sheetwrap { position: absolute; inset: 0; z-index: 70; background: rgba(5,6,10,.72);
+  display: flex; align-items: center; justify-content: center; }
+/* The view's job is the biography WHOLE. The first render clipped the last paragraph mid-sentence
+   against a max-height, with nothing to say so — the same shape of defect as the round-9 dialog
+   that cut its own ninth feature off. The panel is now sized so the longest stand-in biography
+   (1 400 characters) fits entire; a longer one scrolls with the D-pad and `Close` keeps the
+   panel's foot, which is why the text column is the flexing child and the button is not. */
+.pp-bioview { width: 1560px; height: auto; max-height: 920px; border-radius: 24px; background: var(--bg-2);
+  border: 1px solid var(--line); box-shadow: 0 50px 120px -30px rgba(0,0,0,.9);
+  padding: 44px 48px; display: flex; gap: 36px; }
+.pp-bioview .pp-bv-body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; }
+.pp-bioview .pp-name { font-size: 42px; }
+.pp-bioview .pp-facts { font-size: 21px; margin-top: 12px; }
+.pp-bioview .pp-full { margin-top: 22px; font-size: 21px; line-height: 1.6; color: var(--ink-soft);
+  flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.pp-bioview .pp-full p + p { margin-top: 18px; }
+.pp-bioview .pp-close { align-self: flex-start; margin-top: 22px; flex: none; display: inline-flex;
+  align-items: center; gap: 10px; height: 52px; padding: 0 26px; border-radius: 26px;
+  background: var(--chip); color: var(--ink); font-weight: 600; font-size: 22px; }
+.pp-bioview .pp-close.focused { background: var(--ink); color: #0a0c13;
+  box-shadow: 0 0 0 4px var(--ring); transform: scale(1.05); }
+
+/* ============================================================
+   TIZEN — the same layout, rendered by an eleven-year-old engine
+   (Chromium 47-56): NO blur, NO backdrop-filter, NO mask, NO
+   aspect-ratio, NO CSS variables in the shipped screen.css. Here
+   the frame still resolves ravilo.css's tokens (it is Chromium
+   today); what the frame proves is the LAYOUT and the flat tints.
+   ============================================================ */
+.pp-tizen .pp-photo { box-shadow: none; border: 1px solid rgba(255,255,255,.14); }
+.pp-tizen .pp-sheetwrap { background: #05060a; }          /* a flat tint, not a scrim over blur */
+.pp-tizen .pp-bioview { box-shadow: none; }
+.pp-tizen .pp-appbar { background: #0b0d15; }             /* no gradient over the page */
+.pp-tizen .tile.poster .art { box-shadow: none; }
+
+/* ============================================================
+   THE PHONE — 412 x 915 (and 360 for the longest strings)
+   ============================================================ */
+.pp-phwrap { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
+.pp-phone { position: relative; border-radius: 46px; background: #05060a;
+  box-shadow: 0 0 0 11px #15171d, 0 0 0 13px #2a2d36, 0 30px 80px rgba(0,0,0,.45); }
+.pp-screen { position: absolute; inset: 0; border-radius: 46px; overflow: hidden;
+  background: var(--bg); color: var(--ink); display: flex; flex-direction: column; }
+.pp-screen * { box-sizing: border-box; }
+.pp-punch { position: absolute; top: 13px; left: 50%; transform: translateX(-50%); width: 11px;
+  height: 11px; border-radius: 50%; background: #000; z-index: 60; }
+.pp-statusbar { height: 34px; flex: none; display: flex; align-items: center;
+  justify-content: space-between; padding: 0 24px 0 26px; font-size: 13px; font-weight: 600;
+  color: var(--ink); background: var(--bg); position: relative; z-index: 60; }
+.pp-phbar { height: 56px; flex: none; display: flex; align-items: center; gap: 14px;
+  padding: 0 18px; background: var(--bg); position: relative; z-index: 41; }
+.pp-phbar .wm { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 21px;
+  letter-spacing: -.02em; color: var(--ink); }
+.pp-phbar .mark { width: 22px; height: 22px; flex: none; }
+.pp-phbar .sp { flex: 1; }
+.pp-phbar .iconbtn { width: 38px; height: 38px; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; background: rgba(var(--fg),.07); color: var(--ink);
+  font-size: 17px; }
+.pp-phbar .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--grad);
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px;
+  color: #fff; font-family: 'Space Grotesk', sans-serif; }
+.pp-scroll { flex: 1; overflow: hidden; position: relative; }
+
+/* ---- P1 · Photo band (the lean) ----
+   A dark full-width band, the photo cropped FROM THE TOP so the face stays in frame, the name over
+   the band's foot. The scrim is a gradient, not a blur: a blur breaks the screenshot tool and
+   Tizen cannot render one either. */
+.pp-p1band { position: relative; width: 100%; overflow: hidden; background: #0a0c13; }
+.pp-p1band .pp-por { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pp-p1band .pp-ini { font-family: 'Space Grotesk', sans-serif; }
+.pp-p1band .pp-scrim { position: absolute; inset: 0;
+  background: linear-gradient(0deg, rgba(10,12,19,.96) 0%, rgba(10,12,19,.72) 22%, rgba(10,12,19,.12) 52%, rgba(10,12,19,.28) 100%); }
+.pp-p1band .pp-p1name { position: absolute; left: 18px; right: 18px; bottom: 14px;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 25px; line-height: 1.1;
+  letter-spacing: -.5px; color: #f3f4fb; text-shadow: 0 2px 14px rgba(0,0,0,.6); }
+.pp-p1body { padding: 12px 18px 0; }
+.pp-p1body .bhmeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px;
+  font-size: 12.5px; font-weight: 500; color: var(--ink-soft); }
+.pp-p1body .pp-facts { font-size: 12.5px; color: var(--ink-soft); margin-top: 8px; line-height: 1.45; }
+.pp-p1body .pp-fact { white-space: normal; }
+.pp-p1body .pp-bio { font-size: 13px; line-height: 1.55; margin-top: 9px; }
+/* expanded in place: a block, not a clamped -webkit-box, and its paragraphs are SET APART. The
+   first render ran all four together into one wall — the paragraph breaks were in the markup and
+   nowhere in the picture. */
+.pp-bio.pp-open { display: block; -webkit-line-clamp: none; }
+.pp-bio.pp-open p + p { margin-top: 11px; }
+.pp-p1body .pp-more { height: 30px; padding: 0 14px; font-size: 12.5px; margin-top: 9px;
+  background: rgba(var(--fg),.09); }
+.pp-p1body .pp-skblock { gap: 7px; margin-top: 8px; }
+.pp-p1body .pp-skblock .pp-sk { height: 12px; }
+/* the house rule, drawn: in a LIGHT phone theme the band behind the photo stays dark, exactly as
+   `.hcard` and `.mp` re-declare the dark tokens in ravilo-phone.css */
+html[data-appearance="light"] .pp-p1band { --ink: #f3f4fb; --ink-soft: #d0d4e2; color: #f3f4fb; }
+
+/* FR-4's reserved box on the phone: one facts line (18) + 8, three biography lines (3 x 20.2)
+   + 9, and More (30) + 9 = 134 px / 67 dp. Every P1 and P2 state holds it, so the facet bar and
+   the grid sit at the same y whether the profile has arrived, failed, or come back with no
+   biography at all. The cost is visible in the died and failed frames and is stated in the
+   report: a person TMDB knows nothing about leaves that box empty. */
+.pp-reserve { min-height: 150px; display: flow-root; }
+/* `flow-root` is not decoration: without it the first child's 8 px margin-top COLLAPSES out of
+   the reserve and lands above it, so the arrived state sat 8 px lower than the failed one and
+   FR-4 was still broken by exactly that margin. Three rounds of raising min-height moved both
+   states together and never closed the gap — the box was never the problem. */
+
+/* ---- P2 · Compact ---- */
+.pp-p2 { display: flex; gap: 14px; padding: 10px 18px 0; align-items: flex-start; }
+.pp-p2 .pp-col { min-width: 0; flex: 1 1 auto; }
+.pp-p2 .pp-name { font-size: 19px; letter-spacing: -.3px; }
+.pp-p2 .bhmeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 12px;
+  font-weight: 500; color: var(--ink-soft); margin-top: 5px; }
+.pp-p2 .pp-facts { font-size: 12px; color: var(--ink-soft); margin-top: 7px; line-height: 1.45; }
+.pp-p2 .pp-fact { white-space: normal; }
+.pp-p2bio { padding: 10px 18px 0; }
+.pp-p2 + .pp-p2bio.pp-reserve { min-height: 110px; }
+.pp-p2bio .pp-bio { font-size: 13px; line-height: 1.55; }
+.pp-p2bio .pp-more { height: 30px; padding: 0 14px; font-size: 12.5px; margin-top: 9px;
+  background: rgba(var(--fg),.09); }
+/* the dark band behind the photo in a light theme — P2's photo is small, so the band is the
+   photo's own plate rather than a full-width one */
+html[data-appearance="light"] .pp-p2 .pp-photo { background: #0a0c13; }
+
+/* the phone's facet bar and grid: the shipped `.lbfbar` / `.lbf` / `.txgrid` geometry */
+.pp-phfbar { display: flex; gap: 8px; overflow: hidden; padding: 12px 18px 12px; }
+.pp-phfbar .pp-lbf { flex: none; height: 36px; padding: 0 13px; border-radius: 18px;
+  border: 1px solid var(--line); background: rgba(var(--fg),.05); color: var(--ink);
+  font: 500 13px Sora, sans-serif; display: flex; align-items: center; gap: 5px; }
+.pp-phfbar .pp-lbf .lb { color: var(--ink-dim); margin-right: 3px; }
+.pp-phgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px 11px; padding: 0 18px; }
+/* the poster box is the SAME object in the grid and in the Seerr row. It was first written as
+   `.pp-phgrid .pp-pa`, so the Seerr row's posters inherited nothing at all — no radius, no
+   clipping, no centring — and every title spilled outside its tile. The grid-only rule is the
+   SIZE; everything else belongs to the box. */
+.pp-pa { border-radius: 12px; overflow: hidden; position: relative; display: flex;
+  align-items: center; justify-content: center; }
+.pp-pa span { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 13px;
+  line-height: 1.1; text-align: center; padding: 6px; color: rgba(255,255,255,.92);
+  overflow: hidden; }
+.pp-phgrid .pp-pt { cursor: default; }
+.pp-phgrid .pp-pa { width: 100%; aspect-ratio: 2/3; }
+.pp-phgrid .pp-pl { font-size: 12.5px; font-weight: 500; margin-top: 7px; line-height: 1.25;
+  color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-phseerr { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pp-phseerr h3 { font-family: 'Space Grotesk', sans-serif; font-size: 15px; font-weight: 600;
+  padding: 0 18px 10px; display: flex; align-items: center; gap: 8px; }
+.pp-phseerr h3 > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+/* the Seerr tag, at the phone's scale: ravilo.css's `.seerrtag` is a TV class and this page does
+   not link that file, so the tag had no styling of its own and wrapped under its own heading. */
+.pp-phseerr .seerrtag { flex: none; display: inline-flex; align-items: center; gap: 4px;
+  font-family: 'Sora', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .2px;
+  padding: 3px 9px; border-radius: 20px; color: #ffd98a; background: rgba(255,190,60,.14);
+  border: 1px solid rgba(255,190,60,.3); }
+.pp-phseerr .pp-track { display: flex; gap: 11px; padding: 0 18px; overflow: hidden; }
+.pp-phseerr .pp-track > div { flex: none; width: 92px; }
+.pp-phseerr .pp-track .pp-pa { width: 92px; height: 138px; aspect-ratio: auto; }
+
+/* the phone's expanded biography (P1, in place) and its sheet (P2) */
+.pp-phsheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 48; background: var(--bg-2);
+  border-top: 1px solid var(--line); border-radius: 20px 20px 0 0; padding: 0 0 18px;
+  /* --bg-2 sits one step off --bg, so against a dimmed page the sheet's own edge was all but
+     invisible and it read as the page continuing. The lift is what makes it a sheet. */
+  box-shadow: 0 -18px 46px rgba(0,0,0,.55);
+  max-height: 72%; display: flex; flex-direction: column; }
+.pp-phsheet .grab { width: 38px; height: 4px; border-radius: 4px; background: rgba(var(--fg),.22);
+  margin: 8px auto 12px; flex: none; }
+.pp-phsheet h4 { font-family: 'Space Grotesk', sans-serif; font-size: 17px; font-weight: 700;
+  padding: 0 18px 8px; }
+.pp-phsheet .pp-full { padding: 0 18px; font-size: 13px; line-height: 1.6; color: var(--ink-soft);
+  overflow: hidden; }
+.pp-phsheet .pp-full p + p { margin-top: 12px; }
+.pp-phscrim { position: absolute; inset: 0; background: rgba(6,8,14,.62); z-index: 47; }
+
+/* ============================================================
+   DESKTOP — one 1280 x 800 frame inside the real window shell
+   ============================================================ */
+/* `desktop-directions.css` paints the mac sidebar and its glass controls with backdrop-filter,
+   which BREAKS the screenshot render (PROCESS.md). The frame flattens exactly those three, and
+   the report says so; the live desktop keeps its glass. */
+.pp-dx .mside, .pp-dx .gl, .pp-dx .cap-bar {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.pp-dx .mside { background: #141620 !important; }
+.pp-dx .gl { background: #1b1f2e !important; }
+.pp-dx .win { width: 1280px; height: 800px; }
+.pp-dxbody { overflow: hidden; position: relative; height: 100%; }
+/* the desktop draws the TV's layout at desktop widths (spec FR-5), at the desktop's own type
+   scale — the window is 1280 wide, two thirds of the 1920 stage */
+.pp-dx .pp-band { padding: 14px 24px 16px; gap: 20px; }
+.pp-dx .pp-band .pp-name { font-size: 30px; margin-bottom: 8px; letter-spacing: -.8px; }
+.pp-dx .pp-band .bhmeta { font-size: 13px; gap: 7px; }
+.pp-dx .pp-band .pp-facts { font-size: 13px; margin-top: 9px; }
+.pp-dx .pp-band .pp-bio { font-size: 13.5px; line-height: 1.55; margin-top: 10px; max-width: 760px; }
+.pp-dx .pp-band .pp-more { height: 32px; padding: 0 15px; font-size: 13px; margin-top: 10px; }
+.pp-dx .pp-head { padding: 0 24px; }
+.pp-dx .pp-head h1 { font-size: 26px; line-height: 38px; letter-spacing: -.5px; }
+.pp-dx .pp-fbar { padding: 0 24px; height: 34px; gap: 8px; }
+.pp-dx .pp-fbar .facet, .pp-dx .pp-fbar .fsort { height: 34px; padding: 0 13px; font-size: 13px;
+  border-width: 1px; }
+.pp-dx .pp-fbar .facet .caret { font-size: 10px; }
+/* the desktop page links desktop-directions.css, NOT ravilo.css, so the TV's `.facet` / `.fsort`
+   and `.tile.poster` do not exist here. The grid is the desktop mockup's own `.grid > .po`; the
+   facet pills are drawn to the desktop's control scale from its own tokens. (The first render of
+   this frame drew every poster as a full-width coloured bar, because the TV's tile rules were not
+   in the page at all — a whole stylesheet missing looks exactly like a broken grid.) */
+.pp-dx .pp-dxgrid { padding: 0 24px 24px; }
+.pp-dx .pp-fbar .facet, .pp-dx .pp-fbar .fsort { display: flex; align-items: center; gap: 6px;
+  border-radius: 17px; background: rgba(var(--fg), .07); color: var(--ink-soft); font-weight: 600;
+  white-space: nowrap; border: 1px solid var(--line); }
+.pp-dx .pp-fbar .fsort { color: var(--ink); }
+.pp-dx .pp-fbar .fsort .lb { color: var(--ink-dim); font-weight: 500; }

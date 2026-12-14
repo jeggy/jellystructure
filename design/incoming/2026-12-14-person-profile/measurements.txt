@@ -1,0 +1,45 @@
+==== TV, 1920 x 1080 (stage px; halve for dp; the Tizen px is the stage px) ====
+a-arrival      stage 1920x1080  profile y 120..532  facet y 532  grid row1 y 610  poster 278.7x451  row1 bottom 1061
+a-loading      stage 1920x1080  profile y 120..532  facet y 532  grid row1 y 610  poster 278.7x451  row1 bottom 1061
+a-failed       stage 1920x1080  profile y 120..532  facet y 532  grid row1 y 610  poster 278.7x451  row1 bottom 1061
+a-collapsed    stage 1920x1080  profile y 120..191  facet y 223  grid row1 y 301  poster 278.7x451  row1 bottom 752
+a-died         stage 1920x1080  profile y 120..532  facet y 532  grid row1 y null  poster nullxnull  row1 bottom null
+a-nophoto      stage 1920x1080  profile y 120..532  facet y 532  grid row1 y 610  poster 278.7x451  row1 bottom 1061
+a-longest      stage 1920x1080  profile y 120..532  facet y 532  grid row1 y 610  poster 278.7x451  row1 bottom 1061
+a-da           stage 1920x1080  profile y 120..532  facet y 532  grid row1 y 610  poster 278.7x451  row1 bottom 1061
+a-fo           stage 1920x1080  profile y 120..532  facet y 532  grid row1 y 610  poster 278.7x451  row1 bottom 1061
+b-arrival      stage 1920x1080  profile y 120..191  facet y 223  grid row1 y 301  poster 282x456  row1 bottom 757
+c-arrival      stage 1920x1080  profile y 120..256  facet y 288  grid row1 y 366  poster 278.7x451  row1 bottom 817
+tizen-arrival  stage 1920x1080  profile y 120..532  facet y 532  grid row1 y 610  poster 278.7x451  row1 bottom 1061
+
+A arrival: photo {"x":64,"y":128,"w":248,"h":372,"right":312,"bottom":500}
+A arrival: cluster {"x":348,"y":200.2,"w":386.6,"h":31,"right":734.6,"bottom":231.2}
+A arrival: More {"x":348,"y":428.1,"w":121.6,"h":52,"right":469.6,"bottom":480.1}
+A arrival: bio {"x":348,"y":297.6,"w":1340,"h":112.5,"right":1688,"bottom":410.1}
+B arrival: poster {"x":962,"y":301,"w":282,"h":456,"right":1244,"bottom":757}
+
+FR-4 — the facet bar's y in every A state (loading, arrival, failed, died, no photo):
+  a-loading=532  a-arrival=532  a-failed=532  a-died=532  a-nophoto=532
+FR-3 — collapsed is the shipped header: facet y 223, grid row1 y 301 (DEB-7398 measured 223 and 301)
+
+Safe area — text nodes outside the 64 px gutter: 0
+
+Contrast on the page colour: {"name":17.81,"facts":9.48,"bio":9.48,"cluster":9.48,"more":17.81,"skeleton_vs_page":9.48,"skeleton_fill":1.21}
+
+==== the phone (412 x 915, and 360 for the longest strings) ====
+p1-arrival         screen 412x915  profile 90..590  facet y 767  grid y 827  seerr y null
+p1-loading         screen 412x915  profile 90..590  facet y 767  grid y 827  seerr y null
+p1-failed          screen 412x915  profile 90..590  facet y 767  grid y 827  seerr y null
+p1-expanded        screen 412x915  profile 90..590  facet y 1147.1  grid y 1207.1  seerr y null
+p1-died            screen 412x915  profile 90..590  facet y 767  grid y 827  seerr y null
+p1-nophoto         screen 412x915  profile 90..590  facet y 767  grid y 827  seerr y null
+p1-longest-412     screen 412x915  profile 90..590  facet y 788  grid y 848  seerr y null
+p1-longest-360     screen 360x915  profile 90..590  facet y 788  grid y 848  seerr y null
+p1-da              screen 412x915  profile 90..590  facet y 767  grid y 827  seerr y null
+p1-fo              screen 412x915  profile 90..590  facet y 767  grid y 827  seerr y null
+p1-seerr           screen 412x915  profile -1090..-590  facet y -413  grid y -353  seerr y 291.9
+p2-arrival         screen 412x915  profile 90..244  facet y 354  grid y 414  seerr y null
+p2-died            screen 412x915  profile 90..244  facet y 354  grid y 414  seerr y null
+p2-nophoto         screen 412x915  profile 90..244  facet y 354  grid y 414  seerr y null
+p2-sheet           screen 412x915  profile 90..244  facet y 354  grid y 414  seerr y null
+Phone overflow (a node outside the screen): 0

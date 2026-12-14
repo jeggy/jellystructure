@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>Ravilo TV — the person page as a profile (A · B · C, and Tizen)</title>
+<!-- PROCESS.md step 3: LINK the shipped stylesheet, never copy it. ravilo.css supplies the
+     production tokens, the five TV skins, the header's own B · Split rules, the facet pills, the
+     poster tile and the three self-hosted families (render-design.sh answers its Google Fonts
+     @import from design/app/fonts/, DEB-2922 — no CSP meta is needed). -->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="pp-round.css">
+</head>
+<body>
+<div class="pp-sheet" id="sheet"></div>
+<script src="pp-data.js"></script>
+<script src="pp-kit.js"></script>
+<script src="pp-tv.js"></script>
+</body>
+</html>
