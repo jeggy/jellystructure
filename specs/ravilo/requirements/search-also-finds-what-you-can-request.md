@@ -6,6 +6,8 @@ Task: DEB-8433
 > On the decision card of 2026-12-13 he picked *Both*: make Discover's *Search to request* pill reachable now (R350's
 > amendment of 2026-12-13, FR-R350-20 to FR-R350-23), then let the one Search the app already has also find what the
 > viewer can request.
+> On the decision card of 2026-12-14 he picked placement **C** from the design round: the library's title grid stops at
+> one row with its own *See all titles*, and the Request group sits under it (FR-5, FR-8).
 
 ## Scope
 
@@ -20,7 +22,9 @@ Touches the Search page in `:ravilo-ui` (`SearchScreen.kt` and its store) and no
   No field is added, removed or retyped.
 - **Extends, does not amend:** DEB-5842's Search page (its groups, its D-pad order in FR-5, its recent searches in
   FR-6/FR-7, its *No results* rule in FR-4), R171's request search screen and request page, R295's Back to the opened
-  result. Their promises still hold; where this spec adds to one, it says so below.
+  result. Their promises still hold; where this spec adds to one, it says so below. The one thing on DEB-5842's page
+  that changes is how many rows of titles it draws before *See all titles*, and only for a viewer who may request
+  (FR-8). No spec promised the grid's length; R174's configured column count still decides how wide a row is.
 - **Stays:** the request search screen and Discover's *Search to request* pill. A viewer who goes to Discover to
   request still has them, and with R350's amendment the remote reaches the pill.
 
@@ -52,8 +56,11 @@ for the library's groups, measured as it measures them.
 - A result the request service reports as **already in the library** (`AcquisitionStatus.AVAILABLE`) is left out:
   it belongs to the library's groups, and its request page has nothing to do.
 - Everything else stays, with its badge: not requested, requested, queued, downloading, importing, failed.
-- At most one row's worth of tiles is drawn (the count is the design round's); the group ends with a **See all**
-  tile that opens the request search screen with the query already in its field and the results showing.
+- One row is drawn, at the Search grid's own column count (R174): **columns − 1 tiles, then a See all tile in the
+  row's last cell.** With the shipped columns that is 5 tiles on the TV, 2 on the phone and 4 on the desktop at 1280.
+  Fewer results draw fewer tiles, and See all follows the last one. **See all** (the shipped `see_all` string, with
+  no count on it: the request search's length is not a number this page knows) opens the request search screen with
+  the query already in its field and the results showing.
 
 ### FR-4 — Empty, loading and failed
 - **No results** from the request service: no Request group at all, no heading, no sentence.
@@ -61,13 +68,21 @@ for the library's groups, measured as it measures them.
   results.
 - **Failed** (502, a timeout, no answer): one line in the group's place in the words of
   [A failure says what happened and offers a way out](a-failure-says-what-happened-and-offers-a-way-out.md), with
-  **Try again**. It never takes focus. The library's groups are unaffected.
+  **Try again**. The failed state draws **no heading**: the heading says there is something to request, and the line
+  under it says that could not be checked (the round drew both and they read as one sentence arguing with itself).
+  The line never takes focus on its own: it is not where focus lands when the page loads, and a late failure never
+  pulls focus to itself. *Try again* is a focus stop in the group's place in the D-pad order (FR-5), so the remote can
+  reach it. On the phone it is at least 46 dp tall. The library's groups are unaffected.
 - DEB-5842 FR-4's *No results for "…"* shows only when the library's groups **and** the Request group are all empty.
 
 ### FR-5 — On a TV the D-pad reaches the Request group in page order
 The group joins DEB-5842 FR-5's page order as the last group: Down from the library's last group reaches it, Up from it
-goes back. However many library titles the search found, the Request group is reachable from the field in **at most
-three Down presses** (the design round decides how: the round's lean is below). OK on a tile opens its request page
+goes back. Because the title grid is one row (FR-8), **the number of Downs from the field to the Request group never
+depends on how many titles the search found**: it is one Down per library group the page draws (genres, people, the
+title row) plus one. So it is 2 on a search that found titles, 3 when it also matched genres or people, 4 when it
+matched genres, people and titles at once, and 1 when only the request service found anything. The owner accepted the
+4 with placement C on 2026-12-14; the alternative was the Request group above the library's titles. When the group
+is in its failed state, *Try again* is the stop in its place. OK on a tile opens its request page
 (R171), the same page the request search opens. **Back from the request page returns to that tile**, as R295 does for
 a library result.
 
@@ -76,22 +91,47 @@ A query whose only results are in the Request group is still a search that found
 it when a Request tile is opened or the keyboard's Search is pressed.
 
 ### FR-7 — Strings
-The group's heading and the failure line are new strings in `i18n/en.json`, `da.json` and `fo.json`; Danish and Faroese
-land as drafts with a review note, like DEB-5836's. The words are the design round's, written for a viewer who has
-never heard of Seerr. The app never names the service: [The words on screen are right](the-words-on-screen-are-right.md)
+Three new strings in `i18n/en.json`, `da.json` and `fo.json`; Danish and Faroese land as drafts with a review note,
+like DEB-5836's. The words are the design round's (the keys are the builder's):
+
+| String | English | Dansk (draft) | Føroyskt (draft) |
+| --- | --- | --- | --- |
+| The Request group's heading | Available to request | Kan anmodes | Kann biðjast um |
+| The failure line (FR-4) | Couldn't check what you can request. | Kunne ikke se efter, hvad du kan anmode om. | Kundi ikki kanna, hvat tú kanst biðja um. |
+| The title row's last cell (FR-8) | See all titles | Se alle titler | Síggj allar heitir |
+
+*Try again* and the Request group's *See all* are the shipped `try_again` and `see_all`. The words are written for a
+viewer who has never heard of Seerr. The app never names the service: [The words on screen are right](the-words-on-screen-are-right.md)
 already took "Seerr" out of viewer text (`search_seerr` reads *Search to request*), and the Ravilo constitution's rule
 12 says copy *"says what the viewer can do"* and names none of our parts.
 
+### FR-8 — For a viewer who may request, the title grid stops at one row
+- For a viewer who may request (FR-1's test), the library's title grid on the Search page draws **one row** at its
+  configured column count (R174). If the search found more titles than that, the row draws **columns − 1 titles and a
+  *See all titles* cell in the last cell**, carrying the count of titles not drawn (the shipped `.tile.seeall` with
+  its `.sa-n`). The count line above the grid (*"14 results"*) is unchanged.
+- The row is capped whether or not the request service has answered, has results, or failed. So a Request answer
+  arriving late never moves the title row (FR-2).
+- **OK on *See all titles*** draws the whole grid in place, on the same page, with focus on the first title that was
+  not drawn before. The Request group then follows the whole grid. Back from a title opened from the whole grid
+  returns to that title with the grid still whole (R295). A new query draws the row capped again. Back from the page
+  itself still leaves Search in one press (R350, FR-R350-4).
+- A viewer who may not request gets today's whole grid with no cell added: nothing on their page changes.
+
 ## Design
 
-A product design round with Rannvá (the brief is on DEB-8433's round task). It draws the Search page on the TV
-(960 × 540 dp), the phone and the desktop with the Request group in each state of FR-4, and decides FR-3's tile count,
-FR-5's placement and FR-7's words. The owner reviews the pictures on the task.
+The product design round with Rannvá, DEB-8443, is committed in `3cb78bfde` under
+`design/incoming/2026-12-13-search-request/` (`REPORT.md` and the directions document). It drew three placements on
+the TV, the phone and the desktop and measured the Down presses for each against every combination of library
+groups. The owner picked **C, titles stop at one row**, on 2026-12-14. The other two:
 
-**Lean for FR-5's placement,** stated as a lean: the library's titles are a grid with no fixed length, so a group drawn
-under the grid is as far away as the grid is long. The lean is that the title grid stops at one or two rows on the
-Search page with its own *See all*, so the Request row sits close under it on every search. The round may draw
-something better.
+- **A**, two rows of titles: over three presses whenever a query also matched a genre.
+- **B**, the Request group above the titles: within three presses everywhere, but it puts what can be requested
+  above what can be watched, and it leaves the library's *"3 results"* line sitting over request tiles.
+
+The pictures are the `search-request-c-*` frames on the round's task; the builder ports from them. Where the round's
+mockup CSS and the shipped `RequestTile` disagree about where the status badge goes (the subline or the poster), the
+shipped `RequestTile` wins, as the round drew it.
 
 ## What this does not do yet
 
@@ -104,15 +144,22 @@ something better.
 - **Unit** (`:ravilo-ui:desktopTest`, a store test with both calls stubbed): a viewer who may request gets both
   queries on one debounce; the library's groups are drawn while the request call is still pending; AVAILABLE results
   are left out; a 502 draws the failure line and Try again re-asks only the request service; a viewer who may not
-  request sends no request query. *No results* shows only when every group is empty.
-- **Unit** (Robolectric): from the field, the Request group is reached in at most three Downs with a long title
-  result; Back from a request page lands on the tile that opened it.
+  request sends no request query. *No results* shows only when every group is empty. The title list is capped at
+  columns − 1 plus a *See all titles* count for a viewer who may request, whether the request call is pending, empty
+  or failed. It is whole for a viewer who may not. The request row is columns − 1 tiles plus See all.
+- **Unit** (the page's zone order, `searchZoneBelow`/`searchZoneAbove`, `:ravilo-ui:desktopTest`): Downs from the
+  field to the Request zone are 1 + the number of library groups drawn: 2, 3, 4 and 1 for the four cases in FR-5,
+  whatever the number of titles. With the group failed, the Request zone's stop is *Try again*.
+- **Unit** (Robolectric): with 14 titles, the Request group is reached in two Downs from the field. OK on *See all
+  titles* puts focus on the first title that was not drawn. Back from a request page lands on the tile that opened
+  it.
 - **On the TV** (QA): type a word that matches both library titles and titles not in the library. The library's
-  results come first, the Request row below, reached in three presses or fewer. OK opens the request page, Back
-  returns to the tile. With the request service unreachable, the library's results still show and the Request group
-  shows its one line.
+  results come first, one row, then the Request row below, reached in two presses. OK opens the request page, Back
+  returns to the tile. *See all titles* shows the rest in place. With the request service unreachable, the library's
+  results still show and the Request group shows its one line with no heading, and *Try again* can be reached and
+  pressed.
 
 ## Build order
 
 1. R350's amendment of 2026-12-13 (FR-R350-20 to FR-R350-23): the pill's D-pad edges. No design needed; it ships first.
-2. After the design round: FR-1 to FR-7 on the Search page.
+2. FR-1 to FR-8 on the Search page, ported from the round's `search-request-c-*` frames.
