@@ -302,6 +302,16 @@ hr.dash { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--ink-soft); }
 .btn.ghost:hover { background: var(--fill-3); color: var(--ink); box-shadow: none; }
 .btn.sm { padding: 5px 11px; font-size: .8rem; }
+/* A disabled button recedes: dimmed, not-allowed, and with no hover lift, glow or press — it must not read as live
+   (processing-runs-as-nine-features FR-11: "never live but useless"; DEB-8601). Admin-wide, so it is here and not in a header.
+   The :hover pairs are one class longer than the .btn:hover / .btn.primary:hover rules above and undo exactly what those add. */
+.btn:disabled, .btn[disabled] { opacity: .5; cursor: not-allowed; }
+.btn:disabled:active, .btn[disabled]:active { transform: none; }
+.btn:disabled:hover, .btn[disabled]:hover { border-color: var(--line-2); box-shadow: none; filter: none; }
+.btn.primary:disabled:hover, .btn.primary[disabled]:hover, .btn.bad:disabled:hover, .btn.bad[disabled]:hover,
+.btn.ghost:disabled:hover, .btn.ghost[disabled]:hover { border-color: transparent; }
+.btn.primary:disabled, .btn.primary[disabled] { box-shadow: none; }
+.btn.ghost:disabled:hover, .btn.ghost[disabled]:hover { background: transparent; color: var(--ink-soft); }
 
 /* ---------- inputs ---------- */
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
