@@ -390,6 +390,9 @@ fun SeeAllTile(
     count: Int?,
     variant: TileVariant = TileVariant.POSTER,
     focusRequester: FocusRequester? = null,
+    /** DEB-8493 (FR-8) — the viewer-visible words; Search's title row says *See all titles* where a row says *See all*. */
+    labelKey: String = "browse.see_all_short",
+    onFocused: () -> Unit = {},
     onSelect: () -> Unit,
 ) {
     val colors = RaviloTheme.colors
@@ -410,7 +413,7 @@ fun SeeAllTile(
             .width(w)
             .dpadFocusable(
                 focusRequester = focusRequester,
-                onFocused = { focused = true },
+                onFocused = { focused = true; onFocused() },
                 onBlurred = { focused = false },
                 onSelect = onSelect,
             ),
@@ -447,7 +450,7 @@ fun SeeAllTile(
                 Text("→", color = colors.accent, fontSize = 26.sp, fontFamily = sora, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = str("browse.see_all_short"),
+                    text = str(labelKey),
                     color = colors.text, fontSize = 14.sp, fontFamily = sora, fontWeight = FontWeight.SemiBold,
                 )
                 if (count != null) {

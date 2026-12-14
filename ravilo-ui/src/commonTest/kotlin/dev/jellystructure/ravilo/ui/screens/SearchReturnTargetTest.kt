@@ -127,6 +127,6 @@ class SearchReturnTargetTest {
         assertEquals(SearchZone.RECENT, above(SearchZone.TITLES, false, false, true, r = true))
         assertEquals(SearchZone.FIELD, above(SearchZone.RECENT, false, false, true, r = true))
         assertEquals(SearchZone.TITLES, below(SearchZone.FIELD, false, false, true), "no recent searches: as before")
-        assertEquals(5, z.size)
+        assertEquals(6, z.size)   // DEB-8493 — the Request zone joined the five
     }
 }

@@ -29,11 +29,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +57,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -73,6 +76,7 @@ import dev.jellystructure.ravilo.ui.LocalGridColumns
 import dev.jellystructure.ravilo.ui.LocalPortrait
 import dev.jellystructure.ravilo.ui.LocalPortraitGridColumns
 import dev.jellystructure.ravilo.ui.components.CastCircle
+import dev.jellystructure.ravilo.ui.components.SeeAllTile
 import dev.jellystructure.ravilo.ui.components.Tile
 import dev.jellystructure.ravilo.ui.focus.backToTopOnBack
 import dev.jellystructure.ravilo.ui.isTvPlatform
@@ -85,10 +89,13 @@ import dev.jellystructure.ravilo.ui.seams.reportTextFieldFocus
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
+import dev.jellystructure.shared.tv.AcquisitionRecord
 import dev.jellystructure.shared.tv.MediaCard
+import dev.jellystructure.shared.tv.MediaKind
 import dev.jellystructure.shared.tv.RecentSearch
 import dev.jellystructure.shared.tv.RecentSearches
 import dev.jellystructure.shared.tv.SearchResults
+import dev.jellystructure.shared.tv.SeerrSearchResults
 import dev.jellystructure.shared.tv.TvApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,6 +113,9 @@ internal object SearchTags {
     const val PEOPLE = "search-people"   // DEB-5842 (FR-4) — the People group's heading
     const val RECENT = "search-recent"   // DEB-5842 (FR-7) — the Recent searches heading
     const val RECENT_CLEAR = "search-recent-clear"   // DEB-5842 (FR-7) — its Clear
+    const val REQUEST = "search-request"   // DEB-8493 (FR-1) — the Request group's heading
+    const val REQUEST_FAILED = "search-request-failed"   // DEB-8493 (FR-4) — the failure line
+    const val REQUEST_RETRY = "search-request-retry"   // DEB-8493 (FR-4) — its Try again
 }
 
 sealed class SearchState {
@@ -117,25 +127,30 @@ sealed class SearchState {
 /** R295 (FR-R295-1) — which result was opened on which visit of Search; read once, on the way back.
  *  DEB-5842 (FR-4) — a face in the People group is remembered the same way, and only its own group reads it back. */
 internal class SearchReturnTarget {
-    private class Target(val visit: Long, val id: String, val index: Int, val person: Boolean)
+    private enum class Kind { TITLE, PERSON, REQUEST }
+    private class Target(val visit: Long, val id: String, val index: Int, val kind: Kind)
     private var target: Target? = null
     /** R361 — [index] is where the result sat in the list when it was opened. */
-    fun remember(visit: Long, itemId: String, index: Int = 0) { target = Target(visit, itemId, index, person = false) }
+    fun remember(visit: Long, itemId: String, index: Int = 0) { target = Target(visit, itemId, index, Kind.TITLE) }
     /** DEB-5842 (FR-4) — a face in the People group was opened; [index] is where it sat in the row. */
-    fun rememberPerson(visit: Long, personId: String, index: Int = 0) { target = Target(visit, personId, index, person = true) }
+    fun rememberPerson(visit: Long, personId: String, index: Int = 0) { target = Target(visit, personId, index, Kind.PERSON) }
+    /** DEB-8493 (FR-5) — a tile of the Request group was opened; [requestId] is [requestKey], [index] where it sat in the row. */
+    fun rememberRequest(visit: Long, requestId: String, index: Int = 0) { target = Target(visit, requestId, index, Kind.REQUEST) }
     /** The id to land on when [visit] is the visit it was opened from, else null. Forgets either way. */
     fun take(visit: Long): String? = target?.takeIf { it.visit == visit }?.id.also { target = null }
     /** R361 (FR-R361-6) — the index to land on: the opened result if it is still in [ids], else the result now at
      *  its index (`fallbackIndex`), else null (no results, or another visit). Forgets either way, except that a
      *  remembered face is left for [takePersonIndex] on the same visit. */
-    fun takeIndex(visit: Long, ids: List<String>): Int? = takeIn(visit, ids, person = false)
+    fun takeIndex(visit: Long, ids: List<String>): Int? = takeIn(visit, ids, Kind.TITLE)
     /** DEB-5842 (FR-4) — the same for the People group: the face if it is still in [ids], else the face now at its index. */
-    fun takePersonIndex(visit: Long, ids: List<String>): Int? = takeIn(visit, ids, person = true)
+    fun takePersonIndex(visit: Long, ids: List<String>): Int? = takeIn(visit, ids, Kind.PERSON)
+    /** DEB-8493 (FR-5) — the same for the Request group: the tile if it is still in [ids], else the tile now at its index. */
+    fun takeRequestIndex(visit: Long, ids: List<String>): Int? = takeIn(visit, ids, Kind.REQUEST)
 
-    private fun takeIn(visit: Long, ids: List<String>, person: Boolean): Int? {
+    private fun takeIn(visit: Long, ids: List<String>, kind: Kind): Int? {
         val t = target ?: return null
         // The other group's target stays for the other group's read of this same visit; a stale visit is dropped by either.
-        if (t.visit == visit && t.person != person) return null
+        if (t.visit == visit && t.kind != kind) return null
         target = null
         if (t.visit != visit) return null
         val found = ids.indexOf(t.id)
@@ -147,31 +162,33 @@ internal class SearchReturnTarget {
  * DEB-5842 (FR-4) — *No results for "…"* shows only when the titles, the genres and the people are all empty: a search
  * that found a person and no title is not a search that found nothing. Counts are of what the page draws.
  */
-internal fun searchEmptyLineShown(loaded: Boolean, queryEmpty: Boolean, titles: Int, genres: Int, people: Int): Boolean =
-    loaded && !queryEmpty && titles == 0 && genres == 0 && people == 0
+internal fun searchEmptyLineShown(loaded: Boolean, queryEmpty: Boolean, titles: Int, genres: Int, people: Int, request: Int = 0, requestPending: Boolean = false): Boolean =
+    loaded && !queryEmpty && titles == 0 && genres == 0 && people == 0 && request == 0 && !requestPending
 
-/** DEB-5842 (FR-5, FR-7) — where D-pad focus is on the Search page, in page order: the field, the recent searches (empty field only), the genres (R325), the people, the titles. */
-internal enum class SearchZone { FIELD, RECENT, GENRES, PEOPLE, TITLES }
+/** DEB-5842 (FR-5, FR-7) — where D-pad focus is on the Search page, in page order: the field, the recent searches (empty field only), the genres (R325), the people, the titles,
+ *  and (DEB-8493, FR-5) the Request group — the last one. */
+internal enum class SearchZone { FIELD, RECENT, GENRES, PEOPLE, TITLES, REQUEST }
 
-private fun searchZones(recent: Boolean, genres: Boolean, people: Boolean, titles: Boolean): List<SearchZone> =
+private fun searchZones(recent: Boolean, genres: Boolean, people: Boolean, titles: Boolean, request: Boolean): List<SearchZone> =
     listOfNotNull(SearchZone.FIELD, SearchZone.RECENT.takeIf { recent }, SearchZone.GENRES.takeIf { genres },
-        SearchZone.PEOPLE.takeIf { people }, SearchZone.TITLES.takeIf { titles })
+        SearchZone.PEOPLE.takeIf { people }, SearchZone.TITLES.takeIf { titles }, SearchZone.REQUEST.takeIf { request })
 
 /** DEB-5842 (FR-5) — Down: the next group the page draws below [from]; null at the last (nothing moves). */
-internal fun searchZoneBelow(from: SearchZone, recent: Boolean, genres: Boolean, people: Boolean, titles: Boolean): SearchZone? =
-    searchZones(recent, genres, people, titles).let { z -> z.getOrNull(z.indexOf(from) + 1) }
+internal fun searchZoneBelow(from: SearchZone, recent: Boolean, genres: Boolean, people: Boolean, titles: Boolean, request: Boolean = false): SearchZone? =
+    searchZones(recent, genres, people, titles, request).let { z -> z.getOrNull(z.indexOf(from) + 1) }
 
 /** DEB-5842 (FR-5) — Up: the group the page draws above [from]; null at the field (nothing moves). */
-internal fun searchZoneAbove(from: SearchZone, recent: Boolean, genres: Boolean, people: Boolean, titles: Boolean): SearchZone? =
-    searchZones(recent, genres, people, titles).let { z -> z.getOrNull(z.indexOf(from) - 1) }
+internal fun searchZoneAbove(from: SearchZone, recent: Boolean, genres: Boolean, people: Boolean, titles: Boolean, request: Boolean = false): SearchZone? =
+    searchZones(recent, genres, people, titles, request).let { z -> z.getOrNull(z.indexOf(from) - 1) }
 
 /**
  * DEB-5842 (FR-6) — the query to remember when a result is opened or the keyboard's Search is pressed: the one the results on
  * the page belong to (never a partial query the debounce skipped past), and only when it found something. Null otherwise.
  */
-internal fun recordableQuery(state: SearchState): String? =
+internal fun recordableQuery(state: SearchState, requestResults: Int = 0): String? =
     (state as? SearchState.Loaded)
-        ?.takeIf { it.query.isNotBlank() && (it.results.items.isNotEmpty() || it.results.genres.isNotEmpty() || it.results.people.isNotEmpty()) }
+        // DEB-8493 (FR-6) — a query whose only results are in the Request group found something too.
+        ?.takeIf { it.query.isNotBlank() && (it.results.items.isNotEmpty() || it.results.genres.isNotEmpty() || it.results.people.isNotEmpty() || requestResults > 0) }
         ?.query?.trim()
 
 /** DEB-5842 (FR-4) — the key of the role line for a hit's `known_for`; null for a value this app does not know (no line). */
@@ -200,14 +217,16 @@ internal fun SearchResults.withUniqueIds(): SearchResults {
 class SearchStore internal constructor(
     private val search: suspend (String) -> SearchResults,
     private val recentApi: RecentSearchesApi?,
+    /** DEB-8493 (FR-1) — the request service's search (`GET /api/tv/search/seerr`); null where the page has no Request group to ask for. */
+    private val requestSearch: (suspend (String) -> SeerrSearchResults)? = null,
 ) {
     /** A store with no recent searches behind it: what a test of the results alone builds. */
-    internal constructor(search: suspend (String) -> SearchResults) : this(search, null)
+    internal constructor(search: suspend (String) -> SearchResults) : this(search, null, null)
     constructor(apiClient: TvApiClient) : this({ q -> apiClient.search(q) }, object : RecentSearchesApi {
         override suspend fun list() = apiClient.recentSearches()
         override suspend fun record(query: String) = apiClient.recordRecentSearch(query)
         override suspend fun clear() = apiClient.clearRecentSearches()
-    })
+    }, { q -> apiClient.searchSeerr(q) })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<SearchState>(SearchState.Loaded(
         SearchResults("", emptyList()), ""
@@ -253,6 +272,53 @@ class SearchStore internal constructor(
 
     private var debounceJob: kotlinx.coroutines.Job? = null
 
+    // DEB-8493 (FR-1, FR-2) — the Request group is its own answer on its own coroutine: the library's groups draw when theirs
+    // arrives and never wait for it. Only a viewer who may request (the page says so through [setMayRequest]) sends it.
+    private val _request = MutableStateFlow<RequestGroup>(RequestGroup.Off)
+    internal val request: StateFlow<RequestGroup> = _request.asStateFlow()
+    private var requestJob: kotlinx.coroutines.Job? = null
+    private var mayRequest = false
+
+    // DEB-8493 (FR-8) — OK on *See all titles* draws the whole grid in place; kept here so Back from a title opened from the whole
+    // grid finds it whole (the page is composed again, the store is not). A new query caps it again.
+    private val _titlesExpanded = MutableStateFlow(false)
+    internal val titlesExpanded: StateFlow<Boolean> = _titlesExpanded.asStateFlow()
+    fun expandTitles() { _titlesExpanded.value = true }
+
+    /** DEB-8493 (FR-1) — [may] is `discoverAvailable`, the test that shows Discover's Request tab. */
+    internal fun setMayRequest(may: Boolean) {
+        if (may == mayRequest) return
+        mayRequest = may
+        if (!may) { requestJob?.cancel(); _request.value = RequestGroup.Off; return }
+        // The viewer's flag arrived after the answer to a query that was already shown: ask now rather than wait for the next keystroke.
+        val shown = (_state.value as? SearchState.Loaded)?.query
+        if (!shown.isNullOrBlank() && shown == lastQuery) askRequest(shown)
+    }
+
+    private fun askRequest(query: String, retrying: Boolean = false) {
+        requestJob?.cancel()
+        val ask = requestSearch
+        if (!mayRequest || ask == null) { _request.value = RequestGroup.Off; return }
+        _request.value = if (retrying) RequestGroup.Failed(query, retrying = true) else RequestGroup.Pending
+        requestJob = scope.launch {
+            val answer = try {
+                RequestGroup.Loaded(query, requestGroupEntries(ask(query).items))
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                RequestGroup.Failed(query)   // a 502, a timeout, no answer: one line and Try again (FR-4)
+            }
+            _request.value = answer
+        }
+    }
+
+    /** DEB-8493 (FR-4) — *Try again* on the Request group asks the request service again and nothing else. */
+    fun retryRequest() {
+        val failed = _request.value as? RequestGroup.Failed ?: return
+        if (failed.retrying) return
+        askRequest(failed.query, retrying = true)
+    }
+
     // R295 (FR-R295-1) — the result the viewer opened, and on which visit of the page. The store
     // outlives the composable (R259); the composable's own focus and scroll do not, so without this
     // Back from a detail page landed on the text field with the keyboard up (and, on a phone, on a
@@ -265,9 +331,11 @@ class SearchStore internal constructor(
     fun retry() = onQuery(lastQuery)
 
     fun onQuery(query: String) {
+        if (query != lastQuery) _titlesExpanded.value = false   // FR-8 — a new query draws the row capped again
         lastQuery = query
         debounceJob?.cancel()
         if (query.isBlank()) {
+            requestJob?.cancel(); _request.value = RequestGroup.Off
             scope.launch { loadSuggestions() }
             return
         }
@@ -279,13 +347,15 @@ class SearchStore internal constructor(
 
     /** DEB-5842 (FR-7) — search [query] at once, with no 250 ms wait: a recent search was chosen, not typed. */
     fun runNow(query: String) {
+        if (query != lastQuery) _titlesExpanded.value = false
         lastQuery = query
         debounceJob?.cancel()
-        if (query.isBlank()) { scope.launch { loadSuggestions() }; return }
+        if (query.isBlank()) { requestJob?.cancel(); _request.value = RequestGroup.Off; scope.launch { loadSuggestions() }; return }
         debounceJob = scope.launch { runQuery(query) }
     }
 
     private suspend fun runQuery(query: String) {
+        askRequest(query)   // FR-2 — out on the same debounce, answered on its own
         _state.value = SearchState.Loading
         _state.value = runCatching {
             SearchState.Loaded(search(query).withUniqueIds(), query)
@@ -296,6 +366,16 @@ class SearchStore internal constructor(
         _state.value = runCatching {
             SearchState.Loaded(search("").withUniqueIds(), "")
         }.getOrElse { SearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
+    }
+
+    /** Patch a request tile's badge in place when its acquisition changes (server-pushed, as the request search does); a title that became AVAILABLE leaves the group (FR-3). */
+    fun applyAcquisition(rec: AcquisitionRecord) {
+        val cur = _request.value as? RequestGroup.Loaded ?: return
+        val patched = cur.items.map { e ->
+            val matches = (rec.tmdbId != null && rec.tmdbId == e.entry.tmdbId) || rec.itemKey == e.acquisition.itemKey
+            if (matches) e.copy(acquisition = rec) else e
+        }
+        _request.value = cur.copy(items = requestGroupEntries(patched))
     }
 
     init {
@@ -334,6 +414,12 @@ fun SearchScreen(
     profileKey: String? = null,
     /** DEB-5842 (FR-7) — set where the field is not this page's own (the desktop sidebar's): a recent search fills it. Null otherwise. */
     onQueryChange: ((String) -> Unit)? = null,
+    /** DEB-8493 (FR-1) — the viewer may request (`discoverAvailable`): the page also asks what can be requested and draws one row of titles. */
+    canRequest: Boolean = false,
+    /** DEB-8493 (FR-5) — OK on a request tile opens its request page (R171). Null hides the group (no navigation available). */
+    onOpenRequest: ((mediaType: String, tmdbId: Int) -> Unit)? = null,
+    /** DEB-8493 (FR-3) — the group's *See all*: the request search screen with this query in its field. Null hides the group. */
+    onSeeAllRequests: ((query: String) -> Unit)? = null,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -357,8 +443,24 @@ fun SearchScreen(
         is SearchState.Loading -> shown.resolve(true, null, null)
         else -> shown.resolve(false, null, null)
     }
-    // R174 — server-configured items per row; portrait viewports use the smaller portrait count.
-    val cols = if (LocalPortrait.current) LocalPortraitGridColumns.current else LocalGridColumns.current
+    // R174 — server-configured items per row; portrait viewports use the smaller portrait count. A computer's grid takes as many
+    // tiles as fit (R337), so its count is read from the page's width: the one-row groups below need it (DEB-8493, FR-3, FR-8).
+    val serverCols = if (LocalPortrait.current) LocalPortraitGridColumns.current else LocalGridColumns.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var deskWidthDp by remember { mutableStateOf(1280f) }
+    val cols = searchRowColumns(if (desk) searchDeskColumns(deskWidthDp, raviloHPad.value, raviloItemSpacing.value) else serverCols)
+
+    // DEB-8493 (FR-1) — the Request group exists for a viewer who may request, and only where the page can open what it finds.
+    val mayRequest = canRequest && onOpenRequest != null && onSeeAllRequests != null
+    LaunchedEffect(mayRequest) { store.setMayRequest(mayRequest) }
+    val requestGroup by store.request.collectAsState()
+    val titlesExpanded by store.titlesExpanded.collectAsState()
+    val requestAnswer = if (mayRequest) requestGroup else RequestGroup.Off
+    val requestEntries = (requestAnswer as? RequestGroup.Loaded)?.items.orEmpty()
+    val requestFailed = requestAnswer is RequestGroup.Failed
+    val requestDrawn = requestEntries.isNotEmpty() || requestFailed
+    val acq = dev.jellystructure.ravilo.ui.LocalLiveAcquisition.current
+    LaunchedEffect(acq) { acq?.collect { store.applyAcquisition(it) } }
 
     // R295 (FR-R295-1) — Back from a result: the index of the tile that was opened, if it is still in
     // the list. Resolved once, when the page is composed again.
@@ -368,8 +470,11 @@ fun SearchScreen(
     val peopleHits = (state as? SearchState.Loaded)?.results?.people.orEmpty()
     val returnPersonIndex = remember { store.returnTarget.takePersonIndex(visit, peopleHits.map { it.id }) }
     val returnPersonFR = remember { FocusRequester() }
+    // DEB-8493 (FR-5) — and for a tile of the Request group, which the page draws from the store's last answer too.
+    val returnRequestIndex = remember { store.returnTarget.takeRequestIndex(visit, requestEntries.map { requestKey(it) }) }
+    val returnRequestFR = remember { FocusRequester() }
     // DEB-5842 (FR-5) — where D-pad focus is, in page order. Back from a person's page starts on the face it left.
-    var zone by remember { mutableStateOf(when { returnIndex != null -> SearchZone.TITLES; returnPersonIndex != null -> SearchZone.PEOPLE; else -> SearchZone.FIELD }) }
+    var zone by remember { mutableStateOf(when { returnIndex != null -> SearchZone.TITLES; returnPersonIndex != null -> SearchZone.PEOPLE; returnRequestIndex != null -> SearchZone.REQUEST; else -> SearchZone.FIELD }) }
     val genresFR = remember { FocusRequester() }
     val peopleFR = remember { FocusRequester() }
     // What the page draws, which the D-pad order follows (FR-5): the genre chips and the people row appear only with a query.
@@ -389,9 +494,20 @@ fun SearchScreen(
     val failureFR = remember { FocusRequester() }
     val clearFR = remember { FocusRequester() }   // R365 (FR-R365-1) — Clear, reachable on a TV
     val returnFR = remember { FocusRequester() }
-    var focusedGridIdx by remember { mutableIntStateOf(returnIndex ?: 0) }
+    // The focused cell's place in its own group (a title, or a request tile): the grid's edge keys read it with [zone].
+    var focusedGridIdx by remember { mutableIntStateOf(returnIndex ?: returnRequestIndex ?: 0) }
+    // DEB-8493 (FR-8) — OK on *See all titles*: focus goes to the first title that was not drawn once the whole grid is.
+    val firstHiddenFR = remember { FocusRequester() }
+    var focusFirstHidden by remember { mutableStateOf(false) }
     // Opened scrolled to the returning tile's row, so it is on screen (and composed) from the first frame.
-    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = returnIndex?.let { it - it % cols.coerceAtLeast(1) } ?: 0)
+    val titleCellsAtOpen = searchTitlesDrawn(items.size, cols, mayRequest, titlesExpanded) + if (searchTitlesCapped(items.size, cols, mayRequest, titlesExpanded)) 1 else 0
+    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = when {
+        returnIndex != null -> returnIndex - returnIndex % cols
+        // The Request group's heading is a line of its own after the titles. The group may start below the fold, and a tile that is not
+        // composed cannot take focus, so the page opens at the heading (the first Down would have scrolled to it as well).
+        returnRequestIndex != null -> titleCellsAtOpen
+        else -> 0
+    })
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -419,11 +535,12 @@ fun SearchScreen(
     // Focus the field on screen entry (a TV: no keyboard until OK, R350) — unless this is Back from a result, which
     // lands on that result (R295 FR-R295-1). A phone takes no focus either way; it only keeps its place in the grid.
     LaunchedEffect(Unit) {
-        if (!handset && returnIndex == null && returnPersonIndex == null) awaitFieldReady()   // R350 re-test — see OkToEdit
+        if (!handset && returnIndex == null && returnPersonIndex == null && returnRequestIndex == null) awaitFieldReady()   // R350 re-test — see OkToEdit
         when {
             handset -> Unit
             returnIndex != null -> requestFocusRetrying(scope, returnFR)
             returnPersonIndex != null -> requestFocusRetrying(scope, returnPersonFR)
+            returnRequestIndex != null -> requestFocusRetrying(scope, returnRequestFR)
             else -> focusInput(!keyboardOnOk)
         }
     }
@@ -438,15 +555,19 @@ fun SearchScreen(
         }
         zone = target
         keyboardController?.hide()
+        // The titles and the Request group are one grid (the group follows the last title row), so both are entered through it.
         val fr = when (target) { SearchZone.RECENT -> recentFR; SearchZone.GENRES -> genresFR; SearchZone.PEOPLE -> peopleFR; else -> gridFR }
         scope.launch { runCatching { fr.requestFocus() } }
     }
     // DEB-5842 (FR-6) — remember the query the visible results belong to; fire and forget, a failure is dropped.
-    fun recordSearch() { recordableQuery(store.state.value)?.let(store::record) }
+    fun recordSearch() { recordableQuery(store.state.value, requestEntries.size)?.let(store::record) }
     fun moveDown(from: SearchZone): Boolean =
-        searchZoneBelow(from, recentDrawn, genresDrawn, peopleDrawn, items.isNotEmpty())?.let { enter(it); true } ?: false
+        searchZoneBelow(from, recentDrawn, genresDrawn, peopleDrawn, items.isNotEmpty(), requestDrawn)?.let { enter(it); true } ?: false
     fun moveUp(from: SearchZone): Boolean =
-        searchZoneAbove(from, recentDrawn, genresDrawn, peopleDrawn, items.isNotEmpty())?.let { enter(it); true } ?: false
+        searchZoneAbove(from, recentDrawn, genresDrawn, peopleDrawn, items.isNotEmpty(), requestDrawn)?.let { enter(it); true } ?: false
+    LaunchedEffect(focusFirstHidden) {
+        if (focusFirstHidden) { requestFocusRetrying(scope, firstHiddenFR); focusFirstHidden = false }
+    }
 
     // Return focus to the text field when leaving the results grid (Up/Left from its edge) — R350: on a TV the
     // keyboard waits for OK.
@@ -470,6 +591,7 @@ fun SearchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { deskWidthDp = it.width / density.density }
             // The gap is for the app bar this screen is drawn under. R277 (FR-R277-4) cut it to 16 dp on
             // a handset while Search had no top row; R267's open item closed 2026-09-25 by giving it
             // the same brand · cast row as every other page (FR-R267-2, and the mockup's persistent
@@ -480,7 +602,7 @@ fun SearchScreen(
             // while the keyboard is up still closes it (the system's own handling, before the app sees the key).
             // The phone keeps Back-to-top: a scrolled grid scrolls back first.
             .backToTopOnBack(
-                atTop = { zone != SearchZone.TITLES || isTvPlatform },
+                atTop = { (zone != SearchZone.TITLES && zone != SearchZone.REQUEST) || isTvPlatform },
                 onBackToTop = {
                     zone = SearchZone.FIELD
                     scope.launch { runCatching { gridState.animateScrollToItem(0) } }
@@ -590,9 +712,9 @@ fun SearchScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    if (items.isNotEmpty()) {
+                    if (items.isNotEmpty() || requestDrawn) {
                         recordSearch()   // DEB-5842 (FR-6) — the keyboard's Search with results
-                        enter(SearchZone.TITLES)
+                        enter(if (items.isNotEmpty()) SearchZone.TITLES else SearchZone.REQUEST)
                     }
                 }),
                 cursorBrush = SolidColor(colors.accent),
@@ -690,8 +812,10 @@ fun SearchScreen(
             query.isEmpty()                              -> str("search.suggestions_label")
             state is SearchState.Error                   -> ""   // DEB-5835 FR-4 — a failure draws no count and no "No results"
             // DEB-5842 (FR-4) — only when the genres and the people the page draws are empty too.
+            // DEB-8493 (FR-4) — and the Request group: empty, or answered with nothing; while it is still out the page does not yet say so.
             searchEmptyLineShown(state is SearchState.Loaded, query.isEmpty(), items.size,
-                if (genreHits.isNotEmpty() && onOpenGenre != null) genreHits.size else 0, if (showPeople) peopleHits.size else 0) ->
+                if (genreHits.isNotEmpty() && onOpenGenre != null) genreHits.size else 0, if (showPeople) peopleHits.size else 0,
+                request = if (requestDrawn) 1 else 0, requestPending = requestAnswer is RequestGroup.Pending) ->
                 str("search.empty", mapOf("query" to query))
             items.isEmpty() && state is SearchState.Loaded -> ""   // a person or a genre was found, no title: no "No results" line
             state is SearchState.Loading                -> ""   // DEB-5837 FR-2 — any query that loads says nothing, a later one over kept results too; a count would be the previous query's
@@ -715,10 +839,15 @@ fun SearchScreen(
                 primaryFocus = failureFR, onPrimaryUp = { enter(SearchZone.FIELD) },
             )
         }
-        if (items.isNotEmpty()) {
+        if (items.isNotEmpty() || requestDrawn) {
+            // DEB-8493 (FR-8) — a viewer who may request gets one row of titles and *See all titles*; OK on it draws the whole grid.
+            val titleCells = searchTitlesDrawn(items.size, cols, mayRequest, titlesExpanded)
+            val hiddenTitles = searchTitlesHidden(items.size, cols, mayRequest, titlesExpanded)
+            // DEB-8493 (FR-3) — the Request group is the grid's last lines: a heading, then columns − 1 tiles and *See all*.
+            val requestTiles = searchRequestTilesDrawn(requestEntries.size, cols)
             LazyVerticalGrid(
-                // R337 — a computer's grid takes as many of its own tiles as fit.
-                columns = if (desk) GridCells.Adaptive(138.dp) else GridCells.Fixed(cols),
+                // R337 — a computer's grid takes as many of its own tiles as fit; [cols] is that count.
+                columns = GridCells.Fixed(cols),
                 state = gridState,
                 modifier = Modifier
                     .fadeInOnLoad(resultsFade)
@@ -728,9 +857,11 @@ fun SearchScreen(
                     // left-edge (Left) exits to return focus to the text field, re-showing the IME.
                     .onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown || desk) return@onPreviewKeyEvent false
+                        // The first line is the titles' (or, with no titles, the Request group's); under one row of titles the group's own Up is native.
+                        val firstLine = if (zone == SearchZone.REQUEST) titleCells == 0 else focusedGridIdx < cols
                         when (ev.key) {
                             Key.DirectionUp ->
-                                if (focusedGridIdx < cols) { moveUp(SearchZone.TITLES); true } else false
+                                if (firstLine) { moveUp(zone); true } else false
                             Key.DirectionLeft ->
                                 if (focusedGridIdx % cols == 0) { zone = SearchZone.FIELD; true } else false
                             else -> false
@@ -743,7 +874,7 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                 verticalArrangement = Arrangement.spacedBy(raviloRowGap),
             ) {
-                items(items.size, key = { i -> items[i].id }) { i ->
+                items(titleCells, key = { i -> items[i].id }) { i ->
                     val card = items[i]
                     Tile(
                         title = card.title,
@@ -754,11 +885,55 @@ fun SearchScreen(
                         upcomingAirUtc = card.upcomingAirUtc,
                         qualityBadge = card.qualityBadge,   // R325
                         downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(card.id),   // DEB-4071 (FR-8)
-                        focusRequester = if (i == returnIndex) returnFR else null,
+                        focusRequester = when { i == returnIndex -> returnFR; titlesExpanded && i == cols - 1 -> firstHiddenFR; else -> null },
                         onFocused = { focusedGridIdx = i; zone = SearchZone.TITLES },
                         onSelect = { recordSearch(); store.returnTarget.remember(visit, card.id, i); onItemSelect(card) },
                         scrollLongTitle = isTvPlatform,   // DEB-2204 FR-6
                     )
+                }
+                if (hiddenTitles != null) item(key = "search-see-all-titles") {
+                    SeeAllTile(
+                        count = hiddenTitles, labelKey = "search.see_all_titles",
+                        onFocused = { focusedGridIdx = titleCells; zone = SearchZone.TITLES },
+                        onSelect = { store.expandTitles(); focusFirstHidden = true },
+                    )
+                }
+                if (requestFailed) {
+                    // FR-4 — one line, no heading, and a stop for the remote that never takes focus on its own.
+                    item(key = "search-request-failed", span = { GridItemSpan(maxLineSpan) }) {
+                        SearchRequestFailedLine(
+                            retrying = (requestAnswer as RequestGroup.Failed).retrying,
+                            onFocused = { focusedGridIdx = 0; zone = SearchZone.REQUEST },
+                            onRetry = { store.retryRequest() },
+                        )
+                    }
+                } else if (requestEntries.isNotEmpty()) {
+                    item(key = "search-request-heading", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            str("search.request_heading"), color = colors.text, fontSize = if (desk) 15.sp else 20.sp,
+                            fontWeight = FontWeight.SemiBold, fontFamily = spaceGrotesk,
+                            modifier = Modifier.padding(top = 4.dp).testTag(SearchTags.REQUEST),
+                        )
+                    }
+                    items(requestTiles, key = { i -> "request:" + requestKey(requestEntries[i]) }) { i ->
+                        val e = requestEntries[i]
+                        RequestTile(
+                            e = e,
+                            focusRequester = if (i == returnRequestIndex) returnRequestFR else null,
+                            onFocused = { focusedGridIdx = i; zone = SearchZone.REQUEST },
+                            onSelect = {
+                                recordSearch(); store.returnTarget.rememberRequest(visit, requestKey(e), i)
+                                onOpenRequest?.invoke(if (e.entry.mediaKind == MediaKind.SERIES) "tv" else "movie", e.entry.tmdbId)
+                            },
+                        )
+                    }
+                    item(key = "search-request-see-all") {
+                        SeeAllTile(
+                            count = null,   // FR-3 — the request search's length is not a number this page knows
+                            onFocused = { focusedGridIdx = requestTiles; zone = SearchZone.REQUEST },
+                            onSelect = { recordSearch(); onSeeAllRequests?.invoke((state as? SearchState.Loaded)?.query ?: query) },
+                        )
+                    }
                 }
             }
         }
@@ -796,5 +971,38 @@ private fun SearchGenreChip(label: String, count: Int?, onSelect: () -> Unit) {
         Text(label, color = if (focused) colors.onAccent else colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora,
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
         if (count != null) Text(count.toString(), color = if (focused) colors.onAccent.copy(0.8f) else colors.textDim, fontSize = 14.sp, fontFamily = Sora)
+    }
+}
+
+/**
+ * DEB-8493 (FR-4) — the Request group when the request service could not be asked: one line, no heading (a heading would claim
+ * there is something to request), and *Try again*. The line never takes focus on its own; *Try again* is a D-pad stop, and on a
+ * phone at least 46 dp tall.
+ */
+@Composable
+private fun SearchRequestFailedLine(retrying: Boolean, onFocused: () -> Unit, onRetry: () -> Unit) {
+    val colors = RaviloTheme.colors
+    var focused by rememberFocusVisual()
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 16.dp).testTag(SearchTags.REQUEST_FAILED)
+            .background(colors.surface, shape).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(str("search.request_failed"), color = colors.textSecondary, fontSize = 16.sp, fontFamily = Sora, modifier = Modifier.weight(1f, fill = false))
+        Box(
+            Modifier.testTag(SearchTags.REQUEST_RETRY)
+                .heightIn(min = 46.dp)
+                .background(if (focused) colors.accent else colors.surfaceVariant, shape)
+                .dpadFocusable(
+                    onFocused = { focused = true; onFocused() }, onBlurred = { focused = false },
+                    onSelect = { if (!retrying) onRetry() },
+                )
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(str("tvsignin.try_again"), color = if (focused) colors.onAccent else colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
+        }
     }
 }

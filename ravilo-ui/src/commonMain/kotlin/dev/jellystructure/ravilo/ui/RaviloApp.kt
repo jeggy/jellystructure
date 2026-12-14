@@ -324,7 +324,7 @@ internal sealed class Dest {
     data class DiscoverItem(val mediaType: String, val tmdbId: Int, val displayName: String) : Dest()
     // R171 — the Request tab's Seerr-scoped search (FR-R171-3), a separate destination from the
     // library `Dest.Search` above (different result type/action: request tiles, not play tiles).
-    data class SeerrSearch(val displayName: String) : Dest()
+    data class SeerrSearch(val displayName: String, val query: String = "") : Dest()
     data class UpcomingDetail(val id: String, val displayName: String) : Dest()
     // DEB-3984 (FR-12) — [surpriseShown] is every id Surprise me has shown in this run, this page's own last; empty on an
     // ordinary detail page. It is what makes the SURPRISE kicker and *Another one* appear, and what Another one excludes.
@@ -3110,6 +3110,10 @@ fun RaviloApp(
                     onOpenPerson = { hit, roleLine ->
                         openPersonBrowse(dev.jellystructure.shared.tv.Person(id = hit.id, name = hit.name, role = roleLine, imageUrl = hit.imageUrl), searchTitle, dest.displayName)
                     },
+                    // DEB-8493 (FR-1, FR-3, FR-5) — a viewer who may request (Discover's Request tab's own test) also finds what they can request.
+                    canRequest = discoverAvailable,
+                    onOpenRequest = { mediaType, tmdbId -> push(Dest.DiscoverItem(mediaType, tmdbId, dest.displayName)) },
+                    onSeeAllRequests = { q -> push(Dest.SeerrSearch(dest.displayName, q)) },
                 )
             }
 
@@ -3200,6 +3204,7 @@ fun RaviloApp(
                     store = store,
                     onBack = { pop() },
                     onEntrySelect = { mediaType, tmdbId -> push(Dest.DiscoverItem(mediaType, tmdbId, dest.displayName)) },
+                    initialQuery = dest.query,   // DEB-8493 (FR-3) — Search's *See all* arrives with the words already in the field
                 )
             }
 

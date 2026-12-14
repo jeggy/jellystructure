@@ -38,6 +38,20 @@ class SeerrSearchStore(private val apiClient: TvApiClient) {
     /** DEB-5835 (FR-4) — Retry on a failed search asks the same query again. */
     fun retry() = onQuery(lastQuery)
 
+    /** DEB-8493 (FR-3) — the Search page's *See all*: [query] is searched at once, with no 250 ms wait; it was typed already. */
+    fun runNow(query: String) {
+        lastQuery = query
+        debounceJob?.cancel()
+        if (query.isBlank()) { _state.value = SeerrSearchState.Loaded(SeerrSearchResults("")); return }
+        debounceJob = scope.launch { search(query) }
+    }
+
+    private suspend fun search(query: String) {
+        _state.value = SeerrSearchState.Loading
+        _state.value = runCatching { SeerrSearchState.Loaded(apiClient.searchSeerr(query)) }
+            .getOrElse { SeerrSearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
+    }
+
     fun onQuery(query: String) {
         lastQuery = query
         debounceJob?.cancel()
@@ -47,9 +61,7 @@ class SeerrSearchStore(private val apiClient: TvApiClient) {
         }
         debounceJob = scope.launch {
             delay(250)
-            _state.value = SeerrSearchState.Loading
-            _state.value = runCatching { SeerrSearchState.Loaded(apiClient.searchSeerr(query)) }
-                .getOrElse { SeerrSearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
+            search(query)
         }
     }
 

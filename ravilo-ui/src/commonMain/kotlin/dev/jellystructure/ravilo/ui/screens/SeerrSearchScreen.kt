@@ -81,6 +81,8 @@ fun SeerrSearchScreen(
     store: SeerrSearchStore,
     onBack: () -> Unit,
     onEntrySelect: (mediaType: String, tmdbId: Int) -> Unit,
+    /** DEB-8493 (FR-3) — the Search page's *See all*: the words typed there are in the field and their results are showing. */
+    initialQuery: String = "",
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -90,7 +92,8 @@ fun SeerrSearchScreen(
     val acq = LocalLiveAcquisition.current
     LaunchedEffect(acq) { acq?.collect { store.applyAcquisition(it) } }
 
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(initialQuery) }
+    LaunchedEffect(initialQuery) { if (initialQuery.isNotBlank()) store.runNow(initialQuery) }
     var inGrid by remember { mutableStateOf(false) }
 
     // DEB-5837 FR-2 — a search that shows results keeps them while the next query loads.
