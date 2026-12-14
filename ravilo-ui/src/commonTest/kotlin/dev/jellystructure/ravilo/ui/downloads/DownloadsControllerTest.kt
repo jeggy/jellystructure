@@ -66,6 +66,8 @@ class DownloadsControllerTest {
         var freedOnRemove = 0L
         /** The most downloads the engine ever had running at once: FR-7 says one. */
         var peakRunning = 0
+        val offline = MutableStateFlow<DownloadPhase?>(null)
+        override val waiting: StateFlow<DownloadPhase?> = offline.asStateFlow()
         override fun enqueue(job: DownloadJob) {
             jobs += job; p.value = p.value + (job.id to DownloadPhase.Running(0))
             peakRunning = maxOf(peakRunning, p.value.values.count { it is DownloadPhase.Running })
@@ -102,6 +104,23 @@ class DownloadsControllerTest {
         try { body() } finally { openRigs.forEach { it.api.startStatus = null; it.api.startBodies.clear() }; openRigs.clear() }
     }
     @Suppress("FunctionName") private fun CoroutineScopeOf(s: TestScope) = kotlinx.coroutines.CoroutineScope(StandardTestDispatcher(s.testScheduler))
+
+    @Test fun `DEB-8689 — an entry added while the phone has no network reads waiting for a connection, or for Wi-Fi, not Queued, and starts when the network is back`() = runTest {
+        for ((wait, expected) in listOf(DownloadPhase.WaitingNetwork to DownloadPhase.WaitingNetwork, DownloadPhase.WaitingWifi to DownloadPhase.WaitingWifi)) {
+            val r = rig()
+            r.engine.offline.value = wait
+            r.api.startThrows = IllegalStateException("no route to host")   // the ticket cannot be fetched: nothing reaches the engine
+            r.controller.download(listOf(target("off-$wait")), medium)
+            advanceUntilIdle()
+            assertTrue(r.engine.jobs.isEmpty(), "no ticket, so the engine holds nothing")
+            assertEquals(expected, r.controller.phases.value["off-$wait"], "$wait: the Downloads list row")
+            r.api.startThrows = null
+            r.engine.offline.value = null
+            advanceUntilIdle()
+            assertEquals(1, r.engine.jobs.size, "$wait: the network is back, the entry starts")
+            assertTrue(r.controller.phases.value["off-$wait"] is DownloadPhase.Running)
+        }
+    }
 
     @Test fun `DEB-5501 — a file that holds two episodes is queued once, however many entries name it`() = runTest {
         val r = rig()

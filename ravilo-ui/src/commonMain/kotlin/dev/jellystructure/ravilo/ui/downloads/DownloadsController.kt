@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -161,6 +162,10 @@ class DownloadsController(
     init {
         scope.launch {
             engine.phases.collect { onEngineChanged(it) }
+        }
+        // The phone got a connection (or lost it, or Wi-Fi only changed): an entry no ticket was fetched for reads, and starts, accordingly.
+        scope.launch {
+            engine.waiting.drop(1).collect { refresh(); pump() }
         }
     }
 
@@ -402,7 +407,9 @@ class DownloadsController(
         _records.value = library.records(u)
         _otherBytes.value = otherHeldBytes(u)
         val out = HashMap<String, DownloadPhase>()
-        library.records(u).filter { it.state == RecordState.QUEUED }.forEach { out[it.itemId] = DownloadPhase.Queued }
+        // DEB-8689 (FR-7, FR-17): an entry no ticket was fetched for while the phone has no network is waiting for it, not queued behind another.
+        val notReady = engine.waiting.value ?: DownloadPhase.Queued
+        library.records(u).filter { it.state == RecordState.QUEUED }.forEach { out[it.itemId] = notReady }
         engine.phases.value.forEach { (id, p) ->
             if (downloadUserId(id) == u && p != DownloadPhase.None) out[downloadItemId(id)] = p
         }

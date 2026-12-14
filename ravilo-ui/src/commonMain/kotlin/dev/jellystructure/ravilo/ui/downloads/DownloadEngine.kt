@@ -3,6 +3,7 @@ package dev.jellystructure.ravilo.ui.downloads
 import dev.jellystructure.shared.tv.DownloadOptions
 import dev.jellystructure.shared.tv.DownloadStartRequest
 import dev.jellystructure.shared.tv.DownloadTicket
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** The two routes the phone calls (FR-4). [dev.jellystructure.shared.tv.TvApiClient] is the real one; tests fake it. */
@@ -48,7 +49,15 @@ interface DownloadEngine {
      * server answered *waiting* for is **not** busy: it keeps its place without holding the queue (DEB-4248, FR-7). Paused and finished are not busy.
      */
     fun busy(): Boolean
+    /**
+     * Why nothing the engine is handed would run right now: [DownloadPhase.WaitingNetwork] (Wi-Fi only off) or [DownloadPhase.WaitingWifi] (on) while
+     * the phone's network does not meet the requirement, null while it does. An entry the phone has not got a ticket for yet (the `start` call
+     * failed because there is no connection) is not in [phases], and it reads this instead of *Queued* (DEB-8689; FR-7, FR-17).
+     */
+    val waiting: StateFlow<DownloadPhase?> get() = NoWait
 }
+
+private val NoWait: StateFlow<DownloadPhase?> = MutableStateFlow(null)
 
 /** FR-17 — device-local: depends on this phone's network and habits, not the viewer. Never synced, never in the server config. */
 interface DownloadPrefs {

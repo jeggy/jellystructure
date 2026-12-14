@@ -40,6 +40,9 @@ class RaviloDownloadEngine(private val ctx: Context, private val prefs: Download
     private val _phases = MutableStateFlow<Map<String, DownloadPhase>>(emptyMap())
     override val phases: StateFlow<Map<String, DownloadPhase>> = _phases.asStateFlow()
 
+    private val _waiting = MutableStateFlow<DownloadPhase?>(null)
+    override val waiting: StateFlow<DownloadPhase?> = _waiting.asStateFlow()
+
     @Volatile private var busyNow = false
 
     private fun onMain(block: () -> Unit) {
@@ -105,6 +108,7 @@ class RaviloDownloadEngine(private val ctx: Context, private val prefs: Download
         // network (or no Wi-Fi) it is already waiting for it, the same as an entry the manager holds (DEB-6731; FR-7, FR-17).
         val notMet = waitingPhase(dm.notMetRequirements, prefs.wifiOnly)
         pending.forEach { if (it !in out) out[it] = notMet ?: DownloadPhase.Queued }
+        _waiting.value = notMet
         // A copy the server answered *waiting* for is not busy: it keeps its place but does not hold the queue (DEB-4248, FR-7). Waiting for Wi-Fi
         // or for a connection is the phone's own state and holds every download alike.
         busyNow = out.values.any { it is DownloadPhase.Running || it == DownloadPhase.Queued || it == DownloadPhase.WaitingWifi || it == DownloadPhase.WaitingNetwork }

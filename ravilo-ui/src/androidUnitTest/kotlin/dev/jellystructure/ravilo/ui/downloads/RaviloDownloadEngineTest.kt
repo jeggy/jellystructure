@@ -79,6 +79,8 @@ class RaviloDownloadEngineTest {
             dm.requirements = Requirements(if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
             val id = "u|offline-$wifiOnly"
             val engine = RaviloDownloadEngine(NoServices(app), InMemoryDownloadPrefs(wifiOnly = wifiOnly))
+            // DEB-8689: an entry no ticket was fetched for (the controller holds it Queued) reads this too: the engine says why nothing would run.
+            assertEquals(expected, engine.waiting.value, "wifiOnly=$wifiOnly: the phone's wait, before anything is handed over")
             engine.enqueue(job(app, id))
             assertEquals(expected, engine.phases.value[id], "wifiOnly=$wifiOnly: handed over, not yet reported by the manager")
             val deadline = System.currentTimeMillis() + 5_000
