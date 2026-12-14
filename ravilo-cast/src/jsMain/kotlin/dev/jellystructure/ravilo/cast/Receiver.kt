@@ -2210,6 +2210,14 @@ private class Receiver {
         // R343 (FR-R343-8) — in a shuffle the next entry is not the next in order, and the card says so.
         el("nu-k").textContent = ReceiverStrings.t(if (current?.episodesShuffled == true) "player.up_next_shuffled" else "player.up_next"); el("nu-t").textContent = next.title
         el("nextup").classList.add("on")
+        // DEB-8650 (DEB-5843 FR-6) — an item with no credits marker ends under its countdown, and CAF drops the media session
+        // of an ended item: the PLAY of an old phone or a TV remote then gets INVALID_MEDIA_SESSION_ID from CAF itself and never
+        // reaches the interceptor. When the ask is due and the end is nearer than the countdown, the item is held paused short of
+        // its end (the countdown runs on over it, the ask then finds a session); the item's stop is the one the answer sends.
+        if (!finishedUnderNextUp && durationMs > 0 && durationMs - positionMs < secs * 1_000L && stillWatching.askIsDue(nowMs())) {
+            runCatching { playerManager.pause() }
+            note("held paused ${durationMs - positionMs}ms short of the end: the ask is due")
+        }
         nextUpJob = GlobalScope.launch {
             var left = secs
             while (left > 0) {

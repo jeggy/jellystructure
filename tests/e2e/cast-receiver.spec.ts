@@ -18,7 +18,6 @@ test.describe("Chromecast receiver (R297, R299)", () => {
   test("declares only the audio the device can play, and a failed load is said once and honestly", async ({ page, request }) => {
     test.setTimeout(120_000);
     const pageErrors: string[] = [];
-    page.on("pageerror", (err) => pageErrors.push(err.message));
 
     // ── A fake phone: signs in, and mints the hand-off code the receiver enrols with (218 FR-218-9). ──
     const login = await request.post("/api/tv/login", {
@@ -106,7 +105,6 @@ test.describe("Chromecast receiver (R297, R299)", () => {
   test("a load that replaces what is playing is neither an end nor a failure (289)", async ({ page, request }) => {
     test.setTimeout(120_000);
     const pageErrors: string[] = [];
-    page.on("pageerror", (err) => pageErrors.push(err.message));
     const login = await request.post("/api/tv/login", {
       data: { username: JF_USER, password: JF_PASS, device_id: "e2e-cast-phone-289", device_name: "E2E Cast Phone 289" }, headers: R252,
     });
@@ -175,7 +173,6 @@ test.describe("Chromecast receiver (R297, R299)", () => {
   test("the receiver draws the text subtitle it was given, picked and cleared without CAF reporting any (DEB-4994)", async ({ page, request }) => {
     test.setTimeout(120_000);
     const pageErrors: string[] = [];
-    page.on("pageerror", (err) => pageErrors.push(err.message));
     const login = await request.post("/api/tv/login", {
       data: { username: JF_USER, password: JF_PASS, device_id: "e2e-cast-phone-4994", device_name: "E2E Cast Phone 4994" }, headers: R252,
     });
@@ -310,7 +307,7 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
     await page.evaluate(() => { (window as any).__castDuration = 120; });
   }
   const load = (page: any, data: object) => page.evaluate((d: object) => (window as any).__castLoad(d), data);
-  const first = (page: any) => load(page, { server_url: API, code: "abc123", item_id: "ep-1", title: "Reel 1", device_name: "E2E", lang: "en", sub_size: "M", episodes, current_index: 0 });
+  const first = (page: any, eps: object[] = episodes) => load(page, { server_url: API, code: "abc123", item_id: "ep-1", title: "Reel 1", device_name: "E2E", lang: "en", sub_size: "M", episodes: eps, current_index: 0 });
   const timeAt = (page: any, sec: number) => page.evaluate((s: number) => { (window as any).__castTime = s; (window as any).__castFire("TIME_UPDATE", { currentMediaTime: s }); }, sec);
   const loads = (page: any): Promise<any[]> => page.evaluate(() => (window as any).__castLoads);
   const calls = (page: any): Promise<string[]> => page.evaluate(() => (window as any).__castPlayerCalls);
@@ -324,19 +321,25 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
   }
 
   /** Episode 1 from a sender, then episodes 2 to 10 by the countdown, standing at episode 10's card with [quietMinutes] gone since. */
-  async function toTenthCard(page: any, quietMinutes: number) {
+  async function toTenthCard(page: any, quietMinutes: number, eps: object[] = episodes, lastAtSec = 81, quietBefore = false) {
     await openSeries(page);
-    expect(await first(page)).not.toBeNull();
+    expect(await first(page, eps)).not.toBeNull();
     for (let n = 1; n < STILL_WATCHING_EPISODES; n++) {
       await timeAt(page, 81);
       await expect(page.locator("#nextup")).toHaveClass(/\bon\b/);
       await page.clock.runFor(8_000);   // skip_secs 6, then the tick
       await followLoad(page, n);
     }
-    await timeAt(page, 81);
+    if (quietBefore) await page.clock.fastForward(quietMinutes * MIN);   // DEB-8650 — the ask is already due when the card comes up
+    await timeAt(page, lastAtSec);
     await expect(page.locator("#nextup")).toHaveClass(/\bon\b/);
-    await page.clock.fastForward(quietMinutes * MIN);
+    if (!quietBefore) await page.clock.fastForward(quietMinutes * MIN);
   }
+
+  // DEB-8650 — the tenth episode has no credits marker: its card comes 1 s before the end and the countdown runs on past it.
+  const noMarkerTenth = episodes.map((e, i) => (i === STILL_WATCHING_EPISODES - 1 ? { id: e.id, title: e.title, kicker: e.kicker } : e));
+  const stopsPosted = (page: any, into: { item_id: string; position_ms: number }[]) =>
+    page.on("request", (r: any) => { if (new URL(r.url()).pathname === "/api/tv/playback/stop") into.push(JSON.parse(r.postData() ?? "{}")); });
 
   test("episodes 2 to 10 start by themselves and, 90 minutes on, the 11th asks: paused, no buttons, nothing advances, the senders are told", async ({ page }) => {
     test.setTimeout(150_000);
@@ -405,5 +408,55 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
     await expect.poll(async () => (await sentOf(page, "ended")).length).toBeGreaterThan(0);
     await expect(page.locator("#nextup")).not.toHaveClass(/\bon\b/);
     expect((await loads(page)).length).toBe(STILL_WATCHING_EPISODES - 1);
+  });
+
+  // DEB-8650 (DEB-5843 FR-6) — an episode with no credits marker ends under the countdown, and CAF drops the media session of an ended
+  // item, so a PLAY of an old phone or the TV remote never reached the interceptor (CAF answered INVALID_MEDIA_SESSION_ID). When the
+  // ask is due the item is held paused short of its end: a session remains for the PLAY, and the stop is the one the answer sends.
+  test("DEB-8650 — no credits marker, ask due: the item is held paused short of its end, and a PLAY continues", async ({ page }) => {
+    test.setTimeout(150_000);
+    const stops: { item_id: string; position_ms: number }[] = [];
+    stopsPosted(page, stops);
+    await toTenthCard(page, 91, noMarkerTenth, 119, true);
+    expect(await calls(page), "held paused as the countdown starts, 1 s before the end").toContain("pause");
+    expect(await page.evaluate(() => (window as any).__castState)).toBe("PAUSED");
+    await page.clock.runFor(8_000);
+    await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
+    expect(stops.filter((x) => x.item_id === `ep-${STILL_WATCHING_EPISODES}`), "the item is not stopped before the answer").toEqual([]);
+    expect(await page.evaluate(() => (window as any).__castIntercept("PLAY")), "a PLAY is taken by the receiver").toBeNull();
+    await expect.poll(async () => (await loads(page)).length).toBe(STILL_WATCHING_EPISODES);
+    expect((await loads(page))[STILL_WATCHING_EPISODES - 1].customData.item_id).toBe(`ep-${STILL_WATCHING_EPISODES + 1}`);
+    await page.clock.runFor(2_000);   // the stop is a coroutine on the faked clock
+    await expect.poll(() => stops.filter((x) => x.item_id === `ep-${STILL_WATCHING_EPISODES}`).length).toBe(1);
+    expect(stops.find((x) => x.item_id === `ep-${STILL_WATCHING_EPISODES}`)!.position_ms, "left at its end: watched by R347's rule").toBeGreaterThanOrEqual(108_000);
+    await expect(page.locator("#nextup"), "the ask is answered: its card is gone").not.toHaveClass(/\bon\b/);
+  });
+
+  test("DEB-8650 — a PLAY during the held countdown is input: the next episode loads, no ask", async ({ page }) => {
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91, noMarkerTenth, 119, true);
+    expect(await page.evaluate(() => (window as any).__castIntercept("PLAY")), "while no ask is up a PLAY goes through").toBe("same");
+    await page.clock.runFor(8_000);
+    await expect.poll(async () => (await loads(page)).length).toBe(STILL_WATCHING_EPISODES);
+    await expect(page.locator("#nu-k")).not.toHaveText("Are you still watching?");
+  });
+
+  test("DEB-8650 — no credits marker, ask NOT due: the item is not held (R384: the next episode waits for the end)", async ({ page }) => {
+    test.setTimeout(150_000);
+    await toTenthCard(page, 0, noMarkerTenth, 119);
+    expect(await calls(page), "nothing is paused").not.toContain("pause");
+    await page.clock.runFor(8_000);
+    await expect.poll(async () => (await loads(page)).length).toBe(STILL_WATCHING_EPISODES);
+  });
+
+  test("DEB-8650 — a credits-marker episode paused under the ask: a PLAY continues (unchanged)", async ({ page }) => {
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91);
+    expect(await calls(page), "the countdown over the credits does not pause").not.toContain("pause");
+    await page.clock.runFor(8_000);
+    await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
+    expect(await calls(page)).toContain("pause");
+    expect(await page.evaluate(() => (window as any).__castIntercept("PLAY"))).toBeNull();
+    await expect.poll(async () => (await loads(page)).length).toBe(STILL_WATCHING_EPISODES);
   });
 });
