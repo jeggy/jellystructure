@@ -201,7 +201,6 @@ fun renderLibrary(container: Element, scope: CoroutineScope, query: Map<String, 
             <span id="k-audiobooks" title="Jellyfin's books library — the audiobooks in it, one folder per book">Audiobooks</span>
           </span>
         </div>
-        <p class="page-sub">Everything Jellystructure manages. A red corner means at least one untagged track; an orange one means a mixed-language series. Click any title to open its detail page.</p>
 
         <div id="lib-held-back"></div>
 
