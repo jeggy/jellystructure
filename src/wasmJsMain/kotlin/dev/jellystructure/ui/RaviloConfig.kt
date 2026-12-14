@@ -1056,7 +1056,7 @@ private fun renderChannels(container: Element) {
           <input type="hidden" data-ch-id="$i" value="${c.id.htmlEsc()}">
           ${channelChipHtml(c)}
           <input class="input" style="width:140px" placeholder="Name" value="${c.name.htmlEsc()}" data-ch-name="$i">
-          <span class="badge" style="white-space:nowrap">${summary.htmlEsc()}</span>
+          <span class="badge ch-sum">${summary.htmlEsc()}</span>
           <span id="ch-count-$i" class="badge" style="white-space:nowrap;font-size:.75rem;color:var(--ink-soft)">…</span>
           ${if (c.rows?.mode == "custom") """<span class="badge" style="white-space:nowrap;background:var(--fill-2);font-size:.7rem">▤ custom rows</span>""" else ""}
           <span class="spacer" style="flex:1"></span>

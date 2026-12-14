@@ -10,6 +10,9 @@ import { test, expect, Page, Browser } from "@playwright/test";
 const JF_USER = process.env.JELLYFIN_USER ?? "admin";
 const JF_PASS = process.env.JELLYFIN_PASS ?? "password";
 const LONG = "An Example Film With a Rather Long Title That Will Not Fit";
+const CH = "ch-8283-long-rule";
+// A collection whose rule summary is one long sentence: the Layout page's width is the page's, not just the hero list's.
+const LONG_RULE = "christmas, holiday, winter, snow, family, festive, seasonal, reindeer, mistletoe, advent, nativity, tinsel, carol";
 const HEROES = [
   { id: "8274a000000000000000000000000001", title: "Example Film A", enabled: true, badge: "New", tagline: "An example tagline" },
   { id: "8274a000000000000000000000000002", title: "Example Film B", enabled: false },
@@ -43,7 +46,8 @@ test.describe.serial("Hero rows fit a phone (DEB-8243)", () => {
     const heroes = HEROES.map((h, order) => ({
       item_id: h.id, enabled: h.enabled, order, override: false, badge: h.badge ?? null, tagline: h.tagline ?? null,
     }));
-    expect((await page.request.put("/api/tv/admin/config?scope=global", { data: { ...saved, heroes } })).ok()).toBeTruthy();
+    const channels = [...((saved.channels ?? []) as any[]).filter((c) => c.id !== CH), { id: CH, name: "Long rule", enabled: true, filter_tag: LONG_RULE }];
+    expect((await page.request.put("/api/tv/admin/config?scope=global", { data: { ...saved, heroes, channels } })).ok()).toBeTruthy();
     await page.route("**/api/jellyfin/users", (route) =>
       route.fulfill({ contentType: "application/json", body: JSON.stringify([{ id: "u-fixture", display_name: "Fixture User" }]) }));
     for (const h of HEROES) {
@@ -64,6 +68,7 @@ test.describe.serial("Hero rows fit a phone (DEB-8243)", () => {
     await page.click("#rav-scope-global");
     await expect(page.locator("#herolist .hero-row")).toHaveCount(HEROES.length, { timeout: 15_000 });
     await expect(page.locator("#herolist .hero-nm").nth(2)).toContainText(LONG, { timeout: 15_000 });
+    await expect(page.locator(`#ch-list .ch-sum`).filter({ hasText: "christmas" })).toBeVisible({ timeout: 15_000 });
   }
 
   for (const [w, h] of [[375, 667], [412, 915]]) {
@@ -86,8 +91,9 @@ test.describe.serial("Hero rows fit a phone (DEB-8243)", () => {
     });
   }
 
-  test("at 1280 px: one line, controls inside the title column's height", async () => {
+  test("at 1280 px: one line, controls inside the title column's height, the page not wider than the window", async () => {
     await open(1280, 800);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
     const row = page.locator("#herolist .hero-row").nth(0);
     const col = (await row.locator(".hero-nm").locator("xpath=..").boundingBox())!;
     const ctl = (await row.locator(".hero-ctl").boundingBox())!;
