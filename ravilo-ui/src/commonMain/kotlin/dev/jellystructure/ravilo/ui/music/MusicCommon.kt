@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.components.MusicGlyph
 import dev.jellystructure.ravilo.ui.components.MusicIcon
 import dev.jellystructure.ravilo.ui.components.PlayingBars
+import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.i18n.t
 import dev.jellystructure.ravilo.ui.seams.sessionLog
@@ -217,26 +218,30 @@ fun DeskPageTitle(title: String, modifier: Modifier = Modifier, trailing: (@Comp
     }
 }
 
+/** [byPlays] — DEB-8544 (FR-6): this card is in a list sorted by *Most played*, so its line carries the count. */
 @Composable
-fun AlbumCardView(a: MusicAlbumCard, width: Dp, onOpen: () -> Unit, showYear: Boolean = false) {
+fun AlbumCardView(a: MusicAlbumCard, width: Dp, onOpen: () -> Unit, showYear: Boolean = false, byPlays: Boolean = false) {
     val colors = RaviloTheme.colors
     Column(Modifier.width(width).tap(onOpen)) {
         MusicCover(a.imageUrl, a.title, Modifier.size(width))
         Spacer(Modifier.height(7.dp))
         Text(a.title, color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val sub = listOfNotNull(a.artists.joinToString(" & ") { it.name }.ifBlank { null }, if (showYear) a.year?.toString() else null).joinToString(" · ")
-        if (sub.isNotEmpty()) Text(sub, color = if (isDesktopLayout) colors.textDim else colors.textSecondary, fontSize = if (isDesktopLayout) 12.sp else 12.5.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val sub = albumCardLine(a, showYear, byPlays, LocalLang.current)
+        // FR-6 — a line that carries a count is the meta-line colour on the desktop too: the whole line lifts, never the number alone.
+        val lifted = !isDesktopLayout || albumCardCarriesPlays(a, byPlays)
+        if (sub.isNotEmpty()) Text(sub, color = if (lifted) colors.textSecondary else colors.textDim, fontSize = if (isDesktopLayout) 12.sp else 12.5.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-fun ArtistCardView(r: MusicArtistCard, width: Dp, onOpen: () -> Unit) {
+fun ArtistCardView(r: MusicArtistCard, width: Dp, byPlays: Boolean = false, onOpen: () -> Unit) {
     val colors = RaviloTheme.colors
     Column(Modifier.width(width).tap(onOpen), horizontalAlignment = Alignment.CenterHorizontally) {
         ArtistCircle(r.imageUrl, r.name, Modifier.size(width))
         Spacer(Modifier.height(7.dp))
         Text(r.name, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (r.albumCount > 0) Text(albumsCount(r.albumCount), color = colors.textSecondary, fontSize = 12.sp, fontFamily = Sora, maxLines = 1)
+        val line = artistCardLine(r, byPlays, LocalLang.current, if (r.albumCount > 0) albumsCount(r.albumCount) else "")
+        if (line.isNotEmpty()) Text(line, color = colors.textSecondary, fontSize = 12.sp, fontFamily = Sora, maxLines = 1)
     }
 }
 
@@ -261,6 +266,8 @@ fun TrackRow(
     val colors = RaviloTheme.colors
     val st by MusicPlayback.state.collectAsState()
     val isCurrent = st.current?.id == t.id
+    val lang = LocalLang.current
+    val plays = if (hasPlays(t.playCount)) playsText(t.playCount!!, lang) else null   // DEB-8544 (FR-4, FR-5)
     // R337 — the desktop's row (`.trk .tr`): 38 dp, 13 sp, 8 dp corners, the number in a 34 dp column.
     val desk = isDesktopLayout
     val frame = if (desk) {
@@ -289,14 +296,30 @@ fun TrackRow(
                 )
             }
             if (desk) titleText() else TitleThenChips(t.versions, bonus, Modifier.fillMaxWidth(), gap = 7.dp, title = titleText)
-            val sub = subtitle ?: artistLine(t)
-            if (sub.isNotBlank()) Text(sub, color = if (desk) colors.textDim else colors.textSecondary, fontSize = if (desk) 11.5.sp else 12.5.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = trackMetaText(t, subtitle)
+            if (desk) {
+                if (sub.isNotBlank()) Text(sub, color = colors.textDim, fontSize = 11.5.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else if (sub.isNotBlank() || plays != null) {
+                // DEB-8544 (FR-4, D4) — the meta line is a row: today's text ellipsizes, the count (with its ` · `) never does, and
+                // with no text the count is the whole line. The title column above it never loses width to the count.
+                Row {
+                    if (sub.isNotBlank()) Text(sub, color = colors.textSecondary, fontSize = 12.5.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (plays != null) Text(if (sub.isNotBlank()) " · $plays" else plays, color = colors.textSecondary, fontSize = 12.5.sp, fontFamily = Sora, maxLines = 1, softWrap = false)
+                }
+            }
         }
         // R373 (FR-R373-6) — the desktop's chip column: a fixed width so the columns line up down the list.
         if (desk) Box(Modifier.width(DESK_CHIP_COLUMN), contentAlignment = Alignment.CenterEnd) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 VersionChips(t.versions)
                 if (bonus) BonusChip()
+            }
+        }
+        // DEB-8544 (FR-5, D5) — the desktop's count column: right-aligned, one width down the list, an empty cell keeps it.
+        if (desk) {
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.width(rememberPlaysColumnWidth(12f, Sora)), contentAlignment = Alignment.CenterEnd) {
+                if (plays != null) Text(plays, color = colors.textSecondary, fontSize = 12.sp, fontFamily = Sora, maxLines = 1, softWrap = false)
             }
         }
         // R352 (FR-R352-2) — a gap between the title column (its chips can reach its end) and the lyrics mark or length.

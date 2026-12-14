@@ -1095,6 +1095,8 @@
   "music.clear_queue": "Clear queue",
   "music.queue_empty": "Nothing in the queue",
   "music.play_next": "Play next",
+  "music.plays_n": "{n} plays",
+  "music.plays_one": "1 play",
   "music.add_queue": "Add to queue",
   "music.add_playlist": "Add to playlist…",
   "music.go_album": "Go to album",

@@ -1020,6 +1020,8 @@
   "music.clear_queue": "Ryd kø",
   "music.queue_empty": "Intet i køen",
   "music.play_next": "Afspil som næste",
+  "music.plays_n": "{n} afspilninger",
+  "music.plays_one": "1 afspilning",
   "music.add_queue": "Føj til kø",
   "music.add_playlist": "Føj til playliste…",
   "music.go_album": "Gå til album",

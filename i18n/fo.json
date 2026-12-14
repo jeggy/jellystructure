@@ -1020,6 +1020,8 @@
   "music.clear_queue": "Tøm bíðirøð",
   "music.queue_empty": "Einki í bíðirøðini",
   "music.play_next": "Spæl sum næst",
+  "music.plays_n": "spælt {n} ferðir",
+  "music.plays_one": "spælt 1 ferð",
   "music.add_queue": "Legg í bíðirøð",
   "music.add_playlist": "Legg í spælilista…",
   "music.go_album": "Far til fløgu",

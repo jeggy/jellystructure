@@ -90,7 +90,6 @@ import kotlinx.coroutines.launch
 /** The Browse page's chips, in the strip's order. Audiobooks joins with R323. R339 (FR-R339-1) — the admin's Library →
  *  Music order (287): Artists first, and Artists is the chip shown on arrival ([Dest.MusicBrowse]'s default). */
 val MUSIC_CHIPS = listOf("artists", "albums", "songs", "genres", "playlists")
-private val SORTS = listOf("added" to "music.sort_added", "title" to "music.sort_az", "year" to "music.sort_year", "played" to "music.sort_played")
 
 /** A browse list that grows a page at a time as the viewer scrolls to its end. */
 class MusicPagedList(
@@ -229,7 +228,8 @@ class MusicBrowseStore(private val api: TvApiClient, private val snapshots: User
                 .getOrElse { searchFailure = it; Load.Failed }
         }
     }
-    fun setSort(chip: String, sort: String) { sorts.value = sorts.value + (chip to sort) }
+    /** DEB-8544 (FR-8) — a sort the chip no longer offers (Artists ▸ *Year*) reads as the one the server answered for it. */
+    fun setSort(chip: String, sort: String) { sorts.value = sorts.value + (chip to browseSortFor(chip, sort)) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -311,7 +311,7 @@ fun MusicBrowseScreen(
             if (deskFamily && query.isBlank() && !ownField) item(key = "title") {
                 DeskPageTitle(if (chip == "albums" && genre != null) genre!! else chipLabel(chip)) {
                     when {
-                        sortable -> SortPill(str(SORTS.first { it.first == (sorts[chip] ?: "added") }.second)) { sortOpen = true }
+                        sortable -> SortPill(str(BROWSE_SORTS.first { it.first == browseSortFor(chip, sorts[chip] ?: "added") }.second)) { sortOpen = true }
                         bookSortable -> SortPill(str(AUDIOBOOK_SORTS.first { it.first == bookSort }.second)) { sortOpen = true }
                     }
                     // R388 — right of the title, after the sort pill where there is one.
@@ -341,7 +341,7 @@ fun MusicBrowseScreen(
                         val g = if (chip == "albums") genre else null
                         listChip(store.list(chip, sort, g), pagedState, gridWidth, maxHeight, deskFamily, chip, g, { store.genre.value = null; onChip("genres") }, onOpenAlbum, onOpenArtist, onTrackMore,
                             // R388 — the phone's count line and ‹ Genres line carry the control; the desktop's page head does.
-                            trailing = if (playAllShown && !deskFamily) ({ PlayAllAt(PLAY_ALL_LINE_HEIGHT) }) else null, fade = listFade)
+                            trailing = if (playAllShown && !deskFamily) ({ PlayAllAt(PLAY_ALL_LINE_HEIGHT) }) else null, fade = listFade, sort = sort)
                     }
                 }
             }
@@ -353,7 +353,7 @@ fun MusicBrowseScreen(
             brandBadge = { MusicModeBadge() },
             // FR-R321-6 — the sort pill sits in the top row's page slot.
             handsetTopSlot = when {
-                sortable -> ({ SortPill(str(SORTS.first { it.first == (sorts[chip] ?: "added") }.second)) { sortOpen = true } })
+                sortable -> ({ SortPill(str(BROWSE_SORTS.first { it.first == browseSortFor(chip, sorts[chip] ?: "added") }.second)) { sortOpen = true } })
                 bookSortable -> ({ SortPill(str(AUDIOBOOK_SORTS.first { it.first == bookSort }.second)) { sortOpen = true } })
                 // R388 — a search has no sort pill and no count line: the control takes the page slot.
                 query.isNotBlank() && playAllShown -> ({ PlayAllAt(PLAY_ALL_BAR_HEIGHT) })
@@ -367,8 +367,8 @@ fun MusicBrowseScreen(
                     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).tap { books.sort.value = key; sortOpen = false }, verticalAlignment = Alignment.CenterVertically) {
                         Text(str(label), color = if (on) colors.accentSecondary else RaviloTheme.colors.fg, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontFamily = Sora)
                     }
-                } else SORTS.forEach { (key, label) ->
-                    val on = (sorts[chip] ?: "added") == key
+                } else browseSortsFor(chip).forEach { (key, label) ->
+                    val on = browseSortFor(chip, sorts[chip] ?: "added") == key
                     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).tap { store.setSort(chip, key); sortOpen = false }, verticalAlignment = Alignment.CenterVertically) {
                         Text(str(label), color = if (on) colors.accentSecondary else RaviloTheme.colors.fg, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontFamily = Sora)
                     }
@@ -516,6 +516,8 @@ internal fun LazyListScope.listChip(
     trailing: (@Composable () -> Unit)? = null,
     /** DEB-2349 (FR-5) — the rows' fade-in over the loading item; null = none. */
     fade: FadeInOnLoadState? = null,
+    /** DEB-8544 (FR-6) — the list's sort: under `played` the album and artist cards carry the viewer's count. */
+    sort: String = "added",
 ) {
     item(key = "load-$chip-$genre") { LaunchedEffect(paged) { paged.load() } }
     if (genre != null) item(key = "genre-back") {
@@ -557,8 +559,8 @@ internal fun LazyListScope.listChip(
         l == null -> item(key = "list-$chip-$genre") { MusicBrowseLoading(chip, gridWidth, desk, minHeight) }
         // DEB-5837 (FR-5) — the server answered a genre's list with nothing.
         l.albums.isEmpty() && l.artists.isEmpty() && l.tracks.isEmpty() -> item(key = "list-$chip-$genre") { Box(Modifier.fillMaxWidth().height(minHeight)) { EmptyState(str("music.empty_list")) } }
-        chip == "albums" -> gridRows(l.albums, gridWidth, desk, 2, 12.dp, "$chip-$genre", { paged.more() }, fade) { a, w -> AlbumCardView(a, w, onOpen = { onOpenAlbum(a.id) }, showYear = true) }
-        chip == "artists" -> gridRows(l.artists, gridWidth, desk, 3, 12.dp, "$chip-$genre", { paged.more() }, fade) { a, w -> ArtistCardView(a, w) { onOpenArtist(a.id) } }
+        chip == "albums" -> gridRows(l.albums, gridWidth, desk, 2, 12.dp, "$chip-$genre", { paged.more() }, fade) { a, w -> AlbumCardView(a, w, onOpen = { onOpenAlbum(a.id) }, showYear = true, byPlays = sort == "played") }
+        chip == "artists" -> gridRows(l.artists, gridWidth, desk, 3, 12.dp, "$chip-$genre", { paged.more() }, fade) { a, w -> ArtistCardView(a, w, byPlays = sort == "played") { onOpenArtist(a.id) } }
         else -> itemsIndexed(l.tracks, key = { i, t -> "t-$i-${t.id}" }) { i, t ->
             Box(Modifier.fadeInOnLoad(fade).padding(horizontal = raviloHPad)) {
                 TrackRow(t, showCover = true, onPlay = { MusicPlayback.playQueue(l.tracks, i, MusicContext("songs", t.title)) }, onMore = { onTrackMore(t) })
