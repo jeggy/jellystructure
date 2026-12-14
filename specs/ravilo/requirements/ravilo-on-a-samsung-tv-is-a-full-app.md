@@ -2626,3 +2626,11 @@ DEB-4719's code-only install does, for that answer only, and stores nothing. Wit
 a *code turned off* line and **Try again**. A `/api/tv/login` answer of 403 with the body `{"reason":"sso_only"}`
 returns the screen to the code. It is neither DEB-4719's empty-body 403 nor *Couldn't reach the server*. See
 `sign-in-can-be-single-sign-on-only.md` FR-7.
+
+## Amendment 2026-12-14 (DEB-8666) — Playback gains *Ask if I'm still watching*
+
+FR-11's Playback section (as amended by DEB-5621 and then DEB-6479, *Autoplay next episode* alone) gains a
+`set-choices` group under `#set-autoplay-next`: *Ask if I'm still watching*, Off · 3 · 5 · 10, written with
+`putViewerSettings` as the switch is. FR-48's ask uses the viewer's resolved `still_watching_episodes` instead of the
+built-in ten, and asks never when it is 0. The whole of it is
+[`the-still-watching-ask-is-a-viewer-setting.md`](the-still-watching-ask-is-a-viewer-setting.md) FR-4 and FR-5.

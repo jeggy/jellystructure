@@ -202,3 +202,17 @@ themselves and the 11th asks, provided 90 minutes have passed; one press during 
 on; on a phone, ten untouched episodes ask at the end of the 10th. The proofs are the existing tests with the count
 moved: `StillWatchingTest`, `StillWatchingInputTest`, and the `toThirdCard` helpers in
 `tests/e2e/ravilo-screen-credits.spec.ts` and `tests/e2e/cast-receiver.spec.ts`.
+
+## Amendment 2026-12-14 (DEB-8666) — ten is the default, and each viewer may choose
+
+> Owner, on DEB-8666: *"We want to provide a default, but also a user specific setting across the user devices for
+> controlling when or if it should have this feature enabled"*.
+
+FR-1's *"No setting in this spec"* and the 2026-11-28 amendment's *"Still no setting"* are superseded.
+`STILL_WATCHING_EPISODES = 10` stays, as the default: the count is now the resolved `still_watching_episodes` of the
+viewer's config, one of 0 (never ask), 3, 5 and 10, with a household default on the admin's Ravilo page and a
+per-viewer choice in every client's Settings that follows the viewer across devices.
+[`the-still-watching-ask-is-a-viewer-setting.md`](the-still-watching-ask-is-a-viewer-setting.md) FR-1 to FR-7 has the
+whole of it. Unchanged: what counts as input (FR-2), the card on each player (FR-3, FR-5, FR-6), the 30-minute close
+(FR-4), the Cast field (FR-7), the TV-class 90-minute clock, and *Autoplay next episode* off meaning nothing asks.
+*What this does not do yet*'s first bullet is done by that spec.

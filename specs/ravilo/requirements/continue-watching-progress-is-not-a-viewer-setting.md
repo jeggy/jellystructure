@@ -84,3 +84,11 @@ expected.
 - `scripts/check-i18n-spelling.sh` green after FR-5.
 
 A look on a device is not needed: no tile, colour or timing changes. A QA row is only wanted if Tróndur asks for one.
+
+## Amendment 2026-12-14 (DEB-8666) — Playback gains a second row
+
+FR-1's *"The Playback section holds Autoplay next episode alone"* no longer holds: directly under it comes *Ask if I'm
+still watching* (Off · 3 · 5 · 10), on every client, from
+[`the-still-watching-ask-is-a-viewer-setting.md`](the-still-watching-ask-is-a-viewer-setting.md) FR-5. FR-2's TV
+chain gains that row between *Autoplay next episode* and what follows it. Show progress stays gone; FR-3 and FR-4 are
+unchanged.
