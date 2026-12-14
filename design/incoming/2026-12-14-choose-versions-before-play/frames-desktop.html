@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<!--
+  CHOOSE WHICH VERSIONS PLAY BEFORE PLAY ALL — the desktop frames (macOS window, 1280 wide, inside
+  the real page shell with the sidebar).
+
+  The production stylesheets are LINKED, in the order Ravilo.html?surface=desktop links them
+  (design/ravilo/platform/ravilo-platforms.js), so the window chrome, the sidebar and the artist
+  page header are the production ones.
+
+  Sources, as of this commit:
+    design/ravilo/desktop/ravilo-desktop.js:103 pa          .dx-pa / .dx-pam — the split + its menu
+                                           :189 P.artist    .dx-arh — the artist page header + .btns
+                                           :237 sideHTML  ·  :250 header (the .mtb toolbar)
+    design/ravilo/desktop-kit.js:37  ic                      the icon set, loaded for its paths only
+    design/ravilo/desktop-directions.css:97  .bt             the 38 px action button
+    design/ravilo/desktop/ravilo-desktop.css:87  .dx-arh     the artist page header
+                                            :135 .dx-dlg     the centred dialog (the alternative)
+                                            :250 .dx-pam     the menu the popover is built from
+
+  WHAT THIS DOCUMENT DRAWS THAT THE MOCKUP DOES NOT HAVE TODAY (REPORT.md § 6): the artist page's
+  ▾ and its four order rows. The mockup's artist page has a plain Play all + Shuffle pair; the
+  shipped Compose app has the split — the owner's screenshot on DEB-8577 is of exactly that — so it
+  is drawn here out of .bt's own geometry rather than by dropping the 28 px page-head pill into a
+  38 px action row.
+
+  Query:  ?skin=aurora|midnight|noir|graphite|daylight   (default aurora)
+-->
+<html class="cv-canvas" lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choose songs — the desktop</title>
+<link rel="stylesheet" href="../../ravilo/desktop-directions.css">
+<link rel="stylesheet" href="../../ravilo/desktop/ravilo-desktop.css">
+<link rel="stylesheet" href="round.css">
+<script src="../../ravilo/desktop-kit.js"></script>
+<script src="data.js"></script>
+</head>
+<body>
+<div class="cv-head">
+  <h1>Choose songs before Play all — the desktop, 1280 wide</h1>
+  <p>The ⋯ sits at the trailing end of every row in the <b>Play all ▾</b> menu and is its own focus stop
+  after its row. The popup is a <b>popover anchored under the control the menu came out of</b>, 320 px
+  wide — the menu's own place, so the sheet opens where the ⋯ that opened it was.</p>
+  <p>Every count comes from <code>data.js</code>, the same file the phone frames render from.</p>
+</div>
+<div class="cv-set" id="set"></div>
+
+<script>
+(function () {
+  const C = window.CV, DK = window.DK;
+  const U = new URLSearchParams(location.search);
+  const skin = U.get('skin') || 'aurora';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const S = l => C.S[l];
+  const ic = (n, c) => (DK ? DK.ic(n, c) : '');
+  const W = 1280, H = 820;
+
+  const MORE = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';
+  const CHEV = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+  const TICK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+
+  /* =======================================================================================
+     THE POPOVER / DIALOG — the same builder, two containers (open point 4)
+     ======================================================================================= */
+  function body(o) {
+    const lang = o.lang || 'en', s = S(lang);
+    const set = C.SETS[o.set], off = o.off || [];
+    const rows = C.rows(set);
+    const n = C.count(set, off), m = set.length;
+    const loading = o.state === 'loading';
+    const noVersion = !loading && rows.length === 0;
+    const nothingLeft = !loading && !noVersion && n === 0;
+
+    let list;
+    if (loading) list = '<div class="cv-busy"><div class="cv-pulse"><i></i><i></i><i></i></div></div>';
+    else if (noVersion) list = '<div class="cv-nov">' + esc(s.none) + '</div>';
+    else list = rows.map(r => {
+      const on = off.indexOf(r.k) < 0;
+      return '<button class="cv-tr' + (r.k === o.focus ? ' cv-focus' : '') + '" role="checkbox" aria-checked="' + on + '">'
+        + '<span class="rv-vb"><span class="rv-v" style="--c:' + C.T[r.k].c + '">' + esc(C.name(r.k, lang)) + '</span></span>'
+        + '<span class="cv-n">' + esc(s.songsN(r.n)) + '</span><span class="cv-sp"></span>'
+        + '<span class="cv-ck' + (on ? ' on' : '') + '">' + TICK + '</span></button>';
+    }).join('');
+
+    const countLine = loading ? ''
+      : '<div class="cv-cnt' + (nothingLeft ? ' cv-none-left' : '') + '">'
+        + esc(noVersion ? s.cnt(m, m) : (nothingLeft ? s.empty : s.cnt(n, m))) + '</div>';
+    const dead = loading || nothingLeft;
+
+    return '<div class="cv-h"><b>' + esc(o.title) + '</b><span>' + esc(o.under) + '</span></div>'
+      + list + countLine
+      + '<button class="cv-go' + (dead ? ' cv-off' : '') + '"' + (dead ? ' disabled' : '') + '>'
+      + esc(o.verb === 'shuffle' ? s.shuffle : s.play) + '</button>';
+  }
+  /* the two containers of open point 4, sharing one body — cv-body is what every rule is scoped
+     to, so the comparison is of the CONTAINER and nothing else */
+  const popover = o => '<div class="dx-pam cv-pop cv-body" role="dialog">' + body(o) + '</div>';
+  const dialog = o => '<div class="dx-dlg cv-dlg"><div class="cv-body" role="dialog">' + body(o) + '</div></div>';
+
+  /* =======================================================================================
+     THE ▾ MENU — FR-1's rows, each with its ⋯ (its own focus stop after its row)
+     ======================================================================================= */
+  function menuRow(label, lang) {
+    return '<div class="cv-row cv-div">'
+      + '<button class="mi" role="menuitem">' + esc(label) + '</button>'
+      + '<button class="cv-dots" aria-label="' + esc(S(lang).chooseSongs) + ', ' + esc(label) + '">' + MORE + '</button></div>';
+  }
+  const menu = lang => '<div class="dx-pam" role="menu">'
+    + menuRow(S(lang).newest, lang) + menuRow(S(lang).oldest, lang) + menuRow(S(lang).played, lang)
+    + '<div class="cv-sep"></div>' + menuRow(S(lang).shuffle, lang) + '</div>';
+
+  /* =======================================================================================
+     THE ARTIST PAGE — .dx-arh as shipped, with the split in place of the plain Play all
+     ======================================================================================= */
+  function artistPage(lang, hanging) {
+    const r = C.ARTIST, s = S(lang);
+    return '<div class="dx-arh"><span class="img" style="' + C.artistStyle(r.hue) + '">' + esc(C.initials(r.name)) + '</span><div>'
+      + '<div class="k">' + esc(s.artist) + ' · ' + esc(r.years) + '</div>'
+      + '<div class="h1">' + esc(r.name) + '</div>'
+      + '<div class="mt" style="font-size:12.5px;color:var(--ink-dim);margin:0 0 16px">'
+      + C.RELEASES.length + ' ' + esc(s.albums.toLowerCase()) + ' · ' + esc(s.songsN(C.SETS.artist.length)) + '</div>'
+      + '<div class="btns"><span class="cv-split"><button class="bt pri">' + ic('play') + esc(s.playAll) + '</button>'
+      + '<button class="bt pri cv-dd" aria-label="' + esc(s.morePlay) + '" aria-expanded="' + (hanging ? 'true' : 'false') + '">' + CHEV + '</button>'
+      + (hanging || '') + '</span>'
+      + '<button class="bt">' + ic('shuffle') + esc(s.shuffle) + '</button></div>'
+      + '</div></div>'
+      + '<div class="pad"><div class="meta-l" style="margin-top:22px">' + esc(s.albums) + '</div>'
+      + '<div class="grid">' + C.RELEASES.map(a => '<div class="al"><div class="a" style="' + C.wordmarkStyle(a.title) + '">'
+        + '<span style="position:relative">' + esc(a.title) + '</span></div>'
+        + '<div class="t">' + esc(a.title) + '</div><div class="s">' + esc(C.ARTIST.name) + ' · ' + a.year + '</div></div>').join('')
+      + '</div></div>';
+  }
+
+  /* ---- the album page — .alh as shipped (desktop-directions.css:135) ------------------------- */
+  function albumPage(id, lang, hanging) {
+    const a = C.byRelease[id], s = S(lang);
+    return '<div class="alh"><span class="cv" style="' + C.wordmarkStyle(a.title) + '"></span><div>'
+      + '<div class="k">' + esc(s.albums.replace(/s$/, '')) + ' · ' + a.year + '</div>'
+      + '<div class="h1">' + esc(a.title) + '</div>'
+      + '<div class="by">' + esc(C.ARTIST.name) + '</div>'
+      + '<div class="mt">' + esc(s.songsN(a.songs)) + '</div>'
+      + '<div class="btns"><span class="cv-split"><button class="bt pri">' + ic('play') + esc(s.playAlbum) + '</button>'
+      + '<button class="bt pri cv-dd" aria-label="' + esc(s.morePlay) + '" aria-expanded="' + (hanging ? 'true' : 'false') + '">' + CHEV + '</button>'
+      + (hanging || '') + '</span>'
+      + '<button class="bt">' + ic('shuffle') + esc(s.shuffle) + '</button></div>'
+      + '</div></div>';
+  }
+
+  /* ---- the window: mac sidebar + toolbar + body — ravilo-desktop.js:237/:250 ------------------ */
+  const LIGHTS = '<div class="lights"><i></i><i></i><i></i></div>';
+  const NAV = [[null, [['phones', 'Listen', ''], ['wave', 'Playing', ''], ['queue', 'Queue', '']]],
+    ['Library', [['person', 'Artists', 4], ['disc', 'Albums', C.RELEASES.length], ['note', 'Songs', C.SETS.artist.length], ['tag', 'Genres', 3], ['plist', 'Playlists', ''], ['book', 'Audiobooks', 1]]]];
+  const side = on => '<aside class="mside">' + LIGHTS
+    + '<div class="seg"><b>Films &amp; series</b><b class="on">Music</b></div>'
+    + '<div class="sfield">' + ic('search') + '<span>' + S('en').searchMusic + '</span></div>'
+    + '<div class="nav">' + NAV.map(([h, items]) => (h ? '<h6>' + h + '</h6>' : '')
+      + items.map(([i, l, n]) => '<a class="' + (l === on ? 'on' : '') + '">' + ic(i) + '<span>' + l + '</span>'
+        + (n ? '<span class="n">' + n + '</span>' : '') + '</a>').join('')).join('')
+    + '</div>'
+    + '<div class="who"><span class="av">E</span><div><div class="nm">' + esc(C.VIEWER) + '</div><div class="sub">' + S('en').profile + '</div></div></div></aside>';
+  const mtb = title => '<div class="mtb"><span class="gl two"><span class="off" style="display:flex">' + ic('back') + '</span>' + ic('fwd', 'dim') + '</span>'
+    + (title ? '<span class="tt">' + esc(title) + '</span>' : '') + '<span class="sp"></span></div>';
+
+  function frame(o) {
+    return '<div class="frame" id="' + o.id + '">'
+      + '<div class="cv-cap"><b>' + esc(o.id) + '</b><span>' + o.cap + '</span></div>'
+      + '<div class="win mac dx-win" data-skin="' + skin + '" style="width:' + W + 'px;height:' + H + 'px">'
+      + side(o.nav) + '<div class="main">' + mtb(o.title) + '<div class="body">' + o.html + '</div></div>'
+      /* .dx-dlg is inset:0 of the WINDOW, not of .main — it dims the sidebar too, which is half of
+         what a centred dialog costs and has to be in the picture */
+      + (o.over || '') + '</div></div>';
+  }
+
+  /* =======================================================================================
+     THE FRAMES
+     ======================================================================================= */
+  const out = [];
+
+  /* --- state 10: the artist page with Play all ▾ open and the ⋯ on each row --- */
+  out.push(frame({
+    id: 's10-artist-menu-desk', nav: 'Artists', title: C.ARTIST.name,
+    cap: 'State 10 — the artist page in the real window, <b>Play all ▾</b> open: Newest first · Oldest first · Most played, a separator, Shuffle, each with a ⋯ at its trailing end. The ⋯ is its own Tab stop after its row, so the menu has eight stops, not four.',
+    html: artistPage('en', menu('en'))
+  }));
+
+  /* --- state 11: the popup as the desktop popover, focus on Remix --- */
+  out.push(frame({
+    id: 's11-popover-focus-remix', nav: 'Artists', title: C.ARTIST.name,
+    cap: 'State 11 — state 3\'s data as the <b>popover</b>, anchored under the control the menu came out of, with the keyboard focus ring on the <b>Remix</b> row. Return toggles it; Space never does — Space plays or pauses whatever is playing (R337 FR-R337-10).',
+    html: artistPage('en', popover({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, focus: 'remix' }))
+  }));
+
+  /* --- open point 4: the centred dialog, same data, so the two can be compared --- */
+  out.push(frame({
+    id: 'c5-dialog-desk', nav: 'Artists', title: C.ARTIST.name,
+    cap: 'Open point 4 · the <b>centred dialog</b> alternative, drawn with the shipped <code>.dx-dlg</code> and the same data. It dims the whole window for a five-row list and loses the line back to the ⋯ that opened it.',
+    html: artistPage('en', ''),
+    over: dialog({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, focus: 'remix' })
+  }));
+
+  /* --- the popover's other three states, so the desktop is not only drawn in its happy case --- */
+  out.push(frame({
+    id: 's12-popover-first-desk', nav: 'Artists', title: C.ARTIST.name,
+    cap: 'Extra — the popover on <b>first open</b> for this artist: every type ticked, 52 of 52 songs. The desktop pair of state 2.',
+    html: artistPage('en', popover({ set: 'artist', off: [], verb: 'play', title: S('en').oldest, under: C.ARTIST.name }))
+  }));
+  out.push(frame({
+    id: 's13-popover-loading-desk', nav: 'Artists', title: C.ARTIST.name,
+    cap: 'Extra — the popover <b>loading</b>: it opens at once, the busy indicator stands in for the rows, and the button is shown and dead. The desktop pair of state 4.',
+    html: artistPage('en', popover({ set: 'artist', off: [], verb: 'play', state: 'loading', title: S('en').oldest, under: C.ARTIST.name }))
+  }));
+  out.push(frame({
+    id: 's14-popover-nothing-left-desk', nav: 'Albums', title: 'Harbour Sessions',
+    cap: 'Extra — <b>Nothing left to play</b> on the desktop, with the button shown and dead. The desktop pair of state 8; it has to be an album page, because the artist set holds 33 songs with no version at all and FR-4 always plays those, so no combination of ticks can empty it.',
+    html: albumPage('harbour-sessions', 'en', popover({ set: 'hs-album', off: ['live'], verb: 'play', title: S('en').playAlbum, under: 'Harbour Sessions' }))
+  }));
+  out.push(frame({
+    id: 's15-popover-no-version-desk', nav: 'Albums', title: 'Winter Ledger',
+    cap: 'Extra — <b>None of these songs has a version.</b> on the desktop. The desktop pair of state 7: the sentence stands in place of the type rows and the button plays the whole album.',
+    html: albumPage('winter-ledger', 'en', popover({ set: 'wl-album', off: [], verb: 'play', title: S('en').playAlbum, under: 'Winter Ledger' }))
+  }));
+
+  document.getElementById('set').innerHTML = out.join('');
+})();
+</script>
+</body>
+</html>

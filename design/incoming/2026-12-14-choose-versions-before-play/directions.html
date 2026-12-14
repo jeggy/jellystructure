@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<!-- CHOOSE WHICH VERSIONS PLAY BEFORE PLAY ALL — the directions doc.
+     One self-contained file: what is fixed → the named directions → how they compare → every state
+     the recommended direction holds → decided rows → new strings. Fonts are the repo's own; no
+     network reference of any kind. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choose songs before Play all — directions</title>
+<style>
+@font-face { font-family: 'Sora'; font-weight: 400; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-weight: 600; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-weight: 700; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 700; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500; font-display: block; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #e9eaee; color: #12141b; font-family: 'Sora', sans-serif; font-size: 14.5px; line-height: 1.6; padding: 36px 32px 90px; }
+.w { max-width: 1020px; margin: 0 auto; }
+h1 { font-family: 'Space Grotesk', sans-serif; font-size: 30px; letter-spacing: -.012em; margin-bottom: 6px; }
+h2 { font-family: 'Space Grotesk', sans-serif; font-size: 19px; letter-spacing: -.01em; margin: 38px 0 10px; padding-top: 16px; border-top: 1px solid #c9ccd6; }
+h3 { font-size: 15px; font-weight: 700; margin: 20px 0 6px; }
+p, li { color: #262a35; }
+p { margin-bottom: 10px; }
+ul, ol { margin: 0 0 12px 20px; }
+li { margin-bottom: 5px; }
+code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; background: #dcdfe7; padding: 1px 5px; border-radius: 4px; }
+.lead { font-size: 16px; color: #12141b; margin-bottom: 18px; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #d3d6e0; }
+th { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: #4a4f63; font-weight: 700; }
+td.y { font-weight: 700; color: #12141b; }
+.rec { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+       background: #12141b; color: #fff; padding: 2px 7px; border-radius: 5px; vertical-align: 2px; margin-left: 7px; }
+.no { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+      background: #d3d6e0; color: #4a4f63; padding: 2px 7px; border-radius: 5px; vertical-align: 2px; margin-left: 7px; }
+.box { background: #f4f5f8; border: 1px solid #d3d6e0; border-radius: 12px; padding: 16px 18px; margin: 14px 0; }
+.box b { color: #12141b; }
+.swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; box-shadow: 0 0 0 1px rgba(0,0,0,.18); }
+</style>
+</head>
+<body>
+<div class="w">
+
+<h1>Choose songs before Play all</h1>
+<p class="lead">A <b>⋯</b> on every play row in the <b>▾</b>, and the popup it opens: the version types the
+row's songs actually have, each with a count and a tick, a count line, and the row's own verb. The
+behaviour is settled in <code>specs/ravilo/requirements/choose-which-versions-play-before-play-all.md</code>;
+this round decides only the look.</p>
+
+<h2>What is fixed before a line is drawn</h2>
+<ul>
+  <li><b>The chip is not this round's to design.</b> One chip per type, in the household's colour, with the
+    type's short name, 10.5 px Sora 700, <code>3px 6px</code>, 5 px radius (R344 FR-R344-2). The popup draws
+    <code>.rv-v</code> exactly as a song row draws it, and changes nothing about it.</li>
+  <li><b>Ten types, in 292's order</b>, and only the ones the set has:
+    <span class="swatch" style="background:#f0795b"></span>Live ·
+    <span class="swatch" style="background:#a3aec6"></span>Demo ·
+    <span class="swatch" style="background:#c67fe3"></span>Remix ·
+    <span class="swatch" style="background:#3fb6f5"></span>Instrumental ·
+    <span class="swatch" style="background:#2dd49a"></span>Cover ·
+    <span class="swatch" style="background:#d8ad62"></span>Acoustic ·
+    <span class="swatch" style="background:#9d95f7"></span>Edit ·
+    <span class="swatch" style="background:#e9709f"></span>Alternate ·
+    <span class="swatch" style="background:#f2a65a"></span>Session ·
+    <span class="swatch" style="background:#b8c26a"></span>Interlude.</li>
+  <li><b>Type is the constitution's:</b> Space Grotesk display, Sora UI. The popup's heading is Space Grotesk
+    17 px 700 on the phone, 14.5 px on the desktop; everything else is Sora.</li>
+  <li><b>The phone's floor is 48 dp</b> for the ⋯, and the row it sits in may not drop below 48 dp tall.</li>
+  <li><b>Space never toggles</b> (R337 FR-R337-10). Return does.</li>
+  <li><b>No new shape where a shipped one fits.</b> The popup is the music mode's own sheet
+    (<code>.mp-sheet</code> / <code>.mp-row</code>); the desktop popover is <code>.dx-pam</code> widened;
+    the primary button is <code>.mu-shbtn</code>; the ⋯ glyph is the song row's own <code>.mu-more</code>
+    glyph. Four new shapes exist in this round: the tick, the count line, the two sentences, and the
+    separator a menu has never needed before.</li>
+</ul>
+
+<h2>The four open points, and what the pictures decided</h2>
+
+<h3>1 · The ⋯ in a menu row<span class="rec">C2 · hairline</span></h3>
+<table>
+  <tr><th>Option</th><th>What it gives</th><th>What it costs</th></tr>
+  <tr><td class="y">C2 — hairline <span class="rec">rec</span></td>
+      <td>The 1 px <code>var(--line-2)</code> rule is the same divider the <b>Play all | ▾</b> control directly
+      above already draws between its two halves. A thumb reads the row as having two targets because the
+      menu says so in the control's own vocabulary, not in a new one.</td>
+      <td>The per-row rules stack into a column rule, so the menu reads a little like a table, and the
+      separator crosses it.</td></tr>
+  <tr><td class="y">C1 — space only</td>
+      <td>Lighter; nothing added to the menu at all.</td>
+      <td>The row reads as one target with a mark on it. The ⋯ is the only thing in the menu that is not a
+      word and nothing says it is a target of its own.</td></tr>
+</table>
+<p>Both are the brief's lean (<i>"a hairline divider or just space"</i>). <b>Does it read as "more of this row"
+or as a play target?</b> As "more of this row", in both — the glyph is the one the song row already uses for
+its own overflow menu, so it carries that meaning in from everywhere else in music mode. C2 is recommended
+because the question is not what the glyph means but <i>where the row stops</i>, and only C2 answers it.</p>
+
+<h3>2 · The tick<span class="rec">rounded-square checkbox</span></h3>
+<table>
+  <tr><th>Option</th><th>What it gives</th><th>What it costs</th></tr>
+  <tr><td class="y">Checkbox <span class="rec">rec</span></td>
+      <td>22 px, radius 6 — the chip's 5 and <code>.mp-bdg</code>'s 6, not the 10 px control radius, which at
+      22 px is a circle and a circle is a radio button. Accent fill with a white check when ticked, an outline
+      when not. Filled-versus-empty is the clearest two-state mark at this size, and five of them read as one
+      column.</td>
+      <td>A control the phone does not have yet — one new rule.</td></tr>
+  <tr><td class="y">Switch</td>
+      <td>Shipped already (<code>.ph-sw</code>), so nothing new.</td>
+      <td>Two costs, both in the picture: the off state's bright white knob pulls <i>more</i> attention than the
+      on state's, so a column of five reads as noise; and a switch means "turn this thing on and leave it on",
+      which is what <code>Even volume</code> is and what choosing a subset of a list is not.</td></tr>
+</table>
+<h3>… and should an unticked row dim its chip?<span class="no">no</span></h3>
+<p><b>It hurts.</b> At .42 the chip is close to unreadable, and the chip is the row's <i>name</i> — the viewer
+can no longer read what they turned off. It also says a second time what the tick already says unambiguously,
+and it costs the type's colour, which is the only thing tying the row to the song rows it filters. The picture
+<code>c4-dim-chip</code> is the whole argument.</p>
+
+<h3>3 · Where the count sits on a type row<span class="rec">the brief's lean, taken</span></h3>
+<p>Chip at the leading edge, <code>9 songs</code> in <code>--ink-dim</code> 13 px immediately after it, the tick
+at the trailing edge. The chip and its number read as one phrase, and the tick column stays clean down the
+whole list. Nothing in the pictures argued against it.</p>
+
+<h3>4 · The desktop's form<span class="rec">popover under the control</span></h3>
+<table>
+  <tr><th>Option</th><th>What it gives</th><th>What it costs</th></tr>
+  <tr><td class="y">Popover, 320 px <span class="rec">rec</span></td>
+      <td>It opens where the ⋯ that opened it was, so the line from the menu to the popup is never broken, and
+      the page stays readable behind it. It is <code>.dx-pam</code> at a different width — the menu's own
+      place, in the menu's own shape.</td>
+      <td>It grows downward, so the primary button moves once when the rows arrive (see REPORT.md § 7).</td></tr>
+  <tr><td class="y">Centred dialog, 340 px</td>
+      <td>Unmissable; the shipped <code>.dx-dlg</code> with no new container at all.</td>
+      <td>It dims the whole window — sidebar included — for a five-row list, and it loses the line back to the
+      control. A modal is what the app uses to ask "are you sure"; this asks nothing of the kind.</td></tr>
+</table>
+
+<h2>The states the recommended direction holds</h2>
+<table>
+  <tr><th>#</th><th>State</th><th>Drawn</th></tr>
+  <tr><td>1</td><td>Artist ▾ open, four rows each with its ⋯</td><td>phone + desktop (10)</td></tr>
+  <tr><td>2</td><td>First open — every type ticked, 52 of 52</td><td>phone + desktop (12)</td></tr>
+  <tr><td>3</td><td>Remembered — Live, Remix, Interlude off, 34 of 52</td><td>phone + desktop (11)</td></tr>
+  <tr><td>4</td><td><b>Loading</b> — busy indicator, button shown and dead</td><td>phone + desktop (13)</td></tr>
+  <tr><td>5</td><td>Album ▾ open, four rows each with its ⋯</td><td>phone</td></tr>
+  <tr><td>6</td><td>Shuffle + extras — the verb changes, 14 of 14</td><td>phone</td></tr>
+  <tr><td>7</td><td><b>Empty of types</b> — <i>None of these songs has a version.</i></td><td>phone + desktop (15)</td></tr>
+  <tr><td>8</td><td><b>Nothing left</b> — count line in full ink, button dead</td><td>phone + desktop (14)</td></tr>
+  <tr><td>9</td><td><b>Danish, 360 dp</b> — the narrow frame and the longest chip</td><td>phone</td></tr>
+  <tr><td>—</td><td><b>Longest list</b> — all ten types, Danish, 360 dp</td><td>phone (stress)</td></tr>
+  <tr><td>—</td><td><b>Keyboard focus</b> — a visible ring on one row</td><td>desktop (11)</td></tr>
+</table>
+<div class="box">
+  <p><b>Skipped, and named rather than quietly left out.</b> <b>Error</b> — FR-3 says a failed request closes
+  the popup and shows the row's existing toast, so there is no error state inside the popup to draw.
+  <b>Offline</b> — same path: the request fails and the popup closes. <b>10-foot focus</b> — the TV has no
+  music artist or album page (R380 FR-R380-9), so this surface does not exist there. <b>Faroese</b> — drawn in
+  neither frame; the drafts are in the table below and in the spec, and Danish is the longer of the two for
+  every string in this round.</p>
+</div>
+
+<h2>Decided rows</h2>
+<table>
+  <tr><th>Thing</th><th>Decision</th></tr>
+  <tr><td>⋯ glyph</td><td><code>.mu-more</code>'s three circles, 20 px, <code>--ink-dim</code>, trailing, with a 1 px <code>--line-2</code> hairline before it</td></tr>
+  <tr><td>⋯ target</td><td>48 × 52 dp on the phone, beside the label's own target and never overlapping it; 30 px on the desktop, its own focus stop after its row</td></tr>
+  <tr><td>Tick</td><td>22 px, radius 6; ticked <code>--accent</code> with a #fff check, noir <code>--ink</code> with a <code>--bg</code> check; unticked 1.5 px <code>--ink-dim</code> outline</td></tr>
+  <tr><td>Type row</td><td><code>.mp-row</code>, min 56 dp, <code>9px 20px</code>; chip · count · spacer · tick</td></tr>
+  <tr><td>Count on a row</td><td><code>--ink-dim</code> 13 px, <code>music.songs_n</code> / <code>music.songs_one</code></td></tr>
+  <tr><td>Count line</td><td>Sora 13.5 px 600 <code>--ink-soft</code>, tabular numerals; <code>--ink</code> when it reads <i>Nothing left to play</i></td></tr>
+  <tr><td>Button</td><td><code>.mu-shbtn</code> unchanged; disabled is shown with a flat <code>rgba(var(--fg),.10)</code> fill and <code>--ink-dim</code> text, never a dimmed gradient</td></tr>
+  <tr><td>Sheet</td><td><code>.mp-sheet</code> as a flex column: heading, count line and button fixed, <b>only the type list scrolls</b></td></tr>
+  <tr><td>Desktop popover</td><td><code>.dx-pam</code> at 320 px, rows 36 px, anchored under the split's leading edge</td></tr>
+  <tr><td>Focus ring</td><td>2 px <code>var(--ring, var(--accent))</code>, <b>inset</b> (<code>outline-offset: -2px</code>) so a first or last row is not clipped by the popover's own <code>overflow: hidden</code></td></tr>
+</table>
+
+<h2>Strings</h2>
+<p>Four are new and are the spec's own; everything else in these pictures is a shipped value, quoted with its
+key in <code>data.js</code>. The shipped table wins wherever a string already exists.</p>
+<table>
+  <tr><th>key</th><th>en</th><th>da</th><th>fo</th></tr>
+  <tr><td><code>music.filter.open</code></td><td>Choose songs</td><td>Vælg sange</td><td>Vel sangir</td></tr>
+  <tr><td><code>music.filter.count</code></td><td>{n} of {m} songs</td><td>{n} af {m} sange</td><td>{n} av {m} sangum</td></tr>
+  <tr><td><code>music.filter.none</code></td><td>None of these songs has a version.</td><td>Ingen af disse sange har en version.</td><td>Eingin av hesum sangunum hevur eina útgávu.</td></tr>
+  <tr><td><code>music.filter.empty</code></td><td>Nothing left to play</td><td>Intet tilbage at afspille</td><td>Einki eftir at spæla</td></tr>
+</table>
+<p><b>One disagreement to settle, not to fix here:</b> the Faroese draft for <code>music.filter.count</code> says
+<i>sangum</i>, while the shipped <code>music.songs_n</code> says <i>{n} løg</i>. Two lines of the same popup
+would then call a song two different words. The shipped word is <i>løg</i>; the new key should follow it.
+Reported, not changed in the drawing.</p>
+
+</div>
+</body>
+</html>

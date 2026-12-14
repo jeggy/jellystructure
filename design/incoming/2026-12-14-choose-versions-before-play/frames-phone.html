@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<!--
+  CHOOSE WHICH VERSIONS PLAY BEFORE PLAY ALL — the phone frames.
+
+  Not a mockup of a mockup and not a capture. Every element below is the markup the shipped phone
+  builders write, with the household's data replaced by the brief's invented stand-ins, and the
+  production stylesheets LINKED (design/PROCESS.md § 3) so every token, component and font in the
+  pictures is the production one.
+
+  Sources, as of this commit:
+    design/ravilo/mobile/ravilo-phone-markup.js             the bezel + .screen / .statusbar / .appbar / .bnav
+    design/ravilo/mobile/ravilo-phone.css:238   .ph-sw      the shipped switch (the tick's alternative)
+    design/ravilo/mobile/ravilo-music.js:52     bnav        the music mode's bottom bar
+                                        :60     cover       .mu-cv + the wordmark fallback
+                                        :273    artistHTML  the artist page (.mu-ahead + .mu-dbody)
+                                        :251-3  acts        .mu-dacts.re-acts / .re-split / .re-dd / .re-menu
+    design/ravilo/mobile/ravilo-music-player.js:185-189     the sheet: .mp-scrim z-index 90 +
+                                                            .mp-sheet#muSheet z-index 92, .mp-grab first
+                                            :197  menu()    the sheet header shape reused by cv-h
+    design/ravilo/mobile/ravilo-mobile-player.css:104 .mp-pulse   the music mode's busy indicator
+                                                 :123 .mp-sheet   the bottom sheet
+                                                 :137 .mp-row     the sheet's list row
+    design/ravilo/mobile/ravilo-music.css:392   .rv-v       the version chip (R344 FR-R344-2), unchanged
+                                          :418  .re-menu    the play-row menu
+                                          :273  .mu-shbtn   the sheet's primary button
+
+  TWO THINGS THIS DOCUMENT DRAWS THAT THE MOCKUP DOES NOT HAVE TODAY, both from the spec's FR-1 and
+  both called out in REPORT.md § 6:
+    · the ARTIST page's ▾ and its four order rows. The mockup's artist page has a plain Play all +
+      Shuffle pair (ravilo-music.js:273); the split with a ▾ exists on the ALBUM page (:251) and on
+      the library meta rows (.mu-pa). The shipped Compose app has it on the artist page — the
+      owner's screenshot is of that — so it is drawn here in the album page's own .re-split shape.
+    · the popup itself, which is what the round is for.
+
+  Query:  ?skin=aurora|midnight|noir|graphite|daylight   (default aurora)
+-->
+<html class="cv-canvas" lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choose songs — the phone</title>
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-mobile-player.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-music.css">
+<link rel="stylesheet" href="round.css">
+<script src="data.js"></script>
+</head>
+<body>
+<div class="cv-head">
+  <h1>Choose songs before Play all — the phone</h1>
+  <p>Every play row in the <b>▾</b> carries a small <b>⋯</b> at its trailing end; the ⋯ closes the menu and
+  opens a bottom sheet listing the version types the row's songs actually have, each with a count and a
+  tick. <i>Play</i> plays the row's set minus the unticked types. A plain tap on the row still plays
+  everything.</p>
+  <p>Every count below is computed from <code>data.js</code> by the spec's own two functions — FR-3's row
+  list and FR-4's filter — so no two pictures can disagree.</p>
+</div>
+<div class="cv-set" id="set"></div>
+
+<script>
+(function () {
+  const C = window.CV;
+  const U = new URLSearchParams(location.search);
+  const skin = U.get('skin') || 'aurora';
+  document.documentElement.setAttribute('data-skin', skin);
+  if (skin === 'daylight') document.documentElement.setAttribute('data-appearance', 'light');
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const S = l => C.S[l];
+
+  /* ---- glyphs, from ravilo-music.js:27 G ---------------------------------------------------- */
+  const G = {
+    more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.5c5 0 6 10 11 10H21"/><path d="M3 17h3.5c2 0 3.2-1.6 4.2-3.5M14 8.5c1-1 2-1.5 3.5-1.5H21"/><path d="M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/></svg>',
+    listen: '<svg viewBox="0 0 24 24"><circle cx="7.5" cy="17.5" r="2.8"/><path d="M10.3 17.5V5.5l9.2-2v12"/><circle cx="16.7" cy="15.5" r="2.8"/></svg>',
+    browse: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+    nowp: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 15.5v-3M11 15.5V9M13.5 15.5v-5M16 15.5v-2"/></svg>',
+    queue: '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M16 14l5 3.2-5 3.2z"/></svg>',
+    chevd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>',
+    tick: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>'
+  };
+
+  /* =======================================================================================
+     THE POPUP — one builder, so every state is the same sheet with different data.
+     o.set    a key into C.SETS
+     o.off    the UNTICKED types (FR-5's stored set). []  = first open.
+     o.verb   'play' | 'shuffle'
+     o.state  undefined | 'loading' | — "no version at all" and "nothing left" are DERIVED, never
+              passed, so a picture cannot claim a state its own numbers contradict.
+     o.tick   'check' (recommended) | 'switch' (the alternative, drawn with the shipped .ph-sw)
+     o.dimOff true ⇒ an unticked row dims its chip (the brief's question in open point 2)
+     ======================================================================================= */
+  function popup(o) {
+    const lang = o.lang || 'en', s = S(lang);
+    const set = C.SETS[o.set], off = o.off || [];
+    const rows = C.rows(set);
+    const n = C.count(set, off), m = set.length;
+    const loading = o.state === 'loading';
+    const noVersion = !loading && rows.length === 0;
+    const nothingLeft = !loading && !noVersion && n === 0;
+
+    /* the list is its own scrolling box so the count line and the button can never leave the
+       screen — see round.css § 3c, which the ten-type stress frame forced */
+    let body;
+    if (loading) {
+      body = '<div class="cv-busy"><div class="mp-pulse"><i></i><i></i><i></i></div></div>';
+    } else if (noVersion) {
+      body = '<div class="cv-nov">' + esc(s.none) + '</div>';
+    } else {
+      body = '<div class="cv-list">' + rows.map(r => typeRow(r, off.indexOf(r.k) < 0, lang, o)).join('') + '</div>';
+    }
+
+    const countLine = loading ? ''
+      : '<div class="cv-cnt' + (nothingLeft ? ' cv-none-left' : '') + '">'
+        + esc(noVersion ? s.cnt(m, m) : (nothingLeft ? s.empty : s.cnt(n, m))) + '</div>';
+
+    const dead = loading || nothingLeft;
+    const btn = '<button class="mu-shbtn' + (dead ? ' cv-off' : '') + '"' + (dead ? ' disabled' : '') + '>'
+      + esc(o.verb === 'shuffle' ? s.shuffle : s.play) + '</button>';
+
+    return '<div class="mp-scrim on" style="z-index:90"></div>'
+      + '<div class="mp-sheet cv-sheet on" id="muSheet" style="z-index:92">'
+      + '<div class="mp-grab"></div>'
+      + '<div class="mp-sh"><div style="min-width:0"><h4>' + esc(o.title) + '</h4>'
+      + '<div class="cv-sub">' + esc(o.under) + '</div></div></div>'
+      + body + countLine + btn + '</div>';
+  }
+
+  /* one type row: the chip as a song row draws it, the count in dim meta right after it, the tick
+     at the trailing end (open point 3's lean, accepted) */
+  function typeRow(r, on, lang, o) {
+    const t = C.T[r.k];
+    const chip = '<span class="rv-vb"' + (o.dimOff && !on ? ' style="opacity:.42"' : '') + '>'
+      + '<span class="rv-v" style="--c:' + t.c + '">' + esc(C.name(r.k, lang)) + '</span></span>';
+    const tick = o.tick === 'switch'
+      ? '<span class="ph-sw' + (on ? ' on' : '') + '" style="margin-left:0"></span>'
+      : '<span class="cv-ck' + (on ? ' on' : '') + '">' + G.tick + '</span>';
+    return '<button class="mp-row cv-tr" role="checkbox" aria-checked="' + on + '">'
+      + chip + '<span class="cv-n">' + esc(S(lang).songsN(r.n)) + '</span>'
+      + '<span class="cv-sp"></span>' + tick + '</button>';
+  }
+
+  /* =======================================================================================
+     THE ▾ MENU — FR-1's rows, each with its ⋯. `div` draws C2's hairline.
+     ======================================================================================= */
+  function menuRow(label, div) {
+    return '<div class="cv-row' + (div ? ' cv-div' : '') + '">'
+      + '<button class="cv-lab"><b>' + esc(label) + '</b></button>'
+      + '<button class="cv-dots" aria-label="' + esc(S('en').chooseSongs) + ', ' + esc(label) + '">' + G.more + '</button></div>';
+  }
+  const sep = '<div class="cv-sep"></div>';
+
+  const artistMenu = (lang, div) => '<div class="re-menu">'
+    + menuRow(S(lang).newest, div) + menuRow(S(lang).oldest, div) + menuRow(S(lang).played, div)
+    + sep + menuRow(S(lang).shuffle, div) + '</div>';
+
+  const albumMenu = (lang, div) => '<div class="re-menu">'
+    + menuRow(S(lang).playAlbum, div) + menuRow(S(lang).shuffle, div)
+    + sep + menuRow(S(lang).playExtras, div) + menuRow(S(lang).shufExtras, div) + '</div>';
+
+  /* =======================================================================================
+     THE PAGES — the artist page and the album page as the detail layer draws them
+     ======================================================================================= */
+  const cover = (title, cls) => '<div class="mu-cv' + (cls ? ' ' + cls : '') + '" style="' + C.wordmarkStyle(title) + '"><span class="wm">' + esc(title) + '</span></div>';
+
+  /* the artist page's actions: the split [▶ Play all | ▾] and the Shuffle pill, which D5 keeps
+     unchanged. `menu` is the open ▾ menu, or '' when it is shut. */
+  function artistActs(lang, menu) {
+    return '<div class="re-actw"><div class="mu-dacts re-acts">'
+      + '<div class="re-split"><button class="pri">' + G.play + '<span class="re-lb">' + esc(S(lang).playAll) + '</span></button>'
+      + '<button class="pri re-dd" aria-label="' + esc(S(lang).morePlay) + '" aria-expanded="' + (menu ? 'true' : 'false') + '">' + G.chevd + '</button></div>'
+      + '<button>' + G.shuffle + esc(S(lang).shuffle) + '</button></div>' + (menu || '') + '</div>';
+  }
+
+  function artistPage(lang, menu) {
+    const r = C.ARTIST;
+    return '<div class="mu-ahead"><div class="bgf" style="' + C.artistStyle(r.hue) + '"></div>'
+      + '<button class="mu-dback" aria-label="Back">‹</button>'
+      + '<div class="img" style="' + C.artistStyle(r.hue) + '">' + esc(C.initials(r.name)) + '</div>'
+      + '<div class="mu-dt">' + esc(r.name) + '</div>'
+      + '<div class="mu-dm"><span>' + esc(S(lang).artist) + '</span><span>·</span><span>' + esc(r.years) + '</span></div></div>'
+      + '<div class="mu-dbody">' + artistActs(lang, menu)
+      + '<div class="mu-sec">' + esc(S(lang).albums) + '</div>'
+      + '<div class="mu-g2" style="padding:0">' + C.RELEASES.map(a => '<div class="mu-acard">' + cover(a.title)
+        + '<div class="t">' + esc(a.title) + '</div><div class="s">' + a.year + '</div></div>').join('')
+      + '</div><div style="height:40px"></div></div>';
+  }
+
+  /* the album page's actions, as shipped (ravilo-music.js:251): two splits, each with its own ▾ */
+  function albumActs(lang, menu) {
+    return '<div class="re-actw"><div class="mu-dacts re-acts">'
+      + '<div class="re-split"><button class="pri">' + G.play + '<span class="re-lb">' + esc(S(lang).playAlbum) + '</span></button>'
+      + '<button class="pri re-dd" aria-label="' + esc(S(lang).morePlay) + '" aria-expanded="' + (menu ? 'true' : 'false') + '">' + G.chevd + '</button></div>'
+      + '<div class="re-split re-sh"><button>' + G.shuffle + esc(S(lang).shuffle) + '</button>'
+      + '<button class="re-dd" aria-label="' + esc(S(lang).morePlay) + '">' + G.chevd + '</button></div></div>'
+      + (menu || '') + '</div>';
+  }
+
+  function albumPage(id, lang, menu) {
+    const a = C.byRelease[id];
+    return '<div class="mu-dtop"><button class="mu-dback" aria-label="Back">‹</button>' + cover(a.title) + '</div>'
+      + '<div class="mu-dbody"><div class="mu-dt">' + esc(a.title) + '</div>'
+      + '<div class="mu-dby">' + esc(C.ARTIST.name) + '</div>'
+      + '<div class="mu-dm"><span>' + a.year + '</span><span>·</span><span>' + esc(S(lang).songsN(a.songs)) + '</span></div>'
+      + albumActs(lang, menu) + '<div style="height:40px"></div></div>';
+  }
+
+  /* =======================================================================================
+     THE FRAME
+     ======================================================================================= */
+  let GID = 100;
+  const gid = () => 'cvg' + (++GID);
+  /* Every SVG id is minted from a counter — design/PROCESS.md § "Two traps": Chromium will not
+     resolve a paint server defined inside a display:none subtree, and a document with many frames
+     has them. */
+  function mark() {
+    const id = gid();
+    return '<svg class="mark" viewBox="12 20 76 76" aria-hidden="true"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>'
+      + '<path d="M22 52 C22 24 78 24 78 52 C66 45 59 45 50 49 C41 45 34 45 22 52 Z" fill="url(#' + id + ')"/>'
+      + '<g stroke="url(#' + id + ')" stroke-width="4.5" stroke-linecap="round" fill="none"><path d="M33 51 q-5 12 1 20 q5 8 0 14" opacity=".9"/><path d="M44 52 q-4 13 1 21 q4 9 0 13" opacity=".72"/><path d="M56 52 q4 13 -1 21 q-4 9 0 13" opacity=".72"/><path d="M67 51 q5 12 -1 20 q-5 8 0 14" opacity=".9"/></g></svg>';
+  }
+
+  const statusbar = '<div class="statusbar"><span>9:41</span><span class="ic">'
+    + '<svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.5" y="4.5" width="3" height="7.5" rx="1"/><rect x="9" y="2" width="3" height="10" rx="1"/><rect x="13.5" y="0" width="3" height="12" rx="1"/></svg>'
+    + '<svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="1" y="1" width="20" height="10" rx="3" stroke="currentColor" stroke-opacity=".5" fill="none"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.5" fill="currentColor"/><rect x="22.5" y="4" width="1.6" height="4" rx=".8" fill="currentColor" fill-opacity=".6"/></svg>'
+    + '</span></div>';
+
+  /* the music mode's bottom bar — ravilo-music.js:52, the shipped default (q.j2 = 'cnp') */
+  function bnav(on, lang, width) {
+    const items = [['listen', S(lang).listen, G.listen], ['browse', S(lang).browse, G.browse], ['nowp', S(lang).playing, G.nowp], ['queue', S(lang).queue, G.queue]];
+    const i = items.findIndex(x => x[0] === on);
+    /* a % inside translateX() resolves against the ELEMENT's own width, not its parent's, so the
+       pill's offset is computed in px from the frame's width (the play-counts round's lesson). */
+    const cell = (width || 412) / items.length;
+    const w = (cell * i + (cell - 56) / 2).toFixed(1) + 'px';
+    return '<nav class="bnav"><div class="brow"><i class="bnind" style="transform:translateX(' + w + ')"></i>'
+      + items.map(([k, l, g]) => '<button class="bn' + (k === on ? ' on' : '') + '"><span class="p">' + g + '</span><b>' + esc(l) + '</b></button>').join('')
+      + '</div><div class="bnsafe"></div></nav>';
+  }
+
+  function frame(o) {
+    const w360 = o.w === 360;
+    return '<div class="frame" id="' + o.id + '">'
+      + '<div class="cv-cap"><b>' + esc(o.id) + '</b><span>' + o.cap + '</span></div>'
+      + '<div class="phone mu-on' + (w360 ? ' w360' : '') + '"><div class="punch"></div><div class="screen">'
+      + statusbar
+      + '<div class="scroll"><div class="appbar"><div class="brand">' + mark() + '<span class="wm">Ravilo</span></div>'
+      + '<span class="sp"></span><button class="iconbtn" aria-label="Cast"><span class="rc-ic"><span class="bx"></span><span class="fl"></span></span></button>'
+      + '</div><div id="app"></div></div>'
+      + bnav('browse', o.lang || 'en', w360 ? 360 : 412)
+      + '<div class="mu-det on"><div class="mu-dsc">' + o.page + '</div></div>'
+      + (o.sheet || '')
+      + '</div></div></div>';
+  }
+
+  /* =======================================================================================
+     THE FRAME SET — the brief's nine phone states, then the open points' comparison frames
+     ======================================================================================= */
+  const out = [];
+
+  /* --- state 1: the artist page's ▾ open, each row with its ⋯ (the recommended C2 hairline) --- */
+  out.push(frame({
+    id: 's01-artist-menu', lang: 'en',
+    cap: 'State 1 — Lena Vík, <b>Play all ▾</b> open. Newest first · Oldest first · Most played, a separator, Shuffle, each with a ⋯ at its trailing end. The ⋯ is 48 dp wide and the row is 52 dp tall, so neither target is under 48 dp and they do not overlap. Drawn with C2, the hairline.',
+    page: artistPage('en', artistMenu('en', true))
+  }));
+
+  /* --- state 2: the popup for Oldest first, first time: everything ticked --- */
+  out.push(frame({
+    id: 's02-popup-first', lang: 'en',
+    cap: 'State 2 — the popup for <b>Oldest first</b>, first time for this artist: every type ticked, <b>52 of 52 songs</b>, the button reads Play. Five rows, in 292\'s order: Live, Remix, Acoustic, Session, Interlude — the five the set has, of the ten that exist.',
+    page: artistPage('en', ''),
+    sheet: popup({ set: 'artist', off: [], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, tick: 'check' })
+  }));
+
+  /* --- state 3: the same popup, remembered --- */
+  out.push(frame({
+    id: 's03-popup-remembered', lang: 'en',
+    cap: 'State 3 — the same popup with <b>Live, Remix and Interlude</b> unticked, as FR-5 remembered them: <b>34 of 52 songs</b>. Live\'s own count is 9, not 7: FR-4 counts the two Session-only songs under Live as well, and unticking Live leaves them out too.',
+    page: artistPage('en', ''),
+    sheet: popup({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, tick: 'check' })
+  }));
+
+  /* --- state 4: loading --- */
+  out.push(frame({
+    id: 's04-popup-loading', lang: 'en',
+    cap: 'State 4 — the popup opens at once while the selection route runs: the music mode\'s busy indicator stands in for the type rows, there is no count line yet, and the button is shown and dead. The indicator is <code>.mp-pulse</code>, three dots — see REPORT.md § 7, the music mode has no ring.',
+    page: artistPage('en', ''),
+    sheet: popup({ set: 'artist', off: [], verb: 'play', state: 'loading', title: S('en').oldest, under: C.ARTIST.name, tick: 'check' })
+  }));
+
+  /* --- state 5: the album page's ▾ open --- */
+  out.push(frame({
+    id: 's05-album-menu', lang: 'en',
+    cap: 'State 5 — <i>Low Tide Radio</i>, the album page\'s ▾ open: Play album · Shuffle, a separator, Play album + extras · Shuffle + extras, each with its ⋯. The rows are unchanged from today; only the ⋯ is new. <b>Look at the last row:</b> at the album page\'s resting scroll the four-row menu runs under the bottom bar. The ⋯ adds no height, so that is today\'s menu — see REPORT.md § 7.',
+    page: albumPage('low-tide-radio', 'en', albumMenu('en', true))
+  }));
+
+  /* --- state 6: the popup for Shuffle + extras --- */
+  out.push(frame({
+    id: 's06-popup-shuffle-extras', lang: 'en',
+    cap: 'State 6 — the popup for <b>Shuffle + extras</b> on <i>Low Tide Radio</i>: Demo 1, Acoustic 1, Interlude 2 — the extras\' Demo is why this row\'s list is longer than Play album\'s. First open for this album, so <b>14 of 14 songs</b>, and the button reads <b>Shuffle</b>, not Play.',
+    page: albumPage('low-tide-radio', 'en', ''),
+    sheet: popup({ set: 'ltr-extras', off: [], verb: 'shuffle', title: S('en').shufExtras, under: 'Low Tide Radio', tick: 'check' })
+  }));
+
+  /* --- state 7: no version at all --- */
+  out.push(frame({
+    id: 's07-popup-no-version', lang: 'en',
+    cap: 'State 7 — the popup for <b>Play album</b> on <i>Winter Ledger</i>: not one of its 11 songs has a version, so the sentence stands in place of the type rows and the button plays the whole album. The count line still reads 11 of 11 — nothing is filtered, and a popup with no number at all looked broken.',
+    page: albumPage('winter-ledger', 'en', ''),
+    sheet: popup({ set: 'wl-album', off: [], verb: 'play', title: S('en').playAlbum, under: 'Winter Ledger', tick: 'check' })
+  }));
+
+  /* --- state 8: nothing left --- */
+  out.push(frame({
+    id: 's08-popup-nothing-left', lang: 'en',
+    cap: 'State 8 — <i>Harbour Sessions</i> is a live album: all 10 songs are Live, and unticking Live leaves none. The count line reads <b>Nothing left to play</b> in full ink and the button is shown and dead. One row, one tick, and the whole album gone — the clearest case for the count line being there at all.',
+    page: albumPage('harbour-sessions', 'en', ''),
+    sheet: popup({ set: 'hs-album', off: ['live'], verb: 'play', title: S('en').playAlbum, under: 'Harbour Sessions', tick: 'check' })
+  }));
+
+  /* --- state 9: 360 dp, Danish, state 3's data --- */
+  out.push(frame({
+    id: 's09-popup-da-360', w: 360, lang: 'da',
+    cap: 'State 9 · 360 dp, Danish — state 3 in the narrow frame. <i>Ældste først</i> is the shipped <code>browse.sort.oldest</code>; <i>Mellemspil</i> is the shipped <code>ver.interlude</code> and the longest chip of the five. The count line is the spec\'s draft <i>34 af 52 sange</i>.',
+    page: artistPage('da', ''),
+    sheet: popup({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', lang: 'da', title: S('da').oldest, under: C.ARTIST.name, tick: 'check' })
+  }));
+
+  /* =======================================================================================
+     THE OPEN POINTS — one frame per alternative, so the choice can be read off the pictures
+     ======================================================================================= */
+
+  /* open point 1 — C1: the ⋯ with space only, no hairline */
+  out.push(frame({
+    id: 'c1-dots-space', lang: 'en',
+    cap: 'Open point 1 · <b>C1</b> — the same menu with <b>space only</b> between the label and the ⋯. Diff against state 1: the row reads as one target with a mark on it, and the mark is the only thing in the menu that is not a word.',
+    page: artistPage('en', artistMenu('en', false))
+  }));
+
+  /* open point 2 — the switch alternative, on state 3's data */
+  out.push(frame({
+    id: 'c3-switch', lang: 'en',
+    cap: 'Open point 2 · the <b>switch</b> alternative, drawn with the shipped <code>.ph-sw</code> (44 × 26). Same data as state 3. A switch is 44 px of the row\'s width against the checkbox\'s 22, and Ravilo uses it for a setting that stays on — not for a selection inside a sheet.',
+    page: artistPage('en', ''),
+    sheet: popup({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, tick: 'switch' })
+  }));
+
+  /* open point 2 — the dimmed chip */
+  out.push(frame({
+    id: 'c4-dim-chip', lang: 'en',
+    cap: 'Open point 2 · an unticked row <b>dims its chip</b> to .42. Same data as state 3. The chip is the one thing tying the row to the song rows it filters (R344 FR-R344-2); dimming it says the same thing the tick already says, and costs the type\'s colour.',
+    page: artistPage('en', ''),
+    sheet: popup({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, tick: 'check', dimOff: true })
+  }));
+
+  /* the worst case for the sheet's height: all ten types present */
+  out.push(frame({
+    id: 'stress-ten-types', w: 360, lang: 'da',
+    cap: 'Stress · 360 dp, Danish — a set holding <b>all ten</b> types, which no stand-in release does. <code>.mp-sheet</code> is capped at 78 % of the screen and scrolls; drawn to show where the count line and the button land when the list is at its longest.',
+    page: artistPage('da', ''),
+    sheet: (function () {
+      C.SETS['__ten'] = C.ORDER.map(k => ({ v: [k] })).concat(Array.from({ length: 6 }, () => ({ v: [] })));
+      return popup({ set: '__ten', off: ['live', 'remix'], verb: 'play', lang: 'da', title: S('da').played, under: C.ARTIST.name, tick: 'check' });
+    })()
+  }));
+
+  document.getElementById('set').innerHTML = out.join('');
+})();
+</script>
+</body>
+</html>

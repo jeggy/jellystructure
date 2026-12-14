@@ -1,0 +1,264 @@
+/* CHOOSE WHICH VERSIONS PLAY BEFORE PLAY ALL — THIS ROUND'S RULES ONLY.
+   The shipped stylesheets are LINKED, never copied (design/PROCESS.md § 3):
+     design/ravilo/mobile/ravilo-mobile-player.css  (.mp-scrim / .mp-sheet / .mp-sh / .mp-row / .mp-pulse)
+     design/ravilo/mobile/ravilo-phone.css          (the bezel, the app bar, .ph-sw)
+     design/ravilo/mobile/ravilo-music.css          (.mu-dacts / .re-acts / .re-split / .re-menu / .rv-v / .mu-shbtn)
+     design/ravilo/desktop-directions.css + desktop/ravilo-desktop.css   (.dx-win / .dx-pa / .dx-pam)
+
+   Everything below is either (a) a new rule this round proposes for production, or (b) a CANVAS rule
+   that exists only so the screenshot tool can see the frames. The two are fenced apart and the canvas
+   block is never promoted.
+
+   Prefix: cv-  (choose versions). Nothing here redefines a shipped class. */
+
+/* =========================================================================================
+   (a) THE NEW RULES — what a promotion would hand-edit into ravilo-music.css / ravilo-desktop.css
+   ========================================================================================= */
+
+/* ---- 1. The ⋯ on a menu row (FR-1) ---------------------------------------------------------
+   A shipped .re-menu row IS a <button>, and a button cannot hold a button. So the row becomes a
+   flex container with two targets side by side: the label (which plays) and the ⋯ (which opens the
+   popup). This is the one structural change the ⋯ forces, and it is the same on both pages.
+   The ⋯ is 48 px WIDE FOR REAL rather than a 34 px glyph with a 48 px ::after overlay: an overlay
+   that size would reach 7 px into the label's own target on each side, and two overlapping targets
+   on a 52 px row is exactly the defect FR-1's second sentence exists to prevent. */
+/* NOTE ON SPECIFICITY — the first render got this wrong and only the picture showed it. The
+   shipped `.re-menu button` sets `width: 100%`, which is (0,1,1); a bare `.cv-dots { width: 48px }`
+   is (0,1,0) and LOSES, so the ⋯ took the whole row and every label collapsed to zero width. Both
+   children are therefore addressed as `.re-menu .cv-row > .cv-*` — (0,3,1) — and never bare.
+   This is the same class of trap as a promoted rule losing on source order: a round that links
+   production CSS inherits production's specificity too. */
+.re-menu .cv-row { display: flex; align-items: stretch; gap: 0; }
+.re-menu .cv-row > .cv-lab { flex: 1; min-width: 0; width: auto; }
+.re-menu .cv-row > .cv-lab b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.re-menu .cv-row > .cv-dots,
+.dx-win .dx-pam .cv-row > .cv-dots {
+  flex: none; width: 48px;                /* ≥ 48 dp wide; the row is ≥ 52 dp tall, so ≥ 48 × 48 */
+  display: flex; align-items: center; justify-content: center;
+  border: 0; background: none; padding: 0; cursor: pointer;
+  color: var(--ink-dim); border-radius: 10px;
+}
+.re-menu .cv-row > .cv-dots svg,
+.dx-win .dx-pam .cv-row > .cv-dots svg { width: 20px; height: 20px; fill: currentColor; display: block; }
+.re-menu .cv-row > .cv-dots:hover,
+.re-menu .cv-row > .cv-dots:focus-visible { color: var(--ink); background: rgba(var(--fg), .08); outline: none; }
+.re-menu .cv-row > .cv-dots:focus-visible { outline: 2px solid var(--ring, var(--accent)); outline-offset: -2px; }
+
+/* C2 (recommended) — a hairline between the label and the ⋯. The whole row is a play target and
+   the ⋯ is the only part of it that is not; the hairline is what tells a thumb the row has two
+   targets, and it is the same 1 px var(--line-2) the split Play all | ▾ control already draws
+   between its two halves (.mu-pa .b, .dx-pa .b). C1 is the same row with space only. */
+.re-menu .cv-row.cv-div > .cv-dots { border-left: 1px solid var(--line-2); border-radius: 0 10px 10px 0; }
+
+/* The separator FR-1 puts before Shuffle (artist) and before Play album + extras (album). .re-menu
+   has no separator today — .re-div is a page section rule with uppercase text, not a menu rule. */
+.re-menu .cv-sep, .dx-win .dx-pam .cv-sep { height: 1px; margin: 5px 8px; background: var(--line-2); }
+
+/* ---- 2. The popup's type row (FR-3 step 2) -------------------------------------------------
+   Built on the shipped sheet row .mp-row (min-height 56, padding 9px 20px, border-top), so the
+   popup's list is the same list the audio picker and the cast sheet draw. The row carries the
+   type's chip exactly as a song row draws it (R344 FR-R344-2, .rv-v, unchanged), the number of
+   songs in dim meta right after it, and the tick at the trailing end. */
+.cv-tr { gap: 10px; }
+.cv-tr .cv-n { font-size: 13px; color: var(--ink-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cv-tr .cv-sp { flex: 1; min-width: 8px; }
+/* the chip is .rv-v as shipped; inside a sheet row it has no title to sit after, so the 7 px
+   margin .rv-vb carries on a song row is dropped here and nowhere else */
+.cv-tr .rv-vb { margin-left: 0; flex: none; }
+
+/* ---- 3. The tick (open point 2) -------------------------------------------------------------
+   A rounded square, 22 px, radius 6 — the chip's 5 and .mp-bdg's 6, not the 10 px control radius:
+   at 22 px a 10 px radius is a circle, and a circle is a radio button's shape. Accent fill with a
+   white check when ticked, a var(--line-2) outline when not. Noir inverts the accent to amber, so
+   there the fill is --ink and the check is --bg, which is the house's own chip/pill treatment. */
+.cv-ck {
+  flex: none; width: 22px; height: 22px; border-radius: 6px;
+  /* --ink-dim, not --line-2: the unticked box is the ONLY sign that a type is off, and at 1.5 px
+     --line-2 (rgba(var(--fg), .16)) measures about 1.6:1 on --bg-2. Magnified, the first render's
+     unticked rows read as rows with nothing on them rather than as rows that are off. --ink-dim is
+     the house's dim-but-readable ink and holds in daylight as well as in the four dark skins. */
+  border: 1.5px solid var(--ink-dim); background: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.cv-ck svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; display: none; }
+.cv-ck.on { background: var(--accent); border-color: transparent; }
+.cv-ck.on svg { display: block; }
+[data-skin="noir"] .cv-ck.on { background: var(--ink); }
+[data-skin="noir"] .cv-ck.on svg { stroke: var(--bg); }
+
+/* The switch alternative, drawn with the SHIPPED .ph-sw (ravilo-phone.css:238) and no new rule at
+   all — so the comparison is between a new control and a real one, not between two drawings. */
+
+/* ---- 3b. The heading (FR-3 step 1) ----------------------------------------------------------
+   The shipped sheet header .mp-sh + h4 carries the row's label; the artist's or album's name goes
+   under it, in the same dim 13 px the track menu's own header already uses for "Artist — Album". */
+.cv-sub { font-size: 13px; color: var(--ink-dim); margin-top: 2px; }
+
+/* ---- 3c. The sheet scrolls its LIST, never its button --------------------------------------
+   FOUND BY LOOKING, in the ten-type stress frame. .mp-sheet is `max-height: 78%; overflow-y: auto`,
+   so a long popup scrolls as one block — and at ten types on a 360 × 780 phone the count line and
+   the primary button both land below the fold. That is round 8's defect exactly: a sheet covering
+   the very button its own sentence tells the reader to press, with the added harm that "Nothing
+   left to play" would be invisible at the moment it mattered.
+   So this one sheet becomes a flex column: the heading, the count line and the button are fixed,
+   and only the type list scrolls. .mp-sheet.on is display:block, so .on is matched here too. */
+.mp-sheet.cv-sheet { display: none; flex-direction: column; padding-bottom: 20px; }
+.mp-sheet.cv-sheet.on { display: flex; }
+.cv-sheet > .mp-grab, .cv-sheet > .mp-sh, .cv-sheet > .cv-cnt, .cv-sheet > .mu-shbtn { flex: none; }
+.cv-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.cv-list::-webkit-scrollbar { display: none; }
+/* the list's top border belongs to the first row; when the list scrolls, a hairline at the frame's
+   own edge says there is more above or below it */
+.cv-sheet > .cv-cnt { box-shadow: 0 -1px 0 var(--line); }
+
+/* ---- 4. The count line (FR-3 step 3) and the two sentences ---------------------------------- */
+.cv-cnt {
+  display: flex; align-items: center;
+  padding: 13px 20px; border-top: 1px solid var(--line);
+  font-family: 'Sora', sans-serif; font-size: 13.5px; font-weight: 600;
+  color: var(--ink-soft); font-variant-numeric: tabular-nums;
+}
+/* "Nothing left to play" is the same line in the same place, not a warning: nothing has gone
+   wrong, the viewer has simply unticked everything. It reads in --ink so it is the thing you
+   notice, and the dead button next to it says what it costs. */
+.cv-cnt.cv-none-left { color: var(--ink); }
+/* "None of these songs has a version." stands in place of the type rows (FR-3), so it carries the
+   list's own top border and the sheet's body padding. */
+.cv-nov {
+  padding: 22px 20px; border-top: 1px solid var(--line);
+  font-family: 'Sora', sans-serif; font-size: 14px; line-height: 1.5; color: var(--ink-soft);
+}
+/* Loading: the music mode's busy indicator in place of the type rows. The music mode's busy
+   indicator is .mp-pulse — three dots — not a ring; see REPORT.md § 7. */
+.cv-busy { display: flex; align-items: center; justify-content: center; min-height: 168px; border-top: 1px solid var(--line); }
+/* The DESKTOP mockup has no busy indicator of any kind (REPORT.md § 7), so the phone's three dots
+   are restated here at the window's smaller scale rather than a fourth shape being invented. The
+   phone keeps the shipped .mp-pulse and gains nothing. */
+.cv-pulse { display: flex; gap: 7px; align-items: center; }
+.cv-pulse i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: .25; animation: cvPl 1.4s cubic-bezier(.22, .61, .36, 1) infinite; }
+.cv-pulse i:nth-child(2) { background: #5f92f3; animation-delay: .18s; }
+.cv-pulse i:nth-child(3) { background: var(--accent-2); animation-delay: .36s; }
+@keyframes cvPl { 0%, 100% { opacity: .2; transform: scale(.8); } 45% { opacity: 1; transform: scale(1.25); } }
+
+/* ---- 5. The primary button (FR-3 step 4) ----------------------------------------------------
+   The shipped sheet primary .mu-shbtn (ravilo-music.css:273) unchanged. Disabled is SHOWN and
+   dead, never hidden: the gradient is dropped for a flat dead fill rather than merely dimmed,
+   because a dimmed gradient reads as "working on it" and this button is not working on anything. */
+.mu-shbtn.cv-off { background: rgba(var(--fg), .10); color: var(--ink-dim); cursor: default; }
+[data-skin="noir"] .mu-shbtn.cv-off { background: rgba(var(--fg), .10); color: var(--ink-dim); }
+
+/* ---- 6. The desktop (open point 4) ----------------------------------------------------------
+   A popover anchored under the Play all ▾ control: the menu's own place, so the popup opens where
+   the ⋯ that opened it was. It IS .dx-pam, widened to 320 px and with its own padding dropped so
+   the type rows can carry full-width borders and hover. */
+.dx-win .cv-pop { width: 320px; padding: 0; overflow: hidden; }
+.dx-win .cv-body .cv-h { padding: 13px 14px 11px; }
+.dx-win .cv-body .cv-h b { display: block; font-family: 'Space Grotesk', sans-serif; font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+.dx-win .cv-body .cv-h span { display: block; font-size: 12px; color: var(--ink-dim); margin-top: 2px; }
+.dx-win .cv-body .cv-tr {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 36px; padding: 0 14px; border: 0; border-top: 1px solid var(--line);
+  background: none; font: inherit; font-size: 13.5px; color: var(--ink); text-align: left; cursor: pointer;
+}
+.dx-win .cv-body .cv-tr:hover { background: rgba(var(--fg), .06); }
+/* FR-7 wants a visible ring on a Tab stop. It is drawn INSET: an outside ring on the first or last
+   row of a popover with overflow:hidden is clipped on one side, which round 11 shipped once as two
+   stray hairlines. --ring is defined in ravilo.css (the TV) and NOT in the desktop or phone
+   stylesheets, so this resolves to --accent on the desktop today; see REPORT.md § 7. */
+.dx-win .cv-body .cv-tr:focus-visible,
+.dx-win .cv-body .cv-tr.cv-focus { outline: 2px solid var(--ring, var(--accent)); outline-offset: -2px; background: rgba(var(--fg), .06); }
+.dx-win .cv-body .cv-cnt { padding: 11px 14px; font-size: 12.5px; }
+.dx-win .cv-body .cv-go {
+  display: block; width: calc(100% - 20px); margin: 0 10px 10px; height: 34px;
+  border: 0; border-radius: 9px; background: var(--grad); color: #fff;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.dx-win[data-skin="noir"] .cv-body .cv-go { background: var(--ink); color: var(--bg); }
+.dx-win .cv-body .cv-go.cv-off { background: rgba(var(--fg), .10); color: var(--ink-dim); cursor: default; }
+.dx-win .cv-body .cv-nov { padding: 16px 14px; font-size: 13px; }
+.dx-win .cv-body .cv-busy { min-height: 120px; }
+/* The artist page's split on the desktop. The shipped .dx-pa pill is 28 px and belongs to a page
+   HEAD; the artist page's actions are .btns > .bt at 38 px (desktop-directions.css:97). So the
+   split is made out of .bt itself — same height, same radius, the same 1 px var(--line-2) divider
+   the .dx-pa carries between its halves — rather than dropping a 28 px pill into a 38 px row. */
+.dx-win .cv-split { position: relative; display: flex; align-items: stretch; }
+.dx-win .cv-split > .bt:first-child { border-radius: 10px 0 0 10px; }
+.dx-win .cv-split > .cv-dd { width: 30px; padding: 0; justify-content: center; border-radius: 0 10px 10px 0; border-left: 1px solid var(--line-2); }
+.dx-win .cv-split > .cv-dd svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+/* the menu and the popover both hang off the split, left-aligned under it */
+.dx-win .cv-split .dx-pam, .dx-win .cv-split .cv-pop { top: calc(100% + 6px); left: 0; right: auto; }
+
+/* the ⋯ in a desktop menu row — no 48 dp floor here, and it is its own focus stop after its row */
+.dx-win .dx-pam .cv-row { display: flex; align-items: stretch; }
+/* same specificity trap as .re-menu above: .dx-pam .mi is width:100% */
+.dx-win .dx-pam .cv-row > .mi { flex: 1; min-width: 0; width: auto; }
+.dx-win .dx-pam .cv-row.cv-div > .cv-dots { border-left: 1px solid var(--line-2); border-radius: 0 8px 8px 0; }
+.dx-win .dx-pam { min-width: 208px; }
+.dx-win .dx-pam .cv-row > .cv-dots { width: 30px; border-radius: 8px; color: var(--ink-dim); }
+.dx-win .dx-pam .cv-row > .cv-dots svg { width: 16px; height: 16px; }
+.dx-win .dx-pam .cv-row > .cv-dots:hover { background: rgba(var(--fg), .08); color: var(--ink); }
+.dx-win .dx-pam .cv-row > .cv-dots.cv-focus,
+.dx-win .dx-pam .cv-row > .cv-dots:focus-visible { outline: 2px solid var(--ring, var(--accent)); outline-offset: -2px; }
+
+/* The centred-dialog alternative, drawn with the SHIPPED .dx-dlg (ravilo-desktop.css:135) so the
+   comparison is against a real dialog. Only its width is this round's: 340 px is the confirm
+   dialog's width and a list of five type rows wants the popover's 320 to stay comparable. */
+.dx-win .dx-dlg.cv-dlg > div { width: 340px; padding: 0; text-align: left; overflow: hidden; }
+
+/* =========================================================================================
+   (b) CANVAS ONLY — never promoted.
+   The shipped phone CSS is written for ONE phone filling the viewport (html,body{height:100%;
+   overflow:hidden} + #fit{position:fixed}); a canvas holds many frames in flow. Three pieces of
+   PRODUCTION CSS break the screenshot render and are flattened here, with the live app keeping
+   them: .mu-dback's backdrop-filter, .mp-pulse's infinite animation, and .mside's blur.
+   ========================================================================================= */
+@font-face { font-family: 'Sora'; font-style: normal; font-weight: 400; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-style: normal; font-weight: 500; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-style: normal; font-weight: 600; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Sora'; font-style: normal; font-weight: 700; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 500; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 600; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 700; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 500; font-display: block; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 700; font-display: block; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+
+html.cv-canvas, html.cv-canvas body { height: auto; overflow: visible; }
+html.cv-canvas body {
+  margin: 0; padding: 28px 28px 60px;
+  background: #e9eaee;            /* the host's light-gray backdrop */
+  color: #12141b;                 /* dark ink on it, always (SKILL-house § canvas) */
+  font-family: 'Sora', sans-serif;
+}
+.cv-canvas .cv-head { max-width: 1240px; margin: 0 0 22px; }
+.cv-canvas .cv-head h1 { font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -.01em; color: #12141b; margin: 0 0 6px; }
+.cv-canvas .cv-head p { margin: 0 0 6px; font-size: 14px; line-height: 1.55; color: #262a35; max-width: 980px; }
+.cv-canvas .cv-head code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; }
+
+.cv-canvas .cv-set { display: flex; flex-wrap: wrap; gap: 30px 26px; align-items: flex-start; }
+.cv-canvas .frame { position: relative; }
+.cv-canvas .cv-cap { margin: 0 0 9px; max-width: 420px; }
+.cv-canvas .cv-cap b { display: block; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #262a35; }
+.cv-canvas .cv-cap span { display: block; font-size: 13px; line-height: 1.4; color: #12141b; margin-top: 3px; }
+
+/* the brief's "one 360 dp frame" — the shipped bezel is Pixel 9 412 × 915 only */
+.cv-canvas .phone.w360 { width: 360px; height: 780px; }
+
+/* the detail page and the sheet both animate in; a screenshot wants them arrived */
+.cv-canvas .mu-det { transition: none; }
+.cv-canvas .mp-sheet.on, .cv-canvas .mu-det.on { animation: none; }
+/* .mu-dback carries backdrop-filter: blur(6px) — production CSS, breaks the render */
+.cv-canvas .mu-dback { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(6, 8, 14, .75); }
+/* .mp-pulse animates forever; frozen at the middle of its keyframe so the dots are not all the
+   same size in the picture (which would read as a drawn element rather than a busy indicator) */
+.cv-canvas .mp-pulse i, .cv-canvas .cv-pulse i { animation: none; opacity: 1; }
+.cv-canvas .mp-pulse i:nth-child(1), .cv-canvas .cv-pulse i:nth-child(1) { opacity: .45; transform: scale(.8); }
+.cv-canvas .mp-pulse i:nth-child(2), .cv-canvas .cv-pulse i:nth-child(2) { opacity: 1; transform: scale(1.25); }
+.cv-canvas .mp-pulse i:nth-child(3), .cv-canvas .cv-pulse i:nth-child(3) { opacity: .45; transform: scale(.8); }
+
+/* the desktop window, flattened for the render and placed in flow */
+.cv-canvas .dx-win { box-shadow: 0 18px 50px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .12); }
+.cv-canvas .mside, .cv-canvas .gl { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.cv-canvas .mside { background: #141722; }
+.cv-canvas [data-skin="midnight"] .mside { background: #0b1a25; }
+.cv-canvas [data-skin="noir"] .mside { background: #111010; }
