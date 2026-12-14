@@ -68,23 +68,28 @@
     const rows = C.rows(set);
     const n = C.count(set, off), m = set.length;
     const loading = o.state === 'loading';
-    const noVersion = !loading && rows.length === 0;
-    const nothingLeft = !loading && !noVersion && n === 0;
+    const nothingLeft = !loading && n === 0;
 
     let list;
     if (loading) list = '<div class="cv-busy"><div class="cv-pulse"><i></i><i></i><i></i></div></div>';
-    else if (noVersion) list = '<div class="cv-nov">' + esc(s.none) + '</div>';
-    else list = rows.map(r => {
+    /* D8: the No version row is FIRST, its label is words rather than a chip, and a hairline
+       separates it from the typed rows — the same treatment and the same .cv-gap the phone draws,
+       at the popover's own row scale. No branch for "no version at all" any more: that state is
+       this list with one row in it. */
+    else list = rows.map((r, i) => {
       const on = off.indexOf(r.k) < 0;
-      return '<button class="cv-tr' + (r.k === o.focus ? ' cv-focus' : '') + '" role="checkbox" aria-checked="' + on + '">'
-        + '<span class="rv-vb"><span class="rv-v" style="--c:' + C.T[r.k].c + '">' + esc(C.name(r.k, lang)) + '</span></span>'
-        + '<span class="cv-n">' + esc(s.songsN(r.n)) + '</span><span class="cv-sp"></span>'
-        + '<span class="cv-ck' + (on ? ' on' : '') + '">' + TICK + '</span></button>';
+      const label = r.k === 'none'
+        ? '<span class="cv-lbl">' + esc(C.name('none', lang)) + '</span>'
+        : '<span class="rv-vb"><span class="rv-v" style="--c:' + C.T[r.k].c + '">' + esc(C.name(r.k, lang)) + '</span></span>';
+      return '<button class="cv-tr' + (r.k === 'none' ? ' cv-nv' : '') + (r.k === o.focus ? ' cv-focus' : '') + '" role="checkbox" aria-checked="' + on + '">'
+        + label + '<span class="cv-n">' + esc(s.songsN(r.n)) + '</span><span class="cv-sp"></span>'
+        + '<span class="cv-ck' + (on ? ' on' : '') + '">' + TICK + '</span></button>'
+        + (r.k === 'none' && i < rows.length - 1 ? '<div class="cv-gap"></div>' : '');
     }).join('');
 
     const countLine = loading ? ''
       : '<div class="cv-cnt' + (nothingLeft ? ' cv-none-left' : '') + '">'
-        + esc(noVersion ? s.cnt(m, m) : (nothingLeft ? s.empty : s.cnt(n, m))) + '</div>';
+        + esc(nothingLeft ? s.empty : s.cnt(n, m)) + '</div>';
     const dead = loading || nothingLeft;
 
     return '<div class="cv-h"><b>' + esc(o.title) + '</b><span>' + esc(o.under) + '</span></div>'
@@ -191,7 +196,7 @@
   /* --- state 11: the popup as the desktop popover, focus on Remix --- */
   out.push(frame({
     id: 's11-popover-focus-remix', nav: 'Artists', title: C.ARTIST.name,
-    cap: 'State 11 — state 3\'s data as the <b>popover</b>, anchored under the control the menu came out of, with the keyboard focus ring on the <b>Remix</b> row. The ring is <b>not the tick\'s accent</b> (D7): the desktop has no <code>--ring</code> of its own, so this round defines one as <code>--accent-2</code> — the ink the desktop shell already outlines a hovered poster in, and the one skin token that is never a selected-state fill. 2 px, drawn inset. Return toggles the row; Space never does — Space plays or pauses whatever is playing (R337 FR-R337-10).',
+    cap: 'State 11 — state 3\'s data as the <b>popover</b>, anchored under the control the menu came out of, with the keyboard focus ring on the <b>Remix</b> row. Six rows now, <b>No version 33</b> first and ticked, 34 of 52. The ring is on a typed row by design: the brief asks for Remix, and it also shows the ring clearing the hairline above it rather than doubling it. The ring is <b>not the tick\'s accent</b> (D7): the desktop has no <code>--ring</code> of its own, so this round defines one as <code>--accent-2</code> — the ink the desktop shell already outlines a hovered poster in, and the one skin token that is never a selected-state fill. 2 px, drawn inset. Return toggles the row; Space never does — Space plays or pauses whatever is playing (R337 FR-R337-10).',
     html: artistPage('en', popover({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, focus: 'remix' }))
   }));
 
@@ -206,14 +211,14 @@
   /* --- state 6 as the desktop popover: Shuffle + extras on the album page --- */
   out.push(frame({
     id: 's06d-popover-shuffle-extras-desk', nav: 'Albums', title: 'Low Tide Radio',
-    cap: 'State 6 on the desktop — the popover for <b>Shuffle + extras</b> on <i>Low Tide Radio</i>: Demo 1, Acoustic 1, Interlude 2, first open for this album so <b>14 of 14 songs</b>, and the button reads <b>Shuffle</b>, not Play. The Demo is the extras\' own, which is why this row\'s list is longer than Play album\'s.',
+    cap: 'State 6 on the desktop — the popover for <b>Shuffle + extras</b> on <i>Low Tide Radio</i>: <b>No version 10</b>, a hairline, then Demo 1, Acoustic 1, Interlude 2; first open for this album so <b>14 of 14 songs</b>, and the button reads <b>Shuffle</b>, not Play. The Demo is the extras\' own, which is why this row\'s list is longer than Play album\'s.',
     html: albumPage('low-tide-radio', 'en', popover({ set: 'ltr-extras', off: [], verb: 'shuffle', title: S('en').shufExtras, under: 'Low Tide Radio' }))
   }));
 
   /* --- open point 4: the centred dialog, same data, so the two can be compared --- */
   out.push(frame({
     id: 'c5-dialog-desk', nav: 'Artists', title: C.ARTIST.name,
-    cap: 'Open point 4 · the <b>centred dialog</b> alternative, drawn with the shipped <code>.dx-dlg</code> and the same data. It dims the whole window for a five-row list and loses the line back to the ⋯ that opened it.',
+    cap: 'Open point 4 · the <b>centred dialog</b> alternative, drawn with the shipped <code>.dx-dlg</code> and the same data. It dims the whole window for a six-row list and loses the line back to the ⋯ that opened it.',
     html: artistPage('en', ''),
     over: dialog({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, focus: 'remix' })
   }));
@@ -224,7 +229,7 @@
      state 12 the brief gained at 13:20Z — hence the rename. --- */
   out.push(frame({
     id: 's02d-popover-first-desk', nav: 'Artists', title: C.ARTIST.name,
-    cap: 'Extra — the popover on <b>first open</b> for this artist: every type ticked, 52 of 52 songs. The desktop pair of state 2.',
+    cap: 'Extra — the popover on <b>first open</b> for this artist: <b>No version 33 first</b>, a hairline, then the five types, everything ticked, 52 of 52 songs. The desktop pair of state 2. The popover grows by one 36 px row and the hairline\'s 11 px; at 1280 × 820 there is room for eleven rows and more.',
     html: artistPage('en', popover({ set: 'artist', off: [], verb: 'play', title: S('en').oldest, under: C.ARTIST.name }))
   }));
   out.push(frame({
@@ -234,12 +239,12 @@
   }));
   out.push(frame({
     id: 's08d-popover-nothing-left-desk', nav: 'Albums', title: 'Harbour Sessions',
-    cap: 'Extra — <b>Nothing left to play</b> on the desktop, with the button shown and dead. The desktop pair of state 8; it has to be an album page, because the artist set holds 33 songs with no version at all and FR-4 always plays those, so no combination of ticks can empty it.',
+    cap: 'Extra — <b>Nothing left to play</b> on the desktop, with the button shown and dead. The desktop pair of state 8. <i>Harbour Sessions</i> is all Live, so it has no No version row and the redraw leaves this frame unchanged. <b>Since D8 the artist set can be emptied too</b> — unticking No version as well as every type does it — but a one-row album is still the clearest picture of the state.',
     html: albumPage('harbour-sessions', 'en', popover({ set: 'hs-album', off: ['live'], verb: 'play', title: S('en').playAlbum, under: 'Harbour Sessions' }))
   }));
   out.push(frame({
     id: 's07d-popover-no-version-desk', nav: 'Albums', title: 'Winter Ledger',
-    cap: 'Extra — <b>None of these songs has a version.</b> on the desktop. The desktop pair of state 7: the sentence stands in place of the type rows and the button plays the whole album.',
+    cap: 'Extra — the <b>No version row alone</b> on the desktop. The desktop pair of state 7: <i>Winter Ledger</i>\'s 11 songs have no version between them, so the popover holds that one row, ticked, <i>11 songs</i>, and <b>11 of 11 songs</b> under it. No hairline — there is nothing below it. This is the frame where the plain-text label earns most: with no chips beside it there is nothing for a chip to read apart from, and words still read as words.',
     html: albumPage('winter-ledger', 'en', popover({ set: 'wl-album', off: [], verb: 'play', title: S('en').playAlbum, under: 'Winter Ledger' }))
   }));
 

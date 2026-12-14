@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<!--
+  Directions — a title page's header (DEB-8586, source DEB-8583), drawn 2026-12-14.
+  Self-contained: no network reference, no hosted font, no production CSS, nothing animated.
+  Canvas rules (design/PROCESS.md): light backdrop, DARK INK on it; light ink only inside dark cards.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A title page's header — directions</title>
+<style>
+  :root {
+    --ink: #12141b; --ink-2: #262a35; --ink-3: #4a5160;
+    --page: #eceef2; --card: #ffffff; --line: #d6dae2;
+    --good: #16794f; --warn: #8a5a00; --bad: #a32f28; --acc: #4b3fd0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 28px 72px; background: var(--page); color: var(--ink);
+    font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+  .sub { color: var(--ink-2); margin: 0 0 32px; font-size: 1.02rem; }
+  h2 { font-size: 1.18rem; margin: 38px 0 12px; color: var(--ink); }
+  h3 { font-size: .95rem; margin: 22px 0 8px; color: var(--ink-2); }
+  p, li { color: var(--ink-2); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 14px 0; }
+  .card.rec { border-color: var(--acc); box-shadow: 0 0 0 3px rgba(75,63,208,.10); }
+  .tag { display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .08em;
+         text-transform: uppercase; padding: 3px 8px; border-radius: 6px; vertical-align: middle;
+         margin-left: 8px; }
+  .tag.rec { background: #e7e4fb; color: var(--acc); }
+  .tag.no  { background: #f3e3e2; color: var(--bad); }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 4px; font-size: .88rem; }
+  th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: top; }
+  th { color: var(--ink); font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .86em; }
+  .sketch { background: #1a1d28; color: #e8eaf2; border-radius: 10px; padding: 14px 16px; margin: 10px 0;
+            font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .8rem; line-height: 1.9;
+            white-space: pre; overflow-x: auto; }
+  .sketch .b { background: #3b3f52; border-radius: 5px; padding: 3px 8px; }
+  .sketch .p { background: linear-gradient(90deg,#7b6ef0,#3fb6f5); color: #fff; border-radius: 5px; padding: 3px 8px; }
+  .sketch .d { color: #9aa1b4; }
+  .good { color: var(--good); font-weight: 600; }
+  .bad  { color: var(--bad);  font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  ul { margin: 8px 0; padding-left: 20px; }
+  .fn { font-size: .84rem; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>A title page's header</h1>
+<p class="sub">Making <b>Pull from TMDB</b> and <b>Save &amp; sync to Jellyfin</b> the two obvious
+actions at every width, and turning nine chips into one quiet facts line. Film and series, desktop
+and phone. Drawn 2026-12-14 · source DEB-8583.</p>
+
+<h2>What is fixed before any option</h2>
+<div class="card">
+  <ul>
+    <li><b>One primary at every width</b>, and it is <i>Save &amp; sync</i>. <i>Pull from TMDB</i> is a
+      plain button beside it — a second filled button is the two-primaries problem this round removes.</li>
+    <li><b>A control that cannot act is shown, disabled, with its reason</b> (processing FR-11), and at
+      ≤ 640 px the reason is a <b>line under its row</b>, never a popover. Drawn at both widths here.</li>
+    <li><b>Refresh ▾ keeps every item it has today</b> (processing FR-10.1), including the one line about
+      Recommendations, Music and Audiobooks. Only <i>where the menu sits</i> may change.</li>
+    <li><b>The phone ⋯ stays pinned to the viewport and scrolls</b>, and <b>no element id appears twice</b>
+      (DEB-8242 FR-5).</li>
+    <li><b>Nothing visible today moves behind a tap</b>, with one exception, named below.</li>
+    <li><b>Client only. No wire change.</b> The new button reuses the handler already wired to
+      <code>.repull-tmdb</code>.</li>
+  </ul>
+</div>
+
+<h2>Today, measured</h2>
+<div class="card">
+<div class="sketch">‹ Library  <span class="d">Pebble &amp; Fern and the Night Pirates (2005)</span>  <span class="b">TMDB matched</span> <span class="b">AUDIO ⚑⚑</span>
+<span class="b">SUBTITLES ⚑⚑⚑⚑⚑</span> <span class="b">DK 7</span> <span class="b">★ 6.4</span> <span class="b">4.2 GB</span> <span class="b">🌱 2 torrents</span>          <span class="d">External links ▾</span>
+<span class="p">Refresh ▾</span>  <span class="d">Re-pull ▾</span>  <span class="p">Save &amp; sync to Jellyfin ↻ ▾</span></div>
+  <p>Thirteen children in one wrapping row. At 1280 px with this title it is already <b>two rows</b>
+  (129 px); at 1024 it is <b>four</b> (170 px) with the primary marooned under the chips.
+  <b>Two primaries</b>, and neither is the TMDB pull: that is <i>Re-pull ▾ → From TMDB</i>, two clicks
+  behind a ghost button whose label does not say TMDB.</p>
+  <p>At 412 px there is no Pull at all — it is the <b>last item</b> of a 728 px ⋯ that scrolls, under
+  five link items and six Refresh items, with its own sub-line cut by the menu's bottom edge.</p>
+</div>
+
+<h2>Option 1 — two named actions + ⋯, and a facts line <span class="tag rec">recommended</span></h2>
+<div class="card rec">
+<div class="sketch">‹ Library  <span class="d">Kelp &amp; Kettle (2018–2020)</span>                 <span class="b">⟲ Pull from TMDB</span>  <span class="p">Save &amp; sync to Jellyfin ↻ ▾</span>  <span class="d">⋯</span>
+<span class="d">✓ TMDB matched   AUDIO ⚑   SUBTITLES ⚑⚑   DK 11   ★ 7.9 3K   61 GB</span></div>
+<div class="sketch">‹ Library
+<span class="d">Pebble &amp; Fern and the</span>
+<span class="d">Night Pirates (2005)</span>
+
+<span class="d">✓ TMDB matched  AUDIO ⚑⚑</span>
+<span class="d">SUBTITLES ⚑⚑⚑⚑⚑  DK 7</span>
+<span class="d">★ 6.4 12K  4.2 GB  🌱 2 torrents · paused</span>
+
+<span class="b">⟲ Pull from TMDB</span>  <span class="p">Save &amp; sync ↻ ▾</span>  <span class="d">⋯</span></div>
+  <p><b>Gives:</b> both actions are one click or tap at every width, on the first screen at 375 × 667.
+  One primary. The header is <span class="good">3 px shorter than today at 1280 and 55 px shorter at
+  412</span>, carrying one more visible button. The ⋯ is one menu with three labelled sections and it
+  already exists — it is the one FR-5 shipped, now visible at every width.</p>
+  <p><b>Costs:</b> Refresh's per-feature runs move one click deeper on desktop, and FR-5 is amended
+  three days after the owner picked it. At 1280 × 800 the ⋯ needs a scroll to reach
+  <i>From Jellyfin…</i>.</p>
+</div>
+
+<h2>Option 2 — the toolbar row</h2>
+<div class="card">
+<div class="sketch">‹ Library  <span class="d">Pebble &amp; Fern and the Night Pirates (2005)</span>
+<span class="d">✓ TMDB matched  AUDIO ⚑⚑  SUBTITLES ⚑⚑⚑⚑⚑  DK 7  ★ 6.4 12K  4.2 GB  🌱 2 torrents · paused</span>
+<span class="b">⟲ Pull from TMDB</span> <span class="p">Save &amp; sync to Jellyfin ↻ ▾</span> │ <span class="b">Refresh ▾</span> <span class="b">External links ▾</span> <span class="b">From Jellyfin…</span></div>
+  <p><b>Gives:</b> nothing is hidden on desktop, and <i>From Jellyfin…</i> is one click.</p>
+  <p><b>Costs, all three drawn:</b> on a phone the toolbar is a sideways scroll and the two actions you
+  keep are the only two you can see — <span class="bad">Refresh, External links and From Jellyfin… are
+  past the right edge</span>, which is the same hiding, moved. <span class="bad">A dropdown opened from
+  inside the scrolling strip lands off-screen and is clipped by the strip's own edge mask</span> — the
+  412 px <code>menu</code> frame has Refresh open and shows nothing. And removing the ⋯
+  <span class="bad">silently turns every FR-5 phone rule off</span>, because they are keyed on
+  <code>:has(.pb-more)</code>.</p>
+</div>
+
+<h2>Option 3 — the minimum <span class="tag no">phone unchanged</span></h2>
+<div class="card">
+  <p>Today's layout and today's chips. <i>Refresh</i> loses its primary styling, <i>Re-pull ▾</i> becomes
+  a plain <b>Pull from TMDB</b> button, <i>From Jellyfin…</i> moves into a ⋯, and on a phone
+  <i>Pull from TMDB</i> is the first item of that ⋯ instead of the last.</p>
+  <p><b>Gives:</b> the smallest change, and one primary at 1280.
+  <b>Costs:</b> <span class="bad">the phone is untouched</span> — 332 px of header, the chip wall
+  intact, and Pull is still inside a menu. Its 1024 px header is the tallest of the three (177 px).</p>
+</div>
+
+<h2>How they compare</h2>
+<table>
+  <tr><th>&nbsp;</th><th class="n">header 1280</th><th class="n">header 1024</th><th class="n">header 412</th>
+      <th>Pull from TMDB @ 1280</th><th>Pull from TMDB @ 412</th><th>visible at 412 without opening anything</th></tr>
+  <tr><td><b>today</b></td><td class="n">129</td><td class="n">170</td><td class="n">332</td>
+      <td>2 clicks</td><td class="bad">2 taps + a scroll, last item</td><td>Save &amp; sync</td></tr>
+  <tr><td><b>Option 1</b></td><td class="n good">126</td><td class="n">160</td><td class="n good">277</td>
+      <td class="good">1 click</td><td class="good">1 tap</td><td class="good">Pull from TMDB, Save &amp; sync</td></tr>
+  <tr><td><b>Option 2</b></td><td class="n">141</td><td class="n">211</td><td class="n">279</td>
+      <td class="good">1 click</td><td class="good">1 tap</td><td>Pull from TMDB, Save &amp; sync <span class="bad">(the rest is off the right edge)</span></td></tr>
+  <tr><td><b>Option 3</b></td><td class="n">129</td><td class="n">177</td><td class="n">332</td>
+      <td class="good">1 click</td><td class="bad">2 taps, inside ⋯</td><td>Save &amp; sync</td></tr>
+</table>
+<p class="fn">Every number measured in the render, film page, dark theme. Full tables, including taps
+to <i>Save → disk</i>, <i>Refresh → Metadata &amp; artwork</i>, <i>From Jellyfin…</i> and
+<i>Open in Jellyfin</i>, are in <code>REPORT.md</code> §3.</p>
+
+<h2>The facts line</h2>
+<div class="card">
+  <p>Same facts as today's chips, quieter: a fact that is not a warning loses its pill — no fill, no
+  border, no horizontal padding, recessive ink. Colour is left on exactly three things:
+  <span class="warn">No TMDB match</span>, <span class="warn">🔒 Match locked</span> and the seeding
+  state. The <code>.cert</code> chip keeps its tier colour (it is a guarded shipped signal) and the
+  IMDb wordmark keeps its yellow (it is a brand mark on a link to imdb.com); both are named as
+  deliberate exceptions.</p>
+  <p><b>One line at 1280 (28 px). Three at 412 (88 px) on the film, two on the series.</b> Two at 412
+  is not reachable with every fact visible: the seven facts are 767 px of content in a 380 px line.</p>
+  <p><b>The one exception this round proposes:</b> at ≤ 640 px the seeding pill drops
+  <i>· 2 trackers</i> and keeps <i>2 torrents · paused</i>, the state that actually blocks a track
+  edit. The count is one tap away in the Seeding tab. That is what takes the line from four rows to
+  three.</p>
+</div>
+
+<h2>Every state the recommendation holds</h2>
+<table>
+  <tr><th>state</th><th>Pull from TMDB</th><th>Save &amp; sync</th><th>the reason line</th></tr>
+  <tr><td><code>normal</code></td><td>live</td><td>live, primary</td><td>—</td></tr>
+  <tr><td><code>locked</code></td><td>shown, <b>disabled</b>, 🔒</td><td>live</td><td>“The match is locked, so a pull would change nothing — use <u>Find / fix match…</u> to re-enable it.”</td></tr>
+  <tr><td><code>nomatch</code></td><td><b>Find TMDB match…</b>, live</td><td>live</td><td>—</td></tr>
+  <tr><td><code>nomatch-disabled</code></td><td>shown, <b>disabled</b></td><td>live</td><td>“There is no TMDB match to pull from yet — use <u>Find / fix match…</u> first.”</td></tr>
+  <tr><td><code>pulling</code></td><td><b>Pulling…</b>, disabled</td><td>live</td><td>—</td></tr>
+  <tr><td><code>nfooff</code></td><td>live</td><td>shown, <b>disabled</b></td><td>“NFO writing is unavailable — the media folder is read-only, so nothing can be saved or synced.”</td></tr>
+  <tr><td><code>menu</code></td><td colspan="3">the ⋯ open: External links · Refresh (all of FR-10.1) · Re-pull (From Jellyfin…)</td></tr>
+</table>
+<p class="fn"><code>nomatch</code> and <code>nomatch-disabled</code> are the <b>same owner question
+drawn both ways</b> — the investigation recommends the first. Both are rendered at 412, light and dark,
+so the card can show them side by side.</p>
+
+<h2>New strings</h2>
+<table>
+  <tr><th>where</th><th>string</th></tr>
+  <tr><td>the button, ≥ 401 px</td><td>⟲ Pull from TMDB</td></tr>
+  <tr><td>the button, ≤ 400 px</td><td>Pull from TMDB <span class="fn">(same words; the glyph goes, not the label)</span></td></tr>
+  <tr><td>while it runs</td><td>⟲ Pulling…</td></tr>
+  <tr><td>no match, ≥ 641 px / ≤ 640 px</td><td>⌕ Find TMDB match… / ⌕ Find match…</td></tr>
+  <tr><td>the primary, ≤ 640 px</td><td>Save &amp; sync ↻ <span class="fn">(unchanged above 640: Save &amp; sync to Jellyfin ↻)</span></td></tr>
+  <tr><td>three reason sentences</td><td>as in the state table above</td></tr>
+  <tr><td>⋯ section headings</td><td>External links · Refresh · Re-pull <span class="fn">(already shipped, FR-5)</span></td></tr>
+</table>
+<p class="fn"><b>English only, and that is not an omission.</b> <code>i18n/</code> is Ravilo's viewer
+table — its own README says so — and the admin frontend has no translation table at all. There is no
+file for a Danish or Faroese draft of an admin string to go in; raising that is Bárður's, not a
+round's.</p>
+
+<h2>Decided in the drawing, not by a question</h2>
+<ul>
+  <li><b>The three actions are one DOM group</b> (<code>.pb-acts</code>). Left as three siblings they
+    split across two rows at 1280 with the primary at the left — seen in the first render.</li>
+  <li><b>The reason is a line at both widths</b>, not a popover on the pointer and a line on a phone.
+    One mechanism, and the header already has a row-2 habit.</li>
+  <li><b>The ⋯ keeps FR-5's three sections and their order</b>, and gains a width floor and a height
+    cap on desktop.</li>
+  <li><b>🔒 Match locked becomes a fact on the line</b> in the locked state — an addition, because it
+    is the reason the main button is disabled.</li>
+</ul>
+
+<p class="fn" style="margin-top:34px">Seven defects found in this round's own drawing, the full CSS
+with the reason beside every rule, the build brief and the open questions are in
+<code>REPORT.md</code>. The frames are in <code>png/</code>.</p>
+
+</div>
+</body>
+</html>

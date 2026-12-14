@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<!--
+  THE SHIPPED ADMIN MARKUP of a title page's HEADER — film and series, desktop and phone.
+
+  Not a mockup and not a capture. Every element below is copied out of the Kotlin that renders the
+  live page, with the household's data replaced by the stand-in values the brief names exactly. It
+  re-copies the harness of the DEB-8246 round (`design/incoming/2026-12-11-admin-title-page-phone/`)
+  from TODAY's markup — that round's own promotion has since landed, so today's `.pagebar` already
+  carries `pb-links` / `pfx pb-refresh` / `pb-repull` / `pb-more` and today's banners are already
+  `.pnote`. `?opt=today` is the page exactly as it ships, including those.
+
+  Sources, as of this commit:
+    src/wasmJsMain/kotlin/dev/jellystructure/ui/Shell.kt            .shell / .app-side / .app-main-col / main.app-main2.wide
+    .../ui/MediaDetail.kt:790   the `.pagebar` block — back · title · 7 chips · spacer · 4 menus · split · ⋯
+    …:352   repullItemsHtml      (the two Re-pull items, drawn twice, ids on the first copy only)
+    …:772   externalLinksItemsHtml
+    …:196   buildAgeRatingBadge  ·  …:224 buildImdbPillHtml
+    …:4778  audioFlagsHtml       ·  …:4805 subtitleFlagsHtml  (AUDIO_FLAG_MAX = 5)
+    …:3417  draw(menu: RefreshMenu) — the Refresh menu body, server-pushed
+    …:817   the save split       ·  …:826 the ⋯ with its three `.pb-sect` sections
+    …:467   tabBarHtml           ·  …:3167 the drift banner (now `.pnote w`)
+    design/app/seeding.js:135                                      pillHTML — the seeding pill
+    design/app/app.css:120-240                                     the shipped `.pb-*` block
+
+  WHAT THIS HARNESS DOES NOT CARRY, because this round's question is the header and every frame is
+  clipped to the first screen: the left rail, the Metadata column, the Trailer / Checks / Timestamps
+  cards, and the eight `display:none` banner mounts that are not the one under test. The tab strip
+  and ONE banner are kept, because they are what the header pushes down.
+
+  The production stylesheets are LINKED, never copied (design/PROCESS.md). `round.css` beside this
+  file is the round's proposal and is linked only for an option; `?opt=today` links nothing.
+
+  Query switches:
+    ?page=film|series   ?opt=today|1|2|3
+    ?state=normal|locked|nomatch|nomatch-disabled|pulling|nfooff|menu
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A title page's header, as it ships and as this round proposes — stand-in data</title>
+<link rel="stylesheet" href="../../app/wf.css">
+<link rel="stylesheet" href="../../app/app.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="../../app/detail.css">
+<link rel="stylesheet" href="../../app/seeding.css">
+<link rel="stylesheet" href="../../app/processing.css">
+<style>
+  /* The glass blur breaks the screenshot render (design/PROCESS.md § canvas rules). `--blur` covers
+     every `.card`; the mobile topbar and the drawer backdrop carry their own literal `blur()`. The
+     live admin keeps all three. */
+  :root { --blur: none; }
+  .app-topbar, .nav-backdrop { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+</style>
+</head>
+<body class="wf-body app-body">
+
+<div class="shell">
+  <aside class="app-side"><div class="logo">Jellystructure</div></aside>
+  <div class="app-main-col">
+    <header class="app-topbar"><div class="tb-logo">Jellystructure</div></header>
+    <main class="app-main2 wide" id="page-content"></main>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════
+   ONE DATA OBJECT. Every name, count and number in every picture comes from here, so "do these
+   frames agree with each other?" is checkable rather than trusted (design/PROCESS.md). Everything
+   in it is invented and is exactly what the brief names.
+   ═══════════════════════════════════════════════════════════════════════════════════════════════ */
+const D = {
+  film: {
+    kind: 'movie', title: 'Pebble & Fern and the Night Pirates', year: 2005,
+    size: '4.2 GB', tmdbId: 999002,
+    audio: [['en','gb','English'], ['da','dk','Danish']],
+    subs:  [['en','gb','English'], ['da','dk','Danish'], ['sv','se','Swedish'], ['no','no','Norwegian'], ['fi','fi','Finnish']],
+    cert:  { region: 'DK', code: '7', tier: 1, title: 'Denmark · Medierådet' },
+    imdb:  { id: 'tt0000000', score: '6.4', votes: '12K', full: '12,418' },
+    /* seeding.js pillHTML with 2 torrents, none seeding, 2 trackers */
+    seeding: { torrents: 2, active: 0, trackers: 2 },
+    banner: 'drift', driftFields: 3,
+  },
+  series: {
+    kind: 'tv show', title: 'Kelp & Kettle', year: '2018–2020',
+    size: '61 GB', tmdbId: 999001,
+    audio: [['en','gb','English']],
+    subs:  [['en','gb','English'], ['da','dk','Danish']],
+    cert:  { region: 'DK', code: '11', tier: 2, title: 'Denmark · Medierådet' },
+    imdb:  { id: 'tt0000001', score: '7.9', votes: '3K', full: '3,004' },
+    seeding: null,
+    banner: 'drift', driftFields: 3,
+  },
+};
+
+const Q     = new URLSearchParams(location.search);
+const PAGE  = Q.get('page')  || 'film';
+const OPT   = Q.get('opt')   || 'today';
+const STATE = Q.get('state') || 'normal';
+
+const LOCKED   = STATE === 'locked';
+const NOMATCH  = STATE === 'nomatch' || STATE === 'nomatch-disabled';
+const NMDIS    = STATE === 'nomatch-disabled';   /* the open owner question, drawn both ways */
+const PULLING  = STATE === 'pulling';
+const NFOOFF   = STATE === 'nfooff';
+const MENU     = STATE === 'menu';
+
+/* The round's proposal, linked only for an option. `today` is the page exactly as it ships. */
+if (OPT === '1' || OPT === '2' || OPT === '3') {
+  const l = document.createElement('link');
+  l.rel = 'stylesheet'; l.href = 'round.css';
+  document.head.appendChild(l);
+  document.body.classList.add('o' + OPT);
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ─── the chips, each one copied from its own builder ──────────────────────────────────────────── */
+
+/* MediaDetail.kt:4778 audioFlagsHtml / :4805 subtitleFlagsHtml */
+const flags = (label, langs) =>
+  `<span class="af-label">${label}</span><span class="af-row">` +
+  langs.map(([l, cc, name]) => `<span class="fi fi-${cc}" title="${name}" aria-label="${name}"></span>`).join('') +
+  `</span>`;
+
+/* MediaDetail.kt:196 buildAgeRatingBadge */
+const certBadge = c =>
+  `<span class="cert lvl-${c.tier}" title="${esc(c.title)}"><span class="cert-rg">${c.region}</span><span class="cert-code">${c.code}</span></span>`;
+
+/* MediaDetail.kt:224 buildImdbPillHtml */
+const imdbPill = i =>
+  `<a class="imdb-pill" href="https://www.imdb.com/title/${i.id}/" target="_blank" rel="noopener" title="IMDb ${i.score}/10 · ${i.full} votes · synced 2 days ago"><span class="imdb-wm"><span class="imdb-star">★</span>IMDb</span><b>${i.score}</b><span class="imdb-votes">${i.votes}</span></a>`;
+
+/* design/app/seeding.js:135 pillHTML — 2 torrents, none active, 2 trackers */
+const seedPill = s => s === null ? '' :
+  `<span class="sd-pill seeded" title="Cross-seed: this file is in ${s.torrents} torrent(s) across ${s.trackers} tracker(s). Active seeding blocks track edits."><span class="sd-seed">🌱</span>${s.active ? `Seeded ×${s.active}` : `${s.torrents} torrents · paused`}<span class="sd-sub">· ${s.trackers} trackers</span></span>`;
+
+/* MediaDetail.kt:793 the size chip. Phase 268 (FR-268-4): a film's file, a series' whole series. */
+const sizePill = d => {
+  const whole = d.kind === 'tv show' ? 'the whole series, every episode file counted once' : 'the file';
+  return `<span class="chip" id="size-pill" style="font-size:.75rem;" title="Size on disk — ${whole}">${d.size}</span>`;
+};
+
+const matchBadge = () => NOMATCH
+  ? `<span class="badge warn" id="match-badge">No TMDB match</span>`
+  : `<span class="badge ok" id="match-badge">TMDB matched</span>`;
+
+/* An option's facts line adds ONE fact the header does not carry today: a locked match. Today it is
+   visible only as the greyed Re-pull item's reason and the Identity card's Clear button — and a
+   locked match is exactly why the round's main button is disabled, so the reason has to be a fact.
+   Named in the report as an addition, not a removal. */
+const lockChip = () => LOCKED ? `<span class="badge warn" id="lock-chip" title="The next run leaves this match alone">🔒 Match locked</span>` : '';
+
+/* The seven chips, in the order the Kotlin emits them. `today` drops them straight into the
+   `.pagebar`; an option wraps them in ONE `.pb-facts` child — that wrapper is the round's one
+   structural change to the chips and the whole reason the header can be two rows. */
+function chips(d) {
+  const inner = matchBadge()
+    + lockChip()
+    + `<span class="audio-flags" id="audio-flags">${flags('Audio', d.audio)}</span>`
+    + `<span class="audio-flags" id="subtitle-flags">${flags('Subtitles', d.subs)}</span>`
+    + certBadge(d.cert)
+    + imdbPill(d.imdb)
+    + sizePill(d)
+    + (d.seeding ? `<span id="seeding-pill" style="cursor:pointer;" title="Click to open Seeding tab">${seedPill(d.seeding)}</span>` : `<span id="seeding-pill" style="display:none;"></span>`);
+  return (OPT === 'today' || OPT === '3') ? inner : `<div class="pb-facts">${inner}</div>`;
+}
+
+/* ─── the menus, each copied from its own builder ───────────────────────────────────────────────── */
+
+/* MediaDetail.kt:772 externalLinksItemsHtml — four on a film, five on a series */
+const linksItems = d => [
+  ['Open in Jellyfin', 'Library item in the Jellyfin web UI'],
+  ['Open in Ravilo',   'Title page in Ravilo Web'],
+  ['View on TMDB',     'themoviedb.org'],
+  ['View on IMDb',     'imdb.com'],
+].concat(d.kind === 'tv show' ? [['View on TheTVDB', 'thetvdb.com']] : [])
+ .map(([l, sub]) => `<a class="menu-item" href="#"><span class="mi-ic">↗</span><span>${l}<span class="mi-sub">${sub}</span></span></a>`).join('');
+
+/* MediaDetail.kt:3417 draw(menu: RefreshMenu) — server-pushed. These are processing FR-10.1's list
+   for a title, which is what the brief says must stay whole; the SHAPE (a `.mh` header, `.menu-item`
+   with `.mi-sub`, a disabled one with its reason, a `skips n` badge, a `.mfoot`) is the shipped one. */
+const refreshItems = d => [
+  ['Find new &amp; changed', 'Re-read the file and the folder', 0, true],
+  ['Metadata &amp; artwork', 'TMDB, artwork and the NFO', 2, true],
+].concat(d.kind === 'tv show' ? [['Intro &amp; credits', 'Chapter markers for every episode', 0, true]] : [])
+ .concat([
+  ['File health', 'Re-probe the container and the streams', 0, true],
+  ['Subtitles', 'Look for new subtitle files', 0, true],
+  ['Make files play directly', 'Off in Settings — nothing in it runs', 0, false],
+]).map(([n, sub, skips, live]) =>
+  `<div class="menu-item${live ? '' : ' dis'}"${live ? '' : ' aria-disabled="true"'}><div>${n}<span class="mi-sub">${sub}</span></div>${skips ? `<span class="badge flat">skips ${skips}</span>` : ''}</div>`
+).join('');
+const refreshBody = d =>
+  `<div class="mh">Run now, for this ${d.kind === 'tv show' ? 'series' : 'film'}</div>${refreshItems(d)}` +
+  `<div class="mfoot">Recommendations, Music and Audiobooks are not here — none of them applies to a ${d.kind === 'tv show' ? 'series' : 'film'}. <a href="#">Activity →</a></div>`;
+
+/* MediaDetail.kt:352 repullItemsHtml. `withIds` is the first copy only — no id may appear twice. */
+const repullJellyfin = withIds =>
+  `<div class="menu-item repull-jellyfin"${withIds ? ' id="repull-jellyfin-btn"' : ''}><span class="mi-ic">⟲</span><span>From Jellyfin…<span class="mi-sub">Re-discover name, path, IDs &amp; tracks</span></span></div>`;
+const repullTmdb = withIds => LOCKED
+  ? `<div class="menu-item repull-tmdb"${withIds ? ' id="repull-btn"' : ''} style="opacity:.45;cursor:not-allowed;"><span class="mi-ic">⟲</span><span>From TMDB<span class="mi-sub">🔒 Locked — use Find/fix match… to re-enable</span></span></div>`
+  : `<div class="menu-item repull-tmdb"${withIds ? ' id="repull-btn"' : ''}><span class="mi-ic">⟲</span><span>From TMDB<span class="mi-sub">Re-fetch metadata &amp; artwork</span></span></div>`;
+
+/* MediaDetail.kt:817 the save split, and the bare disabled button the page draws when NFO writing is
+   unavailable. Both are shipped, unchanged by every option. */
+const saveLabel = `<span class="pb-lab-full">Save &amp; sync to Jellyfin ↻</span><span class="pb-lab-min">Save &amp; sync ↻</span>`;
+const saveSplit = () => NFOOFF
+  ? `<button id="write-nfo-refresh-btn" class="btn primary" disabled title="NFO writing is unavailable — the media folder is read-only">${OPT === 'today' || OPT === '3' ? 'Save &amp; sync to Jellyfin ↻' : saveLabel}</button>`
+  : `<span class="split" id="save-split">
+       <button class="btn primary" id="write-nfo-refresh-btn">${OPT === 'today' || OPT === '3' ? 'Save &amp; sync to Jellyfin ↻' : saveLabel}</button>
+       <span class="btn primary split-caret menu-btn"><span class="caret">▾</span></span>
+       <div class="menu">
+         <div class="menu-item" id="write-nfo-refresh-btn-2"><span class="mi-ic">↻</span><span>Save &amp; sync to Jellyfin<span class="mi-sub">Write NFO &amp; artwork, then trigger a Jellyfin refresh</span></span></div>
+         <div class="menu-item" id="write-nfo-btn"><span class="mi-ic">↓</span><span>Save → disk<span class="mi-sub">Write NFO &amp; artwork only — no Jellyfin refresh</span></span></div>
+       </div>
+     </span>`;
+
+/* ─── THE ROUND'S NEW CHILDREN ──────────────────────────────────────────────────────────────────── */
+
+/* The Pull-from-TMDB button. It carries `repull-tmdb`, which is the class the shipped handler is
+   already wired to (MediaDetail.kt), so the build reuses the handler and moves the id onto the one
+   copy that is in the document. Its five states are the brief's. */
+function tmdbButton() {
+  if (PULLING)
+    return `<button class="btn pb-tmdb repull-tmdb" id="repull-btn" disabled><span class="mi-ic">⟲</span> Pulling…</button>`;
+  if (LOCKED)
+    return `<button class="btn pb-tmdb repull-tmdb" id="repull-btn" disabled aria-describedby="pb-why" title="🔒 The match is locked — use Find / fix match… to re-enable"><span class="mi-ic">⟲</span> <span class="pb-lab-full">Pull from TMDB</span><span class="pb-lab-min">Pull from TMDB</span></button>`;
+  if (NMDIS)
+    return `<button class="btn pb-tmdb repull-tmdb" id="repull-btn" disabled aria-describedby="pb-why" title="No TMDB match yet — use Find / fix match… first"><span class="mi-ic">⟲</span> Pull from TMDB</button>`;
+  if (NOMATCH)
+    return `<button class="btn pb-tmdb" id="find-match-btn"><span class="mi-ic">⌕</span> <span class="pb-lab-full">Find TMDB match…</span><span class="pb-lab-min">Find match…</span></button>`;
+  return `<button class="btn pb-tmdb repull-tmdb" id="repull-btn"><span class="mi-ic">⟲</span> <span class="pb-lab-full">Pull from TMDB</span><span class="pb-lab-min">Pull from TMDB</span></button>`;
+}
+
+/* processing FR-11 — a control that cannot act is shown, disabled, and gives its reason in one
+   sentence on hover, focus AND tap, and at ≤ 640 px the reason is a LINE UNDER ITS ROW, never a
+   popover. The `title=` above is the hover/focus half; this line is the tap half, and the round
+   draws it at both widths rather than inventing a second mechanism for the pointer. */
+function whyLine() {
+  if (LOCKED)  return `<div class="pb-why" id="pb-why"><span class="wi">🔒</span>The match is locked, so a pull would change nothing — use <a href="#">Find / fix match…</a> to re-enable it.</div>`;
+  if (NMDIS)   return `<div class="pb-why" id="pb-why">There is no TMDB match to pull from yet — use <a href="#">Find / fix match…</a> first.</div>`;
+  if (NFOOFF)  return `<div class="pb-why" id="pb-why"><span class="wi">⚠</span>NFO writing is unavailable — the media folder is read-only, so nothing can be saved or synced.</div>`;
+  return '';
+}
+
+/* The ⋯. Option 1 and Option 2 keep the shipped three-section shape; Option 3's desktop ⋯ holds only
+   From Jellyfin… and its phone ⋯ puts Pull from TMDB first, which is Option 3's whole phone answer.
+   ⚠ `pfx`/`pf-menu` go on the REFRESH SECTION, never on the ⋯ menu itself (app.css's ⚠). */
+function moreMenu(d) {
+  const sects = OPT === '3'
+    ? `<div class="pb-sect pb-sect-phone"><div class="mh">Pull</div><div class="menu-item repull-tmdb"><span class="mi-ic">⟲</span><span>Pull from TMDB<span class="mi-sub">Re-fetch metadata &amp; artwork</span></span></div></div>
+       <div class="pb-sect pb-sect-phone"><div class="mh">External links</div>${linksItems(d)}</div>
+       <div class="pb-sect pb-sect-phone pfx"><div class="pf-menu"><div class="mh">Refresh</div>${refreshItems(d)}</div></div>
+       <div class="pb-sect pb-always"><div class="mh">Re-pull</div>${repullJellyfin(false)}</div>`
+    : `<div class="pb-sect"><div class="mh">External links</div>${linksItems(d)}</div>
+       <div class="pb-sect pfx"><div class="pf-menu"><div class="mh">Refresh</div>${refreshItems(d)}<div class="mfoot">Recommendations, Music and Audiobooks are not here — none of them applies to a ${d.kind === 'tv show' ? 'series' : 'film'}.</div></div></div>
+       <div class="pb-sect"><div class="mh">Re-pull</div>${repullJellyfin(false)}</div>`;
+  return `<span class="menu-wrap pb-more" id="pb-more">
+      <span class="btn sm ghost menu-btn" title="More actions">⋯</span>
+      <div class="menu">${sects}</div>
+    </span>`;
+}
+
+/* Option 2's toolbar: one left-aligned row of named buttons under the facts line. On a phone it is
+   one line that scrolls sideways, with `more-l`/`more-r` doing the edge fade exactly as `.tabs2`
+   does since DEB-8242 FR-4 — the same two classes, set by the same two lines of Kotlin. */
+function toolbar(d) {
+  return `<div class="pb-tools" id="pb-tools">
+      ${tmdbButton()}
+      ${saveSplit()}
+      <span class="pb-tsep"></span>
+      <span class="menu-wrap pfx pb-refresh" id="refresh-menu">
+        <span class="btn sm menu-btn" id="refresh-menu-btn">Refresh <span class="caret">▾</span></span>
+        <div class="menu pf-menu refresh-body" id="refresh-menu-body">${refreshBody(d)}</div>
+      </span>
+      <span class="menu-wrap pb-links" id="links-menu">
+        <span class="btn sm menu-btn">External links <span class="caret">▾</span></span>
+        <div class="menu">${linksItems(d)}</div>
+      </span>
+      <button class="btn sm repull-jellyfin" id="repull-jellyfin-btn">From Jellyfin…</button>
+    </div>`;
+}
+
+/* ─── the pagebar, child for child ──────────────────────────────────────────────────────────────── */
+
+function pagebar(d) {
+  const back  = `<button id="back-btn" class="btn sm ghost">‹ Library</button>`;
+  const title = `<h2>${esc(d.title)} <span class="muted">(${d.year})</span></h2>`;
+
+  /* `today` — MediaDetail.kt:790, child for child and in order. Thirteen of them. */
+  if (OPT === 'today') return `<div class="pagebar">
+      ${back}
+      ${title}
+      ${chips(d)}
+      <span class="spacer"></span>
+      <span class="menu-wrap pb-links" id="links-menu">
+        <span class="btn sm ghost menu-btn">External links <span class="caret">▾</span></span>
+        <div class="menu">${linksItems(d)}</div>
+      </span>
+      <span class="menu-wrap pfx pb-refresh" id="refresh-menu">
+        <span class="btn sm primary menu-btn" id="refresh-menu-btn">Refresh <span class="caret">▾</span></span>
+        <div class="menu pf-menu refresh-body" id="refresh-menu-body">${refreshBody(d)}</div>
+      </span>
+      <span class="menu-wrap pb-repull" id="repull-menu">
+        <span class="btn sm ghost menu-btn">Re-pull <span class="caret">▾</span></span>
+        <div class="menu">${repullJellyfin(true)}${repullTmdb(true)}</div>
+      </span>
+      ${saveSplit()}
+      <span class="menu-wrap pb-more">
+        <span class="btn sm ghost menu-btn" title="More actions">⋯</span>
+        <div class="menu">
+          <div class="pb-sect"><div class="mh">External links</div>${linksItems(d)}</div>
+          <div class="pb-sect pfx"><div class="pf-menu"><div class="mh">Refresh</div>${refreshItems(d)}</div></div>
+          <div class="pb-sect"><div class="mh">Re-pull</div>${repullJellyfin(false)}${repullTmdb(false)}</div>
+        </div>
+      </span>
+    </div>`;
+
+  /* Option 1 — two named actions + ⋯, and a facts line. The chips are one child; the actions sit on
+     row 1 at every width and the facts fall to row 2 because `.pb-facts` has a 100 % flex basis. */
+  if (OPT === '1') return `<div class="pagebar">
+      ${back}
+      ${title}
+      <span class="spacer"></span>
+      <div class="pb-acts">${tmdbButton()}${saveSplit()}${moreMenu(d)}</div>
+      ${chips(d)}
+      ${whyLine()}
+    </div>`;
+
+  /* Option 2 — the toolbar row. The title row carries only the back button and the title; the facts
+     line is row 2 and the toolbar is row 3. No ⋯ at all: nothing is hidden on desktop. */
+  if (OPT === '2') return `<div class="pagebar">
+      ${back}
+      ${title}
+      <span class="spacer"></span>
+      ${chips(d)}
+      ${toolbar(d)}
+      ${whyLine()}
+    </div>`;
+
+  /* Option 3 — today's layout and today's chips. Three changes: Refresh loses its primary, Re-pull ▾
+     becomes a plain Pull from TMDB button, From Jellyfin… moves into a ⋯ (and on a phone Pull from
+     TMDB is the first item of that ⋯). */
+  return `<div class="pagebar">
+      ${back}
+      ${title}
+      ${chips(d)}
+      <span class="spacer"></span>
+      <span class="menu-wrap pb-links" id="links-menu">
+        <span class="btn sm ghost menu-btn">External links <span class="caret">▾</span></span>
+        <div class="menu">${linksItems(d)}</div>
+      </span>
+      <span class="menu-wrap pfx pb-refresh" id="refresh-menu">
+        <span class="btn sm ghost menu-btn" id="refresh-menu-btn">Refresh <span class="caret">▾</span></span>
+        <div class="menu pf-menu refresh-body" id="refresh-menu-body">${refreshBody(d)}</div>
+      </span>
+      ${tmdbButton()}
+      ${saveSplit()}
+      ${moreMenu(d)}
+      ${whyLine()}
+    </div>`;
+}
+
+/* MediaDetail.kt:3167 the drift banner — `.pnote w`, as it ships since the DEB-8246 promotion. It is
+   here because it is what the header pushes down, and it is the same on every option. */
+function banner(d) {
+  return `<div id="drift-banner"><div class="pnote w">
+      <span class="badge warn">⇄ Drift detected</span>
+      <div class="t">
+        <b style="font-size:.9rem;">Drift detected — ${d.kind === 'tv show' ? 'this series' : 'this film'} changed outside Jellystructure.</b>
+        <div class="tiny muted" style="margin-top:5px;line-height:1.6;">Someone edited this item in Jellyfin (or another tool touched the NFO). <b>${d.driftFields} fields</b> differ from your last write — Jellystructure is the source of truth, so re-assert to restore it.</div>
+        <div class="pill-row">
+          <button class="btn sm ghost">Review differences</button>
+          <button class="btn sm">Re-assert NFO → Jellyfin</button>
+        </div>
+      </div>
+      <span class="x">✕</span>
+    </div></div>`;
+}
+
+/* MediaDetail.kt:467 tabBarHtml — seven tabs, the film's and the series' orders differ. */
+const TABS = {
+  film:   [['overview','Overview'], ['tracks','Tracks &amp; subtitles'], ['seeding','Seeding'], ['artwork','Artwork'], ['cast','Cast &amp; crew'], ['nfo','NFO (raw)'], ['history','History']],
+  series: [['overview','Overview'], ['episodes','Seasons &amp; episodes'], ['seeding','Seeding'], ['artwork','Artwork'], ['cast','Cast &amp; crew'], ['nfo','NFO (raw)'], ['history','History']],
+};
+const tabBar = page =>
+  `<div class="tabs2" id="detail-tabs">` + TABS[page].map(([k, l]) =>
+    `<span${k === 'overview' ? ' class="on"' : ''} data-tab="${k}">${l}</span>`).join('') + `</div>`;
+
+/* ─── paint ─────────────────────────────────────────────────────────────────────────────────────── */
+
+const d = PAGE === 'series' ? D.series : D.film;
+document.getElementById('page-content').innerHTML =
+  pagebar(d) +
+  `<div id="detail-msg" style="display:none;margin-bottom:14px"></div>` +
+  banner(d) +
+  tabBar(PAGE) +
+  /* enough of the Overview panel to show what the header sits on top of */
+  `<div class="card" style="max-width:520px;"><h4 style="margin:0 0 10px;">Metadata</h4>
+     <div class="field"><label>Title</label><input class="input" value="${esc(d.title)}" style="width:100%;"></div>
+     <div class="field" style="margin-bottom:0;"><label>Overview</label><textarea class="input" rows="3" style="width:100%;resize:vertical;">A stand-in overview, long enough to wrap the way a real one does.</textarea></div>
+   </div>`;
+
+/* `?state=menu` — the ⋯ open (Options 1 and 3, and `today` at phone width). Option 2 has no ⋯, so
+   its `menu` frame opens Refresh ▾ from the toolbar instead, which is the equivalent question there:
+   where does the deepest menu this option still has go, and does it fit. Said in the report.
+   `.menu-wrap.open > .menu` is the shipped rule (wf.css:819). */
+if (MENU) {
+  /* Each option's `menu` frame opens the menu that answers "where did everything else go":
+       today, ≥ 641 px  → Re-pull ▾, because that is where Pull from TMDB lives today and the
+                          frame has to show the owner the two clicks he is comparing against;
+       today, ≤ 640 px  → the shipped ⋯ (FR-5);
+       Options 1 and 3  → the ⋯;
+       Option 2         → Refresh ▾ from the toolbar, the deepest menu it still has. */
+  /* Chosen from the OPTION and the width, never from `getComputedStyle`: `round.css` is appended as
+     a `<link>` by this harness and has not applied yet when this line runs, so a computed `display`
+     read here answers for the page WITHOUT the round — which silently opened Option 3's Refresh
+     menu instead of its ⋯ in one render. The same race as the edge fades below. */
+  const phone = window.innerWidth <= 640;
+  const w = OPT === '2' ? document.querySelector('#refresh-menu')
+          : (OPT === 'today' && !phone) ? document.querySelector('#repull-menu')
+          : document.querySelector('.pb-more');
+  if (w) w.classList.add('open');
+}
+
+/* DEB-8242 FR-4's two lines, which Option 2's toolbar reuses verbatim for its own sideways scroll:
+   `more-l` while there is strip to the left, `more-r` while there is more to the right. Set once
+   after paint, and on the strip's own `scroll` event. The same two lines the Kotlin already has for
+   `.tabs2` — Option 2 calls them on a second element, it does not invent a mechanism. */
+function edgeFades(el) {
+  if (!el) return;
+  const upd = () => {
+    el.classList.toggle('more-l', el.scrollLeft > 0);
+    el.classList.toggle('more-r', el.scrollLeft < el.scrollWidth - el.clientWidth - 1);
+  };
+  upd(); el.addEventListener('scroll', upd);
+}
+/* ⚠ Run them AFTER the stylesheets have applied. `round.css` is appended as a `<link>` by this
+   harness, so at the moment this script first runs `.pb-tools` is still a plain wrapping flex row:
+   `scrollWidth === clientWidth`, `more-r` is false, and the toolbar renders with no edge fade at
+   all — which is exactly how the first Option 2 render came out. In the product the Kotlin sets
+   these classes after it has painted into a page whose CSS is already there, so this is the
+   harness's race and not the option's. It is written down because the same two lines in the build
+   have to run after layout for the same reason. */
+const fade = () => { edgeFades(document.querySelector('.tabs2')); edgeFades(document.querySelector('.pb-tools')); };
+fade();
+window.addEventListener('load', () => requestAnimationFrame(fade));
+
+/* The active tab centred in the strip — shipped since DEB-8246 (`scrollLeft`, never
+   `scrollIntoView`, which scrolls the page too). Kept so the tab strip in these frames is the strip
+   the phone actually draws. */
+{
+  const strip = document.querySelector('.tabs2');
+  const on = strip && strip.querySelector('.on');
+  if (on && window.innerWidth <= 640)
+    strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+}
+</script>
+</body>
+</html>

@@ -48,9 +48,9 @@
 <div class="cv-head">
   <h1>Choose songs before Play all — the phone</h1>
   <p>Every play row in the <b>▾</b> carries a small <b>⋯</b> at its trailing end; the ⋯ closes the menu and
-  opens a bottom sheet listing the version types the row's songs actually have, each with a count and a
-  tick. <i>Play</i> plays the row's set minus the unticked types. A plain tap on the row still plays
-  everything.</p>
+  opens a bottom sheet listing <b>No version</b> — the normal songs, usually most of the set — and then the
+  version types the row's songs actually have, each with a count and a tick. <i>Play</i> plays the row's
+  set minus the unticked rows. A plain tap on the row still plays everything.</p>
   <p>Every count below is computed from <code>data.js</code> by the spec's own two functions — FR-3's row
   list and FR-4's filter — so no two pictures can disagree.</p>
 </div>
@@ -86,33 +86,41 @@
      o.off    the UNTICKED types (FR-5's stored set). []  = first open.
      o.verb   'play' | 'shuffle'
      o.state  undefined | 'loading' | — "no version at all" and "nothing left" are DERIVED, never
-              passed, so a picture cannot claim a state its own numbers contradict.
+              passed, so a picture cannot claim a state its own numbers contradict. Since D8 the
+              "no version at all" state needs no branch at all: it is the ordinary list holding the
+              No version row alone.
      o.tick   'check' (recommended) | 'switch' (the alternative, drawn with the shipped .ph-sw)
      o.dimOff true ⇒ an unticked row dims its chip (the brief's question in open point 2)
+     o.noneAs 'text' (recommended) | 'chip' (the neutral-outline-chip alternative, open point 1 of
+              the redraw, drawn with the shipped .rv-vm)
+     o.any    true ⇒ count with FR-4's SECOND reading (REPORT.md § 10), for the comparison frame
+              only. Never set on a frame the brief asked for.
      ======================================================================================= */
   function popup(o) {
     const lang = o.lang || 'en', s = S(lang);
     const set = C.SETS[o.set], off = o.off || [];
     const rows = C.rows(set);
-    const n = C.count(set, off), m = set.length;
+    const n = (o.any ? C.countAny : C.count)(set, off), m = set.length;
     const loading = o.state === 'loading';
-    const noVersion = !loading && rows.length === 0;
-    const nothingLeft = !loading && !noVersion && n === 0;
+    const nothingLeft = !loading && n === 0;
 
     /* the list is its own scrolling box so the count line and the button can never leave the
        screen — see round.css § 3c, which the ten-type stress frame forced */
     let body;
     if (loading) {
       body = '<div class="cv-busy"><div class="mp-pulse"><i></i><i></i><i></i></div></div>';
-    } else if (noVersion) {
-      body = '<div class="cv-nov">' + esc(s.none) + '</div>';
     } else {
-      body = '<div class="cv-list">' + rows.map(r => typeRow(r, off.indexOf(r.k) < 0, lang, o)).join('') + '</div>';
+      /* the hairline goes after the No version row and only when there is a typed row under it,
+         so the "No version alone" state draws no dangling separator */
+      body = '<div class="cv-list">' + rows.map((r, i) =>
+        typeRow(r, off.indexOf(r.k) < 0, lang, o)
+        + (r.k === 'none' && i < rows.length - 1 ? '<div class="cv-gap"></div>' : '')
+      ).join('') + '</div>';
     }
 
     const countLine = loading ? ''
       : '<div class="cv-cnt' + (nothingLeft ? ' cv-none-left' : '') + '">'
-        + esc(noVersion ? s.cnt(m, m) : (nothingLeft ? s.empty : s.cnt(n, m))) + '</div>';
+        + esc(nothingLeft ? s.empty : s.cnt(n, m)) + '</div>';
 
     const dead = loading || nothingLeft;
     const btn = '<button class="mu-shbtn' + (dead ? ' cv-off' : '') + '"' + (dead ? ' disabled' : '') + '>'
@@ -127,8 +135,22 @@
   }
 
   /* one type row: the chip as a song row draws it, the count in dim meta right after it, the tick
-     at the trailing end (open point 3's lean, accepted) */
+     at the trailing end (open point 3's lean, accepted).
+     The No version row (D8) is the same row with the same count and the same tick, and in the
+     chips' slot it carries PLAIN WORDS instead — no fill, no border, no hue, one type size up, in
+     the sheet's own ink. `noneAs: 'chip'` draws the alternative with the shipped .rv-vm. */
   function typeRow(r, on, lang, o) {
+    if (r.k === 'none') {
+      const label = o.noneAs === 'chip'
+        ? '<span class="rv-vb"><span class="rv-vm">' + esc(C.name('none', lang)) + '</span></span>'
+        : '<span class="cv-lbl">' + esc(C.name('none', lang)) + '</span>';
+      const tk = o.tick === 'switch'
+        ? '<span class="ph-sw' + (on ? ' on' : '') + '" style="margin-left:0"></span>'
+        : '<span class="cv-ck' + (on ? ' on' : '') + '">' + G.tick + '</span>';
+      return '<button class="mp-row cv-tr' + (o.noneAs === 'chip' ? '' : ' cv-nv') + '" role="checkbox" aria-checked="' + on + '">'
+        + label + '<span class="cv-n">' + esc(S(lang).songsN(r.n)) + '</span>'
+        + '<span class="cv-sp"></span>' + tk + '</button>';
+    }
     const t = C.T[r.k];
     const chip = '<span class="rv-vb"' + (o.dimOff && !on ? ' style="opacity:.42"' : '') + '>'
       + '<span class="rv-v" style="--c:' + t.c + '">' + esc(C.name(r.k, lang)) + '</span></span>';
@@ -270,7 +292,7 @@
   /* --- state 2: the popup for Oldest first, first time: everything ticked --- */
   out.push(frame({
     id: 's02-popup-first', lang: 'en',
-    cap: 'State 2 — the popup for <b>Oldest first</b>, first time for this artist: every type ticked, <b>52 of 52 songs</b>, the button reads Play. Five rows, in 292\'s order: Live, Remix, Acoustic, Session, Interlude — the five the set has, of the ten that exist.',
+    cap: 'State 2 — the popup for <b>Oldest first</b>, first time for this artist: everything ticked, <b>52 of 52 songs</b>, the button reads Play. <b>No version 33 first</b> — the normal songs, two thirds of the set — then a hairline, then the five types the set has, in 292\'s order: Live, Remix, Acoustic, Session, Interlude. Six rows, and only the first of them is words rather than a chip.',
     page: artistPage('en', ''),
     sheet: popup({ set: 'artist', off: [], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, tick: 'check' })
   }));
@@ -278,7 +300,7 @@
   /* --- state 3: the same popup, remembered --- */
   out.push(frame({
     id: 's03-popup-remembered', lang: 'en',
-    cap: 'State 3 — the same popup with <b>Live, Remix and Interlude</b> unticked, as FR-5 remembered them: <b>34 of 52 songs</b>. Live\'s own count is 9, not 7: FR-4 counts the two Session-only songs under Live as well, and unticking Live leaves them out too.',
+    cap: 'State 3 — the same popup with <b>Live, Remix and Interlude</b> unticked, as FR-5 remembered them, and <b>No version still ticked</b>: <b>34 of 52 songs</b> — the 33 normal songs and the one Acoustic that is not also Live. Live\'s own count is 9, not 7: FR-4 counts the two Session-only songs under Live as well, and unticking Live leaves them out too.',
     page: artistPage('en', ''),
     sheet: popup({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, tick: 'check' })
   }));
@@ -301,7 +323,7 @@
   /* --- state 6: the popup for Shuffle + extras --- */
   out.push(frame({
     id: 's06-popup-shuffle-extras', lang: 'en',
-    cap: 'State 6 — the popup for <b>Shuffle + extras</b> on <i>Low Tide Radio</i>: Demo 1, Acoustic 1, Interlude 2 — the extras\' Demo is why this row\'s list is longer than Play album\'s. First open for this album, so <b>14 of 14 songs</b>, and the button reads <b>Shuffle</b>, not Play.',
+    cap: 'State 6 — the popup for <b>Shuffle + extras</b> on <i>Low Tide Radio</i>: <b>No version 10</b>, then Demo 1, Acoustic 1, Interlude 2 — the extras\' Demo is why this row\'s list is longer than Play album\'s. First open for this album, so <b>14 of 14 songs</b>, and the button reads <b>Shuffle</b>, not Play. The shortest list the redraw produces, and the one where the hairline does the most work: four rows, one of them a different kind of thing.',
     page: albumPage('low-tide-radio', 'en', ''),
     sheet: popup({ set: 'ltr-extras', off: [], verb: 'shuffle', title: S('en').shufExtras, under: 'Low Tide Radio', tick: 'check' })
   }));
@@ -309,7 +331,7 @@
   /* --- state 7: no version at all --- */
   out.push(frame({
     id: 's07-popup-no-version', lang: 'en',
-    cap: 'State 7 — the popup for <b>Play album</b> on <i>Winter Ledger</i>: not one of its 11 songs has a version, so the sentence stands in place of the type rows and the button plays the whole album. The count line still reads 11 of 11 — nothing is filtered, and a popup with no number at all looked broken.',
+    cap: 'State 7 — the popup for <b>Play album</b> on <i>Winter Ledger</i>: not one of its 11 songs has a version, so the popup holds <b>the No version row alone</b>, ticked, <i>11 songs</i>, and the count line reads <b>11 of 11 songs</b> (D7, D8). The sentence this state used to carry is gone with <code>music.filter.none</code>, and no hairline is drawn — there is nothing under it to separate. Unticking the one row leaves nothing, which is state 8\'s treatment.',
     page: albumPage('winter-ledger', 'en', ''),
     sheet: popup({ set: 'wl-album', off: [], verb: 'play', title: S('en').playAlbum, under: 'Winter Ledger', tick: 'check' })
   }));
@@ -317,7 +339,7 @@
   /* --- state 8: nothing left --- */
   out.push(frame({
     id: 's08-popup-nothing-left', lang: 'en',
-    cap: 'State 8 — <i>Harbour Sessions</i> is a live album: all 10 songs are Live, and unticking Live leaves none. The count line reads <b>Nothing left to play</b> in full ink and the button is shown and dead. One row, one tick, and the whole album gone — the clearest case for the count line being there at all.',
+    cap: 'State 8 — <i>Harbour Sessions</i> is a live album: all 10 songs are Live, so <b>it has no No version row at all</b> and the redraw does not change it. Unticking Live leaves none; the count line reads <b>Nothing left to play</b> in full ink and the button is shown and dead. One row, one tick, and the whole album gone — the clearest case for the count line being there at all.',
     page: albumPage('harbour-sessions', 'en', ''),
     sheet: popup({ set: 'hs-album', off: ['live'], verb: 'play', title: S('en').playAlbum, under: 'Harbour Sessions', tick: 'check' })
   }));
@@ -325,14 +347,44 @@
   /* --- state 9: 360 dp, Danish, state 3's data --- */
   out.push(frame({
     id: 's09-popup-da-360', w: 360, lang: 'da',
-    cap: 'State 9 · 360 dp, Danish — state 3 in the narrow frame. <i>Ældste først</i> is the shipped <code>browse.sort.oldest</code>; <i>Mellemspil</i> is the shipped <code>ver.interlude</code> and the longest chip of the five. The count line is the spec\'s draft <i>34 af 52 sange</i>.',
+    cap: 'State 9 · 360 dp, Danish — state 3 in the narrow frame. <i>Ældste først</i> is the shipped <code>browse.sort.oldest</code>; <i>Mellemspil</i> is the shipped <code>ver.interlude</code> and the longest chip of the five. <b><i>Ingen version</i></b> is the spec\'s <code>ver.none</code> draft and the longest label in the list — 13 characters at 14 px against 360 dp, with the count and the tick beside it. The count line is the draft <i>34 af 52 sange</i>.',
     page: artistPage('da', ''),
     sheet: popup({ set: 'artist', off: ['live', 'remix', 'interlude'], verb: 'play', lang: 'da', title: S('da').oldest, under: C.ARTIST.name, tick: 'check' })
+  }));
+
+  /* --- state 13: only the live songs — D8's reverse case, the whole point of the redraw ---
+     No version and every type but Live unticked. The count is COMPUTED by FR-4, like every other
+     number in this round, and it comes out 6, not the brief's 9: FR-4's last bullet leaves out the
+     one Live + Acoustic song (Acoustic is unticked) and both Session-only songs (Session is
+     unticked), even though the Live row counts all three. See REPORT.md § 10 — the brief's own two
+     numbers need opposite readings of FR-4 and only this state puts that on screen. */
+  const OFF13 = ['none'].concat(C.ORDER.filter(k => k !== 'live'));
+  out.push(frame({
+    id: 's13-popup-only-live', lang: 'en',
+    cap: 'State 13 — <b>only the live songs</b>. <i>Oldest first</i> on Lena Vík with <b>No version and every type but Live unticked</b>: one ticked row in a list of six, and the count line reads <b>6 of 52 songs</b>. This is the reverse of the owner\'s first case and it only became possible with D8 — before the No version row the 33 normal songs always played, so "only the live songs" could not be asked for. <b>The brief says 9; FR-4 computes 6</b>, and the gap is visible in the picture: the Live row says <i>9 songs</i> directly above a count line that says 6. See the report\'s § 10 and <code>c7</code>.',
+    page: artistPage('en', ''),
+    sheet: popup({ set: 'artist', off: OFF13, verb: 'play', title: S('en').oldest, under: C.ARTIST.name, tick: 'check' })
   }));
 
   /* =======================================================================================
      THE OPEN POINTS — one frame per alternative, so the choice can be read off the pictures
      ======================================================================================= */
+
+  /* the redraw's open point 1 — the No version label as a neutral outline chip */
+  out.push(frame({
+    id: 'c6-none-chip', lang: 'en',
+    cap: 'Redraw open point 1 · the alternative — <b>No version as a neutral outline chip</b>, drawn with the shipped <code>.rv-vm</code> (the "+2" overflow mark, the one hueless chip the version strip already has) and no new rule at all. Same data as state 2, so it diffs against it directly. At chip size, chip weight and chip radius inside a column of chips, it reads as an eleventh badge — a badge for not having a badge — and the hairline is then the only thing saying otherwise.',
+    page: artistPage('en', ''),
+    sheet: popup({ set: 'artist', off: [], verb: 'play', title: S('en').oldest, under: C.ARTIST.name, tick: 'check', noneAs: 'chip' })
+  }));
+
+  /* FR-4's second reading, on state 13's ticks — the brief's and the acceptance list's number */
+  out.push(frame({
+    id: 'c7-only-live-any-reading', lang: 'en',
+    cap: 'Open · state 13 under <b>FR-4\'s second reading</b> — a song plays when <i>at least one</i> of its types is ticked (Session matching Live), which is what the brief\'s <b>9 of 52</b> and the spec\'s own acceptance line ("only songs with a Live or Session chip play") both require. Identical ticks, identical rows: only the count line differs. It agrees with the Live row\'s own 9, but under the same rule <b>state 3 would read 37, not the brief\'s 34</b>. One of the two numbers has to move; which one is not mine. See REPORT.md § 10.',
+    page: artistPage('en', ''),
+    sheet: popup({ set: 'artist', off: OFF13, verb: 'play', title: S('en').oldest, under: C.ARTIST.name, tick: 'check', any: true })
+  }));
 
   /* open point 1 — C1: the ⋯ with space only, no hairline */
   out.push(frame({
@@ -360,7 +412,7 @@
   /* the worst case for the sheet's height: all ten types present */
   out.push(frame({
     id: 'stress-ten-types', w: 360, lang: 'da',
-    cap: 'Stress · 360 dp, Danish — a set holding <b>all ten</b> types, which no stand-in release does. <code>.mp-sheet</code> is capped at 78 % of the screen and scrolls; drawn to show where the count line and the button land when the list is at its longest.',
+    cap: 'Stress · 360 dp, Danish — a set holding <b>all ten</b> types plus songs with none, which no stand-in release does: <b>eleven rows</b>, the longest list the popup can ever hold. <code>.mp-sheet</code> is capped at 78 % of the screen and only the list scrolls, so the count line and the <b>button stay in sight</b> with the eleventh row present — the check the redraw was asked to repeat. The No version row is at the top of the scrolling list, so it scrolls away like any other row.',
     page: artistPage('da', ''),
     sheet: (function () {
       C.SETS['__ten'] = C.ORDER.map(k => ({ v: [k] })).concat(Array.from({ length: 6 }, () => ({ v: [] })));

@@ -6,7 +6,9 @@ Surfaces: Ravilo music mode on the **phone** (412 dp, plus one 360 dp frame) and
 album page, so none of them is in this round.
 Kind: **product design** — it ships in every instance, so it lands under `design/incoming/`.
 
-22 PNGs in `png/`: 13 phone (`choose-versions-phone-*`), 9 desktop (`choose-versions-desk-*`).
+25 PNGs in `png/`: 16 phone (`choose-versions-phone-*`), 9 desktop (`choose-versions-desk-*`).
+**§ 9 is the first follow-up; § 10 is the *No version* redraw (D8) and is the current state of the
+round.**
 Sources: `data.js`, `round.css`, `frames-phone.html`, `frames-desktop.html`, `directions.html`.
 Every count in every picture is computed from `data.js` by the spec's own two functions — FR-3's row
 list and FR-4's filter — so no two pictures can disagree with each other or with this report.
@@ -247,3 +249,116 @@ unchanged; the names on DEB-8580's comment are the old ones.
 
 **Everything else in `png/` is byte-identical** except `c5-dialog-desk`, which draws the same focused
 row and therefore the same new ring.
+
+---
+
+## 10. The redraw — a *No version* row, 2026-12-14
+
+The owner, on this round's pictures (D8): *"show clearly that some songs have no version (basically
+all normal songs) and these should also be possible to check/uncheck."* The spec was revised at
+`c548af6a5` and the round redrawn in the same folder, with the same stylesheets, the same stand-ins
+and the same four picks. **25 PNGs now: 16 phone, 9 desktop.** Three are new.
+
+### 10a · How *No version* reads — your lean, taken
+
+**Plain words, in the chips' slot, with a hairline under the row.** Sora 14 px 600 in `--ink`
+(13.5 px on the desktop popover), no fill, no border, no hue. The typed rows are a column of small
+coloured pills; this one is the only label in the popup that is *words*, so the difference is the
+first thing the popup says and it needs no second signal to say it. The hairline is the round's own
+menu separator — 1 px `--line-2` with 6 px of air (5 px on the desktop) — and the row below it drops
+its own `.mp-row` border, so the group break is **one** line rather than two 6 px apart.
+
+The alternative is drawn and it loses: **`c6-none-chip`**, the neutral outline chip, using the
+shipped `.rv-vm` — the version strip's own hueless *"+2"* overflow mark — and therefore no new rule
+at all. The picture is the argument. At chip size, chip weight and chip radius inside a column of
+chips, a chip is a badge, whatever colour it is or is not; it reads as an eleventh badge, a badge for
+not having a badge, and the hairline is then the only thing saying otherwise. Exactly the risk you
+named.
+
+**First, not last** — the spec's order, and the pictures agree rather than argue. It is 33 of 52 on
+the artist and 10 of 14 on the album, the largest row in the list every time; and on the phone only
+the list scrolls, so last would put the biggest group below the fold in the eleven-row case. The
+admin's Version facet lists it last, but that is a facet in a filter sidebar, not the first thing a
+viewer reads before pressing *Play*.
+
+### 10b · ⚠ The number the brief asks for in state 13 is not the number FR-4 computes
+
+**This is the one thing in the redraw that needs an answer before the Kotlin.**
+
+The brief's state 13 — *No version* and every type but *Live* unticked — says **9 of 52**. Every
+number in this round is computed from `data.js` by the spec's own two functions, and FR-4 computes
+**6**. The two differ because FR-4 has two readings and the brief uses both:
+
+- **FR-4 as written** (its last bullet): *"A song with two types is left out when either one is
+  unticked"*, and *"Session unticked leaves out only songs with `session`"*. Under that, with only
+  *Live* ticked, the one *Live + Acoustic* song is out (Acoustic is unticked) and both Session-only
+  songs are out (Session is unticked). **6 of 52.**
+- **The reading the brief's 9 needs**, and the one the spec's own acceptance list states — *"Untick
+  No version and every type but Live… Only songs with a Live or Session chip play"* — is that a song
+  plays when **at least one** of its types is ticked, with Session matching Live (FR-292-4).
+  **9 of 52.**
+
+**The brief's own two states need opposite rules.** State 3 (*Live, Remix, Interlude* unticked) is
+given as **34 of 52**, which only the as-written reading produces; under the any-one-ticked reading
+the same ticks give **37**, because the *Live + Acoustic* song and the two Session songs would come
+back. So this is not a typo in one number — one of the two rules has to go, and both states move
+with it.
+
+`s13-popup-only-live` is drawn **as FR-4 is written (6 of 52)**, like every other frame in the round,
+and `c7-only-live-any-reading` is the identical popup under the other reading (**9 of 52**) so the
+two can be compared directly. **Which rule is right is a spec call, not mine.** What the picture adds
+is that under the as-written reading the popup contradicts itself on screen: the *Live* row says
+*9 songs* and the count line four rows below says *6*.
+
+My reading of the owner's ask, for what it is worth as information rather than a decision: he asked
+for *"only the live songs"*, and the *Live* row's own count of 9 is the number he would be looking
+at. But that is the thing to put to whoever owns FR-4.
+
+### 10c · What else only the pictures showed
+
+1. **The desktop group hairline would have drawn twice.** `.cv-gap + .cv-tr { border-top: 0 }` is
+   (0,2,1); `.dx-win .cv-body .cv-tr`'s own border is (0,3,1) and **wins**, so the break rendered as
+   two lines 5 px apart in the popover while the phone showed one. Now scoped as
+   `.dx-win .cv-body .cv-gap + .cv-tr`. **Third time this round has lost to production specificity**
+   — the ⋯ in § 2.1, `.dx-pam .mi`, and now this. It is the standing cost of linking production CSS
+   instead of copying it, and still the right trade.
+2. **Every emphasised phrase in a caption was being drawn as an uppercase monospace heading.**
+   `.cv-cap b` matched the frame-id line *and* every inline `<b>` in the caption's sentence, so a
+   two-line caption broke into four with two headings in it — on every frame in the round, since the
+   first render. Fixed to `.cv-cap > b`. Canvas only, never promoted, but it is what the owner and
+   you read under each picture.
+3. **The "no version at all" state got simpler, not more complex.** It needed a branch, a sentence, a
+   string and a CSS block; it is now the ordinary list holding one row. `.cv-nov` is deleted,
+   `music.filter.none` is gone from `data.js` and from the directions doc, and `s07`/`s07d` draw a
+   popup noticeably shorter than the one they replace. **One fewer state and one fewer string than
+   the first round drew.**
+4. **Eleven rows still leave the button in sight.** `stress-ten-types` now holds all ten types *plus*
+   *No version*. The sheet's flex column (§ 2.3 / `round.css` § 3c) does its job: seven rows are
+   visible, the list scrolls, and the count line and the button do not move. The *No version* row is
+   at the top of the scrolling list, so it scrolls away like any other row — which is right, since it
+   is the ticks and the count line that carry the state, not the row's presence on screen.
+5. **360 dp Danish holds.** *Ingen version* (13 characters at 14 px) is now the longest label in the
+   list, longer than *Mellemspil*'s chip. Six rows, the count line and the button all fit in a
+   360 × 780 frame with no scroll at all (`s09`).
+6. **The unticked *No version* row keeps its full ink** (`s13`), which is the same call as "no chip
+   dimming" (§ 1, point 2b): the label is the row's name and the tick is the state.
+
+### 10d · Frames
+
+**New:** `s13-popup-only-live`, `c6-none-chip`, `c7-only-live-any-reading`.
+**Redrawn with the new row:** `s02`, `s02d`, `s03`, `s06`, `s06d`, `s07`, `s07d`, `s09`, `s11`,
+`c3-switch`, `c4-dim-chip`, `c5-dialog-desk`, `stress-ten-types`.
+**Unchanged in substance** (re-rendered, captions only): `s01`, `s05`, `s08`, `s08d`, `s10`, `s12`,
+`c1`, `s04`, `s04d`. *Harbour Sessions* is all Live, so it has no *No version* row and state 8 is
+untouched — though since D8 the artist set **can** be emptied too, which `s08d`'s caption now says.
+
+### 10e · Still open
+
+1. **§ 10b — 6 or 9.** The only blocking one. FR-4's last bullet and the acceptance list disagree,
+   and the brief's own states 3 and 13 need opposite answers.
+2. **The chip alternative**, if you or the owner want it over the plain text — `c6-none-chip` is the
+   picture.
+
+Nothing was dropped from the redraw's inputs: no `STATUS.md`, nothing under `specs/research-reports/`,
+`scripts/` or `CLAUDE.md` turned up in them. No network reference in anything that lands. Still a
+**product design** round, still under `design/incoming/`.

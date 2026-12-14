@@ -80,6 +80,34 @@
    margin .rv-vb carries on a song row is dropped here and nowhere else */
 .cv-tr .rv-vb { margin-left: 0; flex: none; }
 
+/* ---- 2b. The No version row (FR-3 step 2, D8) — RECOMMENDED -------------------------------
+   "Its label is not a version chip, because it is not a version: the round draws how it reads apart
+   from the chips." So it reads apart in the one way nothing else in the popup does: it is the only
+   row whose label is WORDS. Same row, same count, same checkbox, same place in the row — but in
+   the chips' slot there is plain text in the sheet's own heading ink and the sheet's own type size,
+   with no fill, no border and no hue. The typed rows are a column of small coloured pills; this one
+   is a sentence fragment. At a glance the difference is the first thing in the popup, which is what
+   D8 asks for ("show clearly that some songs have no version").
+   Deliberately NOT: a neutral outline chip. It is drawn in c6-none-chip with the shipped .rv-vm —
+   the "+2" overflow mark, the one neutral chip the strip already has — and the picture is the
+   argument: at chip size and chip weight inside a column of chips, a chip is a badge, whatever its
+   colour is or is not. */
+.cv-tr.cv-nv .cv-lbl {
+  flex: none; font-family: 'Sora', sans-serif; font-size: 14px; font-weight: 600;
+  letter-spacing: -.005em; line-height: 1; color: var(--ink); white-space: nowrap;
+}
+/* ...and the hairline, which says the rest of the list is a different KIND of thing. It is the
+   round's own menu separator (§ 1, .cv-sep: 1 px var(--line-2) with air on both sides), so the two
+   group breaks this work introduces are one hairline, not two inventions. The row below it drops
+   its own .mp-row border-top, or the break reads as two lines 6 px apart rather than as one.
+   The two selectors below are not one: `.dx-win .cv-body .cv-tr` sets the desktop row's border at
+   (0,3,1), so `.cv-body .cv-gap + .cv-tr` at (0,2,1) would LOSE and the desktop break would quietly
+   draw as two lines. Same trap as the ⋯ in § 1 — a round that links production CSS inherits its
+   specificity, and this round has now hit it twice. */
+.cv-gap { height: 1px; margin: 6px 0; background: var(--line-2); }
+.cv-list .cv-gap + .cv-tr { border-top: 0; }
+.dx-win .cv-body .cv-gap + .cv-tr { border-top: 0; }
+
 /* ---- 3. The tick (open point 2) -------------------------------------------------------------
    A rounded square, 22 px, radius 6 — the chip's 5 and .mp-bdg's 6, not the 10 px control radius:
    at 22 px a 10 px radius is a circle, and a circle is a radio button's shape. Accent fill with a
@@ -136,12 +164,11 @@
    wrong, the viewer has simply unticked everything. It reads in --ink so it is the thing you
    notice, and the dead button next to it says what it costs. */
 .cv-cnt.cv-none-left { color: var(--ink); }
-/* "None of these songs has a version." stands in place of the type rows (FR-3), so it carries the
-   list's own top border and the sheet's body padding. */
-.cv-nov {
-  padding: 22px 20px; border-top: 1px solid var(--line);
-  font-family: 'Sora', sans-serif; font-size: 14px; line-height: 1.5; color: var(--ink-soft);
-}
+/* THE "no version at all" STATE NEEDS NO RULE OF ITS OWN ANY MORE (D8). It was a sentence in place
+   of the type rows (`music.filter.none`, and a .cv-nov block here); it is now the No version row
+   alone, ticked, with its count and its checkbox — so it is the ordinary list with one row in it,
+   and unticking it is what empties the set. One fewer state, one fewer string, and the row the
+   viewer can act on instead of a sentence they cannot. */
 /* Loading: the music mode's busy indicator in place of the type rows. The music mode's busy
    indicator is .mp-pulse — three dots — not a ring; see REPORT.md § 7. */
 .cv-busy { display: flex; align-items: center; justify-content: center; min-height: 168px; border-top: 1px solid var(--line); }
@@ -202,8 +229,11 @@
 }
 .dx-win[data-skin="noir"] .cv-body .cv-go { background: var(--ink); color: var(--bg); }
 .dx-win .cv-body .cv-go.cv-off { background: rgba(var(--fg), .10); color: var(--ink-dim); cursor: default; }
-.dx-win .cv-body .cv-nov { padding: 16px 14px; font-size: 13px; }
 .dx-win .cv-body .cv-busy { min-height: 120px; }
+/* the No version row at the popover's smaller scale: the popover's own row type size (13.5 px), not
+   the phone's 14 — the same one step above the 10.5 px chips that the phone draws */
+.dx-win .cv-body .cv-tr.cv-nv .cv-lbl { font-size: 13.5px; }
+.dx-win .cv-body .cv-gap { margin: 5px 0; }
 /* The artist page's split on the desktop. The shipped .dx-pa pill is 28 px and belongs to a page
    HEAD; the artist page's actions are .btns > .bt at 38 px (desktop-directions.css:97). So the
    split is made out of .bt itself — same height, same radius, the same 1 px var(--line-2) divider
@@ -264,7 +294,12 @@ html.cv-canvas body {
 .cv-canvas .cv-set { display: flex; flex-wrap: wrap; gap: 30px 26px; align-items: flex-start; }
 .cv-canvas .frame { position: relative; }
 .cv-canvas .cv-cap { margin: 0 0 9px; max-width: 420px; }
-.cv-canvas .cv-cap b { display: block; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #262a35; }
+/* FOUND BY LOOKING, in the redraw. This was `.cv-cap b`, which also matched every <b> INSIDE a
+   caption's sentence — so each emphasised phrase was pulled out onto its own line as an uppercase
+   monospace block, and a two-line caption read as four lines with two headings in it. The child
+   combinator keeps the frame-id line and lets emphasis be emphasis. */
+.cv-canvas .cv-cap > b { display: block; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #262a35; }
+.cv-canvas .cv-cap span b { font-weight: 700; color: inherit; }
 .cv-canvas .cv-cap span { display: block; font-size: 13px; line-height: 1.4; color: #12141b; margin-top: 3px; }
 
 /* the brief's "one 360 dp frame" — the shipped bezel is Pixel 9 412 × 915 only */

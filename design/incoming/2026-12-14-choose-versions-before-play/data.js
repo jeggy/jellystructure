@@ -27,6 +27,13 @@
   const T = {}; TYPES.forEach(t => T[t.k] = t);
   const ORDER = TYPES.map(t => t.k);
 
+  /* ---- No version (ver.none) — D8, 2026-12-14 -------------------------------------------------
+     The songs with no type this app knows: "basically all normal songs". It is NOT one of TYPES —
+     it has no colour, no 292 order position and no chip — and it is deliberately kept out of T and
+     ORDER so that nothing can draw it as an eleventh badge by accident. It is prepended to the row
+     list by rows() and stored as the key `none` by FR-5. */
+  const NONE = { k: 'none', en: 'No version', da: 'Ingen version', fo: 'Eingin útgáva' };
+
   /* ---- the sets ------------------------------------------------------------------------------
      A set is an array of songs; a song is its `v` (its `versions` keys, in 292's order). Titles are
      only needed where a song is actually drawn, and no song row appears in this round — the popup
@@ -35,7 +42,8 @@
 
      THE ARTIST SET (52). The brief's FR-3 counts are Live 9 (7 with a Live chip + 2 with Session
      only), Remix 5, Acoustic 2 (one of them also Live), Session 2, Interlude 4. That is 19 songs
-     carrying a type and 33 carrying none. See REPORT.md § 7: the brief's release list sums to 52
+     carrying a type and 33 carrying none — which is the No version row's own count (D8).
+     See REPORT.md § 7: the brief's release list sums to 52
      with ten all-Live tracks and five all-Remix ones, which cannot also be Live 9 / Remix 5 — the
      FR-3 counts are what FR-3 governs, so they are what is drawn. */
   const rep = (n, v) => Array.from({ length: n }, () => ({ v: v.slice() }));
@@ -59,23 +67,30 @@
     'hs-album': rep(10, ['live'])
   };
 
-  /* ---- FR-3 step 2: one row per type that at least one song in the set has ---------------------
-     In 292's order. FR-4: Live's count includes every song whose versions holds `session`, so the
-     Live row's number can be larger than the number of Live chips. A key the app does not know is
-     not listed — modelled by ORDER being the only source of rows. */
+  /* ---- FR-3 step 2 and step 3: the row list ----------------------------------------------------
+     FIRST a No version row, when at least one song in the set has no type this app knows (D8), with
+     the same count and checkbox as a type row. THEN one row per type that at least one song has, in
+     292's order. FR-4: Live's count includes every song whose versions holds `session`, so the Live
+     row's number can be larger than the number of Live chips. A key the app does not know is not
+     listed — ORDER is the only source of type rows, and a song whose keys are all unknown falls
+     into No version, which is what `noKind` models. */
+  const noKind = s => !s.v.filter(k => ORDER.indexOf(k) >= 0).length;
   function rows(set) {
-    return ORDER.map(k => {
+    const none = set.filter(noKind).length;
+    const typed = ORDER.map(k => {
       const n = set.filter(s => s.v.indexOf(k) >= 0 || (k === 'live' && s.v.indexOf('session') >= 0)).length;
       return n ? { k: k, n: n } : null;
     }).filter(Boolean);
+    return (none ? [{ k: 'none', n: none }] : []).concat(typed);
   }
 
   /* ---- FR-4: a song plays unless one of its types is unticked ---------------------------------
-     `off` is the UNTICKED set (what FR-5 stores). A song with no type always plays. Live unticked
-     also leaves out every song whose versions holds `session`; Session unticked leaves out only
-     those. A song with two types is out when either one is unticked. */
+     `off` is the UNTICKED set (what FR-5 stores; No version is stored as `none`). A song with no
+     known type plays only while No version is ticked (D8). Live unticked also leaves out every song
+     whose versions holds `session`; Session unticked leaves out only those. A song with two types
+     is out when EITHER one is unticked — FR-4's last bullet. */
   function plays(song, off) {
-    if (!song.v.length) return true;
+    if (noKind(song)) return off.indexOf('none') < 0;
     for (const k of song.v) {
       if (off.indexOf(k) >= 0) return false;
       if (k === 'session' && off.indexOf('live') >= 0) return false;
@@ -83,6 +98,18 @@
     return true;
   }
   const count = (set, off) => set.filter(s => plays(s, off)).length;
+
+  /* ---- THE SECOND READING OF FR-4, drawn for comparison only (REPORT.md § 10) ------------------
+     The brief's state 13 asks for "9 of 52" and the spec's own acceptance list says "only songs
+     with a Live or Session chip play", which is an ANY-of-its-ticked-types rule: a song plays when
+     at least one of its types is ticked, with Session matching Live (FR-292-4). That is not what
+     FR-4's last bullet says, and the two differ only for songs carrying more than one type — which
+     only state 13 puts on screen. Both are drawn, neither is picked here. */
+  function playsAny(song, off) {
+    if (noKind(song)) return off.indexOf('none') < 0;
+    return song.v.some(k => off.indexOf(k) < 0 || (k === 'session' && off.indexOf('live') < 0));
+  }
+  const countAny = (set, off) => set.filter(s => playsAny(s, off)).length;
 
   /* ---- strings -------------------------------------------------------------------------------
      Every string below is either a shipped i18n value (quoted, with its key) or one of the spec's
@@ -100,7 +127,7 @@
       shufExtras: 'Shuffle + extras',    // ed.shuffle_extras
       morePlay: 'More ways to play',     // ed.more_play
       chooseSongs: 'Choose songs',       // music.filter.open      (new)
-      none: 'None of these songs has a version.', // music.filter.none  (new)
+      verNone: NONE.en,                  // ver.none               (new, D8)
       empty: 'Nothing left to play',              // music.filter.empty (new)
       cnt: (n, m) => n + ' of ' + m + ' songs',   // music.filter.count (new)
       songsN: n => (n === 1 ? '1 song' : n + ' songs'), // music.songs_one / music.songs_n
@@ -114,7 +141,7 @@
       playAlbum: 'Afspil album', playExtras: 'Afspil album + ekstra', shufExtras: 'Bland + ekstra',
       morePlay: 'Flere måder at afspille',
       chooseSongs: 'Vælg sange',
-      none: 'Ingen af disse sange har en version.',
+      verNone: NONE.da,
       empty: 'Intet tilbage at afspille',
       cnt: (n, m) => n + ' af ' + m + ' sange',
       songsN: n => (n === 1 ? '1 sang' : n + ' sange'),
@@ -144,10 +171,10 @@
   const initials = n => String(n).replace(/[^\p{L}\s]/gu, '').split(/\s+/).filter(Boolean).map(s => s[0]).slice(0, 2).join('').toUpperCase();
 
   window.CV = {
-    TYPES: TYPES, T: T, ORDER: ORDER, SETS: SETS, S: S,
+    TYPES: TYPES, T: T, ORDER: ORDER, NONE: NONE, SETS: SETS, S: S,
     ARTIST: ARTIST, VIEWER: VIEWER, RELEASES: RELEASES, byRelease: byRelease,
-    rows: rows, plays: plays, count: count,
-    name: (k, lang) => T[k][lang || 'en'],
+    rows: rows, plays: plays, count: count, playsAny: playsAny, countAny: countAny,
+    name: (k, lang) => (k === 'none' ? NONE : T[k])[lang || 'en'],
     wordmarkStyle: wordmarkStyle, artistStyle: artistStyle, initials: initials
   };
 })();

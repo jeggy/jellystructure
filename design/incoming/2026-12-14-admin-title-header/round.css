@@ -1,0 +1,322 @@
+/* ══════════════════════════════════════════════════════════════════════════════════════════════
+   A TITLE PAGE'S HEADER — this round's proposal, written as the promotion it would be.
+
+   Source DEB-8583. Drawn 2026-12-14. Film and series, desktop and phone.
+
+   Everything that is NOT inside a `body.o1` / `body.o2` / `body.o3` scope is the proposal as it
+   would be promoted — `.pb-facts`, `.pb-why`, `.pb-tmdb` and the label swap exist only on a header
+   the build has changed, so they need no scope of their own. The three `body.o*` scopes exist ONLY
+   so one render can draw three options; a promotion drops the scope of whichever option is picked
+   and deletes the other two.
+
+   WHERE EACH BLOCK GOES: all of it is the `.pb-*` block in `design/app/app.css`, directly under the
+   DEB-8242 (FR-5) block it extends. Nothing here belongs in `wf.css`: every selector is about a
+   title page's header, and `.pagebar` is every page's header — the same reason FR-5's own rules are
+   keyed on `:has(.pb-more)` rather than on `.pagebar`. The one shared-vocabulary addition this round
+   would make is NONE: the facts line reuses `.badge` / `.chip` / `.imdb-pill` / `.cert` /
+   `.audio-flags` / `.sd-pill` exactly as they ship and only quiets them in this one container.
+
+   Guarded by scripts/check-mobile-css.sh at promotion — one line per hand-authored rule below.
+   ══════════════════════════════════════════════════════════════════════════════════════════════ */
+
+
+/* ── 1 · THE NAMED ACTION BUTTON (all three options) ─────────────────────────────────────────────
+   Pull from TMDB is a plain `.btn`, never `.btn.primary`: the page has ONE primary at every width
+   and it is Save & sync (the brief, and the house rule). It is `.btn` and not `.btn.sm` because it
+   is one of the two actions the page exists for, and it has to read as the Save split's equal.
+
+   `.pb-tmdb` carries no colour of its own at all — the whole declaration list is layout. A second
+   filled button beside the primary was drawn first and is wrong: two filled buttons side by side is
+   the two-primaries defect this round exists to remove, one row lower down. */
+.pb-tmdb { flex: none; }
+.pb-tmdb .mi-ic { opacity: .75; width: auto; }
+/* A disabled control is SHOWN, disabled, with its reason (processing FR-11) — and "disabled" has to
+   be VISIBLE, which today it is not. There is no `:disabled` rule anywhere in `wf.css` or
+   `app.css`: a `[disabled]` button keeps its full surface, and `.btn.primary` keeps its gradient AND
+   its purple glow. Drawn in the `nfooff` state, today's shipped `Save & sync to Jellyfin ↻`
+   disabled-because-NFO-writing-is-unavailable button is indistinguishable from the live one. That is
+   a defect in the page as it ships, found by drawing a state the brief asked for, and this is where
+   it gets fixed for this header. (Whether `wf.css` should carry a `.btn:disabled` for the whole
+   admin is Bárður's call, not a round's — it is in the report.) */
+.pb-acts .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.pb-acts .btn:disabled:hover { border-color: var(--line-2); box-shadow: none; filter: none; }
+.pagebar > button.btn.primary:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
+.pagebar > button.btn.primary:disabled:hover { filter: none; box-shadow: none; }
+
+/* The phone label. CSS cannot change text, so the Kotlin emits both and one is hidden: at 375 px
+   `Save & sync to Jellyfin ↻` plus `Pull from TMDB` plus `⋯` do not fit on one line, and the label
+   that can shorten without losing its meaning is the one whose destination is already in the page's
+   own name. `Pull from TMDB` keeps its full label at every width — shortening it to `TMDB` is
+   exactly the "hidden very well" this round is fixing. */
+.pb-lab-min { display: none; }
+@media (max-width: 640px) {
+  .pb-lab-full { display: none; }
+  .pb-lab-min { display: inline; }
+}
+
+
+/* ── 2 · THE FACTS LINE (Options 1 and 2) ────────────────────────────────────────────────────────
+   The seven chips become one child of the `.pagebar`, which is what lets the header be two rows: a
+   100 % flex basis is how a wrapping flex container is told where to break (the same technique
+   FR-5's phone block already uses on `h2` and `.spacer` — no grid, no new nesting).
+
+   QUIETER, NOT SHORTER. Every fact visible today is still visible without a tap. What changes is
+   that a fact which is not a warning loses its pill: no fill, no border, no horizontal padding, and
+   `--ink-soft` ink. Colour is left on exactly three things — `No TMDB match` (warn), `🔒 Match
+   locked` (warn) and the seeding pill (a state) — plus the `.cert` chip and the IMDb wordmark, both
+   of which are named in the report as deliberate exceptions. */
+.pb-facts {
+  flex: 0 0 100%;
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 8px 14px;
+  font-size: .8rem; color: var(--ink-soft);
+}
+/* TMDB matched — a tick and a word, not a green pill. `.badge.ok` is (0,2,0); this is (0,3,0). */
+.pb-facts > .badge.ok {
+  background: transparent; border-color: transparent; color: var(--ink-soft);
+  padding-left: 0; padding-right: 0; font-weight: 500;
+}
+.pb-facts > .badge.ok::before { content: '✓'; color: var(--ok); font-weight: 700; }
+/* The size chip. */
+.pb-facts > .chip {
+  background: transparent; border-color: transparent; color: var(--ink-soft);
+  padding-left: 0; padding-right: 0; font-weight: 500;
+}
+/* IMDb keeps its wordmark — it is a brand mark and the pill is a LINK to imdb.com, which the brief
+   says stays — but loses the pill around it. */
+.pb-facts > .imdb-pill {
+  background: transparent; border-color: transparent;
+  padding-left: 0; padding-right: 0; font-weight: 600;
+}
+.pb-facts > .imdb-pill:hover { border-color: transparent; text-decoration: underline; }
+/* `--ink-dim` is ~1.75 : 1 on the light card and these two words are now the only thing naming what
+   the flags are. The same fix DEB-2921 made for `.ep-added` and DEB-8271 FR-2 for `.ts-v .ago`. */
+.pb-facts .af-label { color: var(--ink-soft); }
+/* The seeding pill is a STATE and keeps its colour, but it does not need to be the loudest thing on
+   the line: the shipped pill is `.9rem`-ish green on green at full strength. */
+.pb-facts .sd-pill { font-size: .76rem; padding: 3px 9px; }
+
+/* The size chip is a FACT, not a control — nothing is wired to `#size-pill`. DEB-8244 gives every
+   `.chip` a 36 px box and a 44 px invisible hit area on a touch screen (FR-4), and with the pill
+   taken off it that box is 11 px of row height for a tap target that does nothing. Measured: the
+   chip is 28 px tall at 1280 and 36 px at 412, in a line whose other facts are 16–28 px.
+   `html` for the same reason DEB-8244's own block carries it — that block is `(pointer: coarse)` and
+   this has to outrank it, not merely follow it. */
+@media (pointer: coarse) {
+  html .pb-facts > .chip { min-height: 0; }
+  html .pb-facts > .chip::after { content: none; }
+}
+
+@media (max-width: 640px) {
+  /* 841 px of facts in a 380 px line is four rows as drawn. Tighter gaps and `.76rem` take it to
+     three; two is not reachable with every fact still visible, and the report shows the arithmetic
+     rather than hiding a fact to make a target. */
+  .pb-facts { gap: 6px 10px; font-size: .76rem; }
+  /* THE ONE EXCEPTION THIS ROUND PROPOSES (and the report names it): the seeding pill's `.sd-sub`
+     — `· 2 trackers` — is dropped at ≤ 640 px. The pill keeps the state that matters on a title
+     page (`2 torrents · paused`, which is what blocks a track edit); the tracker COUNT is one tap
+     away in the Seeding tab, where the whole cross-seed table already lives. 90 px of a 380 px line
+     for a number that changes nothing about what you can do here. */
+  .pb-facts .sd-pill .sd-sub { display: none; }
+}
+
+
+/* ── 3 · THE REASON LINE (all three options) ─────────────────────────────────────────────────────
+   processing FR-11: a control that cannot act is shown, disabled, and gives its reason in one
+   sentence on hover, focus AND tap, and at ≤ 640 px the reason opens as a LINE UNDER ITS ROW, never
+   a popover over it. The button carries `title=` (hover and focus); this is the tap half.
+
+   It is drawn at BOTH widths rather than being a popover on the pointer and a line on a phone. Two
+   mechanisms for one sentence is two things to keep right, the header already has a row-2 habit
+   from the facts line, and at 1280 the sentence sits directly under the button it is about.
+
+   ⚠ `display: block`, NOT `display: flex`. Drawn as a flex row first, and at 412 px every text run
+   between the icon and the link became its own ANONYMOUS FLEX ITEM: the sentence drew as three
+   side-by-side columns — `The match is locked, so a pull would change nothing — use` ·
+   `Find / fix match…` · `to re-enable it.` — each wrapping inside its own column. A sentence with a
+   link in it is a paragraph, not a row of items. Seen in the 412 px `locked` render; the markup
+   gives no sign of it. */
+.pb-why {
+  flex: 0 0 100%;
+  font-size: .8rem; line-height: 1.5; color: var(--ink-soft);
+}
+.pb-why .wi { margin-right: 6px; }
+.pb-why a { color: var(--acc-ink); }
+@media (min-width: 641px) {
+  /* Under the buttons it explains, not under the title. */
+  .pb-why { text-align: right; }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════
+   OPTION 1 (recommended) — two named actions + ⋯, and a facts line.
+   ══════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* THE THREE ACTIONS ARE ONE GROUP, and that is not decoration — it is the first defect this round's
+   own render found. Left as three separate `.pagebar` children, the `.spacer` pushes the first of
+   them to the right edge and the other two WRAP TO A LINE OF THEIR OWN AT THE LEFT as soon as the
+   title is long: at 1280 px with the stand-in title, `Pull from TMDB` sat alone in the top-right and
+   `Save & sync` + `⋯` drew underneath it on the left, which reads as two unrelated controls. One
+   flex child wraps as a unit and `margin-left: auto` keeps it right-aligned on whichever line it
+   lands on. Nothing in the markup shows this; only the picture does. */
+body.o1 .pb-acts { display: flex; align-items: center; gap: 9px; margin-left: auto; }
+
+/* The ⋯ is no longer phone-only: it is where External links, Refresh and From Jellyfin… live at
+   every width. Both shipped rules it replaces are in the FR-5 block above it —
+   `.pagebar > .pb-more:not(.pb-desk) { display: none }` and `.pb-more .pb-sect { display: none }` —
+   and a promotion DELETES those two lines rather than adding these. */
+body.o1 .pb-acts > .pb-more { display: inline-flex; }
+body.o1 .pb-more .pb-sect { display: block; }
+body.o1 .pb-more .pb-sect + .pb-sect { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px; }
+/* Three sections with sub-lines is ~12 items. Anchored under a button at y ≈ 60 on an 800 px screen
+   that runs off the bottom with the Re-pull section unreachable — the same defect the phone ⋯ had
+   (FR-5), one width up, and the same fix. Found in this round's 1280 px `menu` render. */
+body.o1 .pb-acts > .pb-more .menu { max-height: calc(100vh - 170px); overflow: auto; }
+/* THE WIDTH. `.pb-more .menu-item { white-space: normal }` is in app.css OUTSIDE any media query —
+   FR-5 needed it so a `.mi-sub` would wrap inside the phone's capped ⋯, and it therefore applies on
+   desktop too. With `.menu`'s `min-width: 224px` and nothing to push against, the desktop ⋯ opened
+   at exactly 224 px and wrapped `Metadata & artwork` onto two lines with its sub-line under it: a
+   menu that is narrow because a phone rule had no upper bound. A floor and a ceiling, at this width
+   only. Seen in the 1280 px `menu` render. */
+@media (min-width: 641px) {
+  body.o1 .pb-acts > .pb-more .menu { min-width: 320px; max-width: 360px; }
+}
+body.o1 .pb-more .mfoot { white-space: normal; }
+
+@media (max-width: 640px) {
+  /* ① ‹ Library  ② the title  ③ the facts  ④ the two buttons + ⋯  ⑤ the reason, when there is one.
+     `.pb-facts` already has a 100 % basis, so the only thing the phone has to change is that the
+     ACTIONS come after it: in the DOM they are before it, because at ≥ 641 px they are on row 1.
+     `order` does it with no second markup path — every order-0 child keeps DOM order, the actions
+     sort after them, and ⋯ stays last. (FR-5's own `.pagebar > .pb-more { order: 1 }` becomes
+     `order: 2` at promotion; it is the same line, not a second one.) */
+  /* `flex-wrap: wrap` and a row gap are the safety net, and they are not theoretical: a `.btn` is
+     `white-space: nowrap`, so its min-content width IS its whole label and `flex-shrink` cannot
+     touch it. With `Find TMDB match…` in the row at 412 px the three controls came to 413 px and the
+     ⋯ hung 1 px past the viewport — `document.documentElement.scrollWidth` 413 on a 412 px screen,
+     and the ⋯ visibly clipped. The label also shortens at this width (`pb-lab-min`), which is the
+     actual fix; this is what stops the next long label doing it again. */
+  body.o1 .pagebar > .pb-acts { order: 1; flex: 0 0 100%; margin-left: 0; flex-wrap: wrap; row-gap: 8px; }
+  body.o1 .pagebar > .pb-why { order: 2; }
+
+  /* The two buttons share the line and ⋯ keeps its own width. FR-5 grows the split from the
+     `.pagebar`; inside `.pb-acts` the same two declarations are one level in. */
+  body.o1 .pb-acts > .pb-tmdb { flex: 1 1 auto; justify-content: center; padding-left: 10px; padding-right: 10px; }
+  body.o1 .pb-acts > .split { flex: 1 1 auto; }
+  body.o1 .pb-acts > .split > .btn.primary:first-child { flex: 1; justify-content: center; }
+  body.o1 .pb-acts > button.btn.primary { flex: 1 1 auto; justify-content: center; }
+  body.o1 .pb-acts > .pb-more { flex: none; }
+  /* ⋯ beside a full-bleed primary is a transparent `.btn.ghost` — three dots floating in the margin,
+     in both themes (FR-5 found this and fixed it with `.pagebar > .pb-more > .btn.ghost`). Grouping
+     the actions moves ⋯ one level down, so that selector no longer reaches it. Same declarations,
+     one container in. This is the kind of thing a wrapper costs, and it is named in the build brief
+     rather than left for the build to rediscover. */
+  body.o1 .pb-acts > .pb-more > .btn.ghost {
+    background: var(--fill-3); border-color: var(--line-2); color: var(--ink);
+  }
+  /* FR-5's pinned, viewport-anchored ⋯ menu, for the same reason: `.pagebar > .pb-more .menu` no
+     longer matches once ⋯ is inside `.pb-acts`. */
+  body.o1 .pb-acts > .pb-more .menu {
+    position: fixed; inset: auto 14px 14px auto;
+    width: auto; min-width: 244px; max-width: calc(100vw - 28px);
+    max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); overflow: auto;
+  }
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════
+   OPTION 2 — the toolbar row. Title, facts, then a left-aligned row of named buttons. No ⋯.
+   ══════════════════════════════════════════════════════════════════════════════════════════════ */
+
+body.o2 .pb-tools {
+  flex: 0 0 100%;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 2px;
+}
+body.o2 .pb-tsep { width: 1px; height: 22px; background: var(--line-2); flex: none; margin: 0 3px; }
+/* Row 1 has nothing but the back button and the title, so the spacer has nothing to push. */
+body.o2 .pagebar > .spacer { flex: 0 0 100%; height: 0; margin: 0; }
+
+@media (max-width: 640px) {
+  /* ⚠ OPTION 2 TURNS FR-5 OFF BY ACCIDENT, and only the picture shows it. Every phone rule the
+     DEB-8242 promotion wrote is keyed on `.pagebar:has(.pb-more)` — deliberately, so that a title
+     page's header is the only `.pagebar` they touch. Option 2 has no ⋯ at all, so at 412 px the
+     title came back at 2 rem over two wide lines and the `.spacer` went back to eating the line.
+     Re-keyed here on `.pb-tools`, which is this option's equivalent "this is a title page" marker.
+     A promotion of Option 2 would have to change that selector in app.css, not add this. */
+  body.o2 .pagebar:has(.pb-tools) > h2,
+  body.o2 .pagebar:has(.pb-tools) > h1 { flex: 0 0 100%; font-size: 1.45rem; line-height: 1.18; text-wrap: balance; }
+  body.o2 .pagebar:has(.pb-tools) { row-gap: 10px; }
+
+  /* One line that scrolls sideways, with the two main actions first — and the SAME edge-fade
+     mechanism `.tabs2` has had since DEB-8242 FR-4: `more-l` / `more-r` toggled by the Kotlin on
+     scroll, so an edge fades only while there is more past it. Two lines of Kotlin on a second
+     element, not a second mechanism. */
+  body.o2 .pb-tools {
+    flex-wrap: nowrap; overflow-x: auto;
+    scrollbar-width: none; -ms-overflow-style: none; -webkit-overflow-scrolling: touch;
+  }
+  body.o2 .pb-tools::-webkit-scrollbar { display: none; }
+  body.o2 .pb-tools > * { flex: none; }
+  body.o2 .pb-tools.more-l {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+            mask-image: linear-gradient(to right, transparent, #000 28px);
+  }
+  body.o2 .pb-tools.more-r {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  body.o2 .pb-tools.more-l.more-r {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  }
+  /* ⚠ A `mask-image` on a scroll container CLIPS a dropdown that opens out of it. The Refresh menu
+     inside this toolbar is painted inside the mask, so at 412 px it is cut off at the toolbar's own
+     right edge AND at its bottom. Seen in this round's `menu` render at 412 — it is drawn and left
+     drawn, because it is Option 2's cost and not a bug to hide: a dropdown cannot live inside a
+     sideways-scrolling strip without being lifted to the viewport the way FR-5 lifts the ⋯. */
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════════
+   OPTION 3 — the minimum. Today's layout, today's chips, three changes.
+   ══════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* Refresh loses its primary styling — done in the MARKUP (`btn sm primary` → `btn sm ghost`), which
+   is why there is no rule for it here. Re-pull ▾ becomes the `.pb-tmdb` button, also markup. What
+   is left for CSS is the ⋯: it exists at every width (From Jellyfin… lives in it on desktop) and its
+   sections differ by width, which is the one thing Option 3 needs that today does not have. */
+body.o3 .pagebar > .pb-more { display: inline-flex; }
+body.o3 .pb-more .pb-sect.pb-always { display: block; }
+@media (min-width: 641px) { body.o3 .pagebar > .pb-more .menu { min-width: 300px; max-width: 360px; } }
+
+@media (max-width: 640px) {
+  /* On a phone the button goes away again and Pull from TMDB is the FIRST item of the ⋯ — which is
+     Option 3's whole phone answer, and the reason the report does not recommend it. */
+  body.o3 .pagebar > .pb-tmdb { display: none; }
+  body.o3 .pb-more .pb-sect.pb-sect-phone { display: block; }
+  body.o3 .pb-more .pb-sect + .pb-sect { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px; }
+}
+
+
+/* ── OPTION 1 at 375 px — the narrowest screen the admin is drawn for ────────────────────────────
+   Measured, not guessed: at 375 the action row needs 373 px of min-content (`Pull from TMDB` 163 +
+   the save split 167 + ⋯ 41 + two 9 px gaps) and has 339. A `.btn` cannot shrink below its label
+   (`white-space: nowrap`), so the wrap safety net above fires and ⋯ drops onto a row of its own —
+   a whole 44 px row for three dots, drawn and seen in the 375 px render.
+
+   34 px have to come from somewhere, and the one thing in that row that carries no meaning is the
+   `⟲` glyph: the label says what the button does. Dropping it (−21 with its gap), tightening the
+   row's gap to 6 (−6) and the two side paddings (−10) gives 36 and the row is one line again. Both
+   labels keep every word at every width.
+   The tightening runs at every phone width, because at 412 px the row measured 376 px of content in
+   a 376 px line — it fit by nothing at all, and the first translated label would have wrapped it.
+   The icon only goes at ≤ 400 px, where the arithmetic above says it has to. */
+@media (max-width: 640px) {
+  body.o1 .pb-acts { gap: 6px; }
+  body.o1 .pb-acts > .pb-tmdb { padding-left: 8px; padding-right: 8px; }
+  body.o1 .pb-acts > .pb-more > .btn { padding-left: 10px; padding-right: 10px; }
+}
+@media (max-width: 400px) {
+  body.o1 .pb-acts > .pb-tmdb > .mi-ic { display: none; }
+}

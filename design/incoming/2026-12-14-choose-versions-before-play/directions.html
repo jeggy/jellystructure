@@ -42,10 +42,19 @@ td.y { font-weight: 700; color: #12141b; }
 <div class="w">
 
 <h1>Choose songs before Play all</h1>
-<p class="lead">A <b>⋯</b> on every play row in the <b>▾</b>, and the popup it opens: the version types the
-row's songs actually have, each with a count and a tick, a count line, and the row's own verb. The
-behaviour is settled in <code>specs/ravilo/requirements/choose-which-versions-play-before-play-all.md</code>;
-this round decides only the look.</p>
+<p class="lead">A <b>⋯</b> on every play row in the <b>▾</b>, and the popup it opens: <b>No version</b> — the
+normal songs, usually most of the set — then the version types the row's songs actually have, each with a count
+and a tick, a count line, and the row's own verb. The behaviour is settled in
+<code>specs/ravilo/requirements/choose-which-versions-play-before-play-all.md</code>; this round decides only
+the look.</p>
+<div class="box">
+  <p><b>Redrawn 2026-12-14, after the owner saw the first round's pictures (D8):</b> <i>"show clearly that some
+  songs have no version (basically all normal songs) and these should also be possible to check/uncheck."</i>
+  The popup gained a <b>No version</b> row — first, ticked by default, with its own count and checkbox. Nothing
+  else in the round changed: same stylesheets, same stand-ins, and the same four picks below. The sentence
+  <i>None of these songs has a version.</i> and its key <code>music.filter.none</code> are gone with it; the
+  "empty of types" state is now that one row, alone. Open point 5 and state 13 are new.</p>
+</div>
 
 <h2>What is fixed before a line is drawn</h2>
 <ul>
@@ -70,11 +79,14 @@ this round decides only the look.</p>
   <li><b>No new shape where a shipped one fits.</b> The popup is the music mode's own sheet
     (<code>.mp-sheet</code> / <code>.mp-row</code>); the desktop popover is <code>.dx-pam</code> widened;
     the primary button is <code>.mu-shbtn</code>; the ⋯ glyph is the song row's own <code>.mu-more</code>
-    glyph. Four new shapes exist in this round: the tick, the count line, the two sentences, and the
-    separator a menu has never needed before.</li>
+    glyph. Four new shapes exist in this round: the tick, the count line, the <b>No version</b> row's
+    plain-text label, and the separator a menu has never needed before.</li>
+  <li><b>No version is not a type.</b> It has no colour, no place in 292's order and no chip, and it is kept
+    out of the round's own type table so that nothing can draw it as an eleventh badge by accident. It is a
+    row, with a count and a tick, and it is stored by FR-5 as the key <code>none</code>.</li>
 </ul>
 
-<h2>The four open points, and what the pictures decided</h2>
+<h2>The five open points, and what the pictures decided</h2>
 
 <h3>1 · The ⋯ in a menu row<span class="rec">C2 · hairline</span></h3>
 <table>
@@ -131,23 +143,51 @@ whole list. Nothing in the pictures argued against it.</p>
       <td>It grows downward, so the primary button moves once when the rows arrive (see REPORT.md § 7).</td></tr>
   <tr><td class="y">Centred dialog, 340 px</td>
       <td>Unmissable; the shipped <code>.dx-dlg</code> with no new container at all.</td>
-      <td>It dims the whole window — sidebar included — for a five-row list, and it loses the line back to the
+      <td>It dims the whole window — sidebar included — for a six-row list, and it loses the line back to the
       control. A modal is what the app uses to ask "are you sure"; this asks nothing of the kind.</td></tr>
 </table>
+
+<h3>5 · How <i>No version</i> reads<span class="rec">plain words, and a hairline</span></h3>
+<table>
+  <tr><th>Option</th><th>What it gives</th><th>What it costs</th></tr>
+  <tr><td class="y">Plain text <span class="rec">rec</span></td>
+      <td>The brief's lean, taken. In the chips' slot: Sora 14 px 600 in <code>--ink</code>, no fill, no
+      border, no hue — one step above the 10.5 px chips, and the only label in the popup that is
+      <i>words</i>. The typed rows are a column of small coloured pills; this one is not a pill at all, so
+      "these are the normal songs" is the first thing the popup says. A 1 px <code>--line-2</code> hairline
+      with 6 px of air under it — the round's own menu separator — groups the rest as a different kind of
+      thing. See <code>s02</code>, <code>s06</code>, <code>s07</code>.</td>
+      <td>Two label forms in one list, which is the point and also the irregularity. And the row is the
+      widest thing in the list, so at 360 dp Danish (<i>Ingen version</i>, 13 characters) it is the string
+      to watch — it holds, with the count and the tick beside it (<code>s09</code>).</td></tr>
+  <tr><td class="y">Neutral outline chip</td>
+      <td>Perfectly regular: every row is chip · count · tick, one shape down the list, and it costs no new
+      rule at all — the shipped <code>.rv-vm</code> (the strip's own hueless "+2" mark) draws it.</td>
+      <td><b>The risk the brief named, and the picture confirms it:</b> at chip size, chip weight and chip
+      radius inside a column of chips, a chip is a badge — so it reads as an eleventh badge, a badge for not
+      having a badge. The hairline is then the only thing saying otherwise, and one hairline cannot carry it.
+      <code>c6-none-chip</code>.</td></tr>
+</table>
+<p><b>First or last?</b> <b>First</b>, as the spec says, and the pictures agree rather than argue. It is 33 of
+52 songs on the artist and 10 of 14 on the album — the largest row in the list every time — and on the phone
+the list is the only part of the sheet that scrolls, so last would put the biggest group below the fold in the
+eleven-row case (<code>stress-ten-types</code>). The admin's Version facet lists it last, but that is a facet
+of a filter sidebar, not the first thing a viewer reads before pressing Play.</p>
 
 <h2>The states the recommended direction holds</h2>
 <table>
   <tr><th>#</th><th>State</th><th>Drawn</th></tr>
   <tr><td>1</td><td>Artist ▾ open, four rows each with its ⋯</td><td>phone + desktop (10)</td></tr>
-  <tr><td>2</td><td>First open — every type ticked, 52 of 52</td><td>phone + desktop (02d)</td></tr>
-  <tr><td>3</td><td>Remembered — Live, Remix, Interlude off, 34 of 52</td><td>phone + desktop (11)</td></tr>
+  <tr><td>2</td><td>First open — <b>No version 33</b> and every type ticked, 52 of 52; six rows</td><td>phone + desktop (02d)</td></tr>
+  <tr><td>3</td><td>Remembered — Live, Remix, Interlude off, No version on, 34 of 52</td><td>phone + desktop (11)</td></tr>
   <tr><td>4</td><td><b>Loading</b> — busy indicator, button shown and dead</td><td>phone + desktop (04d)</td></tr>
   <tr><td>5</td><td>Album ▾ open, four rows each with its ⋯ — on the phone it opens <b>above</b> the control</td><td>phone + desktop (12)</td></tr>
-  <tr><td>6</td><td>Shuffle + extras — the verb changes, 14 of 14</td><td>phone + desktop (06d)</td></tr>
-  <tr><td>7</td><td><b>Empty of types</b> — <i>None of these songs has a version.</i>, count line present</td><td>phone + desktop (07d)</td></tr>
+  <tr><td>6</td><td>Shuffle + extras — the verb changes, No version 10, 14 of 14</td><td>phone + desktop (06d)</td></tr>
+  <tr><td>7</td><td><b>No version at all</b> — the <b>No version row alone</b>, ticked, <i>11 songs</i>, count line <i>11 of 11</i>, no hairline</td><td>phone + desktop (07d)</td></tr>
   <tr><td>8</td><td><b>Nothing left</b> — count line in full ink, button dead</td><td>phone + desktop (08d)</td></tr>
-  <tr><td>9</td><td><b>Danish, 360 dp</b> — the narrow frame and the longest chip</td><td>phone</td></tr>
-  <tr><td>—</td><td><b>Longest list</b> — all ten types, Danish, 360 dp</td><td>phone (stress)</td></tr>
+  <tr><td>9</td><td><b>Danish, 360 dp</b> — the narrow frame, the longest chip and the longest label</td><td>phone</td></tr>
+  <tr><td>13</td><td><b>Only the live songs</b> — No version and every type but Live off. <b>FR-4 computes 6 of 52; the brief says 9.</b> Both drawn</td><td>phone (s13, c7)</td></tr>
+  <tr><td>—</td><td><b>Longest list</b> — all ten types <i>plus</i> No version: <b>eleven rows</b>, Danish, 360 dp. The button stays in sight</td><td>phone (stress)</td></tr>
   <tr><td>—</td><td><b>Keyboard focus</b> — a visible ring on one row</td><td>desktop (11)</td></tr>
 </table>
 <div class="box">
@@ -166,6 +206,7 @@ whole list. Nothing in the pictures argued against it.</p>
   <tr><td>⋯ target</td><td>48 × 52 dp on the phone, beside the label's own target and never overlapping it; 30 px on the desktop, its own focus stop after its row</td></tr>
   <tr><td>Tick</td><td>22 px, radius 6; ticked <code>--accent</code> with a #fff check, noir <code>--ink</code> with a <code>--bg</code> check; unticked 1.5 px <code>--ink-dim</code> outline</td></tr>
   <tr><td>Type row</td><td><code>.mp-row</code>, min 56 dp, <code>9px 20px</code>; chip · count · spacer · tick</td></tr>
+  <tr><td><i>No version</i> row</td><td>The same row, first in the list. In the chip's slot: Sora <b>14 px 600 <code>--ink</code></b> (13.5 px on the desktop popover), no fill, no border, no hue. A 1 px <code>--line-2</code> hairline with 6 px of air (5 px on the desktop) separates it from the typed rows, and the row below it drops its own border so the break is one line, not two. No hairline when it is the only row</td></tr>
   <tr><td>Count on a row</td><td><code>--ink-dim</code> 13 px, <code>music.songs_n</code> / <code>music.songs_one</code></td></tr>
   <tr><td>Count line</td><td>Sora 13.5 px 600 <code>--ink-soft</code>, tabular numerals; <code>--ink</code> when it reads <i>Nothing left to play</i></td></tr>
   <tr><td>Button</td><td><code>.mu-shbtn</code> unchanged; disabled is shown with a flat <code>rgba(var(--fg),.10)</code> fill and <code>--ink-dim</code> text, never a dimmed gradient</td></tr>
@@ -177,18 +218,20 @@ whole list. Nothing in the pictures argued against it.</p>
 
 <h2>Strings</h2>
 <p>Four are new and are the spec's own; everything else in these pictures is a shipped value, quoted with its
-key in <code>data.js</code>. The shipped table wins wherever a string already exists.</p>
+key in <code>data.js</code>. The shipped table wins wherever a string already exists. The Faroese drafts below
+are the spec's as of <code>c548af6a5</code>, and they use the shipped <i>løg</i>.</p>
 <table>
   <tr><th>key</th><th>en</th><th>da</th><th>fo</th></tr>
-  <tr><td><code>music.filter.open</code></td><td>Choose songs</td><td>Vælg sange</td><td>Vel sangir</td></tr>
-  <tr><td><code>music.filter.count</code></td><td>{n} of {m} songs</td><td>{n} af {m} sange</td><td>{n} av {m} sangum</td></tr>
-  <tr><td><code>music.filter.none</code></td><td>None of these songs has a version.</td><td>Ingen af disse sange har en version.</td><td>Eingin av hesum sangunum hevur eina útgávu.</td></tr>
+  <tr><td><code>music.filter.open</code></td><td>Choose songs</td><td>Vælg sange</td><td>Vel løg</td></tr>
+  <tr><td><code>music.filter.count</code></td><td>{n} of {m} songs</td><td>{n} af {m} sange</td><td>{n} av {m} løgum</td></tr>
+  <tr><td><code>ver.none</code></td><td>No version</td><td>Ingen version</td><td>Eingin útgáva</td></tr>
   <tr><td><code>music.filter.empty</code></td><td>Nothing left to play</td><td>Intet tilbage at afspille</td><td>Einki eftir at spæla</td></tr>
 </table>
-<p><b>One disagreement to settle, not to fix here:</b> the Faroese draft for <code>music.filter.count</code> says
-<i>sangum</i>, while the shipped <code>music.songs_n</code> says <i>{n} løg</i>. Two lines of the same popup
-would then call a song two different words. The shipped word is <i>løg</i>; the new key should follow it.
-Reported, not changed in the drawing.</p>
+<p><b>Settled since the first round.</b> The Faroese drafts said <i>sangir</i> / <i>sangum</i> while the
+shipped <code>music.songs_n</code> says <i>{n} løg</i>, so two lines of the same popup would have called a song
+two different words. The spec took the shipped word, and the table above is that. And
+<code>music.filter.none</code> is gone: the sentence it held was replaced by the <code>ver.none</code> row
+(D8), so the popup now has <b>one fewer string and one fewer state</b> than the first round drew.</p>
 
 </div>
 </body>
