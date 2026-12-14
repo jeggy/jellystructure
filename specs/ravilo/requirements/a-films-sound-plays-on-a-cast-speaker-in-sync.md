@@ -157,13 +157,18 @@ The TV is the follower; the speaker is never steered.
 
 ### FR-7 — When the speaker stalls or drops
 
-*(Owner question 3; lean.)*
+*(Owner, 2026-12-14, Decisions tab: pause and ask.)*
 - **A stall:** the speaker reports BUFFERING. The picture holds with it, like the TV's own buffering. Sound and picture
   resume together.
 - **A drop:** the stall passes 10 s, or the speaker is lost (the connection closes, the receiver stops, or another
-  app takes the speaker). The film goes on **at the same place with the TV's own sound**, without pausing, and
-  `sound.speaker_dropped` shows for 5 s. The remembered choice (FR-2) is kept. The panel then shows *This TV* as in
-  use, and the viewer can choose the speaker again (a start, FR-6).
+  app takes the speaker). The film **pauses** at the place the speaker reached, and the TV asks:
+  - the title `sound.speaker_dropped`, with two choices:
+    - `sound.play_on_tv` (focused) plays on at that place with the TV's own sound;
+    - `sound.try_again` re-starts the sound on that speaker (FR-6). If that fails too (FR-2's 8 s), the same question
+      comes back.
+  - Back closes the question and leaves the film paused with its sound on *This TV*. Play then plays on the TV.
+
+  Nothing plays until the viewer chooses. The remembered choice (FR-2) is kept either way.
 - **A room of a group** that leaves on its own is R371's *{room} left* (FR-10). The sound goes on in the others.
 
 ### FR-8 — The remote's volume keys drive the speaker
@@ -244,7 +249,9 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
 | `sound.on_speaker` | Sound on {speaker} | Lyd på {speaker} | Ljóð á {speaker} |
 | `sound.connecting` | Connecting to {speaker}… | Forbinder til {speaker}… | Bindur í {speaker}… |
 | `sound.speaker_unavailable` | {speaker} isn't available — sound is on the TV | {speaker} er ikke tilgængelig — lyden er på TV'et | {speaker} er ikki tøkur — ljóðið er á sjónvarpinum |
-| `sound.speaker_dropped` | {speaker} stopped — sound is back on the TV | {speaker} stoppede — lyden er tilbage på TV'et | {speaker} steðgaði — ljóðið er aftur á sjónvarpinum |
+| `sound.speaker_dropped` | {speaker} stopped playing | {speaker} stoppede med at spille | {speaker} steðgaði at spæla |
+| `sound.play_on_tv` | Play on the TV | Afspil på TV'et | Spæl á sjónvarpinum |
+| `sound.try_again` | Try {speaker} again | Prøv {speaker} igen | Royn {speaker} aftur |
 | `sound.delay` | Audio delay | Lydforsinkelse | Ljóðseinking |
 | `sound.no_gateway` | Open Ravilo on an Android phone at home to add a speaker | Åbn Ravilo på en Android-telefon derhjemme for at tilføje en højttaler | Lat Ravilo upp á einari Android-telefon heima fyri at leggja ein hátalara afturat |
 
@@ -262,7 +269,8 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
 
 1. **Where and how long (FR-1, FR-2):** the Speakers button in the TV player, with the choice remembered on this TV.
 2. **The gateway (FR-10):** any household member's Android 11+ phone with Ravilo open while the room is added.
-3. **A drop (FR-7):** the film goes on with the TV's own sound, without pausing.
+3. **A drop (FR-7):** answered 2026-12-14 — **pause and ask** (*Play on the TV* or *Try {speaker} again*), not the lean
+   (go on without pausing). Written into FR-7.
 4. **Calibration (FR-9):** a measured default per speaker model, plus the viewer's *Audio delay*. No microphone step.
 
 Each lean above is what gets built if he doesn't answer. Answers are written back here, dated.
@@ -316,7 +324,8 @@ Each lean above is what gets built if he doesn't answer. Answers are written bac
   - pause/resume ×3, seek ×3 and an audio-track change ×1 each re-lock within 3 s;
   - nothing is heard out of sync during a re-lock.
 - **C. Long play and failure:** 2 hours of play. The error at the end is within ±20 ms. Then the speaker is unplugged:
-  the film goes on with the TV's sound within 10 s (FR-7's lean), and the line shows. The volume keys move the
+  within 10 s the film pauses and asks (FR-7). *Play on the TV* plays on from that place with the TV's sound, and
+  *Try Stue again* re-starts on the speaker once it is back. The volume keys move the
   speaker's level (FR-8).
 - **D. Gateway:** with the phone's Ravilo open, *Add a speaker…* adds Gæsteværelse from the TV.
   - the sound on Stue does not stop;
