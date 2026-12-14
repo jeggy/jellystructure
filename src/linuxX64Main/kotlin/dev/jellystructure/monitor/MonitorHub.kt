@@ -152,7 +152,7 @@ class MonitorHub(
                 trailing = scope.launch {
                     delay(wait)
                     mutex.withLock { trailing = null }
-                    runCatching { look(0L) }.onFailure { if (it is CancellationException) throw it }
+                    runCatching { look(0L) }.onFailure { if (it is CancellationException && !currentCoroutineContext().isActive) throw it }   // only the caller's own
                 }
             }
         }
@@ -166,9 +166,8 @@ class MonitorHub(
         if (state != null && now - lastLookMs < maxAgeMs) return
         val next = try {
             computeState()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            if (e is CancellationException && !currentCoroutineContext().isActive) throw e   // only the caller's own
             Logger.warn("Monitor: a look failed: ${e.message}", "monitor")
             if (state == null) throw e
             return
@@ -249,7 +248,7 @@ class MonitorHub(
                 onDemand(false)
                 return
             }
-            runCatching { look(0L) }.onFailure { if (it is CancellationException) throw it }
+            runCatching { look(0L) }.onFailure { if (it is CancellationException && !currentCoroutineContext().isActive) throw it }   // only the caller's own
         }
     }
 }

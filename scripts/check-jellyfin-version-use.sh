@@ -23,6 +23,7 @@ ALLOWED=(
   "src/linuxX64Main/kotlin/dev/jellystructure/auth/JellyfinClient.kt"                 # records it from the public probe
   "src/linuxX64Main/kotlin/dev/jellystructure/server/Server.kt"                       # FR-243-2/3 reporting: /api/health + /health/full
   "src/linuxX64Main/kotlin/dev/jellystructure/advisor/JellyfinAdvisorService.kt"      # FR-243-3 reporting: the advisor finding
+  "src/linuxX64Main/kotlin/dev/jellystructure/monitor/MonitorWiring.kt"               # DEB-8533 FR-12 reporting: the monitor summary's jellyfin_version, as /api/health writes it
   "src/linuxX64Test/kotlin/dev/jellystructure/JellyfinServerVersionTest.kt"           # its unit tests
 )
 

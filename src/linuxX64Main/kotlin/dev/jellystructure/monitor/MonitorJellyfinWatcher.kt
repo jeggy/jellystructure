@@ -169,9 +169,8 @@ class MonitorJellyfinWatcher(
             try {
                 socket(base, token)
                 logged = false
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
+                if (e is CancellationException && !currentCoroutineContext().isActive) throw e   // only the caller's own
                 // Classified, never `e.message`: curl's text can carry the request URL.
                 if (!logged) Logger.warn("Monitor: the Jellyfin socket is down; polling every ${pollEveryMs / 1000}s", "monitor")
                 logged = true
