@@ -242,6 +242,31 @@ Auto-fetch is most for, because every later episode is exactly what it would fet
 - Unchanged: a page-only fetcher (FR-15) keeps two, because nothing outside the page says the programme recurs. A
   TMDB series that has ended keeps two. *Acceptance* 26. No route, DTO, screen or migration is added.
 
+**Amended 2026-12-14 (DEB-8645, owner on DEB-8645):** *"It should work fine, even though the episode is not yet in
+tmdb..."* The owner investigated a broadcaster's page for a series that had just started. Its items carry an episode
+number in the title (`2. <name>`) and no season. That is not `source` numbering, which needs both
+(`Numbering.fromSource`), so the model answered `mapped` and placed the second item on `S01E02`. TMDB did not have
+`S01E02` yet. FR-4.3's proof refuses a whole proposal when any row names an episode TMDB lacks, so the investigation
+failed on *Map episode titles to seasons and episodes* and nothing was written. That was right by this file and wrong
+for the household. A series that has just started is the case Auto-fetch is most for (DEB-8045), and on such a series
+the newest item is almost always one TMDB lacks.
+- FR-4.3 *The proposal*: a row naming an episode TMDB does not have is **kept, not refused**. Its row in the review
+  carries the *not on TMDB* badge that a `source` review already shows. The admin's tick approves it like any other
+  row. The proposal is still refused when two items share a number, or when no row resolves.
+- FR-4.3 *Propose*: the same holds for one waiting item. A proposal naming an episode TMDB lacks is kept.
+- FR-9.1: an episode placed under a number **the admin approved**, which TMDB lacks, is filed under *Not on TMDB yet*.
+  Until now, only a proven fetcher's episodes were filed, and a `mapped` fetcher is never proven. So an approved
+  `S01E02` would have been placed with no page words and no daily check.
+- FR-5.1's instructions: step 5 says a mapped row may name an episode TMDB does not list yet, when the item's own
+  number or its place in the listing says which one it is.
+- This needs no owner card. Q1 already files an episode TMDB lacks into the library and its queue. Q2 makes the
+  admin's tick the approval of a mapped number. A refusal sat between the two decisions and served neither.
+- Unchanged: the listing floor. A lone item must still be one TMDB has (FR-4.2), because with one item nothing else
+  says the page is this series. `source` numbering still needs a season and an episode. A rule giving `source` a
+  default season was considered and not added. It would leave this page's second episode waiting until TMDB had two episodes, and
+  the tick gets it the same day. *Acceptance* 27. No route, DTO, screen or migration is added. `AfReviewRow.notOnTmdb`
+  already exists.
+
 ### What the household does by hand today
 
 The household fetches broadcaster series with hand-run scripts kept outside this repository, one per title, plus an
@@ -738,6 +763,13 @@ one lane.
      when a row names an episode TMDB does not have, when two items share one, or when no row resolves. The model is told why, at most twice,
      inside the 12 turns. A row that resolves to no item is dropped. The tool `tmdb_series` now also answers each episode's overview.
      A `mapped` proposal is never *proven* (FR-4.2's agreement is for patterns): the admin's tick is what approves it.
+     *Amended 2026-12-14 (DEB-8645):* a row that names an episode TMDB does not have is **kept**. The proof refuses the proposal only
+     when two items share a number, or when no row resolves (*the proposal maps no item of the listing*). A row that TMDB lacks has no
+     TMDB name. In the review it reads its number with the *not on TMDB* badge and the same hover text a `source` review uses (*TMDB has
+     no S01E02 yet — it will be queued under Not on TMDB yet after download*). It counts in the found line's *n not on TMDB yet*. It
+     starts unticked like every row. Ticked, it is approved like any other row and placed on the first run (FR-9.1). The
+     instructions (FR-5.1, step 5) say that a row may name an episode TMDB does not list yet. That holds only when the item's own
+     number, or its place after the last episode TMDB has, says which one it is. The model is never asked to guess one.
    - **The review** lists every listed item. A row with a proposal has an accept tick, all unticked; a row the model left out reads *waiting for
      a number*. *Save* sends the item ids that are ticked, and only those get an approved number. Saving with none ticked is allowed: every
      item then waits.
@@ -753,6 +785,9 @@ one lane.
      kept on the item as a *proposal* (`proposed_season`, `proposed_episode`, `proposed_note`) and shown beside the item; nothing is downloaded
      until the admin accepts it through `…/number`. A proposal naming an episode TMDB lacks, or a number another item has, is refused (`422`)
      and kept as nothing. AI off, no key or the limit spent is `409` with the reason, and no request reaches Anthropic.
+     *Amended 2026-12-14 (DEB-8645):* a proposal naming an episode TMDB lacks is **kept**, as at save. A proposal naming a number
+     another item has is still refused (`422`). The request tells the model it may answer such an episode under the same condition as
+     *The proposal*.
 4. **Stored, versioned, readable.** The recipe is stored with the fetcher, with its schema version, the model and the
    date it was written. The fetcher's open row shows it read-only, as drawn. Its header names the model and that date
    (`written by claude-sonnet-5 on 2026-11-03`; amended 2026-11-03, DEB-3460), so a saved re-investigation shows as a new
@@ -1281,6 +1316,10 @@ beside the features' (FR-11).
    *Amended 2026-11-01 (DEB-2477):* when TMDB cannot be reached as the episode is placed, it is filed anyway. That is not a claim
    that TMDB lacks it: a row is only ever what the last look found, and the daily check (FR-9.3) clears any that TMDB turns out
    to have. Guessing it is there would leave a page-only-style episode with no queue row and no page words behind it.
+   *Amended 2026-12-14 (DEB-8645):* the admin's approval counts as Q1's proof for that one episode. An episode placed under a number
+   the admin approved, which TMDB lacks, is filed here whatever the fetcher's proof says. That number may come from a ticked mapped
+   row, from `…/number`, or from an accepted proposal. This covers a `mapped` fetcher, which is never proven, and an unproven
+   `source` fetcher's waiting item. Without it such an episode is placed with no page words and is never checked against TMDB.
 2. **What it holds**, as drawn: series and `SxxEyy`, the page's own label for it, when it was downloaded, the runtime,
    the page's episode name and overview with where each came from, the air date, and three stills.
 3. **How it clears.** Every queued episode's season is re-checked on TMDB **daily**, whatever the release-age interval
@@ -1721,7 +1760,9 @@ a `Beinleiðis` badge that no other item has (added 2026-11-04, DEB-3573). For a
 listing floor), use `Nordvest` at `play.example.dk/serier/nordvest`, TMDB `9000002`, `status: Returning Series`. TMDB has
 `S01E01` *Fyrsta kvøld*, aired 2026-12-06, and the listing has one item, `Nordvest S1:E1`, published 2026-12-06. Its
 second state, `nordvest-2`, adds `S1:E2`, published 2026-12-13, which TMDB has as `S01E02` aired 2026-12-13
-(added 2026-12-08, DEB-8045). Tests and any
+(added 2026-12-08, DEB-8045). A third state, `nordvest-mapped`, titles its two items `1. Fyrsta kvøld` (published
+2026-12-06) and `2. Annað kvøld` (published 2026-12-13), with no season anywhere in the item. TMDB still has only
+`S01E01` (added 2026-12-14, DEB-8645). Tests and any
 new picture use only these. No real broadcaster page, title, slug or
 TMDB id appears in this repository; a test that needs a live-looking listing uses a fixture served by the test itself.
 
@@ -2013,6 +2054,25 @@ Added 2026-11-04 (DEB-3591):
     - A fake model whose recipe's manifest carries a Widevine key system ends with FR-3.3's words, not *Not a series*.
     - On prod, after the build is deployed, QA investigates a still-airing series that has one episode on a
       broadcaster page, and the investigation reaches the review. Nothing is saved. This step is QA's, not a unit test.
+27. **A mapped episode TMDB does not have yet (FR-4.3, FR-9.1, FR-5.1; DEB-8645).** The fixture site serves
+    `nordvest-mapped` (*Stand-in data*).
+    - A fake model that answers `mapped` with `1. …` → `S01E01` and `2. …` → `S01E02` reaches the review. The `S01E02`
+      row has no TMDB name and carries the *not on TMDB* badge. The found line reads *… · 1 not on TMDB yet*. Both rows
+      are unticked.
+    - The same answer with both rows on `S01E01` still fails *2 items both map to S01E01 …*. A mapping whose rows
+      resolve to no item still fails.
+    - Saved with both ticked, a run places `S01E01` as an ordinary episode. It places `S01E02` and files it under *Not on
+      TMDB yet* (*not on TMDB → queued*), with the page's title and overview on the queue row. Saved with only
+      `S01E01` ticked, `S01E02` waits for a number as before.
+    - An unproven `source` fetcher's waiting item, given a number TMDB lacks through `…/number`, is placed and filed
+      under *Not on TMDB yet* on the next run.
+    - *Propose* on a waiting item, with a fake model that answers an episode TMDB lacks, keeps the proposal (`200`). One
+      that answers a number another item has is still `422`.
+    - Unit: the system prompt's step 5 and the *Propose* request both say an episode TMDB does not list yet may be named
+      when the item's own number or its place in the listing says which one it is.
+    - On prod, after the build is deployed, QA re-investigates the owner's failing page from DEB-8645 (the URL is on that
+      task, never in this file). The investigation reaches the review. Nothing is saved. This step is QA's, not a unit
+      test.
 
 ## Non-goals
 
@@ -2139,6 +2199,12 @@ instructions' series and DRM lines (`autofetch/Proof.kt`, `Investigation.kt`, `E
 `ProductionPorts.kt`, and `tmdb/TmdbClient.kt`'s `TmdbTvDetails`, which gains `status`, `in_production` and
 `next_episode_to_air`, all read-only and defaulted). *Acceptance* 26. No route, DTO, screen or migration: `proven` is
 already a column.
+
+**Where the 2026-12-14 amendment lands (DEB-8645).** One backend piece: FR-4.3's kept row and *Propose*, FR-9.1's
+filing of an approved number, and FR-5.1's step 5 (`autofetch/Proof.kt` `proveMapped`, `Proposals.kt`,
+`Investigation.kt`'s mapped review rows and instructions, `Engine.kt`'s `queued` condition, and
+`ui/AutofetchInvestigationHtml.kt`'s `mappedRows`, which gains the badge). *Acceptance* 27. No route,
+DTO, screen or migration: the review row's `notOnTmdb` and its badge already exist.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
