@@ -1,0 +1,192 @@
+# Home Assistant watches the server through a monitor token
+
+Task: DEB-8533
+
+> Owner, 2026-12-14 (DEB-8526): *"the current user api stays. But we will add a monitor system api for
+> jellystructure and then afterwards we will add a jellystructure home assistant integration that then can provide
+> us jellystructure information in a nice manner without overflowing everything and maybe be jellystructure pushing
+> events, instead of home assistant pulling."*
+>
+> Owner, 2026-12-14 (DEB-8533): *"For all non jellystructure/ravilo clients we can just provide a number, but for
+> proper jellystructure clients, we can provide all information, like progress and what they are watching and which
+> user etc."*
+>
+> Owner decisions on DEB-8533's card, 2026-12-14: push over a **WebSocket** from jellystructure (not MQTT);
+> **`QA-` accounts are left out**; the integration lives **in this repo** under `home-assistant/`; the spec and the
+> constitution amendment (§Authentication 8) are approved.
+
+## Why
+
+Home Assistant reads Jellyfin today through a third-party integration that polls as one user. It creates about a
+hundred entities, and one of them rewrites ~10 KB of attributes about once a second while anything plays. On the
+household's HA that was most of all live frontend traffic and most of the recorder database. HA really needs one
+number: how many plays are running, which an automation uses to throttle seeding while people watch.
+
+jellystructure already knows more than that, and knows it by push. It needs a credential that is no one's account and
+can see the whole server read-only, plus an HA integration that turns it into a handful of small, stable entities.
+
+## What exists, and stays as it is
+
+- **Phase 111 API keys** (`jsk_`, `ApiKeyStore`): bound to one Jellyfin user, fenced to `/api/remote/**`. Phase 111
+  said widening the surface would be *"a deliberate decision, not a default"*; this spec is that decision, and it
+  takes a new credential instead of widening `jsk_`.
+- **Phase 236 `/api/remote/events`**: per-user `device_status` stream. Unchanged.
+- **The support seat token** (DEB-1508, constitution §Authentication 7): the pattern this token copies: hashed,
+  revocable in one click, judged before every other branch, an allowlist, 403 outside it.
+- **Phase 304 Playing now** (`SessionPublisher.adminList`, cookie only): the source of Ravilo plays here.
+- **`/api/health`** (open, counts only, phase 238) and **`/api/scan/status`**: the sources of the summary.
+
+## Part 1: the monitor API
+
+### The credential
+
+- **FR-1 Monitor token.** An admin creates a monitor token on Settings ▸ API keys, under its own heading *Monitor
+  tokens*, with a name. The plaintext `jsm_` + 32 random bytes (base32) is shown **once**; only `sha256Hex` is stored,
+  in a new table `monitor_token` (`id`, `name`, `token_hash`, `created_at`, `created_by`, `last_used_at`,
+  `revoked_at`, `revoked_by`) in the next migration. Several may be live at once. The list shows name, created, last
+  used and *Revoke*.
+- **FR-2 Revoke.** Revoking takes effect on the next request and closes that token's open monitor sockets within 1 s
+  with close code 4401. The row stays, marked revoked.
+- **FR-3 Fence.** `AuthPlugin` judges every request on `/api/**` and `/ws` carrying `Authorization: Bearer jsm_…` as
+  a monitor call, **before every other branch**, the open paths and `/api/health` included (as the seat token's
+  FR-3). Unknown or revoked → 401 `monitor_token_invalid`. Any path outside FR-4 → 403 `not_for_monitor`: `/ws`,
+  `/api/tv/**`, `/api/remote/**`, every admin route and `/api/health/full` included. A monitor call never falls
+  through to the cookie branch; the monitor routes accept nothing but a `jsm_` bearer. **The token rides the
+  header only, never a query string**, on the socket too (FR-R293-7: the proxy logs URLs). A monitor token is never
+  set as a cookie and is never an admin session.
+- **FR-4 Allowlist, read-only.** Exactly `GET /api/monitor/summary`, `GET /api/monitor/sessions` and the WebSocket
+  upgrade `GET /api/monitor/events`. Any other method on these paths → 405. The token changes nothing and makes no
+  Jellyfin call on its own behalf.
+- **FR-5 Rate limit.** At most 60 HTTP requests a minute per token (429 with `Retry-After`) and at most 4 open sockets
+  per token (the 5th → 429 before the upgrade), on the existing limiter.
+- **FR-6 Audit.** Creating and revoking a token is written to the Activity log under `security`. `last_used_at` is
+  written at most once a minute.
+
+### Two kinds of play
+
+- **FR-7 Ravilo plays in full, other clients as a number.**
+  1. **Ravilo plays**: every live R368 `playback_session` (`SessionPublisher.adminList`, the source of Playing now)
+     **plus** Live TV through `LiveViewing`. Each is a session with every FR-9 field.
+  2. **Other Jellyfin clients**: the number of Jellyfin sessions carrying a `NowPlayingItem`, paused included, read
+     with the machine token (§Authentication 6), **excluding every session whose `DeviceId` is a Ravilo device's**
+     (already counted in 1). Only `other_playing` and `other_transcoding` (sessions with `TranscodingInfo`) leave the
+     server. Never a user, device, title or position for these.
+
+  `playing` = (1) + (2), paused included.
+- **FR-8 Watching Jellyfin by push** (kind 2 only). The backend holds **one** Jellyfin WebSocket on the machine token
+  as device `jellystructure-monitor` and sends `SessionsStart` with interval `0,2000`; from each `Sessions` message it
+  keeps only FR-7 (2)'s two counts. While that socket is down it reads `/Sessions?ActiveWithinSeconds=600` every 10 s
+  until it is back. The socket is separate from `JellyfinSessionBridge` and outside its cap of 16. It runs only while a
+  monitor socket is open or a monitor GET was served in the last 5 minutes: an unmonitored server does no extra work.
+- **FR-9 A Ravilo session** (mapped from `AdminSessionRow`):
+
+  | field | value | from |
+  |---|---|---|
+  | `id` | stable per play | `id`, or the Live TV play id |
+  | `user` | display name | `ownerName` |
+  | `device` | device name | `targetName` |
+  | `device_kind` | `tv` · `phone` · `web` · `desktop` · `cast` · `speaker` | `targetKind` |
+  | `kind` | `movie` · `episode` · `music` · `audiobook` · `live_tv` · `other` | `kind` |
+  | `title` | one line: the film, `Series · S2E5 · Episode`, `Artist · Track`, the channel | `title` + `subtitle` |
+  | `state` | `playing` · `paused` · `buffering` | `state` |
+  | `progress_pct` | 0–100 in **steps of 5**; null for Live TV | `positionMs` / `durationMs`, rounded down |
+  | `transcoding` | bool | a jellystructure encoder job serves this play |
+  | `started_at` | ISO time | `createdAt` |
+
+  Exact `position_ms` and `duration_ms` appear **only** in `GET /api/monitor/sessions`, never in a pushed frame.
+- **FR-10 QA accounts.** `QA-` users are left out of everything the monitor returns or counts, both kinds, as in
+  Playing now (FR-304-10).
+- **FR-11 Clients.** `clients` = distinct devices with a Jellyfin session active in the last 10 minutes or an open
+  `/api/tv/events` socket, QA excluded. A number, never a list.
+
+### The routes
+
+- **FR-12 `GET /api/monitor/summary`.**
+  ```json
+  { "rev": 1842,
+    "server": { "status": "ok", "version": "…", "jellyfin_version": "…", "jellyfin_reachable": true },
+    "playing": 3, "ravilo_playing": 2, "ravilo_paused": 1, "other_playing": 1,
+    "transcoding": 1, "other_transcoding": 0, "clients": 7,
+    "scan": { "running": false, "step": null, "next_run": "2026-12-15T03:00:00Z" } }
+  ```
+  `ravilo_paused` is the paused part of `ravilo_playing`. `transcoding` counts both kinds. `server.status` is `ok` ·
+  `degraded` · `down`, from `/api/health`'s own checks (`degraded` = a gate is shedding load or Jellyfin is
+  unreachable), never from `/api/health/full`. `rev` rises by one on every change to the summary or the session list.
+- **FR-13 `GET /api/monitor/sessions`.** `{ "rev", "sessions": [FR-9 + position_ms, duration_ms], "other_playing" }`,
+  newest first. Ravilo plays only; other clients are the count.
+- **FR-14 `GET /api/monitor/events` (WebSocket).**
+  - **On connect** the first frame is `{"type":"snapshot","rev","summary":{FR-12},"sessions":[FR-9]}`: a client that
+    reconnects has the whole state without another call.
+  - Then, each with `rev`: `session_started {session}`; `session_changed {id, changes}` when an FR-9 field changes
+    (`progress_pct` crossing a 5 % step, `state`, `title`, `transcoding`); `session_ended {id}`; `summary {FR-12}`
+    when any summary field changes (this is the only way other clients' plays show).
+  - **Coalescing:** the changes of one 1-second window go out as one `{"type":"batch","rev","events":[…]}` frame, or
+    as the single event when there is one. A position move inside one 5 % step sends **nothing**.
+  - Ping every 30 s (the existing Ktor setting). A client 3 frames behind is sent a fresh `snapshot` instead of the
+    backlog.
+  - Close codes: 4401 revoked, 4429 too many sockets, 1012 server restarting.
+- **FR-15 Wire.** `@Serializable` DTOs in `src/commonMain/kotlin/dev/jellystructure/model/Monitor.kt`, snake_case.
+  Changes are additive once shipped; the Python client ignores unknown keys.
+- **FR-16 Documentation.** `specs/plan.md`'s API routes section gains the `/api/monitor/**` contract (as FR-236-12 did
+  for `/api/remote/**`): issuing a token, the three routes, the frames, a `curl` and `websocat` example. The *Monitor
+  tokens* card on Settings links to it.
+
+## Part 2: the Home Assistant integration `jellystructure`
+
+- **FR-17 Where.** `home-assistant/custom_components/jellystructure/` in this repo, so the wire and its only client
+  change in one commit. Installed by copying the folder into HA's `custom_components/`. No HACS in v1.
+- **FR-18 Tests.** `pytest` with a pinned `pytest-homeassistant-custom-component`, run in Docker
+  (`home-assistant/Dockerfile.test`) and as a CI job, against a fake jellystructure socket (an aiohttp test server).
+- **FR-19 Config flow.** Asks for the server URL and a monitor token, nothing else; validates with
+  `GET /api/monitor/summary` (401 → *token not valid*, unreachable → *cannot connect*). Unique id = the URL. No YAML.
+  Reauth starts on a 401 or a 4401 close.
+- **FR-20 Push, `iot_class: local_push`.** One `aiohttp` WebSocket to `/api/monitor/events`, `Authorization: Bearer`
+  header. Every connect applies the `snapshot` as the whole truth. It never polls. Reconnect backs off 1, 2, 5, 10,
+  30, 60 s with jitter, capped at 60 s, reset after a minute connected. While disconnected every entity but
+  `connected` is `unavailable`, until the next snapshot. An HA restart and a jellystructure restart (1012) both end
+  in a fresh snapshot.
+- **FR-21 Seven entities, on one device "jellystructure"** (model = server version):
+
+  | Entity | State | Class |
+  |---|---|---|
+  | `sensor.jellystructure_active_sessions` | `summary.playing` | `state_class: measurement`; attributes `ravilo`, `other`, `paused` (ints) |
+  | `sensor.jellystructure_transcodes` | `summary.transcoding` | `measurement` |
+  | `sensor.jellystructure_clients` | `summary.clients` | `measurement` |
+  | `sensor.jellystructure_now_playing` | the newest Ravilo play's title, else `idle` (cut to 255) | none; attributes `user`, `device`, `progress_pct`, all in `_unrecorded_attributes` |
+  | `binary_sensor.jellystructure_library_scan` | on while a scan runs | `running`; attribute `step` |
+  | `binary_sensor.jellystructure_problem` | on when `server.status` ≠ `ok` | `problem` |
+  | `binary_sensor.jellystructure_connected` | the socket is up | `connectivity`, `entity_category: diagnostic` |
+
+  No entity carries a list, an exact position, or an attribute over 1 KB.
+- **FR-22 Detail on demand.** Action `jellystructure.get_sessions` (`SupportsResponse.ONLY`) calls
+  `GET /api/monitor/sessions` and returns the Ravilo plays, exact positions included, plus `other_playing`. Nothing is
+  stored.
+- **FR-23 Bus events.** For Ravilo plays: `jellystructure_session_started` and `jellystructure_session_ended` with
+  `{user, device, kind, title}`. Pause, resume and progress are not fired; other clients fire nothing.
+- **FR-24 No per-user or per-device entities** in v1. When an automation needs one, it is a later opt-in.
+- **FR-25 No frontend resource**: no Lovelace resource, card or static path.
+- **FR-26 Diagnostics.** `diagnostics.py` returns the last snapshot with users and titles redacted, the reconnect
+  count and the last close code.
+
+## Acceptance
+
+1. With a fake Jellyfin `Sessions` payload, `playing` equals the count of sessions with a `NowPlayingItem`, paused
+   included and idle ones not, plus Live TV; a Ravilo device's Jellyfin session is counted once. (FR-7)
+2. No byte of the monitor's output names a non-Ravilo session's user, device or title. (FR-7)
+3. A `QA-` user's play changes nothing the monitor returns. (FR-10)
+4. A `jsm_` token gets 403 on `/ws`, `/api/tv/events`, `/api/remote/devices`, `/api/health/full` and an admin route;
+   401 once revoked; it is refused in a query string and as a cookie. A cookie, a device token and a `jsk_` key get
+   401 on `/api/monitor/**`. (FR-3, FR-4)
+5. Revoking closes an open monitor socket with 4401 within 1 s. (FR-2)
+6. The first frame on connect is a `snapshot`. A position move inside a 5 % step sends nothing; crossing it sends one
+   `session_changed`; a pause sends one; three changes within one second arrive as one `batch`. (FR-14)
+7. The 61st request in a minute gets 429; the 5th socket gets 429. (FR-5)
+8. HA: the config flow handles OK, 401 and unreachable; a snapshot builds all seven entities; a disconnect makes them
+   `unavailable` and the next snapshot restores them; 4401 starts reauth; `get_sessions` returns positions; no
+   attribute serialises above 1 KB. (FR-19–FR-22)
+
+## Out of scope
+
+Any change to `/api/remote/**`, `jsk_` keys or `/api/tv/**`; control of any kind through the monitor token; MQTT;
+per-user entities; a dashboard card; HACS; remote-versus-LAN counts. The switch-over of the household's HA from the
+old integration is an estate task (DEB-8526), not a build task.

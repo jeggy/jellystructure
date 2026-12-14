@@ -88,11 +88,17 @@ Auth follows the Jellyseerr model — there is **no separate Jellystructure acco
      DEB-6523 bundle `eb2877ae`; spec `ravilo/requirements/sign-in-can-be-single-sign-on-only.md`.*
 2. Jellystructure rejects non-admin users (`Policy.IsAdministrator == false`).
 3. On success, an opaque session token (generated from `/dev/urandom`) is stored in SQLite and set as an `HttpOnly; SameSite=Lax` cookie.
-4. Every `/api/**` route and WebSocket upgrade validates the cookie; missing/expired → 401. The exceptions are routes fenced to a credential of their own. The support seat token (7) is accepted in place of the cookie on its `/api/support/**` routes and nowhere else. Ravilo device tokens (`/api/tv/**`) and phase 111's API keys (`/api/remote/**`) predate this section and are fenced the same way.
+4. Every `/api/**` route and WebSocket upgrade validates the cookie; missing/expired → 401. The exceptions are routes fenced to a credential of their own. The support seat token (7) is accepted in place of the cookie on its `/api/support/**` routes and nowhere else. Ravilo device tokens (`/api/tv/**`) and phase 111's API keys (`/api/remote/**`) predate this section and are fenced the same way. The monitor token (8) is accepted on its `/api/monitor/**` routes and nowhere else.
 5. The password is **never** persisted. The per-user Jellyfin access token is stored only in the session row, not in config.
 6. A separate machine token (`jellyfin_token` in config) is used by background jobs so they work with no user session active.
 7. A **support seat token** lets Hervør answer support tickets (below). It is the only credential
    that may write into a ticket as `HERVOR`.
+8. A **monitor token** (`jsm_…`) lets a tool outside the server, such as Home Assistant, watch it. An admin issues
+   and revokes it on Settings; it is stored hashed and is read-only. It reaches `/api/monitor/**` (two reads and one
+   WebSocket, by `Bearer` header only) and nothing else: anything outside that is refused with 403, and an unknown or
+   revoked token gets 401. It sees every Ravilo play in full and other Jellyfin clients only as a count; it can
+   change nothing, and it is never an admin session. *Owner decision, DEB-8533 card `c86dd67e`, 2026-12-14; spec
+   `requirements/home-assistant-watches-the-server-through-a-monitor-token.md`.*
 
 #### The support seat token (owner decision, DEB-1508, 2026-10-17)
 Hervør, the second line behind `AI Agent`, needs to post into tickets without being an admin. The
