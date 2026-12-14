@@ -6,7 +6,7 @@ Surfaces: Ravilo music mode on the **phone** (412 dp, plus one 360 dp frame) and
 album page, so none of them is in this round.
 Kind: **product design** — it ships in every instance, so it lands under `design/incoming/`.
 
-20 PNGs in `png/`: 13 phone (`choose-versions-phone-*`), 7 desktop (`choose-versions-desk-*`).
+22 PNGs in `png/`: 13 phone (`choose-versions-phone-*`), 9 desktop (`choose-versions-desk-*`).
 Sources: `data.js`, `round.css`, `frames-phone.html`, `frames-desktop.html`, `directions.html`.
 Every count in every picture is computed from `data.js` by the spec's own two functions — FR-3's row
 list and FR-4's filter — so no two pictures can disagree with each other or with this report.
@@ -86,9 +86,9 @@ Four defects. Every one of them was invisible in the markup.
 
 ## 4. The round's own states
 
-Drawn: 1–9 on the phone exactly as the brief names them, 10 and 11 on the desktop, plus the ten-type
-stress list, the desktop pairs of states 2, 4, 7 and 8, and one frame each for the three rejected
-alternatives.
+Drawn: 1–9 on the phone exactly as the brief names them, 10, 11 and 12 on the desktop, plus the
+ten-type stress list, the desktop pairs of states 2, 4, 6, 7 and 8 (`sNNd`), and one frame each for
+the three rejected alternatives.
 
 **Skipped, named rather than quietly left out:**
 
@@ -96,7 +96,8 @@ alternatives.
   the popup, so there is no error state inside the popup to draw.
 - **10-foot focus** — the TV has no music artist or album page (R380 FR-R380-9).
 - **Faroese** — drawn in neither frame. Danish is the longer of the two for every string in this
-  round, and the Faroese drafts are in `directions.html` and in the spec. Say if you want it drawn.
+  round, and the Faroese drafts are in `directions.html` and in the spec. **Decided: no Faroese
+  frames** (D7), and the drafts now use the shipped *løg*.
 
 ---
 
@@ -128,7 +129,9 @@ Everything else is the production markup with the stand-ins swapped in.
 
 ## 7. Where the spec or the brief reads wrong
 
-Five, in the order they cost time.
+Five, in the order they cost time. **Four of them are now settled** — see § 9: 7.3 (the ring),
+7.4 (the album ▾ under the bottom bar) and 7.5 (the count line) were answered as D7 and are drawn;
+7.1's wording went into FR-3. 7.2 is still a note for whoever writes the acceptance tests.
 
 1. **"the music mode's busy ring" (FR-3, Loading) — the music mode has no ring.** Its busy
    indicator is `.mp-pulse`, **three dots** (`ravilo-music-player.js:75`, `ravilo-books.js:79`).
@@ -169,6 +172,9 @@ The shipped word is *løg*.
 
 ## 8. Still open — what I need from you
 
+**All five were answered on 2026-12-14 (D7 and the follow-up brief); § 9 is what was drawn for them.**
+Kept as written, because it is the record of what the first round left open.
+
 1. **Pick the four**, or overrule any of them: C2, the checkbox, no chip dimming, the popover.
 2. **Should the count line show in the "no version" state?** (§ 7.5) — my drawing says yes.
 3. **Faroese frames** — drawn or not?
@@ -178,3 +184,66 @@ The shipped word is *løg*.
 
 Nothing here needs an owner decision that you have not already arranged; 2–5 are engineering calls
 or routing calls, and 1 is the pictures.
+
+---
+
+## 9. The follow-up — three frames, 2026-12-14
+
+Answers to § 8 arrived as D7 in the spec (`124f6bc21`) and as a brief for three frames. Same round
+folder, same stylesheets, same stand-ins, same four picks. Nothing else in the round changed.
+
+**1 · State 12 — the desktop album page, missed in the first round.** The brief gained it at 13:20Z
+while the round was being drawn, after the owner's *"it needs to support both on mobile and desktop
+screens"*. Two frames, not one: `s12-album-menu-desk` (*Low Tide Radio*, **Play album ▾** open — Play
+album · Shuffle, a separator, Play album + extras · Shuffle + extras, each with its C2 ⋯) and
+`s06d-popover-shuffle-extras-desk` (state 6 as the popover: Demo 1, Acoustic 1, Interlude 2, *14 of
+14 songs*, button *Shuffle*). Both are built from the same `albumPage` and the same `popover` as the
+other desktop frames, so nothing new was drawn to make the album page work.
+
+- **Nothing flips on the desktop.** The window has room below the control for a four-row menu, which
+  is why FR-1's flip is written as the phone's rule.
+- **The page meta reads *12 songs* and the popover reads *14 of 14*.** That is right, not a
+  disagreement: *+ extras* is a larger set than the album, and both numbers come from `data.js`.
+
+**2 · `s05-album-menu` redrawn — the phone's menu opens above the control.** FR-1's last bullet, and
+one new rule: `.re-menu.cv-up { top: auto; bottom: calc(100% + 8px) }`. The same box, the same rows,
+the same 8 px gap, anchored to the control's top edge instead of its bottom. Every row and every ⋯ is
+now clear of the bottom bar, *Shuffle + extras* included.
+
+- **Seen only in the picture: the flipped menu covers the album's title, artist and song count.** The
+  page identity is gone from the screen for as long as the menu is open. It is inherent to opening
+  upward at this scroll position and FR-1 chooses the flip, so it is drawn as specified — but it is
+  the cost, and the popup's own heading carrying the album's name under the row label (§ 3b) is what
+  pays it back one step later.
+- **The third case, scrolling, is not drawn.** A menu that fits neither way needs about seven rows at
+  52 dp; no page in the product has more than four. FR-1 still wants the behaviour written down, and
+  the shipped `.mp-sheet` treatment is what it should be.
+
+**3 · `s11-popover-focus-remix` redrawn — the ring is no longer the tick's accent.** The desktop
+stylesheets define no `--ring` at all, so every desktop `var(--ring, var(--accent))` resolved to the
+colour a ticked checkbox is filled with. **The round now defines `--ring: var(--accent-2)` on
+`.dx-win`, in `round.css` only** — aurora `#3fb6f5`, midnight `#2a8cf0`, noir `#e0792f`, against the
+accents `#7b6ef0`, `#19d6c6`, `#f5b542`.
+
+Why that value and not another: it is the ink the desktop shell **already outlines with**
+(`.po/.al/.ls/.ar:hover .a { outline: 2px solid var(--accent-2) }`, `ravilo-desktop.css:44-45`), and
+it is the only skin token that is never a selected-state fill in any skin. The ring measures ≈ 7.1 : 1
+against the popover's row (`#3fb6f5` on `--card-2` `#1b2031`), 2 px, still inset.
+
+- **One watch item.** `--accent-2` in aurora is `#3fb6f5`, which is also the **Instrumental** chip's
+  hue. No set in this round has an Instrumental song, so no picture shows them together; if one did,
+  it would be a 2 px stroke around a whole 36 px row against a filled 44 px pill, not the
+  accent-on-accent confusion this replaces. Worth knowing before the ring is promoted.
+- **It is one declaration and it reaches every desktop ring**, not only this popover: `.dx-pa`'s
+  buttons and the menu's ⋯ gain the same separation. Promoting it is a one-line hand edit in
+  `ravilo-desktop.css`, which is not this round's file to make. The **phone** still has no `--ring`
+  outside the daylight skin; the brief asked only for the desktop and nothing here changes the phone.
+
+**The four desktop "extra" frames were renamed.** The first round numbered them `s12`–`s15`, and the
+brief then gave *state 12* a different meaning. A frame is now `sNNd` — *the desktop pair of phone
+state NN* — so `s12-popover-first-desk` → `s02d-popover-first-desk`, `s13` → `s04d`, `s14` → `s08d`,
+`s15` → `s07d`. The brief's own desktop states keep their numbers: 10, 11, 12. The pictures are
+unchanged; the names on DEB-8580's comment are the old ones.
+
+**Everything else in `png/` is byte-identical** except `c5-dialog-desk`, which draws the same focused
+row and therefore the same new ring.

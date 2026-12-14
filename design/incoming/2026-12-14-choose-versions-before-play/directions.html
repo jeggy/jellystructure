@@ -139,13 +139,13 @@ whole list. Nothing in the pictures argued against it.</p>
 <table>
   <tr><th>#</th><th>State</th><th>Drawn</th></tr>
   <tr><td>1</td><td>Artist ▾ open, four rows each with its ⋯</td><td>phone + desktop (10)</td></tr>
-  <tr><td>2</td><td>First open — every type ticked, 52 of 52</td><td>phone + desktop (12)</td></tr>
+  <tr><td>2</td><td>First open — every type ticked, 52 of 52</td><td>phone + desktop (02d)</td></tr>
   <tr><td>3</td><td>Remembered — Live, Remix, Interlude off, 34 of 52</td><td>phone + desktop (11)</td></tr>
-  <tr><td>4</td><td><b>Loading</b> — busy indicator, button shown and dead</td><td>phone + desktop (13)</td></tr>
-  <tr><td>5</td><td>Album ▾ open, four rows each with its ⋯</td><td>phone</td></tr>
-  <tr><td>6</td><td>Shuffle + extras — the verb changes, 14 of 14</td><td>phone</td></tr>
-  <tr><td>7</td><td><b>Empty of types</b> — <i>None of these songs has a version.</i></td><td>phone + desktop (15)</td></tr>
-  <tr><td>8</td><td><b>Nothing left</b> — count line in full ink, button dead</td><td>phone + desktop (14)</td></tr>
+  <tr><td>4</td><td><b>Loading</b> — busy indicator, button shown and dead</td><td>phone + desktop (04d)</td></tr>
+  <tr><td>5</td><td>Album ▾ open, four rows each with its ⋯ — on the phone it opens <b>above</b> the control</td><td>phone + desktop (12)</td></tr>
+  <tr><td>6</td><td>Shuffle + extras — the verb changes, 14 of 14</td><td>phone + desktop (06d)</td></tr>
+  <tr><td>7</td><td><b>Empty of types</b> — <i>None of these songs has a version.</i>, count line present</td><td>phone + desktop (07d)</td></tr>
+  <tr><td>8</td><td><b>Nothing left</b> — count line in full ink, button dead</td><td>phone + desktop (08d)</td></tr>
   <tr><td>9</td><td><b>Danish, 360 dp</b> — the narrow frame and the longest chip</td><td>phone</td></tr>
   <tr><td>—</td><td><b>Longest list</b> — all ten types, Danish, 360 dp</td><td>phone (stress)</td></tr>
   <tr><td>—</td><td><b>Keyboard focus</b> — a visible ring on one row</td><td>desktop (11)</td></tr>
@@ -154,9 +154,9 @@ whole list. Nothing in the pictures argued against it.</p>
   <p><b>Skipped, and named rather than quietly left out.</b> <b>Error</b> — FR-3 says a failed request closes
   the popup and shows the row's existing toast, so there is no error state inside the popup to draw.
   <b>Offline</b> — same path: the request fails and the popup closes. <b>10-foot focus</b> — the TV has no
-  music artist or album page (R380 FR-R380-9), so this surface does not exist there. <b>Faroese</b> — drawn in
-  neither frame; the drafts are in the table below and in the spec, and Danish is the longer of the two for
-  every string in this round.</p>
+  music artist or album page (R380 FR-R380-9), so this surface does not exist there. <b>Faroese</b> — not drawn, and that is now
+  decided rather than open (D7): Danish is the longer of the two for every string in this round. The drafts are
+  in the table below and in the spec, and they use the shipped <i>løg</i>.</p>
 </div>
 
 <h2>Decided rows</h2>
@@ -171,7 +171,8 @@ whole list. Nothing in the pictures argued against it.</p>
   <tr><td>Button</td><td><code>.mu-shbtn</code> unchanged; disabled is shown with a flat <code>rgba(var(--fg),.10)</code> fill and <code>--ink-dim</code> text, never a dimmed gradient</td></tr>
   <tr><td>Sheet</td><td><code>.mp-sheet</code> as a flex column: heading, count line and button fixed, <b>only the type list scrolls</b></td></tr>
   <tr><td>Desktop popover</td><td><code>.dx-pam</code> at 320 px, rows 36 px, anchored under the split's leading edge</td></tr>
-  <tr><td>Focus ring</td><td>2 px <code>var(--ring, var(--accent))</code>, <b>inset</b> (<code>outline-offset: -2px</code>) so a first or last row is not clipped by the popover's own <code>overflow: hidden</code></td></tr>
+  <tr><td>Focus ring</td><td>2 px <code>var(--ring)</code>, <b>inset</b> (<code>outline-offset: -2px</code>) so a first or last row is not clipped by the popover's own <code>overflow: hidden</code>. The desktop defines no <code>--ring</code>, so the round defines it as <b><code>--accent-2</code></b> — never the tick's <code>--accent</code> (D7)</td></tr>
+  <tr><td>Menu placement</td><td>The ▾ menu hangs below the control; on the phone it flips <b>above</b> it when it would not fit above the bottom bar, and scrolls when it fits neither way (FR-1)</td></tr>
 </table>
 
 <h2>Strings</h2>

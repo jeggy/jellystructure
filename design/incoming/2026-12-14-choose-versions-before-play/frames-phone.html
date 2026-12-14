@@ -154,7 +154,9 @@
     + menuRow(S(lang).newest, div) + menuRow(S(lang).oldest, div) + menuRow(S(lang).played, div)
     + sep + menuRow(S(lang).shuffle, div) + '</div>';
 
-  const albumMenu = (lang, div) => '<div class="re-menu">'
+  /* `up` draws FR-1's last bullet: the menu does not fit below the control on a 412 × 915 phone,
+     so it opens ABOVE it and every row — Shuffle + extras included — stays clear of the bottom bar. */
+  const albumMenu = (lang, div, up) => '<div class="re-menu' + (up ? ' cv-up' : '') + '">'
     + menuRow(S(lang).playAlbum, div) + menuRow(S(lang).shuffle, div)
     + sep + menuRow(S(lang).playExtras, div) + menuRow(S(lang).shufExtras, div) + '</div>';
 
@@ -292,8 +294,8 @@
   /* --- state 5: the album page's ▾ open --- */
   out.push(frame({
     id: 's05-album-menu', lang: 'en',
-    cap: 'State 5 — <i>Low Tide Radio</i>, the album page\'s ▾ open: Play album · Shuffle, a separator, Play album + extras · Shuffle + extras, each with its ⋯. The rows are unchanged from today; only the ⋯ is new. <b>Look at the last row:</b> at the album page\'s resting scroll the four-row menu runs under the bottom bar. The ⋯ adds no height, so that is today\'s menu — see REPORT.md § 7.',
-    page: albumPage('low-tide-radio', 'en', albumMenu('en', true))
+    cap: 'State 5 — <i>Low Tide Radio</i>, the album page\'s ▾ open: Play album · Shuffle, a separator, Play album + extras · Shuffle + extras, each with its ⋯. The rows are unchanged from today; only the ⋯ is new. <b>The menu opens above the control</b> (FR-1): below it, the four rows would run under the bottom bar and <i>Shuffle + extras</i> and its ⋯ could not be reached. Every row and every ⋯ is clear of the bottom bar and inside the window.',
+    page: albumPage('low-tide-radio', 'en', albumMenu('en', true, true))
   }));
 
   /* --- state 6: the popup for Shuffle + extras --- */
