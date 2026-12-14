@@ -79,6 +79,16 @@ At this width the `⋯` menu is pinned to the viewport and scrolls when it is ta
 item is reachable and no sub-line runs off its edge. No element id appears twice in the document: if the
 build renders the menu items in both places, it wires the copies by class or data attribute.
 
+*Amendment 2026-12-14 (DEB-8583):* on a film's and a series' header, row 3 and row 4 change. The owner found
+*From TMDB* buried as the last item of the `⋯` and picked a new header (Decisions tab, `db13763a`).
+- Row 3 is the quiet facts line of `a-title-pages-two-main-actions-are-always-in-reach.md` FR-5.
+- Row 4 is **Pull from TMDB**, then **Save & sync ↻ ▾** (still the only primary), then `⋯`.
+- The `⋯`'s sections are now *External links*, *Re-pull* and *Refresh*, in that order. *Re-pull* holds only
+  *From Jellyfin…*, because *From TMDB* became the row's button.
+- That spec's FR-6 also changes this file's FR-6 for a film and a series: their desktop header moves.
+
+The pinned menu, the id rule and the disabled-with-reason rule above all stand. The album's header is unchanged.
+
 **FR-6 — Desktop does not move.** Above 640 px all three pages render as today. Measured element by element
 at 1280 px against the previous build, no element changes width on a film or a series. On an album the only
 change is FR-3's 1 px banner gap.

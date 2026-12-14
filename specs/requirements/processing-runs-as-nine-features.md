@@ -702,3 +702,17 @@ settles which of them go and which stay.
   `POST /api/scan/resume` stays, because *Continue scan* uses it (FR-15.7), and so does everything FR-9.3 lists.
 - **`GET /api/jobs` and `POST /api/jobs/empty` stay, as operator routes, not deprecated.** The QA and deploy seats read and empty lanes through
   them, and the media-edits lane has no feature to empty by (FR-8.3 empties by feature). Activity still calls neither (FR-12.2).
+
+## Amendment 2026-12-14 — a title's Refresh list moves into the header's ⋯ (DEB-8583)
+
+The owner picked a new film and series header (DEB-8583, Decisions tab `db13763a`). It has two named actions,
+*Pull from TMDB* and *Save & sync*, and one ⋯. This changes where FR-10.1's menu sits, not what it holds.
+
+- **FR-10.1's *Refresh ▾* is no longer its own menu in a title's header.** The same list, with the same items,
+  the series' whole-series-or-one-season choice and the line saying what is not there, is the *Refresh* section
+  of the header's ⋯ at every width (`a-title-pages-two-main-actions-are-always-in-reach.md` FR-4). On a phone
+  it already was (DEB-8242 FR-5).
+- **FR-10.2's *Re-pull* door for TMDB is the header's *Pull from TMDB* button.** It is the same single-title
+  Metadata & artwork run. *Refresh → Metadata & artwork* stays in the list; the two are one run behind two
+  doors, as before.
+- FR-11 applies to the new button as written: a locked or missing match shows it disabled, with its reason.
