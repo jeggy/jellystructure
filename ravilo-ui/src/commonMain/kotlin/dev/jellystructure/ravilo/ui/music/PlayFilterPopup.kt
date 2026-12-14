@@ -69,6 +69,7 @@ import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.accentGradient
 import dev.jellystructure.ravilo.ui.theme.isDesktopLayout
+import dev.jellystructure.shared.tv.MusicAlbumDetail
 import dev.jellystructure.shared.tv.MusicSelection
 import dev.jellystructure.shared.tv.MusicTrackItem
 
@@ -331,6 +332,54 @@ internal fun ArtistFilterPopup(
                 onClose()
                 playAll.playArtistSet(p.order, kept, context)
                 if (a.capped) MusicToasts.show(dev.jellystructure.ravilo.ui.i18n.t("music.selection_capped", lang, mapOf("shown" to groupedCount(kept.size, lang), "total" to groupedCount(a.total, lang))))
+            }
+        },
+        onDismiss = onClose,
+    )
+}
+
+/** One opening of the album page's popup: a new instance each time, as [ArtistPick] is. */
+internal class AlbumPick(val row: AlbumPlayRow)
+
+/** The label a row carries in the album's ▾ menu and over the popup (FR-1, FR-3.1). */
+internal fun albumRowLabelKey(row: AlbumPlayRow): String = when (row) {
+    AlbumPlayRow.PLAY -> "ed.play_album"
+    AlbumPlayRow.SHUFFLE -> "music.shuffle"
+    AlbumPlayRow.PLAY_EXTRAS -> "ed.play_extras"
+    AlbumPlayRow.SHUFFLE_EXTRAS -> "ed.shuffle_extras"
+}
+
+/**
+ * DEB-8600 (DEB-8577 FR-2, FR-3, FR-5, FR-6) — the album page's popup for one ▾ row. The row's songs are what a plain tap on it plays,
+ * [albumPlayFor]'s queue, so the popup has no request and no wait. The ticks start from this album's remembered choice (`album:<id>`);
+ * the button writes them back and plays the filtered queue as [playRow] does, and dismissing stores nothing.
+ */
+@Composable
+internal fun AlbumFilterPopup(
+    pick: AlbumPick?, detail: MusicAlbumDetail, context: MusicContext, memory: PlayFilterMemory,
+    onPlayQueue: PlayQueueFn, onClose: () -> Unit,
+) {
+    // The last opening is kept while the sheet slides out, so its rows do not vanish on the way down.
+    val held = remember { mutableStateOf<AlbumPick?>(null) }
+    SideEffect { if (pick != null) held.value = pick }
+    val p = pick ?: held.value ?: return
+    val page = "album:${detail.album.id}"
+    val (songs, shuffle) = remember(p, detail) { albumPlayFor(detail, p.row) }
+    var unticked by remember(p) { mutableStateOf(memory.read(page)) }
+    val rows = remember(songs) { playFilterRows(songs) }
+    val kept = remember(songs, unticked) { playFilter(songs, unticked) }
+    val view = PlayFilterView(
+        heading = str(albumRowLabelKey(p.row)), subtitle = detail.album.title, rows = rows, unticked = unticked,
+        playing = kept.size, total = songs.size, verb = str(if (shuffle) "music.shuffle" else "music.play"),
+    )
+    PlayFilterPopup(
+        visible = pick != null, view = view,
+        onToggle = { key -> unticked = if (key in unticked) unticked - key else unticked + key },
+        onPlay = {
+            if (kept.isNotEmpty()) {
+                memory.write(page, unticked)
+                onClose()
+                onPlayQueue(kept, if (shuffle) kept.indices.random() else 0, context, shuffle)
             }
         },
         onDismiss = onClose,

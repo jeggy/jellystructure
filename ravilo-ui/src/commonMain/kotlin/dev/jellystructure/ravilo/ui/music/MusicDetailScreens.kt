@@ -110,11 +110,14 @@ fun MusicAlbumScreen(
     onOpenAlbum: (String) -> Unit,
     onTrackMore: (MusicTrackItem) -> Unit,
     onPlayQueue: PlayQueueFn = { l, i, c, s -> MusicPlayback.playQueue(l, i, c, shuffle = s) },
+    /** DEB-8600 — where the *choose songs* ticks are remembered (`album:<id>`); the device's store unless a test supplies its own. */
+    filterMemory: PlayFilterMemory = PlayFilterMemory.Default,
 ) {
     val colors = RaviloTheme.colors
     val state by loader.state.collectAsState()
+    var filterPick by remember { mutableStateOf<AlbumPick?>(null) }
     LaunchedEffect(Unit) { loader.load() }
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    MenuBoundsBox(Modifier.fillMaxSize().background(colors.background)) {
         val d = (state as? Load.Ready)?.value
         // DEB-2349 (FR-5) — the album (or the failure) fades in once where the empty loading view was; the back button below does not.
         Box(Modifier.fillMaxSize().fadeInOnLoad(loading = state is Load.Loading)) {
@@ -161,6 +164,8 @@ fun MusicAlbumScreen(
                         onAddToPlaylist = if (playlistIds.isEmpty()) null else ({ anchor ->
                             PlaylistFlow.addTo(PlaylistAddRequest(PlaylistSource.ALBUM, playlistIds, playlistSubtitle, anchor))
                         }),
+                        onPick = { filterPick = it },
+                        deskPopup = { AlbumFilterPopup(filterPick, d, context, filterMemory, onPlayQueue) { filterPick = null } },
                     )
                 }
                 LazyColumn(contentPadding = PaddingValues(top = if (deskWide) 52.dp else 0.dp, bottom = 24.dp)) {
@@ -285,6 +290,10 @@ fun MusicAlbumScreen(
             else MusicDetailLoading(dev.jellystructure.ravilo.ui.theme.isDesktopLayout)   // DEB-4091 FR-1, FR-3 — the skeleton while it loads, Retry when it failed; "no music" is for an answer of nothing
         }
         DetailBack(onBack, title = d?.album?.title)
+        // DEB-8600 (FR-3) — on the phone the popup is a bottom sheet over the page; the desktop's popover hangs under the control instead.
+        if (d != null && !dev.jellystructure.ravilo.ui.theme.isDesktopLayout) {
+            AlbumFilterPopup(filterPick, d, MusicContext("album", d.album.title, d.album.id), filterMemory, onPlayQueue) { filterPick = null }
+        }
     }
 }
 
@@ -316,13 +325,19 @@ private fun SingleCardView(s: dev.jellystructure.shared.tv.MusicAlbumCard, width
  * split button with the ⋯ beside it.
  * - The main part plays the official album and never relabels (the button says *Play album* on a plain album too).
  * - The ▾ menu: *Play album* · *Shuffle*, and on an album with editions a separator, then *Play album + extras* ·
- *   *Shuffle + extras*. The rows carry their icons only; nothing is ticked and nothing is remembered.
+ *   *Shuffle + extras*. The rows carry their icons only; nothing is ticked and nothing is remembered. Each row has a ⋯ at its
+ *   trailing end that opens the *choose songs* popup for that row (DEB-8600). On the phone the menu stays above the bottom bar
+ *   ([PlayMenu]).
  * - The ⋯ holds *Add to playlist…* ([onAddToPlaylist] gets the ⋯'s place in the window); it is absent without songs.
- * One gradient runs across both halves, and the ▾ half is 44 dp (30 on the desktop). Both menus are popups, so they
- * draw above the mini player and the bottom bar.
+ * One gradient runs across both halves, and the ▾ half is 44 dp (30 on the desktop). Both menus are popups; the phone's ▾ menu is
+ * placed inside the page, above the mini player and the bottom bar ([PlayMenu], DEB-8600).
  */
 @Composable
-private fun AlbumActions(rows: List<AlbumPlayRow>, desk: Boolean, onPlay: (AlbumPlayRow) -> Unit, onAddToPlaylist: ((IntRect?) -> Unit)?) {
+private fun AlbumActions(
+    rows: List<AlbumPlayRow>, desk: Boolean, onPlay: (AlbumPlayRow) -> Unit, onAddToPlaylist: ((IntRect?) -> Unit)?,
+    /** DEB-8600 — the ⋯ on a row asks for its popup; on the desktop the popover hangs under the control, so [deskPopup] draws it here. */
+    onPick: (AlbumPick) -> Unit = {}, deskPopup: @Composable () -> Unit = {},
+) {
     val colors = RaviloTheme.colors
     val density = androidx.compose.ui.platform.LocalDensity.current
     var rowWidth by remember { mutableStateOf(0.dp) }
@@ -354,27 +369,24 @@ private fun AlbumActions(rows: List<AlbumPlayRow>, desk: Boolean, onPlay: (Album
                     ChevronGlyph(GlyphDirection.DOWN, ink, 14.dp, description = str("ed.more_play"))
                 }
             }
-            androidx.compose.material3.DropdownMenu(
-                expanded = playOpen, onDismissRequest = { playOpen = false }, containerColor = colors.surface,
-                modifier = if (desk) Modifier.width(290.dp) else Modifier.width(rowWidth),
-            ) {
+            PlayMenu(open = playOpen, onDismiss = { playOpen = false }, width = if (desk) 290.dp else rowWidth) {
                 rows.forEachIndexed { i, row ->
                     // The extras group is set apart by a separator (the owner's "grouped by separators").
                     if (i == 2) Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp).height(1.dp).background(colors.fg.copy(alpha = 0.10f)))
                     val shuffle = row == AlbumPlayRow.SHUFFLE || row == AlbumPlayRow.SHUFFLE_EXTRAS
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = {
-                            Text(
-                                str(when (row) { AlbumPlayRow.PLAY -> "ed.play_album"; AlbumPlayRow.SHUFFLE -> "music.shuffle"; AlbumPlayRow.PLAY_EXTRAS -> "ed.play_extras"; AlbumPlayRow.SHUFFLE_EXTRAS -> "ed.shuffle_extras" }),
-                                color = colors.text, fontSize = if (desk) 13.5.sp else 14.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora,
-                            )
-                        },
-                        leadingIcon = { MusicGlyph(if (shuffle) MusicIcon.SHUFFLE else MusicIcon.PLAY, colors.textSecondary, if (desk) 16.dp else 18.dp) },
-                        onClick = { playOpen = false; onPlay(row) },
-                        modifier = Modifier.heightIn(min = if (desk) 42.dp else 52.dp).testTag("album-row-" + row.name.lowercase()),
-                    )
+                    val label = str(albumRowLabelKey(row))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(label, color = colors.text, fontSize = if (desk) 13.5.sp else 14.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora) },
+                            leadingIcon = { MusicGlyph(if (shuffle) MusicIcon.SHUFFLE else MusicIcon.PLAY, colors.textSecondary, if (desk) 16.dp else 18.dp) },
+                            onClick = { playOpen = false; onPlay(row) },
+                            modifier = Modifier.weight(1f).heightIn(min = if (desk) 42.dp else 52.dp).testTag("album-row-" + row.name.lowercase()),
+                        )
+                        FilterDots(label, desk, "album-filter-" + row.name.lowercase()) { playOpen = false; onPick(AlbumPick(row)) }
+                    }
                 }
             }
+            if (desk) deskPopup()
         }
         if (onAddToPlaylist != null) Box {
             Box(
@@ -464,10 +476,7 @@ internal fun ArtistPlayAll(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ChevronGlyph(GlyphDirection.DOWN, ink, 14.dp, description = str("ed.more_play")) }
             }
         }
-        androidx.compose.material3.DropdownMenu(
-            expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface,
-            modifier = if (desk) Modifier.width(260.dp) else Modifier,
-        ) {
+        PlayMenu(open = open, onDismiss = { open = false }, width = if (desk) 260.dp else 290.dp) {
             listOf(ArtistPlayOrder.NEWEST, ArtistPlayOrder.OLDEST, ArtistPlayOrder.MOST_PLAYED, ArtistPlayOrder.SHUFFLE).forEachIndexed { i, order ->
                 val label = str(artistOrderLabelKey(order))
                 if (order == ArtistPlayOrder.SHUFFLE) Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.fg.copy(alpha = 0.12f)))
@@ -501,7 +510,7 @@ fun MusicArtistScreen(
     var allSongs by remember { mutableStateOf(false) }
     var filterPick by remember { mutableStateOf<ArtistPick?>(null) }
     LaunchedEffect(Unit) { loader.load() }
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    MenuBoundsBox(Modifier.fillMaxSize().background(colors.background)) {
         val d = (state as? Load.Ready)?.value
         // DEB-2349 (FR-5) — the artist (or the failure) fades in once where the empty loading view was; the back button below does not.
         Box(Modifier.fillMaxSize().fadeInOnLoad(loading = state is Load.Loading)) {

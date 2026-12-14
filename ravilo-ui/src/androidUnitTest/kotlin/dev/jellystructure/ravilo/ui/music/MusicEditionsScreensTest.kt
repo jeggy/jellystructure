@@ -139,6 +139,21 @@ class MusicAlbumEditionsTest {
         assertEquals(null, MusicDeviceStore.get("album_pick"), "nothing is stored")
     }
 
+    /** DEB-8600 (DEB-8577 FR-1, FR-2, FR-3) — on the phone every ▾ row has a ⋯ named with its row; it opens the sheet over `albumPlayFor`'s set, which plays filtered. */
+    @Test fun the_phone_menu_rows_have_dots_and_the_sheet_holds_the_rows_set() {
+        val d = KiteWeather.detail()
+        render(d)
+        openPlayMenu()
+        for (label in listOf("Play album", "Shuffle", "Play album + extras", "Shuffle + extras")) rule.onNodeWithContentDescription("Choose songs, $label").assertExists()
+        rule.onNodeWithTag("album-filter-shuffle_extras").performClick()
+        rule.waitForIdle()
+        val set = albumPlayFor(d, AlbumPlayRow.SHUFFLE_EXTRAS).first
+        rule.onNodeWithTag("filter-count", useUnmergedTree = true).assertTextEquals("${set.size} of ${set.size} songs")
+        rule.onNodeWithTag("filter-button").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { played.isNotEmpty() }
+        assertEquals(set.map { it.id }.toSet(), played.single().first.toSet()); assertEquals(true, played.single().second)
+    }
+
     @Test fun a_plain_album_has_the_same_button_and_two_rows() {
         render(KiteWeather.detail(officialIds = null).copy(singles = emptyList(), bsideTracks = emptyList()))
         assertTrue(rule.onAllNodesWithText("Extras", substring = true).fetchSemanticsNodes().isEmpty())
