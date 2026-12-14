@@ -430,6 +430,36 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
   then Stue.
 - **E. No gateway:** with no phone open, *Add a speaker…* is disabled with its reason, and one speaker still works.
 
+## Slice 3 as built (2026-12-14, DEB-8498)
+
+What the TV engine settled where the spec left it to the engineer. Nothing here changes what a requirement promises.
+
+- **The remote clock (FR-5).** `:ravilo-player`'s `RemoteClockRenderer` is a track-less renderer that is the player's media clock only while the
+  sound is on a speaker (`RemoteClockPort.active`, read when the renderers are enabled, so a change of place is a `stop()` + `prepare()` — a
+  start, as FR-6 has it). It is **not ready** until the speaker has a position, which is how the player stays in its normal buffering state
+  until the lock, and it reports **ended** once the speaker has finished, so the film's own clock plays out the last frames the sound is
+  shorter than. The speaker's position is the film's; ExoPlayer's is the period's, so the window's offset into its first period is added.
+- **Held, not buffering, while paused or asked (FR-6, FR-7).** A pause, and the drop question, hold the position the picture is at, so the
+  player is ready behind them; a play, a seek and a start take the lock again (`CastSyncClock.relock()`, offset kept).
+- **The delay (FR-5, FR-9).** The picture is shown at *the speaker's reported position − the delay*: a speaker that outputs late makes the picture
+  wait. The debug switch sets it; slice 4's row and slice 6's table feed the same value.
+- **Drop and fallback (FR-2, FR-7, FR-12).** A stall is BUFFERING from the receiver; over 10 s it is a drop. Also a drop: the connection
+  closing, the app ending or being replaced, and no pong for 30 s. A receiver with no pong 3 s after the LOAD, no PLAYING 8 s after the start (11 s
+  to the lock) or no launch is *unavailable*: the film plays on with the TV's own sound, logged (FR-13). Slice 4 draws the 5 s notice. *Try again* that fails
+  asks the question again.
+- **The question (FR-7).** A plain dialog (`SpeakerDropDialog`) with the shipped-to-be strings `sound.speaker_dropped`, `sound.play_on_tv`
+  (focused) and `sound.try_again` (the first three of FR-14, in `i18n/*.json`); slice 4 replaces the picture, not the choices.
+- **The sound keys (FR-8).** Two roads, both on: the player's media session wraps the player in a **remote playback** (volume 0–100, set,
+  adjust and mute commands) while the sound is on a speaker, so Android hands the volume keys to the app; and the player screen consumes
+  `VolumeUp/Down/Mute` itself while it holds the sound (`TvSpeakerSound.Controls.volumeKey`). One key press is 5 %, a held key repeats, mute is
+  the speaker's own flag. On *This TV* neither road exists: the session is the player's own and the keys pass through. **No readout is drawn
+  here**: whether the BRAVIA draws its own overlay for a remote session is QA leg C's to find out, and the app's own readout (the round's
+  state 7) is slice 4's.
+- **The sitting (FR-2, FR-6).** The speaker is the sitting's: the film ending stops the receiver, the next episode in the same player is a start on
+  the same speaker, and leaving the player or the app going off screen ends the sitting.
+- **The debug switch.** Debug builds only: `adb shell am broadcast -a dev.jellystructure.ravilo.DEBUG_SOUND_SPEAKER --es speaker "<name>" --ei delay_ms 0`
+  (no `speaker`, or `tv`, puts the sound back on the TV). The name is matched against the speakers the TV's own discovery has found.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's

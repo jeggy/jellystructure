@@ -34,8 +34,19 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
  * h264/hevc track and ignore the un-decodable cover track. Audio uses the factory's mode.
  */
 object RaviloRenderers {
-    fun create(context: Context, preferExtensions: Boolean = false): RenderersFactory =
+    fun create(context: Context, preferExtensions: Boolean = false, remoteClock: RemoteClockPort? = null): RenderersFactory =
         object : DefaultRenderersFactory(context) {
+            // DEB-8494 (FR-5) — the renderer that is the media clock while a film's sound plays on a speaker.
+            override fun buildMiscellaneousRenderers(
+                context: Context,
+                eventHandler: Handler,
+                extensionRendererMode: Int,
+                out: ArrayList<Renderer>,
+            ) {
+                super.buildMiscellaneousRenderers(context, eventHandler, extensionRendererMode, out)
+                remoteClock?.let { out.add(RemoteClockRenderer(it)) }
+            }
+
             override fun buildVideoRenderers(
                 context: Context,
                 extensionRendererMode: Int,

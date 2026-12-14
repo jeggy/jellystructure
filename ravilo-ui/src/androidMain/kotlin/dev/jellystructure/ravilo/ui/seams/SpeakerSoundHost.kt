@@ -1,0 +1,338 @@
+package dev.jellystructure.ravilo.ui.seams
+
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.media3.common.C
+import androidx.media3.common.DeviceInfo
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import dev.jellystructure.ravilo.castv2.CastDevice
+import dev.jellystructure.ravilo.ui.raviloBaseUrl
+import dev.jellystructure.shared.tv.newCastQueueId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * DEB-8494 (FR-5) — what `:ravilo-player`'s remote clock reads. `:ravilo-ui` and that module cannot see each other (GPL containment), so
+ * the app wires the three functions across: `RaviloRenderers.create(ctx, prefer, RemoteClockPort(SpeakerClock.active, SpeakerClock.positionUs, SpeakerClock.finished))`.
+ */
+object SpeakerClock {
+    @Volatile internal var engine: SpeakerSoundEngine? = null
+    /** The sound is on a speaker: read when ExoPlayer enables its renderers (a change takes a stop and a prepare, which is a start). */
+    @Volatile internal var wanted = false
+    /** The window's offset into its first period, µs (Media3's own timeline; the speaker's clock is the film's), kept from the application thread for the playback thread. */
+    @Volatile internal var windowOffsetUs = 0L
+
+    val active: () -> Boolean = { wanted }
+    val positionUs: () -> Long? = { engine?.positionUs()?.let { it + windowOffsetUs } }
+    val finished: () -> Boolean = { engine?.isFinished == true }
+}
+
+/** What the host needs of the player it sits in. Everything but [mainHandler] is called on the application thread. */
+internal interface SoundPlayerPort {
+    val exo: ExoPlayer?
+    val mainHandler: Handler
+    /** Stop and prepare again at [positionMs] with the current media, so the renderers are enabled afresh (FR-6: a start). */
+    fun restartAt(positionMs: Long)
+    /** The OS media session is rebuilt so its volume is the speaker's (FR-8) — or the TV's again. */
+    fun rebuildSession()
+    /** The first of the film's audio rows' Jellyfin stream index for audio row [row], or null. */
+    fun jellyfinAudioIndex(row: Int): Int?
+}
+
+/**
+ * DEB-8494 (FR-6, FR-7, FR-8) — a film's sound on a Cast speaker, from the player's side: the picked speaker for the sitting, the engine
+ * for the film now playing, and what the player does when the speaker stalls or drops. The picker that chooses a speaker is slice 4's
+ * ([choose] is its door; a debug broadcast opens it until then).
+ */
+internal class SpeakerSoundHost(
+    private val port: SoundPlayerPort,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val nowMs: () -> Double = { SystemClock.elapsedRealtimeNanos() / 1_000_000.0 },
+    private val log: (String) -> Unit = ::sessionLog,
+    private val appId: () -> String? = { AndroidTvCastRelay.receiverAppId },
+    private val link: (CastDevice, String) -> SoundLink = { d, app -> CastSoundLink(d, app, CoroutineScope(SupervisorJob() + Dispatchers.IO)) },
+    private val timing: SoundTiming = SoundTiming(),
+) : TvSpeakerSound.Controls {
+    /** This sitting's speaker, or null on *This TV*. It stays across the next episode and ends with the player. */
+    @Volatile var device: CastDevice? = null
+        private set
+    @Volatile var delayMs: Int = 0
+    private var soundLink: SoundLink? = null
+    private var engine: SpeakerSoundEngine? = null
+    /** For a test to drive the engine's own tick. */
+    internal val currentEngine: SpeakerSoundEngine? get() = engine
+    private var starting: Job? = null
+    private var retrying = false
+    /** The film's audio row the speaker plays; null = the picked one. */
+    private var audioRow: Int? = null
+
+    /** The sound is on a speaker (or being put there): the TV's own audio is off, and the remote's sound keys are the speaker's. */
+    val onSpeaker: Boolean get() = device != null && SpeakerClock.wanted
+
+    private val volumePlayerState = SpeakerVolume()
+
+    // ── the choice (slice 4's panel, a debug broadcast until then) ──
+
+    /** The sound goes to [speaker] from the film's place now; null puts it back on the TV. */
+    fun choose(speaker: CastDevice?, delayMs: Int = this.delayMs) {
+        this.delayMs = delayMs
+        val e = port.exo
+        if (speaker == null) return playOnTvAt(e?.currentPosition ?: 0L, why = "chosen")
+        device = speaker
+        retrying = false
+        TvSpeakerSound.showDrop(null)
+        startSound(e?.currentPosition ?: 0L, playing = e?.playWhenReady ?: true)
+    }
+
+    /** FR-6 — a start of the sound on the sitting's speaker at [positionMs]: the picture holds on its first frame until the lock. */
+    fun startSound(positionMs: Long, playing: Boolean) {
+        val d = device ?: return
+        val app = appId() ?: return failToTv("no receiver app id", positionMs)
+        val src = TvSpeakerSound.source ?: return failToTv("no sound source", positionMs)
+        starting?.cancel()
+        val row = audioRow
+        starting = scope.launch {
+            val stream = runCatching { src(row?.let(port::jellyfinAudioIndex)) }.getOrNull()
+            port.mainHandler.post {
+                if (device !== d) return@post
+                if (stream == null) return@post failToTv("the server has no sound stream for this track", positionMs)
+                begin(d, app, stream.url, positionMs, playing)
+            }
+        }
+    }
+
+    private fun begin(d: CastDevice, app: String, path: String, positionMs: Long, playing: Boolean) {
+        val l = soundLink ?: link(d, app).also { soundLink = it }
+        engine?.detach()
+        val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { delayMs }, log, ::onEvent, timing)
+        engine = e
+        SpeakerClock.engine = e
+        val wasOnSpeaker = SpeakerClock.wanted
+        SpeakerClock.wanted = true
+        port.exo?.let { x -> x.trackSelectionParameters = x.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build() }
+        // Already on a speaker the renderers hold the clock: a new engine with no lock yet is the buffering state by itself.
+        if (!wasOnSpeaker) { port.restartAt(positionMs); port.rebuildSession() }
+        val url = if (path.startsWith("http")) path else raviloBaseUrl().trimEnd('/') + path
+        e.start(url, positionMs, newCastQueueId(), playing)
+        TvSpeakerSound.controls = this
+    }
+
+    // ── the player's transport (FR-6: both, always) ──
+
+    fun play() { engine?.play() }
+    fun pause() { engine?.pause() }
+    fun seek(ms: Long) { engine?.seek(ms) }
+
+    /** A new track picked in Audio & Subs: the speaker gets that track's stream, a re-start (FR-3, FR-6). */
+    fun audioPicked(row: Int) {
+        if (device == null || row == audioRow) return
+        audioRow = row
+        scheduleStart { port.exo?.let { it.currentPosition to it.playWhenReady } }
+    }
+
+    /** A new film loaded into the same player (the next episode, a restream): a start, with the sound on the same speaker (FR-6). */
+    fun loaded(startPositionMs: Long, playing: Boolean) {
+        if (device == null) return
+        audioRow = null
+        // The outgoing film's clock must not time the incoming film's frames: no engine, no position, the buffering state, until the new lock.
+        engine?.detach()
+        engine = null
+        SpeakerClock.engine = null
+        scheduleStart { startPositionMs to playing }
+    }
+
+    /** The track the player resolves right after a load would otherwise start the sound twice in a second: starts within [START_DEBOUNCE_MS] are one. */
+    private var pendingStart: Runnable? = null
+    private fun scheduleStart(place: () -> Pair<Long, Boolean>?) {
+        pendingStart?.let(port.mainHandler::removeCallbacks)
+        val r = Runnable { pendingStart = null; place()?.let { (pos, playing) -> startSound(pos, playing) } }
+        pendingStart = r
+        port.mainHandler.postDelayed(r, START_DEBOUNCE_MS)
+    }
+
+    /** The film played to its end: the receiver stops. The speaker stays the sitting's, for a next episode. */
+    fun filmEnded() { stopEngine("the film ended") }
+
+    /** Leaving the player, or the app off screen: nothing lingers on the speaker (FR-6), and the sitting ends. */
+    fun close(why: String) {
+        pendingStart?.let(port.mainHandler::removeCallbacks); pendingStart = null
+        starting?.cancel()
+        stopEngine(why)
+        soundLink?.close()
+        soundLink = null
+        device = null
+        retrying = false
+        SpeakerClock.wanted = false
+        SpeakerClock.engine = null
+        TvSpeakerSound.showDrop(null)
+        TvSpeakerSound.controls = null
+    }
+
+    private fun stopEngine(why: String) {
+        engine?.stop(why)
+        engine = null
+    }
+
+    // ── what the speaker does (FR-7) ──
+
+    private fun onEvent(ev: SoundEvent) {
+        port.mainHandler.post {
+            when (ev) {
+                is SoundEvent.Locked, SoundEvent.Stalled -> {}   // the clock's own: the picture follows, or holds, with no help
+                is SoundEvent.Dropped -> dropped(ev)
+                is SoundEvent.Unavailable -> {
+                    val at = port.exo?.currentPosition ?: 0L
+                    if (retrying) askDrop(at) else failToTv(ev.reason.word, at)
+                }
+            }
+        }
+    }
+
+    /** A drop: the film pauses where the speaker reached, and the TV asks. Nothing plays until the viewer chooses. */
+    private fun dropped(ev: SoundEvent.Dropped) {
+        val x = port.exo
+        x?.pause()
+        x?.seekTo(ev.positionMs)
+        askDrop(ev.positionMs)
+    }
+
+    /** The clock stays on the held place (the player is ready behind the question) and the engine has closed the speaker already. */
+    private fun askDrop(positionMs: Long) {
+        port.exo?.pause()
+        val d = device ?: return
+        retrying = false
+        TvSpeakerSound.showDrop(SpeakerDrop(d.name))
+    }
+
+    /** *Play on the TV* (focused): plays on from the held place with the TV's own sound. */
+    override fun playOnTv() {
+        val at = port.exo?.currentPosition ?: 0L
+        TvSpeakerSound.showDrop(null)
+        playOnTvAt(at, why = "play on the TV", resume = true)
+    }
+
+    /** *Try {speaker} again*: a re-start (FR-6); if that fails too, the same question comes back. */
+    override fun tryAgain() {
+        val at = port.exo?.currentPosition ?: 0L
+        TvSpeakerSound.showDrop(null)
+        retrying = true
+        startSound(at, playing = true)
+        port.exo?.playWhenReady = true
+    }
+
+    /** Back: the question closes and the film stays paused with its sound on *This TV*. */
+    override fun dismissDrop() {
+        val at = port.exo?.currentPosition ?: 0L
+        TvSpeakerSound.showDrop(null)
+        playOnTvAt(at, why = "back on the drop question", resume = false)
+    }
+
+    private fun failToTv(why: String, positionMs: Long) {
+        log("SOUND: ${device?.name ?: "the speaker"} is not used: $why; the sound is on the TV")
+        playOnTvAt(positionMs, why = why, resume = port.exo?.playWhenReady ?: true)
+    }
+
+    /** The TV's own sound again, from [positionMs]; [resume] says whether the film plays on or stays paused. */
+    private fun playOnTvAt(positionMs: Long, why: String, resume: Boolean = port.exo?.playWhenReady ?: true) {
+        val had = SpeakerClock.wanted
+        pendingStart?.let(port.mainHandler::removeCallbacks); pendingStart = null
+        starting?.cancel()
+        stopEngine(why)
+        soundLink?.close()
+        soundLink = null
+        device = null
+        retrying = false
+        SpeakerClock.wanted = false
+        SpeakerClock.engine = null
+        TvSpeakerSound.controls = null
+        if (!had) return
+        port.exo?.let { x ->
+            x.trackSelectionParameters = x.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).build()
+            x.playWhenReady = resume
+        }
+        port.restartAt(positionMs)
+        port.rebuildSession()
+        log("SOUND: the sound is on the TV again at $positionMs ms ($why)")
+    }
+
+    // ── FR-8: the remote's sound keys ──
+
+    override fun holdsSound(): Boolean = onSpeaker
+
+    override fun volumeKey(key: TvVolumeKey): Boolean {
+        val e = engine ?: return false
+        if (!onSpeaker) return false
+        when (key) {
+            TvVolumeKey.UP -> e.stepVolume(true)
+            TvVolumeKey.DOWN -> e.stepVolume(false)
+            TvVolumeKey.MUTE -> e.toggleMute()
+        }
+        volumePlayerState.set(e.volumePercent(), e.isMuted())
+        return true
+    }
+
+    /** The volume the OS media session shows and sets for a remote playback (FR-8's first road), the speaker's. */
+    fun sessionVolume(): SpeakerVolume = volumePlayerState
+
+    private companion object { const val START_DEBOUNCE_MS = 300L }
+
+    fun wrapForSession(p: Player): Player = if (onSpeaker) SpeakerVolumePlayer(p, this) else p
+
+    internal fun sessionStep(up: Boolean) { volumeKey(if (up) TvVolumeKey.UP else TvVolumeKey.DOWN) }
+    internal fun sessionMute(muted: Boolean) { if (engine?.isMuted() != muted) volumeKey(TvVolumeKey.MUTE) }
+    internal fun sessionSet(percent: Int) {
+        val e = engine ?: return
+        while (e.volumePercent() < percent - 2) e.stepVolume(true)
+        while (e.volumePercent() > percent + 2) e.stepVolume(false)
+        volumePlayerState.set(e.volumePercent(), e.isMuted())
+    }
+}
+
+/** The speaker's level as the media session reports it: 0–20 steps of 5 %, and mute. */
+internal class SpeakerVolume {
+    @Volatile var percent = 0
+        private set
+    @Volatile var muted = false
+        private set
+    fun set(percent: Int, muted: Boolean) { this.percent = percent; this.muted = muted }
+}
+
+/**
+ * DEB-8494 (FR-8) — the player the OS media session wraps while the sound is on a speaker: a **remote** playback with a volume of its
+ * own, so Android hands the remote's volume keys to the app whatever has focus and the keys reach the speaker over CASTV2 (`SET_VOLUME`)
+ * and never the TV's output. Everything else is the player's.
+ */
+internal class SpeakerVolumePlayer(player: Player, private val host: SpeakerSoundHost) : ForwardingPlayer(player) {
+    private val volume get() = host.sessionVolume()
+
+    override fun getDeviceInfo(): DeviceInfo =
+        DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).setMinVolume(0).setMaxVolume(100).build()
+    override fun getDeviceVolume(): Int = volume.percent
+    override fun isDeviceMuted(): Boolean = volume.muted
+
+    override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon().addAll(*VOLUME_COMMANDS).build()
+    override fun isCommandAvailable(command: Int): Boolean = command in VOLUME_COMMANDS || super.isCommandAvailable(command)
+
+    @Deprecated("Deprecated in Player") override fun setDeviceVolume(volume: Int) { host.sessionSet(volume) }
+    override fun setDeviceVolume(volume: Int, flags: Int) { host.sessionSet(volume) }
+    @Deprecated("Deprecated in Player") override fun increaseDeviceVolume() { host.sessionStep(true) }
+    override fun increaseDeviceVolume(flags: Int) { host.sessionStep(true) }
+    @Deprecated("Deprecated in Player") override fun decreaseDeviceVolume() { host.sessionStep(false) }
+    override fun decreaseDeviceVolume(flags: Int) { host.sessionStep(false) }
+    @Deprecated("Deprecated in Player") override fun setDeviceMuted(muted: Boolean) { host.sessionMute(muted) }
+    override fun setDeviceMuted(muted: Boolean, flags: Int) { host.sessionMute(muted) }
+
+    private companion object {
+        val VOLUME_COMMANDS = intArrayOf(
+            Player.COMMAND_GET_DEVICE_VOLUME,
+            Player.COMMAND_SET_DEVICE_VOLUME, Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
+            Player.COMMAND_ADJUST_DEVICE_VOLUME, Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
+        )
+    }
+}

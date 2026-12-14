@@ -72,6 +72,9 @@ class CastSyncClock(
     /** Where the speaker's sound is at [tvNowMs], ms into the media (uncalibrated: FR-9's delay is the caller's); null unless [isLocked]. */
     fun positionMsAt(tvNowMs: Double): Double? = if (isLocked(tvNowMs)) fitPositionAt(tvNowMs) else null
 
+    /** A start, a seek or a play: the lock is taken again from fresh `pos` reports (FR-6); the clock offset from the pongs is kept. */
+    fun relock() = drop()
+
     /** Forget everything: a new stream, a new speaker. */
     fun reset() { pongs.clear(); drop(); lastPongAt = Double.NEGATIVE_INFINITY }
 

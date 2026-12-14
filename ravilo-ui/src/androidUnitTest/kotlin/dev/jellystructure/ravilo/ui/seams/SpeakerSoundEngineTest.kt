@@ -1,0 +1,235 @@
+package dev.jellystructure.ravilo.ui.seams
+
+import dev.jellystructure.shared.tv.SyncMessage
+import dev.jellystructure.shared.tv.SyncState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * DEB-8494 (FR-5, FR-6, FR-7, FR-12, FR-13) — the TV's end of a speaker's sound on a fake link and a fake clock. The receiver's clock runs
+ * 1000 ms ahead of the TV's; the film is at 10 s when the TV's clock reads 0. The test drives the engine's own [SpeakerSoundEngine.tick].
+ */
+class SpeakerSoundEngineTest {
+    private class FakeLink : SoundLink {
+        val sent = mutableListOf<String>()
+        var loads = 0
+        var stopped = 0
+        var closed = 0
+        var loss: LinkLoss? = null
+        var sink: ((String) -> Unit)? = null
+        var openAnswer = true
+        var level: Double? = 0.5
+        val volumes = mutableListOf<Double>()
+        val muteCalls = mutableListOf<Boolean>()
+        override suspend fun open() = openAnswer
+        override fun load(url: String, startSec: Double, sessionId: String) { loads++ }
+        override fun sendSync(payload: () -> String) { sent += payload() }
+        override fun onSync(sink: ((String) -> Unit)?) { this.sink = sink }
+        override fun lost() = loss
+        override fun volumeLevel() = level
+        override fun setVolume(level: Double) { volumes += level }
+        override fun setMuted(muted: Boolean) { muteCalls += muted }
+        override fun stopApp() { stopped++ }
+        override fun close() { closed++ }
+        fun kinds() = sent.mapNotNull { SyncMessage.parse(it) }
+    }
+
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private val link = FakeLink()
+    private var now = 0.0
+    private var delay = 0
+    private val log = mutableListOf<String>()
+    private val events = mutableListOf<SoundEvent>()
+    // The tick loop never runs on its own here: the test calls tick().
+    private val timing = SoundTiming(tickMs = 1_000_000L)
+    private val engine = SpeakerSoundEngine(scope, link, "Stue", { now }, { delay }, { log += it }, { events += it }, timing)
+
+    @After fun tearDown() { scope.cancel() }
+
+    private fun pong() {
+        val t1 = now - 10
+        link.sink!!(SyncMessage.Pong(0, t1, t1 + 5 + 1000, t1 + 5.1 + 1000).encode())
+    }
+
+    /** A `pos` report at the TV's [now]: the film is at (10 s + now) on the speaker. */
+    private fun pos(state: SyncState = SyncState.PLAYING, filmSec: Double = 10.0 + now / 1000.0) {
+        link.sink!!(SyncMessage.Pos(0, filmSec, now + 1000, state).encode())
+    }
+
+    private fun lock() {
+        repeat(3) { now += 10; pong() }
+        repeat(8) { now += 200; pos() }
+    }
+
+    private fun start(playing: Boolean = true, startMs: Long = 10_000L) { engine.start("http://x/sound.m3u8", startMs, "s1", playing) }
+
+    @Test fun `a lock is taken only after PLAYING and enough reports, never from the LOAD`() {
+        start()
+        assertEquals(1, link.loads)
+        assertNull(engine.positionUs(), "right after the LOAD there is no position: the picture holds in buffering")
+        repeat(3) { now += 10; pong() }
+        repeat(7) { now += 200; pos() }
+        assertNull(engine.positionUs(), "seven reports are not a fit yet")
+        now += 200; pos()
+        val at = assertNotNull(engine.positionMs())
+        assertTrue(at in (10_000 + now - 5).toLong()..(10_000 + now + 5).toLong(), "locked on the speaker's place, was $at at tv $now")
+        assertEquals(1, events.count { it is SoundEvent.Locked })
+    }
+
+    @Test fun `the calibrated delay is taken off the speaker's position`() {
+        delay = 120
+        start(); lock()
+        val at = assertNotNull(engine.positionMs())
+        assertTrue(at in (10_000 + now - 120 - 5).toLong()..(10_000 + now - 120 + 5).toLong(), "the picture waits the speaker's output delay: $at")
+    }
+
+    @Test fun `a report that is not PLAYING gives the lock up and the picture holds`() {
+        start(); lock()
+        now += 200; pos(SyncState.BUFFERING)
+        assertNull(engine.positionUs())
+        assertEquals(1, events.count { it == SoundEvent.Stalled })
+        now += 200; pos(); // back to PLAYING: needs the fit again, as a start does
+        assertNull(engine.positionUs())
+        repeat(8) { now += 200; pos() }
+        assertNotNull(engine.positionUs())
+    }
+
+    @Test fun `a stall under 10 s is no drop and over 10 s is one at the place the speaker reached`() {
+        start(); lock()
+        now += 200; pos(SyncState.BUFFERING)
+        now += 9_000; assertTrue(engine.tick())
+        assertTrue(events.none { it is SoundEvent.Dropped })
+        now += 1_500
+        assertEquals(false, engine.tick())
+        val drop = events.filterIsInstance<SoundEvent.Dropped>().single()
+        assertEquals(DropReason.STALL, drop.reason)
+        assertTrue(drop.positionMs in 10_000L..40_000L)
+        assertEquals(1, link.stopped, "the receiver is told to go")
+        assertEquals(drop.positionMs * 1000, engine.positionUs(), "the player stays ready on the held place behind the question")
+        assertTrue(log.any { it.startsWith("SOUND: drop") && "stalled over 10 s" in it })
+    }
+
+    @Test fun `a lost connection, a stopped receiver and a taken speaker are drops with their own reason`() {
+        for ((loss, reason) in listOf(
+            LinkLoss("the device closed the connection", false) to DropReason.LOST,
+            LinkLoss("the app ended", true) to DropReason.RECEIVER_STOPPED,
+            LinkLoss("replaced by another app", true) to DropReason.SPEAKER_TAKEN,
+        )) {
+            events.clear(); link.loss = null
+            val e = SpeakerSoundEngine(scope, link, "Stue", { now }, { 0 }, { log += it }, { events += it }, timing)
+            e.start("u", 10_000L, "s", true)
+            link.loss = loss
+            assertEquals(false, e.tick())
+            assertEquals(reason, events.filterIsInstance<SoundEvent.Dropped>().single().reason)
+        }
+    }
+
+    @Test fun `no pong within 3 s of the LOAD is an old receiver and the TV's own sound`() {
+        start()
+        now += 2_900; assertTrue(engine.tick())
+        now += 200
+        assertEquals(false, engine.tick())
+        assertEquals(SoundEvent.Unavailable(UnavailableReason.OLD_RECEIVER), events.single())
+        assertEquals(1, link.stopped)
+        assertTrue(log.any { "an old receiver" in it })
+    }
+
+    @Test fun `a speaker not PLAYING within 8 s is unavailable`() {
+        start()
+        repeat(3) { now += 10; pong() }
+        now += 8_100
+        assertEquals(false, engine.tick())
+        assertEquals(SoundEvent.Unavailable(UnavailableReason.NOT_PLAYING), events.single())
+    }
+
+    @Test fun `a receiver that cannot be launched is unavailable`() {
+        link.openAnswer = false
+        start()
+        assertEquals(SoundEvent.Unavailable(UnavailableReason.COULD_NOT_CONNECT), events.single())
+        assertEquals(0, link.loads)
+    }
+
+    @Test fun `pause holds the picture's place and play locks again from fresh reports`() {
+        start(); lock()
+        val at = engine.positionMs()!!
+        engine.pause()
+        assertEquals(at * 1000, engine.positionUs(), "ready and held while paused: no buffering behind a pause")
+        assertTrue(link.kinds().contains(SyncMessage.Pause))
+        now += 5_000
+        assertEquals(at * 1000, engine.positionUs())
+        engine.play()
+        assertTrue(link.kinds().contains(SyncMessage.Play))
+        assertNull(engine.positionUs(), "after a play the picture waits for the lock, as at a start")
+        repeat(8) { now += 200; pos(filmSec = at / 1000.0 + 0.2 * (it + 1)) }
+        assertNotNull(engine.positionUs())
+    }
+
+    @Test fun `a seek sends the position and holds the picture until the speaker has locked there`() {
+        start(); lock()
+        engine.seek(60_000)
+        val seek = link.kinds().filterIsInstance<SyncMessage.Seek>().single()
+        assertEquals(60.0, seek.pos)
+        assertNull(engine.positionUs())
+        now += 200; pos(SyncState.SEEKED, 60.0)
+        repeat(8) { now += 200; pos(filmSec = 60.0 + 0.2 * (it + 1)) }
+        val at = assertNotNull(engine.positionMs())
+        assertTrue(at in 61_000L..62_000L, "locked at the seek's place: $at")
+    }
+
+    @Test fun `the pings run every 200 ms until locked and once a second after`() {
+        start()
+        val before = link.kinds().count { it is SyncMessage.Ping }
+        repeat(5) { now += 200; engine.tick() }
+        assertEquals(before + 5, link.kinds().count { it is SyncMessage.Ping }, "one a tick while locking")
+        lock()
+        val locked = link.kinds().count { it is SyncMessage.Ping }
+        repeat(4) { now += 200; engine.tick() }
+        assertTrue(link.kinds().count { it is SyncMessage.Ping } - locked <= 1, "at most one in 800 ms once locked")
+    }
+
+    @Test fun `pings that stop for 30 s end the lock and FR-7 applies`() {
+        start(); lock()
+        now += 31_000
+        assertEquals(false, engine.tick())
+        assertEquals(DropReason.PINGS_STOPPED, events.filterIsInstance<SoundEvent.Dropped>().single().reason)
+    }
+
+    @Test fun `stop tells the receiver to stop and close, and every step is a SOUND log line`() {
+        start(); lock()
+        engine.stop("the film ended")
+        assertTrue(link.kinds().contains(SyncMessage.Stop))
+        assertEquals(1, link.stopped)
+        assertNull(engine.positionUs())
+        val lines = log.filter { it.startsWith("SOUND: ") }
+        assertTrue(lines.any { it.startsWith("SOUND: launch on Stue") })
+        assertTrue(lines.any { it.startsWith("SOUND: LOAD sent") })
+        assertTrue(lines.any { it.startsWith("SOUND: PLAYING") })
+        assertTrue(lines.any { it.startsWith("SOUND: lock on Stue") && "RTT p50" in it && "p95" in it && "offset" in it && "rate" in it && "delay" in it })
+        assertTrue(lines.any { it.startsWith("SOUND: stop Stue") })
+    }
+
+    @Test fun `the volume moves five percent a press from the speaker's own level, mute is the speaker's`() {
+        link.level = 0.5
+        assertEquals(0.55, engine.stepVolume(true), 1e-9)
+        assertEquals(0.5, engine.stepVolume(false), 1e-9)
+        repeat(30) { engine.stepVolume(true) }
+        assertEquals(1.0, link.volumes.last(), 1e-9)
+        assertTrue(engine.toggleMute())
+        assertEquals(listOf(true), link.muteCalls)
+        engine.stepVolume(false)   // a level key unmutes
+        assertEquals(listOf(true, false), link.muteCalls)
+    }
+
+    @Test fun `a film that finished lets the player play out`() {
+        start(); lock()
+        now += 200; pos(SyncState.FINISHED)
+        assertTrue(engine.isFinished)
+    }
+}

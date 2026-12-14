@@ -57,6 +57,8 @@ internal object AndroidTvCastRelay : TvCastRelay {
     override val seen: StateFlow<List<CastSeenDevice>> get() = AndroidCastDiscovery.seen
 
     @Volatile private var appId: String? = null
+    /** DEB-8494 (FR-6) — the receiver app id the server named, for a film's sound on a speaker (the relay's own road). */
+    val receiverAppId: String? get() = appId
     private var holding = false
     /** FR-R378-4 — one relay at a time. */
     private val relaying = AtomicBoolean(false)

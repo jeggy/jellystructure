@@ -80,6 +80,19 @@ class CastSessionTest {
     }
 
     @Test
+    fun `setMuted sends only the muted flag to the platform receiver, the level stays`() = runTest {
+        val device = FakeDevice()
+        val s = session(device)
+        s.setMuted(true); runCurrent()
+        val set = device.heard.single { parsePayload(it.payloadUtf8)?.let(CastParse::type) == "SET_VOLUME" }
+        assertEquals(PLATFORM_RECEIVER, set.destinationId)
+        val volume = parsePayload(set.payloadUtf8)!!["volume"] as JsonObject
+        assertEquals("true", volume["muted"]!!.jsonPrimitive.content)
+        assertEquals(null, volume["level"])
+        s.close(); advanceUntilIdle()
+    }
+
+    @Test
     fun `setVolumeConfirmed returns the level the device answers with`() = runTest {
         val device = FakeDevice { _, body ->
             if (body?.let(CastParse::type) == "SET_VOLUME") listOf(receiverStatus(reqId(body))) else emptyList()

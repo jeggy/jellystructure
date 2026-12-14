@@ -235,6 +235,10 @@ class CastSession(
     fun setVolume(level: Double) =
         postRequest(CastNamespaces.RECEIVER, PLATFORM_RECEIVER, obj("type" to "SET_VOLUME", "volume" to mapOf("level" to level.coerceIn(0.0, 1.0))))
 
+    /** DEB-8494 (FR-8) — mute or unmute the device on the platform receiver, as the remote's mute key does; the level is kept. */
+    fun setMuted(muted: Boolean) =
+        postRequest(CastNamespaces.RECEIVER, PLATFORM_RECEIVER, obj("type" to "SET_VOLUME", "volume" to mapOf("muted" to muted)))
+
     /**
      * DEB-1959 (R371, FR-R371-4/-5) — one speaker's own level, 0.0–1.0, and the level the device answers with (its
      * `RECEIVER_STATUS`); null when it gave no answer in time. Needs no app joined: it is the platform receiver's own volume.

@@ -1,0 +1,262 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package dev.jellystructure.ravilo.ui.seams
+
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.C
+import androidx.media3.common.DeviceInfo
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.test.utils.FakeAudioRenderer
+import androidx.media3.test.utils.FakeClock
+import androidx.media3.test.utils.FakeMediaSource
+import androidx.media3.test.utils.FakeTimeline
+import androidx.media3.test.utils.FakeVideoRenderer
+import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.jellystructure.ravilo.castv2.CastDevice
+import dev.jellystructure.shared.tv.SoundStream
+import dev.jellystructure.shared.tv.SyncMessage
+import dev.jellystructure.shared.tv.SyncState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * DEB-8494 (FR-6, FR-7, FR-8) — the host on a real ExoPlayer (fake clock, fake renderers) and a fake link: the TV's own audio is off while the
+ * sound is on a speaker; a drop pauses the film at the place the speaker reached and asks; *Play on the TV* plays on from there with the TV's
+ * audio; the remote's sound keys are the speaker's on a speaker and pass through on *This TV*.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34])
+class SpeakerSoundHostTest {
+    private class FakeLink : SoundLink {
+        var loads = 0
+        var stopped = 0
+        var loss: LinkLoss? = null
+        var sink: ((String) -> Unit)? = null
+        val volumes = mutableListOf<Double>()
+        val mutes = mutableListOf<Boolean>()
+        override suspend fun open() = true
+        override fun load(url: String, startSec: Double, sessionId: String) { loads++ }
+        override fun sendSync(payload: () -> String) {}
+        override fun onSync(sink: ((String) -> Unit)?) { this.sink = sink }
+        override fun lost() = loss
+        override fun volumeLevel() = 0.5
+        override fun setVolume(level: Double) { volumes += level }
+        override fun setMuted(muted: Boolean) { mutes += muted }
+        override fun stopApp() { stopped++ }
+        override fun close() {}
+    }
+
+    private val video = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(1280).setHeight(720).build()
+    private val audio = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).build()
+    private val clock = FakeClock(true)
+    private val main = Handler(Looper.getMainLooper())
+    private val link = FakeLink()
+    private var now = 0.0
+    private val restarts = mutableListOf<Long>()
+    private val sessionRebuilds = mutableListOf<Unit>()
+    private lateinit var player: ExoPlayer
+    private lateinit var host: SpeakerSoundHost
+    private val speaker = CastDevice("dev-1", "Stue", "Google Home", "10.0.0.5", 8009, 4, null)
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+
+    @Before fun setUp() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val renderers = RenderersFactory { handler, videoListener, audioListener, _, _ ->
+            val h = clock.createHandler(handler.looper, null)
+            arrayOf<Renderer>(FakeVideoRenderer(h, videoListener), FakeAudioRenderer(h, audioListener))
+        }
+        player = ExoPlayer.Builder(ctx, renderers).setClock(clock).build()
+        player.setMediaSource(FakeMediaSource(FakeTimeline(FakeTimeline.TimelineWindowDefinition(true, false, 600_000_000L)), video, audio))
+        player.playWhenReady = true
+        player.prepare()
+        player.seekTo(5_000L)
+        TestPlayerRunHelper.runUntilPlaybackState(player, Player.STATE_READY)
+        val port = object : SoundPlayerPort {
+            override val exo: ExoPlayer get() = player
+            override val mainHandler: Handler get() = main
+            override fun restartAt(positionMs: Long) {
+                restarts += positionMs
+                val play = player.playWhenReady
+                player.stop(); player.seekTo(positionMs); player.prepare(); player.playWhenReady = play
+            }
+            override fun rebuildSession() { sessionRebuilds += Unit }
+            override fun jellyfinAudioIndex(row: Int): Int? = row + 1
+        }
+        host = SpeakerSoundHost(port, scope, { now }, {}, { "RECEIVER" }, { _, _ -> link }, SoundTiming(tickMs = 1_000_000L))
+        TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1) }
+    }
+
+    @After fun tearDown() {
+        host.close("test over")
+        TvSpeakerSound.source = null
+        TvSpeakerSound.controls = null
+        TvSpeakerSound.showDrop(null)
+        scope.cancel()
+        player.release()
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun audioDisabled() = C.TRACK_TYPE_AUDIO in player.trackSelectionParameters.disabledTrackTypes
+
+    /** A locked speaker at the film's [filmMs]: pongs, then eight PLAYING reports. */
+    private fun lockAt(filmMs: Long) {
+        repeat(3) { now += 10; val t1 = now - 10; link.sink!!(SyncMessage.Pong(0, t1, t1 + 1005, t1 + 1005.1).encode()) }
+        repeat(8) { i -> now += 200; link.sink!!(SyncMessage.Pos(0, (filmMs + 200L * (i + 1)) / 1000.0, now + 1000, SyncState.PLAYING).encode()) }
+    }
+
+    @Test fun `the TV's own audio is off while the sound is on a speaker, and the receiver was asked for the film's sound`() {
+        host.choose(speaker)
+        idle()
+        assertTrue(audioDisabled(), "no audio decoder on the TV while a speaker plays the sound")
+        assertTrue(SpeakerClock.wanted)
+        assertTrue(host.onSpeaker)
+        assertEquals(1, link.loads)
+        assertEquals(listOf(5_000L), restarts, "the renderers are enabled afresh as a start")
+        assertEquals(1, sessionRebuilds.size, "the media session takes the speaker's volume")
+    }
+
+    @Test fun `a drop pauses the film where the speaker reached, and Play on the TV resumes there with the TV's audio`() {
+        host.choose(speaker)
+        idle()
+        lockAt(5_000L)
+        val held = assertNotNull(host.currentEngine?.positionMs())
+        link.loss = LinkLoss("the device closed the connection", false)
+        assertEquals(false, host.currentEngine!!.tick())
+        idle()
+        assertFalse(player.playWhenReady, "nothing plays until the viewer chooses")
+        assertEquals(SpeakerDrop("Stue"), TvSpeakerSound.drop.value)
+        assertTrue(kotlin.math.abs(player.currentPosition - held) < 300, "paused at the speaker's place: ${player.currentPosition} vs $held")
+        assertTrue(audioDisabled(), "still no TV audio behind the question")
+
+        host.playOnTv()
+        idle()
+        assertFalse(audioDisabled(), "the TV's own sound is back")
+        assertTrue(player.playWhenReady, "plays on")
+        assertNull(TvSpeakerSound.drop.value)
+        assertFalse(SpeakerClock.wanted)
+        assertFalse(host.onSpeaker)
+        assertTrue(kotlin.math.abs(restarts.last() - held) < 300, "from the held place: ${restarts.last()} vs $held")
+    }
+
+    @Test fun `Back on the drop question leaves the film paused with the sound on This TV`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        link.loss = LinkLoss("the device closed the connection", false)
+        host.currentEngine!!.tick(); idle()
+        host.dismissDrop(); idle()
+        assertFalse(player.playWhenReady)
+        assertFalse(audioDisabled())
+        assertNull(TvSpeakerSound.drop.value)
+        assertFalse(host.onSpeaker)
+    }
+
+    @Test fun `Try again starts the sound on the same speaker and the same question comes back when that fails too`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        link.loss = LinkLoss("the device closed the connection", false)
+        host.currentEngine!!.tick(); idle()
+        link.loss = null
+        host.tryAgain(); idle()
+        assertEquals(2, link.loads, "a re-start: the LOAD again")
+        assertNull(TvSpeakerSound.drop.value)
+        now += 8_100
+        host.currentEngine!!.tick(); idle()
+        assertEquals(SpeakerDrop("Stue"), TvSpeakerSound.drop.value, "the 8 s failed: the question again")
+        assertFalse(player.playWhenReady)
+    }
+
+    @Test fun `an old receiver puts the sound on the TV with the TV's audio, from where it was`() {
+        host.choose(speaker); idle()
+        now += 3_100
+        host.currentEngine!!.tick(); idle()
+        assertFalse(audioDisabled())
+        assertFalse(host.onSpeaker)
+        assertNull(TvSpeakerSound.drop.value)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test fun `the sound keys are the speaker's on a speaker, consumed, and pass through on This TV`() {
+        // This TV: nothing consumes
+        assertNull(TvSpeakerSound.controls)
+        assertFalse(host.volumeKey(TvVolumeKey.UP))
+        assertTrue(link.volumes.isEmpty())
+
+        host.choose(speaker); idle()
+        assertTrue(host.volumeKey(TvVolumeKey.UP), "consumed")
+        assertEquals(0.55, link.volumes.last(), 1e-9)
+        assertTrue(host.volumeKey(TvVolumeKey.DOWN))
+        assertEquals(0.5, link.volumes.last(), 1e-9)
+        assertTrue(host.volumeKey(TvVolumeKey.MUTE))
+        assertEquals(listOf(true), link.mutes)
+        assertTrue(host.holdsSound())
+        assertNotNull(TvSpeakerSound.controls)
+
+        // back on the TV: the keys are the TV's again
+        host.choose(null); idle()
+        assertFalse(host.volumeKey(TvVolumeKey.UP))
+        assertFalse(host.holdsSound())
+    }
+
+    @Test fun `the media session's player is a remote playback whose volume keys reach the speaker`() {
+        host.choose(speaker); idle()
+        val wrapped = host.wrapForSession(player)
+        assertEquals(DeviceInfo.PLAYBACK_TYPE_REMOTE, wrapped.deviceInfo.playbackType)
+        assertTrue(wrapped.isCommandAvailable(Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS))
+        assertTrue(wrapped.isCommandAvailable(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS))
+        wrapped.increaseDeviceVolume(0)
+        assertEquals(0.55, link.volumes.last(), 1e-9)
+        wrapped.decreaseDeviceVolume(0)
+        assertEquals(0.5, link.volumes.last(), 1e-9)
+        wrapped.setDeviceMuted(true, 0)
+        assertEquals(listOf(true), link.mutes)
+        assertEquals(50, wrapped.deviceVolume)
+
+        host.choose(null); idle()
+        assertTrue(host.wrapForSession(player) === player, "on This TV the session is the player's own, the TV's volume")
+    }
+
+    @Test fun `a speaker the server cannot make a stream for leaves the sound on the TV`() {
+        TvSpeakerSound.source = { null }
+        host.choose(speaker); idle()
+        assertFalse(audioDisabled())
+        assertFalse(host.onSpeaker)
+        assertEquals(0, link.loads)
+    }
+
+    @Test fun `ending the film stops the receiver but keeps the speaker for the next episode`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.filmEnded()
+        assertEquals(1, link.stopped)
+        assertTrue(host.onSpeaker)
+        host.loaded(0L, true)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(2, link.loads, "the next episode is a start on the same speaker")
+    }
+
+    @Test fun `closing the player stops the receiver and ends the sitting`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.close("left")
+        assertEquals(1, link.stopped)
+        assertNull(host.device)
+        assertFalse(SpeakerClock.wanted)
+    }
+}

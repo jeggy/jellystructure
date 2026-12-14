@@ -276,6 +276,10 @@ class PlayerStore(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** DEB-8494 (FR-3) — the speaker's copy of this film's sound for the picked track; null for a play from a download, from an older server, and on any failure (the TV's own sound then). */
+    suspend fun soundStream(itemId: String, audioStreamIndex: Int?): dev.jellystructure.shared.tv.SoundStream? =
+        if (local != null) null else runCatching { apiClient.soundStream(itemId, audioStreamIndex) }.getOrNull()
+
     /** DEB-5849 (FR-4) — one preview sheet's bytes; null for a play from a download (nothing here reaches the server) and on any failure. */
     suspend fun scrubSheet(previews: dev.jellystructure.shared.tv.ScrubPreviews, sheet: Int): ByteArray? =
         if (local != null) null else apiClient.previewSheet(previews.url, sheet)

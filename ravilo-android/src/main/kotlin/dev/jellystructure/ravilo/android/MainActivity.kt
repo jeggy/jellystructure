@@ -17,6 +17,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import dev.jellystructure.ravilo.android.castconnect.CastConnectReceiver
 import dev.jellystructure.ravilo.player.RaviloExtractorsFactory
 import dev.jellystructure.ravilo.player.RaviloRenderers
+import dev.jellystructure.ravilo.player.RemoteClockPort
+import dev.jellystructure.ravilo.ui.seams.SpeakerClock
 import dev.jellystructure.ravilo.ui.RaviloAppContext
 import dev.jellystructure.ravilo.ui.RaviloRoot
 import dev.jellystructure.ravilo.ui.seams.RaviloPlayerEngine
@@ -31,7 +33,10 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         RaviloAppContext.init(this) // also wires SvgDecoder via SingletonImageLoader
         // R31: route player renderers through the GPL-contained FFmpeg decoders (DTS/TrueHD/AC3).
-        RaviloPlayerEngine.renderersFactoryProvider = { ctx, prefer -> RaviloRenderers.create(ctx, prefer) }
+        // DEB-8494 (FR-5) — the picture follows the speaker's clock while a film's sound plays on a Cast speaker.
+        RaviloPlayerEngine.renderersFactoryProvider = { ctx, prefer ->
+            RaviloRenderers.create(ctx, prefer, RemoteClockPort(SpeakerClock.active, SpeakerClock.positionUs, SpeakerClock.finished))
+        }
         RaviloPlayerEngine.extractorsFactoryProvider = { RaviloExtractorsFactory() }
 
         // Keep screen on during playback; go full-screen (leanback style)

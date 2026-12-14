@@ -134,4 +134,18 @@ class CastSyncClockTest {
         while (!sim.pos(clock, tv)) { tv += 200.0; n++ }
         assertEquals(CastSyncClock.MIN_POS - 1, n)
     }
+
+    @Test
+    fun `relock keeps the clock offset but wants a fresh fit before the position is given again`() {
+        val sim = Sim(offset = 50.0)
+        val (clock, tv0) = lockedClock(sim)
+        val offset = clock.offsetMs
+        clock.relock()
+        assertFalse(clock.isLocked(tv0))
+        assertEquals(offset, clock.offsetMs)
+        var tv = tv0 + 1_000.0
+        var n = 0
+        while (!sim.pos(clock, tv)) { tv += 200.0; n++ }
+        assertEquals(CastSyncClock.MIN_POS - 1, n)
+    }
 }

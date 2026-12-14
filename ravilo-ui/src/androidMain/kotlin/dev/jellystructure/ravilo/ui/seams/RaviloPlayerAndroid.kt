@@ -62,6 +62,27 @@ actual class RaviloPlayer actual constructor() {
     /** DEB-3102 (FR-4) — the buffer ahead as the playback thread last saw it, for the load-error policy on the loader's thread. */
     private val ladderBuffer = LadderBuffer()
 
+    // DEB-8494 — a film's sound on a Cast speaker (Android TV only): the host holds the sitting's speaker, the port is what it needs of this player.
+    private val soundPort = object : SoundPlayerPort {
+        override val exo: ExoPlayer? get() = engine
+        override val mainHandler: android.os.Handler get() = this@RaviloPlayer.mainHandler
+        override fun restartAt(positionMs: Long) {
+            val e = engine ?: return
+            synchronized(qoeLock) { qoeCounter.trackSwitch() }   // R381 (FR-R381-2) — a start of the sound is not a stall
+            val play = e.playWhenReady
+            e.stop(); e.seekTo(positionMs); e.prepare(); e.playWhenReady = play
+        }
+        override fun rebuildSession() {
+            if (mediaSessionRef == null) return
+            mediaSessionRef?.release(); mediaSessionRef = null
+            ensureMediaSession()
+        }
+        override fun jellyfinAudioIndex(row: Int): Int? = audioRows().getOrNull(row)?.ticket?.index
+    }
+    private val sound: SpeakerSoundHost? by lazy {
+        if (runCatching { RaviloAppContext.isTelevision }.getOrDefault(false)) SpeakerSoundHost(soundPort) else null
+    }
+
     private fun exo(): ExoPlayer = engine ?: buildEngine().also { built ->
         engine = built
         bindEngine(built)
@@ -158,8 +179,10 @@ actual class RaviloPlayer actual constructor() {
         if ((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             player.addAnalyticsListener(DebugLoadLogger { player.currentPosition to player.bufferedPosition })
             bindDebugFreeze()   // DEB-2205 — QA's way to stop the picture
+            bindDebugSound()    // DEB-8494 — QA's way to put the sound on a speaker until Audio & Subs has the row
         }
         player.addListener(cueListener)
+        player.addListener(soundListener)
         if (shownTimeline != null) mainHandler.post { applyShownOnMain() }   // DEB-2205 — a rebuilt engine keeps showing the app-fed track
         currentSurfaceView?.let { player.setVideoSurfaceView(it) }
         if (RaviloAppContext.isTelevision && mediaSessionRef == null) {
@@ -169,6 +192,16 @@ actual class RaviloPlayer actual constructor() {
 
     private val videoSizeListener = object : Player.Listener {
         override fun onVideoSizeChanged(size: VideoSize) { _videoSize.value = size }
+    }
+
+    /** DEB-8494 (FR-5, FR-6) — the window's offset for the speaker's clock, and the end of the film (the receiver stops). */
+    private val soundListener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (!timeline.isEmpty) SpeakerClock.windowOffsetUs = timeline.getWindow(0, androidx.media3.common.Timeline.Window()).positionInFirstPeriodUs
+        }
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) sound?.filmEnded()
+        }
     }
 
     private val cueListener = object : Player.Listener {
@@ -189,6 +222,8 @@ actual class RaviloPlayer actual constructor() {
 
     /** R292 (FR-R292-1) — see the expect's doc. Safe to call with no engine. */
     actual fun releaseEngine() {
+        sound?.close("the player was released")   // DEB-8494 (FR-6) — off screen: the receiver stops, nothing lingers on the speaker
+        unbindDebugSound()
         NextPrefetch.discard()   // R381 (dev review item 9) — a background release drops the preload
         mediaSessionRef?.release()
         mediaSessionRef = null
@@ -473,7 +508,7 @@ actual class RaviloPlayer actual constructor() {
     // R292 (FR-R292-14, DEB-569) — the one place a session is built: it refuses a play for a short window after a
     // standby return (a sender's or the Cast SDK's resume would otherwise start the film FR-R292-8a left paused).
     private fun buildSession(player: ExoPlayer): MediaSession =
-        MediaSession.Builder(ctx, player).setId("ravilo-player").setCallback(object : MediaSession.Callback {
+        MediaSession.Builder(ctx, sound?.wrapForSession(player) ?: player).setId("ravilo-player").setCallback(object : MediaSession.Callback {
             override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
                 if (playerCommand == Player.COMMAND_PLAY_PAUSE && !session.player.playWhenReady &&
                     TvPlayerSessionHooks.standbyHold.refusesPlay(android.os.SystemClock.elapsedRealtime())) {
@@ -581,6 +616,7 @@ actual class RaviloPlayer actual constructor() {
         }
         p.seekTo(startPositionMs)
         p.prepare()
+        sound?.loaded(startPositionMs, playing = true)   // DEB-8494 (FR-6) — the next episode is a start, with the sound on the same speaker
         ensureMediaSession() // touch/recreate the session so it's active for the OS while this item plays (R44)
     }
 
@@ -646,6 +682,34 @@ actual class RaviloPlayer actual constructor() {
         debugRenderFrozen = false
     }
 
+    // DEB-8494 — a debug build's switch for the sound on a speaker (slice 4 adds Audio & Subs' row): `am broadcast -a <SOUND_ACTION> --es speaker "<name>" --ei delay_ms 0`;
+    // no `speaker` (or `tv`) puts the sound back on the TV.
+    private var debugSoundReceiver: android.content.BroadcastReceiver? = null
+
+    private fun bindDebugSound() {
+        if (debugSoundReceiver != null || sound == null) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: android.content.Intent) {
+                val name = intent.getStringExtra("speaker")?.trim()?.takeIf { it.isNotEmpty() && !it.equals("tv", true) }
+                val delay = intent.getIntExtra("delay_ms", sound?.delayMs ?: 0)
+                mainHandler.post {
+                    val device = name?.let { n -> AndroidCastDiscovery.found.value.firstOrNull { it.kind != "group" && it.name.equals(n, ignoreCase = true) } }
+                    if (name != null && device == null) return@post sessionLog("SOUND: debug switch: no speaker named $name among ${AndroidCastDiscovery.found.value.joinToString { it.name }}")
+                    sessionLog("SOUND: debug switch: ${device?.name ?: "This TV"}, delay $delay ms")
+                    sound?.choose(device, delay)
+                }
+            }
+        }
+        debugSoundReceiver = r
+        val filter = android.content.IntentFilter(DEBUG_SOUND_ACTION)
+        if (android.os.Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(r, filter, Context.RECEIVER_EXPORTED) else ctx.registerReceiver(r, filter)
+    }
+
+    private fun unbindDebugSound() {
+        debugSoundReceiver?.let { runCatching { ctx.unregisterReceiver(it) } }
+        debugSoundReceiver = null
+    }
+
     // R292 — the SurfaceView PlayerVideoSurface currently owns, so a rebuilt engine is bound to it from
     // bindEngine(); every caller that (re)binds a surface goes through this setter.
     @Volatile private var currentSurfaceView: SurfaceView? = null
@@ -682,13 +746,13 @@ actual class RaviloPlayer actual constructor() {
     }
 
     // R292 (FR-R292-4) — no engine, no-op: a released engine's stream was stopped and is never touched again.
-    actual fun play() { engine?.play() }
-    actual fun pause() { engine?.pause() }
-    actual fun seekTo(positionMs: Long) { engine?.seekTo(positionMs) }
+    actual fun play() { sound?.play(); engine?.play() }
+    actual fun pause() { sound?.pause(); engine?.pause() }
+    actual fun seekTo(positionMs: Long) { sound?.seek(positionMs); engine?.seekTo(positionMs) }
     actual fun setVolume(level: Float) { outputVolume = level.coerceIn(0f, 1f); engine?.volume = outputVolume }
 
     // R376 (FR-R376-3) — Media3 selects in place; the answer is always "switched".
-    actual fun selectAudioTrack(index: Int): Boolean { selectAudioInEngine(index); return true }
+    actual fun selectAudioTrack(index: Int): Boolean { selectAudioInEngine(index); sound?.audioPicked(index); return true }
 
     // R382, amendment 2026-10-13 (FR-R382-8) — [index] is a row of [audioRows], i.e. a ticket position, and the
     // group it selects is the one that row IS. R291's rendition names (`a{position} …`, the backend's composeMaster,
@@ -998,3 +1062,5 @@ private const val CUE_POLL_MS = 150L
 
 /** DEB-2205 (spec Acceptance 5) — the broadcast a debuggable build stops the picture on, for QA. */
 const val DEBUG_FREEZE_RENDER_ACTION = "dev.jellystructure.ravilo.DEBUG_FREEZE_RENDER"
+/** DEB-8494 — a debug build puts a film's sound on a speaker: `--es speaker <name> [--ei delay_ms <n>]`; no speaker (or `tv`) is the TV. */
+const val DEBUG_SOUND_ACTION = "dev.jellystructure.ravilo.DEBUG_SOUND_SPEAKER"

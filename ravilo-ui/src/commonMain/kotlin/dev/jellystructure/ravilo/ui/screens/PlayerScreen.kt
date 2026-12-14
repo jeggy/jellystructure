@@ -79,6 +79,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -489,6 +494,7 @@ fun PlayerScreen(
             .background(playerBackdropColor)
             .wakeOnPointerMove { s.wake(); s.pointerActivityRevision++ }
             .stillWatchingInput()   // DEB-5843 (FR-2) — observes; consumes nothing
+            .speakerVolumeKeys()   // DEB-8494 (FR-8) — the sound keys are the speaker's while the sound is on one
             .playerBackGesture(onBack = { s.playerBack() })
             .dpadFocusable(
                 focusRequester = s.playerFR,
@@ -515,7 +521,28 @@ fun PlayerScreen(
         PlayerChromeLayer(s)
         PlayerPickerLayer(s)
         PlayerCardLayer(s)
+        val drop by dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.drop.collectAsState()
+        drop?.let { d ->
+            val c = dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.controls
+            SpeakerDropDialog(d, onPlayOnTv = { c?.playOnTv(); runCatching { s.playerFR.requestFocus() } }, onTryAgain = { c?.tryAgain(); runCatching { s.playerFR.requestFocus() } }, onBack = { c?.dismissDrop(); runCatching { s.playerFR.requestFocus() } })
+        }
     }
+}
+
+/**
+ * DEB-8494 (FR-8) — while the film's sound is on a speaker the remote's volume and mute keys are the speaker's: the engine answers true and
+ * the key is consumed (down and up), so the TV's own output never moves. On *This TV* the engine answers false and the key passes through.
+ * It is the second way in: the first is the player's media session, which Android hands the keys to as a remote playback's volume.
+ */
+private fun Modifier.speakerVolumeKeys(): Modifier = onPreviewKeyEvent { ev ->
+    val key = when (ev.key) {
+        Key.VolumeUp -> dev.jellystructure.ravilo.ui.seams.TvVolumeKey.UP
+        Key.VolumeDown -> dev.jellystructure.ravilo.ui.seams.TvVolumeKey.DOWN
+        Key.VolumeMute -> dev.jellystructure.ravilo.ui.seams.TvVolumeKey.MUTE
+        else -> return@onPreviewKeyEvent false
+    }
+    val controls = dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.controls ?: return@onPreviewKeyEvent false
+    if (ev.type == KeyEventType.KeyDown) controls.volumeKey(key) else controls.holdsSound()
 }
 
 /**

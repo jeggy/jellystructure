@@ -867,6 +867,8 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         dev.jellystructure.ravilo.ui.seams.PlayerLadderHints.oursEncoder = s.ticket.encoder == "ours"
         // R381 (FR-R381-1) — the QoE counters are this item's: a new item resets them, a restream of it keeps them.
         player.beginQoeItem(itemId)
+        // DEB-8494 (FR-6) — where this film's sound for a speaker comes from, for a start, a seek's re-start, a track change and the next episode.
+        dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.source = { idx -> store.soundStream(itemId, idx ?: bk.ticketAudio.getOrNull(selectedAudio)?.index) }
         player.load(streamUrl, s.ticket.startPositionMs, s.ticket.subtitles, s.ticket.audio, title = itemTitle, subtitle = itemKicker, artworkUrl = artworkUrl)
         // R282 (FR-R282-1/-4) — relate the two subtitle mechanisms, here, on every ticket. A burn-in ticket turns the text
         // renderer OFF unconditionally: the reload reuses this ExoPlayer, whose text selection survives load(), so a text
