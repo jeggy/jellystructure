@@ -242,11 +242,11 @@ object SuggestionEngine {
             .map { i -> Grouped(defs[i].name, shares[i].weight, shares[i].finishedFilms, alloc[i], members[i]) }
     }
 
-    /** Stored order: the shown ones cluster by cluster, then the rest cluster by cluster. Each with whether it shows. */
     /** FR-274-9 (amended 2026-12-14) — the page lists groups by the finished-film count they print, most first; a tie keeps share order (position). */
     fun <T> pageOrder(clusters: List<T>, finished: (T) -> Int, position: (T) -> Int): List<T> =
         clusters.sortedWith(compareByDescending<T> { finished(it) }.thenBy { position(it) })
 
+    /** Stored order: the shown ones cluster by cluster, then the rest cluster by cluster. Each with whether it shows. */
     fun ordered(groups: List<Grouped>): List<Triple<Pick, String, Boolean>> =
         groups.flatMap { g -> g.picks.take(g.slots).map { Triple(it, g.name, true) } } +
             groups.flatMap { g -> g.picks.drop(g.slots).map { Triple(it, g.name, false) } }
