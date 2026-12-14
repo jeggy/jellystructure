@@ -3,12 +3,10 @@
 > Owner, 2026-10-05: *"I think TVs are a good candidate for being relays"* — and *"Please do not reject it. Only reject
 > if TVs being a relay isn't actually possible."*
 
-## Status
+## Scope
 
-`⚠ Partial` — built 2026-10-05, not device-tested (see *Build notes*). Written 2026-10-05 (dev-authored) from the owner's
-ask, checked against `main` `e0ed5f9b`. Not dev-reviewed.
-Server half already on `main` (`e0ed5f9b`: `RELAY_PLATFORMS` gains `tv`). Client: the Android TV build. Amends R370's
-owner decision 1 (which apps relay).
+Written 2026-10-05 (dev-authored) from the owner's ask, against `main` `e0ed5f9b`. Server half: `RELAY_PLATFORMS` gains
+`tv` (`e0ed5f9b`). Client: the Android TV build. Amends R370's owner decision 1 (which apps relay).
 
 ## What happens today
 
@@ -150,3 +148,13 @@ Built on the Android TV build only; a phone, a computer and the web are unchange
   TV) → TV log *relay on Køkken hub: LOAD sent (1 KB, 0 parts); buffering; left it playing* → the session played
   (30 s in) and *Stop* from the server ended it. **Small finding:** once the receiver reports, the session's place
   reads *Chromecast* (the receiver's enrolment name) instead of *Køkken hub*.
+
+## Amendment 2026-12-14 — the TV sends its own film's sound to a speaker (DEB-8494)
+
+The owner asked for it on DEB-8135 (2026-12-14). *Non-goals* now has one exception: the TV may launch our receiver on
+a speaker **for its own film's sound**. It chooses the speaker in the player's Speakers panel, the picture stays on the
+TV, and the TV holds the link for as long as the film plays. That is
+[`a-films-sound-plays-on-a-cast-speaker-in-sync.md`](a-films-sound-plays-on-a-cast-speaker-in-sync.md). The TV still
+shows no cast button and no *Play on…* sheet, and FR-R378-4's relay-and-leave rule is unchanged for relays. FR-R378-5
+is unchanged: the TV builds no group itself; a second speaker goes through a phone's `group_control` (that spec's
+FR-10).

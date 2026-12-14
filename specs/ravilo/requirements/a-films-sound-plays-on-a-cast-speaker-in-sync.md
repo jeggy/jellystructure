@@ -1,0 +1,342 @@
+# A film's sound plays on a Cast speaker, in sync with the TV's picture
+
+Task: DEB-8494
+
+> Owner, DEB-8135, 2026-12-14 08:17Z: *"Let's get this going. We want single speaker support by default. But if some
+> Android phone is available as a gateway, then the multi speaker will be supported as well."*
+>
+> Owner, DEB-8135, 2026-12-14 08:13Z, on groups: *"I do not want to create any groups. It should be like on the ravilo
+> music mode, where you can select a speaker and then select an additional speaker. All the groups creation and so on,
+> should happen automatically on the fly while selecting speakers."*
+
+## Scope
+
+Phase 1 of DEB-8134 ([feasibility](/DEB/issues/DEB-8134#document-feasibility)). Phase 0 is DEB-8135
+([report](/DEB/issues/DEB-8135#document-report)).
+
+**Clients and parts in:**
+- **The Android TV app.** It plays the picture, sends the sound to a speaker, and follows the speaker's clock.
+- **The Cast receiver** (`ravilo-cast`). It plays the sound and answers the sync channel.
+- **The backend.** It serves a stereo, audio-only copy of the film's sound and carries the sound's place on the session.
+- **An Android phone, 11 or later, as the gateway** for a second speaker (R371's road).
+
+**Out:** the Samsung TV app, Ravilo Web, the Mac and Linux apps and a phone as the *picture* player. Also out: live
+channels and radio (they need another start handshake), music (it already plays on speakers, R324/R371), surround
+sound on the speakers, any group made in Google Home, and the phone-microphone auto-calibration (Phase 2 of DEB-8134,
+only if FR-9's defaults fail the on-device proof).
+
+**Wire:** additive only. There is one new stream route, one new optional session field, and one new server capability.
+No enum gains a value (`RaviloWireJson` decodes enums strictly). An old TV app against a new server sees nothing new.
+A new TV app against an old server offers no speaker, because the capability is absent (FR-12).
+
+**Amends,** each with a dated note in its own file:
+- R360's 2026-10-05 amendment and R378's *Non-goals*: the TV gets a sound-output choice. It is not a cast button.
+- R371: *Add a speaker…* is no longer music-only.
+- R372 FR-R372-6: the TV's *Speakers* button also shows for the TV's own film.
+
+R355, R370 and R378's relay are unchanged.
+
+## What happens today
+
+- The TV app already finds Cast devices itself (R378: `NsdManager`, `_googlecast._tcp`) and talks CASTV2 to them
+  (`:ravilo-castv2`). It uses that only to relay someone else's start, never in its own interface (R360's 2026-10-05
+  amendment).
+- The TV player's chrome has a **Speakers** button (`PlFocus.SPEAKERS`, `TvSpeakersPanel.kt`, R372). It shows only when
+  the viewer's music plays on a group somewhere. The panel lists *Volume*, one row per room and *Add a speaker…*, and
+  drives them through the server.
+- *Add a speaker…* works by R371's road. The server sends `add_room` to an Android 11+ app on the network that declared
+  `group_control`. That app joins the running receiver, then selects the second speaker with
+  `MediaRouter2.RoutingController`. Cast builds a dynamic group (*Stue + 1*) on the first speaker, and the receiver moves
+  onto it alive (R355). The server refuses this for anything but music (`SessionCommands.kt:247`).
+- The receiver has an audio-only path for speakers (FR-286-3, `isHeadless()`), used only for music. It registers two
+  custom namespaces (`…ravilo`, `…ravilo.log`), with no sync channel. `CastSession.sendCustom` sends only on `…ravilo`.
+- The backend has per-track audio renditions on a playback stream (R291, R382:
+  `/api/tv/stream/{id}/audio/{pos}/…`). They follow the video's audio codec (AC-3/E-AC-3 possible) and keep up to 6
+  channels. Nothing serves a stereo AAC copy for a speaker.
+- The TV's Media3 player has a renderer factory (`RaviloRenderers`). It has no outside clock, and nothing turns its audio
+  off.
+- Phase 0 measured Google's Default Media Receiver, not ours: jitter p95 10.1 ms (inside the ±4 ms Wi-Fi round-trip
+  bound), drift +0.8 ppm, linear, and LOAD → PLAYING 0.5–1.2 s, sd 178 ms. Its sync namespace and debug harness
+  (`deb-8135-harness.patch` on DEB-8135) were never merged and never ran on a speaker. The speaker's acoustic delay
+  (leg 4) and a group (leg 5) were not measured.
+
+## Requirements
+
+### FR-1 — The TV offers its film's sound on a speaker, in the Speakers panel
+
+While a film or an episode plays on the Ravilo TV app, the player's chrome shows the **Speakers** button whenever the
+TV sees at least one speaker it can use: a Cast device of kind `speaker` (R378), our receiver available on it (R330
+D2), and the server capability present (FR-12). The panel's first rows choose where the sound plays:
+- *This TV*;
+- then each such speaker by its name.
+
+The row in use is marked.
+- Displays (a Nest Hub, another TV) and groups made in Google Home are not listed.
+- A speaker that is busy with someone else's session is listed but can't be chosen, with R370's busy reason.
+
+The Speakers button keeps its R372 meaning for a music group. The panel's layout and words come from the design round
+(DEB-8494's child). Until the owner has answered, the rows above are the lean.
+
+### FR-2 — The choice is remembered on this TV
+
+*(Owner question 1; lean.)* The chosen speaker is kept on this TV, per profile, until the viewer chooses *This TV*.
+The next film or episode then starts with its sound on that speaker.
+- If the speaker isn't found, is busy, or doesn't reach PLAYING within 8 s, the film plays on *This TV*. The line
+  `sound.speaker_unavailable` shows for 5 s. The choice is kept for next time.
+- The setting is local to the TV app. Nothing goes on the wire.
+
+### FR-3 — A stereo copy of the film's sound, on the film's own timeline
+
+The server serves an audio-only HLS stream of the playing title's **picked** audio track, for any playback the TV
+holds. That covers direct play, Jellyfin's transcode and our own encoder.
+- **Format:** AAC-LC, 2 channels (a proper downmix of 5.1/7.1, centre kept), 48 kHz, about 160–192 kb/s.
+- **Timeline:** its time 0 is the film's time 0, and segment times are the film's own presentation times. A position
+  the speaker reports is therefore a position in the film with no offset to guess. An encoder start offset is
+  corrected on the server, never in the TV.
+- **Route:** a new route beside R291's on the same playback stream id. The id is the capability, so the speaker fetches
+  it with no sign-in. The engineer names the route. It lives exactly as long as the stream id does.
+- **Track change:** when the viewer picks another audio track on the TV, the speaker gets that track's stream. That is
+  a re-start under FR-6.
+- **Seek:** the stream starts near the seek point within about a second, as R291's renditions do, not from the
+  beginning.
+
+### FR-4 — The receiver plays the sound and answers a sync channel
+
+**The LOAD.** The TV launches our receiver on the speaker with `:ravilo-castv2` (R378's road) and LOADs FR-3's stream.
+The LOAD's `customData` marks it as **sound for a TV** and names the TV's session id. The receiver then:
+- plays it on its audio-only path (FR-286-3), even on a device with a display;
+- starts no session of its own, reports no progress to Jellyfin or the server (the TV owns playback state and the
+  watched mark), and does not do any music behaviour (queue, hand-back, R353);
+- answers the sync namespace `urn:x-cast:dev.jellystructure.ravilo.sync` (from the Phase 0 harness, made production).
+
+**The sync namespace.** The receiver clock is `performance.now()` (ms) everywhere on this channel.
+- `ping {seq, t1}` → `pong {seq, t1, t2, t3}`.
+- `pos {seq, pos, rx, state}`: the media element's own `currentTime` (the clock that is heard) at receiver time `rx`.
+  Sent every 200 ms while PLAYING, and once per state change (`PLAYING`, `PAUSED`, `BUFFERING`, `SEEKED`, `FINISHED`).
+- **Commands from the TV:** `play`, `pause`, `seek {pos}` and `stop`. The media namespace's own commands keep working.
+
+**Inert unless asked.** The channel does nothing for any LOAD without the sound-for-a-TV mark. Every existing sender
+behaves exactly as today. The receiver ships with the backend (`/cast/`), so it reaches prod only through a normal
+release.
+
+**Sharing.** The message shapes and their parsing live in common code (`:ravilo-castv2` or `shared`), used by both
+sides. The receiver's JS is only glue. `CastSession` gains sending and receiving on this namespace.
+
+### FR-5 — The TV's picture follows the speaker's clock
+
+The TV is the follower; the speaker is never steered.
+- **What the TV does:** plays the video with its own audio off, and times every video frame against the speaker's
+  position. The feasibility design is a remote `MediaClock` in the Media3 player: video frames are dropped or held
+  against it, as ExoPlayer does today against the TV's own `AudioTrack`.
+- **The clock estimate:** kept from the pings. The lowest-round-trip samples in a sliding window give the clock
+  offset; a linear fit of `pos` against TV time gives rate and drift. Pings run at least every 200 ms until locked,
+  then at least once a second.
+- **Calibrated delay:** the remote position is shifted by FR-9's delay. That covers the speaker's own output delay and
+  the panel's picture processing.
+- **Targets after FR-9's calibration**, for 95 % of one-second windows in steady play:
+  - the picture–sound error stays within ±20 ms of the calibrated point;
+  - it never leaves the ITU-R BT.1359 window (sound no more than 45 ms early or 125 ms late).
+- **Drift:** corrected continuously. After 2 hours the error is still within ±20 ms.
+- **If pings stop:** the TV keeps the last lock for up to 30 s (at +0.8 ppm that is far under a millisecond) before
+  FR-7 applies.
+
+### FR-6 — Start, pause, seek and track change are one action
+
+- **Start, seek and track change:** the TV shows its normal buffering state on the first frame while the speaker loads.
+  The lock is taken only **after** the speaker reports PLAYING and enough `pos` samples have arrived for a fit, never
+  from the LOAD moment (Phase 0: start time sd 178 ms). Then the picture releases at the matched position. This takes
+  about 1–3 s after each start or seek, and it is the one visible cost.
+- **Pause** pauses both, and **play** re-locks as a start does, from the paused position.
+- **Hard limits:**
+  - the sound never plays ahead of the picture by more than FR-5's window;
+  - the picture never runs on with no sound for more than a frame.
+- **Captions, skip intro and next episode** run off the TV's position as today. The next episode starts with its sound
+  on the same speaker, as a start.
+- **The end:** when the film ends, the player closes, or the TV app leaves the screen, the TV stops the receiver on the
+  speaker (`stop`, then the receiver closes). Nothing lingers on the speaker.
+
+### FR-7 — When the speaker stalls or drops
+
+*(Owner question 3; lean.)*
+- **A stall:** the speaker reports BUFFERING. The picture holds with it, like the TV's own buffering. Sound and picture
+  resume together.
+- **A drop:** the stall passes 10 s, or the speaker is lost (the connection closes, the receiver stops, or another
+  app takes the speaker). The film goes on **at the same place with the TV's own sound**, without pausing, and
+  `sound.speaker_dropped` shows for 5 s. The remembered choice (FR-2) is kept. The panel then shows *This TV* as in
+  use, and the viewer can choose the speaker again (a start, FR-6).
+- **A room of a group** that leaves on its own is R371's *{room} left* (FR-10). The sound goes on in the others.
+
+### FR-8 — The remote's volume keys drive the speaker
+
+While the sound is on a speaker, the TV remote's volume and mute keys set the speaker's (or the group's) volume, not
+the TV's. The TV's own speakers are silent anyway. The level shows in the player as the TV's own volume would.
+- **How:** the player's media session uses remote playback with a volume provider. Otherwise the TV sets the volume
+  over CASTV2 (`SET_VOLUME` on the platform receiver, as R330 does).
+- **Rooms:** each room's level in a group follows R371 FR-4, through the panel.
+- **On *This TV*:** the keys are the TV's, as today.
+
+This amends R372's panel note that the TV's volume keys stay the TV's, for this case only.
+
+### FR-9 — The delay is calibrated once, by us, and can be fine-tuned
+
+*(Owner question 4; lean.)*
+- **Defaults:** each speaker model (the TXT `md`) gets a default delay. QA measures it on device once (the on-device
+  proof's leg A) against the TV's **own** speakers, which the TV already lip-syncs to its picture. The values ship in a
+  table in the app. A model not in the table uses the median of the table.
+- **Fine-tuning:** the Speakers panel has an **Audio delay** row, from −300 to +300 ms in 10 ms steps, ◀▶ on the D-pad.
+  The value is kept on this TV per speaker (Cast device id), or per set of rooms for a group.
+- **Not attempted:** reading the TV's picture mode (no public Android TV API). A Game/Cinema difference is the viewer's
+  fine-tune.
+- **If the proof fails:** if a model's delay does not repeat within ±15 ms between plays, the default can't hold.
+  Phase 2 (phone microphone calibration) is then proposed to the owner. It is not built here.
+
+### FR-10 — A second speaker, only through an Android phone gateway
+
+*(Owner question 2; lean.)* When the sound plays on a speaker, the panel's last row is R371's *Add a speaker…*. It
+works as music mode does: one press adds one room, with no confirm, and the panel stays open.
+- **Through the gateway:** the TV sends `add_room` on **its own session**. The server relays it to a `group_control`
+  Android app on the household network (R371 owner decision 1's road), naming the speaker as `place_cast_device_id`.
+  That app joins the running receiver without mirroring it (`MusicCast.relaying`) and selects the room. Cast builds the
+  dynamic group and the receiver moves onto it alive (R355).
+- **The server's music-only guard** (`SessionCommands.kt:247`, `roomOps`) also admits a film or episode session whose
+  sound is on a speaker (FR-11).
+- **The TV follows the move.** It finds where the receiver now runs (the group's `_googlecast._tcp` record on the
+  leader; the TV's discovery reads groups for this purpose only) and reconnects the sync channel. It keeps the last
+  lock meanwhile (FR-5), then re-locks without a pause. The sound must not stop on the speaker that was already playing.
+- **No gateway:** with no gateway online, the row is shown disabled with `sound.no_gateway`, and one speaker stays the
+  whole feature.
+- **Removing and naming:** removing a room, *{room} left*, and the place line (*Stue + Gæsteværelse*, *Stue + 2*) are
+  R371's. Removing the **first** room is R371's move: here a re-start of the sound on the remaining speaker (FR-6).
+- **A group's delay:** stored per set of rooms (FR-9). The default is the leader model's plus a group offset that the
+  on-device proof (leg D) measures.
+
+### FR-11 — The session says where its sound is
+
+The TV's session report gains an optional `sound` object: `{cast_device_id, name}` of the speaker (or the group's
+leader), absent on *This TV*. The server keeps it on the session and shows it in `SessionView` as an optional field.
+- A group's rooms come from the gateway's members report, as R371's do.
+- Other apps' session lists may show *{TV} · sound on {speaker}*. An old app ignores the field.
+- A speaker named in a live session's `sound` is **busy** for R370's *Play on…* lists (another person's music doesn't
+  silently take it), and its busy reason is the TV's session.
+- `target.kind` stays `app` for the TV, and `kind` stays `film`/`episode`. No enum value is added.
+
+### FR-12 — Only where both ends can
+
+The server announces a capability, `speaker_sound`, in the place where apps already read server features. It does so
+only when it serves FR-3's route and its bundled receiver has FR-4. The TV shows no speaker rows without it.
+
+A receiver that does not answer `ping` within 3 s of the LOAD is treated as old. The TV then uses *This TV* (FR-2's
+fallback) and logs why.
+
+### FR-13 — Logging
+
+Every step is logged under `RaviloSessions` with the prefix `SOUND:`:
+- launch, LOAD, PLAYING, lock (offset, rate, RTT p50/p95);
+- re-lock, stall, drop and the reason, delay used, group move.
+
+These are the lines QA reads. Nothing user-identifying beyond the device names is logged.
+
+### FR-14 — Strings × en · da · fo (drafts; the design round may reword)
+
+| Key | en | da | fo |
+|---|---|---|---|
+| `sound.this_tv` | This TV | Dette TV | Hetta sjónvarpið |
+| `sound.on_speaker` | Sound on {speaker} | Lyd på {speaker} | Ljóð á {speaker} |
+| `sound.connecting` | Connecting to {speaker}… | Forbinder til {speaker}… | Bindur í {speaker}… |
+| `sound.speaker_unavailable` | {speaker} isn't available — sound is on the TV | {speaker} er ikke tilgængelig — lyden er på TV'et | {speaker} er ikki tøkur — ljóðið er á sjónvarpinum |
+| `sound.speaker_dropped` | {speaker} stopped — sound is back on the TV | {speaker} stoppede — lyden er tilbage på TV'et | {speaker} steðgaði — ljóðið er aftur á sjónvarpinum |
+| `sound.delay` | Audio delay | Lydforsinkelse | Ljóðseinking |
+| `sound.no_gateway` | Open Ravilo on an Android phone at home to add a speaker | Åbn Ravilo på en Android-telefon derhjemme for at tilføje en højttaler | Lat Ravilo upp á einari Android-telefon heima fyri at leggja ein hátalara afturat |
+
+`group.add_speaker`, `group.left`, `cast.volume` and `tv.speakers` are reused.
+
+## Non-goals
+
+- A cast button, a *Play on…* sheet or moving the **picture** anywhere from the TV (R360's amendment stands).
+- Surround sound on speakers, and live channels or radio.
+- Speaker groups made in Google Home, and adding a room from the TV without a phone.
+- The phone-microphone calibration (DEB-8134 Phase 2).
+- The Samsung TV app (no Cast discovery in its player).
+
+## Open questions for the owner (on the Decisions tab)
+
+1. **Where and how long (FR-1, FR-2):** the Speakers button in the TV player, with the choice remembered on this TV.
+2. **The gateway (FR-10):** any household member's Android 11+ phone with Ravilo open while the room is added.
+3. **A drop (FR-7):** the film goes on with the TV's own sound, without pausing.
+4. **Calibration (FR-9):** a measured default per speaker model, plus the viewer's *Audio delay*. No microphone step.
+
+Each lean above is what gets built if he doesn't answer. Answers are written back here, dated.
+
+## Tests (CI)
+
+- **The clock estimator** (`:ravilo-castv2:jvmTest` or `:shared:desktopTest`, common code), on synthetic
+  ping/pos series:
+  - the min-RTT offset filter recovers a known offset within 1 ms under ±4 ms RTT noise;
+  - the fit recovers a known 40 ppm drift;
+  - a lock is never taken from LOAD, only after PLAYING plus N samples;
+  - a 30 s ping gap holds the last lock;
+  - a position jump (seek, move to a group) re-locks.
+- **The sync messages** (same job): every shape round-trips. A `pos` with no `rx` is refused. A LOAD without the
+  sound-for-a-TV mark leaves the channel inert.
+- **The TV player** (`:ravilo-player:testDebugUnitTest`):
+  - the remote clock drives video frame release (a fake clock moves, frames follow);
+  - audio is off while the sound is on a speaker and back on at a drop, at the same position.
+- **The panel model** (`:ravilo-ui:desktopTest`, pure functions as `tvSpeakersKey` is):
+  - the Speakers button shows for a film when a usable speaker exists and the capability is present, and not
+    otherwise;
+  - the rows and the busy rule;
+  - *Add a speaker…* is disabled with `sound.no_gateway`;
+  - the delay row's steps and limits;
+  - FR-2's remembered choice and its fallback.
+- **The backend** (`:linuxX64Test`):
+  - FR-3's route answers for a held stream id and refuses an unknown one;
+  - its ffmpeg plan is AAC stereo 48 kHz with the R382 track mapping;
+  - its playlist's times start at the film's 0;
+  - `add_room` is offered and relayed for a film session with `sound`, and still refused for one without;
+  - `sound` round-trips;
+  - the capability is announced;
+  - `WireCompatTest` stays green.
+- **Not automatable (constitution: Chromecast on hardware, real-device playback):** real sync, real delay, the group
+  move, the volume keys on the BRAVIA. These are the on-device proof below.
+
+## On-device proof (QA)
+
+**Devices:** `stue-tv` and `stue-speaker`, plus `gaestevaerelse-speaker` and an Android 11+ phone (`pixel-7` or
+`pixel-9`) for legs D–E. All are claimed together on the device board.
+- The QA lab can't stand in: it has no real speaker, and Play-services casting is refused there.
+- **Prerequisite:** a prod backend that carries FR-3, FR-4 and FR-12. The receiver ships with it.
+- **Test material:** a generated A/V-sync clip (a flash and a click on the same frame, every 2 s). It is never a
+  library title. Where it lives is Turið's call with Munin (media-safety rules).
+
+- **A. Delay per model:** 10 starts on each speaker model in the house, measured with the phone's microphone against the
+  TV's own speakers (the harness's click/xcorr method). Each model's delay must **repeat within ±15 ms**. The median
+  becomes FR-9's default.
+- **B. One speaker, in sync:** after A's defaults, the clip plays with sound on Stue for 10 min and is filmed at 240 fps.
+  - the error is within ±20 ms for 95 % of the flashes;
+  - pause/resume ×3, seek ×3 and an audio-track change ×1 each re-lock within 3 s;
+  - nothing is heard out of sync during a re-lock.
+- **C. Long play and failure:** 2 hours of play. The error at the end is within ±20 ms. Then the speaker is unplugged:
+  the film goes on with the TV's sound within 10 s (FR-7's lean), and the line shows. The volume keys move the
+  speaker's level (FR-8).
+- **D. Gateway:** with the phone's Ravilo open, *Add a speaker…* adds Gæsteværelse from the TV.
+  - the sound on Stue does not stop;
+  - the TV re-locks;
+  - Gæsteværelse plays in sync with Stue as Cast keeps it;
+  - the group offset is measured (FR-10).
+  Then the phone is locked and put away for 10 min, and the group keeps playing. Finally Gæsteværelse is removed, and
+  then Stue.
+- **E. No gateway:** with no phone open, *Add a speaker…* is disabled with its reason, and one speaker still works.
+
+## Build slices
+
+1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
+   server half).
+2. **The sync channel:** the common message shapes and clock estimator, the `CastSession` namespace, and the
+   receiver's FR-4 (from the Phase 0 harness, armed by the LOAD mark instead of `syncHarness`).
+3. **The TV engine:** the remote clock in the player, FR-6's handshake, FR-7's stall/drop, FR-8's volume and FR-13's
+   logs. It is driven by a debug switch until slice 4. *Blocked by 2.*
+4. **The TV panel:** FR-1, FR-2, FR-9's row and table, and FR-14's strings, from the design round. *Blocked by 1, 3
+   and the round.*
+5. **The gateway:** FR-10. The TV follows the receiver onto a group; the phone's relay acts for a film session.
+   *Blocked by 4.*
+6. **The defaults:** FR-9's measured table, from proof leg A. *Blocked by QA leg A.*

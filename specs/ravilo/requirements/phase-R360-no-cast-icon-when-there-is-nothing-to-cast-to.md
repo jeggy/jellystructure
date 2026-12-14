@@ -226,3 +226,9 @@ now sits on the phone's, Ravilo Web's and the desktop's account page. It does no
   its own routes.
 
 Spec: `a-tv-signs-in-from-your-phone-and-sso-signs-in-everywhere.md` (FR-6).
+
+## Amendment 2026-12-14 — a film's sound on a speaker is not a cast button (DEB-8494)
+
+The 2026-10-05 amendment stands: no cast glyph, *Play on…* sheet or cast entry on a TV. The TV player's Speakers
+panel may now offer *where the film's sound plays* (*This TV* or a speaker). The picture never leaves the TV.
+Spec: [`a-films-sound-plays-on-a-cast-speaker-in-sync.md`](a-films-sound-plays-on-a-cast-speaker-in-sync.md) (FR-1).

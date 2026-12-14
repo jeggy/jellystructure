@@ -423,3 +423,12 @@ Every refusal is logged under `RaviloSessions`.
   - the requested level is held while in flight;
   - it returns to the reported level 3 s after release if no matching report came;
   - it follows changes from elsewhere live.
+
+## Amendment 2026-12-14 — *Add a speaker…* for a TV film's sound (DEB-8494)
+
+Dev review item 4 and the server's guard limited *Add a speaker…* to music, because a Cast group carries audio only.
+A TV film whose **sound** plays on a speaker is audio on the speakers too, so the room ops (`add_room`, `remove_room`,
+a room's volume) are also offered for a film or episode session that names a speaker in its `sound` field. They go
+by the same road: a `group_control` Android app, with no gateway ⇒ disabled. FR-R371-1 to FR-R371-5 otherwise hold.
+Spec: [`a-films-sound-plays-on-a-cast-speaker-in-sync.md`](a-films-sound-plays-on-a-cast-speaker-in-sync.md) (FR-10,
+FR-11).
