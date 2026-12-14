@@ -9,13 +9,30 @@ import kotlin.test.assertTrue
 /** DEB-3105 (DEB-3093 FR-9) — what the Chromecast receiver does with a stream that failed. */
 class CastRecoveryTest {
     @Test fun `our encoder is asked again first and Jellyfin second`() {
-        assertEquals(CastRecoveryStep.OURS_AGAIN, castRecoveryStep(ours = true, askedOursAgain = false, askedJellyfin = false))
-        assertEquals(CastRecoveryStep.JELLYFIN, castRecoveryStep(ours = true, askedOursAgain = true, askedJellyfin = false))
-        assertEquals(CastRecoveryStep.GIVE_UP, castRecoveryStep(ours = true, askedOursAgain = true, askedJellyfin = true))
+        assertEquals(CastRecoveryStep.OURS_AGAIN, castRecoveryStep(askedOursAgain = false, askedJellyfin = false))
+        assertEquals(CastRecoveryStep.JELLYFIN, castRecoveryStep(askedOursAgain = true, askedJellyfin = false))
+        assertEquals(CastRecoveryStep.GIVE_UP, castRecoveryStep(askedOursAgain = true, askedJellyfin = true))
     }
 
-    @Test fun `a stream from Jellyfin that failed ends on the error`() {
-        assertEquals(CastRecoveryStep.GIVE_UP, castRecoveryStep(ours = false, askedOursAgain = false, askedJellyfin = false))
+    @Test fun `DEB-8651 — an error after the first picture on a stream from Jellyfin takes our encoder, then Jellyfin, then the error`() {
+        // castRecoveryStep no longer asks who served the stream; the first picture is castShouldRecover's.
+        assertEquals(CastRecoveryStep.OURS_AGAIN, castRecoveryStep(askedOursAgain = false, askedJellyfin = false))
+        assertEquals(CastRecoveryStep.JELLYFIN, castRecoveryStep(askedOursAgain = true, askedJellyfin = false))
+        assertEquals(CastRecoveryStep.GIVE_UP, castRecoveryStep(askedOursAgain = true, askedJellyfin = true))
+    }
+
+    @Test fun `DEB-8651 — an error before the first picture is still the error screen`() {
+        assertFalse(castShouldRecover(music = false, radio = false, reachedEnd = false, played = false, hasItem = true))
+        assertTrue(castShouldRecover(music = false, radio = false, reachedEnd = false, played = true, hasItem = true))
+    }
+
+    @Test fun `DEB-8651 — the first step for a stream from Jellyfin carries the failed bandwidth and one from our encoder does not`() {
+        assertEquals(2_500_000L, castRestreamBelowBps(CastRecoveryStep.OURS_AGAIN, "jellyfin", 2_500_000L))
+        assertNull(castRestreamBelowBps(CastRecoveryStep.OURS_AGAIN, "ours", 2_500_000L))
+        assertNull(castRestreamBelowBps(CastRecoveryStep.OURS_AGAIN, null, 2_500_000L))
+        assertNull(castRestreamBelowBps(CastRecoveryStep.OURS_AGAIN, "jellyfin", null), "no bandwidth known: the ask goes without it")
+        assertNull(castRestreamBelowBps(CastRecoveryStep.OURS_AGAIN, "jellyfin", 0L))
+        assertNull(castRestreamBelowBps(CastRecoveryStep.JELLYFIN, "jellyfin", 2_500_000L), "the second step is Jellyfin's stream, not a ladder")
     }
 
     @Test fun `only a film that had its first picture is recovered`() {
@@ -65,8 +82,8 @@ class CastRecoveryTest {
         assertEquals(CastRecoveryStep.OURS_AGAIN, castFrozenRecoveryStep(askedOursAgain = false, askedJellyfin = false))
         assertEquals(CastRecoveryStep.JELLYFIN, castFrozenRecoveryStep(askedOursAgain = true, askedJellyfin = false))
         assertEquals(CastRecoveryStep.GIVE_UP, castFrozenRecoveryStep(askedOursAgain = true, askedJellyfin = true))
-        // An error after the first picture keeps its rule: a stream from Jellyfin that failed ends on the error.
-        assertEquals(CastRecoveryStep.GIVE_UP, castRecoveryStep(ours = false, askedOursAgain = false, askedJellyfin = false))
+        // DEB-8651: an error after the first picture takes the same steps.
+        assertEquals(CastRecoveryStep.OURS_AGAIN, castRecoveryStep(askedOursAgain = false, askedJellyfin = false))
     }
 
     @Test fun `a delivery wait still open at four seconds asks on a rung with no lower choice`() {

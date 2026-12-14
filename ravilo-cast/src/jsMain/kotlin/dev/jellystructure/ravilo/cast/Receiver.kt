@@ -31,6 +31,7 @@ import dev.jellystructure.shared.tv.castFrozenVideoCap
 import dev.jellystructure.shared.tv.castDrawsBuffering
 import dev.jellystructure.shared.tv.castRecoveryRetryMs
 import dev.jellystructure.shared.tv.castRecoveryStep
+import dev.jellystructure.shared.tv.castRestreamBelowBps
 import dev.jellystructure.shared.tv.castShouldRecover
 import dev.jellystructure.shared.tv.QoeStall
 import dev.jellystructure.shared.tv.VttCue
@@ -2002,15 +2003,14 @@ private class Receiver {
         val d = current ?: return false
         val t = ticket ?: return false
         val a = api ?: return false
-        val ours = t.encoder == "ours" && !t.directPlay
         // A delivery stall asks for a new ladder even when the failed path was Jellyfin's single stream.
         val toLadder = reason == "stall_to_ladder"
-        // DEB-5928 — a freeze takes the three steps per item on any stream; an error keeps castRecoveryStep (a Jellyfin stream ends).
+        // DEB-5928, DEB-8651 — a freeze and an error after the first picture take the same steps per item on any stream.
         val froze = reason == "frozen" || reason == "encoder_stuck"
         val step = when {
             toLadder -> CastRecoveryStep.OURS_AGAIN
             froze -> castFrozenRecoveryStep(oursAskedAgainFor == d.itemId, jellyfinAskedFor == d.itemId)
-            else -> castRecoveryStep(ours, oursAskedAgainFor == d.itemId, jellyfinAskedFor == d.itemId)
+            else -> castRecoveryStep(oursAskedAgainFor == d.itemId, jellyfinAskedFor == d.itemId)
         }
         if (step == CastRecoveryStep.GIVE_UP) return false
         if (toLadder) ladderAskedFor = d.itemId
@@ -2025,6 +2025,8 @@ private class Receiver {
             frozenCapVideo = frozenCapVideo?.let { minOf(it, cap) } ?: cap
         }
         recoveryAfterFirstFrameMs = (recoveryFrom - qoeLoadAt - (qoeFirstFrameMs ?: 0L)).coerceAtLeast(0)
+        // DEB-8651 — the first ask for a stream Jellyfin served names the bandwidth that failed, so the server answers with our ladder.
+        val belowBps = if (toLadder) null else castRestreamBelowBps(step, t.encoder, recoveryRung.second ?: rebufferPlayingBps())
         note("DEB-4637 FR-5: recovery $reason at ${at}ms — asking ${if (step == CastRecoveryStep.JELLYFIN) "Jellyfin" else "our encoder"} for it again")
         // The QoE route writes stalledBps before it replies. The ladder ask waits for that write.
         val qoePost = postQoe()
@@ -2038,11 +2040,12 @@ private class Receiver {
             while (true) {
                 val got = try {
                     val caps = capabilities().let { c -> frozenCapVideo?.let { c.copy(maxVideoBitrate = it) } ?: c }
-                    val nt = a.restream(d.itemId, sub, at, caps, audio, notOurEncoder = !toLadder && d.itemId == notOursFor)
+                    val nt = a.restream(d.itemId, sub, at, caps, audio, notOurEncoder = !toLadder && d.itemId == notOursFor, belowBandwidthBps = belowBps)
                     if (!nt.directPlay) absolute(nt.hlsUrl)?.let { a.warmHlsStart(it, nt.startVariantBps, at) }
                     nt
                 } catch (e: CancellationException) { throw e } catch (e: Throwable) { note("DEB-3105 FR-9: the replacement failed (${e.message})"); null }
                 if (got != null) {
+                    note("DEB-4637 FR-5: the replacement's encoder is ${got.encoder ?: "unknown"}${belowBps?.let { " (asked below $it bps)" } ?: ""}")
                     recoveredTicket = got
                     pendingRestream = Triple(sub, audio, then)
                     val req = js("new cast.framework.messages.LoadRequestData()")

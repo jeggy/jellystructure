@@ -41,16 +41,23 @@ object CastRecovery {
 enum class CastRecoveryStep { OURS_AGAIN, JELLYFIN, GIVE_UP }
 
 /**
- * The next try for a failed stream: [ours] = it came from our encoder. The first failure asks for it again (FR-2 restarts the job),
- * the second asks Jellyfin; any other failure, and a stream from Jellyfin that failed, ends on the receiver's error. [askedOursAgain]
- * and [askedJellyfin] are what this item has been given already.
+ * The next try for a failed stream, whoever served it (DEB-8651: a stream Jellyfin copied is recovered too). The first failure asks
+ * our encoder for it again (FR-2 restarts the job), the second asks Jellyfin; any other failure ends on the receiver's error.
+ * [askedOursAgain] and [askedJellyfin] are what this item has been given already, so a broken item ends after two fresh streams.
  */
-fun castRecoveryStep(ours: Boolean, askedOursAgain: Boolean, askedJellyfin: Boolean): CastRecoveryStep = when {
-    !ours -> CastRecoveryStep.GIVE_UP
+fun castRecoveryStep(askedOursAgain: Boolean, askedJellyfin: Boolean): CastRecoveryStep = when {
     !askedOursAgain -> CastRecoveryStep.OURS_AGAIN
     !askedJellyfin -> CastRecoveryStep.JELLYFIN
     else -> CastRecoveryStep.GIVE_UP
 }
+
+/**
+ * DEB-8651 — the `below_bandwidth_bps` of a restream. The first step ([CastRecoveryStep.OURS_AGAIN]) for a stream the server left on
+ * Jellyfin (`encoder = "jellyfin"`) carries the bandwidth of the stream that failed, so the server's `videoCopyRoute` answers with our
+ * ladder, as it does for Android's freeze recovery. A stream from our encoder, any other step, and an unknown bandwidth send nothing.
+ */
+fun castRestreamBelowBps(step: CastRecoveryStep, encoder: String?, failedBps: Long?): Long? =
+    if (step == CastRecoveryStep.OURS_AGAIN && encoder == "jellyfin") failedBps?.takeIf { it > 0 } else null
 
 /**
  * Whether a finished-with-error player is a stream to replace and not a load that never played. Only a film that had reached its first
@@ -98,10 +105,10 @@ fun castFrozenAction(
 
 /**
  * DEB-5928 (DEB-2205 FR-5) — the steps of a `frozen` or `encoder_stuck` recovery are per item, whoever served the stream that froze:
- * our encoder first, Jellyfin second, then the error. [castRecoveryStep] keeps deciding errors, where a stream from Jellyfin ends.
+ * our encoder first, Jellyfin second, then the error. DEB-8651: an error after the first picture takes the same steps ([castRecoveryStep]).
  */
 fun castFrozenRecoveryStep(askedOursAgain: Boolean, askedJellyfin: Boolean): CastRecoveryStep =
-    castRecoveryStep(ours = true, askedOursAgain = askedOursAgain, askedJellyfin = askedJellyfin)
+    castRecoveryStep(askedOursAgain, askedJellyfin)
 
 /** Master BANDWIDTH includes audio and overhead; the restream cap is video bits/s. */
 fun castFrozenVideoCap(rungsBps: List<Long>, frozenBps: Long?, deviceMaxVideo: Int): Int {
