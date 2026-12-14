@@ -79,6 +79,18 @@ sealed class PlayerSessionState {
 internal fun classifyStartFailure(t: Throwable?): FailureClass = classifyLoadFailure(t)
 
 private const val PROGRESS_INTERVAL_MS = 10_000L
+/** DEB-8574 (FR-R369-6) — how often the film player's pause is looked at, to report a change the moment it happens. */
+internal const val PAUSE_WATCH_MS = 250L
+
+/** DEB-8574 — the film player's pause, seen edge by edge: the first look only seeds, every later change is one report. */
+internal class PauseEdge {
+    private var last: Boolean? = null
+    fun changed(paused: Boolean): Boolean {
+        val before = last
+        last = paused
+        return before != null && before != paused
+    }
+}
 // R306 (FR-R306-3) — how often the store looks at the player's fatal-error flag.
 internal const val FAILURE_POLL_MS = 500L
 
@@ -1323,6 +1335,18 @@ class PlayerStore(
             launch {
                 RemoteControl.onVolumeSettled(RemoteTarget.VIDEO) {
                     runCatching { apiClient.reportProgress(itemId, positionProvider(), isPausedProvider(), RemoteControl.videoVolumeReport()) }
+                }
+            }
+            // DEB-8574 (FR-R369-6) — a pause or a play is reported when it happens, from a phone's command or the TV's own
+            // remote alike. Only the 10 s tick carried it before: the viewer's phone waited out its 3 s for a TV that had
+            // obeyed within a second and drew *Can't reach* until the next beat.
+            launch {
+                val edge = PauseEdge()
+                while (isActive) {
+                    if (edge.changed(isPausedProvider())) {
+                        runCatching { apiClient.reportProgress(itemId, positionProvider(), isPausedProvider(), RemoteControl.videoVolumeReport()) }
+                    }
+                    delay(PAUSE_WATCH_MS)
                 }
             }
             while (isActive) {
