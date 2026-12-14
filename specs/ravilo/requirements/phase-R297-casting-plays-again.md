@@ -1,10 +1,9 @@
 # Phase R297 — Casting plays again: probe audio like video, and never skip on an error
 
-## Status
+## Scope
 
-`Planned` — written 2026-09-24 from a device test, not dev-reviewed. Spec first. Amends **R285**
-FR-R285-5 and **253** FR-253-3 (the fMP4 HLS profile they turned on for the Chromecast) and **R245**'s
-end-of-item behaviour.
+Written 2026-09-24 from a device test. Amends **R285** FR-R285-5 and **253** FR-253-3 (the fMP4 HLS
+profile they turned on for the Chromecast) and **R245**'s end-of-item behaviour.
 
 ## What happens today
 
@@ -54,6 +53,15 @@ console shows CAF plays HLS through Shaka, which detects fMP4 itself; the failur
   `endedReason` is `END_OF_STREAM` (or absent, as older frameworks send it). On `ERROR` (and any other
   reason) the receiver stops the session, returns to its idle screen and tells the phone the item
   ended, exactly as a finished last episode does. It never loads another item on its own after an error.
+  - *2026-12-14, DEB-8651: this stands for an unattended chain too. No skip and no retry of the next episode.* QA's long
+    casts on a Nest Hub ended twice in 23 episodes over three casts, each time on one failed episode. The question was whether a night-long cast
+    should skip a failed episode, once or never twice in a row. It should not. Both failures were transient faults on a
+    stream that had already played, and the receiver gave up on them only because Jellyfin had served the stream. The fix is
+    to recover the same episode where it stopped. See the 2026-12-14 note under FR-9 in
+    [`trouble-never-reaches-the-viewer.md`](trouble-never-reaches-the-viewer.md): our ladder first, Jellyfin's stream second.
+    An episode that fails both is broken on this device. Skipping it would drop part of a story the viewer is following,
+    with nothing on screen to say so. That is worse than stopping where the phone says the cast failed (R299). The
+    reason this FR was written, one bad stream walking the whole queue, still holds.
 - **FR-R297-3 — Errors are recorded.** The `ERROR` listener logs CAF's `detailedErrorCode` and reason to
   the receiver's console, so the next failure can be read through DevTools rather than guessed.
 

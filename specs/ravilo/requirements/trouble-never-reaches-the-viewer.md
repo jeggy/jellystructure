@@ -274,6 +274,41 @@ After Android, because TVs are nearly all the plays. Each follows FR-4 to FR-6 a
   from a cast. A stall on a stream with no lower rung asks for a restream through the recovery above, with the reason
   `stall_to_ladder`. See FR-3 and FR-4 of
   [`a-thin-path-always-has-a-lower-rung.md`](../../requirements/a-thin-path-always-has-a-lower-rung.md).
+- *2026-12-14, DEB-8651 — a stream Jellyfin copied is recovered too, and "our encoder first" reaches our encoder.* Found by QA on
+  a Nest Hub over three long unattended casts (DEB-5922): two episodes of an MKV H.264 series ended the whole chain. One froze, was
+  recovered, and 10 s later failed with Shaka 3016 (video decode error). The other failed with Shaka 3014 on a segment about 4 s in.
+  Both were on Jellyfin's copied-video TS stream (`hls1/…/n.ts`, backend `video copy kept`). The second is shown by the log. The
+  first follows from the code: an error after a recovery can end the cast only if the recovered stream was Jellyfin's. The
+  receiver's freeze recovery says `asking our encoder`, but it asks with a capped `max_video_bitrate` only. A copy that fits under
+  the cap stays Jellyfin's copy (`videoCopyRoute` keeps a proven path), and an error on a Jellyfin stream is `GIVE_UP`. So the
+  DEB-3105 bullet above ended a film on the first error from Jellyfin, however briefly the stream had played. Android's freeze
+  recovery passes `below_bandwidth_bps`, and the server then takes the copy to our ladder. Nothing here shows our encoder at
+  fault. Whether Jellyfin's copy failed because of host load (load average 17 to 41 throughout) or because of how Jellyfin restarts
+  a copied job is not separable from these logs. Neither answer changes what the receiver should do, so no QA window is spent
+  on it. The `recovery` entries below count it on real casts from now on.
+  - **A film's stream that fails after its first picture is recovered whoever served it.** A Shaka error or
+    `MEDIA_FINISHED(ERROR)` on a stream the server left on Jellyfin takes the same per-item steps as a freeze
+    (`castFrozenRecoveryStep`): our encoder, then Jellyfin's stream, then the error screen. This replaces "a stream that came from
+    Jellyfin … keep today's behaviour" above. A load that never reached a picture, music and a station keep it.
+  - **The first step for a stream Jellyfin served asks for our ladder.** That applies to a freeze and to an error. The restream
+    carries `below_bandwidth_bps`, the bandwidth of the stream that failed: the variant it was playing, or the master's only
+    variant. That is what Android sends, and the server's `videoCopyRoute` then answers with our ladder (`a freeze recovery under
+    …k`). The trade-off is FR-6's and the owner's: the rest of that episode is re-encoded at a lower rung, not stopped. The next
+    episode is negotiated from scratch. When the receiver knows no bandwidth, the ask goes without it and the server chooses as
+    before. This is not a wire change: the field exists.
+  - **The log names what came back.** After the restream answers, the receiver's note line gives the ticket's `encoder`, so an
+    excerpt tells which stream the recovery played. Today it says "our encoder" even when the answer was Jellyfin's copy.
+  - **Two tries per item, then the error.** The steps stay per item (`oursAskedAgainFor`, `jellyfinAskedFor`), so a broken
+    episode ends after at most two fresh streams. The cast then stops on the error screen. It does **not** move to the next
+    episode: FR-R297-2 stands (see its 2026-12-14 note in
+    [`phase-R297-casting-plays-again.md`](phase-R297-casting-plays-again.md)).
+  - **Proof.** These are pure decisions in `CastRecovery` (`CastRecoveryTest`, `:shared` JVM tests). An error after the first
+    picture on a `jellyfin` stream is `OURS_AGAIN`, then `JELLYFIN`, then `GIVE_UP`. An error before it is still `GIVE_UP`. The
+    first step for a `jellyfin` stream carries the failed stream's bandwidth, and an `ours` stream's does not. On a device, any
+    Chromecast casting an episode the backend logs as `video copy kept`, with that play's Jellyfin segments made to fail
+    mid-play (QA picks how; a reversible state), should show three things. The receiver logs a recovery. The backend logs
+    `video copy → our ladder (a freeze recovery under …k)`. The picture returns and the episode plays on to the end, then the
+    next episode starts as it would have. A play made to fail a third time ends on the error screen and loads nothing else.
 - *2026-11-04, DEB-3213 — what the web client (hls.js 1.7.3) does, and what a browser does not allow.* Web only; a film on hls.js. A live
   channel keeps hls.js's own ABR (DEB-2627) and gets the load policies below but none of the holds. Native HLS (Safari, and an iPhone
   that takes it) is not hls.js and keeps what it had.
