@@ -96,6 +96,7 @@ class MappedNumberingTest {
         assertTrue(r.lines.any { it.kind == "placed" && it.text.endsWith("· not on TMDB → queued") && "S01E09" in it.text }, r.lines.toString())
         val queued = h.store.queueOf(f.id).single()
         assertEquals(9, queued.episode); assertEquals("queued", queued.state)
+        assertTrue(queued.titleFromPage, "the page's title rides on the queue row")
         assertEquals("R2", queued.itemId, "only the episode TMDB lacks is filed, S01E01 is TMDB's")
     }
 
@@ -204,6 +205,8 @@ class MappedNumberingTest {
         run(f)
         assertEquals(2, h.tools.downloads.size, "the approved number outranks TMDB's lack")
         assertTrue(h.store.item(f.id, "R2")!!.placedPath!!.contains("S2026E02"))
+        assertEquals(listOf(2), h.store.queueOf(f.id).map { it.episode }, "an approved number TMDB lacks is filed whatever the proof says")
+        assertTrue(h.store.queueOf(f.id).single().titleFromPage, "the page's title rides on the queue row")
         assertEquals(listOf("R3"), AutofetchRuntime(h.store, h.engine, h.service, h.lanes, h.world, CoroutineScope(Dispatchers.Default)).view(f).waiting.map { it.itemId })
     }
 
