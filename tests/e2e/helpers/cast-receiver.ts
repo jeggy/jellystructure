@@ -128,7 +128,7 @@ export function fakeCafInitScript() {
         HlsSegmentFormat: { FMP4: "FMP4" },
         HlsVideoSegmentFormat: { FMP4: "FMP4" },
         Track: ctor, TextTrackStyle: ctor, GenericMediaMetadata: ctor, MediaInformation: ctor, LoadRequestData: ctor,
-        MusicTrackMediaMetadata: ctor, QueueItem: ctor,
+        MusicTrackMediaMetadata: ctor, MovieMediaMetadata: ctor, QueueItem: ctor,
       },
       events: {
         EventType: { TIME_UPDATE: "TIME_UPDATE", PLAYING: "PLAYING", PAUSE: "PAUSE", BUFFERING: "BUFFERING", MEDIA_FINISHED: "MEDIA_FINISHED", ERROR: "ERROR", SEEKED: "SEEKED" },
@@ -141,7 +141,7 @@ export function fakeCafInitScript() {
   // a sender's load request; the interceptor answers a Promise (Receiver.kt's GlobalScope.promise).
   w.__castLoad = (customData: any) =>
     Promise.resolve(interceptors.LOAD({ media: { customData }, customData }))
-      .then((r: any) => (r ? { contentId: r.media?.contentId ?? null, contentType: r.media?.contentType ?? null, autoplay: r.autoplay } : null));
+      .then((r: any) => (r ? { contentId: r.media?.contentId ?? null, contentType: r.media?.contentType ?? null, autoplay: r.autoplay, metadata: r.media?.metadata ? JSON.parse(JSON.stringify(r.media.metadata)) : null } : null));
   // DEB-8090 — the model's entry points. A sender's LOAD; the playing item reaching its end (CAF enters the queue's next item
   // itself, or goes IDLE/FINISHED when there is none); the frames a sender would have read.
   w.__castSimOn = (order = "finish-first") => { sim.on = true; sim.order = order; };

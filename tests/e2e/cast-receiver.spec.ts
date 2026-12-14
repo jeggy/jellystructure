@@ -36,10 +36,16 @@ test.describe("Chromecast receiver (R297, R299)", () => {
     const statsBefore = await (await request.get(`${JF_URL}/__mock/stats`)).json();
     const load = await page.evaluate(
       (d) => (window as any).__castLoad(d),
-      { server_url: APP_URL, code, item_id: itemId, title: "Sintel", device_name: "E2E Chromecast", lang: "en", sub_size: "M" },
+      { server_url: APP_URL, code, item_id: itemId, title: "Sintel", kicker: "Short film", art_url: "/api/tv/image/e2e-still", device_name: "E2E Chromecast", lang: "en", sub_size: "M" },
     );
     expect(load, "the interceptor should hand CAF a request with a stream").not.toBeNull();
     expect(load.contentId).toBeTruthy();
+
+    // DEB-8625 (DEB-8622 FR-1, FR-3, FR-4) — the card the receiver reports: a typed movie, its two lines and an absolute picture.
+    expect(load.metadata.metadataType).toBe(1);
+    expect(load.metadata.title).toBe("Sintel");
+    expect(load.metadata.subtitle).toBe("Short film");
+    expect(load.metadata.images.map((i: { url: string }) => i.url)).toEqual([`${APP_URL.replace(/\/$/, "")}/api/tv/image/e2e-still`]);
 
     // R297 FR-R297-1 — audio is probed like video, and the answer decides what is declared.
     const probes = await page.evaluate(() => (window as any).__castCanDisplay as string[][]);
