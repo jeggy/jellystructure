@@ -33,7 +33,8 @@ import kotlin.time.Clock
 /** R291 — one audio rendition's source: the file on this server's disk, the track, and how long the file is. */
 /** [audioOrder]: the track's place among the file's own audio streams (`-map 0:a:<n>`), never Jellyfin's number (R382). */
 /** [fmp4]: the video variant's segments are fragmented MP4, so the rendition's must be too (see [segmentsAreFmp4]). */
-data class RenditionSource(val path: String, val audioOrder: Int, val channels: Int?, val durationMs: Long, val fmp4: Boolean = false)
+/** [stereoSound]: DEB-8494 (FR-3) — a speaker's copy of the sound: AAC-LC, always 2 channels (a downmix of 5.1/7.1 with the centre kept) at 48 kHz, MPEG-TS. */
+data class RenditionSource(val path: String, val audioOrder: Int, val channels: Int?, val durationMs: Long, val fmp4: Boolean = false, val stereoSound: Boolean = false)
 
 /** R291 (FR-R291-12, 2026-10-09) — whether a Jellyfin HLS transcode's segments are fragmented MP4, from its URL
  *  (`SegmentContainer=mp4`/`fmp4`, what Jellyfin answers a client that takes HEVC over HLS, phase 253); anything else
@@ -82,8 +83,9 @@ internal fun renditionSegmentName(k: Int, fmp4: Boolean): String = if (fmp4) "$k
  */
 internal fun renditionCommand(src: RenditionSource, codec: String, startSegment: Int, dir: String): String {
     fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
-    val channels = when (codec) {
-        "mp3" -> 2
+    val channels = when {
+        src.stereoSound -> 2
+        codec == "mp3" -> 2
         else -> (src.channels ?: 2).coerceIn(1, 6)
     }
     val encoder = when (codec) {
@@ -101,7 +103,7 @@ internal fun renditionCommand(src: RenditionSource, codec: String, startSegment:
     return "ffmpeg -nostdin -hide_banner -loglevel error -probesize 50M -analyzeduration 10M " +
         "-ss ${startMs / 1000}.${(startMs % 1000).toString().padStart(3, '0')} -i ${q(src.path)} " +
         "-map 0:a:${src.audioOrder} -sn -dn -vn -map_metadata -1 -map_chapters -1 " +
-        "-c:a $encoder -b:a $bitrate -ac $channels " +
+        "-c:a $encoder -b:a $bitrate -ac $channels " + (if (src.stereoSound) "-ar 48000 " else "") +
         "-copyts -avoid_negative_ts disabled -max_muxing_queue_size 2048 " +
         "-f hls -max_delay 5000000 -hls_time 3 " +
         (if (src.fmp4) "-hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options use_editlist=0 " else "-hls_segment_type mpegts ") +

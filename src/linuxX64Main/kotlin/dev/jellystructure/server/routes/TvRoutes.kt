@@ -1373,6 +1373,29 @@ fun Route.tvRoutes(
         val path = playbackService.sidecars.path(id) ?: return@get call.respond(HttpStatusCode.NotFound)
         dev.jellystructure.server.respondFileRange(call, path, ContentType.parse("audio/x-matroska"))
     }
+    // DEB-8494 (FR-3) — a film's sound as a Cast speaker plays it: AAC-LC stereo 48 kHz on the film's own timeline. Public like the
+    // renditions beside it (the id is the capability, minted by POST /tv/sound); a speaker cannot attach a device token.
+    get("/tv/stream/{id}/sound/main.m3u8") {
+        val id = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.NotFound)
+        val text = playbackService.sounds.playlist(id) ?: return@get call.respond(HttpStatusCode.NotFound)
+        call.respondText(text, ContentType.parse("application/vnd.apple.mpegurl"))
+    }
+    get("/tv/stream/{id}/sound/{seg}.ts") {
+        val id = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.NotFound)
+        val seg = call.parameters["seg"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.NotFound)
+        val bytes = playbackService.sounds.segment(id, seg)
+            ?: return@get call.respondEncoderMiss(if (playbackService.sounds.worthRetry(id, seg)) Encoder.Miss.RETRY else Encoder.Miss.UNKNOWN)
+        call.respondBytes(bytes, ContentType.parse("video/mp2t"))
+    }
+    post("/tv/sound") {
+        val device = call.attributes[DeviceKey]
+        val r = call.receive<dev.jellystructure.shared.tv.SoundStreamRequest>()
+        when (val o = playbackService.openSound(device, r.itemId, r.audioStreamIndex)) {
+            is PlaybackService.SoundOutcome.Ready -> call.respond(o.stream)
+            PlaybackService.SoundOutcome.NoFile -> call.respond(HttpStatusCode.NotFound, mapOf("error" to "no file of ours behind this item"))
+            PlaybackService.SoundOutcome.TrackNotMapped -> call.respond(HttpStatusCode.UnprocessableEntity, mapOf("error" to "this track cannot be placed in the file"))
+        }
+    }
     get("/tv/stream/{id}/audio/{pos}/main.m3u8") {
         val id = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.NotFound)
         val pos = call.parameters["pos"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.NotFound)

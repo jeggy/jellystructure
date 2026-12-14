@@ -385,6 +385,9 @@ internal class PlaybackTracker(private val clock: () -> Long = ::nowMs) {
         return (active + grace).distinctBy { it.deviceId }
     }
 
+    /** DEB-8494 (FR-3) — Jellyfin's play-session id of [deviceId]'s live play of [jellyfinId], when it holds one. */
+    fun playSessionOf(deviceId: String, jellyfinId: String): String? = snapshot[PlaybackKey(deviceId, jellyfinId)]?.jellyfinPlaySessionId
+
     /** 286 (FR-286-8) — the devices whose every active playback is a direct play (nothing converting for them). */
     fun activeDirectDeviceIds(): Set<String> {
         val byDevice = snapshot.values.groupBy { it.device.deviceId }
@@ -608,6 +611,7 @@ class PlaybackService(
         jellyfinClient.stopActiveEncoding(jellyfinBase, token, identity, jellyfinPlaySessionId)
         // 308 (FR-308-1) — every ladder variant is a job under its own play session: each is stopped by its own id.
         audioRenditions.stopFor(jellyfinPlaySessionId).forEach { jellyfinClient.stopActiveEncoding(jellyfinBase, token, identity, it) }
+        sounds.stopFor(jellyfinPlaySessionId)   // DEB-8494 — a speaker's copy of the sound ends with its play
     }
 
     /**
@@ -2836,6 +2840,45 @@ class PlaybackService(
 
     /** Phase 314b — sidecar files a direct-playing client fetches (`/api/tv/stream/{id}/sidecar.mka`). */
     val sidecars = SidecarStreams(streamPlans)
+
+    /** DEB-8494 (FR-3) — a film's sound as a Cast speaker plays it (`/api/tv/stream/{id}/sound/main.m3u8`). */
+    val sounds = SoundStreams(streamPlans)
+
+    /** What [openSound] could not do, as the route words it. */
+    sealed interface SoundOutcome {
+        data class Ready(val stream: dev.jellystructure.shared.tv.SoundStream) : SoundOutcome
+        /** No file of ours behind the item (a live channel, a remote source). */
+        data object NoFile : SoundOutcome
+        /** The picked track is not an embedded one, or Jellyfin's tracks don't match the file's (R382's rule): no safe `-map`. */
+        data object TrackNotMapped : SoundOutcome
+    }
+
+    /**
+     * DEB-8494 (FR-3) — a stereo, audio-only copy of [jellyfinId]'s picked track for a speaker. It works for any playback (a direct play
+     * holds no stream id, so the id is minted here, behind the device token and the same visibility gate as a start). The track is placed
+     * among the FILE's own audio streams by R382's rule ([fileAudioOrder]); no confident match, or a sidecar track, is [SoundOutcome.TrackNotMapped].
+     */
+    suspend fun openSound(device: DeviceData, jellyfinId: String, audioStreamIndex: Int?): SoundOutcome {
+        requireVisible(device, jellyfinId)
+        val file = localFileOf(jellyfinId)?.takeIf { (it.second ?: 0L) > 0L } ?: return SoundOutcome.NoFile
+        val jellyfinBase = configStore.current.apiKeys.jellyfinUrl.trimEnd('/')
+        val token = jellyfinClient.tvTokenForClient(jellyfinBase, device)
+            ?: throw JellyfinReauthRequiredException("This device's Jellyfin sign-in has expired — re-pair it to continue watching.")
+        val itemDetail = jellyfinClient.getItemDetail(jellyfinBase, token, device.jellyfinUserId, jellyfinId)
+        val ghosts = ghostFactsFor(file).empty
+        val all = ticketAudioTracks(streamsOf(itemDetail, null), includeExternal = false, externalUrls = emptyMap())
+        val tracks = all.filter { it.index !in ghosts }   // DEB-3642 — a stream that holds no packet is out of both lists, as in [AudioRenditions.register]
+        val picked = (audioStreamIndex?.let { want -> tracks.firstOrNull { it.index == want } } ?: tracks.firstOrNull { it.isDefault } ?: tracks.firstOrNull())
+            ?: return SoundOutcome.TrackNotMapped
+        val order = fileAudioOrder(all, file.tracks, ghosts) ?: return SoundOutcome.TrackNotMapped
+        val audioOrder = order.getOrNull(tracks.indexOf(picked)) ?: return SoundOutcome.TrackNotMapped
+        val durationMs = file.encoderMs ?: file.second ?: return SoundOutcome.NoFile
+        val now = nowMs()
+        val id = sounds.register(SoundStreams.Source(file.first, audioOrder, picked.channels, durationMs),
+            playbackTracker.playSessionOf(device.deviceId, jellyfinId).orEmpty(), now + TICKET_TTL_MS)
+        Logger.info("SOUND: item=$jellyfinId stereo copy of audio ${picked.index} (file order $audioOrder, ${picked.channels ?: "?"} ch) for ${device.deviceId} (DEB-8494 FR-3)", "tv")
+        return SoundOutcome.Ready(dev.jellystructure.shared.tv.SoundStream("/api/tv/stream/$id/sound/main.m3u8", durationMs, picked.index))
+    }
 
     /**
      * Phase 314b (FR-314-6) — the ticket's audio list for a negotiated stream: container tracks first, then external ones

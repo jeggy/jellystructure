@@ -525,7 +525,7 @@ fun startServer(
                     val jfVersion = dev.jellystructure.auth.JellyfinServerVersion.current()
                         ?.let { "\"${it.replace("\\", "\\\\").replace("\"", "\\\"")}\"" } ?: "null"
                     call.respondText(
-                        """{"status":"ok","version":"${dev.jellystructure.ServerVersion.current.replace("\\", "\\\\").replace("\"", "\\\"")}","jellyfin_version":$jfVersion,"fd_count":${fdWatchdog.currentCount},"fd_high_water_mark":${fdWatchdog.highWaterMark},"fd_census":${census?.toJson() ?: "null"},""" +
+                        """{"status":"ok","version":"${dev.jellystructure.ServerVersion.current.replace("\\", "\\\\").replace("\"", "\\\"")}","jellyfin_version":$jfVersion,"features":${dev.jellystructure.tv.serverFeaturesJson()},"fd_count":${fdWatchdog.currentCount},"fd_high_water_mark":${fdWatchdog.highWaterMark},"fd_census":${census?.toJson() ?: "null"},""" +
                             """"outbound_http_gate":${outboundHttp.toJson()},"process_gate":${processGate.toJson()},""" +
                             """"tmdb_pacing":${Json.encodeToString(TmdbPacingStats.serializer(), tmdbPacing)},""" +
                             """"mkv_health_swept_at":${mkvHealthSweptAt ?: "null"},"job_queues":${jobQueues.toJson()},""" +

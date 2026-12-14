@@ -403,7 +403,7 @@ class SessionStarter(
 
     /** R371 — the relay for a room op: an app on that network that sees the device and declared `group_control`. */
     internal suspend fun relayAppFor(s: SessionRec): DeviceData? {
-        val castId = s.castDeviceId ?: sessions.castDeviceOfReceiver(s.targetId) ?: return null
+        val castId = s.options.sound?.castDeviceId ?: s.castDeviceId ?: sessions.castDeviceOfReceiver(s.targetId) ?: return null
         val owner = devices.listSessions(s.startedByDeviceId ?: return null).firstOrNull() ?: return null
         val grouping = bus.liveSockets().filter { dev.jellystructure.shared.tv.EVENTS_FEATURE_GROUP_CONTROL in it.third && dev.jellystructure.shared.tv.EVENTS_FEATURE_SESSION_CONTROL in it.third }
         return chooseRelayApp(reach.entries(), castId, owner.lastPublicAddress, grouping.map { it.second }.toSet())
@@ -423,6 +423,8 @@ class SessionStarter(
             val v = viewOf(s)
             byPlace[s.targetId] = v
             (s.castDeviceId ?: sessions.castDeviceOfReceiver(s.targetId))?.let { byPlace["cast:$it"] = v }
+            // DEB-8494 (FR-11) — a speaker a TV's film sound plays on is busy, with that session as the reason (the speaker's own place wins when it has a session).
+            s.options.sound?.let { if (!byPlace.containsKey("cast:${it.castDeviceId}")) byPlace["cast:${it.castDeviceId}"] = v }
         }
         val receivers = devices.allDevices().filter { it.kind == "cast" }.groupBy { it.deviceId }.map { (_, rows) -> rows.maxByOrNull { it.lastSeen }!! }
         return buildTargets(viewer, liveApps(), reach.entries(), receivers, sessions.receiversByCastDevice().entries.associate { (c, r) -> r to c },

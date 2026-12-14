@@ -205,6 +205,8 @@ internal data class SessionOptions(
      */
     @SerialName("cast_device_id") val castDeviceId: String? = null,
     @SerialName("link_holder") val linkHolder: String? = null,
+    /** DEB-8494 (FR-11) — the Cast speaker (or a group's leader) a film's or an episode's sound plays on, as the TV reported it; null = on the TV. */
+    val sound: dev.jellystructure.shared.tv.SessionSound? = null,
 ) {
     fun plan(): SessionPlan? = plan?.toPlan()
     fun withPlan(p: SessionPlan?): SessionOptions = if (p == null) this else copy(plan = StoredPlan.of(p))
@@ -355,6 +357,7 @@ internal fun toView(
         subtitle = cur?.subtitle?.takeIf { visible },
         artwork = cur?.artwork?.takeIf { visible },
         seriesName = cur?.seriesName?.takeIf { visible && s.kind == SessionKind.EPISODE },
+        sound = s.options.sound.takeIf { visible },   // DEB-8494 (FR-11)
         target = SessionTarget(
             kind = targetKind, id = s.targetId,
             name = placeName(s),
@@ -1129,6 +1132,8 @@ class PlaybackSessions(
                 rooms = r.members ?: cur.options.rooms,
                 // A snapshot like the next-up card: a report without one is a queue with no origin. A film's tracks-only report keeps it.
                 playingFrom = if (tracksOnly) cur.options.playingFrom else r.playingFrom?.takeIf { it.isNotBlank() },
+                // DEB-8494 (FR-11) — a snapshot of where a film's or an episode's sound plays; a report without one is the sound back on the TV.
+                sound = r.sound?.takeIf { cur.kind == SessionKind.FILM || cur.kind == SessionKind.EPISODE },
             )
             if (!placeMoved && o == cur.options) return@withLock
             val next = cur.copy(queueIndex = queueIndex, options = o,

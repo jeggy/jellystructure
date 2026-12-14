@@ -124,7 +124,37 @@ data class SessionView(
     /** DEB-2667 (one-remote FR-2, FR-14) — an episode's series, for the kicker `{series} · S01E04`; absent for anything else
      *  and from an older backend (the kicker is then the `S01E04` alone). */
     @SerialName("series_name") val seriesName: String? = null,
+    /** DEB-8494 (FR-11) — where a film's or an episode's sound plays when it is not on the TV itself: the speaker, or the group's leader.
+     *  Absent on *This TV*, and from an older backend. A speaker named here is busy for R370's lists. */
+    val sound: SessionSound? = null,
 )
+
+/** DEB-8494 (FR-11) — the Cast speaker (or the leader of a group) a TV's film sound plays on. */
+@Serializable
+data class SessionSound(
+    @SerialName("cast_device_id") val castDeviceId: String,
+    val name: String,
+)
+
+/** DEB-8494 (FR-3) — `POST /api/tv/sound`: a speaker's copy of [itemId]'s sound, of the picked track ([audioStreamIndex] is Jellyfin's
+ *  number, as in the ticket's `audio`; null = the file's default). */
+@Serializable
+data class SoundStreamRequest(
+    @SerialName("item_id") val itemId: String,
+    @SerialName("audio_stream_index") val audioStreamIndex: Int? = null,
+)
+
+/** DEB-8494 (FR-3) — the answer: [url] is a path on this server (`/api/tv/stream/{id}/sound/main.m3u8`, public, the id is the capability),
+ *  AAC-LC stereo 48 kHz, whose time 0 is the film's 0; [durationMs] is the film's length. */
+@Serializable
+data class SoundStream(
+    val url: String,
+    @SerialName("duration_ms") val durationMs: Long,
+    @SerialName("audio_stream_index") val audioStreamIndex: Int,
+)
+
+/** DEB-8494 (FR-12) — `/api/health`'s `features` lists this when the server serves FR-3's route and its bundled receiver has FR-4. */
+const val SERVER_FEATURE_SPEAKER_SOUND = "speaker_sound"
 
 /** `GET /api/tv/playback/sessions` — the whole list for this viewer. */
 @Serializable
@@ -336,6 +366,8 @@ data class SessionQueueReport(
     /** DEB-6646 (one-remote FR-14) — what a song's queue came from (an album's or a playlist's name), as the app holding the queue
      *  words it; null = not reported (an older app, or a queue with no origin), and a remote draws no *Playing from* line. */
     @SerialName("playing_from") val playingFrom: String? = null,
+    /** DEB-8494 (FR-11) — where the TV's film sound plays; null = *This TV* (and an older app). Reported on change only, like the rest. */
+    val sound: SessionSound? = null,
 )
 
 /** `GET /api/tv/playback/sessions/{id}` — what a remote needs beyond the row (dev review item 5). The queue is a window

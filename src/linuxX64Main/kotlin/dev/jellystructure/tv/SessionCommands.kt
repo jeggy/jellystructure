@@ -136,6 +136,9 @@ internal fun opsFor(
 /** R371 — a music session's room ops, offered while an app can reach the speakers (the link holder or a relay). */
 internal fun roomOps(music: Boolean, reachable: Boolean): List<String> = if (music && reachable) listOf("add_room", "remove_room", "room_volume") else emptyList()
 
+/** DEB-8494 (FR-10, FR-11) — a film or an episode whose sound is on a speaker has rooms like music's: the TV is the target, the speaker is where the rooms are. */
+internal fun hasSpeakerSound(s: SessionRec): Boolean = (s.kind == SessionKind.FILM || s.kind == SessionKind.EPISODE) && s.options.sound != null
+
 /**
  * FR-R369-3, review item 8, 304b — who may control a session: its owner, anyone in the household (same network,
  * allowed to see it) while the household switch is on, and the admin always. A session the viewer may not see is
@@ -229,7 +232,7 @@ class SessionControl(
         return opsFor(bus.hasFeature(s.targetId, EVENTS_FEATURE_SESSION_CONTROL), music = s.kind == SessionKind.MUSIC,
             kind = s.kind, bookSeek = bookSeekTarget(s),
             subtitleSize = bus.hasFeature(s.targetId, dev.jellystructure.shared.tv.EVENTS_FEATURE_SUBTITLE_SIZE),
-            nextUp = bus.hasFeature(s.targetId, dev.jellystructure.shared.tv.EVENTS_FEATURE_NEXT_UP)) + roomOps(s.kind == SessionKind.MUSIC && s.targetKind != "app", reach)
+            nextUp = bus.hasFeature(s.targetId, dev.jellystructure.shared.tv.EVENTS_FEATURE_NEXT_UP)) + roomOps((s.kind == SessionKind.MUSIC && s.targetKind != "app") || hasSpeakerSound(s), reach)
     }
 
     /** FR-R369-9 — does the place this session plays at obey a book-time seek? A book never casts (R380 owner decision
@@ -244,7 +247,7 @@ class SessionControl(
 
     /** R371 (FR-R371-5, review items 7 and 8) — a room op goes to the link holder, else to a relay app. */
     private suspend fun roomCommand(s: SessionRec, c0: SessionCommandRequest, source: String?): CommandResult {
-        if (s.kind != SessionKind.MUSIC) return CommandResult.NotOffered   // review item 4 — Cast groups carry audio only
+        if (s.kind != SessionKind.MUSIC && !hasSpeakerSound(s)) return CommandResult.NotOffered   // review item 4 — Cast groups carry audio only; DEB-8494 FR-10: a film's sound on a speaker is audio only too
         var c = c0
         // Review item 7 — a room's mute is a level of 0, with the level before it kept on the server.
         val room = c.castDeviceId?.let { id -> s.options.rooms.firstOrNull { it.castDeviceId == id } }
@@ -271,7 +274,7 @@ class SessionControl(
         if (to == null) return CommandResult.Unreachable
         // A relay joins the session's Cast device before it acts (it holds no link yet), so the envelope names it.
         val env = SessionCommandEnvelope(sessionId = s.id, command = c, source = source,
-            placeCastDeviceId = s.castDeviceId ?: sessions.castDeviceOfReceiver(s.targetId))
+            placeCastDeviceId = s.options.sound?.castDeviceId ?: s.castDeviceId ?: sessions.castDeviceOfReceiver(s.targetId))
         bus.notifySessionCommand(to.jellyfinUserId, to.deviceId, json.encodeToString(SessionCommandEnvelope.serializer(), env))
         sessions.record(s.id, "command", source, c.op)
         return CommandResult.Accepted
