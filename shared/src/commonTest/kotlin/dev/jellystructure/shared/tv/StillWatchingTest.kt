@@ -78,7 +78,7 @@ class StillWatchingTest {
     }
 
     @Test
-    fun `0 is never due, whatever has been counted and however long since input`() {
+    fun `0 is never due whatever has been counted and however long since input`() {
         assertFalse(stillWatchingDue(0, 0L, tvClass = false, episodes = 0))
         assertFalse(stillWatchingDue(500, STILL_WATCHING_TV_MS * 10, tvClass = false, episodes = 0))
         assertFalse(stillWatchingDue(500, STILL_WATCHING_TV_MS * 10, tvClass = true, episodes = 0))
@@ -112,7 +112,7 @@ class StillWatchingTest {
     }
 
     @Test
-    fun `any number snaps to 0, 3, 5 or 10`() {
+    fun `any number snaps to 0 or 3 or 5 or 10`() {
         val expected = mapOf(
             Int.MIN_VALUE to 0, -1 to 0, 0 to 0, 1 to 3, 2 to 3, 3 to 3, 4 to 5, 5 to 5, 6 to 5, 7 to 5,
             8 to 10, 9 to 10, 10 to 10, 11 to 10, 1000 to 10, Int.MAX_VALUE to 10,
