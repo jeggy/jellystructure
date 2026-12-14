@@ -650,7 +650,7 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
 .rc-sys { font-size: .74rem; color: var(--ink-soft); flex: none; white-space: nowrap; }
 .rc-scale { display: flex; gap: 4px; flex-wrap: wrap; margin-left: 2px; }
 .rc-scale span {
-  font-family: 'JetBrains Mono', monospace; font-size: .66rem; color: var(--ink-dim);
+  font-family: 'JetBrains Mono', monospace; font-size: .66rem; color: var(--ink-soft);
   background: var(--fill-2); padding: 1px 6px; border-radius: 4px;
 }
 .rc-top-tag {

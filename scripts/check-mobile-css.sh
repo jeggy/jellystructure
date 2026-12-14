@@ -652,6 +652,10 @@ check "$PROCCSS" "the ⌄ that says a Settings row opens is a control, not decor
   ".pfx .pf-chev { color: var(--ink-soft); text-align: center; font-size: .8rem; }"
 check "$PROCCSS" "the › that says a dialog row opens a screen is one too (.sd-two .pick .go)" \
   ".pfx .sd-two .pick .go { display: none; color: var(--ink-soft); }"
+# DEB-8253 (FR-11) — the age-rating codes on Settings → Metadata are information text, so --ink-soft
+# (5.95 : 1 dark, 5.47 : 1 light on --fill-2), never --ink-dim. No layout check would notice a regression.
+check "$WF" "the age-rating codes read (.rc-scale span is --ink-soft, not --ink-dim)" \
+  "font-family: 'JetBrains Mono', monospace; font-size: .66rem; color: var(--ink-soft);"
 # The light-theme twins. --ok/--warn/--bad/--info are not re-tinted per theme, so each of these is
 # the difference between the shipped colour and a pale mint or amber on white.
 check "$PROCCSS" "light theme: a failing check's reason" \
