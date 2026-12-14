@@ -284,7 +284,7 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
   const API = APP_URL;
   const episodes = Array.from({ length: STILL_WATCHING_EPISODES + 2 }, (_, i) => ({ id: `ep-${i + 1}`, title: `Reel ${i + 1}`, kicker: `S1 · E${i + 1}`, credits_start_ms: 80_000 }));
 
-  async function openSeries(page: import("@playwright/test").Page) {
+  async function openSeries(page: import("@playwright/test").Page, viewerCount?: number) {
     await page.clock.install();
     const json = (route: any, body: object) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     await page.route(`${API}/api/**`, async (route) => {
@@ -293,7 +293,7 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
       if (path === "/api/tv/cast/redeem") {
         return json(route, { device_token: "t", session: { device_id: "d", user_id: "u", display_name: "Viewer", is_admin: false } });
       }
-      if (path === "/api/tv/config") return json(route, { autoplay_next: true, skip_secs: 6 });
+      if (path === "/api/tv/config") return json(route, viewerCount === undefined ? { autoplay_next: true, skip_secs: 6 } : { autoplay_next: true, skip_secs: 6, still_watching_episodes: viewerCount });
       if (path === "/api/tv/playback/start") {
         const body = JSON.parse(route.request().postData() ?? "{}");
         return json(route, {
@@ -320,11 +320,13 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
     await load(page, req.customData);
   }
 
-  /** Episode 1 from a sender, then episodes 2 to 10 by the countdown, standing at episode 10's card with [quietMinutes] gone since. */
-  async function toTenthCard(page: any, quietMinutes: number, eps: object[] = episodes, lastAtSec = 81, quietBefore = false) {
-    await openSeries(page);
+  /** Episode 1 from a sender, then episodes 2 to 10 by the countdown, standing at episode 10's card with [quietMinutes] gone since.
+   *  [viewerCount] is the caster's `still_watching_episodes` (DEB-8666): the card stood at is episode [viewerCount] (0 stands at 10,
+   *  where the rule would have asked); left out, the config carries none and the built-in 10 holds. */
+  async function toTenthCard(page: any, quietMinutes: number, eps: object[] = episodes, lastAtSec = 81, quietBefore = false, viewerCount?: number) {
+    await openSeries(page, viewerCount);
     expect(await first(page, eps)).not.toBeNull();
-    for (let n = 1; n < STILL_WATCHING_EPISODES; n++) {
+    for (let n = 1; n < (viewerCount ? viewerCount : STILL_WATCHING_EPISODES); n++) {
       await timeAt(page, 81);
       await expect(page.locator("#nextup")).toHaveClass(/\bon\b/);
       await page.clock.runFor(8_000);   // skip_secs 6, then the tick
@@ -356,6 +358,44 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
     expect(status.nextup_secs ?? null, "and carries no countdown").toBeNull();
     await page.clock.runFor(60_000);
     expect((await loads(page)).length, "and it waits").toBe(STILL_WATCHING_EPISODES - 1);
+  });
+
+  // DEB-8670 (DEB-8666 FR-4) — the caster's own count, from the config its device token loaded, decides the ask and the hold.
+  test("DEB-8666 — the caster's count 0: 90 quiet minutes and the 11th still loads by itself, no ask", async ({ page }) => {
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91, episodes, 81, false, 0);
+    await page.clock.runFor(8_000);
+    await expect.poll(async () => (await loads(page)).length).toBe(STILL_WATCHING_EPISODES);
+    await expect(page.locator("#nu-k")).not.toHaveText("Are you still watching?");
+    expect(await calls(page), "nothing is paused").not.toContain("pause");
+  });
+
+  test("DEB-8666 — the caster's count 0, no credits marker: no episode is held short of its end", async ({ page }) => {
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91, noMarkerTenth, 119, true, 0);
+    expect(await calls(page), "not held, though 90 quiet minutes have gone").not.toContain("pause");
+    await page.clock.runFor(8_000);
+    await expect.poll(async () => (await loads(page)).length).toBe(STILL_WATCHING_EPISODES);
+    await expect(page.locator("#nu-k")).not.toHaveText("Are you still watching?");
+  });
+
+  test("DEB-8666 — the caster's count 3: episodes 2 and 3 load by themselves and, 90 minutes on, the 4th asks", async ({ page }) => {
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91, episodes, 81, false, 3);
+    await page.clock.runFor(8_000);
+    await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
+    expect(await calls(page)).toContain("pause");
+    expect((await loads(page)).length, "the 4th episode did not load").toBe(2);
+  });
+
+  test("DEB-8666 — the caster's count 3, no credits marker, ask due: the item is held paused short of its end", async ({ page }) => {
+    test.setTimeout(150_000);
+    const noMarkerThird = episodes.map((e, i) => (i === 2 ? { id: e.id, title: e.title, kicker: e.kicker } : e));
+    await toTenthCard(page, 91, noMarkerThird, 119, true, 3);
+    expect(await calls(page), "held paused as the countdown starts").toContain("pause");
+    await page.clock.runFor(8_000);
+    await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
+    expect((await loads(page)).length).toBe(2);
   });
 
   test("ten short episodes do not ask: the 11th loads by itself", async ({ page }) => {

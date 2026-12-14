@@ -835,6 +835,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             bk.skipCreditsMode = cfg.skipCredits
             bk.skipSecs = cfg.skipSecs
             bk.autoplayNextEnabled = cfg.autoplayNext
+            bk.stillWatchingEpisodes = cfg.stillWatchingEpisodes   // DEB-8666 (FR-4) — the viewer's own count, read when the countdown ends
         }
     }
 
@@ -1226,7 +1227,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         // through their own existing call sites. With autoplayNext off the card simply sits at 0 waiting for one of those.
         // decide() counts an advance, so it runs only when the countdown really would advance.
         if (countdownEnd(nextUpVisible, bk.autoplayNextEnabled, askDue = false) == CountdownEnd.NOTHING) return
-        when (countdownEnd(true, true, askDue = stillWatching.decide())) {
+        when (countdownEnd(true, true, askDue = stillWatching.decide(bk.stillWatchingEpisodes))) {
             CountdownEnd.ADVANCE -> advanceNext()
             CountdownEnd.ASK -> askStillWatching()
             CountdownEnd.NOTHING -> {}

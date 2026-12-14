@@ -6,6 +6,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import dev.jellystructure.shared.tv.STILL_WATCHING_EPISODES
 import dev.jellystructure.shared.tv.StillWatching
 import kotlin.time.TimeSource
 
@@ -26,7 +27,7 @@ class StillWatchingTracker(tvClass: Boolean) {
     fun onInput() = rule.onInput(now())
 
     /** The countdown ran out: true = ask (do not advance), false = the next episode starts by itself, counted. */
-    fun decide(): Boolean = rule.decide(now())
+    fun decide(episodes: Int = STILL_WATCHING_EPISODES): Boolean = rule.decide(now(), episodes)
 
     /** [advanceNext] is about to open [nextItemId]; its start is the app's, not a hand-start (FR-1). */
     fun willAdvanceTo(nextItemId: String) { advancingTo = nextItemId }

@@ -2212,6 +2212,9 @@ private class Receiver {
         return d.episodes.getOrNull(d.currentIndex + 1)
     }
 
+    /** DEB-8666 (FR-4) — the caster's own count, from the config loaded with the sender's device token; 10 until it is. */
+    private fun stillWatchingEpisodes(): Int = config?.stillWatchingEpisodes ?: dev.jellystructure.shared.tv.STILL_WATCHING_EPISODES
+
     private fun startNextUp() {
         val next = nextEpisode() ?: return
         val secs = config?.skipSecs ?: 6
@@ -2222,7 +2225,7 @@ private class Receiver {
         // of an ended item: the PLAY of an old phone or a TV remote then gets INVALID_MEDIA_SESSION_ID from CAF itself and never
         // reaches the interceptor. When the ask is due and the end is nearer than the countdown, the item is held paused short of
         // its end (the countdown runs on over it, the ask then finds a session); the item's stop is the one the answer sends.
-        if (!finishedUnderNextUp && durationMs > 0 && durationMs - positionMs < secs * 1_000L && stillWatching.askIsDue(nowMs())) {
+        if (!finishedUnderNextUp && durationMs > 0 && durationMs - positionMs < secs * 1_000L && stillWatching.askIsDue(nowMs(), stillWatchingEpisodes())) {
             runCatching { playerManager.pause() }
             note("held paused ${durationMs - positionMs}ms short of the end: the ask is due")
         }
@@ -2236,7 +2239,7 @@ private class Receiver {
                 left--
             }
             // DEB-5843 (FR-6) — three unattended episodes and 90 quiet minutes: ask instead of loading the next.
-            if (stillWatching.decide(nowMs())) { askStillWatching(next); return@launch }
+            if (stillWatching.decide(nowMs(), stillWatchingEpisodes())) { askStillWatching(next); return@launch }
             el("nextup").classList.remove("on")
             loadNext()
         }

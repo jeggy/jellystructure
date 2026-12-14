@@ -416,6 +416,7 @@ internal class PlayerBookkeeping(initialCastLink: CastLinkState) {
     var skipCreditsMode by mutableStateOf(dev.jellystructure.shared.tv.SkipMode.PROMPT)
     var skipSecs by mutableIntStateOf(DEFAULT_SKIP_SECS)
     var autoplayNextEnabled by mutableStateOf(true)
+    var stillWatchingEpisodes by mutableStateOf(dev.jellystructure.shared.tv.STILL_WATCHING_EPISODES)   // DEB-8666 (FR-4)
 }
 
 /** R194 — a relative image path against the server base. Top level, so the player's body carries no local function (DEB-2280: the release player was one register over its limit). */

@@ -300,11 +300,15 @@ test.describe("DEB-5843 FR-5 — Are you still watching?", () => {
   };
   const ep1 = chainEp("ep-1");
 
-  /** Start ep-1, let the card's countdown start episodes 2 to 10 by themselves, and stand at the card of episode 10. */
-  async function toTenthCard(page: Page, minutesBeforeLast: number) {
-    const seen = await boot(page, { autoplay_next: true }, { chain: chainEp, fakeClock: true });
+  /** Start ep-1, let the card's countdown start the episodes before the last by themselves, and stand at the last card: episode 10,
+   *  or episode [viewerCount] when the config carries that `still_watching_episodes` (DEB-8666; 0 stands at 10, where the rule would
+   *  have asked). Left out, the config carries none and the built-in 10 holds. */
+  async function toTenthCard(page: Page, minutesBeforeLast: number, viewerCount?: number) {
+    const last = viewerCount ? viewerCount : STILL_WATCHING_EPISODES;
+    const config = viewerCount === undefined ? { autoplay_next: true } : { autoplay_next: true, still_watching_episodes: viewerCount };
+    const seen = await boot(page, config, { chain: chainEp, fakeClock: true });
     await play(page, seen, ep1);
-    for (let n = 2; n <= STILL_WATCHING_EPISODES; n++) {
+    for (let n = 2; n <= last; n++) {
       await jump(page, 81_000);
       await expect(card(page)).toHaveClass(/\bon\b/);
       await page.clock.runFor(11_000);   // NEXT_UP_SECS = 10, then the 250 ms tick
@@ -331,6 +335,33 @@ test.describe("DEB-5843 FR-5 — Are you still watching?", () => {
     expect(seen.remotePlays.length, "the 11th episode did not start").toBe(STILL_WATCHING_EPISODES - 1);
     await page.clock.runFor(60_000);
     expect(seen.remotePlays.length, "and it waits").toBe(STILL_WATCHING_EPISODES - 1);
+  });
+
+  // DEB-8670 (DEB-8666 FR-4) — the viewer's own count, read from the config the app already fetched, decides the ask.
+  test("DEB-8666 — the viewer's count 0: 90 quiet minutes and the 11th still starts by itself, no ask", async ({ page }) => {
+    test.setTimeout(150_000);
+    const seen = await toTenthCard(page, 91, 0);
+    await page.clock.runFor(11_000);
+    await expect.poll(() => seen.remotePlays.length).toBe(STILL_WATCHING_EPISODES);
+    await expect(page.locator("#nu-k")).not.toHaveText("Are you still watching?");
+    expect((await avplayCalls(page)).some((c) => c[0] === "pause"), "nothing is paused").toBe(false);
+  });
+
+  test("DEB-8666 — the viewer's count 3: episodes 2 and 3 start by themselves and, 90 minutes on, the 4th asks", async ({ page }) => {
+    test.setTimeout(150_000);
+    const seen = await toTenthCard(page, 91, 3);
+    await page.clock.runFor(11_000);
+    await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
+    expect((await avplayCalls(page)).some((c) => c[0] === "pause"), "the stream is paused").toBe(true);
+    expect(seen.remotePlays.length, "the 4th episode did not start").toBe(2);
+  });
+
+  test("DEB-8666 — the viewer's count 3, no quiet minutes: a TV still needs its 90, the 4th starts by itself", async ({ page }) => {
+    test.setTimeout(150_000);
+    const seen = await toTenthCard(page, 0, 3);
+    await page.clock.runFor(11_000);
+    await expect.poll(() => seen.remotePlays.length).toBe(3);
+    await expect(page.locator("#nu-k")).not.toHaveText("Are you still watching?");
   });
 
   test("ten short episodes do not ask on a TV: the 11th starts by itself", async ({ page }) => {

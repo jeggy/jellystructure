@@ -988,7 +988,7 @@ private class Screen(private val serverUrl: String) {
 
     /** DEB-5843 (FR-1, FR-5) — the countdown ran out: the next episode starts by itself, or the shared rule says ask first. */
     private fun advanceOrAsk() {
-        if (stillWatching.decide(nowMs())) askStillWatching() else { countdownAdvanceTo = nextId; playNext() }
+        if (stillWatching.decide(nowMs(), stillWatchingEpisodes())) askStillWatching() else { countdownAdvanceTo = nextId; playNext() }
     }
 
     /** FR-5 — pause the stream (an item that already ended under the countdown has nothing to pause), keep the card, say the ask. */
@@ -1030,6 +1030,9 @@ private class Screen(private val serverUrl: String) {
     }
 
     private fun autoplay(): Boolean = config?.autoplayNext != false
+
+    /** DEB-8666 (FR-4) — the viewer's own count, read when the countdown ends; 10 until a config is loaded. */
+    private fun stillWatchingEpisodes(): Int = config?.stillWatchingEpisodes ?: dev.jellystructure.shared.tv.STILL_WATCHING_EPISODES
 
     /** DEB-5396 (FR-36) — where the next episode's warm starts: the trusted credits marker, else 60 s before the end; null while the length is unknown. */
     private fun nextWarmAtMs(): Long? {
