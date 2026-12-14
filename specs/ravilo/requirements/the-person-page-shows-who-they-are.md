@@ -132,7 +132,33 @@ it holds:
   `backdrop-filter`, no mask. Where the pick uses one, Tizen uses a flat tint instead.
 - **A light phone theme keeps a dark band behind the photo** (the house rule: a surface on artwork stays dark).
 
-*The pick is written here when the owner takes it.*
+*Amendment, 2026-12-14: the phone is **P2 · Compact*** (owner, decision `13477b14`, against the recommended *P1 · Photo
+band*). It is drawn in `design/incoming/2026-12-14-person-profile/` (`b0dc4dc9e`), frames `p2-*`, with its rules in
+`pp-round.css` under *P2 · Compact*. Read the round from that commit once it is pruned. On a handset (`LocalHandset`),
+and on Ravilo Web in a phone-width window:
+
+- **One row under the app bar, then the biography, then the facet bar.** The row has 18 dp side padding and 10 dp
+  above it. On the left is the photo, 96 × 144 dp (2:3, FR-1's fallback when there is none), with 14 dp to the
+  column beside it. The column holds:
+  - the name, at 19 sp in the display face (FR-2.1);
+  - the cluster `◂ <breadcrumb> · <role> · <count>`, at 12 sp in `textSecondary`, which wraps between its parts and
+    never inside one;
+  - the facts lines (born, died), at 12 sp in `textSecondary`, 7 dp under the cluster, with a line height of 1.45.
+- **The biography** sits under the row, with 18 dp side padding and 10 dp above it: 13 sp, line height 1.55, clamped to
+  three lines, then *More* (`music.more`, a 30 dp pill, 9 dp under the text). When the text is no longer than three
+  lines, there is no *More*.
+- ***More* opens the whole biography in a bottom sheet.** The page under it does not move. The sheet's heading is the
+  person's name (no *Biography* label). It has a grab handle and is at most 72 % of the screen's height, with the text
+  scrolling inside it. Back, a swipe down or a tap on the scrim closes it.
+- **The space** is held for one facts line and three biography lines plus *More* while the request runs, so the facet
+  bar sits at the same place in the loading, arrived and failed states. FR-4's phone amendment above lets it settle
+  when the answer lands, if the viewer has not yet scrolled or touched.
+- **A light phone theme** keeps the photo's own plate dark (`#0a0c13` behind the picture). The rest of the row takes
+  the light tokens: P2's photo is small, so the house rule applies to the photo itself, not to a band.
+- The profile scrolls away with the page, as FR-5 says.
+
+*The TV's pick (and the photo's shape on the TV) is written here when the owner takes it. Until then, Android TV,
+the Mac, Linux, Tizen and Ravilo Web at desktop widths keep DEB-7398's one-line header on the person page.*
 
 ### FR-6 — When the profile cannot be had
 - The request is slow: the page shows what it carried in (FR-4); the facts and the biography fade in when they
