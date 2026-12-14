@@ -166,22 +166,24 @@ test.describe.serial("The admin title page on a phone (DEB-8242)", () => {
         await expect(page.locator(pg.ready)).toBeVisible({ timeout: 20_000 });
         await page.locator(".pagebar").first().scrollIntoViewIfNeeded();
         expect(await duplicateIds(page)).toEqual([]);
-        // phone: the three single menus are replaced by one ⋯, which comes after the primary
-        for (const c of [".pb-links", ".pb-repull"]) await expect(page.locator(`.pagebar > ${c}`)).toBeHidden();
-        if (pg.name !== "album") await expect(page.locator(".pagebar > .pb-refresh")).toBeHidden();
-        const more = page.locator(".pagebar > .pb-more");
+        // phone: the album's single menus are replaced by one ⋯, which comes after the primary. A film's and a series' header has no such menus at
+        // any width (DEB-8583, FR-1): its ⋯ is inside `.pb-acts`.
+        if (pg.name === "album") for (const c of [".pb-links", ".pb-repull"]) await expect(page.locator(`.pagebar > ${c}`)).toBeHidden();
+        else for (const c of [".pb-links", ".pb-refresh", ".pb-repull"]) await expect(page.locator(`.pagebar ${c}`)).toHaveCount(0);
+        const moreSel = pg.name === "album" ? ".pagebar > .pb-more" : ".pb-acts > .pb-more";
+        const more = page.locator(moreSel);
         await expect(more).toBeVisible();
-        const order = await page.evaluate(() => {
+        const order = await page.evaluate((sel) => {
           const s = document.querySelector(".pagebar .split, .pagebar > button.btn.primary")!.getBoundingClientRect();
-          const m = document.querySelector(".pagebar > .pb-more")!.getBoundingClientRect();
+          const m = document.querySelector(sel)!.getBoundingClientRect();
           return { primaryTop: s.top, moreTop: m.top, primaryLeft: s.left, moreLeft: m.left };
-        });
+        }, moreSel);
         expect(order.moreLeft).toBeGreaterThan(order.primaryLeft);
         expect(Math.abs(order.moreTop - order.primaryTop)).toBeLessThan(30);
         await more.locator(".menu-btn").click();
         const menu = more.locator(".menu");
         await expect(menu).toBeVisible();
-        const heads = pg.name === "album" ? ["External links", "Re-pull"] : ["External links", "Refresh", "Re-pull"];
+        const heads = pg.name === "album" ? ["External links", "Re-pull"] : ["External links", "Re-pull", "Refresh"];
         for (const h of heads) await expect(menu.locator(".pb-sect > .mh, .pb-sect .mh").filter({ hasText: new RegExp(`^${h}$`) }).first()).toBeVisible();
         if (pg.name !== "album") await expect(menu.locator(".refresh-body .menu-item[data-feature]")).toHaveCount(3, { timeout: 15_000 });
         const box = (await menu.boundingBox())!;
@@ -215,7 +217,7 @@ test.describe.serial("The admin title page on a phone (DEB-8242)", () => {
         await expect(page.locator(pg.ready)).toBeVisible({ timeout: 20_000 });
         const y = await page.evaluate(() => ({
           title: document.querySelector(".pagebar h1, .pagebar h2")!.getBoundingClientRect().bottom,
-          primary: (document.querySelector(".pagebar .split .btn.primary, .pagebar > button.btn.primary") as HTMLElement).getBoundingClientRect().bottom,
+          primary: (document.querySelector(".pagebar .split .btn.primary, .pagebar button.btn.primary") as HTMLElement).getBoundingClientRect().bottom,
         }));
         expect(y.title).toBeLessThan(vp.height);
         expect(y.primary).toBeLessThan(vp.height);
@@ -256,14 +258,14 @@ test.describe.serial("The admin title page on a phone (DEB-8242)", () => {
     });
   }
 
-  test("at 1280 px nothing of the phone layout shows: the rail is 220 px, the three menus are back and ⋯ is gone on the film and series (FR-6)", async () => {
+  test("at 1280 px nothing of the phone layout shows: the rail is 220 px, and the film's and series' header holds Pull from TMDB, Save & sync and one ⋯ (FR-6; DEB-8583 FR-1)", async () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     for (const hash of [`#/media/${FILM}`, `#/media/${SERIES}`]) {
       await page.goto("/" + hash);
       await page.reload();
       await expect(page.locator("#detail-tabs")).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator(".pagebar > .pb-more")).toBeHidden();
-      for (const c of [".pb-links", ".pb-refresh", ".pb-repull"]) await expect(page.locator(`.pagebar > ${c}`)).toBeVisible();
+      await expect(page.locator(".pb-acts > .pb-more")).toBeVisible();
+      for (const c of [".pb-links", ".pb-refresh", ".pb-repull"]) await expect(page.locator(`.pagebar ${c}`)).toHaveCount(0);
       expect(await page.locator("#tab-overview .det-rail").evaluate((e) => e.getBoundingClientRect().width)).toBe(220);
       const [sw, w] = await noSideways(page);
       expect(sw).toBe(w);

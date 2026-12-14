@@ -346,22 +346,14 @@ private fun buildTimestampsCard(item: MediaItem): String {
 }
 
 /**
- * The two Re-pull items, drawn in Re-pull ▾ (`withIds`) and again in the phone ⋯ menu's Re-pull section (DEB-8242, FR-5). The
- * ids stay on the first copy only — no id may appear twice — and both are wired by class.
+ * The ⋯ menu's Re-pull section (DEB-8583, FR-4): *From Jellyfin…* only. *From TMDB* is the header's own *Pull from TMDB* button (FR-1, FR-2), so the item is no
+ * longer drawn here. The id is on the one copy in the document and the handler is wired by class.
  */
-private fun repullItemsHtml(item: MediaItem, withIds: Boolean): String {
-    val jfId = if (withIds) """ id="repull-jellyfin-btn"""" else ""
-    val tmdbId = if (withIds) """ id="repull-btn"""" else ""
-    // Phase 174 follow-up: a locked item's rescanMetadata now returns null (by design — see the Clear TMDB match button), so
-    // this menu item would just fail with a misleading "no TMDB match found" error. Gray it out with an accurate reason
-    // instead of leaving a live-looking button that can't do anything.
-    val tmdb = if (item.tmdbMatchLocked)
-        """<div class="menu-item repull-tmdb"$tmdbId style="opacity:.45;cursor:not-allowed;"><span class="mi-ic">⟲</span><span>From TMDB<span class="mi-sub">🔒 Locked — use Find/fix match… to re-enable</span></span></div>"""
-    else
-        """<div class="menu-item repull-tmdb"$tmdbId><span class="mi-ic">⟲</span><span>From TMDB<span class="mi-sub">Re-fetch metadata &amp; artwork</span></span></div>"""
-    return """<div class="menu-item repull-jellyfin"$jfId><span class="mi-ic">⟲</span><span>From Jellyfin…<span class="mi-sub">Re-discover name, path, IDs &amp; tracks</span></span></div>
-              $tmdb"""
-}
+private const val REPULL_JELLYFIN_ITEM_HTML =
+    """<div class="menu-item repull-jellyfin" id="repull-jellyfin-btn"><span class="mi-ic">⟲</span><span>From Jellyfin…<span class="mi-sub">Re-discover name, path, IDs &amp; tracks</span></span></div>"""
+
+/** DEB-8583 (FR-1) — the Save & sync face carries both labels and CSS shows one (CSS cannot change text); a run that rewrites the face restores this, not a bare string. */
+private const val SAVE_SYNC_LABEL_HTML = """<span class="pb-lab-full">Save &amp; sync to Jellyfin ↻</span><span class="pb-lab-min">Save &amp; sync ↻</span>"""
 
 private fun renderDetailView(container: Element, item: MediaItem, scope: CoroutineScope, fallbackLang: String = "en", jellyfinUrl: String = "", tmdbLangs: Set<String>? = null, jsTags: List<JsTag> = emptyList(), initialTab: String? = null, ageRatingCascade: List<String> = emptyList(), raviloWebUrl: String = "") {
     val isTvShow = item.kind == MediaKind.TV_SHOW
@@ -786,51 +778,61 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         ).joinToString("\n")
     }
 
-    container.innerHTML = """
-        <div class="pagebar">
-          <button id="back-btn" class="btn sm ghost">‹ Library</button>
-          <h2>${item.title.esc()} <span class="muted">${if (item.year != null) "(${item.year})" else ""}</span></h2>
-          ${if (item.tmdbId != null) """<span class="badge ok" id="match-badge">TMDB matched</span>""" else """<span class="badge warn" id="match-badge">No TMDB match</span>"""}
-          <span class="audio-flags" id="audio-flags">${audioFlagsHtml(item.tracks)}</span>
-          <span class="audio-flags" id="subtitle-flags">${subtitleFlagsHtml(item.tracks)}</span>
-          $ageRatingBadgeHtml
-          ${buildImdbPillHtml(item)}
-          ${run {   // Phase 268 (FR-268-4) — a film's file, a series' whole series (distinct files)
-              val whole = if (item.kind == MediaKind.TV_SHOW) "the whole series, every episode file counted once" else "the file"
-              """<span class="chip" id="size-pill" style="font-size:.75rem;" title="Size on disk — $whole">${formatSize(item.sizeBytes())}</span>"""
-          }}
-          <span id="seeding-pill" style="display:none;cursor:pointer;" title="Click to open Seeding tab"></span>
-          <span class="spacer"></span>
-          ${if (externalLinksItemsHtml.isNotEmpty()) """
-          <span class="menu-wrap pb-links" id="links-menu">
-            <span class="btn sm ghost menu-btn">External links <span class="caret">▾</span></span>
-            <div class="menu">$externalLinksItemsHtml</div>
-          </span>""" else ""}
-          <span class="menu-wrap pfx pb-refresh" id="refresh-menu">
-            <span class="btn sm primary menu-btn" id="refresh-menu-btn">Refresh <span class="caret">▾</span></span>
-            <div class="menu pf-menu refresh-body" id="refresh-menu-body"><div class="mh">Loading…</div></div>
-          </span>
-          <span class="menu-wrap pb-repull" id="repull-menu">
-            <span class="btn sm ghost menu-btn">Re-pull <span class="caret">▾</span></span>
-            <div class="menu">${repullItemsHtml(item, withIds = true)}</div>
-          </span>
-          ${if (nfoDisabled) """<button id="write-nfo-refresh-btn" class="btn primary" disabled title="${nfoDisabledReason.esc()}">Save &amp; sync to Jellyfin ↻</button>""" else """
-          <span class="split" id="save-split">
-            <button class="btn primary" id="write-nfo-refresh-btn">Save &amp; sync to Jellyfin ↻</button>
+    // DEB-8583 (FR-1–FR-3) — the header's two named actions. A disabled action is shown, disabled, with its reason (processing FR-11): the sentence is the button's
+    // `title=` (hover, focus) and one `.pb-why` line under the row (tap, and every phone), which says why *both* buttons are off when there is no match.
+    val noTmdbMatch = item.tmdbId == null
+    val pullWhy: String? = when {
+        noTmdbMatch -> "There is no TMDB match to pull from yet — use Find / fix match… first."
+        item.tmdbMatchLocked -> "The match is locked, so a pull would change nothing — use Find / fix match… to re-enable it."
+        else -> null
+    }
+    // The sentence is drawn once, as text, and its *Find / fix match…* becomes the link that opens the existing dialog; the NFO sentence joins it only when it is the other reason.
+    val whyHtml = listOfNotNull(
+        pullWhy?.let { w -> (if (noTmdbMatch) "" else """<span class="wi">🔒</span>""") + w.esc().replace("Find / fix match…", """<a href="#" class="pb-find-match">Find / fix match…</a>""") },
+        if (!noTmdbMatch && nfoDisabled) """<span class="wi">⚠</span>${nfoDisabledReason.esc()}""" else null,   // with no match the one sentence above already covers Save & sync
+    ).joinToString("<br>")
+    val whyAttrs = """ aria-describedby="pb-why""""
+    val pullButtonHtml = """<button class="btn pb-tmdb repull-tmdb" id="repull-btn"${if (pullWhy != null) """ disabled$whyAttrs title="${pullWhy.esc()}"""" else ""}><span class="mi-ic">⟲</span> Pull from TMDB</button>"""
+    val saveHtml = if (nfoDisabled) """<button id="write-nfo-refresh-btn" class="btn primary" disabled$whyAttrs title="${nfoDisabledReason.esc()}">$SAVE_SYNC_LABEL_HTML</button>""" else """<span class="split" id="save-split">
+            <button class="btn primary" id="write-nfo-refresh-btn">$SAVE_SYNC_LABEL_HTML</button>
             <span class="btn primary split-caret menu-btn"><span class="caret">▾</span></span>
             <div class="menu">
               <div class="menu-item" id="write-nfo-refresh-btn-2"><span class="mi-ic">↻</span><span>Save &amp; sync to Jellyfin<span class="mi-sub">Write NFO &amp; artwork, then trigger a Jellyfin refresh</span></span></div>
               <div class="menu-item" id="write-nfo-btn"><span class="mi-ic">↓</span><span>Save → disk<span class="mi-sub">Write NFO &amp; artwork only — no Jellyfin refresh</span></span></div>
             </div>
-          </span>"""}
-          <span class="menu-wrap pb-more">
-            <span class="btn sm ghost menu-btn" title="More actions">⋯</span>
-            <div class="menu">
-              ${if (externalLinksItemsHtml.isNotEmpty()) """<div class="pb-sect"><div class="mh">External links</div>$externalLinksItemsHtml</div>""" else ""}
-              <div class="pb-sect pfx"><div class="pf-menu"><div class="mh">Refresh</div><div class="refresh-body"><div class="mh">Loading…</div></div></div></div>
-              <div class="pb-sect"><div class="mh">Re-pull</div>${repullItemsHtml(item, withIds = false)}</div>
-            </div>
-          </span>
+          </span>"""
+
+    container.innerHTML = """
+        <div class="pagebar">
+          <button id="back-btn" class="btn sm ghost">‹ Library</button>
+          <h2>${item.title.esc()} <span class="muted">${if (item.year != null) "(${item.year})" else ""}</span></h2>
+          <span class="spacer"></span>
+          <div class="pb-acts">
+            $pullButtonHtml
+            $saveHtml
+            <span class="menu-wrap pb-more">
+              <span class="btn sm ghost menu-btn" title="More actions">⋯</span>
+              <div class="menu">
+                ${if (externalLinksItemsHtml.isNotEmpty()) """<div class="pb-sect"><div class="mh">External links</div>$externalLinksItemsHtml</div>""" else ""}
+                <div class="pb-sect"><div class="mh">Re-pull</div>$REPULL_JELLYFIN_ITEM_HTML</div>
+                <div class="pb-sect pfx"><div class="pf-menu"><div class="mh">Refresh</div><div class="refresh-body" id="refresh-menu-body"><div class="mh">Loading…</div></div></div></div>
+              </div>
+            </span>
+          </div>
+          <div class="pb-facts">
+            ${if (item.tmdbId != null) """<span class="badge ok" id="match-badge">TMDB matched</span>""" else """<span class="badge warn" id="match-badge">No TMDB match</span>"""}
+            ${if (item.tmdbMatchLocked) """<span class="badge warn" id="lock-chip" title="The next run leaves this match alone">🔒 Match locked</span>""" else ""}
+            <span class="audio-flags" id="audio-flags">${audioFlagsHtml(item.tracks)}</span>
+            <span class="audio-flags" id="subtitle-flags">${subtitleFlagsHtml(item.tracks)}</span>
+            $ageRatingBadgeHtml
+            ${buildImdbPillHtml(item)}
+            ${run {   // Phase 268 (FR-268-4) — a film's file, a series' whole series (distinct files)
+                val whole = if (item.kind == MediaKind.TV_SHOW) "the whole series, every episode file counted once" else "the file"
+                """<span class="chip" id="size-pill" style="font-size:.75rem;" title="Size on disk — $whole">${formatSize(item.sizeBytes())}</span>"""
+            }}
+            <span id="seeding-pill" style="display:none;cursor:pointer;" title="Click to open Seeding tab"></span>
+          </div>
+          ${if (whyHtml.isNotEmpty()) """<div class="pb-why" id="pb-why">$whyHtml</div>""" else ""}
         </div>
 
         <div id="detail-msg" style="display:none;margin-bottom:14px"></div>
@@ -916,6 +918,11 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     }
 
     document.getElementById("find-tmdb-match-btn")?.addEventListener("click") {
+        showTmdbMatchModal(item, container, scope, fallbackLang, jellyfinUrl, tmdbLangs)
+    }
+    // DEB-8583 (FR-3) — the reason line's own link opens the same dialog.
+    (container.querySelector(".pb-find-match") as? HTMLElement)?.addEventListener("click") { ev ->
+        ev.preventDefault()
         showTmdbMatchModal(item, container, scope, fallbackLang, jellyfinUrl, tmdbLangs)
     }
 
@@ -1047,7 +1054,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         }
     }
 
-    // Class, not id: Re-pull ▾ and the phone ⋯ menu each carry the pair (DEB-8242, FR-5).
+    // DEB-8583 (FR-2) — Pull from TMDB runs what Re-pull → From TMDB ran; the class is the wiring and the id is on the one button.
     val repullTmdbItems = container.querySelectorAll(".repull-tmdb")
     for (i in 0 until repullTmdbItems.length) repullTmdbItems.item(i)?.addEventListener("click") {
         if (item.tmdbMatchLocked) {
@@ -1062,7 +1069,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         showRepullJellyfinModal(item, container, scope)
     }
 
-    // Phase 191 (FR-191-5) — same action as the page-bar Re-pull ▾ → From TMDB button (repull-btn above);
+    // Phase 191 (FR-191-5) — same action as the header's Pull from TMDB button (repull-btn above);
     // only present when buildMetadataLanguageCard detected the chosen-language mismatch.
     document.getElementById("mlang-mismatch-repull-btn")?.addEventListener("click") {
         if (item.tmdbMatchLocked) {
@@ -3098,12 +3105,13 @@ private suspend fun loadHistory(id: String, container: Element? = null, scope: C
 }
 
 private suspend fun handleRepull(item: MediaItem, container: Element, scope: CoroutineScope, fallbackLang: String = "en", jellyfinUrl: String = "", prevTmdbLangs: Set<String>? = null) {
-    val btns = document.querySelectorAll(".repull-tmdb")   // Re-pull ▾'s item and the phone ⋯ menu's
-    for (i in 0 until btns.length) (btns.item(i) as? HTMLElement)?.let { it.setAttribute("disabled", "true"); it.textContent = "Pulling…" }
+    val btns = document.querySelectorAll(".repull-tmdb")   // DEB-8583 (FR-2): the header's Pull from TMDB, the one copy
+    val faces = (0 until btns.length).map { (btns.item(it) as? HTMLElement)?.innerHTML }
+    for (i in 0 until btns.length) (btns.item(i) as? HTMLElement)?.let { it.setAttribute("disabled", "true"); it.innerHTML = """<span class="mi-ic">⟲</span> Pulling…""" }
 
     val updated = MediaApi.repull(item.id)
 
-    for (i in 0 until btns.length) (btns.item(i) as? HTMLElement)?.let { it.removeAttribute("disabled"); it.textContent = "Re-pull from TMDB" }
+    for (i in 0 until btns.length) (btns.item(i) as? HTMLElement)?.let { it.removeAttribute("disabled"); faces[i]?.let { f -> it.innerHTML = f } }
 
     if (updated != null) {
         showDetailMsg("TMDB data refreshed. Reloading…", true)
@@ -3430,12 +3438,12 @@ object TitleChecksLive {
 private val FEATURE_ACTIONS = setOf("find", "metadata", "segments", "health", "subtitles", "direct_play")
 
 /**
- * DEB-2198 (DEB-1664, FR-10.1–3) — Refresh ▾ in the title's header: the features that apply to this title, each with the server's own reason when it cannot run
+ * DEB-2198 (DEB-1664, FR-10.1–3) — the Refresh section of the title's ⋯ menu: the features that apply to this title, each with the server's own reason when it cannot run
  * and what it would leave out. A series chooses the whole series or one season. Every word is `GET /api/media/{id}/refresh`; the page composes none of it.
  */
 private fun wireRefreshMenu(item: MediaItem, scope: CoroutineScope, container: Element) {
-    val btn = document.getElementById("refresh-menu-btn") as? HTMLElement ?: return
-    // DEB-8242 (FR-5) — the same list is drawn twice: in Refresh ▾ (`#refresh-menu-body`) and in the phone ⋯ menu's Refresh section. Both are filled from one response and wired by class, never by id.
+    // DEB-8583 (FR-4) — Refresh lives in the ⋯ menu's Refresh section at every width; the ⋯ is its only door.
+    val btn = container.querySelector(".pb-more > .menu-btn") as? HTMLElement ?: return
     val bodies = container.querySelectorAll(".refresh-body")
     var season: Int? = null
     var chooseSeason = false
@@ -3455,16 +3463,6 @@ private fun wireRefreshMenu(item: MediaItem, scope: CoroutineScope, container: E
                </div>"""
         }
         body.innerHTML = """$seasonScope<div class="mh">Run now, for this $noun</div>$items<div class="mfoot">${menu.note.esc()} <a href="/activity" class="refresh-activity-link">Activity →</a></div>"""
-        // Open beside the button, but never off the right edge at 412 px: the menu is placed from the button, which the page bar may put right of centre.
-        // DEB-8242 — only the dropdown is fitted, and only while it is drawn: the ⋯ menu's copy is pinned to the viewport by CSS, and the dropdown is `display: none` at ≤ 640 px.
-        if (body.id == "refresh-menu-body" && body.offsetParent != null) {
-            body.style.removeProperty("right"); body.style.removeProperty("left")
-            val rect = body.getBoundingClientRect()
-            val wrapLeft = (body.parentElement as? HTMLElement)?.getBoundingClientRect()?.left ?: rect.left
-            val screen = kotlinx.browser.window.innerWidth.toDouble()
-            val fitted = rect.left.coerceAtMost(screen - 8 - rect.width).coerceAtLeast(8.0)   // inside the screen with an 8 px margin, whichever side the button sits
-            if (fitted != rect.left) { body.style.setProperty("right", "auto"); body.style.setProperty("left", "${fitted - wrapLeft}px") }
-        }
         body.querySelector(".refresh-activity-link")?.addEventListener("click") { e -> e.preventDefault(); closeAllPagebarMenus(); App.navigate("/activity") }
         val segs = body.querySelectorAll(".seg span")
         for (i in 0 until segs.length) (segs.item(i) as? HTMLElement)?.addEventListener("click") { ev ->
@@ -3504,8 +3502,6 @@ private fun wireRefreshMenu(item: MediaItem, scope: CoroutineScope, container: E
     }
     reload = { scope.launch { load() } }
     btn.addEventListener("click") { reload() }
-    // The phone's ⋯ menu opens the same list, so it asks for it the same way (it is `display: none` above 640 px and never clicked there).
-    (container.querySelector(".pb-more > .menu-btn") as? HTMLElement)?.addEventListener("click") { reload() }
 }
 
 /**
@@ -4917,7 +4913,7 @@ private suspend fun handleWriteNfo(id: String, refresh: Boolean = false, scope: 
         showNfoWriteError(error ?: "NFO write failed.")
     }
 
-    face?.removeAttribute("disabled"); face?.textContent = "Save & sync to Jellyfin ↻"
+    face?.removeAttribute("disabled"); face?.innerHTML = SAVE_SYNC_LABEL_HTML
 }
 
 private fun permCopyBlock(command: String, comment: String? = null): String {
