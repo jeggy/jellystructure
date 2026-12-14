@@ -204,17 +204,39 @@ The TV is the follower; the speaker is never steered.
   Nothing plays until the viewer chooses.
 - **A room of a group** that leaves on its own is R371's *{room} left* (FR-10). The sound goes on in the others.
 
-### FR-8 — The remote's volume keys drive the speaker
+### FR-8 — The remote controls the speaker's sound
 
-While the sound is on a speaker, the TV remote's volume and mute keys set the speaker's (or the group's) volume, not
-the TV's. The TV's own speakers are silent anyway. The level shows in the player as the TV's own volume would.
-- **How:** the player's media session uses remote playback with a volume provider. Otherwise the TV sets the volume
-  over CASTV2 (`SET_VOLUME` on the platform receiver, as R330 does).
-- **The app consumes the keys** in that case and draws its own level readout. The TV player has none today, and the
-  round draws it (state 7). If the app can't consume them on a TV (the platform takes them first), it draws **no**
-  readout: two bars, one of them for a silent TV, is worse than none. The keys then stay the TV's, and the panel's
-  *Volume* is the way. Which of the two happens on the BRAVIA is checked in QA leg C.
-- **Rooms:** each room's level in a group follows R371 FR-4, through the panel.
+> Owner, DEB-8494, 2026-12-14 10:57Z: *"let's make sure that controlling the audio still works by using the dpad on
+> the remote, even though it will controlling the audio on the speaker"*.
+
+While the sound is on a speaker, **every sound control on the TV remote acts on the speaker** (or the group), never on
+the TV's own output, which is silent anyway. This is a must. Falling back to the TV's own volume is a defect, not an
+outcome.
+
+**The volume and mute keys.**
+- They set the speaker's volume, and mute and unmute it.
+- **The way:** the player's media session switches to **remote playback with a volume provider** (Android's own road
+  for a remote device's volume). The system then hands the volume keys to the app whatever has focus. The provider
+  applies them over CASTV2 (`SET_VOLUME` on the platform receiver, as R330 does), one step per press. A held key
+  repeats.
+- **The level shows once.** If the TV's system draws its own overlay for a remote session, that is the readout and
+  the app draws none. If it doesn't, the app draws its own (the round's state 7). Two bars is a defect.
+- If the BRAVIA does not route the keys to a remote session, the engine catches them in the player (`onKeyEvent`,
+  consumed while the sound is on a speaker) as well. QA leg C must pass on the BRAVIA with the keys moving the
+  speaker. A pass with only the panel working is not a pass.
+
+**The D-pad, always.**
+- **Two presses from the playing film:** the **Speakers** button (FR-1) opens on its *Volume* row. ◀▶ moves it by 5 %,
+  and OK mutes (R372's panel keys).
+- **Remotes without volume keys:** this road works on remotes that send their volume keys straight to the TV over IR
+  or CEC, where no app can see them.
+
+**Play, pause and seek** — the D-pad, the remote's media keys, and the transport's −10/+30 — act on the picture and
+the speaker together, as FR-6 says. Nothing on the remote controls only one of them.
+
+**Other cases.**
+- **Rooms:** each room's level in a group follows R371 FR-4, through the panel. The volume keys move the group's
+  master *Volume*.
 - **On *This TV*:** the keys are the TV's, as today.
 
 This amends R372's panel note that the TV's volume keys stay the TV's, for this case only.
@@ -350,6 +372,8 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
 - **The TV player** (`:ravilo-player:testDebugUnitTest`):
   - the remote clock drives video frame release (a fake clock moves, frames follow);
   - audio is off while the sound is on a speaker and back on at a drop, at the same position.
+- **The volume keys** (`:ravilo-ui:testDebugUnitTest`): with the sound on a speaker, volume up/down/mute reach the
+  speaker's volume command and are consumed. On *This TV* they pass through untouched.
 - **The panel model** (`:ravilo-ui:desktopTest`, pure functions as `tvSpeakersKey` is):
   - the *Sound plays on* row shows in the audio list when a usable speaker exists and the capability is present,
     and not otherwise; the Speakers button shows only while the sound is on a speaker;
@@ -390,8 +414,13 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
   - nothing is heard out of sync during a re-lock.
 - **C. Long play and failure:** 2 hours of play. The error at the end is within ±20 ms. Then the speaker is unplugged:
   within 10 s the film pauses and asks (FR-7). *Play on the TV* plays on from that place with the TV's sound, and
-  *Try Stue again* re-starts on the speaker once it is back. The volume keys move the
-  speaker's level (FR-8).
+  *Try Stue again* re-starts on the speaker once it is back.
+  - **FR-8, a must-pass:**
+    - with the chrome hidden and then shown, the remote's volume up, down and mute move and mute **the speaker**,
+      with one level readout on screen, never two;
+    - the TV's own volume doesn't change;
+    - the D-pad road (Speakers → *Volume*, ◀▶, OK) does the same;
+    - play/pause and seek from the remote act on both.
 - **D. Gateway:** with the phone's Ravilo open, *Add a speaker…* adds Gæsteværelse from the TV.
   - the sound on Stue does not stop;
   - the TV re-locks;
