@@ -100,6 +100,19 @@ jobs:
       - name: The Mac .dmg window is the drawn window, laid out before it is signed
         run: ./scripts/check-dmg-layout.sh
 
+  # ── The Home Assistant integration (DEB-8533, FR-18): pytest against a fake jellystructure, in the image the README builds. ──
+  home-assistant:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Build the test image
+        run: docker build -f home-assistant/Dockerfile.test -t jellystructure-ha-tests .
+      - name: Run the integration's tests
+        run: docker run --rm jellystructure-ha-tests
+
   # ── Backend unit tests (Kotlin/Native). 342 tests that CI had never run before 231. ──
   unit:
     runs-on: ubuntu-24.04   # pinned (DEB-3837): ubuntu-latest became 26.04, whose ffmpeg 8 / mkvtoolnix 97 fail two tests; prod runs ffmpeg 5.1

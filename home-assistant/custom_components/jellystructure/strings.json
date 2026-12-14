@@ -1,0 +1,59 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to jellystructure",
+        "description": "The address of the server and a monitor token. An admin issues one under Settings ▸ Connections ▸ Monitor tokens.",
+        "data": {
+          "url": "Server URL",
+          "token": "Monitor token"
+        },
+        "data_description": {
+          "url": "For example https://jelly.example.com",
+          "token": "Starts with jsm_"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Monitor token no longer valid",
+        "description": "{url} no longer accepts this monitor token. Enter a new one.",
+        "data": {
+          "token": "Monitor token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the server",
+      "invalid_auth": "The monitor token is not valid",
+      "invalid_url": "Enter an address starting with http:// or https://"
+    },
+    "abort": {
+      "already_configured": "This server is already set up",
+      "reauth_successful": "The new token is in use"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "active_sessions": { "name": "Active sessions" },
+      "transcodes": { "name": "Transcodes" },
+      "clients": { "name": "Clients" },
+      "now_playing": { "name": "Now playing" }
+    },
+    "binary_sensor": {
+      "library_scan": { "name": "Library scan" },
+      "problem": { "name": "Problem" },
+      "connected": { "name": "Connected" }
+    }
+  },
+  "services": {
+    "get_sessions": {
+      "name": "Get sessions",
+      "description": "Returns the Ravilo plays that are running now, with their exact positions, and how many other clients are playing. Nothing is stored.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Server",
+          "description": "Which jellystructure server, when more than one is set up."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+"""Constants for the jellystructure integration (DEB-8533)."""
+
+from __future__ import annotations
+
+DOMAIN = "jellystructure"
+
+CONF_URL = "url"
+CONF_TOKEN = "token"
+
+# FR-23 — bus events, Ravilo plays only.
+EVENT_SESSION_STARTED = f"{DOMAIN}_session_started"
+EVENT_SESSION_ENDED = f"{DOMAIN}_session_ended"
+
+SERVICE_GET_SESSIONS = "get_sessions"
+ATTR_CONFIG_ENTRY_ID = "config_entry_id"
+
+# FR-20 — reconnect back-off in seconds, capped at the last step; the attempt counter resets once a connection has
+# stayed up for RESET_AFTER seconds.
+BACKOFF_STEPS = (1, 2, 5, 10, 30, 60)
+BACKOFF_CAP = 60
+RESET_AFTER = 60
+
+# The server closes a socket with these (FR-14).
+CLOSE_REVOKED = 4401
+CLOSE_TOO_MANY = 4429
+CLOSE_RESTARTING = 1012
+
+# FR-21 — no state or attribute over 1 KB; the state of a sensor is cut at 255.
+STATE_MAX = 255
+ATTRIBUTE_MAX = 255

@@ -1,0 +1,28 @@
+# DEB-8533 (FR-18) — the Home Assistant integration's tests, in Docker.
+#
+#   docker build -f home-assistant/Dockerfile.test -t jellystructure-ha-tests . && docker run --rm jellystructure-ha-tests
+#
+# The suite runs on pytest-homeassistant-custom-component, which mirrors HA core's test helpers and so pins ONE core release.
+# Its newest release (0.13.375, 2026-10-25) pins homeassistant==2026.10.4; none exists for 2026.12, and the October helpers do
+# not import on 2026.12 (they reach for `homeassistant.components.logger._clear_logger_overwrites`, which core has dropped).
+# So the behaviour tests run on 2026.10.4, and `smoke.py` runs on 2026.12.2 — the household's — in its own venv: every module
+# imports, the manifest and translations load, the entity platforms register. Move PLUGIN when a release pins 2026.12 and the
+# smoke step can go.
+FROM python:3.14-slim
+
+ARG PLUGIN=0.13.375
+ARG HOUSEHOLD_HA=2026.12.2
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential libffi-dev libssl-dev libjpeg-dev zlib1g-dev ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir "pytest-homeassistant-custom-component==${PLUGIN}"
+RUN python -m venv /opt/household && /opt/household/bin/pip install --no-cache-dir "homeassistant==${HOUSEHOLD_HA}"
+
+WORKDIR /ha
+COPY home-assistant/pytest.ini home-assistant/smoke.py home-assistant/run-tests.sh ./
+COPY home-assistant/custom_components ./custom_components
+COPY home-assistant/tests ./tests
+
+CMD ["sh", "run-tests.sh"]
