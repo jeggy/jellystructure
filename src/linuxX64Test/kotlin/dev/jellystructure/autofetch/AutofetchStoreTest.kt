@@ -121,6 +121,8 @@ class AutofetchStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS music_lidarr_tagged", 0)
         // …and DEB-8533's 107 creates monitor_token (its index goes with it).
         raw.execute(null, "DROP TABLE IF EXISTS monitor_token", 0)
+        // …and DEB-8550's 108 adds device_stream_record.start_failed_at, which a replay would add twice.
+        raw.execute(null, "ALTER TABLE device_stream_record DROP COLUMN start_failed_at", 0)
         raw.execute(null, "PRAGMA user_version = $MIGRATION_ROBOTS", 0)
         raw.close()
         val again = AutofetchStore(createDatabase(path))

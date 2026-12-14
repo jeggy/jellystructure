@@ -14,7 +14,7 @@ class CastRecoveryTest {
         assertEquals(CastRecoveryStep.GIVE_UP, castRecoveryStep(askedOursAgain = true, askedJellyfin = true))
     }
 
-    @Test fun `DEB-8651 — an error after the first picture on a stream from Jellyfin takes our encoder, then Jellyfin, then the error`() {
+    @Test fun `DEB-8651 — an error after the first picture on a stream from Jellyfin takes our encoder then Jellyfin then the error`() {
         // castRecoveryStep no longer asks who served the stream; the first picture is castShouldRecover's.
         assertEquals(CastRecoveryStep.OURS_AGAIN, castRecoveryStep(askedOursAgain = false, askedJellyfin = false))
         assertEquals(CastRecoveryStep.JELLYFIN, castRecoveryStep(askedOursAgain = true, askedJellyfin = false))
