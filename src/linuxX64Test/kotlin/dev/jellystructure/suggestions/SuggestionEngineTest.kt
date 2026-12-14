@@ -15,6 +15,13 @@ class SuggestionEngineTest {
     private fun cand(id: Int, rating: Double = 7.2, votes: Int = 5000, y: Int = 2010, genres: List<Int> = listOf(18)) = Cand(id, "Film $id", y, rating, votes, genres)
     private fun src(id: Int, w: Double = 1.0, verb: String = SuggestionEngine.VERB_FINISHED, at: Long = id.toLong()) = Source(id, "Seen $id", w, verb, at)
 
+    @Test fun the_page_lists_groups_by_finished_count_most_first_and_a_tie_keeps_position() {
+        // (name, finished, position): share order disagrees with the counts, B and C tie on 5.
+        val rows = listOf(Triple("A", 2, 0), Triple("B", 5, 1), Triple("C", 5, 2), Triple("D", 9, 3))
+        val out = SuggestionEngine.pageOrder(rows.reversed(), { it.second }, { it.third })
+        assertEquals(listOf("D", "B", "C", "A"), out.map { it.first })
+    }
+
     @Test fun a_source_weighs_by_finished_and_by_how_recent() {
         assertEquals(1.5, SuggestionEngine.sourceWeight(true, 10.0))
         assertEquals(1.0, SuggestionEngine.sourceWeight(true, 100.0))

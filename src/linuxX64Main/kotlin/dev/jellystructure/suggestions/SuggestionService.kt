@@ -483,7 +483,7 @@ class SuggestionService(
             }
             dto
         }
-        val clusters = db.suggestionsQueries.clusters().executeAsList().map { c ->
+        val clusters = SuggestionEngine.pageOrder(db.suggestionsQueries.clusters().executeAsList(), { it.finished_count.toInt() }, { it.position.toInt() }).map { c ->
             SuggestionClusterDto(c.name, items.count { it.cluster == c.name && it.shown }, items.count { it.cluster == c.name && !it.shown }, c.finished_count.toInt())
         }.filter { it.shown + it.more > 0 }
         var note = b.cluster_note
