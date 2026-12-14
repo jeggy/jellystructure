@@ -113,6 +113,10 @@ expect fun rememberExitAction(): () -> Unit
 internal suspend fun probeServer(url: String): Boolean =
     kotlinx.coroutines.withTimeoutOrNull(8_000L) { createTvApiClient(url) { null }.healthOk() } ?: false
 
+/** DEB-8528 (FR-R279-12) — no server and no viewer yet: the language this device last drew in, else English. Read only; setup never writes it. */
+internal fun setupLanguage(): String =
+    dev.jellystructure.ravilo.i18n.resolveLanguage(null, dev.jellystructure.ravilo.i18n.LastLanguage.read())
+
 /** DEB-5002 (FR-3) — repair an old saved address on its first startup read. */
 internal fun cleanSavedBaseUrl(saved: String, persist: (String) -> Unit): String {
     val clean = serverUrlFromAddress(saved).orEmpty()
@@ -139,6 +143,7 @@ fun RaviloRoot() {
         var appsOpen by remember { mutableStateOf(false) }
         val appsModel = dev.jellystructure.ravilo.ui.apps.TvApps.model
         val reachable = androidx.compose.runtime.remember(appsOpen) { dev.jellystructure.ravilo.ui.apps.TvApps.reachable() }
+        dev.jellystructure.ravilo.ui.i18n.WithLocale(setupLanguage()) {
         androidx.compose.runtime.CompositionLocalProvider(
             dev.jellystructure.ravilo.ui.components.LocalOpenApps provides (if (reachable && !appsOpen) { { appsOpen = true } } else null),
         ) {
@@ -162,6 +167,7 @@ fun RaviloRoot() {
             // be neither moved nor closed (seen in the Fedora container, 2026-09-30). Nothing on any other platform.
             dev.jellystructure.ravilo.ui.seams.DesktopTitleStrip()
             dev.jellystructure.ravilo.ui.seams.DesktopWindowFrame()
+        }
         }
         }
         return
