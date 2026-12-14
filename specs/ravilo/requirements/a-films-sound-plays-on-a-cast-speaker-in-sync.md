@@ -77,13 +77,17 @@ The row in use is marked.
 The Speakers button keeps its R372 meaning for a music group. The panel's layout and words come from the design round
 (DEB-8494's child). Until the owner has answered, the rows above are the lean.
 
-### FR-2 — The choice is remembered on this TV
+### FR-2 — The speaker is chosen for each film
 
-*(Owner question 1; lean.)* The chosen speaker is kept on this TV, per profile, until the viewer chooses *This TV*.
-The next film or episode then starts with its sound on that speaker.
-- If the speaker isn't found, is busy, or doesn't reach PLAYING within 8 s, the film plays on *This TV*. The line
-  `sound.speaker_unavailable` shows for 5 s. The choice is kept for next time.
-- The setting is local to the TV app. Nothing goes on the wire.
+*(Owner, 2026-12-14, Decisions tab: choose each film. Not the lean, which was to remember the speaker.)*
+- **Every new title starts on *This TV*.** A film or an episode opened from anywhere starts with the TV's own sound,
+  and the viewer picks a speaker in the Speakers panel if they want one. Nothing is remembered between titles.
+- **Within one sitting, the speaker stays.** The next episode that plays on from the end of the last one (the
+  countdown, or *Next episode*) keeps its sound on the same speaker, as FR-6 says. That is the same viewing, not a
+  new title. Leaving the player ends it.
+- **A failed choice:** if a chosen speaker doesn't reach PLAYING within 8 s, the film plays on with *This TV* from
+  where it was, and `sound.speaker_unavailable` shows for 5 s.
+- Nothing is stored and nothing goes on the wire.
 
 ### FR-3 — A stereo copy of the film's sound, on the film's own timeline
 
@@ -168,7 +172,7 @@ The TV is the follower; the speaker is never steered.
       comes back.
   - Back closes the question and leaves the film paused with its sound on *This TV*. Play then plays on the TV.
 
-  Nothing plays until the viewer chooses. The remembered choice (FR-2) is kept either way.
+  Nothing plays until the viewer chooses.
 - **A room of a group** that leaves on its own is R371's *{room} left* (FR-10). The sound goes on in the others.
 
 ### FR-8 — The remote's volume keys drive the speaker
@@ -213,7 +217,7 @@ The pick is a mix, in layers. Each layer ships only if proof leg A shows it is n
 
 ### FR-10 — A second speaker, only through an Android phone gateway
 
-*(Owner question 2; lean.)* When the sound plays on a speaker, the panel's last row is R371's *Add a speaker…*. It
+*(Owner, 2026-12-14, Decisions tab: any household Android phone with Ravilo open, as music mode.)* When the sound plays on a speaker, the panel's last row is R371's *Add a speaker…*. It
 works as music mode does: one press adds one room, with no confirm, and the panel stays open.
 - **Through the gateway:** the TV sends `add_room` on **its own session**. The server relays it to a `group_control`
   Android app on the household network (R371 owner decision 1's road), naming the speaker as `place_cast_device_id`.
@@ -283,13 +287,15 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
 
 ## Open questions for the owner (on the Decisions tab)
 
-1. **Where and how long (FR-1, FR-2):** the Speakers button in the TV player, with the choice remembered on this TV.
-2. **The gateway (FR-10):** any household member's Android 11+ phone with Ravilo open while the room is added.
+1. **How long (FR-2):** answered 2026-12-14: **choose each film**, not the lean (remember it on this TV). Written into
+   FR-2. *Where* is the design round's pick (DEB-8495).
+2. **The gateway (FR-10):** answered 2026-12-14: **any household member's Android 11+ phone with Ravilo open** while
+   the room is added (the lean).
 3. **A drop (FR-7):** answered 2026-12-14 — **pause and ask** (*Play on the TV* or *Try {speaker} again*), not the lean
    (go on without pausing). Written into FR-7.
 4. **Calibration (FR-9):** withdrawn 2026-12-14. The owner said it is ours to pick; FR-9 has the pick.
 
-Each lean above is what gets built if he doesn't answer. Answers are written back here, dated.
+All four are settled. The panel's layout is still the owner's pick on pictures, from DEB-8495.
 
 ## Tests (CI)
 
@@ -311,7 +317,7 @@ Each lean above is what gets built if he doesn't answer. Answers are written bac
   - the rows and the busy rule;
   - *Add a speaker…* is disabled with `sound.no_gateway`;
   - the delay row's steps and limits;
-  - FR-2's remembered choice and its fallback.
+  - FR-2: a new title starts on *This TV*, the next episode in a sitting keeps the speaker, and the 8 s fallback.
 - **The backend** (`:linuxX64Test`):
   - FR-3's route answers for a held stream id and refuses an unknown one;
   - its ffmpeg plan is AAC stereo 48 kHz with the R382 track mapping;
