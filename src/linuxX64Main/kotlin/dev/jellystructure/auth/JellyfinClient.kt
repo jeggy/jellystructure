@@ -1564,8 +1564,10 @@ class JellyfinClient(
     }.let { if (it.isFailure) Logger.warn("Jellyfin postCapabilities failed: ${it.exceptionOrNull()?.message}") }
 
     /** Phase 299 (FR-299-6) — `/Sessions`' raw body (the server token sees every session), or null on any failure. */
-    suspend fun getSessionsBody(baseUrl: String, token: String): String? = runCatching {
-        val r = httpGet(baseUrl.trimEnd('/') + "/Sessions") { jellyfinAuth(token) }
+    suspend fun getSessionsBody(baseUrl: String, token: String, activeWithinSeconds: Int? = null): String? = runCatching {
+        // DEB-8533 (FR-8) — the monitor's fallback poll asks for the sessions seen in the last 10 minutes only.
+        val query = activeWithinSeconds?.let { "?ActiveWithinSeconds=$it" }.orEmpty()
+        val r = httpGet(baseUrl.trimEnd('/') + "/Sessions" + query) { jellyfinAuth(token) }
         if (r.status.value in 200..299) r.bodyAsText() else null
     }.getOrNull()
 

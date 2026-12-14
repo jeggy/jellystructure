@@ -25,7 +25,8 @@ val MonitorTokenKey = AttributeKey<MonitorTokenData>("MonitorToken")
 const val MONITOR_TOKEN_PREFIX = "jsm_"
 
 /** DEB-8533 (FR-4) — the three monitor routes. `events` is the WebSocket upgrade, which is a GET. */
-internal val MONITOR_PATHS = setOf("/api/monitor/summary", "/api/monitor/sessions", "/api/monitor/events")
+internal const val MONITOR_EVENTS_PATH = "/api/monitor/events"
+internal val MONITOR_PATHS = setOf("/api/monitor/summary", "/api/monitor/sessions", MONITOR_EVENTS_PATH)
 
 /** DEB-1508 (FR-3) — what a `jss_` bearer comes to. Unknown or revoked → 401; live with the switch off → 403; live and on → the call is judged against [SEAT_ROUTES]. */
 // Plain objects, compared with `==`: on Kotlin/Native a `data object` answered `is` for its sibling (`Disabled is Invalid` read true).
@@ -152,6 +153,8 @@ fun Application.installAuthPlugin(
     validateMonitorToken: ((String) -> MonitorTokenData?)? = null,
     // DEB-8533 (FR-5) — 60 HTTP requests a minute per token, keyed by the token's id. Null (the tests that do not care) limits nothing.
     monitorLimiter: LoginRateLimiter? = null,
+    // DEB-8533 (FR-5) — is this token already holding its 4 sockets? Asked before the upgrade of `/api/monitor/events`: the 5th is a 429.
+    monitorSocketsFull: (suspend (tokenId: String) -> Boolean)? = null,
     // DEB-6700 (DEB-5835 FR-1) — the origin the route's CORS policy would echo for a path and an Origin, or null. This plugin answers
     // a refusal before routing, where the route-scoped CORS plugins cannot see it; a browser shown a 401 with no
     // Access-Control-Allow-Origin fails it as a network error. Null (the tests that do not care) adds no header.
@@ -208,6 +211,7 @@ fun Application.installAuthPlugin(
                 monitorLimiter?.tryAcquire(token.id) == false -> refuse(HttpStatusCode.TooManyRequests, "monitor_rate_limited", monitorLimiter?.retryAfterSeconds(token.id) ?: 1)
                 path !in MONITOR_PATHS -> refuse(HttpStatusCode.Forbidden, "not_for_monitor")
                 call.request.httpMethod != io.ktor.http.HttpMethod.Get -> refuse(HttpStatusCode.MethodNotAllowed, "method_not_allowed")
+                path == MONITOR_EVENTS_PATH && monitorSocketsFull?.invoke(token.id) == true -> refuse(HttpStatusCode.TooManyRequests, "monitor_socket_limit", 5)
                 else -> {
                     call.attributes.put(MonitorTokenKey, token)
                     proceed()

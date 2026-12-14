@@ -117,6 +117,9 @@ class TvEventBus(private val scope: CoroutineScope,
      *  to force-stop playback the moment a TV disconnects, not just after the heartbeat timeout. */
     suspend fun isConnected(deviceId: String): Boolean = mutex.withLock { sessions.values.any { deviceId in it } }
 
+    /** DEB-8533 (FR-11) — every device whose `/api/tv/events` socket is open now: a number's worth of the monitor's `clients`. */
+    suspend fun connectedDeviceIds(): Set<String> = mutex.withLock { sessions.values.flatMapTo(HashSet()) { it.keys } }
+
     /** Runs [block] on the bus's own scope after [delayMs] — for work a closing socket's handler cannot wait for. Never throws. */
     fun runLater(delayMs: Long, block: suspend () -> Unit) {
         scope.launch { delay(delayMs); runCatching { block() } }

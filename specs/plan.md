@@ -309,6 +309,52 @@ data class Episode(
 | GET | `/activity/log?page&pageSize&category&level` | Paged audit log with category + level filters |
 | DELETE | `/activity/log` | Clear the log |
 
+### Monitor (DEB-8533 — a read-only `jsm_` bearer, for Home Assistant and other monitoring tools)
+
+An admin issues a **monitor token** on *Settings ▸ Connections ▸ Monitor tokens*: `jsm_` + 32 random bytes (base32), shown once,
+revocable in one click (`POST` / `DELETE /api/settings/monitor-tokens`, cookie only). It is no one's account and changes nothing. It
+reaches **exactly** the three routes below, always as `Authorization: Bearer jsm_…` (never a query string, never a cookie, on the
+socket too); every other path is `403 not_for_monitor`, an unknown or revoked token is `401 monitor_token_invalid`, any method but
+`GET` is `405`. A cookie, a device token or a `jsk_` key on these paths is `401`. At most **60 HTTP requests a minute** per token
+(`429` + `Retry-After`) and **4 open sockets** per token (the 5th is a `429` before the upgrade).
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/monitor/summary` | The numbers: `rev`, `server` (`status` `ok` · `degraded`, `version`, `jellyfin_version`, `jellyfin_reachable`), `playing`, `ravilo_playing`, `ravilo_paused`, `other_playing`, `transcoding`, `other_transcoding`, `clients`, `scan` (`running`, `step`, `next_run`) |
+| GET | `/monitor/sessions` | `{rev, sessions, other_playing}`: the Ravilo plays, newest first, each with the session fields below **plus** `position_ms` and `duration_ms` |
+| GET (WebSocket) | `/monitor/events` | The push feed below |
+
+**Two kinds of play.** A *Ravilo* play (every live Playing-now session, Live TV included) is a full session. A play on any *other*
+Jellyfin client is a number only — `other_playing` (a session with a `NowPlayingItem`, paused included) and `other_transcoding`
+(of those, with `TranscodingInfo`) — and no user, device, title or position of it ever leaves the server. A `QA-` account is left out of
+everything. `playing` = `ravilo_playing` + `other_playing`; `transcoding` counts both kinds; `clients` is a number of distinct devices
+(a Jellyfin session active in the last 10 minutes, or an open `/api/tv/events` socket).
+
+**Session** (`/monitor/sessions`, `snapshot` and `session_started`): `id`, `user`, `device`, `device_kind` (`tv` · `phone` · `web` ·
+`desktop` · `cast` · `speaker`), `kind` (`movie` · `episode` · `music` · `audiobook` · `live_tv` · `other`), `title` (one line:
+`A Film`, `Series · S2E5`, `Artist · Track`, the channel), `state` (`playing` · `paused` · `buffering`), `progress_pct` (0–100 **in steps of 5**,
+rounded down; `null` for Live TV), `transcoding` (a jellystructure encoder job serves it), `started_at` (ISO time).
+
+**Socket frames** (JSON text, snake_case, each with `rev`; `rev` rises by one per change, so a client can see a gap):
+
+| `type` | Carries |
+|--------|---------|
+| `snapshot` | `summary`, `sessions`. **The first frame on every connect**, and what a client more than 3 frames behind is sent instead of the backlog |
+| `session_started` | `session` |
+| `session_changed` | `id`, `changes` — only the fields that moved among `progress_pct` (crossing a 5 % step), `state`, `title`, `transcoding` |
+| `session_ended` | `id` |
+| `summary` | `summary` — any summary field changed; the only way other clients' plays show |
+| `batch` | `events` — the changes of one 1-second window, when there is more than one; a lone change is sent as itself |
+
+A position move inside one 5 % step sends nothing. Pings every 30 s. Close codes: `4401` token revoked (within 1 s), `4429` too many
+sockets, `1012` server restarting — reconnect and the next `snapshot` is the whole state. The server only looks while a monitor socket is
+open or a monitor `GET` came in the last 5 minutes; an unmonitored server does no extra work and holds no extra Jellyfin socket.
+
+```sh
+curl -s -H "Authorization: Bearer $JSM_TOKEN" https://jelly.example.net/api/monitor/summary
+websocat -H "Authorization: Bearer $JSM_TOKEN" wss://jelly.example.net/api/monitor/events
+```
+
 ### WebSocket
 | Path | Description |
 |------|-------------|

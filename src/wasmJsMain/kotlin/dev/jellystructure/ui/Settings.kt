@@ -191,7 +191,7 @@ X-JS-Api-Key: jsk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</pre>
                  API key card's markup, reused as it is (no new class). The plaintext shows once, in #montok-created. -->
             <div class="card set-section" id="sect-monitor-tokens" data-tab="connections">
               <h3 style="font-size:1rem;margin:0 0 14px">Monitor tokens</h3>
-              <p class="hint" style="margin:0 0 12px">For a monitoring tool (the Home Assistant integration) to watch this server read-only — <span class="mono">GET /api/monitor/summary</span>, <span class="mono">/sessions</span> and the <span class="mono">/events</span> socket. A token is no one's account and can change nothing; send it as <span class="mono">Authorization: Bearer jsm_…</span>. Several can be live at once, and <b>Revoke</b> stops one on its next request.</p>
+              <p class="hint" style="margin:0 0 12px">For a monitoring tool (the Home Assistant integration) to watch this server read-only — <span class="mono">GET /api/monitor/summary</span>, <span class="mono">/sessions</span> and the <span class="mono">/events</span> socket. A token is no one's account and can change nothing; send it as <span class="mono">Authorization: Bearer jsm_…</span>. Several can be live at once, and <b>Revoke</b> stops one on its next request. <a href="https://github.com/jeggy/jellystructure/blob/main/specs/plan.md" target="_blank" rel="noopener" id="montok-docs">The routes, frames and examples</a> are under <i>Monitor</i> in <span class="mono">specs/plan.md</span>.</p>
               <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
                 <div class="field" style="flex:1;min-width:160px;margin:0">
                   <label>Token name</label>

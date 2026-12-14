@@ -69,6 +69,7 @@ import dev.jellystructure.arr.ArrRescanService
 import dev.jellystructure.server.routes.acquisitionRoutes
 import dev.jellystructure.server.routes.remoteRoutes
 import dev.jellystructure.server.routes.apiKeyManagementRoutes
+import dev.jellystructure.server.routes.monitorRoutes
 import dev.jellystructure.server.routes.monitorTokenManagementRoutes
 import dev.jellystructure.server.routes.webhookRoutes
 import dev.jellystructure.server.routes.subtitleCheckRoutes
@@ -197,6 +198,7 @@ fun startServer(
     sessionBridge: dev.jellystructure.tv.JellyfinSessionBridge,
     apiKeyStore: dev.jellystructure.auth.ApiKeyStore,
     monitorTokenStore: dev.jellystructure.auth.MonitorTokenStore,   // DEB-8533
+    monitorHub: dev.jellystructure.monitor.MonitorHub,   // DEB-8533 (FR-7–FR-14)
     realtimeIngest: dev.jellystructure.media.RealtimeIngestService,
     dirtyItemStore: dev.jellystructure.media.DirtyItemStore,
     fdWatchdog: dev.jellystructure.ops.FdWatchdog,
@@ -367,7 +369,7 @@ fun startServer(
         val monitorLimiter = dev.jellystructure.auth.LoginRateLimiter(maxAttempts = 60)
         installAuthPlugin(sessionService, validateDeviceToken = { token, appVersion, platform -> deviceService.validateDeviceToken(token, appVersion, platform) }, validateApiKey = { apiKeyStore.validate(it) },
             validateSeatToken = { token -> supportService?.checkSeatToken(token) ?: dev.jellystructure.auth.SeatTokenCheck.Invalid },
-            validateMonitorToken = { monitorTokenStore.validate(it) }, monitorLimiter = monitorLimiter,
+            validateMonitorToken = { monitorTokenStore.validate(it) }, monitorLimiter = monitorLimiter, monitorSocketsFull = { monitorHub.socketsFull(it) },
             corsOriginFor = { path, origin -> admittedCorsOrigin(path, origin, corsOrigins) })
 
         // Security fix (2026-08-02 review, finding H4) — shared between /api/auth/login and
@@ -732,7 +734,8 @@ fun startServer(
                 jobsRoutes(mediaJobQueue)
                 remoteRoutes(deviceService, tvEventBus, mediaStore, apiKeyStore, screenPairingService, playPushResolver)
                 apiKeyManagementRoutes(apiKeyStore)
-                monitorTokenManagementRoutes(monitorTokenStore)   // DEB-8533
+                monitorTokenManagementRoutes(monitorTokenStore, monitorHub)   // DEB-8533
+                monitorRoutes(monitorHub)   // DEB-8533 (FR-12–FR-14)
                 webhookRoutes(configStore, jellyfinClient, realtimeIngest, appScope, dirtyItemStore)
                 subtitleCheckWiring?.let { w -> subtitleCheckRoutes(configStore, w.db, mediaStore, w.checks, w.steering, w.hook, w.advisor, settleDashboard = { dashboardService.settleAfterAction() }) }
                 musicPipeline?.let { musicRoutes(configStore, it, appScope, mediaJobQueue, jellyfinClient, publishQueue, { mediaStore.allItems() }, jsTagStore, imageProxyService) }   // Phases 276–278 (+ 307)
@@ -1014,6 +1017,8 @@ fun startServer(
     }
     return {
         broadcaster.closeAll()
+        // DEB-8533 (FR-14) — a monitor client is told the server is restarting (1012) and comes back to a fresh snapshot.
+        monitorHub.closeAll(dev.jellystructure.monitor.MONITOR_CLOSE_RESTART, "server_restarting")
         engine.stop(1_000L, 5_000L)
         appScope.cancel()
         Logger.info("Server stopped")
