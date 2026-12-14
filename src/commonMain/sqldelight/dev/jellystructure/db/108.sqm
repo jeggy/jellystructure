@@ -1,0 +1,4 @@
+-- DEB-8550 (DEB-4541 FR-8) — when a failed start wrote this device's stall hold (epoch SECONDS), kept beside `stalled_at`: the hold comes from
+-- a failed start exactly while `start_failed_at` equals `stalled_at`, and a later stall, hand-over or proof moves or clears one of them. NULL = none.
+-- Must stay byte-for-byte in sync with StreamRecord.sq's CREATE TABLE (the SQLDelight-migration rule).
+ALTER TABLE device_stream_record ADD COLUMN start_failed_at INTEGER;

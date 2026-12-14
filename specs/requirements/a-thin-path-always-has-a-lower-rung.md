@@ -445,6 +445,9 @@ Two gaps turn that into a failure the viewer sees and that comes back every time
   line FR-1 already writes reads `video copy → our ladder (stall hold)` on the next start.
 - No wire change. The build chooses whether the failure's time is read from the device's QoE rows (`start_failure_status`,
   `updated_at`) or kept on the record. A record column is a migration, so it is the build's call to make and say.
+  *Built (DEB-8550):* kept on the record, as `device_stream_record.start_failed_at` (108.sqm). The hold comes from a failed start
+  while `start_failed_at` equals `stalled_at`, so a later stall, hand-over or proof ends it without a second write. A QoE row is
+  rewritten by the next report of the same play, so it could not say when the failure was.
 
 ### FR-9 — A cast that gets nothing in 20 s gives up the stream that has no lower rung
 

@@ -24,6 +24,9 @@ object CastRecovery {
     /** FR-5 — Shaka resumes (and starts) once this many seconds are buffered. */
     const val RESUME_BUFFER_SEC = 4
 
+    /** DEB-4541 FR-9 — a load with no first frame and no media segment this long after its `LOAD`, on a stream with no lower rung, is given up (the Shaka request timeout below). */
+    const val NO_START_GIVE_UP_MS = 20_000L
+
     /** FR-3 and FR-4 — values passed to Shaka, in its units (milliseconds for timeout and base delay). */
     val shakaRetryParameters = CastShakaRetryParameters(
         maxAttempts = 5,
@@ -135,6 +138,26 @@ fun castShouldAskForLadder(masterRungsBps: List<Long>, playingBps: Long?, stalls
     return last.durationMs >= 4_000L || delivery.dropLast(1).any {
         last.afterFirstFrameMs - it.afterFirstFrameMs in 0L..120_000L
     }
+}
+
+/** DEB-4541 FR-9 — what the receiver does, in order, when a load gets nothing: the attempt's failure report first, then the ladder ask. */
+enum class CastGiveUpStep { POST_FAILURE_REPORT, ASK_LADDER }
+
+/**
+ * DEB-4541 FR-9 (DEB-8550) — a play with no first frame and no media segment fetched [CastRecovery.NO_START_GIVE_UP_MS] after its `LOAD`,
+ * whose master lists no rung below the one it is on (a single variant, or the lowest rung already), ends that attempt and asks for a restream
+ * at the same position instead of waiting out Shaka's retries. The steps are in order: the attempt's final QoE report with
+ * `start_failure_status = -1` (the server's FR-8 writes the hold from it), then FR-4's `stall_to_ladder` ask. Empty = do nothing: too early
+ * (19.9 s), a first frame or a segment already seen, a master with a lower rung (Shaka and FR-7 have it), a master not read, or an ask already
+ * made for this item ([alreadyAsked]: once per item, so a same-stream answer is never asked again).
+ */
+fun castUnstartedGiveUp(
+    masterRungsBps: List<Long>, playingBps: Long?, sinceLoadMs: Long, firstFrameSeen: Boolean, segmentsFetched: Int, alreadyAsked: Boolean,
+): List<CastGiveUpStep> {
+    if (alreadyAsked || firstFrameSeen || segmentsFetched > 0 || sinceLoadMs < CastRecovery.NO_START_GIVE_UP_MS || masterRungsBps.isEmpty()) return emptyList()
+    val playing = playingBps ?: masterRungsBps.singleOrNull() ?: return emptyList()
+    if (masterRungsBps.any { it > 0 && it < playing }) return emptyList()
+    return listOf(CastGiveUpStep.POST_FAILURE_REPORT, CastGiveUpStep.ASK_LADDER)
 }
 
 /** DEB-4543 FR-6 — a failed load names its HTTP status when Shaka has one, otherwise -1. */

@@ -732,6 +732,8 @@ fun Route.tvRoutes(
         val req = runCatching { call.receive<PlaybackQoeReport>() }.getOrNull()
         // DEB-2205 (FR-3, FR-4) — a hand-over's facts are written before this answers: the client restreams once it has the answer.
         if (req != null) runCatching { playbackService.recordHandoverFacts(device, req) }
+        // DEB-8550 (DEB-4541 FR-8) — so is a failed start's stall hold: the receiver restreams on this answer.
+        if (req != null) runCatching { playbackService.recordStartFailure(device, req) }
         if (req != null) playbackService.recordQoe(device, req)
         call.respond(mapOf("status" to "ok"))
     }

@@ -782,7 +782,7 @@ class PlaybackService(
             val before = store.get(device.deviceId) ?: StreamRecord()
             var after = before
             report.stalledBps?.takeIf { it > 0 }?.let { bps ->
-                if (after.stalledBps != bps || !fresh(after.stalledAt, now, STALL_HOLD_SEC)) after = after.copy(stalledBps = bps, stalledAt = now)
+                if (after.stalledBps != bps || !fresh(after.stalledAt, now, STALL_HOLD_SEC)) after = after.copy(stalledBps = bps, stalledAt = now, startFailedAt = null)
             }
             report.decodeFailedCodec?.let { named ->
                 val family = videoFamilyOf(named) ?: file.first
@@ -796,8 +796,54 @@ class PlaybackService(
         }
     }
 
+    /**
+     * DEB-8550 (DEB-4541 FR-8) — a start that never reached a frame (`start_failure_status = -1`) holds the device to the floor: its stall hold
+     * is written **before the route answers the post**, as a hand-over's facts are, so a restream that follows within milliseconds sees it.
+     * The stream the start was on is the report's own `variant_bandwidth_bps`, else its `start_variant_bps`, else the stream this server served
+     * for that start ([servedStreams]: a copy's bitrate or the start rung's `BANDWIDTH`), else the device's take. The failure's time is kept on the
+     * record (`start_failed_at`, 108.sqm), not read back from the QoE rows: a later report of the same play rewrites its row.
+     */
+    suspend fun recordStartFailure(device: DeviceData, report: PlaybackQoeReport) {
+        if (report.startFailureStatus != -1) return
+        val store = streamRecords ?: return
+        val now = nowMs() / 1000
+        val fault = serverFaults.lastFor(device.deviceId)
+        recordMutex.withLock {
+            val before = store.get(device.deviceId) ?: StreamRecord()
+            val on = report.variantBandwidthBps?.takeIf { it > 0 } ?: report.startVariantBps?.takeIf { it > 0 }
+                ?: servedStreams.value[PlaybackKey(device.deviceId, report.itemId)] ?: takeOf(device)
+            val after = foldStartFailure(before, report.startFailureStatus, on, fault, now)
+            if (after != before) {
+                store.put(device.deviceId, after, now)
+                logRecordChange(device, before, after)
+            }
+        }
+    }
+
+    /** DEB-8550 (FR-8) — the stream (`BANDWIDTH` units) this server last served each (device, item) start: a video copy's bitrate, or our ladder's start rung. */
+    private val servedStreams = kotlin.concurrent.AtomicReference<Map<PlaybackKey, Long>>(emptyMap())
+
+    private fun noteServedStream(device: DeviceData?, itemId: String, bps: Long?) {
+        device ?: return
+        val key = PlaybackKey(device.deviceId, itemId)
+        while (true) {
+            val old = servedStreams.value
+            val next = (if (bps != null && bps > 0) old + (key to bps) else old - key).let { m -> if (m.size > 200) m.entries.drop(m.size - 200).associate { it.toPair() } else m }
+            if (servedStreams.compareAndSet(old, next)) return
+        }
+    }
+
+    /** DEB-8550 (FR-8) — the start budget while [device]'s live stall hold comes from a failed start (see [failedStartBudget]); null otherwise. */
+    private fun failedStartBudgetOf(device: DeviceData?): Long? {
+        device ?: return null
+        val q = qoeMeasurementOf(device.deviceId)
+        return failedStartBudget(recordOf(device), nowMs() / 1000, q?.first, q?.second)
+    }
+
     private suspend fun logRecordChange(device: DeviceData, before: StreamRecord, after: StreamRecord) {
-        if (after.stalledAt != before.stalledAt && after.stalledBps != null)
+        if (after.startFailedAt != before.startFailedAt && after.startFailedAt != null && after.stalledBps != null)
+            Logger.info("record: device=${device.deviceId} start failed on ${after.stalledBps / 1000}k → stall hold, floor start (DEB-8548 FR-8)", "tv")
+        else if (after.stalledAt != before.stalledAt && after.stalledBps != null)
             Logger.info("record: device=${device.deviceId} stalled on ${after.stalledBps / 1000}k — holds ×0.8 for 1 h (309, DEB-3104)", "tv")
         if (after.provenBps != before.provenBps && after.provenBps != null)
             Logger.info("record: device=${device.deviceId} proved ${after.provenBps / 1000}k (309)", "tv")
@@ -907,6 +953,7 @@ class PlaybackService(
             val copyAudioBps = queryParam(master, "AudioBitrate")?.toLongOrNull() ?: ticket.audioStreamIndex?.let { audioBps[it] } ?: 192_000L
             val copyVideoBps = sourceVideoBps ?: localFile?.tracks?.firstOrNull { it.kind == dev.jellystructure.model.TrackKind.VIDEO }?.videoBitrate?.toLong()
             val route = videoCopyRoute(take, copyVideoBps?.let { it + copyAudioBps }, stallHold, belowBandwidthBps)
+            noteServedStream(device, jellyfinId, copyVideoBps?.let { it + copyAudioBps })   // DEB-8550 (FR-8) — what a failed start of this play was on
             Logger.info("playback: item=$jellyfinId ${route.text} (DEB-4541 FR-1)", "tv")
             copyToLadder = route.toLadder
         }
@@ -922,7 +969,8 @@ class PlaybackService(
             val (plan, why) = if (notOurEncoder) null to "the player could not play ours"
             else if (file == null) null to "file not on this server's disk"
             else encoder.planFor(ourCaps, deviceKind, file.first, file.encoderMs, file.tracks, ticket.audio, ticket.audioStreamIndex,
-                takeBps = take, noRecord = take == null, sourceVideoRange = sourceVideoRange,
+                // DEB-8550 (DEB-4541 FR-8) — while the stall hold comes from a failed start, the start is the floor or 0.7 × a measurement taken since.
+                takeBps = failedStartBudgetOf(device) ?: take, noRecord = take == null, sourceVideoRange = sourceVideoRange,
                 burnSubtitleOrder = burnSubtitleOrder, burnRequested = burnRequested || (ticket.burnedSubtitleIndex != null && burnSubtitleOrder == null),
                 subtitles = encoderSubtitlesOf(ticket, jellyfinBase, jellyfinId, token), platform = device?.platform,
                 forDevice = device?.deviceId, forItem = jellyfinId,
@@ -944,6 +992,7 @@ class PlaybackService(
                 }
                 val audioPeak = plan.audio.maxOfOrNull { audioBitrate(it) } ?: 0L
                 val startStream = rungBandwidth(plan.rungs[plan.startRung], audioPeak)
+                noteServedStream(device, jellyfinId, startStream)   // DEB-8550 (FR-8)
                 Logger.info("playback: item=$jellyfinId encoder=ours ${plan.codec}${if (plan.keepsHdr) " HDR" else ""} " +
                     "rungs=${plan.rungs.joinToString("/") { "${it.height}p@${it.videoBps / 1000}k" }} start=${plan.startRung} " +
                     "audio=${plan.audio.size} subs=${plan.subtitles.size}${if (plan.burnSubtitleOrder != null) " burn-in" else ""} ${plan.mux} card=${plan.cudaDevice}" +

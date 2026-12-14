@@ -24,6 +24,8 @@ data class StreamRecord(
     val stalledAt: Long? = null,
     /** DEB-2205 (FR-3) — per video codec family, the decode this device has shown it does NOT reach (see [DecodeFailure]). */
     val decodeFailed: Map<String, DecodeFailure> = emptyMap(),
+    /** DEB-8550 (DEB-4541 FR-8) — when a failed start wrote the stall hold: the hold comes from a failed start while this equals [stalledAt]. */
+    val startFailedAt: Long? = null,
 )
 
 /**
@@ -297,7 +299,7 @@ internal fun foldRecord(record: StreamRecord, holdIn: HoldState?, sample: Record
         } ?: false
         if (newCounting.isNotEmpty() && !serverCaused) {
             val on = newCounting.last().variantBps?.takeIf { it > 0 } ?: sample.variantBps
-            if (on != null && on > 0) rec = rec.copy(stalledBps = on, stalledAt = now)
+            if (on != null && on > 0) rec = rec.copy(stalledBps = on, stalledAt = now, startFailedAt = null)
         }
         // Any new stall: the hold starts again from here.
         return rec to HoldState(sample.variantBps, now, sample.stalls.size, last)
@@ -314,9 +316,38 @@ internal fun foldRecord(record: StreamRecord, holdIn: HoldState?, sample: Record
         if (provenStill == null || v >= provenStill) rec = rec.copy(provenBps = v, provenAt = now)
         // A proof newer than the last stall, at or above the stalled stream, ends that stall's cap (trust regained).
         val stalledOn = rec.stalledBps
-        if (stalledOn != null && v >= stalledOn) rec = rec.copy(stalledBps = null, stalledAt = null)
+        if (stalledOn != null && v >= stalledOn) rec = rec.copy(stalledBps = null, stalledAt = null, startFailedAt = null)
     }
     return rec to hold
+}
+
+/** DEB-8550 (DEB-4541 FR-8) — the start budget of a failed-start hold with no real measurement taken after the failure: below every rung, so the lowest listed one starts. */
+internal const val FAILED_START_FLOOR_BPS = 1L
+
+/**
+ * DEB-8550 (DEB-4541 FR-8) — a start that never reached a frame (`start_failure_status = -1`) holds the device to the floor: its stall hold
+ * ([StreamRecord.stalledBps] = the stream the start was on [streamBps], `stalled_at` = [now]) is written, as a stall's would be. Nothing is
+ * written for any other status (a 4xx is a refused request, a 5xx the server's), for an unknown stream, or inside [SERVER_FAULT_WINDOW_SEC]
+ * of a server fault (DEB-3104's rule for stalls: [serverFaultAt] is when the server last restarted, restarted this device's stream or 503'd it).
+ */
+internal fun foldStartFailure(record: StreamRecord, status: Int?, streamBps: Long?, serverFaultAt: Long?, now: Long): StreamRecord {
+    if (status != -1 || streamBps == null || streamBps <= 0) return record
+    if (serverFaultAt != null && now - serverFaultAt in 0..SERVER_FAULT_WINDOW_SEC) return record
+    return record.copy(stalledBps = streamBps, stalledAt = now, startFailedAt = now)
+}
+
+/**
+ * DEB-8550 (DEB-4541 FR-8) — where a start starts while the device's live stall hold comes from a failed start: 0.7 × the newest real
+ * measurement taken **after** the failure, else [FAILED_START_FLOOR_BPS] (the lowest listed rung). The take, the proof and any measurement
+ * older than the failure do not choose it (the failed start read the home measurement; a hold of 0.8 × the failed stream would start the
+ * ladder as high as that stream and fail the same way). Null when no failed-start hold is live: [startFailedAt] must equal [stalledAt]
+ * (a later stall or hand-over moves it) and be inside [STALL_HOLD_SEC].
+ */
+internal fun failedStartBudget(record: StreamRecord?, now: Long, qoeMeasuredBps: Long? = null, qoeMeasuredAt: Long? = null): Long? {
+    val failedAt = record?.startFailedAt ?: return null
+    if (record.stalledAt != failedAt || (record.stalledBps ?: 0L) <= 0 || !fresh(failedAt, now, STALL_HOLD_SEC)) return null
+    val after = newestMeasurement(record, now, qoeMeasuredBps, qoeMeasuredAt)?.takeIf { it.second > failedAt } ?: return FAILED_START_FLOOR_BPS
+    return (after.first * THROUGHPUT_HEADROOM).roundToLong().coerceAtLeast(FAILED_START_FLOOR_BPS)
 }
 
 /** 309 (FR-309-1) — the record, one row per device. */
@@ -327,14 +358,14 @@ class StreamRecordStore(private val db: JellystructureDb) {
 
     fun put(deviceId: String, r: StreamRecord, now: Long) {
         val (failedBps, failedCodec, failedAt) = encodeDecodeFailed(r.decodeFailed)
-        queries.upsert(deviceId, r.provenBps, r.provenAt, r.measuredBps, r.measuredAt, r.stalledBps, r.stalledAt, now, failedBps, failedCodec, failedAt)
+        queries.upsert(deviceId, r.provenBps, r.provenAt, r.measuredBps, r.measuredAt, r.stalledBps, r.stalledAt, now, failedBps, failedCodec, failedAt, r.startFailedAt)
     }
 
     fun all(): Map<String, StreamRecord> = queries.all().executeAsList().associate { it.device_id to it.toRecord() }
 }
 
 private fun Device_stream_record.toRecord() = StreamRecord(proven_bps, proven_at, measured_bps, measured_at, stalled_bps, stalled_at,
-    parseDecodeFailed(decode_failed_bps, decode_failed_codec, decode_failed_at))
+    parseDecodeFailed(decode_failed_bps, decode_failed_codec, decode_failed_at), start_failed_at)
 
 /**
  * DEB-3104 (FR-7) — when this server last did something a viewer would feel as a stall that is not the path's: it started (every stream

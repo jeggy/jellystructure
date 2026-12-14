@@ -204,4 +204,35 @@ class CastRecoveryTest {
         sendAt(h, 5_000, CastHeldKind.REPORT, 200)
         assertEquals(CastHeldStep.Done, h.step(5_000))
     }
+
+    // DEB-4541 FR-9 (DEB-8550) — a load that gets nothing for 20 s, on a master with no lower rung.
+    private val bothSteps = listOf(CastGiveUpStep.POST_FAILURE_REPORT, CastGiveUpStep.ASK_LADDER)
+
+    @Test fun `FR-9 — no first frame and no segment at 20 s on a single-variant master gives up once with the report before the ask`() {
+        assertEquals(bothSteps, castUnstartedGiveUp(listOf(24_000_000), 24_000_000, 20_000, firstFrameSeen = false, segmentsFetched = 0, alreadyAsked = false))
+        assertEquals(bothSteps, castUnstartedGiveUp(listOf(24_000_000), null, 25_000, false, 0, false), "the only rung is the one playing")
+        assertEquals(CastGiveUpStep.POST_FAILURE_REPORT, castUnstartedGiveUp(listOf(24_000_000), null, 25_000, false, 0, false).first())
+    }
+
+    @Test fun `FR-9 — at 19_9 s it does not`() {
+        assertEquals(emptyList(), castUnstartedGiveUp(listOf(24_000_000), 24_000_000, 19_900, false, 0, false))
+    }
+
+    @Test fun `FR-9 — one segment fetched or a first frame seen is a start that is under way`() {
+        assertEquals(emptyList(), castUnstartedGiveUp(listOf(24_000_000), 24_000_000, 30_000, false, 1, false))
+        assertEquals(emptyList(), castUnstartedGiveUp(listOf(24_000_000), 24_000_000, 30_000, true, 0, false))
+    }
+
+    @Test fun `FR-9 — a master with a lower rung is left to Shaka and the lowest rung of a ladder is not`() {
+        assertEquals(emptyList(), castUnstartedGiveUp(listOf(6_000_000, 2_000_000, 600_000), 6_000_000, 30_000, false, 0, false))
+        assertEquals(bothSteps, castUnstartedGiveUp(listOf(6_000_000, 2_000_000, 600_000), 600_000, 30_000, false, 0, false), "the lowest rung has none below")
+    }
+
+    @Test fun `FR-9 — once per item so a same-stream answer is never asked again`() {
+        assertEquals(emptyList(), castUnstartedGiveUp(listOf(24_000_000), 24_000_000, 30_000, false, 0, alreadyAsked = true))
+    }
+
+    @Test fun `FR-9 — a master that has not been read asks nothing`() {
+        assertEquals(emptyList(), castUnstartedGiveUp(emptyList(), null, 30_000, false, 0, false))
+    }
 }

@@ -722,4 +722,21 @@ class EncoderPlanTest {
         // A cap on a start that is already the top rung holds nothing.
         assertNull(heldByReasons(4, 4, 0, 0, adaptive = true, noRecord = false, stallCapped = true))
     }
+
+    // DEB-8550 (DEB-4541 FR-8) — a failed-start hold's start rung: the floor, or the best rung within 0.7 × a measurement taken since.
+    @Test fun `FR-8 — a failed-start hold with no measurement since starts on the lowest listed rung`() {
+        val take = FAILED_START_FLOOR_BPS
+        val rungs = encoderRungs(EncoderCodec.HEVC, 3840, 2160, 24_400_000, null, floorFirst = floorFirst(take, stallHold = true), takeBps = take, audioPeakBps = 192_000)
+        val start = startRungFor(rungs, 192_000, take, noRecord = false)
+        assertEquals(rungs.lastIndex, start, "the lowest listed rung")
+        assertTrue(rungs[start].videoBps <= 600_000, "a floor rung: ${rungs.map { "${it.height}p@${it.videoBps}" }}")
+    }
+
+    @Test fun `FR-8 — a failed-start hold with a 50 Mb s measurement since starts on the best rung within 35 Mb s`() {
+        val take = 35_000_000L
+        val rungs = encoderRungs(EncoderCodec.HEVC, 3840, 2160, 60_000_000, null, floorFirst = floorFirst(take, stallHold = true), takeBps = take, audioPeakBps = 192_000)
+        val start = startRungFor(rungs, 192_000, take, noRecord = false)
+        assertTrue(rungBandwidth(rungs[start], 192_000) <= take, "within 35 Mb/s")
+        assertTrue(start == 0 || rungBandwidth(rungs[start - 1], 192_000) > take, "and the best one that is: ${rungs.map { "${it.height}p@${it.videoBps}" }}")
+    }
 }

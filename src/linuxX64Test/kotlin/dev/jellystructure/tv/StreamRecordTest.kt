@@ -193,6 +193,82 @@ class StreamRecordTest {
         assertEquals(4_400_000, row.startVariantBps)
         assertEquals("ours", row.encoder)
     }
+
+    // DEB-8550 (DEB-4541 FR-8) — a failed start holds the device to the floor.
+    private val home = StreamRecord(provenBps = 6_190_000, provenAt = 900, measuredBps = 82_800_000, measuredAt = 950)
+
+    @Test fun `FR-8 — a start that failed with -1 on a copy at 24 Mb s writes the stall hold`() {
+        val after = foldStartFailure(home, status = -1, streamBps = 24_000_000, serverFaultAt = 0, now = 1_000)
+        assertEquals(24_000_000, after.stalledBps)
+        assertEquals(1_000, after.stalledAt)
+        assertEquals(1_000, after.startFailedAt)
+        assertTrue(stallCapOf(after, 1_001) != null, "a live stall hold")
+        assertEquals(19_200_000, stallCapOf(after, 1_001), "0.8 × the failed stream")
+    }
+
+    @Test fun `FR-8 — a 404 and a 503 and an unknown stream and a status-less report write nothing`() {
+        for (status in listOf(404, 503, 401, 500, null))
+            assertEquals(home, foldStartFailure(home, status, 24_000_000, 0, 1_000), "status $status")
+        assertEquals(home, foldStartFailure(home, -1, null, 0, 1_000))
+        assertEquals(home, foldStartFailure(home, -1, 0, 0, 1_000))
+    }
+
+    @Test fun `FR-8 — a -1 inside the server-fault window writes nothing and one just outside writes`() {
+        assertEquals(home, foldStartFailure(home, -1, 24_000_000, serverFaultAt = 1_000 - SERVER_FAULT_WINDOW_SEC, now = 1_000))
+        assertEquals(home, foldStartFailure(home, -1, 24_000_000, serverFaultAt = 990, now = 1_000))
+        assertEquals(24_000_000, foldStartFailure(home, -1, 24_000_000, serverFaultAt = 1_000 - SERVER_FAULT_WINDOW_SEC - 1, now = 1_000).stalledBps)
+    }
+
+    @Test fun `FR-8 — a proof at or above the failed stream still clears the hold and one under it does not`() {
+        val failed = foldStartFailure(home, -1, 24_000_000, 0, now = 1_000)
+        val sample = { bps: Long -> RecordSample(bps, emptyList(), perItem = true) }
+        // The hold began after the failure: a 2 min hold at 30 Mb/s proves it and clears the stall (and the failed-start mark with it).
+        val (r1, h1) = foldRecord(failed, null, sample(30_000_000), now = 1_010)
+        val (r2, _) = foldRecord(r1, h1, sample(30_000_000), now = 1_010 + PROOF_HOLD_SEC)
+        assertEquals(30_000_000, r2.provenBps)
+        assertNull(r2.stalledBps); assertNull(r2.stalledAt); assertNull(r2.startFailedAt)
+        val (u1, uh1) = foldRecord(failed, null, sample(2_000_000), now = 1_010)
+        val (u2, _) = foldRecord(u1, uh1, sample(2_000_000), now = 1_010 + PROOF_HOLD_SEC)
+        assertEquals(24_000_000, u2.stalledBps, "a proof under the failed stream leaves the hold")
+        assertEquals(1_000, u2.startFailedAt)
+    }
+
+    @Test fun `FR-8 — a later stall takes the hold over from the failed start`() {
+        val failed = foldStartFailure(home, -1, 24_000_000, 0, now = 1_000)
+        val stalled = RecordSample(2_000_000, listOf(stall(after = 20_000, ms = 3_000, variant = 2_000_000)), perItem = true)
+        val (r, _) = foldRecord(failed, null, stalled, now = 1_100)
+        assertEquals(2_000_000, r.stalledBps)
+        assertNull(r.startFailedAt)
+        assertNull(failedStartBudget(r, 1_101), "the hold is a stall's now: the start rung is the ordinary one")
+    }
+
+    @Test fun `FR-8 — the start budget is the floor with no measurement since the failure and 0 7 × a newer one`() {
+        val failed = foldStartFailure(home, -1, 24_000_000, 0, now = 1_000)
+        // The 82.8 Mb/s measurement is older than the failure, the proof is 6.19: neither chooses.
+        assertEquals(FAILED_START_FLOOR_BPS, failedStartBudget(failed, 1_300))
+        assertEquals(FAILED_START_FLOOR_BPS, failedStartBudget(failed, 1_300, qoeMeasuredBps = 82_800_000, qoeMeasuredAt = 999))
+        assertEquals(FAILED_START_FLOOR_BPS, failedStartBudget(failed, 1_300, qoeMeasuredBps = 82_800_000, qoeMeasuredAt = 1_000), "the failure's own second is not after it")
+        assertEquals(35_000_000, failedStartBudget(failed, 1_300, qoeMeasuredBps = 50_000_000, qoeMeasuredAt = 1_200))
+        // A measurement from the probe counts as well, and the lower of two is not chosen over the newest.
+        val probed = failed.copy(measuredBps = 3_000_000, measuredAt = 1_250)
+        assertEquals(2_100_000, failedStartBudget(probed, 1_300, qoeMeasuredBps = 50_000_000, qoeMeasuredAt = 1_200))
+    }
+
+    @Test fun `FR-8 — no failed-start hold is no budget and the hold runs out after an hour`() {
+        assertNull(failedStartBudget(null, 1_000))
+        assertNull(failedStartBudget(home, 1_000))
+        assertNull(failedStartBudget(home.copy(stalledBps = 24_000_000, stalledAt = 900), 1_000), "a plain stall hold is not a failed start's")
+        val failed = foldStartFailure(home, -1, 24_000_000, 0, now = 1_000)
+        assertEquals(FAILED_START_FLOOR_BPS, failedStartBudget(failed, 1_000 + STALL_HOLD_SEC))
+        assertNull(failedStartBudget(failed, 1_000 + STALL_HOLD_SEC + 1))
+    }
+
+    @Test fun `FR-8 — the record keeps start_failed_at across a store round trip`() {
+        val store = StreamRecordStore(db)
+        store.put("tv", foldStartFailure(home, -1, 24_000_000, 0, now = 1_000), now = 1_000)
+        assertEquals(1_000, store.get("tv")!!.startFailedAt)
+        assertEquals(24_000_000, store.get("tv")!!.stalledBps)
+    }
 }
 
 /** 313d (FR-313-6) — the picked image subtitle's place among the file's own subtitle streams (what `0:s:N` names). */
@@ -316,4 +392,5 @@ class EmbeddedSubtitleOrderTest {
         assertEquals(900, faults.lastFor("tv"))
         assertEquals(500, faults.lastFor("phone"))
     }
+
 }

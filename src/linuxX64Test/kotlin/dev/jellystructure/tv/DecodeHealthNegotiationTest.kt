@@ -175,6 +175,37 @@ class DecodeHealthNegotiationTest {
         assertEquals(600_000L, records.get(tv.deviceId)!!.stalledBps)
     }
 
+    /**
+     * DEB-8550 (DEB-4541 FR-8) — the lab's case: a device proven at home (6.19 Mb/s, measured 82.8 Mb/s since) posts a start that failed with -1.
+     * The route's write is made before it answers: the next start's copy goes to our ladder, and no 4xx/5xx report does.
+     */
+    @Test fun `a failed start writes the stall hold before the post answers and the copy then goes to our ladder`() = rig("startfail") { service, _, records ->
+        val tv = device("tv-startfail")
+        service.serverFaults = ServerFaults(0)
+        val now = kotlin.time.Clock.System.now().epochSeconds
+        records.put(tv.deviceId, StreamRecord(provenBps = 6_190_000, provenAt = now - 900, measuredBps = 82_800_000, measuredAt = now - 800), now - 800)
+        val copy = 24_426_000L
+        assertFalse(videoCopyRoute(service.takeOf(tv), copy, stallHold = service.stallHoldAfterReports(tv)).toLadder, "the home measurement sends the copy as it did")
+        for (status in listOf(404, 503))
+            service.recordStartFailure(tv, PlaybackQoeReport(itemId = "film", perItem = true, startFailureStatus = status, variantBandwidthBps = copy))
+        assertNull(records.get(tv.deviceId)!!.startFailedAt, "a 4xx or a 5xx is no thin path")
+        service.recordStartFailure(tv, PlaybackQoeReport(itemId = "film", perItem = true, startFailureStatus = -1, variantBandwidthBps = copy))
+        val rec = records.get(tv.deviceId)!!
+        assertEquals(copy, rec.stalledBps)
+        assertEquals(rec.stalledAt, rec.startFailedAt)
+        val route = videoCopyRoute(service.takeOf(tv), copy, stallHold = service.stallHoldAfterReports(tv))
+        assertEquals("video copy → our ladder (stall hold)", route.text)
+        assertEquals(FAILED_START_FLOOR_BPS, failedStartBudget(rec, rec.stalledAt!! + 300), "no measurement taken since: the floor starts")
+    }
+
+    @Test fun `a failed start inside the server-fault window writes nothing`() = rig("startfaulted") { service, _, records ->
+        val tv = device("tv-startfaulted")
+        service.serverFaults = ServerFaults(0)
+        service.serverFaults.note(tv.deviceId, kotlin.time.Clock.System.now().epochSeconds - 30)
+        service.recordStartFailure(tv, PlaybackQoeReport(itemId = "film", perItem = true, startFailureStatus = -1, variantBandwidthBps = 24_000_000))
+        assertNull(records.get(tv.deviceId))
+    }
+
     @Test fun `a hand-over ticket starts where the player will switch and an ordinary restream where it is`() = rig("handover") { service, _, _ ->
         val tv = device("tv-handover")
         val caps = stueTv.copy(reportsDecodeHealth = true)

@@ -16,15 +16,17 @@ CREATE TABLE device_stream_record (
     -- parallel comma-separated lists (families / failed video bits per second / epoch SECONDS). NULL = none. 87.sqm.
     decode_failed_bps TEXT,
     decode_failed_codec TEXT,
-    decode_failed_at TEXT
+    decode_failed_at TEXT,
+    -- DEB-8550 (DEB-4541 FR-8) — when a failed start wrote the stall hold (epoch SECONDS); the hold comes from a failed start while this equals stalled_at. NULL = none. 108.sqm.
+    start_failed_at INTEGER
 );
 
 get:
 SELECT * FROM device_stream_record WHERE device_id = :device_id;
 
 upsert:
-INSERT OR REPLACE INTO device_stream_record(device_id, proven_bps, proven_at, measured_bps, measured_at, stalled_bps, stalled_at, updated_at, decode_failed_bps, decode_failed_codec, decode_failed_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO device_stream_record(device_id, proven_bps, proven_at, measured_bps, measured_at, stalled_bps, stalled_at, updated_at, decode_failed_bps, decode_failed_codec, decode_failed_at, start_failed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 all:
 SELECT * FROM device_stream_record;

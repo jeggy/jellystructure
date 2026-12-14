@@ -22,6 +22,7 @@ import dev.jellystructure.shared.tv.CastRecovery
 import dev.jellystructure.shared.tv.CastRecoveryStep
 import dev.jellystructure.shared.tv.CastQoeCounters
 import dev.jellystructure.shared.tv.castShouldAskForLadder
+import dev.jellystructure.shared.tv.castUnstartedGiveUp
 import dev.jellystructure.shared.tv.castStartFailureStatus
 import dev.jellystructure.shared.tv.CastFrozenAction
 import dev.jellystructure.shared.tv.castFrozenAction
@@ -1908,6 +1909,7 @@ private class Receiver {
     private fun watchFrozenPicture() {
         if (current == null || music || radio != null || qoeItem == null || loading > 0) return
         val now = nowMs()
+        giveUpUnstartedLoad(now)
         val sampled = runCatching { ((playerManager.getCurrentTimeSec() as Number).toDouble() * 1_000).toLong() }.getOrNull()
             ?: return
         val pos = dev.jellystructure.shared.tv.castPositionAfterUpdate(positionMs, sampled)
@@ -1954,6 +1956,23 @@ private class Receiver {
                 stopSession(); failed()
             }
         }
+    }
+
+    /**
+     * DEB-4541 (FR-9, DEB-8550) — a film LOAD that has no first frame and no media segment 20 s on, on a master with no lower rung, is
+     * given up: its failure report (`-1`, which the server's FR-8 turns into a stall hold) goes first, then [recover] asks FR-4's
+     * `stall_to_ladder`, once per item. The rest of Shaka's retries (107 s on a copy no cap lets through) is not waited out.
+     */
+    private fun giveUpUnstartedLoad(now: Long) {
+        val item = qoeItem ?: return
+        if (qoeLoadAt <= 0 || paused || recoverJob?.isActive == true || recoveryFrom >= 0) return
+        val steps = castUnstartedGiveUp(frozenMasterRungs, qoeVariantBps ?: ticket?.startVariantBps, now - qoeLoadAt,
+            qoeEverPlayed || qoePlayed || qoeFirstFrameMs != null, qoeSegments, ladderAskedFor == item)
+        if (steps.isEmpty()) return
+        note("DEB-4541 FR-9: no first frame and no segment ${now - qoeLoadAt} ms after the LOAD, no lower rung — failure report, then a ladder")
+        qoeStartFailureStatus = castStartFailureStatus(false, null)
+        // [recover] posts the report (with the failure) and waits for its answer before it asks.
+        if (!recover("stall_to_ladder")) qoeStartFailureStatus = null
     }
 
     private fun finishFrozen(now: Long) {
