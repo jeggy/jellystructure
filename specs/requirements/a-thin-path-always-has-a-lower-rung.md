@@ -390,3 +390,118 @@ set closes on what the set reported before it stopped at 2026-11-29 12:25Z. On 1
 (`proven_bps` 5.8 Mb/s), and our encoder started its two ladder plays at 6.2 and 6.4 Mb/s instead of the 2.4 Mb/s floor rung it had before. The
 emulator leg with the 7 Mb/s cap and an uncapped control stays the proof. A viewer's Samsung that reports to prod is
 read the same way. `ravilo-on-a-samsung-tv-is-a-full-app.md`'s amendment of the same date carries the full rule.
+
+## Amendment 2026-12-14 (DEB-8548) — a failed start holds the device to the floor, and a start that gets nothing gives up the copy
+
+**What the lab showed** (DEB-7942, leg 2). A household Chromecast receiver was proven at 6.19 Mb/s on 12-01. Its last stall
+was on 12-07, and that hold had long run out. QA cast a 2160p HEVC film to it uncapped at 10:41Z. That control leg played on
+our encoder: the take was the proof, 6192k, which is under twice the file's ~24 Mb/s, so Jellyfin re-encoded and our ladder
+took the play. Its QoE posts then reported Shaka's LAN estimate, **82.8 Mb/s**. QA put a 0.8 Mb/s cap on the receiver and cast
+the same film at 10:57Z. The backend log reads:
+
+```
+playback start: device=… takes 57958k (measured 82797k) → cap 57958k (309)
+playback: item=… video copy kept (take 57958k ≥ 2 × copy 24426k) (DEB-4541 FR-1)
+playback: item=… no ladder: adaptive=true reencodes=false reasons=AudioChannelsNotSupported,DirectPlayError …
+playback: start failed device=… status=-1 segments=0 (DEB-4569 FR-6)
+```
+
+The receiver sat in `BUFFERING` for 107 s on Jellyfin's single stream, then hit Shaka 1003 and CAF 905, and the viewer saw an
+error. **The cap did not change the decision, and this was no FR-313-12 fallback.** The start read the newest measurement,
+which FR-309-13 lets replace every older one. That measurement was the control leg's, taken on the LAN 15 minutes earlier.
+Nothing measured the capped path before the start. This is the Faroes case exactly: a device that measured its path at home
+starts away from home on the home measurement.
+
+Two gaps turn that into a failure the viewer sees and that comes back every time:
+
+- **A failed start writes nothing.** FR-6 logs it, and `foldRecord` reads stalls only. A start that never reached a frame has
+  none. The record still reads `proven 6192k`, the measurement still reads 82.8 Mb/s, and no hold is live. The second try,
+  and every try after it, takes the same route to the same copy.
+- **The receiver waits out Shaka's retries on a stream that has no lower rung.** FR-4 asks for our ladder only after a
+  stall, and a stall needs a first frame. Before the first frame, nothing asks.
+
+### FR-8 — A failed start holds the device to the floor
+
+*Amends FR-1, FR-2 and FR-6.*
+
+- **The write.** A QoE report from any device with `startFailureStatus = -1` writes the device's stall hold (DEB-3093 FR-7):
+  `stalled_bps` is the stream the start was on, and `stalled_at` is now. The stream is the report's `variantBps` when it
+  carries one. Otherwise it is the stream the server served for that start: for a copy, the copy bitrate FR-1 computes, and
+  for our ladder, the start rung's `BANDWIDTH`. When neither is known, it is the device's take at that start. The write is
+  made before the route answers the post, as DEB-2205's hand-over writes are, so a restream that follows within milliseconds
+  sees it (`stallHoldAfterReports`).
+- **What does not write.** A status other than `-1` writes nothing. A 4xx is a refused request, not a thin path, and a 5xx is
+  the server's. A failure inside `SERVER_FAULT_WINDOW_SEC` of a server fault writes nothing either, by DEB-3104's rule for stalls.
+- **What the hold does.** It is a live stall hold, so FR-1 sends the next start's video copy to our ladder, and FR-2 makes
+  that ladder floor-first. It lasts as any stall hold does: 1 h, or until a proof at or above it, or until a newer real
+  measurement lifts it (`stallCapOf`).
+- **The start rung under a failed-start hold.** While the hold comes from a failed start, the start rung is the best listed
+  rung within **0.7 × the newest real measurement taken after the failure**, and the lowest listed rung when there is none.
+  The take, the proof and any measurement older than the failure do not choose it. Without this rule the hold above starts
+  the ladder at 0.8 × the failed stream, which is 19.5 Mb/s here, and the retry fails the same way. The receiver's ABR
+  climbs from the floor (FR-7, and the climb rung FR-2 keeps), so a path that has recovered loses a few seconds and no
+  more.
+- **Log.** The fold logs `record: device=<id> start failed on <k>k → stall hold, floor start (DEB-8548 FR-8)`. The route
+  line FR-1 already writes reads `video copy → our ladder (stall hold)` on the next start.
+- No wire change. The build chooses whether the failure's time is read from the device's QoE rows (`start_failure_status`,
+  `updated_at`) or kept on the record. A record column is a migration, so it is the build's call to make and say.
+
+### FR-9 — A cast that gets nothing in 20 s gives up the stream that has no lower rung
+
+*Amends FR-4 and FR-6.*
+
+When a play on the receiver has no first frame and no media segment fetched **20 s after its `LOAD`**, and its master lists
+no rung below the one it is on (a single-variant stream, or the lowest rung already), the receiver ends that attempt and
+asks for a restream at the same position. It does not wait out Shaka's retries:
+
+1. It posts the attempt's final QoE report with `startFailureStatus = -1`, as FR-6 says, and waits for the answer, bounded
+   as FR-4's report-first ask is. FR-8 writes the hold.
+2. It asks through FR-4's restream recovery (`warmHlsStart`, then `LOAD`), with the existing reason `stall_to_ladder`. The
+   server's answer is our ladder, floor-first, starting on its lowest rung.
+3. **Once per item.** If the answer is the same single stream again (a FR-313-12 fallback, say), it does not ask again, and
+   the play ends as FR-6 says.
+4. A master with a lower rung is left to Shaka and FR-7, as today.
+
+The 20 s is the receiver's Shaka request timeout (DEB-3093 FR-3), so the ask comes when the first request has timed out once,
+instead of after 107 s. The settled trade-off (DEB-3093: a lower picture before a stopped one) covers it. The viewer sees a
+slower start instead of an error. The one cost is a slow LAN start of a large copy that reaches no segment in 20 s. That
+start restreams once, onto a ladder it climbs at once, and the hold then floors that device's starts for up to an hour.
+
+### What this does not change
+
+- **The proof outlives the path.** A device proven at home keeps that proof as its take for 30 days (`canTake` takes the
+  higher of the proof and the measurement). Once a failed-start hold runs out, a start away from home goes by the home proof
+  again. If that start fails, FR-9 restreams it within 20 s. Away from home this costs one slow start an hour, not one error
+  per try. Whether a proof should give way to a newer, lower measurement is a separate question for FR-309-1, and it is
+  not answered here.
+- The 1 h hold, FR-1's ×2 rule, FR-2's 6 Mb/s threshold and the no-record start (309's 4 Mb/s) are unchanged. A start that
+  never failed is unchanged.
+- A start failure with `-1` can also be a broken file (DEB-3642 FR-5 queues the file's check on the same signal). It now also
+  floors the device's starts for up to an hour. That is a lower first picture, never a stop, and it is accepted.
+
+### Tests
+
+- `StreamRecordTest`: a per-item report with `startFailureStatus = -1` on a copy at 24 Mb/s writes `stalled_bps` 24 Mb/s; a
+  `404` or `503` status writes nothing; a `-1` within the server-fault window writes nothing; a proof at or above the failed
+  stream still clears it.
+- `EncoderPlanTest` / `PlaybackServiceTest`: a device with `proven` 6.19 Mb/s, a newest measurement of 82.8 Mb/s and a
+  failed start 5 min ago gets `video copy → our ladder (stall hold)`, a floor-first ladder and its lowest rung as the start;
+  the same device with a real measurement of 50 Mb/s taken after the failure starts on the best rung within 35 Mb/s; with
+  the failure 61 min ago it keeps the copy, as today.
+- `CastRecoveryTest` (pure decisions): no first frame and no segment at 20 s on a single-variant master asks once; at 19.9 s
+  it does not; with one segment fetched it does not; on a master with a lower rung it does not; after a same-stream answer it
+  does not ask again; the failure report goes before the ask.
+
+### Acceptance 7
+
+On the same receiver, the same film, `prod-backend (shared)`, and a server-side `tc` cap applied by Viti. The order is
+deliberate, because it is how the field fails:
+
+1. **Uncapped control:** play 2 min, so the record holds a LAN measurement. It plays as today.
+2. **Cap 0.8 Mb/s, cast the same film:** within 30 s of the `LOAD`, the log has `playback: start failed … status=-1`, the
+   fold's `start failed on … → stall hold, floor start`, then `video copy → our ladder (stall hold)` and `encoder=ours` with
+   the lowest rung as `start`. A picture is on screen within 60 s of the `LOAD`. No error is shown.
+3. **Stop, and cast again inside the hour, still capped:** the start goes straight to our ladder on its lowest rung, with no
+   failed attempt first.
+
+Owed by DEB-7942's capped leg after the build ships.
