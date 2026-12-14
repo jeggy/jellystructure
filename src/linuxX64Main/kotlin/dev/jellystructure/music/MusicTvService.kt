@@ -183,6 +183,10 @@ class MusicTvService(
         val playCount: Map<String, Int> = played.associate { it.id to (it.userData?.playCount ?: 0) }
         /** 305 dev review 8 — a song's numbers over its copies: the plays summed. */
         fun songPlays(v: View, t: MusicTrack): Int = v.copies(t).sumOf { playCount[it.id] ?: 0 }
+        /** DEB-8542 (FR-2) — an album's plays: its tracklist's [songPlays], so the rows add up to the card. The card and *Most played* both read this. */
+        fun albumPlays(v: View, a: MusicAlbum): Int = v.tracksByAlbum[a.id].orEmpty().sumOf { songPlays(v, it) }
+        /** DEB-8542 (FR-2) — an artist's plays: [songPlays] over their songs, one per song. */
+        fun artistPlays(v: View, r: MusicArtist): Int = v.fold(v.songsBy(r.id)).sumOf { songPlays(v, it) }
     }
     private val userLock = Mutex()
     /** DEB-2518 (FR-8) — keyed on the viewer *and* the policy the answer was read under ([policy] = `DeviceData.policyHash()`). */
@@ -211,15 +215,18 @@ class MusicTvService(
 
     // ── builders ──
 
-    fun albumCard(v: View, a: MusicAlbum) = MusicAlbumCard(
+    /** [u] only on `browse` (DEB-8542, Wire): a card built anywhere else carries no count. */
+    fun albumCard(v: View, a: MusicAlbum, u: UserMusic? = null) = MusicAlbumCard(
         id = a.id, title = a.title, artists = a.albumArtists.map { MusicArtistRef(it.artistId, it.name) }, year = a.originalYear(),
         imageUrl = albumImage(a), type = MusicBrowse.albumType(a), trackCount = v.tracksByAlbum[a.id]?.size ?: 0,
+        playCount = u?.albumPlays(v, a),
     )
 
-    fun artistCard(v: View, r: MusicArtist) = MusicArtistCard(
+    fun artistCard(v: View, r: MusicArtist, u: UserMusic? = null) = MusicArtistCard(
         id = r.id, name = r.name, imageUrl = artistImage(r), albumCount = v.ownAlbums(r.id).size,
         // R373 dev review 2 — songs, folded.
         trackCount = v.songsBy(r.id).mapTo(HashSet()) { v.songs.songOf(it) }.size,
+        playCount = u?.artistPlays(v, r),
     )
 
     /**
@@ -241,6 +248,8 @@ class MusicTvService(
             // R373 (FR-R373-1/4/5).
             extra = if (folded) v.songs.bonus(t, copies) else v.editions.isExtra(t),
             alsoOn = copies.count { it.id != t.id },
+            // DEB-8542 (FR-1) — the same number on every list, whichever copy the list holds.
+            playCount = u?.songPlays(v, t),
         )
     }
 
@@ -275,12 +284,13 @@ class MusicTvService(
 
     suspend fun browse(device: DeviceData, what: String, sort: String?, page: Int, genre: String?): MusicList {
         val v = View(device)
-        val u = if (sort == "played" || what == "tracks") userMusic(device) else null
+        // DEB-8542 (Wire) — the viewer's numbers for every `what` and sort: the cards carry them in all of them.
+        val u = userMusic(device)
         fun <T> slice(all: List<T>) = all.drop(page * PAGE_SIZE).take(PAGE_SIZE)
         return when (what) {
             "artists" -> {
                 val sorted = sortedArtists(v, u, sort)
-                MusicList(artists = slice(sorted).map { artistCard(v, it) }, total = sorted.size, page = page, pageSize = PAGE_SIZE)
+                MusicList(artists = slice(sorted).map { artistCard(v, it, u) }, total = sorted.size, page = page, pageSize = PAGE_SIZE)
             }
             "tracks" -> {
                 val sorted = sortedTracks(v, u, sort)
@@ -288,7 +298,7 @@ class MusicTvService(
             }
             else -> {
                 val sorted = sortedAlbums(v, u, sort, genre)
-                MusicList(albums = slice(sorted).map { albumCard(v, it) }, total = sorted.size, page = page, pageSize = PAGE_SIZE)
+                MusicList(albums = slice(sorted).map { albumCard(v, it, u) }, total = sorted.size, page = page, pageSize = PAGE_SIZE)
             }
         }
     }
@@ -299,7 +309,8 @@ class MusicTvService(
         val all = v.artists.values.filter { v.ownAlbums(it.id).isNotEmpty() || v.songsBy(it.id).isNotEmpty() }
         return when (sort) {
             "title" -> all.sortedBy { (it.sortName ?: it.name).lowercase() }
-            "played" -> all.sortedByDescending { r -> v.songsBy(r.id).sumOf { u?.playCount?.get(it.id) ?: 0 } }
+            // DEB-8542 (FR-2, FR-3) — the count the card shows; equal counts A–Z by sort name, as *A–Z* does.
+            "played" -> all.sortedWith(compareByDescending<MusicArtist> { r -> u?.artistPlays(v, r) ?: 0 }.thenBy { (it.sortName ?: it.name).lowercase() })
             else -> all.sortedByDescending { r -> v.ownAlbums(r.id).maxOfOrNull { it.addedAt ?: it.createdAt } ?: 0L }
         }
     }
@@ -320,7 +331,7 @@ class MusicTvService(
         return when (sort) {
             "title" -> all.sortedBy { (it.sortName ?: it.title).lowercase() }
             "year" -> all.sortedWith(compareByDescending<MusicAlbum> { it.originalYear() ?: 0 }.thenBy { it.title.lowercase() })
-            "played" -> all.sortedByDescending { a -> v.tracksByAlbum[a.id].orEmpty().sumOf { u?.playCount?.get(it.id) ?: 0 } }
+            "played" -> all.sortedWith(compareByDescending<MusicAlbum> { a -> u?.albumPlays(v, a) ?: 0 }.thenBy { (it.sortName ?: it.title).lowercase() })
             else -> recentAlbums(v).filter { a -> all.any { it.id == a.id } }
         }
     }

@@ -28,6 +28,8 @@ data class MusicAlbumCard(
     /** `album` · `single` · `compilation` · `live` · `soundtrack`. */
     val type: String = "album",
     @SerialName("track_count") val trackCount: Int = 0,
+    /** DEB-8542 (FR-2) — the viewer's own plays: the sum of the album's tracklist. Only `GET /tv/music/browse` fills it; null elsewhere and from an old server. */
+    @SerialName("play_count") val playCount: Int? = null,
 )
 
 @Serializable
@@ -37,6 +39,8 @@ data class MusicArtistCard(
     @SerialName("image_url") val imageUrl: String? = null,
     @SerialName("album_count") val albumCount: Int = 0,
     @SerialName("track_count") val trackCount: Int = 0,
+    /** DEB-8542 (FR-2) — the viewer's own plays: the sum over the artist's folded songs. Only `GET /tv/music/browse` fills it. */
+    @SerialName("play_count") val playCount: Int? = null,
 )
 
 @Serializable
@@ -70,6 +74,9 @@ data class MusicTrackItem(
     /** DEB-2254 (FR-9) — filled only in a playlist's own answers: the entry's id in that playlist, which *Remove* and
      *  *Move* take. Null everywhere else, and from an old server. */
     @SerialName("entry_id") val entryId: String? = null,
+    /** DEB-8542 (FR-1) — the viewer's own plays of the song, summed over every copy they may open. Null from an old server
+     *  and in an answer built without the viewer's numbers; 0 for a viewer who never played it. */
+    @SerialName("play_count") val playCount: Int? = null,
 )
 
 /** R373 (FR-R373-4) — one other copy of a song: the track and the release it sits on. */
