@@ -1,0 +1,187 @@
+# The person page shows who they are
+
+Task: DEB-8652
+
+## The ask
+
+The owner, 2026-12-14, on a phone screenshot of a person page (a cast face's page: the breadcrumb, the role and the
+count on one line, the name under it, the facet bar, a grid of four posters, no picture of the person): *"When
+navigating to a page like this one, it would be nice to show an image of the person as well. So nice profile view of
+the person. Get a designer to make it beautiful on both mobile and tv."*
+
+## Scope
+
+The person page — `SeededBrowseScreen` when `openPersonBrowse` opened it (Android TV, phone, Mac, Linux, Ravilo Web),
+and `ScreenBrowse` in person mode on Tizen (FR-49 of `ravilo-on-a-samsung-tv-is-a-full-app.md`). Both ways in are in:
+a cast or crew face on a film's or a series' page, and Search's People row. (Discover's and Upcoming's detail pages
+draw faces that open nothing; that stays.) A row's *See all*, the Discover walls and the Movies / Series / Library tabs are the same screen with a
+different seed and are **not** in scope: their header stays DEB-7398's one line.
+
+What stays as it is: the seed (every library title the person is in, R190 FR-RV-PPL1-2), the facet bar, the sort,
+the grid, the Seerr overflow row under the grid (FR-RV-PPL1-4), Back to the face the viewer came from, and the
+breadcrumb rule of R365 FR-R365-7.
+
+Supersedes:
+- R190's non-goal *"No person artwork/headshots in this phase (the avatar keeps the initials treatment)"*.
+- On the person page only, and only while the profile is on screen: DEB-7398 FR-1 and FR-2 (the one-line header),
+  and that spec's non-goal *"A header that scrolls away or collapses with the grid"*. Where FR-5 below brings the
+  one-line header back, it is DEB-7398's, unchanged.
+
+The look is a design round's, and is the owner's pick. FR-5 says what any pick must hold; the pick itself is written
+into FR-5 by a dated amendment when it is taken.
+
+## Today
+
+- The cast face already shows the person's photo: `CastCircle` draws `Person.image_url`, TMDB's `w185` profile URL,
+  which the server builds from the `profile_path` it stored at scan time (`DetailService.castFrom`). Tizen's cast row
+  draws the same URL.
+- The tap drops it. `openPersonBrowse` keeps the person's id, name and role, but `Dest.SeededBrowse` has no field for
+  the picture, so the page has nothing to draw. Search's People row passes `imageUrl`, and it is dropped the same way.
+- The server knows nothing else about a person: no biography, no dates, no place. There is no TMDB `/person/{id}`
+  call anywhere. `GET /api/people/{tmdbId}/image` caches the `w185` picture for the admin; no client uses it.
+
+## Requirements
+
+### FR-1 — The page shows the person's photo
+The person page draws the person's photo: TMDB's profile picture, portrait, 2:3. It is drawn from the moment the
+page opens. The cast face (or Search's people row) hands the `w185` URL it already drew to the page, so the photo is
+on screen at once from the image cache. The page swaps to the larger picture (FR-3's `image_url`, `h632`) when it has
+loaded, without the photo's box changing size.
+
+A person TMDB has no picture for gets the cast face's own fallback, scaled to the photo's box: their initial on the
+face's colour. Never an empty box, never a broken-image glyph, never a generic silhouette.
+
+### FR-2 — The page says who they are
+Under or beside the photo, as the picked design places them:
+
+1. **The name**, the page's title, in the app's display face (R364 FR-R364-4).
+2. **What they did in the title the viewer came from** — the role line the page already carries (*Detective*,
+   *Director*) — and the count of their titles in the library (`browse.titles` / `browse.title_one`). The breadcrumb
+   back to that title stays (R365 FR-R365-7: nothing else repeats where the page came from).
+3. **The life facts**, each only when TMDB has it:
+   - born: *Born 14 March 1981* · *Født 14. marts 1981* · *f. 14. mars 1981*;
+   - died, with the age: *Died 11 January 2019 (aged 80)* · *Død 11. januar 2019 (80 år)* · *d. 11. januar 2019
+     (80 ár)*. A person who has died shows the born line too;
+   - the place of birth, after the date with a `·`, in TMDB's own wording (TMDB does not translate places).
+
+   Faroese uses the abbreviations *f.* and *d.* because *føddur / fødd* and *deyður / deyð* take the person's gender,
+   which the page does not know. The dates use the app's date format for the language. When TMDB has a year but no
+   day, nothing is shown: a partial date is not guessed into a whole one.
+4. **The biography** — TMDB's, in the viewer's app language (`uiLanguage`), else English (FR-3). It shows its first
+   few lines; FR-5 says how the rest is reached. A trailing attribution line TMDB copies in from Wikipedia
+   (*"Description above from the Wikipedia article …, licensed under CC-BY-SA …"*) is removed; nothing else in the
+   text is edited.
+
+A fact TMDB does not have leaves no gap, no label and no placeholder: a person with no biography and no dates is a
+photo, a name, the role line and the count.
+
+### FR-3 — The server answers who a person is
+A new route beside the person page's other one:
+
+`GET /api/tv/browse/person/{tmdbId}/profile` →
+
+```json
+{ "id": 12345, "name": "…", "image_url": "https://image.tmdb.org/t/p/h632/….jpg",
+  "biography": "…", "biography_language": "en",
+  "birthday": "1981-03-14", "deathday": null, "place_of_birth": "…",
+  "known_for_department": "Acting" }
+```
+
+- Every field but `id` and `name` may be `null`. `birthday` and `deathday` are ISO dates and are `null` unless TMDB
+  gives a whole date. `biography` is `null`, not `""`, when TMDB has none.
+- The source is TMDB's `GET /person/{id}` with `language` = the device's `uiLanguage`. When that answer's biography is
+  empty and the language is not English, the server asks once more in English and says so in
+  `biography_language`. The server key and `TmdbClient` are the ones the scanner already uses.
+- The server keeps each answer per person and language for **7 days**, so a page that many viewers open costs TMDB
+  one request a week. When TMDB fails, it serves the kept answer however old; with none, it answers `404`.
+- The device-token auth of every `/api/tv/` route applies.
+- **The wire stays backwards compatible.** This is a new route and a new DTO; nothing existing changes. A client
+  that gets `404` (an older server, or nothing known) draws the page from what it carried in (FR-6).
+
+### FR-4 — The profile never moves the grid
+The page lays out from what it carries in — the name, the role, the count's skeleton, the `w185` photo — and the
+profile request does not move the grid, the facet bar or the focus when it lands or when it fails. The space the
+facts and the biography take is the picked design's to fix; it does not depend on whether the answer has arrived.
+(DEB-7398 FR-5's rule for the count, applied to the whole profile.)
+
+### FR-5 — The layout, on the phone and on the TV
+The owner asked for it to be *"beautiful on both mobile and tv"*. The look is a design round's; whatever the pick,
+it holds:
+
+- **TV (Android TV and Tizen), 1920 × 1080:** on arrival, the photo, the name, the facts and the start of the
+  biography are on screen **together with the top of the grid's first row**. The owner asked on 2026-12-04 for the
+  browse page's header to take less room, *"especially on TVs"*; the profile must not undo that once the viewer is
+  browsing the grid.
+- **Focus on the TV lands where it does today**, on the grid. The profile is not a focus stop unless it holds
+  something to do: the way to the rest of the biography (a *More* that opens it whole) is the only one. Back from
+  that closes it and returns focus to where it was. Back from the page is unchanged.
+- **Phone, 412 dp:** the profile is above the facet bar and scrolls away with the page. The full biography opens in
+  place or in a sheet, as the pick draws it.
+- **Mac, Linux and Ravilo Web** use the TV's layout at desktop widths and the phone's in a phone-width window, as the
+  rest of `SeededBrowseScreen` does today. Neither is drawn separately; one desktop frame in the round proves the TV
+  layout holds there.
+- **Tizen** draws the TV layout in `screen.css`, as simply as its engine floor (Chromium 47–56) needs: no blur, no
+  `backdrop-filter`, no mask. Where the pick uses one, Tizen uses a flat tint instead.
+- **A light phone theme keeps a dark band behind the photo** (the house rule: a surface on artwork stays dark).
+
+*The pick is written here when the owner takes it.*
+
+### FR-6 — When the profile cannot be had
+- The request is slow: the page shows what it carried in (FR-4); the facts and the biography fade in when they
+  arrive, with the app's content fade-in.
+- The request fails, the server is older, or TMDB knows nothing: the page is the photo (or the initial), the name,
+  the role line and the count. No error text: nothing the viewer can do would fix it.
+- The page is opened offline: the page's own offline behaviour, unchanged.
+
+### FR-7 — Every language
+English, Danish and Faroese, with the strings FR-2 names (born, died, the age, *More*) added to all three. The role
+line and the place of birth are TMDB's text and are not translated.
+
+## Non-goals
+
+- A person page of its own, outside the browse page (a separate route, a deep link). The seed has no URL-safe form,
+  and the owner asked for the picture on *this* page.
+- The person's titles outside the library beyond the Seerr overflow row that already exists. No "known for" strip
+  from TMDB.
+- Other pictures of the person (TMDB's image gallery), a backdrop TMDB does not have, or a photo picked from one of
+  their titles' artwork.
+- The cast row itself (its size, its fallback): unchanged.
+- The Chromecast receiver: it has no person page.
+
+## Open decisions (the round's, then the owner's)
+
+1. **The TV layout** — the lean: the profile as a band above the facet bar that **collapses into DEB-7398's one-line
+   header** once focus goes below the grid's first row, and comes back when focus returns to it. The alternatives the
+   round draws beside it: a **fixed side column** (photo, name, facts and biography on the left, the grid in fewer
+   columns on the right), and the **one-line header with a round photo before the name** and the biography behind
+   *More* only.
+2. **The phone layout** — the lean: a dark band with the photo at full width (cropped to the band from the top, so the
+   face stays in frame) and the name over its foot, then the facts and three lines of biography. The alternative: a
+   compact profile, the photo at about 96 dp beside the name and the facts.
+
+## Acceptance
+
+1. Android TV: a cast face on a film's page → the person page shows the face's photo at once, then the sharper one; the
+   name, the role line, the count, the born line and the first lines of the biography; the top of the first poster
+   row is on screen; focus is on the grid.
+2. The same in Danish and in Faroese: the born and died lines read as FR-2 gives them; a biography TMDB has only in
+   English shows in English.
+3. A person with no TMDB picture: their initial on the face's colour, in the photo's place.
+4. A person with no biography and no dates: photo, name, role, count, and no gap where the facts would be.
+5. A person who has died: both lines, with the age.
+6. A long biography: *More* opens it whole; Back returns focus to where it was.
+7. The phone: the profile sits above the facet bar and scrolls away with the grid; the full biography opens as the
+   pick draws it.
+8. With the server's route answering `404`: the page shows the carried-in photo, name, role and count, and nothing
+   moves.
+9. Tizen: the same page in the TV layout, with no blur.
+10. The grid does not move while the profile loads, on the TV and on the phone.
+
+## Proof
+
+- **Server:** a `linuxX64Test` for the route — the English fallback and `biography_language`, a partial date dropped
+  to `null`, the Wikipedia attribution line removed, the 7-day keep, a TMDB failure served from what was kept, and
+  `404` with nothing kept.
+- **Clients:** a `:ravilo-ui:desktopTest` that the page renders from the carried-in seed with no profile and does not
+  re-lay the grid when the profile lands; the strings in all three languages.
+- **On a device** (QA): Acceptance 1–7 on Android TV and the phone, 9 on Tizen in the lab.
