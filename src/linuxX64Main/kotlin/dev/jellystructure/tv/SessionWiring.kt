@@ -15,6 +15,7 @@ import dev.jellystructure.music.musicVisible
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import dev.jellystructure.shared.tv.SessionCard
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.offsetAt
 
@@ -80,14 +81,21 @@ suspend fun wirePlaybackSessions(
             return@describe SessionKind.MUSIC to SessionItem(itemId, t.title, sub, album?.let { MusicTvService.albumImage(it) }, t.durationMs)
         }
         mediaStore.resolveByJellyfinId(itemId)?.takeIf { it.episodes.isEmpty() }?.let { film ->
-            return@describe SessionKind.FILM to SessionItem(itemId, film.title, null, RaviloImageUrl.backdrop(film.id), film.tracks.fileDurationMs())
+            return@describe SessionKind.FILM to SessionItem(itemId, film.title, null, RaviloImageUrl.backdrop(film.id), film.tracks.fileDurationMs(),
+                card = SessionCard(year = film.year, airDate = film.releaseDate?.takeIf { it.isNotBlank() }, posterUrl = RaviloImageUrl.poster(film.id)))   // DEB-8622 (FR-5)
         }
         for (series in mediaStore.allItems()) {
             if (series.kind != MediaKind.TV_SHOW) continue
             val ep = series.episodes.firstOrNull { it.jellyfinId == itemId } ?: continue
             val code = episodeCode(ep.seasonNumber, ep.episodeNumber)
             return@describe SessionKind.EPISODE to SessionItem(itemId, series.title, code,
-                RaviloImageUrl.still(series.id, ep.filename, ep.episodeNumber), ep.tracks.fileDurationMs(), seriesName = series.title)
+                RaviloImageUrl.still(series.id, ep.filename, ep.episodeNumber), ep.tracks.fileDurationMs(), seriesName = series.title,
+                // DEB-8622 (FR-5) — the title above is the series', the remote's line; a Cast card names the episode by its own name.
+                card = SessionCard(
+                    episodeTitle = ep.title?.takeIf { it.isNotBlank() } ?: ep.episodeNumber?.let { "Episode $it" },
+                    season = ep.seasonNumber, episode = ep.episodeNumber, airDate = ep.airDate?.takeIf { it.isNotBlank() },
+                    posterUrl = RaviloImageUrl.poster(series.id),
+                ))
         }
         null
     }

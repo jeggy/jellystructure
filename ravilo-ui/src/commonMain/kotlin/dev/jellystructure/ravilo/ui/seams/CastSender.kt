@@ -24,6 +24,8 @@ data class CastRemoteStatus(
     val itemId: String? = null,
     val title: String? = null,
     val kicker: String? = null,
+    /** DEB-8622 (FR-6) — an episode's series, as the receiver's `status` names it; [kicker] already reads *Series · S01E08* when it is set. */
+    val seriesName: String? = null,
     val artUrl: String? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,

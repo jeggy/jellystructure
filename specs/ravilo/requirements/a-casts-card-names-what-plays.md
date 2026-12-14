@@ -131,3 +131,30 @@ Chromecast or the Nest Hub, and a sender (phone or Mac).
 4. Cast a film. The card shows its title, its year and a picture, and keeps them after a subtitle change.
 5. On the sender phone, Ravilo's own card reads the same title and *Series · S01E08*.
 6. Music on a speaker: the song card is unchanged (FR-R356-4).
+
+## Amendment 2026-12-14 (DEB-8626, slice 2 — FR-2, FR-3, FR-4, FR-5, FR-6)
+
+Slice 2 builds FR-5's wire and the roads that fill it. Three facts it settled that the text above leaves open:
+
+- **`CastEpisode.poster_url` is written only where it changes along the list.** A season's episodes share one poster, and the
+  episode list rides inside the 48 KB message (`CAST_MESSAGE_BUDGET_BYTES`), so a sender writes the poster on an entry only when
+  it differs from the entry before. A reader takes the nearest earlier entry's (`castEpisodePoster`), then the load's `poster_url`.
+  `series_name` stays on the load; an entry's own wins when a sender sets it. An entry carries its `season`, `episode` and `air_date`.
+  A multi-episode file's entry has no `episode`, and its kicker stands for the code.
+- **The server's session carries the card's parts.** A session's `title` for an episode is its series' (the remote's line, DEB-2667),
+  so the episode's own name was not on the server to put in a relay's or a move's LOAD. `SessionItem` and `SessionView` gain one
+  optional `card` object: `episode_title`, `season`, `episode`, `year`, `air_date`, `poster_url`, absent for music and books and from an
+  older backend. Additive; `title`, `subtitle` and `series_name` are unchanged. `relayLaunch` and the app's `moveLoad` title an episode by
+  `card.episode_title` and fall back to `title` when it is absent. The poster they send is the series' (the server does not know a
+  season poster is on disk), a sender's own start sends the season's, else the series'.
+- **The phone's own card (FR-6) reads the merged status.** `status.series_name` is kept until the next `status`, and the status' `kicker`
+  is then *Series · S01E08* (`castShownKicker`: a kicker that already names the series is left alone, and with no series it is
+  as the receiver said it). `ended` also carries `series_name`; nothing else does.
+
+A film's `releaseDate` is the load's `air_date`; its `year` is the subtitle (FR-3). `images[1]` is left out when no poster is known, and
+a card with a poster and no still lists the poster alone. The Android Cast SDK's `MediaMetadata` writes no `subtitle` for a `TV_SHOW`
+and spells dates `yyyyMMdd`; the sender's own LOAD metadata is replaced by the receiver's intercept (FR-1), so the card every controller
+shows is the receiver's, and what is asserted of the SDK's JSON is the series, the numbers, the date and the pictures.
+
+What CI cannot prove, for the QA row: the receiver's `TvShowMediaMetadata` branch on a real CAF receiver, and what Play services'
+card and the Google Home app draw from it.

@@ -72,4 +72,14 @@ class CastCardTest {
         assertNull(castRouteControllerId(emptyList()))
         assertNull(castRouteControllerId(listOf("system", "a", "b")), "two remote sessions: cannot tell which is ours")
     }
+
+    @Test
+    fun `DEB-8622 FR-6 an episode's card is its title then Series · S01E08`() {
+        val st = CastRemoteStatus(itemId = "e8", title = "The Pilot", kicker = "S01E08", seriesName = "Harbour Lights", loaded = true, playing = true, durationMs = 2_400_000)
+        val c = castCard(CastLinkState.CONNECTED, st, null, null)!!
+        assertEquals("The Pilot", c.title)
+        assertEquals("Harbour Lights · S01E08", c.subtitle)
+        assertEquals("Harbour Lights · S01E08", castCard(CastLinkState.CONNECTED, st.copy(kicker = "Harbour Lights · S01E08"), null, null)!!.subtitle, "a kicker that already names the series is not named twice")
+        assertEquals("S01E08", castCard(CastLinkState.CONNECTED, st.copy(seriesName = null), null, null)!!.subtitle, "a film or an older receiver: as it was")
+    }
 }

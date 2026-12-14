@@ -389,6 +389,8 @@ internal sealed class Dest {
         /** DEB-5841 (FR-1) — a play of a film (`MediaKind.MOVIE`): at its end the player may open the after-film page. Set at every
          *  film start; an episode, a music video and a trailer never set it. Client-side. */
         val isFilm: Boolean = false,
+        /** DEB-8622 (FR-5) — the film's release year, for the card the player's own cast reports. Client-side only; null where the play did not begin on the film's page. */
+        val year: Int? = null,
         /** DEB-5841 (FR-3) — the related titles the film's own page already held, carried so the after-film page needs no fetch.
          *  Null = unknown (the page fetches). Client-side only: never saved in the resume record. */
         val related: List<MediaCard>? = null,
@@ -2296,17 +2298,21 @@ fun RaviloApp(
         }
         // R370 (FR-R370-4) — Play pressed while the same kind plays for this viewer elsewhere asks first, every time.
         var sameKindAsk by remember { mutableStateOf<dev.jellystructure.ravilo.ui.sessions.SameKindAsk?>(null) }
-        fun playOrAsk(kind: String, itemId: String, title: String, here: () -> Unit) {
+        fun playOrAsk(
+            kind: String, itemId: String, title: String,
+            kicker: String? = null, artUrl: String? = null, facts: dev.jellystructure.shared.tv.CastCardFacts = dev.jellystructure.shared.tv.CastCardFacts(),   // DEB-8622 (FR-5) — what *Play there* names on the card
+            here: () -> Unit,
+        ) {
             val other = dev.jellystructure.ravilo.ui.sessions.sameKindAskFor(dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.state.value.sessions, kind, isTvPlatform)
             if (other == null || castController.connectedForVideo) here()
-            else sameKindAsk = dev.jellystructure.ravilo.ui.sessions.SameKindAsk(other, kind, itemId, title, here)
+            else sameKindAsk = dev.jellystructure.ravilo.ui.sessions.SameKindAsk(other, kind, itemId, title, kicker, artUrl, facts, here)
         }
         fun playThere(a: dev.jellystructure.ravilo.ui.sessions.SameKindAsk) {
             sameKindAsk = null
             dev.jellystructure.ravilo.ui.sessions.PlayOnStore.start(dev.jellystructure.ravilo.ui.sessions.sameKindStartRequest(a), onStarted = { r ->
                 val castId = r.castDeviceId
                 val sid = r.session?.id
-                if (r.loadHere && castId != null && sid != null) castController.startLoad(castId, sid, a.itemId, a.title, null, null, null, lang)
+                if (r.loadHere && castId != null && sid != null) castController.startLoad(castId, sid, a.itemId, a.title, a.kicker, a.artUrl, null, lang, a.facts)
                 r.session?.let { s -> push(Dest.Remote(destDisplayName(stack.lastOrNull()), s.id)) }
             }, onRefused = { reason -> a.playHere(); dev.jellystructure.ravilo.ui.music.playOnRefusedToast(reason, a.elsewhere.target.name, lang, playingHere = true) })
         }
@@ -2510,14 +2516,18 @@ fun RaviloApp(
             // R343 (FR-R343-8, dev review item 14) — a shuffled player hands over the REST of its plan (this entry
             // first), not the season rail; Start over rides along while this session carries it.
             val rest = d.shufflePlan?.drop(d.shuffleAt)
-            val queue = castQueueFor(d.episodes, d.currentEpIndex, d.nothingFollows)   // DEB-2939 (FR-14)
+            val queue = castQueueFor(d.episodes, d.currentEpIndex, d.nothingFollows, d.posterUrl)   // DEB-2939 (FR-14)
+            val here = d.episodes?.getOrNull(d.currentEpIndex)
             castActive.cast(
                 itemId = d.itemId, title = d.title, kicker = d.kicker,
-                artUrl = resolveCastArt(apiClient.baseUrl, castArtFor(null, d.episodes?.getOrNull(d.currentEpIndex)?.stillUrls?.firstOrNull { it != null })),
+                // DEB-8622 (FR-4) — a film has no episode still: its own backdrop is the picture.
+                artUrl = resolveCastArt(apiClient.baseUrl, castArtFor(d.backdropUrl.takeIf { d.isFilm }, here?.stillUrls?.firstOrNull { it != null })),
                 positionMs = pos,
                 episodes = if (rest != null) castShuffle(rest) else queue.first,
                 currentIndex = if (rest != null) 0 else queue.second, lang = lang,
                 episodesShuffled = rest != null, startOver = d.startOver,
+                facts = if (d.isFilm) dev.jellystructure.shared.tv.CastCardFacts(year = d.year, posterUrl = d.posterUrl)
+                    else dev.jellystructure.ravilo.ui.components.castFactsOf(here, d.seriesName, d.posterUrl),   // DEB-8622 (FR-5)
             )
             replaceTop(Dest.Remote(d.displayName))
         } else null),
@@ -3220,7 +3230,10 @@ fun RaviloApp(
                     store = store,
                     card = dest.card,
                     onBack = { pop() },
-                    onPlay = { detail -> playOrAsk("film", detail.card.id, detail.card.title) {
+                    onPlay = { detail -> playOrAsk(
+                        "film", detail.card.id, detail.card.title,
+                        artUrl = resolveCastArt(apiClient.baseUrl, detail.card.backdropUrl), facts = dev.jellystructure.shared.tv.CastCardFacts(year = detail.card.year, posterUrl = detail.card.posterUrl),   // DEB-8622 (FR-5)
+                    ) {
                         // R245 (FR-R245-4) — while a cast session is connected, Play casts; the server
                         // resolves the resume position exactly as it does for a TV.
                         if (castActive?.connectedForVideo == true) {
@@ -3228,6 +3241,7 @@ fun RaviloApp(
                                 itemId = detail.card.id, title = detail.card.title, kicker = null,
                                 artUrl = resolveCastArt(apiClient.baseUrl, detail.card.backdropUrl),
                                 positionMs = null, lang = lang,
+                                facts = dev.jellystructure.shared.tv.CastCardFacts(year = detail.card.year, posterUrl = detail.card.posterUrl),   // DEB-8622 (FR-5)
                             )
                             push(Dest.Remote(dest.displayName))
                         } else push(Dest.Player(
@@ -3240,6 +3254,7 @@ fun RaviloApp(
                             posterUrl = detail.card.posterUrl,  // R192
                             logoUrl = detail.logoUrl, logoInk = detail.logoInk,  // R303 — a film shows its own logo, no name fallback
                             isFilm = true, related = detail.related, backdropUrl = detail.card.backdropUrl ?: detail.card.posterUrl,   // DEB-5841 (FR-1, FR-3) — the page's own list rides along
+                            year = detail.card.year,   // DEB-8622 (FR-5) — for the player's own cast
                         ))
                     } },
                     onRelatedSelect = { openDetail(it, dest.displayName) },
@@ -3269,13 +3284,17 @@ fun RaviloApp(
                     store = store,
                     card = dest.card,
                     onBack = { pop() },
-                    onPlay = { ctx -> playOrAsk("episode", ctx.episodeId, ctx.episodeTitle) {
+                    onPlay = { ctx -> playOrAsk(
+                        "episode", ctx.episodeId, ctx.episodeTitle,
+                        kicker = ctx.kicker, artUrl = resolveCastArt(apiClient.baseUrl, ctx.episodes.getOrNull(ctx.currentEpIndex)?.stillUrls?.firstOrNull { it != null }),
+                        facts = dev.jellystructure.ravilo.ui.components.castFactsOf(ctx.episodes.getOrNull(ctx.currentEpIndex), ctx.seriesName, ctx.seriesPosterUrl),   // DEB-8622 (FR-5)
+                    ) {
                         if (castActive?.connectedForVideo == true) {
                             // R245 (FR-R245-4/14) — the receiver gets the counted series order so it can advance by itself;
                             // DEB-2939 (FR-14) — an episode with nothing after it (newest first) goes alone.
                             val castAt = ctx.seriesEpisodes.indexOfFirst { it.id == ctx.episodes.getOrNull(ctx.currentEpIndex)?.id }
-                            val queue = if (castAt >= 0) castQueueFor(ctx.seriesEpisodes, castAt, ctx.nothingFollows)
-                                else castQueueFor(ctx.episodes, ctx.currentEpIndex, ctx.nothingFollows)
+                            val queue = if (castAt >= 0) castQueueFor(ctx.seriesEpisodes, castAt, ctx.nothingFollows, ctx.seriesPosterUrl)
+                                else castQueueFor(ctx.episodes, ctx.currentEpIndex, ctx.nothingFollows, ctx.seriesPosterUrl)
                             castActive.cast(
                                 itemId = ctx.episodeId, title = ctx.episodeTitle, kicker = ctx.kicker,
                                 artUrl = resolveCastArt(apiClient.baseUrl, ctx.episodes.getOrNull(ctx.currentEpIndex)?.stillUrls?.firstOrNull { it != null }),
@@ -3283,6 +3302,7 @@ fun RaviloApp(
                                 positionMs = if (ctx.startOver) 0L else null, lang = lang,
                                 episodes = queue.first, currentIndex = queue.second,
                                 startOver = ctx.startOver,
+                                facts = dev.jellystructure.ravilo.ui.components.castFactsOf(ctx.episodes.getOrNull(ctx.currentEpIndex), ctx.seriesName, ctx.seriesPosterUrl),   // DEB-8622 (FR-5)
                             )
                             push(Dest.Remote(dest.displayName))
                         } else push(playerDestFor(ctx, dest.displayName))
@@ -3295,6 +3315,7 @@ fun RaviloApp(
                                 itemId = first.episodeId, title = first.episodeTitle, kicker = first.kicker,
                                 artUrl = resolveCastArt(apiClient.baseUrl, first.episodes.getOrNull(first.currentEpIndex)?.stillUrls?.firstOrNull { it != null }),
                                 positionMs = 0L, episodes = castShuffle(plan), currentIndex = 0, lang = lang, episodesShuffled = true,
+                                facts = dev.jellystructure.ravilo.ui.components.castFactsOf(first.episodes.getOrNull(first.currentEpIndex), first.seriesName, first.seriesPosterUrl),   // DEB-8622 (FR-5)
                             )
                             push(Dest.Remote(dest.displayName))
                         } else push(playerDestFor(first, dest.displayName, plan, 0))
@@ -3499,7 +3520,8 @@ fun RaviloApp(
                     onBack = { pop() },
                     onPlayAgain = { itemId ->
                         val st = cc?.sender?.status?.value
-                        cc?.cast(itemId = itemId, title = st?.title ?: "", kicker = st?.kicker, artUrl = st?.artUrl, positionMs = 0L, lang = lang)
+                        cc?.cast(itemId = itemId, title = st?.title ?: "", kicker = st?.kicker, artUrl = st?.artUrl, positionMs = 0L, lang = lang,
+                            facts = dev.jellystructure.shared.tv.CastCardFacts(seriesName = st?.seriesName))   // DEB-8622 (FR-5)
                     },
                     // R299 (FR-R299-2) — the receiver could not play it; end the cast (or Play would cast
                     // again, FR-R245-4) and open this phone's own player at the start.
@@ -4203,11 +4225,18 @@ private fun playerDestFor(
 
 /** R343 (FR-R343-8) — a shuffle as the Chromecast's episode list, in play order: each entry its own id, title,
  *  `Shuffle · S02E07` kicker, still and markers. */
-private fun castShuffle(plan: List<dev.jellystructure.ravilo.ui.screens.EpisodePlayContext>): List<dev.jellystructure.shared.tv.CastEpisode> =
-    plan.map { c ->
+private fun castShuffle(plan: List<dev.jellystructure.ravilo.ui.screens.EpisodePlayContext>): List<dev.jellystructure.shared.tv.CastEpisode> {
+    var posterBefore: String? = null
+    return plan.map { c ->
+        val e = c.episodes.getOrNull(c.currentEpIndex)
+        val poster = (e?.seasonPosterUrl ?: c.seriesPosterUrl)?.takeIf { it.isNotBlank() }
         dev.jellystructure.shared.tv.CastEpisode(
             id = c.episodeId, title = c.episodeTitle, kicker = c.kicker,
-            stillUrl = c.episodes.getOrNull(c.currentEpIndex)?.stillUrls?.firstOrNull { it != null },
+            stillUrl = e?.stillUrls?.firstOrNull { it != null },
             introStartMs = c.segments.introStartMs, introEndMs = c.segments.introEndMs, creditsStartMs = c.segments.creditsStartMs,
-        )
+            // DEB-8622 (FR-5) — each entry its own numbers and date; the poster only where it changes along the order (the series is the load's).
+            season = e?.seasonNumber, episode = e?.episodeNumber, airDate = e?.airDate,
+            posterUrl = poster?.takeIf { it != posterBefore },
+        ).also { if (poster != null) posterBefore = poster }
     }
+}

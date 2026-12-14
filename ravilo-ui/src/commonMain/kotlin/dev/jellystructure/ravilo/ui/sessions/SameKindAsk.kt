@@ -25,7 +25,12 @@ import dev.jellystructure.shared.tv.SessionStartRequest
 import dev.jellystructure.shared.tv.SessionView
 
 /** R370 (FR-R370-4) — Play pressed while the same kind plays for this viewer elsewhere: what was pressed, and the other. */
-data class SameKindAsk(val elsewhere: SessionView, val kind: String, val itemId: String, val title: String, val playHere: () -> Unit)
+data class SameKindAsk(
+    val elsewhere: SessionView, val kind: String, val itemId: String, val title: String,
+    /** DEB-8622 (FR-5) — what a Cast start of this item says on its card: the second line, the picture and the parts, for *Play there* (`startLoad`). */
+    val kicker: String? = null, val artUrl: String? = null, val facts: dev.jellystructure.shared.tv.CastCardFacts = dev.jellystructure.shared.tv.CastCardFacts(),
+    val playHere: () -> Unit,
+)
 
 /**
  * R370 (FR-R370-4) — whether pressing Play asks: the viewer's own session of the same kind plays on another place that

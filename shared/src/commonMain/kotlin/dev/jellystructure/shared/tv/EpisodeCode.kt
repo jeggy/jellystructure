@@ -14,4 +14,14 @@ fun episodeCode(season: Int, episode: Int, episodeEnd: Int? = null): String {
     return if (episodeEnd != null && episodeEnd > episode) "$base–E${pad2(episodeEnd)}" else base
 }
 
+/**
+ * DEB-2667 (FR-2) — an episode's kicker on the server path: `{series} · S01E04`; with no series (an older backend) the code alone.
+ * DEB-8622 (FR-2) — it lives in `shared` so the Cast receiver builds the same line the clients show.
+ */
+fun episodeKickerOf(seriesName: String?, code: String?): String? = when {
+    seriesName.isNullOrBlank() -> code
+    code.isNullOrBlank() -> seriesName
+    else -> "$seriesName · $code"
+}
+
 private fun pad2(n: Int): String = n.toString().padStart(2, '0')

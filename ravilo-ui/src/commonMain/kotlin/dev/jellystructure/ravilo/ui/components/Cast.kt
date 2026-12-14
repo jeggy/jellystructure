@@ -69,11 +69,13 @@ import dev.jellystructure.ravilo.ui.seams.safeAreaPadding
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
+import dev.jellystructure.shared.tv.CastCardFacts
 import dev.jellystructure.shared.tv.CastCommand
 import dev.jellystructure.shared.tv.CastEpisode
 import dev.jellystructure.shared.tv.CastLoadData
 import dev.jellystructure.shared.tv.CastTrackItem
 import dev.jellystructure.shared.tv.RemoteDevice
+import dev.jellystructure.shared.tv.withFacts
 import dev.jellystructure.shared.tv.TvApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -171,6 +173,8 @@ class CastController(
         // play is a finished series' Start over. A screen gets the entries after [currentIndex] as its queue.
         episodesShuffled: Boolean = false,
         startOver: Boolean = false,
+        // DEB-8622 (FR-5) — the series, the numbers, the year, the date and the poster of what is cast, for the card every Cast controller shows.
+        facts: CastCardFacts = CastCardFacts(),
     ) {
         if (sender.screen.link.value == CastLinkState.CONNECTED) {
             val queue = if (episodesShuffled) episodes.drop(currentIndex + 1).map { it.id } else emptyList()
@@ -188,7 +192,7 @@ class CastController(
                 receiverId = sender.status.value?.receiverId,
                 episodes = episodes, currentIndex = currentIndex, lang = lang, subSize = subSize.toString(),
                 episodesShuffled = episodesShuffled, startOver = startOver,   // R343 (FR-R343-8)
-            ))
+            ).withFacts(facts))
         }
     }
 
@@ -358,13 +362,14 @@ class CastController(
             val current = detail.queue.getOrNull(detail.queueIndex - detail.queueOffset)
             val itemId = current?.id ?: detail.queue.firstOrNull()?.id
             if (itemId == null) { failed("the session's queue is empty", r.name); return@launch }
+            // DEB-8622 (FR-5) — an episode's own name, numbers and date come with the session (its title is the series').
             pendingMoveLoad = CastLoadData(
                 serverUrl = serverUrl, code = code.code, itemId = itemId,
-                title = v.title ?: "", kicker = v.subtitle, artUrl = v.artwork?.let { if (it.startsWith("http")) it else serverUrl.trimEnd('/') + it },
+                title = castMoveTitleOf(v), kicker = v.subtitle, artUrl = v.artwork?.let { if (it.startsWith("http")) it else serverUrl.trimEnd('/') + it },
                 positionMs = startMs, deviceName = sender.deviceName.value, tracks = tracks,
                 currentIndex = if (music) (detail.queueIndex - detail.queueOffset).coerceAtLeast(0) else -1, lang = lang,
                 shuffle = detail.shuffle, repeat = detail.repeat, sessionId = sessionId,
-            )
+            ).withFacts(castFactsOfSession(v))
             pendingMoveFromHere = v.here
             // Cast SDK and MediaRouter calls belong on the main thread (the hand-off above ran on Default).
             kotlinx.coroutines.withContext(Dispatchers.Main) {
@@ -378,13 +383,16 @@ class CastController(
      * R370 (FR-R370-4) — a new title onto a Cast device this app sees (the server answered `load_here`): the hand-off names
      * the session, then the route is selected and the LOAD goes out on connection, as a move's does.
      */
-    fun startLoad(castDeviceId: String, sessionId: String, itemId: String, title: String, kicker: String?, artUrl: String?, positionMs: Long?, lang: String = "en") {
+    fun startLoad(
+        castDeviceId: String, sessionId: String, itemId: String, title: String, kicker: String?, artUrl: String?, positionMs: Long?, lang: String = "en",
+        facts: CastCardFacts = CastCardFacts(),   // DEB-8622 (FR-5) — the kicker and the picture it lacked, and the parts of its card
+    ) {
         dev.jellystructure.ravilo.ui.seams.sessionLog("R370: start on $castDeviceId for $sessionId at $positionMs ms")
         val r = routes.value.firstOrNull { it.deviceKey == castDeviceId } ?: return
         scope.launch {
             val code = runCatching { api.castHandoff(castDeviceId, sessionId) }.getOrNull() ?: return@launch
             pendingMoveLoad = CastLoadData(serverUrl = serverUrl, code = code.code, itemId = itemId, title = title, kicker = kicker, artUrl = artUrl,
-                positionMs = positionMs, deviceName = sender.deviceName.value, lang = lang, sessionId = sessionId)
+                positionMs = positionMs, deviceName = sender.deviceName.value, lang = lang, sessionId = sessionId).withFacts(facts)
             pendingMoveFromHere = false
             // Cast SDK and MediaRouter calls belong on the main thread (the hand-off above ran on Default).
             kotlinx.coroutines.withContext(Dispatchers.Main) {
@@ -733,14 +741,44 @@ internal fun PlayPauseGlyph(playing: Boolean, tint: Color, sizeDp: Int) {
 /** The landscape art a cast carries (notification + remote card): a still or a backdrop, never a poster. */
 fun castArtFor(backdropUrl: String?, stillUrl: String?): String? = stillUrl ?: backdropUrl
 
-/** Builds the receiver's episode list from the player's own entries (ids + the markers it needs). */
-fun castEpisodes(entries: List<dev.jellystructure.ravilo.ui.screens.PlayerEpisodeEntry>?): List<CastEpisode> =
-    entries?.map { e ->
+/**
+ * Builds the receiver's episode list from the player's own entries (ids + the markers it needs). DEB-8622 (FR-5): each entry carries
+ * its season, episode number and air date for the card the receiver reports when it advances to it, and its poster (the season's, else
+ * [seriesPosterUrl]) only where it changes along the list — a season's episodes share one, so a long series stays inside the message.
+ */
+fun castEpisodes(entries: List<dev.jellystructure.ravilo.ui.screens.PlayerEpisodeEntry>?, seriesPosterUrl: String? = null): List<CastEpisode> {
+    var posterBefore: String? = null
+    return entries?.map { e ->
+        val poster = castPosterOf(e, seriesPosterUrl)
         CastEpisode(
             id = e.id, title = e.title, kicker = e.kicker, stillUrl = e.stillUrls.firstOrNull { it != null },
             introStartMs = e.segments.introStartMs, introEndMs = e.segments.introEndMs, creditsStartMs = e.segments.creditsStartMs,
-        )
+            season = e.seasonNumber, episode = e.episodeNumber, airDate = e.airDate,
+            posterUrl = poster?.takeIf { it != posterBefore },
+        ).also { if (poster != null) posterBefore = poster }
     } ?: emptyList()
+}
+
+/** DEB-8622 (FR-5) — what a move's LOAD titles the item: an episode's own name (a session's title is its series'), else the session's. */
+internal fun castMoveTitleOf(v: dev.jellystructure.shared.tv.SessionView): String = v.card?.episodeTitle ?: v.title ?: ""
+
+/** DEB-8622 (FR-5) — the parts of the card of the film or episode session [v] plays: its series, numbers, year, date and poster. */
+internal fun castFactsOfSession(v: dev.jellystructure.shared.tv.SessionView): CastCardFacts =
+    CastCardFacts(v.seriesName, v.card?.season, v.card?.episode, v.card?.year, v.card?.airDate, v.card?.posterUrl)
+
+/** DEB-8622 (FR-4) — an entry's portrait poster: its season's own (R194), else the series'. */
+private fun castPosterOf(e: dev.jellystructure.ravilo.ui.screens.PlayerEpisodeEntry, seriesPosterUrl: String?): String? =
+    (e.seasonPosterUrl ?: seriesPosterUrl)?.takeIf { it.isNotBlank() }
+
+/**
+ * DEB-8622 (FR-5) — the parts of the card of the episode [entry] plays in [seriesName]: the numbers and date of the entry, and the
+ * poster R194 chose (the season's, else [seriesPosterUrl]). A group's entry has no episode number, and its kicker stands for the code.
+ */
+fun castFactsOf(entry: dev.jellystructure.ravilo.ui.screens.PlayerEpisodeEntry?, seriesName: String?, seriesPosterUrl: String?): CastCardFacts =
+    CastCardFacts(
+        seriesName = seriesName, season = entry?.seasonNumber, episode = entry?.episodeNumber, airDate = entry?.airDate,
+        posterUrl = entry?.let { castPosterOf(it, seriesPosterUrl) } ?: seriesPosterUrl,
+    )
 
 /**
  * DEB-2939 (FR-14) — what the app sends the receiver as the queue of a series episode: the player's whole season rail and
@@ -751,8 +789,9 @@ fun castQueueFor(
     entries: List<dev.jellystructure.ravilo.ui.screens.PlayerEpisodeEntry>?,
     currentIndex: Int,
     nothingFollows: Boolean,
+    seriesPosterUrl: String? = null,
 ): Pair<List<CastEpisode>, Int> {
-    val all = castEpisodes(entries)
+    val all = castEpisodes(entries, seriesPosterUrl)
     return if (nothingFollows) all.getOrNull(currentIndex)?.let { listOf(it) to 0 } ?: (all to currentIndex) else all to currentIndex
 }
 

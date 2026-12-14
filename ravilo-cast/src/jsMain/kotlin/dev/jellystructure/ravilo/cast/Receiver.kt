@@ -14,6 +14,8 @@ import dev.jellystructure.shared.tv.CastChannelMusic
 import dev.jellystructure.shared.tv.CastChannelStep
 import dev.jellystructure.shared.tv.castChannelStep
 import dev.jellystructure.shared.tv.castCardOf
+import dev.jellystructure.shared.tv.castEpisodePoster
+import dev.jellystructure.shared.tv.CAST_METADATA_TV_SHOW
 import dev.jellystructure.shared.tv.CastDecodeProbe
 import dev.jellystructure.shared.tv.CastHeldKind
 import dev.jellystructure.shared.tv.CastHeldPosts
@@ -929,10 +931,16 @@ private class Receiver {
         // next or previous episode, a restream, a recovery, a resumed session. Those the receiver makes itself carry an empty MediaInformation
         // and used to fall back to a bare generic record with no picture.
         val card = castCardOf(data)
-        val meta = js("new cast.framework.messages.MovieMediaMetadata()")
+        // DEB-8622 (FR-2, FR-3) — an episode is a TV_SHOW with its series and numbers, a film a MOVIE with its release date.
+        val meta = if (card.metadataType == CAST_METADATA_TV_SHOW) js("new cast.framework.messages.TvShowMediaMetadata()") else js("new cast.framework.messages.MovieMediaMetadata()")
         meta.metadataType = card.metadataType
         meta.title = card.title
         card.subtitle?.let { meta.subtitle = it }
+        card.seriesTitle?.let { meta.seriesTitle = it }
+        card.season?.let { meta.season = it }
+        card.episode?.let { meta.episode = it }
+        card.originalAirdate?.let { meta.originalAirdate = it }
+        card.releaseDate?.let { meta.releaseDate = it }
         if (card.images.isNotEmpty()) { val arr = js("[]"); card.images.forEach { u -> val img = js("({})"); img.url = u; arr.push(img) }; meta.images = arr }
         request.media.metadata = meta
         if (defaultSub != null) { val active = js("[]"); active.push(defaultSub); request.activeTrackIds = active }
@@ -2274,12 +2282,12 @@ private class Receiver {
         // R384 (FR-R384-3) — cancelled after the film already ended: what its end would have done without a countdown.
         // DEB-5843 (FR-6) — and a cancel of the ask ends at the idle view too; a paused item's session is stopped where it is.
         if (finished || asked) { if (!finished) stopSession(); endedHere(); return }
-        send(CastReceiverMessage(type = "status", itemId = current?.itemId, title = current?.title, kicker = current?.kicker, artUrl = current?.artUrl, hasNext = nextEpisode() != null, receiverId = receiverId))
+        send(CastReceiverMessage(type = "status", itemId = current?.itemId, title = current?.title, kicker = current?.kicker, artUrl = current?.artUrl, seriesName = current?.seriesName, hasNext = nextEpisode() != null, receiverId = receiverId))
     }
 
     /** FR-R245-15 — a film's end with nothing to play after it: *ended* to the senders, and the idle view. */
     private fun endedHere() {
-        send(CastReceiverMessage(type = "ended", itemId = current?.itemId, title = current?.title, kicker = current?.kicker, artUrl = current?.artUrl, hasNext = nextEpisode() != null, receiverId = receiverId))
+        send(CastReceiverMessage(type = "ended", itemId = current?.itemId, title = current?.title, kicker = current?.kicker, artUrl = current?.artUrl, seriesName = current?.seriesName, hasNext = nextEpisode() != null, receiverId = receiverId))
         idle()
     }
 
@@ -2293,7 +2301,14 @@ private class Receiver {
         endNextUp()
         if (!stopped) stopSession()
         // R343 — Start over belongs to the sender's first load only; the next episode is an ordinary play.
-        val data = d.copy(itemId = next.id, title = next.title, kicker = next.kicker, artUrl = next.stillUrl ?: d.artUrl, positionMs = null, currentIndex = d.currentIndex + step, code = "", startOver = false)
+        // DEB-8622 (FR-1, FR-4) — the item's own numbers, date and poster come with it; a part the entry does not know is not carried over from
+        // the episode before, and the poster, like the still, is never lost while a previous one is known.
+        val at = d.currentIndex + step
+        val data = d.copy(
+            itemId = next.id, title = next.title, kicker = next.kicker, artUrl = next.stillUrl ?: d.artUrl, positionMs = null, currentIndex = at, code = "", startOver = false,
+            seriesName = next.seriesName ?: d.seriesName, season = next.season, episode = next.episode, year = next.year, airDate = next.airDate,
+            posterUrl = castEpisodePoster(d.episodes, at, d.posterUrl),
+        )
         val req = js("new cast.framework.messages.LoadRequestData()")
         req.media = js("new cast.framework.messages.MediaInformation()")
         req.customData = JSON.parse(json.encodeToString(CastLoadData.serializer(), data))
@@ -2610,7 +2625,7 @@ private class Receiver {
         val full = withQueue && music && !arriving && (fullDue || sentRev != queueRev)
         if (full) { sentRev = queueRev; fullDue = false }
         val msg = CastReceiverMessage(
-            type = "status", itemId = d.itemId, title = d.title, kicker = d.kicker, artUrl = d.artUrl,
+            type = "status", itemId = d.itemId, title = d.title, kicker = d.kicker, artUrl = d.artUrl, seriesName = d.seriesName.takeIf { !music },   // DEB-8622 (FR-6)
             // R384 (FR-R384-3) — a status during the countdown says it runs (the player's IDLE after a film's end sends
             // one): the senders keep the card and do not read the finished media as the end of the cast.
             nextupSecs = nextUpLeft.takeIf { nextUpJob != null && !music && !stillAsk }, nextTitle = nextEpisode()?.title.takeIf { nextUpJob != null && !music },

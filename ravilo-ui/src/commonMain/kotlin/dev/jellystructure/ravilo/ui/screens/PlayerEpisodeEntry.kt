@@ -29,6 +29,10 @@ data class PlayerEpisodeEntry(
     val seasonName: String? = null,
     /** DEB-5321 (FR-7) — the season's admin-given `custom_name`; when not blank it heads the rail instead of the number. */
     val seasonCustomName: String? = null,
+    /** DEB-8622 (FR-5) — the entry's own episode number and first-air date (ISO), for the Cast card. [episodeNumber] is null for a
+     *  multi-episode-file group (its [kicker] already reads the range), [airDate] null when the server has none. */
+    val episodeNumber: Int? = null,
+    val airDate: String? = null,
 )
 
 /**

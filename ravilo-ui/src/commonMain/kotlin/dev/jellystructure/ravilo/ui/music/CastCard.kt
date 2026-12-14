@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.music
 
 import dev.jellystructure.ravilo.ui.seams.CastLinkState
 import dev.jellystructure.ravilo.ui.seams.CastRemoteStatus
+import dev.jellystructure.shared.tv.castShownKicker
 
 /**
  * R356 (FR-R356-1/4) — what Ravilo's media card (the notification, the lock screen, the media keys) shows while the
@@ -55,7 +56,8 @@ fun castCard(link: CastLinkState, st: CastRemoteStatus?, volume: Double?, music:
         music = true, hasNext = false, volume = volume, live = true,
     )
     return CastCard(
-        key = st.itemId ?: title, title = title, subtitle = st.kicker, album = null, artUrl = st.artUrl,
+        // DEB-8622 (FR-6) — an episode's second line names its series: *Series · S01E08*, from the receiver's status.
+        key = st.itemId ?: title, title = title, subtitle = castShownKicker(st.seriesName, st.kicker), album = null, artUrl = st.artUrl,
         positionMs = st.positionMs, durationMs = st.durationMs, playing = st.playing, buffering = st.buffering,
         music = false, hasNext = st.hasNext, volume = volume,
     )

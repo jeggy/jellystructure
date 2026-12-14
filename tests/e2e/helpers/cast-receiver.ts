@@ -128,7 +128,7 @@ export function fakeCafInitScript() {
         HlsSegmentFormat: { FMP4: "FMP4" },
         HlsVideoSegmentFormat: { FMP4: "FMP4" },
         Track: ctor, TextTrackStyle: ctor, GenericMediaMetadata: ctor, MediaInformation: ctor, LoadRequestData: ctor,
-        MusicTrackMediaMetadata: ctor, MovieMediaMetadata: ctor, QueueItem: ctor,
+        MusicTrackMediaMetadata: ctor, MovieMediaMetadata: ctor, TvShowMediaMetadata: ctor, QueueItem: ctor,
       },
       events: {
         EventType: { TIME_UPDATE: "TIME_UPDATE", PLAYING: "PLAYING", PAUSE: "PAUSE", BUFFERING: "BUFFERING", MEDIA_FINISHED: "MEDIA_FINISHED", ERROR: "ERROR", SEEKED: "SEEKED" },

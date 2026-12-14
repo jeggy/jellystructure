@@ -62,4 +62,42 @@ class CastLoadRequestTest {
         assertEquals(26, custom.getJSONArray("tracks").length())
         assertEquals("q", custom.getString("queue_id"))
     }
+
+    // DEB-8622 (FR-2, FR-3, FR-4) — the card of a film or an episode, as the Cast SDK writes it.
+    @Test
+    fun anEpisodeLoadsAsATvShowWithItsSeriesNumbersAirDateAndPictures() {
+        val d = CastLoadData(
+            serverUrl = "https://media.example.org", code = "C", itemId = "e8", title = "The Pilot", kicker = "S01E08", artUrl = "/api/tv/image/e8",
+            seriesName = "Harbour Lights", season = 1, episode = 8, airDate = "2024-03-01", posterUrl = "/api/tv/image/s/season/1/poster",
+        )
+        val meta = castLoadRequest(d).toJson().getJSONObject("media").getJSONObject("metadata")
+        assertEquals(2, meta.getInt("metadataType"))
+        assertEquals("The Pilot", meta.getString("title"))
+        // The SDK writes no `subtitle` for a TV_SHOW (its record has the series, season and episode instead); the receiver reports the
+        // full card, subtitle included, from its own intercept (DEB-8622 FR-1), and the builder's line is asserted in CastCardTest.
+        assertEquals("Harbour Lights", meta.getString("seriesTitle"))
+        assertEquals(1, meta.getInt("season"))
+        assertEquals(8, meta.getInt("episode"))
+        assertTrue(Regex("2024-?03-?01").containsMatchIn(meta.getString("originalAirdate")), meta.getString("originalAirdate"))   // the SDK's own date spelling
+        val images = meta.getJSONArray("images")
+        assertEquals("https://media.example.org/api/tv/image/e8", images.getJSONObject(0).getString("url"))
+        assertEquals("https://media.example.org/api/tv/image/s/season/1/poster", images.getJSONObject(1).getString("url"))
+    }
+
+    @Test
+    fun aFilmLoadsAsAMovieWithItsYearAndReleaseDate() {
+        val d = CastLoadData(serverUrl = "https://media.example.org", code = "C", itemId = "f1", title = "A Film", year = 1999, airDate = "1999-05-14")
+        val meta = castLoadRequest(d).toJson().getJSONObject("media").getJSONObject("metadata")
+        assertEquals(1, meta.getInt("metadataType"))
+        assertEquals("1999", meta.getString("subtitle"))
+        assertTrue(Regex("1999-?05-?14").containsMatchIn(meta.getString("releaseDate")), meta.getString("releaseDate"))
+        assertFalse(meta.has("seriesTitle"))
+    }
+
+    @Test
+    fun anIsoDateIsUtcMidnightAndAnythingElseIsNone() {
+        val c = castCalendarOf("2024-03-01T20:00:00Z")!!
+        assertEquals(2024, c.get(java.util.Calendar.YEAR)); assertEquals(2, c.get(java.util.Calendar.MONTH)); assertEquals(1, c.get(java.util.Calendar.DAY_OF_MONTH))
+        assertEquals(null, castCalendarOf("March"))
+    }
 }

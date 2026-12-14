@@ -207,4 +207,28 @@ class CastStatusMergeTest {
         assertFalse(mergeCastStatus(asked, CastReceiverMessage(type = "ended", itemId = "e3"), CastMediaSnapshot(), "ended", 1).stillWatching)
         assertTrue(mergeCastStatus(asked, null, paused, null, 1).stillWatching, "a media-only update keeps the ask")
     }
+
+    @Test
+    fun `DEB-8622 FR-6 an episode's status names its series and the kicker reads Series then S01E08`() {
+        val said = CastReceiverMessage(type = "status", itemId = "e8", title = "The Pilot", kicker = "S01E08", seriesName = "Harbour Lights")
+        val st = mergeCastStatus(null, said, playing, "status", 0)
+        assertEquals("The Pilot", st.title)
+        assertEquals("Harbour Lights", st.seriesName)
+        assertEquals("Harbour Lights · S01E08", st.kicker)
+        // A position tick with no word of the receiver's keeps both lines.
+        val tick = mergeCastStatus(st, null, playing, null, 1)
+        assertEquals("Harbour Lights · S01E08", tick.kicker)
+        assertEquals("Harbour Lights", tick.seriesName)
+        // The next status is a film's: no series, and the kicker is what it says.
+        val film = mergeCastStatus(st, CastReceiverMessage(type = "status", itemId = "f1", title = "A Film", kicker = "1999"), playing, "status", 2)
+        assertNull(film.seriesName)
+        assertEquals("1999", film.kicker)
+    }
+
+    @Test
+    fun `DEB-8622 a receiver that names no series leaves the kicker as it said it`() {
+        val st = mergeCastStatus(null, CastReceiverMessage(type = "status", itemId = "e8", title = "Episode 8", kicker = "S01E08"), playing, "status", 0)
+        assertNull(st.seriesName)
+        assertEquals("S01E08", st.kicker)
+    }
 }

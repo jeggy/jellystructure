@@ -36,6 +36,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
 
+/** DEB-8622 — an ISO `yyyy-MM-dd` (or longer) date as the UTC midnight the Cast SDK's date keys take; null for text that is not one. */
+internal fun castCalendarOf(iso: String): java.util.Calendar? {
+    val m = Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(iso.trim()) ?: return null
+    val (y, mo, d) = m.destructured
+    return java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        clear(); set(y.toInt(), mo.toInt() - 1, d.toInt())
+    }
+}
+
 /**
  * The LOAD for [data]. contentId is resolved by the receiver (it enrols and negotiates the ticket itself); the phone
  * never hands it a media URL — that is the whole point of the receiver being its own device. R359 (FR-R359-2):
@@ -53,6 +62,12 @@ internal fun castLoadRequest(data: CastLoadData): MediaLoadRequestData {
         // DEB-8622 (FR-1) — the card the receiver reports for every load of this item, built by the one function it uses too.
         putString(MediaMetadata.KEY_TITLE, card.title)
         card.subtitle?.let { putString(MediaMetadata.KEY_SUBTITLE, it) }
+        // DEB-8622 (FR-2, FR-3) — an episode names its series and numbers; a film its release date.
+        card.seriesTitle?.let { putString(MediaMetadata.KEY_SERIES_TITLE, it) }
+        card.season?.let { putInt(MediaMetadata.KEY_SEASON_NUMBER, it) }
+        card.episode?.let { putInt(MediaMetadata.KEY_EPISODE_NUMBER, it) }
+        card.originalAirdate?.let { d -> castCalendarOf(d)?.let { putDate(MediaMetadata.KEY_BROADCAST_DATE, it) } }
+        card.releaseDate?.let { d -> castCalendarOf(d)?.let { putDate(MediaMetadata.KEY_RELEASE_DATE, it) } }
         // FR-R245-11 / DEB-8622 (FR-4) — the landscape still/backdrop first, absolute.
         card.images.forEach { addImage(WebImage(Uri.parse(it))) }
     } }

@@ -39,6 +39,12 @@ internal fun castLoadMedia(data: CastLoadData, json: Json = RaviloWireJsonWithDe
             put("metadataType", card.metadataType)
             put("title", card.title)
             card.subtitle?.let { put("subtitle", it) }
+            // DEB-8622 (FR-2, FR-3) — an episode names its series and numbers; a film its release date.
+            card.seriesTitle?.let { put("seriesTitle", it) }
+            card.season?.let { put("season", it) }
+            card.episode?.let { put("episode", it) }
+            card.originalAirdate?.let { put("originalAirdate", it) }
+            card.releaseDate?.let { put("releaseDate", it) }
             if (card.images.isNotEmpty()) putJsonArray("images") { card.images.forEach { url -> add(buildJsonObject { put("url", url) }) } }
         }
     }

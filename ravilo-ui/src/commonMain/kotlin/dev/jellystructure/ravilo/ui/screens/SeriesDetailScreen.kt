@@ -366,6 +366,7 @@ private fun playerEntriesForSeason(
             segments = g.last().segments,
             seasonPosterUrl = season.posterUrl,
             seasonNumber = sNum, seasonName = season.name, seasonCustomName = season.customName,
+            episodeNumber = if (g.size > 1) null else rep.episodeNumber, airDate = rep.airDate,   // DEB-8622 (FR-5)
         )
     }
 }

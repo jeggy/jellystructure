@@ -6,7 +6,7 @@ import dev.jellystructure.ravilo.ui.music.MusicDeviceStore
 import dev.jellystructure.ravilo.ui.music.MusicEngine
 import dev.jellystructure.ravilo.ui.music.MusicPlayerState
 import dev.jellystructure.ravilo.ui.music.MusicQueueStore
-import dev.jellystructure.ravilo.ui.remote.episodeKickerOf
+import dev.jellystructure.shared.tv.episodeKickerOf
 import dev.jellystructure.shared.tv.LiveTvChannel
 import dev.jellystructure.shared.tv.RaviloWireJson
 import dev.jellystructure.shared.tv.TvApiClient

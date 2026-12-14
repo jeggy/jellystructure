@@ -6,6 +6,7 @@ import dev.jellystructure.ravilo.ui.sessions.drawnPositionMs
 import dev.jellystructure.shared.tv.SessionDetail
 import dev.jellystructure.shared.tv.SessionNextUp
 import dev.jellystructure.shared.tv.SessionView
+import dev.jellystructure.shared.tv.episodeKickerOf
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -74,13 +75,6 @@ fun nextUpSecsNow(nu: SessionNextUp?, serverNowMs: Long, receivedAtMs: Long, now
     val elapsed = (serverNowMs + (nowMs - receivedAtMs) - nu.at).coerceAtLeast(0L)
     if (elapsed > nu.secs * 1000L + NEXT_UP_STALE_MS) return null
     return (nu.secs - (elapsed / 1000L).toInt()).coerceAtLeast(0)
-}
-
-/** DEB-2667 (FR-2) — an episode's kicker on the server path: `{series} · S01E04`; with no series (an older backend) the code alone. */
-fun episodeKickerOf(seriesName: String?, code: String?): String? = when {
-    seriesName.isNullOrBlank() -> code
-    code.isNullOrBlank() -> seriesName
-    else -> "$seriesName · $code"
 }
 
 /** DEB-2961 (one-remote FR-2, FR-14) — the server driver's S · M · L row exists when the place's ops list the caption size. */

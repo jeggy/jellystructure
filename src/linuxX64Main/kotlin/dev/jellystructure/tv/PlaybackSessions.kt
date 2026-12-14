@@ -145,6 +145,8 @@ internal data class SessionItem(
     @SerialName("duration_ms") val durationMs: Long? = null,
     /** DEB-2667 — an episode's series, for the remote's kicker; null for anything else. */
     @SerialName("series_name") val seriesName: String? = null,
+    /** DEB-8622 (FR-5) — the parts of this film's or episode's Cast card; null for anything else and on a row stored before it. */
+    val card: dev.jellystructure.shared.tv.SessionCard? = null,
 )
 
 /**
@@ -357,6 +359,7 @@ internal fun toView(
         subtitle = cur?.subtitle?.takeIf { visible },
         artwork = cur?.artwork?.takeIf { visible },
         seriesName = cur?.seriesName?.takeIf { visible && s.kind == SessionKind.EPISODE },
+        card = cur?.card?.takeIf { visible },
         sound = s.options.sound.takeIf { visible },   // DEB-8494 (FR-11)
         target = SessionTarget(
             kind = targetKind, id = s.targetId,

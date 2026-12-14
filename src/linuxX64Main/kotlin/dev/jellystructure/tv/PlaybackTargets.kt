@@ -55,6 +55,26 @@ class CastReach(private val clock: () -> Long = { Clock.System.now().toEpochMill
 }
 
 /**
+ * DEB-8622 (FR-5) — the LOAD a relayed launch carries. An episode names itself by its own name under its series, numbers and date (the
+ * session's own title is the series', the remote's line), a film by its year; the relay app and the receiver build the card from it.
+ */
+internal fun relayLoadOf(
+    serverUrl: String, code: String, cur: SessionItem, place: String?, tracks: List<CastTrackItem>, currentIndex: Int,
+    startMs: Long?, repeat: String, shuffle: Boolean, sessionId: String,
+): CastLoadData {
+    val card = cur.card
+    return CastLoadData(
+        serverUrl = serverUrl, code = code, itemId = cur.id, title = card?.episodeTitle ?: cur.title ?: "", kicker = cur.subtitle,
+        deviceName = place,
+        artUrl = cur.artwork?.let { if (it.startsWith("http")) it else serverUrl.trimEnd('/') + it },
+        positionMs = startMs, tracks = tracks, currentIndex = currentIndex,
+        repeat = repeat, shuffle = shuffle, sessionId = sessionId,
+        seriesName = cur.seriesName, season = card?.season, episode = card?.episode, year = card?.year, airDate = card?.airDate, posterUrl = card?.posterUrl,
+    )
+}
+
+
+/**
  * Owner decision 1 — which app relays a launch onto [castDeviceId]: only an Android or desktop app that reports the
  * device and shares the requester's public address; the most recently reporting one. Null = no relay (the place is
  * *Not reachable*). A launch passes over [busy] — apps already driving a cast (found 2026-10-05: the Mac's start on
@@ -313,13 +333,7 @@ class SessionStarter(
         // relayed launch carries the speaker's own name (a move's is `movingTo`, not yet the row's place), or the session
         // read *Chromecast* — the enrolment default — instead of the room.
         val place = (rec.movingTo ?: rec.targetName).trim().takeIf { it.isNotEmpty() && it != castId }
-        val load = CastLoadData(
-            serverUrl = serverUrl(), code = code.code, itemId = cur.id, title = cur.title ?: "", kicker = cur.subtitle,
-            deviceName = place,
-            artUrl = cur.artwork?.let { if (it.startsWith("http")) it else serverUrl().trimEnd('/') + it },
-            positionMs = req.startMs, tracks = tracks, currentIndex = if (music) req.index else -1,
-            repeat = req.repeat, shuffle = req.shuffle, sessionId = rec.id,
-        )
+        val load = relayLoadOf(serverUrl(), code.code, cur, place, tracks, if (music) req.index else -1, req.startMs, req.repeat, req.shuffle, rec.id)
         val env = CastRelayLoadEnvelope(sessionId = rec.id, castDeviceId = castId, load = load)
         bus.notifyDevice(relay.jellyfinUserId, relay.deviceId, json.encodeToString(CastRelayLoadEnvelope.serializer(), env))
         sessions.record(rec.id, "relayed", relay.deviceId, castId)

@@ -29,6 +29,14 @@ data class CastEpisode(
     @SerialName("intro_start_ms") val introStartMs: Long? = null,
     @SerialName("intro_end_ms") val introEndMs: Long? = null,
     @SerialName("credits_start_ms") val creditsStartMs: Long? = null,
+    // DEB-8622 (FR-5) — the parts of this entry's card, additive. A sender leaves [seriesName] to the load's; [posterUrl] is set only
+    // where it changes along the list (a season's episodes share one), and [castEpisodePoster] reads it back. An older receiver ignores them.
+    @SerialName("series_name") val seriesName: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val year: Int? = null,
+    @SerialName("air_date") val airDate: String? = null,
+    @SerialName("poster_url") val posterUrl: String? = null,
 )
 
 /**
@@ -125,6 +133,15 @@ data class CastLoadData(
      *  this cast; the receiver's own next loads carry it forward. No Ravilo sender sets it, a LOAD without it disarms, and a
      *  transfer or a resumed session starts disarmed ([castTransferState], [castResumedLoad]). An older receiver ignores it. */
     @SerialName("qa_hold") val qaHold: Boolean = false,
+    // DEB-8622 (FR-5) — the parts of a film's or an episode's card, additive: the series, the numbers, the film's year, the air or
+    // release date (ISO) and the portrait poster. A sender fills what it knows; an older receiver ignores them and a newer one with an
+    // older sender keeps today's title and kicker ([castCardOf]).
+    @SerialName("series_name") val seriesName: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val year: Int? = null,
+    @SerialName("air_date") val airDate: String? = null,
+    @SerialName("poster_url") val posterUrl: String? = null,
 )
 
 /**
@@ -237,6 +254,8 @@ data class CastReceiverMessage(
      * none), [kicker] the station, [artUrl] its logo, [playing] the play state, and there is no queue. Null from a receiver older than this field.
      */
     val radio: Boolean? = null,
+    /** DEB-8622 (FR-5, FR-6) — an episode's series, so the phone's own card reads *Series · S01E08*. Null on a film and from a receiver older than this field. */
+    @SerialName("series_name") val seriesName: String? = null,
 )
 
 /** Phone → receiver. DEB-4768 adds `qa_hold` · `qa_release` · `qa_probe` (a QA LOAD arms them; see [castChannelStep]). 286/R324 add `prev` · `play_at` · `queue_move` · `queue_remove` · `queue_add` · `queue_play_next`

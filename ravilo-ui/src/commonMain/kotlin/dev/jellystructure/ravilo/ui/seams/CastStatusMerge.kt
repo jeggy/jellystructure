@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.seams
 
 import dev.jellystructure.ravilo.ui.screens.failedAfter
 import dev.jellystructure.shared.tv.CastReceiverMessage
+import dev.jellystructure.shared.tv.castShownKicker
 import dev.jellystructure.shared.tv.CastTrack
 import dev.jellystructure.shared.tv.CastTrackItem
 
@@ -112,10 +113,14 @@ fun mergeCastStatus(prev: CastRemoteStatus?, said: CastReceiverMessage?, media: 
     val duration = media.durationMs?.takeIf { it > 0 }
         ?: queue.getOrNull(queueIndex)?.durationMs?.takeIf { it > 0 }
         ?: (if (queue.isNotEmpty() && itemId != p.itemId) 0L else p.durationMs)
+    // DEB-8622 (FR-6) — the series a status names stands until the next status (a film after an episode names none); the second line the
+    // phone's card draws is then *Series · S01E08*, the receiver's own kicker with its series in front.
+    val series = said?.seriesName ?: if (said?.type == "status") null else p.seriesName
     return p.copy(
         itemId = itemId,
         title = said?.title ?: media.title ?: p.title,
-        kicker = said?.kicker ?: media.subtitle ?: p.kicker,
+        seriesName = series,
+        kicker = castShownKicker(series, said?.kicker ?: media.subtitle ?: p.kicker),
         artUrl = said?.artUrl ?: media.imageUrl ?: p.artUrl,
         positionMs = media.positionMs?.coerceAtLeast(0) ?: p.positionMs,
         durationMs = if (station) 0L else duration,

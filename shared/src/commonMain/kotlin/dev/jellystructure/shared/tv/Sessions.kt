@@ -127,6 +127,20 @@ data class SessionView(
     /** DEB-8494 (FR-11) — where a film's or an episode's sound plays when it is not on the TV itself: the speaker, or the group's leader.
      *  Absent on *This TV*, and from an older backend. A speaker named here is busy for R370's lists. */
     val sound: SessionSound? = null,
+    /** DEB-8622 (FR-5) — what a Cast card of this film or episode names beyond the two lines: the episode's own name, its numbers and
+     *  date, a film's year, the portrait poster. Absent for music and books, and from an older backend. */
+    val card: SessionCard? = null,
+)
+
+/** DEB-8622 (FR-5) — the parts of a film's or an episode's Cast card the session knows; each absent when it is not known. [air_date] is ISO. */
+@Serializable
+data class SessionCard(
+    @SerialName("episode_title") val episodeTitle: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val year: Int? = null,
+    @SerialName("air_date") val airDate: String? = null,
+    @SerialName("poster_url") val posterUrl: String? = null,
 )
 
 /** DEB-8494 (FR-11) — the Cast speaker (or the leader of a group) a TV's film sound plays on. */
