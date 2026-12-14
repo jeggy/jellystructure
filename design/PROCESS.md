@@ -234,6 +234,20 @@ Three rounds of evidence, listed because it is the lesson that keeps paying:
 Magnify. Open the phone widths and the longest strings specifically. A frame that is only ever seen
 at 1× in a thumbnail strip has not been looked at.
 
+Then check the four parts of `SKILL-house.md` § *Accessibility* against the render; its floors are
+there, not here:
+
+- **Contrast:** for every skin drawn, find the dimmest text and the focus ring on its tile, measure
+  them against what is behind them, and put a contrast table in the report.
+- **Reduced motion:** the report names each motion's reduced variant. Where the resting picture
+  differs under reduced motion (the hero, row-open), render that frame too.
+- **Names:** the report lists each icon-only control's name with its key and en/da/fo, and the reading
+  order of each new screen.
+- **Sizes:** the round's `render.mjs` measures the smallest text and the smallest target from the DOM
+  (`getBoundingClientRect`) and the report states them against the floor. `(pointer: coarse)` never
+  fires headless; `hasTouch` + `isMobile` emulates it, but an element or `fullPage` shot resets it to
+  fine and the PNG shows mouse sizes — so measure the DOM, not the pixels.
+
 ### Two traps that are not visible in the markup
 
 - **Mint every SVG `id` from a counter.** A document holding several frames hides the ones for another

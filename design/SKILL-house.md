@@ -124,6 +124,84 @@ name, which of these it drew and **which it skipped**:
 
 Partial-state coverage is a reportable fact, not a quiet omission.
 
+## Accessibility
+
+A house rule for what a round draws, in four parts, each with a number. It agrees with the shipped
+specs (R338, DEB-5838, DEB-2204, DEB-8244). **Where shipped code sits below a floor here, that is a
+shipped gap: the round's report names it, the round never copies it as precedent, and it does not fix
+production.** `PROCESS.md`'s PNG pass checks all four in the render.
+
+### Contrast, on every skin the surface ships
+
+TV: `aurora`, `midnight`, `noir`. Phone: all five. Admin: light and dark.
+
+- **Text needs ≥ 4.5 : 1.** On phone, web and admin, text from 24 px (19 px bold) up may drop to
+  **≥ 3 : 1**. On the TV that exemption starts at 48 px on the 1920 stage (24 sp), because 24 stage px
+  is caption size at three metres.
+- **≥ 3 : 1** for an icon that carries meaning, a control's boundary, and the focus indicator.
+- **Measure against what is actually behind it:** the tile, a tint over a card, or the scrim over
+  artwork at the top of the text block — never the page colour by default.
+- **`--ink-dim` is not for text a viewer must read**; use `--ink-soft`. Measured on the tokens,
+  `--ink-dim` on `--card` is under 4.5 : 1 in all five skins (3.66 aurora → 4.26 daylight), and
+  `--ink-soft` clears 6.9 everywhere. The admin's `--ink-dim` is ≈ 2.5 : 1 dark, 1.7 : 1 light.
+- **A label on an accent fill picks its ink per fill.** White on noir's amber `#f5b542` is 1.81,
+  on midnight's teal `#19d6c6` 1.83, on daylight's `#e3e0fb` 1.29.
+- **The focus ring or the inverted fill reads ≥ 3 : 1 against both the tile and the page.**
+- **State is never colour alone** — the `.badge` rule, widened to everything: selected, watched,
+  error, offline and live carry text, a glyph or a shape as well.
+
+Shipped gaps (DEB-5838's not-done list, DEB-6348): dim text on cards in every skin, the watched
+tick at 1.91 : 1, the remaining accent pairs under 4.5 : 1 in aurora, graphite and noir, and the
+admin's `--ink-dim`.
+
+### Reduced motion
+
+Triggers: Android *Remove animations* (TV and phone), macOS *Reduce motion*, GNOME/KDE animations
+off, `prefers-reduced-motion: reduce` on web and admin.
+
+- **Every motion a round draws names its reduced variant in the report**, one of three: *jumps to its
+  end value*, *becomes a cut*, or *does not run*.
+- Focus keeps its end state — the ring and the `scale(1.05–1.07)` — and loses the travel.
+- Sheets and pushed pages appear as a cut; player chrome shows and hides as a cut; a skeleton shows
+  and does not sweep; loaded content shows without a fade; the hero holds (no auto-advance, no
+  Ken Burns, a slide change is a cut); row-open falls back to the one-line detail.
+- Animate `transform` and `opacity` only, **never `transition: all`**, and answer input mid-flight.
+- Anything that moves by itself for more than 5 s beside other content has a way to stop it.
+
+### Screen-reader names
+
+TalkBack on Android phone and TV, VoiceOver on the Mac. Ravilo Web's tree is off today, but the
+names live in shared `ravilo-ui`, so a round draws them anyway. The admin is real DOM.
+
+- **Every icon-only control and every acting logo has a name that says what happens**, listed in the
+  report with its string key and en/da/fo text under *Words*. The phone's top-bar lockup is one item,
+  "Ravilo, button", action Home (DEB-7724). A label hidden visually still names the node.
+- Decorative glyphs are hidden from the tree.
+- A chip group or badge cluster reads as one sentence with its label: *"Version: Remix, Edit"*.
+- Selected, watched and expanded are spoken, not only drawn. A slider speaks its value (the seek
+  bar: *"{position} of {duration}"*), and player chrome does not hide while a screen reader is on.
+- **Reading order is the visual order**, and a new screen's report lists it.
+- Admin: native `<button>`/`<a>`/`<label>` before ARIA; `aria-label` on every `btn-ico`; `alt` on every
+  image (`alt=""` if decorative); `aria-live="polite"` on server-pushed status and toasts.
+
+### Minimum sizes
+
+| Surface | Text | Target |
+|---|---|---|
+| TV, 1920 stage at 100 % | 20 px (10 sp) for badges and captions only; 24 px for anything read to act | the 4 px ring stays |
+| Phone | 13 sp; 11.5 sp for bottom-bar labels only | 48 × 48 dp hit, centred on what is drawn, which keeps its size |
+| Admin, `pointer: coarse` | fields 16 px | 44 px tall (`min-height`), icon-only 44 × 44, chips 36 to see / 44 to hit, 8 px between neighbours |
+| Mouse (desktop, web, admin) | as the page | the drawn size is the target |
+
+The TV floor is measured at 100 %; *Screen scale 85 %* renders text at 92.5 %, and that is the setting
+working, not a breach. Never `user-scalable=no` or `maximum-scale=1`. Shipped gaps: the subtitle
+size chips at 36 dp, Cast at 40 dp, R244's 46 dp player buttons, and the admin's 18–29 px controls on
+a phone (DEB-8244).
+
+Rules adapted by hand from Vercel's Web Interface Guidelines (MIT),
+`vercel-labs/web-interface-guidelines` @ `434b7f91364665f2f733b310ec54809bf8f37937`, `command.md`
+sha256 `d246b026f4f29b5823a9cc857f9edf3d2507002e055e32040cadeaf3b38e0234`.
+
 ## Words
 
 Our copy rules, which outrank any outside skill's tone advice:
