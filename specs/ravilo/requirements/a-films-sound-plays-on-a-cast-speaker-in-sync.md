@@ -185,7 +185,10 @@ The TV is the follower; the speaker is never steered.
     - `sound.play_on_tv` (focused) plays on at that place with the TV's own sound;
     - `sound.try_again` re-starts the sound on that speaker (FR-6). If that fails too (FR-2's 8 s), the same question
       comes back.
-  - Back closes the question and leaves the film paused with its sound on *This TV*. Play then plays on the TV.
+  - Back closes the question and leaves the film paused with its sound on *This TV*. The paused chrome comes up with
+    focus on the Speakers button, which no longer names the speaker (FR-1). That is how the viewer sees where the
+    sound went, with no extra line. *Try again* is then one press (OK, then the speaker's row). Play plays on with the
+    TV's sound.
 
   Nothing plays until the viewer chooses.
 - **A room of a group** that leaves on its own is R371's *{room} left* (FR-10). The sound goes on in the others.
@@ -292,6 +295,7 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
 | `sound.play_on_tv` | Play on the TV | Afspil på TV'et | Spæl á sjónvarpinum |
 | `sound.try_again` | Try {speaker} again | Prøv {speaker} igen | Royn {speaker} aftur |
 | `sound.delay` | Audio delay | Lydforsinkelse | Ljóðseinking |
+| `sound.plays_on` | Sound plays on | Lyden spiller på | Ljóðið spælir á |
 | `sound.keys_pick` | Up and down: speakers · OK: choose · Back: close | Op og ned: højttalere · OK: vælg · Tilbage: luk | Upp og niður: hátalarar · OK: vel · Aftur: lat aftur |
 | `sound.keys_delay` | Left and right: 10 ms at a time · Up and down: rows · Back: close | Venstre og højre: 10 ms ad gangen · Op og ned: rækker · Tilbage: luk | Vinstru og høgru: 10 ms í senn · Upp og niður: rað · Aftur: lat aftur |
 
