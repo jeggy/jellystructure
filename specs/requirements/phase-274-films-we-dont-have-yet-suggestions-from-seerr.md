@@ -547,3 +547,27 @@ See
 [`ai-re-rank-is-switched-per-viewer-and-recommendations-run-on-a-schedule-you-pick.md`](ai-re-rank-is-switched-per-viewer-and-recommendations-run-on-a-schedule-you-pick.md)
 FR-1.6, FR-2, FR-3 and FR-4.
 
+
+## Amendment 2026-12-14 — the groups are in the order of how many films the household finished (DEB-8505)
+
+Owner, 2026-12-14 on DEB-8505: *"I want the genres to be sorted by the number of 'the household finished' count."*
+
+Until now the groups were in **share order** (FR-274-9): the share weighs a finished film by how recently it was
+watched (×1.5 within 60 days, ×0.7 after 180), counts a film in progress at half, and adds series at a tenth of a
+film per episode (FR-274-5). The count each group's evidence line prints counts none of that: it is the number of
+finished **films**. So a group saying *"the household finished 12 drama films"* could sit above one saying *"the
+household finished 30 horror films"*, and the page looked unsorted.
+
+**FR-274-9's group order is replaced.** The groups are in the order of the *{n}* their evidence line prints, the
+most first, under both cluster sources (*"…{n} {name} films"* and AI's *"…{n} films like these"*). A tie keeps share
+order (the stored `suggestion_cluster.position`). The order is applied when the page is read, not when the list is
+built, so a list built before this change shows in the new order without a rebuild. The `clusters` list of
+`GET /api/suggestions` carries the same order; no field is added, removed or retyped.
+
+**What does not change.** The share still gives out the 20 shown slots (FR-274-5), so a group lower on the page can
+show more tiles than one above it: how many tiles a group gets is the household's taste, where it sits is the count
+it prints. The Dashboard row's two largest groups (FR-274-14) are still the two with the most slots. R320's
+per-viewer Request row is not grouped and is untouched.
+
+**Proof.** A `linuxX64Test` case in `SuggestionEngineTest`: groups whose share order and finished-film order
+disagree come out in finished-film order, most first, and two groups with the same count keep their share order.
