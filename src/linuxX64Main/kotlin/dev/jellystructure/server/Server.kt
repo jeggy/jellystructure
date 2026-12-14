@@ -69,6 +69,7 @@ import dev.jellystructure.arr.ArrRescanService
 import dev.jellystructure.server.routes.acquisitionRoutes
 import dev.jellystructure.server.routes.remoteRoutes
 import dev.jellystructure.server.routes.apiKeyManagementRoutes
+import dev.jellystructure.server.routes.monitorTokenManagementRoutes
 import dev.jellystructure.server.routes.webhookRoutes
 import dev.jellystructure.server.routes.subtitleCheckRoutes
 import dev.jellystructure.server.routes.suggestionsRoutes
@@ -195,6 +196,7 @@ fun startServer(
     mediaJobQueue: dev.jellystructure.media.MediaJobQueue,
     sessionBridge: dev.jellystructure.tv.JellyfinSessionBridge,
     apiKeyStore: dev.jellystructure.auth.ApiKeyStore,
+    monitorTokenStore: dev.jellystructure.auth.MonitorTokenStore,   // DEB-8533
     realtimeIngest: dev.jellystructure.media.RealtimeIngestService,
     dirtyItemStore: dev.jellystructure.media.DirtyItemStore,
     fdWatchdog: dev.jellystructure.ops.FdWatchdog,
@@ -361,8 +363,11 @@ fun startServer(
         // policy and its history (finding M1) live in CorsPolicy.kt.
         val corsOrigins = corsAllowedOrigins()
 
+        // DEB-8533 (FR-5) — the monitor token's limiter: 60 HTTP requests a minute per token, keyed by the token's id.
+        val monitorLimiter = dev.jellystructure.auth.LoginRateLimiter(maxAttempts = 60)
         installAuthPlugin(sessionService, validateDeviceToken = { token, appVersion, platform -> deviceService.validateDeviceToken(token, appVersion, platform) }, validateApiKey = { apiKeyStore.validate(it) },
             validateSeatToken = { token -> supportService?.checkSeatToken(token) ?: dev.jellystructure.auth.SeatTokenCheck.Invalid },
+            validateMonitorToken = { monitorTokenStore.validate(it) }, monitorLimiter = monitorLimiter,
             corsOriginFor = { path, origin -> admittedCorsOrigin(path, origin, corsOrigins) })
 
         // Security fix (2026-08-02 review, finding H4) — shared between /api/auth/login and
@@ -727,6 +732,7 @@ fun startServer(
                 jobsRoutes(mediaJobQueue)
                 remoteRoutes(deviceService, tvEventBus, mediaStore, apiKeyStore, screenPairingService, playPushResolver)
                 apiKeyManagementRoutes(apiKeyStore)
+                monitorTokenManagementRoutes(monitorTokenStore)   // DEB-8533
                 webhookRoutes(configStore, jellyfinClient, realtimeIngest, appScope, dirtyItemStore)
                 subtitleCheckWiring?.let { w -> subtitleCheckRoutes(configStore, w.db, mediaStore, w.checks, w.steering, w.hook, w.advisor, settleDashboard = { dashboardService.settleAfterAction() }) }
                 musicPipeline?.let { musicRoutes(configStore, it, appScope, mediaJobQueue, jellyfinClient, publishQueue, { mediaStore.allItems() }, jsTagStore, imageProxyService) }   // Phases 276–278 (+ 307)

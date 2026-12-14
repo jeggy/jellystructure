@@ -345,6 +345,38 @@ fun Route.apiKeyManagementRoutes(apiKeyStore: ApiKeyStore) {
         }
     }
 }
+// DEB-8533 (FR-1, FR-2, FR-6) — Settings ▸ API keys ▸ "Monitor tokens". Cookie only: `/api/settings/**` is not on the monitor
+// allowlist, so a `jsm_` bearer gets 403 here and can never mint or revoke a token (FR-3). Creating and revoking go to the
+// Activity log under `security`; the plaintext and the hash never do.
+fun Route.monitorTokenManagementRoutes(store: dev.jellystructure.auth.MonitorTokenStore) {
+    route("/settings/monitor-tokens") {
+        get { call.respond(store.live()) }
+        post {
+            val req = runCatching { call.receive<dev.jellystructure.model.CreateMonitorTokenRequest>() }.getOrNull()
+            val name = req?.name?.trim().orEmpty()
+            if (name.isEmpty() || name.length > MONITOR_TOKEN_NAME_MAX) {
+                call.respond(HttpStatusCode.BadRequest, mapOf("error" to "invalid_name", "reason" to "A monitor token needs a name of 1 to $MONITOR_TOKEN_NAME_MAX characters"))
+                return@post
+            }
+            val by = runCatching { call.attributes[dev.jellystructure.auth.SessionKey].jellyfinUsername }.getOrNull().orEmpty().ifBlank { "Admin" }
+            val issued = store.issue(name, by)
+            Logger.info("Monitor token created: '$name' by $by", "security")
+            // Shown once — never retrievable again (FR-1).
+            call.response.headers.append(io.ktor.http.HttpHeaders.CacheControl, "no-store")
+            call.respond(HttpStatusCode.Created, issued)
+        }
+        delete("/{id}") {
+            val id = call.parameters["id"] ?: return@delete call.respond(HttpStatusCode.BadRequest)
+            val by = runCatching { call.attributes[dev.jellystructure.auth.SessionKey].jellyfinUsername }.getOrNull().orEmpty().ifBlank { "Admin" }
+            val revoked = store.revoke(id, by) ?: return@delete call.respond(HttpStatusCode.NotFound, mapOf("error" to "not_found"))
+            Logger.info("Monitor token revoked: '${revoked.name}' by $by", "security")
+            call.respond(mapOf("ok" to true))
+        }
+    }
+}
+
+private const val MONITOR_TOKEN_NAME_MAX = 80
+
 /**
  * R327 (FR-R327-2) — which of a viewer's devices the remote API lists and drives. A Chromecast receiver's row
  * (`kind = cast`, 218) is a record for the session ceiling and the Jellyfin dashboard name: the receiver never

@@ -1,0 +1,33 @@
+-- DEB-8533 (FR-1) — the monitor token: a `jsm_` bearer that is no one's account and reads the whole server read-only. Several may
+-- be live at once; `token_hash` is the `sha256Hex` of a plaintext shown once. Rows are never deleted: a revoked row is the audit
+-- record. Times are epoch SECONDS. This file's CREATE TABLE must stay byte-for-byte with 107.sqm (the SQLDelight-migration rule).
+CREATE TABLE monitor_token (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    created_by TEXT NOT NULL,
+    last_used_at INTEGER,
+    revoked_at INTEGER,
+    revoked_by TEXT
+);
+
+CREATE INDEX monitor_token_hash ON monitor_token(token_hash);
+
+insertMonitorToken:
+INSERT INTO monitor_token(id, name, token_hash, created_at, created_by) VALUES (?, ?, ?, ?, ?);
+
+liveMonitorTokenByHash:
+SELECT * FROM monitor_token WHERE token_hash = :token_hash AND revoked_at IS NULL;
+
+monitorTokenById:
+SELECT * FROM monitor_token WHERE id = :id;
+
+liveMonitorTokens:
+SELECT * FROM monitor_token WHERE revoked_at IS NULL ORDER BY created_at DESC, id;
+
+revokeMonitorToken:
+UPDATE monitor_token SET revoked_at = :revoked_at, revoked_by = :revoked_by WHERE id = :id AND revoked_at IS NULL;
+
+touchMonitorToken:
+UPDATE monitor_token SET last_used_at = :now WHERE id = :id AND (last_used_at IS NULL OR last_used_at <= :before);

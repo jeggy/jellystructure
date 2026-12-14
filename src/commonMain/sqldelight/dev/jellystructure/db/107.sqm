@@ -1,0 +1,16 @@
+-- DEB-8533 (FR-1) — the monitor token: a `jsm_` bearer that is no one's account and reads the whole server read-only. Several may
+-- be live at once; `token_hash` is the `sha256Hex` of a plaintext shown once. Rows are never deleted: a revoked row is the audit
+-- record. Times are epoch SECONDS. This migration must stay byte-for-byte in sync with MonitorToken.sq's CREATE TABLE (the
+-- SQLDelight-migration rule).
+CREATE TABLE monitor_token (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    created_by TEXT NOT NULL,
+    last_used_at INTEGER,
+    revoked_at INTEGER,
+    revoked_by TEXT
+);
+
+CREATE INDEX monitor_token_hash ON monitor_token(token_hash);

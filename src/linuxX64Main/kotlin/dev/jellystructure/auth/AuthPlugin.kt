@@ -18,6 +18,15 @@ val ApiKeyAttr = AttributeKey<ApiKeyData>("RaviloApiKey")
 // The route reads it to write as HERVOR; a handler that finds it knows the call is the seat's and not an admin's.
 val SupportSeatKey = AttributeKey<String>("SupportSeatToken")
 
+// DEB-8533 (FR-3) — a request that presented a live monitor token carries the token's id and name here, and no SessionKey. The
+// monitor routes read it; a handler that finds it knows the call is the monitor's and not an admin's.
+val MonitorTokenKey = AttributeKey<MonitorTokenData>("MonitorToken")
+
+const val MONITOR_TOKEN_PREFIX = "jsm_"
+
+/** DEB-8533 (FR-4) — the three monitor routes. `events` is the WebSocket upgrade, which is a GET. */
+internal val MONITOR_PATHS = setOf("/api/monitor/summary", "/api/monitor/sessions", "/api/monitor/events")
+
 /** DEB-1508 (FR-3) — what a `jss_` bearer comes to. Unknown or revoked → 401; live with the switch off → 403; live and on → the call is judged against [SEAT_ROUTES]. */
 // Plain objects, compared with `==`: on Kotlin/Native a `data object` answered `is` for its sibling (`Disabled is Invalid` read true).
 sealed interface SeatTokenCheck {
@@ -139,6 +148,10 @@ fun Application.installAuthPlugin(
     validateApiKey: ((String) -> ApiKeyData?)? = null,
     // DEB-1508 (FR-3) — Hervør's support seat token. Null (the tests that do not care) fails closed: every `jss_` bearer is a 401.
     validateSeatToken: ((String) -> SeatTokenCheck)? = null,
+    // DEB-8533 (FR-3) — the monitor token. Null (the tests that do not care) fails closed: every `jsm_` bearer is a 401.
+    validateMonitorToken: ((String) -> MonitorTokenData?)? = null,
+    // DEB-8533 (FR-5) — 60 HTTP requests a minute per token, keyed by the token's id. Null (the tests that do not care) limits nothing.
+    monitorLimiter: LoginRateLimiter? = null,
     // DEB-6700 (DEB-5835 FR-1) — the origin the route's CORS policy would echo for a path and an Origin, or null. This plugin answers
     // a refusal before routing, where the route-scoped CORS plugins cannot see it; a browser shown a 401 with no
     // Access-Control-Allow-Origin fails it as a network error. Null (the tests that do not care) adds no header.
@@ -173,6 +186,36 @@ fun Application.installAuthPlugin(
             return@intercept
         }
 
+        // DEB-8533 (FR-3) — a `jsm_` bearer is judged as a monitor call on every /api/** path and on the /ws upgrade, before any other
+        // branch (the seat token's rule, and the same place): the open paths and /api/health included, never falling through to the
+        // cookie branch. The token rides the Authorization header only: a `jsm_` in a query string or a cookie is not read here, so
+        // that request is judged as if it carried nothing.
+        val monitorBearer = call.request.headers["Authorization"]
+            ?.takeIf { it.startsWith("Bearer $MONITOR_TOKEN_PREFIX") }?.removePrefix("Bearer ")
+        if (monitorBearer != null && (path.startsWith("/api/") || path == "/ws")) {
+            // Logged as status, code and path — never the token, never its hash, never a body.
+            suspend fun refuse(status: HttpStatusCode, code: String, retryAfter: Int? = null) {
+                dev.jellystructure.log.Logger.warn("Monitor call refused: ${status.value} $code ${call.request.httpMethod.value} $path", "monitor")
+                allowOriginOfRefusal(path)
+                if (retryAfter != null) call.response.headers.append("Retry-After", retryAfter.toString())
+                if (status == HttpStatusCode.MethodNotAllowed) call.response.headers.append("Allow", "GET")
+                call.respond(status, mapOf("error" to code))
+                finish()
+            }
+            val token = validateMonitorToken?.invoke(monitorBearer)
+            when {
+                token == null -> refuse(HttpStatusCode.Unauthorized, "monitor_token_invalid")
+                monitorLimiter?.tryAcquire(token.id) == false -> refuse(HttpStatusCode.TooManyRequests, "monitor_rate_limited", monitorLimiter?.retryAfterSeconds(token.id) ?: 1)
+                path !in MONITOR_PATHS -> refuse(HttpStatusCode.Forbidden, "not_for_monitor")
+                call.request.httpMethod != io.ktor.http.HttpMethod.Get -> refuse(HttpStatusCode.MethodNotAllowed, "method_not_allowed")
+                else -> {
+                    call.attributes.put(MonitorTokenKey, token)
+                    proceed()
+                }
+            }
+            return@intercept
+        }
+
         // DEB-1508 (FR-3) — a `jss_` bearer is judged as a seat call on every /api/** path and on the /ws upgrade, before
         // any other branch: the open paths and /api/health included, and never falling through to the cookie branch.
         // That is what makes "anything outside its scope is refused with 403" hold on routes that would otherwise answer
@@ -197,6 +240,15 @@ fun Application.installAuthPlugin(
                     proceed()
                 }
             }
+            return@intercept
+        }
+
+        // DEB-8533 (FR-4) — the monitor routes accept nothing but a `jsm_` bearer: with none (or a bearer of another kind) a cookie, a
+        // device token or a `jsk_` key is refused here and never reaches the cookie branch below.
+        if (path in MONITOR_PATHS) {
+            allowOriginOfRefusal(path)
+            call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "monitor_token_invalid"))
+            finish()
             return@intercept
         }
 

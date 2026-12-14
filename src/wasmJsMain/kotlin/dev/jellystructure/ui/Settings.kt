@@ -187,6 +187,22 @@ X-JS-Api-Key: jsk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</pre>
               <div id="apikey-list"><span class="muted tiny">Loading…</span></div>
             </div>
 
+            <!-- DEB-8533 (FR-1) — Monitor tokens: a jsm_ credential that is no one's account and reads the server read-only. The
+                 API key card's markup, reused as it is (no new class). The plaintext shows once, in #montok-created. -->
+            <div class="card set-section" id="sect-monitor-tokens" data-tab="connections">
+              <h3 style="font-size:1rem;margin:0 0 14px">Monitor tokens</h3>
+              <p class="hint" style="margin:0 0 12px">For a monitoring tool (the Home Assistant integration) to watch this server read-only — <span class="mono">GET /api/monitor/summary</span>, <span class="mono">/sessions</span> and the <span class="mono">/events</span> socket. A token is no one's account and can change nothing; send it as <span class="mono">Authorization: Bearer jsm_…</span>. Several can be live at once, and <b>Revoke</b> stops one on its next request.</p>
+              <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+                <div class="field" style="flex:1;min-width:160px;margin:0">
+                  <label>Token name</label>
+                  <input id="montok-name" class="input" type="text" maxlength="80" placeholder="Home Assistant" style="width:100%">
+                </div>
+                <button id="montok-create-btn" class="btn sm">+ Create token</button>
+              </div>
+              <div id="montok-created" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:6px;background:var(--ok-soft,rgba(45,212,154,.1));border:1px solid var(--ok,#2dd49a)"></div>
+              <div id="montok-list"><span class="muted tiny">Loading…</span></div>
+            </div>
+
             <div id="advisor-server-wide" data-tab="libraries" style="display:none"></div>
 
             <!-- Phase 227 — ONE public address for the installation, configured once. An origin (https, host,
@@ -747,6 +763,7 @@ ${aiSectionHtml()}
         if (response != null) settingsRebaseline()   // DEB-8240 (FR-2) — what the server sent is what "unsaved" is measured from
     }
     scope.launch { loadApiKeysCard(scope) }
+    scope.launch { loadMonitorTokensCard(scope) }   // DEB-8533 (FR-1)
     wireMusicProvidersCard(scope)   // Phase 276 (FR-276-8)
     scope.launch { loadIngestCard() }
 
@@ -2589,6 +2606,64 @@ private fun refreshApiKeyList(scope: CoroutineScope) {
                     scope.launch {
                         runCatching { httpClient.delete("/api/settings/api-keys/$id") }
                         refreshApiKeyList(scope)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// DEB-8533 (FR-1) — Settings ▸ Connections ▸ "Monitor tokens" card. Renders what the server sends; nothing is kept here.
+private suspend fun loadMonitorTokensCard(scope: CoroutineScope) {
+    refreshMonitorTokenList(scope)
+    document.getElementById("montok-create-btn")?.addEventListener("click") {
+        scope.launch {
+            val nameEl = document.getElementById("montok-name") as? HTMLInputElement
+            val name = nameEl?.value?.trim().orEmpty()
+            if (name.isBlank()) return@launch
+            val issued = runCatching {
+                val resp = httpClient.post("/api/settings/monitor-tokens") { contentType(ContentType.Application.Json); setBody(dev.jellystructure.model.CreateMonitorTokenRequest(name)) }
+                if (resp.status.value in 200..299) resp.body<dev.jellystructure.model.MonitorTokenIssued>() else null
+            }.getOrNull()
+            if (issued != null) {
+                (document.getElementById("montok-created") as? HTMLElement)?.let {
+                    it.style.display = "block"
+                    it.innerHTML = """<b>Token created — copy it now, it won't be shown again:</b><div class="input mono" id="montok-plaintext" style="margin-top:6px;user-select:all;word-break:break-all;">${issued.token.esc()}</div>"""
+                }
+                nameEl?.value = ""
+                refreshMonitorTokenList(scope)
+            }
+        }
+    }
+}
+
+private fun refreshMonitorTokenList(scope: CoroutineScope) {
+    val listEl = document.getElementById("montok-list") as? HTMLElement ?: return
+    scope.launch {
+        val tokens = runCatching { httpClient.get("/api/settings/monitor-tokens").body<List<dev.jellystructure.model.MonitorTokenSummary>>() }.getOrDefault(emptyList())
+        if (tokens.isEmpty()) {
+            listEl.innerHTML = """<span class="muted tiny">No monitor tokens yet.</span>"""
+            return@launch
+        }
+        listEl.innerHTML = tokens.joinToString("") { t ->
+            val lastUsed = t.lastUsedAt?.let { dev.jellystructure.formatStoredTs(it.toString()) } ?: "never"
+            """<div class="row center montok-row" style="padding:8px 0;border-top:1px solid var(--line);">
+                 <div style="flex:1;min-width:0;">
+                   <b style="font-size:.88rem;">${t.name.esc()}</b>
+                   <div class="tiny muted">created ${dev.jellystructure.formatStoredTs(t.createdAt.toString())} · last used $lastUsed</div>
+                 </div>
+                 <button class="btn sm ghost montok-revoke-btn" data-id="${t.id.esc()}">Revoke</button>
+               </div>"""
+        }
+        listEl.querySelectorAll(".montok-revoke-btn").let { nodes ->
+            for (i in 0 until nodes.length) {
+                val btn = nodes.item(i) as? HTMLElement ?: continue
+                btn.addEventListener("click") {
+                    val id = btn.getAttribute("data-id") ?: return@addEventListener
+                    scope.launch {
+                        runCatching { httpClient.delete("/api/settings/monitor-tokens/$id") }
+                        (document.getElementById("montok-created") as? HTMLElement)?.style?.display = "none"
+                        refreshMonitorTokenList(scope)
                     }
                 }
             }

@@ -59,6 +59,12 @@ class LoginRateLimiter(
         true
     }
 
+    /** DEB-8533 (FR-5) — whole seconds until [key]'s window closes and it may try again; at least 1 (a `Retry-After` of 0 invites an instant retry). */
+    suspend fun retryAfterSeconds(key: String): Int = mutex.withLock {
+        val w = attempts[key] ?: return@withLock 1
+        (((w.windowStart + windowMs - nowMs()) + 999) / 1000).toInt().coerceAtLeast(1)
+    }
+
     /** Phase 300 (FR-300-7) — gives back an attempt that succeeded, so only failures count against [key]. */
     suspend fun refund(key: String) = mutex.withLock {
         attempts[key]?.let { if (it.count > 0) it.count-- }
