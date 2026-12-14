@@ -1,0 +1,180 @@
+# Choose which versions play before Play all
+
+Task: DEB-8577
+
+> Owner, 2026-12-14 (DEB-8577), with a screenshot of an artist page on the Mac with the *Play all ▾* menu open
+> (*Oldest first*, *Most played*): *"I would like a 3 dotted small icon on each of the options here, and when those
+> are pressed a popup is shown before playing all "Oldest first" or "Most played" etc. And in this popup, you can
+> filter the music. So a list of all our current badges will be shown (only ones that are actually available in this
+> artist/album etc, and a checkbox beside it (remember what was chosen last time for this artist/album/etc, but when
+> first time, then the default should be checked.). This way it should be easy to play all songs from an artist from
+> their first album to their last album, but filtering live songs, remixes, interlude/silent songs."*
+
+## Scope
+
+Ravilo's artist page and album page on the phone and the desktop (Mac, Linux). The TV, the web and the receiver have
+no artist or album page for music (R380 FR-R380-9; the web has no music mode). This is the filter that R344 and the
+song-versions brief (§E) deferred to *"later, own phase"*: *"the filter before Shuffle on an artist (Without live and
+remixes)"*, first asked for by the owner on 2026-10-01. The *badges* are the version chips of R344 / 292: *Live, Demo,
+Remix, Instrumental, Cover, Acoustic, Edit, Alternate, Session, Interlude* (Interlude covers intros, outros, skits and
+silent tracks, DEB-8140).
+
+The client already receives every song's `versions` in every answer it would filter: the artist's `topTracks`, the
+selection route's answer, and the album's tracklist. So this work is **client only, with no wire change**.
+
+## What is there today
+
+- **Artist page** (`an-artist-plays-in-release-order.md` FR-1, FR-2). *▶ Play all | ▾*: the main half plays newest
+  release first through `GET /tv/music/selection?scope=artist&sort=newest`. The ▾ holds *Oldest first* (the same route,
+  `sort=oldest`) and *Most played* (the page's `topTracks`, locally). The *Shuffle* pill beside it shuffles `topTracks`
+  locally. Nothing is remembered (D5 there).
+- **Album page** (R373, `AlbumEditions.kt` `albumPlayRows`). *Play album | ▾*: the rows are *Play album* and *Shuffle*,
+  and, when the album has extras or B-sides, a separator and *Play album + extras* and *Shuffle + extras*. Every row
+  plays locally. Nothing is remembered (the DEB-2254 amendment retired the old pick).
+- **Version chips** (R344 FR-R344-1 – FR-R344-5). `versions` is the song's type keys as shown, in 292's order. A
+  Session whose Live the owner removed is sent as `session` alone. 292 FR-292-4 gives filters a second reading:
+  *"What a filter matches treats Session as Live."*
+- **A device-local store** (`MusicDeviceStore`, `get`/`put`) keeps the listening mode, *Even volume* and the queue.
+  It is cleared at sign-out (`forgetListening`).
+
+## Decisions
+
+| # | Question | Answer |
+|---|---|---|
+| D1 | Which pages get the ⋯ (PO call) | The **artist page and the album page**: the two pages the owner names (*"this artist/album"*) and the two that have a ▾ of orders. Browse's and Listen's *Play all ▾* (R388) and the playlist page are not in this piece (*Out of scope*) |
+| D2 | Does a plain tap on a row, or on the main half, use the remembered choice (PO call) | **No.** A plain tap plays everything, as today. The memory only pre-ticks the popup. This is the owner's wording (*"a popup is shown before playing"*), and a hidden standing filter would make songs go missing with no sign on screen |
+| D3 | Where the choice is remembered (PO call) | **On this device**, per artist and per album, beside the listening mode and the queue. One choice per page, shared by all of that page's rows |
+| D4 | The artist page's main half has no row, so no ⋯ (PO call) | The ▾ gains ***Newest first*** at the top, so every order has a ⋯. The main half still plays newest first on a tap |
+| D5 | The artist's *Shuffle* (PO call) | The ▾ gains ***Shuffle*** at the bottom, after a separator, with its own ⋯. That is the owner's 2026-10-01 case (*"shuffle all songs, excluding Remixes and Live"*). The *Shuffle* pill stays and is unchanged |
+| D6 | The look of the ⋯ and the popup | **Rannvá's design round**, reviewed by the owner on its pictures. The behaviour below does not depend on it |
+
+## Requirements
+
+**FR-1 — A ⋯ on each row.** On the artist page and the album page, every play row in the *▾* menu carries a small ⋯
+button at its trailing end.
+
+- A tap on the row itself plays as it does today (D2).
+- A tap on the ⋯ closes the menu and opens the popup for that row's order (FR-3).
+- The artist page's ▾ rows, in order: *Newest first* (`browse.sort.newest`), *Oldest first*, *Most played*, a
+  separator, *Shuffle* (`music.shuffle`) (D4, D5). *Newest first* plays what the main half plays.
+- The album page's rows are unchanged: *Play album*, *Shuffle* and, when shown, *Play album + extras* and *Shuffle +
+  extras*. Each gets a ⋯.
+- On the phone the ⋯'s touch target is at least 48 × 48 dp, and it never shrinks the row's own target below 48 dp tall.
+- Its accessible name is `music.filter.open`, read with the row's label (*"Choose songs, Oldest first"*).
+- On the desktop the ⋯ is its own focus stop after its row. Return on it opens the popup.
+
+**FR-2 — Which songs a row plays.** Each row's song set is exactly what a plain tap on it plays today:
+
+| Page | Row | Songs |
+|---|---|---|
+| Artist | Newest first, Oldest first | the selection route's answer, `scope=artist`, `sort=newest`/`oldest` |
+| Artist | Most played | `topTracks`, in its order |
+| Artist | Shuffle | `topTracks`, shuffled as the *Shuffle* pill does |
+| Album | each row | what `albumPlayFor` gives that row today |
+
+The filter (FR-4) runs on that set, after the server's fold and order. It never re-orders it and never adds a song.
+
+**FR-3 — The popup.** On the phone it is a bottom sheet. On the desktop it is the music mode's sheet as a dialog or a
+popover (`HandsetSheet`). It holds, top to bottom:
+
+1. **A heading:** the row's label (*Oldest first*, *Shuffle + extras*), and under it the artist's or the album's name.
+2. **One row per type that at least one song in the set has.** Types are listed in 292's order. Each row shows the
+   type's chip as the song rows draw it (R344 FR-R344-2), the number of songs in the set that have it
+   (`music.songs_n` / `music.songs_one`), and a checkbox at the trailing end. A tap anywhere on the row toggles it.
+   *Ticked* means "these songs play".
+   - A type the set has no song of is not listed.
+   - A key this app does not know is not listed and never filters.
+3. **A count line:** `music.filter.count`, for example *"38 of 52 songs"*, updated as the ticks change.
+4. **The primary button:** the row's verb. *Play* (`music.play`) for every play row, and *Shuffle* (`music.shuffle`)
+   for a shuffle row.
+
+Dismissing the popup (outside tap, Back, Escape) plays nothing and remembers nothing.
+
+States:
+
+- **Loading.** For a row whose set comes from the selection route, the popup opens at once and shows the music mode's
+  busy ring in place of the type rows while the request runs. The button is disabled until the answer arrives. The
+  request is the one the row makes today: one in flight, and the same failure toast. On a failure the popup closes.
+- **No version at all.** When no song in the set has a type, the popup shows `music.filter.none` in place of the type
+  rows, and the button plays the whole set.
+- **Nothing left.** When the ticks leave no song, the count line reads `music.filter.empty` and the button is disabled.
+
+**FR-4 — The filter.** A song plays unless one of its types is unticked.
+
+- A song with no type always plays.
+- *Live* unticked also leaves out every song whose `versions` holds `session`. That is 292's filter reading (FR-292-4),
+  and the count on the *Live* row counts those songs too. *Session* unticked leaves out only songs with `session`.
+- A song with two types (*Live + Acoustic*) is left out when either one is unticked.
+
+**FR-5 — Remembering (D3).** Pressing the popup's button stores the **unticked** types for that page on this device,
+under `play_filter.artist.<artistId>` or `play_filter.album.<albumId>`. That choice is shared by every row of the page.
+
+- The next popup for the same page starts from it. A type that was not unticked, including one the page did not have
+  last time, starts ticked.
+- The first popup for a page has every type ticked (the owner's *"the default should be checked"*).
+- Ticking everything again and pressing the button stores an empty set.
+- Sign-out clears every `play_filter.*` key with the rest of `forgetListening`.
+- A plain tap on a row or on the main half never reads the stored choice (D2).
+
+**FR-6 — Playing.** The button plays the filtered set from its first song exactly as the row does today: same
+`MusicContext`, the queue **replaced** (R322 FR-R322-8), shuffle off for a play row, and shuffle on for a shuffle row,
+with the same start rule as that row has today. Track gain applies as it does today.
+
+**FR-7 — The desktop keyboard.** Inside the popup, Tab moves between the type rows and the button, and **Return**
+toggles the focused row or presses the button. Space keeps R337 FR-R337-10's meaning: it plays or pauses whatever is
+playing, and never toggles a row. Escape closes the popup.
+
+## Wire
+
+None. `versions` is already on every song item the sets come from (R344 FR-R344-1). An app built from this spec
+against a server older than R344 gets empty `versions`, so every popup shows *No version at all* and plays everything.
+
+## Strings
+
+New keys, in `i18n/en.json`, `da.json` and `fo.json` (da and fo are drafts, and the shipped table wins):
+
+| key | en | da | fo |
+|---|---|---|---|
+| `music.filter.open` | `Choose songs` | `Vælg sange` | `Vel sangir` |
+| `music.filter.count` | `{n} of {m} songs` | `{n} af {m} sange` | `{n} av {m} sangum` |
+| `music.filter.none` | `None of these songs has a version.` | `Ingen af disse sange har en version.` | `Eingin av hesum sangunum hevur eina útgávu.` |
+| `music.filter.empty` | `Nothing left to play` | `Intet tilbage at afspille` | `Einki eftir at spæla` |
+
+Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_played`, `music.shuffle`, `music.play`,
+`music.songs_n`, `music.songs_one`, the `ver.*` chip names and the album page's `ed.*` row labels.
+
+## Acceptance
+
+1. **Client logic (`:ravilo-ui:desktopTest` or common tests).**
+   - The type rows for a set: only the types present, in 292's order, with their counts. `session` counts under *Live*
+     too. An unknown key gives no row.
+   - The filter: no-type songs always play; `["live","acoustic"]` is out when either is unticked; `["session"]` is out
+     when *Live* is unticked; the order of the set is kept.
+   - Remembering: the first open is all ticked; a stored `{live, remix}` pre-unticks those two and leaves a newly
+     present `interlude` ticked; dismissing stores nothing; sign-out clears the key.
+   - The count line and the disabled button when nothing is left.
+2. **On a device (QA).** On the phone at 412 dp and on the Mac, signed in as a viewer:
+   - An artist with live and remix songs. ▾ shows *Newest first, Oldest first, Most played, Shuffle*, each with a ⋯. A
+     plain tap on *Oldest first* plays as before, live songs included.
+   - ⋯ on *Oldest first*, untick *Live* and *Remix*, press *Play*. The queue runs oldest release first, keeps each
+     release's track order, and holds no song with a *Live*, *Session* or *Remix* chip.
+   - Reopen the popup on *Most played*. *Live* and *Remix* start unticked.
+   - An album page's ⋯ on *Play album* lists only that album's types, and its memory is separate from the artist's.
+   - Danish holds. TalkBack and VoiceOver read the ⋯'s name with its row.
+
+## Build
+
+1. **Design round** (Rannvá). The ⋯ on the menu rows and the popup's states, on the phone and the desktop. The owner
+   reviews the pictures on the round's task (D6).
+2. **Client: the artist page** (FR-1 – FR-7, Strings). `MusicDetailScreens.kt` (`ArtistPlayAll`), `PlayAll.kt`,
+   `MusicDeviceStore.kt` (`forgetListening`), a new `PlayFilter.kt` for FR-4 and FR-5, `i18n/*.json`. Blocked by 1.
+3. **Client: the album page** (FR-1 – FR-6 on `AlbumActions` / `albumPlayRows`). Blocked by 2.
+
+## Out of scope
+
+- Browse's and Listen's *Play all ▾* (R388), and the playlist page. They have no single artist or album to remember a
+  choice for. If wanted, they are a follow-up that reuses FR-3 and FR-4.
+- A plain tap, or the *Shuffle* pill, using the remembered choice (D2).
+- The choice following the viewer to another device (D3).
+- A *No version* row (songs with no type always play), and filtering by anything other than the version types.
+- Changing a song's version from Ravilo (R344's non-goal stands).
