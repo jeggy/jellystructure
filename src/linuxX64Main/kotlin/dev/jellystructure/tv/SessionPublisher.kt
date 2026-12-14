@@ -1,6 +1,7 @@
 package dev.jellystructure.tv
 
 import dev.jellystructure.auth.DeviceData
+import dev.jellystructure.auth.currentRow
 import dev.jellystructure.log.Logger
 import dev.jellystructure.model.AdminSessionEvent
 import dev.jellystructure.model.AdminSessionList
@@ -64,7 +65,7 @@ class SessionPublisher(
     var zoneOffsetMs: (Long) -> Long = { 0L }
 
     private fun deviceIndex(): Map<String, DeviceData> =
-        devices.allDevices().groupBy { it.deviceId }.mapValues { (_, rows) -> rows.maxByOrNull { it.lastSeen }!! }
+        devices.allDevices().groupBy { it.deviceId }.mapValues { (_, rows) -> rows.currentRow()!! }
 
     private suspend fun viewOf(viewer: DeviceData, s: SessionRec, index: Map<String, DeviceData>): SessionView? {
         val target = index[s.targetId]

@@ -2,6 +2,7 @@ package dev.jellystructure.tv
 
 import dev.jellystructure.log.Logger
 import dev.jellystructure.auth.DeviceData
+import dev.jellystructure.auth.currentRow
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.shared.tv.EVENTS_FEATURE_SESSION_CONTROL
 import dev.jellystructure.shared.tv.SESSION_OPS_CONTROL
@@ -221,7 +222,7 @@ class SessionControl(
     internal suspend fun mayControl(caller: DeviceData?, admin: Boolean, s: SessionRec): Boolean {
         if (admin) return true
         val c = caller ?: return false
-        val target = devices.listSessions(s.targetId).maxByOrNull { it.lastSeen }
+        val target = devices.listSessions(s.targetId).currentRow()
         return controllableBy(c.jellyfinUserId, false, s, householdControl(), isNearby(c.lastPublicAddress, target?.lastPublicAddress), canSee(c, s))
     }
 

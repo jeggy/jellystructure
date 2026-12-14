@@ -2,6 +2,7 @@ package dev.jellystructure.tv
 
 import dev.jellystructure.log.Logger
 import dev.jellystructure.auth.DeviceData
+import dev.jellystructure.auth.currentRow
 import dev.jellystructure.shared.tv.CastLoadData
 import dev.jellystructure.shared.tv.CastRelayLoadEnvelope
 import dev.jellystructure.shared.tv.CastSeenDevice
@@ -426,7 +427,7 @@ class SessionStarter(
             // DEB-8494 (FR-11) — a speaker a TV's film sound plays on is busy, with that session as the reason (the speaker's own place wins when it has a session).
             s.options.sound?.let { if (!byPlace.containsKey("cast:${it.castDeviceId}")) byPlace["cast:${it.castDeviceId}"] = v }
         }
-        val receivers = devices.allDevices().filter { it.kind == "cast" }.groupBy { it.deviceId }.map { (_, rows) -> rows.maxByOrNull { it.lastSeen }!! }
+        val receivers = devices.allDevices().filter { it.kind == "cast" }.groupBy { it.deviceId }.map { (_, rows) -> rows.currentRow()!! }
         return buildTargets(viewer, liveApps(), reach.entries(), receivers, sessions.receiversByCastDevice().entries.associate { (c, r) -> r to c },
             { place, castId -> byPlace[place] ?: castId?.let { byPlace["cast:$it"] } }, clock())
     }

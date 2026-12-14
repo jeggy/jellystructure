@@ -52,6 +52,19 @@ data class DeviceData(
 )
 
 /**
+ * DEB-8587 — the row that stands for a physical device whose rows (one per signed-in user) share a `device_id`: the
+ * newest by `lastSeen`, carrying the newest address any of its rows holds. A receiver row made for a new account starts
+ * with no address and stays that way until the receiver talks under that account's token, so the newest row alone read
+ * "no address" and `isNearby` hid the speaker's sessions from everyone else. Null for an empty list.
+ */
+fun List<DeviceData>.currentRow(): DeviceData? {
+    val newest = maxByOrNull { it.lastSeen } ?: return null
+    if (newest.lastPublicAddress != null) return newest
+    val address = filter { it.lastPublicAddress != null }.maxByOrNull { it.lastSeen }?.lastPublicAddress ?: return newest
+    return newest.copy(lastPublicAddress = address)
+}
+
+/**
  * DEB-2518 (FR-8) — what a cache keyed on this device's visibility compares: the library grant and both tag lists, the
  * same fold `HomeFeedService` and `LiveTvService` use. A changed policy is a changed hash, so an answer built before
  * it narrowed is never served after.
