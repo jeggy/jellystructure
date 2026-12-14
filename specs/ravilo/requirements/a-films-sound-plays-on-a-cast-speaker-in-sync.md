@@ -22,8 +22,8 @@ Phase 1 of DEB-8134 ([feasibility](/DEB/issues/DEB-8134#document-feasibility)). 
 
 **Out:** the Samsung TV app, Ravilo Web, the Mac and Linux apps and a phone as the *picture* player. Also out: live
 channels and radio (they need another start handshake), music (it already plays on speakers, R324/R371), surround
-sound on the speakers, any group made in Google Home, and the phone-microphone auto-calibration (Phase 2 of DEB-8134,
-only if FR-9's defaults fail the on-device proof).
+sound on the speakers, and any group made in Google Home. A phone-microphone sound check is built only if proof leg A
+shows it is needed (FR-9, layer 3).
 
 **Wire:** additive only. There is one new stream route, one new optional session field, and one new server capability.
 No enum gains a value (`RaviloWireJson` decodes enums strictly). An old TV app against a new server sees nothing new.
@@ -182,18 +182,34 @@ the TV's. The TV's own speakers are silent anyway. The level shows in the player
 
 This amends R372's panel note that the TV's volume keys stay the TV's, for this case only.
 
-### FR-9 — The delay is calibrated once, by us, and can be fine-tuned
+### FR-9 — The delay sets itself; the viewer can still fine-tune it
 
-*(Owner question 4; lean.)*
-- **Defaults:** each speaker model (the TXT `md`) gets a default delay. QA measures it on device once (the on-device
-  proof's leg A) against the TV's **own** speakers, which the TV already lip-syncs to its picture. The values ship in a
-  table in the app. A model not in the table uses the median of the table.
-- **Fine-tuning:** the Speakers panel has an **Audio delay** row, from −300 to +300 ms in 10 ms steps, ◀▶ on the D-pad.
-  The value is kept on this TV per speaker (Cast device id), or per set of rooms for a group.
-- **Not attempted:** reading the TV's picture mode (no public Android TV API). A Game/Cinema difference is the viewer's
-  fine-tune.
-- **If the proof fails:** if a model's delay does not repeat within ±15 ms between plays, the default can't hold.
-  Phase 2 (phone microphone calibration) is then proposed to the owner. It is not built here.
+Not an owner question. The owner, 2026-12-14 08:41Z, on DEB-8494: *"You should just pick the one that works the best
+and gives the best experience. Welcome to mix…"*
+
+The pick is a mix, in layers. Each layer ships only if proof leg A shows it is needed and that it works.
+- **Layer 1, a measured default per speaker model.** Each model (the TXT `md`) gets a default delay.
+  - QA measures it once on device (leg A), against the TV's **own** speakers, which the TV already lip-syncs to its
+    picture.
+  - The values ship in a table in the app. A model not in the table uses the table's median.
+  - Nobody at home calibrates anything.
+- **Layer 2, the TV's picture processing, followed automatically.** At each start the TV reads the output latency of
+  its own sound path: the figure Media3 already uses to lip-sync the TV's built-in speakers (`AudioTrack` timestamps).
+  It applies the change from the value recorded beside layer 1's measurement.
+  - Leg A tests whether that figure follows the picture mode on the BRAVIA (Standard against Game).
+  - **If it does, it ships**, and a picture-mode change needs no fine-tune.
+  - **If it doesn't**, it is left out, and Game/Cinema is the fine-tune's job.
+- **Layer 3, a one-time sound check with the phone, only if layers 1 and 2 aren't enough.** It is built in this
+  phase, as its own slice, if leg A shows either of these:
+  - a model whose delay doesn't repeat within ±15 ms between plays;
+  - a picture-mode difference over 20 ms that layer 2 doesn't follow.
+
+  The check plays a click on the TV and on the speaker; Ravilo on a phone in the room hears both, and the TV stores
+  the gap per speaker. Its spec and its design come then. Otherwise it is not built.
+- **Always: Audio delay.** The Speakers panel has an **Audio delay** row, from −300 to +300 ms in 10 ms steps, ◀▶ on
+  the D-pad. It is kept on this TV per speaker (Cast device id), or per set of rooms for a group. It sits on top of
+  the automatic value, and shows *+0 ms* when untouched.
+- **Who decides:** Bárður decides which layers ship, from leg A's numbers. The decision is written here, dated.
 
 ### FR-10 — A second speaker, only through an Android phone gateway
 
@@ -262,7 +278,7 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
 - A cast button, a *Play on…* sheet or moving the **picture** anywhere from the TV (R360's amendment stands).
 - Surround sound on speakers, and live channels or radio.
 - Speaker groups made in Google Home, and adding a room from the TV without a phone.
-- The phone-microphone calibration (DEB-8134 Phase 2).
+- A phone-microphone sound check, unless leg A calls for it (FR-9, layer 3).
 - The Samsung TV app (no Cast discovery in its player).
 
 ## Open questions for the owner (on the Decisions tab)
@@ -271,7 +287,7 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
 2. **The gateway (FR-10):** any household member's Android 11+ phone with Ravilo open while the room is added.
 3. **A drop (FR-7):** answered 2026-12-14 — **pause and ask** (*Play on the TV* or *Try {speaker} again*), not the lean
    (go on without pausing). Written into FR-7.
-4. **Calibration (FR-9):** a measured default per speaker model, plus the viewer's *Audio delay*. No microphone step.
+4. **Calibration (FR-9):** withdrawn 2026-12-14. The owner said it is ours to pick; FR-9 has the pick.
 
 Each lean above is what gets built if he doesn't answer. Answers are written back here, dated.
 
@@ -318,7 +334,10 @@ Each lean above is what gets built if he doesn't answer. Answers are written bac
 
 - **A. Delay per model:** 10 starts on each speaker model in the house, measured with the phone's microphone against the
   TV's own speakers (the harness's click/xcorr method). Each model's delay must **repeat within ±15 ms**. The median
-  becomes FR-9's default.
+  becomes FR-9's layer 1 default.
+  - Repeat 5 of the starts in the BRAVIA's Game picture mode, and log the TV's own reported audio output latency in
+    both modes. This tells whether FR-9's layer 2 follows the picture mode.
+  - The numbers decide whether layer 3 is built (FR-9).
 - **B. One speaker, in sync:** after A's defaults, the clip plays with sound on Stue for 10 min and is filmed at 240 fps.
   - the error is within ±20 ms for 95 % of the flashes;
   - pause/resume ×3, seek ×3 and an audio-track change ×1 each re-lock within 3 s;
@@ -348,4 +367,5 @@ Each lean above is what gets built if he doesn't answer. Answers are written bac
    and the round.*
 5. **The gateway:** FR-10. The TV follows the receiver onto a group; the phone's relay acts for a film session.
    *Blocked by 4.*
-6. **The defaults:** FR-9's measured table, from proof leg A. *Blocked by QA leg A.*
+6. **The defaults:** FR-9's measured table, from proof leg A, and layer 2 if leg A shows it follows the picture
+   mode. *Blocked by QA leg A.* Layer 3, if leg A calls for it, becomes its own slice.
