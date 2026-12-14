@@ -119,6 +119,8 @@ class AutofetchStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS recent_search", 0)
         raw.execute(null, "DROP TABLE IF EXISTS continue_hidden", 0)
         raw.execute(null, "DROP TABLE IF EXISTS music_lidarr_tagged", 0)
+        // …and DEB-8533's 107 creates monitor_token (its index goes with it).
+        raw.execute(null, "DROP TABLE IF EXISTS monitor_token", 0)
         raw.execute(null, "PRAGMA user_version = $MIGRATION_ROBOTS", 0)
         raw.close()
         val again = AutofetchStore(createDatabase(path))
