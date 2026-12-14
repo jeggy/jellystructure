@@ -124,15 +124,18 @@ States:
   plays. With overlapping types the two can differ: with only *Live* ticked, *Live* says *9 songs* and the count line
   says *6 of 52*, because three of the nine also carry an unticked type.
 
-**FR-5 — Remembering (D3).** Pressing the popup's button stores the **unticked** types for that page on this device,
-under `play_filter.artist.<artistId>` or `play_filter.album.<albumId>`. That choice is shared by every row of the page.
+**FR-5 — Remembering (D3).** Pressing the popup's button stores the **unticked** types for that page on this device.
+They live in **one** `MusicDeviceStore` key, `play_filter`: a JSON object from `artist:<artistId>` or
+`album:<albumId>` to the list of unticked keys, for example `{"artist:42":["live","remix"]}`. `MusicDeviceStore` cannot
+list its keys, so one key is what lets a sign-out forget them all. That choice is shared by every row of the page.
 
 - *No version* is stored as `none` among the unticked keys.
 - The next popup for the same page starts from it. A type that was not unticked, including one the page did not have
   last time, starts ticked.
 - The first popup for a page has every type ticked (the owner's *"the default should be checked"*).
 - Ticking everything again and pressing the button stores an empty set.
-- Sign-out clears every `play_filter.*` key with the rest of `forgetListening`.
+- Sign-out clears the `play_filter` key with the rest of `forgetListening`. A value that does not parse reads as
+  nothing stored.
 - A plain tap on a row or on the main half never reads the stored choice (D2).
 
 **FR-6 — Playing.** The button plays the filtered set from its first song exactly as the row does today: same
@@ -171,7 +174,7 @@ Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_play
    - The filter: no-type songs play only while *No version* is ticked, and a song whose keys are all unknown counts as
      one; `["live","acoustic"]` is out when either is unticked; `["session"]` is out
      when *Live* is unticked; the order of the set is kept.
-   - Remembering: the first open is all ticked; a stored `{none}` pre-unticks *No version*; a stored `{live, remix}` pre-unticks those two and leaves a newly
+   - Remembering (against an in-memory store, not the device's): the first open is all ticked; a stored `{none}` pre-unticks *No version*; a stored `{live, remix}` pre-unticks those two and leaves a newly
      present `interlude` ticked; dismissing stores nothing; sign-out clears the key.
    - The count line and the disabled button when nothing is left.
 2. **On a device (QA).** On the phone at 412 dp and on the Mac, signed in as a viewer:
