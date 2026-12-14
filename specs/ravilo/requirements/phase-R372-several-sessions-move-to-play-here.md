@@ -871,8 +871,8 @@ owner's on DEB-7917, because a viewer would notice it.
 
 ## Amendment 2026-12-14 — the Speakers button for the TV's own film (DEB-8494)
 
-FR-R372-6's *Speakers* button and panel also show while the TV plays a film or an episode itself, whenever it sees a
-speaker it can send the sound to. The panel then chooses where the sound plays and, once it is on a speaker, holds
-*Volume*, the rooms, *Add a speaker…* and *Audio delay*. In that case only, the remote's volume keys set the speaker's
+FR-R372-6's *Speakers* button and panel also show while the TV plays a film or an episode itself **and its sound is
+on a speaker**. The panel then holds *Volume*, the rooms, *Add a speaker…* and *Audio delay*. Choosing where the
+sound plays is in *Audio & Subs* (owner's pick, layout B). In that case only, the remote's volume keys set the speaker's
 volume instead of the TV's. The music-group case is unchanged. Spec:
 [`a-films-sound-plays-on-a-cast-speaker-in-sync.md`](a-films-sound-plays-on-a-cast-speaker-in-sync.md) (FR-1, FR-8).
