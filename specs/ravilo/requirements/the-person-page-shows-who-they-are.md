@@ -48,8 +48,9 @@ page opens. The cast face (or Search's people row) hands the `w185` URL it alrea
 on screen at once from the image cache. The page swaps to the larger picture (FR-3's `image_url`, `h632`) when it has
 loaded, without the photo's box changing size.
 
-A person TMDB has no picture for gets the cast face's own fallback, scaled to the photo's box: their initial on the
-face's colour. Never an empty box, never a broken-image glyph, never a generic silhouette.
+A person TMDB has no picture for gets the fallback that client's cast face draws, scaled to the photo's box: in
+Compose, `CastCircle`'s single initial (`person.name.take(1)`) on `surfaceVariant`; on Tizen, the cast row's own.
+Never an empty box, never a broken-image glyph, never a generic silhouette.
 
 ### FR-2 — The page says who they are
 Under or beside the photo, as the picked design places them:
@@ -103,6 +104,13 @@ The page lays out from what it carries in — the name, the role, the count's sk
 profile request does not move the grid, the facet bar or the focus when it lands or when it fails. The space the
 facts and the biography take is the picked design's to fix; it does not depend on whether the answer has arrived.
 (DEB-7398 FR-5's rule for the count, applied to the whole profile.)
+
+*Amendment, 2026-12-14 (round `design/incoming/2026-12-14-person-profile/`, `b0dc4dc9e`).* The round found that
+FR-2 (*no gap*) and the rule above disagree on the phone: holding the space whatever arrives leaves about 150 px of
+blank under a person with no biography and no dates. On the TV there is no conflict: the band is as tall as its photo
+either way, and the rule above holds as written. **On the phone** the profile holds the space while the request
+runs, and when the answer lands (or fails) it settles to its natural height **if the viewer has not yet scrolled or
+touched the page**. Once they have, it keeps the held space for the rest of the visit, so nothing moves under a finger.
 
 ### FR-5 — The layout, on the phone and on the TV
 The owner asked for it to be *"beautiful on both mobile and tv"*. The look is a design round's; whatever the pick,
