@@ -271,10 +271,36 @@ internal fun FilmSoundPanel(place: SoundPlace) {
     val colors = RaviloTheme.colors
     val volume by TvSpeakerSound.volume.collectAsState()
     val delay by TvSpeakerSound.delayMs.collectAsState()
-    val rows = filmSoundRows(volume, delay)
+    val speakers by TvSpeakerSound.speakers.collectAsState()
+    // FR-10 — the TV's own session carries the rooms (as the gateway reported them) and, in its detail, whether an app can reach the speakers (`add_room` offered).
+    val sessions by dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.state.collectAsState()
+    val session = filmSoundSession(sessions.sessions)
+    val sessionId = session?.id
+    DisposableEffect(sessionId) {
+        if (sessionId != null) SessionRemote.open(sessionId)
+        onDispose { if (sessionId != null) SessionRemote.close() }
+    }
+    val detail by SessionRemote.detail.collectAsState()
+    val d = detail?.takeIf { it.session.id == sessionId }
+    val gateway = d?.let { "add_room" in it.ops } == true
+    val rooms = session?.rooms.orEmpty()
+    var addOpen by remember(place.castDeviceId) { mutableStateOf(false) }
+    val candidates = filmAddCandidates(speakers, place, rooms, d?.addable)
+    val rows = filmSoundRows(volume, delay, gateway, rooms, addOpen, candidates)
     var focus by remember(place.castDeviceId) { mutableIntStateOf(0) }
+    // R371 (FR-R371-3) — a room that left on its own is named for 5 s.
+    val left = session?.takeIf { it.leftAt != null }?.leftRoom
+    var leftShown by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(left, session?.leftAt) {
+        if (left == null) { leftShown = null; return@LaunchedEffect }
+        leftShown = left
+        kotlinx.coroutines.delay(dev.jellystructure.ravilo.ui.seams.ROOM_LEFT_SHOWN_MS)
+        leftShown = null
+    }
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    // The list can shrink under the focus (a candidate was added, a room left): keep it on a row.
+    LaunchedEffect(rows.size) { if (focus > rows.lastIndex) focus = rows.lastIndex.coerceAtLeast(0) }
     Box(Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.55f)).testTag("tv-film-sound"), contentAlignment = Alignment.CenterEnd) {
         Column(
             Modifier.width(560.dp).fillMaxHeight().background(colors.surface).padding(horizontal = 40.dp, vertical = 48.dp)
@@ -285,6 +311,13 @@ internal fun FilmSoundPanel(place: SoundPlace) {
                         is FilmSoundAction.Focus -> { focus = a.index; true }
                         is FilmSoundAction.Volume -> { TvSpeakerSound.controls?.volumeKey(a.key); true }
                         is FilmSoundAction.SetDelay -> { TvSpeakerSound.chooser?.setDelay(a.ms); true }
+                        is FilmSoundAction.Send -> {
+                            // A room op: the receiver is about to move onto (or off) a group, and the engine follows it rather than give the speaker up (FR-10).
+                            if (a.command.op == "add_room" || a.command.op == "remove_room") TvSpeakerSound.chooser?.roomOpSent()
+                            sessionId?.let { SessionRemote.command(it, a.command) }
+                            true
+                        }
+                        FilmSoundAction.ToggleAdd -> { addOpen = !addOpen; if (addOpen) PlayOnStore.changed(); true }
                         FilmSoundAction.Close -> { TvSpeakers.open = false; true }
                         FilmSoundAction.Nothing -> true
                         FilmSoundAction.NotConsumed -> false
@@ -294,8 +327,9 @@ internal fun FilmSoundPanel(place: SoundPlace) {
         ) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(str("tv.speakers"), color = colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Sora)
-                Text(str("sound.on_speaker", mapOf("speaker" to place.name)), color = colors.accentSecondary, fontSize = 18.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(str("sound.on_speaker", mapOf("speaker" to filmSoundPlaceLine(place, rooms))), color = colors.accentSecondary, fontSize = 18.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            leftShown?.let { Text(str("group.left", mapOf("room" to it)), color = colors.textSecondary, fontSize = 16.sp, fontFamily = Sora, modifier = Modifier.testTag("tv-film-sound-left")) }
             Box(Modifier.height(12.dp))
             rows.forEachIndexed { i, r -> FilmSoundRowView(r, focused = i == focus) }
             Box(Modifier.weight(1f))
@@ -308,14 +342,17 @@ internal fun FilmSoundPanel(place: SoundPlace) {
 private fun FilmSoundRowView(r: FilmSoundRow, focused: Boolean) {
     val colors = RaviloTheme.colors
     val shape = RoundedCornerShape(12.dp)
-    val enabled = (r as? FilmSoundRow.AddSpeaker)?.enabled ?: true
+    val enabled = (r as? FilmSoundRow.AddSpeaker)?.enabled ?: (r as? FilmSoundRow.Candidate)?.enabled ?: true
     val alpha = if (enabled) 1f else 0.5f
     Column(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .background(if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
             .focusRing(focused, shape, colors.focusRing, 3.dp)
             .padding(horizontal = 18.dp, vertical = 10.dp)
-            .testTag(when (r) { is FilmSoundRow.Volume -> "tv-film-sound-volume"; is FilmSoundRow.Delay -> "tv-film-sound-delay"; is FilmSoundRow.AddSpeaker -> "tv-film-sound-add" }),
+            .testTag(when (r) {
+                is FilmSoundRow.Volume -> "tv-film-sound-volume"; is FilmSoundRow.Delay -> "tv-film-sound-delay"; is FilmSoundRow.AddSpeaker -> "tv-film-sound-add"
+                is FilmSoundRow.Room -> "tv-film-sound-room-${r.castDeviceId}"; is FilmSoundRow.Candidate -> "tv-film-sound-candidate-${r.castDeviceId}"
+            }),
         verticalArrangement = Arrangement.Center,
     ) {
         when (r) {
@@ -327,6 +364,19 @@ private fun FilmSoundRowView(r: FilmSoundRow, focused: Boolean) {
                 if (r.percent != null) Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp).background(colors.fg.copy(alpha = 0.18f), RoundedCornerShape(3.dp))) {
                     Box(Modifier.fillMaxWidth(r.percent / 100f).height(6.dp).background(if (r.muted) colors.textDim else colors.accentSecondary, RoundedCornerShape(3.dp)))
                 }
+            }
+            is FilmSoundRow.Room -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.name, color = colors.text, fontSize = 20.sp, fontFamily = Sora, modifier = Modifier.weight(1f).padding(start = 24.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(when { r.percent == null -> "—"; r.muted -> str("tv.speakers_muted"); else -> "${r.percent} %" }, color = colors.textSecondary, fontSize = 18.sp, fontFamily = Sora)
+                }
+                if (r.percent != null) Box(Modifier.fillMaxWidth().padding(top = 8.dp, start = 24.dp).height(6.dp).background(colors.fg.copy(alpha = 0.18f), RoundedCornerShape(3.dp))) {
+                    Box(Modifier.fillMaxWidth(r.percent / 100f).height(6.dp).background(if (r.muted) colors.textDim else colors.accentSecondary, RoundedCornerShape(3.dp)))
+                }
+            }
+            is FilmSoundRow.Candidate -> {
+                Text(r.name, color = colors.text.copy(alpha = if (r.enabled) 1f else 0.5f), fontSize = 20.sp, fontFamily = Sora, modifier = Modifier.padding(start = 24.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                r.busyApp?.let { Text(str("cast.busy_with", mapOf("app" to it)), color = colors.textDim, fontSize = 15.sp, fontFamily = Sora, modifier = Modifier.padding(start = 24.dp, top = 4.dp)) }
             }
             is FilmSoundRow.Delay -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(str("sound.delay"), color = colors.text, fontSize = 20.sp, fontFamily = Sora, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

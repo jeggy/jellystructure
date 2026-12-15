@@ -21,6 +21,7 @@ import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.jellystructure.ravilo.castv2.CastDevice
+import dev.jellystructure.shared.tv.SessionRoom
 import dev.jellystructure.shared.tv.SoundStream
 import dev.jellystructure.shared.tv.SyncMessage
 import dev.jellystructure.shared.tv.SyncState
@@ -76,6 +77,7 @@ class SpeakerSoundHostTest {
     private val sessionRebuilds = mutableListOf<Unit>()
     private lateinit var player: ExoPlayer
     private lateinit var host: SpeakerSoundHost
+    private lateinit var port: SoundPlayerPort
     private val speaker = CastDevice("dev-1", "Stue", "Google Home", "10.0.0.5", 8009, 4, null)
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val stored = mutableMapOf<String, Int>()
@@ -96,7 +98,7 @@ class SpeakerSoundHostTest {
         player.prepare()
         player.seekTo(5_000L)
         TestPlayerRunHelper.runUntilPlaybackState(player, Player.STATE_READY)
-        val port = object : SoundPlayerPort {
+        port = object : SoundPlayerPort {
             override val exo: ExoPlayer get() = player
             override val mainHandler: Handler get() = main
             override fun restartAt(positionMs: Long) {
@@ -325,5 +327,85 @@ class SpeakerSoundHostTest {
         host.close("left the player")
         assertNull(TvSpeakerSound.place.value)
         assertNull(host.device)
+    }
+
+    // ── DEB-8494 slice 5: a second speaker (FR-10) ──
+
+    private val other = CastDevice("dev-2", "Gæsteværelse", "Google Home", "10.0.0.6", 8009, 4, null)
+    private val group = CastDevice("grp-1", "Stue + Gæsteværelse", "Google Cast Group", "10.0.0.5", 32100, 32, null)
+    private fun room(d: CastDevice) = SessionRoom(d.id, d.name, 40)
+
+    /** A second host that reaches both speakers, and the group's record from [endpoint]. Its links: the speaker's [link], and [groupLink] for the group. */
+    private fun hostFor(groupLink: FakeLink, endpoint: suspend (CastDevice, Boolean) -> CastDevice? = { _, g -> if (g) group else speaker }): SpeakerSoundHost {
+        host.close("replaced by the group's host")
+        return SpeakerSoundHost(port, scope, { now }, {}, { "RECEIVER" }, { d, _ -> if (d.id == group.id) groupLink else link }, SoundTiming(tickMs = 1_000_000L), delays,
+            { id -> listOf(speaker, other).firstOrNull { it.id == id } }, endpoint).also { host = it }
+    }
+
+    @Test fun `a room added is followed - the link closes, the group's record is found and joined with no LOAD and no restart of the picture`() {
+        val groupLink = FakeLink()
+        val h = hostFor(groupLink)
+        h.choose(speaker); idle()
+        lockAt(5_000L); idle()
+        val restartsBefore = restarts.size
+        h.roomOpSent(); idle()
+        h.roomsChanged(listOf(room(speaker), room(other))); idle()
+        link.loss = LinkLoss("the device closed the connection", true)
+        assertEquals(false, h.currentEngine!!.tick())
+        idle()
+        assertNotNull(groupLink.sink, "the sync channel is on the group's receiver now")
+        assertEquals(0, groupLink.loads, "a join, never a LOAD: the receiver moved alive")
+        assertNull(TvSpeakerSound.drop.value, "no question: the sound did not stop")
+        assertEquals(restartsBefore, restarts.size, "the picture is not restarted")
+        assertTrue(h.onSpeaker)
+        assertEquals(SoundPlace("dev-1", "Stue"), TvSpeakerSound.place.value, "the place is still the speaker the sound was on")
+    }
+
+    @Test fun `no group record in time pauses and asks, as a drop does`() {
+        val h = hostFor(FakeLink()) { _, _ -> null }
+        h.choose(speaker); idle()
+        lockAt(5_000L); idle()
+        h.roomsChanged(listOf(room(speaker), room(other))); idle()
+        link.loss = LinkLoss("closed", true)
+        h.currentEngine!!.tick()
+        idle(); idle()
+        assertEquals(SpeakerDrop("Stue"), TvSpeakerSound.drop.value)
+    }
+
+    @Test fun `the first room leaving re-starts the sound on the room that remains`() {
+        val h = hostFor(FakeLink())
+        h.choose(speaker); idle()
+        lockAt(5_000L); idle()
+        h.roomsChanged(listOf(room(speaker), room(other))); idle()
+        h.roomsChanged(listOf(room(other))); idle()
+        assertEquals(SoundPlace("dev-2", "Gæsteværelse"), TvSpeakerSound.place.value)
+        assertEquals(2, link.loads, "a LOAD again: FR-6's re-start, not a follow")
+        assertTrue(link.stopped >= 1, "the room that left is told to stop")
+    }
+
+    @Test fun `the Audio delay is kept for the set of rooms, in any order, and the speaker's own is back when the group is gone`() {
+        assertEquals("dev-1", delayKeyFor("dev-1", emptyList()))
+        assertEquals("dev-1", delayKeyFor("dev-1", listOf("dev-1")))
+        assertEquals(delayKeyFor("dev-1", listOf("dev-1", "dev-2")), delayKeyFor("dev-2", listOf("dev-2", "dev-1")))
+        stored["set:dev-1+dev-2"] = 60
+        stored["dev-1"] = 20
+        val h = hostFor(FakeLink())
+        h.chooseSpeaker(speaker.id); idle()   // the picker's door: it takes the delay kept for the speaker
+        assertEquals(20, h.delayMs)
+        h.roomsChanged(listOf(room(speaker), room(other))); idle()
+        assertEquals(60, h.delayMs, "the group's own delay")
+        h.setDelay(80)
+        assertEquals(80, stored["set:dev-1+dev-2"])
+        assertEquals(20, stored["dev-1"], "the single speaker's is untouched")
+        h.roomsChanged(listOf(room(speaker))); idle()
+        assertEquals(20, h.delayMs)
+    }
+
+    @Test fun `choosing another speaker stops the first one first`() {
+        host.choose(speaker); idle()
+        val stoppedBefore = link.stopped
+        host.choose(other); idle()
+        assertTrue(link.stopped > stoppedBefore, "the first speaker's receiver is told to stop")
+        assertEquals(SoundPlace("dev-2", "Gæsteværelse"), TvSpeakerSound.place.value)
     }
 }

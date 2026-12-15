@@ -463,6 +463,9 @@ class CastController(
 
     fun roomOpReady(): (() -> Unit)? = pendingRoomOp.also { pendingRoomOp = null }
 
+    /** DEB-8494 (FR-10) — the TV film session this app is the gateway for: its link holds the speakers' group for that TV and nothing else (no music, no hand-back). */
+    @kotlin.concurrent.Volatile var gatewaySessionId: String? = null
+
     /** R371 — when this app last acted on its group's rooms, and the Cast device its link was last on (for a rejoin). */
     @kotlin.concurrent.Volatile var lastRoomOpAtMs: Long? = null
     @kotlin.concurrent.Volatile var lastLinkedKey: String? = null

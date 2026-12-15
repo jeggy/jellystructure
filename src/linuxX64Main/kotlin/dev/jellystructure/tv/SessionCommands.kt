@@ -277,6 +277,7 @@ class SessionControl(
         val env = SessionCommandEnvelope(sessionId = s.id, command = c, source = source,
             placeCastDeviceId = s.options.sound?.castDeviceId ?: s.castDeviceId ?: sessions.castDeviceOfReceiver(s.targetId))
         bus.notifySessionCommand(to.jellyfinUserId, to.deviceId, json.encodeToString(SessionCommandEnvelope.serializer(), env))
+        sessions.noteRoomRelay(s.id, to.deviceId)
         sessions.record(s.id, "command", source, c.op)
         return CommandResult.Accepted
     }

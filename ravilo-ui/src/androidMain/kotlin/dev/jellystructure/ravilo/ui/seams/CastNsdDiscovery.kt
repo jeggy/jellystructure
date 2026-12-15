@@ -76,6 +76,12 @@ internal object AndroidCastDiscovery {
         if (--users == 0) stop()
     }
 
+    /**
+     * DEB-8494 (FR-10) — the group record a dynamic group made on the leader at [host]: [reachable] drops every group (a relay never casts to one), but a film's
+     * sound follows its receiver onto the group, so this is the one reader of them. The newest record on that host.
+     */
+    fun groupOn(host: String): CastDevice? = synchronized(lock) { byService.values.lastOrNull { it.kind == "group" && it.host == host } }
+
     /** The device with the Cast id [id], from the last browse. */
     fun device(id: String): CastDevice? = synchronized(lock) { byService.values.firstOrNull { it.id == id } }
 

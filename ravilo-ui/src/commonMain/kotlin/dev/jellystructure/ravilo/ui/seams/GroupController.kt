@@ -81,7 +81,10 @@ sealed interface RoomRemoval {
     data object Stop : RoomRemoval
 }
 
-fun removeRoomPlan(rooms: List<SessionRoom>, castDeviceId: String): RoomRemoval {
+fun removeRoomPlan(rooms: List<SessionRoom>, castDeviceId: String, filmSound: Boolean = false): RoomRemoval {
+    // DEB-8494 (FR-10) — a TV's film whose sound is on a speaker is never moved or stopped by a room leaving: the first room goes like any other (the TV re-starts the
+    // sound on the room that remains, FR-6), and the last room is not a room row at all (a group of one has none).
+    if (filmSound) return RoomRemoval.Deselect(castDeviceId)
     if (rooms.size <= 1) return RoomRemoval.Stop
     val i = rooms.indexOfFirst { it.castDeviceId == castDeviceId }
     if (i == 0) return RoomRemoval.MoveTo(rooms[1].castDeviceId)

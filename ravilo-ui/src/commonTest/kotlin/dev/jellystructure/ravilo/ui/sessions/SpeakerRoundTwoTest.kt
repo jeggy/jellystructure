@@ -213,4 +213,36 @@ class SpeakerRoundTwoTest {
         assertEquals("c-guest", linkedDeviceKeyOf(routes, "Guest room + 1"), "a group reads *{leader} + N* (10:38:33: the link was on null)")
         assertNull(linkedDeviceKeyOf(routes.take(1), "Guest room"))
     }
+
+    // ── DEB-8494 (FR-10) — a gateway for a TV's film sound names the session, not an item ──
+
+    @Test fun `a room op for a film's sound is reported by session and with no item`() = runTest {
+        val g = FakeGroup(mutableListOf(guest), joins = true)
+        val reports = mutableListOf<SessionMembersReport>()
+        applyRoomOp(g, SessionCommandRequest(op = "add_room", castDeviceId = "c-stue"), null, { "Lounge" }, { reports += it }, wait = {}, sessionId = "sess-1")
+        val r = reports.single()
+        assertEquals("sess-1", r.sessionId)
+        assertEquals("", r.itemId, "the receiver's status names the sound stream, not the film")
+        assertEquals(listOf("c-guest", "c-stue"), r.members.map { it.castDeviceId })
+    }
+
+    @Test fun `with neither an item nor a session there is nothing to report, and a music report names no session`() = runTest {
+        val none = mutableListOf<SessionMembersReport>()
+        applyRoomOp(FakeGroup(mutableListOf(guest), joins = true), SessionCommandRequest(op = "remove_room", castDeviceId = "c-guest"), null, { "x" }, { none += it }, wait = {})
+        assertTrue(none.isEmpty())
+        val music = mutableListOf<SessionMembersReport>()
+        applyRoomOp(FakeGroup(mutableListOf(guest), joins = true), SessionCommandRequest(op = "remove_room", castDeviceId = "c-guest"), "song-1", { "x" }, { music += it }, wait = {})
+        assertNull(music.single().sessionId)
+    }
+
+    @Test fun `only a TV's film or episode with its sound on a speaker is a gateway session`() {
+        fun view(kind: String, sound: dev.jellystructure.shared.tv.SessionSound?) = SessionView(
+            id = "s", revision = 1, owner = SessionOwner("u", "Anna"), kind = kind, target = SessionTarget("app", "tv", "Stue TV", "tv"), state = "playing", sound = sound)
+        val sound = dev.jellystructure.shared.tv.SessionSound("c-stue", "Stue")
+        assertTrue(isFilmSoundSession(view("film", sound)))
+        assertTrue(isFilmSoundSession(view("episode", sound)))
+        assertFalse(isFilmSoundSession(view("film", null)), "the sound is on the TV: nothing to relay")
+        assertFalse(isFilmSoundSession(view("music", sound)), "music's rooms are R371's own, with the music hand-back")
+        assertFalse(isFilmSoundSession(null))
+    }
 }

@@ -3,7 +3,15 @@ package dev.jellystructure.ravilo.ui.screens
 import dev.jellystructure.ravilo.ui.seams.SoundPlace
 import dev.jellystructure.ravilo.ui.seams.SoundSpeaker
 import dev.jellystructure.ravilo.ui.seams.SoundVolume
+import dev.jellystructure.ravilo.ui.seams.RoomRemoval
 import dev.jellystructure.ravilo.ui.seams.TvVolumeKey
+import dev.jellystructure.ravilo.ui.seams.removeRoomPlan
+import dev.jellystructure.shared.tv.SessionCommandRequest
+import dev.jellystructure.shared.tv.SessionOwner
+import dev.jellystructure.shared.tv.SessionRoom
+import dev.jellystructure.shared.tv.SessionSound
+import dev.jellystructure.shared.tv.SessionTarget
+import dev.jellystructure.shared.tv.SessionView
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -152,5 +160,71 @@ class TvSoundChoiceTest {
         assertTrue(soundStartFellBack(8_000, playing = false))
         assertFalse(soundStartFellBack(30_000, playing = true), "a speaker that is playing never falls back")
         assertEquals(5_000L, SOUND_NOTICE_MS)
+    }
+
+    // ── FR-10: a second speaker through a phone gateway ──
+
+    private val stueRoom = SessionRoom("c-stue", "Stue", 40)
+    private val guestRoom = SessionRoom("c-guest", "Gæsteværelse", 55)
+
+    @Test fun `Add a speaker is enabled only with a gateway and the list shows only while it is open`() {
+        fun add(gateway: Boolean) = filmSoundRows(null, 0, gateway, addOpen = true, candidates = listOf(guest)).filterIsInstance<FilmSoundRow.AddSpeaker>().single()
+        assertFalse(add(false).enabled)
+        assertEquals("group.needs_phone", add(false).reason)
+        assertTrue(add(true).enabled)
+        assertEquals(0, filmSoundRows(null, 0, gatewayOnline = false, addOpen = true, candidates = listOf(guest)).count { it is FilmSoundRow.Candidate }, "no gateway, no list")
+        assertEquals(0, filmSoundRows(null, 0, gatewayOnline = true, addOpen = false, candidates = listOf(guest)).count { it is FilmSoundRow.Candidate })
+        assertEquals(listOf("c-guest"), filmSoundRows(null, 0, gatewayOnline = true, addOpen = true, candidates = listOf(guest)).filterIsInstance<FilmSoundRow.Candidate>().map { it.castDeviceId })
+    }
+
+    @Test fun `room rows come from the gateway's members - one speaker has none, a group has one each between Volume and the delay`() {
+        assertEquals(0, filmSoundRows(null, 0, true, rooms = listOf(stueRoom)).count { it is FilmSoundRow.Room }, "a group of one is one speaker")
+        val rows = filmSoundRows(SoundVolume(35, false), 40, true, rooms = listOf(stueRoom, guestRoom))
+        assertEquals(listOf("Volume", "Room:c-stue", "Room:c-guest", "Delay", "Add"), rows.map {
+            when (it) { is FilmSoundRow.Volume -> "Volume"; is FilmSoundRow.Room -> "Room:${it.castDeviceId}"; is FilmSoundRow.Delay -> "Delay"; is FilmSoundRow.AddSpeaker -> "Add"; is FilmSoundRow.Candidate -> "C" }
+        })
+        assertEquals(FilmSoundRow.Room("c-guest", "Gæsteværelse", 55, false), rows[2])
+        assertEquals(FilmSoundRow.Room("c-x", "X", 0, true), filmSoundRows(null, 0, true, rooms = listOf(stueRoom, SessionRoom("c-x", "X", 0))).filterIsInstance<FilmSoundRow.Room>().last(), "a level of 0 reads as muted")
+    }
+
+    @Test fun `a room's level and mute go through the server and the master's through the engine`() {
+        val rows = filmSoundRows(SoundVolume(35, false), 40, true, rooms = listOf(stueRoom, guestRoom))
+        assertEquals(FilmSoundAction.Send(SessionCommandRequest(op = "set_volume", level = 60, castDeviceId = "c-guest")), filmSoundKey(rows, 2, TvKey.RIGHT, 40))
+        assertEquals(FilmSoundAction.Send(SessionCommandRequest(op = "set_volume", level = 35, castDeviceId = "c-stue")), filmSoundKey(rows, 1, TvKey.LEFT, 40))
+        assertEquals(FilmSoundAction.Send(SessionCommandRequest(op = "set_mute", muted = true, castDeviceId = "c-guest")), filmSoundKey(rows, 2, TvKey.OK, 40))
+        assertEquals(FilmSoundAction.Volume(TvVolumeKey.UP), filmSoundKey(rows, 0, TvKey.RIGHT, 40))
+    }
+
+    @Test fun `OK on Add a speaker opens the list and OK on a speaker in it adds that one room and nothing else`() {
+        val rows = filmSoundRows(null, 0, true, addOpen = true, candidates = listOf(guest, bedroom))
+        val add = rows.indexOfFirst { it is FilmSoundRow.AddSpeaker }
+        assertEquals(FilmSoundAction.ToggleAdd, filmSoundKey(rows, add, TvKey.OK, 0))
+        assertEquals(FilmSoundAction.Send(SessionCommandRequest(op = "add_room", castDeviceId = "c-guest")), filmSoundKey(rows, add + 1, TvKey.OK, 0), "one press, one room, no confirm")
+        assertEquals(FilmSoundAction.Nothing, filmSoundKey(rows, add + 2, TvKey.OK, 0), "a busy speaker is listed and cannot be chosen")
+        assertEquals(FilmSoundAction.Nothing, filmSoundKey(filmSoundRows(null, 0, false), 2, TvKey.OK, 0), "disabled without a gateway")
+    }
+
+    @Test fun `the speakers offered are those the TV found that are not in the group, and only the ones the gateway can group`() {
+        assertEquals(listOf(guest, bedroom), filmAddCandidates(listOf(stue, guest, bedroom), onStue, emptyList(), null))
+        assertEquals(listOf(bedroom), filmAddCandidates(listOf(stue, guest, bedroom), onStue, listOf(stueRoom, guestRoom), null), "a room already in is not offered")
+        assertEquals(listOf(guest), filmAddCandidates(listOf(stue, guest, bedroom), onStue, emptyList(), listOf(SessionRoom("c-guest", "Gæsteværelse"))), "the gateway's own list narrows it")
+    }
+
+    @Test fun `the place line is R371's and the TV's own film is the session the rooms belong to`() {
+        assertEquals("Stue", filmSoundPlaceLine(onStue, emptyList()))
+        assertEquals("Stue + Gæsteværelse", filmSoundPlaceLine(onStue, listOf(stueRoom, guestRoom)))
+        assertEquals("Stue + 2", filmSoundPlaceLine(onStue, listOf(stueRoom, guestRoom, SessionRoom("c-bed", "Soveværelse"))))
+        fun view(id: String, kind: String, here: Boolean, sound: SessionSound?, state: String = "playing") = SessionView(
+            id = id, revision = 1, owner = SessionOwner("u", "Anna"), kind = kind, target = SessionTarget("app", "tv", "Stue TV", "tv"), state = state, here = here, sound = sound)
+        val sound = SessionSound("c-stue", "Stue")
+        assertEquals("a", filmSoundSession(listOf(view("m", "music", true, null), view("x", "film", false, sound), view("a", "episode", true, sound)))?.id)
+        assertNull(filmSoundSession(listOf(view("b", "film", true, null))), "on This TV there is no sound session")
+        assertNull(filmSoundSession(listOf(view("c", "film", true, sound, state = "ended"))))
+    }
+
+    @Test fun `removing a film's first room is a deselect like any other, never a move or a stop of the film`() {
+        val rooms = listOf(stueRoom, guestRoom)
+        assertEquals(RoomRemoval.Deselect("c-stue"), removeRoomPlan(rooms, "c-stue", filmSound = true))
+        assertEquals(RoomRemoval.MoveTo("c-guest"), removeRoomPlan(rooms, "c-stue"), "music's own rule is unchanged")
     }
 }

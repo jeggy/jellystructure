@@ -331,6 +331,10 @@ data class SessionMembersReport(
     val selectable: List<SessionRoom>? = null,
     /** A room this app was asked to add and could not (its name): every controller says *Couldn't add {room}*. */
     val failed: String? = null,
+    /** DEB-8494 (FR-10) — the session the room op was for, as its envelope named it. A film's sound on a speaker has no item the phone can name
+     *  (the receiver's status carries the sound stream, not the film), so a gateway answers by session; the server takes it only from the app it
+     *  relayed that room op to. Absent from an older app, which is matched by [itemId] as before. */
+    @SerialName("session_id") val sessionId: String? = null,
 )
 
 /** R371 — the ops on one room of a group (they go to the app holding the session's Cast link, or a relay app). */

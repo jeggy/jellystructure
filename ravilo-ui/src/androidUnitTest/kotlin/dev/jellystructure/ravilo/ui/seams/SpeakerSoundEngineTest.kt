@@ -232,4 +232,69 @@ class SpeakerSoundEngineTest {
         now += 200; pos(SyncState.FINISHED)
         assertTrue(engine.isFinished)
     }
+
+    // ── FR-10: the receiver moves onto a group ──
+
+    @Test fun `a link that closes inside a move is followed - the lock is held, the new link joins and nothing is a drop`() {
+        start(); lock()
+        engine.expectMove()
+        link.loss = LinkLoss("the device closed the connection", true)
+        assertEquals(false, engine.tick(), "this link's loop is done")
+        assertEquals(1, events.count { it == SoundEvent.Moved })
+        assertTrue(events.none { it is SoundEvent.Dropped })
+        assertEquals(0, link.stopped, "the receiver moved alive: it is not told to stop")
+        now += 3_000
+        assertNotNull(engine.positionUs(), "the last lock is held while the TV looks for the group (FR-5)")
+        val group = FakeLink()
+        engine.follow(group)
+        assertEquals(1, link.closed)
+        assertNotNull(group.sink, "the reports now come from the group's receiver")
+        assertTrue(group.kinds().any { it is SyncMessage.Ping }, "it pings at once on the new link")
+        val t1 = now - 10
+        group.sink!!(SyncMessage.Pong(0, t1, t1 + 5 + 1000, t1 + 5.1 + 1000).encode())
+        repeat(3) { now += 1_000; group.sink!!(SyncMessage.Pos(0, 10.0 + now / 1000.0, now + 1000, SyncState.PLAYING).encode()) }
+        val at = assertNotNull(engine.positionMs(), "re-locked with no pause")
+        assertTrue(at in (10_000 + now - 20).toLong()..(10_000 + now + 20).toLong(), "still on the film's place: $at at tv $now")
+        assertTrue(events.none { it is SoundEvent.Dropped })
+        engine.stop("done")
+        assertEquals(1, group.stopped, "a later stop reaches the receiver where it runs now")
+    }
+
+    @Test fun `a link that closes with no move expected is a drop as before, and so is one after the window`() {
+        start(); lock()
+        link.loss = LinkLoss("the device closed the connection", true)
+        assertEquals(false, engine.tick())
+        assertEquals(DropReason.RECEIVER_STOPPED, events.filterIsInstance<SoundEvent.Dropped>().single().reason)
+    }
+
+    @Test fun `a move that is not followed in time is a drop`() {
+        start(); lock()
+        engine.expectMove()
+        now += 31_000
+        link.loss = LinkLoss("the device closed the connection", false)
+        assertEquals(false, engine.tick())
+        assertTrue(events.none { it == SoundEvent.Moved }, "the window had closed")
+        assertEquals(DropReason.LOST, events.filterIsInstance<SoundEvent.Dropped>().single().reason)
+    }
+
+    @Test fun `a group that cannot be joined is a drop at the place the speaker reached`() {
+        start(); lock()
+        engine.expectMove()
+        link.loss = LinkLoss("closed", true)
+        engine.tick()
+        val group = FakeLink().apply { openAnswer = false }
+        engine.follow(group)
+        val drop = events.filterIsInstance<SoundEvent.Dropped>().single()
+        assertEquals(DropReason.LOST, drop.reason)
+        assertTrue(log.any { "could not follow the receiver onto the group" in it })
+    }
+
+    @Test fun `no record of the group in time is a drop through followFailed`() {
+        start(); lock()
+        engine.expectMove()
+        link.loss = LinkLoss("closed", true)
+        engine.tick()
+        engine.followFailed("no group record on Stue")
+        assertEquals(DropReason.LOST, events.filterIsInstance<SoundEvent.Dropped>().single().reason)
+    }
 }

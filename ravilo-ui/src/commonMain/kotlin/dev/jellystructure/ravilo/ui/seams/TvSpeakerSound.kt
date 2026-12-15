@@ -49,6 +49,8 @@ object TvSpeakerSound {
         fun chooseSpeaker(castDeviceId: String?)
         /** The delay on top of the automatic value, −300…+300 ms in 10 ms steps (FR-9), kept per speaker on this TV. */
         fun setDelay(ms: Int)
+        /** DEB-8494 (FR-10) — the panel sent *add_room* or *remove_room*: the receiver is about to move onto (or off) a group, and the engine follows it. */
+        fun roomOpSent()
     }
     @kotlin.concurrent.Volatile var chooser: Chooser? = null
 
@@ -66,6 +68,11 @@ object TvSpeakerSound {
     /** The server announced `speaker_sound` (FR-12). Without it the TV shows no speaker rows. */
     val capable: StateFlow<Boolean> = _capable.asStateFlow()
     fun setCapable(on: Boolean) { _capable.value = on }
+
+    private val _rooms = MutableStateFlow<List<dev.jellystructure.shared.tv.SessionRoom>>(emptyList())
+    /** DEB-8494 (FR-10) — the rooms of the group the sound is on, as the gateway reported them to the server (the TV's own session's `rooms`); empty on one speaker. */
+    val rooms: StateFlow<List<dev.jellystructure.shared.tv.SessionRoom>> = _rooms.asStateFlow()
+    fun setRooms(list: List<dev.jellystructure.shared.tv.SessionRoom>) { _rooms.value = list }
 
     private val _notice = MutableStateFlow<SpeakerNotice?>(null)
     val notice: StateFlow<SpeakerNotice?> = _notice.asStateFlow()

@@ -2028,15 +2028,22 @@ fun RaviloApp(
                     val g = dev.jellystructure.ravilo.ui.seams.platformGroupController()
                     val room = c.castDeviceId
                     dev.jellystructure.ravilo.ui.seams.sessionLog("R371: ${c.op} $room for ${env.sessionId} (from ${env.source}; link ${castController.sender.link.value}, on ${castController.connectedDeviceKey()}, place ${env.placeCastDeviceId})")
-                    castController.lastRoomOpAtMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
-                    castController.lastRoomOpOnRadio = false
-                    env.placeCastDeviceId?.let { castController.lastPlaceCastDeviceId = it }
+                    // DEB-8494 (FR-10) — a TV's film whose sound is on a speaker: this app is only the gateway. It has no music to take back or to put on the
+                    // speaker again after the session drops, so the rejoin's bookkeeping is left alone, and its reports name the session, not an item.
+                    val soundSession = dev.jellystructure.ravilo.ui.sessions.isFilmSoundSession(
+                        dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.state.value.sessions.firstOrNull { it.id == env.sessionId })
+                    if (soundSession) castController.gatewaySessionId = env.sessionId
+                    else {
+                        castController.lastRoomOpAtMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                        castController.lastRoomOpOnRadio = false
+                        env.placeCastDeviceId?.let { castController.lastPlaceCastDeviceId = it }
+                    }
                     if (g == null || room == null) { dev.jellystructure.ravilo.ui.seams.sessionLog("R371: no routing controller for ${c.op}"); return@collect }
                     val effectScope = this@LaunchedEffect
                     val apply = {
                         effectScope.launch {
-                            val item = dev.jellystructure.ravilo.ui.music.MusicCast.status.value?.itemId ?: castController.sender.status.value?.itemId
-                            dev.jellystructure.ravilo.ui.sessions.applyRoomOp(g, c, item,
+                            val item = if (soundSession) null else dev.jellystructure.ravilo.ui.music.MusicCast.status.value?.itemId ?: castController.sender.status.value?.itemId
+                            dev.jellystructure.ravilo.ui.sessions.applyRoomOp(g, c, item, sessionId = env.sessionId.takeIf { soundSession },
                                 nameOf = { id -> dev.jellystructure.ravilo.ui.sessions.PlayOnStore.targets.value?.firstOrNull { it.castDeviceId == id }?.name
                                     ?: castController.routes.value.firstOrNull { it.deviceKey == id }?.name ?: id },
                                 report = { r -> dev.jellystructure.ravilo.ui.sessions.SessionRemote.reportMembers(r) })
@@ -2231,7 +2238,7 @@ fun RaviloApp(
                         dev.jellystructure.ravilo.ui.music.MusicCast.leaveRelay()
                     }
                 }
-                if (link == dev.jellystructure.ravilo.ui.seams.CastLinkState.NONE) dev.jellystructure.ravilo.ui.music.MusicCast.relaying = false
+                if (link == dev.jellystructure.ravilo.ui.seams.CastLinkState.NONE) { dev.jellystructure.ravilo.ui.music.MusicCast.relaying = false; castController.gatewaySessionId = null }
                 dev.jellystructure.ravilo.ui.seams.sessionLog("cast link $link (on ${castController.connectedDeviceKey()})")
                 // R371 (found with the speakers) — the Cast session ended and stayed ended (not a switch to another device):
                 // a routing session the platform still holds to the speaker is released, or it kept the route alive and the
@@ -2272,15 +2279,17 @@ fun RaviloApp(
             val debounce = dev.jellystructure.ravilo.ui.sessions.MembershipDebounce()
             while (true) {
                 kotlinx.coroutines.delay(3_000)
-                if (!dev.jellystructure.ravilo.ui.music.MusicCast.linked.value) { debounce.reset(); continue }
-                val item = dev.jellystructure.ravilo.ui.music.MusicCast.status.value?.itemId ?: continue
+                // DEB-8494 (FR-10) — a gateway for a film's sound reports its group's rooms as music's holder does, by session.
+                val gateway = castController.gatewaySessionId.takeIf { !dev.jellystructure.ravilo.ui.music.MusicCast.linked.value }
+                if (gateway == null && !dev.jellystructure.ravilo.ui.music.MusicCast.linked.value) { debounce.reset(); continue }
+                val item = if (gateway != null) "" else dev.jellystructure.ravilo.ui.music.MusicCast.status.value?.itemId ?: continue
                 val members = debounce.next(runCatching { g.members() }.getOrDefault(emptyList())) ?: continue
                 val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
                 debounce.lastLeft.forEach { dev.jellystructure.ravilo.ui.sessions.RoomCooldowns.left(it, now) }
                 dev.jellystructure.ravilo.ui.seams.sessionLog("R371: rooms ${members.joinToString { it.name }}${if (debounce.lastLeft.isNotEmpty()) " (left: ${debounce.lastLeft.joinToString()})" else ""}")
                 // R371 — and which speakers can join, so *Add a speaker…* offers only those.
                 dev.jellystructure.ravilo.ui.sessions.SessionRemote.reportMembers(dev.jellystructure.shared.tv.SessionMembersReport(item, members,
-                    runCatching { g.selectable() }.getOrNull()))
+                    runCatching { g.selectable() }.getOrNull(), sessionId = gateway))
             }
         }
         // R369 (dev review item 5) — this phone or computer's music queue, to the server on change only (ids).
@@ -4152,6 +4161,12 @@ fun RaviloApp(
                     dev.jellystructure.ravilo.ui.screens.TvSpeakers.sessionId = t?.id
                     dev.jellystructure.ravilo.ui.screens.TvSpeakers.available = t != null
                     if (t == null) dev.jellystructure.ravilo.ui.screens.TvSpeakers.open = false
+                }
+            }
+            // DEB-8494 (FR-10) — the rooms of the group the film's sound is on, from the TV's own session: the panel draws them and the engine follows the receiver onto them.
+            LaunchedEffect(Unit) {
+                dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.state.collect { st ->
+                    dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.setRooms(dev.jellystructure.ravilo.ui.screens.filmSoundSession(st.sessions)?.rooms.orEmpty())
                 }
             }
             // DEB-8494 (FR-1) — the Speakers button follows the film's sound: it shows while the sound is on a speaker and goes when it is back on the TV.

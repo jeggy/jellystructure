@@ -74,7 +74,7 @@ fun SessionVolumePanel(d: SessionDetail, onMoveToRoom: ((castDeviceId: String) -
                     if ("remove_room" in d.ops) Box(Modifier.size(40.dp).clip(CircleShape).clickable {
                         // R371 (review item 10) — the first room leads the group: dropping it is a *Move to* the next room
                         // (R372); the last room stops the session; any other room is deselected.
-                        when (val p = dev.jellystructure.ravilo.ui.seams.removeRoomPlan(v.rooms, row.castDeviceId ?: return@clickable)) {
+                        when (val p = dev.jellystructure.ravilo.ui.seams.removeRoomPlan(v.rooms, row.castDeviceId ?: return@clickable, filmSound = isFilmSoundSession(v))) {
                             is dev.jellystructure.ravilo.ui.seams.RoomRemoval.Deselect ->
                                 SessionRemote.command(v.id, SessionCommandRequest(op = "remove_room", castDeviceId = p.castDeviceId))
                             is dev.jellystructure.ravilo.ui.seams.RoomRemoval.MoveTo ->
@@ -85,7 +85,8 @@ fun SessionVolumePanel(d: SessionDetail, onMoveToRoom: ((castDeviceId: String) -
                 }) else null,
             )
         }
-        if (v.kind == "music") AddSpeakerRows(d)
+        // DEB-8494 (FR-10) — a TV's film whose sound is on a speaker has the same rooms as music: *Add a speaker…* from any remote.
+        if (v.kind == "music" || isFilmSoundSession(v)) AddSpeakerRows(d)
     }
 }
 
@@ -107,7 +108,7 @@ private fun AddSpeakerRows(d: SessionDetail) {
     var open by remember { mutableStateOf(false) }
     val canAdd = "add_room" in d.ops
     val targets by PlayOnStore.targets.collectAsState()
-    val inGroup = d.session.rooms.map { it.castDeviceId }.toSet() + setOfNotNull(d.session.target.id)
+    val inGroup = d.session.rooms.map { it.castDeviceId }.toSet() + setOfNotNull(d.session.target.id, d.session.sound?.castDeviceId)
     val candidates = dev.jellystructure.ravilo.ui.seams.addableRooms(targets.orEmpty(), inGroup + setOfNotNull(d.session.target.castDeviceId), d.addable)
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).alpha(if (canAdd) 1f else 0.5f)
         .then(if (canAdd) Modifier.clickable { open = !open; if (open) PlayOnStore.changed() } else Modifier).testTag("session-add-speaker"),

@@ -487,6 +487,44 @@ What the TV's panel settled where the spec left it to the engineer. Nothing here
 - **Not in this slice.** The volume readout of frame `shared-07` (whether the BRAVIA draws its own overlay is QA leg C's to find), the group's place
   line and *Add a speaker…* working (slice 5), and the measured delay table (slice 6).
 
+## Slice 5 as built (2026-12-15, DEB-8500)
+
+What the gateway slice settled where FR-10 left it to the engineer. One wire addition, all of it optional; nothing a shipped client reads is removed or retyped.
+
+- **The wire (FR-10, R371).** `SessionMembersReport` gains an optional `session_id`. A film's sound has no item a phone can name (the receiver's status carries the
+  sound stream, not the film), so a gateway answers a room op **by session** — `item_id` is sent as `""` — and the server takes the report only from the app it
+  relayed that session's last room op to (`PlaybackSessions.noteRoomRelay`), or the session's own target. A report that names a session by id from any other app is
+  ignored. An older app sends no `session_id` and is matched by item as before. The relay is **any** app on the network that declared `group_control` and sees the
+  speaker (the owner's answer to question 2), whoever's phone it is: the match never looks at the phone's person.
+- **The TV's panel (FR-10, FR-1).** `FilmSoundPanel` opens the TV's own session (`filmSoundSession`: `here`, a film or an episode, `sound` set) as a remote does and
+  reads its detail: *Add a speaker…* is enabled exactly when `add_room` is among the session's ops (the server offers it only with a gateway, FR-10), else it is
+  disabled with `group.needs_phone`. OK on it opens the speakers the TV found that are not in the group already (narrowed to `addable`, the speakers the gateway can
+  group); OK on one sends `add_room` on **the TV's own session** — one press, one room, no confirm, the panel stays open. With two rooms or more the panel shows one
+  row per room between *Volume* and *Audio delay*: ◀▶ move a room's level by 5, OK mutes it, both through the server to the gateway (R371's `set_volume`/`set_mute`
+  with the room's `cast_device_id`). *Volume* stays the engine's and moves the group (the group's transport takes `SET_VOLUME`). The header is R371's place line
+  (*Stue + Gæsteværelse*, *Stue + 2*) and *{room} left* shows for 5 s.
+- **Other remotes (R371).** A phone's or the web's remote of the TV's film shows the same rooms and *Add a speaker…* (`isFilmSoundSession`). Removing a room there is
+  always `remove_room`: for a film's sound the first room is **not** *Move to…* (that would move the film) and the last is not *stop* (a group of one has no rows).
+- **The phone as a gateway (FR-10).** It joins the receiver without mirroring (`MusicCast.relaying`), selects the room through `MediaRouter2`, and reports the
+  members. It sets `gatewaySessionId` while it does, which (1) keeps R371's *rejoin after a drop* off — that path puts the phone's own music on the speaker again
+  when nothing plays after the join, and a film's sound is not music — and (2) lets the 3 s members poll run for it, so a room that leaves on its own is reported.
+  The link releases with the receiver (`gatewaySessionId` clears when the link goes). No music bar, no hand-back: `MusicCast.linked` stays false while `relaying`.
+- **The TV follows (FR-10, FR-5, FR-6).** Rooms come from the session (`TvSpeakerSound.rooms`). A change of the set, or the panel's own `add_room`/`remove_room`
+  (`Chooser.roomOpSent`), opens a 30 s window (`SoundTiming.moveWindowMs`): a link that closes inside it is **not a drop** but `SoundEvent.Moved`. The host finds where the
+  receiver runs — with a group of two or more, the group's `_googlecast._tcp` record **on the leader's address** (`AndroidCastDiscovery.groupOn`, the one reader of
+  groups; `castReachableOf` still drops them), up to 12 s; with the group gone, the speaker's own record — and the engine **joins** the receiver there (`follow`: launch-or-join,
+  never a LOAD) with its clock kept: the lock is held up to FR-5's 30 s and the next reports re-lock it, with no pause of the picture. No record in time, or a
+  receiver that does not answer the join in 15 s, is FR-7's drop and question. A link that closes with no move expected is a drop, as before.
+- **Removing the first room (FR-6).** When the speaker the sound was on is no longer among the rooms, the receiver went with it: the sound is **re-started** (a LOAD, FR-6)
+  on the first room that remains. Choosing another speaker in Audio & Subs now also stops the first one and no longer reuses its link (found while building this).
+- **The group's delay (FR-9, FR-10).** Kept under the set of rooms (`delayKeyFor`: the Cast ids sorted, so the same rooms in any order are one set) in the TV's
+  preferences, and the speaker's own key again once the group is gone. The default for a new set is 0 until slice 6's table; the leader-model-plus-group-offset
+  default is that slice's, from leg D.
+- **Where CI stops.** The group move itself — the receiver staying alive across Cast's regrouping, the leader's link closing (or not), the group's record appearing on the
+  leader and its port, and the lock surviving — can only be seen on the speakers and a phone. It is QA legs D and E; the TV logs every step under `SOUND:`.
+  An add made from **another** remote that closes the receiver's link before the members report lands falls to FR-7's question, whose *Try again* re-starts the sound
+  on the group's leader; whether that ever happens is leg E's to find.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's

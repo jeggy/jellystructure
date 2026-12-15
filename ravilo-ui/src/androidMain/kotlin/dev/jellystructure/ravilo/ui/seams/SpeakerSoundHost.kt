@@ -12,11 +12,14 @@ import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.ravilo.ui.raviloBaseUrl
 import dev.jellystructure.ravilo.ui.screens.SOUND_DELAY_MAX_MS
 import dev.jellystructure.ravilo.ui.screens.SOUND_DELAY_MIN_MS
+import dev.jellystructure.shared.tv.SessionRoom
 import dev.jellystructure.shared.tv.newCastQueueId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /**
@@ -33,6 +36,28 @@ object SpeakerClock {
     val active: () -> Boolean = { wanted }
     val positionUs: () -> Long? = { engine?.positionUs()?.let { it + windowOffsetUs } }
     val finished: () -> Boolean = { engine?.isFinished == true }
+}
+
+/** FR-9, FR-10 — what the Audio delay is kept under: the leader's own id on one speaker, and the *set of rooms* once the sound is on a group (the same rooms in any order are one set). */
+internal fun delayKeyFor(leaderId: String, roomIds: List<String>): String =
+    if (roomIds.size > 1) "set:" + roomIds.sorted().joinToString("+") else leaderId
+
+/** FR-10 — how long the TV looks for the group's record on the leader after the receiver moved, and how often it looks. */
+internal const val GROUP_FIND_MS = 12_000L
+private const val GROUP_FIND_POLL_MS = 300L
+
+/**
+ * FR-10 — where the receiver runs after the group changed: with [group] the group's record on [leader]'s host (it appears a moment after the move), else — the group
+ * gone, one room left — the speaker's own record. Null when it is not there within [waitMs].
+ */
+internal suspend fun findReceiverEndpoint(leader: CastDevice, group: Boolean, waitMs: Long = GROUP_FIND_MS): CastDevice? {
+    var waited = 0L
+    while (true) {
+        val d = if (group) AndroidCastDiscovery.groupOn(leader.host) else AndroidCastDiscovery.device(leader.id)
+        if (d != null) return d
+        if (waited >= waitMs) return null
+        delay(GROUP_FIND_POLL_MS); waited += GROUP_FIND_POLL_MS
+    }
 }
 
 /** What the host needs of the player it sits in. Everything but [mainHandler] is called on the application thread. */
@@ -64,6 +89,8 @@ internal class SpeakerSoundHost(
     private val delays: SpeakerDelays = SpeakerDelays.prefs,
     /** The speaker the picker named, from the TV's own discovery. */
     private val lookup: (String) -> CastDevice? = { AndroidCastDiscovery.device(it) },
+    /** FR-10 — where the receiver went when the group changed: the group's record on the leader, or the speaker itself once the group is gone. */
+    private val endpointOf: suspend (leader: CastDevice, group: Boolean) -> CastDevice? = { leader, group -> findReceiverEndpoint(leader, group) },
 ) : TvSpeakerSound.Controls, TvSpeakerSound.Chooser {
     /** This sitting's speaker, or null on *This TV*. It stays across the next episode and ends with the player. */
     @Volatile var device: CastDevice? = null
@@ -80,6 +107,9 @@ internal class SpeakerSoundHost(
     /** For a test to drive the engine's own tick. */
     internal val currentEngine: SpeakerSoundEngine? get() = engine
     private var starting: Job? = null
+    private var roomsJob: Job? = null
+    /** FR-10 — the group's rooms by Cast id as the server last said, and in the order they joined; empty on one speaker. */
+    private var roomIds: List<String> = emptyList()
     private var retrying = false
     /** The film's audio row the speaker plays; null = the picked one. */
     private var audioRow: Int? = null
@@ -93,9 +123,14 @@ internal class SpeakerSoundHost(
     fun attach() {
         SoundSpeakerFeed.ensure()
         TvSpeakerSound.chooser = this
+        roomsJob?.cancel()
+        roomsJob = scope.launch { TvSpeakerSound.rooms.collect { roomsChanged(it) } }
     }
 
-    fun detach() { if (TvSpeakerSound.chooser === this) TvSpeakerSound.chooser = null }
+    fun detach() {
+        if (TvSpeakerSound.chooser === this) TvSpeakerSound.chooser = null
+        roomsJob?.cancel(); roomsJob = null
+    }
 
     /** The picker's choice: a speaker from the TV's own discovery, or null for *This TV*. A speaker that is not there now is a choice that cannot be made. */
     override fun chooseSpeaker(castDeviceId: String?) {
@@ -110,9 +145,41 @@ internal class SpeakerSoundHost(
     override fun setDelay(ms: Int) {
         val d = device ?: return
         val v = ms.coerceIn(SOUND_DELAY_MIN_MS, SOUND_DELAY_MAX_MS)
-        delays.set(d.id, v)
+        delays.set(delayKeyFor(d.id, roomIds), v)   // FR-10 — kept per set of rooms once the sound is on a group
         delayMs = v
-        log("SOUND: audio delay $v ms for ${d.name}")
+        log("SOUND: audio delay $v ms for ${d.name}${if (roomIds.size > 1) " + ${roomIds.size - 1} more" else ""}")
+    }
+
+    /** FR-10 — the panel sent a room op: the receiver is about to move, and the engine follows it. */
+    override fun roomOpSent() { port.mainHandler.post { engine?.expectMove() } }
+
+    /**
+     * FR-10 — the group's rooms changed on the server (any remote added or removed one, or the gateway read them again).
+     * The first room leaving ends where the sound was: the sound is **re-started** on the room that remains (FR-6). Any other change is the receiver moving
+     * onto a bigger or smaller group, which the engine follows by itself when its link closes. The delay shown is the one kept for this set of rooms.
+     */
+    internal fun roomsChanged(list: List<SessionRoom>) {
+        port.mainHandler.post {
+            val named = list.map { it.castDeviceId }
+            val ids = if (named.size > 1) named else emptyList()
+            if (ids == roomIds && named.size != 1) return@post
+            val d = device ?: run { roomIds = ids; return@post }
+            if (named.size == 1 && named[0] == d.id && roomIds.isEmpty()) return@post
+            val before = roomIds
+            if (named.isNotEmpty() && d.id !in named) {
+                // The speaker the sound was on is no longer in the group (the leader left): its receiver goes with it.
+                val next = lookup(named.first())
+                log("SOUND: ${d.name} left the group; re-starting the sound on ${next?.name ?: named.first()}")
+                if (next == null) return@post failToTv("the room that remains is not seen by this TV", port.exo?.currentPosition ?: 0L)
+                choose(next, delays.get(delayKeyFor(next.id, ids)))
+                roomIds = ids   // (a choice of a new speaker starts a sitting with no group; the room that remains may still be one)
+                return@post
+            }
+            roomIds = ids
+            delayMs = delays.get(delayKeyFor(d.id, ids))
+            if (ids.isEmpty() && before.isEmpty()) return@post
+            engine?.expectMove()
+        }
     }
 
     private fun publishVolume() { engine?.let { TvSpeakerSound.setVolumeShown(SoundVolume(it.volumePercent(), it.isMuted())) } }
@@ -124,6 +191,12 @@ internal class SpeakerSoundHost(
         this.delayMs = delayMs
         val e = port.exo
         if (speaker == null) return playOnTvAt(e?.currentPosition ?: 0L, why = "chosen")
+        if (device != null && device?.id != speaker.id) {
+            // Another speaker: the first one's receiver is told to stop and its link is not reused for the next (a link belongs to one device).
+            engine?.stop("another speaker was chosen"); engine = null
+            soundLink?.close(); soundLink = null
+            roomIds = emptyList()
+        }
         device = speaker
         retrying = false
         TvSpeakerSound.showDrop(null)
@@ -207,6 +280,7 @@ internal class SpeakerSoundHost(
         soundLink?.close()
         soundLink = null
         device = null
+        roomIds = emptyList()
         retrying = false
         SpeakerClock.wanted = false
         SpeakerClock.engine = null
@@ -224,6 +298,7 @@ internal class SpeakerSoundHost(
     private fun onEvent(ev: SoundEvent) {
         port.mainHandler.post {
             when (ev) {
+                SoundEvent.Moved -> moved()
                 is SoundEvent.Locked -> publishVolume()   // the picture follows with no help; the panel's *Volume* reads the speaker's level from here
                 SoundEvent.Stalled -> {}   // the clock's own: the picture holds with no help
                 is SoundEvent.Dropped -> dropped(ev)
@@ -231,6 +306,28 @@ internal class SpeakerSoundHost(
                     val at = port.exo?.currentPosition ?: 0L
                     if (retrying) askDrop(at) else failToTv(ev.reason.word, at)
                 }
+            }
+        }
+    }
+
+    /**
+     * FR-10 — the receiver moved onto a group (or off one): find it where it runs now and join it there. The engine holds its lock meanwhile and re-locks from
+     * the reports that follow, with no pause; the sound on the speaker that was already playing does not stop. No record in time is a drop (FR-7).
+     */
+    private fun moved() {
+        val d = device ?: return
+        val e = engine ?: return
+        val app = appId() ?: return e.followFailed("no receiver app id")
+        val group = roomIds.size > 1
+        scope.launch {
+            val endpoint = endpointOf(d, group)
+            port.mainHandler.post {
+                if (engine !== e) return@post
+                if (endpoint == null) return@post e.followFailed(if (group) "no group record on ${d.name}" else "${d.name} is not seen again")
+                log("SOUND: the receiver is on ${endpoint.name} (${endpoint.host}:${endpoint.port}); following")
+                val l = link(endpoint, app)
+                soundLink = l
+                e.follow(l)
             }
         }
     }
@@ -290,6 +387,7 @@ internal class SpeakerSoundHost(
         soundLink?.close()
         soundLink = null
         device = null
+        roomIds = emptyList()
         retrying = false
         SpeakerClock.wanted = false
         SpeakerClock.engine = null

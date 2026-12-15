@@ -1156,9 +1156,7 @@ class PlaybackSessions(
     suspend fun onMembersReport(device: DeviceData, r: dev.jellystructure.shared.tv.SessionMembersReport) {
         var change: SessionChange? = null
         mutex.withLock {
-            val cur = sessions.values.lastOrNull { it.live && it.itemId == r.itemId && (castMinter[it.targetId] == device.deviceId || it.targetId == device.deviceId) }
-                ?: sessions.values.lastOrNull { it.live && it.itemId == r.itemId && it.ownerUserId == device.jellyfinUserId }
-                ?: return@withLock
+            val cur = membersSessionLocked(device, r) ?: return@withLock
             val before = cur.options.rooms
             // A failed add from an app that could not read its controller says no members: the rooms stay as they were.
             val members = if (r.members.isEmpty() && r.failed != null) before else r.members
@@ -1182,6 +1180,19 @@ class PlaybackSessions(
             change = if (next.revision != cur.revision) SessionChange.State(next.id) else SessionChange.Detail(next.id)
         }
         change?.let { notify(it) }
+    }
+
+    /** The app each session's last room op went to as its relay: the one app whose members report may name the session by id (DEB-8494, FR-10). */
+    private val roomRelays = HashMap<String, String>()
+    internal suspend fun noteRoomRelay(sessionId: String, deviceId: String) { mutex.withLock { roomRelays[sessionId] = deviceId } }
+
+    /** The session a members report is about: by id from the app the room op went to (a film's sound has no item to name), else by item as R371 always did. */
+    private fun membersSessionLocked(device: DeviceData, r: dev.jellystructure.shared.tv.SessionMembersReport): SessionRec? {
+        r.sessionId?.let { id ->
+            sessions[id]?.takeIf { it.live && (roomRelays[id] == device.deviceId || castMinter[it.targetId] == device.deviceId || it.targetId == device.deviceId) }?.let { return it }
+        }
+        return sessions.values.lastOrNull { it.live && it.itemId == r.itemId && (castMinter[it.targetId] == device.deviceId || it.targetId == device.deviceId) }
+            ?: sessions.values.lastOrNull { it.live && it.itemId == r.itemId && it.ownerUserId == device.jellyfinUserId }
     }
 
     /** R371 (review item 7) — a room muted: the level before it is kept on the server, so every app shows the same. */
@@ -1248,6 +1259,7 @@ class PlaybackSessions(
                     onSilentAfterRestart(s, t)?.let { changes += it }
                 } else if (!s.live && t - (s.endedAt ?: t) > SESSION_ENDED_LINGER_MS) {
                     sessions.remove(s.id)
+                    roomRelays.remove(s.id)
                     changes += SessionChange.List
                 }
             }

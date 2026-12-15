@@ -32,6 +32,8 @@ internal sealed interface SoundEvent {
     /** The speaker reports BUFFERING: the picture holds with it. */
     data object Stalled : SoundEvent
     data class Dropped(val reason: DropReason, val positionMs: Long) : SoundEvent
+    /** DEB-8494 (FR-10) — the link closed inside the window of a move onto (or off) a group: the receiver is somewhere else now, and the host finds it. The engine holds its lock. */
+    data object Moved : SoundEvent
     data class Unavailable(val reason: UnavailableReason) : SoundEvent
 }
 
@@ -67,6 +69,10 @@ internal data class SoundTiming(
     val tickMs: Long = 100L,
     /** FR-5 — the lock is kept this long with no pong; after it FR-7 applies. */
     val pingsStoppedMs: Long = 30_000L,
+    /** FR-10 — a group's room added or removed: a link that closes this soon after is the receiver moving, not a drop. */
+    val moveWindowMs: Long = 30_000L,
+    /** FR-10 — the new link has this long to launch-or-join the receiver and answer. */
+    val followMs: Long = 15_000L,
 )
 
 /**
@@ -79,7 +85,7 @@ internal data class SoundTiming(
  */
 internal class SpeakerSoundEngine(
     private val scope: CoroutineScope,
-    private val link: SoundLink,
+    private var link: SoundLink,
     val speakerName: String,
     private val tvNowMs: () -> Double,
     private val delayMs: () -> Int,
@@ -106,6 +112,8 @@ internal class SpeakerSoundEngine(
     @Volatile private var everLocked = false
     @Volatile private var lastPosMs = 0L
     @Volatile private var lastPongAt = 0.0
+    /** FR-10 — until this TV time a closed link is a move onto a group (or off one), not a drop; negative = no move expected. */
+    @Volatile private var moveUntil = -1.0
 
     /** True once the speaker played its sound to the end: the player's own clock plays out the last frames (FR-5). */
     val isFinished: Boolean get() = finished
@@ -181,6 +189,49 @@ internal class SpeakerSoundEngine(
             log("SOUND: seek to $ms ms, re-locking")
         }
         link.sendSync { SyncMessage.Seek(ms / 1000.0).encode() }
+    }
+
+    /**
+     * FR-10 — a room is being added to (or removed from) the group the sound plays on: the receiver moves onto the group alive, and the link that closes
+     * with it is followed by [follow], not given up on. The lock is kept meanwhile (FR-5's 30 s).
+     */
+    fun expectMove() {
+        if (phase == Phase.OFF || phase == Phase.DROPPED) return
+        moveUntil = tvNowMs() + timing.moveWindowMs
+        log("SOUND: a move onto a group is expected on $speakerName for ${timing.moveWindowMs / 1000} s")
+    }
+
+    /**
+     * FR-10 — the receiver now runs where [newLink] points (the group's record on the leader, or the speaker once the group is gone): launch or join it
+     * there, keep this engine's clock (its lock stays for FR-5's hold, and the next reports re-lock it with no pause) and go on with the conversation.
+     * It joins, never LOADs: the receiver moved alive and is playing.
+     */
+    fun follow(newLink: SoundLink) {
+        if (phase == Phase.OFF || phase == Phase.DROPPED) { newLink.close(); return }
+        stopJob()
+        val old = link
+        old.onSync(null)
+        old.close()
+        link = newLink
+        newLink.onSync { onFrame(it) }
+        moveUntil = -1.0
+        lastPongAt = tvNowMs()
+        lastPing = Double.NEGATIVE_INFINITY
+        stalledSince = -1.0
+        log("SOUND: following the receiver on $speakerName's group; the lock is held at ${positionMs() ?: lastPosMs} ms")
+        job = scope.launch {
+            val joined = kotlinx.coroutines.withTimeoutOrNull(timing.followMs) { newLink.open() } == true
+            if (!joined) return@launch drop(DropReason.LOST, "could not follow the receiver onto the group")
+            log("SOUND: joined the receiver on the group")
+            watch()
+        }
+    }
+
+    /** FR-10 — the host found no place the receiver went to: the loss is a drop after all (FR-7). */
+    fun followFailed(why: String) {
+        if (phase == Phase.OFF || phase == Phase.DROPPED) return
+        moveUntil = -1.0
+        drop(DropReason.LOST, why)
     }
 
     /** A restart on the same link (a track change, the next episode, a try again): this engine is done, the receiver is not told to stop. */
@@ -297,6 +348,14 @@ internal class SpeakerSoundEngine(
             link.sendSync { SyncMessage.Ping(seq++, tvNowMs()).encode() }
         }
         link.lost()?.let { loss ->
+            if (moveUntil >= 0 && now <= moveUntil) {
+                // FR-10 — the receiver moved onto the group: this link is done and the host finds the new one. Nothing is told to the speaker.
+                moveUntil = -1.0
+                log("SOUND: the link to $speakerName closed (${loss.reason}) inside a move; looking for the group")
+                stopJob(self = true)
+                events(SoundEvent.Moved)
+                return false
+            }
             val why = if (loss.appGone) (if (loss.reason.contains("replaced", true)) DropReason.SPEAKER_TAKEN else DropReason.RECEIVER_STOPPED) else DropReason.LOST
             drop(why, loss.reason); return false
         }

@@ -92,20 +92,52 @@ fun soundDelayStep(current: Int, key: TvKey): Int? {
 /** `+40 ms`, `−20 ms`, `+0 ms` when untouched (FR-9). */
 fun soundDelayLabel(ms: Int): String = (if (ms < 0) "−" else "+") + kotlin.math.abs(ms) + " ms"
 
-/** The panel for a film's sound on a speaker (frame `tv-sound-b-04`): *Volume*, *Audio delay* and *Add a speaker…*. There is no *This TV* row in it. */
+/**
+ * The panel for a film's sound on a speaker (frame `tv-sound-b-04`): *Volume*, then one row per room once the sound is on a group (R371's rooms, as the gateway
+ * reported them), *Audio delay* and *Add a speaker…* — and, while that row is open, the speakers that can join. There is no *This TV* row in it.
+ */
 sealed interface FilmSoundRow {
     /** [percent] null = the speaker has not said yet. */
     data class Volume(val percent: Int?, val muted: Boolean) : FilmSoundRow
+    /** DEB-8494 (FR-10) — one room of the group: its own level and mute go through the server to the gateway, as music's do (R371). */
+    data class Room(val castDeviceId: String, val name: String, val percent: Int?, val muted: Boolean) : FilmSoundRow
     data class Delay(val ms: Int) : FilmSoundRow
     /** Disabled with `group.needs_phone` until a gateway phone is online (FR-10, slice 5). */
     data class AddSpeaker(val enabled: Boolean, val reason: String?) : FilmSoundRow
+    /** A speaker the open *Add a speaker…* offers; a busy one is listed and cannot be chosen. */
+    data class Candidate(val castDeviceId: String, val name: String, val enabled: Boolean, val busyApp: String? = null) : FilmSoundRow
 }
 
-fun filmSoundRows(volume: SoundVolume?, delayMs: Int, gatewayOnline: Boolean = false): List<FilmSoundRow> = listOf(
-    FilmSoundRow.Volume(volume?.percent, volume?.muted == true),
-    FilmSoundRow.Delay(delayMs),
-    FilmSoundRow.AddSpeaker(enabled = gatewayOnline, reason = if (gatewayOnline) null else "group.needs_phone"),
-)
+/**
+ * [gatewayOnline] is the server's word that an app can reach the speakers (`add_room` among the session's ops, FR-10): the row is enabled only with it.
+ * [rooms] are the group's members; fewer than two is one speaker and no room rows. [candidates] are drawn only while the add row is open ([addOpen]).
+ */
+fun filmSoundRows(
+    volume: SoundVolume?, delayMs: Int, gatewayOnline: Boolean = false,
+    rooms: List<dev.jellystructure.shared.tv.SessionRoom> = emptyList(), addOpen: Boolean = false, candidates: List<SoundSpeaker> = emptyList(),
+): List<FilmSoundRow> = buildList {
+    add(FilmSoundRow.Volume(volume?.percent, volume?.muted == true))
+    if (rooms.size > 1) rooms.forEach { add(FilmSoundRow.Room(it.castDeviceId, it.name, it.volume, it.muted || it.volume == 0)) }
+    add(FilmSoundRow.Delay(delayMs))
+    add(FilmSoundRow.AddSpeaker(enabled = gatewayOnline, reason = if (gatewayOnline) null else "group.needs_phone"))
+    if (addOpen && gatewayOnline) candidates.forEach { add(FilmSoundRow.Candidate(it.castDeviceId, it.name, enabled = it.busyApp == null, busyApp = it.busyApp)) }
+}
+
+/** The TV's own film or episode whose sound is on a speaker: the session *Add a speaker…* and the rooms belong to. */
+fun filmSoundSession(sessions: List<dev.jellystructure.shared.tv.SessionView>): dev.jellystructure.shared.tv.SessionView? =
+    sessions.firstOrNull { it.here && (it.kind == "film" || it.kind == "episode") && it.sound != null && it.state in setOf("starting", "playing", "paused", "buffering") }
+
+/**
+ * The speakers *Add a speaker…* offers (FR-10): those this TV found that are not the place or a room already, and — when the gateway said which speakers it
+ * can group ([addable], R371) — only those. A busy one stays in the list, disabled.
+ */
+fun filmAddCandidates(
+    speakers: List<SoundSpeaker>, place: SoundPlace?, rooms: List<dev.jellystructure.shared.tv.SessionRoom>, addable: List<dev.jellystructure.shared.tv.SessionRoom>?,
+): List<SoundSpeaker> {
+    val inGroup = rooms.map { it.castDeviceId }.toSet() + setOfNotNull(place?.castDeviceId)
+    val reachable = addable?.map { it.castDeviceId }?.toSet()
+    return speakers.filter { it.castDeviceId !in inGroup && (reachable == null || it.castDeviceId in reachable) }
+}
 
 /** The hint line under the panel: the delay row has its own, every other row the shipped one. */
 fun filmSoundHintKey(row: FilmSoundRow?): String = if (row is FilmSoundRow.Delay) "sound.keys_delay" else "tv.speakers_keys"
@@ -117,14 +149,18 @@ sealed interface FilmSoundAction {
     /** The speaker's volume or mute, through the engine (the same road as the remote's volume keys, FR-8). */
     data class Volume(val key: dev.jellystructure.ravilo.ui.seams.TvVolumeKey) : FilmSoundAction
     data class SetDelay(val ms: Int) : FilmSoundAction
+    /** A room's level or mute, or an added room: through the server, to the gateway (R371). */
+    data class Send(val command: dev.jellystructure.shared.tv.SessionCommandRequest) : FilmSoundAction
+    /** OK on an enabled *Add a speaker…*: opens (or closes) the list of speakers that can join. */
+    data object ToggleAdd : FilmSoundAction
     data object Close : FilmSoundAction
     data object Nothing : FilmSoundAction
     data object NotConsumed : FilmSoundAction
 }
 
 /**
- * What a key does on the film-sound panel. **OK on the delay row does nothing**: the panel's standing OK is mute, and a mute fired from the
- * delay row would surprise (FR-9). OK on a disabled *Add a speaker…* does nothing too.
+ * What a key does on the film-sound panel. **OK on the delay row does nothing**: the panel's standing OK is mute, and a mute fired from the delay row would
+ * surprise (FR-9). OK on a disabled *Add a speaker…* does nothing too; on an enabled one it opens the list, and on a speaker in it adds that one room (FR-10).
  */
 fun filmSoundKey(rows: List<FilmSoundRow>, focus: Int, key: TvKey, delayMs: Int): FilmSoundAction {
     val row = rows.getOrNull(focus)
@@ -134,17 +170,31 @@ fun filmSoundKey(rows: List<FilmSoundRow>, focus: Int, key: TvKey, delayMs: Int)
         TvKey.LEFT, TvKey.RIGHT -> when (row) {
             is FilmSoundRow.Volume -> if (row.percent == null) FilmSoundAction.Nothing
                 else FilmSoundAction.Volume(if (key == TvKey.RIGHT) dev.jellystructure.ravilo.ui.seams.TvVolumeKey.UP else dev.jellystructure.ravilo.ui.seams.TvVolumeKey.DOWN)
+            is FilmSoundRow.Room -> row.percent?.let { level ->
+                val next = (level + if (key == TvKey.RIGHT) TV_SPEAKERS_STEP else -TV_SPEAKERS_STEP).coerceIn(0, 100)
+                if (next == level) null
+                else FilmSoundAction.Send(dev.jellystructure.shared.tv.SessionCommandRequest(op = "set_volume", level = next, castDeviceId = row.castDeviceId))
+            } ?: FilmSoundAction.Nothing
             is FilmSoundRow.Delay -> soundDelayStep(delayMs, key)?.let { FilmSoundAction.SetDelay(it) } ?: FilmSoundAction.Nothing
             else -> FilmSoundAction.Nothing
         }
         TvKey.OK -> when (row) {
             is FilmSoundRow.Volume -> FilmSoundAction.Volume(dev.jellystructure.ravilo.ui.seams.TvVolumeKey.MUTE)
+            is FilmSoundRow.Room -> FilmSoundAction.Send(dev.jellystructure.shared.tv.SessionCommandRequest(op = "set_mute", muted = !row.muted, castDeviceId = row.castDeviceId))
+            is FilmSoundRow.AddSpeaker -> if (row.enabled) FilmSoundAction.ToggleAdd else FilmSoundAction.Nothing
+            is FilmSoundRow.Candidate -> if (row.enabled) FilmSoundAction.Send(dev.jellystructure.shared.tv.SessionCommandRequest(op = "add_room", castDeviceId = row.castDeviceId)) else FilmSoundAction.Nothing
             else -> FilmSoundAction.Nothing
         }
         TvKey.BACK -> FilmSoundAction.Close
         TvKey.OTHER -> FilmSoundAction.NotConsumed
     }
 }
+
+/** FR-10 — a group's place line for the panel's header: *Stue*, *Stue + Gæsteværelse*, *Stue + 2* (R371's [dev.jellystructure.ravilo.ui.seams.placeLine]). */
+fun filmSoundPlaceLine(place: SoundPlace, rooms: List<dev.jellystructure.shared.tv.SessionRoom>): String =
+    dev.jellystructure.ravilo.ui.seams.placeLine(
+        if (rooms.size > 1) listOf(place.name) + rooms.filter { it.castDeviceId != place.castDeviceId }.map { it.name } else listOf(place.name), null, null, 0L,
+    ).first
 
 // ── Chosen for each film (FR-2) ──
 

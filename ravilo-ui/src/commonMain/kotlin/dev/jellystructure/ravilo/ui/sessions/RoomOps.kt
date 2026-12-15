@@ -22,6 +22,8 @@ suspend fun applyRoomOp(
     g: GroupController, c: SessionCommandRequest, itemId: String?, nameOf: (String) -> String,
     report: (SessionMembersReport) -> Unit, wait: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
     cooldown: RoomCooldown = RoomCooldowns, now: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
+    /** DEB-8494 (FR-10) — a film's sound has no item this app can name: the report names the session the room op was for instead. */
+    sessionId: String? = null,
 ) {
     val room = c.castDeviceId ?: return
     // Re-adding a room that has just left the group took Play services' Cast provider down with the session (the Pixel 9
@@ -31,10 +33,10 @@ suspend fun applyRoomOp(
         wait(ms)
     }
     fun send(failed: String? = null) {
-        val item = itemId ?: return
+        val item = itemId ?: sessionId?.let { "" } ?: return
         val members = runCatching { g.members() }.getOrDefault(emptyList())
         val selectable = runCatching { g.selectable() }.getOrNull()
-        report(SessionMembersReport(item, members, selectable, failed))
+        report(SessionMembersReport(item, members, selectable, failed, sessionId))
     }
     when (c.op) {
         "add_room" -> {
@@ -124,3 +126,7 @@ fun rejoinAfterDrop(msSinceRoomOp: Long?, stoppedHere: Boolean, castDeviceId: St
  */
 fun commandAwaitsReflection(c: SessionCommandRequest): Boolean =
     !(c.op == "add_room" || c.op == "remove_room" || ((c.op == "set_volume" || c.op == "set_mute") && c.castDeviceId != null))
+
+/** DEB-8494 (FR-10, FR-11) — a TV's film or episode whose sound plays on a speaker: its room ops reach this app as a gateway, and the rooms are not music's. */
+fun isFilmSoundSession(row: dev.jellystructure.shared.tv.SessionView?): Boolean =
+    row != null && (row.kind == "film" || row.kind == "episode") && row.sound != null
