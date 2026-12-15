@@ -70,7 +70,7 @@ export function fakeCafInitScript() {
     getTextTracksManager() { return { getActiveIds: () => w.__castActive, setActiveByIds: (ids: number[]) => { w.__castSetActive.push(Array.from(ids)); }, getTracks: () => [] }; },
     getCurrentTimeSec() { return w.__castTime; },
     getDurationSec() { return w.__castDuration; },
-    pause() { w.__castPlayerCalls.push("pause"); w.__castState = "PAUSED"; },
+    pause() { w.__castPlayerCalls.push("pause"); w.__castState = "PAUSED"; if (w.__castEchoPause) interceptors.PAUSE?.({ type: "PAUSE" }); },
     play() { w.__castPlayerCalls.push("play"); w.__castState = "PLAYING"; },
     seek: noop,
     setTextTrackStyle: noop,

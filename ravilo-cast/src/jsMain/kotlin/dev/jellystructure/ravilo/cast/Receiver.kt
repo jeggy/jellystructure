@@ -275,6 +275,9 @@ private class Receiver {
     private var nextUpCancelledFor: String? = null
     // DEB-5843 (FR-1, FR-6) — "Are you still watching?": the shared rule on this TV-class receiver's clock, whether the ask is up
     // and the 30-minute close. A sender's LOAD (it carries a code) is a hand-start and so is input; the receiver's own loads are not.
+    /** DEB-8758 — until this time a PAUSE reaching the interceptor is the receiver's own [pauseOwn], not a person's input. */
+    private var ownPauseUntilMs = 0L
+    private fun pauseOwn() { ownPauseUntilMs = nowMs() + 2_000; runCatching { playerManager.pause() } }
     private val stillWatching = dev.jellystructure.shared.tv.StillWatching(tvClass = true, startMs = nowMs())
     private var stillAsk = false
     private var stillAskJob: Job? = null
@@ -543,7 +546,11 @@ private class Receiver {
                 val types: dynamic = messages.MessageType
                 val type: dynamic = types[name]
                 if (type != null) playerManager.setMessageInterceptor(type) { request: dynamic ->
-                    stillWatching.onInput(nowMs())
+                    // DEB-8758 (DEB-5843 FR-6, FR-7) — a real CAF hands the receiver's own pause() to this interceptor too; counted as
+                    // input it zeroed the count and the clock and the ask never showed. A PAUSE inside the own-pause window is skipped.
+                    if (name == "PAUSE" && nowMs() <= ownPauseUntilMs) note("input: PAUSE skipped, the receiver's own")
+                    else { stillWatching.onInput(nowMs()); note("input: $name counted for still-watching") }
+                    if (name == "PAUSE" && nowMs() <= ownPauseUntilMs) return@setMessageInterceptor request
                     if (name != "PLAY") qaEnd(name.lowercase())   // DEB-4768 — a viewer's pause or seek ends a QA hold
                     if (name == "PLAY" && stillAsk) { loadNext(); null } else request
                 }
@@ -2246,7 +2253,7 @@ private class Receiver {
         // reaches the interceptor. When the ask is due and the end is nearer than the countdown, the item is held paused short of
         // its end (the countdown runs on over it, the ask then finds a session); the item's stop is the one the answer sends.
         if (!finishedUnderNextUp && durationMs > 0 && durationMs - positionMs < secs * 1_000L && stillWatching.askIsDue(nowMs(), stillWatchingEpisodes())) {
-            runCatching { playerManager.pause() }
+            pauseOwn()
             note("held paused ${durationMs - positionMs}ms short of the end: the ask is due")
         }
         nextUpJob = GlobalScope.launch {
@@ -2271,7 +2278,7 @@ private class Receiver {
      * [cancelNextUp] and 30 minutes unanswered end at the idle view.
      */
     private fun askStillWatching(next: CastEpisode) {
-        if (!finishedUnderNextUp) runCatching { playerManager.pause() }
+        if (!finishedUnderNextUp) pauseOwn()
         stillAsk = true
         nextUpLeft = null
         el("nu-k").textContent = ReceiverStrings.t("player.still_watching"); el("nu-t").textContent = next.title

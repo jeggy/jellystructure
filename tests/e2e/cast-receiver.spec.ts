@@ -472,6 +472,27 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
     await expect(page.locator("#nextup"), "the ask is answered: its card is gone").not.toHaveClass(/\bon\b/);
   });
 
+  // DEB-8758 (DEB-5843 FR-6, FR-7) — on a real CAF the receiver's own pause() comes back through the PAUSE interceptor; counted as a
+  // person's input it zeroed the count and the clock and the ask never showed (the hub, 12-14).
+  test("DEB-8758 — the held pause is echoed through the PAUSE interceptor as a real CAF does: the ask still shows", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.addInitScript(() => { (window as any).__castEchoPause = true; });
+    await toTenthCard(page, 91, noMarkerTenth, 119, true);
+    expect(await calls(page)).toContain("pause");
+    await page.clock.runFor(8_000);
+    await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
+    expect((await loads(page)).length, "no eleventh load by itself").toBe(STILL_WATCHING_EPISODES);
+  });
+
+  test("DEB-8758 — a person's PAUSE (outside the receiver's own) still resets the clock: the next episode loads, no ask", async ({ page }) => {
+    test.setTimeout(150_000);
+    await toTenthCard(page, 91, noMarkerTenth, 119, true);
+    await page.clock.runFor(3_000);   // past the own-pause window
+    await page.evaluate(() => (window as any).__castIntercept("PAUSE"));
+    await page.clock.runFor(8_000);
+    await expect(page.locator("#nu-k")).not.toHaveText("Are you still watching?");
+  });
+
   test("DEB-8650 — a PLAY during the held countdown is input: the next episode loads, no ask", async ({ page }) => {
     test.setTimeout(150_000);
     await toTenthCard(page, 91, noMarkerTenth, 119, true);
