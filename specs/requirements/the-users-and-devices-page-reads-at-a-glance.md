@@ -132,6 +132,10 @@ and stays open across a re-render, as FR-13 does. History and recommendations st
 **FR-16 — A person with no Ravilo devices** reads *No Ravilo devices.* in place of the device list. The drawing
 adds an *Invite a viewer* link there; it is not built, because the bar already carries that action.
 
+> *Amended 2026-12-15 (DEB-8819).* The bar no longer carries it either: the owner removed *Invite a viewer*
+> (`an-invite-link-sets-up-a-new-viewers-app.md`, FR-2 retired). FR-1's list of kept actions and *Scope*'s bar
+> line lose it; the empty person still reads only *No Ravilo devices.*
+
 **FR-17 — The badges pass FR-7 on this page.** The shipped `.badge` ink misses 4.5:1 on its own tint (light
 theme: ok, info, warn and bad; dark theme: bad). The page's badges take the round's `usr-lift` modifier. The shared
 `.badge` is not changed here (DEB-7909).

@@ -70,6 +70,15 @@ credential, no account, no code (option S1 of the DEB-5687 research `research-in
   and links there.
 - New classes go in `design/app/wf.css`. Admin text is English and is not in `i18n/`.
 
+> *Amended 2026-12-15 (DEB-8819).* Owner: *"Lets remove the invite button. It will never be used from here
+> anyway."* **FR-2 is retired, and FR-1 with it.** *Users & devices* has no *Invite a viewer* button and no invite
+> sheet. `GET /api/tv/admin/invite` had no caller but that sheet and no installed client reads it, so the route and
+> its `RaviloInvite` answer are removed too; the path then falls to the API's ordinary not-found. The sheet's
+> `.inv-*` classes leave `design/app/wf.css` (the shared `.pair-back` / `.pair-modal` stay). Every other FR here
+> stands: the `/join` page (FR-3, FR-5a) is how a viewer is still invited, by its address
+> `<public_url>/join`, and the pasted link, the phone's inbox and the probe (FR-4 to FR-7) are unchanged. The
+> Acceptance lines on the admin route and the admin sheet, and Build order slices 2 and 4, are void.
+
 ### FR-3 — The landing page, for someone with no app yet (backend)
 
 - `GET /join` is a page rendered by the backend, in a new `InvitePages` object beside `SingleSignOnPages`. Same
