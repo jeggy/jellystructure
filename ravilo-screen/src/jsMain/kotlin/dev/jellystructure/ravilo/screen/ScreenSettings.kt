@@ -37,6 +37,24 @@ internal class ScreenPlaybackSwitches(
     val showProgress: Boolean get() = config()?.showContinueProgress ?: true
     val autoplayNext: Boolean get() = config()?.autoplayNext ?: true
 
+    /** DEB-8666 (FR-5) — the still-watching count (0 = never, 3, 5, 10); before the config has loaded, its default. */
+    val stillWatchingEpisodes: Int get() = config()?.stillWatchingEpisodes ?: 10
+
+    /** A pick is taken at once and written; a refused write puts the old count back, unless a newer pick has moved it on. */
+    fun chooseStillWatching(n: Int, shown: (Int) -> Unit) {
+        val before = stillWatchingEpisodes
+        onConfig((config() ?: RaviloConfig()).copy(stillWatchingEpisodes = n))
+        shown(n)
+        GlobalScope.launch {
+            runCatching { api.putViewerSettings(stillWatchingEpisodes = n) }.onFailure {
+                if (stillWatchingEpisodes == n) {
+                    onConfig((config() ?: RaviloConfig()).copy(stillWatchingEpisodes = before))
+                    shown(before)
+                }
+            }
+        }
+    }
+
     fun flipAutoplayNext(shown: (Boolean) -> Unit) = flip(shown, { autoplayNext }, { copy(autoplayNext = it) }) {
         api.putViewerSettings(autoplayNext = it)
     }
@@ -82,6 +100,9 @@ internal object ScreenSettings {
 
     private fun languageId(choice: String) = "set-lang-$choice"
 
+    private val STILL_WATCHING_CHOICES = listOf(0, 3, 5, 10)
+    private fun stillWatchingId(n: Int) = "set-still-watching-$n"
+
     fun render(body: HTMLElement, serverUrl: String, playback: ScreenPlaybackSwitches, onLanguage: () -> Unit, onChangeServer: () -> Unit) {
         body.textContent = ""
         body.appendChild(line("h1", "set-title", ScreenLanguage.t("nav.settings")))
@@ -101,6 +122,19 @@ internal object ScreenSettings {
 
         body.appendChild(line("h2", null, ScreenLanguage.t("settings.playback")))
         body.appendChild(switch("set-autoplay-next", ScreenLanguage.t("settings.autoplay_next"), playback.autoplayNext, playback::flipAutoplayNext))
+        // DEB-8666 (FR-5) — under Autoplay, shown whether it is on or off; Down from the switch enters on the selected choice.
+        body.appendChild(line("div", "set-still-watching-title", ScreenLanguage.t("settings.still_watching")).also { it.className = "set-version" })
+        val still = document.createElement("div") as HTMLElement
+        still.className = "set-choices"
+        for (n in STILL_WATCHING_CHOICES) {
+            still.appendChild(target(stillWatchingId(n), "still", if (n == 0) ScreenLanguage.t("off") else n.toString(), selected = playback.stillWatchingEpisodes == n) {
+                playback.chooseStillWatching(n) { shown ->
+                    for (m in STILL_WATCHING_CHOICES) document.getElementById(stillWatchingId(m))?.classList?.toggle("cur", m == shown)
+                }
+            }.also { it.setAttribute("data-enter", "cur") })
+        }
+        body.appendChild(still)
+        body.appendChild(line("div", "set-still-watching-sub", ScreenLanguage.t("settings.still_watching_sub")))
 
         body.appendChild(line("h2", null, ScreenLanguage.t("settings.server")))
         body.appendChild(line("div", "set-server-address", serverUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')))

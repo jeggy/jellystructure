@@ -20,6 +20,7 @@ import kotlin.test.assertTrue
 /** DEB-5835 (FR-7) — a failed Settings write puts the value back, undoes LastLanguage and reports the failure. */
 class SettingsWriteRollbackTest {
     private val failures = AtomicInteger(0)
+    private val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     private fun serve(acceptWrites: Boolean): HttpServer {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -29,6 +30,7 @@ class SettingsWriteRollbackTest {
             ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) }
         }
         server.createContext("/api/tv/settings") { ex ->
+            bodies.add(ex.requestBody.readBytes().decodeToString())
             if (acceptWrites) { ex.sendResponseHeaders(200, -1) } else { ex.sendResponseHeaders(500, -1) }
             ex.close()
         }
@@ -55,6 +57,33 @@ class SettingsWriteRollbackTest {
             s.saveAutoplayNext(false)
             waitFor { failures.get() == 1 }
             assertTrue(config(s).autoplayNext)
+        } finally { server.stop(0) }
+    }
+
+    /** DEB-8666 (FR-5) — a pick is taken at once and written alone; a refused write puts the old count back. */
+    @Test
+    fun aStillWatchingPickIsTakenAtOnceAndWritten() {
+        val server = serve(acceptWrites = true)
+        try {
+            val s = store(server)
+            assertEquals(10, config(s).stillWatchingEpisodes)
+            s.saveStillWatchingEpisodes(3)
+            assertEquals(3, config(s).stillWatchingEpisodes)
+            waitFor { bodies.size == 1 }
+            assertEquals("""{"still_watching_episodes":3}""", bodies.single())
+            assertEquals(0, failures.get())
+            assertEquals(3, config(s).stillWatchingEpisodes)
+        } finally { server.stop(0) }
+    }
+
+    @Test
+    fun failedStillWatchingWriteGoesBackAndToasts() {
+        val server = serve(acceptWrites = false)
+        try {
+            val s = store(server)
+            s.saveStillWatchingEpisodes(0)
+            waitFor { failures.get() == 1 }
+            assertEquals(10, config(s).stillWatchingEpisodes)
         } finally { server.stop(0) }
     }
 

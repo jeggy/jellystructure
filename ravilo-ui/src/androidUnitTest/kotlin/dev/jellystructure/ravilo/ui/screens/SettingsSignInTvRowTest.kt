@@ -50,10 +50,12 @@ class SettingsSignInTvRowTest {
 
     private fun rows() = rule.onAllNodes(hasTestTag(TvApproveTags.SETTINGS_ROW), useUnmergedTree = true).fetchSemanticsNodes().size
 
-    /** From Back down to Autoplay, as SettingsFocusTest walks it. */
+    /** From Back down to Autoplay, as SettingsFocusTest walks it, then onto the selected still-watching pill (DEB-8666). */
     private fun toAutoplay() {
         repeat(3) { press(Key.DirectionDown) }
         focusedWith("Autoplay next episode")
+        press(Key.DirectionDown)
+        focusedWith("10")
     }
 
     @Test fun `with the callback the row follows Change password and precedes Sign out, both ways`() {
@@ -81,7 +83,7 @@ class SettingsSignInTvRowTest {
         press(Key.DirectionDown); focusedWith("Sign in a TV")
         press(Key.DirectionDown); focusedWith("Sign out")
         press(Key.DirectionUp); focusedWith("Sign in a TV")
-        press(Key.DirectionUp); focusedWith("Autoplay next episode")
+        press(Key.DirectionUp); focusedWith("10")
     }
 
     @Test fun `without the callback nothing is drawn and the chain is today's`() {

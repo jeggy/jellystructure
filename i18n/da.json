@@ -445,6 +445,8 @@
   "settings.playback": "Afspilning",
   "settings.account": "Konto",
   "settings.autoplay_next": "Afspil næste episode automatisk",
+  "settings.still_watching": {"text": "Spørg om jeg stadig ser med", "note": "DEB-8666 — draft, review before release."},
+  "settings.still_watching_sub": {"text": "Efter så mange episoder i træk, hvis ingen rører noget.", "note": "DEB-8666 — draft, review before release."},
   "settings.language": "Sprog",
   "settings.language_tv": "Følg tv'et",
   "settings.server": "Server",

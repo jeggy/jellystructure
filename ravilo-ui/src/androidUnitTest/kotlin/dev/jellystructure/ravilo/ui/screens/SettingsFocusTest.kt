@@ -99,7 +99,11 @@ class SettingsFocusTest {
         press(Key.DirectionDown); focusedWith("Aurora")
         press(Key.DirectionDown); focusedWith("English")                                  // Language
         press(Key.DirectionDown); focusedWith("Autoplay next episode")                    // Playback
+        press(Key.DirectionDown); focusedWith("10")                                       // DEB-8666: the selected still-watching pill
+        press(Key.DirectionLeft); focusedWith("5")
+        press(Key.DirectionRight); focusedWith("10")
         press(Key.DirectionDown); focusedWith("Change password")                          // Account
+        press(Key.DirectionUp); focusedWith("10")
         press(Key.DirectionUp); focusedWith("Autoplay next episode")
         press(Key.DirectionUp); focusedWith("English")
         press(Key.DirectionUp); focusedWith("Aurora")

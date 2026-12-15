@@ -213,7 +213,7 @@
     .set-switch.on .set-switch-track { background: #7b6ef0; }
     .set-switch.on .set-switch-track::after { left: 64px; }
     #set-server-address { font-size: 26px; margin-bottom: 14px; }
-    #set-server-note { font-size: 24px; color: #6B7290; }
+    #set-server-note, #set-still-watching-sub { font-size: 24px; color: #6B7290; }
     .set-version { font-size: 26px; margin-bottom: 16px; }
     .set-version b { font-weight: 600; margin-left: 18px; }
     .pulse i + i { margin-left: 14px; }

@@ -106,7 +106,9 @@ internal class ScreenFocus(
             val x = rect.centerX - fx
             val y = rect.centerY - fy
             val row = candidate.getAttribute("data-row")
-            val rowBonus = if (dy != 0 && row != null && row != currentRow && rows[row] == candidate.id) -10000.0 else 0.0
+            // A row that opts in (`data-enter="cur"`, Settings' still-watching choice) is entered on its selected choice, not on the last one focused.
+            val enters = if (candidate.getAttribute("data-enter") == "cur") candidate.classList.contains("cur") else row != null && rows[row] == candidate.id
+            val rowBonus = if (dy != 0 && row != null && row != currentRow && enters) -10000.0 else 0.0
             val distance = if (dx != 0) kotlin.math.abs(x) + kotlin.math.abs(y) * 2 else kotlin.math.abs(y) + kotlin.math.abs(x) * 2
             distance + rowBonus
         }?.let(::focus)

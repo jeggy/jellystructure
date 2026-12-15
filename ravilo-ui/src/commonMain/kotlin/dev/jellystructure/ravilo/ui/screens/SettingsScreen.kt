@@ -155,6 +155,14 @@ class SettingsStore(
         write(cur, updated) { apiClient.putViewerSettings(autoplayNext = v) }
     }
 
+    /** DEB-8666 (FR-5) — the still-watching count (0 = never, 3, 5, 10): taken at once, put back when the write fails. */
+    fun saveStillWatchingEpisodes(n: Int) {
+        val cur = (_state.value as? SettingsState.Loaded)?.config ?: return
+        val updated = cur.copy(stillWatchingEpisodes = n)
+        _state.value = SettingsState.Loaded(updated)
+        write(cur, updated) { apiClient.putViewerSettings(stillWatchingEpisodes = n) }
+    }
+
     /** R161: a per-user viewer override, resolved server-side (R162) against the admin override then
      *  the global default. Re-localizing the whole UI happens automatically: RaviloApp's live-config
      *  push re-pulls `getConfig()` after any settings write and re-sets `WithLocale(cfg.uiLanguage)`. */
@@ -543,6 +551,14 @@ fun DesktopSettingsPanel(
             heading(str("settings.playback"), first)
             ToggleRow(str("settings.autoplay_next"), config.autoplayNext, remember { FocusRequester() },
                 onToggle = { store.saveAutoplayNext(!config.autoplayNext) })
+            // DEB-8666 (FR-5) — shown whether Autoplay is on or off.
+            Spacer(Modifier.height(10.dp))
+            Text(str("settings.still_watching"), color = colors.text, fontSize = 13.sp, fontFamily = ui)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                STILL_WATCHING_CHOICES.forEach { n -> DeskChoice(stillWatchingLabel(n), config.stillWatchingEpisodes == n) { store.saveStillWatchingEpisodes(n) } }
+            }
+            note(str("settings.still_watching_sub"))
             // R322 (FR-R322-9) / R323 (FR-R323-9) — the listening switches, where music plays.
             if (dev.jellystructure.ravilo.ui.music.MusicEngine.supported) {
                 heading(str("music.listening"))
@@ -685,6 +701,9 @@ private fun GnomePreferences(
     }
     AdwGroup(str("settings.playback")) {
         AdwRow(str("settings.autoplay_next"), onClick = { store.saveAutoplayNext(!config.autoplayNext) }) { DeskSwitch(config.autoplayNext) }
+        // DEB-8666 (FR-5) — the four choices as one combo, the line as its subtitle.
+        AdwCombo(str("settings.still_watching"), str("settings.still_watching_sub"),
+            STILL_WATCHING_CHOICES.map { it.toString() to stillWatchingLabel(it) }, config.stillWatchingEpisodes.toString()) { v -> v.toIntOrNull()?.let { store.saveStillWatchingEpisodes(it) } }
     }
     // R322 (FR-R322-9) / R323 (FR-R323-9) — the listening switches, where music plays.
     if (dev.jellystructure.ravilo.ui.music.MusicEngine.supported) AdwGroup(str("music.listening")) {
@@ -1064,6 +1083,12 @@ private fun SignOutChoiceRow(
 private val UI_LANGUAGES: List<Pair<String, String>>
     get() = SUPPORTED_LANGUAGES.map { it.code to it.name }
 
+/** DEB-8666 (FR-5) — the still-watching choices, in the order they are drawn; 0 reads *Off*. */
+private val STILL_WATCHING_CHOICES = listOf(0, 3, 5, 10)
+
+@Composable
+private fun stillWatchingLabel(n: Int): String = if (n == 0) str("off") else n.toString()
+
 @Composable
 private fun SettingsContent(
     config: RaviloConfig,
@@ -1101,6 +1126,11 @@ private fun SettingsContent(
     }
     val goTop: (() -> Unit)? = topFR?.let { fr -> { runCatching { fr.requestFocus() }; Unit } }
     val autoplayFR = remember { FocusRequester() }
+    // DEB-8666 (FR-5) — the still-watching pills sit between Autoplay and whatever Down from it reached before; a pill
+    // row is entered at the selected pill, from above and from below.
+    val stillFRs = remember { STILL_WATCHING_CHOICES.map { FocusRequester() } }
+    val stillSelected = STILL_WATCHING_CHOICES.indexOf(config.stillWatchingEpisodes).let { if (it < 0) STILL_WATCHING_CHOICES.lastIndex else it }
+    val stillEntryFR = stillFRs[stillSelected]
     // DEB-4910 (FR-1) — TV only: the Home screen section sits between Playback and Account. The state is read once per composition
     // and again each time the screen comes back on (the viewer returns from Android's settings: FR-2 shows the true state).
     val hhController = HomeHook.controller.takeIf { HomeHook.sectionShows() }
@@ -1111,7 +1141,7 @@ private fun SettingsContent(
     val hhToggleFR = remember { FocusRequester() }
     val hhActionFR = remember { FocusRequester() }
     val hhHasAction = hhState == HomeHookState.On || hhState == HomeHookState.NeedsAndroidStep || hhState == HomeHookState.NeedsRestart
-    val aboveAccountFR = if (hhController == null) autoplayFR else if (hhHasAction) hhActionFR else hhToggleFR
+    val aboveAccountFR = if (hhController == null) stillEntryFR else if (hhHasAction) hhActionFR else hhToggleFR
     val changePwFR = remember { FocusRequester() }
     val installFR = remember { FocusRequester() }
     val signInTvFR = remember { FocusRequester() }
@@ -1225,8 +1255,43 @@ private fun SettingsContent(
         focusRequester = autoplayFR,
         onToggle = { store.saveAutoplayNext(!config.autoplayNext) },
         onUp = { langFRs[0].requestFocus() },
-        onDown = { (if (hhController != null) hhToggleFR else belowAutoplayFR).requestFocus() },
+        onDown = { stillEntryFR.requestFocus() },
     )
+    Spacer(Modifier.height(16.dp))
+    Text(str("settings.still_watching"), color = colors.text, fontSize = 16.sp)
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        STILL_WATCHING_CHOICES.forEachIndexed { i, n ->
+            val isActive = config.stillWatchingEpisodes == n
+            var focused by rememberFocusVisual()
+            Box(
+                modifier = Modifier
+                    .background(if (isActive) colors.accent else colors.surfaceVariant, RoundedCornerShape(10.dp))
+                    .chipFocusRing(focused, isActive, RoundedCornerShape(10.dp), colors)
+                    .dpadFocusable(
+                        focusRequester = stillFRs[i],
+                        onFocused = { focused = true },
+                        onBlurred = { focused = false },
+                        onLeft  = { if (i > 0) stillFRs[i - 1].requestFocus() },
+                        onRight = { if (i < STILL_WATCHING_CHOICES.lastIndex) stillFRs[i + 1].requestFocus() },
+                        onUp = { autoplayFR.requestFocus() },
+                        onDown = { (if (hhController != null) hhToggleFR else belowAutoplayFR).requestFocus() },
+                        onSelect = { store.saveStillWatchingEpisodes(n) },
+                    )
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stillWatchingLabel(n),
+                    color = if (isActive) colors.onAccent else if (focused) colors.text else colors.textSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = if (isActive || focused) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(str("settings.still_watching_sub"), color = colors.textSecondary, fontSize = 13.sp)
     // R322 (FR-R322-9, J6's lean) — Settings ▸ Listening: *Even out volume*, on by default. Wherever music plays
     // and the device is not a TV: the phone, and (R329) the Mac.
     if ((dev.jellystructure.ravilo.ui.theme.LocalHandset.current || !dev.jellystructure.ravilo.ui.isTvPlatform) && dev.jellystructure.ravilo.ui.music.MusicEngine.supported) {
@@ -1299,7 +1364,7 @@ private fun SettingsContent(
                 if (hhController.toggle() == HomeHookToggle.NeedsDisclosure) onHomeHookDisclosure()
                 hhTick++
             },
-            onUp = { autoplayFR.requestFocus() },
+            onUp = { stillEntryFR.requestFocus() },
             onDown = { (if (hhHasAction) hhActionFR else belowAutoplayFR).requestFocus() },
         )
         Spacer(Modifier.height(6.dp))

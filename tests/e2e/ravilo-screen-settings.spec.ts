@@ -119,7 +119,7 @@ test("Change server opens setup prefilled; the same address keeps every profile 
   await boot(page, [viewer("one", "One"), viewer("two", "Two")]);
   await openSettings(page);
   await expect(page.locator("#set-server-note")).toHaveText("A new address signs every profile out.");
-  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");   // past the two playback switches (DEB-5621 FR-11)
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");   // past Autoplay and the still-watching choice (DEB-5621 FR-11, DEB-8666 FR-5)
   await expect(page.locator("#shell .shell-target.focused")).toHaveAttribute("id", "set-change-server");
   await page.keyboard.press("Enter");
   await expect(page.locator("#setup")).toHaveClass(/\bon\b/);
@@ -139,7 +139,7 @@ test("a new address signs every profile out (DEB-4663 FR-11)", async ({ page }) 
     : route.abort());
   await boot(page, [viewer("one", "One"), viewer("two", "Two")]);
   await openSettings(page);
-  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");   // past the two playback switches (DEB-5621 FR-11)
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");   // past Autoplay and the still-watching choice (DEB-5621 FR-11, DEB-8666 FR-5)
   await page.keyboard.press("Enter");
   await expect(page.locator("#setup")).toHaveClass(/\bon\b/);
   await page.locator("#setupHost").fill(other);
@@ -182,6 +182,8 @@ test.describe("Playback switch (DEB-5621 FR-11, DEB-6479)", () => {
     await page.keyboard.press("ArrowDown");
     await focusedId(page).toHaveAttribute("id", "set-autoplay-next");
     await page.keyboard.press("ArrowDown");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-10");   // DEB-8666 (FR-5) — the selected choice
+    await page.keyboard.press("ArrowDown");
     await focusedId(page).toHaveAttribute("id", "set-change-server");
   });
 
@@ -213,5 +215,86 @@ test.describe("Playback switch (DEB-5621 FR-11, DEB-6479)", () => {
     await expect(page.locator("#set-autoplay-next")).toHaveAttribute("aria-checked", "true");
     await expect(page.locator("#shell .load-failure, #shell .toast")).toHaveCount(0);
     await focusedId(page).toHaveAttribute("id", "set-autoplay-next");
+  });
+});
+
+// DEB-8666 (FR-5, acceptance 2, 7): Settings ▸ Playback — Ask if I'm still watching: Off · 3 · 5 · 10 under Autoplay.
+test.describe("Still-watching choice (DEB-8666 FR-5)", () => {
+  type Put = Record<string, unknown>;
+
+  async function withConfig(page: Page, config: object, failWrites = false) {
+    const puts: Put[] = [];
+    await page.route("**/api/tv/config", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(config) }));
+    await page.route("**/api/tv/settings", route => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+      puts.push(JSON.parse(route.request().postData() ?? "{}"));
+      return route.fulfill({ status: failWrites ? 500 : 204, headers: { "access-control-allow-origin": "*" } });
+    });
+    return puts;
+  }
+
+  const focusedId = (page: Page) => expect(page.locator("#shell .shell-target.focused"));
+
+  test("four choices under Autoplay, the config's value selected, shown with Autoplay off too", async ({ page }) => {
+    await withConfig(page, { autoplay_next: false, still_watching_episodes: 3 });
+    await boot(page);
+    await openSettings(page);
+    await expect(page.locator("#set-still-watching-title")).toHaveText("Ask if I'm still watching");
+    await expect(page.locator("#set-still-watching-sub")).toHaveText("After this many episodes in a row, if nobody touches anything.");
+    await expect(page.locator(".set-choice[data-row=still]")).toHaveText(["Off", "3", "5", "10"]);
+    await expect(page.locator("#set-still-watching-3")).toHaveClass(/\bcur\b/);
+    await expect(page.locator("#set-still-watching-10")).not.toHaveClass(/\bcur\b/);
+  });
+
+  test("Down from Autoplay lands on the selected choice, Left and Right move along, Down leaves for Change server", async ({ page }) => {
+    await withConfig(page, { autoplay_next: true, still_watching_episodes: 5 });
+    await boot(page);
+    await openSettings(page);
+    await page.keyboard.press("ArrowDown");
+    await focusedId(page).toHaveAttribute("id", "set-autoplay-next");
+    await page.keyboard.press("ArrowDown");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-5");
+    await page.keyboard.press("ArrowLeft");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-3");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-10");
+    await page.keyboard.press("ArrowUp");
+    await focusedId(page).toHaveAttribute("id", "set-autoplay-next");
+    await page.keyboard.press("ArrowDown");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-5");
+    await page.keyboard.press("ArrowDown");
+    await focusedId(page).toHaveAttribute("id", "set-change-server");
+  });
+
+  test("OK on a choice selects it at once and sends one PUT carrying only still_watching_episodes", async ({ page }) => {
+    const puts = await withConfig(page, { autoplay_next: true, still_watching_episodes: 10 });
+    await boot(page);
+    await openSettings(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-3");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#set-still-watching-3")).toHaveClass(/\bcur\b/);
+    await expect(page.locator("#set-still-watching-10")).not.toHaveClass(/\bcur\b/);
+    await expect.poll(() => puts).toEqual([{ still_watching_episodes: 3 }]);
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => puts).toEqual([{ still_watching_episodes: 3 }, { still_watching_episodes: 0 }]);
+  });
+
+  test("a refused write puts the old choice back", async ({ page }) => {
+    const puts = await withConfig(page, { autoplay_next: true, still_watching_episodes: 10 }, true);
+    await boot(page);
+    await openSettings(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => puts).toEqual([{ still_watching_episodes: 5 }]);
+    await expect(page.locator("#set-still-watching-10")).toHaveClass(/\bcur\b/);
+    await expect(page.locator("#set-still-watching-5")).not.toHaveClass(/\bcur\b/);
   });
 });

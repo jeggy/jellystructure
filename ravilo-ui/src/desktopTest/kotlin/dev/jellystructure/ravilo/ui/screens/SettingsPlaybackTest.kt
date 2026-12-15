@@ -3,6 +3,9 @@ package dev.jellystructure.ravilo.ui.screens
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.shared.tv.RaviloConfig
@@ -62,5 +65,36 @@ class SettingsPlaybackTest {
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, onAllNodes(hasText("Playback")).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodes(hasText("Show progress on Continue Watching")).fetchSemanticsNodes().size)
+    }
+
+    /** DEB-8666 (FR-5) — Linux: an `AdwCombo` under Autoplay, the line as its subtitle, the resolved count shown; a pick writes it. */
+    @Test fun `the Linux preferences draw the still-watching combo under Autoplay and a pick selects it`() = runComposeUiTest {
+        val store = store()
+        setContent {
+            DesktopSettingsPanel(store, "Olivar", {}, {}, onChangePassword = {}, onSignOut = {}, onClose = {})
+        }
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Ask if I'm still watching", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        onNode(hasText("Ask if I'm still watching", substring = true)).assertTextContains("After this many episodes in a row, if nobody touches anything.", substring = true)
+        onNode(hasText("Ask if I'm still watching", substring = true)).assertTextContains("10", substring = true)
+        assertEquals(10, (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes)
+        onNode(hasText("Ask if I'm still watching", substring = true)).performClick()
+        listOf("Off", "3", "5").forEach { waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() } }
+        onNode(hasText("5")).performClick()
+        waitUntil(timeoutMillis = 5_000) { (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes == 5 }
+    }
+
+    @Test fun `the handset page draws the still-watching choices whether Autoplay is on or off`() = runComposeUiTest {
+        val store = store()
+        setContent {
+            CompositionLocalProvider(LocalHandset provides true) {
+                SettingsScreen(store = store, displayName = "Olivar", onSignOut = {}, onBack = {})
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Ask if I'm still watching")).fetchSemanticsNodes().isNotEmpty() }
+        listOf("3", "5", "10").forEach { assertEquals(1, onAllNodes(hasText(it)).fetchSemanticsNodes().size, it) }
+        // The theme's own *Off* sits above: the still-watching one is the last on the page.
+        onAllNodes(hasText("Off")).onLast().performClick()
+        waitUntil(timeoutMillis = 5_000) { (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes == 0 }
     }
 }

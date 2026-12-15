@@ -103,7 +103,8 @@ if nobody touches anything.* Four choices: **Off** (`off`, the existing key), **
 the one shown selected.
 - **TV and phone (`SettingsContent`)**: a row of four pills, drawn as the Language pills are. On the TV, Down from
   *Autoplay next episode* goes to the selected pill; Left and Right move along the pills; Up goes back to *Autoplay next
-  episode*; Down goes where Down from *Autoplay next episode* goes today. Select picks.
+  episode*; Down goes where Down from *Autoplay next episode* goes today. Select picks. Up from the row below the pills (Home screen, or Account)
+  lands on the selected pill, so the row is not skipped going back.
 - **Mac (`DesktopSettingsPanel`)**: four `DeskChoice` pills under the switch.
 - **Linux (`GnomePreferences`)**: an `AdwCombo` row with the four choices and the line as its subtitle.
 - **Samsung (`ScreenSettings.kt`)**: a `set-choices` group under `#set-autoplay-next`, ids `set-still-watching-0`,
