@@ -42,6 +42,14 @@ class SessionVideoTracksTest {
         assertNull(sessionTracksReport("film-1", null), "no lists yet: nothing to say")
     }
 
+    // DEB-8494 (FR-11) — the TV says where the film's sound plays; absent is This TV.
+    @Test fun `the report carries the speaker the sound is on and says nothing on This TV`() {
+        val stue = dev.jellystructure.shared.tv.SessionSound("c-stue", "Stue")
+        assertEquals(stue, sessionTracksReport("film-1", lists, sound = stue)?.sound)
+        assertNull(sessionTracksReport("film-1", lists)?.sound)
+        assertEquals(stue, sessionTracksReport("film-1", null, sound = stue)?.sound, "even before the player has track lists")
+    }
+
     // DEB-2961 (one-remote FR-2, FR-14) — the player says the caption size it draws, and a set_subtitle_size reaches it.
     @Test fun `the report carries the caption size the player draws and a size command reaches the player`() {
         assertEquals("L", sessionTracksReport("film-1", lists, 'L')?.subSize)

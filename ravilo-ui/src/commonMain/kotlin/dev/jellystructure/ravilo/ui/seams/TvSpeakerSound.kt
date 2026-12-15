@@ -11,6 +11,18 @@ enum class TvVolumeKey { UP, DOWN, MUTE }
 /** DEB-8494 (FR-7) — the question after a speaker dropped: the film is paused where the speaker reached. */
 data class SpeakerDrop(val speaker: String)
 
+/** DEB-8494 (FR-1, FR-11) — the speaker a film's sound plays on; absent (null) is *This TV*. */
+data class SoundPlace(val castDeviceId: String, val name: String)
+
+/** DEB-8494 (FR-1) — a speaker the TV can put the sound on: a Cast device of kind speaker with our receiver available. [busyApp] is the app another sender left running on it. */
+data class SoundSpeaker(val castDeviceId: String, val name: String, val busyApp: String? = null)
+
+/** DEB-8494 (FR-2) — the 5-second line when a speaker did not start: *{speaker} isn't available — sound is on the TV*. */
+data class SpeakerNotice(val speaker: String)
+
+/** DEB-8494 (FR-8) — the speaker's level as the engine last set it; [muted] is the speaker's own flag. */
+data class SoundVolume(val percent: Int, val muted: Boolean)
+
 /**
  * DEB-8494 (FR-6..FR-8) — where the player screen meets the engine that plays a film's sound on a Cast speaker. Only Android TV has an
  * engine ([controls] stays null elsewhere), so every other platform sees nothing here.
@@ -30,6 +42,43 @@ object TvSpeakerSound {
         fun dismissDrop()
     }
     @kotlin.concurrent.Volatile var controls: Controls? = null
+
+    /** The choice's door (slice 4): Audio & Subs' *Sound plays on* and the Speakers panel's *Audio delay* act through it. Set by the Android TV's player. */
+    interface Chooser {
+        /** The sound goes to [castDeviceId] from where the film is now; null puts it back on the TV. */
+        fun chooseSpeaker(castDeviceId: String?)
+        /** The delay on top of the automatic value, −300…+300 ms in 10 ms steps (FR-9), kept per speaker on this TV. */
+        fun setDelay(ms: Int)
+    }
+    @kotlin.concurrent.Volatile var chooser: Chooser? = null
+
+    private val _place = MutableStateFlow<SoundPlace?>(null)
+    /** Where the film's sound is now: a speaker, or null for *This TV*. The Speakers button, the picker's row and the session's `sound` all read this. */
+    val place: StateFlow<SoundPlace?> = _place.asStateFlow()
+    fun setPlace(p: SoundPlace?) { _place.value = p }
+
+    private val _speakers = MutableStateFlow<List<SoundSpeaker>>(emptyList())
+    /** The speakers the TV's own discovery finds that our receiver can run on (FR-1). */
+    val speakers: StateFlow<List<SoundSpeaker>> = _speakers.asStateFlow()
+    fun setSpeakers(list: List<SoundSpeaker>) { _speakers.value = list }
+
+    private val _capable = MutableStateFlow(false)
+    /** The server announced `speaker_sound` (FR-12). Without it the TV shows no speaker rows. */
+    val capable: StateFlow<Boolean> = _capable.asStateFlow()
+    fun setCapable(on: Boolean) { _capable.value = on }
+
+    private val _notice = MutableStateFlow<SpeakerNotice?>(null)
+    val notice: StateFlow<SpeakerNotice?> = _notice.asStateFlow()
+    fun showNotice(n: SpeakerNotice?) { _notice.value = n }
+
+    private val _delayMs = MutableStateFlow(0)
+    /** The Audio delay of the speaker the sound is on (0 on *This TV*). */
+    val delayMs: StateFlow<Int> = _delayMs.asStateFlow()
+    fun setDelayShown(ms: Int) { _delayMs.value = ms }
+
+    private val _volume = MutableStateFlow<SoundVolume?>(null)
+    val volume: StateFlow<SoundVolume?> = _volume.asStateFlow()
+    fun setVolumeShown(v: SoundVolume?) { _volume.value = v }
 
     private val _drop = MutableStateFlow<SpeakerDrop?>(null)
     /** Non-null while the film is paused on the drop question (FR-7). */

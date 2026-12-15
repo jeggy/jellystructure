@@ -525,7 +525,13 @@ fun PlayerScreen(
         val drop by dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.drop.collectAsState()
         drop?.let { d ->
             val c = dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.controls
-            SpeakerDropDialog(d, onPlayOnTv = { c?.playOnTv(); runCatching { s.playerFR.requestFocus() } }, onTryAgain = { c?.tryAgain(); runCatching { s.playerFR.requestFocus() } }, onBack = { c?.dismissDrop(); runCatching { s.playerFR.requestFocus() } })
+            SpeakerDropDialog(d, onPlayOnTv = { c?.playOnTv(); runCatching { s.playerFR.requestFocus() } }, onTryAgain = { c?.tryAgain(); runCatching { s.playerFR.requestFocus() } }, onBack = { c?.dismissDrop(); s.focus = PlFocus.TRACKS; s.wake(); runCatching { s.playerFR.requestFocus() } })   // FR-7 — the paused chrome, on Audio & Subs (b-08b)
+        }
+        // FR-2 — a speaker that did not start: the film plays on with the TV's sound, and the line shows for 5 s.
+        val notice by dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.notice.collectAsState()
+        notice?.let { n ->
+            SpeakerSoundLine(n.speaker)
+            LaunchedEffect(n) { kotlinx.coroutines.delay(SOUND_NOTICE_MS); dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.showNotice(null) }
         }
     }
 }
@@ -950,7 +956,7 @@ private fun PlayerTvChromeHost(s: PlayerScreenState) = with(s) {
         isPlaying       = isPlaying,
         focus           = focus,
         hasNextEp       = resolvedNextEpisodeId != null,
-        hasSpeakers     = TvSpeakers.available,
+        hasSpeakers     = TvSpeakers.shown,
         hasPip          = player.pictureInPictureAvailable(),   // R376 (FR-R376-8) — absent where unsupported
         isSeries        = episodes != null,
         epRailOpen      = epRailOpen,
@@ -1038,6 +1044,8 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
             onTapVersion  = { idx -> pickerVersionIdx = idx; pickerSelect() },
             onTapBack     = { pickerBack() },
             onTapTab      = { tab -> pickerTapTab(tab) },
+            soundRow      = rememberSoundPickerUi(),
+            onTapSound    = { i -> if (i < 0) pickerIdx = pickerGroups.size else soundIdx = i; pickerSelect() },
             // DEB-7956 (FR-R329-5) — the Mac's picker carries the same Subtitle size row; the TV's stays as it was.
             extraRow = if (subtitleSizeRowShown(pickerTab, pickerLevel, handset = false, desktop = isDesktopPlatform)) ({
                 SubtitleSizeRow(colors, subtitleSize, str("pl.sub_size_note")) { subtitleSize = it; wake() }
@@ -1325,7 +1333,7 @@ private fun PlayerChrome(
                     onHover = { onControlHover(PlFocus.FULLSCREEN) },
                 )
                 if (hasSpeakers) TrackButton(
-                    label = str("tv.speakers"), focused = focus == PlFocus.SPEAKERS,
+                    label = TvSpeakers.filmPlace?.let { speakersButtonLabel(str("tv.speakers"), it) } ?: str("tv.speakers"), focused = focus == PlFocus.SPEAKERS,
                     onClick = { onControlClick(PlFocus.SPEAKERS) },
                     onHover = { onControlHover(PlFocus.SPEAKERS) },
                 )
@@ -1731,6 +1739,9 @@ internal fun TrackPicker(
     extraRow: (@Composable () -> Unit)? = null,
     // Phase 314c — the Picture tab (the film's versions), shown only when there are two or more.
     pictureVersions: List<dev.jellystructure.shared.tv.VideoVersion> = emptyList(),
+    // DEB-8494 (FR-1, layout B) — the TV's *Sound plays on* row at the foot of the audio list, and the level it opens; null everywhere else.
+    soundRow: SoundPickerUi? = null,
+    onTapSound: (Int) -> Unit = {},
 ) {
     val lang = LocalLang.current
     val pictureGroups = remember(pictureVersions) { pictureVersionGroups(pictureVersions) }
@@ -1750,6 +1761,10 @@ internal fun TrackPicker(
             .padding(22.dp),
     ) {
         Column {
+            if (soundRow?.level == true) {
+                SoundChoiceLevel(soundRow, colors, onTap = { onTapSound(it) })
+                return@Column
+            }
             if (pickerLevel == 0) {
                 // Tabs — only shown at level 1 (§D: switching tab always resets to level 1 anyway).
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1767,7 +1782,8 @@ internal fun TrackPicker(
             }
 
             val listState = rememberLazyListState()
-            val rowCount = if (pickerLevel == 0) groups.size else (group?.versions?.size ?: 0)
+            val soundRowHere = soundRow != null && pickerTab == 0 && pickerLevel == 0
+            val rowCount = if (pickerLevel == 0) groups.size + (if (soundRowHere) 1 else 0) else (group?.versions?.size ?: 0)
             // An Unnamed cluster's hint is list item 0 at level 2, so rows sit one item further down.
             val headerItems = if (pickerLevel == 1 && group?.isUnnamed == true) 1 else 0
             val focusedIdx = if (pickerLevel == 0) pickerIdx else pickerVersionIdx
@@ -1830,6 +1846,7 @@ internal fun TrackPicker(
                             onTap = { onTapLanguage(i) },
                         )
                     }
+                    if (soundRowHere && soundRow != null) item { SoundPlaysOnRow(soundRow, colors, onTap = { onTapSound(-1) }) }
                 } else if (group != null) {
                     // §E — the tail: an Unnamed cluster has no name to tell its versions apart by, so
                     // the footer hint (R197: "select one to switch instantly") matters more here than

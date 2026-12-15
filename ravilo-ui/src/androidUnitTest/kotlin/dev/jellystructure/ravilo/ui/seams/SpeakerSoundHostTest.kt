@@ -78,6 +78,11 @@ class SpeakerSoundHostTest {
     private lateinit var host: SpeakerSoundHost
     private val speaker = CastDevice("dev-1", "Stue", "Google Home", "10.0.0.5", 8009, 4, null)
     private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private val stored = mutableMapOf<String, Int>()
+    private val delays = object : SpeakerDelays {
+        override fun get(castDeviceId: String) = stored[castDeviceId] ?: 0
+        override fun set(castDeviceId: String, ms: Int) { stored[castDeviceId] = ms }
+    }
 
     @Before fun setUp() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -102,7 +107,7 @@ class SpeakerSoundHostTest {
             override fun rebuildSession() { sessionRebuilds += Unit }
             override fun jellyfinAudioIndex(row: Int): Int? = row + 1
         }
-        host = SpeakerSoundHost(port, scope, { now }, {}, { "RECEIVER" }, { _, _ -> link }, SoundTiming(tickMs = 1_000_000L))
+        host = SpeakerSoundHost(port, scope, { now }, {}, { "RECEIVER" }, { _, _ -> link }, SoundTiming(tickMs = 1_000_000L), delays, { if (it == speaker.id) speaker else null })
         TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1) }
     }
 
@@ -111,6 +116,9 @@ class SpeakerSoundHostTest {
         TvSpeakerSound.source = null
         TvSpeakerSound.controls = null
         TvSpeakerSound.showDrop(null)
+        TvSpeakerSound.showNotice(null)
+        TvSpeakerSound.setPlace(null)
+        TvSpeakerSound.chooser = null
         scope.cancel()
         player.release()
     }
@@ -258,5 +266,64 @@ class SpeakerSoundHostTest {
         assertEquals(1, link.stopped)
         assertNull(host.device)
         assertFalse(SpeakerClock.wanted)
+    }
+
+    // ── DEB-8494 slice 4: the choice's door (FR-1, FR-2, FR-9, FR-11) ──
+
+    @Test fun `the picker's choice puts the sound on the named speaker, publishes the place, and takes the delay kept for it`() {
+        stored[speaker.id] = 40
+        host.attach()
+        assertEquals(host, TvSpeakerSound.chooser)
+        TvSpeakerSound.chooser!!.chooseSpeaker("dev-1")
+        idle()
+        assertEquals(SoundPlace("dev-1", "Stue"), TvSpeakerSound.place.value)
+        assertEquals(40, TvSpeakerSound.delayMs.value)
+        assertEquals(40, host.delayMs)
+        TvSpeakerSound.chooser!!.chooseSpeaker(null)
+        idle()
+        assertNull(TvSpeakerSound.place.value, "This TV: no place, so no Speakers button and no session sound")
+        assertEquals(0, TvSpeakerSound.delayMs.value)
+        assertNull(TvSpeakerSound.volume.value)
+    }
+
+    @Test fun `a speaker the TV no longer sees is a choice that cannot be made`() {
+        host.chooseSpeaker("gone")
+        idle()
+        assertNull(TvSpeakerSound.place.value)
+    }
+
+    @Test fun `the Audio delay is kept per speaker, clamped to 300 ms, and applied at once`() {
+        host.choose(speaker)
+        idle()
+        host.setDelay(70)
+        assertEquals(70, stored["dev-1"])
+        assertEquals(70, host.delayMs)
+        assertEquals(70, TvSpeakerSound.delayMs.value)
+        host.setDelay(900)
+        assertEquals(300, stored["dev-1"])
+    }
+
+    @Test fun `a speaker that cannot start leaves the film on the TV and shows the line for the speaker`() {
+        TvSpeakerSound.source = null
+        host.choose(speaker)
+        idle()
+        assertNull(TvSpeakerSound.place.value)
+        assertEquals(SpeakerNotice("Stue"), TvSpeakerSound.notice.value)
+    }
+
+    @Test fun `the next episode keeps the speaker and the place`() {
+        host.choose(speaker)
+        idle()
+        host.loaded(0L, playing = true)
+        idle()
+        assertEquals(SoundPlace("dev-1", "Stue"), TvSpeakerSound.place.value)
+    }
+
+    @Test fun `leaving the player ends the sitting - the next title starts on the TV`() {
+        host.choose(speaker)
+        idle()
+        host.close("left the player")
+        assertNull(TvSpeakerSound.place.value)
+        assertNull(host.device)
     }
 }

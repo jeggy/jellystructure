@@ -460,6 +460,33 @@ What the TV engine settled where the spec left it to the engineer. Nothing here 
 - **The debug switch.** Debug builds only: `adb shell am broadcast -a dev.jellystructure.ravilo.DEBUG_SOUND_SPEAKER --es speaker "<name>" --ei delay_ms 0`
   (no `speaker`, or `tv`, puts the sound back on the TV). The name is matched against the speakers the TV's own discovery has found.
 
+## Slice 4 as built (2026-12-15, DEB-8499)
+
+What the TV's panel settled where the spec left it to the engineer. Nothing here changes what a requirement promises.
+
+- **The row and the level (FR-1).** `TrackPicker` takes a `SoundPickerUi`; the *Sound plays on* row is one past the audio list's last language
+  (`pickerIdx == pickerGroups.size`), and OK opens a second level of *This TV* and the speakers. Choosing closes the picker, as an audio track does:
+  the Speakers button appearing (or going) is the answer. The keys are `soundChoiceKey`, and the rows, the busy rule and the focus after a speaker
+  is found are `TvSoundChoice.kt`'s pure functions.
+- **Where the speakers come from.** The TV's own discovery (`AndroidCastDiscovery.reachable`: our receiver can run there, never a group), kind
+  `speaker`. A speaker is *busy* with the app another sender left running on it (the record's `rs`); our receiver's name and Ravilo are not busy.
+  The capability is `/api/health`'s `features` (`TvApiClient.serverFeatures()`), read once the config has answered; without `speaker_sound` the TV
+  shows no row.
+- **The Speakers button and its panel (FR-1, FR-9).** The button shows while the sound is on a speaker (or for R372's music group) and reads
+  *Speakers · {place}*. For a film's sound the panel is its own (`FilmSoundPanel`): *Volume* goes through the engine (the road the remote's volume
+  keys use, FR-8), *Audio delay* is `soundDelayStep`'s ±300 ms in 10 ms (OK does nothing there), and *Add a speaker…* is disabled with
+  `group.needs_phone` until slice 5 supplies a gateway. The delay is kept per speaker, in this TV's own preferences (`ravilo_sound`, the Cast device
+  id), and goes to the picture's clock at once.
+- **FR-2.** Nothing is stored for the speaker: the host belongs to one player screen, so a new title opens on *This TV*, and the next episode that
+  loads into the same player keeps it. A speaker that cannot start (the engine's 8 s, no receiver, no sound stream) puts the film on the TV and shows
+  `sound.speaker_unavailable` for 5 s (`SpeakerSoundLine`, frame `shared-09`, whose *5 s* is drawn as the design draws it).
+- **FR-7.** `SpeakerDropDialog` is frame `shared-08-drop`. Back lands on the paused chrome with focus on *Audio & Subs* (`b-08b`).
+- **FR-11.** The report loop adds `sound` (`SessionSound`) to the tracks report; null is *This TV*, and the server's snapshot rule clears it.
+- **FR-12.** `BUNDLED_RECEIVER_ANSWERS_SOUND_SYNC` is now `true`: slice 2 shipped the receiver's half, and this slice is the first thing that reads
+  the capability. A prod backend carrying this commit announces `speaker_sound`, and a TV carrying it offers speakers.
+- **Not in this slice.** The volume readout of frame `shared-07` (whether the BRAVIA draws its own overlay is QA leg C's to find), the group's place
+  line and *Add a speaker…* working (slice 5), and the measured delay table (slice 6).
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's

@@ -93,11 +93,11 @@ open class SoundSegments(private val make: () -> AudioRenditionJobs = { AudioRen
 }
 
 /**
- * DEB-8494 (FR-12) — whether the receiver this backend bundles (`/cast/`) has FR-4's sync channel. **Slice 2 flips it** in the commit that
- * ships the receiver's half; until then the capability is not announced, because a TV that offered a speaker would LOAD a receiver that
- * never answers `ping`.
+ * DEB-8494 (FR-12) — whether the receiver this backend bundles (`/cast/`) has FR-4's sync channel. Slice 2 shipped the receiver's half
+ * (`ReceiverSync`, armed by the LOAD's mark) and slice 4 gives the TV its panel, so this is now announced: a TV offers a speaker only when
+ * `/api/health` lists `speaker_sound`.
  */
-internal const val BUNDLED_RECEIVER_ANSWERS_SOUND_SYNC = false
+internal const val BUNDLED_RECEIVER_ANSWERS_SOUND_SYNC = true
 
 /** DEB-8494 (FR-12) — `/api/health`'s `features`: only what both ends can do. */
 internal fun serverFeatures(receiverAnswersSoundSync: Boolean = BUNDLED_RECEIVER_ANSWERS_SOUND_SYNC): List<String> =

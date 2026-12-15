@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.i18n.str
+import dev.jellystructure.ravilo.ui.seams.SoundPlace
+import dev.jellystructure.ravilo.ui.seams.TvSpeakerSound
 import dev.jellystructure.ravilo.ui.seams.volumeRows
 import dev.jellystructure.ravilo.ui.sessions.PlayOnStore
 import dev.jellystructure.ravilo.ui.sessions.SessionRemote
@@ -65,6 +67,10 @@ object TvSpeakers {
     var open by mutableStateOf(false)
     /** The session the panel is for. */
     var sessionId by mutableStateOf<String?>(null)
+    /** DEB-8494 (FR-1) — the speaker a film's sound plays on, or null on *This TV*; kept from the engine's flow so the player recomposes. */
+    var filmPlace by mutableStateOf<SoundPlace?>(null)
+    /** The button shows for a music group, or while the film's sound is on a speaker (layout B: its appearing is how the viewer sees where the sound is). */
+    val shown: Boolean get() = available || speakersButtonShown(filmPlace)
 }
 
 /** The session the TV's Speakers panel is for: the viewer's own live music session on a group, steerable, not here. */
@@ -170,6 +176,9 @@ private fun tvKeyOf(k: Key): TvKey = when (k) {
 /** The panel itself, over the TV player (right side, as §B9·c draws it). */
 @Composable
 fun TvSpeakersPanelHost() {
+    // DEB-8494 — a film's sound on a speaker has its own panel (the engine's volume, the Audio delay); the music group's is the server's.
+    val film = TvSpeakers.filmPlace
+    if (TvSpeakers.open && film != null) { FilmSoundPanel(film); return }
     val id = TvSpeakers.sessionId
     if (!TvSpeakers.open || id == null) return
     val colors = RaviloTheme.colors
@@ -248,5 +257,87 @@ private fun TvSpeakerRowView(r: TvSpeakerRow, focused: Boolean, multi: Boolean) 
             }
         }
         r.reason?.let { Text(str(it, mapOf("place" to r.name)), color = colors.textDim, fontSize = 15.sp, fontFamily = Sora, modifier = Modifier.padding(top = 4.dp)) }
+    }
+}
+
+
+/**
+ * DEB-8494 (FR-1, FR-8, FR-9; frame `tv-sound-b-04-on-stue-delay`) — the Speakers panel while the film's sound is on [place]: *Volume*, *Audio delay* and
+ * *Add a speaker…*, with no *This TV* row (putting the sound back is Audio & Subs'). The keys are [filmSoundKey]'s. Volume goes through the engine (the road
+ * the remote's volume keys use, FR-8); the delay is kept per speaker on this TV and read by the picture's clock at once.
+ */
+@Composable
+internal fun FilmSoundPanel(place: SoundPlace) {
+    val colors = RaviloTheme.colors
+    val volume by TvSpeakerSound.volume.collectAsState()
+    val delay by TvSpeakerSound.delayMs.collectAsState()
+    val rows = filmSoundRows(volume, delay)
+    var focus by remember(place.castDeviceId) { mutableIntStateOf(0) }
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    Box(Modifier.fillMaxSize().background(colors.background.copy(alpha = 0.55f)).testTag("tv-film-sound"), contentAlignment = Alignment.CenterEnd) {
+        Column(
+            Modifier.width(560.dp).fillMaxHeight().background(colors.surface).padding(horizontal = 40.dp, vertical = 48.dp)
+                .focusRequester(fr).focusable()
+                .onKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown) return@onKeyEvent tvKeyOf(ev.key) != TvKey.OTHER
+                    when (val a = filmSoundKey(rows, focus, tvKeyOf(ev.key), delay)) {
+                        is FilmSoundAction.Focus -> { focus = a.index; true }
+                        is FilmSoundAction.Volume -> { TvSpeakerSound.controls?.volumeKey(a.key); true }
+                        is FilmSoundAction.SetDelay -> { TvSpeakerSound.chooser?.setDelay(a.ms); true }
+                        FilmSoundAction.Close -> { TvSpeakers.open = false; true }
+                        FilmSoundAction.Nothing -> true
+                        FilmSoundAction.NotConsumed -> false
+                    }
+                },
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(str("tv.speakers"), color = colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Sora)
+                Text(str("sound.on_speaker", mapOf("speaker" to place.name)), color = colors.accentSecondary, fontSize = 18.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.height(12.dp))
+            rows.forEachIndexed { i, r -> FilmSoundRowView(r, focused = i == focus) }
+            Box(Modifier.weight(1f))
+            Text(str(filmSoundHintKey(rows.getOrNull(focus))), color = colors.textDim, fontSize = 16.sp, fontFamily = Sora)
+        }
+    }
+}
+
+@Composable
+private fun FilmSoundRowView(r: FilmSoundRow, focused: Boolean) {
+    val colors = RaviloTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    val enabled = (r as? FilmSoundRow.AddSpeaker)?.enabled ?: true
+    val alpha = if (enabled) 1f else 0.5f
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .background(if (focused) colors.fg.copy(alpha = 0.12f) else colors.fg.copy(alpha = 0f), shape)
+            .focusRing(focused, shape, colors.focusRing, 3.dp)
+            .padding(horizontal = 18.dp, vertical = 10.dp)
+            .testTag(when (r) { is FilmSoundRow.Volume -> "tv-film-sound-volume"; is FilmSoundRow.Delay -> "tv-film-sound-delay"; is FilmSoundRow.AddSpeaker -> "tv-film-sound-add" }),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        when (r) {
+            is FilmSoundRow.Volume -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(str("cast.volume"), color = colors.text, fontSize = 20.sp, fontFamily = Sora, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(when { r.percent == null -> "—"; r.muted -> str("tv.speakers_muted"); else -> "${r.percent} %" }, color = colors.textSecondary, fontSize = 18.sp, fontFamily = Sora)
+                }
+                if (r.percent != null) Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp).background(colors.fg.copy(alpha = 0.18f), RoundedCornerShape(3.dp))) {
+                    Box(Modifier.fillMaxWidth(r.percent / 100f).height(6.dp).background(if (r.muted) colors.textDim else colors.accentSecondary, RoundedCornerShape(3.dp)))
+                }
+            }
+            is FilmSoundRow.Delay -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(str("sound.delay"), color = colors.text, fontSize = 20.sp, fontFamily = Sora, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("‹", color = colors.textSecondary, fontSize = 22.sp, fontFamily = Sora)
+                Text(soundDelayLabel(r.ms), color = colors.text, fontSize = 20.sp, fontFamily = Sora, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 18.dp))
+                Text("›", color = colors.textSecondary, fontSize = 22.sp, fontFamily = Sora)
+            }
+            is FilmSoundRow.AddSpeaker -> {
+                Text(str("group.add_speaker"), color = colors.text.copy(alpha = alpha), fontSize = 20.sp, fontFamily = Sora)
+                r.reason?.let { Text(str(it), color = colors.textDim, fontSize = 15.sp, fontFamily = Sora, modifier = Modifier.padding(top = 4.dp)) }
+            }
+        }
     }
 }

@@ -166,20 +166,21 @@ internal fun CastVideoSource.selectSubtitleAt(index: Int) {
  */
 internal fun sessionTracksReport(
     itemId: String, l: CastVideoLists?, subSize: Char? = null, nextUp: dev.jellystructure.shared.tv.SessionNextUp? = null,
+    sound: dev.jellystructure.shared.tv.SessionSound? = null,   // DEB-8494 (FR-11) — where the film's sound plays; null is This TV
 ): SessionQueueReport? {
     val place = SessionVideoTracks.place?.takeIf { it.ids.getOrNull(it.at) == itemId }
     if (l == null || (l.audio.isEmpty() && l.subtitles.isEmpty())) {
-        if (place == null && nextUp == null) return null
+        if (place == null && nextUp == null && sound == null) return null
         return SessionQueueReport(
             sessionId = place?.sessionId, itemId = itemId, queue = place?.ids ?: emptyList(),
-            queueRev = place?.let { queueRevOf(it.ids) } ?: 0, queueIndex = place?.at ?: 0, nextUp = nextUp,
+            queueRev = place?.let { queueRevOf(it.ids) } ?: 0, queueIndex = place?.at ?: 0, nextUp = nextUp, sound = sound,
         )
     }
     return SessionQueueReport(
         sessionId = place?.sessionId, itemId = itemId,
         queue = place?.ids ?: emptyList(), queueRev = place?.let { queueRevOf(it.ids) } ?: 0, queueIndex = place?.at ?: 0,
         audioTracks = l.audio, subtitleTracks = l.subtitles, audioIndex = l.selectedAudio, subtitleIndex = l.selectedSub,
-        subSize = subSize?.toString(), nextUp = nextUp,
+        subSize = subSize?.toString(), nextUp = nextUp, sound = sound,
     )
 }
 
@@ -205,7 +206,8 @@ internal object SessionVideoTracks {
         var last: SessionQueueReport? = null
         var sentAt = 0L
         while (true) {
-            val r = sessionTracksReport(itemId, source.lists(), source.subSize(), source.nextUp())
+            val r = sessionTracksReport(itemId, source.lists(), source.subSize(), source.nextUp(),
+                dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.place.value?.let { dev.jellystructure.shared.tv.SessionSound(it.castDeviceId, it.name) })
             val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
             if (r != null && (r != last || now - sentAt >= RESEND_MS)) {
                 dev.jellystructure.ravilo.ui.sessions.SessionRemote.reportQueue(r)

@@ -179,8 +179,9 @@ actual class RaviloPlayer actual constructor() {
         if ((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             player.addAnalyticsListener(DebugLoadLogger { player.currentPosition to player.bufferedPosition })
             bindDebugFreeze()   // DEB-2205 — QA's way to stop the picture
-            bindDebugSound()    // DEB-8494 — QA's way to put the sound on a speaker until Audio & Subs has the row
+            bindDebugSound()    // DEB-8494 — QA's way to put the sound on a speaker without the picker (debug builds)
         }
+        sound?.attach()   // DEB-8494 (FR-1) — Audio & Subs' *Sound plays on* and the Speakers panel's Audio delay act through the host, in every build
         player.addListener(cueListener)
         player.addListener(soundListener)
         if (shownTimeline != null) mainHandler.post { applyShownOnMain() }   // DEB-2205 — a rebuilt engine keeps showing the app-fed track
@@ -815,6 +816,7 @@ actual class RaviloPlayer actual constructor() {
 
     actual fun release() {
         if (activeRaviloPlayer === this) activeRaviloPlayer = null
+        sound?.detach()   // DEB-8494 — the screen is gone: the picker has no door to this host any more
         appFed.reset(emptyList())   // DEB-2205 — the screen is gone: no fetch outlives it
         releaseEngine()
         releasedForBackground = false   // the screen is gone; nothing will rebuild this

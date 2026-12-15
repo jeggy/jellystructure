@@ -10,6 +10,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.ravilo.ui.raviloBaseUrl
+import dev.jellystructure.ravilo.ui.screens.SOUND_DELAY_MAX_MS
+import dev.jellystructure.ravilo.ui.screens.SOUND_DELAY_MIN_MS
 import dev.jellystructure.shared.tv.newCastQueueId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,11 +60,21 @@ internal class SpeakerSoundHost(
     private val appId: () -> String? = { AndroidTvCastRelay.receiverAppId },
     private val link: (CastDevice, String) -> SoundLink = { d, app -> CastSoundLink(d, app, CoroutineScope(SupervisorJob() + Dispatchers.IO)) },
     private val timing: SoundTiming = SoundTiming(),
-) : TvSpeakerSound.Controls {
+    /** FR-9 — the Audio delay kept per speaker on this TV. */
+    private val delays: SpeakerDelays = SpeakerDelays.prefs,
+    /** The speaker the picker named, from the TV's own discovery. */
+    private val lookup: (String) -> CastDevice? = { AndroidCastDiscovery.device(it) },
+) : TvSpeakerSound.Controls, TvSpeakerSound.Chooser {
     /** This sitting's speaker, or null on *This TV*. It stays across the next episode and ends with the player. */
     @Volatile var device: CastDevice? = null
-        private set
+        private set(v) {
+            field = v
+            // The Speakers button, the picker's row and the session's `sound` all follow this (FR-1, FR-11).
+            TvSpeakerSound.setPlace(v?.let { SoundPlace(it.id, it.name) })
+            if (v == null) { TvSpeakerSound.setVolumeShown(null); TvSpeakerSound.setDelayShown(0) }
+        }
     @Volatile var delayMs: Int = 0
+        private set(v) { field = v; TvSpeakerSound.setDelayShown(v) }
     private var soundLink: SoundLink? = null
     private var engine: SpeakerSoundEngine? = null
     /** For a test to drive the engine's own tick. */
@@ -76,6 +88,34 @@ internal class SpeakerSoundHost(
     val onSpeaker: Boolean get() = device != null && SpeakerClock.wanted
 
     private val volumePlayerState = SpeakerVolume()
+
+    /** The player screen can offer the choice (Android TV, a player on screen): the picker's row and the panel's delay act through this host. */
+    fun attach() {
+        SoundSpeakerFeed.ensure()
+        TvSpeakerSound.chooser = this
+    }
+
+    fun detach() { if (TvSpeakerSound.chooser === this) TvSpeakerSound.chooser = null }
+
+    /** The picker's choice: a speaker from the TV's own discovery, or null for *This TV*. A speaker that is not there now is a choice that cannot be made. */
+    override fun chooseSpeaker(castDeviceId: String?) {
+        port.mainHandler.post {
+            if (castDeviceId == null) return@post choose(null)
+            val d = lookup(castDeviceId) ?: return@post log("SOUND: the picker chose $castDeviceId, which the TV no longer sees")
+            choose(d, delays.get(d.id))
+        }
+    }
+
+    /** FR-9 — the Audio delay row: kept for the speaker the sound is on and applied to the picture's clock at once. */
+    override fun setDelay(ms: Int) {
+        val d = device ?: return
+        val v = ms.coerceIn(SOUND_DELAY_MIN_MS, SOUND_DELAY_MAX_MS)
+        delays.set(d.id, v)
+        delayMs = v
+        log("SOUND: audio delay $v ms for ${d.name}")
+    }
+
+    private fun publishVolume() { engine?.let { TvSpeakerSound.setVolumeShown(SoundVolume(it.volumePercent(), it.isMuted())) } }
 
     // ── the choice (slice 4's panel, a debug broadcast until then) ──
 
@@ -184,7 +224,8 @@ internal class SpeakerSoundHost(
     private fun onEvent(ev: SoundEvent) {
         port.mainHandler.post {
             when (ev) {
-                is SoundEvent.Locked, SoundEvent.Stalled -> {}   // the clock's own: the picture follows, or holds, with no help
+                is SoundEvent.Locked -> publishVolume()   // the picture follows with no help; the panel's *Volume* reads the speaker's level from here
+                SoundEvent.Stalled -> {}   // the clock's own: the picture holds with no help
                 is SoundEvent.Dropped -> dropped(ev)
                 is SoundEvent.Unavailable -> {
                     val at = port.exo?.currentPosition ?: 0L
@@ -235,6 +276,8 @@ internal class SpeakerSoundHost(
 
     private fun failToTv(why: String, positionMs: Long) {
         log("SOUND: ${device?.name ?: "the speaker"} is not used: $why; the sound is on the TV")
+        // FR-2 — the film plays on with the TV's own sound, and the line says what happened for 5 s.
+        device?.name?.let { TvSpeakerSound.showNotice(SpeakerNotice(it)) }
         playOnTvAt(positionMs, why = why, resume = port.exo?.playWhenReady ?: true)
     }
 
@@ -274,6 +317,7 @@ internal class SpeakerSoundHost(
             TvVolumeKey.MUTE -> e.toggleMute()
         }
         volumePlayerState.set(e.volumePercent(), e.isMuted())
+        publishVolume()
         return true
     }
 
@@ -291,6 +335,7 @@ internal class SpeakerSoundHost(
         while (e.volumePercent() < percent - 2) e.stepVolume(true)
         while (e.volumePercent() > percent + 2) e.stepVolume(false)
         volumePlayerState.set(e.volumePercent(), e.isMuted())
+        publishVolume()
     }
 }
 

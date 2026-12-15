@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,8 +32,10 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.jellystructure.ravilo.ui.components.DeskIcon
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.SpeakerDrop
@@ -61,8 +64,10 @@ internal fun speakerDropKey(focus: DropChoice, key: Key): DropKey = when (key) {
 }
 
 /**
- * DEB-8494 (FR-7) — the plain question over the paused film when a speaker dropped, until slice 4 draws `tv-sound-shared-08-drop`.
- * Nothing plays until the viewer chooses.
+ * DEB-8494 (FR-7; frame `tv-sound-shared-08-drop`, layout B) — the question over the paused film when a speaker dropped. It sits over the player's
+ * own paused dim, centred: the title at 46 px, then *Play on the TV* (focused, the white plate) and *Try {speaker} again* with the speaker glyph, which
+ * alone carries it so the two choices tell apart at three metres. Nothing plays until the viewer chooses. Back closes it with the sound on the TV
+ * and the paused chrome up on Audio & Subs (`tv-sound-b-08b`); the screen does that.
  */
 @Composable
 internal fun BoxScope.SpeakerDropDialog(drop: SpeakerDrop, onPlayOnTv: () -> Unit, onTryAgain: () -> Unit, onBack: () -> Unit) {
@@ -71,7 +76,7 @@ internal fun BoxScope.SpeakerDropDialog(drop: SpeakerDrop, onPlayOnTv: () -> Uni
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+        Modifier.fillMaxSize().background(Color(0x80040509))
             .testTag("speaker-drop")
             .onKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onKeyEvent true
@@ -87,31 +92,54 @@ internal fun BoxScope.SpeakerDropDialog(drop: SpeakerDrop, onPlayOnTv: () -> Uni
             .focusable(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            Modifier.widthIn(max = 640.dp).background(colors.surface, RoundedCornerShape(16.dp)).padding(32.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            Text(str("sound.speaker_dropped", mapOf("speaker" to drop.speaker)), color = colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Sora)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                DropButton(str("sound.play_on_tv"), focus == DropChoice.PLAY_ON_TV, "speaker-drop-tv")
-                DropButton(str("sound.try_again", mapOf("speaker" to drop.speaker)), focus == DropChoice.TRY_AGAIN, "speaker-drop-again")
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            Text(str("sound.speaker_dropped", mapOf("speaker" to drop.speaker)), color = Color.White, fontSize = 46.sp, fontWeight = FontWeight.Bold, fontFamily = Sora,
+                textAlign = TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                DropButton(str("sound.play_on_tv"), focus == DropChoice.PLAY_ON_TV, "speaker-drop-tv", primary = true, icon = false)
+                DropButton(str("sound.try_again", mapOf("speaker" to drop.speaker)), focus == DropChoice.TRY_AGAIN, "speaker-drop-again", primary = false, icon = true)
             }
         }
     }
 }
 
 @Composable
-private fun DropButton(label: String, focused: Boolean, tag: String) {
+private fun DropButton(label: String, focused: Boolean, tag: String, primary: Boolean, icon: Boolean) {
     val colors = RaviloTheme.colors
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        Modifier.heightIn(min = 56.dp)
-            .background(if (focused) colors.fg.copy(alpha = 0.16f) else colors.fg.copy(alpha = 0.06f), shape)
+    val shape = RoundedCornerShape(14.dp)
+    // The focused choice is the white plate (the shipped `.pl-nu-btn.focused`); the other rests on a dark one. Focus is never colour alone: it is plated and ringed.
+    val plate = when { focused -> Color.White; else -> Color.White.copy(alpha = 0.10f) }
+    Row(
+        Modifier.heightIn(min = 74.dp)
+            .background(plate, shape)
             .focusRing(focused, shape, colors.focusRing, 3.dp)
-            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .padding(horizontal = 40.dp, vertical = 16.dp)
             .testTag(tag),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(label, color = colors.text, fontSize = 20.sp, fontFamily = Sora, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal)
+        if (icon) DeskIcon(DeskIcon.SPEAKER, if (focused) Color(0xFF0B0E16) else Color.White.copy(alpha = 0.85f), size = 28.dp)
+        Text(label, color = if (focused) Color(0xFF0B0E16) else Color.White, fontSize = 26.sp, fontFamily = Sora, fontWeight = if (primary || focused) FontWeight.Bold else FontWeight.SemiBold)
+    }
+}
+
+/**
+ * DEB-8494 (FR-2; frame `tv-sound-shared-09-fallback`) — the transient line when a chosen speaker did not start: bottom left, clear of the subtitle line
+ * and the Skip Intro pill. It shows for [SOUND_NOTICE_MS], then goes. The film is already playing on with the TV's own sound.
+ */
+@Composable
+internal fun BoxScope.SpeakerSoundLine(speaker: String) {
+    Row(
+        Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 56.dp).widthIn(max = 1180.dp)
+            .background(Color(0xDB080A11), RoundedCornerShape(16.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 30.dp, vertical = 20.dp)
+            .testTag("speaker-sound-line"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        DeskIcon(DeskIcon.SPEAKER, Color.White.copy(alpha = 0.75f), size = 32.dp)
+        Text(str("sound.speaker_unavailable", mapOf("speaker" to speaker)), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
+        Text("${SOUND_NOTICE_MS / 1000} s", color = Color.White.copy(alpha = 0.5f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
     }
 }

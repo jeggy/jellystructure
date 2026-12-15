@@ -230,6 +230,10 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     var pickerIdx by mutableIntStateOf(0)
     var pickerLevel by mutableIntStateOf(0)        // 0 = language list, 1 = version list
     var pickerVersionIdx by mutableIntStateOf(0)
+    // DEB-8494 (FR-1, layout B) — the TV's *Sound plays on* row is one past the audio list's last language (pickerIdx == pickerGroups.size on the Audio tab);
+    // OK on it opens a second level, whose focused row is soundIdx. Only an Android TV with an engine and a usable speaker has the row.
+    var soundLevel by mutableStateOf(false)
+    var soundIdx by mutableIntStateOf(0)
     var selectedAudio by mutableIntStateOf(0)
     var selectedSub by mutableIntStateOf(-1) // -1 = off
 
@@ -696,10 +700,36 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         applyPick(pickerTab, group, version)
     }
 
+    /** DEB-8494 (FR-1) — the audio list ends with *Sound plays on* while this TV can put the sound on a speaker. */
+    val soundRowOn: Boolean get() = isTvPlatform && dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.chooser != null &&
+        soundRowShown(dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.capable.value, dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.speakers.value)
+
+    /** The second level's rows, for the keys (the names are drawn by the picker, so none is needed here). */
+    private fun soundLevelRows(): List<SoundChoiceRow> = soundChoiceRows(
+        dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.speakers.value, dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.place.value, "")
+
+    private fun onSoundRow(): Boolean = pickerTab == 0 && pickerLevel == 0 && soundRowOn && pickerIdx == pickerGroups.size
+
+    private fun soundKey(key: TvKey) {
+        val rows = soundLevelRows()
+        when (val a = soundChoiceKey(rows, soundIdx, key)) {
+            is SoundChoiceAction.Focus -> soundIdx = a.index
+            is SoundChoiceAction.Choose -> {
+                // The picker closes on the choice, as on an audio track: the Speakers button appearing (or going) is the answer.
+                soundLevel = false
+                pickerOpen = false
+                dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.chooser?.chooseSpeaker(a.castDeviceId)
+            }
+            SoundChoiceAction.Back -> soundLevel = false
+            SoundChoiceAction.Nothing -> {}
+        }
+    }
+
     /** Opens the picker on level 1, on the group that holds the live selection of the current tab. */
     fun openPicker() {
         pickerOpen = true
         pickerLevel = 0
+        soundLevel = false
         val currentFlat = if (pickerTab == 0) shownAudioNow else shownSubNow
         pickerIdx = pickerGroups.indexOfFirst { g -> g.versions.any { it.flatIndex == currentFlat } }.coerceAtLeast(0)
     }
@@ -711,6 +741,13 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     // nothing on screen distinguishing "applied, still open" from "didn't take", a many-version language felt broken next
     // to a one-version language, which dismisses on the same press).
     fun pickerSelect() {
+        if (soundLevel) { soundKey(TvKey.OK); wake(); return }
+        if (onSoundRow()) {
+            soundLevel = true
+            soundIdx = soundLevelRows().indexOfFirst { it.selected }.coerceAtLeast(0)
+            wake()
+            return
+        }
         val group = pickerGroups.getOrNull(pickerIdx) ?: return
         if (pickerLevel == 0 && group.versions.size > 1) {
             pickerLevel = 1
@@ -729,7 +766,8 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     // R195 §D — Back in level 2 returns to level 1 (must NOT close the picker); level 1 closes it, unchanged from
     // pre-R195.
     fun pickerBack() {
-        if (pickerLevel == 1) pickerLevel = 0 else pickerOpen = false
+        if (soundLevel) soundLevel = false
+        else if (pickerLevel == 1) pickerLevel = 0 else pickerOpen = false
         wake()
     }
 
@@ -739,6 +777,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     fun pickerTapTab(tab: Int) {
         pickerTab = tab
         pickerLevel = 0
+        soundLevel = false
         pickerIdx = if (tab == 2) {
             bk.videoVersions.indexOfFirst { it.current }.coerceAtLeast(0)
         } else if (tab == 0) {
@@ -1384,7 +1423,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             epRailOpen -> focusedEpIdx = (focusedEpIdx - 1).coerceAtLeast(0)
             // R195 §D — switching tab always resets to level 1, focused on whichever group currently contains the live
             // selection.
-            pickerOpen -> pickerTapTab(if (pickerTab == 2) 1 else 0)   // phase 314c — Picture sits right of Subtitles
+            pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab == 2) 1 else 0)   // phase 314c — Picture sits right of Subtitles
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos - scrubStep()).coerceAtLeast(0L)
@@ -1392,7 +1431,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             // R363 (review item 3) — Left/Right on the pill do nothing (it is not in the order).
             focus == PlFocus.SKIP_INTRO -> {}
             else -> {
-                val order = transportOrder(resolvedNextEpisodeId != null, TvSpeakers.available, player.pictureInPictureAvailable(), PlayerFullscreen.available)
+                val order = transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
                 val idx = order.indexOf(focus)
                 if (idx > 0) focus = order[idx - 1]
             }
@@ -1407,14 +1446,14 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         if (!revealOnly) when {
             nextUpVisible -> nuFocus = NuFocus.STAY
             epRailOpen -> episodes?.let { focusedEpIdx = (focusedEpIdx + 1).coerceAtMost(it.size - 1) }
-            pickerOpen -> pickerTapTab(if (pickerTab >= 1 && bk.videoVersions.size >= 2) 2 else 1)   // phase 314c
+            pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab >= 1 && bk.videoVersions.size >= 2) 2 else 1)   // phase 314c
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos + scrubStep()).coerceAtMost(durationMs)
             }
             focus == PlFocus.SKIP_INTRO -> {}   // R363 (review item 3)
             else -> {
-                val order = transportOrder(resolvedNextEpisodeId != null, TvSpeakers.available, player.pictureInPictureAvailable(), PlayerFullscreen.available)
+                val order = transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
                 val idx = order.indexOf(focus)
                 if (idx < order.lastIndex) focus = order[idx + 1]
             }
@@ -1431,7 +1470,8 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         else if (!revealOnly) when {
             epRailOpen -> { epRailOpen = false; scheduleHide() }
             // R195 §D — Up/Down moves within whichever level is active.
-            pickerOpen -> if (pickerLevel == 1) { if (pickerVersionIdx > 0) pickerVersionIdx-- }
+            pickerOpen -> if (soundLevel) soundKey(TvKey.UP)
+                          else if (pickerLevel == 1) { if (pickerVersionIdx > 0) pickerVersionIdx-- }
                           else { if (pickerIdx > 0) pickerIdx-- }
             nextUpVisible -> {}
             // R363 (FR-R363-1) — the seek bar, Audio & Subs and Next reach the pill above them.
@@ -1448,11 +1488,14 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         if (!revealOnly) when {
             nextUpVisible -> {}
             epRailOpen -> {}
-            pickerOpen -> if (pickerLevel == 1) {
+            pickerOpen -> if (soundLevel) soundKey(TvKey.DOWN)
+            else if (pickerLevel == 1) {
                 val vsize = pickerGroups.getOrNull(pickerIdx)?.versions?.size ?: 1
                 if (pickerVersionIdx < vsize - 1) pickerVersionIdx++
             } else {
-                if (pickerIdx < pickerGroups.size - 1) pickerIdx++
+                // DEB-8494 — one row further than the languages when *Sound plays on* ends the audio list.
+                val last = if (pickerTab == 0 && soundRowOn) pickerGroups.size else pickerGroups.size - 1
+                if (pickerIdx < last) pickerIdx++
             }
             focus == PlFocus.SEEK_BAR -> {
                 if (scrubbing) commitScrub()

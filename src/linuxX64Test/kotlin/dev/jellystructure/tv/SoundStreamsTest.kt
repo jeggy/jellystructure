@@ -157,7 +157,8 @@ class SoundStreamsTest {
         assertEquals("[\"speaker_sound\"]", serverFeaturesJson(serverFeatures(receiverAnswersSoundSync = true)))
         assertTrue(serverFeatures(receiverAnswersSoundSync = false).isEmpty())
         assertEquals("[]", serverFeaturesJson(emptyList()))
-        // Slice 2 ships the receiver's half and flips this; until it does, no TV may be offered a speaker.
+        // Slice 4 (the TV's panel) is what announces it: the receiver's half shipped with slice 2.
+        assertTrue(BUNDLED_RECEIVER_ANSWERS_SOUND_SYNC)
         assertEquals(BUNDLED_RECEIVER_ANSWERS_SOUND_SYNC, SERVER_FEATURE_SPEAKER_SOUND in serverFeatures())
     }
 }

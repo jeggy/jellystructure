@@ -12,6 +12,7 @@ import dev.jellystructure.shared.RaviloHeaders
 import dev.jellystructure.shared.raviloVersion
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
 // R146: ids per /api/tv/playstate request. 100 × ~33 chars ≈ 3.3 KB — well under the Ktor CIO
@@ -121,6 +122,16 @@ class TvApiClient(
         r.assertSuccess()
         json.parseToJsonElement(r.bodyAsText()).jsonObject["version"]?.jsonPrimitive?.content?.trim()?.ifBlank { null }
     }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+
+    /**
+     * DEB-8494 (FR-12) — the `features` of `GET /api/health` (public, no token): what the server announces it can do. A server older than
+     * the field, a failed read and a body that is not ours are all `emptySet()`, so a feature is on only when the server said so.
+     */
+    suspend fun serverFeatures(): Set<String> = runCatching {
+        val r = client.get("$baseUrl/api/health") { identify() }
+        r.assertSuccess()
+        json.parseToJsonElement(r.bodyAsText()).jsonObject["features"]?.jsonArray?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }?.toSet().orEmpty()
+    }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptySet() }
 
     /**
      * DEB-5850 (FR-7) — is there a server here: `GET /api/health` answers 200 with `"status":"ok"` in its JSON body, as the Samsung app's own setup checks

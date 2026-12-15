@@ -2258,6 +2258,11 @@ fun RaviloApp(
         }
         // R378 (FR-R378-1) — and looks for Cast devices only while it is on screen (R293) and the server names a receiver app.
         LaunchedEffect(appOnScreen, castAppId) { dev.jellystructure.ravilo.ui.seams.platformTvCastRelay()?.discover(castAppId, appOnScreen) }
+        // DEB-8494 (FR-12) — a TV offers a film's sound on a speaker only where the server announced it (`/api/health` features), read once the config has said the server is there.
+        LaunchedEffect(apiClient, castAppId) {
+            if (isTvPlatform && castAppId != null) dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.setCapable(
+                dev.jellystructure.shared.tv.SERVER_FEATURE_SPEAKER_SOUND in apiClient.serverFeatures())
+        }
         // R371 (review item 5) — while this app holds a music cast, the group's rooms and their levels, on change (polled:
         // MediaRouter2 says nothing when a member's level moves on the speaker itself).
         LaunchedEffect(Unit) {
@@ -4147,6 +4152,13 @@ fun RaviloApp(
                     dev.jellystructure.ravilo.ui.screens.TvSpeakers.sessionId = t?.id
                     dev.jellystructure.ravilo.ui.screens.TvSpeakers.available = t != null
                     if (t == null) dev.jellystructure.ravilo.ui.screens.TvSpeakers.open = false
+                }
+            }
+            // DEB-8494 (FR-1) — the Speakers button follows the film's sound: it shows while the sound is on a speaker and goes when it is back on the TV.
+            LaunchedEffect(Unit) {
+                dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.place.collect { p ->
+                    dev.jellystructure.ravilo.ui.screens.TvSpeakers.filmPlace = p
+                    if (p == null && !dev.jellystructure.ravilo.ui.screens.TvSpeakers.available) dev.jellystructure.ravilo.ui.screens.TvSpeakers.open = false
                 }
             }
             LaunchedEffect(stack.lastOrNull()) { if (stack.lastOrNull() !is Dest.Player) dev.jellystructure.ravilo.ui.screens.TvSpeakers.open = false }
