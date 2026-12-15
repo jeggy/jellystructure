@@ -294,6 +294,8 @@ internal sealed class Dest {
          *  null for every other seed source (row/kind/channel). */
         val personRoleLine: String? = null,
         val personTmdbId: Int? = null,
+        /** DEB-8695 (DEB-8652, FR-1) — the person's `w185` photo, as the face the viewer tapped drew it; the page draws it at once. */
+        val personImageUrl: String? = null,
         /** R253 (FR-R253-2) — the row's own order (225's `Row.sort_by`/`sort_descending`), so the page OPENS
          *  in it. An initial value only; null = R187's default. The pin list never reaches the client. */
         val sortBy: String? = null,
@@ -1168,6 +1170,7 @@ fun RaviloApp(
                 displayName = displayName,
                 personRoleLine = person.role,
                 personTmdbId = personTmdbId,
+                personImageUrl = person.imageUrl,
             ))
         }
 
@@ -2994,6 +2997,7 @@ fun RaviloApp(
                     onSearch = { push(Dest.Search(dest.displayName)) },
                     onItemSelect = { openDetail(it, dest.displayName) },
                     personRoleLine = dest.personRoleLine,
+                    personImageUrl = dest.personImageUrl,
                     onRequestSelect = dest.personTmdbId?.let { { e: dev.jellystructure.shared.tv.DiscoverEntry ->
                         push(Dest.DiscoverItem(if (e.entry.mediaKind == MediaKind.SERIES) "tv" else "movie", e.entry.tmdbId, dest.displayName))
                     } },

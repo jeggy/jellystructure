@@ -1088,6 +1088,70 @@
   "music.see_all": "Se alle",
   "music.more": "Mere",
   "music.less": "Mindre",
+  "person.born": {
+    "text": "Født {date}",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.died": {
+    "text": "Død {date}",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.died_aged": {
+    "text": "Død {date} ({age} år)",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.date": {
+    "text": "{day}. {month} {year}",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.1": {
+    "text": "januar",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.2": {
+    "text": "februar",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.3": {
+    "text": "marts",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.4": {
+    "text": "april",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.5": {
+    "text": "maj",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.6": {
+    "text": "juni",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.7": {
+    "text": "juli",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.8": {
+    "text": "august",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.9": {
+    "text": "september",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.10": {
+    "text": "oktober",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.11": {
+    "text": "november",
+    "note": "Draft Danish — review before release. "
+  },
+  "person.month.12": {
+    "text": "december",
+    "note": "Draft Danish — review before release. "
+  },
   "music.videos": "Videoer",
   "music.albums": "Album",
   "music.singles": "Singler og EP’er",

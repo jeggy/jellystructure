@@ -1163,6 +1163,70 @@
   "music.see_all": "See all",
   "music.more": "More",
   "music.less": "Less",
+  "person.born": {
+    "text": "Born {date}",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — The person page's born line; {date} is person.date. Faroese abbreviates (f.) because føddur/fødd take the person's gender."
+  },
+  "person.died": {
+    "text": "Died {date}",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — The died line when TMDB gives no birthday, so no age."
+  },
+  "person.died_aged": {
+    "text": "Died {date} (aged {age})",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — The died line with the age at death; {age} is whole years."
+  },
+  "person.date": {
+    "text": "{day} {month} {year}",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — A person's birth or death date, with the full month name from person.month.*."
+  },
+  "person.month.1": {
+    "text": "January",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — A full month name, 1 = January, for person.date."
+  },
+  "person.month.2": {
+    "text": "February",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.3": {
+    "text": "March",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.4": {
+    "text": "April",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.5": {
+    "text": "May",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.6": {
+    "text": "June",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.7": {
+    "text": "July",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.8": {
+    "text": "August",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.9": {
+    "text": "September",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.10": {
+    "text": "October",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.11": {
+    "text": "November",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
+  "person.month.12": {
+    "text": "December",
+    "note": "DEB-8695 (DEB-8652, FR-2.3) — "
+  },
   "music.videos": "Videos",
   "music.albums": "Albums",
   "music.singles": "Singles & EPs",

@@ -43,6 +43,12 @@ import dev.jellystructure.ravilo.ui.components.TriangleGlyph
 import dev.jellystructure.ravilo.ui.components.GlyphDirection
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.flow.first
 import dev.jellystructure.ravilo.ui.components.LoadErrorState
 import dev.jellystructure.ravilo.ui.components.LoadErrorKind
 import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
@@ -174,6 +180,12 @@ data class MaturityRange(val from: Int? = null, val upTo: Int? = null) {
     }
 }
 
+/** DEB-8695 (DEB-8652, FR-6) — the person page's profile request: running, or over with the answer or without one. */
+sealed class PersonProfileState {
+    data object Loading : PersonProfileState()
+    data class Done(val profile: dev.jellystructure.shared.tv.PersonProfile?) : PersonProfileState()
+}
+
 sealed class SeededBrowseState {
     data object Loading : SeededBrowseState()
     data class Loaded(val items: List<BrowseCard>) : SeededBrowseState()
@@ -213,6 +225,20 @@ class SeededBrowseStore(
     val state: StateFlow<SeededBrowseState> = _state.asStateFlow()
     private val _seerrOverflow = MutableStateFlow<List<dev.jellystructure.shared.tv.DiscoverEntry>>(emptyList())
     val seerrOverflow: StateFlow<List<dev.jellystructure.shared.tv.DiscoverEntry>> = _seerrOverflow.asStateFlow()
+    private val _profile = MutableStateFlow<PersonProfileState>(PersonProfileState.Loading)
+    /** DEB-8695 (DEB-8652, FR-6) — who the person is; [PersonProfileState.Done] with a null profile is every way of not having it. */
+    val profile: StateFlow<PersonProfileState> = _profile.asStateFlow()
+    private var profileJob: Job? = null
+    /** DEB-8695 (FR-3, FR-6) — fetched by the handset's profile only (the TV keeps DEB-7398's header until its pick), once per
+     *  kept store: an answer stays across a Back, a failure or a `404` is tried again on the next visit and never shows text. */
+    fun loadProfile() {
+        val pid = personTmdbId ?: return
+        if ((_profile.value as? PersonProfileState.Done)?.profile != null || profileJob?.isActive == true) return
+        profileJob = scope.launch {
+            val p = runCatching { apiClient.personProfile(pid) }.getOrNull()
+            _profile.value = PersonProfileState.Done(p)
+        }
+    }
     val gridState = browseLazyGridState()
     val facetBarState = LazyListState()
     /** R362 (FR-R362-1) — the facet-bar chip last focused (a facet's name, `"reset"` or `"sort"`): Down from the app
@@ -472,6 +498,8 @@ fun SeededBrowseScreen(
     onItemSelect: (MediaCard) -> Unit,
     // R190 §B — the role/department meta line under the title, for a person seed only (FR-RV-PPL1-3).
     personRoleLine: String? = null,
+    /** DEB-8695 (DEB-8652, FR-1) — the person's `w185` photo, carried in from the face that was tapped; null draws the initial. */
+    personImageUrl: String? = null,
     // R190 §C — opens the existing Seerr request flow for an overflow-row tile; null when this page
     // isn't a person seed (the row itself is hidden then too, see [SeededBrowseStore.seerrOverflow]).
     onRequestSelect: ((dev.jellystructure.shared.tv.DiscoverEntry) -> Unit)? = null,
@@ -555,6 +583,21 @@ fun SeededBrowseScreen(
     // around a poster on a touch screen. Found on the Pixel 9. Selection on a phone is never carried
     // by focus; the bar's own pill carries it.
     val handsetLayout = LocalHandset.current
+    // DEB-8695 (DEB-8652, FR-5) — P2 · Compact is the handset's person page; every other layout keeps DEB-7398's one line until the TV's pick.
+    val compactProfile = handsetLayout && store.personTmdbId != null
+    val profileState by store.profile.collectAsState()
+    val collapse = remember(store) { ProfileCollapse() }
+    val space = remember(store) { ProfileSpace(resolvedAtStart = profileState is PersonProfileState.Done) }
+    var bioOpen by remember(store) { mutableStateOf(false) }
+    LaunchedEffect(store, compactProfile) { if (compactProfile) store.loadProfile() }
+    // FR-4 (phone) — the space settles only if the viewer has not scrolled or touched; either one keeps it for the visit.
+    LaunchedEffect(profileState is PersonProfileState.Done) { if (profileState is PersonProfileState.Done) space.resolved() }
+    LaunchedEffect(store, compactProfile) {
+        if (!compactProfile) return@LaunchedEffect
+        snapshotFlow { collapse.offset < 0f || gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0 }
+            .first { it }
+        space.touch()
+    }
     // R361 — whether this arrival is a Back-return to an opened tile (read once: the grid spends the key).
     val returning = remember(store) { store.focusItemKey != null }
     LaunchedEffect(Unit) {
@@ -580,22 +623,36 @@ fun SeededBrowseScreen(
 
     Box(
         modifier = Modifier.fillMaxSize().background(colors.background)
+            .then(if (compactProfile) Modifier.pointerInput(space) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        if (e.type == PointerEventType.Press || e.type == PointerEventType.Scroll) space.touch()
+                    }
+                }
+            } else Modifier)
             .backToTopOnBack(
-                atTop = { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 },
+                atTop = { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 && collapse.offset == 0f },
                 onBackToTop = {
                     scope.launch {
+                        collapse.reset()
                         runCatching { gridState.animateScrollToItem(0) }
                         runCatching { navBarFR.requestFocus() }
                     }
                 },
             ),
     ) {
-        Column(Modifier.fillMaxSize().padding(top = RaviloDimens.appBarHeight + 24.dp)) {
+        Column(Modifier.fillMaxSize().padding(top = RaviloDimens.appBarHeight + 24.dp)
+            .then(if (compactProfile) Modifier.nestedScroll(collapse.connection) else Modifier)) {
             // DEB-7459 (DEB-7398, FR-1..FR-5, FR-8) — breadcrumb, title, role and count on one line (B · Split).
             val count = (state as? SeededBrowseState.Loaded)?.let { sortedFiltered(store, it.items).size }
-            BrowseHeader(
-                title = title, breadcrumb = breadcrumb,
-                role = listOfNotNull(personRoleLine, subtitle).joinToString(" · ").ifBlank { null },
+            val role = listOfNotNull(personRoleLine, subtitle).joinToString(" · ").ifBlank { null }
+            if (compactProfile) PersonCompactProfile(
+                name = title, breadcrumb = breadcrumb, role = role, count = count, loadingCount = state is SeededBrowseState.Loading,
+                carriedImageUrl = personImageUrl, state = profileState, holding = space.holding, onMore = { bioOpen = true },
+                modifier = Modifier.collapsing(collapse),
+            ) else BrowseHeader(
+                title = title, breadcrumb = breadcrumb, role = role,
                 count = count, loading = state is SeededBrowseState.Loading,
             )
             Spacer(Modifier.height(if (handsetLayout) 12.dp else 16.dp))
@@ -718,6 +775,11 @@ fun SeededBrowseScreen(
             scrolled = barScrolled,
             collapsed = barCollapsed,
         )
+        if (compactProfile) {
+            // FR-5 — Back closes the sheet first; the page under it does not move.
+            PlatformBackHandler(enabled = bioOpen) { bioOpen = false }
+            PersonBioSheet(open = bioOpen, name = title, biography = (profileState as? PersonProfileState.Done)?.profile?.biography, onClose = { bioOpen = false })
+        }
     }
 }
 

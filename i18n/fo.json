@@ -1088,6 +1088,70 @@
   "music.see_all": "Sí øll",
   "music.more": "Meira",
   "music.less": "Minni",
+  "person.born": {
+    "text": "f. {date}",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.died": {
+    "text": "d. {date}",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.died_aged": {
+    "text": "d. {date} ({age} ár)",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.date": {
+    "text": "{day}. {month} {year}",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.1": {
+    "text": "januar",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.2": {
+    "text": "februar",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.3": {
+    "text": "mars",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.4": {
+    "text": "apríl",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.5": {
+    "text": "mai",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.6": {
+    "text": "juni",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.7": {
+    "text": "juli",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.8": {
+    "text": "august",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.9": {
+    "text": "september",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.10": {
+    "text": "oktober",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.11": {
+    "text": "november",
+    "note": "Draft Faroese — review before release. "
+  },
+  "person.month.12": {
+    "text": "desember",
+    "note": "Draft Faroese — review before release. "
+  },
   "music.videos": "Sjónbond",
   "music.albums": "Fløgur",
   "music.singles": "Singlar og EP",
