@@ -206,7 +206,9 @@ if (!(picked.length === 1 && picked[0] === vs[1])) { console.log('FAIL: a fallin
   let made = 0;
   class Player { constructor() { made++; } getConfiguration() { return { adaptationSetCriteriaFactory: () => new Stock() }; } destroy() { return Promise.resolve(); } }
   const prior = global.shaka;
-  global.shaka = { abr: prior.abr, Player, media: { AdaptationSet }, util: { MimeUtils: { splitCodecs: split, getCodecBase: base } } };
+  // DEB-8768: CAF's Shaka 4.15.56 exports no AdaptationSet and no MimeUtils; the criteria wrapper must work without them (the stock
+  // criteria here still use their own, the way Shaka's internals do).
+  global.shaka = { abr: prior.abr, Player };
   const audio = { mimeType: 'video/mp2t', codecs: 'mp4a.40.2', channelsCount: 2 };
   const mkr = (bw, mimeType, codecs) => ({ bandwidth: bw, video: { mimeType, codecs }, audio, language: 'en' });
   const start = mkr(6192000, 'video/mp2t', 'hvc1.2.4.L93.B0');
@@ -220,11 +222,19 @@ if (!(picked.length === 1 && picked[0] === vs[1])) { console.log('FAIL: a fallin
   if (!nC.some((n) => n.startsWith('309 abr: kept 3 rung(s)'))) { console.log('FAIL: no line said the rungs were kept:', nC.join(' / ')); ok = false; }
   eval(criteria)(() => {}, state); factory();
   if (made !== 1) { console.log('FAIL: the stock criteria were read from a throwaway player more than once per page:', made); ok = false; }
-  // a list that was whole stays whole (no new set), and a Shaka without the pieces leaves the stock criteria alone
+  // a list that was whole stays whole (no new set)
   const whole = [start, mkr(2442000, 'video/mp2t', 'hvc1.2.4.L90.B0')];
   if ([...factory().create(whole).values()].length !== 2) { console.log('FAIL: a whole list lost a rung'); ok = false; }
+  // no Player to read the stock criteria from: the wrapper's own grouping keeps the ladder, drops other codecs/languages, says so
   global.shaka = { abr: prior.abr };
-  const nH = []; if (eval(criteria)((n) => nH.push(n), {}) !== null || !nH.length) { console.log('FAIL: a Shaka without AdaptationSet must give null and say so'); ok = false; }
+  const nH = []; const own = eval(criteria)((n) => nH.push(n), {})();
+  own.configure({ language: 'en' });
+  const gotH = [...own.create([start, ...rest, other, mono]).values()].map((v) => v.bandwidth);
+  if (gotH.join() !== '6192000,30192000,12192000,2442000') { console.log('FAIL: without a stock the ladder was not kept as one set:', gotH.join()); ok = false; }
+  if (!nH.some((n) => n.startsWith('309 abr: kept 3 rung(s)'))) { console.log('FAIL: no kept line without a stock:', nH.join(' / ')); ok = false; }
+  // no shaka at all: null, and it says so
+  delete global.shaka;
+  const nI = []; if (eval(criteria)((n) => nI.push(n), {}) !== null || !nI.length) { console.log('FAIL: no shaka must give null and say so'); ok = false; }
   global.shaka = prior;
 }
 console.log(ok ? 'PASS' : 'FAILED', '|', notes.filter(n => n.includes('step')).join(' / '));

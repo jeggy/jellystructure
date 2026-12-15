@@ -90,10 +90,12 @@ internal object ReceiverAbr {
     private var say: (String) -> Unit = {}
 
     /**
-     * DEB-8547 (DEB-4541, FR-7) — the `adaptationSetCriteriaFactory` to put in `shakaConfig`, or null when this framework build's
-     * Shaka does not export what the wrapper needs (Shaka's own criteria then run, as before).
+     * DEB-8547 (DEB-4541, FR-7) — the `adaptationSetCriteriaFactory` to put in `shakaConfig`, or null when there is no `shaka` at all
+     * (Shaka's own criteria then run, as before). DEB-8768: CAF's Shaka 4.15.56 exports neither `AdaptationSet` nor `MimeUtils`, so the
+     * wrapper's first version (which needed both) never installed on a Chromecast; it now needs only `shaka`, takes the stock criteria
+     * from a throwaway `shaka.Player` when there is one, and has its own language-and-codec grouping when there is not.
      *
-     * Measured on Shaka 4.16 (`scripts/receiver/ts-ladder-measure.mjs`) and on a Chromecast (DEB-7942): on a TS master Shaka keeps
+     * Measured on Shaka 4.15.56 and 4.16 (`scripts/receiver/ts-ladder-measure.mjs`) and on a Chromecast (DEB-7942): on a TS master Shaka keeps
      * only the start rung. The start rung's media playlist is the one loaded, and a loaded TS stream is `video/mp2t`, while a rung
      * not yet loaded still carries Shaka's guessed `video/mp4`. A device without MSE `changeType` (every Chromecast) uses the RELOAD
      * codec strategy, whose `AdaptationSet` refuses to adapt between two mime types, so it drops every rung but the loaded one
@@ -113,44 +115,77 @@ internal object ReceiverAbr {
 
 private const val CRITERIA = """(function (note, state) {
   var S = (typeof shaka !== 'undefined') ? shaka : null;
-  var A = S && S.media && S.media.AdaptationSet, M = S && S.util && S.util.MimeUtils;
-  // The compiled Shaka exports AdaptationSet and MimeUtils but not its PreferenceBasedCriteria, so the stock criteria are taken from
-  // the configuration of a throwaway player (once per page) and wrapped; nothing below runs when any piece is missing.
-  if (!S || !S.Player || !A || typeof A.areAdaptable !== 'function' || !M || typeof M.splitCodecs !== 'function' || typeof M.getCodecBase !== 'function') {
-    note('309 abr: no AdaptationSet/MimeUtils here; Shaka picks the rungs alone');
-    return null;
-  }
+  // The receiver's Shaka (CAF's, 4.15.56) exports neither AdaptationSet nor MimeUtils (DEB-8552), so the wrapper uses neither: the stock
+  // criteria are taken from the configuration of a throwaway player (once per page) when this build has a Player to ask, and the
+  // adaptable-rung rule is written out below. The result only has to answer values(), which is all Shaka calls on it.
+  if (!S) { note('309 abr: no shaka here; Shaka picks the rungs alone'); return null; }
   if (!state.tried) {
     state.tried = true;
     var p = null;
     try {
-      p = new S.Player();
-      var f = p.getConfiguration().adaptationSetCriteriaFactory;
-      if (typeof f === 'function') state.stock = f;
+      if (typeof S.Player === 'function') {
+        p = new S.Player();
+        var f = p.getConfiguration().adaptationSetCriteriaFactory;
+        if (typeof f === 'function') state.stock = f;
+      }
     } catch (e) { note('309 abr: stock criteria unreadable: ' + e); }
     try { if (p) Promise.resolve(p.destroy()).catch(function () {}); } catch (e) { /* a probe player only */ }
+    note('309 abr: criteria stock=' + (state.stock ? 'read' : 'none') + ' player=' + (typeof S.Player) + ' media=' + (typeof (S.media && S.media.AdaptationSet)) + ' util=' + (typeof (S.util && S.util.MimeUtils)));
   }
   var stock = state.stock;
-  if (!stock) { note('309 abr: no stock adaptationSetCriteriaFactory here; Shaka picks the rungs alone'); return null; }
-  // The same base codecs, whatever the mime type says: the one check RELOAD's AdaptationSet makes that a not-yet-loaded rung fails.
-  function bases(s) { return M.splitCodecs(s.codecs || '').map(M.getCodecBase).sort().join(','); }
-  function sameCodecs(a, b) { return !a || !b ? !a === !b : bases(a) === bases(b); }
+  // The base codecs, whatever the mime type says: a rung not loaded yet carries Shaka's guessed video/mp4 while the loaded TS rung is
+  // video/mp2t, and RELOAD's AdaptationSet refuses to adapt between the two. Everything else AdaptationSet.areAdaptable checks is kept.
+  function bases(s) {
+    return String((s && s.codecs) || '').split(',').map(function (c) { return c.trim().split('.')[0]; }).filter(Boolean).sort().join(',');
+  }
+  function same(a, b) { return String((a || []).slice().sort()) === String((b || []).slice().sort()); }
+  function adaptable(r, v) {
+    if (!!r.audio !== !!v.audio || !!r.video !== !!v.video || r.language !== v.language) return false;
+    if (r.audio) {
+      var x = r.audio, y = v.audio;
+      if (((!x.channelsCount || !y.channelsCount || x.channelsCount > 2 || y.channelsCount > 2) && x.channelsCount !== y.channelsCount) ||
+          x.spatialAudio !== y.spatialAudio || x.groupId !== y.groupId || !same(x.roles, y.roles) || bases(x) !== bases(y)) return false;
+    }
+    if (r.video && (!same(r.video.roles, v.video.roles) || bases(r.video) !== bases(v.video))) return false;
+    return true;
+  }
   var said = {}, saidN = 0;
+  function sayKept(root, extra) {
+    var text = extra.map(function (v) { return v.bandwidth + ':' + ((v.video && v.video.mimeType) || '?') + '!=' + ((root.video && root.video.mimeType) || '?'); }).join(' ');
+    if (!said[text] && saidN < 4) { said[text] = true; saidN++; note('309 abr: kept ' + extra.length + ' rung(s) Shaka dropped for a mime type it had only guessed [' + text + ']'); }
+  }
+  function wrap(set, kept, extra) {
+    var all = kept.concat(extra), w = Object.create(set);
+    w.values = function () { return all.values(); };
+    return w;
+  }
+  // With no stock criteria to wrap: the first variant's language (or the configured one) and everything adaptable to it.
+  function own() {
+    var cfg = {};
+    return {
+      configure: function (c) { cfg = c || {}; },
+      create: function (variants) {
+        var want = String(cfg.language || '').split('-')[0].toLowerCase();
+        var root = (want && variants.filter(function (v) { return String(v.language || '').split('-')[0].toLowerCase() === want; })[0]) || variants[0];
+        var kept = root ? variants.filter(function (v) { return v === root || adaptable(root, v); }) : [];
+        var odd = kept.filter(function (v) { return v !== root && v.video && root.video && v.video.mimeType !== root.video.mimeType; });
+        if (odd.length) sayKept(root, odd);
+        return { values: function () { return kept.values(); } };
+      }
+    };
+  }
   return function () {
-    var c = stock.apply(null, arguments);
+    var c = stock ? stock.apply(null, arguments) : own();
     var create = c.create;
     c.create = function (variants) {
       var set = create.apply(c, arguments);
       try {
         var kept = Array.from(set.values()), root = kept[0];
         if (!root) return set;
-        var extra = (variants || []).filter(function (v) {
-          return kept.indexOf(v) < 0 && sameCodecs(root.video, v.video) && sameCodecs(root.audio, v.audio) && A.areAdaptable(root, v, false);
-        });
+        var extra = (variants || []).filter(function (v) { return kept.indexOf(v) < 0 && adaptable(root, v); });
         if (!extra.length) return set;
-        var text = extra.map(function (v) { return v.bandwidth + ':' + ((v.video && v.video.mimeType) || '?') + '!=' + ((root.video && root.video.mimeType) || '?'); }).join(' ');
-        if (!said[text] && saidN < 4) { said[text] = true; saidN++; note('309 abr: kept ' + extra.length + ' rung(s) Shaka dropped for a mime type it had only guessed [' + text + ']'); }
-        return new A(root, kept.concat(extra), false);
+        sayKept(root, extra);
+        return wrap(set, kept, extra);
       } catch (e) { return set; }
     };
     return c;

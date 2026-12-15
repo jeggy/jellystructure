@@ -5,7 +5,8 @@
 // `abrFactory` that records every `setVariants` list with the per-stream fields `AdaptationSet.canTransitionBetween_` compares
 // (mimeType, codecs), so the cause is read, not guessed. Three runs are printed: Shaka's defaults (desktop Chromium has MSE
 // `changeType`, so it picks the SMOOTH codec strategy and keeps the ladder), RELOAD (what a Chromecast uses: the ladder is cut
-// to the start rung), and RELOAD with ReceiverAbr.kt's own CRITERIA wrapper installed (the fix: the ladder is kept).
+// to the start rung), and RELOAD with ReceiverAbr.kt's own CRITERIA wrapper installed (the fix: the ladder is kept), run against a `shaka` namespace without
+// AdaptationSet/MimeUtils, as CAF's Shaka 4.15.56 has it (DEB-8768). Run it against the unpacked 4.15.56 package (`npm pack shaka-player@4.15.56`).
 //
 // The fixture is synthetic (H.264 video-only + AAC, `.ts` segments, the same segments behind every rung): the question is the
 // master's shape and what Shaka does with it, not the codecs.
@@ -68,7 +69,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage();
 const results = [];
 const RELOAD = { mediaSource: { codecSwitchingStrategy: 'reload' } };
-for (const [label, config, fixed] of [['default', {}, false], ['reload', RELOAD, false], ['reload + CRITERIA', RELOAD, true]]) {
+for (const [label, config, fixed] of [['default', {}, false], ['reload', RELOAD, false], ['reload + CRITERIA', RELOAD, true], ['reload + CRITERIA, no Player to read the stock from', RELOAD, 'own']]) {
   await page.goto(base + '/');
   results.push({ label, ...(await page.evaluate(async ([url, cfg, criteria]) => {
     const out = { shaka: shaka.Player.version, lists: [], errors: [], notes: [] };
@@ -84,7 +85,14 @@ for (const [label, config, fixed] of [['default', {}, false], ['reload', RELOAD,
     await player.attach(video);
     player.configure(cfg);
     player.configure('abrFactory', () => new Probe());
-    if (criteria) player.configure('adaptationSetCriteriaFactory', (0, eval)(criteria)((n) => out.notes.push(n), {}));
+    if (criteria) {
+      // DEB-8768: CAF's Shaka (4.15.56) exports no AdaptationSet and no MimeUtils, so the wrapper runs against a namespace that has
+      // neither: only what the receiver's ABR wrapper already relies on (Player, abr).
+      const caf = criteria.own ? { abr: shaka.abr } : { Player: shaka.Player, abr: shaka.abr };
+      const made = new Function('shaka', 'return ' + criteria.src)(caf)((n) => out.notes.push(n), {});
+      if (made) player.configure('adaptationSetCriteriaFactory', made);
+      else out.notes.push('NOT INSTALLED');
+    }
     player.addEventListener('error', (e) => out.errors.push(`${e.detail.code}`));
     try { await player.load(url); await new Promise((r) => setTimeout(r, 4000)); } catch (e) { out.loadError = `${e.code}`; }
     out.tracks = player.getVariantTracks().map((t) => t.bandwidth);
@@ -99,7 +107,7 @@ for (const [label, config, fixed] of [['default', {}, false], ['reload', RELOAD,
     }
     try { await player.destroy(); } catch (e) { /* teardown is not the measurement */ }
     return out;
-  }, [base + '/master.m3u8', config, fixed ? CRITERIA : null]))});
+  }, [base + '/master.m3u8', config, fixed ? { src: CRITERIA, own: fixed === 'own' } : null]))});
 }
 await browser.close();
 server.close();
@@ -109,7 +117,6 @@ for (const r of results) {
   r.lists.forEach((l, i) => console.log(`  setVariants #${i + 1} (${l.length}): ${l.join('  ')}`));
   r.notes.forEach((n) => console.log('  note: ' + n));
 }
-const fixedRun = results[2];
-const kept = fixedRun.lists.length && fixedRun.lists.every((l) => l.length === RUNGS.length) && fixedRun.playedAfterSwitch > fixedRun.playedAt + 1 && !fixedRun.errors.length;
+const kept = results.slice(2).every((fixedRun) => fixedRun.lists.length && !fixedRun.notes.includes('NOT INSTALLED') && fixedRun.lists.every((l) => l.length === RUNGS.length) && fixedRun.playedAfterSwitch > fixedRun.playedAt + 1 && !fixedRun.errors.length);
 console.log(kept ? 'OK: with CRITERIA every setVariants list keeps all ' + RUNGS.length + ' rungs' : 'FAIL: with CRITERIA a setVariants list lost a rung, or the step down did not play');
 process.exit(kept ? 0 : 1);
