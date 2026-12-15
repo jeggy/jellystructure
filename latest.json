@@ -19,6 +19,11 @@
       "url": "https://github.com/jeggy/jellystructure/releases/download/v1.80/ravilo-linux-x86_64-1.80.flatpak",
       "size": 75016024
     },
+    "mac": {
+      "name": "ravilo-mac-1.80.dmg",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.80/ravilo-mac-1.80.dmg",
+      "size": 96226530
+    },
     "tizen": {
       "name": "ravilo-tizen-1.80.wgt",
       "url": "https://github.com/jeggy/jellystructure/releases/download/v1.80/ravilo-tizen-1.80.wgt",
