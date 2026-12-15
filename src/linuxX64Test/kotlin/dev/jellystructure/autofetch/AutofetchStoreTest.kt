@@ -123,6 +123,8 @@ class AutofetchStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS monitor_token", 0)
         // …and DEB-8550's 108 adds device_stream_record.start_failed_at, which a replay would add twice.
         raw.execute(null, "ALTER TABLE device_stream_record DROP COLUMN start_failed_at", 0)
+        // …and DEB-8694's 109 creates person_profile.
+        raw.execute(null, "DROP TABLE IF EXISTS person_profile", 0)
         raw.execute(null, "PRAGMA user_version = $MIGRATION_ROBOTS", 0)
         raw.close()
         val again = AutofetchStore(createDatabase(path))

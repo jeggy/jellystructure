@@ -94,6 +94,8 @@ class MusicEditionsStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS music_lidarr_tagged", 0)
         // …and DEB-8533's 107 creates monitor_token (its index goes with it).
         raw.execute(null, "DROP TABLE IF EXISTS monitor_token", 0)
+        // …and DEB-8694's 109 creates person_profile.
+        raw.execute(null, "DROP TABLE IF EXISTS person_profile", 0)
         raw.execute(null, "PRAGMA user_version = ${MIGRATION_305}", 0)
         raw.close()
 
