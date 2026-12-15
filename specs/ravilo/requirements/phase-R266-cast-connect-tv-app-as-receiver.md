@@ -7,39 +7,22 @@
 > Connect receiver, sets the one sender flag that permits it, and keeps R245's remote identical
 > whichever receiver answered.
 
-## Status
+## Scope
 
-`⚠ Partial` — **built 2026-10-05 on `r266-cast-connect`, rebased onto `main` and completed with R380 on 2026-10-08
-(branch `worktree-agent-a97c82f5673ccb803`, not merged)**: the phone's full remote against the TV app (subtitles, audio,
-Next episode, the queue) and the TV's music mode are in; **a film and a music cast were played live on Stue TV** from a
-host-side Cast Connect sender, not yet from a real phone (see *Build notes (2026-10-08)*). Released only with R380.
+Design-authored 2026-09-18, dev-reviewed 2026-09-19 against `main` `b397f5e6`, re-reviewed 2026-10-08; released
+together with R380 (owner decision 2 below: not before the TV app plays a music cast itself).
 
-*The status as first written:* `Planned` — design-authored 2026-09-18, **dev-reviewed 2026-09-19 against `main` `b397f5e6`**, **not
-built, deliberately.** Two of its three open questions are closed below from the review's code
-citations; the build itself is the only remaining phase in this batch that was left alone, and the
-reason is worth stating rather than leaving as a gap.
-
-### Why this one was not built on 2026-09-20
-
-Everything else in the 237/R264–R271 batch was buildable and checkable without hardware. This is not:
-
-- It adds the **Cast Connect SDK** (`play-services-cast-tv`), a `com.google.android.gms.cast.tv.action.LAUNCH`
-  intent filter and a `CastReceiverContext` to the **shipped Android TV build**. That is a manifest and
-  dependency change to the artifact the household actually installs, and this project has already paid
-  once for a release-only failure that no debug build could show
-  (`PlayerScreen`'s `VerifyError` — see `scripts/verify-release-apk-on-art.sh`, which exists because of it).
-- **Nothing about it can be verified without casting from a real phone to the stue TV.** A launch
-  intent that never fires, a `customData` payload the receiver silently ignores, and a correct
-  implementation look identical from here. Building it blind would produce a phase marked built whose
-  only real acceptance criterion had not been attempted — the exact shape phase 246 was written to
-  remove from the advisor.
-- Review item 4 adds a real hazard on top: the TV **already has** a Media3 `MediaSession` (R44,
-  `RaviloPlayerAndroid.kt`, TV-gated), so this is a reconciliation of two competing sessions, not a new
-  one. That is precisely the kind of thing that behaves differently on the device than in a compile.
-
-Nothing else waits on it: 237's admin card shipped without it (its own review carved FR-237-7's status
-line into this phase), and 236 already gives the household a working phone → TV path that does not
-involve Google at all.
+- **What it touches.** The phone sender's `androidReceiverCompatible` flag, and on the **shipped Android TV build** the
+  Cast Connect SDK (`play-services-cast-tv`), the `com.google.android.gms.cast.tv.action.LAUNCH`/`LOAD` intent filters
+  and a `CastReceiverContext`. That is a manifest and dependency change to the artifact the household installs, and
+  this project has paid once for a release-only failure no debug build could show (`PlayerScreen`'s `VerifyError`), so
+  a release carrying it is checked with `scripts/verify-release-apk-on-art.sh`.
+- **Only a device proves it.** A launch intent that never fires, a `customData` payload the receiver silently ignores
+  and a correct implementation look identical from a desk; the acceptance below is a cast from a real phone to a TV.
+- **Two sessions, one player.** The TV already has a Media3 `MediaSession` (R44, `RaviloPlayerAndroid.kt`, TV-gated),
+  so this reconciles two sessions rather than adding one (dev review item 4).
+- **What it does not replace.** 236's phone → TV road and phase 111's hand-off need no Google at all and stay. 237's
+  admin card shipped without this phase; its FR-237-7 status line moved here.
 
 ### Closed from the dev review
 
@@ -51,9 +34,9 @@ involve Google at all.
 - **OQ1 stays open** and is now sharper: its premise was wrong (the TV *does* have a media session), so
   the question is which session wins, not whether to create one.
 
-### The shape it should take when it is built
+### The shape it takes
 
-Per review items 1 and 2, and unchanged by this decision: **Cast Connect carries the launch and the
+Per review items 1 and 2: **Cast Connect carries the launch and the
 transport; the play travels 236's road.** No hand-off redemption — `CastService.redeem` forces a
 `cast-` id, the Chromecast display name and `kind = "cast"`, so redeeming from the TV app would mint a
 second device row for one physical TV and put it under 218's ceiling. The TV is already an enrolled
@@ -508,3 +491,53 @@ Stue TV was withdrawn by the owner mid-session; everything below ran on **Sovev�
   **Fixed 2026-10-09 in R292 (FR-R292-8a):** a return after the screen went off is a start **paused** at the place.
 - **`scripts/verify-release-apk-on-art.sh` not run:** it uninstalls `dev.jellystructure.ravilo`, and every device here
   (both TVs, the Pixel) carries the Play Store build — run it on CI's emulator only.
+
+## Amendment (2026-12-15, DEB-8770) — a cast's play stays the casting viewer's, and a press on the screen it replaced does nothing
+
+**Found by QA on DEB-6504, leg 3 (Soveværelse TV, `.debug` 1.79-56).** Two profiles on the TV, a cast from the first
+viewer's phone, and *OK* on the second viewer's tile on *Who's watching?* close to the LOAD. (1) *OK* about 1.2 s after
+the LOAD: nothing played, the TV ended on the second viewer's Home, and Jellyfin logged a 0.37 s play under the
+**second** viewer. (2) *OK* about 0.25 s before the LOAD: the film played as the casting viewer, but its stop was logged
+under the **second** viewer and the casting viewer's play was never closed. FR-R266-4 already says the TV *"plays
+under that viewer"*. These two FRs say what that means when the TV's active profile moves around the play.
+
+**Why, read from the code (`main` `8748306a6`):**
+- The TV's API client reads its token from `MultiTokenStore.getActive()` each time it sends a request (`RaviloRoot.kt`).
+  So the player's start, progress, stop and played mark go under whichever profile is active when each one is sent,
+  not under the viewer whose play it is.
+- `PlayerStore.stopSession` sends the stop from a coroutine on `exitScope`. The FR-R266-4 switch-back
+  (`RaviloApp.kt`, the `castConnectRestore` effect) runs as soon as the player leaves the top of the stack, so it can
+  switch profiles before that stop goes out. Case (2) then follows from **any** `SWITCH_THEN_PLAY` cast: the press only
+  made the second viewer the TV's own profile. A cast to a TV that is already on another profile should show the same
+  thing with no press at all.
+- The picker's `onProfileSelected` calls `selectProfile` and then `push(Dest.Home)` with no check of what is on top. A
+  choice that lands after the cast's `resetTo(Home)` and `push(Player)` therefore switches the active profile under the
+  just-opened player and pushes Home over it. The player is disposed before its engine starts. That is case (1): a
+  start and a stop under the second viewer, and the cast is lost.
+
+**FR-R266-4a — A cast's play is the casting viewer's from its first report to its last.** The start, every progress
+report, the stop (with its retries), the played mark and the QoE post of a cast's play go out under the casting
+viewer's own token on this TV. That holds whichever profile is active when each one is sent. The switch back to the
+TV's own profile, a picker choice, or anything else that moves the active profile does not move any of them. Any
+per-profile memory the player writes about that play (R181's playback prefs, R292's resume record) is written for the
+casting viewer too. The rule follows the play, not the cast mechanism: a player opened for one viewer reports as that
+viewer until it is closed.
+
+**FR-R266-4b — Once a cast has taken the screen, a press on the screen it replaced does nothing.** A *Who's watching?*
+choice that reaches the app after a cast's switch has run is dropped. It does not change the active profile, does not
+push Home over the cast's player, and does not change whose play it is. This covers a key already in flight, and a
+picker still drawn while it leaves. The cast plays as the casting viewer. When its player closes, FR-R266-4's
+switch-back applies unchanged: Home shows the profile the TV had *before* the cast. A choice the app acted on **before**
+the LOAD's switch is the TV's own last-selected profile, and that is the one Home shows afterwards. This is the same rule
+R155 already applies the other way round: a command that arrives mid-switch is dropped and never queued
+(FR-R155-1.2/.3).
+
+No new string, no wire change, no server change.
+
+**Acceptance (in addition to 1–8):**
+9. Two profiles held, the TV on profile B, a cast from A's phone, no press: Jellyfin logs the start **and** the stop
+   under A, and Home shows B after Back.
+10. The TV on *Who's watching?*, a cast from A's phone, *OK* on B within 1.5 s after the LOAD: the film plays as A, its
+    start and stop are both under A, and B logs no play.
+11. The same, with *OK* on B about 0.25 s before the LOAD: the film plays as A, its start and stop are both under A, and
+    Home shows B after Back.
