@@ -68,6 +68,17 @@ class SeriesJustStartedTest {
         assertTrue(h.tools.probed.isEmpty(), "the media is not touched before TMDB confirms the item")
     }
 
+    @Test
+    fun `a one-item mapped listing passes only when its item is an episode TMDB has and agrees with`() = runBlocking<Unit> {
+        airing()
+        val mapped = h.nordvestRecipe.copy(numbering = NumberingSpec("mapped"), pattern = emptyList())
+        val reason = "the listing yields 1 item, and TMDB does not confirm it as an episode of this series"
+        suspend fun saveMapped(row: MapRow) = h.service.save(SaveRequest(h.nordvestUrl, 9000002, false, mapped, mapping = listOf(row), accept = emptyList()))
+        assertEquals(reason, refusal(saveMapped(MapRow("/serier/nordvest/1", "Nordvest S1:E1", 1, 2, "lacks"))))
+        assertTrue(saveMapped(MapRow("/serier/nordvest/1", "Nordvest S1:E1", 1, 1, "agrees")) is SaveResult.Saved)
+        assertEquals(reason, refusal(saveMapped(MapRow("/nowhere", "Nothing", 1, 1, "none"))))
+    }
+
     // ---- Proven as it airs ------------------------------------------------------------------------------------------------------
 
     @Test

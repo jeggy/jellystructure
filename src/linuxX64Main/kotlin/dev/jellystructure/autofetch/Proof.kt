@@ -307,7 +307,9 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         numbered.groupBy { it.second }.entries.firstOrNull { it.value.size > 1 }?.let { (se, group) ->
             return fail("${group.size} items both map to ${Numbering.code(se)}; every item needs a number of its own", items, numbered)
         }
-        if (numbered.isEmpty()) return fail(if (items.size == 1) StillAiring.LONE_UNCONFIRMED else "the proposal maps no item of the listing", items)
+        // FR-4.2 — the listing floor holds under `mapped` too: a lone item must be a row the proposal names, and an episode TMDB has and agrees with.
+        if (items.size == 1) loneConfirmed(tmdbId, numbered, items)?.let { return it }
+        if (numbered.isEmpty()) return fail("the proposal maps no item of the listing", items)
         val probe = probeOne(recipe, numbered.first().first, lane) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
         if (probe.signIn) onSignInRefused()
         probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true) }
