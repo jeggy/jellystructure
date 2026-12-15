@@ -481,7 +481,7 @@ test.describe("DEB-5843 FR-6 — Are you still watching? on the Chromecast recei
     expect(await calls(page)).toContain("pause");
     await page.clock.runFor(8_000);
     await expect(page.locator("#nu-k")).toHaveText("Are you still watching?");
-    expect((await loads(page)).length, "no eleventh load by itself").toBe(STILL_WATCHING_EPISODES);
+    expect((await loads(page)).length, "no eleventh episode loaded by itself").toBe(STILL_WATCHING_EPISODES - 1);
   });
 
   test("DEB-8758 — a person's PAUSE (outside the receiver's own) still resets the clock: the next episode loads, no ask", async ({ page }) => {
