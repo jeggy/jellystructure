@@ -116,7 +116,8 @@ touched the page**. Once they have, it keeps the held space for the rest of the 
 The owner asked for it to be *"beautiful on both mobile and tv"*. The look is a design round's; whatever the pick,
 it holds:
 
-- **TV (Android TV and Tizen), 1920 × 1080:** on arrival, the photo, the name, the facts and the start of the
+- ~~**TV (Android TV and Tizen), 1920 × 1080:**~~ *(replaced by the TV amendment below: the owner picked C, which
+  keeps the facts and the biography behind More)* on arrival, the photo, the name, the facts and the start of the
   biography are on screen **together with the top of the grid's first row**. The owner asked on 2026-12-04 for the
   browse page's header to take less room, *"especially on TVs"*; the profile must not undo that once the viewer is
   browsing the grid.
@@ -157,8 +158,49 @@ and on Ravilo Web in a phone-width window:
   the light tokens: P2's photo is small, so the house rule applies to the photo itself, not to a band.
 - The profile scrolls away with the page, as FR-5 says.
 
-*The TV's pick (and the photo's shape on the TV) is written here when the owner takes it. Until then, Android TV,
-the Mac, Linux, Tizen and Ravilo Web at desktop widths keep DEB-7398's one-line header on the person page.*
+*Amendment, 2026-12-14: the TV is **C · Header photo**, with the photo as a **portrait*** (owner, decisions `93110169`
+and `245d673a`, against the recommended *A · Collapsing band*). **This replaces the first TV bullet above.** On the
+TV, arrival shows the photo and the name in DEB-7398's one line; the facts and the biography are behind *More*. It is
+drawn in the same round (`b0dc4dc9e`), frames `c-*`, with its rules in `pp-round.css` under *C · Header photo* and *the
+full biography, opened whole*. Numbers below are the round's 1920 × 1080 canvas px; Compose takes half of each in dp at
+the TV's density 320, as DEB-7398 FR-2 does. It applies on Android TV, and on the Mac, Linux and Ravilo Web at desktop
+widths (FR-5's earlier bullet), which keep their own `PageTitle` size, with the photo scaled to match it.
+
+- **The header line** is DEB-7398 FR-2's *B · Split*, unchanged on the right (`◂ <breadcrumb> · <role> · <count>`,
+  right-aligned to the gutter). On the left, in order:
+  - **the photo**, then 22 px;
+  - **the name** (the page title, as today), then 22 px;
+  - ***More***.
+
+  The line is 136 px tall (68 dp), so the facet bar sits 65 px (32.5 dp) lower than on a row's *See all* page. That is
+  C's whole cost, and the owner accepted it.
+- **The photo** is a 2:3 portrait, 70 × 104 px (35 × 52 dp), with corners of 8 px (4 dp), vertically centred on the line.
+  The round drew C's header photo as a 104 px circle. The owner's *portrait* answer was taken on A's frame and is
+  applied here as the same box in 2:3 at the circle's height. The header draws the carried-in `w185` picture and
+  never needs the larger one. FR-1's fallback (the initial) fills the same box.
+- ***More*** is a pill, 44 px tall, 20 px Sora SemiBold, 20 px side padding, with a small `▾`. Its focused state is
+  the app's inverted pill fill. It is the profile's **only** focus stop, reached with Up from the facet bar. It is
+  shown only when the answer has a biography or a birth date. Until the answer lands, and for a person TMDB knows
+  nothing about, there is no pill and nothing else on the line moves (FR-4).
+- **A long name gives way first.** The name ellipsises before *More* or the count do. *More* and the count never
+  truncate, and the breadcrumb gives way as DEB-7398 FR-4 says.
+- ***More* opens the profile whole**, in a centred panel over a scrim (`rgba(5,6,10,.72)`):
+  - **The panel:** 1560 px wide (780 dp), at most 920 px tall (460 dp), corners of 24 px, 44 px / 48 px padding,
+    with the shipped surface `--bg-2` and a 1 px line.
+  - **On the left:** the photo at 220 × 330 px (110 × 165 dp), using the larger `image_url` once it has loaded.
+  - **On the right:**
+    - the name, 42 px;
+    - the facts lines, 21 px;
+    - the whole biography, 21 px at line height 1.6, with 18 px between paragraphs;
+    - **Close**, a 52 px pill, focused on open: *Close* · *Luk* · *Lat aftur*, three new strings added in all three
+      languages.
+  - **A long biography** scrolls inside the panel with the D-pad; *Close* stays at the panel's foot.
+  - **Back or *Close*** shuts the panel and puts focus back on *More*.
+  - **On the desktop**, the panel is also closed by Escape or a click outside it.
+- **Tizen** draws the same line and panel in `screen.css`, at the canvas px above:
+  - the scrim is a flat `#05060a` (no blur);
+  - the photo has a 1 px `rgba(255,255,255,.14)` hairline instead of a shadow;
+  - the panel has no shadow.
 
 ### FR-6 — When the profile cannot be had
 - The request is slow: the page shows what it carried in (FR-4); the facts and the biography fade in when they
@@ -182,28 +224,30 @@ line and the place of birth are TMDB's text and are not translated.
 - The cast row itself (its size, its fallback): unchanged.
 - The Chromecast receiver: it has no person page.
 
-## Open decisions (the round's, then the owner's)
+## Decisions
 
-1. **The TV layout** — the lean: the profile as a band above the facet bar that **collapses into DEB-7398's one-line
-   header** once focus goes below the grid's first row, and comes back when focus returns to it. The alternatives the
-   round draws beside it: a **fixed side column** (photo, name, facts and biography on the left, the grid in fewer
-   columns on the right), and the **one-line header with a round photo before the name** and the biography behind
-   *More* only.
-2. **The phone layout** — the lean: a dark band with the photo at full width (cropped to the band from the top, so the
-   face stays in frame) and the name over its foot, then the facts and three lines of biography. The alternative: a
-   compact profile, the photo at about 96 dp beside the name and the facts.
+Taken by the owner on 2026-12-14 in the Decisions tab (bundle `e92abe65`), on the round
+`design/incoming/2026-12-14-person-profile/` (`b0dc4dc9e`, `REPORT.md`, `measurements.txt`):
+
+1. **The TV: C · Header photo** (decision `93110169`). The round and Bárður recommended *A · Collapsing band*, which put
+   the whole profile on screen on arrival and folded it into the one line once the viewer moved down. *B · Side
+   column* gave the profile two of the grid's six columns for good.
+2. **The phone: P2 · Compact** (decision `13477b14`). *P1 · Photo band*, a full-width photo band, was recommended.
+3. **The photo is a 2:3 portrait, not a circle** (decision `245d673a`), as recommended. It was drawn on A's arrival
+   frame and is applied to C's header photo in FR-5.
 
 ## Acceptance
 
-1. Android TV: a cast face on a film's page → the person page shows the face's photo at once, then the sharper one; the
-   name, the role line, the count, the born line and the first lines of the biography; the top of the first poster
-   row is on screen; focus is on the grid.
+1. Android TV: a cast face on a film's page → the person page's one line shows the face's photo as a small portrait,
+   the name, *More* once the answer has landed, and the breadcrumb, role and count on the right; the facet bar is one
+   line lower than on a *See all* page; focus is on the grid. Up from the facet bar reaches *More*.
 2. The same in Danish and in Faroese: the born and died lines read as FR-2 gives them; a biography TMDB has only in
    English shows in English.
 3. A person with no TMDB picture: their initial on the face's colour, in the photo's place.
 4. A person with no biography and no dates: photo, name, role, count, and no gap where the facts would be.
 5. A person who has died: both lines, with the age.
-6. A long biography: *More* opens it whole; Back returns focus to where it was.
+6. *More* opens the panel (the larger portrait, the facts, the whole biography; a long one scrolls with the D-pad);
+   Back or *Close* returns focus to *More*.
 7. The phone: the profile sits above the facet bar and scrolls away with the grid; the full biography opens as the
    pick draws it.
 8. With the server's route answering `404`: the page shows the carried-in photo, name, role and count, and nothing
