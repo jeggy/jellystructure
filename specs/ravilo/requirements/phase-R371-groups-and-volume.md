@@ -432,3 +432,22 @@ a room's volume) are also offered for a film or episode session that names a spe
 by the same road: a `group_control` Android app, with no gateway ⇒ disabled. FR-R371-1 to FR-R371-5 otherwise hold.
 Spec: [`a-films-sound-plays-on-a-cast-speaker-in-sync.md`](a-films-sound-plays-on-a-cast-speaker-in-sync.md) (FR-10,
 FR-11).
+
+## Amendment 2026-12-15 — a room op the phone cannot act on is never a silent nothing (DEB-8808)
+
+Found by QA on the Pixel 9 Pro (Android 17, Play services' Cast routes): *Add a speaker…* did nothing and said nothing — the session log read
+`add_room … (link NONE, on null, place <a>)` then `cannot reach <a> for add_room`. `roomOpJoinPlan` returned `CANNOT` because no route in the
+phone's list had `deviceKey == place`. FR-R371-2's own text and the Pixel 9 Pro fix above (`failed`, *Couldn't add {room}*) promise the person a
+line; this is the road that never gave it. Amended:
+
+1. **The place's route is found the way `GroupController` finds a device** — by `deviceKey`, else by the tail of the route's id (a Cast route
+   provider ends its id with the device's id; with no `CastDevice` in the route's extras the key falls back to that id), else by the place's name
+   as the server lists it (`routeForKey`). A group route is never taken by tail or name. The same lookup serves a move, a start, a relay and a rejoin.
+2. **A route that is missing for a moment is waited for** (3 s, as a move waits): Play services republishes its list after a LOAD.
+3. **An add the app cannot act on is reported `failed`** (`SessionMembersReport.failed`, by session id; no wire change): every remote says
+   *Couldn't add {room}* for 5 s and the session keeps its rooms. A removal or a level has no such line and stays logged.
+4. **The log names the cause**: the `cannot reach` line carries the phone's route names, device keys and route ids, so the next device run shows
+   whether the key, the id or the route itself was missing.
+
+Tests: `RoomJoinPlanTest` (`routeForKey`, `unreachableRoomReport`). Not provable in CI: whether the Pixel 9 Pro's routes now resolve — that is the
+device check (DEB-8120, DEB-2613).

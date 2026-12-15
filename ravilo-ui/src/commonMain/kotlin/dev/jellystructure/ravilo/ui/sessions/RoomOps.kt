@@ -63,6 +63,17 @@ suspend fun applyRoomOp(
     }
 }
 
+/**
+ * DEB-8808 (FR-R371-2) — a room op this app was sent but cannot act on (no link to the place, and no route to it): an add is reported as failed,
+ * so every remote says *Couldn't add {room}* for 5 s instead of the tap doing nothing. The report names the session, not an item: this app may
+ * hold no music for it (a *Move to…* start leaves no link), and the server takes a by-session report from the app the op went to. Only an add
+ * is reported (a removal or a level has no line for it); null = nothing to say.
+ */
+fun unreachableRoomReport(c: SessionCommandRequest, itemId: String?, sessionId: String, nameOf: (String) -> String): SessionMembersReport? {
+    val room = c.castDeviceId?.takeIf { c.op == "add_room" } ?: return null
+    return SessionMembersReport(itemId ?: "", emptyList(), null, nameOf(room), sessionId)
+}
+
 /** R371 — how long a room that left the group waits before it is added again (see [applyRoomOp]). */
 const val ROOM_REJOIN_COOLDOWN_MS = 10_000L
 

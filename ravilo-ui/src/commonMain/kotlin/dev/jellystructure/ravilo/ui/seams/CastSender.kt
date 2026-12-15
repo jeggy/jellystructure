@@ -181,6 +181,19 @@ class CastRoute(
 )
 
 /**
+ * DEB-8808 — the route for a Cast device's key: the route whose [CastRoute.deviceKey] is the key; else the one whose id ends with it
+ * (a Cast route provider ends a route id with the device's id — `provider:id` — when the route's extras carried no `CastDevice`, so the
+ * key fell back to the id, as `GroupControllerAndroid` already matches); else, when [name] is given, the one with that name. A group is
+ * never the answer by tail or name.
+ */
+fun routeForKey(routes: List<CastRoute>, key: String?, name: String? = null): CastRoute? {
+    if (key.isNullOrBlank()) return null
+    routes.firstOrNull { it.deviceKey == key }?.let { return it }
+    routes.firstOrNull { it.kind != "group" && it.id.endsWith(":$key") }?.let { return it }
+    return name?.takeIf { it.isNotBlank() }?.let { n -> routes.firstOrNull { it.kind != "group" && it.name == n } }
+}
+
+/**
  * R353 (FR-R353-1) — what a Cast route's status line says is running on the device, or null when it says nothing is.
  * The route provider puts the running receiver app's status there ("Spotify") — and, when NO app runs, the device's
  * model name ("Nest Wifi point", "Google Nest Hub"). Read as an app, the model name made every idle device *Busy* and

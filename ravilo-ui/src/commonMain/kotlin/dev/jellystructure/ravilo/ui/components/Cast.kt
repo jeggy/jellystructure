@@ -345,8 +345,8 @@ class CastController(
             }
             // Play services republishes its route list while it connects, so the route may be missing for a moment between the
             // server's answer and this tap's turn: wait for it a little before giving up.
-            val r = kotlinx.coroutines.withTimeoutOrNull(MOVE_ROUTE_WAIT_MS) { routes.first { l -> l.any { it.deviceKey == castDeviceId } } }
-                ?.firstOrNull { it.deviceKey == castDeviceId }
+            val r = kotlinx.coroutines.withTimeoutOrNull(MOVE_ROUTE_WAIT_MS) { routes.first { l -> dev.jellystructure.ravilo.ui.seams.routeForKey(l, castDeviceId) != null } }
+                ?.let { dev.jellystructure.ravilo.ui.seams.routeForKey(it, castDeviceId) }
             if (r == null) {
                 failed("no route here has the key; this phone's routes are ${routes.value.joinToString { "${it.name}=${it.deviceKey}" }}")
                 return@launch
@@ -388,7 +388,7 @@ class CastController(
         facts: CastCardFacts = CastCardFacts(),   // DEB-8622 (FR-5) — the kicker and the picture it lacked, and the parts of its card
     ) {
         dev.jellystructure.ravilo.ui.seams.sessionLog("R370: start on $castDeviceId for $sessionId at $positionMs ms")
-        val r = routes.value.firstOrNull { it.deviceKey == castDeviceId } ?: return
+        val r = dev.jellystructure.ravilo.ui.seams.routeForKey(routes.value, castDeviceId) ?: return
         scope.launch {
             val code = runCatching { api.castHandoff(castDeviceId, sessionId) }.getOrNull() ?: return@launch
             pendingMoveLoad = CastLoadData(serverUrl = serverUrl, code = code.code, itemId = itemId, title = title, kicker = kicker, artUrl = artUrl,
@@ -424,7 +424,7 @@ class CastController(
     fun relayLoad(castDeviceId: String, load: CastLoadData): Boolean {
         dev.jellystructure.ravilo.ui.seams.sessionLog("R370: relay launch on $castDeviceId for ${load.sessionId} at ${load.positionMs} ms (link ${sender.link.value})")
         if (sender.link.value != CastLinkState.NONE) return false
-        val r = routes.value.firstOrNull { it.deviceKey == castDeviceId } ?: return false
+        val r = dev.jellystructure.ravilo.ui.seams.routeForKey(routes.value, castDeviceId) ?: return false
         pendingRelay = load
         pendingMusicHandoff = false
         dev.jellystructure.ravilo.ui.music.MusicCast.relaying = true
@@ -450,16 +450,24 @@ class CastController(
      * (the receiver keeps playing; the app mirrors nothing — [dev.jellystructure.ravilo.ui.music.MusicCast.relaying]),
      * then act once the link is up.
      */
-    fun joinForRooms(castDeviceId: String, act: () -> Unit): Boolean {
+    fun joinForRooms(castDeviceId: String, act: () -> Unit, placeName: String? = null): Boolean {
         dev.jellystructure.ravilo.ui.seams.sessionLog("R371: join $castDeviceId for a room op (link ${sender.link.value})")
         if (sender.link.value != CastLinkState.NONE) return false
-        val r = routes.value.firstOrNull { it.deviceKey == castDeviceId } ?: return false
+        val r = dev.jellystructure.ravilo.ui.seams.routeForKey(routes.value, castDeviceId, placeName) ?: return false
         pendingRoomOp = act
         pendingMusicHandoff = false
         dev.jellystructure.ravilo.ui.music.MusicCast.relaying = true
         r.select()
         return true
     }
+
+    /**
+     * DEB-8808 — a room op's place may be missing from the list for a moment (Play services republishes its Cast routes after a LOAD and while it
+     * connects): wait a little for it, as a move does, before saying this app cannot reach it. Null = still not listed.
+     */
+    suspend fun awaitRoute(castDeviceId: String, placeName: String?): dev.jellystructure.ravilo.ui.seams.CastRoute? =
+        kotlinx.coroutines.withTimeoutOrNull(MOVE_ROUTE_WAIT_MS) { routes.first { l -> dev.jellystructure.ravilo.ui.seams.routeForKey(l, castDeviceId, placeName) != null } }
+            ?.let { dev.jellystructure.ravilo.ui.seams.routeForKey(it, castDeviceId, placeName) }
 
     fun roomOpReady(): (() -> Unit)? = pendingRoomOp.also { pendingRoomOp = null }
 
@@ -481,7 +489,7 @@ class CastController(
      */
     fun rejoin(castDeviceId: String): Boolean {
         if (sender.link.value != CastLinkState.NONE) return true
-        val r = routes.value.firstOrNull { it.deviceKey == castDeviceId && it.kind != "group" } ?: return false
+        val r = dev.jellystructure.ravilo.ui.seams.routeForKey(routes.value.filter { it.kind != "group" }, castDeviceId) ?: return false
         pendingMusicHandoff = false
         dev.jellystructure.ravilo.ui.music.MusicCast.relaying = false
         dev.jellystructure.ravilo.ui.seams.sessionLog("R371: rejoining ${r.name} ($castDeviceId), still playing after the session dropped")

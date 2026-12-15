@@ -2055,11 +2055,24 @@ fun RaviloApp(
                     }
                     // A relay that holds no link joins the session's Cast device first (relaying: it mirrors nothing),
                     // then acts — and keeps the link, so the next room op is immediate.
-                    when (dev.jellystructure.ravilo.ui.seams.roomOpJoinPlan(castController.sender.link.value, castController.connectedDeviceKey(), env.placeCastDeviceId,
-                        env.placeCastDeviceId != null && castController.routes.value.any { it.deviceKey == env.placeCastDeviceId })) {
+                    // DEB-8808 — the place's route is found by its key, its id's tail or its name, and given a moment to be listed again.
+                    val placeName = env.placeCastDeviceId?.let { p -> dev.jellystructure.ravilo.ui.sessions.PlayOnStore.targets.value?.firstOrNull { it.castDeviceId == p }?.name }
+                    val link = castController.sender.link.value
+                    if (link == dev.jellystructure.ravilo.ui.seams.CastLinkState.NONE && env.placeCastDeviceId != null) castController.awaitRoute(env.placeCastDeviceId!!, placeName)
+                    val sees = env.placeCastDeviceId != null && dev.jellystructure.ravilo.ui.seams.routeForKey(castController.routes.value, env.placeCastDeviceId, placeName) != null
+                    when (dev.jellystructure.ravilo.ui.seams.roomOpJoinPlan(castController.sender.link.value, castController.connectedDeviceKey(), env.placeCastDeviceId, sees)) {
                         dev.jellystructure.ravilo.ui.seams.RoomJoin.ACT -> apply()
-                        dev.jellystructure.ravilo.ui.seams.RoomJoin.JOIN -> castController.joinForRooms(env.placeCastDeviceId!!, apply)
-                        dev.jellystructure.ravilo.ui.seams.RoomJoin.CANNOT -> dev.jellystructure.ravilo.ui.seams.sessionLog("R371: cannot reach ${env.placeCastDeviceId} for ${c.op}")
+                        dev.jellystructure.ravilo.ui.seams.RoomJoin.JOIN -> if (!castController.joinForRooms(env.placeCastDeviceId!!, apply, placeName))
+                            dev.jellystructure.ravilo.ui.seams.sessionLog("R371: could not join ${env.placeCastDeviceId} for ${c.op}")
+                        // The server retries nothing: say so, with what this phone's routes are, so the cause is read from the log, and tell the person an add failed.
+                        dev.jellystructure.ravilo.ui.seams.RoomJoin.CANNOT -> {
+                            dev.jellystructure.ravilo.ui.seams.sessionLog("R371: cannot reach ${env.placeCastDeviceId} for ${c.op} (link ${castController.sender.link.value}; this phone's routes are ${castController.routes.value.joinToString { "${it.name}=${it.deviceKey}|${it.id}" }})")
+                            val item = dev.jellystructure.ravilo.ui.music.MusicCast.status.value?.itemId ?: castController.sender.status.value?.itemId
+                            dev.jellystructure.ravilo.ui.sessions.unreachableRoomReport(c, item, env.sessionId,
+                                nameOf = { id -> dev.jellystructure.ravilo.ui.sessions.PlayOnStore.targets.value?.firstOrNull { it.castDeviceId == id }?.name
+                                    ?: castController.routes.value.firstOrNull { it.deviceKey == id }?.name ?: id })
+                                ?.let { r -> dev.jellystructure.ravilo.ui.sessions.SessionRemote.reportMembers(r) }
+                        }
                     }
                     return@collect
                 }
