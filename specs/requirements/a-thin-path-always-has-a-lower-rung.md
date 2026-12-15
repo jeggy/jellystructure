@@ -470,6 +470,15 @@ instead of after 107 s. The settled trade-off (DEB-3093: a lower picture before 
 slower start instead of an error. The one cost is a slow LAN start of a large copy that reaches no segment in 20 s. That
 start restreams once, onto a ladder it climbs at once, and the hold then floors that device's starts for up to an hour.
 
+*Found on the capped cast (DEB-8639, 2026-12-15), both restoring what FR-8 and FR-9 already say:*
+- *The receiver reads the master's rungs once per LOAD, and FR-9 does nothing on a master it has not read. One failed read on a cold
+  receiver behind the thin path left the whole play unguarded: no 20 s ask, 109 s of buffering, the error screen. The read is now asked
+  again at 1, 2, 4 and then every 8 s for a minute, and a play that reaches 20 s with the rungs unread says so in the receiver log.*
+- *FR-8's hold floors the next start, but a start was abandoned whole when a stop for the same item was waiting from the play before
+  (the failed start's trailing stop arrives with nothing active, FR-180-3's pending stop, and it lived 30 s). The second cast then got
+  Jellyfin's bare ticket, not the ladder. A pending stop now abandons only a start whose request it could have arrived during (it
+  reached the server no more than 5 s before the request did); an earlier play's is dropped.*
+
 ### What this does not change
 
 - **The proof outlives the path.** A device proven at home keeps that proof as its take for 30 days (`canTake` takes the

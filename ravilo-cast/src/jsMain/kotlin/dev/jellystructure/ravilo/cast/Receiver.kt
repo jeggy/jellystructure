@@ -206,6 +206,7 @@ private class Receiver {
     private var qoeVariantBps: Long? = null
     private var qoeLoadAt = 0L                       // 309a0 — when this item's load began
     private var qoeFirstFrameMs: Long? = null
+    private var rungsUnreadSaidFor: String? = null   // DEB-4541 (FR-9) — the item whose unread master was said once
     private var qoeSegments = 0                       // 309 (FR-309-13) — segment fetches since the load
     private var qoeStartFailureStatus: Int? = null
     /** DEB-5929 (FR-6) — failed starts whose report or stop is still being sent again. */
@@ -1797,9 +1798,17 @@ private class Receiver {
         qoeItem = itemId; qoeDirect = t.directPlay; qoePlayed = false; qoeSeeking = false; qoeRebufferFrom = -1L; qoeVariantBps = null
         qoeStartFailureStatus = null; qoeStalledBps = null
         frozenLastPosition = positionMs; frozenLastMoveAt = nowMs(); frozenMasterRungs = emptyList()
+        // DEB-4541 (FR-9, found on DEB-8639) — a read that fails or comes back empty is asked again at 1, 2, 4 and then every 8 s for a minute: FR-9
+        // does nothing on a master it has not read, so one failed read on a cold receiver behind a thin path left the whole play unguarded.
         absolute(t.hlsUrl)?.let { url -> GlobalScope.launch {
-            val rungs = runCatching { api?.hlsRungBandwidths(url) }.getOrNull().orEmpty()
-            if (ticket === t) frozenMasterRungs = rungs
+            val until = nowMs() + 60_000L
+            var wait = 1_000L
+            while (ticket === t) {
+                val rungs = runCatching { api?.hlsRungBandwidths(url) }.getOrNull().orEmpty()
+                if (rungs.isNotEmpty()) { if (ticket === t) frozenMasterRungs = rungs; break }
+                if (nowMs() + wait > until) break
+                delay(wait); wait = minOf(wait * 2, 8_000L)
+            }
         } }
         // 309a0 — this item's start time (load → first frame) and the segment fetches the estimate rests on.
         qoeLoadAt = nowMs(); qoeFirstFrameMs = null; qoeSegments = 0
@@ -2004,7 +2013,15 @@ private class Receiver {
         if (qoeLoadAt <= 0 || paused || recoverJob?.isActive == true || recoveryFrom >= 0) return
         val steps = castUnstartedGiveUp(frozenMasterRungs, qoeVariantBps ?: ticket?.startVariantBps, now - qoeLoadAt,
             qoeEverPlayed || qoePlayed || qoeFirstFrameMs != null, qoeSegments, ladderAskedFor == item)
-        if (steps.isEmpty()) return
+        if (steps.isEmpty()) {
+            // The one reason for silence a QA read cannot see from outside: the master's rungs were never read, so FR-9 had nothing to judge.
+            if (frozenMasterRungs.isEmpty() && rungsUnreadSaidFor != item && !(qoeEverPlayed || qoePlayed || qoeFirstFrameMs != null) && qoeSegments == 0 &&
+                now - qoeLoadAt >= CastRecovery.NO_START_GIVE_UP_MS) {
+                rungsUnreadSaidFor = item
+                note("DEB-4541 FR-9: ${now - qoeLoadAt} ms after the LOAD with no first frame and no segment, but the master's rungs are not read — nothing to judge yet")
+            }
+            return
+        }
         note("DEB-4541 FR-9: no first frame and no segment ${now - qoeLoadAt} ms after the LOAD, no lower rung — failure report, then a ladder")
         qoeStartFailureStatus = castStartFailureStatus(false, null)
         // [recover] posts the report (with the failure) and waits for its answer before it asks.

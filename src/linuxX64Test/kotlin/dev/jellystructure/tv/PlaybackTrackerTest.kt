@@ -181,6 +181,47 @@ class PlaybackTrackerTest {
     }
 
     @Test
+    fun aStopFromAnEarlierPlayDoesNotAbandonALaterStartOfTheSameItem() = runBlocking {
+        // DEB-4541 (DEB-8639) — a failed start's trailing stop arrives with nothing active (the watchdog reaped the play already). The viewer
+        // casts the same film again 20 s later: that start is not "Back pressed during negotiation" and must not be abandoned.
+        val t = tracker()
+        val tv = device()
+
+        t.stopped(tv, "movie")
+        now += 20_000
+        val requestedAt = t.currentMs()
+        now += 600  // the negotiation
+        val result = t.started(tv, "movie", 0L, jellyfinPlaySessionId = "jf-retry", requestedAtMs = requestedAt)
+
+        assertFalse(result.stopAlreadyArrived)
+        assertFalse(t.started(tv, "movie", 0L, jellyfinPlaySessionId = "jf-next").stopAlreadyArrived, "the stale stop was consumed")
+    }
+
+    @Test
+    fun aStopDuringTheNegotiationStillAbandonsTheStart() = runBlocking {
+        val t = tracker()
+        val tv = device()
+
+        val requestedAt = t.currentMs()
+        now += 400
+        t.stopped(tv, "movie")
+        now += 300
+        assertTrue(t.started(tv, "movie", 0L, jellyfinPlaySessionId = "jf-abc", requestedAtMs = requestedAt).stopAlreadyArrived)
+    }
+
+    @Test
+    fun aStopThatOutranTheStartRequestByAMomentStillAbandonsIt() = runBlocking {
+        val t = tracker()
+        val tv = device()
+
+        t.stopped(tv, "movie")
+        now += 1_500  // the start's own request lands just after the stop that was posted with it
+        val requestedAt = t.currentMs()
+        now += 300
+        assertTrue(t.started(tv, "movie", 0L, jellyfinPlaySessionId = "jf-abc", requestedAtMs = requestedAt).stopAlreadyArrived)
+    }
+
+    @Test
     fun aPendingStopExpiresAfterItsTtl() = runBlocking {
         // Bounded per FR-180-3's own open question — a start that never completes must not leave a
         // stop pending forever.

@@ -179,6 +179,13 @@ private const val STOP_GRACE_MS = 60_000L
 private const val PENDING_STOP_TTL_MS = 30_000L
 
 /**
+ * DEB-4541 (found on DEB-8639) — a stop that reached the server this long before a start's own request did is the *previous* play's
+ * (its failed start's trailing stop), not the viewer leaving during this negotiation (FR-180-3). Wide enough for a stop and a start
+ * posted together to arrive in either order.
+ */
+private const val PENDING_STOP_REORDER_SLACK_MS = 5_000L
+
+/**
  * The in-memory register of what is playing where, backing the Phase 110 (FR B.2) stop watchdog and the
  * Phase 111 (FR B.1) "now playing" device list. Extracted from loose top-level HashMaps so the exact
  * bugs below are unit-testable (see PlaybackTrackerTest); [clock] is injectable for the same reason.
@@ -243,17 +250,26 @@ internal class PlaybackTracker(private val clock: () -> Long = ::nowMs) {
      * release that one too, since a second start for the same key without an intervening stop otherwise
      * leaks the first session's encode forever.
      */
+    /** This tracker's clock, for a caller that stamps a request before it negotiates ([started]'s `requestedAtMs`). */
+    fun currentMs(): Long = clock()
+
     suspend fun started(
         device: DeviceData,
         jellyfinId: String,
         positionMs: Long,
         jellyfinPlaySessionId: String? = null,
         directPlay: Boolean = false,
+        /**
+         * DEB-4541 — when this start's request arrived ([currentMs]). A pending stop older than that (less [PENDING_STOP_REORDER_SLACK_MS])
+         * is an earlier play's: it is dropped and the start goes on. Null = any pending stop counts, as before.
+         */
+        requestedAtMs: Long? = null,
     ): StartResult {
         val key = PlaybackKey(device.deviceId, jellyfinId)
         return mutex.withLock {
             stoppedUntilMs.remove(key)  // an explicit new start ends the post-stop grace window
-            val stopAlreadyArrived = pendingStops.remove(key) != null
+            val stopAt = pendingStops.remove(key)
+            val stopAlreadyArrived = stopAt != null && (requestedAtMs == null || stopAt >= requestedAtMs - PENDING_STOP_REORDER_SLACK_MS)
             val stoppedAt = pendingStopPositions.remove(key)
             val superseded = active[key]
             reapedAtMs.remove(key)      // R372 (FR-R372-12) — an explicit new start is not a reaped play reporting back
@@ -1395,6 +1411,7 @@ class PlaybackService(
         startOver: Boolean = false,
         shuffle: Boolean = false,
     ): StreamTicket {
+        val requestedAtMs = playbackTracker.currentMs()   // DEB-4541 — a stop older than this request is an earlier play's
         var capabilities = capabilitiesForPlatform(capabilities, device.platform, configStore.current.ravilo.samsungDirectPlay)   // DEB-5506 (FR-46)
         requireVisible(device, jellyfinId)
         rememberCapabilities(device, capabilities)   // 309 (FR-309-6) — a phone can prewarm for this device later
@@ -1548,7 +1565,7 @@ class PlaybackService(
         plansMutex.withLock { plans[key] = plan; clearLatched.remove(key); clearJobs.remove(key) }
         if (asStartOver || asShuffle) Logger.info("playback start: device=${device.deviceId} item=$jellyfinId startOver=$asStartOver shuffle=$asShuffle prior=${plan.priorPositionMs}ms (R343)", "tv")
 
-        val startResult = playbackTracker.started(device, jellyfinId, startPositionMs, jellyfinPlaySessionId)
+        val startResult = playbackTracker.started(device, jellyfinId, startPositionMs, jellyfinPlaySessionId, requestedAtMs = requestedAtMs)
         // DEB-5647 (FR-313-21) — a start of another item ends the stream the device's last stop kept warm.
         encoder.stopKeptWarmExcept(device.deviceId, jellyfinId)
 
