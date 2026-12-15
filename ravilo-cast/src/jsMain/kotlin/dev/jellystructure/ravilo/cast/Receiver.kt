@@ -44,6 +44,9 @@ import dev.jellystructure.shared.tv.CastEpisode
 import dev.jellystructure.shared.tv.CastLoadData
 import dev.jellystructure.shared.tv.CastReceiverMessage
 import dev.jellystructure.shared.tv.CAST_RADIO_COMMANDS
+import dev.jellystructure.shared.tv.CastEpisodeQueueRoute
+import dev.jellystructure.shared.tv.castEpisodeCommands
+import dev.jellystructure.shared.tv.castEpisodeQueueRoute
 import dev.jellystructure.shared.tv.CastRadioTune
 import dev.jellystructure.shared.tv.asCastRadioApi
 import dev.jellystructure.shared.tv.castRadioMayRetune
@@ -493,7 +496,21 @@ private class Receiver {
         for (type in listOf(messages.MessageType.QUEUE_UPDATE, messages.MessageType.QUEUE_NEXT, messages.MessageType.QUEUE_PREV)) {
             if (type == null) continue
             runCatching { playerManager.setMessageInterceptor(type) { request: dynamic ->
-                if (!music) request
+                if (!music) {
+                    // DEB-8622 (FR-7) — Google's ⏭/⏮ on an episode are the Ravilo remote's next and previous: the same loadEpisode,
+                    // which ends a countdown or an ask. A person sent it (DEB-5843 FR-2). With no entry that way CAF has it as before.
+                    val d = current
+                    val jump = (request.jump as? Int) ?: (request.jump as? Double)?.toInt()
+                    val route = if (d == null || radio != null || sync.armed) CastEpisodeQueueRoute.PassThrough else castEpisodeQueueRoute(
+                        request.type as? String, jump,
+                        hasNext = d.episodes.getOrNull(d.currentIndex + 1) != null, hasPrevious = d.currentIndex > 0 && d.episodes.getOrNull(d.currentIndex - 1) != null,
+                    )
+                    when (route) {
+                        CastEpisodeQueueRoute.PassThrough -> request
+                        CastEpisodeQueueRoute.Next -> { stillWatching.onInput(nowMs()); loadEpisode(+1); null }
+                        CastEpisodeQueueRoute.Previous -> { stillWatching.onInput(nowMs()); loadEpisode(-1); null }
+                    }
+                }
                 // DEB-8090 — the receiver's own jump to the song it armed (QUEUE_UPDATE with the item's id) is CAF's to carry out.
                 else if (pendingJump != null && request.type == "QUEUE_UPDATE" && request.currentItemId != null) request
                 else {
@@ -849,7 +866,10 @@ private class Receiver {
         if (data.radio != null) return interceptRadio(request, data, api)
         radioTune.stopInBackground()
         if (data.tracks.isNotEmpty()) { commandsNarrowed = false; return interceptMusic(request, data, api) }
-        if (commandsNarrowed) { commandsNarrowed = false; setCommands(FILM_COMMANDS) }
+        // DEB-8622 (FR-7) — every film and episode load says again what Google's card may offer: ⏭ while the list has an entry after
+        // this one, ⏮ while it has one before. It also gives a film what a station or a song narrowed or widened.
+        commandsNarrowed = false
+        setCommands(castEpisodeCommands(FILM_COMMANDS, hasNext = data.episodes.getOrNull(data.currentIndex + 1) != null, hasPrevious = data.currentIndex > 0 && data.episodes.getOrNull(data.currentIndex - 1) != null))
         el("loading-kicker").textContent = data.kicker ?: ""
         el("loading-title").textContent = data.title
         el("loading-label").textContent = ReceiverStrings.t("loading")
