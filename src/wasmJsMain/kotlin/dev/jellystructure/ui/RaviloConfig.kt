@@ -11,6 +11,7 @@ import dev.jellystructure.historyReplaceState
 import dev.jellystructure.scrollIntoViewSmooth
 import dev.jellystructure.shared.tv.ChannelButtonPadding
 import dev.jellystructure.shared.tv.RaviloThemes
+import dev.jellystructure.shared.tv.STILL_WATCHING_OPTIONS
 import dev.jellystructure.shared.tv.ChannelButtonSpec
 import dev.jellystructure.shared.tv.ChannelConfig
 import dev.jellystructure.shared.tv.CHANNEL_ORDER_CONTINUE
@@ -497,6 +498,7 @@ private fun wireShell(container: Element, scope: CoroutineScope) {
             t is HTMLInputElement && t.id == "beh-u-autoplay" -> ViewerSettingsRequest(autoplayNext = t.checked)
             t is HTMLSelectElement && t.id == "beh-u-skip-intro" -> runCatching { SkipMode.valueOf(t.value) }.getOrNull()?.let { ViewerSettingsRequest(skipIntro = it) }
             t is HTMLSelectElement && t.id == "beh-u-skip-credits" -> runCatching { SkipMode.valueOf(t.value) }.getOrNull()?.let { ViewerSettingsRequest(skipCredits = it) }
+            t is HTMLSelectElement && t.id == "beh-u-still-watching" -> t.value.toIntOrNull()?.let { ViewerSettingsRequest(stillWatchingEpisodes = it) }
             t is HTMLSelectElement && t.id == "beh-u-skip-secs" -> t.value.toIntOrNull()?.let { ViewerSettingsRequest(skipSecs = it) }
             else -> null
         } ?: return@addEventListener
@@ -2644,6 +2646,10 @@ private fun renderBehaviourGlobal(sect: Element) {
         val sel = if (s == currentConfig.skipSecs) " selected" else ""
         """<option value="$s"$sel>${s}s</option>"""
     }
+    val stillWatchingOptions = STILL_WATCHING_OPTIONS.joinToString("") { n ->
+        val sel = if (n == currentConfig.stillWatchingEpisodes) " selected" else ""
+        """<option value="$n"$sel>${stillWatchingLabel(n)}</option>"""
+    }
     val focusLineChecked = if (currentConfig.focusDetailLine) " checked" else ""
     val focusRowOpenChecked = if (currentConfig.focusDetailRowOpen) " checked" else ""
     // FR-202-6 — states the whole rule, including the part that's off: J supersedes L whenever both
@@ -2705,6 +2711,10 @@ private fun renderBehaviourGlobal(sect: Element) {
             <label style="display:flex;align-items:center;gap:10px;font-size:.9rem">
               <input type="checkbox" id="beh-autoplay"$autoplayChecked>
               Autoplay next episode
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+              <span style="font-size:.9rem">Ask &quot;Are you still watching?&quot; after</span>
+              <select id="beh-still-watching" class="input input-fs85" style="width:160px;">$stillWatchingOptions</select>
             </label>
             <label style="display:flex;align-items:center;justify-content:space-between;gap:12px">
               <span style="font-size:.9rem">Skip intros <span class="tiny muted">· R182</span></span>
@@ -2808,6 +2818,11 @@ private fun renderBehaviourUser(sect: Element) {
         """<option value="${m.name}"$sel>${SKIP_MODE_LABELS[m] ?: m.name}</option>"""
     }
     val skipSecsDisabled = if (r.skipSecs.source == "viewer") " disabled" else ""
+    val stillWatchingDisabled = if (r.stillWatchingEpisodes.source == "viewer") " disabled" else ""
+    val stillWatchingOptions = STILL_WATCHING_OPTIONS.joinToString("") { n ->
+        val sel = if (n == r.stillWatchingEpisodes.value) " selected" else ""
+        """<option value="$n"$sel>${stillWatchingLabel(n)}</option>"""
+    }
     val skipSecsOptions = SKIP_SECS_CHOICES.joinToString("") { s ->
         val sel = if (s == r.skipSecs.value) " selected" else ""
         """<option value="$s"$sel>${s}s</option>"""
@@ -2857,6 +2872,11 @@ private fun renderBehaviourUser(sect: Element) {
               "Autoplay next episode", null,
               """<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="beh-u-autoplay"$autoplayChecked></label>""",
               r.autoplayNext.source, "id=\"beh-reset-autoplay_next\"",
+          )}
+          ${behFieldRow(
+              "Ask &quot;Are you still watching?&quot; after", null,
+              """<select id="beh-u-still-watching" class="input input-fs85" style="width:160px;"$stillWatchingDisabled>$stillWatchingOptions</select>""",
+              r.stillWatchingEpisodes.source, "id=\"beh-reset-still_watching_episodes\"",
           )}
           ${behFieldRow(
               "Skip intros", "R182",
@@ -3095,6 +3115,7 @@ private fun collectConfig(container: Element) {
         .getOrDefault(currentConfig.skipIntro)
     val skipCredits = runCatching { SkipMode.valueOf((container.querySelector("#beh-skip-credits") as? HTMLSelectElement)?.value ?: "") }
         .getOrDefault(currentConfig.skipCredits)
+    val stillWatching = (container.querySelector("#beh-still-watching") as? HTMLSelectElement)?.value?.toIntOrNull() ?: currentConfig.stillWatchingEpisodes
     val skipSecs = (container.querySelector("#beh-skip-secs") as? HTMLSelectElement)?.value?.toIntOrNull() ?: currentConfig.skipSecs
     // Phase 202 — global scope only (renderBehaviourGlobal is where these controls render); per-user
     // scope preserves whatever the layout record already stored, same fallback as gridColumns above.
@@ -3147,6 +3168,7 @@ private fun collectConfig(container: Element) {
         skipIntro = skipIntro,
         skipCredits = skipCredits,
         skipSecs = skipSecs,
+        stillWatchingEpisodes = stillWatching,
         showContinueProgress = showProgress,
         tileShape = tileShape,
         uiDensity = uiDensity,
@@ -3174,3 +3196,5 @@ private fun showMsg(el: HTMLElement, msg: String, ok: Boolean) {
     el.style.display = "block"
     window.setTimeout({ el.style.display = "none"; null }, 4_000)
 }
+
+private fun stillWatchingLabel(n: Int): String = if (n == 0) "Never" else "$n episodes"
