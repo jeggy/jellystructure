@@ -50,6 +50,8 @@ ALLOWED="
   screens/ProfileScreen.kt                      1
   screens/SettingsScreen.kt                     4
   screens/TvApproveScreen.kt                    2   # DEB-2325 — the label on the accent-gradient button and the initials on the gradient avatar
+  screens/SpeakerDropDialog.kt                  8   # DEB-8499 — the question and its choices over the film player's own paused dim (a fixed dark surface, the drawn .pl-fail face), and the 5 s line's fixed dark plate
+  screens/TvSoundPicker.kt                      6   # DEB-8499 — Sound plays on, drawn in the film player's fixed dark Audio & Subs panel with the same white fills and rings as its sibling rows
   screens/UpcomingScreen.kt                     8   # DEB-2183 — the stack's chips and edge line, all over the poster or a dark scrim
   theme/Colors.kt                               1
 "
