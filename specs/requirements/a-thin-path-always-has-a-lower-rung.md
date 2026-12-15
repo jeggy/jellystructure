@@ -479,6 +479,17 @@ start restreams once, onto a ladder it climbs at once, and the hold then floors 
   Jellyfin's bare ticket, not the ladder. A pending stop now abandons only a start whose request it could have arrived during (it
   reached the server no more than 5 s before the request did); an earlier play's is dropped.*
 
+*Found on the capped cast again (DEB-8778, 2026-12-15, `sovevaerelse-tv`, 0.8 Mb/s): the restream's picture ran 55 s and died on a 404 for our
+encoder's segment 33. Two stops for the device and item reached the server after the replacement's ticket, and the job went to the prewarm
+path while the cast still played it.*
+- *FR-6 point 5 says a new `LOAD` drops a held stop, but only a sender's `LOAD` did. FR-9's own restream `LOAD` carries no code, so the
+  failed attempt's stop stayed held and was sent once the report was answered: the same device and item, the new play's key. A `LOAD` of the
+  item a held stop is about now drops it, whoever sent it; the next episode's `LOAD` is another item and leaves it alone. A hold made while a
+  restream of its item is under way is dropped as it is made.*
+- *FR-313-21 keeps a stopped play's stream for a minute "unread", but a player's read did not count: the kept entry ran out a fixed minute
+  after the stop, and the next segment of a player that still held its URL was a 404, which excludes the rung. A segment read of a kept
+  stream now starts the minute again. It does not make the stream a play: the stop already filed that play's summary.*
+
 ### What this does not change
 
 - **The proof outlives the path.** A device proven at home keeps that proof as its take for 30 days (`canTake` takes the
@@ -502,7 +513,10 @@ start restreams once, onto a ladder it climbs at once, and the hold then floors 
   the failure 61 min ago it keeps the copy, as today.
 - `CastRecoveryTest` (pure decisions): no first frame and no segment at 20 s on a single-variant master asks once; at 19.9 s
   it does not; with one segment fetched it does not; on a master with a lower rung it does not; after a same-stream answer it
-  does not ask again; the failure report goes before the ask.
+  does not ask again; the failure report goes before the ask. DEB-8778: a restream `LOAD` of the held item drops the stop; the
+  next episode's does not.
+- `EncoderWarmStopTest` (DEB-8778): a kept stream whose segment is read 50 s after the stop is still served 100 s after it, and
+  one unread for more than a minute is gone.
 
 ### Acceptance 7
 

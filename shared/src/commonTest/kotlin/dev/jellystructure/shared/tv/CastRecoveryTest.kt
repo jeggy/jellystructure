@@ -222,6 +222,16 @@ class CastRecoveryTest {
         assertEquals(CastHeldStep.Done, h.step(5_000))
     }
 
+    @Test fun `DEB-8778 — the receiver's own restream of the same item drops the held stop and its next episode does not`() {
+        assertTrue(castHeldStopDropped(senderLoad = true, heldItemId = "a", loadItemId = "b"), "a sender's LOAD always does")
+        assertTrue(castHeldStopDropped(senderLoad = false, heldItemId = "a", loadItemId = "a"), "FR-9's restream is the same item's new play")
+        assertFalse(castHeldStopDropped(senderLoad = false, heldItemId = "a", loadItemId = "b"), "the next episode leaves the old item's stop alone")
+        val h = CastHeldPosts(0)
+        sendAt(h, 0, CastHeldKind.REPORT, 200)
+        if (castHeldStopDropped(false, "a", "a")) h.dropStop()
+        assertEquals(CastHeldStep.Done, h.step(0), "no stop goes out after the restream's LOAD")
+    }
+
     // DEB-4541 FR-9 (DEB-8550) — a load that gets nothing for 20 s, on a master with no lower rung.
     private val bothSteps = listOf(CastGiveUpStep.POST_FAILURE_REPORT, CastGiveUpStep.ASK_LADDER)
 

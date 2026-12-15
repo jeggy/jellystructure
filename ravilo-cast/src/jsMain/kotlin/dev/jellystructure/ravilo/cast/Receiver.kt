@@ -19,6 +19,7 @@ import dev.jellystructure.shared.tv.CAST_METADATA_TV_SHOW
 import dev.jellystructure.shared.tv.CastDecodeProbe
 import dev.jellystructure.shared.tv.CastHeldKind
 import dev.jellystructure.shared.tv.CastHeldPosts
+import dev.jellystructure.shared.tv.castHeldStopDropped
 import dev.jellystructure.shared.tv.CastHeldStep
 import dev.jellystructure.shared.tv.CastRecovery
 import dev.jellystructure.shared.tv.CastRecoveryStep
@@ -210,7 +211,7 @@ private class Receiver {
     private var qoeSegments = 0                       // 309 (FR-309-13) — segment fetches since the load
     private var qoeStartFailureStatus: Int? = null
     /** DEB-5929 (FR-6) — failed starts whose report or stop is still being sent again. */
-    private val heldStarts = mutableSetOf<CastHeldPosts>()
+    private val heldStarts = mutableMapOf<CastHeldPosts, String>()   // the held posts of a failed start, and the item they are about
     private var qoeStalledBps: Long? = null
     private var ladderAskedFor: String? = null
     private var qoeRebufferPosition = 0L
@@ -857,7 +858,10 @@ private class Receiver {
         // DEB-8090 (FR-5) — a sender's LOAD is a new session by its own right (289); what was armed for the queue it replaces goes.
         if (data.code.isNotEmpty() && music) note("next: new load (sender load)")
         if (data.code.isNotEmpty()) disarm()
-        if (data.code.isNotEmpty()) { recoverJob?.cancel(); recoveredTicket = null; recoveryFrom = -1L; heldStarts.forEach { it.dropStop() }; replaced(data.itemId) }
+        if (data.code.isNotEmpty()) { recoverJob?.cancel(); recoveredTicket = null; recoveryFrom = -1L; replaced(data.itemId) }
+        // DEB-8778 (FR-6) — a LOAD of the item whose failed start still has a stop waiting is that item's new play, a restream (our own LOAD, no code) as much as a sender's:
+        // the stop would reach the server after the new start and end it (FR-289-2), and its stream would be kept as a prewarm under the player still reading it.
+        heldStarts.forEach { (held, item) -> if (castHeldStopDropped(data.code.isNotEmpty(), item, data.itemId)) held.dropStop() }
         // R384 (FR-R384-3) — a countdown belongs to the item it was for: a new load (a sender's, the next episode, a
         // restream) ends it, so one that runs on past a film's end cannot load "the next episode" over what came after.
         endNextUp()
@@ -2453,7 +2457,8 @@ private class Receiver {
     /** DEB-5929 (FR-6) — the failed start's final report, then its stop, each sent again until answered ([CastHeldPosts]). */
     private fun holdFailedStart(a: TvApiClient, report: PlaybackQoeReport, itemId: String, pos: Long) {
         val held = CastHeldPosts(nowMs())
-        heldStarts += held
+        heldStarts[held] = itemId
+        if (recoverJob?.isActive == true && current?.itemId == itemId) held.dropStop()   // a restream of this item is already under way: its LOAD is the new play
         GlobalScope.launch {
             try {
                 while (true) {
@@ -2466,7 +2471,7 @@ private class Receiver {
                         }
                     }
                 }
-            } finally { heldStarts -= held }
+            } finally { heldStarts.remove(held) }
         }
     }
 

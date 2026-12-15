@@ -60,6 +60,8 @@ while [ ${'$'}i -lt 100 ]; do
 done
 """
 
+    private var skewMs = 0L
+
     private fun encoder(idleMs: Long = EncoderJobs.IDLE_MS, sweepMs: Long = EncoderJobs.IDLE_SWEEP_MS): Encoder {
         workDir = "$base/work${runs++}"
         mkdirs(ffmpegDir); mkdirs(workDir)
@@ -67,7 +69,8 @@ done
         platform.posix.chmod("$ffmpegDir/ffmpeg", 493u)
         val dir = workDir
         return Encoder({ EncoderConfig(enabled = true, ffmpegDir = ffmpegDir, workDir = dir, cudaCacheDir = "$base/cuda") },
-            cardsOverride = { emptyList() }, ffmpegOverride = { true }, idleTimingMs = idleMs to sweepMs).also {
+            cardsOverride = { emptyList() }, ffmpegOverride = { true }, clock = { kotlin.time.Clock.System.now().toEpochMilliseconds() + skewMs },
+            idleTimingMs = idleMs to sweepMs).also {
             // The jobs sweep the work folder once, in the background: let that finish before a job is made.
             runBlocking { it.running(); delay(300) }
         }
@@ -263,6 +266,19 @@ done
         assertEquals(1, enc.stopFor("w9"))
         waitFor("the folder to go") { dirsGone() }
         assertNull(enc.prewarmSegmentOf("dev", "item"))
+    }
+
+    @Test fun `a player still reading a kept stream keeps it - the entry does not run out a minute after the stop - DEB-8778`() = runBlocking<Unit> {
+        val enc = encoder()
+        val id = playing(enc, "w11")
+        assertTrue(enc.keepWarm("w11", 62_000))   // a stop that reached the server after its own play's start
+        skewMs = 50_000   // 50 s on: still inside the warm minute
+        assertNotNull(enc.segment(id, "v", 0, 31), "read inside the minute")
+        skewMs = 100_000  // 100 s after the stop: past the minute from the stop, inside the one from the read
+        assertNotNull(enc.segment(id, "v", 0, 31), "the entry is still there for a player that is reading it")
+        skewMs = 200_000  // unread for more than a minute: gone, as FR-313-21 says
+        assertNull(enc.segment(id, "v", 0, 31))
+        enc.cancelPrewarm("dev", "item")
     }
 
     @Test fun `a stop keeps a stream warm only when it leaves a resume point`() {

@@ -686,7 +686,17 @@ class Encoder(
         val v = variantOf(e.plan, kind, index) ?: return null
         if (k < 0 || k >= encoderSegmentCount(e.plan.source.durationMs)) return null
         if (e.download) e.lastReadMs = clock()
+        readKeptWarm(e)
         return jobs.segment(id, e.plan, ffmpegPath, v, k, restartFor(id, e))?.also { if (!e.download) onSegmentServed?.invoke(e.jellyfinPlaySessionId) }
+    }
+
+    /**
+     * DEB-8778 (FR-313-21) — a player's read of a stream kept warm: "unread for [EncoderJobs.IDLE_MS]" is the rule, so a read starts the minute again. Without
+     * it the entry ran out a minute after the stop while a player still held the stream's URL (a stop that reached the server after its own play's start), and
+     * its next segment answered a 404 that ended the picture. The read does not make it a play again: its stop already filed the play's summary.
+     */
+    private suspend fun readKeptWarm(e: Entry) = mutex.withLock {
+        if (e.keptWarm && e.prewarmSegment != null) e.expiresAt = maxOf(e.expiresAt, clock() + EncoderJobs.IDLE_MS)
     }
 
     /** What an unanswered request for [id]'s variant means (the route's status). [k] is the segment asked for, null for the init. */
@@ -723,6 +733,7 @@ class Encoder(
         if (e.plan.mux != EncoderMux.FMP4) return null
         val v = variantOf(e.plan, kind, index) ?: return null
         if (e.download) e.lastReadMs = clock()
+        readKeptWarm(e)
         // 313 (found live 2026-10-09) — a player reads the init before its first segment: the job starts where the play
         // starts, not at 0:00 (a resumed play on the Mac and in Safari encoded from 0 first, then again at the seek).
         return jobs.init(id, e.plan, ffmpegPath, v, encoderSeekSegment(e.plan.source.durationMs, (nearSegment?.toLong() ?: (e.startMs / ENCODER_SEGMENT_MS)) * ENCODER_SEGMENT_MS), restartFor(id, e))   // DEB-3642 (FR-7) — never a segment past the last real one

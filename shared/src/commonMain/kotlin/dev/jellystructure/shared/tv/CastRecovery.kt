@@ -225,6 +225,12 @@ class CastHeldPosts(private val failedAtMs: Long) {
     }
 }
 
+/**
+ * DEB-8778 (FR-6, point 5) — whether a LOAD drops the stop a failed start of [heldItemId] still holds. A sender's LOAD always does; the receiver's own
+ * (a restream, the next episode) does when it is for the same item, because that stop would reach the server after the new start and end it.
+ */
+fun castHeldStopDropped(senderLoad: Boolean, heldItemId: String, loadItemId: String): Boolean = senderLoad || heldItemId == loadItemId
+
 /** DEB-5929 (FR-6) — a 2xx or a 4xx is an answer and ends that post's retries; no answer or a 5xx does not. */
 fun castHeldAnswered(status: Int?): Boolean = status != null && status < 500
 
