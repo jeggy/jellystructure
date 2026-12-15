@@ -421,6 +421,18 @@ class GuideTest {
         assertIs<GuideScreen.Overview>(g.screen.value)
     }
 
+    @Test fun addAnotherWithoutWifiIsTheIntrosNoWifiSentenceAndBackIsTheOverview() = runTest {
+        val phone = Phone(address = null)
+        val (g, ov) = opened(phone, bedroom)
+        assertFalse(ov.wifi)
+        g.addAnother(); advanceUntilIdle()
+        assertEquals(GuideScreen.Intro(wifi = false, fromOverview = true), g.screen.value)
+        g.addAnother(); advanceUntilIdle()   // the intro's Try again without Wi-Fi: still the intro, still from the overview
+        assertEquals(GuideScreen.Intro(wifi = false, fromOverview = true), g.screen.value)
+        g.refresh(); advanceUntilIdle()      // ‹
+        assertIs<GuideScreen.Overview>(g.screen.value)
+    }
+
     @Test fun aRefusedSendIsNeverShownAsSent() = runTest {
         val b = Backend(mutableListOf(row("READY", "AAAAAAAAAAAAA", wgt).copy(model = "QE43Q60B", name = "Bedroom"))).also { it.fail = true }
         val g = guide(Phone(), b); g.open(); advanceUntilIdle()
