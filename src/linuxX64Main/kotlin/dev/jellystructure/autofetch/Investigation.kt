@@ -495,6 +495,8 @@ class Investigator(
         class End(val reason: String, val step: String?, val notASeries: Boolean = false) : Proved()
     }
 
+    private fun dateCompared(recipe: Recipe) = recipe.numbering.whenPattern != null || recipe.numbering.kind == "date" || recipe.numbering.kind == "datetime"
+
     private suspend fun prove(r: Run, settings: InvestigationSettings, mr: MRecipe, examples: List<Example>, mapping: List<MapRow>): Proved {
         val recipe = ModelRecipe.toRecipe(mr, r.url, settings.model, today()).let { it.copy(retention = if (r.pageOnly) RetentionSpec("newest", 12, true) else RetentionSpec("all")) }
         RecipeValidator.validate(recipe, r.pageOnly).firstOrNull()?.let { return Proved.Retry(it, STEP_SCRIPT) }
@@ -525,7 +527,10 @@ class Investigator(
                 val (item, se) = hit
                 val read = PageDates.read(recipe.numbering, item)
                 // DEB-3567 — the example carries the date, and under `datetime` the time (`2026-11-03 18:30`), as the model read them.
-                val dateOk = e.date == null || (if (e.date.trim().length > 10) read?.stamp else read?.date) == e.date.trim()
+                // DEB-8782 (restores FR-5.1) — the date is compared against what `numbering.when` reads, or, for `date`/`datetime`, against the date that is the number itself.
+                // A `mapped` or `source` recipe without a `when` has no date of its own: its number is the whole check, and the model's broadcast date is not held against the item's `published`.
+                val dateCompared = dateCompared(recipe)
+                val dateOk = e.date == null || !dateCompared || (if (e.date.trim().length > 10) read?.stamp else read?.date) == e.date.trim()
                 // DEB-3567 — under `datetime` the model is not asked to do the arithmetic: only the date it gave is compared.
                 val seOk = mr.numbering == "datetime" || (e.season == null || e.season == se.season) && (e.episode == null || e.episode == se.episode)
                 return dateOk && seOk
@@ -533,7 +538,7 @@ class Investigator(
             if (hits.any(::agrees)) continue
             val (item, se) = hits.first()
             val read = PageDates.read(recipe.numbering, item)
-            return Proved.Retry("on '${e.title}' you said ${listOfNotNull(e.season?.let { "season $it" }, e.episode?.let { "episode $it" }, e.date).joinToString(", ")}, and the engine reads ${Numbering.codeFor(recipe.numbering.kind, se)}${read?.stamp?.let { " ($it)" }.orEmpty()}", STEP_PATTERN)
+            return Proved.Retry("on '${e.title}' you said ${listOfNotNull(e.season?.let { "season $it" }, e.episode?.let { "episode $it" }, e.date?.takeIf { dateCompared(recipe) }).joinToString(", ")}, and the engine reads ${Numbering.codeFor(recipe.numbering.kind, se)}${read?.stamp?.let { " ($it)" }.orEmpty()}", STEP_PATTERN)
         }
 
         val libs = libraries()

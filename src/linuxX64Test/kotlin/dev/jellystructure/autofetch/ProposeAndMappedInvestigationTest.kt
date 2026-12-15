@@ -144,6 +144,8 @@ class ProposeAndMappedInvestigationTest {
     private fun mrow(n: Int, season: Int = 1, episode: Int = n) =
         """{"link":"/sendingar/royndin/$n","title":"Royndin 2026 · $n. partur","season":$season,"episode":$episode,"why":"part $n is TMDB's $episode"}"""
 
+    private fun toldBack(i: Int) = Json.parseToJsonElement(ai.sent[i]).jsonObject["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
+
     private fun investigate() = runBlocking { investigator().run("inv1", url, 9000001, false, null) { } }
 
     @Test
@@ -182,6 +184,32 @@ class ProposeAndMappedInvestigationTest {
         assertEquals("S01E09", review.rows[1].code); assertNull(review.rows[1].tmdbName)
         assertEquals(listOf(false, true, false), review.rows.map { it.notOnTmdb })
         assertEquals(1, review.notOnTmdb)
+    }
+
+    // ---- DEB-8782 (restores FR-5.1): a mapped recipe has no `when`, so an example's date is not held against the item's published date ----
+
+    private fun withExample(answer: String, example: String) = answer.replace("\"examples\":[]", "\"examples\":[$example]")
+
+    @Test
+    fun `a mapped example with the right number and a date the item does not carry is accepted - DEB-8782`() {
+        tmdb()
+        ai.tool("fetch", """{"url":"$url"}""")
+        ai.answer(withExample(mappedAnswer(mrow(1), mrow(2)), """{"title":"Royndin 2026 · 1. partur","season":1,"episode":1,"date":"2026-10-08"}"""))
+        val out = investigate()
+        assertEquals("review", out.view.state, out.view.reason)
+        assertEquals(2, ai.sent.size, "no retry: the number agrees")
+    }
+
+    @Test
+    fun `a mapped example with the wrong number is still told back - DEB-8782`() {
+        tmdb()
+        ai.tool("fetch", """{"url":"$url"}""")
+        ai.answer(withExample(mappedAnswer(mrow(1), mrow(2)), """{"title":"Royndin 2026 · 1. partur","season":1,"episode":2,"date":"2026-10-08"}"""))
+        ai.answer(mappedAnswer(mrow(1), mrow(2)))
+        val out = investigate()
+        assertEquals("review", out.view.state, out.view.reason)
+        val told = toldBack(2)
+        assertTrue("you said season 1, episode 2, and the engine reads S01E01" in told && "2026-10-08" !in told, told)
     }
 
     @Test
