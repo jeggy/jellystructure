@@ -362,6 +362,8 @@ fun Route.tvRoutes(
     goneUserRemoval: dev.jellystructure.tv.GoneUserRemoval? = null,
     // DEB-4061 (DEB-3995 FR-2, FR-4) — the phone's downloads; null (tests) registers no download route and sends `downloads: false`.
     downloadService: dev.jellystructure.tv.DownloadService? = null,
+    // DEB-8694 (DEB-8652 FR-3) — the person page's profile; null (tests) registers no profile route.
+    personProfileService: dev.jellystructure.tv.PersonProfileService? = null,
 ) {
     // Phase 141 / FR-187-4 — the two routes that take a password; DEB-6523 (FR-3) refuses both while sign-in is single-sign-on only.
     tvPasswordRoutes(deviceService, jellyfinClient, configStore, loginRateLimiter, tvEventBus)
@@ -550,6 +552,19 @@ fun Route.tvRoutes(
         val device = call.attributes[DeviceKey]
         val tmdbId = call.parameters["tmdbId"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
         call.respond(seerrDiscoverService?.getPersonOverflow(tmdbId, device) ?: emptyList())
+    }
+
+    // DEB-8694 (DEB-8652 FR-3) — who a person is: TMDB's /person/{id} in the viewer's app language, else English, kept 7 days.
+    // 404 when TMDB fails and nothing is kept; an older client reads that as "draw the page from what it carried in".
+    personProfileService?.let { svc ->
+        get("/tv/browse/person/{tmdbId}/profile") {
+            val device = call.attributes[DeviceKey]
+            val tmdbId = call.parameters["tmdbId"]?.toIntOrNull()?.takeIf { it > 0 } ?: return@get call.respond(HttpStatusCode.BadRequest)
+            val lang = raviloConfigService.getConfig(device.jellyfinUserId).uiLanguage
+            val profile = svc.profile(tmdbId, lang)
+                ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "no profile for this person"))
+            call.respond(profile)
+        }
     }
 
     get("/tv/search") {

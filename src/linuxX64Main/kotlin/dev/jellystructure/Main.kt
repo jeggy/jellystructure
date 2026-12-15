@@ -903,6 +903,7 @@ fun main(): Unit = runBlocking {
         devicePolicyReconciler = devicePolicyReconciler,
         goneUserRemoval = goneUserRemoval,
         recentSearchStore = dev.jellystructure.tv.RecentSearchStore(db),   // DEB-5842 (FR-10)
+        personProfileService = dev.jellystructure.tv.PersonProfileService(tmdbClient, dev.jellystructure.tv.PersonProfileStore(db)),   // DEB-8694
         filterTagCheck = filterTagCheck,
         unfilteredSsoAccounts = unfilteredSsoAccounts,
         playPushResolver = playPushResolver,

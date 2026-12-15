@@ -11,6 +11,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.isSuccess
 import dev.jellystructure.OutboundHttp
 import kotlinx.coroutines.delay
 import kotlinx.serialization.SerialName
@@ -182,6 +183,19 @@ data class TmdbCountry(@SerialName("iso_3166_1") val iso: String = "", val name:
 /** R325 — `created_by[]` on a series' details. */
 @Serializable
 data class TmdbCreator(val id: Int = 0, val name: String = "")
+
+/** DEB-8694 — TMDB's `/person/{id}`; the dates and the biography come back as `""` or null when TMDB has none. */
+@Serializable
+data class TmdbPerson(
+    val id: Int,
+    val name: String = "",
+    @SerialName("profile_path") val profilePath: String? = null,
+    val biography: String? = null,
+    val birthday: String? = null,
+    val deathday: String? = null,
+    @SerialName("place_of_birth") val placeOfBirth: String? = null,
+    @SerialName("known_for_department") val knownForDepartment: String? = null,
+)
 
 @Serializable
 data class TmdbGenre(val id: Int, val name: String)
@@ -677,6 +691,22 @@ class TmdbClient(
             details
         }
         if (result.isFailure) Logger.warn("TMDB details failed for id=$tmdbId lang=$language: ${result.exceptionOrNull()?.message}")
+        return result.getOrNull()
+    }
+
+    /** DEB-8694 (DEB-8652 FR-3) — a person in [language]; null when TMDB fails, has no such person, or no key is set. Never cached here. */
+    suspend fun getPerson(tmdbId: Int, language: String?): TmdbPerson? {
+        val key = apiKey()
+        if (key.isBlank()) return null
+        val result = runCatching {
+            val response = httpGet("$baseUrl/person/$tmdbId") {
+                parameter("api_key", key)
+                if (!language.isNullOrBlank()) parameter("language", language)
+            }
+            if (!response.status.isSuccess()) error("HTTP ${response.status.value}")
+            response.body<TmdbPerson>()
+        }
+        if (result.isFailure) Logger.warn("TMDB person failed for id=$tmdbId lang=$language: ${result.exceptionOrNull()?.message}")
         return result.getOrNull()
     }
 

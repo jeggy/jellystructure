@@ -217,6 +217,8 @@ fun startServer(
     goneUserRemoval: dev.jellystructure.tv.GoneUserRemoval? = null,
     // DEB-5842 (FR-10) — the viewer's last ten searches; null only in tests that build none (the three routes are then absent).
     recentSearchStore: dev.jellystructure.tv.RecentSearchStore? = null,
+    // DEB-8694 (DEB-8652 FR-3) — the person page's profile; null only in tests that build none (the route is then absent).
+    personProfileService: dev.jellystructure.tv.PersonProfileService? = null,
     // DEB-2518 (FR-7) — the Dashboard's filter-tag rows; null only in tests that build none.
     filterTagCheck: dev.jellystructure.media.FilterTagCheck? = null,
     // DEB-2518 (FR-12) — the Dashboard's *single-sign-on account with no tag filter* row; null only in tests that build none.
@@ -766,7 +768,7 @@ fun startServer(
                 samsungDirectPlayRoutes(configStore)   // DEB-5916 (DEB-5503, FR-46)
                 sessionPublisher?.let { playbackSessionRoutes(it, it.sessions, it.control, it.setHouseholdControl, it.starter) }   // R368 + 304 + R369
                 channelLogoAdminRoutes(channelLogoStore, dev.jellystructure.tv.ChannelLogoUsage(raviloConfigService, liveTvService, configStore, jellyfinClient))   // DEB-1788
-                tvRoutes(deviceService, raviloConfigService, homeFeedService, browseService, detailService, playbackService, sessionService, jellyfinClient, configStore, channelLogoStore, imageProxyService, logoDownloader, castService, tvEventBus, upcomingService, seerrDiscoverService, mediaStore, loginRateLimiter, playbackQoeStore, screenPairingService, devicePolicyReconciler, goneUserRemoval, downloadService = dev.jellystructure.tv.DownloadService(mediaStore, jellyfinClient, configStore, detailService, playbackService))   // DEB-4061
+                tvRoutes(deviceService, raviloConfigService, homeFeedService, browseService, detailService, playbackService, sessionService, jellyfinClient, configStore, channelLogoStore, imageProxyService, logoDownloader, castService, tvEventBus, upcomingService, seerrDiscoverService, mediaStore, loginRateLimiter, playbackQoeStore, screenPairingService, devicePolicyReconciler, goneUserRemoval, downloadService = dev.jellystructure.tv.DownloadService(mediaStore, jellyfinClient, configStore, detailService, playbackService), personProfileService = personProfileService)   // DEB-4061, DEB-8694
                 recentSearchStore?.let { recentSearchRoutes(it) }   // DEB-5842 (FR-10)
                 tvSignInService?.let { tvSignInRoutes(it) }   // DEB-2233 — its own rate-limit buckets, none of loginRateLimiter's
                 singleSignOnService?.let { singleSignOnApiRoutes(it) }   // DEB-2233 — likewise: start 10/min, claim 40/min (a success refunds)

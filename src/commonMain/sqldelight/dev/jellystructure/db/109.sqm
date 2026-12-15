@@ -1,0 +1,9 @@
+-- DEB-8694 (DEB-8652 FR-3) — the person page's profile, kept seven days per person and language. See PersonProfile.sq; this migration
+-- must stay byte-for-byte in sync with its CREATE TABLE (the SQLDelight-migration rule).
+CREATE TABLE person_profile (
+    tmdb_id INTEGER NOT NULL,
+    language TEXT NOT NULL,
+    profile TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL,
+    PRIMARY KEY (tmdb_id, language)
+);

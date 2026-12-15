@@ -706,6 +706,25 @@ data class Person(
     @SerialName("image_url") val imageUrl: String?,
 )
 
+/**
+ * DEB-8694 (DEB-8652 FR-3) — `GET /api/tv/browse/person/{tmdbId}/profile`: who a person is, from TMDB's `/person/{id}`. Every field but
+ * [id] and [name] may be null. [birthday] and [deathday] are whole ISO dates or null (a bare year is null, FR-2.3). [biography] is null,
+ * never "", when TMDB has none, and carries no trailing Wikipedia attribution line (FR-2.4); [biographyLanguage] says which language it is in
+ * (the viewer's, or `en` when the server fell back). [imageUrl] is TMDB's `h632` profile picture.
+ */
+@Serializable
+data class PersonProfile(
+    val id: Int,
+    val name: String,
+    @SerialName("image_url") val imageUrl: String? = null,
+    val biography: String? = null,
+    @SerialName("biography_language") val biographyLanguage: String? = null,
+    val birthday: String? = null,
+    val deathday: String? = null,
+    @SerialName("place_of_birth") val placeOfBirth: String? = null,
+    @SerialName("known_for_department") val knownForDepartment: String? = null,
+)
+
 // ─── Home feed ────────────────────────────────────────────────────────────────
 
 @Serializable

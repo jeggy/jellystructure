@@ -1,0 +1,16 @@
+-- DEB-8694 (DEB-8652 FR-3) — the person page's profile, kept per TMDB person and language. `profile` is the answer's JSON exactly as
+-- the route sends it; `fetched_at` is epoch milliseconds. A row older than seven days is asked of TMDB again, and is still the answer
+-- when TMDB fails. Keep this CREATE TABLE and 109.sqm identical. Nothing here is per viewer.
+CREATE TABLE person_profile (
+    tmdb_id INTEGER NOT NULL,
+    language TEXT NOT NULL,
+    profile TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL,
+    PRIMARY KEY (tmdb_id, language)
+);
+
+get:
+SELECT profile, fetched_at FROM person_profile WHERE tmdb_id = :tmdb_id AND language = :language;
+
+put:
+INSERT OR REPLACE INTO person_profile(tmdb_id, language, profile, fetched_at) VALUES (:tmdb_id, :language, :profile, :fetched_at);

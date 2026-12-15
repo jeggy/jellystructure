@@ -322,6 +322,14 @@ class TvApiClient(
         return json.decodeFromString(r.bodyAsText())
     }
 
+    /** DEB-8694 (DEB-8652 FR-3) — who a person is: the profile route's answer, or null on `404` (an older server, or nothing known). */
+    suspend fun personProfile(personTmdbId: Int): PersonProfile? {
+        val r = client.get("$baseUrl/api/tv/browse/person/$personTmdbId/profile") { auth() }
+        if (r.status == HttpStatusCode.NotFound) return null
+        r.assertSuccess()
+        return json.decodeFromString<PersonProfile>(r.bodyAsText())
+    }
+
     /** R187 (§G-4) — Continue Watching's own "→ See all": not seed-representable (a live Jellyfin join,
      *  not a catalog filter), so its own endpoint, plain [MediaCard]s (no facet bar on that page).
      *  R219 (FR-R219-6) — [channelId], when set, mirrors the originating row's own configured scope
