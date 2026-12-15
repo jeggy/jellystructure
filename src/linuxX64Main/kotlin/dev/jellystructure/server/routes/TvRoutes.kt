@@ -1001,7 +1001,6 @@ fun Route.tvRoutes(
     // fetch. Supersedes the per-user get("/tv/admin/devices") above for the new "Users & devices" tab
     // (that route stays for any other caller). Now-playing is sourced from the same local
     // PlaybackService.activePlayback map /tv/admin/devices already reads — no extra Jellyfin call.
-    inviteRoute(configStore)   // DEB-5850 (FR-1)
 
     get("/tv/admin/overview") {
         val session = runCatching { call.attributes[SessionKey] }.getOrNull()
