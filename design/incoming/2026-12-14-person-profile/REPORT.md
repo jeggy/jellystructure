@@ -7,6 +7,18 @@ Brief: Bárður, 2026-12-14 (DEB-8656). Source spec:
 Three TV directions, two phone directions, Tizen and one desktop frame. **49 PNGs, every one
 looked at.** Nothing is promoted by this commit.
 
+> **Pruned at adoption, 2026-12-15.** The owner picked *C · Header photo* on the TV, with the photo
+> as a **2:3 portrait** (70 × 104 px, 8 px corners: the circle's box at the circle's height), and
+> *P2 · Compact* on the phone. Both were promoted by hand: C's line and its opened panel into
+> `design/ravilo/ravilo.css` and the person mode of `design/ravilo/ravilo-browse.js` (its strings in
+> `ravilo-i18n.js`), and P2 with its sheet into `design/ravilo/mobile/ravilo-phone.css`. The archive
+> draws no Tizen surface, so the Tizen flat treatment is written down beside the TV rules rather
+> than drawn. Everything this report's *The package* table lists below — the directions doc, the
+> frames, the data file, `pp-round.css`, the measurements and the 49 PNGs — was removed in the same
+> commit, as `PROCESS.md`'s *The archive and the prune at adoption* says. **Read any of them from
+> commit `b0dc4dc9e`**, which is also what the spec and the build slices cite. A and P1 were not
+> picked and leave with the prune.
+
 ## My pick
 
 **A · Collapsing band, with P1 · Photo band on the phone, and the photo as a 2:3 portrait.**

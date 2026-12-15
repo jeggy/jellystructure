@@ -36,6 +36,37 @@
     };
     const audCc = {};
     const PEOPLE = ['Sigrun Restorff','Páll Heinason','Marin Klett','Eva Restorff','Tóki á Bø','Lena Björk','Anders Holm','Freya Dahl','Mikkel Sørensen','Ingrid Vold','Johan Máni','Sara Winther','Colin Reeves','Nadia Hassan'];
+    /* The person page's profile (C · Header photo, the-person-page-shows-who-they-are.md FR-5;
+       round 2026-12-14-person-profile at b0dc4dc9e). Production asks
+       GET /api/tv/browse/person/{tmdbId}/profile; here two of PEOPLE carry the round's stand-in
+       answers and everyone else is "TMDB knows nothing", which is a photo, a name, the role and the
+       count with no More (FR-6). Nobody here is a real person. */
+    const PROFILES = {
+      'Sigrun Restorff': { born: [1981, 3, 14], place: 'Klaksvík, Faroe Islands', bio: [
+        'Sigrun Restorff is a Faroese actor known for her stage work and for crime drama on Nordic television. After training in Copenhagen she returned to the islands in 2008, and her first screen role came three years later.',
+        'Her stage work has stayed closer to home, in Ibsen and in new Faroese writing almost every season since, and she has twice directed chamber pieces in a studio space.',
+        'On television she is most often the one asking the questions. Reviewers have noted a stillness in her detectives that the genre rarely allows.'] },
+      'Marin Klett': { born: [1938, 6, 2], died: [2019, 1, 11], age: 80, place: 'Aarhus, Denmark', bio: null },
+    };
+    const MONTHS = {
+      en: ['January','February','March','April','May','June','July','August','September','October','November','December'],
+      da: ['januar','februar','marts','april','maj','juni','juli','august','september','oktober','november','december'],
+      fo: ['januar','februar','mars','apríl','mai','juni','juli','august','september','oktober','november','desember'],
+    };
+    // no toLocaleDateString: Chromium has no Faroese locale and falls back to English in silence
+    function ppDate(ymd) {
+      const l = MONTHS[window.getRaviloLang()] ? window.getRaviloLang() : 'en', m = MONTHS[l][ymd[1] - 1];
+      return l === 'en' ? `${ymd[2]} ${m} ${ymd[0]}` : `${ymd[2]}. ${m} ${ymd[0]}`;
+    }
+    function ppFacts(p) {
+      const out = [];
+      if (p.born) out.push(esc(t('pp_born', { date: ppDate(p.born) })) + (p.place ? `<span class="mid"> · </span>${esc(p.place)}` : ''));
+      if (p.died) out.push(esc(t('pp_died', { date: ppDate(p.died), age: p.age })));
+      return out;
+    }
+    function ppPhoto(name) {
+      return `<span class="ppini" style="background:${R.grad(name)}">${esc(name.trim()[0])}</span>`;
+    }
     // deterministic 2–3 cast/crew per title so a person spans several titles (demo; prod: credits index)
     function castOf(it) { const h = hash(it.title); const n = 2 + (h % 2); const out = []; for (let i = 0; i < n; i++) out.push(PEOPLE[(h + i * 5) % PEOPLE.length]); return Array.from(new Set(out)); }
     function genres(it) { const src = R.genresFor ? R.genresFor(it) : String(it.genre || '').split(/\s*·\s*/); return Array.from(new Set(src.map(normGenre).filter(Boolean))); }
@@ -167,7 +198,7 @@
     function render(view) {
       v = view; v.filters = v.filters || {}; v.sort = v.sort || 'recommended';
       if (v.sort === 'az' || v.sort === 'za') { v.sortRev = v.sort === 'za'; v.sort = 'title'; }
-      stopHero(); closePop(); scroll.innerHTML = '';
+      stopHero(); closePop(); closeProfile(); scroll.innerHTML = '';
       const title = v.person ? v.person.n
         : v.taxo ? v.taxo.name
         : (v.genres && v.genres.length) ? v.genres.map(normGenre).join(' · ')
@@ -188,7 +219,14 @@
       if (v.person && v.person.r) parts.push(`<span class="pmeta">${esc(v.person.r)}</span>`);
       parts.push('<span class="gridcount"></span>');
       const meta = parts.join('<span class="bhdot">·</span>');
-      wrap.innerHTML = `<div class="gridhead browsehead"><div class="bhline"><h1>${esc(title)}</h1><span class="bhgap"></span><span class="bhmeta">${meta}</span></div><div class="gridsub"></div></div>`;
+      // the person page: the photo before the name and More after it (FR-5, C · Header photo). The
+      // line is a focus row only when More is on it, so Up from the facet bar reaches More and
+      // nothing else (rows without a .foc are skipped).
+      const prof = v.person ? PROFILES[v.person.n] : null;
+      const hasMore = !!(prof && (prof.bio || prof.born));
+      wrap.innerHTML = v.person
+        ? `<div class="gridhead browsehead pphead"><div class="bhline${hasMore ? ' focus-row' : ''}"><span class="bhphoto">${ppPhoto(v.person.n)}</span><h1>${esc(title)}</h1>${hasMore ? `<span class="bhmore foc">${esc(t('pp_more'))}</span>` : ''}<span class="bhgap"></span><span class="bhmeta">${meta}</span></div><div class="gridsub"></div></div>`
+        : `<div class="gridhead browsehead"><div class="bhline"><h1>${esc(title)}</h1><span class="bhgap"></span><span class="bhmeta">${meta}</span></div><div class="gridsub"></div></div>`;
       const fbar = el('div', 'fbar focus-row');
       wrap.appendChild(fbar);
       const grid = el('div', 'pgrid'); wrap.appendChild(grid);
@@ -383,6 +421,40 @@
         pop.el.style.left = Math.min(chip.offsetLeft + fbar.offsetLeft, 1920 - 420) + 'px';
       }
     }
+    /* ---- More opens the profile whole (FR-5): Close focused; Back or Close returns focus to More,
+       which never lost the app's focus because these keys are taken in the capture phase ---- */
+    let ppv = null;
+    function openProfile() {
+      const prof = v && v.person && PROFILES[v.person.n]; if (!prof) return;
+      const facts = ppFacts(prof);
+      ppv = el('div', 'ppview');
+      ppv.innerHTML = `<div class="ppview-panel"><div class="ppview-photo">${ppPhoto(v.person.n)}</div>
+        <div class="ppview-body"><div class="ppview-name">${esc(v.person.n)}</div>
+        ${facts.length ? `<div class="ppview-facts">${facts.map(s => `<div>${s}</div>`).join('')}</div>` : ''}
+        ${prof.bio ? `<div class="ppview-bio">${prof.bio.map(s => `<p>${esc(s)}</p>`).join('')}</div>` : ''}
+        <span class="ppview-close focused">${esc(t('pp_close'))}</span></div></div>`;
+      scroll.parentElement.appendChild(ppv);
+    }
+    function closeProfile() { if (ppv) { ppv.remove(); ppv = null; } }
+    window.addEventListener('keydown', e => {
+      const k = e.key;
+      if (!ppv) {
+        if ((k === 'Enter' || k === ' ') && scroll.querySelector('.browse .bhmore.focused')) {
+          e.preventDefault(); e.stopImmediatePropagation(); openProfile();
+        }
+        return;
+      }
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' ', 'Backspace', 'Escape'].includes(k)) { e.preventDefault(); e.stopImmediatePropagation(); }
+      const bio = ppv.querySelector('.ppview-bio');
+      if (bio && (k === 'ArrowDown' || k === 'ArrowUp')) bio.scrollBy({ top: k === 'ArrowDown' ? 120 : -120, behavior: 'smooth' });
+      else if (k === 'Enter' || k === ' ' || k === 'Backspace' || k === 'Escape') closeProfile();
+    }, true);
+    scroll.addEventListener('click', e => { if (e.target.closest('.browse .bhmore')) { e.stopPropagation(); openProfile(); } }, true);
+    document.addEventListener('click', e => {
+      if (!ppv) return;
+      if (e.target.closest('.ppview-close') || !e.target.closest('.ppview-panel')) closeProfile();
+    });
+
     // capture-phase keys while the popover is open
     window.addEventListener('keydown', e => {
       if (!pop) return;

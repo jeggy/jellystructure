@@ -677,6 +677,58 @@ body { font-family: 'Sora', sans-serif; }
 .crumb b { color: var(--ink-soft); font-weight: 600; }
 .gridsub { font-size: 20px; color: var(--ink-soft); margin-top: 10px; max-width: 1100px; }
 .browse .pmeta { font-size: 20px; color: var(--ink-soft); margin-top: 6px; font-weight: 500; }
+/* ---- the person page's profile: C · Header photo, with the photo as a 2:3 portrait ----
+   Round design/incoming/2026-12-14-person-profile/ (pp-round.css, "C · Header photo" and "the full
+   biography, opened whole"); the round directory is pruned, so read it from commit b0dc4dc9e.
+   Spec: specs/ravilo/requirements/the-person-page-shows-who-they-are.md, FR-5's TV amendment.
+   The round drew the photo as a 104 px circle; the owner's portrait answer makes it the same box in
+   2:3 at the circle's height. Everything else on the line is DEB-7398's B · Split, unchanged. */
+.browsehead.pphead .bhline { align-items: center; min-height: 136px; }
+.browsehead.pphead .bhline h1 { line-height: 71px; }
+.bhphoto { flex: none; width: 70px; height: 104px; margin-right: 22px; border-radius: 8px; overflow: hidden;
+  position: relative; background: var(--card); box-shadow: 0 10px 26px rgba(0,0,0,.45); }
+.bhphoto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+/* FR-1's fallback: ONE initial on the cast face's colour, scaled to the box */
+.ppini { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.bhphoto .ppini { font-size: 34px; }
+/* More — the profile's ONLY focus stop, drawn only when the answer has a biography or a birth date.
+   A pill, so it takes the app's inverted pill fill on focus and no third focus treatment. */
+.bhmore { flex: none; display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 20px;
+  margin-left: 22px; border-radius: 22px; background: var(--chip); color: var(--ink);
+  font-family: 'Sora', sans-serif; font-size: 20px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: transform .15s var(--ease), background .2s, color .2s, box-shadow .2s; }
+.bhmore::after { content: '▾'; font-size: .7em; opacity: .6; }
+.bhmore.focused { background: var(--ink); color: #0a0c13; box-shadow: 0 0 0 4px var(--ring); transform: scale(1.05); }
+.bhmore.focused::after { opacity: .7; }
+/* More opens the profile whole: a centred panel over a scrim, Close focused. The panel is sized so a
+   long biography fits entire; a longer one scrolls with the D-pad and Close keeps the panel's foot,
+   which is why the text is the flexing child and the button is not. */
+.ppview { position: absolute; inset: 0; z-index: 70; background: rgba(5,6,10,.72);
+  display: flex; align-items: center; justify-content: center; }
+.ppview-panel { width: 1560px; max-height: 920px; border-radius: 24px; background: var(--bg-2);
+  border: 1px solid var(--line); box-shadow: 0 50px 120px -30px rgba(0,0,0,.9);
+  padding: 44px 48px; display: flex; gap: 36px; }
+.ppview-photo { flex: none; width: 220px; height: 330px; border-radius: 14px; overflow: hidden; position: relative;
+  background: var(--card); box-shadow: 0 18px 44px rgba(0,0,0,.5); }
+.ppview-photo .ppini { font-size: 132px; }
+.ppview-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.ppview-name { font-family: 'Space Grotesk', sans-serif; font-size: 42px; font-weight: 700; letter-spacing: -1.6px;
+  line-height: 1.04; color: var(--ink); }
+.ppview-facts { margin-top: 12px; font-size: 21px; font-weight: 500; color: var(--ink-soft); }
+.ppview-facts .mid { color: var(--ink-dim); padding: 0 2px; }
+.ppview-bio { margin-top: 22px; font-size: 21px; line-height: 1.6; color: var(--ink-soft);
+  flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: none; }
+.ppview-bio::-webkit-scrollbar { display: none; }
+.ppview-bio p + p { margin-top: 18px; }
+.ppview-close { flex: none; align-self: flex-start; margin-top: 22px; display: inline-flex; align-items: center;
+  height: 52px; padding: 0 26px; border-radius: 26px; background: var(--chip); color: var(--ink);
+  font-size: 22px; font-weight: 600; cursor: pointer;
+  transition: transform .15s var(--ease), background .2s, color .2s, box-shadow .2s; }
+.ppview-close.focused { background: var(--ink); color: #0a0c13; box-shadow: 0 0 0 4px var(--ring); transform: scale(1.05); }
+/* Tizen draws the same line and panel in screen.css at these px (FR-5), flat: the scrim is #05060a,
+   the photos carry a 1 px rgba(255,255,255,.14) hairline instead of a shadow, and the panel has no
+   shadow. This archive does not draw Tizen; the round's tizen-* frames at b0dc4dc9e do. */
 .crow.seerrmore { margin-top: 46px; padding-top: 30px; border-top: 1px solid var(--line); }
 .crow.seerrmore .crow-head { align-items: center; }
 .seerrtag { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 700; letter-spacing: .3px; padding: 4px 12px; border-radius: 20px; color: #ffd98a; background: rgba(255,190,60,.14); border: 1px solid rgba(255,190,60,.3); }

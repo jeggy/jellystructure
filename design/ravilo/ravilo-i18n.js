@@ -52,6 +52,8 @@
       br_s_added: 'Recently added', br_s_year: 'Release year', br_s_maturity: 'Maturity', br_s_imdb: 'IMDb rating',
       br_reset: 'Reset filters', br_pick_any: 'pick any', br_from_row: 'From "{row}"',
       br_seerr_more: 'More with {name} · request on Seerr',
+      /* the person page's profile (the-person-page-shows-who-they-are.md FR-5, FR-7); More is the shipped music.more */
+      pp_more: 'More', pp_close: 'Close', pp_born: 'Born {date}', pp_died: 'Died {date} (aged {age})',
       br_w_unwatched: 'Unwatched', br_w_inprogress: 'In progress', br_w_watched: 'Watched',
       br_t_film: 'Film', br_t_series: 'Series',
       br_from: 'From', br_to: 'Up to', br_any: 'Any', br_range_hint: '◂ ▸ adjust · OK done',
@@ -78,6 +80,7 @@
       br_s_added: 'Senest tilføjet', br_s_year: 'Udgivelsesår', br_s_maturity: 'Aldersgrænse', br_s_imdb: 'IMDb-bedømmelse',
       br_reset: 'Nulstil filtre', br_pick_any: 'vælg frit', br_from_row: 'Fra "{row}"',
       br_seerr_more: 'Mere med {name} · anmod på Seerr',
+      pp_more: 'Mere', pp_close: 'Luk', pp_born: 'Født {date}', pp_died: 'Død {date} ({age} år)',
       br_w_unwatched: 'Ikke set', br_w_inprogress: 'I gang', br_w_watched: 'Set',
       br_t_film: 'Film', br_t_series: 'Serie',
       br_from: 'Fra', br_to: 'Op til', br_any: 'Alle', br_range_hint: '◂ ▸ justér · OK bekræft',
@@ -129,6 +132,8 @@
       br_s_added: 'Nýliga lagt afturat', br_s_year: 'Útgávuár', br_s_maturity: 'Aldursmark', br_s_imdb: 'IMDb-meting',
       br_reset: 'Strika filtur', br_pick_any: 'vel frítt', br_from_row: 'Úr "{row}"',
       br_seerr_more: 'Meira við {name} · bið á Seerr',
+      /* f. and d.: føddur / deyður take the person's gender, which the page does not know (FR-2.3) */
+      pp_more: 'Meira', pp_close: 'Lat aftur', pp_born: 'f. {date}', pp_died: 'd. {date} ({age} ár)',
       br_w_unwatched: 'Ikki sætt', br_w_inprogress: 'Í gongd', br_w_watched: 'Sætt',
       br_t_film: 'Filmur', br_t_series: 'Røð',
       br_from: 'Frá', br_to: 'Upp til', br_any: 'Einki mark', br_range_hint: '◂ ▸ broyt · OK liðugt',
