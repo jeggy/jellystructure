@@ -81,6 +81,13 @@ check "$APP" "touch tier chip hit area (.chip::after)" "html .chip::after {"
 # DEB-8522 (FR-7) — the schedule control's fields: wf.css's `.sch .input` and processing.css's `.pfx .pf-age` rules outrank the generic field rule.
 check "$APP" "touch tier schedule fields (.sch)" "html .sch .input,"
 check "$APP" "touch tier Processing tier fields (.sch-n)" "html .pfx .pf-age .pf-agectl .sch-n { font-size: 16px; min-height: 44px; }"
+# DEB-8784 (FR-2) — the controls the table never named: burger, ＋ Add, ✕, the Layout nav, bare checkboxes, ranges, summary, and the two in-line hit areas.
+check "$APP" "touch tier burger 44 x 44" "html .app-topbar .burger { width: 44px; height: 44px; }"
+check "$APP" "touch tier ＋ Add" "html .cw-add { height: auto; min-height: 44px; min-width: 44px; }"
+check "$APP" "touch tier tag chip ✕ hit area" "html .cw-chip .x::after {"
+check "$APP" "touch tier nav item / summary / range floor" "html input[type=\"range\"] { min-height: 44px; }"
+check "$APP" "touch tier bare checkbox label row" "html label:has(> input[type=\"checkbox\"]) { min-height: 44px; align-items: center; }"
+check "$APP" "touch tier in-line hit areas (.ov-more, a.badge.info)" "html a.badge.info::after {"
 
 # DEB-8242 (FR-4, FR-5) — a title page on a phone: the one-line tab strip and the Option 1 header.
 # FR-4's strip: `flex-wrap: wrap` put seven tabs on two or three lines and pushed the strip off the

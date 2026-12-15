@@ -1972,7 +1972,7 @@ private val RECOMMENDED_SHOWN_OPTIONS = listOf(10, 15, 20, 25, 30)
 private fun recommendedRowSource(r: RowConfig, limitAttr: String): String {
     val shown = r.limit ?: RECOMMENDED_DEFAULT_SHOWN
     val opts = RECOMMENDED_SHOWN_OPTIONS.joinToString("") { n -> """<option value="$n"${if (n == shown) " selected" else ""}>$n</option>""" }
-    return """Each viewer's own list, rebuilt in the background &middot; shows <select $limitAttr style="font-size:.78rem;padding:0 4px">$opts</select> of 50 (<i>See all</i> shows the rest) &middot; no filter or order: the list <i>is</i> the order"""
+    return """Each viewer's own list, rebuilt in the background &middot; shows <select $limitAttr class="row-limit-sel">$opts</select> of 50 (<i>See all</i> shows the rest) &middot; no filter or order: the list <i>is</i> the order"""
 }
 
 private fun systemRowSource(r: RowConfig): String = when (r.kind) {

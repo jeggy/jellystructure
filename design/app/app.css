@@ -604,6 +604,7 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
 .tag-pill { gap: 5px; padding: 4px 10px; border-radius: 99px; border-color: var(--line); font-size: .8rem; font-weight: 400; white-space: normal; cursor: pointer; }
 .chip.tag-pill { text-decoration: none; }
 .btn.hero-edit-btn { padding: 4px 8px; }
+.row-limit-sel { font-size: .78rem; padding: 0 4px; }
 .input-fs7 { font-size: .7rem; }
 .input-fs78 { font-size: .78rem; }
 .input-fs8 { font-size: .8rem; }
@@ -681,4 +682,33 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
   html .app-side a.nav,
   html .app-side .group-label.group-toggle,
   html .cmdk-pill { min-height: 44px; }
+
+  /* DEB-8784 — the controls FR-2's table never named (QA on DEB-8276). Icon-only: 44 × 44. */
+  html .app-topbar .burger { width: 44px; height: 44px; }
+  /* Ravilo → Layout's ＋ Add and a tag chip's ✕. `.cw-add` is 28 px by `height`, so the floor needs `height: auto`. The ✕ is drawn
+     20 px inside a 28 px chip, so it takes FR-4's treatment: the chip keeps its look, a 44 × 44 `::after` is the target. */
+  html .cw-add { height: auto; min-height: 44px; min-width: 44px; }
+  html .cw-chip .x { position: relative; }
+  html .cw-chip .x::after {
+    content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 44px; height: 44px;
+  }
+  /* A text button, a native disclosure and a range input take the floor. */
+  html .rav-nav-item,
+  html summary,
+  html input[type="range"] { min-height: 44px; }
+  /* `summary` is a list-item, so it keeps its marker; `align-content` centres the line in the floor where the browser has it. */
+  html summary { box-sizing: border-box; align-content: center; }
+  html .row-limit-sel { font-size: 16px; min-height: 44px; }
+  /* A bare checkbox: the box is 22 px and its label row is the 44 px target (as `.usr-ctl-lbl` above). */
+  html input[type="checkbox"] { width: 22px; height: 22px; }
+  html label:has(> input[type="checkbox"]) { min-height: 44px; align-items: center; }
+  /* FR-8 — a control inside a line of text keeps the line: a hit area, not a taller box. */
+  html .ov-more,
+  html a.badge.info { position: relative; }
+  html .ov-more::after,
+  html a.badge.info::after {
+    content: ''; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+    height: 44px;
+  }
 }
