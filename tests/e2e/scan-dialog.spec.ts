@@ -112,6 +112,7 @@ test.describe.serial("Scan dialog (DEB-1664, FR-5)", () => {
     expect(bodies).toHaveLength(0);
     await expect(page.locator(".pf-toast")).toHaveCount(0);
     await page.click("#dash-scan");
+    await expect(dialog(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
     expect(bodies).toHaveLength(0);
