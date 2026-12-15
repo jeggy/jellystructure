@@ -100,6 +100,18 @@ class ProfilePickerStore {
 
 // ─── ProfilePickerScreen ──────────────────────────────────────────────────────
 
+/**
+ * DEB-8770 (FR-R266-4b) — a press on *Who's watching?*: [select] makes the profile active and [open] goes to its Home, both only while
+ * the picker is still the screen. A cast that took the screen first owns the active profile and the stack, so the press changes neither.
+ * Returns whether the choice was acted on.
+ */
+internal fun chooseProfile(stillPicking: () -> Boolean, select: () -> Unit, open: () -> Unit): Boolean {
+    if (!stillPicking()) return false
+    select()
+    open()
+    return true
+}
+
 /** R213 (FR-RV-R213-1) — the picker's tag, so the baseline-profile journey can tell it from Home and take the first profile. */
 object ProfilePickerTags {
     const val PICKING = "profile-picker"
@@ -113,6 +125,8 @@ fun ProfilePickerScreen(
     onSettings: () -> Unit = {},
     /** DEB-1933 (FR-R234-7) — the device was signed out by a password change elsewhere; says so under the title. */
     signedOutNotice: String? = null,
+    /** DEB-8770 (FR-R266-4b) — is this picker still the screen? A choice that arrives after a cast took the screen is dropped whole. */
+    stillPicking: () -> Boolean = { true },
 ) {
     val colors = RaviloTheme.colors
     val state by store.state.collectAsState()
@@ -167,7 +181,7 @@ fun ProfilePickerScreen(
                                 focusRequester = frs[i],
                                 onLeft  = { if (i > 0) frs[i - 1].requestFocus() },
                                 onRight = { frs[i + 1].requestFocus() },
-                                onSelect = { store.selectProfile(session); onProfileSelected(session) },
+                                onSelect = { chooseProfile(stillPicking, { store.selectProfile(session) }) { onProfileSelected(session) } },
                             )
                         }
 
@@ -213,7 +227,7 @@ fun ProfilePickerScreen(
                 // system keyboard leaves; as an overlay pinned to the foot it drew over Sign in with the keyboard up.
                 val onAddedSignedIn = {
                     val active = MultiTokenStore.getActive()
-                    if (active != null) onProfileSelected(active) else store.cancelAdd()
+                    if (active != null) { if (stillPicking()) onProfileSelected(active) } else store.cancelAdd()
                 }
                 val passwordForm: @Composable () -> Unit = {
                     LoginScreen(store = loginStore, onSignedIn = onAddedSignedIn, onCancel = { store.cancelAdd() })

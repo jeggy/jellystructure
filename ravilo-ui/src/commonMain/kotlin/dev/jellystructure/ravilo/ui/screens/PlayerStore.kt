@@ -273,6 +273,12 @@ class PlayerStore(
      * server** — no start, no heartbeat, no stop, no QoE, no restream, no prefetch. Progress and the finish are queued writes in the outbox.
      */
     private val local: dev.jellystructure.ravilo.ui.downloads.LocalPlay? = null,
+    /**
+     * DEB-8770 (FR-R266-4a) — whose play this is: the viewer this store was opened for. [apiClient] is pinned to the same viewer
+     * ([pinnedViewerApi]); the per-profile memory the player writes about the play is keyed by this too. Null = a store built
+     * with no viewer in mind (a test, a local play): the active profile answers, as before.
+     */
+    val viewerUserId: String? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -1452,3 +1458,16 @@ internal fun steppedMaxVideo(deviceMaxVideo: Int, capVideoBps: Long): Int {
     val cap = capVideoBps.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     return if (deviceMaxVideo > 0) minOf(deviceMaxVideo, cap) else cap
 }
+
+/**
+ * DEB-8770 (FR-R266-4a) — the token a play's requests carry: the viewer it was opened for, read from the held sessions on each request
+ * (so a token the viewer's session renewed is the one sent), else the one it was opened with. Never the active profile's: a cast's
+ * switch back to the TV's own profile, or a press on *Who's watching?*, moves that one and must not move this.
+ */
+internal fun viewerDeviceToken(viewer: LocalSession?, held: List<LocalSession>, noViewerToken: String?): String? =
+    if (viewer == null) noViewerToken else (held.firstOrNull { it.userId == viewer.userId } ?: viewer).deviceToken
+
+/** DEB-8770 (FR-R266-4a) — [api] with its requests pinned to [viewer] for as long as the play that holds it lasts; [viewer] null (nobody active) keeps [noViewerToken]. */
+internal fun pinnedViewerApi(
+    api: TvApiClient, viewer: LocalSession?, noViewerToken: () -> String?, held: () -> List<LocalSession> = { MultiTokenStore.getAll() },
+): TvApiClient = api.withDeviceToken { viewerDeviceToken(viewer, held(), noViewerToken()) }

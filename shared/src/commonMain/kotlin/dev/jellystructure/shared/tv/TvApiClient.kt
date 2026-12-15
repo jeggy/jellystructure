@@ -70,6 +70,14 @@ class TvApiClient(
 ) {
     /** R305 — every REST call goes through here, detached from its caller's job (see [DetachedHttp]). */
     private val client = DetachedHttp(client)
+    private val rawClient = client
+
+    /**
+     * DEB-8770 (FR-R266-4a) — this same client, its requests carrying [token]'s answer instead of the active profile's. A play is
+     * given one of these when it opens, so its start, progress, stop (with its retries), played mark and QoE post all go out under
+     * the viewer it was opened for, whichever profile is active when each is sent.
+     */
+    fun withDeviceToken(token: () -> String?): TvApiClient = TvApiClient(rawClient, baseUrl, token, wsClient, json, platform)
 
     // ─── Login (no auth) ─────────────────────────────────────────────────────
 

@@ -2774,6 +2774,7 @@ fun RaviloApp(
                     store = store,
                     apiClient = apiClient,
                     signedOutNotice = signedOutNotice,
+                    stillPicking = { stack.lastOrNull() === dest },   // DEB-8770 (FR-R266-4b) — a cast that took the screen wins
                     onProfileSelected = { session ->
                         signedOutNotice = null
                         activeUserId = session.userId
@@ -3368,9 +3369,14 @@ fun RaviloApp(
                 // on dispose cancels that heartbeat and reports a final stop for the episode we left.
                 // R347 — the stop's "finished" rule needs this episode's credits marker; R343 — Start over and a
                 // shuffled entry are this store's start flags (from 0:00; the server clears / restores).
+                // DEB-8770 (FR-R266-4a) — the play is the viewer who opened it, from its first report to its last: the pin is made when
+                // the player enters the stack and is kept across an auto-advance, so a profile press or a cast's switch back (both move
+                // the active profile) change nothing about whose play it is.
+                val viewer = remember { MultiTokenStore.getActive() }
+                val viewerApi = remember(apiClient) { dev.jellystructure.ravilo.ui.screens.pinnedViewerApi(apiClient, viewer, noViewerToken = { TokenStore.get() }) }
                 val store = remember(dest.itemId) {
                     PlayerStore(
-                        apiClient, creditsStartMs = dest.segments.creditsStartMs, startOver = dest.startOver, shuffle = dest.shuffled,
+                        viewerApi, viewerUserId = viewer?.userId, creditsStartMs = dest.segments.creditsStartMs, startOver = dest.startOver, shuffle = dest.shuffled,
                         local = if (dest.fromDownload) downloadsController?.localPlay(dest.itemId) else null,   // DEB-4072 (FR-16)
                     )
                 }

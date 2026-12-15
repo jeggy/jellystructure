@@ -553,7 +553,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         // axis's language (a stale signature must never survive onto a DIFFERENT language than the one it was computed for).
         newAudioVariant: String? = null, newSubtitleVariant: String? = null,
     ) {
-        val profileId = MultiTokenStore.getActive()?.userId ?: return
+        val profileId = (store.viewerUserId ?: MultiTokenStore.getActive()?.userId) ?: return   // DEB-8770 (FR-R266-4a) — the play's viewer
         val seriesKey = inputs.seriesId ?: itemId
         val existing = PlaybackPrefsStore.getSeriesChoice(profileId, seriesKey) ?: PlaybackPrefsStore.getGlobalChoice(profileId)
         val choice = dev.jellystructure.shared.tv.rememberPick(existing, newAudioLanguage, newSubtitleLanguage, newSubtitlesOff, newAudioVariant, newSubtitleVariant)
@@ -580,7 +580,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     // (FR-R246-1/2) — it is handed the TRACK LISTS the calling poll tick read and builds its own groups from them, so no
     // caller can hand it a group list that is one composition behind.
     fun resolveTrackSelection(tickAudio: List<PlayerAudioTrack>, tickSubs: List<PlayerSubtitleTrack>) {
-        val profileId = MultiTokenStore.getActive()?.userId
+        val profileId = store.viewerUserId ?: MultiTokenStore.getActive()?.userId   // DEB-8770 (FR-R266-4a)
         val seriesKey = inputs.seriesId ?: itemId
         val seriesChoice = profileId?.let { PlaybackPrefsStore.getSeriesChoice(it, seriesKey) }
         val globalChoice = profileId?.let { PlaybackPrefsStore.getGlobalChoice(it) }
@@ -801,7 +801,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         bk.negotiationStartMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
         // R291 (FR-R291-1) — the FIRST negotiation asks for the audio R181's resolver would pick (series choice, else
         // global choice), so a remembered non-default audio no longer costs a second start.
-        val remembered = MultiTokenStore.getActive()?.userId?.let { pid ->
+        val remembered = (store.viewerUserId ?: MultiTokenStore.getActive()?.userId)?.let { pid ->   // DEB-8770 (FR-R266-4a)
             PlaybackPrefsStore.getSeriesChoice(pid, inputs.seriesId ?: id) ?: PlaybackPrefsStore.getGlobalChoice(pid)
         }
         store.startSession(
