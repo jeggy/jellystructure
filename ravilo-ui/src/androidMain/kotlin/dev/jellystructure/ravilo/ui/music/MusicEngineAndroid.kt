@@ -247,6 +247,12 @@ actual object MusicEngine {
         }
     }
 
+    /** DEB-8851 (FR-R356-17) — the card's ■ is offered only while the place it mirrors lists `stop`. */
+    internal fun offerStop(offered: Boolean) {
+        if (remote == null) return
+        if (offered) showStopCasting() else runCatching { session?.setMediaButtonPreferences(emptyList()) }
+    }
+
     /** The card's *Stop casting* (FR-R356-3), beside the transport. */
     private fun showStopCasting() {
         runCatching {

@@ -41,6 +41,9 @@ object PlayOnStore {
         scope.launch {
             val result = runCatching { a.startPlaybackSession(req) }
             withContext(Dispatchers.Main) {
+                // DEB-8851 (FR-R356-16) — a session the server started for this app on another place is the media card's;
+                // one this app LOADs itself on a Cast device is the Cast session's, which the card already mirrors.
+                result.onSuccess { r -> r.session?.takeIf { !r.loadHere }?.let { PlayMirror.adopt(it.id) } }
                 result.onSuccess(onStarted).onFailure { e ->
                     val reason = (e as? TvApiError.Http)?.let { h ->
                         when (h.status) {

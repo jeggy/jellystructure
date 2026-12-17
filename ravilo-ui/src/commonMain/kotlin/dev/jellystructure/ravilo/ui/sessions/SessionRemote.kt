@@ -38,6 +38,15 @@ object SessionRemote {
     private val _openId = MutableStateFlow<String?>(null)
     val openId: StateFlow<String?> = _openId.asStateFlow()
 
+    private val _mirrorId = MutableStateFlow<String?>(null)
+    private val _mirrorDetail = MutableStateFlow<SessionDetail?>(null)
+    /**
+     * DEB-8851 (FR-R356-16, -18) — the detail of the session the phone's media card mirrors ([PlayMirror]). It is attached as a
+     * controller on its own, so it keeps arriving with the remote closed and the app off screen (while R354's hold keeps the
+     * events socket); the open remote's [detail] is unrelated to it.
+     */
+    val mirrorDetail: StateFlow<SessionDetail?> = _mirrorDetail.asStateFlow()
+
     /** When the last press was sent and at which revision (nothing reflected it yet); null = none in flight. */
     private val _pending = MutableStateFlow<Pair<Long, Long>?>(null)
     val pending: StateFlow<Pair<Long, Long>?> = _pending.asStateFlow()
@@ -50,7 +59,7 @@ object SessionRemote {
 
     /** Opening a remote attaches this device as a controller (FR-R369-4) and fetches the detail. */
     fun open(id: String) {
-        if (_openId.value != id) { _openId.value?.let { _outgoing.tryEmit(detachFrame(it)) }; _detail.value = null }
+        if (_openId.value != id) { _openId.value?.let { detachUnlessMirrored(it) }; _detail.value = null }
         _openId.value = id
         PlaybackSessions.touch(id)
         _outgoing.tryEmit(attachFrame(id))
@@ -60,16 +69,35 @@ object SessionRemote {
 
     fun close() {
         _openId.value?.let { dev.jellystructure.ravilo.ui.seams.sessionLog("remote: close $it") }
-        _openId.value?.let { _outgoing.tryEmit(detachFrame(it)) }
+        _openId.value?.let { detachUnlessMirrored(it) }
         _openId.value = null
         _detail.value = null
         _pending.value = null
+    }
+
+    private fun detachUnlessMirrored(id: String) { if (id != _mirrorId.value) _outgoing.tryEmit(detachFrame(id)) }
+
+    /** FR-R356-16/-18 — mirror [id] (null: none): attach it, fetch its detail, and let the previous one go unless the remote has it open. */
+    fun mirror(id: String?) {
+        val before = _mirrorId.value
+        if (before == id) return
+        _mirrorId.value = id
+        _mirrorDetail.value = null
+        if (before != null && before != _openId.value) _outgoing.tryEmit(detachFrame(before))
+        if (id != null) { _outgoing.tryEmit(attachFrame(id)); refreshMirror() }
+    }
+
+    private fun refreshMirror() {
+        val id = _mirrorId.value ?: return
+        val a = api ?: return
+        scope.launch { runCatching { a.playbackSessionDetail(id) }.getOrNull()?.let { if (_mirrorId.value == id) _mirrorDetail.value = it } }
     }
 
     /** The socket opened again: re-attach and re-fetch (review item 13 — a controller off screen had no socket), and
      *  say again which Cast devices this app sees (R370). */
     fun onSocketOpen() {
         _openId.value?.let { _outgoing.tryEmit(attachFrame(it)); refresh() }
+        _mirrorId.value?.let { _outgoing.tryEmit(attachFrame(it)); refreshMirror() }
         lastSeenFrame?.let { _outgoing.tryEmit(it) }
     }
 
@@ -90,6 +118,7 @@ object SessionRemote {
     }
 
     fun onDetail(env: SessionDetailEnvelope) {
+        if (env.detail.session.id == _mirrorId.value) _mirrorDetail.value = env.detail
         if (env.detail.session.id != _openId.value) return
         val before = _detail.value
         _detail.value = env.detail
@@ -113,16 +142,17 @@ object SessionRemote {
     fun command(id: String, c: SessionCommandRequest) {
         val a = api ?: return
         val rev = c.revision ?: (_detail.value?.session?.takeIf { it.id == id }?.revision
+            ?: _mirrorDetail.value?.session?.takeIf { it.id == id }?.revision
             ?: PlaybackSessions.state.value.sessions.firstOrNull { it.id == id }?.revision)
         // R371 — a room op's answer is the rooms report (or *Couldn't add*), not the session's revision.
-        if (commandAwaitsReflection(c)) _pending.value = now() to (rev ?: 0L)
+        if (commandAwaitsReflection(c) && (id == _openId.value || id != _mirrorId.value)) _pending.value = now() to (rev ?: 0L)
         PlaybackSessions.touch(id)
         dev.jellystructure.ravilo.ui.seams.sessionLog("remote: ${c.op} on $id (rev $rev)")
         scope.launch {
             val refusal: SessionCommandRefusal? = runCatching { a.playbackSessionCommand(id, c.copy(revision = rev)) }.getOrElse { SessionCommandRefusal("unreachable") }
             when (refusal?.reason) {
                 null -> Unit
-                "stale" -> { _pending.value = null; refresh() }   // FR-R369-1 — redraw and do nothing more
+                "stale" -> { _pending.value = null; refresh(); if (id == _mirrorId.value) refreshMirror() }   // FR-R369-1 — redraw and do nothing more
                 else -> { _pending.value = null; _refusals.tryEmit(refusal.reason) }
             }
             if (refusal != null) dev.jellystructure.ravilo.ui.seams.sessionLog("remote: ${c.op} on $id refused: ${refusal.reason}")
@@ -140,6 +170,8 @@ object SessionRemote {
         scope.launch {
             val r = runCatching { a.movePlaybackSession(id, dev.jellystructure.shared.tv.SessionMoveRequest(targetId, rev)) }
             r.onSuccess { resp ->
+                // DEB-8851 (FR-R356-16) — a session this app moved from itself onto another place the server drives is the media card's.
+                if (targetId != "here" && !resp.loadHere) PlayMirror.adopt(id)
                 val castId = resp.castDeviceId
                 if (resp.loadHere && castId != null) {
                     val v = resp.session

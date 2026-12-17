@@ -1,6 +1,20 @@
 package dev.jellystructure.ravilo.ui.music
 
 import androidx.media3.common.Player
+import dev.jellystructure.ravilo.ui.seams.CastLinkState
+import dev.jellystructure.ravilo.ui.seams.CastRemoteStatus
+import dev.jellystructure.ravilo.ui.seams.CastSender
+import dev.jellystructure.ravilo.ui.sessions.PlayMirror
+import dev.jellystructure.ravilo.ui.sessions.SessionRemote
+import dev.jellystructure.shared.tv.CastLoadData
+import dev.jellystructure.shared.tv.SessionCommandRequest
+import dev.jellystructure.shared.tv.SessionDetail
+import dev.jellystructure.shared.tv.SessionDetailEnvelope
+import dev.jellystructure.shared.tv.SessionOwner
+import dev.jellystructure.shared.tv.SessionTarget
+import dev.jellystructure.shared.tv.SessionView
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -99,5 +113,87 @@ class CastRemotePlayerTest {
         assertNull(p.deviceInfo.routingControllerId)
         p.routingControllerId = "cast-session-1"; idle()
         assertEquals("cast-session-1", p.deviceInfo.routingControllerId)
+    }
+
+    // ── DEB-8851 (FR-R356-16, -17): a card built from a session or a paired screen ──
+
+    private fun filmView() = SessionView(
+        id = "s1", revision = 2, owner = SessionOwner("u1", "Anna"), mine = true, kind = "film", title = "A Film",
+        target = SessionTarget("app", "tv-1", "Stue TV", "tv"), state = "playing", positionMs = 60_000, durationMs = 7_200_000, controllable = true,
+    )
+
+    private fun filmCard(ops: List<String>, volume: Int? = 40): CastCard {
+        val view = filmView()
+        return dev.jellystructure.ravilo.ui.sessions.sessionMirrorCard(view, SessionDetail(session = view, ops = ops, volume = volume), 0, 0, 0)!!
+    }
+
+    private val allOps = listOf("play", "pause", "seek", "next", "stop", "set_volume")
+
+    @org.junit.After fun tidyMirror() {
+        PlayMirror.reset(); PlayMirror.send = { id, c -> SessionRemote.command(id, c) }
+        CastSessionRemote.mirrorsSession = false; CastSessionRemote.senderForTest = null
+    }
+
+    @Test
+    fun `the card of a session pauses, seeks, skips and stops through the server`() {
+        val sent = mutableListOf<Pair<String, SessionCommandRequest>>()
+        PlayMirror.send = { id, c -> sent += id to c }
+        PlayMirror.adopt("s1")
+        SessionRemote.onDetail(SessionDetailEnvelope(detail = SessionDetail(session = filmView(), ops = allOps, volume = 40)))
+        CastSessionRemote.mirrorsSession = true
+        val p = CastRemotePlayer(CastSessionRemote.actions).also { it.show(filmCard(allOps).copy(hasNext = true)); idle() }   // an episode: it has a next
+        p.pause(); idle()
+        p.seekTo(90_000L); idle()
+        p.seekToNext(); idle()
+        p.seekForward(); idle()   // +30 s from the card's own position
+        CastSessionRemote.onCardAction(CastSessionRemote.STOP_CASTING_ACTION)
+        assertEquals(
+            listOf("pause", "seek", "next", "seek", "stop"),
+            sent.map { it.second.op },
+        )
+        assertEquals(90_000L, sent[1].second.positionMs)
+        assertTrue(sent.all { it.first == "s1" })
+    }
+
+    @Test
+    fun `a control the place does not list is not on the card`() {
+        val p = player(filmCard(listOf("play", "pause"), volume = null))
+        assertTrue(p.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
+        assertFalse(p.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
+        assertFalse(p.isCommandAvailable(Player.COMMAND_SEEK_BACK))
+        assertFalse(p.isCommandAvailable(Player.COMMAND_SEEK_FORWARD))
+        assertFalse(p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        assertFalse(p.isCommandAvailable(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS), "no volume row when the place reports no volume")
+        val full = player(filmCard(allOps))
+        assertTrue(full.isCommandAvailable(Player.COMMAND_SEEK_BACK))
+        assertTrue(full.isCommandAvailable(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS))
+    }
+
+    @Test
+    fun `the card of a paired screen drives the screen's sender`() {
+        val screen = FakeScreen()
+        CastSessionRemote.senderForTest = screen
+        CastSessionRemote.mirrorsSession = false
+        val p = CastRemotePlayer(CastSessionRemote.actions).also { it.show(filmCard(allOps, volume = null).copy(hasVolume = false, hasNext = true)); idle() }
+        p.pause(); idle()
+        p.seekTo(30_000L); idle()
+        p.seekToNext(); idle()
+        assertEquals(listOf("pause", "seek 30000", "send next"), screen.heard)
+    }
+
+    private class FakeScreen : CastSender {
+        val heard = mutableListOf<String>()
+        override val link: StateFlow<CastLinkState> = MutableStateFlow(CastLinkState.CONNECTED)
+        override val deviceName: StateFlow<String?> = MutableStateFlow("Stue TV")
+        override val status: StateFlow<CastRemoteStatus?> = MutableStateFlow(null)
+        override fun setAppId(appId: String) {}
+        override fun load(data: CastLoadData) {}
+        override fun play() { heard += "play" }
+        override fun pause() { heard += "pause" }
+        override fun seekTo(positionMs: Long) { heard += "seek $positionMs" }
+        override fun stop() { heard += "stop" }
+        override fun selectSubtitle(trackId: Long?) {}
+        override fun selectAudio(trackId: Long?) {}
+        override fun send(json: String) { heard += "send " + Regex("\"type\":\"(\\w+)\"").find(json)?.groupValues?.get(1) }
     }
 }

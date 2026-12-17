@@ -28,6 +28,15 @@ data class CastCard(
     val volume: Double?,
     /** DEB-2660 (DEB-2628 FR-11) — a station: live, unseekable, with no next and no previous. */
     val live: Boolean = false,
+    /**
+     * DEB-8851 (FR-R356-16, -17) — what a card built from a session offers: a control the place does not list in
+     * `SessionDetail.ops` is absent, and a place with no volume (`SessionDetail.volume` null) has no volume row. A Cast card keeps all of them.
+     */
+    val hasVolume: Boolean = true,
+    val canPlayPause: Boolean = true,
+    val canSeek: Boolean = true,
+    val canPrevious: Boolean = true,
+    val canStop: Boolean = true,
 )
 
 /**

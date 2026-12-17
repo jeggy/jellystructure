@@ -63,11 +63,15 @@ object MusicCast {
     private var context: MusicContext? = null
 
     val controller: CastController? get() = cast
+    private val _controllerFlow = MutableStateFlow<CastController?>(null)
+    /** DEB-8851 — [controller] as a flow: the media card watches the paired screen's link once the app has bound one. */
+    val controllerFlow: StateFlow<CastController?> = _controllerFlow.asStateFlow()
 
     /** Wired once by the app root with the one [CastController] (R245) — a second call with the same one is a no-op. */
     fun bind(c: CastController) {
         if (cast === c) return
         cast = c
+        _controllerFlow.value = c
         bindJob?.cancel()
         bindJob = scope.launch {
             combine(c.sender.link, c.sender.status, c.sender.deviceName) { l, s, n -> Triple(l, s, n) }.collect { (link, raw, name) ->

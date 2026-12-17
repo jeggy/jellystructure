@@ -38,6 +38,8 @@ object RaviloAppContext {
 
     fun init(context: Context) {
         ctx = context.applicationContext
+        // DEB-8851 (FR-R356-16) — the media card watches the plays this app started through the server, and a paired screen.
+        dev.jellystructure.ravilo.ui.music.CastSessionRemote.watchMirrors()
         // DEB-4396 (FR-1) — a network coming back retries every artwork tile that failed while it was gone.
         runCatching {
             val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager

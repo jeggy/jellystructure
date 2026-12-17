@@ -720,11 +720,14 @@ fun RaviloApp(
     val socketWanted = remember { MutableStateFlow(true) }
     LaunchedEffect(Unit) {
         val hold = MediaSocketHold()
+        // DEB-8851 (FR-R356-18) — a play this app started on another place, which the media card mirrors, holds it the same way.
+        val mirrorHold = MediaSocketHold()
         val ticks = kotlinx.coroutines.flow.flow { while (true) { emit(Unit); delay(30_000L) } }
-        kotlinx.coroutines.flow.combine(onScreenFlow, dev.jellystructure.ravilo.ui.music.MusicEngine.state, ticks) { on, st, _ ->
+        kotlinx.coroutines.flow.combine(onScreenFlow, dev.jellystructure.ravilo.ui.music.MusicEngine.state, dev.jellystructure.ravilo.ui.sessions.PlayMirror.card, ticks) { on, st, mirrored, _ ->
             val now = Clock.System.now().toEpochMilliseconds()
             hold.update(active = st.active, playing = st.playing, nowMs = now)
-            on || hold.holds(now)
+            mirrorHold.update(active = mirrored != null, playing = mirrored?.card?.let { it.playing || it.buffering } == true, nowMs = now)
+            on || hold.holds(now) || mirrorHold.holds(now)
         }.collect { socketWanted.value = it }
     }
     LaunchedEffect(Unit) { liveRemote.collect { cmd -> RemoteControl.dispatch(cmd) } }

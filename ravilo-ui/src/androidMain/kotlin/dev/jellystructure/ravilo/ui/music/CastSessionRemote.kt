@@ -14,6 +14,9 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.jellystructure.ravilo.ui.seams.CastLinkState
+import dev.jellystructure.ravilo.ui.sessions.MirrorPress
+import dev.jellystructure.ravilo.ui.sessions.MirroredCard
+import dev.jellystructure.ravilo.ui.sessions.PlayMirror
 import dev.jellystructure.ravilo.ui.seams.CastSender
 import dev.jellystructure.shared.tv.CastCommand
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +25,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -63,7 +68,56 @@ internal object CastSessionRemote {
                 val st = MusicCast.shown(link, raw)
                 link to castCard(link, st, vol, st?.takeIf { it.music }?.let { MusicCast.state(it) })
             // R371 — RECONNECTING (a room added: the session moves onto a group route for a moment) keeps the card's grace.
-            }.collect { (link, card) -> show(card, link == CastLinkState.CONNECTED || link == CastLinkState.RECONNECTING) }
+            }.collect { (link, card) ->
+                rawConnected = link == CastLinkState.CONNECTED || link == CastLinkState.RECONNECTING
+                if (card != null && rawCard == null) castSince = System.currentTimeMillis()
+                rawCard = card
+                reconcile()
+            }
+        }
+    }
+
+    // ── DEB-8851 (FR-R356-16) — the card also mirrors a play this app started through the server, or a paired screen ──
+
+    private var mirrorsWatched = false
+    private var rawCard: CastCard? = null
+    private var rawConnected = false
+    private var castSince = 0L
+    private var sessionMirror: MirroredCard? = null
+    private var screenMirror: MirroredCard? = null
+    /** The server session the card mirrors (its presses go through the server); false = the Cast sender's, or a paired screen's. */
+    internal var mirrorsSession = false
+
+    /**
+     * Once, from the app's context: [PlayMirror] (a session this app started or moved) and the paired screen's link feed the
+     * card as the Cast sender does. Nothing here needs a Cast session ever to have attached, which is the point: a Ravilo TV
+     * on screen is the server road.
+     */
+    fun watchMirrors() {
+        if (mirrorsWatched) return
+        mirrorsWatched = true
+        scope.launch { PlayMirror.card.collect { sessionMirror = it; reconcile() } }
+        scope.launch {
+            MusicCast.controllerFlow.flatMapLatest { c ->
+                val screen = c?.sender?.screen ?: return@flatMapLatest flowOf<CastCard?>(null)
+                combine(screen.link, screen.status) { link, st -> castCard(link, st, null, null)?.copy(hasVolume = false) }
+            }.collect { card ->
+                if (card != null && screenMirror == null) screenMirror = MirroredCard(card, System.currentTimeMillis())
+                else screenMirror = card?.let { MirroredCard(it, screenMirror?.since ?: System.currentTimeMillis()) }
+                reconcile()
+            }
+        }
+    }
+
+    /** One card at a time: the newest play wins — a Cast session this app holds, a play it started through the server, or a paired screen. */
+    private fun reconcile() {
+        val mirror = listOfNotNull(sessionMirror, screenMirror).maxByOrNull { it.since }
+        if (mirror != null && (rawCard == null || mirror.since > castSince)) {
+            mirrorsSession = mirror === sessionMirror
+            show(mirror.card, true)
+        } else {
+            mirrorsSession = false
+            show(rawCard, rawConnected)
         }
     }
 
@@ -96,6 +150,7 @@ internal object CastSessionRemote {
             active = true
             MusicEngine.useRemote(p)
         }
+        MusicEngine.offerStop(card.canStop)   // DEB-8851 (FR-R356-17) — *Stop* is on the card only when the place lists it
     }
 
     private fun drop() {
@@ -110,19 +165,25 @@ internal object CastSessionRemote {
     private const val CARD_GRACE_MS = 5_000L
 
     /** The sender the app's screens use (it routes to whichever device is linked); the raw one before the app bound it. */
-    private fun sender(): CastSender? = MusicCast.controller?.sender ?: raw
+    private fun sender(): CastSender? = senderForTest ?: MusicCast.controller?.sender ?: raw
+    /** Tests: the sender a Cast or paired-screen press goes to, in place of the app's own. */
+    internal var senderForTest: CastSender? = null
     private fun music(): Boolean = MusicCast.linked.value
 
-    private val actions = object : CastRemotePlayer.Actions {
-        override fun play() { if (music()) MusicPlayback.play() else sender()?.play() }
-        override fun pause() { if (music()) MusicPlayback.pause() else sender()?.pause() }
+    internal val actions = object : CastRemotePlayer.Actions {
+        override fun play() { if (mirrorsSession) PlayMirror.press(MirrorPress.Play) else if (music()) MusicPlayback.play() else sender()?.play() }
+        override fun pause() { if (mirrorsSession) PlayMirror.press(MirrorPress.Pause) else if (music()) MusicPlayback.pause() else sender()?.pause() }
         override fun next() {
-            if (music()) MusicPlayback.next()
+            if (mirrorsSession) PlayMirror.press(MirrorPress.Next)
+            else if (music()) MusicPlayback.next()
             else sender()?.send(dev.jellystructure.shared.tv.RaviloWireJsonWithDefaults.encodeToString(CastCommand.serializer(), CastCommand("next")))
         }
-        override fun previous() { if (music()) MusicPlayback.previous() else sender()?.seekTo(0L) }
-        override fun seekTo(positionMs: Long) { if (music()) MusicPlayback.seekTo(positionMs) else sender()?.seekTo(positionMs) }
-        override fun setVolume(level: Double) { sender()?.setVolume(level.coerceIn(0.0, 1.0)) }
+        override fun previous() { if (mirrorsSession) PlayMirror.press(MirrorPress.Previous) else if (music()) MusicPlayback.previous() else sender()?.seekTo(0L) }
+        override fun seekTo(positionMs: Long) { if (mirrorsSession) PlayMirror.seekTo(positionMs) else if (music()) MusicPlayback.seekTo(positionMs) else sender()?.seekTo(positionMs) }
+        override fun setVolume(level: Double) {
+            // FR-R356-16 — the place's volume is the session's `set_volume` (0–100), as the remote's slider sends it.
+            if (mirrorsSession) PlayMirror.setVolume(level) else sender()?.setVolume(level.coerceIn(0.0, 1.0))
+        }
     }
 
     /** The card's custom action for *Stop casting* (the ■ beside the transport). */
@@ -144,6 +205,11 @@ internal object CastSessionRemote {
      * casting*, or — no live song — R353's hand-back from the last one when the session ends).
      */
     fun stopCasting() {
+        if (mirrorsSession) {
+            android.util.Log.i("RaviloCast", "DEB-8851: the media card's Stop: stopping the session through the server")
+            PlayMirror.press(MirrorPress.Stop)
+            return
+        }
         android.util.Log.i("RaviloCast", "R356: the media card's Stop: ending the cast (${if (music()) "music" else "no live song"})")
         // Without a controller the app's screens never bound one (a process the service kept): the raw sender ends it.
         if (MusicCast.controller != null && (music() || MusicCast.holdsDevice)) MusicCast.stop()
@@ -201,15 +267,16 @@ internal class CastRemotePlayer(private val actions: Actions) : SimpleBasePlayer
             .build()
         val playlist = if (c.hasNext) listOf(now, MediaItemData.Builder("next:${c.key}").setMediaItem(MediaItem.Builder().setMediaId("next:${c.key}").build()).build()) else listOf(now)
         val commands = Player.Commands.Builder().addAll(
-            Player.COMMAND_PLAY_PAUSE, Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_METADATA, Player.COMMAND_GET_TIMELINE,
-            Player.COMMAND_GET_DEVICE_VOLUME,
-            Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS, Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
+            Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_METADATA, Player.COMMAND_GET_TIMELINE,
         ).apply {
-            if (!c.live) add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            // DEB-8851 (FR-R356-17) — a card built from a session offers only the controls the place lists in its ops; a Cast card all.
+            if (c.canPlayPause) add(Player.COMMAND_PLAY_PAUSE)
+            if (c.hasVolume) addAll(Player.COMMAND_GET_DEVICE_VOLUME, Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS, Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS)
+            if (!c.live && c.canSeek) add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
             when {
                 c.live -> Unit   // a station: ⏯ and the volume only
-                c.music -> addAll(Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                else -> addAll(Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD)
+                c.music -> if (c.canPrevious) addAll(Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                else -> if (c.canSeek) addAll(Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD)
             }
             if (c.hasNext) addAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
         }.build()
