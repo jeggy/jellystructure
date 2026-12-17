@@ -197,8 +197,8 @@ Chromecast.
 
 This replaces FR-1's four values and its snap, FR-5's row of choices and FR-6's `<select>`, and adds one field to FR-2.
 **FR-3 and FR-4 are unchanged:** `stillWatchingDue` already takes any count, so every player built from DEB-8666 on asks
-after a stored 7 at the 7th without knowing this amendment exists. **Design round:** DEB-8930 draws the count's control on
-the five layouts (FR-5a); the behaviour below does not wait for it.
+after a stored 7 at the 7th without knowing this amendment exists. **Design round:** DEB-8930 drew the count's control on
+the five layouts, and the owner's pick is written into FR-5a.
 
 ### FR-1a — Off, or a count from 1 to 99
 `still_watching_episodes` is **0 (never ask) or 1 to 99**. The default stays **10**.
@@ -244,8 +244,27 @@ Replaces FR-5's four choices. In **Playback**, directly under *Autoplay next epi
    under it. **Shown only while the switch is on.** While the switch is off the row is not drawn and is not in the focus
    chain.
 
-Both rows show whether *Autoplay next episode* is on or off, as FR-5 says. The control's look comes from DEB-8930. Its
-behaviour, by environment:
+Both rows show whether *Autoplay next episode* is on or off, as FR-5 says.
+
+**The look (DEB-8930; the owner picked *A · − n + everywhere* on 2026-12-17).** The round is
+`design/incoming/2026-12-17-still-watching-count/`, and its `REPORT.md` and CSS carry the exact sizes and tokens.
+- **Android TV, phone and Samsung draw the same control:** a round − key, the number, and a round + key at the end of a
+  row that has the shape of the switch row above it. The TV and the phone are one component sized per class. The Samsung
+  draws the same control in its `.set-switch`-shaped row.
+- **On a D-pad, focus rings the whole row, never one key.** While the row is focused, both keys are lit. The key that the
+  last Left or Right pressed fills with the accent for 200 ms, and under reduced motion that fill is a cut. Arrows (◀ ▶)
+  in place of the keys were drawn and not chosen.
+- **The ends:** at 1 the − key is drawn disabled, and at 99 the + key. This holds on every layout, including the Mac's
+  ▼/▲.
+- **The count's label is the same size as the switch rows above it** (15 sp on the TV), not the 16 sp of FR-5's old
+  title. The line `settings.still_watching_sub` sits under the row, outside it, as every switch's line does. On Linux
+  it is the row's subtitle.
+- **The Mac** draws the field and the `NSStepper` ▲/▼ at the end of a `ToggleRow`-shaped row in its 600 dp Settings
+  column. **Linux** draws `AdwSpinRow`'s end: the number, then − and +, as 32 px round buttons.
+- **The phone's field** shows the numeric keyboard. That pad also has `-`, `,` and `.`, so the field takes digits only,
+  two at most.
+
+Its behaviour, by environment:
 - **Every client.** A step is −1 or +1 and stops at 1 and 99. It does not wrap, and the button at that end is shown
   disabled. The number shown changes at once. **The write goes 1 s after the last step or digit**, or at once when focus
   leaves the count, so a run of steps sends **one** `PUT {"still_watching_episodes": n}`. While a write is waiting or in
