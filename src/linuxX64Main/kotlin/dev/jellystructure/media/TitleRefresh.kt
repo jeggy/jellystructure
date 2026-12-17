@@ -197,7 +197,15 @@ class TitleRefresh(private val deps: PipelineDeps) {
         data class Failed(val reason: String) : Outcome
     }
 
-    suspend fun run(item: MediaItem, featureId: String, season: Int?, cfg: AppConfig): Outcome {
+    // DEB-8896 (FR-10.2) — two features run on one title at once (the menu fires them back to back) each wrote the whole item back:
+    // Metadata & artwork read the title before Find new & changed wrote its re-read files, and its TMDB pull then put the old
+    // `tracks`, size and `scannedAt` back over them. One run per title at a time, each reading the title after the one before it.
+    private val perTitle = KeyedMutex()
+
+    suspend fun run(requested: MediaItem, featureId: String, season: Int?, cfg: AppConfig): Outcome =
+        perTitle.withLock(requested.id) { runLocked(store.get(requested.id) ?: requested, featureId, season, cfg) }
+
+    private suspend fun runLocked(item: MediaItem, featureId: String, season: Int?, cfg: AppConfig): Outcome {
         val plan = plan(item, featureId, season, cfg)
         plan.appliesNot?.let { return Outcome.Refused(it) }
         if (!plan.live) return Outcome.Refused(reasonOf(plan, plan.parts.firstOrNull()?.skip ?: "It cannot run for this title."))
