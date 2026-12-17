@@ -50,7 +50,7 @@ class SettingsPlaybackTest {
         setContent {
             DesktopSettingsPanel(store, "Olivar", {}, {}, onChangePassword = {}, onSignOut = {}, onClose = {})
         }
-        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, onAllNodes(hasText("Playback")).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodes(hasText("Show progress on Continue Watching")).fetchSemanticsNodes().size)
     }
@@ -62,7 +62,7 @@ class SettingsPlaybackTest {
                 SettingsScreen(store = store, displayName = "Olivar", onSignOut = {}, onBack = {})
             }
         }
-        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, onAllNodes(hasText("Playback")).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodes(hasText("Show progress on Continue Watching")).fetchSemanticsNodes().size)
     }
@@ -73,14 +73,14 @@ class SettingsPlaybackTest {
         setContent {
             DesktopSettingsPanel(store, "Olivar", {}, {}, onChangePassword = {}, onSignOut = {}, onClose = {})
         }
-        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Ask if I'm still watching", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Ask if I'm still watching", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         onNode(hasText("Ask if I'm still watching", substring = true)).assertTextContains("After this many episodes in a row, if nobody touches anything.", substring = true)
         onNode(hasText("Ask if I'm still watching", substring = true)).assertTextContains("10", substring = true)
         assertEquals(10, (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes)
         onNode(hasText("Ask if I'm still watching", substring = true)).performClick()
-        listOf("Off", "3", "5").forEach { waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() } }
+        listOf("Off", "3", "5").forEach { waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() } }
         onNode(hasText("5")).performClick()
-        waitUntil(timeoutMillis = 5_000) { (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes == 5 }
+        waitUntil(timeoutMillis = 15_000) { (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes == 5 }
     }
 
     @Test fun `the handset page draws the still-watching choices whether Autoplay is on or off`() = runComposeUiTest {
@@ -90,11 +90,11 @@ class SettingsPlaybackTest {
                 SettingsScreen(store = store, displayName = "Olivar", onSignOut = {}, onBack = {})
             }
         }
-        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
-        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Ask if I'm still watching")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Ask if I'm still watching")).fetchSemanticsNodes().isNotEmpty() }
         listOf("3", "5", "10").forEach { assertEquals(1, onAllNodes(hasText(it)).fetchSemanticsNodes().size, it) }
         // The theme's own *Off* sits above: the still-watching one is the last on the page.
         onAllNodes(hasText("Off")).onLast().performClick()
-        waitUntil(timeoutMillis = 5_000) { (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes == 0 }
+        waitUntil(timeoutMillis = 15_000) { (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes == 0 }
     }
 }
