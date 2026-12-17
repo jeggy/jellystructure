@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openReceiver } from "./helpers/cast-receiver";
 
-// DEB-8090 (specs/ravilo/requirements/a-speakers-next-song-keeps-the-phones-card.md, FR-1..FR-5) — a speaker's song change
+// DEB-8090 (specs/ravilo/requirements/a-speakers-next-song-keeps-the-phones-card.md, FR-1..FR-9) — a speaker's song change
 // stays inside one CAF media session. The REAL ravilo-cast.js bundle runs against helpers/cast-receiver.ts's model of CAF's media
 // session and queue (`__castSim*`), and a stub of the server the receiver talks to (nothing of the library is read).
 //
@@ -171,6 +171,67 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B", "Song C"]);
     expect(new Set(f.map((x) => x.session)), "B → C is a new load too: a session per song").toEqual(new Set([1, 2, 3]));
     expect((await notes(page)).filter((n) => /next: in session \S+ →/.test(n)), "nothing in session after the CAF refused one").toEqual([]);
+    onlyOneAtATime(calls);
+  });
+
+  test("FR-6, FR-8 — a sender's LOAD leaves CAF a queue, and the log says what the queue holds at the arm and at the end", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openSpeaker(page);
+    await load(page);
+    await settle(page);
+    const state = await page.evaluate(() => { const q = (window as any).__castSim; return { hasQueue: q.hasQueue, items: q.queue.length }; });
+    expect(state, "the sender's LOAD opened a queue of one song, and the arm added the next").toEqual({ hasQueue: true, items: 2 });
+    await end(page);
+    const said = await notes(page);
+    const queueLines = said.filter((n) => n.includes("next: queue items="));
+    expect(queueLines[0], said.join("\n")).toMatch(/^next: queue items=2 current=\d+ armed=\d+ held=true$/);
+    expect(queueLines.some((n) => n.includes("(natural end)") && n.includes("held=true")), queueLines.join("\n")).toBe(true);
+    // FR-8 — the media session before and after the change, once the new song plays.
+    expect(said.filter((n) => n.startsWith("next: mediaSessionId")), said.join("\n")).toContain("next: mediaSessionId before=1 after=1");
+  });
+
+  test("FR-9 — a CAF that opens no queue for a sender's LOAD refuses the arm: no 4 s wait, the next song loads at the end, the one after it is back in session", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimIgnoreQueueData());
+    await load(page);
+    await settle(page);
+    const state = await page.evaluate(() => { const q = (window as any).__castSim; return { hasQueue: q.hasQueue, items: q.queue.length }; });
+    expect(state, "the model refused insertItems: there was no queue to insert into").toEqual({ hasQueue: false, items: 0 });
+    let said = await notes(page);
+    expect(said.some((n) => /next: queue items=0 .* held=false/.test(n)), said.join("\n")).toBe(true);
+    const t0 = Date.now();
+    await end(page);   // A ends IDLE, nothing armed: B loads at once
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 900 }).toEqual(["Song A", "Song B"]);
+    expect(Date.now() - t0, "no wait for CAF").toBeLessThan(900);
+    said = await notes(page);
+    expect(said.some((n) => n.includes("next: new load (error)")), said.join("\n")).toBe(true);
+    expect(said.some((n) => n.includes("gave up")), "the road is not switched off by an arm that never reached the queue").toBe(false);
+    // B came from the receiver's own local load, which opens a queue: its arm of C took, and C is entered in session.
+    await settle(page);
+    await end(page);
+    const f = await frames(page);
+    expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B", "Song C"]);
+    expect(new Set(f.map((x) => x.session)), "B → C is inside B's session").toEqual(new Set([1, 2]));
+    expect((await notes(page)).some((n) => n.includes("next: in session song-B → song-C"))).toBe(true);
+    onlyOneAtATime(calls);
+  });
+
+  test("FR-7 — CAF holds the armed item and never moves to it: the receiver waits 1 s, not 4, then loads the song and stops trying", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimStall());
+    await load(page);
+    await settle(page);
+    const t0 = Date.now();
+    await end(page);
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B"]);
+    const waited = Date.now() - t0;
+    expect(waited, "waited about 1 s").toBeGreaterThan(800);
+    expect(waited, "and not 4 s").toBeLessThan(2_500);
+    const said = await notes(page);
+    expect(said.some((n) => n.includes("next: in session gave up: no LOAD came for the armed song")), said.join("\n")).toBe(true);
+    expect(said.some((n) => n.includes("next: new load (error)"))).toBe(true);
     onlyOneAtATime(calls);
   });
 

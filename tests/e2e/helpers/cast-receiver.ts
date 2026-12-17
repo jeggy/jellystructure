@@ -30,14 +30,22 @@ export function fakeCafInitScript() {
   // new media session (new id, a queue of one item); the item that follows in the queue is entered by CAF itself at the item's
   // end or on a QUEUE_UPDATE jump, as the same media session, through the LOAD interceptor, with no IDLE in between; IDLE
   // (FINISHED) goes out only when the queue has no item left. `frames` is what every sender's MEDIA_STATUS would carry.
+  // DEB-8090 (FR-9) — and the case that failed on the Gæsteværelse speaker: a SENDER's LOAD opens a queue only when the receiver's
+  // interceptor hands CAF `queueData` (a local PlayerManager#load opens one of its own); with none, `insertItems` has nothing to
+  // insert into and refuses, and the item ends IDLE with no next. `ignoreQueueData` models a CAF that does not take the receiver's
+  // `queueData` either; `stall` one that holds the armed item and never moves to it.
   // Whether a real CAF does exactly this is the on-device leg (spec acceptance 4).
-  const sim: any = w.__castSim = { on: false, session: 0, nextItemId: 1, queue: [] as any[], cur: null as any, frames: [] as any[], order: "finish-first", local: [] as any[], title: "", contentId: "" };
+  const sim: any = w.__castSim = { on: false, session: 0, nextItemId: 1, queue: [] as any[], hasQueue: false, ignoreQueueData: false, stall: false, cur: null as any, frames: [] as any[], order: "finish-first", local: [] as any[], title: "", contentId: "" };
   const fire = (type: string, ev: any = {}) => { for (const fn of listeners[type] ?? []) fn(ev); };
-  const frame = (state: string, idleReason: string | null = null) => sim.frames.push({ session: sim.session, state, idleReason, title: sim.title, contentId: sim.contentId });
+  const frame = (state: string, idleReason: string | null = null) => {
+    sim.frames.push({ session: sim.session, state, idleReason, title: sim.title, contentId: sim.contentId });
+    fire("MEDIA_STATUS", { mediaStatus: { mediaSessionId: sim.session, playerState: state, currentItemId: sim.cur } });
+  };
   const settle = () => new Promise((r) => setTimeout(r, 30));
-  async function enter(item: any, req: any, newSession: boolean) {
+  async function enter(item: any, req: any, newSession: boolean, opened?: (r: any) => void) {
     const r = await Promise.resolve(interceptors.LOAD(req));
     if (!r) { w.__castState = "IDLE"; frame("IDLE", "ERROR"); return false; }
+    opened?.(r);
     sim.cur = item.itemId;
     sim.title = r.media?.metadata?.title ?? "";
     sim.contentId = r.media?.contentId ?? "";
@@ -80,11 +88,14 @@ export function fakeCafInitScript() {
       sim.session++;
       const item = { itemId: sim.nextItemId++, media: req.media };
       sim.queue = [item];
+      sim.hasQueue = true;   // a local load opens a default queue
       return enter(item, req, true);
     },
     getQueueManager() {
       return {
-        insertItems(items: any[]) { for (const it of items) sim.queue.push({ itemId: it.itemId ?? sim.nextItemId++, media: it.media }); return true; },
+        // No queue (a sender's LOAD the receiver gave no queueData for): the framework has nothing to insert into.
+        insertItems(items: any[]) { if (!sim.hasQueue) return false; for (const it of items) sim.queue.push({ itemId: it.itemId ?? sim.nextItemId++, media: it.media }); return true; },
+        getCurrentItem() { return sim.queue.find((i: any) => i.itemId === sim.cur) ?? null; },
         removeItems(ids: number[]) { sim.queue = sim.queue.filter((i: any) => !ids.includes(i.itemId)); return true; },
         getItems() { return sim.queue; },
       };
@@ -131,7 +142,7 @@ export function fakeCafInitScript() {
         MusicTrackMediaMetadata: ctor, MovieMediaMetadata: ctor, TvShowMediaMetadata: ctor, QueueItem: ctor,
       },
       events: {
-        EventType: { TIME_UPDATE: "TIME_UPDATE", PLAYING: "PLAYING", PAUSE: "PAUSE", BUFFERING: "BUFFERING", MEDIA_FINISHED: "MEDIA_FINISHED", ERROR: "ERROR", SEEKED: "SEEKED" },
+        EventType: { TIME_UPDATE: "TIME_UPDATE", PLAYING: "PLAYING", PAUSE: "PAUSE", BUFFERING: "BUFFERING", MEDIA_FINISHED: "MEDIA_FINISHED", MEDIA_STATUS: "MEDIA_STATUS", ERROR: "ERROR", SEEKED: "SEEKED" },
         EndedReason: { END_OF_STREAM: "END_OF_STREAM", ERROR: "ERROR", STOPPED: "STOPPED", INTERRUPTED: "INTERRUPTED" },
       },
       system: { EventType: { SHUTDOWN: "SHUTDOWN" } },
@@ -146,10 +157,27 @@ export function fakeCafInitScript() {
   // itself, or goes IDLE/FINISHED when there is none); the frames a sender would have read.
   w.__castSimOn = (order = "finish-first") => { sim.on = true; sim.order = order; };
   w.__castSimBroken = () => { sim.broken = true; };
-  w.__castSimLoad = (customData: any) => pm.load({ media: { customData }, customData });
+  // A sender's LOAD (the Mac, the phone, Play on…): CAF opens a queue only from the `queueData` the interceptor hands back.
+  w.__castSimLoad = (customData: any) => {
+    const req = { type: "LOAD", media: { customData }, customData };
+    w.__castLoads.push(req);
+    sim.session++;
+    const item: any = { itemId: sim.nextItemId++, media: req.media };
+    return enter(item, req, true, (r: any) => {
+      const qi = sim.ignoreQueueData ? null : r.queueData?.items;
+      if (qi?.length) {
+        sim.queue = qi.map((i: any) => ({ itemId: i.itemId ?? sim.nextItemId++, media: i.media }));
+        item.itemId = sim.queue[0].itemId;
+        sim.hasQueue = true;
+      } else { sim.queue = []; sim.hasQueue = false; }
+    });
+  };
+  w.__castSimIgnoreQueueData = () => { sim.ignoreQueueData = true; };
+  w.__castSimStall = () => { sim.stall = true; };
   w.__castSimEnd = async () => {
     const at = sim.queue.findIndex((i: any) => i.itemId === sim.cur);
-    const next = sim.queue[at + 1];
+    const next = sim.hasQueue ? sim.queue[at + 1] : null;
+    if (next && sim.stall) { w.__castState = "IDLE"; fire("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" }); return; }   // holds the item, never moves to it
     if (next) { await advance(next, { endedReason: "END_OF_STREAM" }); return; }
     w.__castState = "IDLE"; frame("IDLE", "FINISHED"); fire("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
   };
