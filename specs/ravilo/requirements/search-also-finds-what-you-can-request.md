@@ -84,7 +84,7 @@ matched genres, people and titles at once, and 1 when only the request service f
 4 with placement C on 2026-12-14; the alternative was the Request group above the library's titles. When the group
 is in its failed state, *Try again* is the stop in its place. OK on a tile opens its request page
 (R171), the same page the request search opens. **Back from the request page returns to that tile**, as R295 does for
-a library result.
+a library result. *What shows before the group is reached: the amendment of 2026-12-17 (DEB-8948), FR-5a and FR-5b.*
 
 ### FR-6 — Recent searches
 A query whose only results are in the Request group is still a search that found something: DEB-5842 FR-6 remembers
@@ -163,3 +163,46 @@ shipped `RequestTile` wins, as the round drew it.
 
 1. R350's amendment of 2026-12-13 (FR-R350-20 to FR-R350-23): the pill's D-pad edges. No design needed; it ships first.
 2. FR-1 to FR-8 on the Search page, ported from the round's `search-request-c-*` frames.
+
+## Amendment 2026-12-17 (DEB-8948) — the Request group is seen before it is reached
+
+> From QA on DEB-8947 (Óluva, a real Android TV): on a search that also matched people, once the title row was drawn
+> the whole Request group, heading included, sat below the fold at rest.
+
+FR-5 promised the number of Downs, not what shows before the first one, and the round's own caption said so (*"FR-5
+counts presses, not pixels"*). That leaves the case the parent ask is about: a viewer who cannot see that a Request
+group exists does not know to press Down for it. This amendment adds what the viewer sees. It changes no size, no
+order and no look on the page, so it needs no round.
+
+### FR-5a — At rest, a search that found only titles shows the Request heading
+On a TV at 960 × 540 dp, a search whose only library group is the title row draws the Request group's heading and the
+top of its row above the fold at rest, as `search-request-c-tv-lantern-field.png` and
+`search-request-c-tv-night-field.png` draw it. Those are the frames the owner picked C from, and the build ports from
+them (*Design*), so a built page that hides the heading in this case is a port defect against the frames, not a
+question. In the failed state, the failure line stands where the heading would.
+
+### FR-5b — Reaching the library's last group brings the Request heading into view
+With a genre or People row above the titles, the Request group may start below the fold at rest. Nothing on DEB-5842's
+page shrinks to prevent that: the round put it outside the brief, and the owner picked C on the press ladder that
+counts this case. Instead, **on a TV, when focus enters the library's last drawn group** (the title row; the People row
+or the genre chips on a search that found no titles), **the page scrolls so that the Request group's heading is on
+screen below the focused group**, with the focused group still whole on screen. In the failed state the failure line
+and *Try again* are what come into view. So the viewer sees *Available to request* one press before the press that
+reaches it.
+
+- The look-ahead runs on that focus move only. A Request answer that arrives later never scrolls the page (FR-2); it
+  draws below, and the next focus move into the last library group brings it into view.
+- With no Request group drawn (a viewer who may not request, no request results, the answer still loading), focus
+  scrolls the page as it does today.
+- Up, Back from a title or a request page (R295), and *See all titles* (FR-8) keep their own scroll. After *See all
+  titles* the last library group is the whole grid's last row, and focus entering that row brings the heading in.
+- The phone and the desktop are unchanged: they scroll by touch and wheel, and FR-5 is the TV's rule.
+
+### Acceptance, added
+- **Unit** (Robolectric, `SearchRequestFocusTest`, at 960 × 540 dp): with a People row, 14 titles and request
+  results, after the Down that puts focus on the title row, the Request heading's bounds are inside the viewport and
+  the focused title is whole. With the group failed, *Try again* is inside the viewport. With no Request group, the
+  scroll after that Down is what it is today.
+- **On the TV** (QA): a word that matches only titles and requests shows *Available to request* and the top of its row
+  at rest, before any press. A word that also matches people shows *Available to request* once the Down lands on the
+  titles, and the next Down reaches the first request tile.
