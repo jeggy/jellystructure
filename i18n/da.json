@@ -388,6 +388,7 @@
   "browse.facet.year": "Årti",
   "browse.facet.watched": "Set",
   "browse.facet.audio": "Lyd",
+  "browse.facet.subtitles": "Undertekster",
   "browse.facet.channel": "Samling",
   "browse.facet.collection.kind.ravilo": "Ravilo-samling",
   "browse.facet.collection.kind.jellyfin": "Håndplukket samling",

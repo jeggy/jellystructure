@@ -138,6 +138,7 @@ import dev.jellystructure.shared.tv.BrowseCard
 import dev.jellystructure.shared.tv.SortDir
 import dev.jellystructure.shared.tv.SortField
 import dev.jellystructure.shared.tv.browseOrder
+import dev.jellystructure.shared.tv.canonicalLanguage
 import dev.jellystructure.shared.tv.initialBrowseSort
 import dev.jellystructure.shared.tv.ConditionGroup
 import dev.jellystructure.shared.tv.MediaCard
@@ -155,7 +156,7 @@ import org.jetbrains.compose.resources.painterResource
 
 // ─── R187 (FR-RV-BROWSE1) — the generic browse page ────────────────────────────
 
-enum class BrowseFacetKey { GENRE, TYPE, MATURITY, YEAR, WATCHED, AUDIO, CHANNEL, QUALITY, PEOPLE }   // R325 — PEOPLE is *Cast or crew*
+enum class BrowseFacetKey { GENRE, TYPE, MATURITY, YEAR, WATCHED, AUDIO, SUBTITLES, CHANNEL, QUALITY, PEOPLE }   // R325 — PEOPLE is *Cast or crew*
 /** Each field's "makes sense first" direction when newly selected (FR-RV-BROWSE1-fix: bidirectional
  *  sort) — e.g. Year defaults to newest-first (DESC), Title to A-Z (ASC). Re-selecting the already-
  *  active field flips [SortDir] instead of resetting to this default. */
@@ -272,6 +273,8 @@ class SeededBrowseStore(
     var year by mutableStateOf(setOf<String>())
     var watched by mutableStateOf(setOf<String>())
     var audio by mutableStateOf(setOf<String>())
+    /** DEB-8863 (DEB-8848, FR-5) — selected subtitle languages, as canonical codes ([canonicalLanguage]); `da` and `dan` are one value. */
+    var subtitles by mutableStateOf(setOf<String>())
     var channel by mutableStateOf(setOf<String>())
     var quality by mutableStateOf(setOf<String>())
     /** R325 (FR-R325-4) — selected people, as TMDB ids in string form (the facet's value type); names in [peopleNames]. */
@@ -291,11 +294,11 @@ class SeededBrowseStore(
 
     val hasActiveFilters: Boolean
         get() = genre.isNotEmpty() || type.isNotEmpty() || maturity.isActive || year.isNotEmpty() ||
-            watched.isNotEmpty() || audio.isNotEmpty() || channel.isNotEmpty() || quality.isNotEmpty() || people.isNotEmpty()
+            watched.isNotEmpty() || audio.isNotEmpty() || subtitles.isNotEmpty() || channel.isNotEmpty() || quality.isNotEmpty() || people.isNotEmpty()
 
     fun resetFilters() {
         genre = emptySet(); type = emptySet(); maturity = MaturityRange(); year = emptySet()
-        watched = emptySet(); audio = emptySet(); channel = emptySet(); quality = emptySet(); people = emptySet()
+        watched = emptySet(); audio = emptySet(); subtitles = emptySet(); channel = emptySet(); quality = emptySet(); people = emptySet()
     }
 
     fun load() {
@@ -386,6 +389,7 @@ internal fun SeededBrowseStore.matches(card: BrowseCard, excluding: BrowseFacetK
     if (excluding != BrowseFacetKey.YEAR && year.isNotEmpty() && yearDecade(c.year) !in year) return false
     if (excluding != BrowseFacetKey.WATCHED && watched.isNotEmpty() && watchedState(c) !in watched) return false
     if (excluding != BrowseFacetKey.AUDIO && audio.isNotEmpty() && card.audioLanguages.none { it in audio }) return false
+    if (excluding != BrowseFacetKey.SUBTITLES && subtitles.isNotEmpty() && card.subtitleLanguageValues().none { it in subtitles }) return false   // DEB-8863
     if (excluding != BrowseFacetKey.CHANNEL && channel.isNotEmpty() && collectionValues(card).none { it in channel }) return false
     if (excluding != BrowseFacetKey.QUALITY && quality.isNotEmpty() && card.quality !in quality) return false
     if (excluding != BrowseFacetKey.PEOPLE && people.isNotEmpty() && card.people.none { it.toString() in people }) return false   // R325
@@ -400,6 +404,9 @@ internal fun isBoxSetValue(value: String): Boolean = value.startsWith(BOX_SET_PR
 
 /** Every *Collection* value one card carries: its Ravilo collections, then its Jellyfin collections. */
 internal fun collectionValues(card: BrowseCard): List<String> = card.channels + card.boxSets.map { BOX_SET_PREFIX + it }
+
+/** DEB-8863 (DEB-8848, FR-2, FR-5) — the card's subtitle languages as one canonical value each, so `da` and `dan` meet. */
+internal fun BrowseCard.subtitleLanguageValues(): List<String> = subtitleLanguages.mapNotNull { canonicalLanguage(it) }.distinct()
 
 internal data class FacetValue(val value: String, val count: Int)
 
@@ -418,6 +425,7 @@ internal fun SeededBrowseStore.valuesFor(all: List<BrowseCard>, key: BrowseFacet
             BrowseFacetKey.YEAR -> yearDecade(c.year)?.let { bump(it) }
             BrowseFacetKey.WATCHED -> bump(watchedState(c))
             BrowseFacetKey.AUDIO -> card.audioLanguages.forEach { bump(it) }
+            BrowseFacetKey.SUBTITLES -> card.subtitleLanguageValues().forEach { bump(it) }   // DEB-8863
             BrowseFacetKey.CHANNEL -> collectionValues(card).forEach { bump(it) }
             BrowseFacetKey.QUALITY -> card.quality?.let { bump(it) }
             BrowseFacetKey.PEOPLE -> card.people.forEach { bump(it.toString()) }   // R325 — ids; names at render time
@@ -446,7 +454,7 @@ private fun facetValueLabel(key: BrowseFacetKey, value: String, channelNames: Ma
         else -> str("browse.watched.unwatched")
     }
     BrowseFacetKey.CHANNEL -> if (isBoxSetValue(value)) boxSetNames[value.removePrefix(BOX_SET_PREFIX)] ?: value else channelNames[value] ?: value
-    BrowseFacetKey.AUDIO -> languageName(value) ?: value
+    BrowseFacetKey.AUDIO, BrowseFacetKey.SUBTITLES -> languageName(value) ?: value
     BrowseFacetKey.PEOPLE -> peopleNames[value] ?: value   // R325
     else -> value
 }
@@ -454,6 +462,7 @@ private fun facetValueLabel(key: BrowseFacetKey, value: String, channelNames: Ma
 private fun SeededBrowseStore.selectionFor(key: BrowseFacetKey): Set<String> = when (key) {
     BrowseFacetKey.GENRE -> genre; BrowseFacetKey.TYPE -> type; BrowseFacetKey.YEAR -> year
     BrowseFacetKey.WATCHED -> watched; BrowseFacetKey.AUDIO -> audio
+    BrowseFacetKey.SUBTITLES -> subtitles
     BrowseFacetKey.CHANNEL -> channel; BrowseFacetKey.QUALITY -> quality
     BrowseFacetKey.PEOPLE -> people
     BrowseFacetKey.MATURITY -> emptySet()
@@ -465,7 +474,7 @@ private fun SeededBrowseStore.toggle(key: BrowseFacetKey, value: String) {
     when (key) {
         BrowseFacetKey.GENRE -> genre = next; BrowseFacetKey.TYPE -> type = next
         BrowseFacetKey.YEAR -> year = next; BrowseFacetKey.WATCHED -> watched = next
-        BrowseFacetKey.AUDIO -> audio = next; BrowseFacetKey.CHANNEL -> channel = next
+        BrowseFacetKey.AUDIO -> audio = next; BrowseFacetKey.SUBTITLES -> subtitles = next; BrowseFacetKey.CHANNEL -> channel = next
         BrowseFacetKey.QUALITY -> quality = next; BrowseFacetKey.PEOPLE -> people = next; BrowseFacetKey.MATURITY -> {}
     }
 }
@@ -725,7 +734,7 @@ fun SeededBrowseScreen(
                             }
                             Spacer(Modifier.height(14.dp))
                         }
-                        val filtered = remember(s.items, store.genre, store.type, store.maturity, store.year, store.watched, store.audio, store.channel, store.quality, store.people, store.sortField, store.sortDir) {
+                        val filtered = remember(s.items, store.genre, store.type, store.maturity, store.year, store.watched, store.audio, store.subtitles, store.channel, store.quality, store.people, store.sortField, store.sortDir) {
                             sortedFiltered(store, s.items)
                         }
                         // Bug fix — a sort change kept whatever grid position/focus the viewer had before,
@@ -845,6 +854,18 @@ private fun FacetBarSkeleton() {
     }
 }
 
+/** The facet chips the bar draws, in order (DEB-8863: *Subtitles* directly after *Audio*, only when a card carries a subtitle language). */
+internal fun browseFacetKeys(all: List<BrowseCard>, showTypeFacet: Boolean): List<BrowseFacetKey> = buildList {
+    add(BrowseFacetKey.GENRE)
+    if (showTypeFacet) add(BrowseFacetKey.TYPE)
+    add(BrowseFacetKey.MATURITY); add(BrowseFacetKey.YEAR); add(BrowseFacetKey.WATCHED)
+    add(BrowseFacetKey.AUDIO)
+    if (all.any { it.subtitleLanguages.isNotEmpty() }) add(BrowseFacetKey.SUBTITLES)   // DEB-8863 (DEB-8848, FR-5) — absent when no card carries one
+    if (all.any { it.channels.isNotEmpty() || it.boxSets.isNotEmpty() }) add(BrowseFacetKey.CHANNEL)
+    if (all.any { it.quality != null }) add(BrowseFacetKey.QUALITY)
+    if (all.any { it.people.isNotEmpty() }) add(BrowseFacetKey.PEOPLE)   // R325 (FR-R325-4)
+}
+
 @Composable
 private fun FacetBar(
     store: SeededBrowseStore,
@@ -857,15 +878,7 @@ private fun FacetBar(
     onBarDown: () -> Unit,
 ) {
     val colors = RaviloTheme.colors
-    val facets = buildList {
-        add(BrowseFacetKey.GENRE)
-        if (showTypeFacet) add(BrowseFacetKey.TYPE)
-        add(BrowseFacetKey.MATURITY); add(BrowseFacetKey.YEAR); add(BrowseFacetKey.WATCHED)
-        add(BrowseFacetKey.AUDIO)
-        if (all.any { it.channels.isNotEmpty() || it.boxSets.isNotEmpty() }) add(BrowseFacetKey.CHANNEL)
-        if (all.any { it.quality != null }) add(BrowseFacetKey.QUALITY)
-        if (all.any { it.people.isNotEmpty() }) add(BrowseFacetKey.PEOPLE)   // R325 (FR-R325-4)
-    }
+    val facets = browseFacetKeys(all, showTypeFacet)
     val chipShape = remember { RoundedCornerShape(18.dp) }
     // R337 — a computer's chips are the mockup's (`.chips b`: 30 dp, 12.5 sp, a faint plate; the active one ink on the
     // page's colour), so the whole bar — sort included — fits a 1200 dp window without scrolling sideways.
@@ -994,6 +1007,7 @@ private fun facetLabel(key: BrowseFacetKey): String = when (key) {
     BrowseFacetKey.GENRE -> str("browse.facet.genre"); BrowseFacetKey.TYPE -> str("browse.facet.type")
     BrowseFacetKey.MATURITY -> str("browse.facet.maturity"); BrowseFacetKey.YEAR -> str("browse.facet.year")
     BrowseFacetKey.WATCHED -> str("browse.facet.watched"); BrowseFacetKey.AUDIO -> str("browse.facet.audio")
+    BrowseFacetKey.SUBTITLES -> str("browse.facet.subtitles")   // DEB-8863
     BrowseFacetKey.CHANNEL -> str("browse.facet.channel"); BrowseFacetKey.QUALITY -> str("browse.facet.quality")
     BrowseFacetKey.PEOPLE -> str("browse.facet.people")   // R325
 }
@@ -1040,13 +1054,13 @@ private fun facetPopoverWidth(store: SeededBrowseStore, values: List<FacetValue>
         values.maxOfOrNull { v ->
             when (key) {
                 BrowseFacetKey.CHANNEL -> facetChannelName(store, v.value)?.length ?: v.value.length
-                BrowseFacetKey.AUDIO -> (languageName(v.value) ?: v.value).length
+                BrowseFacetKey.AUDIO, BrowseFacetKey.SUBTITLES -> (languageName(v.value) ?: v.value).length
                 BrowseFacetKey.PEOPLE -> store.peopleNames[v.value]?.length ?: v.value.length
                 else -> v.value.length
             }
         } ?: 8
     }
-    val flagAllowance = if (key == BrowseFacetKey.AUDIO || key == BrowseFacetKey.CHANNEL) 28 else 0   // DEB-4077 (FR-9): the kind glyph costs what the flag does
+    val flagAllowance = if (key == BrowseFacetKey.AUDIO || key == BrowseFacetKey.SUBTITLES || key == BrowseFacetKey.CHANNEL) 28 else 0   // DEB-4077 (FR-9): the kind glyph costs what the flag does
     return (maxLen * 8 + 110 + flagAllowance).coerceIn(220, 420).dp
 }
 
@@ -1094,7 +1108,7 @@ internal fun FacetPopover(store: SeededBrowseStore, all: List<BrowseCard>, key: 
                 MaturityRangePicker(store, firstRowFR, onClose)
             }
         } else {
-            val values = remember(all, store.genre, store.type, store.maturity, store.year, store.watched, store.audio, store.channel, store.quality, store.people) {
+            val values = remember(all, store.genre, store.type, store.maturity, store.year, store.watched, store.audio, store.subtitles, store.channel, store.quality, store.people) {
                 store.valuesFor(all, key)
             }
             Column(
@@ -1124,7 +1138,7 @@ internal fun FacetPopover(store: SeededBrowseStore, all: List<BrowseCard>, key: 
                             Box(Modifier.width(18.dp)) {
                                 if (selected) CheckGlyph(ink.mark, 14.dp)
                             }
-                            if (key == BrowseFacetKey.AUDIO) {
+                            if (key == BrowseFacetKey.AUDIO || key == BrowseFacetKey.SUBTITLES) {
                                 val flag = LANG_CC[v.value.lowercase()]
                                 if (flag != null) {
                                     Image(

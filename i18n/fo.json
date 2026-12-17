@@ -388,6 +388,7 @@
   "browse.facet.year": "Áratíggju",
   "browse.facet.watched": "Sætt",
   "browse.facet.audio": "Ljóð",
+  "browse.facet.subtitles": "Undirtekstir",
   "browse.facet.channel": "Savn",
   "browse.facet.collection.kind.ravilo": "Ravilo-savn",
   "browse.facet.collection.kind.jellyfin": "Handvalt savn",
