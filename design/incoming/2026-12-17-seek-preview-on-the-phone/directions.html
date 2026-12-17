@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!-- A PICTURE OF THE MOMENT WHILE DRAGGING THE PHONE'S SEEK BAR — the directions doc.
+     What is fixed → the open decisions and what was picked → every state → new strings. The pictures are
+     the round's own PNGs beside this file; fonts are the repo's own; no network reference of any kind. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The seek tile on the phone — directions</title>
+<style>
+@font-face { font-family: 'Sora'; font-weight: 300 700; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 500 700; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500 700; font-display: block; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #e9eaee; color: #12141b; font-family: 'Sora', sans-serif; font-size: 14.5px; line-height: 1.6; padding: 36px 32px 90px; }
+.w { max-width: 1100px; margin: 0 auto; }
+h1 { font-family: 'Space Grotesk', sans-serif; font-size: 30px; letter-spacing: -.012em; margin-bottom: 6px; }
+h2 { font-family: 'Space Grotesk', sans-serif; font-size: 19px; margin: 38px 0 10px; padding-top: 16px; border-top: 1px solid #c9ccd6; }
+p, li { color: #262a35; } p { margin-bottom: 10px; } ul { margin: 0 0 12px 20px; } li { margin-bottom: 5px; }
+code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; background: #dcdfe7; padding: 1px 5px; border-radius: 4px; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #d3d6e0; }
+th { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: #4a4f63; }
+.pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; margin: 12px 0; }
+.pics.wide { grid-template-columns: 1fr 1fr; }
+.pics img { width: 100%; display: block; border-radius: 8px; border: 1px solid #c9ccd6; background: #e6e8ee; }
+.pics figcaption { font-size: 12.5px; color: #262a35; margin-top: 4px; }
+</style>
+</head>
+<body><div class="w">
+<h1>A picture of the moment while dragging the phone's seek bar</h1>
+<p>Phone only: the player in portrait and landscape, and the remote while casting. Stand-in title <i>Northbound</i> S2 · E5 <i>The Long Crossing</i>, 44:12, playing at 18:04. Every picture renders from <code>seek-data.js</code>.</p>
+
+<h2>What is fixed</h2>
+<ul>
+<li><b>The tile is the TV's <code>.pl-trick</code> at the handset's size</b>: same rectangle, 2 px white edge at 55 %, <code>#0a0c13</code> ground, deep shadow, the time under it. Radius 10 rather than 12, for the smaller box. No label of any kind (constitution, invariant 12).</li>
+<li><b>The time under the tile is today's bubble, unchanged.</b> The tile stacks on top of it. Take the tile away and today's bubble is left, in today's place, so state 5 needs no new drawing.</li>
+<li><b>Placement is the TV's rule</b> (<code>ScrubPreviewTileOverlay</code>): centred on the thumb and clamped to the bar's ends. The bar already sits inside the safe area, so the tile can never reach the cutout or the gesture area.</li>
+<li><b>A wide film's tile is letterboxed</b> inside the same rectangle (DEB-5849 FR-6).</li>
+<li><b>New, and shown only by the pictures: while the finger is down and a tile shows, what sits under it steps aside.</b> That is the rail and the centre transport in the player, and the title block on the remote. They fade with the chrome's own 0.2 s and come back on release. Without this, the portrait tile sits over three rail buttons, the landscape tile lands on play/pause at mid-bar, and the remote's title shows around the tile's edges. None of these can be pressed mid-drag.</li>
+</ul>
+
+<h2>The three open decisions</h2>
+<table>
+<tr><th>Decision</th><th>Brief's lean</th><th>Recommended</th><th>Why</th></tr>
+<tr><td>Tile size</td><td>160 × 90 portrait, 200 × 112 landscape</td><td><b>160 × 90 in both</b></td><td>A 320 × 180 px tile on a 2.625× screen is 1 : 1 at 122 dp. At 160 dp it is upscaled 1.31×, and at 200 dp 1.64×. Using one size keeps it one object, and it is the sharper one. 200 × 112 is drawn beside it, so the owner can choose on the pictures.</td></tr>
+<tr><td>Double-tap chain</td><td>A</td><td><b>A</b></td><td>In B the tile of 18:34 covers the picture that already shows 18:34. In portrait the ripple (157) is narrower than the tile (160), so B cannot even sit inside its own ripple.</td></tr>
+<tr><td>Spinner state</td><td>Draw it</td><td><b>Draw it</b></td><td>It is the TV's moment D, so it is the same component. It holds the tile's place for the few hundred ms of a first decode, and nothing pops in above the bubble.</td></tr>
+</table>
+
+<h2>States</h2>
+<div class="pics">
+<figure><img src="png/seek-preview-phone-s1-portrait-drag-mid.png" alt=""><figcaption>1 · portrait, 21:30</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s1b-portrait-drag-mid-letterboxed.png" alt=""><figcaption>1 · a 2.39 : 1 title</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s4-portrait-loading.png" alt=""><figcaption>4 · not decoded yet</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s5-portrait-no-pictures.png" alt=""><figcaption>5 · no pictures: today's bubble</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s7-cast-remote-drag-mid.png" alt=""><figcaption>7 · casting, Aurora</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s7-cast-remote-drag-mid-daylight.png" alt=""><figcaption>7 · casting, Daylight</figcaption></figure>
+</div>
+<div class="pics wide">
+<figure><img src="png/seek-preview-phone-s2-portrait-drag-left.png" alt=""><figcaption>2 · portrait, 0:41, clamped left (right: safe area drawn)</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s3-landscape-drag-right-safe.png" alt=""><figcaption>3 · landscape, 43:50, clamped right, safe area drawn</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s3c-landscape-drag-mid-size-160.png" alt=""><figcaption>Landscape at 160 × 90 (recommended)</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s3b-landscape-drag-mid-size-200.png" alt=""><figcaption>Landscape at 200 × 112 (the lean)</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s6a-landscape-double-tap.png" alt=""><figcaption>6 · A, recommended</figcaption></figure>
+<figure><img src="png/seek-preview-phone-s6b-landscape-double-tap.png" alt=""><figcaption>6 · B</figcaption></figure>
+</div>
+
+<h2>New strings</h2>
+<p>None. The tile carries no words; the time is the existing <code>hmsLabel</code>. The seek bar's screen-reader name and state (DEB-5838 FR-5, “{position} of {duration}”) are unchanged, and the tile is decorative.</p>
+</div></body>
+</html>

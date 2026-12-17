@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en" data-skin="aurora" data-appearance="dark">
+<head>
+<meta charset="utf-8">
+<title>A picture of the moment while dragging the phone's seek bar — frames</title>
+<!--
+  frames.html — every frame of this round, built from seek-data.js by the small kit below.
+
+  The element's id IS the PNG's name (render-design.sh --all .sk-frame names each file after it, with
+  --prefix seek-preview-phone-), and the names are <state>-<orientation>-<what>, so the comment that
+  puts the pictures in front of the owner can be built from the file list.
+
+  LINKED, NOT COPIED:
+      ../../ravilo/mobile/ravilo-phone.css          the phone's tokens and its five skins
+      ../../ravilo/mobile/ravilo-mobile-player.css  the player (mp-*) and the cast remote (rc-*)
+  seek-round.css loads last and only adds: the canvas, the stand-in still, and .mp-trick.
+
+  ?skin=daylight|noir|midnight|graphite   renders only the cast-remote frame in that skin (the player
+  itself is always dark: ravilo-phone.css pins .mp dark in a light theme; the remote is not pinned).
+-->
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-mobile-player.css">
+<link rel="stylesheet" href="seek-round.css">
+</head>
+<body>
+<div class="sk-frames" id="frames"></div>
+
+<script src="seek-data.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.SEEK, root = document.getElementById('frames');
+  var q = new URLSearchParams(location.search), SKIN = q.get('skin');
+  if (SKIN) {
+    document.documentElement.setAttribute('data-skin', SKIN);
+    document.documentElement.setAttribute('data-appearance', SKIN === 'daylight' ? 'light' : 'dark');
+  }
+
+  /* ---------------- the stand-in still ---------------- */
+  function scene(s, letterbox) {
+    var L = D.look(s);
+    var st = '--s0:' + L.sky[0] + ';--s1:' + L.sky[1] + ';--s2:' + L.sky[2] + ';--orb:' + L.orb + ';--ox:' + L.orbX + '%';
+    var h = '<div class="scn' + (letterbox ? ' lb' : '') + '" style="' + st + '">';
+    h += '<div class="orb" style="left:' + L.orbX + '%;top:' + L.orbY + '%"></div>';
+    L.ridges.forEach(function (pts, k) {
+      var poly = pts.map(function (p) { return p[0] + '% ' + p[1] + '%'; }).join(',') + ',100% 100%,0% 100%';
+      h += '<div class="rg k' + k + '" style="clip-path:polygon(' + poly + ')"></div>';
+    });
+    if (L.water) h += '<div class="wt"></div>';
+    return h + '</div>';
+  }
+
+  /* ---------------- glyphs (the shipped markup's own) ---------------- */
+  var G = {
+    back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+    cast: '<span class="rc-ic"><span class="bx"></span><span class="fl"></span></span>',
+    b10: '<svg viewBox="0 0 24 24"><path d="M11 5.2V2.4L6 6.3l5 3.9V7.4a5 5 0 1 1-5 5"/></svg>',
+    f30: '<svg viewBox="0 0 24 24"><path d="M13 5.2V2.4L18 6.3l-5 3.9V7.4a5 5 0 1 0 5 5"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="7" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.2"/></svg>',
+    subs: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 14h4M14 14h3"/></svg>',
+    eps: '<svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h10M4 18h7"/><path d="M17 9l4 3-4 3z"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><path d="M5 6l9 6-9 6z"/><path d="M19 6v12"/></svg>',
+    lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.2"/><path d="M8.5 11V8.5a3.5 3.5 0 0 1 7 0V11"/></svg>',
+    chev: '<svg class="cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+    stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>'
+  };
+
+  /* ---------------- the tile ---------------- */
+  // kind: 'ready' | 'loading'; the time is today's bubble, riding under the picture
+  function tile(s, size, kind, letterbox) {
+    var shot = kind === 'loading' ? '<div class="spn"></div>' : scene(s, letterbox);
+    return '<div class="mp-trick" style="--tw:' + size.w + 'px;--th:' + size.h + 'px">' +
+      '<div class="shot">' + shot + '</div><div class="mp-bub on">' + D.hms(s) + '</div></div>';
+  }
+
+  /* the bar's box. preview: null (bubble alone) | {size, kind, letterbox} */
+  function seekBar(dragS, preview) {
+    var f = D.frac(dragS), h = '<div class="skw" data-frac="' + f + '" data-mode="' + (preview ? 'tile' : 'bub') + '">';
+    if (preview) h += tile(dragS, preview.size, preview.kind, preview.letterbox);
+    else h += '<div class="mp-bub on">' + D.hms(dragS) + '</div>';
+    h += '<div class="mp-bar drag"><span class="gh" style="left:' + (D.frac(D.playingS) * 100) + '%"></span>' +
+      '<i style="width:' + (f * 100) + '%"></i><u style="left:' + (f * 100) + '%"></u></div></div>';
+    h += '<div class="mp-t"><span>' + D.hms(dragS) + '</span><span>' + D.hms(D.durationS) + '</span></div>';
+    return h;
+  }
+  function restBar() {
+    var f = D.frac(D.playingS);
+    return '<div class="skw"><div class="mp-bar"><i style="width:' + (f * 100) + '%"></i><u style="left:' + (f * 100) + '%"></u></div></div>' +
+      '<div class="mp-t"><span>' + D.hms(D.playingS) + '</span><span>' + D.hms(D.durationS) + '</span></div>';
+  }
+
+  /* ---------------- the player ---------------- */
+  // o: {land, chrome:true|false, bar: html, ripple: html}
+  function player(o) {
+    var rail = '<div class="mp-rail">' +
+      '<button class="it"><span class="c">' + G.subs + '</span><span class="l">Subtitles</span></button>' +
+      '<button class="it"><span class="c">' + G.eps + '</span><span class="l">Episodes</span></button>' +
+      '<button class="it"><span class="c">' + G.lock + '</span><span class="l">Lock</span></button></div>';
+    var h = '<div class="mp on' + (o.chrome ? '' : ' hid') + (o.bar && o.bar.indexOf('data-mode="tile"') >= 0 ? ' drag' : '') + '">';
+    h += '<div class="mp-vid">' + scene(D.playingS) + '</div>';
+    h += '<div class="mp-sct"></div><div class="mp-scb"></div>';
+    if (o.ripple) h += o.ripple;
+    h += '<div class="mp-top"><button class="mp-b flat">' + G.back + '</button>' +
+      '<div class="mp-ttl"><div class="mp-kick">' + D.series + ' · ' + D.se + '</div><div class="mp-nm">' + D.episode + '</div></div>' +
+      '<button class="mp-b flat">' + G.cast + '</button></div>';
+    h += '<div class="mp-mid"><div class="mp-sk"><button class="mp-b">' + G.b10 + '</button><span>10 s</span></div>' +
+      '<button class="mp-b big">' + G.pause + '</button>' +
+      '<div class="mp-sk"><button class="mp-b">' + G.f30 + '</button><span>30 s</span></div></div>';
+    if (o.land) h += rail;
+    h += '<div class="mp-bot">' + (o.land ? '' : rail) + (o.bar || restBar()) + '</div>';
+    return h + '</div>';
+  }
+
+  /* ---------------- the cast remote ---------------- */
+  function remote(dragS, size) {
+    var h = '<div class="rc-rem on drag">';
+    h += '<div class="rc-top"><button class="rc-dev">' + G.cast + ' <span>' + D.castTarget + '</span> ' + G.chev + '</button>' +
+      '<span style="flex:1"></span><button class="mp-b flat">' + G.chev.replace('class="cv" ', '') + '</button></div>';
+    h += '<div class="rc-art">' + '<div style="position:absolute;inset:0">' + scene(D.playingS) + '</div></div>';
+    h += '<div class="rc-meta"><div class="k">' + D.series + ' · ' + D.se + '</div><h3>' + D.episode + '</h3>' +
+      '<div class="on-tv">Playing on ' + D.castTarget + '</div></div>';
+    h += '<div class="rc-sk">' + seekBar(dragS, { size: size, kind: 'ready' }) + '</div>';
+    h += '<div class="rc-tr"><div class="mp-sk"><button class="mp-b">' + G.b10 + '</button><span>10 s</span></div>' +
+      '<button class="mp-b big">' + G.pause + '</button>' +
+      '<div class="mp-sk"><button class="mp-b">' + G.f30 + '</button><span>30 s</span></div></div>';
+    h += '<div class="rc-foot"><button>' + G.subs + ' Subtitles &amp; audio</button><button>' + G.next + ' Next episode</button>' +
+      '<button class="stop">' + G.stop + ' Stop casting</button></div>';
+    return h + '</div>';
+  }
+
+  /* ---------------- the frame ---------------- */
+  function frame(id, cap, dev, opts) {
+    opts = opts || {};
+    var d = document.createElement('div');
+    d.className = 'sk-frame' + (opts.wide ? ' wide' : '');
+    d.id = id;
+    var c = '<div class="sk-cap"><span class="tag' + (opts.pick ? ' pick' : '') + '">' + cap.tag + '</span><h3>' + cap.title + '</h3>' +
+      (cap.note ? '<p>' + cap.note + '</p>' : '') + '</div>';
+    d.innerHTML = c + '<div class="sk-row">' + dev.join('') + '</div>';
+    root.appendChild(d);
+  }
+  function dev(land, inner, extra) {
+    return '<div class="sk-dev' + (land ? ' land' : '') + (SKIN === 'daylight' ? ' light' : '') + '"><div class="pnch"></div><div class="home"></div>' +
+      inner + (extra || '') + '</div>';
+  }
+  function safe(land) {
+    return land
+      ? '<div class="sk-safe" style="left:34px;top:0;right:0;bottom:24px"><i>safe area · cutout 34 · gesture 24</i></div>'
+      : '<div class="sk-safe" style="left:0;top:34px;right:0;bottom:24px"><i>safe area · cutout 34 · gesture 24</i></div>';
+  }
+
+  var P = D.tile.portrait, LS = D.tile.landscape, LSS = D.tile.landscapeSmall;
+  var mid = D.drags.mid, left = D.drags.left, right = D.drags.right;
+  var ripA = '<div class="mp-rip r on"><b>+' + D.tapS + ' s</b></div>';
+  function ripB(size) { return '<div class="mp-rip r on tb"><div class="tbw">' + tile(D.tapTargetS, size, 'ready') + '<b>+' + D.tapS + ' s</b></div></div>'; }
+
+  if (!SKIN) {
+    frame('s1-portrait-drag-mid', { tag: 'State 1', title: 'Portrait, dragging to ' + D.hms(mid),
+      note: 'The picture of ' + D.hms(mid) + ' above the thumb, <b>' + P.w + ' × ' + P.h + '</b>, with today\'s time bubble riding under it. The rail and the centre transport step aside while the finger is down. The thumb is 26, the ghost mark stays at ' + D.hms(D.playingS) + ' where the drag began.' },
+      [dev(false, player({ chrome: true, bar: seekBar(mid, { size: P, kind: 'ready' }) }))]);
+
+    frame('s1b-portrait-drag-mid-letterboxed', { tag: 'State 1 · wide film', title: 'A 2.39 : 1 title\'s tile is letterboxed',
+      note: 'A tile shorter than 16 : 9 keeps its shape inside the same rectangle, black above and below. Never stretched, never cropped (DEB-5849 FR-6).' },
+      [dev(false, player({ chrome: true, bar: seekBar(mid, { size: P, kind: 'ready', letterbox: true }) }))]);
+
+    frame('s2-portrait-drag-left', { tag: 'State 2', title: 'Portrait, dragging to ' + D.hms(left) + ' — clamped on the left',
+      note: 'The tile stops at the bar\'s left end, which already sits inside the safe area, so the thumb runs out from under it. The bubble stays centred under its picture, as the TV\'s time does.' },
+      [dev(false, player({ chrome: true, bar: seekBar(left, { size: P, kind: 'ready' }) })),
+       dev(false, player({ chrome: true, bar: seekBar(left, { size: P, kind: 'ready' }) }), safe(false))]);
+
+    frame('s3-landscape-drag-right', { tag: 'State 3', title: 'Landscape, dragging to ' + D.hms(right) + ' — clamped on the right',
+      note: '<b>' + LS.w + ' × ' + LS.h + '</b>. Stopped at the bar\'s right end. In landscape the rail is a right-edge column (as built), and it steps aside with the transport while the finger is down, as in portrait.' },
+      [dev(true, player({ land: true, chrome: true, bar: seekBar(right, { size: LS, kind: 'ready' }) }))], { wide: true });
+    frame('s3-landscape-drag-right-safe', { tag: 'State 3 · safe area', title: 'The same, with the safe area drawn',
+      note: 'The cutout takes 34 on the left, the gesture area 24 below. The bar runs from 54 to 895, and the tile never leaves it.' },
+      [dev(true, player({ land: true, chrome: true, bar: seekBar(right, { size: LS, kind: 'ready' }) }), safe(true))], { wide: true });
+
+    frame('s3b-landscape-drag-mid-size-200', { tag: 'Tile size · lean', title: 'Landscape at ' + LS.w + ' × ' + LS.h,
+      note: 'The lean. A 320 × 180 px tile drawn ' + LS.w + ' dp wide on a ' + D.density + '× screen is <b>' + Math.round(LS.w * D.density) + ' px</b>: upscaled ' + (LS.w * D.density / D.sheet.tileW).toFixed(2) + '×.' },
+      [dev(true, player({ land: true, chrome: true, bar: seekBar(mid, { size: LS, kind: 'ready' }) }))], { wide: true });
+    frame('s3c-landscape-drag-mid-size-160', { tag: 'Tile size · alternative', title: 'Landscape at ' + LSS.w + ' × ' + LSS.h + ', the portrait size',
+      note: 'One size in both orientations: ' + Math.round(LSS.w * D.density) + ' px, upscaled ' + (LSS.w * D.density / D.sheet.tileW).toFixed(2) + '×. Smaller against a 915-wide screen, but the same object as in portrait.' },
+      [dev(true, player({ land: true, chrome: true, bar: seekBar(mid, { size: LSS, kind: 'ready' }) }))], { wide: true });
+
+    frame('s4-portrait-loading', { tag: 'State 4', title: 'The sheet is not decoded yet',
+      note: 'The tile\'s frame with the TV\'s small spinner (moment D), the time under it already right. Shown only between the first movement and the decode — a few hundred ms on the first drag of a title.' },
+      [dev(false, player({ chrome: true, bar: seekBar(mid, { size: P, kind: 'loading' }) }))]);
+    frame('s5-portrait-no-pictures', { tag: 'State 5', title: 'A title with no pictures — today\'s bubble alone',
+      note: 'No descriptor, or a failed fetch. Exactly today: the bubble above the thumb, nothing else. Never an empty frame.' },
+      [dev(false, player({ chrome: true, bar: seekBar(mid, null) }))]);
+    frame('s5-landscape-no-pictures', { tag: 'State 5 · landscape', title: 'No pictures, landscape',
+      note: 'The bubble alone, in the same place the tile\'s bubble sits in state 3.' },
+      [dev(true, player({ land: true, chrome: true, bar: seekBar(mid, null) }))], { wide: true });
+
+    frame('s6a-landscape-double-tap', { tag: 'State 6 · A', title: 'Three double-taps on the right — the ripple and its amount',
+      note: 'Today, unchanged. The picture itself has already jumped ' + D.tapS + ' s and is the preview.' },
+      [dev(true, player({ land: true, chrome: false, ripple: ripA }))], { wide: true, pick: true });
+    frame('s6b-landscape-double-tap', { tag: 'State 6 · B', title: 'The ripple plus the tile at the target',
+      note: 'The tile of ' + D.hms(D.tapTargetS) + ' sits over the very picture that is already showing ' + D.hms(D.tapTargetS) + '.' },
+      [dev(true, player({ land: true, chrome: false, ripple: ripB(LS) }))], { wide: true });
+    frame('s6-portrait-double-tap-a-b', { tag: 'State 6 · A and B, portrait', title: 'The same chain in portrait',
+      note: 'Left A, right B. In portrait the ripple is ' + Math.round(D.portrait.w * .38) + ' wide and the tile ' + P.w + ', so B\'s tile cannot sit inside its own ripple: it is held inside the screen\'s edge and covers the right third of the picture the viewer is watching.' },
+      [dev(false, player({ chrome: false, ripple: ripA })), dev(false, player({ chrome: false, ripple: ripB(P) }))]);
+  }
+
+  {
+    frame('s7-cast-remote-drag-mid' + (SKIN ? '-' + SKIN : ''), { tag: 'State 7' + (SKIN ? ' · ' + SKIN : ''), title: 'Casting to ' + D.castTarget + ', dragging to ' + D.hms(mid),
+      note: 'The remote\'s scrubber shows the same tile on the phone; the title block under it steps aside while the finger is down, as the player\'s rail does. The TV shows nothing new.' },
+      [dev(false, remote(mid, P))]);
+  }
+
+  /* ---------------- place the tile and the bubble inside each bar's box ---------------- */
+  // The TV's rule (ScrubPreviewTileOverlay): centred on the thumb, clamped to the bar's ends.
+  Array.prototype.forEach.call(document.querySelectorAll('.skw[data-frac]'), function (w) {
+    var W = w.getBoundingClientRect().width, f = +w.dataset.frac;
+    var t = w.querySelector(':scope > .mp-trick'), b = w.querySelector(':scope > .mp-bub');
+    var el = t || b, ew = el.getBoundingClientRect().width;
+    var x = Math.min(Math.max(W * f - ew / 2, 0), W - ew);
+    el.style.left = x + 'px';
+    if (t) t.style.bottom = '22px';
+    else b.style.transform = 'none';
+  });
+})();
+</script>
+</body>
+</html>

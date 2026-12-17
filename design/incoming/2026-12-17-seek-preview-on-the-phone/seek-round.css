@@ -1,0 +1,118 @@
+/* seek-round.css — what this round adds on top of the phone's shipped stylesheets.
+ *
+ * Loaded LAST, after ../../ravilo/mobile/ravilo-phone.css (tokens, skins) and
+ * ../../ravilo/mobile/ravilo-mobile-player.css (the player mp-*, the remote rc-*). Nothing from those
+ * files is copied here. Three kinds of rule live in this file, fenced:
+ *   1. CANVAS — the light-grey page, the captions, the device bezels. Mockup only.
+ *   2. STAND-IN — the generated still that stands for the video and for every tile. Mockup only.
+ *   3. THE ROUND — .mp-trick, the phone's size of the TV's .pl-trick, and the landscape placement
+ *      the build already has (a right-edge rail) but the shipped mockup CSS never drew.
+ */
+
+@font-face { font-family: 'Sora'; font-weight: 300 700; font-display: block; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 500 700; font-display: block; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500 700; font-display: block; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); }
+
+/* ============================== 1. CANVAS ============================== */
+html, body { height: auto; overflow: visible; background: #e6e8ee; }
+.sk-frames { display: flex; flex-wrap: wrap; gap: 40px; padding: 30px; align-items: flex-start; }
+.sk-frame { background: #e6e8ee; padding: 22px 26px 34px; display: flex; flex-direction: column; gap: 18px; }
+.sk-cap { max-width: 560px; color: #12141b; font-family: 'Sora', sans-serif; }
+.sk-frame.wide .sk-cap { max-width: 940px; }
+.sk-cap .tag { display: inline-block; font: 700 11px 'JetBrains Mono', monospace; letter-spacing: .08em; text-transform: uppercase;
+  color: #12141b; background: #cfd3de; border-radius: 6px; padding: 3px 8px; margin-right: 8px; vertical-align: 2px; }
+.sk-cap .tag.pick { background: #12141b; color: #f3f4fb; }
+.sk-cap h3 { display: inline; font: 700 19px 'Space Grotesk', sans-serif; letter-spacing: -.01em; color: #12141b; }
+.sk-cap p { margin-top: 8px; font-size: 13.5px; line-height: 1.5; color: #262a35; }
+.sk-cap p b { color: #12141b; }
+.sk-row { display: flex; gap: 40px; align-items: flex-start; }
+
+/* the Pixel 9 bezel, both ways round */
+.sk-dev { position: relative; width: 412px; height: 915px; border-radius: 44px; overflow: hidden; background: #000; flex: none;
+  box-shadow: 0 0 0 10px #15171d, 0 0 0 12px #2a2d36, 0 22px 50px rgba(18,20,27,.35); margin: 12px; }
+.sk-dev.land { width: 915px; height: 412px; }
+.sk-dev .pnch { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 11px; height: 11px; border-radius: 50%; background: #000; z-index: 99; }
+.sk-dev.land .pnch { top: 50%; left: 12px; transform: translateY(-50%); }
+.sk-dev .home { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: 108px; height: 4px; border-radius: 3px; background: rgba(255,255,255,.55); z-index: 99; }
+.sk-dev.light .home { background: rgba(16,18,30,.5); }
+/* the safe area, as R244's directions draw it: dashed, tinted, labelled. Only on the clamp frames' -safe twins. */
+.sk-safe { position: absolute; z-index: 98; border: 1px dashed rgba(63,182,245,.85); background: rgba(63,182,245,.07); pointer-events: none; }
+.sk-safe i { position: absolute; left: 10px; bottom: -17px; white-space: nowrap; font: 500 10px 'JetBrains Mono', monospace; letter-spacing: .06em; color: #9fdcff; font-style: normal; }
+.sk-guide { position: absolute; z-index: 98; border-left: 1px dashed #ff9b8a; pointer-events: none; }
+.sk-guide i { position: absolute; left: 4px; top: -16px; font: 500 10px 'JetBrains Mono', monospace; color: #ffc2b8; font-style: normal; white-space: nowrap; }
+
+/* ============================== 2. STAND-IN ============================== */
+.scn { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(180deg, var(--s0), var(--s1) 55%, var(--s2)); }
+.scn .orb { position: absolute; width: 9%; aspect-ratio: 1; border-radius: 50%; background: var(--orb); transform: translate(-50%,-50%);
+  box-shadow: 0 0 18px 6px color-mix(in srgb, var(--orb) 45%, transparent); }
+.scn .rg { position: absolute; inset: 0 0 -2px 0; }   /* -2: no sky hairline at the bottom on a subpixel edge */
+.scn .rg.k0 { background: color-mix(in srgb, var(--s1) 55%, #05070d); }
+.scn .rg.k1 { background: color-mix(in srgb, var(--s1) 30%, #05070d); }
+.scn .rg.k2 { background: color-mix(in srgb, var(--s1) 14%, #070910); }
+.scn .wt { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: linear-gradient(180deg, color-mix(in srgb, var(--s2) 40%, #05070d), #04060b); }
+.scn .wt::after { content: ''; position: absolute; left: var(--ox); top: 0; width: 18%; height: 70%; transform: translateX(-50%);
+  background: radial-gradient(50% 60% at 50% 0%, color-mix(in srgb, var(--orb) 50%, transparent), transparent); }
+/* a 2.39:1 title's tile: the picture is letterboxed inside the 16:9 rectangle, never stretched (DEB-5849 FR-6) */
+.scn.lb { top: 12.2%; bottom: 12.2%; }
+
+/* ============================== 3. THE ROUND ============================== */
+
+/* the playing picture fills the screen in landscape — the shipped .mp-vid is the portrait band */
+.sk-dev.land .mp-vid { top: 0; height: 100%; transform: none; }
+.mp-vid { overflow: hidden; }
+
+/* the landscape rail: a right-edge column, vertically centred — as PlayerHandsetChrome builds it */
+.sk-dev.land .mp-rail { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); flex-direction: column; gap: 6px; margin: 0; z-index: 6; }
+.sk-dev.land .mp-top { padding: 10px 20px 10px 46px; }
+/* the landscape bottom band, inside the cutout (34) on the left and the gesture area (24) below */
+.sk-dev.land .mp-bot { padding: 0 20px 24px 54px; }
+.sk-dev:not(.land) .mp-top { padding-top: 34px; }
+.sk-dev:not(.land) .mp-bot { padding-bottom: 28px; }
+
+/* while the finger is down and a tile shows, the rail and the centre transport step aside (opacity, the
+   chrome's own .2 s fade): neither can be pressed mid-drag; in portrait the tile would otherwise sit over
+   the rail, and in landscape a mid-bar tile lands squarely on play/pause. Back on release. */
+.mp.drag .mp-rail, .mp.drag .mp-mid { opacity: 0; transition: opacity .2s var(--ease); }
+
+/* the bar's own box: the tile and the bubble are placed inside it, so they take no room */
+.skw { position: relative; }
+.skw .mp-bub { bottom: 22px; z-index: 7; white-space: nowrap; }
+/* the ghost mark — where the drag began (FR-R244-9) */
+.skw .gh { position: absolute; top: 50%; width: 2px; height: 18px; margin: -9px 0 0 -1px; border-radius: 1px; background: rgba(255,255,255,.7); }
+.mp-bar.drag i { z-index: 1; }
+.mp-bar.drag u { z-index: 2; }
+
+/* .mp-trick — the TV's .pl-trick at the handset's size: the same rectangle, the same 2 px white edge at
+   55 %, the same dark ground, the same shadow family, the time under it. Width and height come from
+   the frame (--tw/--th); the radius steps down with the size so the corner reads the same. */
+.mp-trick { position: absolute; z-index: 8; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.mp-trick .shot { position: relative; width: var(--tw); height: var(--th); border-radius: 10px; overflow: hidden;
+  border: 2px solid rgba(255,255,255,.55); box-shadow: 0 12px 32px rgba(0,0,0,.7); background: #0a0c13; flex: none; }
+.mp-trick .shot .scn { border-radius: 0; }
+.mp-trick .shot .spn { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  border: 2.5px solid var(--accent); border-left-color: transparent; transform: rotate(-30deg); }
+/* the time is today's bubble, unchanged, now riding under the picture: take the tile away and what is
+   left is exactly today's bubble in exactly today's place */
+.mp-trick .mp-bub { position: static; display: block; transform: none; }
+/* the tile is a dark object in every skin, as the player is: its bubble keeps dark-surface ink. In Daylight
+   the shipped .mp-bub takes --ink (#15171f) on its own dark ground and the time vanishes — the remote is
+   the one place a bubble sits on a light theme. */
+.mp-trick .mp-bub, .rc-rem .skw > .mp-bub { color: #f3f4fb; border-color: rgba(255,255,255,.12); }
+
+/* the double-tap ripple, frozen for the picture (the shipped one animates its opacity) */
+.mp-rip.on { animation: none; opacity: 1; }
+.mp-rip .mp-trick { position: static; }
+/* hidden chrome hides the landscape rail too (it lives outside .mp-bot there) */
+.mp.hid .mp-rail { opacity: 0; }
+/* option B: tile, its time and the amount are one column; in portrait the ripple is narrower than the
+   tile, so the column is held 12 inside the screen's right edge instead of centred in the ripple */
+.mp-rip .tbw { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.sk-dev:not(.land) .mp-rip.tb { align-items: flex-end; padding-right: 12px; }
+.mp-rip.r b.am { display: block; }
+
+/* the remote: the scrubber's box is relative so the tile can sit above its thumb */
+.rc-sk .skw .mp-bub { bottom: 22px; }
+.rc-rem.on { display: flex; }
+/* the same rule as the player: while the finger is down, the title block under the tile steps aside */
+.rc-rem.drag .rc-meta { opacity: 0; transition: opacity .2s var(--ease); }
+.sk-dev .rc-top { padding-top: 40px; }
