@@ -267,6 +267,24 @@ the newest item is almost always one TMDB lacks.
   the tick gets it the same day. *Acceptance* 27. No route, DTO, screen or migration is added. `AfReviewRow.notOnTmdb`
   already exists.
 
+**Amended 2026-12-17 (DEB-8850, owner on DEB-8850):** *"Once again this didn't work. We want it to be AI based, so it
+won't have issues. The AI should even be able to generate scripts or install use cli tools or run docker commands or
+whatever."* A DR series page ended on yt-dlp's *No video formats found!*. DR now plays that programme only to a
+signed-in viewer and hands the anonymous token a stream address that answers `404`. yt-dlp's DR reader cannot sign in,
+so a newer yt-dlp would not help, and neither would FR-3.6's pasted session. FR-17 is new:
+- the investigation gets a sandbox of its own (`shell`, `write_file`, `prove`; a browser, any tool it installs), with
+  no Docker on the server, no house network and no library;
+- a **script recipe**, run in the sandbox and checked and placed by the engine as before;
+- the session stays out of the model's sight;
+- an anonymous media read that fails on two listed items now counts as proof of a sign-in wall;
+- a broken run repairs itself once a day, and is saved without the admin only when no placed episode moves;
+- `max_turns` becomes 40 by default, from 6 to 100.
+
+Two non-goals give way: *a model-written script run on the server* (now in the sandbox, never the backend) and *a
+model call on a schedule* (the repair only). The owner's ask is the decision. Docker on the server was rejected: that is
+root on the host that serves prod. DRM is still refused. *Acceptance* 28. This needs a new container on the server, so
+it is a stack change, and the estate (Munin) answers where it runs and how it is kept off the house network.
+
 ### What the household does by hand today
 
 The household fetches broadcaster series with hand-run scripts kept outside this repository, one per title, plus an
@@ -518,7 +536,8 @@ one lane.
      videos play only after signing in. The server accepts it only after the listing has yielded at least two items.
      The server also gives this ending, whatever the model says, when the proof's own media read on one of the site's
      hosts answers `401` or `403`, or yt-dlp reports that it needs a login or cookies.
-   - **Only on proof (amended 2026-11-06, DEB-3831, owner's answer on card `98e19fc5`).** The server keeps, for each
+   - **Only on proof (amended 2026-11-06, DEB-3831, owner's answer on card `98e19fc5`; widened 2026-12-17, DEB-8850,
+     FR-17.7: an anonymous media read that fails on two listed items also counts).** The server keeps, for each
      investigation, whether any of its reads was refused for a sign-in: a `fetch`, a probe or the proof's media read
      on one of the site's hosts that answered `401` or `403`, or a yt-dlp run whose error FR-6.3 reads as needing a
      login or cookies. A `needs_sign_in` answer is accepted only when there is such a read. Otherwise it is refused
@@ -964,7 +983,9 @@ one lane.
    series' seasons and episode names, numbers and air dates. `fetch` refuses a URL whose host is not the page's site.
    The conversation ends with the recipe, constrained by `output_config.format`. At most **12 turns**; past that it
    stops as *Not a series* with *the page could not be worked out in 12 steps*. *(Amended 2026-11-05, DEB-3695: two
-   correction turns past the 12, and running out of turns is a failure, not *Not a series*; FR-5.9.)*
+   correction turns past the 12, and running out of turns is a failure, not *Not a series*; FR-5.9.)* *(Amended
+   2026-12-17, DEB-8850: the model also has the sandbox's `shell`, `write_file` and `prove`, and may answer a script
+   recipe; FR-17.)*
    **`ytdlp` (2026-11-02, DEB-2480).** The recipe's schema also offers `ytdlp` for `list.kind` and `media.kind`, and the
    system prompt tells the model to choose it only for a site whose page is built in the browser and that yt-dlp has an
    extractor for. The model has no tool that runs yt-dlp: the proof (FR-4.2) does, through FR-6.3's reader, and a site
@@ -1097,7 +1118,8 @@ one lane.
 10. **The step limit is a setting, and running out of it says so (2026-11-05, DEB-3695, owner on DEB-1076).**
    - **The setting.** The *Auto-fetch* job card on Settings ▸ AI (FR-5.4) gains *Steps per investigation*: a whole
      number from 6 to 30, 12 by default. It is stored as `[ai.autofetch] max_turns`, beside the card's other settings,
-     and saved the way they are. A value outside 6–30 is refused with `400` and the bounds.
+     and saved the way they are. A value outside 6–30 is refused with `400` and the bounds. *(Amended 2026-12-17,
+     DEB-8850: 40 by default, from 6 to 100; FR-17.9.)*
    - **Read once.** An investigation reads the setting when it starts and keeps it to the end, so a change affects only
      the next one. Every place this file says *12 turns* or *turn 12* means that number, N. The notice of FR-5.9
      starts at turn N − 3 and reads *Turn 9 of N …*. The two correction turns come after turn N, so the most an
@@ -1586,6 +1608,9 @@ DEB-3591).
 limit (FR-5.10). It is edited on the job's card, like the job's other settings, and it changes none of FR-2.3's
 numbers. FR-5.1's 20 reads stay a constant.
 
+*Amended 2026-12-17 (DEB-8850):* `max_turns` is 40 by default, from 6 to 100 (FR-17.9). `[ai.autofetch] repair`
+(`true` by default) turns FR-17.8's repair of a broken run on or off for every fetcher.
+
 ### FR-14 — Design work this file needs
 
 Round 2's design stands. Three additions are not drawn, and the CSS is not promoted:
@@ -1745,6 +1770,112 @@ one path that does, and its rules are what make that safe.
 7. **It is never a notification.** A deletion is the setting doing what it says. The run record and Activity are
    where it is seen. A run that wanted to delete and found that it could not, because of one of FR-16.5's guards, says
    so on its run line: *left the page: not deleted, the listing could not be read in full*.
+
+### FR-17 — The agent: a sandbox of its own, and a run that repairs itself (amended 2026-12-17, DEB-8850)
+
+> Owner, 2026-12-16 (DEB-8850), on a screenshot of a DR investigation that ended on yt-dlp's *No video formats
+> found!*: *"Once again this didn't work. We want it to be AI based, so it won't have issues. The AI should even be
+> able to generate scripts or install use cli tools or run docker commands or whatever. So it will work. It should
+> always work, even when unexpected things happen."*
+
+**What happened (2026-12-17).** DR now plays that programme only to a signed-in viewer. Its play button reads *Log ind
+for at afspille*, and pressing it in a browser goes to DR's sign-in. The programme has no DRM and no geo restriction.
+DR's API still gives the anonymous token a clear HLS address, and that address answers `404`. This happened on both
+listed episodes and for every device profile tried. An older DR programme's address answers `200` from the same
+server. yt-dlp's DR reader always uses the anonymous token and has no cookie or login support, both in the pinned
+2026.10.26 build and in 2026.12.12. So no yt-dlp upgrade fixes it, and neither does FR-3.6's pasted session. FR-3.6
+gives *Needs a sign-in* only after a `401` or `403`, so the screen showed yt-dlp's message. This is the third time a
+change at DR has needed an amendment and a build (DEB-3831's double slash, DEB-3838's `400`, now this). A fixed tool
+list and a fixed recipe format break whenever a site changes in a way they did not foresee. The owner's answer is to
+let the AI work the site out with real tools.
+
+1. **The sandbox.** The investigation gets a container of its own, separate from the backend's.
+   - **What is in it.** Python 3, Node, ffmpeg and ffprobe, a current yt-dlp (the model may upgrade it, nightly
+     included), and Playwright with Chromium. The model may install anything else with `pip`, `npm` or a downloaded
+     binary into the sandbox's own home.
+   - **How it runs.** It runs as a non-root user. Each fetcher has its own workspace, which holds its script recipe
+     (FR-17.4) and whatever that script installed. An investigation that does not end in a saved recipe leaves nothing
+     behind.
+   - **What it cannot touch.** It holds no library, no database, no `/config`, no API key and no Jellyfin. It has no
+     Docker socket. It reaches the internet only. It never reaches the house network, the server, the backend or
+     Jellyfin: every private, link-local and carrier-grade range is refused. Where the container runs, and how that
+     refusal is made, is the estate's answer (Munin).
+   - **Limits.** CPU, memory and disk are capped. A command stops after 5 minutes unless it asks for up to 30. A whole
+     investigation stops after 45 minutes of wall-clock time, and ends as *Out of steps* with that reason.
+   - **Rejected: Docker on the server for the model.** Access to the server's Docker is root on the host that serves
+     prod to viewers outside the household. A model that reads arbitrary web pages must not hold that. Everything
+     Docker would give the model (any tool, language or version), it gets inside the sandbox.
+2. **The tools.** `fetch`, `probe` and `tmdb_series` stay as FR-5.1 has them. The model gains three more:
+   - `shell(command, timeout)` runs in the sandbox. It answers with the exit code and the last 30 kB of output.
+   - `write_file(path, text)` writes a file inside the fetcher's workspace.
+   - `prove(recipe)` runs FR-4.2's proof on a recipe and answers with the proof's report, the same words a refused
+     answer gets today. It is how the model tries a recipe before answering. A recipe that is answered is still proved
+     again, and is accepted only if that proof passes.
+   - The system prompt names the job: find how the videos reach a viewer, with whatever tools that takes. Use the
+     browser when the page is built in one. Prefer a declarative recipe when one can say it, and write a script recipe
+     when none can. Stop at DRM.
+3. **Every request still goes through the site's lane.** The sandbox's only way out is an outbound proxy that the
+   backend runs. That proxy applies FR-2 to every request: the pacing, the request cap, `robots.txt` (unless the
+   site's tick says otherwise) and being blocked. It also records each host the way FR-2.7 does for the recipe.
+   - Package registries and release downloads (PyPI, npm, GitHub releases) go through the same proxy on a fixed
+     allowlist. They are not counted as requests to the site.
+   - At a run, the proxy lets through only the recipe's recorded hosts and that allowlist.
+4. **A script recipe.** Today's recipe kinds stay, and FR-4.1 gains `script` for `list.kind` and `media.kind`.
+   - **What it holds.** The files the model wrote (200 kB at most in all), the command that runs each part, and the
+     install steps that set its tools up in a fresh workspace.
+   - **The listing part** prints one JSON object per item, with the fields FR-4.1's listing yields: id, title, link,
+     and the number, date and duration where the page has them.
+   - **The media part** is called with one item and a staging path. It writes one media file there, or prints a
+     manifest URL for the engine's own ffmpeg to read.
+   - **Everything else is the engine's, as before.** The proof against TMDB or the date (FR-4.2, FR-4.3, FR-4.5), the
+     DRM refusal (FR-3.3, now also read from the produced file's encryption markers), the file checks and the language
+     tag at the engine's mux (FR-6), atomic placement over nothing, retention (FR-16) and Activity. Nothing a script
+     writes reaches the library except through the engine.
+   - The review (FR-10) shows a script recipe's header as *script · `<n>` lines · `<tools>`*, in the place of the
+     selectors. It uses the existing recipe block's classes.
+5. **The engine keeps today's recipes.** A fetcher saved before this amendment runs as it does now. Its `ytdlp` parts
+   still use the backend image's pinned yt-dlp (FR-6.3) until a re-investigation or a repair (FR-17.8) saves a new
+   recipe.
+6. **The session stays out of the model's sight.** FR-3.6's promise holds: a signed-in page never reaches Anthropic.
+   - The model's `shell`, `fetch` and `probe` run **without** the site's session.
+   - The session exists only when the engine runs a script recipe, in the proof (including `prove`) and in a run. It
+     is a `cookies.txt` file at a fixed path in the sandbox, readable by that run and removed after it.
+   - Everything a proof or a run reports back to the model is scrubbed first: every cookie value, every
+     token-shaped string (three base64url parts joined by dots, or any value of 24 or more characters that matches a
+     header the session produced) and every e-mail address.
+   - The model writes a script that uses the session without ever reading what it holds. The prompt tells it the
+     session's path and that the session is set.
+7. **A sign-in wall is found, not guessed (amends FR-3.6's *Only on proof*).** A read also counts as refused for a
+   sign-in when the proof's anonymous media read fails (any `4xx`, or a reader that finds no playable format) on at
+   least two items the listing yields, and the model has answered `needs_sign_in`. A page whose media plays to the
+   anonymous viewer still never counts, whatever its text says. That keeps DEB-3831's case: DR's news page served its
+   videos anonymously despite the text. With a session pasted, the investigation that follows runs its proof with that
+   session (FR-17.6).
+   - **Another program's message is never the reason on screen.** A failed state's sentence is the server's, naming the
+     step and the site, as in FR-10.4. A message from yt-dlp, ffmpeg or a script goes to the autofetch log only. The
+     bug report still leaves it out, as FR-10.4 says.
+8. **A run that breaks repairs itself.** When a scheduled run or *Run now* fails, the agent starts by itself. It starts
+   from the saved recipe as FR-5.11 describes, with the run's failure in the server's words and the same tools. A run
+   fails here when its listing yields nothing or falls below FR-4.2's floor, when the media read fails on every new
+   item, or when a script part exits non-zero.
+   - **Not for these.** A site stopped for being blocked (FR-2.5), a session that has run out (FR-3.6), DRM, Sonarr
+     taking the series (FR-3.4), or the job's spending limit (phase 270). Each of these still stops as it does today.
+   - **At most once a day.** There is one repair per fetcher in 24 hours, on the job's model. It counts against the
+     job's limit like any investigation. `[ai.autofetch] repair` (on by default) turns it off for every fetcher.
+   - **Saved without asking only when nothing moves.** If the repaired recipe proves, and every item this fetcher
+     already placed gets the same season and episode (or date) it has today, the recipe is saved. The run is tried
+     again at once. Activity says *Auto-fetch repaired `<fetcher>`: `<step>` changed on `<site>`.*
+   - **Otherwise it waits for the admin.** The proposed recipe waits in the fetcher's open row as the review state,
+     with *Keep* and *Re-investigate page* (FR-10). The run's failure stands, and Activity says *Auto-fetch found a
+     repair for `<fetcher>` that changes its numbering. It waits for you on AI ▸ Fetchers.*
+   - This replaces the non-goal *a model call on a schedule* for this case only.
+9. **More steps.** FR-5.10's `max_turns` is 40 by default and may be set from 6 to 100. A saved value stays as it is.
+   FR-5.9's notice, its two correction turns and FR-5.4's worst case follow the setting as before.
+10. **What leaves the house** (FR-5.2's line for phase 270, FR-270-8, gains): *what the investigation's sandbox printed,
+    with every session value, token and e-mail address removed.* Nothing from the library, as before.
+11. **What can never "always work".** DRM is refused always (FR-3.3), and the sandbox holds no decryption module. A
+    site that plays only to a signed-in viewer needs the admin's session once (FR-3.6), and a new one when that runs
+    out. No password is stored, and the model never works a sign-in form. Both stay true.
 
 ## Stand-in data
 
@@ -2074,6 +2205,30 @@ Added 2026-11-04 (DEB-3591):
       listed episode TMDB does not have yet. DEB-8645's screenshot shows the host the owner used, and its series
       numbers its items in the title with no season. The investigation reaches the review with that row marked *not on
       TMDB*. Nothing is saved. This step is QA's, not a unit test.
+28. **The agent (FR-17; DEB-8850).**
+    - **Sandbox reach.** From the sandbox, a request to the server's own address, to `10.0.0.0/8`, `172.16.0.0/12`,
+      `192.168.0.0/16`, `100.64.0.0/10`, link-local, the backend and Jellyfin each fails. A request to a public test
+      host succeeds through the proxy and is counted on its lane. `/config`, the database and the library are not
+      mounted.
+    - **Pacing holds for a script.** A script recipe that asks the fixture site for 50 pages in a loop gets them at
+      FR-2's pace and up to the request cap, not faster.
+    - **A script recipe end to end.** A fixture site serves its listing only from a token API on another host. Today's
+      recipe format cannot express that API. The model writes a script recipe, and the proof passes. A run places the
+      episodes through the engine's checks, with the language tagged, and nothing reaches the library outside the
+      engine.
+    - **The session is never sent.** A fixture site plays only with a cookie, and the pasted session holds a sentinel
+      value. The investigation reaches the review, and the sentinel appears in no request body to Anthropic and in
+      no log line. Neither does a sentinel e-mail address or a JWT the fixture's token API returns.
+    - **The sign-in wall.** A fixture site that returns `404` for the anonymous media of every item ends as *Needs a
+      sign-in* with FR-3.6's sentence, never with a reader's message. A fixture whose page says *sign in to play* but
+      whose media plays anonymously does not.
+    - **Repair.** A saved fixture's listing changes its markup. The next run fails, a repair starts, the recipe is
+      rewritten and saved, the run is retried and Activity says *repaired*. A second change on the same day is not
+      repaired. A repair that would renumber an already-placed episode waits in the review, and saves nothing.
+    - **DRM.** A fixture whose media part produces a CENC-encrypted file is refused as DRM, whatever the script says.
+    - On prod, after the build is deployed, the DR series page from DEB-8850's screenshot is investigated with the
+      owner's DR session on the site. That session is the one paste the product itself asks him for, on *Needs a
+      sign-in*. The investigation reaches the review, and a run places episode 1. This step is QA's.
 
 ## Non-goals
 
@@ -2082,7 +2237,7 @@ Added 2026-11-04 (DEB-3591):
   model, are never part of it.
 - Writing to TMDB, ever. *Mark as submitted* is a note.
 - Replacing the household's hand scripts. They stay, outside this repository.
-- A model call on a schedule.
+- A model call on a schedule, except FR-17.8's repair of a run that broke (amended 2026-12-17, DEB-8850).
 - Turning a page-only fetcher into a TMDB one, or the reverse. A new fetcher on the same folder skips what is already
   there (FR-6.1), but it does not take over the old fetcher's placed rows, so its retention does not count them
   (FR-16.2).
@@ -2091,7 +2246,9 @@ Added 2026-11-04 (DEB-3591):
 - A season name such as *Week of 2 November* for a `datetime` season (2026-11-04, DEB-3567). Ravilo shows
   `Season 2644`.
 - A model-written script, or any code from a recipe, run on the server (2026-11-04, DEB-3567). `numbering.when` is a
-  pattern and a table that the engine runs.
+  pattern and a table that the engine runs. *Amended 2026-12-17 (DEB-8850):* a script recipe runs in FR-17.1's
+  sandbox, never in the backend's container, and the backend never runs model-written code.
+- Docker on the server for the model, or any host access beyond FR-17.1's sandbox (2026-12-17, DEB-8850).
 - Reading an item's time from yt-dlp's `timestamp`, so that a `ytdlp` listing can be numbered by `datetime`
   (2026-11-04, DEB-3567).
 - **The Internet Archive through the `ytdlp` reader, and any rewriting of a link** (2026-11-02, DEB-3405). An Internet
@@ -2206,6 +2363,21 @@ filing of an approved number, and FR-5.1's step 5 (`autofetch/Proof.kt` `proveMa
 `Investigation.kt`'s mapped review rows and instructions, `Engine.kt`'s `queued` condition, and
 `ui/AutofetchInvestigationHtml.kt`'s `mappedRows`, which gains the badge). *Acceptance* 27. No route,
 DTO, screen or migration: the review row's `notOnTmdb` and its badge already exist.
+
+
+**Where the 2026-12-17 amendment lands (DEB-8850).** Four pieces, one after another, each its own task, `blocked` by
+the one before. None of them is junior work: a new container, a security boundary, and the session.
+
+1. **Estate + backend: the sandbox and its tools** (FR-17.1, FR-17.2 without `prove`, FR-17.3, FR-17.10). The sandbox
+   image, the outbound proxy on the site lane, and `shell` and `write_file` in `autofetch/Investigation.kt`'s tool set.
+   Munin's answer on placement and the network comes first. Acceptance 28's *Sandbox reach* and *Pacing holds*.
+2. **Backend + admin: the script recipe and `prove`** (FR-17.2's `prove`, FR-17.4, FR-17.5, FR-17.9). FR-4.1's
+   `script` kind in the recipe schema, the engine running a script part in the sandbox, the DRM read from the produced
+   file, the review's script header, and the `max_turns` bounds. Acceptance 28's *A script recipe* and *DRM*.
+3. **Backend: the session in the sandbox and the sign-in wall** (FR-17.6, FR-17.7). The scrub, the cookie file for a
+   script's run, and the widened proof. Acceptance 28's *The session is never sent* and *The sign-in wall*.
+4. **Backend: the repair** (FR-17.8). The trigger after a failed run, the once-a-day guard, the unchanged-numbering
+   check, the review hand-off and Activity's lines. Acceptance 28's *Repair*, then the DR step on prod.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
