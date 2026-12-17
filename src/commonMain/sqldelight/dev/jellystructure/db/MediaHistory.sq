@@ -43,3 +43,7 @@ WHERE action NOT IN ('moved_into_folder', 'rebound_jellyfin_id') AND id NOT IN (
 -- FR-316-7 (DEB-1252) — every entry of one action, oldest first: the repair reads each `moved_into_folder` line.
 byAction:
 SELECT * FROM media_history WHERE action = :action ORDER BY ts, id;
+
+-- DEB-8901 (FR-6.3) — the titles that have a hand edit on record; the store keeps this set so a scan reads history only for them.
+handEditedIds:
+SELECT DISTINCT media_id FROM media_history WHERE action IN ('metadata_edit', 'episode_meta_edit');

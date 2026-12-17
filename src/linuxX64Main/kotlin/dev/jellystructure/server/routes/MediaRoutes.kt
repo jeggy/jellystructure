@@ -21,9 +21,11 @@ import dev.jellystructure.media.ArtworkDownloader
 import dev.jellystructure.media.assetFilePath
 import dev.jellystructure.media.refuseRootFolderImage
 import dev.jellystructure.media.clearTmdbMatch
+import dev.jellystructure.media.EpisodeEditSnap
 import dev.jellystructure.media.FfmpegRunner
 import dev.jellystructure.media.FfprobeRunner
 import dev.jellystructure.media.FileProbe
+import dev.jellystructure.media.HandEdits
 import dev.jellystructure.media.ProbeDiagnosis
 import dev.jellystructure.media.LogoDownloader
 import dev.jellystructure.media.MediaHistory
@@ -477,6 +479,13 @@ fun Route.mediaRoutes(
                             ?: return@post call.respond(HttpStatusCode.UnprocessableEntity, mapOf("error" to "corrupt snapshot"))
                         item.copy(title = snap.title, overview = snap.overview, year = snap.year, originalTitle = snap.originalTitle, director = snap.director, studio = snap.studio, network = snap.network, tags = snap.tags, genres = snap.genres.ifEmpty { item.genres })
                     }
+                    // DEB-8901 (FR-4.2): the episode's title and overview back from the snapshot, the episode found by filename.
+                    "episode_meta_edit" -> {
+                        val snap = runCatching { json.decodeFromString(EpisodeEditSnap.serializer(), entry.beforeSnapshot) }.getOrNull()
+                            ?: return@post call.respond(HttpStatusCode.UnprocessableEntity, mapOf("error" to "corrupt snapshot"))
+                        if (item.episodes.none { it.filename == snap.filename }) return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "episode not found"))
+                        item.copy(episodes = item.episodes.map { if (it.filename == snap.filename) it.copy(title = snap.title, overview = snap.overview) else it })
+                    }
                     "language_override" -> {
                         @Serializable data class LangSnap(val language: String? = null)
                         val snap = runCatching { json.decodeFromString<LangSnap>(entry.beforeSnapshot) }.getOrNull()
@@ -542,6 +551,7 @@ fun Route.mediaRoutes(
                     respectTmdbMatchLock = false,
                     respectMetadataLanguageLock = false,
                     respectJsTags = entry.action != "metadata_edit",
+                    respectHandEdits = false,   // DEB-8901 (FR-6.2): every revert is an explicit restore
                 )
                 mediaHistory.record(id, "revert", "reverted entry $entryId (${entry.action})")
                 call.respond(reverted)
@@ -1470,8 +1480,11 @@ fun Route.mediaRoutes(
                     val updatedEpisodes = item.episodes.toMutableList()
                     updatedEpisodes[epIdx] = updatedEp
                     val updatedItem = item.copy(episodes = updatedEpisodes)
-                    store.updateOne(updatedItem)
-                    mediaHistory.record(id, "episode_meta_edit", "ep=${ep.filename}")
+                    store.updateOne(updatedItem, respectHandEdits = false)   // DEB-8901 (FR-6.2)
+                    // DEB-8901 (FR-4.1): the row keeps the episode as it was and names what changed, so History can revert it.
+                    val epSnap = EpisodeEditSnap(ep.filename, ep.title, ep.overview, HandEdits.changedKeys(ep, updatedEp))
+                    mediaHistory.record(id, "episode_meta_edit", "ep=${ep.filename}", revertable = true, beforeSnapshot = Json.encodeToString(epSnap))
+                    store.noteHandEdit(id)
                     appScope.launch { pushToJellyfin(updatedItem, artwork, configStore, jellyfinClient, appScope, store, arrRescan) }
                     call.respond(updatedEp)
                 }
@@ -1548,12 +1561,15 @@ fun Route.mediaRoutes(
                 network = if (req.network != null) req.network.ifBlank { null } else item.network,
                 titlesByLang = updatedTitlesByLang,
             )
-            @Serializable data class MetaSnap(val title: String, val overview: String?, val year: Int?, val originalTitle: String?, val director: String?, val studio: String?, val network: String?, val tags: List<String>, val genres: List<String> = emptyList())
-            val snap = MetaSnap(item.title, item.overview, item.year, item.originalTitle, item.director, item.studio, item.network, item.tags, item.genres)
+            // DEB-8901 (FR-2.1): `changed` has no default so it is always written, an empty list included — a row without the key is an old row.
+            @Serializable data class MetaSnap(val title: String, val overview: String?, val year: Int?, val originalTitle: String?, val director: String?, val studio: String?, val network: String?, val tags: List<String>, val genres: List<String> = emptyList(), val changed: List<String>)
+            val snap = MetaSnap(item.title, item.overview, item.year, item.originalTitle, item.director, item.studio, item.network, item.tags, item.genres, HandEdits.changedKeys(item, updated))
             // Phase 199 (FR-199-3): this is the one route that can deliberately REMOVE a JS tag — the
             // guard would otherwise re-add it right back on the same write.
-            store.updateOne(updated, respectJsTags = false)
+            // DEB-8901 (FR-6.2): the edit writes its own values, so the hand-edit guard stands down for it.
+            store.updateOne(updated, respectJsTags = false, respectHandEdits = false)
             mediaHistory.record(id, "metadata_edit", "title=${updated.title}", revertable = true, beforeSnapshot = Json.encodeToString(snap))
+            store.noteHandEdit(id)
             // Phase 74: write-through persists to the DB ONLY. The NFO write + Jellyfin refresh happen
             // on the explicit "Save → NFO" / "Save & sync to Jellyfin" action, not on every field edit.
             call.respond(updated)
@@ -1571,7 +1587,7 @@ fun Route.mediaRoutes(
             // id straight back out. Setting the id to null is NOT an unlock: clearing an id says
             // nothing about whether a correct match exists.
             val updated = item.copy(tmdbId = req.tmdbId, tmdbMatchLocked = item.tmdbMatchLocked && req.tmdbId == null)
-            store.updateOne(updated, respectTmdbMatchLock = req.tmdbId == null)
+            store.updateOne(updated, respectTmdbMatchLock = req.tmdbId == null, respectHandEdits = false)   // DEB-8901 (FR-5): a new match starts over
             mediaHistory.record(id, "set_tmdb_id", "tmdbId=${req.tmdbId}", revertable = true, beforeSnapshot = tmdbSnap)
             call.respond(updated)
         }
@@ -1602,7 +1618,7 @@ fun Route.mediaRoutes(
             val updated = clearTmdbMatch(item).copy(
                 lockedArtwork = item.lockedArtwork.filterNot { it == ArtworkAsset.POSTER || it == ArtworkAsset.BACKDROP },
             )
-            store.updateOne(updated, respectArtworkLock = false)
+            store.updateOne(updated, respectArtworkLock = false, respectHandEdits = false)   // DEB-8901 (FR-5)
             mediaHistory.record(id, "tmdb_match_clear", "cleared TMDB match (was tmdbId=${item.tmdbId ?: "none"})", revertable = true, beforeSnapshot = snap)
             val cfg = configStore.current
             if (!item.jellyfinId.isNullOrBlank() && cfg.apiKeys.jellyfinUrl.isNotBlank()) {
@@ -1731,8 +1747,10 @@ fun Route.mediaRoutes(
                 call.respond(withChoice)
                 return@patch
             }
-            val enriched = sonarrEnrich?.enrichOne(rescanned) ?: rescanned
-            store.updateOne(enriched, respectMetadataLanguageLock = false)
+            val fetched = sonarrEnrich?.enrichOne(rescanned) ?: rescanned
+            store.updateOne(fetched, respectMetadataLanguageLock = false)
+            // DEB-8901 (FR-1.3): what follows reads the title as stored, with the operator's hand-edited fields kept.
+            val enriched = store.get(id) ?: fetched
 
             NfoWriter.writeTracked(enriched, configStore.current.metadata.ageRatingCascade)
                 .onSuccess { result ->
@@ -1808,8 +1826,9 @@ fun Route.mediaRoutes(
                 call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "re-pull failed — item not found in Jellyfin or config missing"))
                 return@post
             }
-            val enriched = sonarrEnrich?.enrichOne(updated) ?: updated
-            store.updateOne(enriched)
+            val fetched = sonarrEnrich?.enrichOne(updated) ?: updated
+            store.updateOne(fetched)
+            val enriched = store.get(id) ?: fetched   // DEB-8901 (FR-1.3): the title as stored, hand-edited fields kept
             broadcaster.broadcast(JobEvent.ItemScanned("repull-jellyfin-$id", enriched))
             mediaHistory.record(id, "repull_jellyfin", "jellyfinId=${item.jellyfinId}")
             pushToJellyfin(enriched, artwork, configStore, jellyfinClient, appScope, store, arrRescan)

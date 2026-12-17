@@ -63,6 +63,9 @@ class MediaHistory(private val db: JellystructureDb, private val cap: Long = HIS
             )
         }
 
+    /** DEB-8901 (FR-6.3) — the ids of the titles that have a `metadata_edit` or `episode_meta_edit` row. */
+    fun handEditedIds(): Set<String> = db.mediaHistoryQueries.handEditedIds().executeAsList().toSet()
+
     /** Phase 285 (FR-285-8) — every entry after [sinceTs] (epoch seconds, exclusive), newest first, capped. */
     fun since(sinceTs: Long, limit: Int = 400): List<HistoryEntry> =
         db.mediaHistoryQueries.since(sinceTs, limit.toLong()).executeAsList().map { row ->

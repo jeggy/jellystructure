@@ -511,6 +511,7 @@ class MediaStore(
             newItems.forEach { item ->
                 val old = existing[item.id]
                 var merged = preserveJsTags(item, old, jsTagStore.nameSet())
+                merged = preserveHandEdits(merged, old, scan = true)  // DEB-8901 (FR-6.1)
                 val oldTitles = old?.titlesByLang
                 if (!oldTitles.isNullOrEmpty()) merged = merged.copy(titlesByLang = oldTitles + item.titlesByLang)
                 // Keep the original first-seen timestamp so a re-scan doesn't make every existing item
@@ -964,6 +965,7 @@ class MediaStore(
         // LockData/LockedFields at all — so a fresh scan item always says "nothing is locked", and
         // without this guard every scan would write that over whatever was really recorded.
         merged = preserveJellyfinLockState(merged, old)
+        merged = preserveHandEdits(merged, old, scan = true)  // DEB-8901 (FR-6.1)
         if (existing != null && existing.titlesByLang.isNotEmpty()) {
             merged = merged.copy(titlesByLang = existing.titlesByLang + item.titlesByLang)
         }
@@ -990,6 +992,40 @@ class MediaStore(
         // every user's Home feed; `changed` is the same content-signature comparison stampTimestamps
         // already made above.
         if (changed) feedVersionAtomic.incrementAndGet()
+    }
+
+    // DEB-8901 (FR-6) — the titles with a hand edit on record. Loaded once, on the first write that asks; the two edit routes add to it
+    // ([noteHandEdit]). A stale entry only costs one history read, so nothing removes one (a revert or a re-match cancels the edit, not the row).
+    private val handEditedIds = AtomicReference<Set<String>?>(null)
+    private val handHistory by lazy { MediaHistory(db) }
+
+    private fun handEditedNow(): Set<String> = handEditedIds.value ?: handHistory.handEditedIds().also { handEditedIds.compareAndSet(null, it) }.let { handEditedIds.value ?: it }
+
+    /** DEB-8901 (FR-6.3) — the metadata PATCH and the episode metadata PATCH call this after they record their row. */
+    fun noteHandEdit(id: String) {
+        while (true) {
+            val cur = handEditedNow()
+            if (id in cur || handEditedIds.compareAndSet(cur, cur + id)) return
+        }
+    }
+
+    private fun hasHandEdit(id: String): Boolean = id in handEditedNow()
+
+    /**
+     * DEB-8901 (FR-1, FR-6.1) — a field the operator edited by hand keeps its value over what a refresh wrote. The history says which
+     * fields those are ([HandEdits.keepFor], DEB-8897's helper); a title with no edit on record costs nothing. A write that moves the title
+     * to a different TMDB match keeps nothing (FR-5): the edit was made for the other film. [scan] picks the log line's reach: a scan's
+     * line stays out of Activity, a single title's goes in.
+     */
+    private fun preserveHandEdits(merged: MediaItem, old: MediaItem?, scan: Boolean): MediaItem {
+        if (old == null || !hasHandEdit(old.id)) return merged
+        if (old.tmdbId != null && merged.tmdbId != null && old.tmdbId != merged.tmdbId) return merged
+        val keep = HandEdits.keepFor(old, handHistory.forItem(old.id))
+        if (keep.isEmpty) return merged
+        val kept = keep.keptOf(merged)
+        if (kept.isEmpty()) return merged
+        Logger.infoNow("kept hand-edited ${kept.joinToString(", ")} on ${old.id}", "media", inActivity = !scan)
+        return keep.apply(merged)
     }
 
     /**
@@ -1028,6 +1064,9 @@ class MediaStore(
         // DEB-5321 (FR-1): false on exactly the route that CHANGES the admin's season names (`PUT …/season-names/{season}`).
         respectSeasonNameOverrides: Boolean = true,
         respectJsTags: Boolean = true,
+        // DEB-8901 (FR-6.2): false on exactly the writes that set a hand-edited field themselves — the metadata PATCH, the episode metadata
+        // PATCH, the History revert (every revert is an explicit restore) and the two re-match routes (the edit belongs to the old match).
+        respectHandEdits: Boolean = true,
         // Phase 251 (FR-251-2) — defaults to TRUE, i.e. carry the stored lock state forward, because
         // almost every caller here builds its item from Jellyfin's list shape, which on 12.1 cannot
         // carry it. Exactly one caller may pass false: `GET /api/media/{id}/jellyfin-locks`, which has
@@ -1054,6 +1093,7 @@ class MediaStore(
         if (respectSeasonNameOverrides) merged = preserveSeasonNameOverrides(merged, existing)
         if (respectJsTags) merged = preserveJsTags(merged, existing, jsTagStore.nameSet())
         if (respectJellyfinLocks) merged = preserveJellyfinLockState(merged, existing)
+        if (respectHandEdits) merged = preserveHandEdits(merged, existing, scan = false)
         merged = merged.copy(episodes = stampEpisodeCreatedAt(merged.episodes, existing?.episodes))
         merged = GenreCatalog.normalize(merged)  // Phase 271 — see addOrUpdate
         val (stamped, changed) = stampTimestamps(merged, existing)

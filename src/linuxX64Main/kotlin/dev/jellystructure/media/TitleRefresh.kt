@@ -256,7 +256,7 @@ class TitleRefresh(private val deps: PipelineDeps) {
         }?.let { deps.artworkDownloader.stampHasStill(it) } ?: return "File not found, or no TMDB match."
         val enriched = deps.sonarrEnrich?.enrichOne(updated) ?: updated
         store.updateOne(enriched, examined = item.kind != MediaKind.MUSIC_VIDEO)   // FR-196-2 — only a run that read files moves the date
-        deps.broadcaster.broadcast(JobEvent.ItemScanned("refresh-find-${item.id}", enriched))
+        deps.broadcaster.broadcast(JobEvent.ItemScanned("refresh-find-${item.id}", store.get(item.id) ?: enriched))   // DEB-8901 (FR-1.3): as stored, hand-edited fields kept
         deps.mediaHistory.record(item.id, "sync", "kind=${item.kind.name.lowercase()} season=${season ?: "all"} (Refresh ▾)")
         out += RefreshPartDto("scan_files", ProcessingFeatures.feature(ProcessingFeatures.FIND)!!.name, StepRunStore.OK)
         return null
