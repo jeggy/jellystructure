@@ -420,3 +420,73 @@ server matched (`official_ids` present). A matched album with nothing beyond its
 An album with B-sides but no extras keeps the extras group: the owner's Q3 made *Play album + extras* the way to play
 the B-sides, and it is the only one on the button. Nothing else changes: the header's *+ N extra(s)* and the
 *Extras · {edition}* divider were already drawn only when there is an extra, and a tap on a row is unchanged.
+
+
+## Amendment 2026-12-17 — the album plays its extras by default (DEB-8904)
+
+> Owner, 2026-12-17 (DEB-8904): *"I want it to play the extras by default. So let's rather have a "- without extras"
+> instead of the current "+ extras""*.
+
+The default and the alternative swap places. What the two orders hold does not change: the **extended order** is still
+`official_ids` → `extra_ids` → `bside_tracks` (point 3's queue rule; the owner's Q3 put the B-sides with the extras), and
+the **official order** is still `official_ids`. Only which of the two a plain *Play album* plays changes.
+
+**FR-R373-2 point 3 now reads:**
+- **The main part of *Play album ▾* plays the extended order.** It still says *Play album* and never relabels. On an
+  album with nothing beyond its official songs (unmatched, or matched with no extras and no B-sides: the 2026-12-10 test)
+  the extended order is the album's one order, so nothing changes there.
+- **The ▾ menu, when the album has anything beyond its official songs** (`apb-a-menu`'s layout): *Play album* ·
+  *Shuffle*, a separator, then ***Play album – without extras*** · ***Shuffle – without extras***.
+  - *Play album* and *Shuffle* play the extended order, in order and shuffled.
+  - *Play album – without extras* and *Shuffle – without extras* play the official order only, in order and shuffled.
+- **The ▾ menu, otherwise** (`apb-plain-menu`): unchanged. *Play album* · *Shuffle*, no separator, the album's one order.
+- **A tap on a row plays the extended order from that row**, an official song included. Before, an official song played
+  the official order from that row, so the queue stopped at the last official song. Now a tap carries on into the extras
+  and the B-sides, as *Play album* does. A tap on an extra or a B-side is unchanged.
+- Nothing is remembered, as before. No pick changes what the main part plays next time.
+
+**The label is never cut.** A menu row's label wraps to a second line when it does not fit, and the row grows; it is
+never ellipsised. The longest label is the Danish *Afspil album – uden ekstra*, on a 360 dp phone. Today's row has no
+line limit, and it keeps none.
+
+**Strings:** two new keys (drafts). The dash is an en dash with a space either side: the owner's hyphen, set as type.
+- `ed.play_no_extras`: en *Play album – without extras* · da *Afspil album – uden ekstra* · fo *Spæl fløguna – uttan eyka*
+- `ed.shuffle_no_extras`: en *Shuffle – without extras* · da *Bland – uden ekstra* · fo *Blanda – uttan eyka*
+
+`ed.play_extras` and `ed.shuffle_extras` are no longer drawn. They stay in the files, as `ed.sub_album` did (2026-10-23).
+
+**Unchanged:**
+- The header: its length and its *+ N extra(s)* still count the official album.
+- The extras section, its divider, *Singles & B-sides*, the folded lists and the chips.
+- The album ⋯'s *Add to playlist* still adds the official songs (playlists spec FR-6). It is not a play, and the owner
+  asked about playing.
+- Casting: the receiver gets the queue the row built; R359's long-queue rules apply, as they did to *+ extras*.
+- The artist page's order. `an-artist-plays-in-release-order.md` FR-3.2 (amended 2026-11-05) already gives each own
+  album the extended order. Where it says *"what its album page's **Play album + extras** queues"*, that is now the
+  album page's plain *Play album*: the same queue under its new name.
+- The *Choose songs* popup (`choose-which-versions-play-before-play-all.md`, DEB-8577). Each row's song set is still
+  what that row plays (its FR-2), so the sets move with the rows. Its heading shows the row's new label. The remembered
+  choice is one per album, shared by every row, and is unaffected.
+
+**No design round.** The menu, its layout and its separator are as drawn in DEB-2297. Two labels change, and the wrap at
+360 dp is covered by the acceptance below.
+
+**Wire:** none. This is client only. An installed older app keeps today's behaviour against today's server, because the
+server does not change.
+
+**Acceptance** (the fixture is point 3's: 11 official songs, 1 extra, 13 B-sides):
+- The main part queues the 25 songs in the extended order. The *Play album* row queues the same 25; *Shuffle* queues
+  the 25 shuffled.
+- *Play album – without extras* queues the 11 official songs in order; *Shuffle – without extras* queues those 11
+  shuffled.
+- A tap on official song 11 starts the 25-song queue at its eleventh song. A tap on the extra starts the same queue at
+  its twelfth.
+- An unmatched album, and a matched album with no extras and no B-sides: the main part plays the album's one order, and
+  the menu has two rows.
+- On a 360 dp phone in Danish, every row of the ▾ reads in full with no "…", and each row's ⋯ (DEB-8577 FR-1) can be
+  reached above the bottom bar.
+- The *Choose songs* popup opened from *Shuffle – without extras* lists only the official songs' types, and its heading
+  reads *Shuffle – without extras*.
+- **Device leg (QA):** on the phone and on the Mac, signed in as a viewer, an album with at least one extra: a tap on
+  *Play album* plays the last official song and then the first extra with no stop; *Play album – without extras* stops
+  after the last official song. Ravilo Web has no music player and the TV has no music mode, so neither is in this leg.

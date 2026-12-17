@@ -206,3 +206,12 @@ Reused as they are: `browse.sort.newest`, `browse.sort.oldest`, `music.sort_play
 - The choice following the viewer to another device (D3).
 - Filtering by anything other than the version types and *No version*.
 - Changing a song's version from Ravilo (R344's non-goal stands).
+
+
+## Amendment 2026-12-17 — the album rows' names (DEB-8904)
+
+R373's amendment of 2026-12-17 makes an album's *Play album* and *Shuffle* play the extras by default. The album's
+extras group is now *Play album – without extras* · *Shuffle – without extras*, which play the official songs only.
+Where FR-1, FR-3 and the device leg name *Play album + extras* or *Shuffle + extras*, read *Play album – without
+extras* and *Shuffle – without extras*: the same rows in the same places. FR-2 is unchanged in wording. Each row's song
+set is still what a plain tap on that row plays, so the set behind *Play album* now holds the extras and the B-sides.
