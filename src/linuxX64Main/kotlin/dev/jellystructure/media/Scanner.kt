@@ -383,6 +383,7 @@ class Scanner(
         val searchYear = parsedYear ?: jItem.year
         Logger.info("Scanning movie: $title (${searchYear ?: "?"})", "scan")
 
+        val probeStamp = FileProbe.stampBefore(localPath)   // DEB-8897 (FR-1) — before the probe
         val tracks = FfprobeRunner.probe(localPath)
         val audioLangs = tracks.filter { it.kind == TrackKind.AUDIO }.map { it.language }
         val basePriority = LanguageResolver.priorityList(audioLangs, fallback)
@@ -418,6 +419,7 @@ class Scanner(
             kind = MediaKind.MOVIE,
             path = localPath,
             fileSizeBytes = fileSize(localPath),   // Phase 268
+            probeStamp = probeStamp,
             jellyfinId = jItem.id,
             tmdbId = tmdbFinalId,
             originalLanguage = details?.originalLanguage?.takeIf { it.isNotBlank() },
@@ -485,6 +487,7 @@ class Scanner(
         val (artist, title) = parseMusicVideoArtistTitle(localPath.substringAfterLast('/'))
         Logger.info("Scanning music video: $title${artist?.let { " — $it" } ?: ""}", "scan")
 
+        val probeStamp = FileProbe.stampBefore(localPath)   // DEB-8897 (FR-1)
         val tracks = FfprobeRunner.probe(localPath)
         val audioLangs = tracks.filter { it.kind == TrackKind.AUDIO }.map { it.language }
         val basePriority = LanguageResolver.priorityList(audioLangs, fallback)
@@ -517,6 +520,7 @@ class Scanner(
             kind = MediaKind.MUSIC_VIDEO,
             path = localPath,
             fileSizeBytes = fileSize(localPath),   // Phase 268
+            probeStamp = probeStamp,
             jellyfinId = jItem.id,
             tmdbId = tmdbFinalId,
             originalLanguage = details?.originalLanguage?.takeIf { it.isNotBlank() },
@@ -686,6 +690,7 @@ class Scanner(
                 async {
                     // Phase 195 (FR-195-2): bound how many of these reach ProcessGate at once — see
                     // [fileProbeGate]. Held across diagnose() too, which is a second ffprobe.
+                    val probeStamp = FileProbe.stampBefore(file)   // DEB-8897 (FR-1) — before the probe
                     val tracks = fileProbeGate.withPermit {
                         val probed = FfprobeRunner.probe(file)
                         // Phase 128: diagnose() re-probes with stderr kept, so the scan log says WHY (corrupt,
@@ -772,6 +777,7 @@ class Scanner(
                             filename = file.substringAfterLast('/'),
                             path = file,
                             fileSizeBytes = fileSize(file),   // Phase 268
+                            probeStamp = probeStamp,
                             seasonNumber = seasonNum,
                             episodeNumber = epNum,
                             tracks = tracks,
@@ -994,6 +1000,7 @@ class Scanner(
             Logger.warn("Sync: movie file not found: ${item.path}")
             return null
         }
+        val probeStamp = FileProbe.stampBefore(item.path)   // DEB-8897 (FR-1)
         val tracks = FfprobeRunner.probe(item.path)
         val audioLangs = tracks.filter { it.kind == TrackKind.AUDIO }.map { it.language }
         val basePriority = LanguageResolver.priorityList(audioLangs, fallback)
@@ -1041,6 +1048,7 @@ class Scanner(
             country = details.productionCountries.firstOrNull()?.iso?.takeIf { it.isNotBlank() },
             tracks = tracks,
             fileSizeBytes = fileSize(item.path) ?: item.fileSizeBytes,   // Phase 268
+            probeStamp = probeStamp ?: item.probeStamp,
             issueCount = issueCount,
             tags = mergeRepullTags(tmdbTags, item),
             scannedAt = epochSeconds(),
@@ -1113,6 +1121,7 @@ class Scanner(
                 async {
                     // Phase 195 (FR-195-2): the `POST /api/media/{id}/sync` path had the identical
                     // ungoverned dispatch — one bug in two places. See [fileProbeGate].
+                    val probeStamp = FileProbe.stampBefore(file)   // DEB-8897 (FR-1)
                     val tracks = fileProbeGate.withPermit { FfprobeRunner.probe(file) }
                     val epIssueCount = tracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
                     val audioLangs = tracks.filter { it.kind == TrackKind.AUDIO }.map { it.language }
@@ -1168,6 +1177,7 @@ class Scanner(
                             filename = file.substringAfterLast('/'),
                             path = file,
                             fileSizeBytes = fileSize(file),   // Phase 268
+                            probeStamp = probeStamp,
                             seasonNumber = seasonNum,
                             episodeNumber = epNum,
                             tracks = tracks,
@@ -1287,6 +1297,7 @@ class Scanner(
         var synced = 0
         for ((idx, ep) in updatedEpisodes.withIndex()) {
             if (ep.seasonNumber != seasonNumber) continue
+            val probeStamp = if (probeFiles) FileProbe.stampBefore(ep.path) else ep.probeStamp   // DEB-8897 (FR-1)
             val tracks = if (probeFiles) FfprobeRunner.probe(ep.path) else ep.tracks
             val epIssueCount = if (probeFiles)
                 tracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
@@ -1301,6 +1312,7 @@ class Scanner(
             updatedEpisodes[idx] = ep.copy(
                 tracks = tracks,
                 fileSizeBytes = if (probeFiles) fileSize(ep.path) ?: ep.fileSizeBytes else ep.fileSizeBytes,   // Phase 268
+                probeStamp = probeStamp,
                 issueCount = epIssueCount,
                 // Phase 128: honest per-episode display language — see the scanMovie comment above.
                 resolvedLanguage = epLangPriority.firstOrNull().takeIf { audioLangs.isNotEmpty() },

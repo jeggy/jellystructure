@@ -379,25 +379,39 @@ class MediaStore(
      * time (Phase 204). Each item is re-read inside the transaction, so a scan's write in between is not
      * overwritten with a stale copy. Not `stampTimestamps`: a size is not an edit.
      */
-    suspend fun setFileSizes(sizes: Map<String, Long>): Int {
-        fun MediaItem.withSizes(): MediaItem? {
-            var touched = false
-            val eps = if (kind == MediaKind.TV_SHOW) episodes.map { ep ->
+    suspend fun setFileSizes(sizes: Map<String, Long>): Int = setFileFacts(sizes, emptyMap()).titles
+
+    /** DEB-8897 — what [setFileFacts] wrote: how many titles, and each file whose tracks it replaced ([ProbeChange]). */
+    class FileFactsWritten(val titles: Int, val changes: List<ProbeChange>)
+
+    /**
+     * DEB-8897 (FR-2.3) — [setFileSizes], plus the tracks, issue count, size and stamp of every file in [facts] (by path), in the same
+     * ONE transaction with at most ONE feed bump. Each item is re-read inside the transaction, so a scan's write in between is not undone:
+     * a file the fresh item already holds this read of is left alone. A file stored with a stamp and tracks is `examined = false` as a size
+     * is: a re-read is not an edit, and the pass must not make hundreds of titles look freshly updated.
+     */
+    suspend fun setFileFacts(sizes: Map<String, Long>, facts: Map<String, ReadFacts>): FileFactsWritten {
+        fun MediaItem.touched(): Pair<MediaItem, List<ProbeChange>>? {
+            val (withFacts, changes) = withFileFacts(facts) ?: (this to emptyList())
+            var touched = withFacts !== this
+            val eps = if (kind == MediaKind.TV_SHOW) withFacts.episodes.map { ep ->
                 val s = sizes[ep.path]
                 if (s != null && s != ep.fileSizeBytes) { touched = true; ep.copy(fileSizeBytes = s) } else ep
-            } else episodes
-            val own = if (kind != MediaKind.TV_SHOW) sizes[path]?.takeIf { it != fileSizeBytes } else null
+            } else withFacts.episodes
+            val own = if (kind != MediaKind.TV_SHOW) sizes[path]?.takeIf { it != withFacts.fileSizeBytes } else null
             if (own != null) touched = true
-            return if (touched) copy(episodes = eps, fileSizeBytes = own ?: fileSizeBytes) else null
+            return if (touched) withFacts.copy(episodes = eps, fileSizeBytes = own ?: withFacts.fileSizeBytes) to changes else null
         }
-        val candidates = allItems().filter { it.withSizes() != null }.map { it.id }
-        if (candidates.isEmpty()) return 0
+        val candidates = allItems().filter { it.touched() != null }.map { it.id }
+        if (candidates.isEmpty()) return FileFactsWritten(0, emptyList())
         var changed = 0
+        val changes = mutableListOf<ProbeChange>()
         db.transaction {
             for (id in candidates) {
-                val fresh = get(id)?.withSizes() ?: continue
+                val (fresh, own) = get(id)?.touched() ?: continue
                 upsertItemDbOnly(fresh, examined = false)
                 changed++
+                changes += own
             }
         }
         allItemsMutex.withLock { allItemsCache = null }
@@ -405,7 +419,7 @@ class MediaStore(
         genreIndexCache.value = null
         searchPeopleCache.value = null
         if (changed > 0) feedVersionAtomic.incrementAndGet()
-        return changed
+        return FileFactsWritten(changed, changes)
     }
 
     /** Phase 196 — epoch ms of the last completed examination of this item's files; see [lastExaminedMap]. */

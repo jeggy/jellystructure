@@ -206,6 +206,12 @@ fun buildUnifiedTrackEditorShell(prefix: String, filePath: String): String {
             <span class="chip seeded" id="$prefix-guard" title="qBittorrent seeding guard active — edits blocked while this file is being seeded." style="display:none;">⛨ guard active</span>
             <span class="mono tiny muted wrap-any" id="$prefix-file">${fileName.esc()}</span>
           </div>
+          <div class="row center" style="margin-top:8px;gap:10px;flex-wrap:wrap;">
+            <span class="tiny muted" id="$prefix-probe-line"></span>
+            <span class="spacer"></span>
+            <button class="btn sm ghost" id="$prefix-probe-btn">Re-probe file</button>
+          </div>
+          <div class="tiny muted" style="margin-top:4px;">Reads the file's tracks again. Your track edits are in the file, so none are lost.</div>
           <hr class="dash" style="margin:12px 0;">
           <div class="trk-cols" style="display:grid;grid-template-columns:30px 30px 58px 1fr auto;gap:12px;align-items:center;padding:0 12px 8px;font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-dim);font-weight:600;">
             <span></span><span>#</span><span>track</span>
@@ -295,6 +301,8 @@ fun wireUnifiedTrackEditor(
     val explainEl = document.getElementById("$prefix-explain") as? HTMLElement
     val cascadeEl = document.getElementById("$prefix-cascade") as? HTMLElement
     val cascadeDefEl = document.getElementById("$prefix-cascade-def") as? HTMLElement
+    val probeLineEl = document.getElementById("$prefix-probe-line") as? HTMLElement
+    val probeBtn = freshById("$prefix-probe-btn")
 
     fun langShortName(code: String?): String {
         if (code.isNullOrBlank()) return "untagged"
@@ -730,7 +738,39 @@ fun wireUnifiedTrackEditor(
         }
     }
 
+    // DEB-8897 (FR-6, FR-7) — the line under the file name is the server's words and tone; the editor derives nothing. Read again after every
+    // Re-probe. The button is always live, whether or not the file changed (a stamp that matches does not prove the content is the same).
+    fun refreshProbeLine() {
+        scope.launch {
+            val p = if (epFilename == null) MediaApi.probeLine(mediaId) else MediaApi.probeLineEpisode(mediaId, epFilename)
+            probeLineEl?.textContent = p?.line ?: ""
+            probeLineEl?.setAttribute("style", if (p?.changed == true) "color:var(--warn);font-weight:600;" else "")
+            probeBtn?.setAttribute("class", if (p?.changed == true) "btn sm" else "btn sm ghost")
+        }
+    }
+
+    fun reprobeFile(el: HTMLElement) {
+        el.setAttribute("disabled", ""); el.textContent = "Re-probing…"
+        scope.launch {
+            val fresh = if (epFilename == null) MediaApi.reprobeTracks(mediaId) else MediaApi.reprobeEpisodeTracks(mediaId, epFilename)
+            if (fresh != null) {
+                val freshModel = fresh.map { it.toModel() }
+                audioModel.clear(); audioModel.addAll(freshModel.filter { it.kind == TrackKind.AUDIO })
+                subsModel.clear(); subsModel.addAll(freshModel.filter { it.kind == TrackKind.SUBTITLE })
+                audioOriginal.clear(); audioOriginal.addAll(audioModel.map { it.copy() })
+                subsOriginal.clear(); subsOriginal.addAll(subsModel.map { it.copy() })
+                diagnosis = null  // stale — re-fetched lazily only if still empty
+                renderList(); renderPending()
+            }
+            el.removeAttribute("disabled"); el.textContent = "Re-probe file"
+            refreshProbeLine()
+        }
+    }
+
     // ── Event wiring ────────────────────────────────────────────────────────────
+    probeBtn?.addEventListener("click") { probeBtn.let { reprobeFile(it) } }
+    refreshProbeLine()
+
 
     // Event delegation on track list — all actions update the local model only; Apply writes to disk.
     listEl.addEventListener("click") { e ->
@@ -739,21 +779,7 @@ fun wireUnifiedTrackEditor(
 
         // Phase 128 — empty-state actions (no track index involved).
         if (act == "reprobe") {
-            el.setAttribute("disabled", ""); el.textContent = "Re-probing…"
-            scope.launch {
-                val fresh = if (epFilename == null) MediaApi.reprobeTracks(mediaId) else MediaApi.reprobeEpisodeTracks(mediaId, epFilename)
-                if (fresh != null) {
-                    val freshModel = fresh.map { it.toModel() }
-                    audioModel.clear(); audioModel.addAll(freshModel.filter { it.kind == TrackKind.AUDIO })
-                    subsModel.clear(); subsModel.addAll(freshModel.filter { it.kind == TrackKind.SUBTITLE })
-                    audioOriginal.clear(); audioOriginal.addAll(audioModel.map { it.copy() })
-                    subsOriginal.clear(); subsOriginal.addAll(subsModel.map { it.copy() })
-                    diagnosis = null  // stale — re-fetched lazily only if still empty
-                    renderList(); renderPending()
-                } else {
-                    el.removeAttribute("disabled"); el.textContent = "Re-probe file"
-                }
-            }
+            reprobeFile(el)
             return@addEventListener
         }
         if (act == "reacquire") {

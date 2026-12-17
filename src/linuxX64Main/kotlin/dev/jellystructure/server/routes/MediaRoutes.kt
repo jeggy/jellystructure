@@ -23,6 +23,7 @@ import dev.jellystructure.media.refuseRootFolderImage
 import dev.jellystructure.media.clearTmdbMatch
 import dev.jellystructure.media.FfmpegRunner
 import dev.jellystructure.media.FfprobeRunner
+import dev.jellystructure.media.FileProbe
 import dev.jellystructure.media.ProbeDiagnosis
 import dev.jellystructure.media.LogoDownloader
 import dev.jellystructure.media.MediaHistory
@@ -1191,21 +1192,26 @@ fun Route.mediaRoutes(
                         ?: return@post call.respond(HttpStatusCode.BadRequest)
                     val item = store.resolve(id)
                         ?: return@post call.respond(HttpStatusCode.NotFound)
-                    val epIdx = item.episodes.indexOfFirst { it.filename == epFilename }
-                    if (epIdx < 0) return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "episode not found"))
-                    val ep = item.episodes[epIdx]
-                    val newTracks = FfprobeRunner.probe(ep.path)
-                    val newIssue = newTracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
-                    val hasAudio = newTracks.any { it.kind == TrackKind.AUDIO }
-                    val updatedEpisodes = item.episodes.toMutableList()
-                    updatedEpisodes[epIdx] = ep.copy(
-                        tracks = newTracks,
-                        issueCount = newIssue,
-                        resolvedLanguage = primaryAudioLanguage(configStore.current, ep.path, newTracks).takeIf { hasAudio },
-                    )
-                    store.updateOne(item.copy(episodes = updatedEpisodes))
-                    mediaHistory.record(id, "tracks_reprobe", "ep=${ep.filename} streams=${newTracks.size} hasAudio=$hasAudio")
-                    call.respond(newTracks)
+                    val ep = item.episodes.firstOrNull { it.filename == epFilename }
+                        ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "episode not found"))
+                    // DEB-8897 (FR-7) — the pass's function, as the film's route: no `resolvedLanguage` written from the first audio track.
+                    val reread = mediaJobQueue.trackReprobe?.reprobeOne(ep.path)
+                        ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "file not found"))
+                    if (!reread.recorded) mediaHistory.record(id, "tracks_reprobe", "ep=${ep.filename} streams=${reread.tracks.size} hasAudio=${reread.tracks.any { it.kind == TrackKind.AUDIO }}")
+                    call.respond(reread.tracks)
+                }
+
+                // DEB-8897 (FR-6) — GET .../episodes/{epFilename}/tracks/probe: the film's line, for this episode's file.
+                get("/tracks/probe") {
+                    val id = call.parameters["id"]
+                        ?: return@get call.respond(HttpStatusCode.BadRequest)
+                    val epFilename = call.parameters["epFilename"]
+                        ?: return@get call.respond(HttpStatusCode.BadRequest)
+                    val item = store.resolve(id)
+                        ?: return@get call.respond(HttpStatusCode.NotFound)
+                    val ep = item.episodes.firstOrNull { it.filename == epFilename }
+                        ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "episode not found"))
+                    call.respond(dev.jellystructure.media.ProbeLine.of(ep.probeStamp, dev.jellystructure.media.FileIntegrityService.stampOf(ep.path)))
                 }
 
                 // Phase 128 — POST .../episodes/{epFilename}/reacquire: see TrackRoutes.kt's movie twin.
@@ -1249,10 +1255,11 @@ fun Route.mediaRoutes(
 
                     if (!ok) { call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "tool failed")); return@post }
 
+                    val probeStamp = FileProbe.stampBefore(ep.path)   // DEB-8897 (FR-1)
                     val newTracks = FfprobeRunner.probe(ep.path)
                     val newIssue = newTracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
                     val updatedEpisodes = item.episodes.toMutableList()
-                    updatedEpisodes[epIdx] = ep.copy(tracks = newTracks, issueCount = newIssue)
+                    updatedEpisodes[epIdx] = ep.copy(tracks = newTracks, issueCount = newIssue, probeStamp = probeStamp)
                     store.updateOne(item.copy(episodes = updatedEpisodes))
                     mediaHistory.record(id, "set_default", "ep=${ep.filename} specifier=${req.specifier}")
                     arrRescan?.nudge(item)  // Phase 54 — refresh Sonarr MediaInfo after an episode track edit
@@ -1299,6 +1306,7 @@ fun Route.mediaRoutes(
 
                     if (!ok) { call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "${if (ext == "mkv") "mkvpropedit" else "ffmpeg"} failed")); return@post }
 
+                    val probeStamp = FileProbe.stampBefore(ep.path)   // DEB-8897 (FR-1)
                     val newTracks = FfprobeRunner.probe(ep.path)
                     val newIssue = newTracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
                     val updatedEpisodes = item.episodes.toMutableList()
@@ -1306,7 +1314,7 @@ fun Route.mediaRoutes(
                     val epResolved = if (targetTrack.kind == TrackKind.AUDIO)
                         primaryAudioLanguage(configStore.current, ep.path, newTracks)
                     else ep.resolvedLanguage
-                    updatedEpisodes[epIdx] = ep.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = epResolved)
+                    updatedEpisodes[epIdx] = ep.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = epResolved, probeStamp = probeStamp)
                     // Re-derive series-level resolvedLanguage from episodes' majority primary audio language.
                     val seriesResolved = if (targetTrack.kind == TrackKind.AUDIO) {
                         val votes = mutableMapOf<String, Int>()
@@ -1367,10 +1375,11 @@ fun Route.mediaRoutes(
                     val ok = MkvpropeditRunner.setForced(ep.path, forcedIdx, sameType.map { it.streamIndex })
                     if (!ok) { call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "mkvpropedit failed")); return@post }
 
+                    val probeStamp = FileProbe.stampBefore(ep.path)   // DEB-8897 (FR-1)
                     val newTracks = FfprobeRunner.probe(ep.path)
                     val newIssue = newTracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
                     val updatedEpisodes = item.episodes.toMutableList()
-                    updatedEpisodes[epIdx] = ep.copy(tracks = newTracks, issueCount = newIssue)
+                    updatedEpisodes[epIdx] = ep.copy(tracks = newTracks, issueCount = newIssue, probeStamp = probeStamp)
                     store.updateOne(item.copy(episodes = updatedEpisodes))
                     mediaHistory.record(id, "set_forced", "ep=${ep.filename} specifier=${req.specifier} forced=${req.forced}")
                     arrRescan?.nudge(item)  // Phase 54 — refresh Sonarr MediaInfo after an episode track edit

@@ -126,13 +126,20 @@ data class ProbeDiagnosis(
 )
 
 object FfprobeRunner {
-    suspend fun probe(filePath: String): List<Track> {
+    suspend fun probe(filePath: String): List<Track> = probeChecked(filePath).tracks
+
+    /**
+     * DEB-8897 (FR-2.2) — [probe], and whether ffprobe failed outright (no output, or output that did not parse). A failed probe is not "a file
+     * with no tracks": the hourly pass stores nothing for it and tries again, where a file ffprobe read that holds no audio is stored as such.
+     */
+    suspend fun probeChecked(filePath: String): ProbedTracks {
         val escaped = filePath.replace("'", "'\\''")
         // Phase 185 (FR-185-3) — `-show_format` added for the video-bitrate ladder's rung-3 floor.
         val command = "ffprobe -v quiet -print_format json -show_streams -show_format '$escaped' 2>/dev/null"
+        var failed = false
         val output = runCommand(command) ?: run {
             Logger.warn("ffprobe returned no output for: $filePath")
-            return emptyList()
+            return ProbedTracks(emptyList(), failed = true)
         }
         val result = runCatching {
             val probe = json.decodeFromString(FfprobeOutput.serializer(), output)
@@ -185,7 +192,7 @@ object FfprobeRunner {
                 )
             }
         }
-        if (result.isFailure) Logger.warn("Failed to parse ffprobe output for $filePath: ${result.exceptionOrNull()?.message}")
+        if (result.isFailure) { failed = true; Logger.warn("Failed to parse ffprobe output for $filePath: ${result.exceptionOrNull()?.message}") }
         val embeddedTracks = result.getOrElse { emptyList() }
         // Phase 200 (FR-200-1) — ffprobe only ever sees the container; a subtitle file sitting beside
         // the video is invisible to it. Merged here (the one place every caller — scan, re-probe,
@@ -194,7 +201,7 @@ object FfprobeRunner {
         val sidecars = runCatching {
             SidecarSubtitleScanner.discover(filePath, startStreamIndex = (embeddedTracks.maxOfOrNull { it.streamIndex } ?: -1) + 1)
         }.getOrDefault(emptyList())
-        return embeddedTracks + sidecars
+        return ProbedTracks(embeddedTracks + sidecars, failed)
     }
 
     /**

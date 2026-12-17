@@ -9,6 +9,7 @@ import dev.jellystructure.torrent.SeedingGuard
 import dev.jellystructure.media.DuplicateEpisodes
 import dev.jellystructure.media.FfmpegRunner
 import dev.jellystructure.media.FfprobeRunner
+import dev.jellystructure.media.FileProbe
 import dev.jellystructure.media.MediaHistory
 import dev.jellystructure.media.MkvHealthCache
 import dev.jellystructure.media.MediaSegmentStore
@@ -218,8 +219,9 @@ fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, config
                 return@post
             }
 
+            val probeStamp = FileProbe.stampBefore(ep.path)   // DEB-8897 (FR-1)
             val newTracks = FfprobeRunner.probe(ep.path)
-            val updatedEp = ep.copy(tracks = newTracks)
+            val updatedEp = ep.copy(tracks = newTracks, probeStamp = probeStamp)
             val updatedEpisodes = item.episodes.map { if (it.filename == epFilename) updatedEp else it }
             val totalIssues = updatedEpisodes.sumOf { e ->
                 e.tracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
@@ -284,11 +286,12 @@ fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, config
                 return@post
             }
 
+            val probeStamp = FileProbe.stampBefore(item.path)   // DEB-8897 (FR-1)
             val newTracks = FfprobeRunner.probe(item.path)
             val newIssueCount = newTracks.count {
                 (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null
             }
-            val updated = item.copy(tracks = newTracks, issueCount = newIssueCount)
+            val updated = item.copy(tracks = newTracks, issueCount = newIssueCount, probeStamp = probeStamp)
             store.updateOne(updated)
             mediaHistory.record(mediaId, "assign_language", "specifier=$specifier lang=$lang")
 

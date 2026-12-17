@@ -232,7 +232,20 @@ data class Episode(
      *  whenever the file is recorded. Episodes that share a file (Phase 149) carry the same value. Null
      *  until the file is next recorded or the boot backfill reaches it. */
     val fileSizeBytes: Long? = null,
+    /** DEB-8897 (FR-1) — the file this episode's [tracks] were read from; see [ProbeStamp]. Null until the next probe or the first pass (FR-3). */
+    val probeStamp: ProbeStamp? = null,
 )
+
+/**
+ * DEB-8897 (FR-1) — which file a probe read: its size, mtime and inode, taken with `stat` **before** the probe started (a write that
+ * lands during the probe leaves a stamp that no longer matches, so the next pass reads the file again), and when the probe ran
+ * (epoch seconds). The hourly pass compares it with the file's own stamp (FR-2).
+ */
+@Serializable
+data class ProbeStamp(val size: Long, val mtime: Long, val inode: Long, val probedAt: Long) {
+    /** True while [other] is the file this stamp read — size, mtime and inode all equal. [probedAt] is when, not which. */
+    fun describes(other: ProbeStamp): Boolean = size == other.size && mtime == other.mtime && inode == other.inode
+}
 
 @Serializable
 data class MediaItem(
@@ -393,6 +406,8 @@ data class MediaItem(
      *  *automatic*: newest first exactly when an Auto-fetch numbered by air date feeds the series. Carried over by a
      *  rescan at the store's write choke points, as [lockedArtwork] is. Stored in the `media` JSON: no migration. */
     val newestFirst: Boolean? = null,
+    /** DEB-8897 (FR-1) — the file a film's or music video's [tracks] were read from; a series' episodes carry their own ([Episode.probeStamp]). */
+    val probeStamp: ProbeStamp? = null,
 )
 
 /** Phase 269 (dev review item 3) — a matched film or series whose recommendation signals were never

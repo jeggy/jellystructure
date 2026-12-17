@@ -200,19 +200,27 @@ class TitleRefresh(private val deps: PipelineDeps) {
     // DEB-8896 (FR-10.2) — two features run on one title at once (the menu fires them back to back) each wrote the whole item back:
     // Metadata & artwork read the title before Find new & changed wrote its re-read files, and its TMDB pull then put the old
     // `tracks`, size and `scannedAt` back over them. One run per title at a time, each reading the title after the one before it.
-    private val perTitle = KeyedMutex()
+    // The lock is the process's, not the instance's: the routes and DEB-8897's language follow-through each build their own TitleRefresh.
+    private val perTitle get() = PER_TITLE
 
-    suspend fun run(requested: MediaItem, featureId: String, season: Int?, cfg: AppConfig): Outcome =
-        perTitle.withLock(requested.id) { runLocked(store.get(requested.id) ?: requested, featureId, season, cfg) }
+    suspend fun run(requested: MediaItem, featureId: String, season: Int?, cfg: AppConfig, keep: KeepEdits? = null): Outcome =
+        perTitle.withLock(requested.id) { runLocked(store.get(requested.id) ?: requested, featureId, season, cfg, keep) }
 
-    private suspend fun runLocked(item: MediaItem, featureId: String, season: Int?, cfg: AppConfig): Outcome {
+    /** DEB-8897 (FR-4.5) — why this title's TMDB part will not run (Settings ▸ Processing, a locked match), or null when it will. */
+    fun pullSkip(item: MediaItem, season: Int?, cfg: AppConfig): String? {
+        val plan = plan(item, ProcessingFeatures.METADATA, season, cfg)
+        plan.appliesNot?.let { return it }
+        return plan.parts.firstOrNull { it.step == "pull_tmdb" }?.skip
+    }
+
+    private suspend fun runLocked(item: MediaItem, featureId: String, season: Int?, cfg: AppConfig, keep: KeepEdits?): Outcome {
         val plan = plan(item, featureId, season, cfg)
         plan.appliesNot?.let { return Outcome.Refused(it) }
         if (!plan.live) return Outcome.Refused(reasonOf(plan, plan.parts.firstOrNull()?.skip ?: "It cannot run for this title."))
         val done = mutableListOf<RefreshPartDto>()
         val failure = when (featureId) {
             ProcessingFeatures.FIND -> runFind(item, season, done)
-            ProcessingFeatures.METADATA -> runMetadata(item, plan, season, cfg, done)
+            ProcessingFeatures.METADATA -> runMetadata(item, plan, season, cfg, done, keep)
             ProcessingFeatures.SEGMENTS -> runSegments(item, plan, season, done)
             ProcessingFeatures.HEALTH -> runChecks(item, plan, season, done)
             ProcessingFeatures.SUBTITLES -> runSubtitles(item, plan, season, done)
@@ -266,10 +274,12 @@ class TitleRefresh(private val deps: PipelineDeps) {
     }
 
     /** Metadata & artwork: the parts that are on, in the engine's order, then telling Jellyfin if the NFO changed (FR-1.3). */
-    private suspend fun runMetadata(item: MediaItem, plan: FeaturePlan, season: Int?, cfg: AppConfig, out: MutableList<RefreshPartDto>): String? {
+    private suspend fun runMetadata(item: MediaItem, plan: FeaturePlan, season: Int?, cfg: AppConfig, out: MutableList<RefreshPartDto>, keep: KeepEdits? = null): String? {
         var current = store.get(item.id) ?: item
         for (part in plan.parts.filter { it.skip == null }) {
             metadataPart(current, part.step, part.name, season, cfg, out)
+            // DEB-8897 (FR-5) — put what the operator wrote back before the next part (the NFO) reads it.
+            if (part.step == "pull_tmdb" && keep != null && !keep.isEmpty) store.get(item.id)?.let { fetched -> keep.apply(fetched).takeIf { it != fetched }?.let { store.updateOne(it) } }
             current = store.get(item.id) ?: current
         }
         // FR-1.3 — telling Jellyfin is not a part and has no switch: it runs when the NFO files changed something it has not read yet.
@@ -444,6 +454,8 @@ class TitleRefresh(private val deps: PipelineDeps) {
         "queued $queued job${if (queued == 1) "" else "s"}" + if (already > 0) " ($already already queued)" else ""
 
     companion object {
+        private val PER_TITLE = KeyedMutex()
+
         /** FR-10.1 — the order of the menu and the card. */
         val MENU_ORDER = listOf(
             ProcessingFeatures.FIND, ProcessingFeatures.METADATA, ProcessingFeatures.SEGMENTS,

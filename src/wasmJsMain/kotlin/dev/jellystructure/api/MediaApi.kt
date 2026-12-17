@@ -921,6 +921,19 @@ object MediaApi {
         httpClient.get("/api/media/$mediaId/episodes/$encoded/tracks/diagnose").body<ProbeDiagnosis>()
     }.getOrNull()
 
+    /** DEB-8897 (FR-6) — mirrors `dev.jellystructure.media.ProbeLineDto`: the line under the file name, in the server's words, and whether the file changed since its tracks were read. */
+    @Serializable
+    data class ProbeLine(val line: String, val changed: Boolean)
+
+    suspend fun probeLine(id: String): ProbeLine? = runCatching {
+        httpClient.get("/api/media/$id/tracks/probe").body<ProbeLine>()
+    }.getOrNull()
+
+    suspend fun probeLineEpisode(mediaId: String, epFilename: String): ProbeLine? = runCatching {
+        val encoded = encodeURIComponent(epFilename)
+        httpClient.get("/api/media/$mediaId/episodes/$encoded/tracks/probe").body<ProbeLine>()
+    }.getOrNull()
+
     suspend fun reprobeTracks(id: String): List<Track>? = runCatching {
         val response = httpClient.post("/api/media/$id/tracks/reprobe")
         if (response.status.value in 200..299) response.body<List<Track>>() else null

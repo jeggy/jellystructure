@@ -222,12 +222,15 @@ class MediaJobQueue(
         val path = params.filePath ?: return Failure("Missing file")
         val kind = params.fixKind ?: return Failure("Missing kind")
         return when (val r = fixer(path, kind, { cancelRunning }) { pct -> queries.updateProgress(pct, null, 0, null, row.id); kotlinx.coroutines.runBlocking { broadcastSnapshot(row.id) } }) {
-            is dev.jellystructure.filefix.FixOutcome.Done -> Success
+            is dev.jellystructure.filefix.FixOutcome.Done -> { runCatching { trackReprobe?.pass(listOf(path)) }; Success }   // DEB-8897 (FR-1) — the fixed file's tracks and stamp
             is dev.jellystructure.filefix.FixOutcome.Skipped -> Success
             is dev.jellystructure.filefix.FixOutcome.Stopped -> Cancelled(r.reason)
             is dev.jellystructure.filefix.FixOutcome.Failed -> Failure(r.reason)
         }
     }
+
+    /** DEB-8897 (FR-1) — the one function that reads a changed file's tracks again; set once it is wired (Main.kt). A job that rewrote a file has it read at once. */
+    var trackReprobe: TrackReprobe? = null
 
     /** DEB-2051 — the AVI→MKV conversion's body and rules, set once it is wired (Main.kt); the routes read it too. */
     var containerConverter: ContainerConverter? = null
@@ -940,6 +943,7 @@ class MediaJobQueue(
         if (cancelRunning) return Cancelled()
         if (!ok) return Failure("ffmpeg remux failed")
 
+        val probeStamp = FileProbe.stampBefore(targetPath)   // DEB-8897 (FR-1)
         val newTracks = FfprobeRunner.probe(targetPath)
         val newIssue = newTracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
         val fresh = store.resolve(row.media_id) ?: item
@@ -949,13 +953,13 @@ class MediaJobQueue(
                 val ep = fresh.episodes[epIdx]
                 val epResolved = if (kind == TrackKind.AUDIO) primaryAudioLanguage(configStore.current, targetPath, newTracks) else ep.resolvedLanguage
                 val updated = fresh.episodes.toMutableList()
-                updated[epIdx] = ep.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = epResolved)
+                updated[epIdx] = ep.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = epResolved, probeStamp = probeStamp)
                 val seriesResolved = if (kind == TrackKind.AUDIO) reVoteSeriesLanguage(updated) ?: fresh.resolvedLanguage else fresh.resolvedLanguage
                 store.updateOne(fresh.copy(episodes = updated, resolvedLanguage = seriesResolved))
             }
         } else {
             val newResolved = if (kind == TrackKind.AUDIO) primaryAudioLanguage(configStore.current, targetPath, newTracks) else fresh.resolvedLanguage
-            store.updateOne(fresh.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = newResolved))
+            store.updateOne(fresh.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = newResolved, probeStamp = probeStamp))
         }
         mediaHistory.record(row.media_id, "reorder_tracks", "${params.episodeFilename?.let { "ep=$it " } ?: ""}kind=${params.kind} order=${order.joinToString(",")}")
         postWriteSync(fresh)
@@ -982,10 +986,11 @@ class MediaJobQueue(
             is ConvertOutcome.Done -> {
                 // The path is already the `.mkv` (the identity move wrote it); read what the new file carries.
                 val fresh = store.resolve(row.media_id) ?: item
+                val probeStamp = FileProbe.stampBefore(fresh.path)   // DEB-8897 (FR-1)
                 val newTracks = FfprobeRunner.probe(fresh.path)
                 val newIssue = newTracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
                 val resolved = primaryAudioLanguage(configStore.current, fresh.path, newTracks)
-                store.updateOne(fresh.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = resolved))
+                store.updateOne(fresh.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = resolved, probeStamp = probeStamp))
                 mediaHistory.record(row.media_id, "container_convert", "AVI → MKV verified; the original is kept in ${WorkFiles.DIR}/ beside it")
                 mark(ContainerConversion.STEPS, 100.0, ContainerConversion.JobDetail.verified(!outcome.identity.jellyfinFound, outcome.identity.radarrTaken == false))
                 Success
@@ -1033,6 +1038,7 @@ class MediaJobQueue(
         if (cancelRunning) return Cancelled()
         if (!ok) return Failure("ffmpeg remux failed")
 
+        val probeStamp = FileProbe.stampBefore(targetPath)   // DEB-8897 (FR-1)
         val newTracks = FfprobeRunner.probe(targetPath)
         val newIssue = newTracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
         val fresh = store.resolve(row.media_id) ?: item
@@ -1040,11 +1046,11 @@ class MediaJobQueue(
             val epIdx = fresh.episodes.indexOfFirst { it.filename == params.episodeFilename }
             if (epIdx >= 0) {
                 val updated = fresh.episodes.toMutableList()
-                updated[epIdx] = updated[epIdx].copy(tracks = newTracks, issueCount = newIssue)
+                updated[epIdx] = updated[epIdx].copy(tracks = newTracks, issueCount = newIssue, probeStamp = probeStamp)
                 store.updateOne(fresh.copy(episodes = updated))
             }
         } else {
-            store.updateOne(fresh.copy(tracks = newTracks, issueCount = newIssue))
+            store.updateOne(fresh.copy(tracks = newTracks, issueCount = newIssue, probeStamp = probeStamp))
         }
         mediaHistory.record(row.media_id, "remove_track", "${params.episodeFilename?.let { "ep=$it " } ?: ""}specifier=$specifier")
         postWriteSync(fresh)
@@ -1401,7 +1407,8 @@ class MediaJobQueue(
         )
         if (fixed > 0) store.resolve(row.media_id)?.let { runCatching { postWriteSync(it) } }
         // Phase 268 (FR-268-1) — a replaced file's size is recorded now, not at the next pass.
-        if (fixed > 0) runCatching { store.refreshFileSizes(paths) }
+        // DEB-8897 (FR-1) — and its tracks and stamp, through the same function as the hourly pass.
+        if (fixed > 0) runCatching { trackReprobe?.pass(paths) ?: store.refreshFileSizes(paths) }
         return if (refusals.isEmpty()) Success else Failure(refusals.joinToString(" · "))
     }
 

@@ -692,18 +692,6 @@ fun main(): Unit = runBlocking {
             .onFailure { Logger.warn("Library reconcile failed: ${it.message}", "config") }
     }
 
-    // Phase 268 (FR-268-3) — every file's size from `stat` (about a second for the whole library): at boot,
-    // which fills titles the freshness cooldown would not re-scan for months, then hourly, which picks up a
-    // file changed outside a scan. One batched write when anything changed; nothing when nothing did.
-    rootScope.launch(dev.jellystructure.ops.GateClass.BACKGROUND) {
-        while (true) {
-            runCatching { mediaStore.refreshFileSizes() }
-                .onSuccess { n -> if (n > 0) Logger.info("File sizes: $n title(s) updated", "media") }
-                .onFailure { Logger.warn("File size refresh failed: ${it.message}", "media") }
-            kotlinx.coroutines.delay(3_600_000L)
-        }
-    }
-
     // Phase 243 (FR-243-2) — keep the connected Jellyfin's version fresh on its own.
     //
     // Found by deploying it: `testConnection` (the only thing that latches the version) is called
@@ -943,6 +931,27 @@ fun main(): Unit = runBlocking {
         processingRuns = processingRuns,                      // DEB-1664
         jellyfinCollections = jellyfinCollections,            // DEB-4074
     )
+
+    // Phase 268 (FR-268-3), DEB-8897 (FR-2) — every file's size from `stat` (about a second for the whole library): at boot, which fills
+    // titles the freshness cooldown would not re-scan for months, then hourly, which picks up a file changed outside a scan. A file whose
+    // size, mtime or inode is not the one its tracks were read at is probed again in the same pass; one batched write when anything
+    // changed, nothing when nothing did. A changed audio-language list runs the title's Metadata & artwork as a background job (FR-4).
+    val trackReprobe = dev.jellystructure.media.TrackReprobe(
+        mediaStore, mediaHistory, { configStore.current },
+        follower = dev.jellystructure.media.MetadataFollower(
+            dev.jellystructure.media.TitleRefresh(pipelineDeps), mediaStore, mediaHistory, { configStore.current },
+            rootScope, dev.jellystructure.ops.GateClass.BACKGROUND,
+        ),
+    )
+    mediaJobQueue.trackReprobe = trackReprobe
+    rootScope.launch(dev.jellystructure.ops.GateClass.BACKGROUND) {
+        while (true) {
+            runCatching { trackReprobe.pass() }
+                .onSuccess { r -> if (r.titles > 0) Logger.info("File sizes: ${r.titles} title(s) updated", "media") }
+                .onFailure { Logger.warn("File size refresh failed: ${it.message}", "media") }
+            kotlinx.coroutines.delay(3_600_000L)
+        }
+    }
 
     // Scheduled scan / pipeline (Phase 91 / 93b). Fires at the LOCAL WALL-CLOCK time the admin set
     // (the cron the Settings schedule UI emits), not "interval since boot". Re-reads config every poll

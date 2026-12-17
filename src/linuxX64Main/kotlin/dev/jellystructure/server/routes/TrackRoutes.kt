@@ -7,6 +7,9 @@ import dev.jellystructure.jobs.WsBroadcaster
 import dev.jellystructure.log.Logger
 import dev.jellystructure.media.FfmpegRunner
 import dev.jellystructure.media.FfprobeRunner
+import dev.jellystructure.media.ProbeLine
+import dev.jellystructure.media.FileIntegrityService
+import dev.jellystructure.media.FileProbe
 import dev.jellystructure.media.MediaHistory
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.MkvpropeditRunner
@@ -216,19 +219,21 @@ fun Route.trackRoutes(
                 ?: return@post call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id)
                 ?: return@post call.respond(HttpStatusCode.NotFound)
-            val newTracks = FfprobeRunner.probe(item.path)
-            val newIssueCount = newTracks.count {
-                (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null
-            }
-            val hasAudio = newTracks.any { it.kind == TrackKind.AUDIO }
-            val updated = item.copy(
-                tracks = newTracks,
-                issueCount = newIssueCount,
-                resolvedLanguage = primaryAudioLanguage(configStore.current, item.path, newTracks).takeIf { hasAudio },
-            )
-            store.updateOne(updated)
-            mediaHistory.record(id, "tracks_reprobe", "streams=${newTracks.size} hasAudio=$hasAudio")
-            call.respond(newTracks)
+            // DEB-8897 (FR-7) — the hourly pass's own function: stamp, probe, tracks, size, then the language cascade. It no longer writes
+            // `resolvedLanguage` from the first audio track (phase 128's line): that is the language TMDB answered in, set by the fetch it starts.
+            val reread = mediaJobQueue.trackReprobe?.reprobeOne(item.path)
+                ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "file not found"))
+            if (!reread.recorded) mediaHistory.record(id, "tracks_reprobe", "streams=${reread.tracks.size} hasAudio=${reread.tracks.any { it.kind == TrackKind.AUDIO }}")
+            call.respond(reread.tracks)
+        }
+
+        // DEB-8897 (FR-6) — GET /api/media/{id}/tracks/probe: the line under the file name, in the server's words. Admin-only, additive.
+        get("/tracks/probe") {
+            val id = call.parameters["id"]
+                ?: return@get call.respond(HttpStatusCode.BadRequest)
+            val item = store.resolve(id)
+                ?: return@get call.respond(HttpStatusCode.NotFound)
+            call.respond(ProbeLine.of(item.probeStamp, FileIntegrityService.stampOf(item.path)))
         }
 
         // Phase 128 — POST /api/media/{id}/reacquire: managed-only best-effort Sonarr/Radarr rescan
@@ -280,11 +285,12 @@ fun Route.trackRoutes(
                 return@post
             }
 
+            val probeStamp = FileProbe.stampBefore(item.path)   // DEB-8897 (FR-1)
             val newTracks = FfprobeRunner.probe(item.path)
             val newIssueCount = newTracks.count {
                 (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null
             }
-            val updated = item.copy(tracks = newTracks, issueCount = newIssueCount)
+            val updated = item.copy(tracks = newTracks, issueCount = newIssueCount, probeStamp = probeStamp)
             store.updateOne(updated)
             mediaHistory.record(id, "set_default", "specifier=${req.specifier}")
 
@@ -334,9 +340,10 @@ fun Route.trackRoutes(
                 call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "mkvpropedit failed"))
                 return@post
             }
+            val probeStamp = FileProbe.stampBefore(item.path)   // DEB-8897 (FR-1)
             val newTracks = FfprobeRunner.probe(item.path)
             val newIssueCount = newTracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
-            val updated = item.copy(tracks = newTracks, issueCount = newIssueCount)
+            val updated = item.copy(tracks = newTracks, issueCount = newIssueCount, probeStamp = probeStamp)
             store.updateOne(updated)
             mediaHistory.record(id, "set_forced", "specifier=${req.specifier} forced=${req.forced}")
             // Bug fix (live report, 2026-08-16) — this route edited the file but, unlike every other
@@ -397,11 +404,12 @@ fun Route.trackRoutes(
 
             // Re-probe and store disk truth, then verify the tag actually persisted (ffmpeg can exit 0
             // having written `und`). Compare via normalize() so the check is ISO 639-2 B/T-agnostic.
+            val probeStamp = FileProbe.stampBefore(item.path)   // DEB-8897 (FR-1)
             val newTracks = FfprobeRunner.probe(item.path)
             val newIssueCount = newTracks.count {
                 (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null
             }
-            store.updateOne(item.copy(tracks = newTracks, issueCount = newIssueCount))
+            store.updateOne(item.copy(tracks = newTracks, issueCount = newIssueCount, probeStamp = probeStamp))
 
             val probed = newTracks.firstOrNull { it.specifier == req.specifier }?.language
             val persisted = probed != null && LanguageResolver.normalize(probed) == LanguageResolver.normalize(req.language)
@@ -624,6 +632,7 @@ fun Route.trackRoutes(
                         failed++; continue
                     }
 
+                    val probeStamp = FileProbe.stampBefore(ep.path)   // DEB-8897 (FR-1)
                     val newTracks = FfprobeRunner.probe(ep.path)
                     val latestItem = store.resolve(id)
                     if (latestItem != null) {
@@ -635,7 +644,7 @@ fun Route.trackRoutes(
                         val newIssue = newTracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
                         val epResolved = if (kind == TrackKind.AUDIO) primaryAudioLanguage(configStore.current, ep.path, newTracks) else ep.resolvedLanguage
                         val updatedEps = latestItem.episodes.map { e ->
-                            if (e.filename == ep.filename) e.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = epResolved) else e
+                            if (e.filename == ep.filename) e.copy(tracks = newTracks, issueCount = newIssue, resolvedLanguage = epResolved, probeStamp = probeStamp) else e
                         }
                         store.updateOne(latestItem.copy(episodes = updatedEps))
                     }
