@@ -26,6 +26,9 @@ internal class ScreenPersonProfile(private val name: String, private val carried
     private var bio: HTMLElement? = null
     private var closeNode: HTMLElement? = null
 
+    /** The line pitch the engine really draws in the biography, in px; [LINE_PX] until the panel is open and a probe has measured it. */
+    private var pitch = LINE_PX
+
     val isOpen: Boolean get() = panel != null
 
     /** FR-5 — *More* is drawn only when the panel has something to show: a biography or a life date. A person with neither has a line and no control. */
@@ -102,26 +105,46 @@ internal class ScreenPersonProfile(private val name: String, private val carried
     }
 
     /**
-     * FR-5 (DEB-8967) — the text area is a whole number of lines tall, so the last line at rest is never cut through its glyphs just above
-     * *Close*. The flex layout has already shrunk it to what the panel's 920 px leaves; round that down to a line boundary and hold it there.
+     * FR-5 (DEB-8967, DEB-9009) — the text area is a whole number of lines tall, so the last line at rest is never cut through its glyphs just above
+     * *Close*. Tizen 5.0's engine (Chromium 63) lays a line out at an integer pitch: `line-height: 33.6px` draws 33 px, so nothing here may assume
+     * 33.6. The pitch is measured from ten laid-out lines, then held as the line height and as the paragraph gap, so every line, every gap and the
+     * area itself are multiples of the one number. The flex layout has already shrunk the area to what the panel's 920 px leaves; that is rounded
+     * down to a line boundary and held.
      */
     private fun wholeLines(text: HTMLElement) {
-        val lines = floor(text.getBoundingClientRect().height / LINE_PX + 0.02)
-        text.style.height = "${lines * LINE_PX}px"
+        pitch = measuredPitch(text)
+        text.style.lineHeight = "${pitch}px"
+        val paras = text.children
+        for (i in 1 until paras.length) (paras.item(i) as? HTMLElement)?.style?.marginTop = "${pitch}px"
+        val lines = linesShown(text)
+        text.style.height = "${lines * pitch}px"
         text.style.flex = "none"
     }
 
+    /** Ten lines in a block of the text's own font and line height, divided by ten: what the engine draws a line at, whatever it rounds to. */
+    private fun measuredPitch(text: HTMLElement): Double {
+        val probe = node("div", "")
+        probe.style.margin = "0"
+        probe.style.padding = "0"
+        probe.innerHTML = List(PROBE_LINES) { "x" }.joinToString("<br>")
+        text.appendChild(probe)
+        val height = probe.getBoundingClientRect().height
+        text.removeChild(probe)
+        return (height / PROBE_LINES).takeIf { it > 0.0 } ?: LINE_PX
+    }
+
+    private fun linesShown(text: HTMLElement): Int = floor(text.getBoundingClientRect().height / pitch + 0.02).toInt()
+
     /**
      * Down and Up scroll a long biography by whole lines (FR-5): [SCROLL_STEP_LINES] of them, or one fewer than the text area shows when it is
-     * shorter. The text is `overflow: hidden`, so nothing but this moves it. Tizen 5.0's engine keeps `scrollTop` whole, so a stop is the line
-     * boundary rounded to the pixel; a line is 33.6 px and five of them are exactly 168.
+     * shorter. The text is `overflow: hidden`, so nothing but this moves it. Tizen 5.0's engine keeps `scrollTop` whole and draws a line at a whole
+     * px, so a stop is a multiple of the measured [pitch] (33 px there) rounded to the pixel.
      */
     fun scroll(direction: Int) {
         val text = bio ?: return
-        val shown = floor(text.getBoundingClientRect().height / LINE_PX + 0.02)
-        val step = SCROLL_STEP_LINES.coerceAtMost((shown - 1).toInt()).coerceAtLeast(1)
-        val line = round(text.scrollTop / LINE_PX) + direction * step
-        text.scrollTop = round(line * LINE_PX).coerceIn(0.0, (text.scrollHeight - text.clientHeight).toDouble().coerceAtLeast(0.0))
+        val step = SCROLL_STEP_LINES.coerceAtMost(linesShown(text) - 1).coerceAtLeast(1)
+        val line = round(text.scrollTop / pitch) + direction * step
+        text.scrollTop = round(line * pitch).coerceIn(0.0, (text.scrollHeight - text.clientHeight).toDouble().coerceAtLeast(0.0))
     }
 
     fun close() {
@@ -149,8 +172,9 @@ internal class ScreenPersonProfile(private val name: String, private val carried
         const val MORE_ID = "person-more"
         const val CLOSE_ID = "person-close"
         const val PANEL_ID = "person-panel"
-        /** 21 px x 1.6 (`.person-panel-bio` in `screen.css`). */
+        /** 21 px x 1.6 (`.person-panel-bio` in `screen.css`): what a modern engine draws, and the fallback when the pitch cannot be measured. Tizen 5.0 draws 33. */
         private const val LINE_PX = 33.6
+        private const val PROBE_LINES = 10
         private const val SCROLL_STEP_LINES = 5
     }
 }

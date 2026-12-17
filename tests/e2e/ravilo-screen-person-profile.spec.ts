@@ -203,6 +203,18 @@ test("the biography shows whole lines only: the text area is a whole number of 3
   expect((await box(page, "#person-close")).y + 52).toBeLessThanOrEqual(1080);
 });
 
+test("a short biography is shown whole: the text area is as tall as its lines, none hidden (FR-5, DEB-9009)", async ({ page }) => {
+  // Two lines or so: Tizen 5.0 draws 33 px lines, so a 2-line text is 66 px and must not count as one 33.6 px line.
+  const short = "A short life, told in a sentence or two. ".repeat(5).trim();
+  await boot(page, { profile: { ...profile, biography: short } });
+  await openPerson(page);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  const m = await page.locator(".person-panel-bio").evaluate(e => ({ h: e.getBoundingClientRect().height, scrollHeight: e.scrollHeight, line: parseFloat(getComputedStyle(e).lineHeight) }));
+  expect(m.scrollHeight).toBeLessThanOrEqual(m.h + 0.5);     // nothing is scrolled out of view
+  expect(m.h).toBeGreaterThanOrEqual(2 * m.line - 0.5);      // and it is more than one line
+});
+
 test("the line is as tall loading, answered and answered 404, and the grid does not move (FR-4, FR-6)", async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });

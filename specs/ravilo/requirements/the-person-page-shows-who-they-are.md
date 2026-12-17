@@ -224,6 +224,15 @@ widths (FR-5's earlier bullet), which keep their own `PageTitle` size, with the 
   than the area shows. On Android TV and the desktop only the biography scrolls now, under the name and the facts,
   which stay put.)*
 
+  *(Build note, 2026-12-17, DEB-9009: DEB-8967's "33.6 px on Tizen" was wrong. **Tizen 5.0's engine (Chromium 63) lays a
+  line out at a whole pixel: `line-height: 33.6px` draws 33 px**, so ten lines measure 330 px, not 336. The restore of
+  FR-5 above is unchanged — the text area is a whole number of lines and a step is whole lines — but the line is
+  **whatever the engine draws**, not 33.6. On Tizen the biography measures the pitch from ten laid-out lines, holds it as
+  the line height and as the paragraph gap (a gap is still one line), and takes the area and the step from it, so a
+  two-line biography (66 px) shows both lines and the long one ends on a line boundary at rest and at every stop. CI's
+  modern Chromium honours 33.6 and cannot see the difference; the proof is the same measurement on the Tizen 5.0
+  emulator.)*
+
   *Note on the biography text (DEB-8879, 2026-12-17).* QA saw a Danish page show the birth date twice: FR-2's
   *"Født 14. marts 1981 · <place>"* and *"Født: 14-3-1981"* (the stand-in's date, not the person's). The second is in no format and no string the client has, so it
   is TMDB's own biography text.
