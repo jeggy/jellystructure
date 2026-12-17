@@ -120,6 +120,15 @@ failure to fetch them never fails the download. `buildLocalTicket` (`LocalPlay.k
 the stored sheets, so FR-1, FR-2 and FR-4 work offline. A download made before this change has no sheets and shows the time
 only.
 
+**How the phone learns the cut (DEB-8864, 2026-12-17).** The download ticket (`POST /api/tv/download/start`) carries the same
+`scrub_previews` descriptor a play ticket does, chosen for the ticket's own media source, additive and null when the title has
+none or from an older server (an older phone ignores the key). The phone keeps the descriptor beside the media when the ticket
+arrives, and when the download is complete it fetches each sheet it does not yet hold through the sheet route, one at a time,
+with the device token. A sheet that fails is left out and tried again the next time the app starts; it never changes the
+download's state. An offline play reads each sheet from the phone's own storage and fetches nothing: a sheet that is missing
+shows the time only. Downloads exist on the Android phone only, so that is where this is built; the desktops have no download
+surface to carry sheets.
+
 ### FR-6 — Scrubbing while casting shows the picture on the phone
 
 When the phone is the remote of a cast (Chromecast or a Ravilo TV), dragging its scrubber shows FR-4's tile on the phone.

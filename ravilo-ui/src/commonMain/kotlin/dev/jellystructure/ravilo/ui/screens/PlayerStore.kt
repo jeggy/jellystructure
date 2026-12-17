@@ -289,9 +289,9 @@ class PlayerStore(
     /** DEB-8858 (FR-7) — what this play's scrubs showed (tiles drawn, scrubs with no picture, the last cause); every QoE post carries it. */
     val scrubStats = dev.jellystructure.shared.tv.ScrubTileStats()
 
-    /** DEB-5849 (FR-4) — one preview sheet's bytes; null for a play from a download (nothing here reaches the server) and on any failure. */
+    /** DEB-5849 (FR-4) — one preview sheet's bytes; null on any failure. A play from a download reads the sheets saved with it and never reaches the server (DEB-8864, DEB-8849 FR-5). */
     suspend fun scrubSheet(previews: dev.jellystructure.shared.tv.ScrubPreviews, sheet: Int): ByteArray? =
-        if (local != null) null else apiClient.previewSheet(previews.url, sheet)
+        if (local != null) local.scrubSheet(sheet) else apiClient.previewSheet(previews.url, sheet)
 
     // Bug fix: the stop must outlive the store. `scope` is cancelled by close() the moment the owner
     // drops this store (e.g. an auto-advance to the next episode swaps in a new one), and a stop that

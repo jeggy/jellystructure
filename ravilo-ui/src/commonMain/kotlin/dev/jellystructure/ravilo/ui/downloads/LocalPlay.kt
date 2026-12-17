@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.downloads
 
+import dev.jellystructure.shared.tv.ScrubPreviews
 import dev.jellystructure.shared.tv.StreamTicket
 import dev.jellystructure.shared.tv.SubTrack
 
@@ -10,7 +11,13 @@ data class SavedSubtitleFile(val index: Int, val language: String?, val label: S
  * DEB-4072 (DEB-3995 FR-16) — what the phone saved beside one download, as the player needs it. [url] is the stream the downloader read
  * (the original file, or a smaller copy's playlist): the player opens it **through the download's own cache**, so no byte comes from the network.
  */
-data class SavedDownload(val kind: String, val url: String, val subtitles: List<SavedSubtitleFile>)
+data class SavedDownload(
+    val kind: String,
+    val url: String,
+    val subtitles: List<SavedSubtitleFile>,
+    /** DEB-8864 (DEB-8849 FR-5) — the cut of the preview sheets saved with the download, its `url` naming the saved files; null when none were saved. */
+    val scrubPreviews: ScrubPreviews? = null,
+)
 
 /** The platform half of an offline play: reads [SavedDownload] for one viewer's title. Null when nothing usable is saved. */
 interface LocalMediaSource {
@@ -19,6 +26,8 @@ interface LocalMediaSource {
     fun artwork(userId: String, itemId: String, type: String): String? = null
     /** FR-9 — the text of the series page saved beside a download (`item.json`), or null when none was saved. */
     fun savedItem(userId: String, itemId: String): String? = null
+    /** DEB-8864 (DEB-8849 FR-5) — the bytes of one saved preview sheet, or null when that sheet was not saved. */
+    fun scrubSheet(userId: String, itemId: String, sheet: Int): ByteArray? = null
 }
 
 /**
@@ -38,6 +47,7 @@ fun buildLocalTicket(itemId: String, saved: SavedDownload, startPositionMs: Long
     startPositionMs = startPositionMs.coerceAtLeast(0L),
     subtitles = saved.subtitles.map { SubTrack(index = it.index, language = it.language, label = it.label, forced = it.forced, isDefault = it.isDefault, url = it.url) },
     expiresAt = Long.MAX_VALUE,
+    scrubPreviews = saved.scrubPreviews,   // DEB-8864 (DEB-8849 FR-5): the scrub's tile offline, read from the saved sheets
 )
 
 /**
@@ -50,6 +60,8 @@ interface LocalPlay {
     suspend fun ticket(startPositionMs: Long?): StreamTicket
     fun recordProgress(positionMs: Long)
     fun recordWatched()
+    /** DEB-8864 (DEB-8849 FR-5) — one saved preview sheet's bytes; null when it was not saved. */
+    suspend fun scrubSheet(sheet: Int): ByteArray? = null
 }
 
 /** The card's kicker for an episode on the phone (`S01E03`, R346's form); null for a film or an episode the server gave no number. */

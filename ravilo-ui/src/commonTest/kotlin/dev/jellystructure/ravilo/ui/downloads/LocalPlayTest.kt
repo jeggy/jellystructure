@@ -27,6 +27,14 @@ class LocalPlayTest {
         assertTrue(t.subtitles.isEmpty())
     }
 
+    // DEB-8864 (DEB-8849 FR-5) — the offline player's descriptor is the saved cut, and only when sheets were saved.
+    @Test fun `a download with saved sheets hands the player their descriptor, one without hands none`() {
+        val cut = dev.jellystructure.shared.tv.ScrubPreviews("file:///data/scrub-{sheet}.jpg", 320, 180, 10, 10, 250, 10_000)
+        assertEquals(cut, buildLocalTicket("m1", SavedDownload("file", "u", emptyList(), cut), 0).scrubPreviews)
+        assertNull(buildLocalTicket("m1", SavedDownload("file", "u", emptyList()), 0).scrubPreviews)
+        assertNull(buildLocalTicket("e1", SavedDownload("hls", "u", emptyList(), null), 0).scrubPreviews)
+    }
+
     @Test fun `a negative resume position is the start`() =
         assertEquals(0L, buildLocalTicket("m1", SavedDownload("file", "u", emptyList()), -5).startPositionMs)
 

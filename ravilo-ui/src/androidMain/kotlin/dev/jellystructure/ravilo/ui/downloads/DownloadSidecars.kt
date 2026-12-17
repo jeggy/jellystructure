@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.downloads
 
 import dev.jellystructure.ravilo.ui.RaviloAppContext
 import dev.jellystructure.shared.tv.DownloadTicket
+import dev.jellystructure.shared.tv.ScrubPreviews
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.Request
@@ -32,6 +33,41 @@ object DownloadSidecars {
         val d = dir(userId, itemId)
         if (!d.isDirectory) return
         runCatching { File(d, "item.json").writeText(text) }
+    }
+
+    private const val PREVIEWS = "scrub.json"
+    private fun sheetFile(d: File, sheet: Int) = File(d, "scrub-$sheet.jpg")
+
+    /** DEB-8864 (DEB-8849 FR-5) — the cut the download's ticket named, as the server sent it. */
+    fun saveScrubDescriptor(userId: String, itemId: String, p: ScrubPreviews) {
+        val d = dir(userId, itemId).also { it.mkdirs() }
+        File(d, PREVIEWS).writeText(json.encodeToString(ScrubPreviews.serializer(), p))
+    }
+
+    fun scrubDescriptor(userId: String, itemId: String): ScrubPreviews? =
+        runCatching { File(dir(userId, itemId), PREVIEWS).takeIf { it.isFile }?.let { Json { ignoreUnknownKeys = true }.decodeFromString(ScrubPreviews.serializer(), it.readText()) } }.getOrNull()
+
+    fun hasScrubSheet(userId: String, itemId: String, sheet: Int): Boolean = sheetFile(dir(userId, itemId), sheet).let { it.isFile && it.length() > 0 }
+
+    /** One sheet, written whole or not at all. A title deleted meanwhile has no folder, and is not recreated for a late sheet. */
+    fun saveScrubSheet(userId: String, itemId: String, sheet: Int, bytes: ByteArray) {
+        val d = dir(userId, itemId)
+        if (!d.isDirectory) return
+        val to = sheetFile(d, sheet)
+        val tmp = File(d, to.name + ".part")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(to)) tmp.delete()
+    }
+
+    fun scrubSheetBytes(userId: String, itemId: String, sheet: Int): ByteArray? =
+        runCatching { sheetFile(dir(userId, itemId), sheet).takeIf { it.isFile && it.length() > 0 }?.readBytes() }.getOrNull()
+
+    /** The descriptor an offline play is handed: [scrubDescriptor] with its `url` naming the saved files, or null when no sheet was saved. */
+    fun localScrubPreviews(userId: String, itemId: String): ScrubPreviews? {
+        val p = scrubDescriptor(userId, itemId) ?: return null
+        val d = dir(userId, itemId)
+        if ((0 until sheetCountOf(p)).none { sheetFile(d, it).let { f -> f.isFile && f.length() > 0 } }) return null
+        return p.copy(url = File(d, "scrub-{sheet}.jpg").toURI().toString().replace("%7Bsheet%7D", "{sheet}"))
     }
 
     private fun resolve(base: String, url: String) = if (url.startsWith("/")) base.trimEnd('/') + url else url

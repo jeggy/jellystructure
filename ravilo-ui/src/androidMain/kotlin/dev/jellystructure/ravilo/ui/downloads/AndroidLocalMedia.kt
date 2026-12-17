@@ -38,7 +38,7 @@ class AndroidLocalMedia : LocalMediaSource {
         }.getOrDefault(emptyList()).mapNotNull { s ->
             File(dir, s.file).takeIf { it.isFile && it.length() > 0 }?.let { SavedSubtitleFile(s.index, s.language, s.label, s.forced, s.isDefault, it.toURI().toString()) }
         }
-        return SavedDownload(kind = if (request.mimeType == MimeTypes.APPLICATION_M3U8) "hls" else "file", url = url, subtitles = subs)
+        return SavedDownload(kind = if (request.mimeType == MimeTypes.APPLICATION_M3U8) "hls" else "file", url = url, subtitles = subs, scrubPreviews = DownloadSidecars.localScrubPreviews(userId, itemId))
     }
 
     override fun artwork(userId: String, itemId: String, type: String): String? =
@@ -46,4 +46,6 @@ class AndroidLocalMedia : LocalMediaSource {
 
     override fun savedItem(userId: String, itemId: String): String? =
         runCatching { File(DownloadSidecars.dir(userId, itemId), "item.json").takeIf { it.isFile }?.readText() }.getOrNull()
+
+    override fun scrubSheet(userId: String, itemId: String, sheet: Int): ByteArray? = DownloadSidecars.scrubSheetBytes(userId, itemId, sheet)
 }

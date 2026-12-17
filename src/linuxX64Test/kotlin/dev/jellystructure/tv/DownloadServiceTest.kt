@@ -80,8 +80,11 @@ class DownloadServiceTest {
                         {"Type":"Subtitle","Index":2,"Codec":"subrip","Language":"eng","DisplayTitle":"English","IsTextSubtitleStream":true},
                         {"Type":"Subtitle","Index":3,"Codec":"subrip","Language":"dan","DisplayTitle":"Danish","IsTextSubtitleStream":true,"IsForced":true},
                         {"Type":"Subtitle","Index":4,"Codec":"hdmv_pgs_subtitle","Language":"fre","DisplayTitle":"French"}]"""
+                    // DEB-8864 — the film has preview sheets (two widths); the episode and the AV1 title have none.
+                    val trickplay = if (id == "film-jf") ""","Trickplay":{"src-$id":{"160":{"Width":160,"Height":90,"TileWidth":10,"TileHeight":10,"ThumbnailCount":600,"Interval":10000},
+                        "320":{"Width":320,"Height":180,"TileWidth":10,"TileHeight":10,"ThumbnailCount":600,"Interval":10000}}}""" else ""
                     call.respondText(
-                        """{"Id":"$id","Name":"Title $id","RunTimeTicks":${100 * 60_000L * 10_000},"MediaStreams":$streams,
+                        """{"Id":"$id","Name":"Title $id","RunTimeTicks":${100 * 60_000L * 10_000},"MediaStreams":$streams$trickplay,
                             "MediaSources":[{"Id":"src-$id","Container":"mkv","Size":$bytes,"MediaStreams":$streams}]}""",
                         ContentType.Application.Json,
                     )
@@ -187,6 +190,16 @@ class DownloadServiceTest {
         assertEquals("film-jf", t.item.jsonObject["card"]!!.jsonObject["id"]!!.jsonPrimitive.content)
         assertTrue(t.artwork.posterUrl!!.startsWith("/api/tv/image/film-jf/poster"), t.artwork.toString())
         assertNull(t.artwork.stillUrl)
+    }
+
+    @Test
+    fun `a ticket carries the cut of the title's preview sheets and none for a title without`() = rig("scrub") { service, _, on, _ ->
+        val t = service.start(on, DownloadStartRequest(itemId = "film-jf")).ok()
+        assertEquals(
+            dev.jellystructure.shared.tv.ScrubPreviews("/api/tv/previews/film-jf/src-film-jf/320/{sheet}.jpg", 320, 180, 10, 10, 600, 10_000),
+            t.scrubPreviews,
+        )
+        assertNull(service.start(on, DownloadStartRequest(itemId = "ep-jf")).ok().scrubPreviews)
     }
 
     @Test

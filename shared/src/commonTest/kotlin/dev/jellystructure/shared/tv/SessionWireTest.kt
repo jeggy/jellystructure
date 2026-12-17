@@ -24,6 +24,17 @@ class SessionWireTest {
         assertNull(t.scrubPreviews)
     }
 
+    // DEB-8864 (DEB-8849 FR-5) — a download ticket carries the descriptor too, additively: an older server's has none.
+    @Test fun aDownloadTicketFromAnOlderServerHasNoScrubPreviewsAndANewOneReadsThemBack() {
+        val old = lenient.decodeFromString(DownloadTicket.serializer(),
+            """{"kind":"file","quality":"original","url":"u","bytes":1,"expires_at":1,"item_kind":"movie","item":{}}""")
+        assertNull(old.scrubPreviews)
+        val t = lenient.decodeFromString(DownloadTicket.serializer(),
+            """{"kind":"file","quality":"original","url":"u","bytes":1,"expires_at":1,"item_kind":"movie","item":{},
+               "scrub_previews":{"url":"/api/tv/previews/i/s/320/{sheet}.jpg","width":320,"height":180,"columns":10,"rows":10,"count":19,"interval_ms":10000}}""")
+        assertEquals(ScrubPreviews("/api/tv/previews/i/s/320/{sheet}.jpg", 320, 180, 10, 10, 19, 10_000), t.scrubPreviews)
+    }
+
     @Test fun aScrubPreviewsDescriptorDecodesAndIgnoresAnUnknownKeyInsideIt() {
         val t = lenient.decodeFromString(StreamTicket.serializer(),
             """{"jellyfin_base_url":"http://x","access_token":"","item_id":"i","container":"mkv","direct_play":true,"hls_url":null,"expires_at":1,

@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 interface DownloadApi {
     suspend fun options(itemId: String, mediaSourceId: String?): DownloadOptions
     suspend fun start(request: DownloadStartRequest): DownloadTicket
+    /** DEB-8864 (DEB-8849 FR-5) — one preview sheet by the descriptor's `{sheet}` URL; null on any failure, never throws. */
+    suspend fun previewSheet(url: String, sheet: Int): ByteArray? = null
 }
 
 /** Stable id of one viewer's download: the engine's key, so two profiles on a phone never share one. */

@@ -34,6 +34,8 @@ class PlayerStoreLocalPlayTest {
         }
         override fun recordProgress(positionMs: Long) { progress += positionMs }
         override fun recordWatched() { watched += itemId }
+        /** DEB-8864 (DEB-8849 FR-5) — sheet 1 is saved, the others are not. */
+        override suspend fun scrubSheet(sheet: Int): ByteArray? = if (sheet == 1) byteArrayOf(1, 2, 3) else null
     }
 
     private fun <T> withServer(block: (TvApiClient, CopyOnWriteArrayList<String>) -> T): T {
@@ -72,6 +74,17 @@ class PlayerStoreLocalPlayTest {
         Thread.sleep(300)
         assertTrue(hits.isEmpty(), "no request at all: $hits")
         assertEquals(listOf("item-1"), local.watched, "markWatched is a queued write")
+        store.close()
+    }
+
+    @Test fun `DEB-8864 — a play from a download reads its preview sheets from the phone and the server is never asked`() = withServer { client, hits ->
+        val store = PlayerStore(client, local = Local())
+        val cut = dev.jellystructure.shared.tv.ScrubPreviews("file:///data/scrub-{sheet}.jpg", 320, 180, 10, 10, 250, 10_000)
+        val (saved, missing) = runBlocking { store.scrubSheet(cut, 1) to store.scrubSheet(cut, 0) }
+        assertEquals(listOf<Byte>(1, 2, 3), saved?.toList())
+        assertEquals(null, missing, "a sheet that was not saved shows the time only")
+        Thread.sleep(200)
+        assertTrue(hits.isEmpty(), "no request at all: $hits")
         store.close()
     }
 

@@ -149,6 +149,7 @@ class DownloadService(
             kind = kind, quality = quality, url = url, bytes = bytes, expiresAt = expiresAt,
             mediaSourceId = title.source?.id, subtitles = subtitles, artwork = title.artwork,
             itemKind = title.kind, seriesId = title.seriesJellyfinId, item = title.page,
+            scrubPreviews = playbackService.scrubPreviewsForDownload(title.detail, req.itemId, title.source?.id),   // DEB-8864 (DEB-8849 FR-5)
         )
     }
 

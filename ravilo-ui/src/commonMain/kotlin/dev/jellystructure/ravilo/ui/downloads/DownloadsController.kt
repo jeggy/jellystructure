@@ -5,6 +5,7 @@ import dev.jellystructure.shared.tv.DownloadStartRequest
 import dev.jellystructure.shared.tv.DownloadWaitReason
 import dev.jellystructure.shared.tv.CardPlayState
 import dev.jellystructure.shared.tv.TvApiError
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -96,6 +97,8 @@ class DownloadsController(
     private val saveItem: (String, String, String) -> Unit = { _, _, _ -> },
     /** DEB-4072 (FR-16) — what is saved beside each download, for an offline play. Null on a platform that cannot play one. */
     private val media: LocalMediaSource? = null,
+    /** DEB-8864 (DEB-8849 FR-5) — where a download keeps its preview sheets. Null on a platform that keeps none. */
+    private val previews: PreviewSheetStore? = null,
 ) {
     /** DEB-4891 (FR-9) — the series the viewer has unfolded on the Downloads page; lives as long as the app runs, never saved. */
     var openSeries: Set<String> = emptySet()
@@ -300,6 +303,7 @@ class DownloadsController(
             }
             override fun recordProgress(positionMs: Long) = recordOfflineProgress(itemId, positionMs)
             override fun recordWatched() = recordOfflineWatched(itemId)
+            override suspend fun scrubSheet(sheet: Int): ByteArray? = source.scrubSheet(u, itemId, sheet)
         }
     }
 
@@ -465,7 +469,7 @@ class DownloadsController(
             engine.remove(downloadId(u, id))
             library.remove(u, id)
             val key = downloadId(u, id)
-            renewals.remove(key); startFailures.remove(key); endWait(key); lastPercent.remove(key); renewedAt.remove(key)
+            renewals.remove(key); startFailures.remove(key); endWait(key); lastPercent.remove(key); renewedAt.remove(key); sheetRuns.remove(key)
         }
         refresh()
         if (itemIds.isNotEmpty()) watchFreedSpace()
@@ -521,7 +525,7 @@ class DownloadsController(
             when {
                 // A fresh ticket that gets nowhere (Running at the same percent, then rejected again) must not renew for ever:
                 // the count resets only when the download has made progress since the last renewal, or has finished.
-                p == DownloadPhase.Downloaded -> { renewals.remove(id); renewedAt.remove(id) }
+                p == DownloadPhase.Downloaded -> { renewals.remove(id); renewedAt.remove(id); saveSheetsOnce(id) }
                 p is DownloadPhase.Running && p.percent > (renewedAt[id] ?: -1) && renewedAt.containsKey(id) -> { renewals.remove(id); renewedAt.remove(id) }
                 p is DownloadPhase.Failed && isExpiredTicket(p.httpStatus) -> renew(id, p)
                 // A segment's 503 (or a copy the server ended for room) carries no reason; the first renewal's answer gives it one.
@@ -533,6 +537,32 @@ class DownloadsController(
             }
         }
         pump()
+    }
+
+    /** Downloads whose sheets were looked for in this run: a sheet that failed is asked for again the next time the app starts, not on every engine report. */
+    private val sheetRuns = HashSet<String>()
+
+    private fun saveSheetsOnce(id: String) {
+        if (previews == null || !sheetRuns.add(id)) return
+        scope.launch { saveSheets(downloadUserId(id), downloadItemId(id), previews) }
+    }
+
+    /**
+     * DEB-8864 (DEB-8849 FR-5) — after the file: each sheet the download's ticket named and the phone does not hold yet, one at a time. A sheet that
+     * cannot be fetched or written is left out and nothing else changes — never the download's state, never the next sheet.
+     */
+    private suspend fun saveSheets(u: String, itemId: String, store: PreviewSheetStore) {
+        val d = store.descriptor(u, itemId) ?: return
+        for (sheet in 0 until sheetCountOf(d)) {
+            if (store.hasSheet(u, itemId, sheet)) continue
+            val bytes = try { api.previewSheet(d.url, sheet) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
+            if (bytes == null || bytes.isEmpty()) continue
+            guardedSave { store.saveSheet(u, itemId, sheet, bytes) }
+        }
+    }
+
+    private suspend fun guardedSave(block: suspend () -> Unit) {
+        try { block() } catch (e: CancellationException) { throw e } catch (_: Throwable) { /* a sheet is a nicety: it never fails a download */ }
     }
 
     /** One pending renewal per waiting copy: the engine's emissions and the retry chain both ask for one, and two would ask the server twice per turn. */
@@ -649,6 +679,7 @@ class DownloadsController(
             )
         }
         endWait(downloadId(u, record.itemId))
+        ticket.scrubPreviews?.let { p -> previews?.let { guardedSave { it.saveDescriptor(u, record.itemId, p) } } }
         engine.enqueue(DownloadJob(downloadId(u, record.itemId), record, ticket, baseUrl()))
         // FR-15 — we are online right now: take the server's play state as the base an offline play's queued write is compared to later.
         val base = sync?.let { runCatching { it.playstate(listOf(record.itemId))[record.itemId].toServerPlay() }.getOrNull() }

@@ -61,6 +61,9 @@ data class DownloadTicket(
     @SerialName("item_kind") val itemKind: String,
     @SerialName("series_id") val seriesId: String? = null,
     val item: JsonElement,
+    /** DEB-8864 (DEB-8849 FR-5) — the cut of the title's preview sheets, as a play ticket carries it, so the phone can save the sheets beside the file.
+     *  Null when the title has none and from an older server; an older phone ignores the key. Additive. */
+    @SerialName("scrub_previews") val scrubPreviews: ScrubPreviews? = null,
 )
 
 /** One text subtitle track, as WebVTT. */

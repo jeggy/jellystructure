@@ -27,6 +27,7 @@ private object RaviloDownloads {
             requireNotNull(client) { "no api" }.getDownloadOptions(itemId, mediaSourceId)
         override suspend fun start(request: DownloadStartRequest): DownloadTicket =
             requireNotNull(client) { "no api" }.startDownload(request)
+        override suspend fun previewSheet(url: String, sheet: Int): ByteArray? = client?.previewSheet(url, sheet)
     }
 
     /** DEB-4072 (FR-13, FR-15) — the outbox's three calls and a title's page, on whatever client is current. */
@@ -60,6 +61,7 @@ private object RaviloDownloads {
             outbox = ProgressOutbox(AndroidDownloadIndexStorage("outbox")),
             saveItem = { u, id, text -> DownloadSidecars.saveItem(u, id, text) },
             media = AndroidLocalMedia(),
+            previews = AndroidPreviewSheetStore(),
         ).also { controller = it }
     }
 }

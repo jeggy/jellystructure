@@ -1205,6 +1205,16 @@ class PlaybackService(
     }
 
     /**
+     * DEB-8864 (DEB-8849 FR-5) — the descriptor a download ticket carries: the cut a play of the same source would be offered, so the phone
+     * can save its sheets. A download is no play: nothing is logged and no scrub session is opened. The cut is remembered for the sheet route.
+     */
+    fun scrubPreviewsForDownload(detail: JellyfinItemDetail?, jellyfinId: String, mediaSourceId: String?): ScrubPreviews? {
+        val pick = pickScrubPreview(detail, mediaSourceId) ?: return null
+        scrubPreviews?.note(jellyfinId, pick.source, pick.width, pick.info)
+        return pick.toWire(jellyfinId)
+    }
+
+    /**
      * DEB-5849 (FR-3) — one preview sheet of [jellyfinId]'s [source] at [width], or null (the route answers 404): the title is not
      * visible to [device], the media server made no such sheets, or [sheet] is past the last one. The same visibility gate as a start.
      */
