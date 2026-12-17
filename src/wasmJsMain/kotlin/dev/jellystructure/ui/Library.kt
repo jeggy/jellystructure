@@ -16,6 +16,7 @@ import dev.jellystructure.observeSections
 import dev.jellystructure.jobs.JobEvent
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.model.mediaKindFromParam
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.CoroutineScope
@@ -119,7 +120,7 @@ private fun parseLibraryUrl() {
         ?.let { dev.jellystructure.decodeURIComponent(it) }
         ?.takeIf { it.isNotBlank() }
 
-    libKind          = param("kind")?.let { runCatching { MediaKind.valueOf(it) }.getOrNull() }
+    libKind          = param("kind")?.let { mediaKindFromParam(it) }
     libFilter        = param("filter")
     libSearch        = param("search")
     libSort          = param("sort")

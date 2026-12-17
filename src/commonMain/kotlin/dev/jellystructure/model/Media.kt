@@ -5,6 +5,14 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class MediaKind { MOVIE, TV_SHOW, MUSIC_VIDEO }
 
+/** DEB-8946 (FR-285-9): reads a `kind` URL parameter — the enum names the Library writes, and the Dashboard's `movie` / `series`. */
+fun mediaKindFromParam(s: String): MediaKind? = when (s.lowercase()) {
+    "movie" -> MediaKind.MOVIE
+    "series", "tv_show" -> MediaKind.TV_SHOW
+    "music_video" -> MediaKind.MUSIC_VIDEO
+    else -> null
+}
+
 /** DEB-6462 (FR-1): which of the two things an age set in jellystructure is — decided by the server when it is saved. */
 @Serializable
 enum class AgeSetKind {
