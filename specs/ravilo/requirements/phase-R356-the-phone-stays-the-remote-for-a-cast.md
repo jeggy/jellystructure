@@ -364,3 +364,68 @@ while the SDK has no media status, or says `LOADING` or `BUFFERING`. A `status` 
 last known stands. The table is in
 [`radio-plays-beside-the-live-channels-and-on-music-home.md`](radio-plays-beside-the-live-channels-and-on-music-home.md),
 FR-11's amendment of the same date. Songs and films are unchanged.
+
+## Amendment 2026-12-17 — the card also mirrors a play this phone started through the server (DEB-8851)
+
+> Owner, 2026-12-17 (DEB-8851): *"When streaming on stue tv. I cant just press pause from my phone android
+> notification. This was supported once, but is gone now."*
+
+**What changed under this spec (read from `main` at `41144c31f`).** FR-R356-1 gives the card to a **Cast session**
+only: `CastSessionRemote.start` is called from `CastSenderAndroid.attach` alone, and its card reads the Google Cast
+sender's `link`/`status`. Two later roads start a film on a Ravilo TV app with no Cast session at all, so no card is
+made and nothing keeps the phone alive to receive one:
+- **R370's *Play on…*** shows a Ravilo TV app and its own Cast route as one row when the names match, and *prefers the
+  app while its socket is open* (R370 item 4). A tap on that row is `PlayOnStore.start` (or `SessionRemote.move` for a
+  session already playing here): the server commands the TV over its events socket, and the phone opens the session's
+  remote (`SessionRemote`, R369) — no link, no card.
+- **R265's paired screen** (`ScreenSender`, `castOnScreen`): a link to the TV through `/api/remote`, never mirrored.
+
+Before R370 (2026-10-04) the Stue TV was reached through its Cast route, which is the card the owner remembers. Since
+then a TV with Ravilo on screen is always the server road, and with Ravilo as the TV's home screen (DEB-4910) Ravilo is
+nearly always on screen.
+
+**FR-R356-16 — One card for every play this phone started, whatever road it took.** The card of FR-R356-1 (Ravilo's
+Media3 session in `RaviloMusicService`, a `CastRemotePlayer`) also mirrors:
+- (a) a **session this app started** through the server on another place — the session `PlayOnStore.start` answered
+  with — and a session this app **moved** from itself to another place (*Move to…*, R372);
+- (b) a **paired screen this app linked** (`ScreenSender`, R265).
+
+It does not mirror someone else's session, or one this app only opened (one-remote's *not in scope: a lock-screen card
+for a playback this phone did not start* stands). The card stays this play's until the session ends, moves to this
+phone (then it is the phone's own player, FR-R356-5), is stopped, or is replaced by a newer play this app started
+(the newest wins: one card). It does not depend on the remote screen being open: closing the remote, or leaving the
+app, keeps the card.
+
+The card is built from what the remote already reads (`SessionDetail` for (a), the screen's `CastRemoteStatus` for
+(b)): title and kicker (an episode's series line as the remote draws it), the item's picture made absolute, length,
+place, playing/paused, and the volume when the place reports one (`SessionDetail.volume` null = no volume control on
+the card, the session's playback type stays remote). FR-R356-4's one-item-per-play rule applies.
+
+**FR-R356-17 — Its controls go through the server.** ⏯, seek, −10 s / +30 s, next (when the place offers it) and **Stop**
+(`cast.stop_room`) call exactly what the remote's buttons call: `SessionRemote.command` with R369's revision rule for
+(a), `ScreenSender`'s `/api/remote` command for (b). A control the place does not offer (`SessionDetail.ops`) is absent
+from the card (one-remote FR-5.3). They are plain HTTPS calls, so they work with the phone locked. A command the server
+refuses (`409 stale`) redraws from the answer; `unreachable` leaves the card on the last reported state — never a
+state the place did not report (FR-R356-7).
+
+**FR-R356-18 — Alive while it mirrors, and the state keeps coming.** FR-R356-2 applies unchanged: the service is
+foreground (type `mediaPlayback`) while the place reports playing or buffering and for 10 minutes after a pause. For
+the same span the events socket is held off screen (R354's `MediaSocketHold`, fed by the mirrored play as it is by
+the phone's own music; amends R293 FR-R293-1 for this case only) and the session stays **attached** (`attach_session`),
+so `session_detail` keeps reaching the card. After that the socket and the attachment drop as today; a press on the
+card still works (FR-R356-17) and the answer redraws it.
+
+**Not in scope:** a card on a phone for a play started on the TV itself or by another device. That needs the phone to
+learn of a play while it holds no connection (R293), which is a push channel this stack does not have.
+
+**Acceptance (amendment).** On the Pixel with Ravilo on the Stue TV's screen:
+1. *Play on… → Stue TV* for a film: the phone's shade and lock screen show one Ravilo card with the film, its picture
+   and place. Locked for 5 minutes: ⏯ on the card pauses the TV and plays it again, within ~2 s each, and the card's
+   glyph follows the TV.
+2. The same with the remote closed and Ravilo swiped to another app, and after a *Move to… Stue TV* from the phone.
+3. The card's **Stop** stops the TV; the card goes. Stopping on the TV with its own remote: the card goes.
+4. A play started on the TV with the TV's remote, and someone else's play: no card on the phone.
+5. A Chromecast or speaker cast keeps today's card (acceptance 1–8 above); one card at a time.
+
+Unit-tested in commonMain where the decision lives (which plays the card mirrors, the newest wins, the hold), and the
+card's commands in `CastRemotePlayerTest` (Robolectric) against a fake session/screen sender.
