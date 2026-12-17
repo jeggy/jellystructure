@@ -227,6 +227,7 @@ data class TrackFacets(
     val audioLanguages: List<TrackFacetItem> = emptyList(),
     val audioCodecs: List<TrackFacetItem> = emptyList(),
     val trackTitles: List<TrackFacetItem> = emptyList(),
+    val subtitleLanguages: List<TrackFacetItem> = emptyList(),   // DEB-8861 (FR-4)
 )
 
 @Serializable
@@ -257,6 +258,7 @@ data class NarrowedFacets(
     val franchises: List<TrackFacetItem> = emptyList(),   // DEB-2837 (FR-5)
     val metadataLanguages: List<TrackFacetItem> = emptyList(),
     val jellyfinCollections: List<TrackFacetItem> = emptyList(),   // DEB-7144 (FR-5)
+    val subtitleLanguages: List<TrackFacetItem> = emptyList(),   // DEB-8861 (FR-4)
 )
 
 @Serializable

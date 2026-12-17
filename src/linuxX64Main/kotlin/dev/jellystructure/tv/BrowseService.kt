@@ -165,6 +165,7 @@ class BrowseService(
                 genreIds = GenreCatalog.displayIds(item),
                 sizeBytes = item.sizeBytes(),   // Phase 268 (FR-268-7)
                 audioLanguages = item.audioLanguages(),
+                subtitleLanguages = dev.jellystructure.subtitles.SubtitleLanguages.of(item),   // DEB-8861 (FR-3)
                 quality = item.qualityLabel(),
                 people = (item.cast + item.crew).map { it.tmdbId }.distinct().take(60),   // R325 (FR-R325-4)
                 channels = channels.filter { ch -> ConditionEvaluator.kindAdmits(item, ch.mediaKind) && ConditionEvaluator.matches(item, ch.effectiveQuery(), heroIds, cascade, configStore.current.metadata.ageRatingMap, collections) }.map { it.id },

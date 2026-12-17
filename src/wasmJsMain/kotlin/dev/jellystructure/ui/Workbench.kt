@@ -175,6 +175,7 @@ internal fun groupSummary(g: WbGroup, top: Boolean): String {
 private val WB_GROUPS = listOf(
     "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "age" to "Age", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "franchise" to "Franchise", "media_item" to "Media item", "jellyfin_collection" to "Jellyfin collection"),
     "Audio track" to listOf("audio_language" to "Audio language", "audio_codec" to "Audio codec", "track_title" to "Audio track title"),
+    "Subtitle track" to listOf("subtitle_language" to "Subtitle language"),   // DEB-8861 (DEB-8848, FR-4)
     "People" to listOf("cast_crew" to "Cast or crew"),
     "Ravilo layout" to listOf("hero_item" to "Hero item"),
 )
@@ -427,6 +428,7 @@ private fun wbItemsFor(facet: String): List<TrackFacetItem> {
         "tag" -> n?.tags ?: wbMeta?.tags ?: emptyList()
         "age_rating" -> n?.ageRatings ?: wbMeta?.ageRatings ?: emptyList()
         "audio_language" -> (n?.audioLanguages ?: wbTrack?.audioLanguages ?: emptyList()) + TrackFacetItem("untagged", 0)
+        "subtitle_language" -> (n?.subtitleLanguages ?: wbTrack?.subtitleLanguages ?: emptyList()) + TrackFacetItem("untagged", 0)   // DEB-8861 (FR-4)
         "audio_codec" -> n?.audioCodecs ?: wbTrack?.audioCodecs ?: emptyList()
         "track_title" -> n?.trackTitles ?: wbTrack?.trackTitles ?: emptyList()
         "hero_item" -> listOf(TrackFacetItem("featured", 0), TrackFacetItem("not_featured", 0))

@@ -64,6 +64,8 @@ object ConditionEvaluator {
         val tags: Set<String>,
         val audioLanguages: Set<String>,
         val audioCodecs: Set<String>,
+        // DEB-8861 (FR-1, FR-2, FR-4) — every qualifying subtitle language across all episodes, in the FR-2 form; "untagged" for a blank tag.
+        val subtitleLanguages: Set<String>,
         val ageRating: Set<String>,
         val castCrew: Set<String>,
         // DEB-2837 (FR-5) — the TMDB collection id of a film, as a one-element set; empty for a series.
@@ -94,6 +96,7 @@ object ConditionEvaluator {
                     tags           = item.tags.mapTo(HashSet()) { TaxonomyKey.key(it) },
                     audioLanguages = audio.mapTo(HashSet()) { it.language?.lowercase() ?: "untagged" },
                     audioCodecs    = audio.mapTo(HashSet()) { it.codec.lowercase() },
+                    subtitleLanguages = dev.jellystructure.subtitles.SubtitleLanguages.valuesOf(item),
                     ageRating      = setOfNotNull(resolvedCode?.lowercase()),
                     castCrew       = (item.cast + item.crew).mapTo(HashSet()) { it.tmdbId.toString() },
                     franchise      = setOfNotNull(item.franchiseId()),
@@ -135,6 +138,8 @@ object ConditionEvaluator {
             "tag"            -> setMatch(facets.tags, taxoVals, c.op)
             "audio_language" -> setMatch(facets.audioLanguages, vals, c.op)
             "audio_codec"    -> setMatch(facets.audioCodecs, vals, c.op)
+            // DEB-8861 (FR-2, FR-4) — compared by the normalised code, so a condition saved as `dan` matches a `da` track.
+            "subtitle_language" -> setMatch(facets.subtitleLanguages, c.values.map { dev.jellystructure.subtitles.SubtitleLanguages.normalize(it) }, c.op)
             "age_rating"     -> setMatch(facets.ageRating, vals, c.op)
             "cast_crew"      -> setMatch(facets.castCrew, vals, c.op)
             "franchise"      -> setMatch(facets.franchise, vals, c.op)

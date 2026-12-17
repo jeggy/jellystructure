@@ -95,6 +95,7 @@ private var libGenres: List<String> = emptyList()
 private var libAudioLangs: List<String> = emptyList()
 private var libTrackTitle: String? = null
 private var libAudioCodec: String? = null
+private var libSubtitleLangs: List<String> = emptyList()   // DEB-8861 (DEB-8848, FR-4) — `subLang=`, the Subtitles chip
 private var libUntaggedAudio: Boolean = false
 private var libTags: List<String> = emptyList()
 private var libMatch: String = "ALL"  // R74: "ALL" | "ANY"
@@ -130,6 +131,7 @@ private fun parseLibraryUrl() {
     libAudioLangs    = param("audioLang")?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
     libTrackTitle    = param("trackTitle")
     libAudioCodec    = param("audioCodec")
+    libSubtitleLangs = param("subLang")?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
     libUntaggedAudio = param("untaggedAudio") == "true"
     libTags          = param("tags")?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
     libMatch         = if (param("match") == "ANY") "ANY" else "ALL"
@@ -149,6 +151,7 @@ private fun updateLibraryUrl() {
         if (libAudioLangs.isNotEmpty()) add("audioLang=${libAudioLangs.joinToString(",")}")
         libTrackTitle?.let { add("trackTitle=${dev.jellystructure.encodeURIComponent(it)}") }
         libAudioCodec?.let { add("audioCodec=$it") }
+        if (libSubtitleLangs.isNotEmpty()) add("subLang=${libSubtitleLangs.joinToString(",")}")
         if (libUntaggedAudio) add("untaggedAudio=true")
         if (libStudios.isNotEmpty()) add("studios=${libStudios.joinToString(",") { dev.jellystructure.encodeURIComponent(it) }}")
         if (libNetworks.isNotEmpty()) add("networks=${libNetworks.joinToString(",") { dev.jellystructure.encodeURIComponent(it) }}")
@@ -393,7 +396,7 @@ private fun attachLibraryListeners(scope: CoroutineScope) {
         libSearch = null; libFilter = null
         libStudios = emptyList(); libNetworks = emptyList(); libGenres = emptyList()
         libTags = emptyList(); libAudioLangs = emptyList()
-        libTrackTitle = null; libAudioCodec = null; libUntaggedAudio = false
+        libTrackTitle = null; libAudioCodec = null; libUntaggedAudio = false; libSubtitleLangs = emptyList()
         libCoverageCond = null; libTracker = null; libQuery = null
         libKind = null; libSort = null; libMatch = "ALL"
         syncFilterUiToState(scope)
@@ -413,6 +416,7 @@ private fun updateActiveChips(scope: CoroutineScope? = null) {
         libGenres.forEach   { add(Triple("genre:$it",   "Genre",   it)) }
         libTags.forEach     { tag -> add(Triple("tag:$tag", "Tag", tag)) }
         libAudioLangs.forEach { lang -> add(Triple("lang:$lang", "Language", langDisplay(lang))) }
+        libSubtitleLangs.forEach { lang -> add(Triple("sub:$lang", "Subtitles", langDisplay(lang))) }
         libTrackTitle?.let  { add(Triple("title",   "Title",    it)) }
         libAudioCodec?.let  { add(Triple("codec",   "Codec",    codecDisplay(it))) }
         if (libUntaggedAudio) add(Triple("untagged", "Audio", "Untagged only"))
@@ -448,6 +452,7 @@ private fun updateActiveChips(scope: CoroutineScope? = null) {
                 key.startsWith("genre:")   -> libGenres   = libGenres   - key.removePrefix("genre:")
                 key.startsWith("tag:")     -> libTags = libTags - key.removePrefix("tag:")
                 key.startsWith("lang:") -> libAudioLangs = libAudioLangs - key.removePrefix("lang:")
+                key.startsWith("sub:")  -> libSubtitleLangs = libSubtitleLangs - key.removePrefix("sub:")
                 key == "title"          -> libTrackTitle = null
                 key == "codec"          -> libAudioCodec = null
                 key == "untagged"       -> {
@@ -488,7 +493,7 @@ private fun isQueryActive() =
     libSearch != null || libFilter != null || libKind != null ||
     libStudios.isNotEmpty() || libNetworks.isNotEmpty() || libGenres.isNotEmpty() ||
     libTags.isNotEmpty() || libAudioLangs.isNotEmpty() || libTrackTitle != null ||
-    libAudioCodec != null || libUntaggedAudio
+    libAudioCodec != null || libUntaggedAudio || libSubtitleLangs.isNotEmpty()
 
 private fun connectScanSocket(scope: CoroutineScope) {
     val proto = if (window.location.protocol == "https:") "wss" else "ws"
@@ -737,6 +742,7 @@ private fun libConditionsFromState(): List<WbCond> = buildList {
     val al = libAudioLangs + if (libUntaggedAudio) listOf("untagged") else emptyList()
     if (al.isNotEmpty()) add(WbCond("audio_language", "is_any_of", al.toMutableList()))
     libAudioCodec?.let { add(WbCond("audio_codec", "is_any_of", mutableListOf(it))) }
+    if (libSubtitleLangs.isNotEmpty()) add(WbCond("subtitle_language", "is_any_of", libSubtitleLangs.toMutableList()))   // DEB-8861 (FR-4)
     libTrackTitle?.let { add(WbCond("track_title", "contains", mutableListOf(it))) }
     // R87: the handed-off content_row gap condition joins the stack (grid + workbench see it).
     libCoverageCond?.let { add(WbCond(it.facet, it.op, it.values.toMutableList(), it.rows.toMutableList())) }
@@ -778,7 +784,7 @@ private fun wireLibraryWorkbench(scope: CoroutineScope) {
  *  coverage= used to carry on its own. */
 private fun applyWorkbenchToLibrary(query: ConditionGroup, include: String) {
     libStudios = emptyList(); libNetworks = emptyList(); libGenres = emptyList(); libTags = emptyList()
-    libAudioLangs = emptyList(); libUntaggedAudio = false; libAudioCodec = null; libTrackTitle = null
+    libAudioLangs = emptyList(); libUntaggedAudio = false; libAudioCodec = null; libTrackTitle = null; libSubtitleLangs = emptyList()
     libCoverageCond = null; libMatch = "ALL"
     val params = buildList {
         when (include) { "movies" -> add("kind=MOVIE"); "series" -> add("kind=TV_SHOW"); "musicvideos" -> add("kind=MUSIC_VIDEO") }

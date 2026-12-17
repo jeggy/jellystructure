@@ -1164,6 +1164,7 @@ class MediaStore(
         val langCounts = mutableMapOf<String, Int>()
         val codecCounts = mutableMapOf<String, Int>()
         val titleCounts = mutableMapOf<String, Int>()
+        val subLangCounts = mutableMapOf<String, Int>()   // DEB-8861 (FR-4) — titles per subtitle language, FR-1/FR-2 form
         for (item in items) {
             val audioTracks = item.allAudioTracks()
             val allTracks = if (item.kind == MediaKind.TV_SHOW) item.episodes.flatMap { it.tracks } else item.tracks
@@ -1175,6 +1176,7 @@ class MediaStore(
             for (lang in langs) langCounts[lang] = (langCounts[lang] ?: 0) + 1
             for (codec in codecs) codecCounts[codec] = (codecCounts[codec] ?: 0) + 1
             for (title in titles) titleCounts[title] = (titleCounts[title] ?: 0) + 1
+            for (lang in dev.jellystructure.subtitles.SubtitleLanguages.of(item)) subLangCounts[lang] = (subLangCounts[lang] ?: 0) + 1
         }
         return TrackFacets(
             audioLanguages = langCounts.entries.sortedByDescending { it.value }
@@ -1182,6 +1184,8 @@ class MediaStore(
             audioCodecs = codecCounts.entries.sortedByDescending { it.value }
                 .map { TrackFacetItem(it.key, it.value) },
             trackTitles = titleCounts.entries.sortedByDescending { it.value }
+                .map { TrackFacetItem(it.key, it.value) },
+            subtitleLanguages = subLangCounts.entries.sortedByDescending { it.value }
                 .map { TrackFacetItem(it.key, it.value) },
         )
     }
@@ -1398,6 +1402,7 @@ data class TrackFacets(
     val audioLanguages: List<TrackFacetItem>,
     val audioCodecs: List<TrackFacetItem>,
     val trackTitles: List<TrackFacetItem>,
+    val subtitleLanguages: List<TrackFacetItem> = emptyList(),   // DEB-8861 (FR-4) — value = FR-2 code, counted per title
 )
 
 data class MetaFacets(

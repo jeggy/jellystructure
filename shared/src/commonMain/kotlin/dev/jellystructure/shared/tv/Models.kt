@@ -651,6 +651,9 @@ data class BrowseCard(
     val card: MediaCard,
     val genres: List<String> = emptyList(),
     @SerialName("audio_languages") val audioLanguages: List<String> = emptyList(),
+    /** DEB-8861 (DEB-8848, FR-3) — the title's subtitle languages (not forced, offered; ISO 639-1 where one exists), distinct, first-seen
+     *  order. Additive; empty on an older server. Browse-only, like [audioLanguages]. */
+    @SerialName("subtitle_languages") val subtitleLanguages: List<String> = emptyList(),
     /** e.g. "4K HDR" / "1080p" / "720p" / "SD". Null when the item has no probed video track yet. */
     val quality: String? = null,
     /** Ravilo channel ids (`ChannelConfig.id`) this item currently belongs to. */
