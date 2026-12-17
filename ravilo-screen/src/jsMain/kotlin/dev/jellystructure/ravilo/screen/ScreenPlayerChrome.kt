@@ -24,3 +24,6 @@ internal const val CHROME_HIDE_MS = 3_600L
 /** The −10s and +30s controls and the media keys: Android TV's `SKIP_BACK_MS` and `SKIP_FWD_MS`. */
 internal const val SKIP_BACK_MS = 10_000L
 internal const val SKIP_FWD_MS = 30_000L
+
+/** DEB-8849 (FR-3) — a ◀◀/▶▶ scrub lands this long after the last key. */
+internal const val SCRUB_LAND_MS = 1_500L

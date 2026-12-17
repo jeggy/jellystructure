@@ -303,9 +303,67 @@ test.describe("DEB-5025 (FR-28–FR-30) — the Samsung player has Android TV's 
     await waitForAvplayCall(page, "pause", from);
     from = (await avplayCalls(page)).length;
     await tizenKey(page, "Unidentified", 417);               // the fast-forward key code, whatever its name
+    // DEB-8849 (FR-3) — it starts a scrub on the bar and lands once, 1.5 s later.
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
+    await expect(page.locator("#ov-seek"), "◀◀/▶▶ move the focus to the bar").toHaveClass(/\bfoc\b/);
     const seek = await waitForAvplayCall(page, "seekTo", from);
     expect(Number(seek.call[1])).toBeGreaterThanOrEqual(30_000);
-    await expect(page.locator("#ov-tracks"), "media keys leave the focus where it was").toHaveClass(/\bfoc\b/);
+    expect(await calls(page, "seekTo", from)).toHaveLength(1);
+  });
+
+  // DEB-8859 (DEB-8849, FR-3) — ◀◀/▶▶ scrub with the picture and land once, 1.5 s after the last key. The fake stream is 60 s long, so
+  // three ▶▶ (+90 s) end on the last tile, clamped to the duration.
+  test("three ▶▶ show the tile for +90 s and make one seek 1.5 s after the last; Enter lands at once; Back cancels", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await playing(page, request, "e2e-player-phone-8859-a");
+    let from = (await avplayCalls(page)).length;
+    for (let i = 0; i < 3; i++) await tizenKey(page, "MediaFastForward", 417);
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bfoc\b/);
+    await expect(page.locator("#ov-trick")).toHaveClass(/\bon\b/, { timeout: 15_000 });
+    const where = () => page.evaluate(() => getComputedStyle(document.getElementById("ov-trick-pic")!).backgroundPosition.replace(/-0px/g, "0px"));
+    expect(await page.locator("#ov-scrub").textContent(), "+90 s from the start is past the end of a 60 s stream").toBe("1:00");
+    expect(await where(), "the last tile of the sheet, 5 of 0..5").toBe(`${-5 * 320}px 0px`);
+    expect(await calls(page, "seekTo", from), "nothing seeks while the keys are coming").toHaveLength(0);
+    const seek = await waitForAvplayCall(page, "seekTo", from);
+    expect(Number(seek.call[1])).toBeGreaterThanOrEqual(59_000);
+    await page.waitForTimeout(2_000);
+    expect(await calls(page, "seekTo", from), "one seek for three presses").toHaveLength(1);
+    await expect(page.locator("#ov-seek")).not.toHaveClass(/\bscrub\b/);
+
+    // Enter lands at once, ahead of the timer.
+    from = (await avplayCalls(page)).length;
+    await tizenKey(page, "MediaRewind", 412);
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
+    await page.keyboard.press("Enter");
+    await waitForAvplayCall(page, "seekTo", from);
+    await page.waitForTimeout(2_000);
+    expect(await calls(page, "seekTo", from), "the timer does not seek a second time").toHaveLength(1);
+
+    // Back cancels: the scrub ends, nothing seeks, even after the 1.5 s.
+    from = (await avplayCalls(page)).length;
+    await tizenKey(page, "MediaRewind", 412);
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#ov-seek")).not.toHaveClass(/\bscrub\b/);
+    await page.waitForTimeout(2_200);
+    expect(await calls(page, "seekTo", from)).toHaveLength(0);
+  });
+
+  test("the title without sheets: ▶▶ shows the time only and lands once", async ({ page, request }) => {
+    test.setTimeout(150_000);
+    await playing(page, request, "e2e-player-phone-8859-b", "Sintel");
+    const from = (await avplayCalls(page)).length;
+    await tizenKey(page, "MediaFastForward", 417);
+    await tizenKey(page, "MediaFastForward", 417);
+    await expect(page.locator("#ov-seek")).toHaveClass(/\bscrub\b/);
+    await expect(page.locator("#ov-scrub")).toHaveText(/\d/);
+    await expect(page.locator("#ov-trick")).toBeHidden();
+    expect(await calls(page, "seekTo", from)).toHaveLength(0);
+    const seek = await waitForAvplayCall(page, "seekTo", from);
+    expect(Number(seek.call[1])).toBeGreaterThanOrEqual(59_000);
+    await page.waitForTimeout(2_000);
+    expect(await calls(page, "seekTo", from)).toHaveLength(1);
   });
 
   test("the focused Play keeps its glyph visible, and captions rise above the bar while it is up", async ({ page, request }) => {

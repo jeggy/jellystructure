@@ -187,6 +187,9 @@ private class Screen(private val serverUrl: String) {
     private var chromeUp = false
     private var chromeFocus = ChromeFocus.PLAY
     private var scrubMs: Long? = null
+        set(value) { field = value; if (value == null) { landJob?.cancel(); landJob = null } }   // every end of a scrub ends its landing timer too
+    /** DEB-8849 (FR-3) — the pending landing of a ◀◀/▶▶ scrub: [SCRUB_LAND_MS] after the last key, unless Enter, Play or Back came first. */
+    private var landJob: Job? = null
     /** DEB-5849 (FR-7) — the preview sheets of the ticket playing; nothing is fetched before the first scrub step. */
     private val scrubPreview = ScreenScrubPreview { previews, sheet -> api.previewSheet(previews.url, sheet) }
         .also { it.onChange = { if (chromeUp && scrubMs != null) paintChrome(full = false) } }
@@ -306,7 +309,7 @@ private class Screen(private val serverUrl: String) {
     private fun idle() {
         nextWarm.cancel()   // FR-36 — Back, a stop, Home, hiding the app and a refused start all end here: a viewer who leaves leaves nothing running
         qoe.end()   // FR-25 — the item's final report, whichever way it ended (Back, stop, the stream's end, hiding the app)
-        loaded = false; playing = false; buffering = false; itemId = null; title = null; kicker = null; artUrl = null; ticket = null; scrubPreview.release()
+        loaded = false; playing = false; buffering = false; itemId = null; title = null; kicker = null; artUrl = null; ticket = null; scrubPreview.release(); scrubMs = null   // DEB-8849 (FR-3) — a pending landing must not seek an idle player
         attempt = null; askingAgain = false; recovering = false; recoveredAt = null
         reopen = Reopen.NONE; reopenAsk = null
         startedFromTv = false
@@ -1586,12 +1589,12 @@ private class Screen(private val serverUrl: String) {
     private fun onTransportKey(e: KeyboardEvent): Boolean {
         val hidden = !chromeUp
         when {
-            isKey(e, "MediaPlayPause", "XF86PlayBack", 10252) -> { togglePlay(); showChrome() }
-            isKey(e, "MediaPlay", "XF86AudioPlay", 415) -> { backend.play(); showChrome() }
+            isKey(e, "MediaPlayPause", "XF86PlayBack", 10252) -> if (scrubMs != null) { commitScrub(); showChrome() } else { togglePlay(); showChrome() }   // DEB-8849 (FR-3) — Play lands a scrub at once
+            isKey(e, "MediaPlay", "XF86AudioPlay", 415) -> if (scrubMs != null) { commitScrub(); showChrome() } else { backend.play(); showChrome() }
             isKey(e, "MediaPause", "XF86AudioPause", 19) -> { backend.pause(); showChrome() }
             isKey(e, "MediaStop", "XF86AudioStop", 413) -> stopAndIdle()
-            isKey(e, "MediaRewind", "XF86AudioRewind", 412) -> { seekBy(-SKIP_BACK_MS); showChrome() }
-            e.key == "MediaFastForward" || e.keyCode == 417 -> { seekBy(SKIP_FWD_MS); showChrome() }   // 417 is Tizen's fast-forward, whatever name it arrives under
+            isKey(e, "MediaRewind", "XF86AudioRewind", 412) -> { scrubByKey(-SKIP_BACK_MS); showChrome() }
+            e.key == "MediaFastForward" || e.keyCode == 417 -> { scrubByKey(SKIP_FWD_MS); showChrome() }   // 417 is Tizen's fast-forward, whatever name it arrives under
             e.key == "MediaTrackNext" -> if (nextId != null) playNext() else showChrome()
             e.key == "Enter" -> when {
                 hidden -> { chromeFocus = ChromeFocus.PLAY; scrubMs = null; togglePlay(); showChrome() }   // R178, R350: OK acted as Play
@@ -1633,6 +1636,24 @@ private class Screen(private val serverUrl: String) {
     private fun togglePlay() { if (playing) backend.pause() else backend.play() }
     private fun seekBy(deltaMs: Long) { seekTo((backend.positionMs() + deltaMs).coerceAtLeast(0), forward = deltaMs >= 0) }
 
+    /**
+     * DEB-8849 (FR-3) — ◀◀ (−10 s) and ▶▶ (+30 s) start or move the bar's scrub from the playing position instead of seeking: the
+     * focus goes to the bar, `#ov-trick` shows the tile as on a ←/→ step, and the seek lands once, [SCRUB_LAND_MS] after the last key.
+     * An unknown duration has nothing to clamp to or draw, so the key seeks at once as it did.
+     */
+    private fun scrubByKey(deltaMs: Long) {
+        val dur = backend.durationMs()
+        if (dur <= 0) { seekBy(deltaMs); return }
+        chromeFocus = ChromeFocus.BAR
+        scrubMs = ((scrubMs ?: backend.positionMs()) + deltaMs).coerceIn(0, dur)
+        armLanding()
+    }
+
+    private fun armLanding() {
+        landJob?.cancel()
+        landJob = GlobalScope.launch { delay(SCRUB_LAND_MS); commitScrub() }
+    }
+
     private fun commitScrub() {
         val target = scrubMs ?: return
         scrubMs = null
@@ -1645,7 +1666,11 @@ private class Screen(private val serverUrl: String) {
         when (chromeFocus) {
             ChromeFocus.BAR -> {
                 val dur = backend.durationMs()
-                if (dur > 0) scrubMs = ((scrubMs ?: backend.positionMs()) + dir * scrubStepMs(dur)).coerceIn(0, dur)
+                if (dur > 0) {
+                    val landing = landJob != null   // a ◀◀/▶▶ scrub is pending: a step moves it and the 1.5 s count starts again (FR-1)
+                    scrubMs = ((scrubMs ?: backend.positionMs()) + dir * scrubStepMs(dur)).coerceIn(0, dur)
+                    if (landing) armLanding()
+                }
             }
             ChromeFocus.SKIP -> {}
             else -> {
