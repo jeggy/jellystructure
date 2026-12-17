@@ -140,3 +140,50 @@ The spec left the road to CAF open ("pick what works on the real bundle"). The b
   behave; it does not record a Chromecast. That CAF keeps one `mediaSessionId` and sends no `IDLE` across a queue item, and runs
   the LOAD interceptor for an item it enters, is **acceptance 4** (on device) — the docs are silent on both.
 - The queue's end stops its last song twice (`onFinished` and `musicEnded` each stop), as it did before this change.
+
+## Amendment 2026-12-17 — the device leg failed: CAF never took the armed song
+
+**What the speaker did** (QA on DEB-8104, 12-17: the Mac → the Gæsteværelse speaker, prod at a backend with
+`9d7da3b50`, a fresh receiver page). At the first song's natural end the receiver logged `finished END_OF_STREAM
+loading=0 state=IDLE`, then, 4 s later, `next: in session gave up: no LOAD came for the armed song` and `next: new load
+(error)`. No `next: in session` line. On the Pixel, `cast_rcn_media_session` went `NONE` and dropped off for about 5 s,
+then came back as a new post. So on a real speaker the road of FR-1 never ran, and **the first change of every cast now
+blinks for about 5 s instead of 1–2 s** (the 4 s wait plus today's load); every later change is today's 1–2 s blink,
+because the fallback switches the road off for the rest of the cast. That breaks the build's own promise that nothing
+gets worse.
+
+**The likely cause, not yet proven.** The CAF queueing guide says a default queue exists when the LOAD that starts the
+media carries `queueData`, or when the receiver loads with a local `PlayerManager#load`. A cast's first song comes from
+a sender's LOAD (the Mac's `OwnCastSender`, the phone, Play on…), and none of ours carries `queueData`. If that LOAD
+opens no queue, `QueueManager.insertItems` has nothing to insert into, and the song ends `IDLE` as seen. The CI model
+(`helpers/cast-receiver.ts`) accepts `insertItems` unconditionally, so it could not catch this. The receiver's own
+fallback load *is* a local load, but the road was already off by then, so the device leg never tried the case that may
+work. A second possible cause, that CAF's move into a queue item does not go through the LOAD interceptor, is not ruled
+out either: the device leg captured no `MEDIA_STATUS` frames and no receiver-side log.
+
+**Requirements added** (FR-1..FR-5 stand):
+
+**FR-6 — CAF holds a queue from the cast's first song.** A sender's music LOAD that the receiver takes (`interceptMusic`)
+leaves CAF with a queue whose current item is that song, by giving the request `queueData` with that one item, or by
+an equivalent the framework accepts. The receiver checks it when it arms: if `getQueueManager().getItems()` does not
+hold the armed item after the current one, the arm has failed.
+
+**FR-7 — A change the framework does not take costs no more than today's blink.** At a song's natural end with a song
+armed, the receiver checks CAF's queue at once. If the armed item is not the item after the current one, it loads the
+next song without waiting (`next: new load (error)`). If the item is there, it waits **at most 1 s** for CAF's LOAD,
+not 4 s. A jump (next, previous, a pick) waits at most 1 s too. The road is switched off for the rest of the cast only
+when CAF held the item and still did not move to it. An arm that never reached CAF's queue is tried again on the next
+song, since that song came from the receiver's own local load.
+
+**FR-8 — The log can tell the causes apart.** At each arm and at each natural end with a song armed, the receiver notes
+CAF's queue once: the number of items, the current item's id, and whether the armed id is in it. For example: `next:
+queue items=2 current=7 armed=8 held=true`. At a change it also notes the `mediaSessionId` before and after.
+
+**FR-9 — The CI model fails the way the device did.** `helpers/cast-receiver.ts` refuses `insertItems` (no queue) after a
+sender LOAD without `queueData`, and accepts it after a LOAD with `queueData` or a local load. The in-session e2e spec
+covers both paths. It also covers the FR-7 bound: a refused arm falls back at the song's end with no wait.
+
+**Acceptance 4, amended.** The device leg also captures the speaker's own side: the receiver's log channel (the FR-8 and
+FR-5 lines) and `MEDIA_STATUS` frames carrying `mediaSessionId` and `currentItemId`. It runs **two** natural changes in
+one cast. A leg with no phone and no Mac (a host-side Cast sender plus the log-channel observer, as on DEB-5017) can
+prove the receiver half. The Pixel's card is the owner's symptom, so a phone leg still closes the task.
