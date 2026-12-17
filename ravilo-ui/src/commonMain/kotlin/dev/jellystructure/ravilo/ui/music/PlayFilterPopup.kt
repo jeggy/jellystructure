@@ -345,8 +345,8 @@ internal class AlbumPick(val row: AlbumPlayRow)
 internal fun albumRowLabelKey(row: AlbumPlayRow): String = when (row) {
     AlbumPlayRow.PLAY -> "ed.play_album"
     AlbumPlayRow.SHUFFLE -> "music.shuffle"
-    AlbumPlayRow.PLAY_EXTRAS -> "ed.play_extras"
-    AlbumPlayRow.SHUFFLE_EXTRAS -> "ed.shuffle_extras"
+    AlbumPlayRow.PLAY_OFFICIAL -> "ed.play_no_extras"
+    AlbumPlayRow.SHUFFLE_OFFICIAL -> "ed.shuffle_no_extras"
 }
 
 /**

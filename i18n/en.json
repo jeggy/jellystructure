@@ -1466,6 +1466,8 @@
   "ed.play_album": {"text": "Play album", "note": "R373 — the album page's primary button and the first item of its ▾ menu: the official album."},
   "ed.play_extras": {"text": "Play album + extras", "note": "R373 — the second ▾ item: the official album, then the extras, then the B-sides (305 Q3)."},
   "ed.shuffle_extras": {"text": "Shuffle + extras", "note": "DEB-2254 — the album ▾ menu's fourth row: the extended order (official, extras, B-sides), shuffled."},
+  "ed.play_no_extras": {"text": "Play album – without extras", "note": "DEB-8904 — the album ▾ menu's third row: the official songs only, in order. Play album itself now plays the extras too."},
+  "ed.shuffle_no_extras": {"text": "Shuffle – without extras", "note": "DEB-8904 — the album ▾ menu's fourth row: the official songs only, shuffled."},
   "ed.sub_album": "{n} songs · the official order",
   "ed.sub_extras": "{n} songs · extras, then the B-sides",
   "ed.extras": "Extras",

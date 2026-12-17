@@ -103,22 +103,22 @@ class MusicAlbumEditionsTest {
         rule.waitForIdle()
     }
 
-    @Test fun the_main_part_plays_the_official_album_whatever_an_older_build_stored() {
+    @Test fun the_main_part_plays_the_extended_order_whatever_an_older_build_stored() {
         MusicDeviceStore.put("album_pick", "kw")   // the retired pick: ignored
         render(KiteWeather.detail())
         rule.onNodeWithTag("album-play").performClick()
         rule.waitForIdle()
-        assertEquals((1..11).map { "kw-$it" }, played.last().first); assertEquals(false, played.last().second)
+        assertEquals(25, played.last().first.size); assertEquals(false, played.last().second)
         rule.onNodeWithText("Play album").assertExists()
-        assertTrue(rule.onAllNodesWithText("Play album + extras").fetchSemanticsNodes().isEmpty(), "the button never relabels")
+        assertTrue(rule.onAllNodesWithText("Play album – without extras").fetchSemanticsNodes().isEmpty(), "the button never relabels")
     }
 
     @Test fun an_album_with_editions_has_four_rows_with_no_subtitles_and_no_tick() {
         render(KiteWeather.detail())
         openPlayMenu()
-        for (row in listOf("play", "shuffle", "play_extras", "shuffle_extras")) rule.onNodeWithTag("album-row-$row").assertExists()
-        rule.onNodeWithText("Shuffle + extras").assertExists()
-        rule.onNodeWithText("Play album + extras").assertExists()
+        for (row in listOf("play", "shuffle", "play_official", "shuffle_official")) rule.onNodeWithTag("album-row-$row").assertExists()
+        rule.onNodeWithText("Shuffle – without extras").assertExists()
+        rule.onNodeWithText("Play album – without extras").assertExists()
         assertTrue(rule.onAllNodesWithText("the official order", substring = true).fetchSemanticsNodes().isEmpty(), "no subtitles")
         assertTrue(rule.onAllNodesWithText("then the B-sides", substring = true).fetchSemanticsNodes().isEmpty(), "no subtitles")
     }
@@ -126,16 +126,16 @@ class MusicAlbumEditionsTest {
     @Test fun each_row_starts_playback_and_nothing_is_remembered() {
         render(KiteWeather.detail())
         val official = (1..11).map { "kw-$it" }
-        openPlayMenu(); rule.onNodeWithTag("album-row-play_extras").performClick(); rule.waitForIdle()
+        openPlayMenu(); rule.onNodeWithTag("album-row-play").performClick(); rule.waitForIdle()
         assertEquals(25, played.last().first.size); assertEquals(false, played.last().second)
-        openPlayMenu(); rule.onNodeWithTag("album-row-shuffle_extras").performClick(); rule.waitForIdle()
-        assertEquals(25, played.last().first.size); assertEquals(true, played.last().second)
         openPlayMenu(); rule.onNodeWithTag("album-row-shuffle").performClick(); rule.waitForIdle()
+        assertEquals(25, played.last().first.size); assertEquals(true, played.last().second)
+        openPlayMenu(); rule.onNodeWithTag("album-row-shuffle_official").performClick(); rule.waitForIdle()
         assertEquals(official, played.last().first); assertEquals(true, played.last().second)
-        // After an extras pick the main part still plays the official album.
-        openPlayMenu(); rule.onNodeWithTag("album-row-play_extras").performClick(); rule.waitForIdle()
+        // After a without-extras pick the main part still plays the extended order.
+        openPlayMenu(); rule.onNodeWithTag("album-row-play_official").performClick(); rule.waitForIdle()
         rule.onNodeWithTag("album-play").performClick(); rule.waitForIdle()
-        assertEquals(official, played.last().first); assertEquals(false, played.last().second)
+        assertEquals(25, played.last().first.size); assertEquals(false, played.last().second)
         assertEquals(null, MusicDeviceStore.get("album_pick"), "nothing is stored")
     }
 
@@ -144,10 +144,10 @@ class MusicAlbumEditionsTest {
         val d = KiteWeather.detail()
         render(d)
         openPlayMenu()
-        for (label in listOf("Play album", "Shuffle", "Play album + extras", "Shuffle + extras")) rule.onNodeWithContentDescription("Choose songs, $label").assertExists()
-        rule.onNodeWithTag("album-filter-shuffle_extras").performClick()
+        for (label in listOf("Play album", "Shuffle", "Play album – without extras", "Shuffle – without extras")) rule.onNodeWithContentDescription("Choose songs, $label").assertExists()
+        rule.onNodeWithTag("album-filter-shuffle_official").performClick()
         rule.waitForIdle()
-        val set = albumPlayFor(d, AlbumPlayRow.SHUFFLE_EXTRAS).first
+        val set = albumPlayFor(d, AlbumPlayRow.SHUFFLE_OFFICIAL).first
         rule.onNodeWithTag("filter-count", useUnmergedTree = true).assertTextEquals("${set.size} of ${set.size} songs")
         rule.onNodeWithTag("filter-button").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.waitUntil(5_000) { played.isNotEmpty() }
@@ -163,8 +163,8 @@ class MusicAlbumEditionsTest {
         assertEquals(KiteWeather.detail().tracks.map { it.id }, played.last().first)
         openPlayMenu()
         rule.onNodeWithTag("album-row-play").assertExists(); rule.onNodeWithTag("album-row-shuffle").assertExists()
-        assertTrue(rule.onAllNodesWithTag("album-row-play_extras").fetchSemanticsNodes().isEmpty())
-        assertTrue(rule.onAllNodesWithTag("album-row-shuffle_extras").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithTag("album-row-play_official").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithTag("album-row-shuffle_official").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun the_dots_hold_add_to_playlist_for_the_official_albums_songs() {

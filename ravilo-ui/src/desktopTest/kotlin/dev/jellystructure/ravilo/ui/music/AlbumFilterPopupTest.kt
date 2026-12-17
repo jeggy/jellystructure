@@ -59,13 +59,13 @@ class AlbumFilterPopupTest {
         played.clear()
         page(detail, Store())
         onNodeWithTag("album-play-more").performClick()
-        for ((row, label) in listOf("play" to "Play album", "shuffle" to "Shuffle", "play_extras" to "Play album + extras", "shuffle_extras" to "Shuffle + extras")) {
+        for ((row, label) in listOf("play" to "Play album", "shuffle" to "Shuffle", "play_official" to "Play album – without extras", "shuffle_official" to "Shuffle – without extras")) {
             onNodeWithTag("album-row-$row").assertExists()
             onNodeWithTag("album-filter-$row").assertExists()
             onNode(hasContentDescription("Choose songs, $label")).assertExists()
         }
-        onNodeWithTag("album-row-play_extras").performClick()
-        assertEquals(listOf("o1", "o2", "o3", "o4", "e1", "b1"), played.single().first, "D2: a plain tap plays everything")
+        onNodeWithTag("album-row-play").performClick()
+        assertEquals(listOf("o1", "o2", "o3", "o4", "e1", "b1"), played.single().first, "a plain tap on Play album plays the extended order")
         assertEquals(0, onAllNodesWithTag("filter-popup").fetchSemanticsNodes().size)
     }
 
@@ -74,17 +74,17 @@ class AlbumFilterPopupTest {
         onNodeWithTag("album-play-more").performClick()
         onNodeWithTag("album-filter-play").assertExists()
         onNodeWithTag("album-filter-shuffle").assertExists()
-        assertEquals(0, onAllNodesWithTag("album-filter-play_extras").fetchSemanticsNodes().size)
+        assertEquals(0, onAllNodesWithTag("album-filter-play_official").fetchSemanticsNodes().size)
     }
 
     @Test fun `the popup's set is what albumPlayFor gives that row, and Play queues the filtered set and remembers under album id`() = runComposeUiTest {
         played.clear()
         val store = Store().apply { memory.write("artist:alb", setOf("remix")) }
         page(detail, store)
-        val withExtras = albumPlayFor(detail, AlbumPlayRow.PLAY_EXTRAS).first
+        val withExtras = albumPlayFor(detail, AlbumPlayRow.PLAY).first
         onNodeWithTag("album-play-more").performClick()
-        onNodeWithTag("album-filter-play_extras").performClick()
-        onNodeWithTag("filter-heading").assertTextEquals("Play album + extras")
+        onNodeWithTag("album-filter-play").performClick()
+        onNodeWithTag("filter-heading").assertTextEquals("Play album")
         // The first open is all ticked: the artist's choice under the same id is not this page's.
         onNodeWithTag("filter-count").assertTextEquals("${withExtras.size} of ${withExtras.size} songs")
         for (k in listOf("none", "live", "remix", "acoustic")) onNodeWithTag("filter-row-$k").assertExists()
@@ -100,7 +100,9 @@ class AlbumFilterPopupTest {
         played.clear()
         page(detail, Store())
         onNodeWithTag("album-play-more").performClick()
-        onNodeWithTag("album-filter-shuffle").performClick()
+        onNodeWithTag("album-filter-shuffle_official").performClick()
+        onNodeWithTag("filter-heading").assertTextEquals("Shuffle – without extras")
+        assertEquals(albumPlayFor(detail, AlbumPlayRow.SHUFFLE_OFFICIAL).first.size, 4)
         assertEquals(0, onAllNodesWithTag("filter-row-acoustic").fetchSemanticsNodes().size, "the B-side's type is not in the official album")
         onNodeWithTag("filter-count").assertTextEquals("4 of 4 songs")
         onNodeWithTag("filter-button").assertTextEquals("Shuffle")
@@ -117,7 +119,7 @@ class AlbumFilterPopupTest {
         val store = Store().apply { memory.write("album:alb", setOf("live", "none")) }
         page(detail, store)
         onNodeWithTag("album-play-more").performClick()
-        onNodeWithTag("album-filter-play").performClick()
+        onNodeWithTag("album-filter-play_official").performClick()
         onNodeWithTag("filter-count").assertTextEquals("1 of 4 songs")
         onNodeWithTag("filter-row-live").performClick()
         // Escape closes: nothing played, and the stored choice is as it was.

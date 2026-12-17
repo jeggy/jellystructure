@@ -32,28 +32,29 @@ fun albumQueue(d: MusicAlbumDetail, withExtras: Boolean): List<MusicTrackItem> {
 }
 
 /** A row of the split button's ▾ menu. Nothing is remembered: what a row does never depends on the last one picked. */
-enum class AlbumPlayRow { PLAY, SHUFFLE, PLAY_EXTRAS, SHUFFLE_EXTRAS }
+enum class AlbumPlayRow { PLAY, SHUFFLE, PLAY_OFFICIAL, SHUFFLE_OFFICIAL }
 
-/** The ▾ menu's rows, top to bottom. The extras group, after a separator, exists only when the album has a resolved extra or a B-side (FR-R373-2, 2026-12-10). */
+/** The ▾ menu's rows, top to bottom. The "– without extras" group, after a separator, exists only when the album has a resolved extra or a B-side (FR-R373-2, 2026-12-10). */
 fun albumPlayRows(d: MusicAlbumDetail): List<AlbumPlayRow> =
-    if (hasEditions(d) && (extraTracks(d).isNotEmpty() || d.bsideTracks.isNotEmpty())) listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE, AlbumPlayRow.PLAY_EXTRAS, AlbumPlayRow.SHUFFLE_EXTRAS)
+    if (hasEditions(d) && (extraTracks(d).isNotEmpty() || d.bsideTracks.isNotEmpty())) listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE, AlbumPlayRow.PLAY_OFFICIAL, AlbumPlayRow.SHUFFLE_OFFICIAL)
     else listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE)
 
-/** What a menu row (or the button's main part, which is [AlbumPlayRow.PLAY]) queues, and whether it shuffles it. */
+/**
+ * What a menu row (or the button's main part, which is [AlbumPlayRow.PLAY]) queues, and whether it shuffles it. *Play album* and
+ * *Shuffle* play the extended order; the "– without extras" rows play the official songs only (FR-R373-2, amended 2026-12-17, DEB-8904).
+ */
 fun albumPlayFor(d: MusicAlbumDetail, row: AlbumPlayRow): Pair<List<MusicTrackItem>, Boolean> = when (row) {
-    AlbumPlayRow.PLAY -> albumQueue(d, withExtras = false) to false
-    AlbumPlayRow.SHUFFLE -> albumQueue(d, withExtras = false) to true
-    AlbumPlayRow.PLAY_EXTRAS -> albumQueue(d, withExtras = true) to false
-    AlbumPlayRow.SHUFFLE_EXTRAS -> albumQueue(d, withExtras = true) to true
+    AlbumPlayRow.PLAY -> albumQueue(d, withExtras = true) to false
+    AlbumPlayRow.SHUFFLE -> albumQueue(d, withExtras = true) to true
+    AlbumPlayRow.PLAY_OFFICIAL -> albumQueue(d, withExtras = false) to false
+    AlbumPlayRow.SHUFFLE_OFFICIAL -> albumQueue(d, withExtras = false) to true
 }
 
 /**
- * A tap on a row plays from it inside the official album; a row outside it (an extra or a B-side) plays the extended
- * order from that row (dev review 3, with the pick always *Play album*). Returns the queue and the index to start at.
+ * A tap on a row plays the extended order from that row, an official song included (FR-R373-2, amended 2026-12-17, DEB-8904).
+ * On an unmatched album the extended queue is its tracks. Returns the queue and the index to start at.
  */
 fun queueForTap(d: MusicAlbumDetail, trackId: String): Pair<List<MusicTrackItem>, Int> {
-    val own = albumQueue(d, withExtras = false)
-    own.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { return own to it }
     val extended = albumQueue(d, withExtras = true)
     return extended to extended.indexOfFirst { it.id == trackId }.coerceAtLeast(0)
 }

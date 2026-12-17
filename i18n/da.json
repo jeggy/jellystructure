@@ -1391,6 +1391,8 @@
   "ed.play_album": "Afspil album",
   "ed.play_extras": "Afspil album + ekstra",
   "ed.shuffle_extras": "Bland + ekstra",
+  "ed.play_no_extras": "Afspil album – uden ekstra",
+  "ed.shuffle_no_extras": "Bland – uden ekstra",
   "ed.sub_album": "{n} sange · den officielle rækkefølge",
   "ed.sub_extras": "{n} sange · ekstra, så B-siderne",
   "ed.extras": "Ekstra",

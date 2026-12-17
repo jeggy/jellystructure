@@ -38,9 +38,11 @@ class AlbumPlayOrderTest {
         assertEquals((1..11).map { "kw-$it" } + "kw-12" + KiteWeather.bsides.map { it.id }, q.map { it.id })
     }
 
-    @Test fun a_tap_inside_the_official_album_plays_from_that_row() {
+    @Test fun a_tap_inside_the_official_album_plays_the_extended_order_from_that_row() {
         val (q, i) = queueForTap(d, "kw-5")
-        assertEquals(11, q.size); assertEquals(4, i)
+        assertEquals(25, q.size); assertEquals(4, i)
+        val (q11, i11) = queueForTap(d, "kw-11")
+        assertEquals(25, q11.size); assertEquals(10, i11)
     }
 
     @Test fun a_tap_on_an_extra_or_b_side_plays_the_extended_order_from_that_row() {
@@ -67,7 +69,7 @@ class AlbumPlayOrderTest {
     // DEB-2254 — one *Play album ▾* button (R373 amendment 2026-10-23).
 
     @Test fun an_album_with_editions_has_four_rows_and_a_plain_album_two() {
-        assertEquals(listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE, AlbumPlayRow.PLAY_EXTRAS, AlbumPlayRow.SHUFFLE_EXTRAS), albumPlayRows(d))
+        assertEquals(listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE, AlbumPlayRow.PLAY_OFFICIAL, AlbumPlayRow.SHUFFLE_OFFICIAL), albumPlayRows(d))
         assertEquals(listOf(AlbumPlayRow.PLAY, AlbumPlayRow.SHUFFLE), albumPlayRows(plain))
     }
 
@@ -87,12 +89,12 @@ class AlbumPlayOrderTest {
         val official = (1..11).map { "kw-$it" }
         val extended = official + "kw-12" + KiteWeather.bsides.map { it.id }
         fun play(row: AlbumPlayRow) = albumPlayFor(d, row).let { (q, shuffle) -> q.map { it.id } to shuffle }
-        assertEquals(official to false, play(AlbumPlayRow.PLAY))
-        assertEquals(official to true, play(AlbumPlayRow.SHUFFLE))
-        assertEquals(extended to false, play(AlbumPlayRow.PLAY_EXTRAS))
-        assertEquals(extended to true, play(AlbumPlayRow.SHUFFLE_EXTRAS))
+        assertEquals(extended to false, play(AlbumPlayRow.PLAY))
+        assertEquals(extended to true, play(AlbumPlayRow.SHUFFLE))
+        assertEquals(official to false, play(AlbumPlayRow.PLAY_OFFICIAL))
+        assertEquals(official to true, play(AlbumPlayRow.SHUFFLE_OFFICIAL))
         // Playing again after any row gives the same answer: nothing is remembered between calls.
-        assertEquals(official to false, play(AlbumPlayRow.PLAY))
+        assertEquals(extended to false, play(AlbumPlayRow.PLAY))
     }
 
     @Test fun a_plain_albums_rows_play_its_tracks() {

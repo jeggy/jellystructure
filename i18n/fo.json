@@ -1391,6 +1391,8 @@
   "ed.play_album": "Spæl fløguna",
   "ed.play_extras": "Spæl fløgu + eyka",
   "ed.shuffle_extras": "Blanda + eyka",
+  "ed.play_no_extras": "Spæl fløguna – uttan eyka",
+  "ed.shuffle_no_extras": "Blanda – uttan eyka",
   "ed.sub_album": "{n} løg · upprunaliga raðfylgjan",
   "ed.sub_extras": "{n} løg · eyka, síðan B-síðurnar",
   "ed.extras": "Eyka",

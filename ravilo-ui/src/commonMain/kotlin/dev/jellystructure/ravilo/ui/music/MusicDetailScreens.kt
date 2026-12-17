@@ -323,9 +323,9 @@ private fun SingleCardView(s: dev.jellystructure.shared.tv.MusicAlbumCard, width
 /**
  * R373 (FR-R373-2 point 3, amended 2026-10-23) and DEB-2254 (FR-6) — the album's one row of actions: *Play album ▾*, a
  * split button with the ⋯ beside it.
- * - The main part plays the official album and never relabels (the button says *Play album* on a plain album too).
- * - The ▾ menu: *Play album* · *Shuffle*, and on an album with editions a separator, then *Play album + extras* ·
- *   *Shuffle + extras*. The rows carry their icons only; nothing is ticked and nothing is remembered. Each row has a ⋯ at its
+ * - The main part plays the extended order (official → extras → B-sides) and never relabels (the button says *Play album* on a plain album too).
+ * - The ▾ menu: *Play album* · *Shuffle*, and on an album with editions a separator, then *Play album – without extras* ·
+ *   *Shuffle – without extras* (the official songs only; DEB-8904, 2026-12-17). The rows carry their icons only; nothing is ticked and nothing is remembered. Each row has a ⋯ at its
  *   trailing end that opens the *choose songs* popup for that row (DEB-8600). On the phone the menu stays above the bottom bar
  *   ([PlayMenu]).
  * - The ⋯ holds *Add to playlist…* ([onAddToPlaylist] gets the ⋯'s place in the window); it is absent without songs.
@@ -373,7 +373,7 @@ private fun AlbumActions(
                 rows.forEachIndexed { i, row ->
                     // The extras group is set apart by a separator (the owner's "grouped by separators").
                     if (i == 2) Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp).height(1.dp).background(colors.fg.copy(alpha = 0.10f)))
-                    val shuffle = row == AlbumPlayRow.SHUFFLE || row == AlbumPlayRow.SHUFFLE_EXTRAS
+                    val shuffle = row == AlbumPlayRow.SHUFFLE || row == AlbumPlayRow.SHUFFLE_OFFICIAL
                     val label = str(albumRowLabelKey(row))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.DropdownMenuItem(
