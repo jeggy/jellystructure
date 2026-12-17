@@ -9,7 +9,10 @@ import dev.jellystructure.media.JsTagStore
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.Screengrabber
 import dev.jellystructure.model.MediaItem
+import dev.jellystructure.model.Episode
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.model.Track
+import dev.jellystructure.model.TrackKind
 import dev.jellystructure.shared.tv.Condition
 import dev.jellystructure.shared.tv.ConditionGroup
 import dev.jellystructure.tmdb.TmdbClient
@@ -138,5 +141,21 @@ class BrowseServiceTaxonomyTest {
         val after = service.facets(device, null)
         assertEquals(2, after.studios.single { it.name == "A24" }.count, "a new title bumps feedVersion and the next call recomputes")
         assertNull(after.studios.single { it.name == "A24" }.logoUrl)
+    }
+
+    // DEB-8872 (DEB-8848, FR-2a; R187 FR-RV-BROWSE1-4) — BrowseCard.audio_languages is one value per language.
+    private fun audioTrack(lang: String?) = Track(
+        streamIndex = 1, specifier = "0:a:0", kind = TrackKind.AUDIO, codec = "ac3", language = lang, title = null, default = false, forced = false,
+    )
+
+    @Test
+    fun `audio_languages holds one value per language across every episode and no untagged`() {
+        val film = item("f").copy(tracks = listOf(audioTrack("dan"), audioTrack("da"), audioTrack(null), audioTrack("und")))
+        val ep = { n: Int, lang: String -> Episode(filename = "E$n.mkv", path = "/lib/s/E$n.mkv", seasonNumber = 1, episodeNumber = n, tracks = listOf(audioTrack(lang)), issueCount = 0) }
+        val series = item("s", kind = MediaKind.TV_SHOW).copy(episodes = listOf(ep(1, "ger"), ep(2, "deu")))
+        with(service) {
+            assertEquals(listOf("da"), film.audioLanguages())
+            assertEquals(listOf("de"), series.audioLanguages())
+        }
     }
 }

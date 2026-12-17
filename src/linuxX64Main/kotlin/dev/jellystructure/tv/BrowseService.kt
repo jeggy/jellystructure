@@ -179,7 +179,7 @@ class BrowseService(
 
     /** R187 (Audio facet) — distinct, tagged audio languages across every track (episodes flattened for
      *  a series), matching the same "und"/blank = untagged exclusion [FfprobeRunner] already applies. */
-    private fun MediaItem.audioLanguages(): List<String> {
+    internal fun MediaItem.audioLanguages(): List<String> {
         val tracks = if (kind == MediaKind.TV_SHOW) episodes.flatMap { it.tracks } else tracks
         return tracks.filter { it.kind == TrackKind.AUDIO }
             .mapNotNull { it.language?.trim()?.lowercase()?.takeIf { l -> l.isNotEmpty() && l != "und" } }
