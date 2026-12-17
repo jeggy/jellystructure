@@ -474,9 +474,12 @@ fun SearchScreen(
     val phoneHeader = LocalHandset.current && !desk
     val gridDrawn = items.isNotEmpty() || requestDrawn
     val headerInGrid = phoneHeader && gridDrawn
-    val headerItems = if (phoneHeader) 1 else 0
     // search-also-finds-what-you-can-request.md FR-5a — the TV's page is as tight as the frames draw it, so the Request heading is above the fold at rest.
     val tvTight = isTvPlatform && !desk && !phoneHeader
+    // FR-5b (DEB-8984) — on a TV the title and the field stay above the grid; what sits under the field (Recent searches, the genre chips,
+    // the People row, the count line) is the grid's first item, so it scrolls off the top with the results.
+    val tvSplit = tvTight && gridDrawn
+    val headerItems = if (phoneHeader || tvSplit) 1 else 0
     val acq = dev.jellystructure.ravilo.ui.LocalLiveAcquisition.current
     LaunchedEffect(acq) { acq?.collect { store.applyAcquisition(it) } }
 
@@ -512,6 +515,9 @@ fun SearchScreen(
     val failureFR = remember { FocusRequester() }
     val clearFR = remember { FocusRequester() }   // R365 (FR-R365-1) — Clear, reachable on a TV
     val returnFR = remember { FocusRequester() }
+    // On a TV the grid's first item is the rows under the field, which take no focus: the first title (or request tile) is entered by name.
+    val firstTitleFR = remember { FocusRequester() }
+    val firstRequestFR = remember { FocusRequester() }
     // The focused cell's place in its own group (a title, or a request tile): the grid's edge keys read it with [zone].
     var focusedGridIdx by remember { mutableIntStateOf(returnIndex ?: returnRequestIndex ?: 0) }
     // DEB-8493 (FR-8) — OK on *See all titles*: focus goes to the first title that was not drawn once the whole grid is.
@@ -616,8 +622,16 @@ fun SearchScreen(
         zone = target
         keyboardController?.hide()
         // The titles and the Request group are one grid (the group follows the last title row), so both are entered through it.
-        val fr = when (target) { SearchZone.RECENT -> recentFR; SearchZone.GENRES -> genresFR; SearchZone.PEOPLE -> peopleFR; else -> gridFR }
-        scope.launch { runCatching { fr.requestFocus() } }
+        val fr = when (target) { SearchZone.RECENT -> recentFR; SearchZone.GENRES -> genresFR; SearchZone.PEOPLE -> peopleFR
+            SearchZone.TITLES -> if (tvSplit && items.isNotEmpty()) firstTitleFR else gridFR
+            SearchZone.REQUEST -> if (tvSplit) firstRequestFR else gridFR
+            else -> gridFR }
+        // A lazy item off the screen cannot take focus: on a TV the rows under the field are the grid's first item, so bring it back first.
+        scope.launch {
+            if (tvSplit && (target == SearchZone.RECENT || target == SearchZone.GENRES || target == SearchZone.PEOPLE) &&
+                (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0)) runCatching { gridState.animateScrollToItem(0) }
+            requestFocusRetrying(scope, fr)
+        }
     }
     // DEB-5842 (FR-6) — remember the query the visible results belong to; fire and forget, a failure is dropped.
     fun recordSearch() { recordableQuery(store.state.value, requestEntries.size)?.let(store::record) }
@@ -712,7 +726,7 @@ fun SearchScreen(
             )
         }
     }
-    val header: @Composable () -> Unit = {
+    val headerTop: @Composable () -> Unit = {
         if (phoneHeader) Spacer(Modifier.height(24.dp))
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -776,6 +790,8 @@ fun SearchScreen(
         // DEB-8840 — on a phone this is only the field's place; the field itself is drawn over the page (see [fieldBox]).
         if (externalQuery == null) { if (phoneHeader) Spacer(Modifier.height(SEARCH_FIELD_HEIGHT)) else fieldBox(Modifier) }
         Spacer(Modifier.height(if (externalQuery != null || tvTight) 4.dp else 24.dp))
+    }
+    val headerRest: @Composable () -> Unit = {
 
         // R325 (FR-R325-5) — the viewer's genres the query names, as their own group above the titles.
         if (genresDrawn && onOpenGenre != null) {
@@ -879,8 +895,9 @@ fun SearchScreen(
             fontFamily = sora,
             modifier = Modifier.padding(horizontal = raviloHPad),
         )
-        Spacer(Modifier.height(if (phoneHeader) 12.dp + raviloTrackPadV else if (tvTight) 4.dp else 12.dp))
+        Spacer(Modifier.height(if (phoneHeader) 12.dp + raviloTrackPadV else if (tvSplit) 0.dp else if (tvTight) 4.dp else 12.dp))
     }
+    val header: @Composable () -> Unit = { headerTop(); headerRest() }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
     Column(
@@ -911,7 +928,9 @@ fun SearchScreen(
                 },
             ),
     ) {
-        if (!headerInGrid) header()
+        // One call site for the top, so the field is the same node whether or not the results have arrived (a moved field would lose its focus).
+        if (tvSplit || !headerInGrid) headerTop()
+        if (!tvSplit && !headerInGrid) headerRest()
 
         if (state is SearchState.Loading && items.isEmpty()) dev.jellystructure.ravilo.ui.components.SearchLoadingGrid(cols)
         (state as? SearchState.Error)?.let { e ->
@@ -940,6 +959,8 @@ fun SearchScreen(
                     // left-edge (Left) exits to return focus to the text field, re-showing the IME.
                     .onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown || desk) return@onPreviewKeyEvent false
+                        // On a TV the rows under the field are in this grid: their keys are their own (searchRowKeys), not the tiles' edge rules.
+                        if (zone != SearchZone.TITLES && zone != SearchZone.REQUEST) return@onPreviewKeyEvent false
                         // The first line is the titles' (or, with no titles, the Request group's); under one row of titles the group's own Up is native.
                         val firstLine = if (zone == SearchZone.REQUEST) titleCells == 0 else focusedGridIdx < cols
                         when (ev.key) {
@@ -952,16 +973,16 @@ fun SearchScreen(
                     },
                 contentPadding = PaddingValues(
                     start = raviloHPad,
-                    top = if (phoneHeader) 0.dp else if (tvTight) minOf(raviloTrackPadV, 8.dp) else raviloTrackPadV,
+                    top = if (phoneHeader) 0.dp else if (tvSplit) 0.dp else if (tvTight) minOf(raviloTrackPadV, 8.dp) else raviloTrackPadV,
                     end = raviloHPad,
                     bottom = raviloTrackPadV,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
-                verticalArrangement = Arrangement.spacedBy(if (tvTight) 16.dp else raviloRowGap),
+                verticalArrangement = Arrangement.spacedBy(if (tvTight) 12.dp else raviloRowGap),
             ) {
                 // DEB-8840 (FR-1) — the page's first item: the title row, the field's place, the groups and the count line.
-                if (phoneHeader) item(key = "search-header", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.searchFullBleed(with(density) { raviloHPad.roundToPx() })) { header() }
+                if (phoneHeader || tvSplit) item(key = "search-header", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.searchFullBleed(with(density) { raviloHPad.roundToPx() })) { if (phoneHeader) header() else headerRest() }
                 }
                 items(titleCells, key = { i -> items[i].id }) { i ->
                     val card = items[i]
@@ -974,7 +995,7 @@ fun SearchScreen(
                         upcomingAirUtc = card.upcomingAirUtc,
                         qualityBadge = card.qualityBadge,   // R325
                         downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(card.id),   // DEB-4071 (FR-8)
-                        focusRequester = when { i == returnIndex -> returnFR; titlesExpanded && i == cols - 1 -> firstHiddenFR; else -> null },
+                        focusRequester = when { i == returnIndex -> returnFR; i == 0 && tvSplit -> firstTitleFR; titlesExpanded && i == cols - 1 -> firstHiddenFR; else -> null },
                         onFocused = { focusedGridIdx = i; zone = SearchZone.TITLES; lookAheadToRequest(i, titleCells + if (hiddenTitles != null) 1 else 0) },
                         onSelect = { recordSearch(); store.returnTarget.remember(visit, card.id, i); onItemSelect(card) },
                         scrollLongTitle = isTvPlatform,   // DEB-2204 FR-6
@@ -1009,7 +1030,7 @@ fun SearchScreen(
                         val e = requestEntries[i]
                         RequestTile(
                             e = e,
-                            focusRequester = if (i == returnRequestIndex) returnRequestFR else null,
+                            focusRequester = when { i == returnRequestIndex -> returnRequestFR; i == 0 && tvSplit -> firstRequestFR; else -> null },
                             onFocused = { focusedGridIdx = i; zone = SearchZone.REQUEST },
                             onSelect = {
                                 recordSearch(); store.returnTarget.rememberRequest(visit, requestKey(e), i)

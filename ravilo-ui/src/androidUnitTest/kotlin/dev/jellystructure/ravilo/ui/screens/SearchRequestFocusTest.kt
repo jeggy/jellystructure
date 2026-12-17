@@ -160,4 +160,21 @@ class SearchRequestFocusTest {
         focused("Stand-in 1")
         assertEquals(false, drawn("Available to request"))
     }
+
+    @Test fun `FR-5b with a People row the Down to the titles keeps the field on screen and brings the heading in, and Up lands on the People row whole`() {
+        render(SearchStore({ q -> SearchResults(q, if (q.isBlank()) emptyList() else cards, people = listOf(person)) }, null, { q -> SeerrSearchResults(q, requestable) }), people = true)
+        press(Key.DirectionDown)   // the People row
+        focused("Stand-in Person")
+        press(Key.DirectionDown)   // the title row
+        focused("Stand-in 1")
+        rule.waitForIdle()
+        val v = viewport()
+        assertEquals(true, rule.onNodeWithTag(SearchTags.FIELD).fetchSemanticsNode().boundsInRoot.let { it.top >= v.top && it.bottom <= v.bottom }, "the field stays on screen")
+        assertWhole("Stand-in 1")
+        assertWhole("Available to request")
+        press(Key.DirectionUp)
+        rule.waitUntil(5_000) { drawn("Stand-in Person") }
+        focused("Stand-in Person")
+        assertWhole("Stand-in Person")
+    }
 }
