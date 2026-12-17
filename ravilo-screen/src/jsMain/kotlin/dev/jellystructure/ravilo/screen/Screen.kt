@@ -601,6 +601,7 @@ private class Screen(private val serverUrl: String) {
         loaded = true
         playing = false
         lastProgressAt = nowMs()
+        scrubPreview.newPlay(); qoe.scrubStats = scrubPreview.stats   // DEB-8858 (FR-7)
         qoe.beginItem(env.jellyfinId, t.startVariantBps, t.directPlay, backend.capabilities().linkKind, streamBps = t.streamBps.takeIf { t.directPlay })
         qoe.startRequested(startRequestMs)   // DEB-5394 (FR-37)
         reopen = Reopen.NONE; reopenAsk = null   // a start is not a reopen: the first-start ask (FR-33) is its own
@@ -1620,7 +1621,7 @@ private class Screen(private val serverUrl: String) {
             }
             // R112's steps: Back closes a scrub, then hides the controls, then stops (R180 teardown). The picker's Back is its own.
             isBack(e) -> when {
-                scrubMs != null -> { scrubMs = null; showChrome() }
+                scrubMs != null -> { scrubMs = null; scrubPreview.stats.endScrub(); showChrome() }   // DEB-8858 (FR-7)
                 chromeUp -> hideChrome()
                 else -> stopAndIdle()
             }
@@ -1635,6 +1636,7 @@ private class Screen(private val serverUrl: String) {
     private fun commitScrub() {
         val target = scrubMs ?: return
         scrubMs = null
+        scrubPreview.stats.endScrub()   // DEB-8858 (FR-7)
         seekTo(target)
     }
 
@@ -1752,6 +1754,7 @@ private class Screen(private val serverUrl: String) {
     private fun paintScrubTile(scrub: Long?, dur: Long) {
         val trick = el("ov-trick")
         scrubPreview.use(ticket?.scrubPreviews)
+        if (scrub != null && ticket?.scrubPreviews == null) scrubPreview.stats.noDescriptor()   // DEB-8858 (FR-7)
         val frame = if (scrub != null && dur > 0) { scrubPreview.aim(scrub); scrubPreview.frameAt(scrub) } else ScrubPreviewFrame.None
         if (frame !is ScrubPreviewFrame.Ready<String> || scrub == null) { trick.classList.remove("on"); return }
         val t = frame.tile

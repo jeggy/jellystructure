@@ -1,0 +1,6 @@
+-- DEB-8858 (FR-7) — this play's seek previews: the tiles a scrub drew, the scrubs that ended with no picture, and the last failure
+-- seen (no_descriptor, fetch or decode; NULL = none). 0 / NULL = none, or an older app. Must stay byte-for-byte in sync with
+-- PlaybackQoe.sq's CREATE TABLE.
+ALTER TABLE playback_qoe ADD COLUMN scrub_tiles_shown INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE playback_qoe ADD COLUMN scrub_tiles_missing INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE playback_qoe ADD COLUMN scrub_tile_failure TEXT;

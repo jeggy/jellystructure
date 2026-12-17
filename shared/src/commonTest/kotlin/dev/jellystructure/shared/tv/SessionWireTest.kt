@@ -167,4 +167,18 @@ class SessionWireTest {
         val read = lenient.decodeFromString(CastCommand.serializer(), text)
         assertEquals(4, read.expectIndex)
     }
+
+    // DEB-8858 (FR-7) — the seek-preview counts are additive both ways: an older app's report has none, and a newer one's round-trips.
+    @Test fun aQoeReportWithoutTheScrubFieldsDecodesToTheDefaults() {
+        val r = lenient.decodeFromString(PlaybackQoeReport.serializer(), """{"item_id":"i","dropped_frames":2}""")
+        assertEquals(0, r.scrubTilesShown); assertEquals(0, r.scrubTilesMissing); assertNull(r.scrubTileFailure)
+    }
+
+    @Test fun aQoeReportWithTheScrubFieldsWritesSnakeCaseAndReadsBack() {
+        val text = Json { encodeDefaults = true }.encodeToString(PlaybackQoeReport.serializer(),
+            PlaybackQoeReport(itemId = "i", scrubTilesShown = 4, scrubTilesMissing = 1, scrubTileFailure = "decode"))
+        assertTrue("\"scrub_tiles_shown\":4" in text && "\"scrub_tiles_missing\":1" in text && "\"scrub_tile_failure\":\"decode\"" in text, text)
+        val back = lenient.decodeFromString(PlaybackQoeReport.serializer(), text)
+        assertEquals(4, back.scrubTilesShown); assertEquals("decode", back.scrubTileFailure)
+    }
 }

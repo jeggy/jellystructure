@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.screen
 
 import dev.jellystructure.shared.tv.PlaybackQoeReport
+import dev.jellystructure.shared.tv.ScrubTileStats
 import dev.jellystructure.shared.tv.QoeStall
 import dev.jellystructure.shared.tv.QoeStallCause
 
@@ -157,6 +158,9 @@ internal class ScreenQoe(
     }
 
     /** DEB-5394 (FR-37) — `startPlayback`'s round trip for the load [beginItem] just began. */
+    /** DEB-8858 (FR-7) — this item's seek-preview counts, set by the player at each start (the preview holder's own); every post carries them. */
+    var scrubStats: ScrubTileStats? = null
+
     fun startRequested(ms: Long) { if (itemId != null) startRequestMs = ms }
 
     /** DEB-5394 (FR-37) — AVPlay's `prepareAsync` succeeded [ms] after `open()`. */
@@ -475,6 +479,9 @@ internal class ScreenQoe(
             openToPreparedMs = openToPreparedMs.takeIf { withStartSpans },
             startSeekMs = startSeekMs.takeIf { withStartSpans },
             preparedToFirstFrameMs = preparedToFirstFrameMs().takeIf { withStartSpans },
+            scrubTilesShown = scrubStats?.shown ?: 0,
+            scrubTilesMissing = scrubStats?.missing ?: 0,
+            scrubTileFailure = scrubStats?.failure,
         ))
     }
 }

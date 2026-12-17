@@ -71,6 +71,10 @@ data class QoeSummary(
     @SerialName("frozen_ms") val frozenMs: Long = 0,
     // DEB-2205 (FR-3) — frames the renderer drew, beside [droppedFrames] (0: an older app).
     @SerialName("rendered_frames") val renderedFrames: Long = 0,
+    // DEB-8858 (FR-7) — this play's seek previews: tiles drawn, scrubs that ended with no picture, the last failure (null: none).
+    @SerialName("scrub_tiles_shown") val scrubTilesShown: Int = 0,
+    @SerialName("scrub_tiles_missing") val scrubTilesMissing: Int = 0,
+    @SerialName("scrub_tile_failure") val scrubTileFailure: String? = null,
 ) {
     // R292 (dev review item 7) — a recovery-ladder firing and a restore after a recreation are worth a second
     // look; a plain return from the background is not (it is what HOME does), so it is carried, not badged.
@@ -80,6 +84,9 @@ data class QoeSummary(
 }
 
 private const val QOE_RETENTION_DAYS = 90L
+
+/** DEB-8858 (FR-7) — the only causes a report may name; anything else is stored as none. */
+private val SCRUB_TILE_FAILURES = setOf("no_descriptor", "fetch", "decode")
 
 /** Phase 177 (FR-177-5) — "this is the requirement that pays for the other four": the first place any
  *  jellystructure playback session's actual delivery quality (dropped frames, rebuffers, bandwidth) is
@@ -146,6 +153,9 @@ class PlaybackQoeStore(private val db: JellystructureDb) {
             open_to_prepared_ms = report.openToPreparedMs ?: spans?.open_to_prepared_ms,
             start_seek_ms = report.startSeekMs ?: spans?.start_seek_ms,
             prepared_to_first_frame_ms = report.preparedToFirstFrameMs ?: spans?.prepared_to_first_frame_ms,
+            scrub_tiles_shown = report.scrubTilesShown.toLong(),
+            scrub_tiles_missing = report.scrubTilesMissing.toLong(),
+            scrub_tile_failure = report.scrubTileFailure?.takeIf { it in SCRUB_TILE_FAILURES },
         )
     }
 
@@ -238,4 +248,7 @@ private fun Playback_qoe.toSummary() = QoeSummary(
     frozenCount = frozen_count.toInt(),
     frozenMs = frozen_ms,
     renderedFrames = rendered_frames,
+    scrubTilesShown = scrub_tiles_shown.toInt(),
+    scrubTilesMissing = scrub_tiles_missing.toInt(),
+    scrubTileFailure = scrub_tile_failure,
 )

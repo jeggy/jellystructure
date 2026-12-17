@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import dev.jellystructure.shared.tv.ScrubPreviews
 import dev.jellystructure.shared.tv.ScrubSheetHolder
+import dev.jellystructure.shared.tv.ScrubTileStats
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -16,10 +17,12 @@ import kotlinx.coroutines.CoroutineScope
 class ScrubPreviewSheets<T : Any>(
     val previews: ScrubPreviews,
     scope: CoroutineScope,
+    /** DEB-8858 (FR-7) — the play's scrub counts; the player store's, so a restream's new holder adds to the same ones. */
+    stats: ScrubTileStats = ScrubTileStats(),
     load: suspend (sheet: Int) -> T?,
 ) {
     private var revision by mutableIntStateOf(0)
-    private val holder = ScrubSheetHolder(previews, scope, load = load).also { it.onChange = { revision++ } }
+    private val holder = ScrubSheetHolder(previews, scope, stats = stats, load = load).also { it.onChange = { revision++ } }
 
     fun aim(positionMs: Long) = holder.aim(positionMs)
 

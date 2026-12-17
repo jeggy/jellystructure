@@ -152,6 +152,7 @@ import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
+import dev.jellystructure.shared.tv.ScrubSheetDecodeError
 import dev.jellystructure.ravilo.ui.seams.ScrubPreviewSheets
 import dev.jellystructure.ravilo.ui.seams.decodeScrubSheet
 import kotlinx.coroutines.Dispatchers
@@ -940,7 +941,15 @@ private fun PlayerTvChromeHost(s: PlayerScreenState) = with(s) {
     val previews = (sessionState as? PlayerSessionState.Ready)?.ticket?.scrubPreviews
     val sheetScope = rememberCoroutineScope()
     val sheets = remember(previews, store) {
-        previews?.let { p -> ScrubPreviewSheets<ImageBitmap>(p, sheetScope) { n -> withContext(Dispatchers.Default) { store.scrubSheet(p, n)?.let(::decodeScrubSheet) } } }
+        previews?.let { p ->
+            ScrubPreviewSheets<ImageBitmap>(p, sheetScope, store.scrubStats) { n ->
+                withContext(Dispatchers.Default) { store.scrubSheet(p, n)?.let { b -> decodeScrubSheet(b) ?: throw ScrubSheetDecodeError() } }   // DEB-8858 (FR-7): a picture that will not decode is `decode`, not `fetch`
+            }
+        }
+    }
+    // DEB-8858 (FR-7) — a scrub is counted when it ends; a ticket with no descriptor counts as a scrub with no picture (`no_descriptor`).
+    LaunchedEffect(store, scrubbing) {
+        if (scrubbing) { if (previews == null) store.scrubStats.noDescriptor() } else store.scrubStats.endScrub()
     }
     DisposableEffect(sheets) { onDispose { sheets?.release() } }
     LaunchedEffect(sheets, chromeVisible) { if (!chromeVisible) sheets?.release() }

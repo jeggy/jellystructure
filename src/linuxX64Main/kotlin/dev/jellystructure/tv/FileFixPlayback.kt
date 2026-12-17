@@ -183,5 +183,15 @@ internal fun pickScrubPreview(detail: JellyfinItemDetail?, mediaSourceId: String
     return ScrubPick(source, width, info)
 }
 
+/**
+ * DEB-8858 (FR-7) — the outcome of a ticket's preview offer, in the words the log and the session keep: `offered <width> <count>`,
+ * `none: no sheets for this source` (the item has sheets, but not for the ticket's cut) or `none: no sheets for this item`.
+ */
+internal fun scrubOutcomeOf(detail: JellyfinItemDetail?, pick: ScrubPick?): String = when {
+    pick != null -> "offered ${pick.info.width} ${pick.info.thumbnailCount}"
+    detail?.trickplay.isNullOrEmpty() -> "none: no sheets for this item"
+    else -> "none: no sheets for this source"
+}
+
 internal fun scrubPreviewsOf(detail: JellyfinItemDetail?, jellyfinId: String, mediaSourceId: String?): ScrubPreviews? =
     pickScrubPreview(detail, mediaSourceId)?.toWire(jellyfinId)

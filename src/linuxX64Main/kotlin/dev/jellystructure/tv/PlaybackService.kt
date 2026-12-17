@@ -1171,9 +1171,35 @@ class PlaybackService(
     /** DEB-5849 (FR-3) — the preview-sheet cache behind `GET /api/tv/previews/…`; null (tests) answers 404 to every sheet. */
     var scrubPreviews: ScrubPreviewService? = null
 
-    /** DEB-5849 (FR-2) — [scrubPreviewsOf] for a ticket, remembering the cut it chose so the sheet route knows its count and interval. */
-    private fun scrubPreviewsFor(detail: JellyfinItemDetail?, jellyfinId: String, mediaSourceId: String?): ScrubPreviews? {
-        val pick = pickScrubPreview(detail, mediaSourceId) ?: return null
+    /** DEB-8858 (FR-7) — what a play's ticket offered (`outcome`) and how many sheets its device has fetched since (`sheets`), per (device, item). */
+    internal data class ScrubSession(val outcome: String, val sheets: Int = 0)
+    private val scrubSessions = kotlin.concurrent.AtomicReference<Map<PlaybackKey, ScrubSession>>(emptyMap())
+
+    private fun updateScrubSession(key: PlaybackKey, f: (ScrubSession?) -> ScrubSession) {
+        while (true) {
+            val old = scrubSessions.value
+            val made = f(old[key])
+            val next = (old + (key to made)).let { m -> if (m.size > 400) m.entries.drop(m.size - 400).associate { it.toPair() } else m }
+            if (scrubSessions.compareAndSet(old, next)) return
+        }
+    }
+
+    /** What this device's current play of [jellyfinId] was offered and has fetched (null: no ticket was built here since the start). */
+    internal fun scrubSessionOf(device: DeviceData, jellyfinId: String): ScrubSession? = scrubSessions.value[PlaybackKey(device.deviceId, jellyfinId)]
+
+    /**
+     * DEB-5849 (FR-2) — [scrubPreviewsOf] for a ticket, remembering the cut it chose so the sheet route knows its count and interval.
+     * DEB-8858 (FR-7) — and, for a ticket a [device] will play (null: a warm-up, which is no offer), one log line with the item, the
+     * source and the outcome, kept on the play. A [restart] (a new play, not a restream of the same one) begins its sheet count again.
+     */
+    private fun scrubPreviewsFor(detail: JellyfinItemDetail?, jellyfinId: String, mediaSourceId: String?, device: DeviceData? = null, restart: Boolean = false): ScrubPreviews? {
+        val pick = pickScrubPreview(detail, mediaSourceId)
+        if (device != null) {
+            val outcome = scrubOutcomeOf(detail, pick)
+            Logger.infoNow("scrub previews: item=$jellyfinId source=${pick?.source ?: mediaSourceId ?: "-"} device=${device.deviceId} $outcome", "tv", inActivity = false)
+            updateScrubSession(PlaybackKey(device.deviceId, jellyfinId)) { ScrubSession(outcome, if (restart) 0 else it?.sheets ?: 0) }
+        }
+        if (pick == null) return null
         scrubPreviews?.note(jellyfinId, pick.source, pick.width, pick.info)
         return pick.toWire(jellyfinId)
     }
@@ -1193,7 +1219,13 @@ class PlaybackService(
             cache.note(jellyfinId, source, width, found)
             found
         }
-        return cache.sheet(jellyfinId, source, width, sheet, info)
+        val served = cache.sheet(jellyfinId, source, width, sheet, info)
+        if (served == null) {
+            Logger.warn("scrub previews: item=$jellyfinId source=$source sheet $sheet not served to device=${device.deviceId}", "tv")
+        } else {
+            updateScrubSession(PlaybackKey(device.deviceId, jellyfinId)) { (it ?: ScrubSession("no ticket since a restart")).let { s -> s.copy(sheets = s.sheets + 1) } }
+        }
+        return served
     }
 
     /**
@@ -1626,7 +1658,7 @@ class PlaybackService(
             mediaSourceId = mediaSourceId,
             // DEB-2205 (FR-4) — a direct play tells a client that watches its own decode health how big its stream is.
             streamBps = if (!needsTranscode && capabilities.reportsDecodeHealth) fileStreamBpsOf(jellyfinId) else null,
-            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, mediaSourceId),   // DEB-5849 (FR-2)
+            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, mediaSourceId, device, restart = true),   // DEB-5849 (FR-2), DEB-8858 (FR-7)
         ), negotiatedCaps, jellyfinBase, jellyfinId, token, identity, jellyfinPlaySessionId, abandoned = startResult.stopAlreadyArrived, device = device,
             sourceVideoBps = source?.videoBitrate(), measuredBps = measuredBps, take = take,
             sourceVideoCodec = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.codec,
@@ -2780,7 +2812,7 @@ class PlaybackService(
             audioStreamIndex = carriedAudioIndex(transcodingUrl, askedAudio),
             versions = ticketVersions(itemDetail?.mediaSources.orEmpty(), chosenSource),   // phase 314c
             mediaSourceId = chosenSource,
-            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, chosenSource),   // DEB-5849 (FR-2)
+            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, chosenSource, device),   // DEB-5849 (FR-2), DEB-8858 (FR-7)
         ).let { withRenditions(it, capabilities, jellyfinBase, jellyfinId, token, identity, playbackInfo?.playSessionId, abandoned = startResult.stopAlreadyArrived, device = device,
             sourceVideoBps = playbackInfo?.mediaSources?.firstOrNull()?.videoBitrate(), measuredBps = measuredBps, take = take,
             // 313d (FR-313-6) — the picked image subtitle's place among the file's own subtitle streams.
@@ -2863,7 +2895,7 @@ class PlaybackService(
             versions = ticketVersions(itemDetail?.mediaSources.orEmpty(), chosenSource),   // phase 314c
             mediaSourceId = chosenSource,
             streamBps = if (!needsTranscode && capabilities.reportsDecodeHealth) fileStreamBpsOf(jellyfinId) else null,   // DEB-2205 (FR-4)
-            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, chosenSource),   // DEB-5849 (FR-2)
+            scrubPreviews = scrubPreviewsFor(itemDetail, jellyfinId, chosenSource, device),   // DEB-5849 (FR-2), DEB-8858 (FR-7)
         ).let { withRenditions(it, negotiatedCaps, jellyfinBase, jellyfinId, token, identity, playbackInfo?.playSessionId, abandoned = startResult.stopAlreadyArrived, device = device,
             sourceVideoBps = source?.videoBitrate(), measuredBps = measuredBps, take = ladderTake,
             sourceVideoCodec = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.codec,

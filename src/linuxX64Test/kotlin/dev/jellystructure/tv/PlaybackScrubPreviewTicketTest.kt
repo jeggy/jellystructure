@@ -20,6 +20,7 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
@@ -98,6 +99,20 @@ class PlaybackScrubPreviewTicketTest {
         assertTrue(""""scrub_previews":{"url":"/u/{sheet}.jpg","width":320,"height":180,"columns":10,"rows":10,"count":19,"interval_ms":10000}""" in with, with)
     }
 
+    // ─── DEB-8858 (FR-7): the outcome of an offer, in the words the log keeps ─────────
+
+    private fun outcome(d: JellyfinItemDetail?, source: String? = null) = scrubOutcomeOf(d, pickScrubPreview(d, source))
+
+    @Test
+    fun `the outcome names the width and count when offered and which of the two Nones otherwise`() {
+        assertEquals("offered 320 19", outcome(detail(listOf("s1"), mapOf("s1" to mapOf("320" to info())))))
+        assertEquals("none: no sheets for this item", outcome(null))
+        assertEquals("none: no sheets for this item", outcome(detail(listOf("s1"), null)))
+        assertEquals("none: no sheets for this item", outcome(detail(listOf("s1"), emptyMap())))
+        assertEquals("none: no sheets for this source", outcome(detail(listOf("s1", "s2"), mapOf("s2" to mapOf("320" to info())))), "the item has sheets, the ticket's cut has none")
+        assertEquals("none: no sheets for this source", outcome(detail(listOf("s1"), mapOf("s1" to mapOf("320" to info(count = 0))))), "an entry that is unusable is no sheets for its source")
+    }
+
     // ─── Through the service ──────────────────────────────────────────────────
 
     private fun sheets(count: Int) = """{"320":{"Width":320,"Height":180,"TileWidth":10,"TileHeight":10,"ThumbnailCount":$count,"Interval":10000,"Bandwidth":2638}}"""
@@ -122,6 +137,7 @@ class PlaybackScrubPreviewTicketTest {
                     val id = call.parameters["id"]!!
                     call.respondText("""{"MediaSources":[{"Id":"$id","Container":"mkv","SupportsDirectPlay":true}],"PlaySessionId":"psid-$id-${call.hashCode()}"}""", ContentType.Application.Json)
                 }
+                get("/Videos/{id}/Trickplay/{w}/{n}") { call.respondBytes(byteArrayOf(1, 2, 3, 4), ContentType.Image.JPEG) }
                 post("/Sessions/Playing") { call.receiveText(); call.respond(HttpStatusCode.NoContent) }
                 post("/Sessions/Playing/Progress") { call.receiveText(); call.respond(HttpStatusCode.NoContent) }
                 post("/Sessions/Playing/Stopped") { call.receiveText(); call.respond(HttpStatusCode.NoContent) }
@@ -141,6 +157,7 @@ class PlaybackScrubPreviewTicketTest {
         ))
         val service = PlaybackService(mediaStore, JellyfinClient(), configStore, PlaybackQoeStore(db), PlaybackStartSampleStore(db), RaviloDeviceService(db),
             writerScope = scope, playbackOutbox = SqlPlaybackOutbox(db, { _, _ -> null }))
+        service.scrubPreviews = ScrubPreviewService("/tmp/jellystructure-test-deb5849-$run-data", configStore)
         try {
             block(service)
         } finally {
@@ -165,6 +182,19 @@ class PlaybackScrubPreviewTicketTest {
     }
 
     @Test
+    fun `every start keeps its outcome on the play and a restream updates it but keeps the sheets counted`() = rig("outcome") { service ->
+        val tv = device("tv-outcome")
+        assertNull(service.scrubSessionOf(tv, "film-sheets"), "nothing before a ticket")
+        service.startPlayback(tv, "film-sheets", ClientCapabilities())
+        assertEquals(PlaybackService.ScrubSession("offered 320 19", 0), service.scrubSessionOf(tv, "film-sheets"))
+        service.startPlayback(tv, "film-bare", ClientCapabilities())
+        assertEquals("none: no sheets for this item", service.scrubSessionOf(tv, "film-bare")?.outcome)
+        service.startPlayback(tv, "film-cuts", ClientCapabilities())
+        service.restream(tv, "film-cuts", -1, 60_000, ClientCapabilities(), mediaSourceId = "cut-b")
+        assertEquals("offered 320 99", service.scrubSessionOf(tv, "film-cuts")?.outcome)
+    }
+
+    @Test
     fun `a restream keeps the picture and a version switch takes the other cut's`() = rig("restream") { service ->
         val tv = device("tv-restream")
         val first = service.startPlayback(tv, "film-cuts", ClientCapabilities())
@@ -175,5 +205,18 @@ class PlaybackScrubPreviewTicketTest {
         val other = service.restream(tv, "film-cuts", -1, 60_000, ClientCapabilities(), mediaSourceId = "cut-b")
         assertEquals(99, other.scrubPreviews?.count, "the other version has its own sheets")
         assertTrue(other.scrubPreviews!!.url.contains("/cut-b/"), other.scrubPreviews!!.url)
+    }
+
+    @Test
+    fun `the sheets a play is served are counted and a sheet past the last is not and a new start counts from nothing`() = rig("sheets") { service ->
+        val tv = device("tv-sheets")
+        service.startPlayback(tv, "film-sheets", ClientCapabilities())
+        assertEquals(0, service.scrubSessionOf(tv, "film-sheets")?.sheets)
+        assertTrue(service.scrubPreviewSheet(tv, "film-sheets", "film-sheets", 320, 0) != null)
+        assertTrue(service.scrubPreviewSheet(tv, "film-sheets", "film-sheets", 320, 0) != null, "a second ask is a cache read and is served again")
+        assertNull(service.scrubPreviewSheet(tv, "film-sheets", "film-sheets", 320, 1), "19 tiles are one sheet")
+        assertEquals(2, service.scrubSessionOf(tv, "film-sheets")?.sheets)
+        service.startPlayback(tv, "film-sheets", ClientCapabilities())
+        assertEquals(0, service.scrubSessionOf(tv, "film-sheets")?.sheets, "a new play starts again")
     }
 }

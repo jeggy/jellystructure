@@ -64,4 +64,16 @@ class PlaybackQoeStoreRecoveryTest {
         assertEquals(0, row.frozenCount); assertEquals(0L, row.frozenMs)
         assertFalse(row.hasIssue)
     }
+
+    // DEB-8858 (FR-7) — the seek-preview counts land in the row and read back; a cause the report may not name is stored as none.
+    @Test
+    fun `the scrub tile counts and the last failure land in the row`() {
+        store.record("dev1", "ps1", PlaybackQoeReport(itemId = "i1", scrubTilesShown = 5, scrubTilesMissing = 2, scrubTileFailure = "fetch"))
+        val row = store.recentForDevice("dev1").single()
+        assertEquals(5, row.scrubTilesShown); assertEquals(2, row.scrubTilesMissing); assertEquals("fetch", row.scrubTileFailure)
+        store.record("dev1", "ps2", PlaybackQoeReport(itemId = "i2", scrubTileFailure = "whatever"))
+        store.record("dev1", "ps3", PlaybackQoeReport(itemId = "i3"))
+        val rows = store.recentForDevice("dev1").associateBy { it.playSessionId }
+        assertEquals(null, rows["ps2"]?.scrubTileFailure); assertEquals(0, rows["ps3"]?.scrubTilesShown)
+    }
 }

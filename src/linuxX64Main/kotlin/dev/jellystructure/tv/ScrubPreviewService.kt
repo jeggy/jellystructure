@@ -63,10 +63,14 @@ class ScrubPreviewService(
             val token = configStore.current.apiKeys.jellyfinToken
             if (base.isBlank() || token.isBlank()) return@withPermit null
             val resp = runCatching { http.get("$base/Videos/$itemId/Trickplay/$width/$sheet.jpg?MediaSourceId=$source") { jellyfinAuth(token) } }
-                .getOrElse { Logger.warn("ScrubPreview: fetch failed $name — ${it.message}", "tv-image"); return@withPermit null }
+                .getOrElse { Logger.warn("ScrubPreview: fetch failed item=$itemId source=$source sheet $sheet ($name) — ${it.message}", "tv-image"); return@withPermit null }
             val bytes = runCatching { resp.readRawBytes() }.getOrNull() ?: return@withPermit null
             val ct = resp.contentType()?.let { "${it.contentType}/${it.contentSubtype}" } ?: ""
-            if (resp.status.value !in 200..299 || bytes.isEmpty() || !ct.startsWith("image/")) return@withPermit null
+            if (resp.status.value !in 200..299 || bytes.isEmpty() || !ct.startsWith("image/")) {
+                // DEB-8858 (FR-7) — an upstream that answered but gave no picture is named with its item, so a report can be read off the log.
+                Logger.warn("ScrubPreview: upstream gave no picture for item=$itemId source=$source sheet $sheet — HTTP ${resp.status.value}, ${bytes.size} bytes, '$ct'", "tv-image")
+                return@withPermit null
+            }
             store(name, bytes)
             bytes to ct
         }

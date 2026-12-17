@@ -285,6 +285,11 @@ data class PlaybackQoeReport(
     @SerialName("open_to_prepared_ms") val openToPreparedMs: Long? = null,
     @SerialName("start_seek_ms") val startSeekMs: Long? = null,
     @SerialName("prepared_to_first_frame_ms") val preparedToFirstFrameMs: Long? = null,
+    /** DEB-8858 (FR-7) — this play's seek previews: the tiles a scrub drew, the scrubs that ended with no picture, and the last
+     *  failure seen (`no_descriptor`, `fetch` or `decode`; null = none). 0 / null from an older app. Additive. */
+    @SerialName("scrub_tiles_shown") val scrubTilesShown: Int = 0,
+    @SerialName("scrub_tiles_missing") val scrubTilesMissing: Int = 0,
+    @SerialName("scrub_tile_failure") val scrubTileFailure: String? = null,
 )
 
 /** R381 (FR-R381-3) — one counted stall: a wait after this item's first frame that no seek, track switch, variant

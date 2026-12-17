@@ -15,6 +15,44 @@ sealed interface ScrubPreviewFrame<out T> {
     data class Ready<T>(val sheet: T, val tile: ScrubPreviewTile) : ScrubPreviewFrame<T>
 }
 
+/** A sheet's bytes arrived and could not be read as a picture: [ScrubSheetHolder] counts it as `decode`, any other failure as `fetch`. */
+class ScrubSheetDecodeError : RuntimeException("scrub sheet is not a readable picture")
+
+/**
+ * DEB-8858 (FR-7) — what a play's scrubs showed, for the QoE report. A scrub is a run of steps or drag movement ended by [endScrub]:
+ * it counts as [shown] when at least one picture was drawn for it, as [missing] when it ended with none. [failure] is the last cause
+ * seen (`no_descriptor`, `fetch` or `decode`), kept for the rest of the play.
+ */
+class ScrubTileStats {
+    var shown = 0; private set
+    var missing = 0; private set
+    var failure: String? = null; private set
+    private var stepped = false
+    private var drew = false
+
+    /** The viewer moved the scrub target (every step or drag movement; once per scrub is what counts). */
+    fun stepped() { stepped = true }
+    /** A picture is on the tile for the current scrub. */
+    fun drew() { if (stepped) drew = true }
+    fun failed(cause: String) { failure = cause }
+    /** A scrub with no descriptor to draw from: counted as missing at its end. */
+    fun noDescriptor() { stepped = true; failure = NO_DESCRIPTOR }
+
+    /** The scrub landed, was cancelled or the chrome hid: count it. A call with no scrub since the last one counts nothing. */
+    fun endScrub() {
+        if (!stepped) return
+        if (drew) shown++ else missing++
+        stepped = false
+        drew = false
+    }
+
+    companion object {
+        const val NO_DESCRIPTOR = "no_descriptor"
+        const val FETCH = "fetch"
+        const val DECODE = "decode"
+    }
+}
+
 /**
  * DEB-5849 (FR-4) — the decoded preview sheets of ONE play, fetched as the viewer scrubs and never before:
  * - nothing is fetched until [aim] is first called (the first scrub step or drag movement);
@@ -32,6 +70,8 @@ class ScrubSheetHolder<T : Any>(
     private val scope: CoroutineScope,
     /** A held sheet is let go (evicted, or the chrome hid): a Samsung blob URL is revoked here. */
     private val dispose: (T) -> Unit = {},
+    /** DEB-8858 (FR-7) — what this play's scrubs showed; the client's report reads it. Shared across restreams when the client passes its own. */
+    val stats: ScrubTileStats = ScrubTileStats(),
     private val load: suspend (sheet: Int) -> T?,
 ) {
     private val perSheet = (previews.columns * previews.rows).coerceAtLeast(1)
@@ -51,6 +91,7 @@ class ScrubSheetHolder<T : Any>(
     /** The viewer moved the scrub target to [positionMs]: make sure the sheet it needs (and, near an edge, the next one) is coming. */
     fun aim(positionMs: Long) {
         val tile = tileAt(positionMs) ?: return
+        stats.stepped()
         lastAim = positionMs
         want(tile.sheet)
         val k = (positionMs.coerceAtLeast(0L) / previews.intervalMs).coerceAtMost((previews.count - 1).toLong()).toInt() % perSheet
@@ -63,12 +104,13 @@ class ScrubSheetHolder<T : Any>(
     /** What to draw for [positionMs] right now. */
     fun frameAt(positionMs: Long): ScrubPreviewFrame<T> {
         val tile = tileAt(positionMs) ?: return ScrubPreviewFrame.None
-        held[tile.sheet]?.let { return ScrubPreviewFrame.Ready(it, tile) }
+        held[tile.sheet]?.let { stats.drew(); return ScrubPreviewFrame.Ready(it, tile) }
         return if (tile.sheet in failed) ScrubPreviewFrame.None else ScrubPreviewFrame.Loading
     }
 
     /** The chrome hid: free every decoded sheet, stop a fetch, forget what failed. */
     fun release() {
+        stats.endScrub()
         job?.cancel()
         job = null
         inFlight = null
@@ -90,10 +132,11 @@ class ScrubSheetHolder<T : Any>(
     private fun start(sheet: Int) {
         inFlight = sheet
         job = scope.launch {
-            val got = try { load(sheet) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
+            var cause = ScrubTileStats.FETCH
+            val got = try { load(sheet) } catch (e: CancellationException) { throw e } catch (e: Throwable) { if (e is ScrubSheetDecodeError) cause = ScrubTileStats.DECODE; null }
             if (inFlight != sheet) { got?.let(dispose); return@launch }   // released while it loaded
             inFlight = null
-            if (got == null) failed += sheet else {
+            if (got == null) { failed += sheet; stats.failed(cause) } else {
                 held.remove(sheet)?.let(dispose)
                 held[sheet] = got
                 while (held.size > MAX_HELD) held.remove(held.keys.first())?.let(dispose)

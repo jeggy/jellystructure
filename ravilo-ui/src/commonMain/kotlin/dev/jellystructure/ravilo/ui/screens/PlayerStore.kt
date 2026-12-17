@@ -286,6 +286,9 @@ class PlayerStore(
     suspend fun soundStream(itemId: String, audioStreamIndex: Int?): dev.jellystructure.shared.tv.SoundStream? =
         if (local != null) null else runCatching { apiClient.soundStream(itemId, audioStreamIndex) }.getOrNull()
 
+    /** DEB-8858 (FR-7) — what this play's scrubs showed (tiles drawn, scrubs with no picture, the last cause); every QoE post carries it. */
+    val scrubStats = dev.jellystructure.shared.tv.ScrubTileStats()
+
     /** DEB-5849 (FR-4) — one preview sheet's bytes; null for a play from a download (nothing here reaches the server) and on any failure. */
     suspend fun scrubSheet(previews: dev.jellystructure.shared.tv.ScrubPreviews, sheet: Int): ByteArray? =
         if (local != null) null else apiClient.previewSheet(previews.url, sheet)
@@ -884,6 +887,10 @@ class PlayerStore(
                     restoredAfterRecreate = snapshot.restoredAfterRecreate,
                     // DEB-3630 (FR-R218-7) — the leg that hit a bound says so on every post of its row (an upsert rewrites the row).
                     startFailureStatus = if (startBoundHit) START_BOUND_STATUS else null,
+                    // DEB-8858 (FR-7) — the play's seek previews: drawn, missing and why.
+                    scrubTilesShown = scrubStats.shown,
+                    scrubTilesMissing = scrubStats.missing,
+                    scrubTileFailure = scrubStats.failure,
                 ),
             )
         }
