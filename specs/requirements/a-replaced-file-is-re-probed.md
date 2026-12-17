@@ -226,3 +226,16 @@ still the track list, so the editor's existing handler keeps working. The editor
 One piece for Sjúrður: FR-1 to FR-8 together, because the stamp, the pass, the button and the cascade share one
 function. No design round is needed: the line and the button reuse the editor's existing `tiny muted` / note and
 `btn sm` classes. Land it after DEB-8896's fix, which touches the same `syncMovie` / re-probe path.
+
+## Amendment 2026-12-17 — FR-5 does not keep tags (DEB-8901)
+
+FR-5 named tags among the hand-edited fields its run keeps. That contradicts constitution rule 6: non-JS tags are
+sourced externally on every path, and *Re-pull from TMDB* sets TMDB keywords plus the existing JS tags. The run FR-4
+starts is that re-pull. So **tags are not a kept field**: they follow rule 6, and JS tags survive as they always have.
+The other eight fields are unchanged. Drop `HandField.TAGS` from the kept set, or have `KeepEdits.apply` skip it. The
+FR-8 test *"a hand-edited title is kept while the overview changes"* stands; add one that a hand-added non-JS tag goes
+on the run.
+
+`a-hand-edit-survives-every-refresh.md` (DEB-8901) widens FR-5 to every refresh path, through the same helper. It also
+makes a new `metadata_edit` row name the fields it changed, and lets a revert hand them back to the source. Nothing in
+this spec waits for that.
