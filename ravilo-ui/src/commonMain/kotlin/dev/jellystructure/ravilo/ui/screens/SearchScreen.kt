@@ -51,6 +51,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -473,6 +475,8 @@ fun SearchScreen(
     val gridDrawn = items.isNotEmpty() || requestDrawn
     val headerInGrid = phoneHeader && gridDrawn
     val headerItems = if (phoneHeader) 1 else 0
+    // search-also-finds-what-you-can-request.md FR-5a — the TV's page is as tight as the frames draw it, so the Request heading is above the fold at rest.
+    val tvTight = isTvPlatform && !desk && !phoneHeader
     val acq = dev.jellystructure.ravilo.ui.LocalLiveAcquisition.current
     LaunchedEffect(acq) { acq?.collect { store.applyAcquisition(it) } }
 
@@ -523,6 +527,29 @@ fun SearchScreen(
         else -> 0
     })
     val scope = rememberCoroutineScope()
+    // search-also-finds-what-you-can-request.md FR-5b — on a TV, focus entering the library's last drawn group scrolls the page so the
+    // Request group's heading (or the failure line) is on screen below it, the focused row still whole. Runs on that focus move only.
+    val lookAheadKey = if (requestFailed) "search-request-failed" else "search-request-heading"
+    val nextLinePx = with(density) { (raviloRowGap + 40.dp).roundToPx() }
+    val lookAheadOn = isTvPlatform && !desk && (requestFailed || requestEntries.isNotEmpty())
+    val lookAheadToRequest: (cell: Int, cells: Int) -> Unit = { cell, cells ->
+        if (lookAheadOn && cell / cols == (cells - 1) / cols) scope.launch {
+            repeat(2) {
+                withFrameNanos { }
+                val info = gridState.layoutInfo
+                val focusedRow = info.visibleItemsInfo.firstOrNull { it.index == headerItems + cell } ?: return@launch
+                val target = info.visibleItemsInfo.firstOrNull { it.key == lookAheadKey }
+                val viewEnd = info.viewportEndOffset - info.afterContentPadding
+                val viewStart = info.viewportStartOffset + info.beforeContentPadding
+                // A heading that is not composed yet is the next line: below the focused row by the row gap and its own height.
+                val targetEnd = target?.let { it.offset.y + it.size.height }
+                    ?: (focusedRow.offset.y + focusedRow.size.height + nextLinePx)
+                val delta = minOf(targetEnd - viewEnd, focusedRow.offset.y - viewStart)
+                if (delta <= 0) return@launch
+                gridState.animateScrollBy(delta.toFloat())
+            }
+        }
+    }
     val keyboardController = LocalSoftwareKeyboardController.current
 
     // DEB-8840 (FR-2, FR-3, FR-4) — the phone's field: drawn over the page, hidden by a scroll down and brought back alone by any scroll up.
@@ -748,7 +775,7 @@ fun SearchScreen(
 
         // DEB-8840 — on a phone this is only the field's place; the field itself is drawn over the page (see [fieldBox]).
         if (externalQuery == null) { if (phoneHeader) Spacer(Modifier.height(SEARCH_FIELD_HEIGHT)) else fieldBox(Modifier) }
-        Spacer(Modifier.height(if (externalQuery != null) 4.dp else 24.dp))
+        Spacer(Modifier.height(if (externalQuery != null || tvTight) 4.dp else 24.dp))
 
         // R325 (FR-R325-5) — the viewer's genres the query names, as their own group above the titles.
         if (genresDrawn && onOpenGenre != null) {
@@ -852,7 +879,7 @@ fun SearchScreen(
             fontFamily = sora,
             modifier = Modifier.padding(horizontal = raviloHPad),
         )
-        Spacer(Modifier.height(if (phoneHeader) 12.dp + raviloTrackPadV else 12.dp))
+        Spacer(Modifier.height(if (phoneHeader) 12.dp + raviloTrackPadV else if (tvTight) 4.dp else 12.dp))
     }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
@@ -865,7 +892,7 @@ fun SearchScreen(
             // the same brand · cast row as every other page (FR-R267-2, and the mockup's persistent
             // row), so the gap is the ordinary one again on every platform.
             // DEB-8840 — on a phone the 24 dp is the header's own first spacer, so a scrolled page's results start under the app bar.
-            .padding(top = if (desk) 58.dp else if (phoneHeader) RaviloDimens.appBarHeight else RaviloDimens.appBarHeight + 24.dp)
+            .padding(top = if (desk) 58.dp else if (phoneHeader) RaviloDimens.appBarHeight else RaviloDimens.appBarHeight + if (tvTight) 0.dp else 24.dp)
             .then(if (phoneHeader) Modifier.nestedScroll(quick.connection) else Modifier)
             // R350 (FR-R350-4) — on a TV, Back from the results (or the suggestions) leaves Search, one press: it
             // used to move focus to the field and raise the keyboard, then close the keyboard, then leave. Back
@@ -925,12 +952,12 @@ fun SearchScreen(
                     },
                 contentPadding = PaddingValues(
                     start = raviloHPad,
-                    top = if (phoneHeader) 0.dp else raviloTrackPadV,
+                    top = if (phoneHeader) 0.dp else if (tvTight) minOf(raviloTrackPadV, 8.dp) else raviloTrackPadV,
                     end = raviloHPad,
                     bottom = raviloTrackPadV,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
-                verticalArrangement = Arrangement.spacedBy(raviloRowGap),
+                verticalArrangement = Arrangement.spacedBy(if (tvTight) 16.dp else raviloRowGap),
             ) {
                 // DEB-8840 (FR-1) — the page's first item: the title row, the field's place, the groups and the count line.
                 if (phoneHeader) item(key = "search-header", span = { GridItemSpan(maxLineSpan) }) {
@@ -948,7 +975,7 @@ fun SearchScreen(
                         qualityBadge = card.qualityBadge,   // R325
                         downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(card.id),   // DEB-4071 (FR-8)
                         focusRequester = when { i == returnIndex -> returnFR; titlesExpanded && i == cols - 1 -> firstHiddenFR; else -> null },
-                        onFocused = { focusedGridIdx = i; zone = SearchZone.TITLES },
+                        onFocused = { focusedGridIdx = i; zone = SearchZone.TITLES; lookAheadToRequest(i, titleCells + if (hiddenTitles != null) 1 else 0) },
                         onSelect = { recordSearch(); store.returnTarget.remember(visit, card.id, i); onItemSelect(card) },
                         scrollLongTitle = isTvPlatform,   // DEB-2204 FR-6
                     ) }
@@ -957,7 +984,7 @@ fun SearchScreen(
                 if (hiddenTitles != null) item(key = "search-see-all-titles") {
                     SeeAllTile(
                         count = hiddenTitles, labelKey = "search.see_all_titles",
-                        onFocused = { focusedGridIdx = titleCells; zone = SearchZone.TITLES },
+                        onFocused = { focusedGridIdx = titleCells; zone = SearchZone.TITLES; lookAheadToRequest(titleCells, titleCells + 1) },
                         onSelect = { store.expandTitles(); focusFirstHidden = true },
                     )
                 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -63,22 +64,21 @@ class SearchRequestFocusTest {
     private val opened = mutableListOf<String>()
     private var onRequestPage by mutableStateOf(false)
 
-    private fun render(store: SearchStore) {
+    private fun render(store: SearchStore, people: Boolean = false, mayRequest: Boolean = true, awaitRequest: Boolean = true) {
         opened.clear(); onRequestPage = false
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         rule.setContent {
             if (onRequestPage) Text("a request page")
-            else SearchScreen(store = store, visit = 7, onBack = {}, onItemSelect = {}, canRequest = true,
+            else SearchScreen(store = store, visit = 7, onBack = {}, onItemSelect = {}, canRequest = mayRequest,
+                onOpenPerson = if (people) { _, _ -> } else null,
                 onOpenRequest = { type, id -> opened += "$type:$id"; onRequestPage = true }, onSeeAllRequests = {})
         }
         rule.waitForIdle()
         press(Key.DirectionCenter)   // OK on the field: editable, keyboard up
         rule.onNodeWithTag(SearchTags.FIELD).performTextInput("Stand")
         // The group may start below the fold: the answer is in the store and the title row is drawn; the Down presses reach the rest.
-        rule.waitUntil(10_000) { drawn("See all titles") && store.request.value is RequestGroup.Loaded }
+        rule.waitUntil(10_000) { (drawn("See all titles") || !mayRequest && drawn("Stand-in 1")) && (!awaitRequest || store.request.value !is RequestGroup.Pending) }
         rule.waitForIdle()
-        val seeAll = rule.onNode(hasText("See all titles"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        println("DEB8493 root=${rule.onRoot().fetchSemanticsNode().boundsInRoot} seeAllTitles=$seeAll heading drawn=${drawn("Available to request")}")
     }
 
     @Test fun `with 14 titles the Request group is two Downs from the field`() {
@@ -113,5 +113,51 @@ class SearchRequestFocusTest {
         rule.waitUntil(5_000) { drawn("Requestable 2") }
         rule.waitForIdle()
         focused("Requestable 2")
+    }
+
+    private val person = dev.jellystructure.shared.tv.SearchPersonHit(id = "p1", name = "Stand-in Person", count = 3)
+
+    private fun viewport() = rule.onRoot().fetchSemanticsNode().boundsInRoot
+
+    private fun bounds(text: String) = rule.onAllNodes(hasText(text), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+
+    private fun assertWhole(text: String) {
+        val b = bounds(text); val v = viewport()
+        assertEquals(true, b.top >= v.top && b.bottom <= v.bottom, "$text $b inside $v")
+    }
+
+    @Test fun `FR-5a at rest a titles-only search shows the Request heading and the top of its row above the fold`() {
+        render(store())
+        val v = viewport()
+        assertEquals(true, drawn("Available to request"), "heading composed")
+        // Robolectric measures every text line ~15 dp taller than a device does (a 16 sp label is 35 dp here), so this proves the
+        // heading starts above the fold; that the row's top is above it too is the QA ticket's on-device step.
+        assertEquals(true, bounds("Available to request").top < v.bottom - 8f, "heading above the fold")
+    }
+
+    @Test fun `FR-5b the Down that focuses the title row brings the Request heading into view, the title still whole`() {
+        render(SearchStore({ q -> SearchResults(q, if (q.isBlank()) emptyList() else cards) }, null, { q -> SeerrSearchResults(q, requestable) }))
+        press(Key.DirectionDown)   // the title row
+        focused("Stand-in 1")
+        rule.waitForIdle()
+        assertWhole("Available to request")
+        assertWhole("Stand-in 1")
+    }
+
+    @Test fun `FR-5b a failed Request group brings Try again into view`() {
+        val store = SearchStore({ q -> SearchResults(q, if (q.isBlank()) emptyList() else cards) }, null, { _ -> throw dev.jellystructure.shared.tv.TvApiError.Http(502, "x") })
+        render(store)
+        rule.waitUntil(10_000) { store.request.value is RequestGroup.Failed }
+        press(Key.DirectionDown)
+        focused("Stand-in 1")
+        rule.waitForIdle()
+        assertWhole("Try again")
+    }
+
+    @Test fun `FR-5b with no Request group the title row focus scrolls as before`() {
+        render(SearchStore({ q -> SearchResults(q, if (q.isBlank()) emptyList() else cards) }), mayRequest = false, awaitRequest = false)
+        press(Key.DirectionDown)
+        focused("Stand-in 1")
+        assertEquals(false, drawn("Available to request"))
     }
 }

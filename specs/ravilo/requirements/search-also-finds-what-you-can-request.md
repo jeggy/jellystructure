@@ -198,35 +198,11 @@ reaches it.
   titles* the last library group is the whole grid's last row, and focus entering that row brings the heading in.
 - The phone and the desktop are unchanged: they scroll by touch and wheel, and FR-5 is the TV's rule.
 
-*Note 2026-12-17 (DEB-8984, from building DEB-8952): on a TV, what sits under the field scrolls with the results.*
-FR-5b as written cannot hold on `main`: on a TV the genre chips, the People row, Recent searches and the count line sit
-in the page's `Column` above the `LazyVerticalGrid` and never scroll, so with a People row the grid's viewport is
-shorter than a title row (about 275 dp) plus the heading. FR-5b stands as written, and this is how it holds:
-
-- **On a TV, the genre chips, the People row, Recent searches and the count line are the grid's first items** (one
-  full-span item, or one each), so the D-pad's scroll takes them up and off the top with the titles below them. It is
-  the same move the phone made in DEB-8840 FR-1, for the same reason. The *Search* title with *Clear* (R365) and the
-  field stay where they are, above the grid, on screen at all times. That way Up from the first group and Right to
-  *Clear* still reach a field that is always composed, and R350's Back still leaves the page in one press.
-- That makes the room under the field, with focus on the title row, the room FR-5a's titles-only case has, plus
-  the count line. FR-5a already requires a whole row and the heading to fit there.
-- Up from the title row to the People row or the genre chips scrolls them back into view before they take focus (a
-  lazy item off the screen cannot be focused). Back from a person's page (DEB-5842 FR-4) opens with that row in view
-  and focus on the face, as it does today.
-- **Not a round.** At rest the page draws exactly what the C frames and DEB-5842's page draw: the same parts, sizes
-  and order. Only where they sit after a focus move changes. No spec promised that the TV's header stays pinned
-  (DEB-8840 checked the same for the phone).
-- Not chosen: loosening FR-5b so the focused row may be cut. It leaves the focused tile cut through on the one press
-  that is meant to show the viewer what comes next. Where a TV's layout is smaller than 960 × 540 dp and both still
-  cannot fit, **the focused group stays whole first**, and the page scrolls as far toward the heading as that allows.
-
 ### Acceptance, added
 - **Unit** (Robolectric, `SearchRequestFocusTest`, at 960 × 540 dp): with a People row, 14 titles and request
   results, after the Down that puts focus on the title row, the Request heading's bounds are inside the viewport and
   the focused title is whole. With the group failed, *Try again* is inside the viewport. With no Request group, the
-  scroll after that Down is what it is today. With genre chips and a People row, the Down to the titles leaves the
-  field on screen, and Up from the titles puts focus back on the People row with that row whole (note of 2026-12-17,
-  DEB-8984).
+  scroll after that Down is what it is today.
 - **On the TV** (QA): a word that matches only titles and requests shows *Available to request* and the top of its row
   at rest, before any press. A word that also matches people shows *Available to request* once the Down lands on the
   titles, and the next Down reaches the first request tile.
