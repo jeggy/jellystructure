@@ -125,6 +125,7 @@ import dev.jellystructure.ravilo.ui.focus.tryRequestFocus
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.PrefetchLazyGridEffect
 import dev.jellystructure.ravilo.ui.seams.languageName
+import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
@@ -229,7 +230,7 @@ class SeededBrowseStore(
     /** DEB-8695 (DEB-8652, FR-6) — who the person is; [PersonProfileState.Done] with a null profile is every way of not having it. */
     val profile: StateFlow<PersonProfileState> = _profile.asStateFlow()
     private var profileJob: Job? = null
-    /** DEB-8695 (FR-3, FR-6) — fetched by the handset's profile only (the TV keeps DEB-7398's header until its pick), once per
+    /** DEB-8695 (FR-3, FR-6) — fetched by the person page on every layout (the handset's P2 row, the TV's *More*), once per
      *  kept store: an answer stays across a Back, a failure or a `404` is tried again on the next visit and never shows text. */
     fun loadProfile() {
         val pid = personTmdbId ?: return
@@ -583,13 +584,15 @@ fun SeededBrowseScreen(
     // around a poster on a touch screen. Found on the Pixel 9. Selection on a phone is never carried
     // by focus; the bar's own pill carries it.
     val handsetLayout = LocalHandset.current
-    // DEB-8695 (DEB-8652, FR-5) — P2 · Compact is the handset's person page; every other layout keeps DEB-7398's one line until the TV's pick.
+    // DEB-8695 (DEB-8652, FR-5) — P2 · Compact is the handset's person page; every other layout is DEB-8824's C · Header photo (TV, Mac, Linux, wide Web).
     val compactProfile = handsetLayout && store.personTmdbId != null
+    val headerProfile = !handsetLayout && store.personTmdbId != null
     val profileState by store.profile.collectAsState()
     val collapse = remember(store) { ProfileCollapse() }
     val space = remember(store) { ProfileSpace(resolvedAtStart = profileState is PersonProfileState.Done) }
     var bioOpen by remember(store) { mutableStateOf(false) }
-    LaunchedEffect(store, compactProfile) { if (compactProfile) store.loadProfile() }
+    val moreFR = remember { FocusRequester() }
+    LaunchedEffect(store, compactProfile, headerProfile) { if (compactProfile || headerProfile) store.loadProfile() }
     // FR-4 (phone) — the space settles only if the viewer has not scrolled or touched; either one keeps it for the visit.
     LaunchedEffect(profileState is PersonProfileState.Done) { if (profileState is PersonProfileState.Done) space.resolved() }
     LaunchedEffect(store, compactProfile) {
@@ -647,11 +650,31 @@ fun SeededBrowseScreen(
             // DEB-7459 (DEB-7398, FR-1..FR-5, FR-8) — breadcrumb, title, role and count on one line (B · Split).
             val count = (state as? SeededBrowseState.Loaded)?.let { sortedFiltered(store, it.items).size }
             val role = listOfNotNull(personRoleLine, subtitle).joinToString(" · ").ifBlank { null }
+            val lang = LocalLang.current
+            val profile = (profileState as? PersonProfileState.Done)?.profile
+            val moreShown = headerProfile && personHasMore(profile, lang)
             if (compactProfile) PersonCompactProfile(
                 name = title, breadcrumb = breadcrumb, role = role, count = count, loadingCount = state is SeededBrowseState.Loading,
                 carriedImageUrl = personImageUrl, state = profileState, holding = space.holding, onMore = { bioOpen = true },
                 modifier = Modifier.collapsing(collapse),
-            ) else BrowseHeader(
+            ) else if (headerProfile) {
+                // DEB-8824 (DEB-8652, FR-5's TV amendment) — C · Header photo: the carried-in portrait, the name, then *More* once the
+                // answer has something to open; the line is 68 dp whatever has arrived, so the grid never moves (FR-4).
+                val scale = personHeaderScale(dev.jellystructure.ravilo.ui.theme.isDesktopLayout)
+                BrowseHeader(
+                    title = title, breadcrumb = breadcrumb, role = role,
+                    count = count, loading = state is SeededBrowseState.Loading,
+                    lead = { PersonHeaderPhoto(title, personImageUrl, scale) },
+                    trail = if (moreShown) ({
+                        PersonMoreButton(
+                            moreFR, scale, onOpen = { bioOpen = true },
+                            onUp = { requestFocusRetrying(scope, navBarFR) },
+                            onDown = { focusFacetBar.takeIf { showFacetBar }?.invoke() ?: focusGridTop(FocusDirection.Down) },
+                        )
+                    }) else null,
+                    minLineHeight = PERSON_LINE_HEIGHT * scale, leadScale = scale,
+                )
+            } else BrowseHeader(
                 title = title, breadcrumb = breadcrumb, role = role,
                 count = count, loading = state is SeededBrowseState.Loading,
             )
@@ -680,7 +703,7 @@ fun SeededBrowseScreen(
                             FacetBar(
                                 store = store, all = s.items, showTypeFacet = showTypeFacet,
                                 facetChipFRs = facetChipFRs, sortChipFR = sortChipFR, resetChipFR = resetChipFR,
-                                onBarUp = { requestFocusRetrying(scope, navBarFR) },
+                                onBarUp = { requestFocusRetrying(scope, if (moreShown) moreFR else navBarFR) },
                                 onBarDown = { focusGridTop(FocusDirection.Down) },
                             )
                             // R187 fix — small, restrained open/close motion (fade + vertical expand, ~150ms)
@@ -775,6 +798,13 @@ fun SeededBrowseScreen(
             scrolled = barScrolled,
             collapsed = barCollapsed,
         )
+        if (headerProfile && bioOpen) {
+            // DEB-8824 (FR-5) — Back, Close, Escape or a click outside shuts the panel and puts focus back on *More*.
+            PersonProfilePanel(
+                name = title, profile = (profileState as? PersonProfileState.Done)?.profile, carriedUrl = personImageUrl,
+                onClose = { bioOpen = false; requestFocusRetrying(scope, moreFR) },
+            )
+        }
         if (compactProfile) {
             // FR-5 — Back closes the sheet first; the page under it does not move.
             PlatformBackHandler(enabled = bioOpen) { bioOpen = false }

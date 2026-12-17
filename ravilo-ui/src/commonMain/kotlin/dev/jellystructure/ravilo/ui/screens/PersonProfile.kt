@@ -2,6 +2,25 @@ package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.gestures.animateScrollBy
+import dev.jellystructure.ravilo.ui.PlatformBackHandler
+import dev.jellystructure.ravilo.ui.isTvPlatform
+import dev.jellystructure.ravilo.ui.components.GlyphDirection
+import dev.jellystructure.ravilo.ui.components.TriangleGlyph
+import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.keepsFocusInside
+import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
+import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +61,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
@@ -60,7 +80,8 @@ import kotlin.math.roundToInt
  * DEB-8695 (DEB-8652, FR-1, FR-2, FR-4, FR-5's phone amendment) — P2 · Compact: the person page's profile on a handset. One row under
  * the app bar (the photo, then the name, the cluster and the facts), the biography clamped to three lines under it, *More* opening the
  * whole text in a bottom sheet. It scrolls away with the page ([ProfileCollapse]) and holds its space while the request runs
- * ([ProfileSpace]). The TV, the Mac, Linux, Tizen and a wide Ravilo Web keep DEB-7398's one-line header.
+ * ([ProfileSpace]). The TV, the Mac, Linux and a wide Ravilo Web draw C · Header photo instead (DEB-8824, FR-5's TV amendment): the
+ * photo and a *More* pill on DEB-7398's one line ([PersonHeaderPhoto], [PersonMoreButton]), and *More* opening [PersonProfilePanel].
  */
 
 internal const val PERSON_PROFILE_TAG = "person-profile"
@@ -73,6 +94,11 @@ internal const val PERSON_BIO_TAG = "person-bio"
 internal const val PERSON_BIO_BLOCK_TAG = "person-bio-block"
 internal const val PERSON_MORE_TAG = "person-more"
 internal const val PERSON_SHEET_TAG = "person-sheet"
+internal const val PERSON_PANEL_TAG = "person-panel"
+internal const val PERSON_PANEL_PHOTO_TAG = "person-panel-photo"
+internal const val PERSON_PANEL_NAME_TAG = "person-panel-name"
+internal const val PERSON_PANEL_BIO_TAG = "person-panel-bio"
+internal const val PERSON_PANEL_CLOSE_TAG = "person-panel-close"
 
 /** FR-1 — the photo's box: 96 × 144 dp, 2:3. */
 private val PHOTO_W = 96.dp
@@ -240,21 +266,26 @@ private fun PersonBioBlock(biography: String?, holding: Boolean, onMore: () -> U
 }
 
 /**
- * FR-1 — the photo, 96 × 144 dp. It starts as the `w185` picture the face already drew and the sharper [sharpUrl] loads over it in the same
+ * FR-1 — the photo, 96 × 144 dp on the phone. It starts as the `w185` picture the face already drew and the sharper [sharpUrl] loads over it in the same
  * box, so the box never changes size. A person with neither gets `CastCircle`'s single initial on `surfaceVariant`, scaled to the box.
+ * The TV's header (35 × 52 dp) and its panel (110 × 165 dp) draw the same photo in their own box ([width], [height], [corner]).
  */
 @Composable
-internal fun PersonPhoto(name: String, carriedUrl: String?, sharpUrl: String?, modifier: Modifier = Modifier) {
+internal fun PersonPhoto(
+    name: String, carriedUrl: String?, sharpUrl: String?, modifier: Modifier = Modifier,
+    width: Dp = PHOTO_W, height: Dp = PHOTO_H, corner: Dp = 14.dp, tag: String = PERSON_PHOTO_TAG,
+) {
     val colors = RaviloTheme.colors
     val plate = if (colors.isLight) PHOTO_PLATE_LIGHT else colors.surfaceVariant
     Box(
-        modifier.size(PHOTO_W, PHOTO_H).clip(RoundedCornerShape(14.dp)).background(plate).testTag(PERSON_PHOTO_TAG),
+        modifier.size(width, height).clip(RoundedCornerShape(corner)).background(plate).testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
         if (carriedUrl == null && sharpUrl == null) {
             Text(
                 name.take(1), color = if (colors.isLight) PHOTO_INITIAL_LIGHT else colors.textSecondary,
-                fontSize = 44.sp, fontWeight = FontWeight.Bold, fontFamily = Sora, modifier = Modifier.testTag(PERSON_PHOTO_INITIAL_TAG),
+                fontSize = (44f * width.value / PHOTO_W.value).sp, fontWeight = FontWeight.Bold, fontFamily = Sora,
+                modifier = Modifier.testTag(PERSON_PHOTO_INITIAL_TAG),
             )
         }
         if (carriedUrl != null) RemoteImage(url = carriedUrl, contentDescription = name, modifier = Modifier.matchParentSize(), placeholderColor = Color.Transparent)
@@ -273,10 +304,132 @@ internal fun PersonBioSheet(open: Boolean, name: String, biography: String?, onC
             modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 8.dp),
         )
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 18.dp).testTag(PERSON_SHEET_TAG)) {
-            val paragraphs = (biography ?: "").split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotEmpty() }
-            paragraphs.forEachIndexed { i, p ->
+            personParagraphs(biography).forEachIndexed { i, p ->
                 if (i > 0) Spacer(Modifier.height(12.dp))
                 Text(p, color = colors.textSecondary, fontSize = 13.sp, lineHeight = 20.8.sp, fontFamily = Sora)
+            }
+        }
+    }
+}
+
+/** The biography's paragraphs: TMDB separates them with a blank line, and nothing else in the text is edited (FR-2.4). */
+internal fun personParagraphs(biography: String?): List<String> =
+    (biography ?: "").split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+
+/**
+ * DEB-8824 (DEB-8652, FR-5's TV amendment) — *More* is drawn only when the panel has something the line does not: a biography or a
+ * date. Until the answer lands, and for a person TMDB knows nothing about, there is no pill (FR-4, FR-6).
+ */
+internal fun personHasMore(profile: PersonProfile?, lang: String): Boolean =
+    profile != null && (!profile.biography.isNullOrBlank() || personFacts(profile, lang).any)
+
+/** C · Header photo's line: 136 canvas px, which is 68 dp at the TV's density 320. */
+internal val PERSON_LINE_HEIGHT = 68.dp
+/** The TV's `PageTitle` is 28 sp; a computer's is 30 sp, and the line's photo, pill and height scale with it (FR-5: "scaled to match"). */
+internal fun personHeaderScale(desktop: Boolean): Float = if (desktop) 30f / 28f else 1f
+
+/** The line's photo: 35 × 52 dp (70 × 104 px), corners of 4 dp, the carried-in `w185` picture only (the header never needs the larger one). */
+@Composable
+internal fun PersonHeaderPhoto(name: String, carriedUrl: String?, scale: Float, modifier: Modifier = Modifier) {
+    PersonPhoto(name, carriedUrl, null, modifier, width = (35 * scale).dp, height = (52 * scale).dp, corner = (4 * scale).dp)
+}
+
+/**
+ * The line's *More*: a 22 dp pill (44 px) in 10 sp Sora SemiBold (20 px) with 10 dp side padding and a small ▾. Focused it is the app's
+ * inverted pill fill. It is the profile's only focus stop: Up goes to the app bar, Down into the page, and Left and Right stay on it.
+ */
+@Composable
+internal fun PersonMoreButton(
+    focusRequester: FocusRequester, scale: Float, onOpen: () -> Unit, onUp: () -> Unit, onDown: () -> Unit, modifier: Modifier = Modifier,
+) {
+    val colors = RaviloTheme.colors
+    var focused by rememberFocusVisual()
+    val ink = if (focused) colors.background else colors.text
+    Row(
+        modifier.testTag(PERSON_MORE_TAG).height((22 * scale).dp).clip(CircleShape)
+            .background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f))
+            .dpadFocusable(
+                focusRequester = focusRequester, onFocused = { focused = true }, onBlurred = { focused = false },
+                onSelect = onOpen, onUp = onUp, onDown = onDown, onLeft = { }, onRight = { },
+            )
+            .padding(horizontal = (10 * scale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(str("music.more"), color = ink, fontSize = (10 * scale).sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
+        Spacer(Modifier.width((5 * scale).dp))
+        TriangleGlyph(GlyphDirection.DOWN, ink, (8 * scale).dp)
+    }
+}
+
+/**
+ * *More*'s panel, centred over a scrim: 780 × (at most 460) dp, corners of 12 dp, 22 / 24 dp padding. The photo (110 × 165 dp, the larger
+ * `image_url` once it has loaded) on the left; on the right the name (21 sp), the facts (10.5 sp), the whole biography (10.5 sp at 1.6,
+ * 9 dp between paragraphs) and *Close*, a 26 dp pill focused on open. The text scrolls with the D-pad's Up and Down while *Close* holds
+ * focus, and *Close* stays at the panel's foot. Back, Escape, *Close* or a click outside call [onClose]; focus stays inside until then.
+ */
+@Composable
+internal fun PersonProfilePanel(name: String, profile: PersonProfile?, carriedUrl: String?, onClose: () -> Unit) {
+    val colors = RaviloTheme.colors
+    val lang = LocalLang.current
+    val facts = remember(profile, lang) { personFacts(profile, lang) }
+    val closeFR = remember { FocusRequester() }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val step = with(LocalDensity.current) { 60.dp.toPx() }
+    LaunchedEffect(Unit) { closeFR.requestFocusAwaiting() }
+    // The system Back off a TV (a phone-width window never gets here, but a Mac's or a browser's does).
+    PlatformBackHandler(enabled = !isTvPlatform, onBack = onClose)
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.fillMaxSize().background(Color(0xFF05060A).copy(alpha = 0.72f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)
+            .keepsFocusInside(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.padding(24.dp).widthIn(max = 780.dp).fillMaxWidth().heightIn(max = 460.dp)
+                .clip(shape).background(colors.surface).border(0.5.dp, colors.fg.copy(alpha = 0.10f), shape)
+                // A click inside the panel is the panel's, not the scrim's.
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+                .padding(horizontal = 24.dp, vertical = 22.dp)
+                .testTag(PERSON_PANEL_TAG),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            PersonPhoto(name, carriedUrl, profile?.imageUrl, width = 110.dp, height = 165.dp, corner = 6.dp, tag = PERSON_PANEL_PHOTO_TAG)
+            Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
+                    Text(
+                        name, color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk,
+                        letterSpacing = (-0.4).sp, modifier = Modifier.testTag(PERSON_PANEL_NAME_TAG),
+                    )
+                    if (facts.any) Column(Modifier.padding(top = 6.dp)) {
+                        for (line in listOfNotNull(facts.born, facts.died)) Text(
+                            line, color = colors.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, fontFamily = Sora,
+                        )
+                    }
+                    Column(Modifier.padding(top = 11.dp).testTag(PERSON_PANEL_BIO_TAG)) {
+                        personParagraphs(profile?.biography).forEachIndexed { i, p ->
+                            if (i > 0) Spacer(Modifier.height(9.dp))
+                            Text(p, color = colors.textSecondary, fontSize = 10.5.sp, lineHeight = 16.8.sp, fontFamily = Sora)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(11.dp))
+                var focused by rememberFocusVisual()
+                Row(
+                    Modifier.testTag(PERSON_PANEL_CLOSE_TAG).height(26.dp).clip(CircleShape)
+                        .background(if (focused) colors.text else colors.fg.copy(alpha = 0.09f))
+                        .dpadFocusable(
+                            focusRequester = closeFR, onFocused = { focused = true }, onBlurred = { focused = false },
+                            onSelect = onClose, onBack = onClose, onLeft = { }, onRight = { },
+                            onUp = { scope.launch { scroll.animateScrollBy(-step) } },
+                            onDown = { scope.launch { scroll.animateScrollBy(step) } },
+                        )
+                        .padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(str("action.close"), color = if (focused) colors.background else colors.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1)
+                }
             }
         }
     }

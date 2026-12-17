@@ -193,7 +193,9 @@ widths (FR-5's earlier bullet), which keep their own `PageTitle` size, with the 
     - the facts lines, 21 px;
     - the whole biography, 21 px at line height 1.6, with 18 px between paragraphs;
     - **Close**, a 52 px pill, focused on open: *Close* · *Luk* · *Lat aftur*, three new strings added in all three
-      languages.
+      languages. *(Build note, 2026-12-17, DEB-8824: the shipped `action.close` already reads exactly these three, so
+      the panel uses it and no string is added. *More* is shown when the answer has a biography or any whole date —
+      a person who has died with no birth date still has a died line to open.)*
   - **A long biography** scrolls inside the panel with the D-pad; *Close* stays at the panel's foot.
   - **Back or *Close*** shuts the panel and puts focus back on *More*.
   - **On the desktop**, the panel is also closed by Escape or a click outside it.
