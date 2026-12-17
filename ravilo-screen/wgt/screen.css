@@ -509,9 +509,9 @@
     .person-panel-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
     .person-panel-name { flex: none; font-family: "Space Grotesk", system-ui, sans-serif; font-weight: 700; font-size: 42px; line-height: 44px; color: #F3F4FB; }
     .person-panel-facts { flex: none; margin-top: 12px; font-size: 21px; line-height: 29px; font-weight: 500; color: #AEB4CB; }
-    .person-panel-bio { flex: 0 1 auto; min-height: 0; margin-top: 22px; overflow: hidden; font-size: 21px; line-height: 34px; color: #AEB4CB; }
+    .person-panel-bio { flex: 0 1 auto; min-height: 0; margin-top: 22px; overflow: hidden; font-size: 21px; line-height: 33.6px; color: #AEB4CB; }   /* DEB-8967 (FR-5): 21 px x 1.6, so the text area is a whole number of lines tall and a paragraph gap is one more line */
     .person-panel-para { margin: 0; }
-    .person-panel-para + .person-panel-para { margin-top: 18px; }
+    .person-panel-para + .person-panel-para { margin-top: 33.6px; }
     .person-close { align-self: flex-start; margin-top: 22px; height: 52px; line-height: 52px; padding: 0 26px; font-size: 22px; }
     .browse-grid { display: flex; flex-wrap: wrap; margin: 18px -16px 0; }
     .browse-grid .home-tile { flex: 0 0 calc(16.666% - 32px); margin: 0 16px 40px; }

@@ -5,6 +5,8 @@ import dev.jellystructure.shared.tv.PersonProfile
 import kotlinx.browser.document
 import kotlinx.datetime.LocalDate
 import org.w3c.dom.HTMLElement
+import kotlin.math.floor
+import kotlin.math.round
 
 /**
  * DEB-8825 (DEB-8652, FR-5's TV amendment, FR-1, FR-2, FR-4, FR-6, FR-7) — the person page's profile on Tizen: C · Header photo. The line
@@ -95,13 +97,31 @@ internal class ScreenPersonProfile(private val name: String, private val carried
         panel = scrim
         bio = text
         closeNode = close
+        wholeLines(text)
         return close
     }
 
-    /** Down and Up scroll a long biography; the text is `overflow: hidden`, so nothing but this moves it. */
+    /**
+     * FR-5 (DEB-8967) — the text area is a whole number of lines tall, so the last line at rest is never cut through its glyphs just above
+     * *Close*. The flex layout has already shrunk it to what the panel's 920 px leaves; round that down to a line boundary and hold it there.
+     */
+    private fun wholeLines(text: HTMLElement) {
+        val lines = floor(text.getBoundingClientRect().height / LINE_PX + 0.02)
+        text.style.height = "${lines * LINE_PX}px"
+        text.style.flex = "none"
+    }
+
+    /**
+     * Down and Up scroll a long biography by whole lines (FR-5): [SCROLL_STEP_LINES] of them, or one fewer than the text area shows when it is
+     * shorter. The text is `overflow: hidden`, so nothing but this moves it. Tizen 5.0's engine keeps `scrollTop` whole, so a stop is the line
+     * boundary rounded to the pixel; a line is 33.6 px and five of them are exactly 168.
+     */
     fun scroll(direction: Int) {
         val text = bio ?: return
-        text.scrollTop = (text.scrollTop + direction * SCROLL_STEP_PX).coerceIn(0.0, (text.scrollHeight - text.clientHeight).toDouble().coerceAtLeast(0.0))
+        val shown = floor(text.getBoundingClientRect().height / LINE_PX + 0.02)
+        val step = SCROLL_STEP_LINES.coerceAtMost((shown - 1).toInt()).coerceAtLeast(1)
+        val line = round(text.scrollTop / LINE_PX) + direction * step
+        text.scrollTop = round(line * LINE_PX).coerceIn(0.0, (text.scrollHeight - text.clientHeight).toDouble().coerceAtLeast(0.0))
     }
 
     fun close() {
@@ -129,7 +149,9 @@ internal class ScreenPersonProfile(private val name: String, private val carried
         const val MORE_ID = "person-more"
         const val CLOSE_ID = "person-close"
         const val PANEL_ID = "person-panel"
-        private const val SCROLL_STEP_PX = 120
+        /** 21 px x 1.6 (`.person-panel-bio` in `screen.css`). */
+        private const val LINE_PX = 33.6
+        private const val SCROLL_STEP_LINES = 5
     }
 }
 

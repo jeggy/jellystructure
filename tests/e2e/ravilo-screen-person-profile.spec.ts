@@ -172,6 +172,37 @@ test("a long biography scrolls with Down and Up inside the panel, and Close keep
   expect(closeBefore.y + closeBefore.h).toBeLessThanOrEqual(1080);
 });
 
+test("the biography shows whole lines only: the text area is a whole number of 33.6 px lines, and so is every scroll stop (FR-5, DEB-8967)", async ({ page }) => {
+  const LINE = 33.6;
+  const whole = (px: number) => { const lines = px / LINE; return Math.abs(lines - Math.round(lines)); };
+  // The stand-in's four paragraphs, long enough to scroll.
+  const four = Array.from({ length: 4 }, (_, i) => `Paragraph ${i + 1}. ` + "A sentence of the life that runs on. ".repeat(30)).join("\n\n");
+  await boot(page, { profile: { ...profile, biography: four } });
+  await openPerson(page);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  const bio = page.locator(".person-panel-bio");
+  const metrics = () => bio.evaluate(e => ({ h: e.getBoundingClientRect().height, scrollTop: e.scrollTop, max: e.scrollHeight - e.clientHeight }));
+  const open = await metrics();
+  expect(open.max).toBeGreaterThan(0);                       // it does scroll
+  expect(open.h).toBeGreaterThan(5 * LINE);
+  expect(whole(open.h)).toBeLessThan(0.02);                  // at rest the visible text ends on a line boundary
+  expect(open.scrollTop).toBe(0);
+  // Down to the end and back: every stop is a whole number of lines (scrollTop is whole px on Tizen's engine, so half a px is its tolerance).
+  const stops: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("ArrowDown");
+    const m = await metrics();
+    stops.push(m.scrollTop);
+    expect(whole(m.scrollTop) * LINE).toBeLessThan(0.6);
+  }
+  expect(stops[0]).toBeGreaterThan(0);
+  expect(stops[stops.length - 1]).toBe((await metrics()).max);   // the last stop is the end of the text, which is a whole number of lines too
+  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowUp");
+  expect((await metrics()).scrollTop).toBe(0);
+  expect((await box(page, "#person-close")).y + 52).toBeLessThanOrEqual(1080);
+});
+
 test("the line is as tall loading, answered and answered 404, and the grid does not move (FR-4, FR-6)", async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });

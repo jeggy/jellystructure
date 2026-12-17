@@ -217,6 +217,13 @@ widths (FR-5's earlier bullet), which keep their own `PageTitle` size, with the 
   last line at rest is cut through its glyphs just above *Close*. This holds on Android TV, the desktop and Tizen. No
   fade and no mask: Tizen's engine floor rules a mask out, and a whole-line height needs none.
 
+  *(Build note, 2026-12-17, DEB-8967: a paragraph gap is **one line** (33.6 px on Tizen, 16.8 sp on Android TV and the
+  desktop), where the pick drew 18 px (9 dp). Any other gap moves every line after it off the grid, and the last line
+  at rest would be cut again. The text area's height is rounded down to a whole number of lines, from the line the
+  text layout really draws (Compose rounds 16.8 sp to a whole px on some engines); a step is five lines, or one fewer
+  than the area shows. On Android TV and the desktop only the biography scrolls now, under the name and the facts,
+  which stay put.)*
+
   *Note on the biography text (DEB-8879, 2026-12-17).* QA saw a Danish page show the birth date twice: FR-2's
   *"Født 14. marts 1981 · <place>"* and *"Født: 14-3-1981"* (the stand-in's date, not the person's). The second is in no format and no string the client has, so it
   is TMDB's own biography text.

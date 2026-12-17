@@ -11,7 +11,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.gestures.animateScrollBy
 import dev.jellystructure.ravilo.ui.PlatformBackHandler
 import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.components.GlyphDirection
@@ -53,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -74,6 +74,7 @@ import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
 import dev.jellystructure.shared.tv.PersonProfile
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /*
@@ -98,6 +99,20 @@ internal const val PERSON_PANEL_TAG = "person-panel"
 internal const val PERSON_PANEL_PHOTO_TAG = "person-panel-photo"
 internal const val PERSON_PANEL_NAME_TAG = "person-panel-name"
 internal const val PERSON_PANEL_BIO_TAG = "person-panel-bio"
+internal const val PERSON_PANEL_BIO_VIEW_TAG = "person-panel-bio-view"
+internal const val PERSON_PANEL_STEP_LINES = 5
+
+/**
+ * FR-5 (DEB-8967) — the tallest height at most `maxHeight` that is a whole number of [linePx] lines. Until the text has been laid out once
+ * ([linePx] is 0) it does nothing.
+ */
+private fun Modifier.wholeLines(linePx: Float): Modifier =
+    if (linePx <= 0f) this else layout { measurable, constraints ->
+        val lines = if (constraints.hasBoundedHeight) floor(constraints.maxHeight / linePx + 0.02f).toInt().coerceAtLeast(1) else 0
+        val inner = if (lines > 0) constraints.copy(maxHeight = (lines * linePx).roundToInt().coerceAtMost(constraints.maxHeight)) else constraints
+        val placeable = measurable.measure(inner)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
 internal const val PERSON_PANEL_CLOSE_TAG = "person-panel-close"
 
 /** FR-1 — the photo's box: 96 × 144 dp, 2:3. */
@@ -375,7 +390,18 @@ internal fun PersonProfilePanel(name: String, profile: PersonProfile?, carriedUr
     val closeFR = remember { FocusRequester() }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val step = with(LocalDensity.current) { 60.dp.toPx() }
+    val density = LocalDensity.current
+    // The real height of one biography line in px (what the text layout measured), and of the viewport the biography scrolls in.
+    var linePx by remember { mutableStateOf(0f) }
+    var viewPx by remember { mutableStateOf(0) }
+    /** A D-pad step is whole lines: [PERSON_PANEL_STEP_LINES] of them, or one fewer than the viewport shows when it is shorter. */
+    fun scrollBy(direction: Int) {
+        if (linePx <= 0f) return
+        val shown = (viewPx / linePx + 0.02f).toInt()
+        val step = PERSON_PANEL_STEP_LINES.coerceAtMost(shown - 1).coerceAtLeast(1)
+        val line = (scroll.value / linePx).roundToInt() + direction * step
+        scope.launch { scroll.animateScrollTo((line * linePx).roundToInt().coerceIn(0, scroll.maxValue)) }
+    }
     LaunchedEffect(Unit) { closeFR.requestFocusAwaiting() }
     // The system Back off a TV (a phone-width window never gets here, but a Mac's or a browser's does).
     PlatformBackHandler(enabled = !isTvPlatform, onBack = onClose)
@@ -397,20 +423,28 @@ internal fun PersonProfilePanel(name: String, profile: PersonProfile?, carriedUr
         ) {
             PersonPhoto(name, carriedUrl, profile?.imageUrl, width = 110.dp, height = 165.dp, corner = 6.dp, tag = PERSON_PANEL_PHOTO_TAG)
             Column(Modifier.weight(1f)) {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
-                    Text(
-                        name, color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk,
-                        letterSpacing = (-0.4).sp, modifier = Modifier.testTag(PERSON_PANEL_NAME_TAG),
+                Text(
+                    name, color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk,
+                    letterSpacing = (-0.4).sp, modifier = Modifier.testTag(PERSON_PANEL_NAME_TAG),
+                )
+                if (facts.any) Column(Modifier.padding(top = 6.dp)) {
+                    for (line in listOfNotNull(facts.born, facts.died)) Text(
+                        line, color = colors.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, fontFamily = Sora,
                     )
-                    if (facts.any) Column(Modifier.padding(top = 6.dp)) {
-                        for (line in listOfNotNull(facts.born, facts.died)) Text(
-                            line, color = colors.textSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, fontFamily = Sora,
-                        )
-                    }
-                    Column(Modifier.padding(top = 11.dp).testTag(PERSON_PANEL_BIO_TAG)) {
+                }
+                // FR-5 (DEB-8967): only the biography scrolls, in a viewport that is a whole number of its own lines tall, so the last line at
+                // rest is never cut through its glyphs; the paragraph gap is one more line, so every line stays on that grid.
+                Column(
+                    Modifier.weight(1f, fill = false).padding(top = 11.dp).wholeLines(linePx).onSizeChanged { viewPx = it.height }
+                        .testTag(PERSON_PANEL_BIO_VIEW_TAG).verticalScroll(scroll),
+                ) {
+                    Column(Modifier.testTag(PERSON_PANEL_BIO_TAG)) {
                         personParagraphs(profile?.biography).forEachIndexed { i, p ->
-                            if (i > 0) Spacer(Modifier.height(9.dp))
-                            Text(p, color = colors.textSecondary, fontSize = 10.5.sp, lineHeight = 16.8.sp, fontFamily = Sora)
+                            if (i > 0) Spacer(Modifier.height(if (linePx > 0f) with(density) { linePx.toDp() } else 16.8.dp))
+                            Text(
+                                p, color = colors.textSecondary, fontSize = 10.5.sp, lineHeight = 16.8.sp, fontFamily = Sora,
+                                onTextLayout = { if (i == 0 && it.lineCount > 0) linePx = it.getLineBottom(0) - it.getLineTop(0) },
+                            )
                         }
                     }
                 }
@@ -422,8 +456,8 @@ internal fun PersonProfilePanel(name: String, profile: PersonProfile?, carriedUr
                         .dpadFocusable(
                             focusRequester = closeFR, onFocused = { focused = true }, onBlurred = { focused = false },
                             onSelect = onClose, onBack = onClose, onLeft = { }, onRight = { },
-                            onUp = { scope.launch { scroll.animateScrollBy(-step) } },
-                            onDown = { scope.launch { scroll.animateScrollBy(step) } },
+                            onUp = { scrollBy(-1) },
+                            onDown = { scrollBy(1) },
                         )
                         .padding(horizontal = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
