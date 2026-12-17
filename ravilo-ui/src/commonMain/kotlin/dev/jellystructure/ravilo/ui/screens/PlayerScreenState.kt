@@ -219,7 +219,11 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     private var scrubbingFor by mutableStateOf<String?>(null)
     var scrubbing: Boolean
         get() = scrubbingFor == itemId
-        set(value) { scrubbingFor = if (value) itemId else null }
+        set(value) { scrubbingFor = if (value) itemId else null; if (!value) keyScrub = false }
+    /** DEB-8849 (FR-1) — the scrub running was started or moved by ◀◀/▶▶ (or the desktop arrows), so it lands by itself; cleared with [scrubbing]. */
+    var keyScrub by mutableStateOf(false)
+    /** DEB-8849 (FR-1) — bumped on every key step; [keyScrubTimer] restarts on it, so the seek lands [KEY_SCRUB_LAND_MS] after the last. */
+    var keyScrubRevision by mutableLongStateOf(0L)
     var scrubPos by mutableLongStateOf(0L)
 
     // Track picker
@@ -422,6 +426,28 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         scrubbing = false
         tick()   // FR-R244-9 — on release, never during the drag
         wake()
+    }
+
+    /**
+     * DEB-8849 (FR-1) — ◀◀/▶▶ start a scrub from the playing position, or move the one running, by [ms] (−10 s / +30 s): the chrome
+     * shows, focus goes to the bar and the DEB-5849 tile draws. Nothing seeks here; [keyScrubTimer] lands it once, or OK/Play at once.
+     * Playback is not paused. With a card, the rail or the picker up the key keeps today's [skip].
+     */
+    fun mediaScrub(ms: Long) {
+        if (nextUpVisible || epRailOpen || pickerOpen || stillWatchingAsk) { skip(ms); return }
+        wake()
+        focus = PlFocus.SEEK_BAR
+        if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
+        keyScrub = true
+        scrubPos = (scrubPos + ms).coerceIn(0L, durationMs.coerceAtLeast(0L))
+        keyScrubRevision++
+    }
+
+    /** DEB-8849 (FR-1) — the landing: [KEY_SCRUB_LAND_MS] after the last key step, through [commitScrub] like every other scrub. */
+    suspend fun keyScrubTimer() {
+        if (!keyScrub) return
+        delay(KEY_SCRUB_LAND_MS)
+        if (scrubbing && keyScrub) commitScrub()
     }
 
     fun beginScrubAt(ms: Long) { wake(); focus = PlFocus.SEEK_BAR; scrubbing = true; scrubPos = ms }
@@ -1412,7 +1438,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     fun dpadLeft() {
         // R329 (FR-R329-6) — on the Mac the arrows seek by the TV's steps; next-up, the rail and the picker keep them for
         // moving.
-        if (dev.jellystructure.ravilo.ui.seams.playerArrowsSeek && !nextUpVisible && !epRailOpen && !pickerOpen) { skip(-SKIP_BACK_MS); return }
+        if (dev.jellystructure.ravilo.ui.seams.playerArrowsSeek && !nextUpVisible && !epRailOpen && !pickerOpen) { mediaScrub(-SKIP_BACK_MS); return }   // DEB-8849 (FR-2) — ← is ◀◀
         // R251 / R350 (FR-R350-7) — captured before wake(), like onSelect's. Left/Right/Up act on the first press from the
         // remembered control; see `dpadRevealsOnly`.
         val revealOnly = dpadRevealsOnly(PlayerDpadKey.LEFT, chromeVisible, focus, nextUpVisible, epRailOpen, pickerOpen)
@@ -1427,6 +1453,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos - scrubStep()).coerceAtLeast(0L)
+                if (keyScrub) keyScrubRevision++   // DEB-8849 (FR-1) — a step on the bar restarts the landing
             }
             // R363 (review item 3) — Left/Right on the pill do nothing (it is not in the order).
             focus == PlFocus.SKIP_INTRO -> {}
@@ -1439,7 +1466,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     }
 
     fun dpadRight() {
-        if (dev.jellystructure.ravilo.ui.seams.playerArrowsSeek && !nextUpVisible && !epRailOpen && !pickerOpen) { skip(SKIP_FWD_MS); return }   // R329
+        if (dev.jellystructure.ravilo.ui.seams.playerArrowsSeek && !nextUpVisible && !epRailOpen && !pickerOpen) { mediaScrub(SKIP_FWD_MS); return }   // R329, DEB-8849 (FR-2) — → is ▶▶
         val revealOnly = dpadRevealsOnly(PlayerDpadKey.RIGHT, chromeVisible, focus, nextUpVisible, epRailOpen, pickerOpen)  // R251
         wake()
         if (!revealOnly && focus != PlFocus.SKIP_INTRO) bk.skipIntroTouchedOther = true   // R363
@@ -1450,6 +1477,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos + scrubStep()).coerceAtMost(durationMs)
+                if (keyScrub) keyScrubRevision++
             }
             focus == PlFocus.SKIP_INTRO -> {}   // R363 (review item 3)
             else -> {
@@ -1560,11 +1588,12 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     // even when the chrome is hidden.
     fun onMediaKey(mk: MediaKey) {
         when (mk) {
-            MediaKey.PLAY_PAUSE   -> togglePlay()
-            MediaKey.PLAY         -> if (!isPlaying) togglePlay() else wake()
+            // DEB-8849 (FR-1, FR-2) — while ◀◀/▶▶ hold a scrub, Play (and the desktop's Space) lands it at once.
+            MediaKey.PLAY_PAUSE   -> if (keyScrub) commitScrub() else togglePlay()
+            MediaKey.PLAY         -> if (keyScrub) commitScrub() else if (!isPlaying) togglePlay() else wake()
             MediaKey.PAUSE        -> if (isPlaying) togglePlay() else wake()
-            MediaKey.FAST_FORWARD -> skip(SKIP_FWD_MS)
-            MediaKey.REWIND       -> skip(-SKIP_BACK_MS)
+            MediaKey.FAST_FORWARD -> mediaScrub(SKIP_FWD_MS)   // DEB-8849 (FR-1)
+            MediaKey.REWIND       -> mediaScrub(-SKIP_BACK_MS)
             MediaKey.NEXT         -> if (resolvedNextEpisodeId != null) advanceNext() else wake()
             MediaKey.PREVIOUS     -> { player.seekTo(0); positionMs = 0; wake() }
             MediaKey.STOP         -> onBack()

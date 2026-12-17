@@ -13,3 +13,9 @@ import androidx.compose.runtime.LaunchedEffect
 internal fun ChromeHideEffect(chromeRevision: Long, isPlaying: Boolean, timer: suspend () -> Unit) {
     LaunchedEffect(chromeRevision, isPlaying) { timer() }
 }
+
+/** DEB-8849 (FR-1) — a ◀◀/▶▶ scrub lands once, [KEY_SCRUB_LAND_MS] after its last key: the timer restarts on every step. */
+@Composable
+internal fun KeyScrubLandingEffect(keyScrubRevision: Long, timer: suspend () -> Unit) {
+    LaunchedEffect(keyScrubRevision) { timer() }
+}

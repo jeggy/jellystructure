@@ -179,6 +179,8 @@ internal const val EPRAIL_HIDE_MS = 30_000L // R208: auto-close the episode rail
 // (RaviloConfig.skipSecs, one of 4/6/8) now governs both the Skip Intro pill and this next-up/credits
 // countdown. This is only the pre-fetch seed (RaviloConfig's own default) until getConfig() resolves.
 internal const val DEFAULT_SKIP_SECS = 6
+/** DEB-8849 (FR-1) — a ◀◀/▶▶ scrub lands this long after its last key. */
+internal const val KEY_SCRUB_LAND_MS = 1_500L
 internal const val SKIP_BACK_MS   = 10_000L
 internal const val SKIP_FWD_MS    = 30_000L
 internal const val POLL_MS        = 500L
@@ -604,6 +606,7 @@ private fun PlayerScreenEffects(s: PlayerScreenState) {
     // R350 (FR-R350-7) — keyed on the play state as well: a resume by the cast road wakes nothing.
     ChromeHideEffect(s.chromeRevision, s.isPlaying) { s.chromeHideTimer() }
     LaunchedEffect(s.epRailOpen, s.chromeRevision) { s.epRailHideTimer() }
+    KeyScrubLandingEffect(s.keyScrubRevision) { s.keyScrubTimer() }   // DEB-8849 (FR-1)
 
     val rawBufferMoment = s.rawBufferMoment
     LaunchedEffect(rawBufferMoment) { s.settleBufferMoment(rawBufferMoment) }
