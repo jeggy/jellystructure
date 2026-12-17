@@ -876,3 +876,78 @@ on a speaker**. The panel then holds *Volume*, the rooms, *Add a speaker…* and
 sound plays is in *Audio & Subs* (owner's pick, layout B). In that case only, the remote's volume keys set the speaker's
 volume instead of the TV's. The music-group case is unchanged. Spec:
 [`a-films-sound-plays-on-a-cast-speaker-in-sync.md`](a-films-sound-plays-on-a-cast-speaker-in-sync.md) (FR-1, FR-8).
+
+## Amendment 2026-12-17 — a refused Cast load says *Couldn't move* when the phone learns it (DEB-8993)
+
+Found on DEB-8855 (Route C) and read on DEB-8663. The phone moved a song onto a TV whose Ravilo app was off screen, so
+the move was the phone's own Cast LOAD (dev review item 2). Cast Connect started the TV app, the TV held no token for
+the phone's viewer, and it refused the load (`REFUSE_NO_TOKEN`, FR-R266-4). The refusal is right and stays. What the
+viewer saw:
+
+- **+0 s:** the TV is picked in *Move to…*.
+- **+2 s:** the refusal reaches the phone as the LOAD's failed result (`status 2100`). The phone logs it and says nothing.
+- **+7 s:** the media card goes back to the phone's own player, with no message.
+- **+12 s:** the toast *Couldn't move to Soveværelse TV*. It came from the server's 10 s watchdog (`move_failed`, DEB-7939)
+  and showed for about 2 s.
+
+The 12 s were not a choice. DEB-7939 sends every way out of `moveLoad` (`components/Cast.kt`) through its `failed()`:
+no route, no detail, no hand-off code. But the LOAD's own result is read in the sender (`CastSenderAndroid.loadOnMain`),
+which only turns it into the remote's *couldn't play* status and never tells the move. FR-R380-1 already says *a refused
+load still answers with R266's media error, so the phone says so*. This amendment says when.
+
+**FR-R372-2a — a Cast LOAD that a move sent and the receiver refuses ends the move at once.** When the app LOADs a move
+onto a Cast device itself (dev review item 2) and that LOAD comes back refused, the app ends the move on the spot, the
+same way as `moveLoad`'s other ways out:
+
+- the remote's place line reads *Couldn't move to {place}* (`session.move_failed`, shown for 8 s as the 2026-10-05
+  amendment says);
+- the toast *Couldn't move to {place}* shows once (`MoveFailedToast`);
+- the old place keeps playing, exactly as FR-R372-2 says for any failed move.
+
+"Refused" means the LOAD's result is a failure. A load **replaced or cancelled** by a newer one is not a refusal, as in
+`loadOnMain` today. A LOAD that is accepted but never plays is not covered here. It stays on the server's 10 s watchdog,
+because the phone has nothing to learn from earlier than that.
+
+This applies on both apps that can move onto a Cast device, Android and the desktop (dev review item 2). On Android the
+refusal is the `RemoteMediaClient.load` result. On the desktop it is the receiver's refusal of that LOAD's request on the
+media channel (`OwnCastSender`, which does not read it today). Without it, a desktop move falls back to the watchdog as
+it does now. That is slower, not wrong.
+
+**One toast, not two.** The server still runs its 10 s watchdog and still sets `move_failed`, so a remote on another
+device hears of it in the same way as today. On the device that moved, `MoveFailedToast`'s 20 s quiet window per
+session already makes the early toast and the server's line count as one (`QUIET_MS`, *"so a phone-side failure and the
+server's own 10 s line are one toast"*). Nothing about that changes.
+
+**No reason in the words.** The line names the place and no cause. That is FR-R266-8 (logs only), held for two reasons:
+
+- **The phone cannot tell why.** The TV answers every refusal the same way (`MediaError.ERROR_REASON_INVALID_REQUEST`,
+  `CastConnectReceiver.kt`). No token, *not ready* (someone is signing in on the TV) and an unreadable payload all look
+  the same. To name a reason, the TV would have to send one, and every string would need a translation × 3. A TV app
+  installed before that change would still send none.
+- **The true words are a product sentence.** `REFUSE_NO_TOKEN` means *this TV has no sign-in for you*, not *the TV is on
+  someone else's profile*. A TV that holds the viewer's profile switches to it (FR-R266-4). Telling a viewer to sign in
+  on the TV is something a viewer would notice, so it is the owner's call. It is not part of this fix. If it is wanted,
+  it is new work on its own task.
+
+**Not changed:** the refusal itself (FR-R266-4); the remote's *couldn't play* status for a refused LOAD that is not a
+move (FR-R266-3); when the media card goes back to the phone's own player (R356); and the strings. **No wire change**
+and no server change.
+
+### Acceptance (this amendment)
+
+1. The phone plays music locally. *Move to…* picks a Cast TV whose Ravilo app is off screen and holds no token for the
+   viewer. *Couldn't move to {place}* shows within 1 s of the phone logging `the receiver refused the load`, both on the
+   remote's place line and as the toast. The song keeps playing on the phone.
+2. Within the next 20 s the server's `move_failed` for the same session shows **no** second toast.
+3. A LOAD replaced by a newer one (a second pick inside the first's load) ends no move and shows no toast.
+4. A remote on another device (signed in as the same viewer) still says *Couldn't move* when the server's watchdog says
+   it, as today.
+
+### Tests (this amendment)
+
+- Shared code (`:ravilo-ui:desktopTest`): with a fake `CastSender` whose LOAD for a move is refused, the move ends
+  through the same path as `moveLoad`'s other failures: one toast, the remote's line set, and the server's
+  `move_failed` 10 s later adds no second toast (`MoveFailedToastTest` already covers the quiet window). A replaced or
+  cancelled LOAD ends nothing.
+- The device leg (acceptance 1–2: a phone, and a Cast TV whose app holds no token for the viewer, as Route C on
+  DEB-8855) goes on the QA queue after the build. It is not a condition of the build.
