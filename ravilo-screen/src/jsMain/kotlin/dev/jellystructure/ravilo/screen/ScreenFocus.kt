@@ -28,7 +28,7 @@ internal class ScreenFocus(
         val visible = targets()
         val target = visible.firstOrNull { it.id == current.focusId }
             ?: visible.firstOrNull { it.id == "shell-page-target" }
-            ?: visible.firstOrNull { it.getAttribute("data-row") != "bar" }
+            ?: visible.firstOrNull { it.getAttribute("data-row") != "bar" && it.id != ScreenPersonProfile.MORE_ID }   // DEB-8825: a person page lands on its grid, not on *More*
             ?: visible.firstOrNull()
         if (target != null) focus(target)
     }

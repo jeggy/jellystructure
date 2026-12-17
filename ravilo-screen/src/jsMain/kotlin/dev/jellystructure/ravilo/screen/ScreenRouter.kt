@@ -249,6 +249,18 @@ internal class ScreenShell(
 
     fun handleKey(event: KeyboardEvent): Boolean {
         if (!visible || player) return false
+        // DEB-8825 (DEB-8652, FR-5) — a person's *More* panel takes every key while it is open: Back, Escape or OK on *Close* shut it and return focus to *More*,
+        // Down and Up scroll a long biography, and nothing under the scrim moves.
+        val panel = entries.last().browse?.seed?.profile?.takeIf { it.isOpen }
+        if (panel != null) {
+            when {
+                isBackKey(event) || (event.key == "Enter" && entries.last().focusId == ScreenPersonProfile.CLOSE_ID) -> closePersonPanel(panel)
+                event.key == "ArrowDown" -> panel.scroll(1)
+                event.key == "ArrowUp" -> panel.scroll(-1)
+            }
+            event.preventDefault()
+            return true
+        }
         // DEB-4662 (FR-8) — in the search field the keys that type or move the caret are the field's own: taken here
         // (so Backspace there is not a Back out of the search) and left un-prevented.
         val inField = entries.last().focusId == ScreenSearch.FIELD_ID && entries.last().search != null
@@ -267,15 +279,24 @@ internal class ScreenShell(
             }
             isBackKey(event) -> back()
             event.key == "Enter" -> activate()
+            // DEB-8825 (FR-5) — *More* is the profile's one stop and sits alone on its line: sideways stays on it, Down is the grid, Up is the bar.
+            entries.last().focusId == ScreenPersonProfile.MORE_ID && (event.key == "ArrowLeft" || event.key == "ArrowRight") -> {}
             event.key == "ArrowLeft" -> if (!stepHero(-1)) focus.move(-1, 0)
             event.key == "ArrowRight" -> if (!stepHero(1)) focus.move(1, 0)
             event.key == "ArrowUp" -> {
                 val current = entries.last()
-                if (current.browse != null && current.focusId.startsWith("browse-tile-")) {
+                val more = current.browse?.seed?.profile?.takeIf { it.hasMore }?.more()
+                if (current.focusId == ScreenPersonProfile.MORE_ID) {
+                    focus.focus(document.getElementById("nav-home") as HTMLElement)
+                } else if (current.browse != null && current.focusId.startsWith("browse-tile-")) {
+                    // DEB-8825 (FR-5) — on a person page that has a *More*, Up from the grid reaches it, and Up again the bar. Tizen's browse has no facet bar.
+                    if (more != null && more.parentNode != null) { focus.focus(more); event.preventDefault(); return true }
                     val tab = when (current.name) { "mylist" -> "profile"; "person", SEE_ALL_ROUTE -> "home"; else -> current.name }
                     focus.focus(document.getElementById("nav-$tab") as HTMLElement)
                 } else focus.move(0, -1)
             }
+            event.key == "ArrowDown" && entries.last().focusId == ScreenPersonProfile.MORE_ID ->
+                (document.getElementById("browse-tile-0") as? HTMLElement)?.let(focus::focus)
             event.key == "ArrowDown" -> focus.move(0, 1)
             else -> return false
         }
@@ -405,6 +426,7 @@ internal class ScreenShell(
         if (browse.loading || browse.complete) return
         browse.loading = true
         val generation = loadGeneration
+        loadProfile(entry)
         GlobalScope.launch {
             // DEB-5631 (FR-49) — a person page asks the seeded endpoint, as Android TV's `openPersonBrowse` does: one read, the whole set.
             val seed = browse.seed
@@ -427,6 +449,23 @@ internal class ScreenShell(
                 browse.failedKind = ScreenLoadKind.of(error)
                 render()
             }
+        }
+    }
+
+    /**
+     * DEB-8825 (DEB-8652, FR-3, FR-6) — who the person is, asked once beside the grid's read. A `404`, an older server or a failed read is a page with
+     * only what it was carried: no text, no retry, nothing moves. The answer is kept on the page, which draws it now if it is the route showing and
+     * when it next shows if not.
+     */
+    private fun loadProfile(entry: ScreenRouteEntry) {
+        val browse = entry.browse ?: return
+        val seed = browse.seed ?: return
+        if (browse.profileAsked) return
+        browse.profileAsked = true
+        val tmdbId = seed.person.id.toIntOrNull()
+        GlobalScope.launch {
+            val answer = if (tmdbId != null) runCatching { api.personProfile(tmdbId) }.getOrNull() else null
+            browse.profileArrived(answer)
         }
     }
 
@@ -604,7 +643,9 @@ internal class ScreenShell(
     /** DEB-5631 (FR-49) — OK on a face: the person's page, over the title's page it was opened from. */
     private fun openPerson(person: Person, source: String) {
         if (!visible || player) return
-        push(ScreenRouteEntry("person", "shell-page-target", title = person.name, browse = ScreenBrowse("person", home, ScreenPersonSeed(person, source))))
+        // DEB-8825 (FR-1) — the photo the face drew goes with it: a server path is read against the server, a TMDB address as it is.
+        val photo = person.imageUrl?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("/")) serverUrl.trimEnd('/') + it else it }
+        push(ScreenRouteEntry("person", "shell-page-target", title = person.name, browse = ScreenBrowse("person", home, ScreenPersonSeed(person, source, photo))))
         render()
     }
 
@@ -643,6 +684,11 @@ internal class ScreenShell(
         }
         if (current.search != null && element.id == ScreenSearch.RETRY_ID) { current.search.retry(); return }
         if (element.getAttribute("data-action") == "retry") { retry(current); return }
+        // DEB-8825 (FR-5) — OK on *More* opens the panel, with *Close* focused.
+        if (element.id == ScreenPersonProfile.MORE_ID) {
+            current.browse?.seed?.profile?.open(root)?.let(focus::focus)
+            return
+        }
         val seeAll = element.getAttribute("data-see-all")?.toIntOrNull()
         if (seeAll != null) {
             current.feed?.rows?.getOrNull(seeAll)?.let { openSeeAll(it, current.channelId) }
@@ -679,6 +725,13 @@ internal class ScreenShell(
         push(ScreenRouteEntry(destination, if (search != null) ScreenSearch.FIELD_ID else "shell-page-target",
             mutableMapOf("bar" to focused), browse = browse, search = search))
         render()
+    }
+
+    /** DEB-8825 (FR-5) — the panel goes and focus returns to *More*, where it was. */
+    private fun closePersonPanel(profile: ScreenPersonProfile) {
+        profile.close()
+        val more = document.getElementById(ScreenPersonProfile.MORE_ID) as? HTMLElement
+        if (more != null) focus.focus(more) else focus.refocus()
     }
 
     private fun back() {

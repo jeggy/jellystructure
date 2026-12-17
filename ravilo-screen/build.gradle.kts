@@ -27,6 +27,7 @@ kotlin {
                 implementation(libs.ktor.client.websockets)
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.json)
+                implementation(libs.kotlinx.datetime)   // DEB-8825 — the person page's born/died lines, as ravilo-ui's personFacts reads them
                 // DEB-4674 FR-13: Babel runs in this module's webpack build, never in the widget.
                 implementation(devNpm("babel-loader", "9.2.1"))
                 implementation(devNpm("@babel/core", "7.29.6"))

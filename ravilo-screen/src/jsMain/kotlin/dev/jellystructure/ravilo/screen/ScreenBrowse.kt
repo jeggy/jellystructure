@@ -24,7 +24,9 @@ import org.w3c.dom.HTMLElement
  * DEB-5631 (FR-49) — a person page's seed: Android TV's `openPersonBrowse`. [source] is the title the face was on (the breadcrumb).
  * The query is `cast_crew is_any_of [person.id]`, no media kind.
  */
-internal class ScreenPersonSeed(val person: Person, val source: String) {
+internal class ScreenPersonSeed(val person: Person, val source: String, photoUrl: String? = null) {
+    /** DEB-8825 (DEB-8652, FR-5) — the page's profile: the photo the face carried in, then who they are once the server answers. */
+    val profile = ScreenPersonProfile(person.name, photoUrl)
     val query = ConditionGroup(children = listOf(Condition(facet = "cast_crew", op = "is_any_of", values = listOf(person.id))))
 }
 
@@ -93,6 +95,22 @@ internal class ScreenBrowse(
         complete = true
     }
 
+    /** DEB-8825 (FR-3, FR-6) — a person page asks for its profile once; whatever the answer, the grid is where it was. */
+    var profileAsked = false
+
+    /**
+     * DEB-8825 (FR-5, FR-6) — the profile's answer, or null for every way of not having one: the sharper photo loads over the carried one, and
+     * *More* appears after the name when there is a biography or a date to show. The line's height is fixed, so nothing else moves.
+     */
+    fun profileArrived(answer: dev.jellystructure.shared.tv.PersonProfile?) {
+        val profile = seed?.profile ?: return
+        profile.arrived(answer)
+        val head = headNode ?: return
+        if (!profile.hasMore) return
+        val more = profile.more()
+        if (more.parentNode !== head) head.insertBefore(more, head.querySelector(".browse-heading")?.nextSibling)
+    }
+
     fun nearEnd(focusId: String): Boolean {
         val index = focusId.removePrefix("browse-tile-").toIntOrNull() ?: return false
         return page > 0 && !loading && !complete && index >= cards.size - 12
@@ -107,6 +125,7 @@ internal class ScreenBrowse(
     }
 
     private var pageNode: HTMLElement? = null
+    private var headNode: HTMLElement? = null
     private var grid: HTMLElement? = null
     private var countNode: HTMLElement? = null
     private val gridRows = mutableListOf<GridRow>()
@@ -149,8 +168,13 @@ internal class ScreenBrowse(
             rowSeed != null -> rowSeed.row.title
             else -> ScreenLanguage.t(if (kind == "mylist") "nav.my_list" else "nav.${if (kind == "movie") "movies" else "series"}")
         }
-        val head = node("div", "browse-head")
+        val head = node("div", if (seed != null) "browse-head browse-head-person" else "browse-head")
+        // DEB-8825 (FR-5) — C · Header photo: a portrait before the name and, once the profile says there is more, *More* after it. The line is 136 px
+        // tall whatever has arrived, so neither moves the grid.
+        seed?.let { head.appendChild(it.profile.photo("person-photo")) }
         head.appendChild(node("h1", "browse-heading").also { it.textContent = title })
+        seed?.profile?.takeIf { it.hasMore }?.let { head.appendChild(it.more()) }
+        headNode = head
         val cluster = node("div", "browse-cluster")
         // FR-49 — the breadcrumb (the title the face was on) and the role line. The ◂ is drawn inside the breadcrumb so it ellipsises with it; it is
         // a CSS triangle, not the U+25C2 glyph, because Sora has no such glyph and Tizen 5.0's fallback face draws it a third the line's size (DEB-7508).

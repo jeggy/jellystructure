@@ -486,6 +486,33 @@
     .browse-cluster .browse-count { font-variant-numeric: tabular-nums; }
     .browse-cluster .browse-dot { flex: none; margin: 0 12px; }
     .browse-cluster .skel-count { flex: none; width: 144px; height: 20px; margin-top: 0; }   /* 72 dp: wide enough for a four-figure count */
+    /* DEB-8825 (DEB-8652 FR-5) — the person page's line, C · Header photo, at the round's canvas px (Tizen px are the canvas px): a 70 x 104 portrait with 8 px
+       corners, 22 px, the name, 22 px, a 44 px More pill; the line 136 px tall, so a profile that arrives, or never does, moves nothing. Margins, never gap; the
+       portrait is sized in px (no aspect-ratio at Chromium 47). The photo has a 1 px hairline where Android TV has a shadow, the panel has none, and the scrim
+       is flat: no blur, no backdrop-filter. */
+    .browse-head-person { align-items: center; height: 136px; }
+    #shell-body .browse-head-person .browse-heading { margin-right: 22px; }
+    .browse-head-person .browse-cluster { padding-left: 24px; }
+    .person-photo, .person-panel-photo { position: relative; flex: none; box-sizing: border-box; overflow: hidden; background: #202431; border: 1px solid rgba(255,255,255,.14); }
+    .person-photo { width: 70px; height: 104px; margin-right: 22px; border-radius: 8px; }
+    .person-panel-photo { width: 220px; height: 330px; margin-right: 36px; border-radius: 12px; }
+    .person-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s linear; }
+    .person-img.loaded { opacity: 1; }
+    .person-initial { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #AEB4CB; font-size: 32px; }
+    .person-panel-photo .person-initial { font-size: 100px; }
+    .person-more, .person-close { flex: none; box-sizing: border-box; border-radius: 26px; background: rgba(255,255,255,.12); color: #F3F4FB; font-family: "Sora", system-ui, sans-serif; font-weight: 600; white-space: nowrap; }
+    .person-more { height: 44px; line-height: 44px; padding: 0 20px; font-size: 20px; margin-right: 22px; border-radius: 22px; }
+    .person-more::after { content: ""; display: inline-block; width: 0; height: 0; margin-left: 10px; vertical-align: middle; border-style: solid; border-width: 7px 5px 0 5px; border-color: currentColor transparent transparent transparent; opacity: .6; }   /* the round's small ▾, drawn: Sora has no U+25BE (DEB-7508) */
+    .person-more.focused, .person-close.focused { background: #F3F4FB; color: #0a0c13; box-shadow: 0 0 0 4px #8e82ff; }
+    .person-scrim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #05060a; }
+    .person-panel { box-sizing: border-box; display: flex; width: 1560px; max-height: 920px; padding: 44px 48px; border-radius: 24px; background: #0e111b; border: 1px solid rgba(255,255,255,.12); }
+    .person-panel-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+    .person-panel-name { flex: none; font-family: "Space Grotesk", system-ui, sans-serif; font-weight: 700; font-size: 42px; line-height: 44px; color: #F3F4FB; }
+    .person-panel-facts { flex: none; margin-top: 12px; font-size: 21px; line-height: 29px; font-weight: 500; color: #AEB4CB; }
+    .person-panel-bio { flex: 0 1 auto; min-height: 0; margin-top: 22px; overflow: hidden; font-size: 21px; line-height: 34px; color: #AEB4CB; }
+    .person-panel-para { margin: 0; }
+    .person-panel-para + .person-panel-para { margin-top: 18px; }
+    .person-close { align-self: flex-start; margin-top: 22px; height: 52px; line-height: 52px; padding: 0 26px; font-size: 22px; }
     .browse-grid { display: flex; flex-wrap: wrap; margin: 18px -16px 0; }
     .browse-grid .home-tile { flex: 0 0 calc(16.666% - 32px); margin: 0 16px 40px; }
     /* DEB-5852 (FR-1) — a grid keeps six columns, so its tiles grow with the page: the holder keeps its shape by padding, not by a fixed height. */

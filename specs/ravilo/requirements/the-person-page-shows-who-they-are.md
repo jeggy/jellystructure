@@ -204,6 +204,13 @@ widths (FR-5's earlier bullet), which keep their own `PageTitle` size, with the 
   - the photo has a 1 px `rgba(255,255,255,.14)` hairline instead of a shadow;
   - the panel has no shadow.
 
+  *(Build note, 2026-12-17, DEB-8825: Tizen's browse page has no facet bar, so **Up from the grid reaches *More*** and
+  Up again the app bar; Down from *More* is the grid's first tile; Left and Right stay on it. A page with no *More*
+  keeps today's Up from the grid to the bar. The `▾` on *More* is a CSS triangle, not the glyph (Sora has none, as
+  DEB-7508 found for `◂`). `personFacts` is mirrored in `ravilo-screen` (`ScreenPersonProfile.kt`), which does not
+  depend on `ravilo-ui`, with the same keys. Tizen has no desktop, so the Escape-or-click-outside line above is
+  Back only there.)*
+
 ### FR-6 — When the profile cannot be had
 - The request is slow: the page shows what it carried in (FR-4); the facts and the biography fade in when they
   arrive, with the app's content fade-in.
