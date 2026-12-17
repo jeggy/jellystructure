@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The still-watching count — directions</title>
+<style>
+  @font-face { font-family: 'Sora'; font-weight: 100 800; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+  @font-face { font-family: 'Space Grotesk'; font-weight: 300 700; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+  body { margin: 0; padding: 48px 56px 80px; background: #e6e7eb; color: #12141b; font: 15px/1.55 'Sora', sans-serif; }
+  h1, h2, h3 { font-family: 'Space Grotesk', sans-serif; letter-spacing: -.01em; line-height: 1.12; }
+  h1 { font-size: 34px; margin: 0 0 8px; } h2 { font-size: 24px; margin: 44px 0 12px; } h3 { font-size: 18px; margin: 24px 0 8px; }
+  p, li { max-width: 980px; color: #262a35; } code { font: 13px 'JetBrains Mono', monospace; background: #d6d8de; padding: 1px 5px; border-radius: 4px; }
+  .lean { display: inline-block; font: 700 12px 'Sora', sans-serif; letter-spacing: .06em; text-transform: uppercase; background: #12141b; color: #fff; padding: 3px 8px; border-radius: 6px; vertical-align: middle; margin-left: 8px; }
+  table { border-collapse: collapse; margin: 8px 0 0; font-size: 14px; } td, th { border: 1px solid #c4c7d0; padding: 6px 10px; text-align: left; vertical-align: top; color: #12141b; } th { background: #d6d8de; }
+  .grid { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  figure { margin: 0; } figure img { display: block; border-radius: 8px; box-shadow: 0 0 0 1px #b9bcc6; } figcaption { font-size: 13px; color: #262a35; margin-top: 6px; max-width: 960px; }
+  .tv img { width: 960px; } .ph img { width: 296px; } .dk img { width: 450px; }
+</style>
+</head>
+<body>
+<h1>Ask if I'm still watching — the count as a number</h1>
+<p>One new control, the <b>count stepper</b>, on five layouts, plus the switch row above it, which is each layout's shipped
+<i>Autoplay next episode</i> switch. Behaviour is the spec's (FR-5a); this file is the look.</p>
+
+<h2>What is fixed</h2>
+<ul>
+  <li>Two rows under <i>Autoplay next episode</i>: the switch, then — only while it is on — <i>Episodes before asking</i>, with its line under it. Off removes the row from the picture and from the focus chain.</li>
+  <li>A step is −1 / +1, 1…99, no wrap; the button at an end is drawn disabled, never hidden.</li>
+  <li>No new layout, colour or motion: the count row is a switch row's box with the stepper where the On/Off pill (or the switch) was; the line under it sits where every switch's line sits today.</li>
+</ul>
+
+<h2>Direction A — the same − n + everywhere <span class="lean">recommended</span></h2>
+<p>TV and phone draw one component: <b>− &nbsp;n&nbsp; +</b> at the row's end, sized per class (the TV at 2 px per dp, the phone's keys 48 dp to hit, 36 dp drawn). On the TV the row is one focus target; focus rings the row, as every row's focus does, and <b>lights the key on the left and the key on the right</b> of the number — the only target in Settings where Left and Right do something other than move, showing a key on each side that is visibly the thing Left and Right press. The key just used fills with the accent for 200 ms. The Samsung draws the same control in its own row (<code>.set-switch</code>'s geometry, its ring outside). Mac: a two-digit field and the <code>NSStepper</code> capsule. Linux: <code>AdwSpinRow</code>'s end — the number, then − and +.</p>
+<p><b>Gives:</b> one picture of the control across all five, and − / + say which way is more, which ‹ › does not. <b>Costs:</b> on a TV, two round keys could read as two more targets; the ring around the whole row, with no ring on either key, is what says they are not.</p>
+
+<h2>Direction B — arrows on focus (TV focused state only)</h2>
+<p>At rest identical to A. While focused, the two keys give way to ◀ ▶ in the ring's colour, the arrow just used turning white and nudging 3 dp outward.</p>
+<p><b>Gives:</b> the familiar TV "value spinner" cue. <b>Costs:</b> the TV and phone stop being the same picture on focus; at three metres the 16 dp arrows are the smallest thing on the row; ◀ does not say "fewer".</p>
+
+<h2>Compared, on the focused TV</h2>
+<div class="grid tv">
+  <figure><img src="png/still-watching-count-A-tv-focused-10.png" alt=""><figcaption>A · focused, at rest (10)</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-tv-focused-right-17.png" alt=""><figcaption>A · focused, just after a Right (17)</figcaption></figure>
+  <figure><img src="png/still-watching-count-B-tv-focused-10.png" alt=""><figcaption>B · focused, at rest (10)</figcaption></figure>
+  <figure><img src="png/still-watching-count-B-tv-focused-right-17.png" alt=""><figcaption>B · focused, just after a Right (17)</figcaption></figure>
+</div>
+
+<h2>Every state A holds</h2>
+<h3>Android TV — SettingsContent, 1920 × 1080</h3>
+<div class="grid tv">
+  <figure><img src="png/still-watching-count-A-tv-on-10.png" alt=""><figcaption>1 · switch on, 10, nothing focused</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-tv-off.png" alt=""><figcaption>2 · switch off — the row is gone; Down from the switch reaches Home screen</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-tv-focused-1.png" alt=""><figcaption>extra · focused at 1: − drawn disabled</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-tv-fo-focused-10.png" alt=""><figcaption>6 · Faroese, focused</figcaption></figure>
+</div>
+<h3>Samsung — ravilo-screen Settings, 1920 × 1080</h3>
+<div class="grid tv">
+  <figure><img src="png/still-watching-count-A-samsung-on-10.png" alt=""><figcaption>1 · on, 10</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-samsung-off.png" alt=""><figcaption>2 · off</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-samsung-focused-10.png" alt=""><figcaption>3 · focused at rest</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-samsung-focused-right-17.png" alt=""><figcaption>3 · after a Right (17)</figcaption></figure>
+</div>
+<h3>Phone — Pixel 9, 412 × 915 dp</h3>
+<div class="grid ph">
+  <figure><img src="png/still-watching-count-A-phone-on-10.png" alt=""><figcaption>1 · on, 10</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-phone-off.png" alt=""><figcaption>2 · off</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-phone-typing-17.png" alt=""><figcaption>4 · typing "17", numeric keyboard up</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-phone-1.png" alt=""><figcaption>extra · at 1: − disabled</figcaption></figure>
+</div>
+<h3>Mac — DesktopSettingsPanel, Playback tab (600 px window)</h3>
+<div class="grid dk">
+  <figure><img src="png/still-watching-count-A-mac-on-10.png" alt=""><figcaption>1 · on, 10</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-mac-off.png" alt=""><figcaption>2 · off</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-mac-1.png" alt=""><figcaption>5 · at 1: ▼ disabled</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-mac-99.png" alt=""><figcaption>5 · at 99: ▲ disabled</figcaption></figure>
+</div>
+<h3>Linux — GnomePreferences</h3>
+<div class="grid dk">
+  <figure><img src="png/still-watching-count-A-linux-on-10.png" alt=""><figcaption>1 · on, 10</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-linux-off.png" alt=""><figcaption>2 · off</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-linux-1.png" alt=""><figcaption>5 · at 1: − disabled</figcaption></figure>
+  <figure><img src="png/still-watching-count-A-linux-99.png" alt=""><figcaption>5 · at 99: + disabled</figcaption></figure>
+</div>
+
+<h2>Decided rows (the numbers the build takes)</h2>
+<table>
+  <tr><th>Part</th><th>TV (dp; ×2 on the 1920 stage)</th><th>Phone (dp)</th><th>Samsung (px)</th></tr>
+  <tr><td>Row box</td><td colspan="2">ToggleRow's: surfaceVariant, 10 corners, 20 start / 12 end; vertical padding makes it 56 tall, as the switch above</td><td><code>.set-switch</code>'s: 1600 wide, rgba(255,255,255,.08), 20 corners, 32 / 32 / 32 / 40, 120 tall</td></tr>
+  <tr><td>Label</td><td colspan="2">15 sp, textSecondary at rest, text when focused (ToggleRow's)</td><td>30 px #F3F4FB</td></tr>
+  <tr><td>Key</td><td>28 plate = 28 box</td><td>36 plate in a 48 hit box</td><td>56 circle</td></tr>
+  <tr><td>Key fill</td><td colspan="3">rest fg .08, glyph textSecondary · focused fg .16, glyph text · just used: accent, glyph white (200 ms) · disabled: no fill, 1 dp fg .12 hairline, glyph textSecondary at .34</td></tr>
+  <tr><td>Glyph</td><td>14 dp, 2.2 stroke</td><td>16 dp, 2 stroke</td><td>28 px, 2.2 stroke</td></tr>
+  <tr><td>Number</td><td colspan="2">18 sp, SemiBold, tabular figures, text, 40 dp wide (two digits never move the keys)</td><td>36 px 600, 80 wide, 8 margin each side</td></tr>
+  <tr><td>Field (phone, typing)</td><td>—</td><td>52 × 40, 8 corners, page colour, 2 dp accent inset, accent caret</td><td>—</td></tr>
+  <tr><td>Line under</td><td colspan="2">13 sp textSecondary, 6 dp under the row (every switch line's)</td><td><code>#set-still-watching-sub</code> as shipped (24 px #6B7290)</td></tr>
+</table>
+<table style="margin-top:16px">
+  <tr><th>Part</th><th>Mac</th><th>Linux</th></tr>
+  <tr><td>Switch row</td><td>ToggleRow on a computer + DeskSwitch, as Autoplay</td><td>AdwRow + DeskSwitch, as Autoplay</td></tr>
+  <tr><td>Count row</td><td>the same box (surface, 10 corners), 44 tall; note under it as shipped (12 sp textDim)</td><td>AdwRow, the line as its subtitle</td></tr>
+  <tr><td>Control</td><td>field 40 × 24, 6 corners, fg .06 fill, 1 px fg .16, 13 px right-aligned tabular · 4 px · stepper 15 × 24 capsule, ▲ over ▼ split by 1 px fg .14, 7 × 5 triangles textSecondary, disabled fg .22</td><td>the number 13.5 px right-aligned, 30 wide · − and + 32 round, fg .08, 14 px glyph text · disabled fg .04 fill, glyph fg .26</td></tr>
+</table>
+
+<h2>New strings</h2>
+<p>None beyond the spec's FR-7a: <code>settings.still_watching_count</code> (the row), <code>settings.still_watching_fewer</code> / <code>_more</code> (the keys' names, never drawn). <code>settings.still_watching</code> and <code>_sub</code> keep their shipped text.</p>
+</body>
+</html>

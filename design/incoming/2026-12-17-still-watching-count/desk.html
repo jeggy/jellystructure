@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The still-watching count — Mac and Linux frames</title>
+<!--
+  The Mac and Linux frames, from count-data.js. The element's id IS the PNG's name
+  (render-design.sh --all .frame --prefix still-watching-count-).
+
+  LINKED, NOT COPIED:
+      ../../ravilo/desktop-directions.css   the Settings window (.setw), traffic lights, icons, Aurora tokens
+  desk-round.css loads last.
+
+  The shell is DesktopSettingsPanel's own: a 600 px window, the Mac's 74 pt tab bar on Playback; GNOME's header bar and
+  groups. Not the 1280 page (Settings opens in this window on both).
+-->
+<link rel="stylesheet" href="../../ravilo/desktop-directions.css">
+<link rel="stylesheet" href="desk-round.css">
+</head>
+<body>
+<div class="cr-frames" id="frames"></div>
+<script src="count-data.js"></script>
+<script>
+(function () {
+  'use strict';
+  var C = window.COUNT, t = C.T.en;
+  var ic = {
+    sidebar: '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>',
+    play: '<svg class="ic" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>',
+    person: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>',
+    info: '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+    x: '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    down: '<svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg>',
+    up: '<svg viewBox="0 0 7 5"><path d="M3.5 0 7 5H0z"/></svg>',
+    dn: '<svg viewBox="0 0 7 5"><path d="M0 0h7L3.5 5z"/></svg>',
+    minus: '<svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg>',
+    plus: '<svg viewBox="0 0 16 16"><path d="M3.5 8h9M8 3.5v9"/></svg>',
+  };
+  function sw(on) { return '<span class="cr-dsw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '"></span>'; }
+
+  function mac(f) {
+    var lo = f.n <= C.MIN, hi = f.n >= C.MAX;
+    var tabs = [[ic.sidebar, t.general], [ic.play, t.playback], [ic.person, t.account], [ic.info, t.about]]
+      .map(function (x, i) { return '<span' + (i === 1 ? ' class="on"' : '') + '>' + x[0] + x[1] + '</span>'; }).join('');
+    var h = '<div class="frame setw mac" data-skin="aurora" id="' + f.id + '"><div class="tb"><div class="lights"><i></i><i></i><i></i></div>' + tabs + '</div><div class="bd">';
+    h += '<div class="cr-hd first">' + t.playback + '</div>';
+    h += '<div class="cr-drow"><span class="cr-l">' + t.autoplay + '</span>' + sw(true) + '</div><div class="cr-gap10"></div>';
+    h += '<div class="cr-drow"><span class="cr-l">' + t.ask + '</span>' + sw(f.on) + '</div>';
+    if (f.on) {
+      h += '<div class="cr-gap10"></div><div class="cr-drow cnt"><span class="cr-l">' + t.count + '</span><span class="cr-mctl">' +
+        '<span class="cr-mfield" role="spinbutton" aria-valuemin="1" aria-valuemax="99" aria-valuenow="' + f.n + '">' + f.n + '</span>' +
+        '<span class="cr-mstep"><b class="' + (hi ? 'dis' : '') + '" aria-label="' + t.more + '">' + ic.up + '</b><b class="' + (lo ? 'dis' : '') + '" aria-label="' + t.fewer + '">' + ic.dn + '</b></span>' +
+        '</span></div><div class="cr-note">' + t.sub + '</div>';
+    }
+    h += '<div class="cr-hd">' + t.listening + '</div>';
+    h += '<div class="cr-drow"><span class="cr-l">' + t.even + '</span>' + sw(true) + '</div><div class="cr-note">' + t.evenSub + '</div><div class="cr-gap10"></div>';
+    h += '<div class="cr-drow"><span class="cr-l">' + t.fade + '</span>' + sw(true) + '</div><div class="cr-note">' + t.fadeSub + '</div>';
+    return h + '</div></div>';
+  }
+
+  function linux(f) {
+    var lo = f.n <= C.MIN, hi = f.n >= C.MAX;
+    var row = function (title, sub, end) { return '<div class="cr-arow"><span class="cr-l">' + title + (sub ? '<span class="cr-s">' + sub + '</span>' : '') + '</span>' + (end || '') + '</div>'; };
+    var h = '<div class="frame setw gn" data-skin="aurora" id="' + f.id + '"><div class="hb">' + t.preferences + '<span class="gx">' + ic.x + '</span></div><div class="bd" style="padding-top:8px">';
+    h += '<div class="cr-hd first">' + t.language + '</div><div class="cr-grp">' + row(t.language, null, '<span class="cr-combo">English' + ic.down + '</span>') + '</div>';
+    h += '<div class="cr-hd" style="margin-top:18px">' + t.playback + '</div><div class="cr-grp">';
+    h += row(t.autoplay, null, sw(true)) + row(t.ask, null, sw(f.on));
+    if (f.on) h += row(t.count, t.sub, '<span class="cr-spin"><span class="v" role="spinbutton" aria-valuemin="1" aria-valuemax="99" aria-valuenow="' + f.n + '">' + f.n + '</span>' +
+      '<b class="' + (lo ? 'dis' : '') + '" aria-label="' + t.fewer + '">' + ic.minus + '</b><b class="' + (hi ? 'dis' : '') + '" aria-label="' + t.more + '">' + ic.plus + '</b></span>');
+    h += '</div>';
+    h += '<div class="cr-hd" style="margin-top:18px">' + t.listening + '</div><div class="cr-grp">' + row(t.even, t.evenSub, sw(true)) + row(t.fade, t.fadeSub, sw(true)) + '</div>';
+    return h + '</div></div>';
+  }
+
+  document.getElementById('frames').innerHTML = C.DESK.map(function (f) { return f.s === 'mac' ? mac(f) : linux(f); }).join('');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+/* The still-watching count — Android TV and phone (SettingsContent). Loads after ../../ravilo/mobile/ravilo-phone.css,
+   which supplies the tokens, the Pixel 9 bezel (.phone .screen .punch .statusbar) and nothing else this file relies on.
+
+   TV and phone are ONE component (constitution invariant 8): every size below is N dp × --u, and the only thing that
+   differs per class is --u (2 px per dp on the 1920 TV, 1 on the phone) and the key's touch box (--kt).
+   Every value is read off SettingsScreen.kt: ToggleRow (surfaceVariant, 10 dp corners, 20 × 16 dp padding, 15 sp label in
+   textSecondary that turns text when focused, the On/Off pill 12 sp in 12 × 4 dp), SectionHeader (12 sp, 600, 1 sp
+   tracking), the language pills (14 sp, 24 × 12 dp, 10 dp corners), focusRing (2 dp #8E82FF drawn inside the bounds).
+   Only .cr-step, .cr-k and .cr-num are new: that is the one control this round draws. */
+
+/* ravilo-phone.css names Sora and Space Grotesk but loads neither; the faces are the self-hosted ones in design/app/fonts/,
+   the same files the TV app packs. */
+@font-face { font-family: 'Sora'; font-weight: 100 800; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 300 700; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); }
+html, body { height: auto !important; overflow: visible !important; }
+body { background: #d9dbe1; margin: 0; padding: 24px; }
+.cr-frames { display: flex; flex-direction: column; gap: 24px; align-items: flex-start; }
+.frame { width: max-content; line-height: 1; }
+
+/* ---------- the page (Aurora) ---------- */
+.cr-pg {
+  --u: 2px; --kt: 28; --kp: 28;
+  --bg: #0A0C13; --sv: #1B2031; --text: #F3F4FB; --t2: #AEB4CB; --dim: #6B7290; --acc: #7B6EF0; --ring: #8E82FF;
+  background: var(--bg); color: var(--text); font-family: 'Sora', sans-serif; position: relative; overflow: hidden;
+}
+.cr-pg * { box-sizing: border-box; }
+.cr-tv { width: 1920px; height: 1080px; }
+.cr-col { position: absolute; left: calc(80 * var(--u)); right: calc(80 * var(--u)); }
+.cr-tv .cr-col { top: 72px; }
+
+.cr-back { display: inline-block; font-size: calc(13 * var(--u)); line-height: calc(18 * var(--u)); color: var(--t2); padding: calc(4 * var(--u)) calc(6 * var(--u)); }
+.cr-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: calc(28 * var(--u)); line-height: calc(36 * var(--u)); letter-spacing: calc(-.5 * var(--u)); margin-top: calc(8 * var(--u)); }
+.cr-sh { font-size: calc(12 * var(--u)); line-height: calc(16 * var(--u)); font-weight: 600; letter-spacing: calc(1 * var(--u)); color: var(--t2); margin-bottom: calc(12 * var(--u)); }
+.cr-gap32 { height: calc(32 * var(--u)); }
+.cr-gap16 { height: calc(16 * var(--u)); }
+.cr-pills { display: flex; gap: calc(12 * var(--u)); }
+.cr-pill { background: var(--sv); border-radius: calc(10 * var(--u)); padding: calc(12 * var(--u)) calc(24 * var(--u)); font-size: calc(14 * var(--u)); line-height: calc(18 * var(--u)); color: var(--t2); }
+.cr-pill.on { background: var(--acc); color: #fff; font-weight: 600; }
+
+/* ToggleRow, as shipped */
+.cr-row { position: relative; display: flex; align-items: center; background: var(--sv); border-radius: calc(10 * var(--u)); padding: calc(16 * var(--u)) calc(20 * var(--u)); }
+.cr-row .cr-l { flex: 1; min-width: 0; padding-right: calc(12 * var(--u)); font-size: calc(15 * var(--u)); line-height: calc(20 * var(--u)); color: var(--t2); }
+.cr-row.f .cr-l { color: var(--text); }
+.cr-row.f::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--ring); pointer-events: none; }
+.cr-onp { flex: none; border-radius: 999px; padding: calc(4 * var(--u)) calc(12 * var(--u)); font-size: calc(12 * var(--u)); line-height: calc(16 * var(--u)); background: var(--acc); color: #fff; }
+.cr-onp.off { background: rgba(27, 32, 49, .5); color: var(--t2); }
+.cr-sub { font-size: calc(13 * var(--u)); line-height: calc(18 * var(--u)); color: var(--t2); margin-top: calc(6 * var(--u)); }
+.cr-plain { font-size: calc(15 * var(--u)); line-height: calc(20 * var(--u)); color: var(--t2); }
+.cr-box { display: inline-block; background: var(--sv); border-radius: calc(8 * var(--u)); padding: calc(12 * var(--u)) calc(24 * var(--u)); font-size: calc(14 * var(--u)); line-height: calc(18 * var(--u)); }
+
+/* ---------- NEW: the count row and its stepper ----------
+   The row is a ToggleRow's box with the stepper where the pill was. Its vertical padding is whatever keeps the row the
+   same height as the switch above it: 56 dp on both classes (16 + 24 + 16 for the switch; 14 + 28 + 14 on the TV,
+   4 + 48 + 4 on the phone). The line under it is outside the row, 6 dp below, as every switch's line is today. */
+.cr-row.cnt { padding-top: calc((56 - var(--kt)) / 2 * var(--u)); padding-bottom: calc((56 - var(--kt)) / 2 * var(--u)); padding-right: calc(12 * var(--u)); }
+.cr-step { flex: none; display: flex; align-items: center; }
+.cr-k { width: calc(var(--kt) * var(--u)); height: calc(var(--kt) * var(--u)); display: flex; align-items: center; justify-content: center; }
+.cr-k i { width: calc(var(--kp) * var(--u)); height: calc(var(--kp) * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, .08); color: var(--t2); display: flex; align-items: center; justify-content: center; }
+.cr-k svg { width: calc(14 * var(--u)); height: calc(14 * var(--u)); fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.cr-num { min-width: calc(40 * var(--u)); text-align: center; font-size: calc(18 * var(--u)); line-height: calc(24 * var(--u)); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
+/* focused (A): the two keys light, so the only target in Settings where Left/Right do not move focus shows a key on its
+   left and a key on its right. The key just used fills with the accent for 200 ms (the frame after a Right). */
+.cr-row.f .cr-k i { background: rgba(255, 255, 255, .16); color: var(--text); }
+.cr-k.pr i, .cr-row.f .cr-k.pr i { background: var(--acc); color: #fff; }
+/* at an end: the key is drawn, emptied and quiet — shown disabled, never hidden (the step does not wrap). */
+.cr-k.dis i, .cr-row.f .cr-k.dis i { background: transparent; box-shadow: inset 0 0 0 calc(1 * var(--u)) rgba(255, 255, 255, .12); color: rgba(174, 180, 203, .34); }
+
+/* direction B (TV focused state only): the keys give way to two arrows in the ring's colour while focused. */
+.cr-row.f.dirB .cr-k i { background: transparent; color: var(--ring); }
+.cr-row.f.dirB .cr-k svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); stroke-width: 0; fill: currentColor; }
+.cr-row.f.dirB .cr-k.pr i { background: transparent; color: #fff; transform: translateX(calc(3 * var(--u))); }
+
+/* ---------- phone ---------- */
+.cr-phonewrap { padding: 16px; background: #d9dbe1; }
+.cr-phonewrap .phone { position: relative; }
+.cr-ph { --u: 1px; --kt: 48; --kp: 36; }
+.cr-ph .cr-col { position: relative; left: auto; right: auto; padding: 40px 20px 0; }
+.cr-ph .cr-k svg { width: 16px; height: 16px; stroke-width: 2; }
+.cr-scroll { flex: 1; overflow: hidden; position: relative; }
+.cr-scroll > .cr-col { position: absolute; left: 0; right: 0; }
+/* the number open for typing: a field in the accent, a caret after the digits */
+.cr-num.field { min-width: 52px; height: 40px; margin: 0 2px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--bg); box-shadow: inset 0 0 0 2px var(--acc); }
+.cr-num.field::after { content: ""; width: 2px; height: 22px; margin-left: 2px; background: var(--acc); }
+/* the system's numeric keyboard (Gboard's number pad, dark). Not ours: drawn so the frame shows what is covered. */
+.cr-kb { flex: none; background: #1f2023; padding: 8px 6px 4px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.cr-kb b { height: 50px; border-radius: 8px; background: #3a3b40; color: #e8eaed; font: 500 22px/50px 'Sora', sans-serif; text-align: center; }
+.cr-kb b.fn { background: #2c2d31; font-size: 18px; }
+.cr-kb b.go { background: #a8c7fa; color: #0b1d3a; }
+.cr-navbar { flex: none; height: 24px; background: #1f2023; display: flex; align-items: center; justify-content: center; }
+.cr-navbar i { width: 108px; height: 4px; border-radius: 2px; background: #c4c7c5; }
+.cr-gesture { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; display: flex; align-items: center; justify-content: center; }
+.cr-gesture i { width: 108px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .5); }

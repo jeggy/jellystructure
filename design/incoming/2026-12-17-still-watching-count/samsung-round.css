@@ -1,0 +1,18 @@
+/* The still-watching count on the Samsung (ravilo-screen Settings). Loads after ../../../ravilo-screen/wgt/screen.css — the
+   shipped widget stylesheet, linked, not copied — and adds only the count row, written the way screen.css writes
+   (Android TV at 2 px per dp, margins and never flex gap, the focus ring as an ::after layer that fades in).
+   Proposed names, matching FR-5a's ids: #set-still-watching (the switch, a .set-switch as shipped) and
+   #set-still-watching-count (this row). */
+.set-count { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 1600px; font-size: 30px;
+  padding: 32px 32px 32px 40px; margin: 0 0 12px; border-radius: 20px; background: rgba(255,255,255,.08); color: #F3F4FB; position: relative; z-index: 0; }
+.set-count.focused { background: rgba(255,255,255,.16); }
+.set-count::after { content: ""; position: absolute; top: -4px; right: -4px; bottom: -4px; left: -4px; border-radius: inherit; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 0 4px #8e82ff; transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
+.set-count.focused::after { opacity: 1; }
+.set-count-step { display: flex; align-items: center; flex: none; }
+.set-count-key { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.08); color: #AEB4CB; display: flex; align-items: center; justify-content: center; }
+.set-count-key svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.set-count-num { min-width: 80px; margin: 0 8px; text-align: center; font-size: 36px; font-weight: 600; }
+.set-count.focused .set-count-key { background: rgba(255,255,255,.16); color: #F3F4FB; }
+.set-count .set-count-key.pressed { background: #7b6ef0; color: #fff; }
+.set-count .set-count-key.disabled { background: transparent; box-shadow: inset 0 0 0 2px rgba(255,255,255,.12); color: rgba(174,180,203,.34); }

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The still-watching count — Samsung frame</title>
+<!--
+  One Samsung frame per load: ?f=<id from count-data.js SAMSUNG>. Rendered with
+  render-design.sh --html …/samsung.html --query '?f=<id>' --viewport 1920x1080 --element '#shell' --name <id>.
+
+  LINKED, NOT COPIED:
+      ../../../ravilo-screen/wgt/screen.css   the shipped widget stylesheet (and its packed fonts)
+  samsung-round.css adds only the count row. The DOM below is ScreenSettings.render's, with the four
+  set-still-watching-0/-3/-5/-10 targets replaced by the switch and the count (FR-5a).
+-->
+<link rel="stylesheet" href="../../../ravilo-screen/wgt/screen.css">
+<link rel="stylesheet" href="samsung-round.css">
+</head>
+<body>
+<div id="shell" class="on"></div>
+<script src="count-data.js"></script>
+<script src="count-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var C = window.COUNT, G = window.COUNT_KIT.G, t = C.T.en;
+  var id = new URLSearchParams(location.search).get('f') || C.SAMSUNG[0].id;
+  var f = C.SAMSUNG.filter(function (x) { return x.id === id; })[0];
+  var lo = f.n <= C.MIN, hi = f.n >= C.MAX;
+  function choice(label, cur) { return '<div class="shell-target set-choice' + (cur ? ' cur' : '') + '">' + label + '</div>'; }
+  function sw(rid, label, on) { return '<div id="' + rid + '" class="shell-target set-switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '"><span>' + label + '</span><span class="set-switch-track"></span></div>'; }
+  function key(which, dis) {
+    return '<span class="set-count-key' + (dis ? ' disabled' : '') + (f.pressed === which ? ' pressed' : '') + '" aria-label="' + (which === 'fewer' ? t.fewer : t.more) + '">' + (which === 'fewer' ? G.minus : G.plus) + '</span>';
+  }
+  var h = '<div class="shell-bar"><div class="shell-brand"><img class="brand-mark" src="../../../ravilo-screen/wgt/ravilo-mark.svg" alt="">Ravilo</div>' +
+    '<div class="shell-nav"><span class="shell-target">' + t.navHome + '</span><span class="shell-target">' + t.navMovies + '</span><span class="shell-target">' + t.navSeries + '</span><span class="shell-target">' + t.navSearch + '</span></div>' +
+    '<div id="nav-profile" class="shell-target" data-initial="S"></div></div>';
+  h += '<div id="shell-body" class="settings"><h1>' + t.settings + '</h1><h2>' + t.language + '</h2><div class="set-choices">' +
+    choice(t.followTv, false) + C.LANGS.map(function (l, i) { return choice(l, i === 0); }).join('') + '</div>';
+  h += '<h2>' + t.playback + '</h2>' + sw('set-autoplay-next', t.autoplay, true) + sw('set-still-watching', t.ask, f.on);
+  if (f.on) h += '<div id="set-still-watching-count" class="shell-target set-count' + (f.focus ? ' focused' : '') + '" role="spinbutton" aria-valuemin="1" aria-valuemax="99" aria-valuenow="' + f.n + '">' +
+    '<span>' + t.count + '</span><span class="set-count-step">' + key('fewer', lo) + '<span class="set-count-num">' + f.n + '</span>' + key('more', hi) + '</span></div>' +
+    '<div id="set-still-watching-sub">' + t.sub + '</div>';
+  h += '<h2>' + t.server + '</h2><div id="set-server-address">ravilo.example</div><div class="set-choices">' + choice(t.changeServer, false) + '</div>';
+  document.getElementById('shell').innerHTML = h;
+})();
+</script>
+</body>
+</html>

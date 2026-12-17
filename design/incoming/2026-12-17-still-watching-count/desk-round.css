@@ -1,0 +1,51 @@
+/* The still-watching count — Mac (DesktopSettingsPanel, Playback tab) and Linux (GnomePreferences). Loads after
+   ../../ravilo/desktop-directions.css, which supplies the Settings window (.setw, .setw .tb, .gn.setw .hb / .grp), the
+   traffic lights, the icon stroke (.ic) and the Aurora tokens.
+   Rows re-stated from SettingsScreen.kt: ToggleRow on a computer (surface #161A28, 10 dp corners, 14 × 11 dp padding,
+   13.5 sp label in text), DeskSwitch (38 × 22 track, 18 knob, accent when on, fg .16 off), note (12 sp textDim, 6 dp above),
+   AdwRow (52 dp min, 14 × 8 dp padding, hairline fg .08 between rows, 12 sp sub in textDim).
+   Only .cr-mfield / .cr-mstep (Mac) and .cr-spin (Linux) are new. */
+@font-face { font-family: 'Sora'; font-weight: 100 800; src: url('../../app/fonts/sora.woff2') format('woff2'); }
+body { background: #d9dbe1; margin: 0; padding: 24px; }
+.cr-frames { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; width: 1272px; }
+.frame { width: max-content; line-height: normal; padding: 0; }
+.frame.setw { width: 600px; }
+.setw { --card: #161A28; --sys: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Inter', 'Noto Sans', sans-serif; }
+.setw.gn { --sys: 'Adwaita Sans', 'Cantarell', 'Helvetica Neue', 'Liberation Sans', sans-serif; }
+.setw * { box-sizing: border-box; }
+.cr-hd { margin: 20px 0 10px; font-size: 12.5px; font-weight: 700; color: var(--ink-soft); }
+.cr-hd.first { margin-top: 0; }
+.cr-gap10 { height: 10px; }
+
+/* Mac: ToggleRow on a computer */
+.cr-drow { display: flex; align-items: center; min-height: 44px; background: var(--card); border-radius: 10px; padding: 11px 14px; font-size: 13.5px; color: var(--ink); }
+.cr-drow .cr-l { flex: 1; min-width: 0; padding-right: 12px; }
+.cr-note { font-size: 12px; color: var(--ink-dim); padding: 6px 0 0 2px; }
+.cr-dsw { flex: none; width: 38px; height: 22px; border-radius: 11px; background: rgba(var(--fg), .16); padding: 2px; display: flex; justify-content: flex-start; }
+.cr-dsw.on { background: var(--accent); justify-content: flex-end; }
+.cr-dsw::after { content: ""; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+
+/* NEW (Mac): a two-digit field and the stepper beside it — NSStepper's shape: one 15 × 24 capsule, ▲ over ▼. */
+.cr-drow.cnt { padding-top: 10px; padding-bottom: 10px; }
+.cr-mctl { flex: none; display: flex; align-items: center; gap: 4px; }
+.cr-mfield { width: 40px; height: 24px; border-radius: 6px; background: rgba(var(--fg), .06); box-shadow: inset 0 0 0 1px rgba(var(--fg), .16); font: 13px/24px var(--sys); text-align: right; padding: 0 8px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.cr-mstep { width: 15px; height: 24px; border-radius: 6px; background: rgba(var(--fg), .08); box-shadow: inset 0 0 0 1px rgba(var(--fg), .16); display: flex; flex-direction: column; overflow: hidden; }
+.cr-mstep b { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--ink-soft); }
+.cr-mstep b + b { border-top: 1px solid rgba(var(--fg), .14); }
+.cr-mstep svg { width: 7px; height: 5px; fill: currentColor; }
+.cr-mstep b.dis { color: rgba(var(--fg), .22); }
+
+/* Linux: AdwGroup / AdwRow */
+.cr-grp { border-radius: 12px; background: var(--card); border: 1px solid rgba(var(--fg), .08); overflow: hidden; }
+.cr-arow { display: flex; align-items: center; min-height: 52px; padding: 8px 14px; font-size: 13.5px; color: var(--ink); }
+.cr-arow + .cr-arow { border-top: 1px solid rgba(var(--fg), .08); }
+.cr-arow .cr-l { flex: 1; min-width: 0; padding-right: 12px; }
+.cr-arow .cr-s { display: block; font-size: 12px; color: var(--ink-dim); margin-top: 1px; }
+.cr-combo { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: 13px; }
+.cr-combo svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; }
+/* NEW (Linux): AdwSpinRow's end — the number (it takes typing), then − and +, flat round buttons. */
+.cr-spin { flex: none; display: flex; align-items: center; gap: 6px; }
+.cr-spin .v { min-width: 30px; text-align: right; margin-right: 4px; font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.cr-spin b { width: 32px; height: 32px; border-radius: 50%; background: rgba(var(--fg), .08); color: var(--ink); display: flex; align-items: center; justify-content: center; }
+.cr-spin svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.cr-spin b.dis { background: rgba(var(--fg), .04); color: rgba(var(--fg), .26); }

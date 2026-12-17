@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-skin="aurora" data-appearance="dark">
+<head>
+<meta charset="utf-8">
+<title>The still-watching count — Android TV and phone frames</title>
+<!--
+  Every TV and phone frame of this round, built from count-data.js by the kit below. The element's id IS the PNG's name
+  (render-design.sh --all .frame --prefix still-watching-count-).
+
+  LINKED, NOT COPIED:
+      ../../ravilo/mobile/ravilo-phone.css   tokens, fonts and the Pixel 9 bezel
+  count-round.css loads last: the canvas, SettingsContent's shipped rows re-stated from SettingsScreen.kt, and the one new
+  control (.cr-step / .cr-k / .cr-num).
+
+  ?only=<id>  draws a single frame.
+-->
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="count-round.css">
+</head>
+<body>
+<div class="cr-frames" id="frames"></div>
+<script src="count-data.js"></script>
+<script src="count-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var C = window.COUNT, K = window.COUNT_KIT, root = document.getElementById('frames');
+  var only = new URLSearchParams(location.search).get('only');
+
+  function playback(f, t) {
+    var h = '<div class="cr-sh">' + t.playback + '</div>';
+    h += K.toggle(t.autoplay, true, t);
+    h += '<div class="cr-gap16"></div>' + K.toggle(t.ask, f.on, t);
+    if (f.on) h += '<div class="cr-gap16"></div>' + K.countRow(f, t) + '<div class="cr-sub">' + t.sub + '</div>';
+    return h;
+  }
+
+  function tv(f) {
+    var t = C.T[f.lang];
+    var h = '<div class="frame cr-pg cr-tv" id="' + f.id + '"><div class="cr-col">';
+    h += '<div class="cr-sh">' + t.language + '</div><div class="cr-pills">' +
+      C.LANGS.map(function (l, i) { return '<span class="cr-pill' + (l === (f.lang === 'fo' ? 'Føroyskt' : 'English') ? ' on' : '') + '">' + l + '</span>'; }).join('') + '</div>';
+    h += '<div class="cr-gap32"></div>' + playback(f, t);
+    h += '<div class="cr-gap32"></div><div class="cr-sh">' + t.home + '</div>' + K.toggle(t.homeUse, false, t) + '<div class="cr-sub">' + t.homeOff + '</div>';
+    h += '<div class="cr-gap32"></div><div class="cr-sh">' + t.account + '</div><div class="cr-plain">' + t.signedIn + '</div>';
+    h += '<div class="cr-gap16"></div><span class="cr-box">' + t.pw + '</span>';
+    return h + '</div></div>';
+  }
+
+  function phone(f) {
+    var t = C.T[f.lang];
+    var top = '<div class="cr-back">‹ ' + t.back + '</div><div class="cr-title">' + t.settings + '</div><div style="height:40px"></div>';
+    var lang = '<div class="cr-sh">' + t.language + '</div><div class="cr-pills">' +
+      C.LANGS.map(function (l, i) { return '<span class="cr-pill' + (i === 0 ? ' on' : '') + '">' + l + '</span>'; }).join('') + '</div><div class="cr-gap32"></div>';
+    var below = '<div class="cr-gap32"></div><div class="cr-sh">' + t.listening + '</div>' + K.toggle(t.even, true, t) + '<div class="cr-sub">' + t.evenSub + '</div>' +
+      '<div class="cr-gap16"></div>' + K.toggle(t.fade, true, t) + '<div class="cr-sub">' + t.fadeSub + '</div>' +
+      '<div class="cr-gap32"></div><div class="cr-sh">' + t.account + '</div><div class="cr-plain">' + t.signedIn + '</div>';
+    // typing: the page has scrolled the field above the keyboard, as Compose's bring-into-view does
+    var col = '<div class="cr-col"' + (f.typing ? ' style="top:-232px"' : '') + '>' + top + lang + playback(f, t) + below + '</div>';
+    var h = '<div class="frame cr-phonewrap" id="' + f.id + '"><div class="phone"><div class="punch"></div><div class="screen">' + K.statusbar() +
+      '<div class="cr-pg cr-ph cr-scroll">' + col + '</div>';
+    if (f.typing) h += K.keyboard() + '<div class="cr-navbar"><i></i></div>';
+    else h += '<div class="cr-gesture"><i></i></div>';
+    return h + '</div></div></div>';
+  }
+
+  root.innerHTML = C.FRAMES.filter(function (f) { return !only || f.id === only; })
+    .map(function (f) { return f.s === 'tv' ? tv(f) : phone(f); }).join('');
+})();
+</script>
+</body>
+</html>
