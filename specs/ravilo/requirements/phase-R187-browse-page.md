@@ -570,3 +570,15 @@ doesn't; a row set to show 7 whose seed matches 18 does, and the tile says 18.
 **Proof on screen.** Ravilo Web against a test instance, never by changing the household's own Home layout: set a
 row to *Show 5 titles* where its seed matches more; the tile appears with the match count and opens the seeded page.
 No device is needed.
+
+## Amendment 2026-12-17 (DEB-8848) — a Subtitles facet after Audio
+
+The owner asked for a subtitle filter *"as well"* (DEB-8848). FR-RV-BROWSE1-4's facet list now reads **Genre · Type ·
+Maturity · Year (decade) · Watched · Audio (language) · Subtitles (language) · Channel · Quality**. Subtitles takes
+its values from a new `subtitle_languages` list on each `BrowseCard`, and behaves exactly as Audio does: a checklist
+popover with flag, name and count, OR within the facet, AND across facets. It is not drawn when no card in the
+seed set has a subtitle language. That case includes an older server that does not send the field.
+
+Which subtitle tracks count, how two codes for one language are merged, the wire field, the strings and the proof
+are in `specs/requirements/titles-filter-by-subtitle-language.md` (DEB-8848, FR-1–FR-3, FR-5, FR-6). That spec
+also adds the matching *Subtitle language* condition to the admin's filter workbench.
