@@ -189,8 +189,9 @@ class JellyfinAdvisorServiceTest {
         ))
         val serier = library("s", "Serier", JellyfinLibraryOptions(enableTrickplayImageExtraction = true))
         val rows = JellyfinAdvisorService.perLibraryFindings(film, disk, emptyList()) + JellyfinAdvisorService.perLibraryFindings(serier, disk, emptyList())
-        assertEquals(setOf("chapter_images_f", "chapter_images_during_scan_f", "trickplay_contradiction_f", "trickplay_s"), rows.map { it.id }.toSet())
-        assertTrue(rows.all { it.severity == JellyfinAdvisorService.INFO })
+        assertEquals(setOf("chapter_images_f", "chapter_images_during_scan_f", "trickplay_contradiction_f", "trickplay_off_f", "trickplay_s"), rows.map { it.id }.toSet())
+        // DEB-8849 FR-8: Film's extraction being off is the one warning; the rest stay information.
+        assertTrue(rows.filter { it.id != "trickplay_off_f" }.all { it.severity == JellyfinAdvisorService.INFO })
         // The cost of a chapter image is a frame grab, never a read of the whole file.
         assertFalse(rows.single { it.id == "chapter_images_f" }.costHere.contains("read in full"))
     }
@@ -203,6 +204,27 @@ class JellyfinAdvisorServiceTest {
             .single { it.id == "trickplay_t" }
         assertTrue("Ravilo" in row.tradeoff && "only the time" in row.tradeoff, row.tradeoff)
         assertFalse("never shows" in row.tradeoff || "nothing changes" in row.tradeoff, row.tradeoff)
+    }
+
+    @Test
+    fun aFilmLibraryWithExtractionOffWarnsWithItsCountOfTitlesWithoutSheets() {
+        // DEB-8849 FR-8 — raised from a suggestion to a warning, with how many titles have no sheets.
+        val film = JellyfinLibrary(id = "m", name = "Films", collectionType = "movies", libraryOptions = JellyfinLibraryOptions(enableTrickplayImageExtraction = false))
+        val row = JellyfinAdvisorService.perLibraryFindings(film, null, emptyList(), titlesWithoutSheets = 396).single { it.id == "trickplay_off_m" }
+        assertEquals(JellyfinAdvisorService.WARNING, row.severity)
+        assertTrue("396 titles" in row.summary && "396 titles" in row.costHere, row.summary + " / " + row.costHere)
+        // A failed count read leaves the number out; the warning stays.
+        val unknown = JellyfinAdvisorService.perLibraryFindings(film, null, emptyList()).single { it.id == "trickplay_off_m" }
+        assertEquals(JellyfinAdvisorService.WARNING, unknown.severity)
+        assertFalse(unknown.summary.any { it.isDigit() })
+    }
+
+    @Test
+    fun extractionOnOrAMusicLibraryGivesNoMissingSheetsRow() {
+        val music = JellyfinLibrary(id = "u", name = "Music", collectionType = "music", libraryOptions = JellyfinLibraryOptions(enableTrickplayImageExtraction = false))
+        assertTrue(JellyfinAdvisorService.perLibraryFindings(music, null, emptyList()).none { it.id.startsWith("trickplay_off_") })
+        val on = JellyfinLibrary(id = "m", name = "Films", collectionType = "movies", libraryOptions = JellyfinLibraryOptions(enableTrickplayImageExtraction = true))
+        assertTrue(JellyfinAdvisorService.perLibraryFindings(on, null, emptyList(), titlesWithoutSheets = 3).none { it.id.startsWith("trickplay_off_") })
     }
 
     @Test

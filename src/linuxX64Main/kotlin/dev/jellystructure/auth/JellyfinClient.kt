@@ -734,6 +734,31 @@ class JellyfinClient(
         return JellyfinMusicLibrary(artists, albums, tracks)
     }
 
+    /**
+     * DEB-8860 (DEB-8849 FR-8) — how many playable titles (films, episodes, music videos) under [parentId] have no preview sheets,
+     * read from `Fields=Trickplay` on the `/Items` list, all pages. `null` is a failed read, never "none": the advisor leaves the
+     * count out rather than say zero.
+     */
+    suspend fun countTitlesWithoutTrickplay(baseUrl: String, token: String, parentId: String): Int? = runCatching {
+        var missing = 0
+        var startIndex = 0
+        while (true) {
+            val url = baseUrl.trimEnd('/') +
+                "/Items?ParentId=$parentId&IncludeItemTypes=Movie,Episode,MusicVideo&Recursive=true&$NO_BOXSET_COLLAPSE" +
+                "&EnableImages=false&EnableUserData=false&Fields=Trickplay&Limit=$JF_PAGE_SIZE&StartIndex=$startIndex"
+            val resp = httpGet(url) { jellyfinAuth(token) }.bodyOrNull<JellyfinTrickplayProbeResponse>("countTitlesWithoutTrickplay")
+                ?: return@runCatching null
+            if (resp.items.isEmpty()) break
+            missing += resp.items.count { it.trickplay.isNullOrEmpty() }
+            startIndex += resp.items.size
+            if (startIndex >= resp.totalRecordCount) break
+        }
+        missing
+    }.let { r ->
+        r.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        r.getOrNull()
+    }
+
     suspend fun getItemsByParent(baseUrl: String, token: String, parentId: String): List<JellyfinItem> = runCatching {
         val url = baseUrl.trimEnd('/') +
             "/Items?ParentId=$parentId&IncludeItemTypes=Movie,Series,MusicVideo&Recursive=true&$NO_BOXSET_COLLAPSE&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName"

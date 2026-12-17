@@ -235,6 +235,19 @@ data class JellyfinItemsResponse(
     @SerialName("TotalRecordCount") val totalRecordCount: Int = 0,
 )
 
+/** DEB-8860 — one playable title of `/Items?Fields=Trickplay`: [trickplay] is Jellyfin's map of sheet widths, absent or empty when it has no preview sheets. */
+@Serializable
+data class JellyfinTrickplayProbe(
+    @SerialName("Id") val id: String,
+    @SerialName("Trickplay") val trickplay: kotlinx.serialization.json.JsonObject? = null,
+)
+
+@Serializable
+data class JellyfinTrickplayProbeResponse(
+    @SerialName("Items") val items: List<JellyfinTrickplayProbe> = emptyList(),
+    @SerialName("TotalRecordCount") val totalRecordCount: Int = 0,
+)
+
 /** Phase 207 — the `Fields=MediaStreams` sibling of [JellyfinItemsResponse], for `/Items?Ids=…` reads
  *  that want [JellyfinItemDetail] (UserData + MediaStreams) rather than the plain [JellyfinItem]. */
 @Serializable

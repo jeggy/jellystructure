@@ -128,8 +128,10 @@ object JellyfinAdvisorService {
                 perLibrary += LibraryAdvisorSection(lib.name, emptyList(), optionsUnavailable = true)
                 continue
             }
+            val noSheets = if (isVideoLibrary(lib) && lib.libraryOptions?.enableTrickplayImageExtraction == false)
+                jellyfinClient.countTitlesWithoutTrickplay(base, token, lib.id) else null
             val libFindings = (
-                perLibraryFindings(lib, storageByLibrary[lib.id], tasks) +
+                perLibraryFindings(lib, storageByLibrary[lib.id], tasks, noSheets) +
                     (if (managed) metadataOwnershipFindings(lib) else emptyList())
                 ).sortedBySeverity()
             if (libFindings.isNotEmpty()) perLibrary += LibraryAdvisorSection(lib.name, libFindings)
@@ -172,7 +174,13 @@ object JellyfinAdvisorService {
 
     // ── FR-212-4 / FR-246-12 — per-library findings ─────────────────────────────
 
-    internal fun perLibraryFindings(lib: JellyfinLibrary, storage: DeviceInfo?, tasks: List<JellyfinTaskInfo>): List<AdvisorFinding> {
+    /** DEB-8860 — a library whose titles play (not music, books or photos); a null type is a mixed library and counts. */
+    internal fun isVideoLibrary(lib: JellyfinLibrary): Boolean =
+        lib.collectionType?.lowercase() in setOf(null, "movies", "tvshows", "musicvideos", "homevideos", "mixed")
+
+    internal fun perLibraryFindings(
+        lib: JellyfinLibrary, storage: DeviceInfo?, tasks: List<JellyfinTaskInfo>, titlesWithoutSheets: Int? = null,
+    ): List<AdvisorFinding> {
         val opts = lib.libraryOptions ?: return emptyList()
         val path = "Dashboard → Libraries → ${lib.name} → Manage library"
         val out = mutableListOf<AdvisorFinding>()
@@ -224,6 +232,21 @@ object JellyfinAdvisorService {
                 recommendation = "Leave it on if anyone scrubs with Jellyfin's own apps or apps built on Jellyfin; turn it off if nobody does.",
                 // DEB-5849 (FR-8) — Ravilo draws these sheets while scrubbing (a ticket's scrub_previews), so off costs it the picture too.
                 tradeoff = "Turning it off: Jellyfin's own apps lose the scrub previews for this library, and so does Ravilo — it shows only the time while scrubbing this library's titles.",
+            )
+        }
+        // (c2) — DEB-8849 FR-8: with extraction off a video library has no sheets, so no Ravilo viewer sees a scrub picture there.
+        if (!opts.enableTrickplayImageExtraction && isVideoLibrary(lib)) {
+            val count = titlesWithoutSheets?.let { "$it title${if (it == 1) "" else "s"} in ${lib.name} ${if (it == 1) "has" else "have"} no preview sheets." }
+            out += AdvisorFinding(
+                id = "trickplay_off_${lib.id}",
+                severity = WARNING,
+                summary = "Preview extraction is off on a video library" + (titlesWithoutSheets?.let { " — $it titles without sheets" } ?: ""),
+                currentValue = "Enable trickplay image extraction: Off" + taskSuffix(tasks, TASK_TRICKPLAY),
+                costHere = (count?.plus(" ") ?: "") + "Scrubbing a title here shows only the time, in Ravilo and in Jellyfin's own apps, and new titles get no sheets either.",
+                navigationPath = path,
+                fieldLabel = "\"Enable trickplay image extraction\" (OptionExtractTrickplayImage)",
+                recommendation = "Turn it on, and turn on \"Extract trickplay images during the library scan\" so a new title has its sheets before its first play. The cost settings are under Dashboard → Playback → Trickplay.",
+                tradeoff = "Turning it on: each title is read in full once to build its sheets, and the existing backlog is built by the nightly task.",
             )
         }
         // (d)
