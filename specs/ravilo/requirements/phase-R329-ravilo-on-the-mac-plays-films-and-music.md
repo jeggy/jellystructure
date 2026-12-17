@@ -449,3 +449,10 @@ HEVC HDR 1080p rung, 8 Mbps), the result is recorded here, and the owner hears i
   `ours`, and FR-R329-14's picture check passes. It is no longer *direct video*.
 
 All of it is owed to a Mac on DEB-701, after FR-313-18 is on prod.
+
+## Amendment 2026-12-17 (DEB-8849) — ← and → scrub with the picture, and land once
+
+FR-R329-6's **←/→ −10 s/+30 s** no longer seek at once. Each press starts or moves a scrub by the same step, with the picture of
+the moment above the bar. The seek lands once, 1.5 s after the last arrow or at once on Return or Space, and Esc cancels it.
+This is [`seek-previews-on-every-seek-and-every-client.md`](seek-previews-on-every-seek-and-every-client.md) FR-1 and FR-2.
+A drag on the bar is unchanged.

@@ -6,21 +6,12 @@
 > on a thumb-reachable rail, the conventions every phone video app has made invisible — while leaving the
 > TV untouched. It deliberately does **not** add playback speed.
 
-## Status
+## Scope
 
-`✓ Built` — written 2026-09-16, **dev-reviewed 2026-09-16 against `main`** (see §Dev review at the
-bottom), **implemented 2026-09-16** (see §Implementation notes). Built into the mockups 2026-09-16.
-Every code claim checked out; one requirement was found to need a seam the spec did not account for.
-Compiled for Android and wasmJs, `ravilo-ui` unit tests green; **not device-tested** — the acceptance
-list below is still to be run on the Pixel 9 (never blind on a live device).
-
-**Numbering:** verified against `main` on 2026-09-16 — admin taken through **217**, Ravilo through
-**R243**. No `phase-R244-*` file and no `STATUS.md` row for it. The source research report
-(`ravilo-mobile-player-chromecast-ios-2026-09-16.md` §6) proposed numbers against 216 / R243, both of
-which were taken the same day by the Discover taxonomy pair, and 217 by the Towo removal; its whole
-ladder therefore shifts, and this phase takes the next free Ravilo number rather than reserving gaps for
-phases nobody has written. Next free after this phase and its Chromecast pair (218 + R245): **219 /
-R246.**
+The phone's own player chrome; the TV chrome is untouched. Built from the research report
+`ravilo-mobile-player-chromecast-ios-2026-09-16.md` §6; its Chromecast pair is R245. Dev review and
+implementation notes are at the bottom. FR-R244-9's "No thumbnail preview" is superseded by DEB-8849 (amendment
+below).
 
 Design / reference implementation: `design/ravilo/Mobile Player - Directions.html` (+ its 8-page print
 copy) for the three directions and all twelve states; the build in `design/ravilo/Ravilo Mobile.html` +
@@ -359,3 +350,12 @@ scroll inside it read the finger as standing still after two steps. **Seen on th
 in the bottom ~10 % of the screen belongs to Android's home gesture, which takes it over — for every app, not this
 sheet. **Not tried on a device:** the two-level pickers (the player's and the cast remote's) coming back up at their
 first level, and a long list (the chapters sheet) scrolled into its content.
+
+## Amendment 2026-12-17 (DEB-8849) — the drag shows a picture of the moment
+
+FR-R244-9's **"No thumbnail preview"** is withdrawn. Its reason, `trickplayUrl` is null on every ticket, stopped being
+true with DEB-5849: tickets now carry a `scrub_previews` descriptor. While the bar is dragged, the phone shows the tile above the
+thumb with the time, as
+[`seek-previews-on-every-seek-and-every-client.md`](seek-previews-on-every-seek-and-every-client.md) FR-4 says, drawn by
+its design round. The rest of FR-R244-9 stands: the thumb grows, the ghost mark, the haptic on release only. A title with no
+pictures still shows the time bubble alone.

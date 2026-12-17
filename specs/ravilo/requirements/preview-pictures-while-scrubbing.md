@@ -208,3 +208,17 @@ One engineer, in order; slices 6 and 7 can swap.
    `tests/mock-jellyfin/server.js` (a preview property on the item), `tests/e2e/ravilo-screen-player.spec.ts`: tile on the
    first arrow press with the right `background-position`; no sheet request before it; none without a descriptor; Back
    hides it. Playwright in docker compose, as CI runs it.
+
+## Amendment 2026-12-17 (DEB-8849) — every seek and every client
+
+Owner, DEB-8849: *"it should always provide the preview for all tvs, phones, web and desktop while doing fast
+forward/backwards."* [`seek-previews-on-every-seek-and-every-client.md`](seek-previews-on-every-seek-and-every-client.md)
+takes over these items from the Scope's **Clients out** and from **What this does not do yet**:
+
+- the remote's ◀◀/▶▶ keys, which seek at once today and never draw the tile (its FR-1, FR-3), and the Mac and Linux arrows (FR-2);
+- the **phone** tile (FR-4, after a design round);
+- **downloads** played offline (FR-5);
+- **casting**, where the picture is drawn on the phone's scrubber (FR-6). The receiver's own screen stays as the owner decided on 2026-10-05;
+- **films**, which wait on the estate's extraction (FR-8, with an admin warning).
+
+**Hover** stays out. Everything this spec built is reused unchanged.

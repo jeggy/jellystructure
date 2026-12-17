@@ -1,0 +1,161 @@
+# A picture of the moment on every seek, on every client
+
+Task: DEB-8849
+
+> Owner, DEB-8849 (2026-12-17): *"it should always provide the preview for all tvs, phones, web and desktop while doing
+> fast forward/backwards. Please create tasks to make sure itll always work."* It follows a viewer's report from the
+> evening of 2026-12-16: on an Android TV running 1.80, fast forward and rewind showed no picture.
+
+## Scope
+
+Extends DEB-5849 (`preview-pictures-while-scrubbing.md`), which put the tile on the TV chrome's bar and on Samsung's time
+chip. DEB-5849's sheet route, ticket descriptor, tile arithmetic (`ScrubPreviewTile`), sheet holder (`ScrubSheetHolder`)
+and the drawn `.pl-trick` tile are reused unchanged. This spec adds the seeks and the clients DEB-5849 left out.
+
+- **Seeks in:** the remote's ◀◀ and ▶▶ keys on Android TV (Google TV and other Android TV sets) and on Samsung; ← and → on the
+  Mac and Linux players; a drag on the phone's bar; a chain of double-taps on the phone; the phone's scrubber while it
+  casts.
+- **Seeks unchanged:** Left/Right with the chrome hidden on Android TV keep R251/R350's rule (the first press only reveals
+  the chrome); D-pad steps on the bar already show the tile. A seek that comes from outside the app (a voice command, a
+  media notification, Google Home, the Jellyfin dashboard) lands at once and shows nothing, as today.
+- **Chromecast's own screen** stays without an overlay of ours on a seek (owner, 2026-10-05, `Receiver.kt:387`). When casting,
+  the picture is drawn on the phone that scrubs (FR-6).
+- Amends, each with a dated note in its own file: DEB-5849 (its "Clients out" and "What this does not do yet"), R244
+  FR-R244-9 (the phone's "No thumbnail preview"), R329 FR-R329-6 (← and → seek at once) and the Samsung full-app spec's
+  media-key line (rewind −10 s, fast-forward +30 s at once).
+
+## Why it failed on 2026-12-16 (what the code says)
+
+The cause on the viewer's set is investigated on its own task with prod evidence (DEB-8853). The code already shows three ways
+a 1.80 TV shows the time only, and this spec closes each of them:
+
+1. **◀◀ and ▶▶ never show a tile.** `onMediaKey` (`PlayerScreenState.kt:1566-1567`) maps them to `skip()`, an immediate seek
+   that never sets `scrubbing`, so `SeekRow` never draws the tile. Samsung's `Screen.kt:1592-1593` does the same with
+   `seekBy`. Only D-pad steps *on the focused bar* scrub. A Sony or Samsung remote has dedicated ◀◀/▶▶ keys, and they are
+   what a viewer reaches for to fast forward. DEB-5849's QA (DEB-6309) tested D-pad steps on the bar only.
+2. **A title with no sheets shows the time only.** On 2026-11-26 preview extraction was off for both film libraries
+   (DEB-5849 P-1). A new arrival also has none until the media server's extraction has run for it.
+3. **Nothing records whether a tile was offered or drawn,** so a report like this one cannot be answered from data. The
+   ticket's descriptor is not logged, and a failed sheet fetch or decode leaves no trace on the server.
+
+## Requirements
+
+### FR-1 — ◀◀ and ▶▶ scrub, with the picture, and land once
+
+On Android TV and on every client drawing the TV chrome that receives the media keys:
+
+- ◀◀ or ▶▶ starts a scrub from the playing position, or moves the scrub already running: −10 s for ◀◀ and +30 s for ▶▶,
+  today's `SKIP_BACK_MS`/`SKIP_FWD_MS`. The chrome shows, focus goes to the bar, and the tile shows exactly as on a D-pad
+  step (DEB-5849 FR-4, FR-6), with the spinner until the sheet is decoded.
+- A held key repeats at the platform's key repeat, one step per repeat.
+- The seek lands **once**: 1.5 s after the last ◀◀/▶▶, or at once on OK or Play. Back cancels: the scrub ends and the video
+  keeps playing where it was. Left/Right during the scrub step it as on the bar (−/+ `scrubStep()`).
+- Playback does not pause during the scrub; the picture keeps playing under the chrome until the seek lands.
+- No descriptor, or a failed fetch: the same accumulate-and-land rule, with the time only. One seek instead of one per press
+  is a QoE gain of its own: each press today restarts the buffer.
+- `commitScrub` is the one place the seek lands, so R363's `viewerSeek` and R244's release haptic behave as for a bar scrub.
+
+### FR-2 — The Mac and Linux players: ← and → follow FR-1
+
+`playerArrowsSeek` platforms (desktop) treat ← as ◀◀ and → as ▶▶ under FR-1 (scrub, tile, land 1.5 s after the last key or
+on Return/Space, Esc cancels). A drag on the bar is unchanged (DEB-5849 FR-6). Ravilo Web keeps its arrows as D-pad moves,
+which already scrub on the bar; it gains FR-1 for the media keys a browser forwards.
+
+### FR-3 — Samsung: ◀◀ and ▶▶ follow FR-1
+
+`MediaRewind`/412 and `MediaFastForward`/417 (`Screen.kt:1592-1593`) start or move the `#ov-seek.scrub` state that arrow steps
+use today, so `#ov-trick` shows the tile (DEB-5849 FR-7). Same steps, same 1.5 s landing, Enter or Play lands at once, Back
+cancels. Through `ScrubSheetHolder`, as the arrow steps.
+
+### FR-4 — The phone: a tile above the thumb while dragging
+
+Replaces R244 FR-R244-9's "No thumbnail preview". Drawn by a design round (DEB-8856) before it is built; its pick is written back
+here.
+
+- While the bar is dragged, the tile (DEB-5849 FR-5's rectangle) shows above the thumb with the time bubble, clamped inside
+  the screen's safe area in both orientations. The rest of FR-R244-9 stands: the thumb grows, the ghost mark, the haptic on
+  release only.
+- The same fetch rule as the TV (DEB-5849 FR-4, `ScrubPreviewSheets`): nothing at Play, one sheet on the first movement,
+  at most two decoded, freed when the chrome hides.
+- A chain of double-taps (R244 FR-R244-5) keeps landing as today; the round decides whether the chain also shows the tile
+  beside its ripple. Until then it shows what it does today.
+- Descriptor null or a failed fetch: the time bubble alone, as today. Never an empty frame.
+
+### FR-5 — Downloads carry their sheets
+
+A downloaded film or episode on the phone or desktop stores its preview sheets with it (a two-hour film at 10 s per tile
+and 10 × 10 per sheet is 8 sheets, about 2–3 MB). The download fetches them through the sheet route after the file, and a
+failure to fetch them never fails the download. `buildLocalTicket` (`LocalPlay.kt:31`) gives a descriptor whose `url` reads
+the stored sheets, so FR-1, FR-2 and FR-4 work offline. A download made before this change has no sheets and shows the time
+only.
+
+### FR-6 — Scrubbing while casting shows the picture on the phone
+
+When the phone is the remote of a cast (Chromecast or a Ravilo TV), dragging its scrubber shows FR-4's tile on the phone.
+The phone reads the descriptor of what is playing from the backend, additively on the remote's existing now-playing data,
+with the cast's own media source. The TV's screen shows nothing new (Scope).
+
+### FR-7 — Every play says whether it could show a picture
+
+So the next report is answered from data:
+
+- When a ticket is built, the backend writes one log line per start with the item, the media source and the outcome:
+  `scrub previews: offered <width> <count>`, or `none: no sheets for this source`, or `none: no sheets for this item`. The
+  playback session keeps the same outcome.
+- The sheet route counts the sheets it serves per playback session, and logs an upstream failure with the item.
+- `PlaybackQoeReport` gains, additively, `scrub_tiles_shown` (count), `scrub_tiles_missing` (count of scrubs that ended
+  with no picture) and `scrub_tile_failure` (null, `no_descriptor`, `fetch` or `decode`; the last one seen). Old clients
+  omit them; old servers ignore them. `playback_qoe` stores them.
+
+### FR-8 — Every video library makes sheets (estate precondition, and the admin says when one does not)
+
+- **Estate (not ours to execute):** preview extraction on for every video library, including both film libraries, and set to
+  run during the library scan so a new arrival has its sheets before its first play. The cost settings (key frames only,
+  hardware decoding, a night window) are the estate's call. DEB-8854 carries it to Munin.
+- **Admin:** the advisor's per-library preview row (DEB-5849 FR-8) is raised from a suggestion to a warning on any video
+  library with extraction off, and says how many of its titles have no sheets. Admin only; no viewer text.
+
+### Strings
+
+FR-1 to FR-6 add none. FR-8's advisor wording is admin-only English, as every advisor row.
+
+## Design
+
+FR-1, FR-2 and FR-3 reuse the drawn TV tile and Samsung's `#ov-trick`; no round. FR-4 (and with it FR-5 and FR-6 on the
+phone) needs a round: DEB-8856, Rannvá.
+
+## Acceptance
+
+1. Android TV: during a series episode with sheets, three presses of ▶▶ show the tile at +30, +60 and +90 s and the seek lands
+   once at +90 s 1.5 s later; the backend sees one seek, not three.
+2. Android TV: ◀◀ then Back leaves playback where it was; ▶▶ then OK lands at once.
+3. Samsung: the same two checks with the Samsung remote's ◀◀/▶▶.
+4. Mac or Linux: → three times shows the tile and lands once; Esc cancels.
+5. A title with no sheets: ◀◀/▶▶ accumulate and land once with the time only, on each TV client.
+6. Phone: dragging the bar shows the tile above the thumb in portrait and in landscape; a title with no sheets shows the
+   time bubble alone.
+7. A downloaded episode played with the network off shows the tile on a drag.
+8. Casting from the phone: dragging its scrubber shows the tile on the phone; the TV shows none.
+9. Every start logs its preview outcome; a QoE row after a scrub with no picture carries the reason.
+10. The admin advisor warns on a video library with extraction off.
+11. A released 1.80 APK against the new backend plays, scrubs and fast-forwards exactly as before.
+
+## Build order
+
+One engineer, in order. FR-4's slices wait for DEB-8856's pick.
+
+1. **FR-1 + FR-2** (DEB-8857) — `PlayerScreenState.kt` (`onMediaKey`, `dpadLeft`/`dpadRight` on `playerArrowsSeek`, a landing timer
+   beside `commitScrub`), `PlayerScreen.kt` only if `SeekRow` needs the scrub flag earlier. Tests in
+   `ravilo-ui/src/desktopTest`: three ▶▶ → one `seekTo` at +90 s after 1.5 s; OK lands at once; Back cancels with no
+   `seekTo`; no descriptor → same landing; the tile node is present while the scrub runs.
+   `JAVA_HOME=~/.jdks/jbr-21.0.11 ./gradlew :ravilo-ui:desktopTest --tests '*PlayerMediaKeyScrub*' --console=plain`.
+2. **FR-7** (DEB-8858) — backend log line and session outcome (`PlaybackService.scrubPreviewsFor`), the sheet route's per-session count
+   (`ScrubPreviewService`), the three QoE fields (`shared/.../tv/Models.kt`, the QoE store's migration, each client's report).
+   Tests: `PlaybackScrubPreviewTicketTest` (outcome per case), `SessionWireTest` (QoE fields absent → defaults),
+   `WireCompatTest` untouched. `./gradlew linuxX64Test --tests '*ScrubPreview*' --console=plain`.
+3. **FR-3** (DEB-8859) — `ravilo-screen/.../Screen.kt` and `ScreenPlayerChrome.kt`; Playwright in `tests/e2e/ravilo-screen-player.spec.ts`:
+   three `MediaFastForward` presses → the tile's `background-position` for +90 s, one seek, Back cancels.
+4. **FR-8 admin** (DEB-8860) — `advisor/JellyfinAdvisorService.kt` and its test.
+5. **FR-4** (DEB-8862) — after DEB-8856: `PlayerHandsetChrome.kt` (the bubble at `:516`), reusing `ScrubPreviewSheets` and the tile drawing.
+6. **FR-5** (DEB-8864) — the download store and `LocalPlay.kt`.
+7. **FR-6** (DEB-8865) — the remote's now-playing data (additive) and the phone's cast scrubber.

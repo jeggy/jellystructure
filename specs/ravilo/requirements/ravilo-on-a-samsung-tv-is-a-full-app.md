@@ -2634,3 +2634,10 @@ FR-11's Playback section (as amended by DEB-5621 and then DEB-6479, *Autoplay ne
 `putViewerSettings` as the switch is. FR-48's ask uses the viewer's resolved `still_watching_episodes` instead of the
 built-in ten, and asks never when it is 0. The whole of it is
 [`the-still-watching-ask-is-a-viewer-setting.md`](the-still-watching-ask-is-a-viewer-setting.md) FR-4 and FR-5.
+
+## Amendment 2026-12-17 (DEB-8849) — rewind and fast-forward scrub with the picture
+
+The media-key line's **rewind −10 s, fast-forward +30 s** (`MediaRewind`/412, `MediaFastForward`/417) no longer seeks at
+once. Each press starts or moves the `#ov-seek.scrub` state that the arrow steps use, so `#ov-trick` shows the tile. The seek
+lands once, 1.5 s after the last key or at once on Enter or Play, and Back cancels it. This is
+[`seek-previews-on-every-seek-and-every-client.md`](seek-previews-on-every-seek-and-every-client.md) FR-3.
