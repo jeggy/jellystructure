@@ -151,4 +151,45 @@ class SubtitleLanguageTest {
             }
         }
     }
+
+    // ─── DEB-8872 (FR-2a) — one helper, and audio reads the same reduction ────────
+
+    @Test
+    fun `FR-2a reduces the 639-2B codes to one value`() {
+        assertEquals(listOf("fa"), SubtitleLanguages.of(film(listOf(sub("per"), sub("fa")))))
+        assertEquals(listOf("ka"), SubtitleLanguages.of(film(listOf(sub("geo")))))
+        assertEquals(listOf("no"), SubtitleLanguages.of(film(listOf(sub("nb"), sub("no")))))
+        assertEquals(listOf("am"), SubtitleLanguages.of(film(listOf(sub("amh")))))
+        assertTrue(matches(film(listOf(sub("geo"))), "is_any_of", "ka"))
+    }
+
+    private fun aud(language: String?) = Track(
+        streamIndex = 1, specifier = "0:a:0", kind = TrackKind.AUDIO, codec = "ac3", language = language,
+        title = null, default = false, forced = false,
+    )
+
+    private fun audioMatches(item: MediaItem, op: String, vararg values: String) = ConditionEvaluator.matches(
+        item, ConditionGroup(QueryJoin.AND, children = listOf(Condition("audio_language", op, values.toList()))), emptySet(),
+    )
+
+    @Test
+    fun `audio_language judges every episode of a series`() {
+        val s = series(episode(1, listOf(aud("eng"))), episode(2, listOf(aud("eng"))), episode(3, listOf(aud("dan"))))
+        assertTrue(audioMatches(s, "is_any_of", "da"))
+        assertFalse(audioMatches(s, "is_none_of", "da"))
+    }
+
+    @Test
+    fun `audio_language compares by language so dan and da agree`() {
+        assertTrue(audioMatches(film(listOf(aud("da"))), "is_any_of", "dan"))
+        assertTrue(audioMatches(film(listOf(aud("dan"))), "is_any_of", "da"))
+        assertTrue(audioMatches(film(listOf(aud("geo"))), "is_any_of", "ka"))
+    }
+
+    @Test
+    fun `audio_language untagged matches an untagged track in a later episode`() {
+        val s = series(episode(1, listOf(aud("eng"))), episode(2, listOf(aud(null))))
+        assertTrue(audioMatches(s, "is_any_of", "untagged"))
+        assertFalse(audioMatches(film(listOf(aud("eng"))), "is_any_of", "untagged"))
+    }
 }

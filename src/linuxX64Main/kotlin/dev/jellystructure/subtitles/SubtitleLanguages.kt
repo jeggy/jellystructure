@@ -15,8 +15,9 @@ object SubtitleLanguages {
     /** The value a condition and a picker use for a qualifying track with no usable language tag. */
     const val UNTAGGED = "untagged"
 
-    /** FR-2 — one value per language: the two-letter code where one exists, else the code as tagged, lowercase. */
-    fun normalize(tag: String): String = LanguageResolver.normalize(tag)
+    /** FR-2 / FR-2a — one value per language: [LanguageResolver.normalize], then the clients' canonical language. Audio uses it too (DEB-8872). */
+    fun normalize(tag: String): String =
+        dev.jellystructure.shared.tv.canonicalLanguage(LanguageResolver.normalize(tag)) ?: LanguageResolver.normalize(tag)
 
     /** FR-1 — whether [track] is a subtitle that counts toward its title, whatever its language. */
     fun qualifies(track: Track): Boolean =

@@ -82,7 +82,7 @@ object ConditionEvaluator {
     ) {
         companion object {
             fun of(item: MediaItem, ageRatingCascade: List<String>, ageRatingMap: Map<String, Int>): ItemFacets {
-                val audio = item.tracks.filter { it.kind == TrackKind.AUDIO }
+                val audio = (if (item.kind == MediaKind.TV_SHOW) item.episodes.flatMap { it.tracks } else item.tracks).filter { it.kind == TrackKind.AUDIO }
                 val resolvedCode = CertificationResolver.resolve(ageRatingCascade, item.certifications)?.code
                 return ItemFacets(
                     // Phase 216 (FR-216-9) — the four taxonomy facets key through TaxonomyKey (trim,
@@ -94,7 +94,10 @@ object ConditionEvaluator {
                     // matches a comedy whose metadata came in English; a hand-added genre keeps its name key.
                     genres         = dev.jellystructure.media.GenreCatalog.keys(item),
                     tags           = item.tags.mapTo(HashSet()) { TaxonomyKey.key(it) },
-                    audioLanguages = audio.mapTo(HashSet()) { it.language?.lowercase() ?: "untagged" },
+                    audioLanguages = audio.mapTo(HashSet()) {
+                        val tag = it.language?.trim()?.lowercase()
+                        if (tag.isNullOrEmpty() || tag == "und") "untagged" else dev.jellystructure.subtitles.SubtitleLanguages.normalize(tag)
+                    },
                     audioCodecs    = audio.mapTo(HashSet()) { it.codec.lowercase() },
                     subtitleLanguages = dev.jellystructure.subtitles.SubtitleLanguages.valuesOf(item),
                     ageRating      = setOfNotNull(resolvedCode?.lowercase()),
@@ -136,7 +139,7 @@ object ConditionEvaluator {
             "network"        -> setMatch(facets.network, taxoVals, c.op)
             "genre"          -> setMatch(facets.genres, c.values.map { dev.jellystructure.media.GenreCatalog.keyOf(it, item.kind) }, c.op)
             "tag"            -> setMatch(facets.tags, taxoVals, c.op)
-            "audio_language" -> setMatch(facets.audioLanguages, vals, c.op)
+            "audio_language" -> setMatch(facets.audioLanguages, vals.map { if (it == "untagged") it else dev.jellystructure.subtitles.SubtitleLanguages.normalize(it) }, c.op)
             "audio_codec"    -> setMatch(facets.audioCodecs, vals, c.op)
             // DEB-8861 (FR-2, FR-4) — compared by the normalised code, so a condition saved as `dan` matches a `da` track.
             "subtitle_language" -> setMatch(facets.subtitleLanguages, c.values.map { dev.jellystructure.subtitles.SubtitleLanguages.normalize(it) }, c.op)

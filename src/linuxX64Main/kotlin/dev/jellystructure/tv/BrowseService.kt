@@ -181,7 +181,9 @@ class BrowseService(
      *  a series), matching the same "und"/blank = untagged exclusion [FfprobeRunner] already applies. */
     private fun MediaItem.audioLanguages(): List<String> {
         val tracks = if (kind == MediaKind.TV_SHOW) episodes.flatMap { it.tracks } else tracks
-        return tracks.filter { it.kind == TrackKind.AUDIO }.mapNotNull { it.language }.distinct()
+        return tracks.filter { it.kind == TrackKind.AUDIO }
+            .mapNotNull { it.language?.trim()?.lowercase()?.takeIf { l -> l.isNotEmpty() && l != "und" } }
+            .map { dev.jellystructure.subtitles.SubtitleLanguages.normalize(it) }.distinct()
     }
     /** Paged browse grid. kind: "movie" | "series" | "mylist" | null (all). */
     suspend fun browse(

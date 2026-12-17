@@ -1160,7 +1160,7 @@ class MediaStore(
 
     private suspend fun buildTrackFacets(): TrackFacets = buildTrackFacetsFrom(allItems())
 
-    private fun buildTrackFacetsFrom(items: List<MediaItem>): TrackFacets {
+    internal fun buildTrackFacetsFrom(items: List<MediaItem>): TrackFacets {
         val langCounts = mutableMapOf<String, Int>()
         val codecCounts = mutableMapOf<String, Int>()
         val titleCounts = mutableMapOf<String, Int>()
@@ -1168,7 +1168,8 @@ class MediaStore(
         for (item in items) {
             val audioTracks = item.allAudioTracks()
             val allTracks = if (item.kind == MediaKind.TV_SHOW) item.episodes.flatMap { it.tracks } else item.tracks
-            val langs = audioTracks.mapNotNull { it.language?.lowercase() }.toSet()
+            val langs = audioTracks.mapNotNull { it.language?.trim()?.lowercase()?.takeIf { l -> l.isNotEmpty() && l != "und" } }
+                .map { dev.jellystructure.subtitles.SubtitleLanguages.normalize(it) }.toSet()
             val codecs = audioTracks.map { it.codec.lowercase() }.toSet()
             // titles from audio + subtitle tracks
             val titles = allTracks.filter { it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE }
