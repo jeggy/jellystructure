@@ -3,7 +3,7 @@ package dev.jellystructure.tv
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.shared.tv.BehaviourOverlay
 import dev.jellystructure.shared.tv.RaviloConfig
-import dev.jellystructure.shared.tv.snapStillWatchingEpisodes
+import dev.jellystructure.shared.tv.clampStillWatchingEpisodes
 import dev.jellystructure.shared.tv.snapUiScalePct
 import dev.jellystructure.shared.tv.firstValueProblem
 import dev.jellystructure.shared.tv.RaviloThemes
@@ -99,7 +99,9 @@ class RaviloConfigService(
                 runCatching { json.decodeFromString<RaviloConfig>(userStored) }.getOrDefault(getGlobalConfig())
             } else getGlobalConfig()
         } else getGlobalConfig()
-        if (userId == GLOBAL_USER_ID) return base
+        // DEB-8928 (FR-2a) — the household default rides on every resolved config, whatever layout record is the base.
+        val householdDefault = clampStillWatchingEpisodes(getGlobalConfig().stillWatchingEpisodes)
+        if (userId == GLOBAL_USER_ID) return base.copy(stillWatchingDefault = householdDefault)
         val resolved = resolveBehaviour(userId)
         // R338 (dev review 1) — an app from before R338 draws only [Skin]: give it the mirror of the viewer's dark pick
         // (those apps were dark-only), and only when something about the viewer's look is not the global default.
@@ -121,6 +123,7 @@ class RaviloConfigService(
             skipCredits = resolved.skipCredits.value,
             skipSecs = resolved.skipSecs.value,
             stillWatchingEpisodes = resolved.stillWatchingEpisodes.value,
+            stillWatchingDefault = householdDefault,
         ).withResolvedFocusDetail()
             .let { cfg -> screensCapability?.invoke(userId)?.let { cfg.copy(screens = it) } ?: cfg }
             .withResolvedPasswordManagement(userId)
@@ -238,8 +241,10 @@ class RaviloConfigService(
         // R182 — the countdown is one of exactly three lengths; snap a stray value (hand-edited config,
         // or a future UI slider) to the nearest of them rather than silently accepting an odd number.
         skipSecs = snapSkipSecs(config.skipSecs),
-        // DEB-8666 (FR-1) — the household still-watching count is one of 0/3/5/10; a stray one snaps.
-        stillWatchingEpisodes = snapStillWatchingEpisodes(config.stillWatchingEpisodes),
+        // DEB-8928 (FR-1a, FR-2a) — the household still-watching count is 0 or 1–99, a stray one clamps; the default
+        // field mirrors it and is never taken from the sender.
+        stillWatchingEpisodes = clampStillWatchingEpisodes(config.stillWatchingEpisodes),
+        stillWatchingDefault = clampStillWatchingEpisodes(config.stillWatchingEpisodes),
         focusDetailDelayMs = clampFocusDetailDelayMs(config.focusDetailDelayMs),
     )
 
@@ -314,9 +319,9 @@ class RaviloConfigService(
             skipIntro = field(overlay.skipIntro, overlay.skipIntroWriter, global.skipIntro),
             skipCredits = field(overlay.skipCredits, overlay.skipCreditsWriter, global.skipCredits),
             skipSecs = field(overlay.skipSecs, overlay.skipSecsWriter, global.skipSecs),
-            // DEB-8666 (FR-1) — snapped on resolve too, so a hand-edited stored value never reaches a client.
-            stillWatchingEpisodes = snapStillWatchingEpisodes(global.stillWatchingEpisodes).let { g ->
-                field(overlay.stillWatchingEpisodes?.let(::snapStillWatchingEpisodes), overlay.stillWatchingEpisodesWriter, g)
+            // DEB-8666 (FR-1), DEB-8928 (FR-1a) — clamped on resolve too, so a hand-edited stored value never reaches a client.
+            stillWatchingEpisodes = clampStillWatchingEpisodes(global.stillWatchingEpisodes).let { g ->
+                field(overlay.stillWatchingEpisodes?.let(::clampStillWatchingEpisodes), overlay.stillWatchingEpisodesWriter, g)
             },
             requestLanguage = field(overlay.requestLanguage, overlay.requestLanguageWriter, catalogDefault),
         )
@@ -373,10 +378,10 @@ class RaviloConfigService(
         val (thf, thfW) = next(themeFollow, current.themeFollow, current.themeFollowWriter, global.globalThemeFollow())
         val (thl, thlW) = next(themeLight, current.themeLight, current.themeLightWriter, global.globalThemeLight())
         val (thd, thdW) = next(inThemeDark, current.themeDark, current.themeDarkWriter, global.globalThemeDark())
-        // DEB-8666 (FR-1) — snapped before the comparison, so 4 stored against a default of 5 follows the default.
+        // DEB-8928 (FR-1a) — clamped before the comparison, so 150 sent against a default of 99 follows the default.
         val (swe, sweW) = next(
-            stillWatchingEpisodes?.let(::snapStillWatchingEpisodes), current.stillWatchingEpisodes, current.stillWatchingEpisodesWriter,
-            snapStillWatchingEpisodes(global.stillWatchingEpisodes),
+            stillWatchingEpisodes?.let(::clampStillWatchingEpisodes), current.stillWatchingEpisodes, current.stillWatchingEpisodesWriter,
+            clampStillWatchingEpisodes(global.stillWatchingEpisodes),
         )
         saveBehaviourOverlay(
             userId,
@@ -479,11 +484,11 @@ class RaviloConfigService(
         saveBehaviourOverlay(userId, cur.copy(skipSecs = v, skipSecsWriter = w))
     }
 
-    /** DEB-8666 (FR-1) — the admin's per-viewer still-watching count: snapped, then the same stickiness as the rest. */
+    /** DEB-8666 (FR-1) — the admin's per-viewer still-watching count: clamped (DEB-8928), then the same stickiness as the rest. */
     fun setAdminStillWatchingEpisodes(userId: String, value: Int) {
         val cur = getBehaviourOverlay(userId); val global = getGlobalConfig()
         val (v, w) = setAdminBehaviourOverride(
-            cur.stillWatchingEpisodes, cur.stillWatchingEpisodesWriter, snapStillWatchingEpisodes(value), snapStillWatchingEpisodes(global.stillWatchingEpisodes),
+            cur.stillWatchingEpisodes, cur.stillWatchingEpisodesWriter, clampStillWatchingEpisodes(value), clampStillWatchingEpisodes(global.stillWatchingEpisodes),
         )
         saveBehaviourOverlay(userId, cur.copy(stillWatchingEpisodes = v, stillWatchingEpisodesWriter = w))
     }

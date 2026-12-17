@@ -1552,9 +1552,12 @@ data class RaviloConfig(
     @SerialName("skip_credits") val skipCredits: SkipMode = SkipMode.PROMPT,
     @SerialName("skip_secs") val skipSecs: Int = 6, // 4/6/8
     // DEB-8666 (FR-1, FR-2) — how many episodes in a row start by themselves before the next one asks "Are you still
-    // watching?": 0 (never), 3, 5 or 10. The household default here; the viewer's resolved value on a per-user read.
+    // watching?": 0 (never) or 1–99 (DEB-8928, FR-1a). The household default here; the viewer's resolved value on a per-user read.
     // An app from before this ignores it and keeps its ten; a server from before it sends none, which reads as 10.
     @SerialName("still_watching_episodes") val stillWatchingEpisodes: Int = 10,
+    // DEB-8928 (FR-2a) — the household default, clamped, filled by the server into every resolved config; read-only (the
+    // global save ignores what arrives). A client writes it when the viewer turns the ask back on. Absent reads as 10.
+    @SerialName("still_watching_default") val stillWatchingDefault: Int = 10,
     @SerialName("tile_shape") val tileShape: TileShape = TileShape.POSTER,
     @SerialName("ui_density") val uiDensity: UiDensity = UiDensity.COMFORTABLE,
     // DEB-3966 (FR-1) — the whole TV screen drawn at 100 / 95 / 90 / 85 %; global only. An app that does not know

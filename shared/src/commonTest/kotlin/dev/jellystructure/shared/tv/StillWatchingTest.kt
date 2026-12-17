@@ -112,12 +112,12 @@ class StillWatchingTest {
     }
 
     @Test
-    fun `any number snaps to 0 or 3 or 5 or 10`() {
+    fun `a count is 0 or 1 to 99 and anything else is clamped`() {
         val expected = mapOf(
-            Int.MIN_VALUE to 0, -1 to 0, 0 to 0, 1 to 3, 2 to 3, 3 to 3, 4 to 5, 5 to 5, 6 to 5, 7 to 5,
-            8 to 10, 9 to 10, 10 to 10, 11 to 10, 1000 to 10, Int.MAX_VALUE to 10,
+            Int.MIN_VALUE to 0, -1 to 0, 0 to 0, 1 to 1, 3 to 3, 7 to 7, 10 to 10, 17 to 17, 99 to 99,
+            100 to 99, 150 to 99, Int.MAX_VALUE to 99,
         )
-        for ((input, want) in expected) assertEquals(want, snapStillWatchingEpisodes(input), "snap($input)")
-        assertEquals(STILL_WATCHING_OPTIONS.toSet(), expected.values.toSet())
+        for ((input, want) in expected) assertEquals(want, clampStillWatchingEpisodes(input), "clamp($input)")
+        assertEquals(99, STILL_WATCHING_MAX)
     }
 }

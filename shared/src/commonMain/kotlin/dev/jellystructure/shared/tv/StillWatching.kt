@@ -7,19 +7,21 @@ package dev.jellystructure.shared.tv
  * It counts unattended auto-advances: next episodes started by a countdown running out since the viewer's last input.
  * The ask is due when this advance would be the n-th unattended one, n being the viewer's `still_watching_episodes`
  * (DEB-8666, FR-1; [STILL_WATCHING_EPISODES], 10, is the household default: episodes 1 to 10 played, the 11th asks).
- * 0 never asks. A TV-class player also needs [STILL_WATCHING_TV_MS] since the last input; elsewhere the count alone decides.
+ * 0 never asks; the count is 0 or 1–99 (DEB-8928, FR-1a). A TV-class player also needs [STILL_WATCHING_TV_MS] since the last input; elsewhere the count alone decides.
  */
 const val STILL_WATCHING_EPISODES = 10
 
-/** DEB-8666 (FR-1) — the counts a viewer can pick; 0 = never ask. [snapStillWatchingEpisodes] maps every other number onto these. */
-val STILL_WATCHING_OPTIONS = listOf(0, 3, 5, 10)
+/** DEB-8928 (FR-1a) — the largest count a viewer can set: two digits, so no control can make 100. */
+const val STILL_WATCHING_MAX = 99
 
-/** DEB-8666 (FR-1) — the one place a stray count is snapped: below 1 → 0, 1–3 → 3, 4–7 → 5, 8 and above → 10. */
-fun snapStillWatchingEpisodes(v: Int): Int = when {
+/**
+ * DEB-8928 (FR-1a) — the one place a stray count is clamped: below 1 → 0 (never ask), 1–99 as given, above 99 → 99.
+ * Replaces DEB-8666's snap onto 0/3/5/10; the stored 0, 3, 5 and 10 are all in range.
+ */
+fun clampStillWatchingEpisodes(v: Int): Int = when {
     v < 1 -> 0
-    v <= 3 -> 3
-    v <= 7 -> 5
-    else -> 10
+    v > STILL_WATCHING_MAX -> STILL_WATCHING_MAX
+    else -> v
 }
 
 /** On a TV-class player the ask also needs this long since the last input: ten short episodes do not ask on a TV. */

@@ -38,6 +38,9 @@ class RaviloWireJsonTest {
     fun theStillWatchingCountDefaultsToTenOnEveryShapeThatLacksIt() {
         // DEB-8666 (FR-2): a server from before the field sends none; an admin page from before it gets no resolved field.
         assertEquals(10, RaviloWireJson.decodeFromString(RaviloConfig.serializer(), """{"skip_secs":8}""").stillWatchingEpisodes)
+        // DEB-8928 (FR-2a): a server from before `still_watching_default` sends none, which reads as 10.
+        assertEquals(10, RaviloWireJson.decodeFromString(RaviloConfig.serializer(), """{"skip_secs":8}""").stillWatchingDefault)
+        assertEquals(7, RaviloWireJson.decodeFromString(RaviloConfig.serializer(), """{"still_watching_default":7}""").stillWatchingDefault)
         assertEquals(3, RaviloWireJson.decodeFromString(RaviloConfig.serializer(), """{"still_watching_episodes":3}""").stillWatchingEpisodes)
         val overlay = RaviloWireJson.decodeFromString(BehaviourOverlay.serializer(), """{"skip_secs":4}""")
         assertEquals(null, overlay.stillWatchingEpisodes)
