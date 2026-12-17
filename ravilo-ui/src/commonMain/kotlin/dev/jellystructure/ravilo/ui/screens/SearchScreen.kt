@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
@@ -52,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -68,6 +70,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
@@ -82,6 +86,8 @@ import dev.jellystructure.ravilo.ui.focus.backToTopOnBack
 import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
+import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
+import kotlin.math.roundToInt
 import dev.jellystructure.ravilo.ui.components.AppBar
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
@@ -113,6 +119,7 @@ internal object SearchTags {
     const val PEOPLE = "search-people"   // DEB-5842 (FR-4) — the People group's heading
     const val RECENT = "search-recent"   // DEB-5842 (FR-7) — the Recent searches heading
     const val RECENT_CLEAR = "search-recent-clear"   // DEB-5842 (FR-7) — its Clear
+    const val GRID = "search-grid"   // DEB-8840 — the results grid (on a phone, with the header as its first item)
     const val REQUEST = "search-request"   // DEB-8493 (FR-1) — the Request group's heading
     const val REQUEST_FAILED = "search-request-failed"   // DEB-8493 (FR-4) — the failure line
     const val REQUEST_RETRY = "search-request-retry"   // DEB-8493 (FR-4) — its Try again
@@ -459,6 +466,13 @@ fun SearchScreen(
     val requestEntries = (requestAnswer as? RequestGroup.Loaded)?.items.orEmpty()
     val requestFailed = requestAnswer is RequestGroup.Failed
     val requestDrawn = requestEntries.isNotEmpty() || requestFailed
+    // DEB-8840 (FR-1) — on a phone the title row, the field's place, the groups and the count line are the results grid's first
+    // item, so the page scrolls as one. [gridDrawn] is whether a grid is on the page at all: with none (loading, a failure, nothing
+    // found) the same header sits in the column as before and there is nothing to scroll.
+    val phoneHeader = LocalHandset.current && !desk
+    val gridDrawn = items.isNotEmpty() || requestDrawn
+    val headerInGrid = phoneHeader && gridDrawn
+    val headerItems = if (phoneHeader) 1 else 0
     val acq = dev.jellystructure.ravilo.ui.LocalLiveAcquisition.current
     LaunchedEffect(acq) { acq?.collect { store.applyAcquisition(it) } }
 
@@ -502,14 +516,33 @@ fun SearchScreen(
     // Opened scrolled to the returning tile's row, so it is on screen (and composed) from the first frame.
     val titleCellsAtOpen = searchTitlesDrawn(items.size, cols, mayRequest, titlesExpanded) + if (searchTitlesCapped(items.size, cols, mayRequest, titlesExpanded)) 1 else 0
     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = when {
-        returnIndex != null -> returnIndex - returnIndex % cols
+        returnIndex != null -> headerItems + returnIndex - returnIndex % cols
         // The Request group's heading is a line of its own after the titles. The group may start below the fold, and a tile that is not
         // composed cannot take focus, so the page opens at the heading (the first Down would have scrolled to it as well).
-        returnRequestIndex != null -> titleCellsAtOpen
+        returnRequestIndex != null -> headerItems + titleCellsAtOpen
         else -> 0
     })
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    // DEB-8840 (FR-2, FR-3, FR-4) — the phone's field: drawn over the page, hidden by a scroll down and brought back alone by any scroll up.
+    val quick = remember { SearchQuickReturn(scope) }
+    var fieldFocused by remember { mutableStateOf(false) }
+    var titleRowPx by remember { mutableIntStateOf(0) }
+    quick.reduced = LocalReducedMotion.current
+    quick.frozen = fieldFocused   // FR-3
+    quick.range = with(density) { SEARCH_FIELD_HEIGHT.toPx() }
+    LaunchedEffect(fieldFocused) { if (fieldFocused) quick.show() }
+    LaunchedEffect(gridDrawn) { if (!gridDrawn) quick.reset() }
+    // FR-4 — an answer for a different query shows the page whole, from its top; the same answer (Back from a title) keeps its place.
+    val answeredQuery = (state as? SearchState.Loaded)?.query
+    var seenAnswer by remember { mutableStateOf(answeredQuery) }
+    LaunchedEffect(answeredQuery) {
+        if (!phoneHeader || answeredQuery == null || answeredQuery == seenAnswer) return@LaunchedEffect
+        seenAnswer = answeredQuery
+        quick.reset()
+        runCatching { gridState.scrollToItem(0) }
+    }
 
     // R277 (FR-R277-1) — on a TV this screen IS the keyboard: the viewer arrives with a D-pad and no
     // other way in, so the field takes focus on entry and the IME comes with it. On a phone the same
@@ -581,36 +614,83 @@ fun SearchScreen(
     // (seen on the Pixel 9 — the keyboard came up and the grid stayed where it was).
     LaunchedEffect(focusInputOnEntry) {
         if (focusInputOnEntry) {
+            quick.reset()
             scope.launch { runCatching { gridState.animateScrollToItem(0) } }
             focusInput(true)
             onFocusInputConsumed()
         }
     }
 
-    Box(Modifier.fillMaxSize().background(colors.background)) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .onSizeChanged { deskWidthDp = it.width / density.density }
-            // The gap is for the app bar this screen is drawn under. R277 (FR-R277-4) cut it to 16 dp on
-            // a handset while Search had no top row; R267's open item closed 2026-09-25 by giving it
-            // the same brand · cast row as every other page (FR-R267-2, and the mockup's persistent
-            // row), so the gap is the ordinary one again on every platform.
-            .padding(top = if (desk) 58.dp else RaviloDimens.appBarHeight + 24.dp)
-            // R350 (FR-R350-4) — on a TV, Back from the results (or the suggestions) leaves Search, one press: it
-            // used to move focus to the field and raise the keyboard, then close the keyboard, then leave. Back
-            // while the keyboard is up still closes it (the system's own handling, before the app sees the key).
-            // The phone keeps Back-to-top: a scrolled grid scrolls back first.
-            .backToTopOnBack(
-                atTop = { (zone != SearchZone.TITLES && zone != SearchZone.REQUEST) || isTvPlatform },
-                onBackToTop = {
-                    zone = SearchZone.FIELD
-                    scope.launch { runCatching { gridState.animateScrollToItem(0) } }
+    // The field. On a TV and a computer it sits in the column; on a phone it is drawn over the page ([extra] places it).
+    val fieldBox: @Composable (Modifier) -> Unit = { extra ->
+        // Native IME text field. On a phone the OS keyboard comes with a tap; on a TV with OK (R350), and the field
+        // shows its focus with a ring meanwhile.
+        Box(
+            modifier = extra
+                .fillMaxWidth()
+                .padding(horizontal = raviloHPad)
+                .height(SEARCH_FIELD_HEIGHT)
+                .background(colors.surfaceVariant, RoundedCornerShape(14.dp))
+                .focusRing(edit.focused, RoundedCornerShape(14.dp), colors.focusRing, 3.dp)
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it; store.onQuery(it) },
+                readOnly = edit.readOnly,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(textFieldFR)
+                    .onFocusChanged { fieldFocused = it.isFocused }
+                    .reportTextFieldFocus()
+                    .testTag(SearchTags.FIELD)
+                    // R350 (FR-R350-4/13) — on a TV, OK on the field is what makes it editable and raises the keyboard.
+                    .okToEdit(edit, keyboardController)
+                    // D-pad Down moves focus into the results grid and hides the IME
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        // R365 (FR-R365-1) — Right from the field (not editing: while the keyboard is up, Right is
+                        // the caret's) reaches Clear on a TV.
+                        if (ev.key == Key.DirectionRight && !handset && edit.readOnly && query.isNotEmpty()) {
+                            clearFR.tryRequestFocus()
+                            return@onPreviewKeyEvent true
+                        }
+                        // DEB-5842 (FR-5) — Down goes to the first group the page draws: the genres, the people, the titles.
+                        if (ev.key != Key.DirectionDown) return@onPreviewKeyEvent false
+                        if (moveDown(SearchZone.FIELD)) return@onPreviewKeyEvent true
+                        // DEB-6782 (DEB-5835 FR-4) — with a failure drawn and no group below, Down from the field reaches Retry.
+                        if (state is SearchState.Error) {
+                            keyboardController?.hide()
+                            failureFR.tryRequestFocus()
+                            true
+                        } else false
+                    },
+                textStyle = TextStyle(color = colors.text, fontSize = 16.sp, fontFamily = sora),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    if (items.isNotEmpty() || requestDrawn) {
+                        recordSearch()   // DEB-5842 (FR-6) — the keyboard's Search with results
+                        enter(if (items.isNotEmpty()) SearchZone.TITLES else SearchZone.REQUEST)
+                    }
+                }),
+                cursorBrush = SolidColor(colors.accent),
+                decorationBox = { innerTextField ->
+                    if (query.isEmpty()) {
+                        Text(str(if (onOpenPerson != null) "search.placeholder_people" else "search.placeholder"), color = colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
+                    }
+                    innerTextField()
                 },
-            ),
-    ) {
+            )
+        }
+    }
+    val header: @Composable () -> Unit = {
+        if (phoneHeader) Spacer(Modifier.height(24.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = raviloHPad),
+            modifier = Modifier.fillMaxWidth()
+                .then(if (phoneHeader) Modifier.onSizeChanged { titleRowPx = it.height } else Modifier)
+                .padding(horizontal = raviloHPad),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -666,66 +746,8 @@ fun SearchScreen(
         }
         Spacer(Modifier.height(12.dp))
 
-        // Native IME text field. On a phone the OS keyboard comes with a tap; on a TV with OK (R350), and the field
-        // shows its focus with a ring meanwhile.
-        if (externalQuery == null) Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = raviloHPad)
-                .height(60.dp)
-                .background(colors.surfaceVariant, RoundedCornerShape(14.dp))
-                .focusRing(edit.focused, RoundedCornerShape(14.dp), colors.focusRing, 3.dp)
-                .padding(horizontal = 24.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            BasicTextField(
-                value = query,
-                onValueChange = { query = it; store.onQuery(it) },
-                readOnly = edit.readOnly,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(textFieldFR)
-                    .reportTextFieldFocus()
-                    .testTag(SearchTags.FIELD)
-                    // R350 (FR-R350-4/13) — on a TV, OK on the field is what makes it editable and raises the keyboard.
-                    .okToEdit(edit, keyboardController)
-                    // D-pad Down moves focus into the results grid and hides the IME
-                    .onPreviewKeyEvent { ev ->
-                        if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        // R365 (FR-R365-1) — Right from the field (not editing: while the keyboard is up, Right is
-                        // the caret's) reaches Clear on a TV.
-                        if (ev.key == Key.DirectionRight && !handset && edit.readOnly && query.isNotEmpty()) {
-                            clearFR.tryRequestFocus()
-                            return@onPreviewKeyEvent true
-                        }
-                        // DEB-5842 (FR-5) — Down goes to the first group the page draws: the genres, the people, the titles.
-                        if (ev.key != Key.DirectionDown) return@onPreviewKeyEvent false
-                        if (moveDown(SearchZone.FIELD)) return@onPreviewKeyEvent true
-                        // DEB-6782 (DEB-5835 FR-4) — with a failure drawn and no group below, Down from the field reaches Retry.
-                        if (state is SearchState.Error) {
-                            keyboardController?.hide()
-                            failureFR.tryRequestFocus()
-                            true
-                        } else false
-                    },
-                textStyle = TextStyle(color = colors.text, fontSize = 16.sp, fontFamily = sora),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    if (items.isNotEmpty() || requestDrawn) {
-                        recordSearch()   // DEB-5842 (FR-6) — the keyboard's Search with results
-                        enter(if (items.isNotEmpty()) SearchZone.TITLES else SearchZone.REQUEST)
-                    }
-                }),
-                cursorBrush = SolidColor(colors.accent),
-                decorationBox = { innerTextField ->
-                    if (query.isEmpty()) {
-                        Text(str(if (onOpenPerson != null) "search.placeholder_people" else "search.placeholder"), color = colors.textSecondary, fontSize = 16.sp, fontFamily = sora)
-                    }
-                    innerTextField()
-                },
-            )
-        }
+        // DEB-8840 — on a phone this is only the field's place; the field itself is drawn over the page (see [fieldBox]).
+        if (externalQuery == null) { if (phoneHeader) Spacer(Modifier.height(SEARCH_FIELD_HEIGHT)) else fieldBox(Modifier) }
         Spacer(Modifier.height(if (externalQuery != null) 4.dp else 24.dp))
 
         // R325 (FR-R325-5) — the viewer's genres the query names, as their own group above the titles.
@@ -830,7 +852,39 @@ fun SearchScreen(
             fontFamily = sora,
             modifier = Modifier.padding(horizontal = raviloHPad),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (phoneHeader) 12.dp + raviloTrackPadV else 12.dp))
+    }
+
+    Box(Modifier.fillMaxSize().background(colors.background)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { deskWidthDp = it.width / density.density }
+            // The gap is for the app bar this screen is drawn under. R277 (FR-R277-4) cut it to 16 dp on
+            // a handset while Search had no top row; R267's open item closed 2026-09-25 by giving it
+            // the same brand · cast row as every other page (FR-R267-2, and the mockup's persistent
+            // row), so the gap is the ordinary one again on every platform.
+            // DEB-8840 — on a phone the 24 dp is the header's own first spacer, so a scrolled page's results start under the app bar.
+            .padding(top = if (desk) 58.dp else if (phoneHeader) RaviloDimens.appBarHeight else RaviloDimens.appBarHeight + 24.dp)
+            .then(if (phoneHeader) Modifier.nestedScroll(quick.connection) else Modifier)
+            // R350 (FR-R350-4) — on a TV, Back from the results (or the suggestions) leaves Search, one press: it
+            // used to move focus to the field and raise the keyboard, then close the keyboard, then leave. Back
+            // while the keyboard is up still closes it (the system's own handling, before the app sees the key).
+            // The phone keeps Back-to-top: a scrolled grid scrolls back first.
+            .backToTopOnBack(
+                // DEB-8840 (FR-4) — on a phone the page is at its top only when the header item is whole in view.
+                atTop = {
+                    if (phoneHeader) !gridDrawn || (gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0)
+                    else (zone != SearchZone.TITLES && zone != SearchZone.REQUEST) || isTvPlatform
+                },
+                onBackToTop = {
+                    zone = SearchZone.FIELD
+                    quick.reset()
+                    scope.launch { runCatching { gridState.animateScrollToItem(0) } }
+                },
+            ),
+    ) {
+        if (!headerInGrid) header()
 
         if (state is SearchState.Loading && items.isEmpty()) dev.jellystructure.ravilo.ui.components.SearchLoadingGrid(cols)
         (state as? SearchState.Error)?.let { e ->
@@ -839,7 +893,7 @@ fun SearchScreen(
                 primaryFocus = failureFR, onPrimaryUp = { enter(SearchZone.FIELD) },
             )
         }
-        if (items.isNotEmpty() || requestDrawn) {
+        if (gridDrawn) {
             // DEB-8493 (FR-8) — a viewer who may request gets one row of titles and *See all titles*; OK on it draws the whole grid.
             val titleCells = searchTitlesDrawn(items.size, cols, mayRequest, titlesExpanded)
             val hiddenTitles = searchTitlesHidden(items.size, cols, mayRequest, titlesExpanded)
@@ -850,7 +904,9 @@ fun SearchScreen(
                 columns = GridCells.Fixed(cols),
                 state = gridState,
                 modifier = Modifier
-                    .fadeInOnLoad(resultsFade)
+                    // DEB-8840 — on a phone the header is in the grid and must not fade with the results; each tile does instead.
+                    .then(if (phoneHeader) Modifier else Modifier.fadeInOnLoad(resultsFade))
+                    .testTag(SearchTags.GRID)
                     .focusRequester(gridFR)
                     .focusRestorer()
                     // Native traversal moves between cells; intercept only the top-edge (Up) and
@@ -868,15 +924,21 @@ fun SearchScreen(
                         }
                     },
                 contentPadding = PaddingValues(
-                    horizontal = raviloHPad,
-                    vertical = raviloTrackPadV,
+                    start = raviloHPad,
+                    top = if (phoneHeader) 0.dp else raviloTrackPadV,
+                    end = raviloHPad,
+                    bottom = raviloTrackPadV,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                 verticalArrangement = Arrangement.spacedBy(raviloRowGap),
             ) {
+                // DEB-8840 (FR-1) — the page's first item: the title row, the field's place, the groups and the count line.
+                if (phoneHeader) item(key = "search-header", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.searchFullBleed(with(density) { raviloHPad.roundToPx() })) { header() }
+                }
                 items(titleCells, key = { i -> items[i].id }) { i ->
                     val card = items[i]
-                    Tile(
+                    val tile: @Composable () -> Unit = { Tile(
                         title = card.title,
                         posterUrl = card.posterUrl,
                         progressPct = card.progressPct ?: 0f,
@@ -889,7 +951,8 @@ fun SearchScreen(
                         onFocused = { focusedGridIdx = i; zone = SearchZone.TITLES },
                         onSelect = { recordSearch(); store.returnTarget.remember(visit, card.id, i); onItemSelect(card) },
                         scrollLongTitle = isTvPlatform,   // DEB-2204 FR-6
-                    )
+                    ) }
+                    if (phoneHeader) Box(Modifier.fadeInOnLoad(resultsFade)) { tile() } else tile()
                 }
                 if (hiddenTitles != null) item(key = "search-see-all-titles") {
                     SeeAllTile(
@@ -938,11 +1001,27 @@ fun SearchScreen(
             }
         }
     }
+    // DEB-8840 (FR-2) — the phone's field, over the page: where the page puts it while the header is in view, else pinned under the app
+    // bar by the quick return. Clipped at the app bar's lower edge, so a hidden field is simply gone. Read in the layout lambda only.
+    if (phoneHeader && externalQuery == null) Box(Modifier.fillMaxSize().padding(top = RaviloDimens.appBarHeight).clipToBounds()) {
+        val slotPx = with(density) { (24.dp + 12.dp).toPx() }
+        fieldBox(Modifier.offset {
+            val slot = when {
+                !gridDrawn -> slotPx + titleRowPx
+                gridState.firstVisibleItemIndex == 0 -> slotPx + titleRowPx - gridState.firstVisibleItemScrollOffset
+                else -> Float.NEGATIVE_INFINITY
+            }
+            IntOffset(0, maxOf(slot, quick.offset).roundToInt())
+        })
+    }
     // R267 (FR-R267-2) — the handset's top row: brand · cast, as on every other page. The TV keeps no
     // bar here (unchanged), and the phone's search and profile live in the bottom bar.
     if (handset || desk) AppBar()
     }
 }
+
+/** The search field's height (R277); on a phone also the distance a scroll travels to hide or show it (DEB-8840, FR-2). */
+private val SEARCH_FIELD_HEIGHT = 60.dp
 
 
 /** DEB-5842 (FR-5) — Up and Down on a row of the page (the genre chips, the faces) move between the groups; Left and Right stay
