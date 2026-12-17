@@ -105,6 +105,48 @@ Strings (en / da / fo): `browse.facet.subtitles`, which reads **Subtitles** / **
 - It sits after Audio.
 - It is absent when every card's list is empty.
 
+
+## Amendment 2026-12-17 (DEB-8848) — one value per language means the clients' language identity
+
+Found by QA on DEB-8974: the workbench's Subtitle language list still holds some languages twice. These pairs were
+listed separately:
+- `per` beside `fa`;
+- `scr` beside `hr`;
+- `geo` with no `ka`, so *is any of* `ka` returns nothing;
+- `arm` with no `hy`;
+- `nb` beside `no`.
+
+FR-2's outcome is right, but the function it named is not. `LanguageResolver.normalize` does not know those ISO 639-2/B
+codes, and it keeps Bokmål apart from Norwegian. The clients already compare languages with `canonicalLanguage`
+(`shared/src/commonMain/kotlin/dev/jellystructure/shared/tv/LanguageCodes.kt`, R247 FR-R247-2), which does merge
+them. Ravilo's Subtitles facet therefore already shows one Norwegian, while the admin list shows two.
+
+**FR-2a — the server reduces a language exactly as the clients do.** Every place this spec reduces a code (the card's
+`subtitle_languages`, the condition's matching on both sides, and the value list) uses `LanguageResolver.normalize`
+first, then `canonicalLanguage`. That order is required:
+- `normalize` alone misses `per`, `geo`, `arm` and `scr`, and keeps `nb`/`nn` apart from `no`;
+- `canonicalLanguage` alone misses some rare ISO 639-2/T codes (`amh`, `epo`, `hau` and others) that `normalize` maps.
+
+The result:
+- `per` and `fas` become `fa`;
+- `geo` and `kat` become `ka`;
+- `arm` and `hye` become `hy`;
+- `scr` and `hrv` become `hr`;
+- `nb`, `nob`, `nn`, `nno` and `nor` all become `no`;
+- every FR-2 case still holds.
+
+A saved condition holding an old code (`geo`, `nb`) still matches, because both sides are reduced. Nothing on the wire
+changes: the field is the same list of strings. The only difference is that the server now sends `no` where it sent
+`nb`, which installed clients already draw as Norwegian.
+
+Proof (`:linuxX64Test`, in the existing `SubtitleLanguageTest`):
+- `per` and `fa` give one value, `fa`;
+- `geo` gives `ka`, and *is any of* `ka` matches a title tagged `geo`;
+- `nb` and `no` give one value, `no`;
+- `amh` gives `am`.
+
+The same rule applies to the Audio language filter in DEB-8868's amendments to R187 and Phase 140.
+
 ## Acceptance
 
 1. On the TV and on the phone, Movies shows a **Subtitles** pill after **Audio**. Its popover lists languages with

@@ -599,3 +599,9 @@ both forms (`LANG_FLAG_CC` in `LanguageFlags.kt` maps `da` and `dan` alike), bec
 
 Proof (`:linuxX64Test`): a film with an embedded `dan` track and a `da` track gives one `da`; a series whose first
 episode is tagged `ger` and a later one `deu` gives one `de`; an untagged track gives no value.
+
+**2026-12-17 (DEB-8848, FR-2a), applies to the amendment above:** where it says `LanguageResolver.normalize`, read
+`LanguageResolver.normalize` followed by the clients' `canonicalLanguage` (`LanguageCodes.kt`, R247 FR-R247-2). The
+amendment's outcome, one value per language, needs both, because `normalize` alone keeps `per`/`fa`, `geo`/`ka`,
+`arm`/`hy`, `scr`/`hr` and `nb`/`no` apart. The proof gains `per` + `fa` giving one `fa`, and `nb` + `no` giving one
+`no`. The detail is in `titles-filter-by-subtitle-language.md`, FR-2a.

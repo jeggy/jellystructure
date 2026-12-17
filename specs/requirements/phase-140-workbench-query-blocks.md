@@ -289,3 +289,9 @@ value list's shape are unchanged.
 Proof (`:linuxX64Test`): a series whose only Danish track is in its third episode matches *is any of* `da` and fails
 *is none of* `da`; a tree saved with `dan` matches a film tagged `da`; *Untagged* matches a series whose second episode
 has an untagged audio track; the track-facets list holds one `da` row whose count covers both codes.
+
+**2026-12-17 (DEB-8848, FR-2a), applies to the amendment above:** where it says `LanguageResolver.normalize`, read
+`LanguageResolver.normalize` followed by the clients' `canonicalLanguage` (`LanguageCodes.kt`, R247 FR-R247-2). The
+amendment's outcome, one value per language, needs both, because `normalize` alone keeps `per`/`fa`, `geo`/`ka`,
+`arm`/`hy`, `scr`/`hr` and `nb`/`no` apart. The proof gains `per` + `fa` giving one `fa`, and `nb` + `no` giving one
+`no`. The detail is in `titles-filter-by-subtitle-language.md`, FR-2a.
