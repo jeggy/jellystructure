@@ -211,6 +211,17 @@ widths (FR-5's earlier bullet), which keep their own `PageTitle` size, with the 
   depend on `ravilo-ui`, with the same keys. Tizen has no desktop, so the Escape-or-click-outside line above is
   Back only there.)*
 
+  *Amendment, 2026-12-17 (found by QA, DEB-8921 legs 4–5).* **The panel's biography shows whole lines only.** On
+  open and at every scroll stop, the visible part of the text ends on a line boundary. The text area's height is a
+  whole number of lines (21 px × 1.6 = 33.6 px a line), and a D-pad step scrolls by whole lines. On Tizen today the
+  last line at rest is cut through its glyphs just above *Close*. This holds on Android TV, the desktop and Tizen. No
+  fade and no mask: Tizen's engine floor rules a mask out, and a whole-line height needs none.
+
+  *Note on the biography text (DEB-8879, 2026-12-17).* QA saw a Danish page show the birth date twice: FR-2's
+  *"Født 14. marts 1981 · <place>"* and *"Født: 14-3-1981"* (the stand-in's date, not the person's). The second is in no format and no string the client has, so it
+  is TMDB's own biography text.
+  This is FR-2.4 working as written (nothing in the text is edited but the Wikipedia attribution), and it is left so.
+
 ### FR-6 — When the profile cannot be had
 - The request is slow: the page shows what it carried in (FR-4); the facts and the biography fade in when they
   arrive, with the app's content fade-in.
