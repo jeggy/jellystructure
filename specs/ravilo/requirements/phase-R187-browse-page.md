@@ -582,3 +582,20 @@ seed set has a subtitle language. That case includes an older server that does n
 Which subtitle tracks count, how two codes for one language are merged, the wire field, the strings and the proof
 are in `specs/requirements/titles-filter-by-subtitle-language.md` (DEB-8848, FR-1–FR-3, FR-5, FR-6). That spec
 also adds the matching *Subtitle language* condition to the admin's filter workbench.
+
+## Amendment 2026-12-17 (DEB-8868) — the Audio facet lists each language once
+
+FR-RV-BROWSE1-4 said only that Audio's values come *"from the track lists"*. It now also says how: each language is
+**one** value. A sidecar or a re-tagged track gives the two-letter code (`da`) and an embedded track usually the
+three-letter one (`dan`, or `ger` and `deu` for one language), and today the popover lists Danish twice with split counts.
+`BrowseCard.audio_languages` therefore holds every tagged audio track's language reduced with
+`LanguageResolver.normalize`. That gives the two-letter code where one exists, otherwise the code as tagged, in
+lowercase. The list is distinct and in first-seen order (for a series, episode order, then track order), and it is the
+same rule the Subtitles facet follows (`titles-filter-by-subtitle-language.md`, FR-2). Picking Danish then matches
+every title with Danish audio under either code, and the row's count is the combined count.
+
+This is not a wire change. The field keeps its name and type, and installed clients already draw a flag and a name for
+both forms (`LANG_FLAG_CC` in `LanguageFlags.kt` maps `da` and `dan` alike), because sidecar-sourced cards already send `da`.
+
+Proof (`:linuxX64Test`): a film with an embedded `dan` track and a `da` track gives one `da`; a series whose first
+episode is tagged `ger` and a later one `deu` gives one `de`; an untagged track gives no value.

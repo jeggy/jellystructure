@@ -262,3 +262,30 @@ Desktop-first, but usable on a phone (matches the shipped design CSS):
   (`build.gradle.kts` ~`:340`) but contains **zero tests today** — these are the repo's first native
   unit tests; they run via `./gradlew linuxX64Test` (same `JAVA_HOME=~/.jdks/jbr-21.0.11` as every
   other Gradle task).
+
+## Amendment 2026-12-17 (DEB-8868) — `audio_language` judges every episode, and a language is one value
+
+This phase listed `audio_language` among the facets and said nothing about a series' episodes or about the two codes
+one language can carry. The evaluator reads `item.tracks`, which for a series mirrors only its first episode, and it
+compares codes as plain lowercase strings. So a series whose Danish track starts in episode 3 never matches *Audio
+language is any of Danish*, and a tree saved with `dan` misses a title tagged `da`. Meanwhile the Library page's own
+quick filter (`MediaStore.matchesAudioFilter`) already reads every episode and compares with
+`LanguageResolver.sameLanguage`, so the same library answers the same question two ways. From now on:
+
+- **Every episode.** A series has an audio language when **any** of its episodes has an audio track tagged with it.
+  *Untagged* matches a series when any episode has an audio track with no language tag. This is the same rule as the
+  subtitle condition (`titles-filter-by-subtitle-language.md`, FR-1).
+- **One value per language.** A condition value matches every code for its language, compared by
+  `LanguageResolver.normalize` on both sides. A saved tree holding `dan` and one holding `da` therefore match the same
+  titles, and no saved row or channel needs rewriting.
+- **The value list follows.** `/api/media/track-facets` and the scope-narrowed track facets list each audio language
+  once, in the normalized form (`da`), with the number of titles that have it in any episode. Today they list `da` and
+  `dan` as two rows.
+
+Channels and content rows built on `audio_language` may gain series whose language appears only after the first
+episode. That is the correction, not a side effect. No wire change: the condition's facet key, its operators and the
+value list's shape are unchanged.
+
+Proof (`:linuxX64Test`): a series whose only Danish track is in its third episode matches *is any of* `da` and fails
+*is none of* `da`; a tree saved with `dan` matches a film tagged `da`; *Untagged* matches a series whose second episode
+has an untagged audio track; the track-facets list holds one `da` row whose count covers both codes.
