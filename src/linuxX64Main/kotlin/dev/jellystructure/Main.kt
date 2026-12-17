@@ -432,8 +432,20 @@ fun main(): Unit = runBlocking {
     @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
     run {
         val ai = dev.jellystructure.autofetch.AiJobsInvestigationAi(configStore, { aiJobs })
+        // DEB-8874 (FR-17.1) — the sandbox's two sockets live in one shared directory; blank means no sandbox, and the investigation is as it was.
+        val sandboxDir = configStore.current.autofetch.sandboxDir.trim().trimEnd('/')
+        var sandbox: dev.jellystructure.autofetch.Sandbox? = null
+        var sandboxProxy: dev.jellystructure.autofetch.SandboxProxy? = null
+        if (sandboxDir.isNotEmpty()) {
+            val proxy = dev.jellystructure.autofetch.SandboxProxy(dev.jellystructure.autofetch.PosixSandboxResolver, dev.jellystructure.autofetch.KtorSandboxUpstream)
+            val up = runCatching { kotlinx.coroutines.runBlocking { dev.jellystructure.autofetch.SandboxProxyServer(proxy, "$sandboxDir/proxy.sock", rootScope).start() } }
+            if (up.isSuccess) {
+                sandbox = dev.jellystructure.autofetch.UnixSandbox("$sandboxDir/exec.sock"); sandboxProxy = proxy
+            } else dev.jellystructure.log.Logger.warn("auto-fetch: the sandbox proxy could not start in $sandboxDir: ${up.exceptionOrNull()?.message}", "autofetch")
+        }
         val investigator = dev.jellystructure.autofetch.Investigator(
             ai, autofetchLanes, autofetchTools, autofetchWorld, dev.jellystructure.autofetch.RecipeProof(autofetchTools, autofetchWorld),
+            sandbox = sandbox, sandboxProxy = sandboxProxy,
             libraries = {
                 autofetchWorld.libraries().filter { !it.skip && it.collectionType.equals("tvshows", true) && it.localPath.isNotBlank() }
                     .map { dev.jellystructure.autofetch.LibraryChoice(it.localPath.trimEnd('/'), it.name) }

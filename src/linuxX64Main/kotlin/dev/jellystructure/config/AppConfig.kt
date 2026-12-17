@@ -176,6 +176,12 @@ data class AudiobooksConfig(
 @Serializable
 data class AutofetchConfig(
     val enabled: Boolean = false,
+    /**
+     * DEB-8874 (DEB-8850, FR-17.1) — the directory the backend and the investigation's sandbox container share: `exec.sock` (the sandbox's) and
+     * `proxy.sock` (the backend's). Blank, the default, means there is no sandbox and an investigation has no `shell` or `write_file`. Read when the
+     * process starts; set it in the config file, like `[encoder]`.
+     */
+    @SerialName("sandbox_dir") val sandboxDir: String = "",
 )
 
 /** Phase 277 (FR-277-8, H6's lean) — `fetch_lyrics`: LRCLIB lyrics as `.lrc` sidecars, on by default. */

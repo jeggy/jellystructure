@@ -1877,6 +1877,34 @@ let the AI work the site out with real tools.
     site that plays only to a signed-in viewer needs the admin's session once (FR-3.6), and a new one when that runs
     out. No password is stored, and the model never works a sign-in form. Both stay true.
 
+**How FR-17.1 and FR-17.3 are realised (2026-12-17, DEB-8874, on Munin's estate answer, DEB-8873).** The sandbox is a
+compose service of the backend's stack. Where Munin proposes an `internal` Docker network with the backend as its one
+other member, the build goes one step further: the sandbox has **no network at all** (`network_mode: none`), and the
+backend and the sandbox share one directory that holds two unix sockets. That closes the open item *what the backend's
+connectors bind to*: the API port is not reachable from the sandbox, because nothing but those sockets is.
+- `exec.sock` is served by the sandbox. The backend sends `shell`, `write_file` and the workspace clean-up to it.
+- `proxy.sock` is served by the backend. A small relay in the sandbox listens on `127.0.0.1:3128` and hands every
+  request to it. The proxy answers **absolute-URI requests only**: it refuses `CONNECT`, so it never carries a tunnel it
+  cannot see into. The relay ends TLS inside the sandbox with a certificate authority that only the sandbox trusts and
+  forwards each decrypted request as `GET https://…`, so the backend sees, paces and counts every request, HTTPS included.
+- The proxy resolves the name itself and refuses the request when any address is private, loopback, link-local,
+  carrier-grade, multicast or reserved, in IPv4, IPv6 and IPv4-mapped forms. It follows no redirect: a `3xx` goes back
+  to the program, whose next request comes through the proxy and is checked and paced again.
+- The proxy counts each request against the investigation's request cap (FR-5.1's 20 reads, shared with `fetch` and
+  `probe`) and records each host it reaches in the investigation's seen hosts (FR-2.7). Each host is paced on its own
+  site's lane, with that lane's `robots.txt`, back-off and stop. Package registries (PyPI, npm, GitHub releases) bypass
+  the cap and the lane and are served from a fixed list.
+- What `shell` prints is scrubbed before the model reads it (FR-17.10): a token (three base64url parts joined by dots,
+  the first opening like a JSON header, `eyJ`, so that a host name of three long labels is left alone) and every
+  e-mail address are replaced. The session's own values join the scrub when a script runs with the session
+  (FR-17.6); until then the sandbox holds none.
+- `scripts/check-sandbox-reach.sh` runs the image as compose runs it and checks, from inside, that the direct
+  addresses of acceptance 28 are unreachable, that the exec daemon keeps to its workspace and its limits, and that the
+  relay hands the proxy an absolute-URI request for both HTTP and HTTPS. The proxy's own half is `SandboxProxyTest` and
+  `SandboxWireTest`.
+- `[autofetch] sandbox_dir` names the shared directory. Blank (the default) means no sandbox: `shell` and `write_file`
+  are not offered, and an investigation runs as it did before. It is read when the process starts.
+
 ## Stand-in data
 
 `Royndin`, TMDB `9000001`, `varpid.example.fo/sendingar/royndin`, episode name `Útfall` (all cleared under DEB-1246);

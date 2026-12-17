@@ -1,0 +1,31 @@
+# DEB-8874 (DEB-8850, FR-17.1) -- the Auto-fetch sandbox as a service of the backend's stack. An overlay: `docker compose -f docker-compose.yml -f
+# docker/autofetch-sandbox/compose.yml up -d autofetch-sandbox`, from the directory that holds both, and `[autofetch] sandbox_dir = "/sandbox"` in the
+# backend's config (read at start, so the backend restarts once). Adding it to a running prod stack is a deploy: follow the deploy playbook, one stack at a time.
+#
+# The service has NO network (`network_mode: none`): the backend and it share one directory, which holds exec.sock (served here) and proxy.sock (served by
+# the backend). Nothing else is mounted -- no library, no /config, no database, no Docker socket. Rename `jellystructure` below to the backend's service name.
+services:
+  autofetch-sandbox:
+    build: ./docker/autofetch-sandbox
+    user: "1000:1000"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=1g,mode=1777"]
+    shm_size: 1g
+    cpus: 2.0
+    cpu_shares: 128
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 512
+    ulimits:
+      nofile: 4096
+    restart: unless-stopped
+    volumes:
+      - ./autofetch-sandbox/work:/work
+      - ./autofetch-sandbox/run:/run/sandbox
+
+  jellystructure:
+    volumes:
+      - ./autofetch-sandbox/run:/sandbox
