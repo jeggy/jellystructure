@@ -83,9 +83,34 @@ here.
   release only.
 - The same fetch rule as the TV (DEB-5849 FR-4, `ScrubPreviewSheets`): nothing at Play, one sheet on the first movement,
   at most two decoded, freed when the chrome hides.
-- A chain of double-taps (R244 FR-R244-5) keeps landing as today; the round decides whether the chain also shows the tile
-  beside its ripple. Until then it shows what it does today.
+- A chain of double-taps (R244 FR-R244-4: −10 s left, +30 s right, accumulating) keeps landing as today; the round decides
+  whether the chain also shows the tile beside its ripple. Until then it shows what it does today.
 - Descriptor null or a failed fetch: the time bubble alone, as today. Never an empty frame.
+
+**The round's pick (DEB-8856, `d3459e98a`; written back 2026-12-17, DEB-8862).** The round's recommendation is adopted on
+every point. Each is a choice about how the tile is drawn, so this team decides it (owner, DEB-8494, 2026-12-14) and the
+owner can overrule it on the pictures on DEB-8862.
+
+- **The tile** is the TV's `.pl-trick` at **160 × 90 dp in portrait and in landscape**, radius 10, the same 2 px white edge
+  at 55 %, the `#0a0c13` ground and the TV's shadow, with no label. One size in both orientations: a 320 × 180 px tile on
+  a Pixel 9 is drawn at 1.31× rather than 200 × 112's 1.64×, and stays sharp. A tile shorter than 16:9 is letterboxed
+  inside it (DEB-5849 FR-6).
+- **Placement** is `ScrubPreviewTileOverlay`'s rule: centred on the thumb and clamped to the bar's two ends. The bar is
+  already inside the safe area in both orientations, so the tile is too. At a clamped end the thumb runs out from under
+  the tile, and the bubble stays centred under the tile.
+- **The time bubble** sits under the tile. It is the drawn `.mp-bub` (`design/ravilo/mobile/ravilo-mobile-player.css:65`):
+  a dark pill, `rgba(10,12,19,.94)`, JetBrains Mono 14 semibold, with dark-surface ink (`#f3f4fb`) in every theme.
+  This replaces the built white Sora pill (`PlayerHandsetChrome.kt:516-523`), which never matched R244's drawing. The
+  bubble is the same with no tile.
+- **Before the first sheet is decoded,** the tile's frame shows with the TV's small spinner (DEB-5849's moment D), so
+  nothing pops in above the bubble. Reduced motion shows the spinner as a still arc.
+- **What sits under the tile steps aside while the finger is down:** the rail and the centre transport in the player, and
+  the title block on the cast remote (FR-6). They fade with the chrome's own 0.2 s and come back on release. Reduced
+  motion: they go and come back at once. This applies to every drag, with or without a tile: none of them can be
+  pressed mid-drag, and in portrait today's bubble alone already collides with the rail's centre label.
+- **A chain of double-taps shows no tile.** It keeps today's ripple and accumulated amount: the video has already jumped,
+  and in portrait a 160 dp tile does not fit inside the 157 dp ripple.
+- The drawn round is `design/incoming/2026-12-17-seek-preview-on-the-phone/` (`seek-round.css`, PNGs `s1`–`s7`).
 
 ### FR-5 — Downloads carry their sheets
 
@@ -100,6 +125,11 @@ only.
 When the phone is the remote of a cast (Chromecast or a Ravilo TV), dragging its scrubber shows FR-4's tile on the phone.
 The phone reads the descriptor of what is playing from the backend, additively on the remote's existing now-playing data,
 with the cast's own media source. The TV's screen shows nothing new (Scope).
+
+The remote's tile, bubble and step-aside are FR-4's (the round's `s7`, in Aurora, Daylight and Noir). The bubble keeps its
+dark ground and light ink on the Daylight remote: the shipped `.mp-bub` takes `--ink`, which is dark in Daylight, and
+the time would vanish. The tile keeps its white edge on Daylight for parity with the TV, and its picture and shadow carry
+its boundary there.
 
 ### FR-7 — Every play says whether it could show a picture
 
@@ -131,7 +161,7 @@ FR-1 to FR-6 add none. FR-8's advisor wording is admin-only English, as every ad
 ## Design
 
 FR-1, FR-2 and FR-3 reuse the drawn TV tile and Samsung's `#ov-trick`; no round. FR-4 (and with it FR-5 and FR-6 on the
-phone) needs a round: DEB-8856, Rannvá.
+phone) needs a round: DEB-8856, Rannvá, returned in `d3459e98a`. Its pick is written into FR-4 and FR-6.
 
 ## Acceptance
 
@@ -141,8 +171,9 @@ phone) needs a round: DEB-8856, Rannvá.
 3. Samsung: the same two checks with the Samsung remote's ◀◀/▶▶.
 4. Mac or Linux: → three times shows the tile and lands once; Esc cancels.
 5. A title with no sheets: ◀◀/▶▶ accumulate and land once with the time only, on each TV client.
-6. Phone: dragging the bar shows the tile above the thumb in portrait and in landscape; a title with no sheets shows the
-   time bubble alone.
+6. Phone: dragging the bar shows the 160 × 90 tile above the thumb in portrait and in landscape, inside the screen at
+   both ends of the bar, with the rail and the centre transport gone until release; a title with no sheets shows the
+   dark time bubble alone; a chain of double-taps shows no tile.
 7. A downloaded episode played with the network off shows the tile on a drag.
 8. Casting from the phone: dragging its scrubber shows the tile on the phone; the TV shows none.
 9. Every start logs its preview outcome; a QoE row after a scrub with no picture carries the reason.
