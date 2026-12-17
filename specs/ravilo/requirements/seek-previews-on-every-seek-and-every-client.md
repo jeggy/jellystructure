@@ -24,19 +24,25 @@ and the drawn `.pl-trick` tile are reused unchanged. This spec adds the seeks an
   FR-R244-9 (the phone's "No thumbnail preview"), R329 FR-R329-6 (← and → seek at once) and the Samsung full-app spec's
   media-key line (rewind −10 s, fast-forward +30 s at once).
 
-## Why it failed on 2026-12-16 (what the code says)
+## Why it failed on 2026-12-16
 
-The cause on the viewer's set is investigated on its own task with prod evidence (DEB-8853). The code already shows three ways
-a 1.80 TV shows the time only, and this spec closes each of them:
+**Found on DEB-8853 (prod evidence, 2026-12-17): no film has preview sheets at all.** Every title the viewer played that
+evening was a film. The media server returned an empty `Trickplay` for each of them, so every ticket's `scrub_previews` was null and
+the TV showed the time only. That is DEB-5849's designed fallback, not a client defect. Preview extraction is off on the film library, and on
+the second film library. "Extract during library scan" is on there, but it does nothing while extraction is off. Over the media server's
+list: 4998 of 5000 episodes have sheets, and none of the films do. The set and the app (1.80) were fine. No sheet was requested, and
+a title's single media source matches its id. So DEB-5849 P-1 was still true: *"Until a film library is turned on and its
+backfill finishes, films show the time only"*. It was never acted on.
+
+The code shows two more ways a 1.80 client shows the time only. Neither caused this report, and this spec closes both:
 
 1. **◀◀ and ▶▶ never show a tile.** `onMediaKey` (`PlayerScreenState.kt:1566-1567`) maps them to `skip()`, an immediate seek
    that never sets `scrubbing`, so `SeekRow` never draws the tile. Samsung's `Screen.kt:1592-1593` does the same with
    `seekBy`. Only D-pad steps *on the focused bar* scrub. A Sony or Samsung remote has dedicated ◀◀/▶▶ keys, and they are
    what a viewer reaches for to fast forward. DEB-5849's QA (DEB-6309) tested D-pad steps on the bar only.
-2. **A title with no sheets shows the time only.** On 2026-11-26 preview extraction was off for both film libraries
-   (DEB-5849 P-1). A new arrival also has none until the media server's extraction has run for it.
-3. **Nothing records whether a tile was offered or drawn,** so a report like this one cannot be answered from data. The
-   ticket's descriptor is not logged, and a failed sheet fetch or decode leaves no trace on the server.
+2. **Nothing records whether a tile was offered or drawn.** The ticket's descriptor is not logged, the sheet route writes
+   no request line, and a failed fetch or decode leaves no trace on the server. DEB-8853 could only prove "nothing was
+   fetched" from the absence of files in the cache directory.
 
 ## Requirements
 
@@ -110,8 +116,11 @@ So the next report is answered from data:
 ### FR-8 — Every video library makes sheets (estate precondition, and the admin says when one does not)
 
 - **Estate (not ours to execute):** preview extraction on for every video library, including both film libraries, and set to
-  run during the library scan so a new arrival has its sheets before its first play. The cost settings (key frames only,
-  hardware decoding, a night window) are the estate's call. DEB-8854 carries it to Munin.
+  run during the library scan so a new arrival has its sheets before its first play. This is the change that fixes the
+  2026-12-16 report; nothing in the clients does. When DEB-8854 read it on 2026-12-17, about 500 films (around 770 h) and 21
+  episodes had no sheets, and the server-wide settings were software decode, every frame, one thread. The cost settings
+  (key frames only, hardware decoding once tested against live transcodes, the existing 03:00Z task as the backfill
+  window) are the estate's call. DEB-8854 carries it: Munin read the state, Viti makes the change.
 - **Admin:** the advisor's per-library preview row (DEB-5849 FR-8) is raised from a suggestion to a warning on any video
   library with extraction off, and says how many of its titles have no sheets. Admin only; no viewer text.
 
