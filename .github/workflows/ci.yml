@@ -337,6 +337,16 @@ jobs:
           name: ravilo-release-apk
           path: ravilo-android/build/outputs/apk/release/*.apk
           retention-days: 7
+      # DEB-9131: a native crash on a release build shows R8-obfuscated frames (`t5.v0.d`); the mapping that
+      # resolves them is rebuilt per run, so it is kept beside the APK it belongs to.
+      - name: Upload the R8 mapping of the release APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ravilo-release-mapping
+          path: ravilo-android/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
+          retention-days: 7
       # DEB-3858: the artefact above is the plain Play id, so a device that has the Play build can only be
       # given it by replacing that build, which throws the pairing away. The same R8 build under the
       # `.debug` id installs beside it. Throwaway-signed, so a later run's APK needs the previous `.debug`
@@ -352,6 +362,13 @@ jobs:
         with:
           name: ravilo-release-debugid-apk
           path: ravilo-android/build/outputs/apk/release/*.apk
+          retention-days: 7
+      - name: Upload the R8 mapping of the .debug-id release APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ravilo-release-debugid-mapping
+          path: ravilo-android/build/outputs/mapping/release/mapping.txt
           retention-days: 7
 
   # ── The full stack against mocks + Playwright (unchanged by 231, only renamed from `test`). ──
