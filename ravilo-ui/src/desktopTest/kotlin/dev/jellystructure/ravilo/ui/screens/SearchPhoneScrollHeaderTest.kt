@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -16,6 +17,8 @@ import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.shared.tv.MediaCard
+import dev.jellystructure.shared.tv.RecentSearch
+import dev.jellystructure.shared.tv.RecentSearches
 import dev.jellystructure.shared.tv.SearchPersonHit
 import dev.jellystructure.shared.tv.SearchResults
 import kotlin.test.Test
@@ -111,5 +114,54 @@ class SearchPhoneScrollHeaderTest {
         waitForIdle()
         swipeGridUp(3)
         assertTrue(fieldShown(), "the field hid while the viewer was typing")
+    }
+
+    // ── DEB-9159 (FR-1, FR-2) — geometry: the header's parts one under the other, the field covering nothing ──
+
+    private fun ComposeUiTest.top(text: String) =
+        onAllNodes(hasText(text), useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+    private fun ComposeUiTest.topOfTag(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+    private fun ComposeUiTest.fieldBottom() = onNodeWithTag(SearchTags.FIELD).fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+
+    private fun assertIncreasing(vararg tops: Pair<String, Float>) {
+        tops.toList().zipWithNext().forEach { (a, b) ->
+            assertTrue(a.second < b.second, "${a.first} (${a.second}) is not above ${b.first} (${b.second})")
+        }
+    }
+
+    @Test fun `at rest with people the header's parts are one under the other and the field covers no tile`() = runComposeUiTest {
+        open()
+        val first = top("Stand-in 1")
+        assertIncreasing(
+            "title" to top("Search"), "field" to topOfTag(SearchTags.FIELD), "People" to topOfTag(SearchTags.PEOPLE),
+            "count line" to top("60 results"), "first tile" to first,
+        )
+        assertTrue(fieldBottom() <= first, "the field (bottom ${fieldBottom()}) covers the first tile (top $first)")
+    }
+
+    @Test fun `on the empty field the title, field, Recent searches, the label and the first tile are one under the other`() = runComposeUiTest {
+        val api = object : RecentSearchesApi {
+            private fun now() = RecentSearches(listOf(RecentSearch("stand-in query", 1000L)))
+            override suspend fun list() = now()
+            override suspend fun record(query: String) = now()
+            override suspend fun clear() = RecentSearches(emptyList())
+        }
+        val store = SearchStore({ q -> SearchResults(q, cards(20)) }, api, null)
+        setContent {
+            CompositionLocalProvider(LocalHandset provides true, LocalReducedMotion provides true) {
+                SearchScreen(store, onBack = {}, onItemSelect = {}, onOpenPerson = { _, _ -> }, profileKey = "ann")
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodes(hasText("stand-in query"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+                onAllNodes(hasText("Stand-in 1"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitForIdle()
+        val first = top("Stand-in 1")
+        assertIncreasing(
+            "title" to top("Search"), "field" to topOfTag(SearchTags.FIELD), "Recent searches" to topOfTag(SearchTags.RECENT),
+            "Suggestions label" to top("Suggestions"), "first tile" to first,
+        )
+        assertTrue(fieldBottom() <= first, "the field (bottom ${fieldBottom()}) covers the first tile (top $first)")
     }
 }

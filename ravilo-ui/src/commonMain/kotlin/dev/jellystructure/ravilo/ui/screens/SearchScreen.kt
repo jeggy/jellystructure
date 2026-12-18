@@ -630,6 +630,15 @@ fun SearchScreen(
         scope.launch {
             if (tvSplit && (target == SearchZone.RECENT || target == SearchZone.GENRES || target == SearchZone.PEOPLE) &&
                 (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0)) runCatching { gridState.animateScrollToItem(0) }
+            // And the other way: with the rows laid out one under the other (DEB-9159) the first title row, or the Request group's heading,
+            // can start below the fold, and a tile that is not composed cannot take focus — so scroll it in first.
+            val reveal = when {
+                !tvSplit -> null
+                target == SearchZone.TITLES && items.isNotEmpty() -> headerItems
+                target == SearchZone.REQUEST -> headerItems + titleCellsAtOpen
+                else -> null
+            }
+            if (reveal != null && gridState.layoutInfo.visibleItemsInfo.none { it.index == reveal }) runCatching { gridState.scrollToItem(reveal) }
             requestFocusRetrying(scope, fr)
         }
     }
@@ -982,7 +991,8 @@ fun SearchScreen(
             ) {
                 // DEB-8840 (FR-1) — the page's first item: the title row, the field's place, the groups and the count line.
                 if (phoneHeader || tvSplit) item(key = "search-header", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.searchFullBleed(with(density) { raviloHPad.roundToPx() })) { if (phoneHeader) header() else headerRest() }
+                    // A Column, not a Box: header() and headerRest() emit siblings, and in a Box they all sit at y = 0 (DEB-9159).
+                    Column(Modifier.searchFullBleed(with(density) { raviloHPad.roundToPx() })) { if (phoneHeader) header() else headerRest() }
                 }
                 items(titleCells, key = { i -> items[i].id }) { i ->
                     val card = items[i]

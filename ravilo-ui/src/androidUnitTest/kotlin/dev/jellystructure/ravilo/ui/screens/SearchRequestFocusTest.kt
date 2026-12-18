@@ -177,4 +177,25 @@ class SearchRequestFocusTest {
         focused("Stand-in Person")
         assertWhole("Stand-in Person")
     }
+
+    /** DEB-9159 — on a TV the header item holds the groups and the count line; each part is under the one before, none over another. */
+    @Test fun `DEB-9159 with genre chips and a People row the groups are one under the other and overlap nothing`() {
+        val genre = dev.jellystructure.shared.tv.SearchGenreHit(id = 1, label = "Stand-in Genre", count = 5)
+        val store = SearchStore({ q -> SearchResults(q, if (q.isBlank()) emptyList() else cards, genres = listOf(genre), people = listOf(person)) })
+        opened.clear(); onRequestPage = false
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        rule.setContent { SearchScreen(store = store, visit = 7, onBack = {}, onItemSelect = {}, onOpenGenre = {}, onOpenPerson = { _, _ -> }) }
+        rule.waitForIdle()
+        press(Key.DirectionCenter)
+        rule.onNodeWithTag(SearchTags.FIELD).performTextInput("Stand")
+        rule.waitUntil(10_000) { drawn("Stand-in Genre") && drawn("Stand-in Person") && drawn("14 results") }
+        rule.waitForIdle()
+        val chip = bounds("Stand-in Genre")
+        val heading = rule.onNodeWithTag(SearchTags.PEOPLE).fetchSemanticsNode().boundsInRoot
+        val face = bounds("Stand-in Person")
+        val count = bounds("14 results")
+        assertEquals(true, chip.bottom <= heading.top, "the genre chips $chip overlap the People heading $heading")
+        assertEquals(true, heading.bottom <= face.top, "the People heading $heading overlaps the faces $face")
+        assertEquals(true, face.bottom <= count.top, "the faces $face overlap the count line $count")
+    }
 }
