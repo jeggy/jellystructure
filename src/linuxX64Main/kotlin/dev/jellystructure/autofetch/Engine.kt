@@ -84,7 +84,7 @@ class AutofetchEngine(
         // FR-17.8 — a failed run asks for its repair last, once its record and Activity entry are written and the fetcher is free to run again.
         result.failure?.let { failure ->
             runCatching { repairHook?.failed(f, trigger, failure) }.onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
+                if (it is kotlinx.coroutines.CancellationException && !currentCoroutineContext().isActive) throw it
                 dev.jellystructure.log.Logger.warn("auto-fetch: the repair of ${f.name} could not start: ${it.message}", "autofetch")
             }
         }
