@@ -366,3 +366,18 @@ a DUID a real set would give, that step gets a new emulator or closes with what 
 reopen it. `ravilo-on-a-samsung-tv-is-a-full-app.md`'s amendment of the same date carries the full rule.
 
 **No wire change.**
+
+## Amendment — 2026-12-18 (DEB-9203): the overview compares package versions
+
+`a-samsung-tv-takes-its-app-from-the-server.md` makes the TV run its server's build. Under the loader, the version a
+TV reports on `:8001` is its **package** version (that spec's FR-9, starting at `2.0.0`), no longer a release.
+- **FR-10, item 3.** When the Ready row carries `package_version`, the card compares the TV's version (FR-11) with
+  `package_version`, not with `ready_from_release`. *Install on TV*, *Update* and *Up to date* / *Reinstall* keep
+  their meanings. The two lines read *On the TV: Package 2.0* and *Latest: Package 2.0*, and the button reads
+  *Update*, with no number. A row without the field keeps the comparison above.
+- **FR-11.** Unchanged. The TV's `version` is read the same way, and the per-DUID fallback stores the package version
+  it installed, when the row carried one.
+- New keys: `ov.package` (`Package {v}`) and `ov.update` (*Update*), in en, with da/fo drafts.
+
+**Wire.** It reads one additive field on the viewer row (`samsung-tv-install-requests.md`, amendment of the same
+date). An installed phone ignores the field, sees `2.0` as never older than a `1.x` tag, and offers no update.

@@ -192,3 +192,18 @@ One engineer, in this order. Strings go in with the slice that first shows them.
    open). ~150 lines.
 8. **Samsung (FR-11).** `ravilo-screen/.../ScreenSettings.kt`, `screen.css` if a class is needed (existing line
    class first). Proof: a case added to `tests/e2e/ravilo-screen-settings.spec.ts`. ~60 lines.
+
+## Amendment — 2026-12-18 (DEB-9203): Samsung's line only when the TV can't take the server's build
+
+`a-samsung-tv-takes-its-app-from-the-server.md` makes the Samsung package a loader that runs the server's own build
+(its FR-4 and FR-6). A TV under the loader is behind its server only until its next launch. FR-11's *Update it from
+Ravilo on your Android phone* would be wrong in that window, so FR-11 narrows.
+- **FR-11.** The Samsung line shows only when FR-1 answers S **and** this TV can't take the server's build. That is:
+  - there is no `window.raviloLoader` (a package from before the loader);
+  - the server address isn't `https://`;
+  - the server answers no `/screen/manifest.json`;
+  - or the manifest's `loader_min` is above the loader's `api`.
+  In every other case About shows nothing more, because the TV updates itself. The 48 h hold (FR-3), the keys and
+  their text are unchanged.
+
+**No wire change.** The loader's manifest read is the other spec's FR-6. This FR only reads its outcome.

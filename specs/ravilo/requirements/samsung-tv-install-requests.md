@@ -135,3 +135,22 @@ The state counts, the *Withdrawn (n)* fold and every FR-5 column and control are
   - the decision response resolves the same way.
 - A Playwright spec at 375 and 412 asserts FR-15's widths and the *Removed viewer* heading.
 - QA on the Pixel 7 in Chrome against prod's admin, plus a desktop check.
+
+## Amendment — 2026-12-18 (DEB-9203): a Ready row carries its package version
+
+`a-samsung-tv-takes-its-app-from-the-server.md` gives the Samsung package a version of its own (its FR-9), separate
+from the release tag. The phone compares a TV against that version (its FR-12).
+
+**FR-16 · `package_version`.** When FR-4's check verifies a release `.wgt`, it also reads `config.xml`'s `version`
+attribute from inside the ZIP. The viewer row (FR-2) and the admin row (FR-3) gain `package_version: String?`
+(`@SerialName("package_version")`). It is non-null only in `READY`, and it is the version of the `ready_from_release`
+package. Like the covered set, it is held in memory with the last verified release: a `304` keeps it, and a failed
+check keeps the last one. It is never written to the database. A package whose `config.xml` is missing or carries no
+version leaves the field `null` and still decides readiness on device ids alone.
+
+**Wire.** One additive, nullable field. Every installed phone ignores it. No migration.
+
+**Verification.** `:linuxX64Test`:
+- the v1.70 fixture reads `1.70.0`;
+- a fixture without a version reads `null` and still answers Ready for a covered DUID;
+- a Requested or Approved row carries `null`.
