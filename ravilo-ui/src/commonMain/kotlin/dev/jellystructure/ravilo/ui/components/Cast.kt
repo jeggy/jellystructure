@@ -328,6 +328,28 @@ class CastController(
     /** DEB-8055 — the pending move leaves this phone's own playback behind, so the server's Stop for the old place will reach this app. */
     private var pendingMoveFromHere = false
 
+    /** DEB-8996 (FR-R372-2a) — the move whose LOAD is waiting for its connection, then the one whose LOAD went out: what a refusal ends. */
+    private class MoveRef(val sessionId: String, val castDeviceId: String, val lang: String)
+    private var pendingMoveRef: MoveRef? = null
+    private var sentMoveRef: MoveRef? = null
+
+    init { sender.setLoadRefusedListener { onLoadRefused(it) } }
+
+    /** DEB-7939 (FR-R372-2) — every way out of a move says why and ends it where the person can see it. */
+    private fun moveFailed(sessionId: String, castDeviceId: String, lang: String, cause: String, place: String? = null) {
+        dev.jellystructure.ravilo.ui.seams.sessionLog("R372: move $sessionId onto $castDeviceId failed — $cause")
+        dev.jellystructure.ravilo.ui.sessions.SessionRemote.moveCouldntLoad()
+        dev.jellystructure.ravilo.ui.sessions.MoveFailedToast.show(sessionId,
+            place ?: dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.state.value.sessions.firstOrNull { it.id == sessionId }?.movingTo ?: castDeviceId, lang)
+    }
+
+    /** DEB-8996 (FR-R372-2a) — the receiver refused a LOAD: when it is the one a move sent, the move ends now, not at the server's 10 s. */
+    internal fun onLoadRefused(data: CastLoadData) {
+        val ref = sentMoveRef?.takeIf { it.sessionId == data.sessionId } ?: return
+        sentMoveRef = null
+        moveFailed(ref.sessionId, ref.castDeviceId, ref.lang, "the receiver refused the LOAD of ${data.itemId}")
+    }
+
     /**
      * R372 (FR-R372-2) — move a session onto [castDeviceId] from this app: mint the hand-off naming the session (the
      * receiver then joins it), select the route, and LOAD the session's queue from its place on connection.
@@ -337,12 +359,7 @@ class CastController(
         scope.launch {
             // DEB-7939 (FR-R372-2) — every way out of here says why and ends the move where the person can see it: the old place
             // keeps playing and the line reads *Couldn't move to {place}*, never a tap that did nothing.
-            fun failed(cause: String, place: String? = null) {
-                dev.jellystructure.ravilo.ui.seams.sessionLog("R372: move $sessionId onto $castDeviceId failed — $cause")
-                dev.jellystructure.ravilo.ui.sessions.SessionRemote.moveCouldntLoad()
-                dev.jellystructure.ravilo.ui.sessions.MoveFailedToast.show(sessionId,
-                    place ?: dev.jellystructure.ravilo.ui.sessions.PlaybackSessions.state.value.sessions.firstOrNull { it.id == sessionId }?.movingTo ?: castDeviceId, lang)
-            }
+            fun failed(cause: String, place: String? = null) = moveFailed(sessionId, castDeviceId, lang, cause, place)
             // Play services republishes its route list while it connects, so the route may be missing for a moment between the
             // server's answer and this tap's turn: wait for it a little before giving up.
             val r = kotlinx.coroutines.withTimeoutOrNull(MOVE_ROUTE_WAIT_MS) { routes.first { l -> dev.jellystructure.ravilo.ui.seams.routeForKey(l, castDeviceId) != null } }
@@ -371,6 +388,7 @@ class CastController(
                 shuffle = detail.shuffle, repeat = detail.repeat, sessionId = sessionId,
             ).withFacts(castFactsOfSession(v))
             pendingMoveFromHere = v.here
+            pendingMoveRef = MoveRef(sessionId, castDeviceId, lang)
             // Cast SDK and MediaRouter calls belong on the main thread (the hand-off above ran on Default).
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 if (sender.link.value != CastLinkState.NONE) sender.leave()
@@ -394,6 +412,7 @@ class CastController(
             pendingMoveLoad = CastLoadData(serverUrl = serverUrl, code = code.code, itemId = itemId, title = title, kicker = kicker, artUrl = artUrl,
                 positionMs = positionMs, deviceName = sender.deviceName.value, lang = lang, sessionId = sessionId).withFacts(facts)
             pendingMoveFromHere = false
+            pendingMoveRef = null
             // Cast SDK and MediaRouter calls belong on the main thread (the hand-off above ran on Default).
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 if (sender.link.value != CastLinkState.NONE) sender.leave()
@@ -405,6 +424,8 @@ class CastController(
     /** R372 — the move's LOAD, once the route connected. */
     fun moveLoaded(): CastLoadData? = pendingMoveLoad?.let { withSender(it) }.also {
         if (it != null && pendingMoveFromHere) dev.jellystructure.ravilo.ui.music.OwnMoveStop.current.arm()
+        sentMoveRef = if (it != null) pendingMoveRef else null
+        pendingMoveRef = null
         pendingMoveLoad = null; pendingMoveFromHere = false
     }
 

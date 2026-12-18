@@ -59,6 +59,7 @@ class ActiveCastSender(
 
     override fun setAppId(appId: String) { chromecast?.setAppId(appId) }
     override fun load(data: CastLoadData) { chromecast?.load(data) }
+    override fun setLoadRefusedListener(listener: ((CastLoadData) -> Unit)?) { chromecast?.setLoadRefusedListener(listener) }
     override fun play() = active.play()
     override fun pause() = active.pause()
     override fun seekTo(positionMs: Long) = active.seekTo(positionMs)

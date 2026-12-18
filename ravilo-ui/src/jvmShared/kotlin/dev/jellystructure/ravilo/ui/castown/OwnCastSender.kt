@@ -239,6 +239,8 @@ internal open class OwnCastSender(private val host: OwnCastHost) : CastSender {
                     rebuild(msg.type)
                 }
             }
+            // DEB-8996 (FR-R372-2a) — the media channel's refusal of the latest LOAD: the move that sent it ends at once.
+            launch { s.loadRefused.collect { lastLoad?.let { d -> host.log("cast: ${device?.name} refused the load of ${d.itemId}"); loadRefused?.invoke(d) } } }
             // 289 — what the receiver's player did (a load, an error's code, why an item ended), into this app's log:
             // a speaker has no screen and no DevTools, and "it went quiet" is otherwise all anyone can say.
             launch {
@@ -406,6 +408,10 @@ internal open class OwnCastSender(private val host: OwnCastHost) : CastSender {
 
     // ── the seam ──
 
+    @Volatile private var loadRefused: ((CastLoadData) -> Unit)? = null
+    @Volatile private var lastLoad: CastLoadData? = null
+    override fun setLoadRefusedListener(listener: ((CastLoadData) -> Unit)?) { loadRefused = listener }
+
     override fun load(data: CastLoadData) { scope.launch { if (session == null) pendingLoad = data else loadNow(data) } }
 
     private fun loadNow(data: CastLoadData) {
@@ -421,6 +427,7 @@ internal open class OwnCastSender(private val host: OwnCastHost) : CastSender {
             music = data.tracks.isNotEmpty(), queue = data.tracks, queueIndex = data.currentIndex, repeat = data.repeat, shuffle = data.shuffle,
             radio = data.radio != null)   // DEB-2660 (FR-11) — a station: the programme, the station and the logo are title, kicker and art
         // FR-R359-2 — CastLoadData rides once, as the media's customData (the one the receiver reads); the request's is left out.
+        lastLoad = data
         val bytes = s.load(media, (data.positionMs ?: 0L) / 1000.0, autoplay = true, customData = null)
         // The parts go after the LOAD (the receiver also holds a part that overtakes it).
         if (plan.parts.isNotEmpty()) scope.launch { plan.parts.forEach { s.sendCustom(json.encodeToString(CastCommand.serializer(), it)) } }

@@ -79,6 +79,13 @@ class CastSession(
      * report can say whether CAF answered at all.
      */
     val mediaFrames: SharedFlow<String> = _mediaFrames.asSharedFlow()
+    private val _loadRefused = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    /**
+     * DEB-8996 (FR-R372-2a) — the receiver refused the LATEST `LOAD` this session sent: a `LOAD_FAILED` or `INVALID_REQUEST` that
+     * answers its request id. A refusal of an older LOAD (a newer one replaced it) and a `LOAD_CANCELLED` say nothing here.
+     */
+    val loadRefused: SharedFlow<Unit> = _loadRefused.asSharedFlow()
+    @kotlin.concurrent.Volatile private var lastLoadId = 0
     private val _custom = MutableSharedFlow<String>(extraBufferCapacity = 64)
     /** Every payload the app sent on [CastNamespaces.RAVILO]. */
     val custom: SharedFlow<String> = _custom.asSharedFlow()
@@ -195,7 +202,11 @@ class CastSession(
     fun load(media: JsonObject, currentTimeSec: Double, autoplay: Boolean, customData: JsonObject?): Int {
         val a = app ?: return 0
         val body = castLoadBody(a.sessionId, media, currentTimeSec, autoplay, customData)
-        postRequest(CastNamespaces.MEDIA, a.transportId, body)
+        scope.launch {
+            val id = lock.withLock { nextRequestId++ }
+            lastLoadId = id
+            post(CastNamespaces.MEDIA, a.transportId, JsonObject(body + ("requestId" to JsonPrimitive(id))))
+        }
         return castFrameBytes(a.transportId, CastNamespaces.MEDIA, body, senderId)
     }
 
@@ -339,6 +350,7 @@ class CastSession(
             CastNamespaces.MEDIA -> if (body != null) {
                 val read = if (CastParse.type(body) == "MEDIA_STATUS") CastParse.mediaStatus(body) else null
                 if (read == null) _mediaFrames.tryEmit(castMediaFrameNote(body))
+                if (castLoadRefusal(body, lastLoadId)) _loadRefused.tryEmit(Unit)
                 if (CastParse.type(body) == "MEDIA_STATUS") {
                     read?.let { _mediaRaw.tryEmit(it) }
                     _media.value = read?.withMediaFrom(_media.value)
@@ -353,6 +365,10 @@ class CastSession(
         lock.withLock { pending[id] }?.complete(body)
     }
 }
+
+/** DEB-8996 — [body] is the receiver refusing the `LOAD` whose request id is [loadId] (a cancelled or replaced one is not a refusal). */
+internal fun castLoadRefusal(body: JsonObject, loadId: Int): Boolean =
+    loadId != 0 && CastParse.requestId(body) == loadId && CastParse.type(body).let { it == "LOAD_FAILED" || it == "INVALID_REQUEST" }
 
 /** DEB-2456 (FR-R330-7c) — a media frame that carried no media session, as one short line: its type, then its start. */
 internal fun castMediaFrameNote(body: JsonObject): String = "${CastParse.type(body) ?: "?"} ${body.toString().take(160)}"

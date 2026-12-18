@@ -536,6 +536,9 @@ class CastSenderAndroid(private val appContext: Context) : CastSender {
 
     override fun load(data: CastLoadData) = onMain { loadOnMain(data) }
 
+    @Volatile private var loadRefused: ((CastLoadData) -> Unit)? = null
+    override fun setLoadRefusedListener(listener: ((CastLoadData) -> Unit)?) { loadRefused = listener }
+
     private fun loadOnMain(data: CastLoadData) {
         val s = session ?: run { pendingLoad = data; return }
         pendingLoad = null
@@ -559,6 +562,8 @@ class CastSenderAndroid(private val appContext: Context) : CastSender {
                 android.util.Log.w("RaviloCast", "R266: the receiver refused the load of ${data.itemId} (status $code)")
                 receiverSaid = foldReceiverMessage(receiverSaid, dev.jellystructure.shared.tv.CastReceiverMessage(type = "failed", itemId = data.itemId, title = data.title))
                 rebuildStatus("failed")
+                // DEB-8996 (FR-R372-2a) — a move's LOAD that came back refused ends the move on the spot.
+                loadRefused?.invoke(data)
             }
         }
         plan.parts.forEach { sendRaw(json.encodeToString(dev.jellystructure.shared.tv.CastCommand.serializer(), it)) }

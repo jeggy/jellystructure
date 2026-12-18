@@ -80,6 +80,11 @@ interface CastSender {
     /** 218 FR-218-11 — the per-installation app id, applied at runtime once the config snapshot loads. */
     fun setAppId(appId: String)
     fun load(data: CastLoadData)
+    /**
+     * DEB-8996 (FR-R372-2a) — told with the load's data when the receiver REFUSES a LOAD this sender sent. A load replaced or
+     * cancelled by a newer one is not a refusal. A no-op where the platform cannot read the refusal (the server's 10 s watchdog then).
+     */
+    fun setLoadRefusedListener(listener: ((CastLoadData) -> Unit)?) {}
     fun play()
     fun pause()
     fun seekTo(positionMs: Long)

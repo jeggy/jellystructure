@@ -534,4 +534,15 @@ class CastSessionTest {
         assertEquals(1, got.size)
         s.close(); advanceUntilIdle()
     }
+
+    /** DEB-8996 (FR-R372-2a) — only a LOAD_FAILED / INVALID_REQUEST that answers the latest LOAD is a refusal. */
+    @Test fun `a refusal is the latest LOAD's own failure, never a cancel or an older request`() {
+        fun body(s: String) = kotlinx.serialization.json.Json.parseToJsonElement(s) as kotlinx.serialization.json.JsonObject
+        assertTrue(castLoadRefusal(body("""{"type":"LOAD_FAILED","requestId":5}"""), 5))
+        assertTrue(castLoadRefusal(body("""{"type":"INVALID_REQUEST","requestId":5,"reason":"INVALID_COMMAND"}"""), 5))
+        assertFalse(castLoadRefusal(body("""{"type":"LOAD_CANCELLED","requestId":5}"""), 5))
+        assertFalse(castLoadRefusal(body("""{"type":"LOAD_FAILED","requestId":4}"""), 5))
+        assertFalse(castLoadRefusal(body("""{"type":"LOAD_FAILED"}"""), 5))
+        assertFalse(castLoadRefusal(body("""{"type":"LOAD_FAILED","requestId":0}"""), 0))
+    }
 }
