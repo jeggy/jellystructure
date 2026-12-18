@@ -288,3 +288,148 @@ Found installing 1.1.0 in the household's Home Assistant (2026.12.2), which logs
 15. With `DeviceRegistry.async_get_device` made to raise, a server version change still updates the device's
     `model`, and the log carries no `async_get_device` or `homeassistant.helpers.frame` line. (FR-31)
 16. The dashboard's four tiles carry the names above, in order. (FR-30)
+
+## Amendment 2026-12-18 (DEB-9226): a picture for each play
+
+> Owner, 2026-12-18 (DEB-8526), about the Jellyfin tab's *Now playing* list: *"maybe shown with images as well"*.
+>
+> Owner decisions on DEB-9226's card, 2026-12-18: films and series show the **poster**; a play with no picture shows
+> **its kind's icon**; the amendment is adopted. On how the phone gets the picture, rejecting a link to jellystructure's
+> open image paths: *"please do something proper and secure. Maybe require the api token, so you can just request the
+> image from jellystructure via it's media item id and image type (poster etc) and then we get it"*.
+
+**Why.** The server knows each play's picture (`AdminSessionRow.artwork`, the one Playing now draws), but FR-9 leaves it
+out, so the integration and its card have nothing to show.
+
+**How the phone gets it.** Two fenced hops, and no jellystructure URL ever reaches the phone:
+
+1. The integration asks jellystructure for the picture by **type and id**, with the monitor token in the header
+   (FR-33). That route serves only the pictures of what plays now, so the token cannot page through the library.
+2. HA serves it to the card from its own authenticated view (FR-35), through a path that HA signs for one hour
+   (FR-36). HA's own auth checks the signature, so an `<img>` needs nothing else, and the picture loads wherever the
+   HA app loads, on the LAN or off it.
+
+The monitor token stays in the integration and in a header (FR-3 holds). The open `/api/tv/image/**` paths are neither
+used nor changed.
+
+- **FR-32 `image` on the wire.** `MonitorSession` and `MonitorSessionDetail` gain `image`: `{"type", "id", "v"}`, or
+  null. It is additive (FR-15): a 1.1.x integration ignores it, and a 1.2.0 integration on an older server shows the
+  icons.
+
+  | `kind` | `type` | `id` |
+  |---|---|---|
+  | `movie` | `poster` | the film's media item id |
+  | `episode` | `poster` | the **series'** media item id. Not the episode still, whose path carries the file's name |
+  | `music` | `album` | the album id |
+  | `audiobook` | `audiobook` | the book id |
+  | `live_tv` | `channel` | the channel id |
+  | `other` | null | |
+
+  - `v` is the picture's version: the value the apps' `?v=` carries, or null when there is none. A changed picture is
+    a new `(type, id, v)`.
+  - `image` is null when there is no such picture: an album with no cover, a channel with no logo, a poster not on
+    disk, or a play stored before its Cast card existed (DEB-8622 FR-5's `posterUrl` names the film and series poster).
+  - **FR-7 and FR-10 stand.** Other Jellyfin clients are two numbers and have no field for a picture. `QA-` plays are
+    left out entirely, so their pictures are not served either (FR-33).
+- **FR-33 `GET /api/monitor/image/{type}/{id}`.** FR-4's allowlist gains this fourth route: `jsm_` bearer header only,
+  any other method 405. FR-3 is unchanged, so the token is never accepted in a query string or a cookie, and a cookie,
+  a device token or a `jsk_` key gets 401.
+  - **It serves only what plays now.** The route answers only for a `(type, id)` that is the `image` of a session the
+    monitor shows, or showed within the last 5 minutes (a fetch in flight as a play ends). Anything else gets 404
+    `not_playing`, which is also the answer for an id that does not exist, so the answer does not reveal what the
+    library holds.
+  - **Thumbnail size:**
+    - A poster at the route default of 320 px wide, which the pipeline has already pre-sized.
+    - An album or book cover at 320 px wide.
+    - A channel logo as stored.
+
+    The bytes come through the artwork service's existing cache, so posters cost no new resize. The content type is
+    the picture's own: JPEG, or PNG for a logo.
+  - **Caching:** `Cache-Control: private, max-age=86400` and an `ETag`; `If-None-Match` gets 304.
+  - **Its own budget:** 120 requests a minute per token, separate from FR-5's 60, so a screen of pictures never
+    starves `summary`. Over the budget gets 429 with `Retry-After`.
+- **FR-34 It changes with the play.** FR-14's change points gain `image`: `session_changed`'s `changes` carries it when
+  it differs. In practice it moves together with `title` (the next episode, the next track), in the same frame, so it
+  adds no frames.
+- **FR-35 HA serves the picture behind its own auth.** The integration registers one HA API view,
+  `GET /api/jellystructure/image/{entry_id}/{key}`, with `requires_auth = True`.
+  - **The key is opaque:** the first 16 hex characters of the SHA-256 of `entry_id`, `type`, `id` and `v`. No item id
+    appears in an HA URL.
+  - **It answers only for a row in `sessions`.** It serves a `key` only while that row is in the sensor's `sessions`;
+    otherwise it returns 404.
+  - **Fetching:** on a cache miss the view fetches FR-33 with the monitor token in the header. Concurrent requests for
+    one key share a single fetch. If jellystructure answers 404, the view answers 404. On a 429 or no answer, it
+    answers 503.
+  - **Memory cache only:**
+    - at most 40 pictures;
+    - a picture over 512 KB is refused (404);
+    - a picture is dropped 10 minutes after its row leaves `sessions`.
+
+    Nothing is written to disk or the recorder, and nothing is fetched for a row until a browser asks for it.
+  - **Caching:** the response carries `Cache-Control: private, max-age=3600`.
+- **FR-36 Each row carries a signed path.** Each FR-27 row gains a tenth key, `image`: the HA-relative path
+  `/api/jellystructure/image/{entry_id}/{key}?authSig=…`, or null when FR-32's `image` is null.
+  - **Signing:** the path is signed with HA's own `homeassistant.components.http.auth.async_sign_path`
+    (`use_content_user=True`), valid for **one hour**. HA's auth middleware checks it.
+  - **Re-signing:** when the earliest signature in the list has under 10 minutes left, the integration re-signs every
+    row in one write. That is at most one extra write every 50 minutes while something plays, and none when idle. An
+    HA restart re-signs too, because HA's signing secret does not survive a restart.
+  - **If a URL leaks:** a logged URL works for at most an hour, and only while its play is in the list. It yields one
+    thumbnail. It never carries the monitor token.
+  - **Size:** about 350 B more per row, inside the unrecorded `sessions` attribute. Acceptance 10's bound becomes 18 KB
+    for 20 rows. Three plays add about 1 KB per write. Otherwise writes are unchanged (FR-28): a picture changes only
+    with a field that already writes.
+  - **FR-25, amended:** still no Lovelace resource, card or static path. This one authenticated API view is the
+    integration's only HTTP surface.
+- **FR-37 The card shows it.** In FR-30's *Playing now*, each row becomes a two-cell table row:
+  - **Left cell:** the picture, 48 px wide, its height following the picture (a poster is about 72 px tall, a cover or
+    a logo less).
+  - **Right cell:** FR-30's two lines, unchanged.
+  - **No picture:** with `image` null the left cell holds the kind's icon (`<ha-icon>`):
+
+    | `kind` | icon |
+    |---|---|
+    | `movie` | `mdi:movie` |
+    | `episode` | `mdi:television-classic` |
+    | `music` | `mdi:music` |
+    | `audiobook` | `mdi:book-open-variant` |
+    | `live_tv` | `mdi:television` |
+    | `other` | `mdi:play-circle` |
+- The integration's version becomes **1.2.0**.
+
+### Acceptance, added
+
+17. A film, an episode, a track, a book and a Live TV play in the stand-in store give `image` as in FR-32's table,
+    the episode's carrying the series' id. An album with no cover and a channel with no logo give null. No `image`
+    carries a file name. (FR-32)
+18. With the `jsm_` header:
+    - a current play's picture answers 200 with its content type and `Cache-Control: private`, and `If-None-Match`
+      answers 304;
+    - an existing item that is not playing answers 404;
+    - a play that ended 4 minutes ago answers 200, and one that ended 6 minutes ago answers 404;
+    - a `QA-` play's picture answers 404;
+    - `POST` answers 405;
+    - the 121st image request in a minute answers 429, while `summary` still answers 200.
+
+    With no header, a cookie or a `jsk_` key the route answers 401, and the token in a query string is refused as
+    FR-3 says. (FR-33)
+19. The next episode starting on the same play sends one `session_changed` carrying both `title` and `image`; a move
+    inside one 5 % step still sends nothing. (FR-34)
+20. HA, against the fake jellystructure:
+    - A snapshot with three plays gives rows with exactly ten keys, each `image` a signed `/api/jellystructure/image/…`
+      path or null.
+    - The view answers 200 with the fake server's bytes for that path. Three requests for one key cause one upstream
+      fetch, and that fetch carries the token in the header and nowhere else.
+    - The path without `authSig`, or with an expired one, answers 401. A key not in `sessions` answers 404.
+    - 20 rows at FR-27's maxima serialise to ≤ 18 KB.
+
+    (FR-35, FR-36)
+21. With the clock moved on 50 minutes, one `state_changed` re-signs every row; with nothing playing, moving the clock
+    writes nothing. (FR-36)
+22. FR-37's template, rendered by HA's template engine against stand-in states, gives an `<img>` with the row's `image`
+    for a play that has one and the kind's `<ha-icon>` for one that doesn't, with FR-30's lines unchanged. (FR-37)
+23. On a throwaway HA, a phone-width and a desktop-width screenshot of the card show the pictures for two plays and the
+    icon for one without. (FR-37)
+
+Stand-in data stays invented, as in DEB-9176's amendment, and a stand-in picture is a generated plain image, never one
+from the library.
