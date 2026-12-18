@@ -5,6 +5,9 @@ import android.os.Handler
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 
@@ -34,8 +37,39 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
  * h264/hevc track and ignore the un-decodable cover track. Audio uses the factory's mode.
  */
 object RaviloRenderers {
-    fun create(context: Context, preferExtensions: Boolean = false, remoteClock: RemoteClockPort? = null): RenderersFactory =
+    /**
+     * [passOverFailedAudioDecoders] (DEB-9198, FR-R379-2) — the video player's: a platform audio decoder that failed
+     * on a track's mime earlier in this process is not offered for that mime again ([PassedOverAudioDecoders]).
+     * The music engine leaves it off.
+     */
+    fun create(
+        context: Context,
+        preferExtensions: Boolean = false,
+        remoteClock: RemoteClockPort? = null,
+        passOverFailedAudioDecoders: Boolean = false,
+    ): RenderersFactory =
         object : DefaultRenderersFactory(context) {
+            override fun buildAudioRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                audioSink: AudioSink,
+                eventHandler: Handler,
+                eventListener: AudioRendererEventListener,
+                out: ArrayList<Renderer>,
+            ) {
+                super.buildAudioRenderers(
+                    context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out,
+                )
+                if (!passOverFailedAudioDecoders) return
+                // Swap the factory's platform renderer for one that knows the Format; the extension renderers keep their places.
+                val at = out.indexOfFirst { it.javaClass == MediaCodecAudioRenderer::class.java }
+                if (at >= 0) {
+                    out[at] = PassingOverAudioRenderer(context, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink)
+                }
+            }
+
             // DEB-8494 (FR-5) — the renderer that is the media clock while a film's sound plays on a speaker.
             override fun buildMiscellaneousRenderers(
                 context: Context,

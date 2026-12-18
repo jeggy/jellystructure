@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import dev.jellystructure.ravilo.player.PassedOverAudioDecoders
 import dev.jellystructure.ravilo.player.RaviloExtractorsFactory
 import dev.jellystructure.ravilo.player.RaviloRenderers
 import dev.jellystructure.ravilo.ui.RaviloAppContext
@@ -43,6 +44,9 @@ class MainActivity : FragmentActivity() {
         RaviloAppContext.init(this) // also wires SvgDecoder via SingletonImageLoader
         // R31: route player renderers through the GPL-contained FFmpeg decoders (DTS/TrueHD/AC3).
         RaviloPlayerEngine.renderersFactoryProvider = { ctx, prefer -> RaviloRenderers.create(ctx, prefer) }
+        // DEB-9198 (FR-R379-2) — the video player alone passes over a platform audio decoder that failed on a mime earlier in this process.
+        RaviloPlayerEngine.videoRenderersFactoryProvider = { ctx, prefer -> RaviloRenderers.create(ctx, prefer, passOverFailedAudioDecoders = true) }
+        RaviloPlayerEngine.audioDecoderFailureRecorder = PassedOverAudioDecoders::record
         RaviloPlayerEngine.extractorsFactoryProvider = { RaviloExtractorsFactory() }
 
         // DEB-2233 (FR-7) — the App Link that opened this activity; a recreation (rotation, process death) is not a new link.

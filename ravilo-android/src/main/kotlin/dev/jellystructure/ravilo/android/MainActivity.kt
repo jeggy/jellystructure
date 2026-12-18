@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import dev.jellystructure.ravilo.android.castconnect.CastConnectReceiver
+import dev.jellystructure.ravilo.player.PassedOverAudioDecoders
 import dev.jellystructure.ravilo.player.RaviloExtractorsFactory
 import dev.jellystructure.ravilo.player.RaviloRenderers
 import dev.jellystructure.ravilo.player.RemoteClockPort
@@ -37,6 +38,11 @@ class MainActivity : FragmentActivity() {
         RaviloPlayerEngine.renderersFactoryProvider = { ctx, prefer ->
             RaviloRenderers.create(ctx, prefer, RemoteClockPort(SpeakerClock.active, SpeakerClock.positionUs, SpeakerClock.finished))
         }
+        // DEB-9198 (FR-R379-2) — the video player alone passes over a platform audio decoder that failed on a mime earlier in this process.
+        RaviloPlayerEngine.videoRenderersFactoryProvider = { ctx, prefer ->
+            RaviloRenderers.create(ctx, prefer, RemoteClockPort(SpeakerClock.active, SpeakerClock.positionUs, SpeakerClock.finished), passOverFailedAudioDecoders = true)
+        }
+        RaviloPlayerEngine.audioDecoderFailureRecorder = PassedOverAudioDecoders::record
         RaviloPlayerEngine.extractorsFactoryProvider = { RaviloExtractorsFactory() }
 
         // Keep screen on during playback; go full-screen (leanback style)

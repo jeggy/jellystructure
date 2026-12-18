@@ -102,7 +102,7 @@ actual class RaviloPlayer actual constructor() {
         // DEB-2205 (FR-6) — no text subtitle is a Media3 load any more: the app fetches the shown track itself
         // ([AppFedSubtitles]), so the 179 load-error policy for sideloaded subtitles has nothing left to govern.
         val builder = ExoPlayer.Builder(ctx, mediaSourceFactory(null))
-        RaviloPlayerEngine.renderersFactoryProvider?.invoke(ctx, preferExtensions)?.let { builder.setRenderersFactory(it) }
+        (RaviloPlayerEngine.videoRenderersFactoryProvider ?: RaviloPlayerEngine.renderersFactoryProvider)?.invoke(ctx, preferExtensions)?.let { builder.setRenderersFactory(it) }
         // R216 (FR-R216-3) — an explicit LoadControl instead of inheriting DefaultLoadControl's stock
         // bufferForPlaybackAfterRebufferMs: on a link that dips mid-playback, resuming on a thin buffer
         // turns one stall into a train of them. Only that one value is raised — min/max buffer and
@@ -378,10 +378,20 @@ actual class RaviloPlayer actual constructor() {
                 error.cause is androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
             ) {
                 preferExtensions = true
+                recordFailedPlatformAudioDecoder(error)
                 android.os.Handler(failed.applicationLooper).post { restartPreferringExtensions(failed) }
                 return
             }
             _playbackFailed = true
+        }
+        /** DEB-9198 (FR-R379-2) — when the platform decoder that failed was an audio one, remember it for its track's own mime. */
+        private fun recordFailedPlatformAudioDecoder(error: androidx.media3.common.PlaybackException) {
+            val failure = error.cause as? androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException ?: return
+            val mime = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat?.sampleMimeType ?: return
+            val decoder = failure.codecInfo?.name ?: return
+            if (!androidx.media3.common.MimeTypes.isAudio(mime)) return
+            android.util.Log.i("DEB-9198", "platform audio decoder $decoder failed on $mime: passed over for it for the rest of this process")
+            RaviloPlayerEngine.audioDecoderFailureRecorder?.invoke(decoder, mime)
         }
         override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
             when (state) {
