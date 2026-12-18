@@ -140,6 +140,17 @@ dark ground and light ink on the Daylight remote: the shipped `.mp-bub` takes `-
 the time would vanish. The tile keeps its white edge on Daylight for parity with the TV, and its picture and shadow carry
 its boundary there.
 
+**How the phone learns the cut (DEB-8865, 2026-12-18).** The session row (`SessionView`, the remote's existing now-playing
+data) carries the same `scrub_previews` descriptor a play ticket does, additive and absent for music and books, for a
+title with no sheets for the place's media source, for a viewer who may not see the title (the row's other fields are
+blanked for that viewer too), for a row that has ended, and from an older server (an older phone ignores the key).
+The server keeps the descriptor each ticket it builds for a place carries, by that place and item, and the row reads it
+back: it is the cut of the **cast's own** media source, never the phone's. A server restart forgets it until the place
+asks for its next ticket, and the remote shows the time alone until then. The phone fetches the sheets through the same
+sheet route as itself (its own device token; the visibility gate is the phone's), with FR-4's rule, and frees them when
+the remote closes. A cast this app holds the link to takes the descriptor from the server's row for that cast, since the
+receiver's own status has none. The remote's title (kicker and title) fades with FR-4's step-aside on every drag.
+
 ### FR-7 — Every play says whether it could show a picture
 
 So the next report is answered from data:
