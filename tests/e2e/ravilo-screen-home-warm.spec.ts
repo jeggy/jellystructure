@@ -385,7 +385,7 @@ test.describe("DEB-5685 FR-61 — Home opens from the last feed it drew", () => 
     await page.keyboard.press("ArrowDown");                            // Switch profile -> Settings
     await page.keyboard.press("Enter");
     await expect(page.locator("#set-server-note")).toBeVisible();
-    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");   // Autoplay, the still-watching switch and its count, then Change server (DEB-8928 FR-5a)
     await expect(page.locator("#shell .shell-target.focused")).toHaveAttribute("id", "set-change-server");
     await page.keyboard.press("Enter");
     await expect(page.locator("#setup")).toHaveClass(/\bon\b/);
