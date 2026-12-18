@@ -3,9 +3,13 @@ package dev.jellystructure.ravilo.ui.seams
 import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.ravilo.castv2.CastSession
 import dev.jellystructure.ravilo.castv2.openCastTransport
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,11 +23,17 @@ import kotlin.math.roundToInt
  * told `SET_VOLUME` on the platform receiver ([CastSession.setVolumeConfirmed]). Every refusal says why under `RaviloSessions`.
  */
 internal object CastRoomVolume {
-    private const val FIND_TIMEOUT_MS = 5_000L
+    private const val FIND_TIMEOUT_MS = 10_000L
+    /** DEB-9204 — how long the browse is kept after a room op, so the next op (un-mute, the other room) finds the speakers at once. */
+    private const val LINGER_MS = 30_000L
     private const val FIND_POLL_MS = 200L
     private const val WRITE_TIMEOUT_MS = 8_000L
 
     private val browsing = Mutex()
+    private val lingerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Whether this object holds one [AndroidCastDiscovery.acquire]; guarded by [browsing]. */
+    private var held = false
+    private var lingering: Job? = null
 
     /** What the shared browse ([AndroidCastDiscovery], R378/DEB-5251) has found so far. */
     private fun seen(): List<CastDevice> = AndroidCastDiscovery.found.value
@@ -50,11 +60,17 @@ internal object CastRoomVolume {
         }.first
     }
 
-    /** The room's device: from what the browse already holds, else browsing (the shared browse, held only meanwhile) until it shows. */
+    /**
+     * The room's device: from what the browse already holds, else browsing (the shared browse) until it shows. DEB-9204 — the browse is
+     * kept [LINGER_MS] after the last room op instead of stopped at once: stopping empties it, and a browse started again right after
+     * can take longer than the wait to resolve the speakers, which dropped an un-mute with *no Cast device matched* (saw: none).
+     */
     private suspend fun find(castDeviceId: String, roomName: String?): Pair<CastDevice, RoomMatchBy>? {
         match(castDeviceId, roomName)?.let { return it }
         return browsing.withLock {
-            AndroidCastDiscovery.acquire()
+            lingering?.cancel()
+            lingering = null
+            if (!held) { AndroidCastDiscovery.acquire(); held = true }
             try {
                 withTimeoutOrNull(FIND_TIMEOUT_MS) {
                     var m = match(castDeviceId, roomName)
@@ -62,7 +78,10 @@ internal object CastRoomVolume {
                     m
                 }
             } finally {
-                AndroidCastDiscovery.release()
+                lingering = lingerScope.launch {
+                    delay(LINGER_MS)
+                    browsing.withLock { if (held) { AndroidCastDiscovery.release(); held = false } }
+                }
             }
         }
     }
