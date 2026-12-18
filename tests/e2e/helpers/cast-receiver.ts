@@ -61,14 +61,17 @@ export function fakeCafInitScript() {
     // A CAF that moves to the item without asking the LOAD interceptor (the placeholder is what it tries to play): it fails, as
     // an unplayable URL does — ERROR with the player idle, then MEDIA_FINISHED(ERROR).
     if (sim.broken) {
-      if (sim.order === "finish-first") fire("MEDIA_FINISHED", finish);
+      if (sim.order === "finish-first" || sim.order === "cur-first") fire("MEDIA_FINISHED", finish);
       w.__castState = "IDLE";
       fire("ERROR", { detailedErrorCode: 301, reason: "LOAD_FAILED", error: null });
       fire("MEDIA_FINISHED", { endedReason: "ERROR" });
       return;
     }
     const req = { type: "LOAD", media: { ...item.media }, customData: item.media.customData };
-    if (sim.order === "finish-first") fire("MEDIA_FINISHED", finish);
+    // DEB-9231 — "cur-first", the order the Gæsteværelse speaker showed: CAF's current item is the next one already when MEDIA_FINISHED
+    // reaches the receiver, and the LOAD for it follows (the same tick, or just after).
+    if (sim.order === "cur-first") sim.cur = item.itemId;
+    if (sim.order === "finish-first" || sim.order === "cur-first") fire("MEDIA_FINISHED", finish);
     await enter(item, req, false);
     if (sim.order === "finish-last") fire("MEDIA_FINISHED", finish);
   }
@@ -111,7 +114,11 @@ export function fakeCafInitScript() {
           return true;
         },
         getCurrentItem() { return sim.queue.find((i: any) => i.itemId === sim.cur) ?? null; },
-        removeItems(ids: number[]) { sim.queue = sim.queue.filter((i: any) => !ids.includes(i.itemId)); return true; },
+        removeItems(ids: number[]) {
+          sim.queue = sim.queue.filter((i: any) => !ids.includes(i.itemId));
+          (w.__castQueueChanges ??= []).push({ changeType: "REMOVE", itemIds: ids });
+          return true;
+        },
         getItems() { return sim.queue; },
       };
     },

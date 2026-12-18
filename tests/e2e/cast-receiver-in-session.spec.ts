@@ -261,6 +261,41 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     onlyOneAtATime(calls);
   });
 
+  test("DEB-9231 — CAF's current item is the armed one already at the natural end: the receiver waits for its LOAD, one session, no new load", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimOn("cur-first"));
+    await load(page);
+    await settle(page);
+    await end(page);   // A → B
+    await end(page);   // B → C
+    const f = await frames(page);
+    expect(new Set(f.map((x) => x.session)), "one mediaSessionId").toEqual(new Set([1]));
+    expect(f.filter((x) => x.state === "IDLE")).toEqual([]);
+    expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B", "Song C"]);
+    const said = await notes(page);
+    expect(said.filter((n) => /next: (in session|new load)/.test(n)).map((n) => n.replace(/.*next: /, "next: ")), said.join("\n")).toEqual(["next: in session song-A → song-B", "next: in session song-B → song-C"]);
+    expect(said.some((n) => /is the armed song \(natural end\)/.test(n)), said.join("\n")).toBe(true);
+    onlyOneAtATime(calls);
+  });
+
+  test("DEB-9231 — a next pressed for the song already armed uses that item: no remove, no second insert, in session", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await load(page);
+    await settle(page);
+    await page.evaluate(() => { (window as any).__castQueueChanges = []; });
+    await command(page, { type: "next" }); await settle(page);   // A → B: B is the armed song
+    const changes = await page.evaluate(() => (window as any).__castSimState().queueChanges as Array<{ changeType: string; itemIds: number[] }>);
+    // The press itself removes nothing and inserts nothing for the song that was armed (the change then arms C).
+    expect(changes.filter((c) => c.changeType === "REMOVE"), JSON.stringify(changes)).toEqual([]);
+    const f = await frames(page);
+    expect(new Set(f.map((x) => x.session)), "one mediaSessionId").toEqual(new Set([1]));
+    expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B"]);
+    expect((await notes(page)).filter((n) => n.includes("next: new load") || n.includes("gave up"))).toEqual([]);
+    onlyOneAtATime(calls);
+  });
+
   test("DEB-9130 — an arm taken back before its insert landed leaves one armed item, not two", async ({ page }) => {
     test.setTimeout(60_000);
     await openSpeaker(page);

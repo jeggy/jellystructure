@@ -339,6 +339,8 @@ private class Receiver {
     private var armedIndex: Int? = null
     private var armedNext: String? = null
     private var armedItemId: Int? = null
+    /** DEB-9231 — the id of CAF's current item when the song was armed: CAF's current item reading another id with the armed contentId means it already entered it. */
+    private var armedFromItemId: Int? = null
     /** A song the receiver asked CAF's queue to jump to (next, previous, a pick); its LOAD has not come through yet. */
     private var pendingJump: Int? = null
     /** CAF did not take an in-session change (or has no queue): every change of this cast is a new load, as before. */
@@ -1471,7 +1473,7 @@ private class Receiver {
     /** Forgets what was armed (a new load, the queue's end): CAF's own queue is dropped with the session. */
     private fun disarm() {
         advanceWatch?.cancel(); advanceWatch = null
-        armedIndex = null; armedNext = null; armedItemId = null; pendingJump = null; finishSpent = false
+        armedIndex = null; armedNext = null; armedItemId = null; armedFromItemId = null; pendingJump = null; finishSpent = false
     }
 
     /** The next song as `nextStep(byViewer = false)` names it, or null (the queue's end, or the rest not here yet). */
@@ -1499,7 +1501,7 @@ private class Receiver {
         val id = armedItemId ?: if (qm == null) null else queueHolds(qm, contentId, "unarm", log = false)
         if (id != null) runCatching { qm.removeItems(arrayOf(id)) }
         else GlobalScope.launch { delay(ARM_SWEEP_MS); sweepStaleArms() }   // the insert may not have landed yet
-        armedIndex = null; armedNext = null; armedItemId = null
+        armedIndex = null; armedNext = null; armedItemId = null; armedFromItemId = null
     }
 
     /** DEB-9130 — a placeholder CAF entered after it was taken back: of the armed items after the current one, only the current arm's stays. */
@@ -1537,6 +1539,20 @@ private class Receiver {
         val id = if (at > 0) ids[at] else null
         if (log) note("next: queue items=${ids.size} current=${cur ?: "?"} armed=${id ?: "none"} held=${id != null}" + if (where == "arm") "" else " ($where)")
         return id
+    }
+
+    /**
+     * DEB-9231 (FR-7) — at a natural end CAF may have entered the armed item already: its current item is then the placeholder (a
+     * contentId of the armed song, an id other than the one it was armed after), and no item after the current one carries it.
+     * That is a change CAF is making, the LOAD for it arrives in the same tick or just after. Its id, or null.
+     */
+    private fun queueEntered(qm: dynamic, contentId: String): Int? {
+        val from = armedFromItemId ?: return null
+        return runCatching {
+            val item = qm.getCurrentItem()
+            val id = (item?.itemId as? Number)?.toInt()
+            if (id != null && id != from && (item.media?.contentId as? String) == contentId) id else null
+        }.getOrNull()
     }
 
     /**
@@ -1601,7 +1617,7 @@ private class Receiver {
             val held = runCatching { (qm.getItems() as Array<dynamic>).size }.getOrDefault(0)
             val cur = runCatching { qm.getCurrentItem()?.itemId }.getOrNull()
             note("next: queue items=$held current=${cur ?: "?"} armed=pending held=pending")
-            armedIndex = i; armedNext = t.id; armedItemId = null
+            armedIndex = i; armedNext = t.id; armedItemId = null; armedFromItemId = (cur as? Number)?.toInt()
             true
         }.getOrElse { inSessionFailedQuietly("the queue refused the next item (${it.message})"); false }
     }
@@ -1614,7 +1630,10 @@ private class Receiver {
         val d = current ?: return
         d.tracks.getOrNull(i) ?: return
         val st = playerManager.getPlayerState() as String?
-        if (!inSessionOff && armRefusedSeq != loadSeq && loading == 0 && radio == null && st != null && st != "IDLE" && armSong(i)) {
+        // DEB-9231 — a press for the song already armed uses that item: arming it again removes it and inserts another, both applied late,
+        // and the id found meanwhile is the one being removed.
+        val alreadyArmed = armedIndex == i && armedNext == d.tracks[i].id
+        if (!inSessionOff && armRefusedSeq != loadSeq && loading == 0 && radio == null && st != null && st != "IDLE" && (alreadyArmed || armSong(i))) {
             pendingJump = i
             sessionChangeBegins()
             val contentId = armedContentId() ?: return
@@ -1685,7 +1704,7 @@ private class Receiver {
         // item was absent at the end, or its jump failed), and CAF reaches the item late. The change is the new load's, not logged twice.
         if (armedIndex == null && pendingJump == null) { fallbackAtMs = nowMs(); note("next: the armed song was reached after a new load began; ignored"); return null }
         advanceWatch?.cancel(); advanceWatch = null
-        armedIndex = null; armedNext = null; armedItemId = null; pendingJump = null
+        armedIndex = null; armedNext = null; armedItemId = null; armedFromItemId = null; pendingJump = null
         note("next: in session ${d.itemId} → $id")
         if (!sessionCheckPending) sessionChangeBegins()
         advanceTaken = !finishSpent; finishSpent = false; advanceAtMs = nowMs()
@@ -2535,6 +2554,7 @@ private class Receiver {
                 // DEB-9130 — held means an item after the current one carries the armed contentId; its CAF id is read here, not at the arm.
                 val qm = queueManager()
                 val heldId = if (qm == null) null else queueHolds(qm, armedContentId() ?: "", "natural end")
+                    ?: queueEntered(qm, armedContentId() ?: "")?.also { note("next: queue current=$it is the armed song (natural end)") }
                 if (heldId == null) { loadTrack(at, why = "error"); return }
                 armedItemId = heldId
                 sessionChangeBegins()
