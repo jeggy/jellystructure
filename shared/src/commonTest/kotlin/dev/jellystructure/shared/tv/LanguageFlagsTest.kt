@@ -85,8 +85,16 @@ class LanguageFlagsTest {
     }
 
     @Test
+    fun `Bosnian has the flag of Bosnia and Herzegovina under every alias`() {
+        listOf("bs", "bos", "BOS", "hbs-bos").forEach { assertEquals("ba", flagCountryFor(it), it) }
+        val counts = countFlagStrip(listOf("bos"))
+        assertEquals(listOf("ba"), counts.shown)
+        assertEquals(0, counts.extra)
+    }
+
+    @Test
     fun `every flag in the table is a two-letter lower-case country code`() {
         assertTrue(LANG_FLAG_CC.values.all { it.length == 2 && it == it.lowercase() })
-        assertEquals(41, LANG_FLAG_CC.values.toSet().size)
+        assertEquals(42, LANG_FLAG_CC.values.toSet().size)
     }
 }

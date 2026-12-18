@@ -3,6 +3,7 @@ package dev.jellystructure.ravilo.ui.components
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -11,6 +12,12 @@ import kotlin.test.assertTrue
  * 6 mapped + 15 unmapped subtitle languages used to render five flags and "+1"; there are twenty-one.
  */
 class AudioFlagStripTest {
+
+    @Test
+    fun `Bosnian has a drawable flag`() {
+        assertNotNull(flagFor("bos"))
+        assertTrue(flagCountriesWithoutDrawable().isEmpty())
+    }
 
     @Test
     fun `an empty language list has no languages at all`() {

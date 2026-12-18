@@ -39,7 +39,7 @@ import org.jetbrains.compose.resources.painterResource
 // Phase 139 — LANG_CC stays internal so RequestLanguagePicker can reuse it for request-language flags
 // (RequestLanguageIntent.flag is deliberately the same ISO-639-1 vocabulary, not a country code).
 private val FLAG_DRAWABLES: Map<String, DrawableResource> = mapOf(
-    "bg" to Res.drawable.flag_bg, "cn" to Res.drawable.flag_cn, "ct" to Res.drawable.flag_ct,
+    "ba" to Res.drawable.flag_ba, "bg" to Res.drawable.flag_bg, "cn" to Res.drawable.flag_cn, "ct" to Res.drawable.flag_ct,
     "cz" to Res.drawable.flag_cz, "de" to Res.drawable.flag_de, "dk" to Res.drawable.flag_dk,
     "ee" to Res.drawable.flag_ee, "es" to Res.drawable.flag_es, "fi" to Res.drawable.flag_fi,
     "fo" to Res.drawable.flag_fo, "fr" to Res.drawable.flag_fr, "gb" to Res.drawable.flag_gb,

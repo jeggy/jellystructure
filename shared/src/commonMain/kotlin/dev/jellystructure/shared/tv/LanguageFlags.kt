@@ -53,6 +53,7 @@ val LANG_FLAG_CC: Map<String, String> = mapOf(
     // Tamil was the flag of a proscribed militant organization — entirely unsuitable regardless of the
     // undercount problem above. "No flag" is the final, intended rendering for these two languages.
     "sr" to "rs", "srp" to "rs",
+    "bs" to "ba", "bos" to "ba", // DEB-9246 (FR-R239-8)
     "bg" to "bg", "bul" to "bg",
     "id" to "id", "ind" to "id",
     "ms" to "my", "msa" to "my", "may" to "my",

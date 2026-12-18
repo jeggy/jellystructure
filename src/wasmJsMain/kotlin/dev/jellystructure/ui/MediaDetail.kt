@@ -5,6 +5,9 @@ package dev.jellystructure.ui
 import dev.jellystructure.model.seasonSizeBytes
 import dev.jellystructure.model.sizeBytes
 import dev.jellystructure.shared.formatSize
+import dev.jellystructure.shared.tv.canonicalLanguage
+import dev.jellystructure.shared.tv.countFlagStrip
+import dev.jellystructure.shared.tv.flagCountryFor
 import dev.jellystructure.App
 import dev.jellystructure.encodeURIComponent
 import dev.jellystructure.api.ArtworkCandidate
@@ -4711,60 +4714,6 @@ private fun selectNfoElement(treeEl: HTMLElement, nodeEl: HTMLElement, scope: Co
     }
 }
 
-/** ISO-639-1 language code → ISO-3166-1-alpha-2 country code for flag-icons assets (Phase 87). */
-// ISO 639-1 (2-letter) AND ISO 639-2/B + /T (3-letter) → ISO 3166-1-alpha-2 country code.
-// ffprobe and Jellyfin MediaStreams use 3-letter codes; include both so lookup never silently fails.
-private val LANG_CC = mapOf(
-    "en" to "gb", "eng" to "gb",
-    "fr" to "fr", "fra" to "fr", "fre" to "fr",
-    "de" to "de", "deu" to "de", "ger" to "de",
-    "es" to "es", "spa" to "es",
-    "da" to "dk", "dan" to "dk",
-    "fo" to "fo", "fao" to "fo",
-    "is" to "is", "isl" to "is", "ice" to "is",
-    "no" to "no", "nor" to "no", "nob" to "no", "nno" to "no",
-    "sv" to "se", "swe" to "se",
-    "fi" to "fi", "fin" to "fi",
-    "nl" to "nl", "nld" to "nl", "dut" to "nl",
-    "it" to "it", "ita" to "it",
-    "pt" to "pt", "por" to "pt",
-    "pl" to "pl", "pol" to "pl",
-    "ru" to "ru", "rus" to "ru",
-    "ja" to "jp", "jpn" to "jp",
-    "ko" to "kr", "kor" to "kr",
-    "zh" to "cn", "zho" to "cn", "chi" to "cn",
-    "ar" to "sa", "ara" to "sa",
-    "hi" to "in", "hin" to "in",
-    "cs" to "cz", "ces" to "cz", "cze" to "cz",
-    "tr" to "tr", "tur" to "tr",
-    "uk" to "ua", "ukr" to "ua",
-    "el" to "gr", "ell" to "gr", "gre" to "gr",
-    "hu" to "hu", "hun" to "hu",
-    "ro" to "ro", "ron" to "ro", "rum" to "ro",
-    "sk" to "sk", "slk" to "sk", "slo" to "sk",
-    "hr" to "hr", "hrv" to "hr",
-    "he" to "il", "heb" to "il",
-    "th" to "th", "tha" to "th",
-    "vi" to "vn", "vie" to "vn",
-    // Phase R239 (FR-R239-3) — added 2026-09-12; Tamil/Telugu deliberately still absent, see Ravilo's
-    // AudioFlagStrip.kt for why. CLOSED 2026-09-13, permanently — no legitimate flag exists for either
-    // (candidates reviewed and rejected, one being a proscribed militant organization's emblem); "no
-    // flag" is the intended final rendering, not an open TODO.
-    "sr" to "rs", "srp" to "rs",
-    "bg" to "bg", "bul" to "bg",
-    "id" to "id", "ind" to "id",
-    "ms" to "my", "msa" to "my", "may" to "my",
-    "sl" to "si", "slv" to "si",
-    "et" to "ee", "est" to "ee",
-    "lv" to "lv", "lav" to "lv",
-    "lt" to "lt", "lit" to "lt",
-    "tl" to "ph", "fil" to "ph",
-    // R239 amendment (2026-09-13) — Catalan gets its own flag (Senyera, non-ISO code "ct"), unlike
-    // Tamil/Telugu: Catalonia's flag is a single, uncontested regional flag, not one of several
-    // plausible-but-wrong choices across multiple countries/states with no dedicated flag of their own.
-    "ca" to "ct", "cat" to "ct",
-)
-private const val AUDIO_FLAG_MAX = 5
 
 /**
  * Build the `.audio-flags` pagebar strip HTML from the item's ordered audio tracks.
@@ -4779,17 +4728,30 @@ private fun audioFlagsHtml(tracks: List<Track>): String {
     if (audioTracks.isEmpty()) {
         return """<span class="af-label">Audio</span><span class="af-row"><span class="badge bad" style="font-size:.68rem;" title="No audio tracks detected">?</span></span>"""
     }
-    val langs = audioTracks
-        .mapNotNull { t -> t.language?.lowercase()?.let { l -> LANG_CC[l]?.let { cc -> l to cc } } }
-        .distinctBy { (_, cc) -> cc }  // one flag per country code; drop duplicate audio tracks
-    if (langs.isEmpty()) return ""
-    val shown = langs.take(AUDIO_FLAG_MAX)
-    val extra = langs.size - shown.size
-    val flags = shown.joinToString("") { (l, cc) ->
-        """<span class="fi fi-$cc" title="${langName(l)}" aria-label="${langName(l)}"></span>"""
+    return flagStripHtml("Audio", audioTracks.map { it.language })
+}
+
+/**
+ * DEB-9246 (FR-R239-9, FR-R239-10) — the one pagebar strip builder, used by the Audio and Subtitles
+ * strips and the Tracks editor's live refresh. Flags come from :shared's table; a tagged language
+ * with no flag counts in the `+N`; a group with tagged languages always keeps its label.
+ */
+internal fun flagStripHtml(label: String, languages: List<String?>): String {
+    val tagged = languages.filterNotNull().filter { it.isNotBlank() }
+    if (tagged.isEmpty()) return ""
+    val counts = countFlagStrip(tagged)
+    val flags = counts.shown.joinToString("") { cc ->
+        val name = langDisplay(tagged.first { flagCountryFor(it) == cc })
+        """<span class="fi fi-$cc" title="$name" aria-label="$name"></span>"""
     }
-    val more = if (extra > 0) """<span class="af-more" title="$extra more">+$extra</span>""" else ""
-    return """<span class="af-label">Audio</span><span class="af-row">$flags$more</span>"""
+    val more = if (counts.extra > 0) {
+        val shownCc = counts.shown.toSet()
+        val names = tagged.filter { flagCountryFor(it) !in shownCc }
+            .distinctBy { canonicalLanguage(it) ?: it.lowercase() }
+            .joinToString(", ") { langDisplay(it) }
+        """<span class="af-more" title="$names">+${counts.extra}</span>"""
+    } else ""
+    return """<span class="af-label">$label</span><span class="af-row">$flags$more</span>"""
 }
 
 /**
@@ -4801,53 +4763,7 @@ private fun audioFlagsHtml(tracks: List<Track>): String {
 private fun subtitleFlagsHtml(tracks: List<Track>): String {
     val subTracks = tracks.filter { it.kind == TrackKind.SUBTITLE }
     if (subTracks.isEmpty()) return ""
-    val langs = subTracks
-        .mapNotNull { t -> t.language?.lowercase()?.let { l -> LANG_CC[l]?.let { cc -> l to cc } } }
-        .distinctBy { (_, cc) -> cc }
-    if (langs.isEmpty()) return ""
-    val shown = langs.take(AUDIO_FLAG_MAX)
-    val extra = langs.size - shown.size
-    val flags = shown.joinToString("") { (l, cc) ->
-        """<span class="fi fi-$cc" title="${langName(l)}" aria-label="${langName(l)}"></span>"""
-    }
-    val more = if (extra > 0) """<span class="af-more" title="$extra more">+$extra</span>""" else ""
-    return """<span class="af-label">Subtitles</span><span class="af-row">$flags$more</span>"""
-}
-
-/** Human-readable name for an ISO-639-1 or ISO-639-2 code used in the audio-flag tooltips. */
-private fun langName(code: String): String = when (code) {
-    "en", "eng" -> "English"
-    "fr", "fra", "fre" -> "French"
-    "de", "deu", "ger" -> "German"
-    "es", "spa" -> "Spanish"
-    "da", "dan" -> "Danish"
-    "fo", "fao" -> "Faroese"
-    "is", "isl", "ice" -> "Icelandic"
-    "no", "nor", "nob", "nno" -> "Norwegian"
-    "sv", "swe" -> "Swedish"
-    "fi", "fin" -> "Finnish"
-    "nl", "nld", "dut" -> "Dutch"
-    "it", "ita" -> "Italian"
-    "pt", "por" -> "Portuguese"
-    "pl", "pol" -> "Polish"
-    "ru", "rus" -> "Russian"
-    "ja", "jpn" -> "Japanese"
-    "ko", "kor" -> "Korean"
-    "zh", "zho", "chi" -> "Chinese"
-    "ar", "ara" -> "Arabic"
-    "hi", "hin" -> "Hindi"
-    "cs", "ces", "cze" -> "Czech"
-    "tr", "tur" -> "Turkish"
-    "uk", "ukr" -> "Ukrainian"
-    "el", "ell", "gre" -> "Greek"
-    "hu", "hun" -> "Hungarian"
-    "ro", "ron", "rum" -> "Romanian"
-    "sk", "slk", "slo" -> "Slovak"
-    "hr", "hrv" -> "Croatian"
-    "he", "heb" -> "Hebrew"
-    "th", "tha" -> "Thai"
-    "vi", "vie" -> "Vietnamese"
-    else -> code
+    return flagStripHtml("Subtitles", subTracks.map { it.language })
 }
 
 /** Toggle the detail topbar dropdown/split menus (design media.html): a `.menu-btn` opens its menu;

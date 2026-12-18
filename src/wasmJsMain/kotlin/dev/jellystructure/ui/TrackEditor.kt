@@ -930,69 +930,11 @@ fun injectTrackEditorStyles() {
     document.head?.appendChild(style)
 }
 
-/** ISO-639-1 → ISO-3166-1-alpha-2 for the pagebar audio flag strip (Phase 87, shared with MediaDetail). */
-// ISO 639-1 (2-letter) AND ISO 639-2/B + /T (3-letter) → ISO 3166-1-alpha-2 country code.
-private val TRACK_LANG_CC = mapOf(
-    "en" to "gb", "eng" to "gb",
-    "fr" to "fr", "fra" to "fr", "fre" to "fr",
-    "de" to "de", "deu" to "de", "ger" to "de",
-    "es" to "es", "spa" to "es",
-    "da" to "dk", "dan" to "dk",
-    "fo" to "fo", "fao" to "fo",
-    "is" to "is", "isl" to "is", "ice" to "is",
-    "no" to "no", "nor" to "no", "nob" to "no", "nno" to "no",
-    "sv" to "se", "swe" to "se",
-    "fi" to "fi", "fin" to "fi",
-    "nl" to "nl", "nld" to "nl", "dut" to "nl",
-    "it" to "it", "ita" to "it",
-    "pt" to "pt", "por" to "pt",
-    "pl" to "pl", "pol" to "pl",
-    "ru" to "ru", "rus" to "ru",
-    "ja" to "jp", "jpn" to "jp",
-    "ko" to "kr", "kor" to "kr",
-    "zh" to "cn", "zho" to "cn", "chi" to "cn",
-    "ar" to "sa", "ara" to "sa",
-    "hi" to "in", "hin" to "in",
-    "cs" to "cz", "ces" to "cz", "cze" to "cz",
-    "tr" to "tr", "tur" to "tr",
-    "uk" to "ua", "ukr" to "ua",
-    "el" to "gr", "ell" to "gr", "gre" to "gr",
-    "hu" to "hu", "hun" to "hu",
-    "ro" to "ro", "ron" to "ro", "rum" to "ro",
-    "sk" to "sk", "slk" to "sk", "slo" to "sk",
-    "hr" to "hr", "hrv" to "hr",
-    "he" to "il", "heb" to "il",
-    "th" to "th", "tha" to "th",
-    "vi" to "vn", "vie" to "vn",
-    // Phase R239 (FR-R239-3) — added 2026-09-12; Tamil/Telugu deliberately still absent, see Ravilo's
-    // AudioFlagStrip.kt for why. CLOSED 2026-09-13, permanently — "no flag" is the intended final
-    // rendering for these two, not an open TODO.
-    "sr" to "rs", "srp" to "rs",
-    "bg" to "bg", "bul" to "bg",
-    "id" to "id", "ind" to "id",
-    "ms" to "my", "msa" to "my", "may" to "my",
-    "sl" to "si", "slv" to "si",
-    "et" to "ee", "est" to "ee",
-    "lv" to "lv", "lav" to "lv",
-    "lt" to "lt", "lit" to "lt",
-    "tl" to "ph", "fil" to "ph",
-    // R239 amendment (2026-09-13) — see MediaDetail.kt's LANG_CC for why Catalan gets a flag and
-    // Tamil/Telugu don't.
-    "ca" to "ct", "cat" to "ct",
-)
-
 /**
  * Update `#audio-flags` in the pagebar from the current (possibly mutated) audio model,
  * keeping the flag strip live without a full page rebuild.
  */
 internal fun refreshPagebarAudioFlags(audioModel: List<TrkModel>) {
     val el = document.getElementById("audio-flags") as? HTMLElement ?: return
-    val langs = audioModel.mapNotNull { t -> t.lang?.lowercase()?.let { l -> TRACK_LANG_CC[l]?.let { cc -> l to cc } } }
-        .distinctBy { (_, cc) -> cc }  // one flag per country code
-    if (langs.isEmpty()) { el.innerHTML = ""; return }
-    val shown = langs.take(5)
-    val extra = langs.size - shown.size
-    val flags = shown.joinToString("") { (_, cc) -> """<span class="fi fi-$cc"></span>""" }
-    val more = if (extra > 0) """<span class="af-more">+$extra</span>""" else ""
-    el.innerHTML = """<span class="af-label">Audio</span><span class="af-row">$flags$more</span>"""
+    el.innerHTML = flagStripHtml("Audio", audioModel.map { it.lang })
 }
