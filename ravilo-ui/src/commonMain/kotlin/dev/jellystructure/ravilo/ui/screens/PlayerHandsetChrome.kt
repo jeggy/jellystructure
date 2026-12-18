@@ -4,6 +4,15 @@ import androidx.compose.ui.draw.shadow
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.DpSize
+import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
+import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -202,6 +211,8 @@ internal fun HandsetPlayerChrome(
     onSeekStart: (Long) -> Unit,
     onSeekDrag: (Long) -> Unit,
     onSeekEnd: () -> Unit,
+    /** DEB-8862 (DEB-8849 FR-4) — the picture of [scrubPos] above the thumb while dragging; null when the ticket has no preview descriptor. */
+    scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)? = null,
 ) {
     val portrait = LocalPortrait.current
     val bottomInsetPx = WindowInsets.safeDrawing.getBottom(LocalDensity.current)
@@ -287,7 +298,7 @@ internal fun HandsetPlayerChrome(
 
             // ── Centred transport ──
             Row(
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier.align(Alignment.Center).handsetStepAside(scrubbing, HANDSET_TRANSPORT_TAG),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (portrait) 26.dp else 40.dp),
             ) {
@@ -299,7 +310,7 @@ internal fun HandsetPlayerChrome(
             // ── Landscape rail: a right-edge column, vertically centred ──
             if (!portrait) {
                 Column(
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp),
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).handsetStepAside(scrubbing, HANDSET_RAIL_TAG),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -315,7 +326,7 @@ internal fun HandsetPlayerChrome(
             ) {
                 if (portrait) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).handsetStepAside(scrubbing, HANDSET_RAIL_TAG),
                         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                     ) {
                         railItems.forEach { HandsetRailButton(it, onClick = { onRail(it) }) }
@@ -326,6 +337,7 @@ internal fun HandsetPlayerChrome(
                         colors = colors, positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
                         scrubbing = scrubbing, scrubPos = scrubPos, isSeeking = seekMomentActive,
                         onSeekStart = onSeekStart, onSeekDrag = onSeekDrag, onSeekEnd = onSeekEnd,
+                        scrubPreview = scrubPreview,
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(hmsLabel(if (scrubbing) scrubPos else positionMs), color = Color.White.copy(0.9f), fontSize = 13.sp, fontFamily = Sora)
@@ -479,6 +491,26 @@ private fun HandsetRailButton(item: HandsetRailItem, onClick: () -> Unit) {
     }
 }
 
+internal const val HANDSET_TRANSPORT_TAG = "handset-transport"
+internal const val HANDSET_RAIL_TAG = "handset-rail"
+internal const val HANDSET_BUBBLE_TAG = "handset-bubble"
+private val HANDSET_BUBBLE_W = 72.dp
+private val HANDSET_TILE_W = 160.dp
+private val HANDSET_TILE_H = 90.dp
+
+/** DEB-8862 — what the test reads: the alpha the stepping-aside controls are being drawn at (compose alpha is not in the semantics tree). */
+internal val HandsetStepAsideAlpha = SemanticsPropertyKey<Float>("HandsetStepAsideAlpha")
+
+/**
+ * DEB-8862 (DEB-8849 FR-4) — while a finger is down on the bar, whatever sits under the tile (the rail, the centre transport) fades out with the
+ * chrome's own 0.2 s and comes back on release; with reduced motion it goes and comes back at once. Every drag, with or without a tile.
+ */
+@Composable
+private fun Modifier.handsetStepAside(scrubbing: Boolean, tag: String): Modifier {
+    val alpha by animateFloatAsState(if (scrubbing) 0f else 1f, if (LocalReducedMotion.current) snap() else tween(200), label = tag)
+    return this.graphicsLayer { this.alpha = alpha }.testTag(tag).semantics { this[HandsetStepAsideAlpha] = alpha }
+}
+
 // ─── Seek bar (FR-R244-9) ─────────────────────────────────────────────────────
 
 @Composable
@@ -493,6 +525,7 @@ private fun HandsetSeekBar(
     onSeekStart: (Long) -> Unit,
     onSeekDrag: (Long) -> Unit,
     onSeekEnd: () -> Unit,
+    scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)?,
 ) {
     val played = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val buffered = if (durationMs > 0) (bufferedMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -513,14 +546,27 @@ private fun HandsetSeekBar(
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val widthDp = maxWidth
-        // Time bubble above the thumb while dragging (no thumbnail — trickplayUrl is always null).
+        // DEB-8862 (DEB-8849 FR-4) — while dragging: the picture of the moment above the thumb, the time bubble under it. A ticket with no
+        // descriptor, or a failed fetch, is the bubble alone — never an empty frame.
         if (scrubbing) {
-            val bubbleW = 64.dp
-            val x = (widthDp * scrubFrac - bubbleW / 2).coerceIn(0.dp, widthDp - bubbleW)
+            val frame = if (durationMs > 0) scrubPreview?.invoke(scrubPos) else null
+            val hasTile = frame != null && frame !is ScrubPreviewFrame.None
+            // The bubble stays centred under the tile at a clamped end, where the thumb runs out from under it.
+            val halfW = if (hasTile) HANDSET_TILE_W / 2 else HANDSET_BUBBLE_W / 2
+            val centre = (widthDp * scrubFrac).coerceIn(halfW, (widthDp - halfW).coerceAtLeast(halfW))
+            if (hasTile) {
+                ScrubPreviewTileOverlay(
+                    colors, frame, scrubFrac, hmsLabel(scrubPos),
+                    tileSize = DpSize(HANDSET_TILE_W, HANDSET_TILE_H), radius = 10.dp, gap = 36.dp, showTime = false,
+                )
+            }
             Box(
-                Modifier.offset(x = x, y = (-30).dp).width(bubbleW).background(Color.White, RoundedCornerShape(8.dp)).padding(vertical = 4.dp),
+                Modifier.offset(x = centre - HANDSET_BUBBLE_W / 2, y = (-30).dp).width(HANDSET_BUBBLE_W)
+                    .background(Color(0xF00A0C13), RoundedCornerShape(9.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(9.dp))
+                    .padding(vertical = 5.dp).testTag(HANDSET_BUBBLE_TAG),
                 contentAlignment = Alignment.Center,
-            ) { Text(hmsLabel(scrubPos), color = Color(0xFF0A0C13), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora) }
+            ) { Text(hmsLabel(scrubPos), color = Color(0xFFF3F4FB), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace) }
         }
         Canvas(
             modifier = Modifier

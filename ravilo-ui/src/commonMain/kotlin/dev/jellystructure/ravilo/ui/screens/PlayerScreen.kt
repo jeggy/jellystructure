@@ -907,6 +907,7 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
 @Composable
 private fun PlayerHandsetChromeHost(s: PlayerScreenState) = with(s) {
     val castController = LocalCast.current
+    val sheets = rememberScrubSheets()   // DEB-8862 (DEB-8849 FR-4) — the same fetch rule as the TV
     HandsetPlayerChrome(
         colors = RaviloTheme.colors, itemTitle = itemTitle, itemKicker = itemKicker,
         logoUrl = inputs.logoUrl, logoInk = inputs.logoInk, seriesName = inputs.seriesName,  // R303
@@ -931,13 +932,17 @@ private fun PlayerHandsetChromeHost(s: PlayerScreenState) = with(s) {
         onSeekStart = { ms -> beginScrubAt(ms) },
         onSeekDrag = { ms -> scrubPos = ms },
         onSeekEnd = { commitScrub() },
+        scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms) } },
     )
 }
 
+/**
+ * DEB-5849 (FR-4, FR-6), DEB-8862 (DEB-8849 FR-4) — the preview sheets of this play, for the TV chrome and the phone's alike: nothing is
+ * fetched until the first scrub step, the decoded sheets are freed when the chrome hides, and a ticket without a descriptor (an older
+ * server, a title with none, a download) draws no tile.
+ */
 @Composable
-private fun PlayerTvChromeHost(s: PlayerScreenState) = with(s) {
-    // DEB-5849 (FR-4, FR-6) — the preview sheets of this play: nothing is fetched until the first scrub step, the decoded sheets are
-    // freed when the chrome hides, and a ticket without a descriptor (an older server, a title with none, a download) draws no tile.
+private fun PlayerScreenState.rememberScrubSheets(): ScrubPreviewSheets<ImageBitmap>? {
     val previews = (sessionState as? PlayerSessionState.Ready)?.ticket?.scrubPreviews
     val sheetScope = rememberCoroutineScope()
     val sheets = remember(previews, store) {
@@ -954,6 +959,12 @@ private fun PlayerTvChromeHost(s: PlayerScreenState) = with(s) {
     DisposableEffect(sheets) { onDispose { sheets?.release() } }
     LaunchedEffect(sheets, chromeVisible) { if (!chromeVisible) sheets?.release() }
     LaunchedEffect(sheets, scrubbing, scrubPos) { if (scrubbing) sheets?.aim(scrubPos) }
+    return sheets
+}
+
+@Composable
+private fun PlayerTvChromeHost(s: PlayerScreenState) = with(s) {
+    val sheets = rememberScrubSheets()
     PlayerChrome(
         scrubPreview    = sheets?.let { h -> { ms -> h.frameAt(ms) } },
         colors          = RaviloTheme.colors,

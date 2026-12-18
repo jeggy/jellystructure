@@ -34,11 +34,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
+import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import kotlin.math.roundToInt
 
@@ -62,6 +65,11 @@ internal fun ScrubPreviewTileOverlay(
     frame: ScrubPreviewFrame<ImageBitmap>,
     fraction: Float,
     timeLabel: String,
+    /** DEB-8862 (DEB-8849 FR-4) — the phone's tile: 160 x 90, radius 10, the caller's own time bubble under it, [gap] above the bar's box. */
+    tileSize: DpSize = DpSize(296.dp, 166.dp),
+    radius: Dp = 12.dp,
+    gap: Dp = 8.dp,
+    showTime: Boolean = true,
 ) {
     if (frame is ScrubPreviewFrame.None) return
     Box(
@@ -69,13 +77,13 @@ internal fun ScrubPreviewTileOverlay(
             val placeable = measurable.measure(Constraints())
             val barWidth = c.maxWidth
             val x = (barWidth * fraction.coerceIn(0f, 1f) - placeable.width / 2f).roundToInt().coerceIn(0, (barWidth - placeable.width).coerceAtLeast(0))
-            layout(0, 0) { placeable.place(x, -placeable.height - 8.dp.roundToPx()) }
+            layout(0, 0) { placeable.place(x, -placeable.height - gap.roundToPx()) }
         },
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val shape = RoundedCornerShape(12.dp)
+            val shape = RoundedCornerShape(radius)
             Box(
-                Modifier.testTag(SCRUB_TILE_TAG).size(296.dp, 166.dp).clip(shape).background(Color(0xFF0A0C13)).border(2.dp, Color.White.copy(alpha = 0.55f), shape),
+                Modifier.testTag(SCRUB_TILE_TAG).size(tileSize).clip(shape).background(Color(0xFF0A0C13)).border(2.dp, Color.White.copy(alpha = 0.55f), shape),
                 contentAlignment = Alignment.Center,
             ) {
                 when (frame) {
@@ -94,16 +102,22 @@ internal fun ScrubPreviewTileOverlay(
                         )
                     }
                     else -> {
-                        val rotation by rememberInfiniteTransition(label = "scrubTile")
-                            .animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "scrubTileRot")
+                        // DEB-8862 — reduced motion draws the arc still.
+                        val rotation = if (LocalReducedMotion.current) 0f else {
+                            val spin by rememberInfiniteTransition(label = "scrubTile")
+                                .animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "scrubTileRot")
+                            spin
+                        }
                         Canvas(Modifier.size(22.dp).testTag(SCRUB_TILE_SPINNER_TAG)) {
                             drawArc(colors.accent, rotation, 270f, false, topLeft = Offset.Zero, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(timeLabel, style = TextStyle(color = Color.White, fontSize = 19.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold))
+            if (showTime) {
+                Spacer(Modifier.height(10.dp))
+                Text(timeLabel, style = TextStyle(color = Color.White, fontSize = 19.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold))
+            }
         }
     }
 }
