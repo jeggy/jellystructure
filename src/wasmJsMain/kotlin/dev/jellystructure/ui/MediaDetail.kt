@@ -4741,14 +4741,14 @@ internal fun flagStripHtml(label: String, languages: List<String?>): String {
     if (tagged.isEmpty()) return ""
     val counts = countFlagStrip(tagged)
     val flags = counts.shown.joinToString("") { cc ->
-        val name = langDisplay(tagged.first { flagCountryFor(it) == cc })
+        val name = langDisplay(tagged.first { flagCountryFor(it) == cc }).esc()
         """<span class="fi fi-$cc" title="$name" aria-label="$name"></span>"""
     }
     val more = if (counts.extra > 0) {
         val shownCc = counts.shown.toSet()
         val names = tagged.filter { flagCountryFor(it) !in shownCc }
             .distinctBy { canonicalLanguage(it) ?: it.lowercase() }
-            .joinToString(", ") { langDisplay(it) }
+            .joinToString(", ") { langDisplay(it) }.esc()
         """<span class="af-more" title="$names">+${counts.extra}</span>"""
     } else ""
     return """<span class="af-label">$label</span><span class="af-row">$flags$more</span>"""
@@ -4758,7 +4758,7 @@ internal fun flagStripHtml(label: String, languages: List<String?>): String {
  * Phase 200 (FR-200-5) — the SUBTITLES equivalent of [audioFlagsHtml], so an operator can see from the
  * pagebar alone whether a title has subtitles at all, same as audio. Unlike audio, an empty subtitle
  * track list is normal (plenty of titles genuinely have none) — no "?" fallback, it just renders
- * nothing, same as [audioFlagsHtml] does for an unmapped-only language set.
+ * nothing. An unmapped-only language set renders a bare `+N` (FR-R239-10), same as [audioFlagsHtml].
  */
 private fun subtitleFlagsHtml(tracks: List<Track>): String {
     val subTracks = tracks.filter { it.kind == TrackKind.SUBTITLE }
