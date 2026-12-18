@@ -33,16 +33,17 @@ internal fun searchRowColumns(cols: Int): Int = cols.coerceAtLeast(2)
  * DEB-8493 (FR-8) — how many of [total] titles the grid draws. A viewer who may request gets one row: [cols] − 1 titles and a
  * *See all titles* cell when there are more titles than columns, until OK on that cell ([expanded]). Everyone else, and a
  * search with a row's worth of titles or fewer, gets all of them. Whatever the request service is doing never enters into it.
+ * DEB-9156 (FR-8a) — the cap is a query's: the empty field's suggestions ([forQuery] false) are drawn whole for every viewer.
  */
-internal fun searchTitlesDrawn(total: Int, cols: Int, mayRequest: Boolean, expanded: Boolean): Int =
-    if (searchTitlesCapped(total, cols, mayRequest, expanded)) searchRowColumns(cols) - 1 else total
+internal fun searchTitlesDrawn(total: Int, cols: Int, mayRequest: Boolean, expanded: Boolean, forQuery: Boolean): Int =
+    if (searchTitlesCapped(total, cols, mayRequest, expanded, forQuery)) searchRowColumns(cols) - 1 else total
 
-internal fun searchTitlesCapped(total: Int, cols: Int, mayRequest: Boolean, expanded: Boolean): Boolean =
-    mayRequest && !expanded && total > searchRowColumns(cols)
+internal fun searchTitlesCapped(total: Int, cols: Int, mayRequest: Boolean, expanded: Boolean, forQuery: Boolean): Boolean =
+    forQuery && mayRequest && !expanded && total > searchRowColumns(cols)
 
 /** DEB-8493 (FR-8) — the count on the *See all titles* cell (`.sa-n`): the titles not drawn; null when the grid is not capped. */
-internal fun searchTitlesHidden(total: Int, cols: Int, mayRequest: Boolean, expanded: Boolean): Int? =
-    if (searchTitlesCapped(total, cols, mayRequest, expanded)) total - (searchRowColumns(cols) - 1) else null
+internal fun searchTitlesHidden(total: Int, cols: Int, mayRequest: Boolean, expanded: Boolean, forQuery: Boolean): Int? =
+    if (searchTitlesCapped(total, cols, mayRequest, expanded, forQuery)) total - (searchRowColumns(cols) - 1) else null
 
 /** DEB-8493 (FR-3) — request tiles in the row: [cols] − 1 at most, and the *See all* cell follows the last one. */
 internal fun searchRequestTilesDrawn(results: Int, cols: Int): Int = minOf(results, searchRowColumns(cols) - 1)

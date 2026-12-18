@@ -77,8 +77,8 @@ class SearchRequestGroupTest {
         poll({ store.state.value }) { it is SearchState.Loaded && it.query == "abc" }
         delay(100)
         assertEquals(0, request.get()); assertEquals(RequestGroup.Off, store.request.value)
-        assertEquals(14, searchTitlesDrawn(14, 6, mayRequest = false, expanded = false), "the whole title list, nothing added")
-        assertNull(searchTitlesHidden(14, 6, mayRequest = false, expanded = false))
+        assertEquals(14, searchTitlesDrawn(14, 6, mayRequest = false, expanded = false, forQuery = true), "the whole title list, nothing added")
+        assertNull(searchTitlesHidden(14, 6, mayRequest = false, expanded = false, forQuery = true))
     }
 
     // ── FR-3 ──────────────────────────────────────────────────────────────────────
@@ -122,15 +122,22 @@ class SearchRequestGroupTest {
 
     // ── FR-8 ──────────────────────────────────────────────────────────────────────
 
+    @Test fun `the empty field's suggestions are drawn whole for a viewer who may request`() {
+        assertEquals(14, searchTitlesDrawn(14, 6, mayRequest = true, expanded = false, forQuery = false))
+        assertNull(searchTitlesHidden(14, 6, mayRequest = true, expanded = false, forQuery = false))
+        assertEquals(5, searchTitlesDrawn(14, 6, mayRequest = true, expanded = false, forQuery = true))
+        assertEquals(9, searchTitlesHidden(14, 6, mayRequest = true, expanded = false, forQuery = true))
+    }
+
     @Test fun `the title row is capped whatever the request call is doing, and the hidden count holds`() {
         // The cap is a function of the titles, the columns and the viewer — never of the request answer.
-        assertEquals(5, searchTitlesDrawn(14, 6, mayRequest = true, expanded = false))
-        assertEquals(9, searchTitlesHidden(14, 6, mayRequest = true, expanded = false))
-        assertEquals(14, searchTitlesDrawn(14, 6, mayRequest = true, expanded = true), "OK on See all titles: the whole grid")
-        assertNull(searchTitlesHidden(14, 6, mayRequest = true, expanded = true))
-        assertEquals(6, searchTitlesDrawn(6, 6, mayRequest = true, expanded = false), "a row's worth: no cell")
-        assertNull(searchTitlesHidden(6, 6, mayRequest = true, expanded = false))
-        assertEquals(2, searchTitlesDrawn(14, 3, mayRequest = true, expanded = false)); assertEquals(12, searchTitlesHidden(14, 3, true, false))
+        assertEquals(5, searchTitlesDrawn(14, 6, mayRequest = true, expanded = false, forQuery = true))
+        assertEquals(9, searchTitlesHidden(14, 6, mayRequest = true, expanded = false, forQuery = true))
+        assertEquals(14, searchTitlesDrawn(14, 6, mayRequest = true, expanded = true, forQuery = true), "OK on See all titles: the whole grid")
+        assertNull(searchTitlesHidden(14, 6, mayRequest = true, expanded = true, forQuery = true))
+        assertEquals(6, searchTitlesDrawn(6, 6, mayRequest = true, expanded = false, forQuery = true), "a row's worth: no cell")
+        assertNull(searchTitlesHidden(6, 6, mayRequest = true, expanded = false, forQuery = true))
+        assertEquals(2, searchTitlesDrawn(14, 3, mayRequest = true, expanded = false, forQuery = true)); assertEquals(12, searchTitlesHidden(14, 3, true, false, forQuery = true))
     }
 
     @Test fun `a new query caps the title row again`() = runBlocking {

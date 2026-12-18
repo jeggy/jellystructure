@@ -524,7 +524,9 @@ fun SearchScreen(
     val firstHiddenFR = remember { FocusRequester() }
     var focusFirstHidden by remember { mutableStateOf(false) }
     // Opened scrolled to the returning tile's row, so it is on screen (and composed) from the first frame.
-    val titleCellsAtOpen = searchTitlesDrawn(items.size, cols, mayRequest, titlesExpanded) + if (searchTitlesCapped(items.size, cols, mayRequest, titlesExpanded)) 1 else 0
+    // DEB-9156 (FR-8a) — only a query's titles are capped; a Loading state keeps a query's results only.
+    val forQuery = (state as? SearchState.Loaded)?.query?.isNotBlank() ?: true
+    val titleCellsAtOpen = searchTitlesDrawn(items.size, cols, mayRequest, titlesExpanded, forQuery) + if (searchTitlesCapped(items.size, cols, mayRequest, titlesExpanded, forQuery)) 1 else 0
     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = when {
         returnIndex != null -> headerItems + returnIndex - returnIndex % cols
         // The Request group's heading is a line of its own after the titles. The group may start below the fold, and a tile that is not
@@ -950,8 +952,8 @@ fun SearchScreen(
         }
         if (gridDrawn) {
             // DEB-8493 (FR-8) — a viewer who may request gets one row of titles and *See all titles*; OK on it draws the whole grid.
-            val titleCells = searchTitlesDrawn(items.size, cols, mayRequest, titlesExpanded)
-            val hiddenTitles = searchTitlesHidden(items.size, cols, mayRequest, titlesExpanded)
+            val titleCells = searchTitlesDrawn(items.size, cols, mayRequest, titlesExpanded, forQuery)
+            val hiddenTitles = searchTitlesHidden(items.size, cols, mayRequest, titlesExpanded, forQuery)
             // DEB-8493 (FR-3) — the Request group is the grid's last lines: a heading, then columns − 1 tiles and *See all*.
             val requestTiles = searchRequestTilesDrawn(requestEntries.size, cols)
             LazyVerticalGrid(
