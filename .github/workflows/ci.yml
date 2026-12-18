@@ -62,6 +62,8 @@ jobs:
         run: ./scripts/check-inline-handlers.sh
       - name: Cast receiver ABR wrapper (309 / R291)
         run: ./scripts/check-receiver-abr.sh
+      - name: Cast receiver sync broadcast never sends a null target (DEB-9165)
+        run: ./scripts/check-receiver-sync-broadcast.sh
       - name: Shared Docker toolchain cache ids
         run: ./scripts/check-docker-cache-ids.sh
       - name: The image build retries a transient registry error and nothing else (DEB-4106)

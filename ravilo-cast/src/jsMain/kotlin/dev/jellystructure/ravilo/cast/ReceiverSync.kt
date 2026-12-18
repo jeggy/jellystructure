@@ -53,8 +53,11 @@ internal class ReceiverSync(private val context: dynamic, private val playerMana
         send(null, SyncMessage.Pos(seq++, pos, now(), state))
     }
 
+    /** [to] null is a broadcast: CAF takes `undefined` for that, and refuses a JS `null` (DEB-9165), as `Receiver.send` does. */
     private fun send(to: String?, m: SyncMessage) {
-        runCatching { context.sendCustomMessage(CAST_SYNC_NAMESPACE, to, JSON.parse<dynamic>(m.encode())) }
+        val target: dynamic = if (to == null) undefined else to
+        runCatching { context.sendCustomMessage(CAST_SYNC_NAMESPACE, target, JSON.parse<dynamic>(m.encode())) }
+            .onFailure { console.warn("Ravilo receiver: sync send failed: ${it.message}") }
     }
 
     private fun onMessage(text: String?, sender: String?) {
