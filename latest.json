@@ -12,7 +12,12 @@
     "linux-aarch64": {
       "name": "ravilo-linux-aarch64-1.82.flatpak",
       "url": "https://github.com/jeggy/jellystructure/releases/download/v1.82/ravilo-linux-aarch64-1.82.flatpak",
-      "size": 71979536
+      "size": 71988776
+    },
+    "linux": {
+      "name": "ravilo-linux-x86_64-1.82.flatpak",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.82/ravilo-linux-x86_64-1.82.flatpak",
+      "size": 75438336
     },
     "mac": {
       "name": "ravilo-mac-1.82.dmg",
