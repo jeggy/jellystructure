@@ -100,7 +100,14 @@ export function fakeCafInitScript() {
         insertItems(items: any[]) {
           if (!sim.hasQueue) return false;
           if (items.some((it: any) => it.itemId != null)) { sim.refusedWithId = (sim.refusedWithId ?? 0) + 1; return false; }   // INVALID_PARAMS
-          for (const it of items) sim.queue.push({ itemId: sim.nextItemId++, media: it.media });
+          // DEB-9130 (FR-9) — CAF applies an insert on its own time: `getItems()` in the same tick does not show it, and a QUEUE_CHANGE
+          // (INSERT, the new ids) follows a few tens of ms later (QA on DEB-9112 saw 20–40 ms on a Chromecast with Google TV).
+          const added = items.map((it: any) => it.media);
+          setTimeout(() => {
+            const ids = added.map((media: any) => { const itemId = sim.nextItemId++; sim.queue.push({ itemId, media }); return itemId; });
+            (w.__castQueueChanges ??= []).push({ changeType: "INSERT", itemIds: ids });
+            fire("QUEUE_CHANGE", { changeType: "INSERT", itemIds: ids });
+          }, sim.insertDelayMs ?? 20);
           return true;
         },
         getCurrentItem() { return sim.queue.find((i: any) => i.itemId === sim.cur) ?? null; },
@@ -117,6 +124,8 @@ export function fakeCafInitScript() {
       if (target) return advance(target, { endedReason: "SKIPPED" });
     },
     stop() { w.__castState = "IDLE"; },
+    // DEB-9130 — CAF's reply to a sender's request: a media status carrying the request's id.
+    sendStatus(senderId: string, requestId: number, includeMedia?: boolean) { (w.__castStatusReplies ??= []).push({ senderId, requestId, includeMedia }); },
   };
   const ctx = {
     getPlayerManager() { return pm; },
@@ -140,7 +149,7 @@ export function fakeCafInitScript() {
     framework: {
       CastReceiverContext: { getInstance: () => ctx },
       messages: {
-        MessageType: { LOAD: "LOAD", EDIT_TRACKS_INFO: "EDIT_TRACKS_INFO", PLAY: "PLAY", PAUSE: "PAUSE", SEEK: "SEEK", QUEUE_UPDATE: "QUEUE_UPDATE", PRELOAD: "PRELOAD" },
+        MessageType: { LOAD: "LOAD", EDIT_TRACKS_INFO: "EDIT_TRACKS_INFO", PLAY: "PLAY", PAUSE: "PAUSE", SEEK: "SEEK", QUEUE_UPDATE: "QUEUE_UPDATE", QUEUE_NEXT: "QUEUE_NEXT", QUEUE_PREV: "QUEUE_PREV", PRELOAD: "PRELOAD" },
         StreamType: { BUFFERED: "BUFFERED" },
         TrackType: { TEXT: "TEXT" },
         TextTrackType: { SUBTITLES: "SUBTITLES", FORCED: "FORCED" },
@@ -183,6 +192,7 @@ export function fakeCafInitScript() {
   };
   w.__castSimIgnoreQueueData = () => { sim.ignoreQueueData = true; };
   w.__castSimStall = () => { sim.stall = true; };
+  w.__castSimInsertDelay = (ms: number) => { sim.insertDelayMs = ms; };
   w.__castSimEnd = async () => {
     const at = sim.queue.findIndex((i: any) => i.itemId === sim.cur);
     const next = sim.hasQueue ? sim.queue[at + 1] : null;
@@ -190,7 +200,7 @@ export function fakeCafInitScript() {
     if (next) { await advance(next, { endedReason: "END_OF_STREAM" }); return; }
     w.__castState = "IDLE"; frame("IDLE", "FINISHED"); fire("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
   };
-  w.__castSimState = () => ({ refusedWithId: sim.refusedWithId ?? 0, frames: sim.frames, queue: sim.queue.map((i: any) => i.media?.contentId), local: sim.local });
+  w.__castSimState = () => ({ refusedWithId: sim.refusedWithId ?? 0, frames: sim.frames, queue: sim.queue.map((i: any) => i.media?.contentId), local: sim.local, queueChanges: w.__castQueueChanges ?? [], statusReplies: w.__castStatusReplies ?? [] });
   w.__castFire = (type: string, ev: any) => { for (const fn of listeners[type] ?? []) fn(ev); return (listeners[type] ?? []).length; };
   // DEB-4994 — a phone's or a Mac's EDIT_TRACKS_INFO, through the receiver's interceptor as CAF routes it. Answers what
   // the interceptor hands back to CAF (the request itself, unchanged) or null.

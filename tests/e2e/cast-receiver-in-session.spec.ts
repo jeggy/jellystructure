@@ -186,8 +186,10 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     await end(page);
     const said = await notes(page);
     const queueLines = said.filter((n) => n.includes("next: queue items="));
-    expect(queueLines[0], said.join("\n")).toMatch(/^next: queue items=2 current=\d+ armed=\d{1,3} held=true$/);   // CAF's own small id for the armed song, read back (never a number the receiver made up)
-    expect(queueLines.some((n) => n.includes("(natural end)") && n.includes("held=true")), queueLines.join("\n")).toBe(true);
+    // DEB-9130 — the arm is not judged in the insert's own tick (CAF applies it later): the arm line says `pending`, and the natural end decides.
+    expect(queueLines[0], said.join("\n")).toMatch(/^next: queue items=1 current=\d+ armed=pending held=pending$/);
+    expect(queueLines.some((n) => /^next: queue items=2 current=\d+ armed=\d{1,3} held=true \(natural end\)$/.test(n)), queueLines.join("\n")).toBe(true);   // CAF's own small id for the armed song, read back (never a number the receiver made up)
+    expect((await page.evaluate(() => (window as any).__castSimState().queueChanges)).length, "CAF sent a QUEUE_CHANGE for the insert").toBeGreaterThan(0);
     // FR-8 — the media session before and after the change, once the new song plays.
     expect(said.filter((n) => n.startsWith("next: mediaSessionId")), said.join("\n")).toContain("next: mediaSessionId before=1 after=1");
   });
@@ -235,6 +237,51 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     expect(said.some((n) => n.includes("next: in session gave up: no LOAD came for the armed song")), said.join("\n")).toBe(true);
     expect(said.some((n) => n.includes("next: new load (error)"))).toBe(true);
     onlyOneAtATime(calls);
+  });
+
+  test("DEB-9130 — an insert that lands late is still found: at a natural end and at a jump, one line per change, one session", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimInsertDelay(60));
+    await load(page);
+    await page.waitForTimeout(20);   // the song is playing and armed, the insert has not landed
+    expect(await page.evaluate(() => (window as any).__castSimState().queue as string[]), "the insert is not visible yet").toHaveLength(1);
+    await settle(page);
+    await end(page);   // A → B at a natural end
+    await command(page, { type: "next" });   // B → C at once: its arm's insert lands 60 ms later, the jump waits for it
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_000 }).toEqual(["Song A", "Song B", "Song C"]);
+    const f = await frames(page);
+    expect(new Set(f.map((x) => x.session)), "one mediaSessionId").toEqual(new Set([1]));
+    expect(f.filter((x) => x.state === "IDLE")).toEqual([]);
+    const said = await notes(page);
+    // FR-5 — exactly one of the two lines per change.
+    expect(said.filter((n) => /next: (in session|new load)/.test(n)).map((n) => n.replace(/.*next: /, "next: ")), said.join("\n")).toEqual(["next: in session song-A → song-B", "next: in session song-B → song-C"]);
+    expect(said.some((n) => /held=true \(natural end\)/.test(n)), said.join("\n")).toBe(true);
+    expect(said.some((n) => /held=true \(jump\)/.test(n)), said.join("\n")).toBe(true);
+    onlyOneAtATime(calls);
+  });
+
+  test("DEB-9130 — an arm taken back before its insert landed leaves one armed item, not two", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimInsertDelay(60));
+    await load(page);
+    await page.waitForTimeout(20);
+    await command(page, { type: "repeat", mode: "one" });   // re-arms (song A again) while B's insert is still in flight
+    await page.waitForTimeout(400);
+    const queue = await page.evaluate(() => (window as any).__castSimState().queue as string[]);
+    expect(queue.filter((c) => c.startsWith("ravilo-next:")), queue.join(", ")).toEqual(["ravilo-next:0:song-A"]);
+  });
+
+  test("DEB-9130 — a sender's QUEUE_NEXT gets its media status reply with its requestId", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openSpeaker(page);
+    await load(page);
+    await settle(page);
+    expect(await page.evaluate(() => (window as any).__castIntercept("QUEUE_NEXT", { requestId: 41, senderId: "sender-1" }))).toBeNull();
+    await settle(page);
+    expect((await page.evaluate(() => (window as any).__castSimState().statusReplies)).map((r: any) => r.requestId)).toEqual([41]);
+    expect((await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B"]);
   });
 
   test("a sender's LOAD still replaces the session, and says so", async ({ page }) => {
