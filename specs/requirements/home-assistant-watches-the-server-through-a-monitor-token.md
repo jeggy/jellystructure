@@ -190,3 +190,81 @@ can see the whole server read-only, plus an HA integration that turns it into a 
 Any change to `/api/remote/**`, `jsk_` keys or `/api/tv/**`; control of any kind through the monitor token; MQTT;
 per-user entities; a dashboard card; HACS; remote-versus-LAN counts. The switch-over of the household's HA from the
 old integration is an estate task (DEB-8526), not a build task.
+
+## Amendment 2026-12-18 (DEB-9176): every Ravilo play, with its user
+
+> Owner, 2026-12-18 (DEB-8526): *"Lets improve it a bunch. We want to have proper overview of each active session and
+> it can be many and have information about which user as well"*
+>
+> Owner decisions on DEB-9176's card, 2026-12-18: **one sensor with a list** (not an entity per device or per user);
+> plays in other Jellyfin apps **stay a number** (FR-7 unchanged); **`now_playing` is retired**; this amendment is
+> adopted.
+
+**Why.** FR-21's `now_playing` showed only the newest Ravilo play, so with two at once its state followed whichever
+began last. On 2026-12-18 it went *an episode → another episode → a film (26 s) → the episode again* in six minutes,
+and nothing showed that two screens were playing. The socket already sends every play with its user (FR-9, FR-14);
+the integration kept only one.
+
+**The API is unchanged.** FR-9's fields and FR-14's frames carry everything below, and the server already lists plays
+newest first. This amendment is integration-only: no backend change, no new wire field, no new event.
+
+- **FR-27 One sensor lists every Ravilo play.** `sensor.jellystructure_sessions` ("Sessions"), on the jellystructure
+  device.
+  - **State:** the number of Ravilo plays, paused included, an int with `state_class: measurement`. It equals
+    `active_sessions`' `ravilo` attribute, and is `0` when nothing plays.
+  - **Attribute `sessions`:** one object per play, **newest first** by `started_at` (FR-13's order), so a row never
+    moves because another row changed. Each object has exactly FR-9's `user`, `device`, `device_kind`, `kind`, `title`,
+    `state`, `progress_pct`, `transcoding` and `started_at`, and nothing else: no `id`, `position_ms` or `duration_ms`.
+    `user` and `device` are cut at 64 characters; `title` stays as sent (at most 200, the backend's `TITLE_MAX`).
+  - **At most 20 rows.** Attribute `more` is how many plays were left out, `0` when none were.
+  - `sessions` and `more` are in `_unrecorded_attributes`.
+- **FR-28 It writes only at FR-14's change points.** The integration writes the sensor at most once per frame it
+  receives (a `batch` is one write), and only when the list it would show differs from the last one written; a
+  `summary`-only frame writes nothing here. The server already sends nothing for a move inside one 5 % step.
+  - **Rate.** A play costs one write per 5 % step plus one per `state`, `title` or `transcoding` change: about one
+    every 66 s for a 22-minute episode, one every 4½ min for a 90-minute film, and one every 9 s for a 3-minute song
+    (the busiest).
+  - **Size per open app.** Each write sends the whole `sessions` attribute to every open app: about 220 B a row,
+    20 rows ≈ 9 KB at worst. Three plays come to about 0.7 KB a write and about 2 KB a minute, roughly 300 times less
+    than the replaced integration's ~10 KB a second.
+  - **Recorder.** One `states` row per write; its recorded attribute set is constant and stored once.
+- **FR-29 `now_playing` is retired.** The entity is no longer created. On setup the integration removes the registry
+  entry whose unique id is `{entry_id}_now_playing`, so it does not linger as *no longer provided*. FR-21's table
+  keeps seven rows: `sessions` takes `now_playing`'s place.
+- **FR-30 An overview from stock cards.** `home-assistant/dashboard/jellystructure.yaml` is one card to paste into a
+  dashboard, made only of stock cards. It is configuration, not a frontend resource: FR-25 holds.
+  - A `grid` of four `tile` cards: `active_sessions`, `transcodes`, `library_scan`, `problem`.
+  - Under it one `markdown` card titled **Playing now**. Per row of `sessions`, two lines: **`user`** · `device`; then
+    a state mark (▶ playing, ⏸ paused, ⏳ buffering), `title` · `progress_pct` % (`live` when it is null), and
+    ` · transcoding` when true.
+  - Then *…and `more` more* when `more` > 0, and *+ N on other Jellyfin apps* when `active_sessions`' `other` > 0.
+    With nothing playing the card reads *Nothing is playing.*
+  - `home-assistant/README.md` shows how to paste it and gives two automation templates:
+    *is X watching*:
+    `{{ state_attr('sensor.jellystructure_sessions','sessions') | selectattr('user','eq','X') | list | count > 0 }}`;
+    *what is on Stue TV*:
+    `{{ state_attr('sensor.jellystructure_sessions','sessions') | selectattr('device','eq','Stue TV') | map(attribute='title') | first | default('nothing') }}`.
+- **FR-21, amended.** *"No entity carries a list, an exact position, or an attribute over 1 KB"* now reads: no entity
+  carries an exact position; the only list is FR-27's `sessions`, unrecorded and at most 20 rows; every other attribute
+  stays ≤ 1 KB.
+- **FR-24 stands.** Still no per-user or per-device entities: an automation asks FR-27's list or listens for FR-23's
+  events. **FR-7 stands:** other Jellyfin clients are `active_sessions`' `other`, a number.
+- *Out of scope*'s "a dashboard card" means a custom card: FR-30's stock-card YAML is in scope.
+- The integration's version becomes **1.1.0**.
+
+### Acceptance, added
+
+9. A snapshot with three plays (one paused, one Live TV, one transcoding) makes `sessions` `3` with three rows,
+   newest first, each with exactly the nine FR-9 keys. (FR-27)
+10. Twenty-five plays give 20 rows and `more` = 5; with every title at 200 characters and every user and device at 64,
+    the serialised attribute stays ≤ 10 KB. (FR-27)
+11. A progress `session_changed` causes exactly one `state_changed` for `sessions`; a `batch` of three changes causes
+    one; a `summary`-only frame causes none. (FR-28)
+12. `sessions` and `more` are in `_unrecorded_attributes`. (FR-27)
+13. Setting up 1.1.0 over a 1.0.0 entry with a `now_playing` registry entry leaves no
+    `sensor.jellystructure_now_playing`, and leaves `active_sessions`' unique id, state and attributes unchanged. (FR-29)
+14. FR-30's markdown template, rendered by HA's template engine against stand-in states for 0 plays, 1 play, and
+    3 plays + 1 other, gives the lines FR-30 names, Live TV's `live` included. (FR-30)
+
+Stand-in data in tests and examples is invented (users `Parent`, `Child`; devices `Stue TV`, `Phone`; titles
+`Example Show · S1E2`, `Example Film`). No library title goes into the repo.
