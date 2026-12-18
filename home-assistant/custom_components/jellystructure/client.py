@@ -13,6 +13,7 @@ import random
 import time
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
 from yarl import URL
@@ -24,8 +25,11 @@ from .const import (
     CLOSE_REVOKED,
     EVENT_SESSION_ENDED,
     EVENT_SESSION_STARTED,
+    IMAGE_BYTES_MAX,
     RESET_AFTER,
+    SESSIONS_MAX_ROWS,
 )
+from .image import ImageCache, ImageNotFound, ImageUnavailable
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,6 +98,11 @@ def cut(value: Any, limit: int = ATTRIBUTE_MAX) -> str:
     return str(value)[:limit]
 
 
+def shown_plays(sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """FR-27 — the plays `sessions` shows: newest first, at most `SESSIONS_MAX_ROWS`. One definition for the sensor and the image view."""
+    return sorted(sessions, key=lambda s: str(s.get("started_at") or ""), reverse=True)[:SESSIONS_MAX_ROWS]
+
+
 class JellystructureClient:
     """Holds the monitor socket and the state it carries. Entities read it and listen for changes."""
 
@@ -113,6 +122,8 @@ class JellystructureClient:
         self._listeners: list[Callable[[], None]] = []
         self._task: asyncio.Task[None] | None = None
         self._ws: aiohttp.ClientWebSocketResponse | None = None
+        # FR-35 — the pictures of the plays, fetched on demand and held in memory only.
+        self.images = ImageCache(self.async_get_image)
 
         self.summary: dict[str, Any] = {}
         # Ravilo plays, newest first.
@@ -281,6 +292,36 @@ class JellystructureClient:
             if isinstance(frame, dict) and frame.get("type") == "snapshot":
                 self._set_connection(True, True)
             self._notify()
+
+    # -- a play's picture ----------------------------------------------------------------------------------------------
+
+    async def async_get_image(self, image_type: str, image_id: str) -> tuple[bytes, str]:
+        """FR-33 — `GET /api/monitor/image/{type}/{id}` with the token in the header and nowhere else.
+
+        404 -> ImageNotFound (so is a body over the cap, or a content type that is not an image); a 429, a 5xx or no answer ->
+        ImageUnavailable, which the view turns into a 503.
+        """
+        url = f"{self.base_url}/api/monitor/image/{quote(image_type, safe='')}/{quote(image_id, safe='')}"
+        try:
+            async with self._session.get(url, headers=_headers(self._token), timeout=REQUEST_TIMEOUT) as resp:
+                if resp.status == 404:
+                    raise ImageNotFound
+                if resp.status == 401:
+                    self._on_auth_failed()
+                    raise ImageUnavailable
+                if resp.status != 200:
+                    raise ImageUnavailable
+                content_type = resp.headers.get("Content-Type", "")
+                if not content_type.startswith("image/") or (resp.content_length or 0) > IMAGE_BYTES_MAX:
+                    raise ImageNotFound
+                body = bytearray()
+                async for chunk in resp.content.iter_chunked(65536):
+                    body += chunk
+                    if len(body) > IMAGE_BYTES_MAX:
+                        raise ImageNotFound
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise ImageUnavailable(str(err)) from err
+        return bytes(body), content_type
 
     # -- detail on demand ----------------------------------------------------------------------------------------------
 

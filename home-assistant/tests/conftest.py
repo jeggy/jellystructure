@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import struct
+import zlib
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
@@ -35,6 +37,22 @@ def make_summary(**over: Any) -> dict[str, Any]:
     return summary
 
 
+def make_png(width: int = 2, height: int = 3, shade: int = 128) -> bytes:
+    """A generated plain greyscale PNG (DEB-9226): a stand-in picture is never one from the library."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    rows = b"".join(b"\x00" + bytes([shade]) * width for _ in range(height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
 def make_session(sid: str, **over: Any) -> dict[str, Any]:
     session: dict[str, Any] = {
         "id": sid,
@@ -47,13 +65,14 @@ def make_session(sid: str, **over: Any) -> dict[str, Any]:
         "progress_pct": 40,
         "transcoding": False,
         "started_at": "2026-12-14T19:00:00Z",
+        "image": None,
     }
     session.update(over)
     return session
 
 
 class FakeJellystructure:
-    """The three monitor routes. The socket sends a snapshot first, as the server does (FR-14)."""
+    """The four monitor routes. The socket sends a snapshot first, as the server does (FR-14)."""
 
     def __init__(self) -> None:
         self.token = TOKEN
@@ -65,6 +84,11 @@ class FakeJellystructure:
         self.http_gets = 0
         self.ws_requests: list[web.Request] = []
         self.refuse_connects = False
+        # FR-33 — `(type, id) -> (bytes, content type)`; what is not here is a 404 `not_playing`.
+        self.images: dict[tuple[str, str], tuple[bytes, str]] = {}
+        self.image_requests: list[dict[str, Any]] = []
+        self.image_status: int | None = None  # answer every picture request with this; -1 drops the connection
+        self.image_gate: asyncio.Event | None = None  # hold picture requests until it is set
         self.server: TestServer | None = None
         self.url = ""
 
@@ -86,6 +110,23 @@ class FakeJellystructure:
             return web.json_response({"error": "monitor_token_invalid"}, status=401)
         detailed = [{**s, **self.details.get(s["id"], {})} for s in self.sessions]
         return web.json_response({"rev": self.summary["rev"], "sessions": detailed, "other_playing": self.summary["other_playing"]})
+
+    async def _image(self, request: web.Request) -> web.Response:
+        self.image_requests.append({"url": str(request.rel_url), "headers": dict(request.headers)})
+        if self.image_gate is not None:
+            await self.image_gate.wait()
+        if not self._authorised(request):
+            return web.json_response({"error": "monitor_token_invalid"}, status=401)
+        if self.image_status == -1:
+            assert request.transport is not None
+            request.transport.close()
+            return web.Response(status=500)
+        if self.image_status is not None:
+            return web.json_response({"error": "x"}, status=self.image_status)
+        found = self.images.get((request.match_info["type"], request.match_info["id"]))
+        if found is None:
+            return web.json_response({"error": "not_playing"}, status=404)
+        return web.Response(body=found[0], headers={"Content-Type": found[1]})
 
     async def _events(self, request: web.Request) -> web.StreamResponse:
         self.ws_requests.append(request)
@@ -110,6 +151,7 @@ class FakeJellystructure:
         app.router.add_get("/api/monitor/summary", self._summary)
         app.router.add_get("/api/monitor/sessions", self._sessions)
         app.router.add_get("/api/monitor/events", self._events)
+        app.router.add_get("/api/monitor/image/{type}/{id}", self._image)
         self.server = TestServer(app)
         await self.server.start_server()
         self.url = str(self.server.make_url("")).rstrip("/")

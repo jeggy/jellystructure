@@ -6,6 +6,8 @@ import logging
 from typing import Any
 
 import voluptuous as vol
+from datetime import timedelta
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
@@ -14,16 +16,20 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .client import CannotConnect, InvalidAuth, JellystructureClient
 from .const import ATTR_CONFIG_ENTRY_ID, CONF_TOKEN, CONF_URL, DOMAIN, SERVICE_GET_SESSIONS
+from .image import JellystructureImageView, shown_images
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
-# FR-25 — no frontend resource: no Lovelace resource, card or static path is registered anywhere in this integration.
+# FR-25 (amended by DEB-9226 FR-35) — no frontend resource: no Lovelace resource, card or static path is registered anywhere in this
+# integration. Its only HTTP surface is the one authenticated picture view, registered once.
+_VIEW_REGISTERED = f"{DOMAIN}_image_view"
 
 type JellystructureConfigEntry = ConfigEntry[JellystructureClient]
 
@@ -79,6 +85,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: JellystructureConfigEntr
         on_auth_failed=lambda: entry.async_start_reauth(hass),
     )
     entry.runtime_data = client
+
+    # FR-35 — one view for every entry of the domain, registered once.
+    if not hass.data.get(_VIEW_REGISTERED):
+        hass.http.register_view(JellystructureImageView())
+        hass.data[_VIEW_REGISTERED] = True
+
+    def sync_images(*_: Any) -> None:
+        # A picture is dropped 10 minutes after its row leaves `sessions`; the minute sweep covers a server that goes quiet.
+        client.images.sync(set(shown_images(entry.entry_id, client.sessions)))
+
+    entry.async_on_unload(client.add_listener(sync_images))
+    entry.async_on_unload(async_track_time_interval(hass, sync_images, timedelta(minutes=1)))
 
     def keep_device_model() -> None:
         # The device's model is the server version, which moves when the server is upgraded.

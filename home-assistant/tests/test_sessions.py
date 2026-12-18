@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 from typing import Any
 
 import yaml
@@ -19,7 +20,7 @@ from .conftest import TOKEN, FakeJellystructure, make_session, make_summary, wai
 
 SESSIONS = "sensor.jellystructure_sessions"
 ACTIVE = "sensor.jellystructure_active_sessions"
-NINE = {"user", "device", "device_kind", "kind", "title", "state", "progress_pct", "transcoding", "started_at"}
+TEN = {"user", "device", "device_kind", "kind", "title", "state", "progress_pct", "transcoding", "started_at", "image"}
 DASHBOARD = pathlib.Path(__file__).resolve().parent.parent / "dashboard" / "jellystructure.yaml"
 
 
@@ -41,14 +42,14 @@ def three() -> list[dict[str, Any]]:
     ]
 
 
-async def test_three_plays_newest_first_with_exactly_the_nine_keys(hass: HomeAssistant, fake: FakeJellystructure, entry) -> None:
+async def test_three_plays_newest_first_with_exactly_the_ten_keys(hass: HomeAssistant, fake: FakeJellystructure, entry) -> None:
     # The snapshot's order is NOT newest first here: the sensor sorts by `started_at` itself.
     fake.sessions = three()
     await fake.drop(1012)
     await wait_for(lambda: hass.states.get(SESSIONS).state == "3")
     a = attrs(hass)
     assert [r["title"] for r in a["sessions"]] == ["Example Film", "Example Channel", "Example Show · S1E2"]
-    assert all(set(r) == NINE for r in a["sessions"])
+    assert all(set(r) == TEN for r in a["sessions"])
     assert a["more"] == 0
     assert a["state_class"] == "measurement"
     paused, live, transcoding = a["sessions"]
@@ -61,7 +62,7 @@ async def test_a_play_that_started_later_goes_first_after_a_reconnect(hass: Home
     assert attrs(hass)["sessions"][0]["title"] == "Example Film"
 
 
-async def test_twenty_five_plays_give_twenty_rows_within_ten_kilobytes(hass: HomeAssistant, fake: FakeJellystructure, entry) -> None:
+async def test_twenty_five_plays_give_twenty_rows_within_eighteen_kilobytes(hass: HomeAssistant, fake: FakeJellystructure, entry) -> None:
     long = "x" * 200
     fake.sessions = [play(f"p{n}", n, user="U" * 80, device="D" * 80, title=long) for n in range(25)]
     await fake.drop(1012)
@@ -70,7 +71,7 @@ async def test_twenty_five_plays_give_twenty_rows_within_ten_kilobytes(hass: Hom
     assert len(a["sessions"]) == 20 and a["more"] == 5
     assert a["sessions"][0]["started_at"] == "2026-12-14T19:24:00Z"
     assert all(len(r["user"]) == 64 and len(r["device"]) == 64 and r["title"] == long for r in a["sessions"])
-    assert len(json.dumps({"sessions": a["sessions"], "more": a["more"]})) <= 10_240
+    assert len(json.dumps({"sessions": a["sessions"], "more": a["more"]})) <= 18_432
 
 
 async def test_it_writes_only_when_the_shown_list_changes(hass: HomeAssistant, fake: FakeJellystructure, entry) -> None:
@@ -172,7 +173,7 @@ def stand_in(hass: HomeAssistant, rows: list[dict[str, Any]], more: int = 0, oth
 def row(user: str, device: str, title: str, state: str = "playing", pct: int | None = 40, transcoding: bool = False) -> dict[str, Any]:
     return {
         "user": user, "device": device, "device_kind": "tv", "kind": "episode", "title": title, "state": state,
-        "progress_pct": pct, "transcoding": transcoding, "started_at": "2026-12-14T19:00:00Z",
+        "progress_pct": pct, "transcoding": transcoding, "started_at": "2026-12-14T19:00:00Z", "image": None,
     }
 
 
@@ -187,7 +188,14 @@ async def test_the_overview_with_nothing_playing(hass: HomeAssistant) -> None:
 
 async def test_the_overview_with_one_play(hass: HomeAssistant) -> None:
     stand_in(hass, [row("Parent", "Stue TV", "Example Show · S1E2")])
-    assert (await render(hass)).strip() == "**Parent** · Stue TV\\\n▶ Example Show · S1E2 · 40 %"
+    assert (await render(hass)).strip() == "\n".join(
+        [
+            "<table>",
+            '<tr><td><ha-icon icon="mdi:television-classic"></ha-icon></td>',
+            "<td><b>Parent</b> · Stue TV<br>▶ Example Show · S1E2 · 40 %</td></tr>",
+            "</table>",
+        ]
+    )
 
 
 async def test_the_overview_with_three_plays_and_one_other(hass: HomeAssistant) -> None:
@@ -201,22 +209,45 @@ async def test_the_overview_with_three_plays_and_one_other(hass: HomeAssistant) 
         more=2,
         other=1,
     )
-    assert (await render(hass)).strip() == "\n".join(
-        [
-            "**Parent** · Stue TV\\",
-            "▶ Example Show · S1E2 · 40 % · transcoding",
-            "",
-            "**Child** · Phone\\",
-            "⏸ Example Film · 10 %",
-            "",
-            "**Parent** · Stue TV\\",
-            "⏳ Example Channel · live",
-            "",
-            "…and 2 more",
-            "",
-            "\\+ 1 on other Jellyfin apps",
-        ]
-    )
+    # FR-37 — FR-30's two lines are unchanged: only the markup around them moved into a table.
+    out = await render(hass)
+    assert [m for m in re.findall(r"<td><b>(.*?)</td></tr>", out)] == [
+        "Parent</b> · Stue TV<br>▶ Example Show · S1E2 · 40 % · transcoding",
+        "Child</b> · Phone<br>⏸ Example Film · 10 %",
+        "Parent</b> · Stue TV<br>⏳ Example Channel · live",
+    ]
+    assert out.strip().endswith("</table>\n\n…and 2 more\n\n\\+ 1 on other Jellyfin apps")
+
+
+# -- FR-37, acceptance 22: the picture, or the kind's icon ---------------------------------------------------------------
+
+ICONS = {
+    "movie": "mdi:movie",
+    "episode": "mdi:television-classic",
+    "music": "mdi:music",
+    "audiobook": "mdi:book-open-variant",
+    "live_tv": "mdi:television",
+    "other": "mdi:play-circle",
+}
+
+
+async def test_a_row_with_a_picture_shows_the_img_and_one_without_shows_its_kinds_icon(hass: HomeAssistant) -> None:
+    signed = "/api/jellystructure/image/entry1/0123456789abcdef?authSig=eyJhbGciOi.payload.sig"
+    with_picture = {**row("Parent", "Stue TV", "Example Show · S1E2"), "image": signed}
+    stand_in(hass, [with_picture, *[{**row("Child", "Phone", f"Title {kind}"), "kind": kind} for kind in ICONS]])
+    out = await render(hass)
+    cells = re.findall(r"<tr><td>(.*?)</td>\n<td>", out)
+    assert cells[0] == f'<img src="{signed}" width="48">'
+    assert cells[1:] == [f'<ha-icon icon="{icon}"></ha-icon>' for icon in ICONS.values()]
+    # A kind the card does not know, and a row an older integration wrote with no `image` at all, get the generic icon.
+    stand_in(hass, [{k: v for k, v in {**row("A", "B", "T"), "kind": "podcast"}.items() if k != "image"}])
+    assert '<ha-icon icon="mdi:play-circle"></ha-icon>' in await render(hass)
+
+
+async def test_a_title_is_escaped_so_the_library_cannot_write_markup_into_the_card(hass: HomeAssistant) -> None:
+    stand_in(hass, [row("<b>U</b>", "D&D", "<script>alert(1)</script>")])
+    out = await render(hass)
+    assert "<script>" not in out and "&lt;script&gt;" in out and "D&amp;D" in out
 
 
 async def test_the_overview_survives_an_unavailable_sensor(hass: HomeAssistant) -> None:

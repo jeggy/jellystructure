@@ -1,4 +1,4 @@
-# DEB-9176 (FR-30) — one card to paste into a dashboard: Edit dashboard ▸ Add card ▸ Manual. Stock cards only; no resource.
+# DEB-9176 (FR-30), DEB-9226 (FR-37) — one card to paste into a dashboard: Edit dashboard ▸ Add card ▸ Manual. Stock cards only; no resource.
 type: vertical-stack
 cards:
   - type: grid
@@ -24,16 +24,17 @@ cards:
       {%- set more = state_attr('sensor.jellystructure_sessions', 'more') or 0 -%}
       {%- set other = state_attr('sensor.jellystructure_active_sessions', 'other') or 0 -%}
       {%- set marks = {'playing': '▶', 'paused': '⏸', 'buffering': '⏳'} -%}
+      {%- set icons = {'movie': 'mdi:movie', 'episode': 'mdi:television-classic', 'music': 'mdi:music', 'audiobook': 'mdi:book-open-variant', 'live_tv': 'mdi:television', 'other': 'mdi:play-circle'} -%}
       {%- if rows | count == 0 -%}
       Nothing is playing.
+      {%- else -%}
+      <table>
+      {%- for p in rows %}
+      <tr><td>{% if p['image'] %}<img src="{{ p['image'] }}" width="48">{% else %}<ha-icon icon="{{ icons.get(p['kind'], 'mdi:play-circle') }}"></ha-icon>{% endif %}</td>
+      <td><b>{{ p['user'] | e }}</b> · {{ p['device'] | e }}<br>{{ marks.get(p['state'], '▶') }} {{ p['title'] | e }} · {{ 'live' if p['progress_pct'] is none else p['progress_pct'] ~ ' %' }}{{ ' · transcoding' if p['transcoding'] else '' }}</td></tr>
+      {%- endfor %}
+      </table>
       {%- endif -%}
-      {%- for p in rows -%}
-      {%- if not loop.first %}
-
-      {% endif -%}
-      **{{ p['user'] }}** · {{ p['device'] }}\
-      {{ marks.get(p['state'], '▶') }} {{ p['title'] }} · {{ 'live' if p['progress_pct'] is none else p['progress_pct'] ~ ' %' }}{{ ' · transcoding' if p['transcoding'] else '' }}
-      {%- endfor -%}
       {%- if more | int(0) > 0 %}
 
       …and {{ more }} more

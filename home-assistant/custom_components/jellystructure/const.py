@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 DOMAIN = "jellystructure"
 
 CONF_URL = "url"
@@ -32,3 +34,15 @@ ATTRIBUTE_MAX = 255
 # FR-27 — the one list an entity carries: at most this many rows, `user` and `device` cut at this length.
 SESSIONS_MAX_ROWS = 20
 SESSIONS_NAME_MAX = 64
+
+# FR-35 — the one HTTP surface: an authenticated view that serves a play's picture to the dashboard.
+IMAGE_VIEW_URL = "/api/jellystructure/image/{entry_id}/{key}"
+IMAGE_PATH = "/api/jellystructure/image"
+IMAGE_CACHE_MAX = 40
+IMAGE_BYTES_MAX = 512 * 1024
+IMAGE_KEEP_AFTER_LEAVING = 600  # seconds a picture stays after its row left `sessions`
+IMAGE_BROWSER_MAX_AGE = 3600
+
+# FR-36 — each row's path is signed for an hour, and re-signed (all rows, one write) when the earliest has under 10 minutes left.
+IMAGE_SIGN_FOR = timedelta(hours=1)
+IMAGE_RESIGN_BELOW = timedelta(minutes=10)

@@ -24,7 +24,7 @@ One device, **jellystructure**, whose model is the server version.
 | `sensor.jellystructure_active_sessions` | plays running now, paused included; attributes `ravilo`, `other`, `paused` |
 | `sensor.jellystructure_transcodes` | plays being transcoded |
 | `sensor.jellystructure_clients` | devices seen in the last 10 minutes |
-| `sensor.jellystructure_sessions` | Ravilo plays running now, paused included; attribute `sessions` lists them newest first (`user`, `device`, `device_kind`, `kind`, `title`, `state`, `progress_pct`, `transcoding`, `started_at`), at most 20, and `more` counts the rest. Neither is recorded |
+| `sensor.jellystructure_sessions` | Ravilo plays running now, paused included; attribute `sessions` lists them newest first (`user`, `device`, `device_kind`, `kind`, `title`, `state`, `progress_pct`, `transcoding`, `started_at`, `image`), at most 20, and `more` counts the rest. Neither is recorded |
 | `binary_sensor.jellystructure_library_scan` | on while a scan runs; attribute `step` |
 | `binary_sensor.jellystructure_problem` | on when the server is `degraded` or `down` |
 | `binary_sensor.jellystructure_connected` | the socket is up (diagnostic) |
@@ -43,16 +43,24 @@ clients are only counted: never a user, device or title.
 server restarted) fires the ones that started or ended in between; the first snapshot after Home Assistant starts fires
 nothing for plays already running.
 
-No Lovelace resource, card or static path is added.
+**Pictures (1.2.0).** Each row's `image` is a path signed by Home Assistant for an hour, `/api/jellystructure/image/…?authSig=…`, or `null`
+when the play has no picture (a film's or series' poster, an album or book cover, a channel's logo). The integration registers one
+authenticated HTTP view for it, the only one it adds, and fetches a picture from jellystructure only when something asks for it, with the
+monitor token in a header (`GET /api/monitor/image/{type}/{id}`, which serves only what plays now). Pictures are kept in memory only
+(40 at most, none over 512 KB, each dropped 10 minutes after its play leaves), nothing is written to disk or the recorder, and the
+browser never learns jellystructure's address or the token. A signature lasts an hour and is renewed, all rows in one write, when
+10 minutes of it are left; a leaked URL shows one thumbnail for at most an hour. Home Assistant's own sign-in is what protects the view,
+so the picture loads wherever the HA app loads, on your network or off it. No Lovelace resource, card or static path is added.
 
 **Write rate and size.** `sessions` is written only when the list it shows changes: once per 5 % step of a play and once per
 change of state, title or transcoding, and a `summary`-only frame writes nothing. That is about one write a minute for an
-episode and one every 9 s for a short song. Three plays are about 0.7 KB a write; 20 plays are at most about 9 KB.
+episode and one every 9 s for a short song. Three plays are about 1.1 KB a write; 20 plays are at most about 18 KB. A renewal of the signatures is one extra write about every 50 minutes while something plays, and none when idle.
 
 ## Dashboard
 
 [`dashboard/jellystructure.yaml`](dashboard/jellystructure.yaml) is one card made only of stock cards (four tiles and a
-*Playing now* list: who watches what, where, how far on, and whether it transcodes). Open the dashboard, **Edit dashboard ▸
+*Playing now* table: the picture, 48 px wide (the kind's icon when there is none), then who watches what, where, how far on, and
+whether it transcodes). Open the dashboard, **Edit dashboard ▸
 Add card ▸ Manual**, and paste the file's contents. No resource is installed.
 
 ## Automations

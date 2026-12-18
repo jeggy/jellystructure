@@ -10,9 +10,9 @@ from homeassistant.core import HomeAssistant
 from . import JellystructureConfigEntry
 from .const import CONF_TOKEN, CONF_URL
 
-# Users and titles are the household's; a device name names whose it is, so it goes too.
+# Users and titles are the household's; a device name names whose it is, so it goes too; an `image` names an item by its id.
 TO_REDACT_ENTRY = {CONF_TOKEN, CONF_URL}
-TO_REDACT_SESSION = {"user", "title", "device"}
+TO_REDACT_SESSION = {"user", "title", "device", "image"}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: JellystructureConfigEntry) -> dict[str, Any]:
