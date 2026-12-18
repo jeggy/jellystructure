@@ -212,6 +212,17 @@
     .set-switch-track::after { content: ""; position: absolute; top: 8px; left: 8px; width: 40px; height: 40px; border-radius: 50%; background: #fff; }
     .set-switch.on .set-switch-track { background: #7b6ef0; }
     .set-switch.on .set-switch-track::after { left: 64px; }
+    /* DEB-8928 (FR-5a, design round 2026-12-17-still-watching-count) — the still-watching count: one focus target shaped like the switch row, the label and
+       a round − key, the number and a round + key. The ring is the ::after layer every target here uses; the key just pressed fills for 200 ms (a plain class toggle, so a cut and never a fade). */
+    .set-count { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 1600px; font-size: 30px; padding: 32px 32px 32px 40px; margin: 0 0 12px; border-radius: 20px; background: rgba(255,255,255,.08); color: #F3F4FB; }
+    .set-count.focused { background: rgba(255,255,255,.16); }
+    .set-count-step { display: flex; align-items: center; flex: none; }
+    .set-count-key { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.08); color: #AEB4CB; display: flex; align-items: center; justify-content: center; }
+    .set-count-key svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+    .set-count-num { min-width: 80px; margin: 0 8px; text-align: center; font-size: 36px; font-weight: 600; }
+    .set-count.focused .set-count-key { background: rgba(255,255,255,.16); color: #F3F4FB; }
+    .set-count .set-count-key.pressed { background: #7b6ef0; color: #fff; }
+    .set-count .set-count-key.disabled { background: transparent; box-shadow: inset 0 0 0 2px rgba(255,255,255,.12); color: rgba(174,180,203,.34); }
     #set-server-address { font-size: 26px; margin-bottom: 14px; }
     #set-server-note, #set-still-watching-sub { font-size: 24px; color: #6B7290; }
     .set-version { font-size: 26px; margin-bottom: 16px; }
@@ -357,12 +368,12 @@
     .detail-ep-toggle::after { border-radius: 20px; }
     /* Buttons, settings choices and the avatar keep their own look (a 4 px ring just outside, and the primary's accent fill), and the same rule:
        the ring is an ::after layer and the primary's fill an ::before layer under its label, each shown by a 200 ms opacity fade, nothing else moves. */
-    .detail-btn, .set-choice, .set-switch, #nav-profile { position: relative; z-index: 0; }
-    .detail-btn::after, .set-choice::after, .set-switch::after, #nav-profile::after { content: ""; position: absolute; top: -4px; right: -4px; bottom: -4px; left: -4px;
+    .detail-btn, .set-choice, .set-switch, .set-count, #nav-profile { position: relative; z-index: 0; }
+    .detail-btn::after, .set-choice::after, .set-switch::after, .set-count::after, #nav-profile::after { content: ""; position: absolute; top: -4px; right: -4px; bottom: -4px; left: -4px;
       border-radius: inherit; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 4px #8e82ff; transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
     .detail-btn.primary::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit; background: #7b6ef0; opacity: 0;
       transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
-    .detail-btn.focused::after, .set-choice.focused::after, .set-switch.focused::after, #nav-profile.focused::after, .detail-btn.primary.focused::before { opacity: 1; }
+    .detail-btn.focused::after, .set-choice.focused::after, .set-switch.focused::after, .set-count.focused::after, #nav-profile.focused::after, .detail-btn.primary.focused::before { opacity: 1; }
     .home-tile.focused .tile-frame::after, .home-tile.focused .tile-see-all::after, .home-channel.focused::after, .detail-ep.focused::after,
     .detail-face.focused::after, .detail-synopsis.focused::after, .detail-ep-toggle.focused::after { opacity: 1; }
     .hero-logo { display: block; max-width: 600px; max-height: 160px; object-fit: contain; object-position: left bottom; }

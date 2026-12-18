@@ -119,7 +119,7 @@ test("Change server opens setup prefilled; the same address keeps every profile 
   await boot(page, [viewer("one", "One"), viewer("two", "Two")]);
   await openSettings(page);
   await expect(page.locator("#set-server-note")).toHaveText("A new address signs every profile out.");
-  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");   // past Autoplay and the still-watching choice (DEB-5621 FR-11, DEB-8666 FR-5)
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");   // past Autoplay, the still-watching switch and its count (DEB-5621 FR-11, DEB-8928 FR-5a)
   await expect(page.locator("#shell .shell-target.focused")).toHaveAttribute("id", "set-change-server");
   await page.keyboard.press("Enter");
   await expect(page.locator("#setup")).toHaveClass(/\bon\b/);
@@ -139,7 +139,7 @@ test("a new address signs every profile out (DEB-4663 FR-11)", async ({ page }) 
     : route.abort());
   await boot(page, [viewer("one", "One"), viewer("two", "Two")]);
   await openSettings(page);
-  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");   // past Autoplay and the still-watching choice (DEB-5621 FR-11, DEB-8666 FR-5)
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");   // past Autoplay, the still-watching switch and its count (DEB-5621 FR-11, DEB-8928 FR-5a)
   await page.keyboard.press("Enter");
   await expect(page.locator("#setup")).toHaveClass(/\bon\b/);
   await page.locator("#setupHost").fill(other);
@@ -182,7 +182,9 @@ test.describe("Playback switch (DEB-5621 FR-11, DEB-6479)", () => {
     await page.keyboard.press("ArrowDown");
     await focusedId(page).toHaveAttribute("id", "set-autoplay-next");
     await page.keyboard.press("ArrowDown");
-    await focusedId(page).toHaveAttribute("id", "set-still-watching-10");   // DEB-8666 (FR-5) — the selected choice
+    await focusedId(page).toHaveAttribute("id", "set-still-watching");   // DEB-8928 (FR-5a) — the switch, then the count, then Server
+    await page.keyboard.press("ArrowDown");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-count");
     await page.keyboard.press("ArrowDown");
     await focusedId(page).toHaveAttribute("id", "set-change-server");
   });
@@ -218,8 +220,8 @@ test.describe("Playback switch (DEB-5621 FR-11, DEB-6479)", () => {
   });
 });
 
-// DEB-8666 (FR-5, acceptance 2, 7): Settings ▸ Playback — Ask if I'm still watching: Off · 3 · 5 · 10 under Autoplay.
-test.describe("Still-watching choice (DEB-8666 FR-5)", () => {
+// DEB-8928 (FR-5a, acceptance 7, 9): Settings ▸ Playback — Ask if I'm still watching: a switch, and under it a − n + count.
+test.describe("Still-watching switch and count (DEB-8928 FR-5a)", () => {
   type Put = Record<string, unknown>;
 
   async function withConfig(page: Page, config: object, failWrites = false) {
@@ -234,67 +236,166 @@ test.describe("Still-watching choice (DEB-8666 FR-5)", () => {
   }
 
   const focusedId = (page: Page) => expect(page.locator("#shell .shell-target.focused"));
+  const num = (page: Page) => page.locator("#set-still-watching-count .set-count-num");
 
-  test("four choices under Autoplay, the config's value selected, shown with Autoplay off too", async ({ page }) => {
-    await withConfig(page, { autoplay_next: false, still_watching_episodes: 3 });
+  /** Settings open, focus on the count (Down ×3 from the language row: Autoplay, the switch, the count). */
+  async function onCount(page: Page, config: object, failWrites = false) {
+    const puts = await withConfig(page, config, failWrites);
     await boot(page);
     await openSettings(page);
-    await expect(page.locator("#set-still-watching-title")).toHaveText("Ask if I'm still watching");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-count");
+    return puts;
+  }
+
+  test("a switch and the count under it; the old four choices are gone; the line sits under the row", async ({ page }) => {
+    await withConfig(page, { autoplay_next: false, still_watching_episodes: 7 });
+    await boot(page);
+    await openSettings(page);
+    await expect(page.locator("#set-still-watching")).toContainText("Ask if I'm still watching");
+    await expect(page.locator("#set-still-watching")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("#set-still-watching-count")).toContainText("Episodes before asking");
+    await expect(num(page)).toHaveText("7");
+    await expect(page.locator("#set-still-watching-count")).toHaveAttribute("aria-valuenow", "7");
     await expect(page.locator("#set-still-watching-sub")).toHaveText("After this many episodes in a row, if nobody touches anything.");
-    await expect(page.locator(".set-choice[data-row=still]")).toHaveText(["Off", "3", "5", "10"]);
-    await expect(page.locator("#set-still-watching-3")).toHaveClass(/\bcur\b/);
-    await expect(page.locator("#set-still-watching-10")).not.toHaveClass(/\bcur\b/);
+    await expect(page.locator(".set-choice[data-row=still]")).toHaveCount(0);
+    await expect(page.locator("#set-still-watching-title")).toHaveCount(0);
   });
 
-  test("Down from Autoplay lands on the selected choice, Left and Right move along, Down leaves for Change server", async ({ page }) => {
+  test("the chain: Autoplay, the switch, the count, Server; Up walks back and Up from Server lands on the count", async ({ page }) => {
     await withConfig(page, { autoplay_next: true, still_watching_episodes: 5 });
     await boot(page);
     await openSettings(page);
-    await page.keyboard.press("ArrowDown");
-    await focusedId(page).toHaveAttribute("id", "set-autoplay-next");
-    await page.keyboard.press("ArrowDown");
-    await focusedId(page).toHaveAttribute("id", "set-still-watching-5");
-    await page.keyboard.press("ArrowLeft");
-    await focusedId(page).toHaveAttribute("id", "set-still-watching-3");
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await focusedId(page).toHaveAttribute("id", "set-still-watching-10");
-    await page.keyboard.press("ArrowUp");
-    await focusedId(page).toHaveAttribute("id", "set-autoplay-next");
-    await page.keyboard.press("ArrowDown");
-    await focusedId(page).toHaveAttribute("id", "set-still-watching-5");
-    await page.keyboard.press("ArrowDown");
-    await focusedId(page).toHaveAttribute("id", "set-change-server");
+    for (const id of ["set-autoplay-next", "set-still-watching", "set-still-watching-count", "set-change-server"]) {
+      await page.keyboard.press("ArrowDown");
+      await focusedId(page).toHaveAttribute("id", id);
+    }
+    for (const id of ["set-still-watching-count", "set-still-watching", "set-autoplay-next"]) {
+      await page.keyboard.press("ArrowUp");
+      await focusedId(page).toHaveAttribute("id", id);
+    }
   });
 
-  test("OK on a choice selects it at once and sends one PUT carrying only still_watching_episodes", async ({ page }) => {
-    const puts = await withConfig(page, { autoplay_next: true, still_watching_episodes: 10 });
+  test("Right ×7 from 10 sends one PUT of 17, one second after the last step", async ({ page }) => {
+    const puts = await onCount(page, { autoplay_next: true, still_watching_episodes: 10 });
+    for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowRight");
+    await expect(num(page)).toHaveText("17");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-count");   // Left and Right step; they never move focus
+    expect(puts).toEqual([]);                                                 // nothing yet: the write waits for the run to end
+    await expect.poll(() => puts, { timeout: 5000 }).toEqual([{ still_watching_episodes: 17 }]);
+    await page.waitForTimeout(1500);
+    expect(puts).toHaveLength(1);
+  });
+
+  test("leaving the count writes the run at once", async ({ page }) => {
+    const puts = await onCount(page, { autoplay_next: true, still_watching_episodes: 10 });
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowDown");
+    await focusedId(page).toHaveAttribute("id", "set-change-server");
+    await expect.poll(() => puts, { timeout: 500 }).toEqual([{ still_watching_episodes: 8 }]);
+  });
+
+  test("the ends hold: 1 never wraps and its key is drawn disabled", async ({ page }) => {
+    const puts = await onCount(page, { autoplay_next: true, still_watching_episodes: 1 });
+    await expect(page.locator("#set-still-watching-count .set-count-key[data-step='-1']")).toHaveClass(/\bdisabled\b/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(num(page)).toHaveText("1");
+    await page.waitForTimeout(1500);
+    expect(puts).toEqual([]);   // a step that did not move writes nothing
+    await page.keyboard.press("ArrowRight");
+    await expect(num(page)).toHaveText("2");
+    await expect(page.locator("#set-still-watching-count .set-count-key[data-step='-1']")).not.toHaveClass(/\bdisabled\b/);
+  });
+
+  test("99 stops at 99", async ({ page }) => {
+    await onCount(page, { autoplay_next: true, still_watching_episodes: 98 });
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(num(page)).toHaveText("99");
+    await expect(page.locator("#set-still-watching-count .set-count-key[data-step='1']")).toHaveClass(/\bdisabled\b/);
+  });
+
+  test("the digit keys type: 1 then 5 within 1.5 s is 15, a third digit starts again, 0 alone is ignored (acceptance 9)", async ({ page }) => {
+    const puts = await onCount(page, { autoplay_next: true, still_watching_episodes: 10 });
+    await page.keyboard.press("1");
+    await expect(num(page)).toHaveText("1");
+    await page.keyboard.press("5");
+    await expect(num(page)).toHaveText("15");
+    await page.keyboard.press("7");   // a third digit starts again
+    await expect(num(page)).toHaveText("7");
+    await page.keyboard.press("0");   // 7 then 0 inside the window is 70
+    await expect(num(page)).toHaveText("70");
+    await expect.poll(() => puts, { timeout: 5000 }).toEqual([{ still_watching_episodes: 70 }]);   // one run, one write
+    await page.waitForTimeout(1700);  // past the window
+    await page.keyboard.press("0");   // a lone 0 is not a count: Off is the switch
+    await expect(num(page)).toHaveText("70");
+    await page.waitForTimeout(1300);
+    expect(puts).toHaveLength(1);
+    await page.keyboard.press("4");
+    await page.keyboard.press("2");
+    await expect(num(page)).toHaveText("42");
+    await expect.poll(() => puts, { timeout: 5000 }).toEqual([{ still_watching_episodes: 70 }, { still_watching_episodes: 42 }]);
+  });
+
+  test("OK on the count does nothing more", async ({ page }) => {
+    const puts = await onCount(page, { autoplay_next: true, still_watching_episodes: 10 });
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1300);
+    expect(puts).toEqual([]);
+    await focusedId(page).toHaveAttribute("id", "set-still-watching-count");
+    await expect(num(page)).toHaveText("10");
+  });
+
+  test("a refused write puts back the number from before the run", async ({ page }) => {
+    const puts = await onCount(page, { autoplay_next: true, still_watching_episodes: 10 }, true);
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+    await expect(num(page)).toHaveText("13");
+    await expect.poll(() => puts, { timeout: 5000 }).toEqual([{ still_watching_episodes: 13 }]);
+    await expect(num(page)).toHaveText("10");
+  });
+
+  test("the switch off is one gesture and one PUT of 0, and the count is gone; Down from the switch reaches Server", async ({ page }) => {
+    const puts = await withConfig(page, { autoplay_next: true, still_watching_episodes: 10, still_watching_default: 10 });
     await boot(page);
     await openSettings(page);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ArrowLeft");
-    await focusedId(page).toHaveAttribute("id", "set-still-watching-3");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching");
     await page.keyboard.press("Enter");
-    await expect(page.locator("#set-still-watching-3")).toHaveClass(/\bcur\b/);
-    await expect(page.locator("#set-still-watching-10")).not.toHaveClass(/\bcur\b/);
-    await expect.poll(() => puts).toEqual([{ still_watching_episodes: 3 }]);
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("Enter");
-    await expect.poll(() => puts).toEqual([{ still_watching_episodes: 3 }, { still_watching_episodes: 0 }]);
+    await expect(page.locator("#set-still-watching")).toHaveAttribute("aria-checked", "false");
+    await expect(page.locator("#set-still-watching-count")).toHaveCount(0);
+    await expect(page.locator("#set-still-watching-sub")).toHaveCount(0);
+    await expect.poll(() => puts).toEqual([{ still_watching_episodes: 0 }]);
+    await page.keyboard.press("ArrowDown");
+    await focusedId(page).toHaveAttribute("id", "set-change-server");
+    await page.keyboard.press("ArrowUp");
+    await focusedId(page).toHaveAttribute("id", "set-still-watching");
   });
 
-  test("a refused write puts the old choice back", async ({ page }) => {
+  test("a stored 0 draws the switch off and no count; turning it on writes the household default and shows it", async ({ page }) => {
+    const puts = await withConfig(page, { autoplay_next: true, still_watching_episodes: 0, still_watching_default: 12 });
+    await boot(page);
+    await openSettings(page);
+    await expect(page.locator("#set-still-watching")).toHaveAttribute("aria-checked", "false");
+    await expect(page.locator("#set-still-watching-count")).toHaveCount(0);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#set-still-watching")).toHaveAttribute("aria-checked", "true");
+    await expect(num(page)).toHaveText("12");
+    await expect.poll(() => puts).toEqual([{ still_watching_episodes: 12 }]);
+  });
+
+  test("a switch write that is refused puts the switch back", async ({ page }) => {
     const puts = await withConfig(page, { autoplay_next: true, still_watching_episodes: 10 }, true);
     await boot(page);
     await openSettings(page);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Enter");
-    await expect.poll(() => puts).toEqual([{ still_watching_episodes: 5 }]);
-    await expect(page.locator("#set-still-watching-10")).toHaveClass(/\bcur\b/);
-    await expect(page.locator("#set-still-watching-5")).not.toHaveClass(/\bcur\b/);
+    await expect.poll(() => puts).toEqual([{ still_watching_episodes: 0 }]);
+    await expect(page.locator("#set-still-watching")).toHaveAttribute("aria-checked", "true");
+    await expect(num(page)).toHaveText("10");
   });
 });

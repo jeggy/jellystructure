@@ -3,6 +3,7 @@ package dev.jellystructure.ravilo.screen
 import dev.jellystructure.ravilo.i18n.SUPPORTED_LANGUAGES
 import dev.jellystructure.ravilo.i18n.t
 import dev.jellystructure.shared.raviloVersion
+import dev.jellystructure.shared.tv.STILL_WATCHING_MAX
 import dev.jellystructure.shared.tv.UpdateFirstSeen
 import dev.jellystructure.shared.tv.parseRaviloRelease
 import dev.jellystructure.shared.tv.raviloUpdateNotice
@@ -15,6 +16,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.browser.document
 import kotlinx.browser.localStorage
+import kotlinx.browser.window
 import kotlin.js.Date
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -22,6 +24,15 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.w3c.dom.HTMLElement
+
+/** DEB-8928 (FR-5a) — a run of steps or digits is written this long after the last one. */
+private const val STILL_WRITE_DELAY_MS = 1000
+
+/** DEB-8928 (FR-5a) — a second digit makes two digits only inside this window; a third starts again. */
+private const val DIGIT_WINDOW_MS = 1500
+
+/** DEB-8928 (FR-5a) — the key just used fills with the accent this long. */
+private const val KEY_PRESSED_MS = 200
 
 /**
  * DEB-5632 (DEB-5621 FR-11, FR-5) — the viewer's playback switch, Autoplay next episode. The app's loaded [config] is
@@ -37,19 +48,58 @@ internal class ScreenPlaybackSwitches(
     val showProgress: Boolean get() = config()?.showContinueProgress ?: true
     val autoplayNext: Boolean get() = config()?.autoplayNext ?: true
 
-    /** DEB-8666 (FR-5) — the still-watching count (0 = never, 3, 5, 10); before the config has loaded, its default. */
-    val stillWatchingEpisodes: Int get() = config()?.stillWatchingEpisodes ?: 10
+    /**
+     * DEB-8928 (FR-1a, FR-5a) — the still-watching count: 0 is off, 1 to 99 is the count. While a run of steps waits to be
+     * written, or its write is in flight, this is the number the viewer took, never the pushed config's: the echo of an earlier
+     * step must not undo a later one. Before the config has loaded, its default.
+     */
+    val stillWatchingEpisodes: Int get() = stillPending ?: config()?.stillWatchingEpisodes ?: 10
 
-    /** A pick is taken at once and written; a refused write puts the old count back, unless a newer pick has moved it on. */
-    fun chooseStillWatching(n: Int, shown: (Int) -> Unit) {
-        val before = stillWatchingEpisodes
-        onConfig((config() ?: RaviloConfig()).copy(stillWatchingEpisodes = n))
-        shown(n)
+    /** The household default a switch turned on writes (FR-2a); an older server sends none, so 10. */
+    val stillWatchingDefault: Int get() = (config()?.stillWatchingDefault ?: 10).coerceIn(1, STILL_WATCHING_MAX)
+
+    /** Draws a count the viewer did not just pick — the number put back after a refused write. Set by Settings while it is open. */
+    var stillShown: (Int) -> Unit = {}
+
+    private var stillPending: Int? = null
+    private var stillBefore = 10
+    private var stillTimer: Int? = null
+
+    /**
+     * The count is taken at once ([stillShown] is the caller's to draw) and written **one second after the last step**, so a run of
+     * steps is one `PUT`; [immediately] writes now (the switch). A refused write puts back the number from before the run, unless a
+     * newer step has moved it on.
+     */
+    fun setStillWatching(n: Int, immediately: Boolean = false) {
+        val value = n.coerceIn(0, STILL_WATCHING_MAX)
+        if (stillPending == null) stillBefore = stillWatchingEpisodes
+        stillPending = value
+        onConfig((config() ?: RaviloConfig()).copy(stillWatchingEpisodes = value))
+        stillTimer?.let { window.clearTimeout(it) }
+        stillTimer = null
+        if (immediately) writeStillWatching() else stillTimer = window.setTimeout({ writeStillWatching() }, STILL_WRITE_DELAY_MS)
+    }
+
+    /** Focus left the count, or Settings did: a run that waits is written now. */
+    fun flushStillWatching() {
+        if (stillTimer != null) writeStillWatching()
+    }
+
+    private fun writeStillWatching() {
+        stillTimer?.let { window.clearTimeout(it) }
+        stillTimer = null
+        val n = stillPending ?: return
         GlobalScope.launch {
-            runCatching { api.putViewerSettings(stillWatchingEpisodes = n) }.onFailure {
-                if (stillWatchingEpisodes == n) {
-                    onConfig((config() ?: RaviloConfig()).copy(stillWatchingEpisodes = before))
-                    shown(before)
+            runCatching { api.putViewerSettings(stillWatchingEpisodes = n) }.onSuccess {
+                if (stillPending == n) {
+                    stillPending = null
+                    onConfig((config() ?: RaviloConfig()).copy(stillWatchingEpisodes = n))
+                } else stillBefore = n   // a newer step is waiting: if it is refused, the number to go back to is this one
+            }.onFailure {
+                if (stillPending == n) {
+                    stillPending = null
+                    onConfig((config() ?: RaviloConfig()).copy(stillWatchingEpisodes = stillBefore))
+                    stillShown(stillBefore)
                 }
             }
         }
@@ -100,10 +150,24 @@ internal object ScreenSettings {
 
     private fun languageId(choice: String) = "set-lang-$choice"
 
-    private val STILL_WATCHING_CHOICES = listOf(0, 3, 5, 10)
-    private fun stillWatchingId(n: Int) = "set-still-watching-$n"
+    /** DEB-8928 (FR-5a) — the switch, and the count under it while the switch is on. */
+    const val STILL_SWITCH_ID = "set-still-watching"
+    const val STILL_COUNT_ID = "set-still-watching-count"
+    private const val STILL_EXTRA_ID = "set-still-watching-extra"
 
-    fun render(body: HTMLElement, serverUrl: String, playback: ScreenPlaybackSwitches, onLanguage: () -> Unit, onChangeServer: () -> Unit) {
+    /** The digits typed on the remote: the number so far and when its last digit came. */
+    private var typed = ""
+    private var typedAt = 0.0
+
+    fun render(
+        body: HTMLElement,
+        serverUrl: String,
+        playback: ScreenPlaybackSwitches,
+        onLanguage: () -> Unit,
+        onChangeServer: () -> Unit,
+        onFocusLost: (String) -> Unit = {},
+    ) {
+        typed = ""
         body.textContent = ""
         body.appendChild(line("h1", "set-title", ScreenLanguage.t("nav.settings")))
 
@@ -122,19 +186,17 @@ internal object ScreenSettings {
 
         body.appendChild(line("h2", null, ScreenLanguage.t("settings.playback")))
         body.appendChild(switch("set-autoplay-next", ScreenLanguage.t("settings.autoplay_next"), playback.autoplayNext, playback::flipAutoplayNext))
-        // DEB-8666 (FR-5) — under Autoplay, shown whether it is on or off; Down from the switch enters on the selected choice.
-        body.appendChild(line("div", "set-still-watching-title", ScreenLanguage.t("settings.still_watching")).also { it.className = "set-version" })
-        val still = document.createElement("div") as HTMLElement
-        still.className = "set-choices"
-        for (n in STILL_WATCHING_CHOICES) {
-            still.appendChild(target(stillWatchingId(n), "still", if (n == 0) ScreenLanguage.t("off") else n.toString(), selected = playback.stillWatchingEpisodes == n) {
-                playback.chooseStillWatching(n) { shown ->
-                    for (m in STILL_WATCHING_CHOICES) document.getElementById(stillWatchingId(m))?.classList?.toggle("cur", m == shown)
-                }
-            }.also { it.setAttribute("data-enter", "cur") })
+        // DEB-8928 (FR-5a) — under Autoplay, shown whether it is on or off: the switch, and while it is on the count and its line.
+        val still = switch(STILL_SWITCH_ID, ScreenLanguage.t("settings.still_watching"), playback.stillWatchingEpisodes > 0) {
+            playback.setStillWatching(if (playback.stillWatchingEpisodes > 0) 0 else playback.stillWatchingDefault, immediately = true)
+            showStillWatching(playback.stillWatchingEpisodes, onFocusLost)
         }
         body.appendChild(still)
-        body.appendChild(line("div", "set-still-watching-sub", ScreenLanguage.t("settings.still_watching_sub")))
+        val extra = document.createElement("div") as HTMLElement
+        extra.id = STILL_EXTRA_ID
+        body.appendChild(extra)
+        playback.stillShown = { n -> showStillWatching(n, onFocusLost) }
+        showStillWatching(playback.stillWatchingEpisodes, onFocusLost)
 
         body.appendChild(line("h2", null, ScreenLanguage.t("settings.server")))
         body.appendChild(line("div", "set-server-address", serverUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')))
@@ -154,6 +216,107 @@ internal object ScreenSettings {
         serverVersion?.let { showUpdate(update, it) }
         if (serverVersion == null) loadServerVersion(serverUrl)
     }
+
+    /**
+     * Draws the still-watching rows for [n]: the switch on when it is 1–99, and under it the count row and its line, or nothing at all
+     * while it is off (FR-5a: the row is not drawn and is not in the focus chain). A count already drawn only changes its number, so the
+     * ring on it stays. When the count goes while focus is on it, focus goes to the switch ([onFocusLost]).
+     */
+    private fun showStillWatching(n: Int, onFocusLost: (String) -> Unit) {
+        val on = n > 0
+        document.getElementById(STILL_SWITCH_ID)?.let {
+            it.setAttribute("aria-checked", on.toString())
+            it.classList.toggle("on", on)
+        }
+        val extra = document.getElementById(STILL_EXTRA_ID) as? HTMLElement ?: return
+        if (!on) {
+            val lost = document.getElementById(STILL_COUNT_ID)?.classList?.contains("focused") == true
+            extra.textContent = ""
+            if (lost) onFocusLost(STILL_SWITCH_ID)
+            return
+        }
+        var count = document.getElementById(STILL_COUNT_ID) as? HTMLElement
+        if (count == null) {
+            count = countRow()
+            extra.appendChild(count)
+            extra.appendChild(line("div", "set-still-watching-sub", ScreenLanguage.t("settings.still_watching_sub")))
+        }
+        count.setAttribute("aria-valuenow", n.toString())
+        count.querySelector(".set-count-num")?.textContent = n.toString()
+        count.querySelector(".set-count-key[data-step=\"-1\"]")?.classList?.toggle("disabled", n <= 1)
+        count.querySelector(".set-count-key[data-step=\"1\"]")?.classList?.toggle("disabled", n >= STILL_WATCHING_MAX)
+    }
+
+    /** FR-5a — one focus target: the label, then a − key, the number and a + key. Left and Right step it, the digit keys type it. */
+    private fun countRow(): HTMLElement {
+        val row = document.createElement("div") as HTMLElement
+        row.id = STILL_COUNT_ID
+        row.className = "shell-target set-count"
+        row.setAttribute("data-row", STILL_COUNT_ID)
+        row.setAttribute("tabindex", "-1")
+        row.setAttribute("role", "spinbutton")
+        row.setAttribute("aria-valuemin", "1")
+        row.setAttribute("aria-valuemax", STILL_WATCHING_MAX.toString())
+        row.appendChild(line("span", null, ScreenLanguage.t("settings.still_watching_count")))
+        val step = line("span", null, "").also { it.className = "set-count-step" }
+        step.appendChild(countKey(-1, "M3.5 8h9", ScreenLanguage.t("settings.still_watching_fewer")))
+        step.appendChild(line("span", null, "").also { it.className = "set-count-num" })
+        step.appendChild(countKey(1, "M3.5 8h9M8 3.5v9", ScreenLanguage.t("settings.still_watching_more")))
+        row.appendChild(step)
+        return row
+    }
+
+    private fun countKey(direction: Int, path: String, label: String): HTMLElement =
+        (document.createElement("span") as HTMLElement).apply {
+            className = "set-count-key"
+            setAttribute("data-step", direction.toString())
+            setAttribute("aria-label", label)
+            innerHTML = "<svg viewBox=\"0 0 16 16\"><path d=\"$path\"/></svg>"
+        }
+
+    /**
+     * FR-5a — a key pressed while focus is on the count. Left steps −1 and Right +1 (stopping at 1 and 99, no wrap); a digit replaces
+     * the number, a second digit inside 1.5 s makes two digits and a third starts again; 0 alone is ignored, because Off is the
+     * switch; OK has nothing more to do. Up and Down are not taken: they leave the count. True when the key was this row's.
+     */
+    fun onCountKey(event: org.w3c.dom.events.KeyboardEvent, playback: ScreenPlaybackSwitches): Boolean {
+        val key = event.key
+        val current = playback.stillWatchingEpisodes
+        val value = when {
+            key == "ArrowLeft" -> { typed = ""; pressed(-1); (current - 1).coerceAtLeast(1) }
+            key == "ArrowRight" -> { typed = ""; pressed(1); (current + 1).coerceAtMost(STILL_WATCHING_MAX) }
+            key.length == 1 && key[0] in '0'..'9' -> {
+                val now = Date.now()
+                val joined = if (typed.length == 1 && now - typedAt <= DIGIT_WINDOW_MS) typed + key else key
+                typed = if (joined.toInt() == 0) "" else joined
+                typedAt = now
+                joined.toInt().takeIf { it > 0 }
+            }
+            key == "Enter" -> return true
+            else -> return false
+        }
+        if (value != null && value != current) {
+            playback.setStillWatching(value)
+            showStillWatching(value) {}
+        }
+        return true
+    }
+
+    /** The key just used fills with the accent for 200 ms (the stylesheet draws the fill as a cut, so reduced motion needs no case). */
+    private fun pressed(direction: Int) {
+        val key = document.querySelector("#$STILL_COUNT_ID .set-count-key[data-step=\"$direction\"]") ?: return
+        key.classList.add("pressed")
+        window.setTimeout({ key.classList.remove("pressed") }, KEY_PRESSED_MS)
+    }
+
+    /** The digit keys, registered with `tvinputdevice` while Settings is open (FR-5a); an unregistered key never reaches the page on a Samsung. */
+    fun digitKeys(open: Boolean) {
+        if (open == digitKeysOpen) return
+        digitKeysOpen = open
+        if (open) registerDigitKeys() else unregisterDigitKeys()
+    }
+
+    private var digitKeysOpen = false
 
     private fun loadServerVersion(serverUrl: String) {
         if (fetching) return

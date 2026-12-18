@@ -115,3 +115,14 @@ fun registerTvKeys() {
         for (key in TizenKeys.REQUIRED) TizenGlobal.tvinputdevice.registerKey(key)
     }
 }
+
+private val DIGIT_KEYS = (0..9).map { it.toString() }
+
+/** DEB-8928 (FR-5a) — `0`–`9` for the still-watching count, only while Settings is open. */
+fun registerDigitKeys() {
+    runCatching { for (key in DIGIT_KEYS) TizenGlobal.tvinputdevice.registerKey(key) }
+}
+
+fun unregisterDigitKeys() {
+    runCatching { for (key in DIGIT_KEYS) TizenGlobal.tvinputdevice.unregisterKey(key) }
+}

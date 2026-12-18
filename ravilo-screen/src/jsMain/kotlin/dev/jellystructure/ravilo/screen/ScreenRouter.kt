@@ -139,6 +139,7 @@ internal class ScreenShell(
         home.updateImages(it.id)
         syncHero()
         val entry = entries.last()
+        if (it.id != ScreenSettings.STILL_COUNT_ID) playback.flushStillWatching()   // DEB-8928 (FR-5a) — focus left the count: a run of steps is written now
         if (entry.browse?.nearEnd(it.id) == true) loadBrowse(entry)
         syncPrewarm()   // DEB-5648 (FR-50) — a Continue Watching tile that holds focus warms its page's Play
     }
@@ -277,6 +278,9 @@ internal class ScreenShell(
                 val first = document.getElementById("${ScreenSearch.TILE_PREFIX}0") ?: document.getElementById(ScreenSearch.RETRY_ID)
                 (first as? HTMLElement)?.let(focus::focus)
             }
+            // DEB-8928 (FR-5a) — the still-watching count is one focus target: Left, Right and the digit keys are its own; Up and Down leave it.
+            entries.last().name == ScreenSettings.ROUTE && entries.last().focusId == ScreenSettings.STILL_COUNT_ID && !isBackKey(event) &&
+                ScreenSettings.onCountKey(event, playback) -> {}
             isBackKey(event) -> back()
             event.key == "Enter" -> activate()
             // DEB-8825 (FR-5) — *More* is the profile's one stop and sits alone on its line: sideways stays on it, Down is the grid, Up is the bar.
@@ -323,8 +327,11 @@ internal class ScreenShell(
     private fun render() {
         val current = entries.last()
         body.classList.toggle("settings", current.name == ScreenSettings.ROUTE)   // DEB-6630 — Settings' page padding is 160 px, the others' 96
+        ScreenSettings.digitKeys(open = current.name == ScreenSettings.ROUTE)   // DEB-8928 (FR-5a) — 0–9 are the remote's to give only while Settings is open
+        if (current.name != ScreenSettings.ROUTE) playback.flushStillWatching()
         if (current.name == ScreenSettings.ROUTE) {
-            ScreenSettings.render(body, serverUrl, playback, onLanguage = { render() }, onChangeServer = onChangeServer)
+            ScreenSettings.render(body, serverUrl, playback, onLanguage = { render() }, onChangeServer = onChangeServer,
+                onFocusLost = { id -> (document.getElementById(id) as? HTMLElement)?.let(focus::focus) })
         } else if (current.detail != null) {
             // DEB-4660 — focus lands on the primary action once the page has drawn, not on the loading skeleton.
             if (current.detail.ready && current.focusId == "shell-page-target") current.focusId = current.detail.primaryFocusId
