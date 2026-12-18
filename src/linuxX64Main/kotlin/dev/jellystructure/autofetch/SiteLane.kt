@@ -104,6 +104,9 @@ sealed class LaneOutcome {
 
     /** DEB-3839 (FR-3.6) — the read was refused for want of a sign-in: a `401`/`403`, or yt-dlp saying it needs a login or cookies. */
     val refusedForSignIn: Boolean get() = this is Failed && (status == 401 || status == 403 || needsLogin)
+
+    /** DEB-8876 (FR-17.7) — an anonymous read the site answered with a `4xx` (a `429` is a [BackOff], not this): what a sign-in wall looks like from outside. */
+    val refusedWithClientError: Boolean get() = this is Failed && status != null && status in 400..499
 }
 
 /** `robots.txt` for a general crawler (FR-2.2): the `User-agent: *` group only. A rule naming only AI agents does not bind. */
@@ -224,6 +227,9 @@ class SiteLane private constructor(
 
     /** ffmpeg's `-cookies` value for the same hosts as [cookiesFile]; null when there is none. */
     fun ffmpegCookies(hosts: Set<String>): String? = jar()?.ffmpegFor(sessionHosts(hosts))
+
+    /** DEB-8876 (FR-17.6) — every cookie value of the stored session, whatever the view and whatever the host: what the scrub must know. Never printed, never answered. */
+    fun sessionValues(): List<String> = sessions?.session(site)?.let { st -> SiteSessions.fromStored(st.cookiesTxt).map { it.value } }.orEmpty()
 
     /** Whether a session is stored for this site, whatever the view. The model is told only this (FR-5.2). */
     fun hasSession(): Boolean = sessions?.session(site) != null

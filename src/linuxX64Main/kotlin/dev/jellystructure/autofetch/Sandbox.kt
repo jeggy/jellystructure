@@ -40,6 +40,13 @@ interface Sandbox {
     /** Runs [command] in [workspace] for at most [timeoutSec] seconds. Throws [SandboxUnavailable] when the sandbox cannot be reached. */
     suspend fun shell(workspace: String, command: String, timeoutSec: Int): ExecResult
 
+    /**
+     * DEB-8876 (FR-17.6) — as [shell], with the site's session ([cookiesTxt], a Netscape file) at [SESSION_PATH] for this command alone: the sandbox writes it
+     * just before the command and removes it just after, under the same lock, so no command of the model's can run while it exists. An implementation that
+     * cannot place a file runs the command **without** the session.
+     */
+    suspend fun shellWithSession(workspace: String, command: String, timeoutSec: Int, cookiesTxt: String): ExecResult = shell(workspace, command, timeoutSec)
+
     /** Writes [text] at [path] inside [workspace]. Null when it was written, else why it was not. */
     suspend fun writeFile(workspace: String, path: String, text: String): String?
 
@@ -61,6 +68,8 @@ interface Sandbox {
         /** FR-17.1 — a whole investigation stops after 45 minutes of wall-clock time. */
         const val INVESTIGATION_LIMIT_SEC = 45 * 60L
         /** FR-17.4 — a file the model writes is at most 200 kB (the recipe's whole script budget). */
+        /** FR-17.6 — where a script run finds the site's session, when it has one. It exists for that run only. */
+        const val SESSION_PATH = "/tmp/session/cookies.txt"
         const val MAX_FILE_BYTES = 200_000
         const val MAX_COMMAND_CHARS = 20_000
         /** FR-17.4 — the most one pulled media file may be: the workspace's own 2 GB cap. */
@@ -98,8 +107,12 @@ class UnixSandbox(private val socketPath: String) : Sandbox {
     private val json = Json { ignoreUnknownKeys = true }
     private val selector by lazy { SelectorManager(Dispatchers.Default) }
 
-    override suspend fun shell(workspace: String, command: String, timeoutSec: Int): ExecResult {
-        val answer = post("/exec", buildJsonObject { put("workspace", workspace); put("command", command); put("timeout", timeoutSec) }, (timeoutSec + 30) * 1000L)
+    override suspend fun shell(workspace: String, command: String, timeoutSec: Int): ExecResult = exec(workspace, command, timeoutSec, null)
+
+    override suspend fun shellWithSession(workspace: String, command: String, timeoutSec: Int, cookiesTxt: String): ExecResult = exec(workspace, command, timeoutSec, cookiesTxt)
+
+    private suspend fun exec(workspace: String, command: String, timeoutSec: Int, session: String?): ExecResult {
+        val answer = post("/exec", buildJsonObject { put("workspace", workspace); put("command", command); put("timeout", timeoutSec); if (session != null) put("session", session) }, (timeoutSec + 30) * 1000L)
         return ExecResult(
             exit = answer["exit"]?.jsonPrimitive?.intOrNull,
             output = answer["output"]?.jsonPrimitive?.contentOrNull.orEmpty(),

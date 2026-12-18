@@ -1941,6 +1941,39 @@ connectors bind to*: the API port is not reachable from the sandbox, because not
 - **Not in this piece.** The session in the sandbox (FR-17.6), the sign-in wall (FR-17.7) and the repair (FR-17.8). A script that
   needs the session therefore runs without it until piece 3.
 
+**How FR-17.6 and FR-17.7 are realised (2026-12-18, DEB-8876).**
+- **Where the session is.** `/tmp/session/cookies.txt` in the sandbox (`Sandbox.SESSION_PATH`), a Netscape file of the cookies that match the recipe's
+  recorded hosts. The engine hands it to the sandbox's exec daemon with the command (`session` in `POST /exec`); the daemon writes it just before the
+  command and removes it just after, **under the one lock that every command takes**, so no `shell` of the model's can run while it exists. It is there
+  for a script part's own command (the listing's, the media's) and for no other: not the install steps, not the read-back of a listing, never the model's
+  `shell`. A view that is not the engine's signed-in one (the model's `fetch` and `probe`, the anonymous read of FR-17.7) is handed none. The prompt
+  says the session is set and where it is, and that the model's own shell never has it.
+- **What is scrubbed.** `SandboxScrub` gains the session's own values: every cookie value of the site's stored session, in the form stored and
+  percent-decoded, and every header value a script run sent that the session produced. While a script runs with the session, the proxy reads the headers
+  of its requests: the token of an `Authorization`, each cookie it re-sent, and any other header value of 24 or more characters (the plain headers
+  `Accept`, `Content-Type`, `Referer`, `User-Agent`, `Sec-*`, `If-*` and their like are not). These join the investigation's scrub at once. A value shorter than 6
+  characters cannot be told from the words around it (`1`, `true`) and is not looked for; the session's own *names* are not secrets and stay.
+  The scrub is applied to what `shell` prints, to the report `prove` answers with, to every correction the engine writes from a proof
+  (an item's title in *maps to no season and episode* can hold anything a script printed), to every tool answer (session values only: a page the model
+  fetched keeps its own tokens and addresses), to the `autofetch` log lines that carry a program's output, and once more over the whole request, as the
+  last thing before it is sent.
+- **A run needs the proxy too.** Piece 2 opened the proxy for an investigation only, so a script's requests in a scheduled run, *Run now* or a save's
+  proof were refused with *No investigation is running*. A script part now borrows the proxy for its own run when no investigation holds it, on the
+  site's lane, with no request cap (a run has none, FR-2.3); an investigation that holds it keeps counting those requests on its own 20.
+- **The sign-in wall (FR-17.7).** When the model answers `needs_sign_in` and no read of the investigation was refused for a sign-in, the engine reads the
+  recipe's listing and then the **media of the first two listed items as an anonymous viewer** (the engine's view with no session, whatever is stored).
+  Each read is *refused* when the site answers it `4xx` (a `429` is a slow-down, not this), when the reader (yt-dlp) says it found no playable format, or when
+  the manifest it reached has no video ffprobe can read. When both are refused the answer is accepted and ends as *Needs a sign-in* in FR-3.6's sentence. A
+  read that plays, one the lane blocked or stopped, a `5xx`, and a recipe that does not say how to read the media prove nothing: the answer is refused as
+  FR-3.6 has it. A media part that is a *script* is not read this way (what its exit code means is the script's business), and a listing of fewer than
+  two items cannot show a wall. The two reads are the engine's, paced on the lane, and are not among the 20.
+- **Another program's message.** FR-17.7's rule is about the investigation's failed state, and that is where it is applied. When a proof fails on
+  something yt-dlp said (a listing it could not read, a media read it refused), the failed state, the run line `noteRun` writes and the bug report say the
+  server's sentence: *the site answered `404`* when the site gave a status, else *yt-dlp could not read it*. What yt-dlp said goes to the model, in the
+  correction it reads (scrubbed), and to the `autofetch` log as *program said: …*, kept out of Activity. A stop, a back-off, `robots.txt` and *yt-dlp is not
+  installed* are the server's own words already and stay. **Unchanged:** a saved fetcher's run lines and a save's refusal (FR-6, FR-4.2) still name yt-dlp's
+  last line, and a script part's failure was already the server's own sentence (piece 2); this amendment does not touch what those promise.
+
 ## Stand-in data
 
 `Royndin`, TMDB `9000001`, `varpid.example.fo/sendingar/royndin`, episode name `Útfall` (all cleared under DEB-1246);

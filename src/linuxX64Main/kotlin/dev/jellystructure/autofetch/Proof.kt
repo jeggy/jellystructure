@@ -1,5 +1,7 @@
 package dev.jellystructure.autofetch
 
+import kotlinx.coroutines.withContext
+
 /**
  * DEB-2476 (DEB-2474, FR-4.2, FR-15.8) — the listing read and the recipe's proof against the live site, without the model.
  * A recipe is accepted only when the engine, running it itself, gets an answer it can stand behind.
@@ -61,7 +63,8 @@ internal fun scriptWorkspace(recipe: Recipe, workspace: String): String =
 private suspend fun readScript(recipe: Recipe, lane: SiteLane, tools: MediaTools?, workspace: String): ListingRead {
     val host = tools?.scripts ?: return ListingRead.Blocked(LaneOutcome.Failed(RecipeRefusal.NO_SANDBOX))
     val script = recipe.script ?: return ListingRead.Blocked(LaneOutcome.Failed("the recipe holds no script"))
-    val listed = when (val r = host.list(scriptWorkspace(recipe, workspace), script, recipe.list.command, recipe.source.url)) {
+    val ctx = ScriptRunContext.of(lane, RecipeValidator.lanes(recipe))
+    val listed = when (val r = withContext(ctx) { host.list(scriptWorkspace(recipe, workspace), script, recipe.list.command, recipe.source.url) }) {
         is ScriptListing.Failed -> return ListingRead.Blocked(LaneOutcome.Failed(r.reason))
         is ScriptListing.Items -> r.items
     }
@@ -153,6 +156,8 @@ data class ProofResult(
     val dated: Map<String, String?> = emptyMap(),
     /** DEB-4341 (FR-5.12) — the proof failed on the media: the manifest could not be read or probed. The listing and the numbering had held. */
     val onMedia: Boolean = false,
+    /** DEB-8876 (FR-17.7) — [failure] is yt-dlp's own message; the investigation's failed state says this sentence instead. The model and the log read [failure]. */
+    val sentence: String? = null,
 )
 
 /** The id an item is kept under: its `id` field, else its link (the same key the store and a run use). */
@@ -200,13 +205,16 @@ internal object TmdbAgreement {
     }
 }
 
+/** DEB-8876 (FR-17.7) — what an anonymous read of one item's media came to. */
+enum class AnonymousRead { PLAYED, REFUSED, UNKNOWN }
+
 class RecipeProof(private val tools: MediaTools, private val world: AutofetchWorld) {
 
     /** [mapping] is the model's proposed table when the recipe's numbering is `mapped` (FR-4.3); nothing else reads it. */
     suspend fun prove(recipe: Recipe, pageOnly: Boolean, tmdbId: Int?, lane: SiteLane, mapping: List<MapRow> = emptyList(), onSignInRefused: () -> Unit = {}, workspace: String = ""): ProofResult {
         val read = ListingFetcher.read(recipe, lane, tools, workspace)
         if (read is ListingRead.Blocked && read.outcome.refusedForSignIn) onSignInRefused()
-        if (read is ListingRead.Blocked) return fail(describe(read.outcome)).copy(blocked = read.outcome, robotsRefused = read.outcome is LaneOutcome.Forbidden)
+        if (read is ListingRead.Blocked) return fail(describe(read.outcome)).copy(blocked = read.outcome, robotsRefused = read.outcome is LaneOutcome.Forbidden, sentence = if (recipe.list.kind == "ytdlp") programSentence(read.outcome) else null)
         read as ListingRead.Read
         val listed = read.items
         val floor = if (listed.size >= 2) 2 else StillAiring.floor(world, pageOnly, tmdbId)
@@ -231,7 +239,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
             if (probeFirst != null) {
                 val p = probeYtDlp(recipe, probeFirst, lane)
                 if (p.signIn) onSignInRefused()
-                p.failure?.let { return fail(it, listed).copy(blocked = p.blocked, robotsRefused = p.robotsRefused, needsSignIn = p.signIn, onMedia = true) }
+                p.failure?.let { return fail(it, listed).copy(blocked = p.blocked, robotsRefused = p.robotsRefused, needsSignIn = p.signIn, onMedia = true, sentence = p.sentence) }
                 early = p
                 if (p.dateRead) dated[itemKeyOf(probeFirst)] = p.date
                 toDate.remove(probeFirst)
@@ -283,7 +291,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
 
         val probe = early ?: probeOne(recipe, numbered.first().first, lane, workspace) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
         if (probe.signIn) onSignInRefused()
-        probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true) }
+        probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true, sentence = probe.sentence) }
         val facts = probe.facts!!
         if (!facts.hasVideo || facts.durationSec == null || facts.durationSec <= 0.0) return fail("the manifest has no video variant ffprobe can read, with a duration", items, numbered).copy(onMedia = true)
 
@@ -385,6 +393,10 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         val robotsRefused: Boolean = false,
         /** DEB-3613 (FR-3.6) — this probe's read was refused for want of a sign-in, with no session sent. */
         val signIn: Boolean = false,
+        /** DEB-8876 (FR-17.7) — see [ProofResult.sentence]. */
+        val sentence: String? = null,
+        /** DEB-8876 (FR-17.7) — the read was answered with a `4xx`, or its reader found no playable format: what the anonymous read of a sign-in wall looks like. */
+        val unplayable: Boolean = false,
     )
 
     /** FR-6.3 — an item yt-dlp is to download: its link is on a recorded host and robots.txt allows it, and yt-dlp's own metadata shows a video format, not all DRM. */
@@ -400,11 +412,12 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
             if (out.drm) return Probed(null, RecipeRefusal.DRM)
             val o = lane.programFailure(out.message, out.status, out.needsLogin, cookies != null)
             val signIn = cookies == null && (out.needsLogin || out.status == 401 || out.status == 403)
-            return Probed(null, describe(o), blocked = o.takeIf { it is LaneOutcome.Stopped || it is LaneOutcome.BackOff }, signIn = signIn)
+            val unplayable = o.refusedWithClientError || YtDlpInfo.noFormat(out.message)
+            return Probed(null, describe(o), blocked = o.takeIf { it is LaneOutcome.Stopped || it is LaneOutcome.BackOff }, signIn = signIn, sentence = programSentence(o), unplayable = unplayable)
         }
         lane.programSucceeded()
         if (YtDlpInfo.allDrm(out.body)) return Probed(null, RecipeRefusal.DRM)
-        return YtDlpInfo.facts(out.body)?.let { Probed(it, null, YtDlpDate.parse(out.body), dateRead = true) } ?: Probed(null, "yt-dlp's answer for the item could not be read")
+        return YtDlpInfo.facts(out.body)?.let { Probed(it, null, YtDlpDate.parse(out.body), dateRead = true) } ?: Probed(null, "yt-dlp's answer for the item could not be read", unplayable = true)
     }
 
     /**
@@ -415,7 +428,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         val host = tools.scripts ?: return Probed(null, RecipeRefusal.NO_SANDBOX)
         val script = recipe.script ?: return Probed(null, "the recipe holds no script")
         val dest = "${world.stillsDir()}/script-proof-${item.order}-${world.nowSec()}.media"
-        return when (val m = host.media(scriptWorkspace(recipe, workspace), script, recipe.media.command, item, dest)) {
+        return when (val m = withContext(ScriptRunContext.of(lane, RecipeValidator.lanes(recipe))) { host.media(scriptWorkspace(recipe, workspace), script, recipe.media.command, item, dest) }) {
             is ScriptMedia.Failed -> Probed(null, m.reason)
             is ScriptMedia.Manifest -> {
                 if (Urls.host(m.url) !in RecipeValidator.lanes(recipe)) return Probed(null, "the media script printed a manifest on ${Urls.host(m.url)}, which the recipe does not record")
@@ -434,6 +447,17 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         }
     }
 
+    /**
+     * DEB-8876 (FR-17.7) — the proof's media read of [item] through [lane], which is the anonymous view: did the site play it to someone signed out? [REFUSED][AnonymousRead.REFUSED]
+     * is a `4xx` on the read, or a reader that found no playable format; a block, a slow-down, a `5xx` or a recipe that cannot say how to read it is [UNKNOWN][AnonymousRead.UNKNOWN],
+     * which proves nothing either way.
+     */
+    suspend fun anonymousMedia(recipe: Recipe, item: ListedItem, lane: SiteLane, workspace: String = ""): AnonymousRead {
+        val p = probeOne(recipe, item, lane, workspace) ?: return AnonymousRead.UNKNOWN
+        if (p.failure == null) return if (p.facts == null || !p.facts.hasVideo) AnonymousRead.REFUSED else AnonymousRead.PLAYED
+        return if (p.blocked == null && !p.robotsRefused && (p.signIn || p.unplayable)) AnonymousRead.REFUSED else AnonymousRead.UNKNOWN
+    }
+
     private suspend fun probeOne(recipe: Recipe, item: ListedItem, lane: SiteLane, workspace: String = ""): Probed? {
         if (recipe.media.kind == "ytdlp") return probeYtDlp(recipe, item, lane)
         if (recipe.media.kind == "script") return probeScript(recipe, item, lane, workspace)
@@ -442,11 +466,11 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
             is ManifestResolver.Resolved -> {
                 val m = lane.page(manifestUrl.url, Expect.MANIFEST, player = true, hosts = RecipeValidator.lanes(recipe))
                 if (m !is LaneOutcome.Ok) return Probed(null, describe(m), blocked = m.takeIf { it is LaneOutcome.Stopped || it is LaneOutcome.BackOff },
-                    signIn = m is LaneOutcome.Failed && (m.status == 401 || m.status == 403))
+                    signIn = m is LaneOutcome.Failed && (m.status == 401 || m.status == 403), unplayable = m.refusedWithClientError)
                 if (Manifests.hasDrm(m.reply.body)) return Probed(null, RecipeRefusal.DRM)
                 Probed(tools.probeManifest(m.reply.finalUrl ?: manifestUrl.url, m.reply.body, recipe.media.kind, lane.ffmpegCookies(RecipeValidator.lanes(recipe))), null)
             }
-            is ManifestResolver.Skipped -> Probed(null, manifestUrl.reason, blocked = manifestUrl.blocked, signIn = manifestUrl.signIn)
+            is ManifestResolver.Skipped -> Probed(null, manifestUrl.reason, blocked = manifestUrl.blocked, signIn = manifestUrl.signIn, unplayable = manifestUrl.clientError)
         }
     }
 
@@ -470,7 +494,7 @@ object ManifestResolver {
     sealed class Result
     data class Resolved(val url: String, val value: String? = null) : Result()
     /** [signIn]: the item's page answered `401`/`403` with no session sent (DEB-3613, FR-3.6). [blocked]: the lane's stop or back-off that ended it. */
-    data class Skipped(val reason: String, val signIn: Boolean = false, val blocked: LaneOutcome? = null) : Result()
+    data class Skipped(val reason: String, val signIn: Boolean = false, val blocked: LaneOutcome? = null, val clientError: Boolean = false) : Result()
 
     /**
      * [onValue] is told the value read from the item's page, so the caller stores it. The item's page is requested through [lane]
@@ -491,7 +515,7 @@ object ManifestResolver {
                 is LaneOutcome.Forbidden -> page.reason
                 is LaneOutcome.Failed -> page.reason
                 is LaneOutcome.Ok -> ""
-            }, signIn = page is LaneOutcome.Failed && (page.status == 401 || page.status == 403), blocked = page.takeIf { it is LaneOutcome.Stopped || it is LaneOutcome.BackOff })
+            }, signIn = page is LaneOutcome.Failed && (page.status == 401 || page.status == 403), blocked = page.takeIf { it is LaneOutcome.Stopped || it is LaneOutcome.BackOff }, clientError = page.refusedWithClientError)
             val ip = recipe.media.itemPage
             val raw = if (ip.pattern.isNotBlank()) Numbering.itemPageValue(ip.pattern, page.reply.body)
             else Html.parse(page.reply.body).selectFirst(ip.selector)?.let { n -> if (ip.attr.isBlank() || ip.attr == "text") n.text() else n.attr(ip.attr) }?.let { Numbering.validMediaValue(it) }
@@ -519,4 +543,14 @@ internal fun describeOutcome(o: LaneOutcome): String = when (o) {
     is LaneOutcome.Forbidden -> o.reason
     is LaneOutcome.Failed -> o.reason
     is LaneOutcome.Ok -> "ok"
+}
+
+/**
+ * DEB-8876 (FR-17.7) — the sentence the investigation's failed state says for a yt-dlp outcome, in place of yt-dlp's own message: the status the site gave when
+ * there was one, else that yt-dlp could not read it. Null for an outcome the server worded itself (a stop, a back-off, `robots.txt`, *not installed*).
+ */
+internal fun programSentence(o: LaneOutcome): String? {
+    val f = o as? LaneOutcome.Failed ?: return null
+    if (f.reason == YtDlpTexts.NOT_INSTALLED || f.reason == YtDlpTexts.NO_EXTRACTOR) return null
+    return f.status?.let { "the site answered $it" } ?: "yt-dlp could not read it"
 }

@@ -41,10 +41,17 @@ class SandboxAccess(
     private val charge: () -> Boolean,
     /** A host the sandbox reached, to record the way FR-2.7 does for the recipe. */
     private val onHost: (String) -> Unit,
+    /** DEB-8876 (FR-17.6) — a request header value a script run produced from the session; told to the scrub, while [capturing]. */
+    private val onSecret: (String) -> Unit = {},
 ) {
+    /** True while a script runs with the site's session: the headers of its requests are then read for values the scrub must know. */
+    @kotlin.concurrent.Volatile
+    var capturing = false
+
     suspend fun lane(site: String): SiteLane = lanes.forSite(site, ignoreRobots, proving = true)
     fun charge(): Boolean = charge.invoke()
     fun host(h: String) = onHost(h)
+    fun secret(v: String) = onSecret(v)
 }
 
 class SandboxProxy(
@@ -55,6 +62,13 @@ class SandboxProxy(
 
     /** The investigation that may use the proxy; null when none runs, and then every request is refused. */
     fun open(access: SandboxAccess?) { current.value = access }
+
+    /** DEB-8876 — a run or a proof outside an investigation borrows the proxy while it is free; false when an investigation holds it (its requests then count there). */
+    fun lend(access: SandboxAccess): Boolean = current.compareAndSet(null, access)
+    fun release(access: SandboxAccess) { current.compareAndSet(access, null) }
+
+    /** DEB-8876 (FR-17.6) — whether the access in use reads its requests' headers for session-derived values. */
+    fun capture(on: Boolean) { current.value?.capturing = on }
 
     companion object {
         /** FR-17.3 — request headers the proxy never forwards: its own hop, and the identity (FR-2.1: every request carries ours). */
@@ -78,6 +92,7 @@ class SandboxProxy(
                 resolveRefusal(request.url)?.let { return refuse(sink, 403, it) }
                 if (!access.charge()) return refuse(sink, 429, "The request budget of this investigation is spent (${Investigator.MAX_TOOL_REQUESTS} reads). Work with what you have.")
                 access.host(v.host)
+                if (access.capturing) SessionHeaders.capture(request.headers, access::secret)
                 val lane = access.lane(v.site)
                 val gated = try {
                     lane.pacedProgram(request.url, listing = false) { forward(request, sink, lane) }
@@ -129,4 +144,28 @@ class SandboxProxy(
 
     private suspend fun refuse(sink: ProxySink, status: Int, reason: String) =
         sink.respond(status, listOf("Content-Type" to "text/plain; charset=utf-8", "X-Autofetch-Refused" to reason.replace('\n', ' ')), ByteReadChannel(reason.encodeToByteArray()))
+}
+
+/**
+ * DEB-8876 (FR-17.6) — "any value of 24 or more characters that matches a header the session produced": while a script runs with the session, the values it
+ * puts in its request headers are the session's by derivation (an `Authorization` bearer, a signed `X-` header, a cookie it re-sent). They join the scrub.
+ */
+object SessionHeaders {
+    const val MIN_VALUE = 24
+    private val PLAIN = setOf(
+        "accept", "accept-encoding", "accept-language", "cache-control", "content-type", "content-length", "host", "user-agent", "referer", "origin", "pragma",
+        "range", "if-modified-since", "if-none-match", "if-range", "connection", "dnt", "upgrade-insecure-requests", "te", "x-requested-with",
+    )
+
+    fun capture(headers: List<Pair<String, String>>, found: (String) -> Unit) {
+        for ((name, value) in headers) {
+            val n = name.lowercase()
+            when {
+                n == "cookie" -> value.split(';').forEach { part -> part.substringAfter('=', "").trim().takeIf { it.isNotEmpty() }?.let(found) }
+                n == "authorization" -> { found(value.trim().substringAfter(' ', value.trim())) }
+                n in PLAIN || n.startsWith("sec-") || n.startsWith("if-") -> {}
+                value.length >= MIN_VALUE -> found(value.trim())
+            }
+        }
+    }
 }

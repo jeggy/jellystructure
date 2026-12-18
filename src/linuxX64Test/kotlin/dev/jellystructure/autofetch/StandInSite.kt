@@ -4,6 +4,7 @@ import dev.jellystructure.config.LibraryMapping
 import dev.jellystructure.db.closeLastDatabaseForTests
 import dev.jellystructure.db.createDatabase
 import dev.jellystructure.filefix.PosixFileFixShell
+import kotlinx.coroutines.runBlocking
 
 /** DEB-2476 — the stand-in corpus the engine tests run against: `Dagbók` and `Royndin` on `varpid.example.fo`, the manifests on `media.example.fo`. */
 class FakeClock : LaneClock {
@@ -89,6 +90,8 @@ high.m3u8
     var mediaNeedsCookie: String? = null
     /** Every request with the `Cookie:` header it carried (null = none), in order. */
     val cookiesSeen = ArrayList<Pair<String, String?>>()
+    /** DEB-8876 (FR-17.7) — what the media host answers a request it refuses (`mediaNeedsCookie` not carried): `403` as DEB-3613 had it, or a `404` as DR does. */
+    var gatedStatus = 403
     /** DEB-3613 — a media host that answers `403` whatever is sent (the session has run out). */
     var mediaRefusesAll = false
 
@@ -104,7 +107,7 @@ high.m3u8
     override suspend fun get(url: String, cookieFor: (String) -> String?): HttpReply {
         val cookie = cookieFor(url)
         cookiesSeen += url to cookie
-        if (gated(url, cookie)) { requests += url to clock.ms; return HttpReply(403, emptyMap(), "") }
+        if (gated(url, cookie)) { requests += url to clock.ms; return HttpReply(gatedStatus, emptyMap(), "") }
         return serve(url)
     }
 
@@ -295,6 +298,17 @@ class Harness {
         lanes = SiteLanes(store, site, clock, store)
         engine = AutofetchEngine(store, lanes, tools, world)
         service = AutofetchService(store, engine, lanes, tools, world) { "f${++ids}" }
+    }
+
+    /** DEB-8876 — what the backend logged while [block] ran, as the log file would hold it. */
+    fun <T> captureLog(block: () -> T): String {
+        val logDir = "$dir/log-${++ids}"
+        val file = dev.jellystructure.log.LogFile(logDir)
+        val before = dev.jellystructure.log.Logger.logFile
+        dev.jellystructure.log.Logger.logFile = file
+        try { block() } finally { dev.jellystructure.log.Logger.logFile = before; runBlocking { file.close() } }
+        val path = "$logDir/jellystructure.log"
+        return if (kotlinx.io.files.SystemFileSystem.exists(kotlinx.io.files.Path(path))) dev.jellystructure.io.FileIo.readText(kotlinx.io.files.Path(path)) else ""
     }
 
     fun close() {

@@ -166,5 +166,60 @@ object SandboxScrub {
         return out.append(text, copied, text.length).toString()
     }
 
-    fun scrub(text: String): String = emails(text.replace(TOKEN, "[token removed]"))
+    /** DEB-8876 (FR-17.6) — a session value shorter than this cannot be told from the words around it (`1`, `true`), so it is not looked for. */
+    const val MIN_SECRET = 6
+
+    /** [secrets] are the session's own values: every cookie value, and each 24-character header value a script run produced from it. They go first, whole. */
+    fun scrub(text: String, secrets: Collection<String> = emptyList()): String {
+        var t = text
+        for (s in secrets.filter { it.length >= MIN_SECRET }.sortedByDescending { it.length }) if (t.contains(s)) t = t.replace(s, "[session value removed]")
+        return emails(t.replace(TOKEN, "[token removed]"))
+    }
+
+    /** Only the session's values, nothing else: for text that the model reads whole (a page it fetched) and that must keep its tokens and addresses. */
+    fun scrubValues(text: String, secrets: Collection<String>): String {
+        var t = text
+        for (s in secrets.filter { it.length >= MIN_SECRET }.sortedByDescending { it.length }) if (t.contains(s)) t = t.replace(s, "[session value removed]")
+        return t
+    }
+}
+
+/**
+ * DEB-8876 (FR-17.6) — what must never reach the model for one investigation or one run: the stored session's cookie values, and the 24-character header
+ * values a script run produced from it (the proxy records those). A value is kept in two forms, as stored and percent-decoded. Safe to add to from the
+ * proxy's socket handler while the investigation reads it.
+ */
+class SessionSecrets {
+    private val values = kotlin.concurrent.AtomicReference<List<String>>(emptyList())
+
+    fun all(): List<String> = values.value
+
+    fun add(value: String) {
+        val v = value.trim().trim('"')
+        if (v.length < SandboxScrub.MIN_SECRET) return
+        while (true) {
+            val cur = values.value
+            val add = listOf(v, percentDecoded(v)).filter { it.length >= SandboxScrub.MIN_SECRET && it !in cur }.distinct()
+            if (add.isEmpty() || values.compareAndSet(cur, cur + add)) return
+        }
+    }
+
+    fun addAll(vs: Collection<String>) = vs.forEach { add(it) }
+
+    /** Everything the stored session holds: each cookie's value. */
+    fun addSession(cookiesTxt: String) = SiteSessions.fromStored(cookiesTxt).forEach { add(it.value) }
+
+    fun scrub(text: String): String = SandboxScrub.scrub(text, all())
+    fun scrubValues(text: String): String = SandboxScrub.scrubValues(text, all())
+
+    private fun percentDecoded(v: String): String {
+        if ('%' !in v) return v
+        val out = StringBuilder()
+        var i = 0
+        while (i < v.length) {
+            val h = if (v[i] == '%' && i + 2 < v.length) v.substring(i + 1, i + 3).toIntOrNull(16) else null
+            if (h != null) { out.append(h.toChar()); i += 3 } else { out.append(v[i]); i++ }
+        }
+        return out.toString()
+    }
 }

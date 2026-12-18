@@ -140,7 +140,8 @@ class InvestigationBugReportTest {
             """{"verdict":"series","reason":"r","recipe":{"list":{"kind":"ytdlp","fields":{"title":"","link":"","published":""}},"media":{"kind":"ytdlp"},"numbering":"date","series":{"name":"h1","description":"p.about","image":"img.poster@src"},"hosts":[]},"examples":[]}""",
         )
         val body = clean(run(), "page", 1)
-        assertEquals("yt-dlp: <message left out>", reasonOf(body))
+        // DEB-8876 (FR-17.7) — the failed state says the server's sentence, never yt-dlp's message, so the report has nothing of it to leave out.
+        assertEquals("yt-dlp could not read it", reasonOf(body))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package dev.jellystructure.autofetch
 
 import dev.jellystructure.log.Logger
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -11,6 +12,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -32,6 +35,27 @@ sealed class ScriptMedia {
     data class Failed(val reason: String, val drm: Boolean = false) : ScriptMedia()
 }
 
+/**
+ * DEB-8876 (FR-17.6) — what a script run is given besides its recipe, carried in the coroutine context so every [ScriptHost] sees it: the site's session as a
+ * `cookies.txt` ([cookiesTxt], null when the view is not the engine's signed-in one or none is stored), the values the scrub must know ([secrets]; the
+ * proxy adds the header values the run produced), and the lane whose site the script's requests are paced on.
+ */
+class ScriptRunContext(val cookiesTxt: String?, val secrets: SessionSecrets, val lane: SiteLane?) : AbstractCoroutineContextElement(Key) {
+    override fun toString(): String = "ScriptRunContext(session=${cookiesTxt != null})"
+
+    companion object Key : CoroutineContext.Key<ScriptRunContext> {
+        /**
+         * The context for [lane]'s view: its session for [hosts] (a signed-in view only). The secrets are the caller's own when it is already inside one
+         * (an investigation's, which the proxy adds to), else new; the stored session's values are always among them.
+         */
+        suspend fun of(lane: SiteLane, hosts: Set<String>): ScriptRunContext {
+            val secrets = currentCoroutineContext()[ScriptRunContext]?.secrets ?: SessionSecrets()
+            secrets.addAll(lane.sessionValues())
+            return ScriptRunContext(lane.cookiesFile(hosts), secrets, lane)
+        }
+    }
+}
+
 interface ScriptHost {
     /** Runs [command] as the recipe's listing part in [workspace]; [pageUrl] resolves a relative link. */
     suspend fun list(workspace: String, script: ScriptSpec, command: String, pageUrl: String): ScriptListing
@@ -41,7 +65,7 @@ interface ScriptHost {
 }
 
 /** The production [ScriptHost]: the files written into the workspace, the install steps run once for that content, then the part's command. */
-class ScriptRunner(private val sandbox: Sandbox) : ScriptHost {
+class ScriptRunner(private val sandbox: Sandbox, private val proxy: SandboxProxy? = null, private val lanes: SiteLanes? = null) : ScriptHost {
     companion object {
         /** The most a listing may print: the engine reads it back in pieces, so the sandbox's 30 kB tail never cuts it. */
         const val MAX_LISTING_BYTES = 500_000
@@ -83,7 +107,8 @@ class ScriptRunner(private val sandbox: Sandbox) : ScriptHost {
     @OptIn(ExperimentalEncodingApi::class)
     override suspend fun list(workspace: String, script: ScriptSpec, command: String, pageUrl: String): ScriptListing {
         prepare(workspace, script)?.let { return ScriptListing.Failed(it) }
-        val r = sandbox.shell(workspace, "{\n$command\n} > .list.jsonl 2> .list.err; ec=\$?; echo \"$BYTES\$(wc -c < .list.jsonl)\"; exit \$ec", Sandbox.DEFAULT_TIMEOUT_SEC)
+        val ctx = currentCoroutineContext()[ScriptRunContext]
+        val r = running(ctx) { exec(ctx, workspace, "{\n$command\n} > .list.jsonl 2> .list.err; ec=\$?; echo \"$BYTES\$(wc -c < .list.jsonl)\"; exit \$ec", Sandbox.DEFAULT_TIMEOUT_SEC) }
         if (r.timedOut || r.exit == null) return ScriptListing.Failed("The listing script stopped at its ${Sandbox.DEFAULT_TIMEOUT_SEC / 60}-minute limit.")
         if (r.exit != 0) {
             logStderr(workspace, "listing", r.exit)
@@ -116,12 +141,15 @@ class ScriptRunner(private val sandbox: Sandbox) : ScriptHost {
     override suspend fun media(workspace: String, script: ScriptSpec, command: String, item: ListedItem, dest: String): ScriptMedia {
         prepare(workspace, script)?.let { return ScriptMedia.Failed(it) }
         sandbox.writeFile(workspace, ".item.json", itemJson(item))?.let { return ScriptMedia.Failed("The item could not be handed to the script: $it") }
-        val r = sandbox.shell(
-            workspace,
-            "rm -rf staging .media.out .media.err; mkdir -p staging; { $command .item.json $STAGING ; } > .media.out 2> .media.err; ec=\$?; " +
-                "echo \"$LAST\$(grep -v '^[[:space:]]*\$' .media.out | tail -n 1 | head -c 2000 | base64 -w0)\"; exit \$ec",
-            Sandbox.MAX_TIMEOUT_SEC,
-        )
+        val ctx = currentCoroutineContext()[ScriptRunContext]
+        val r = running(ctx) {
+            exec(
+                ctx, workspace,
+                "rm -rf staging .media.out .media.err; mkdir -p staging; { $command .item.json $STAGING ; } > .media.out 2> .media.err; ec=\$?; " +
+                    "echo \"$LAST\$(grep -v '^[[:space:]]*\$' .media.out | tail -n 1 | head -c 2000 | base64 -w0)\"; exit \$ec",
+                Sandbox.MAX_TIMEOUT_SEC,
+            )
+        }
         if (r.timedOut || r.exit == null) return ScriptMedia.Failed("The media script stopped at its ${Sandbox.MAX_TIMEOUT_SEC / 60}-minute limit.")
         if (r.exit != 0) {
             logStderr(workspace, "media", r.exit, ".media.err")
@@ -145,6 +173,36 @@ class ScriptRunner(private val sandbox: Sandbox) : ScriptHost {
         return ScriptMedia.File(dest)
     }
 
+    /** The part's own command: with the site's session at [Sandbox.SESSION_PATH] for this command alone when [ctx] has one. */
+    private suspend fun exec(ctx: ScriptRunContext?, workspace: String, command: String, timeoutSec: Int): ExecResult {
+        val session = ctx?.cookiesTxt
+        return if (session != null) sandbox.shellWithSession(workspace, command, timeoutSec, session) else sandbox.shell(workspace, command, timeoutSec)
+    }
+
+    /**
+     * DEB-8876 (FR-17.3, FR-17.6) — the script's requests need the proxy open: a run, or a proof outside an investigation, borrows it while it is free
+     * (an investigation that holds it has these requests counted on its own cap). With the session placed, the proxy reads the run's request headers for
+     * values the scrub must know.
+     */
+    private suspend fun <T> running(ctx: ScriptRunContext?, block: suspend () -> T): T {
+        val p = proxy
+        val lane = ctx?.lane
+        var lease: SandboxAccess? = null
+        if (p != null && lanes != null && lane != null) {
+            val a = SandboxAccess(lanes, lane.ignoreRobots, { true }, {}, onSecret = { ctx.secrets.add(it) })
+            if (p.lend(a)) lease = a
+        }
+        val capture = p != null && ctx?.cookiesTxt != null
+        if (capture) p!!.capture(true)
+        try { return block() } finally {
+            if (capture) p!!.capture(false)
+            lease?.let { p!!.release(it) }
+        }
+    }
+
+    /** [text] as the log may hold it: the program's output, scrubbed of the e-mail, token and session values it may carry (FR-17.6, FR-17.10). */
+    private suspend fun scrubbed(text: String): String = SandboxScrub.scrub(text, currentCoroutineContext()[ScriptRunContext]?.secrets?.all().orEmpty())
+
     /** The files written, then the install steps once for this content: a marker file in the workspace says they ran. Null when ready, else why not. */
     private suspend fun prepare(workspace: String, script: ScriptSpec): String? {
         for (f in script.files) {
@@ -156,7 +214,7 @@ class ScriptRunner(private val sandbox: Sandbox) : ScriptHost {
         val r = sandbox.shell(workspace, "if [ ! -f $marker ]; then set -e\n${script.install.joinToString("\n")}\ntouch $marker\nfi", Sandbox.MAX_TIMEOUT_SEC)
         if (r.timedOut || r.exit == null) return "The script's install steps stopped at their ${Sandbox.MAX_TIMEOUT_SEC / 60}-minute limit."
         if (r.exit != 0) {
-            Logger.info("auto-fetch: a script's install step in $workspace exited ${r.exit}: ${SandboxScrub.scrub(r.output).takeLast(1_500)}", "autofetch")
+            Logger.info("auto-fetch: a script's install step in $workspace exited ${r.exit}: ${scrubbed(r.output).takeLast(1_500)}", "autofetch", inActivity = false)
             return "The script's install steps exited with ${r.exit}."
         }
         return null
@@ -165,7 +223,7 @@ class ScriptRunner(private val sandbox: Sandbox) : ScriptHost {
     /** What a script part wrote to stderr goes to the autofetch log, scrubbed, and never to the screen (FR-17.7). */
     private suspend fun logStderr(workspace: String, part: String, exit: Int?, file: String = ".list.err") {
         val tail = runCatching { sandbox.shell(workspace, "tail -c 1500 $file", 30).output }.getOrDefault("")
-        Logger.info("auto-fetch: the $part script in $workspace exited $exit: ${SandboxScrub.scrub(tail).trim()}", "autofetch")
+        Logger.info("auto-fetch: the $part script in $workspace exited $exit: ${scrubbed(tail).trim()}", "autofetch", inActivity = false)
     }
 }
 

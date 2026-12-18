@@ -170,8 +170,11 @@ class SignInSessionTest {
         assertEquals(3, ai.sent.size)
         assertFalse(out.needsSignIn, out.reason); assertFalse(out.notASeries)
         assertTrue(out.videosNotFound, out.reason)
-        assertTrue(h.site.nonRobots().none { it.contains("master.m3u8") }, "no media read was made: the answer was refused before the listing")
-        assertEquals(2, h.site.nonRobots().count { it.endsWith("/sendingar/dagbok") }, "the model's fetch, and the listing read for the second answer")
+        // DEB-8876 (FR-17.7) — before it refuses, the engine reads the media of the listed items as an anonymous viewer; the first plays, so it reads no more and the answer is refused.
+        val media = h.site.cookiesSeen.filter { it.first.contains("master.m3u8") }
+        assertEquals(1, media.size, "the wall proof's one anonymous media read: $media")
+        assertTrue(media.all { it.second == null }, "and they send no session")
+        assertEquals(3, h.site.nonRobots().count { it.endsWith("/sendingar/dagbok") }, "the model's fetch, the wall proof's listing read, and the listing read for the second answer")
     }
 
     @Test
@@ -185,7 +188,8 @@ class SignInSessionTest {
 
     @Test
     fun `page text asking the viewer to sign in on a read that was answered 200 is not proof`() {
-        gate()
+        // DEB-8876 (FR-17.7) — the media plays to the anonymous viewer here; with a media host that refused it, the engine's own two reads would be the proof.
+        h.site.listingExtra = """<link rel="preload" href="https://media.example.fo/">"""
         ai.tool("fetch", """{"url":"https://$site/sendingar/dagbok"}""")
         ai.answer(answer("needs_sign_in", "Log ind for at afspille"))
         ai.answer("""{"verdict":"not_a_series","reason":"x"}""")

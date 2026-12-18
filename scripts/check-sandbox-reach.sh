@@ -7,6 +7,7 @@
 #   - it has no network interface but loopback, so the server's address, the house ranges, the backend, Jellyfin and a public host are all unreachable
 #     directly (the proxy is the only way out, and the backend's half of it is covered by the SandboxProxyTest / SandboxWireTest suites);
 #   - the exec daemon runs a command, writes a file inside a workspace only, stops a command at its limit and clears the workspace;
+#   - the site's session (FR-17.6) exists for the one command it is handed to, mode 600, and is gone before the next one, a stopped command included;
 #   - the relay turns an HTTP request and an HTTPS request (TLS ended inside, with the sandbox's own authority) into absolute-URI requests on the proxy
 #     socket, and fails closed with a 502 when the proxy is not there.
 set -euo pipefail
@@ -94,6 +95,12 @@ for p in '../x' '/etc/passwd' 'a/../../x'; do
 done
 check "a workspace name is a plain name" test "$(api /write '{"workspace":"../etc","path":"x","text":"x"}' | field error)" != "None" || true
 check "the tools are there" test "$(api /exec '{"workspace":"inv-t","command":"python3 --version && node --version && ffmpeg -version | head -1 && yt-dlp --version && python3 -c \"import playwright; print(1)\"","timeout":60}' | field exit)" = "0"
+# DEB-8876 (FR-17.6) -- the site's session exists for the one command that is handed it, and for no other: not before it, not after it, not for the model's own shell.
+check "no session file is there before" test "$(api /exec '{"workspace":"inv-t","command":"test -e /tmp/session/cookies.txt && echo there || echo absent","timeout":30}' | field output)" = "absent"
+check "a command handed the session reads it, mode 600" test "$(api /exec '{"workspace":"inv-t","command":"cat /tmp/session/cookies.txt; echo; stat -c %a /tmp/session/cookies.txt","timeout":30,"session":"SENTINEL-session-text"}' | field output | tr '\n' ' ')" = "SENTINEL-session-text 600 "
+check "the next command finds it gone" test "$(api /exec '{"workspace":"inv-t","command":"test -e /tmp/session/cookies.txt && echo there || echo absent","timeout":30}' | field output)" = "absent"
+check "a command handed the session that is stopped at its limit is stopped" test "$(api /exec '{"workspace":"inv-t","command":"sleep 30","timeout":2,"session":"SENTINEL-session-text"}' | field timed_out)" = "True"
+check "and the file is gone after it too" test "$(api /exec '{"workspace":"inv-t","command":"test -e /tmp/session/cookies.txt && echo there || echo absent","timeout":30}' | field output)" = "absent"
 check "the workspace is cleared" test "$(api /clean '{"workspace":"inv-t"}' | field ok)" = "True"
 refuse "and is gone" test -e "$work/inv-t"
 

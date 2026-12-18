@@ -28,6 +28,8 @@ MAX_TIMEOUT = 1800
 MAX_FILE = 200_000
 WORKSPACE_CAP = int(os.environ.get("SANDBOX_WORKSPACE_BYTES", str(2 * 1024 ** 3)))
 TOTAL_CAP = int(os.environ.get("SANDBOX_TOTAL_BYTES", str(10 * 1024 ** 3)))
+SESSION_DIR = os.environ.get("SANDBOX_SESSION_DIR", "/tmp/session")
+SESSION_FILE = os.path.join(SESSION_DIR, "cookies.txt")
 NAME = re.compile(r"^[A-Za-z0-9_-]{1,70}$")
 LOCK = threading.Lock()  # one command at a time: the investigation is one conversation
 
@@ -95,40 +97,65 @@ def run(body):
     if not isinstance(command, str) or not command.strip():
         return {"error": "no command"}
     timeout = max(1, min(int(body.get("timeout") or 300), MAX_TIMEOUT))
+    session = body.get("session")
+    if session is not None and not isinstance(session, str):
+        return {"error": "session is a text"}
     home = prepare(ws)
     if du(ws) > WORKSPACE_CAP:
         return {"exit": 1, "output": "the workspace is over its disk limit (%d MB); delete files before running anything else\n" % (WORKSPACE_CAP // 1024 ** 2)}
     if du(WORK) > TOTAL_CAP:
         return {"exit": 1, "output": "the sandbox's disk limit is reached; delete files before running anything else\n"}
     with LOCK:
-        proc = subprocess.Popen(
-            ["bash", "-c", command], cwd=ws, env=environment(home), stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
-        )
-        fired = []
-
-        def stop():
-            fired.append(True)
-            kill(proc)
-
-        timer = threading.Timer(timeout, stop)
-        timer.start()
-        chunks = []
-        kept = 0
+        # DEB-8876 (FR-17.6) -- the site's session exists for this one command: written under the lock, removed under the lock, so no other command can read it.
+        if session is not None:
+            place_session(session)
         try:
-            while True:
-                data = proc.stdout.read1(65536)
-                if not data:
-                    break
-                chunks.append(data)
-                kept += len(data)
-                while kept - len(chunks[0]) >= OUTPUT_BYTES and len(chunks) > 1:
-                    kept -= len(chunks.pop(0))
+            return run_locked(ws, home, command, timeout)
         finally:
-            timer.cancel()
-        proc.wait()
-        timed_out = bool(fired)
-        kill(proc)  # a command that left a child behind does not leave it running
+            if session is not None:
+                remove_session()
+
+
+def place_session(text):
+    os.makedirs(SESSION_DIR, mode=0o700, exist_ok=True)
+    fd = os.open(SESSION_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+
+
+def remove_session():
+    shutil.rmtree(SESSION_DIR, ignore_errors=True)
+
+
+def run_locked(ws, home, command, timeout):
+    proc = subprocess.Popen(
+        ["bash", "-c", command], cwd=ws, env=environment(home), stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
+    )
+    fired = []
+
+    def stop():
+        fired.append(True)
+        kill(proc)
+
+    timer = threading.Timer(timeout, stop)
+    timer.start()
+    chunks = []
+    kept = 0
+    try:
+        while True:
+            data = proc.stdout.read1(65536)
+            if not data:
+                break
+            chunks.append(data)
+            kept += len(data)
+            while kept - len(chunks[0]) >= OUTPUT_BYTES and len(chunks) > 1:
+                kept -= len(chunks.pop(0))
+    finally:
+        timer.cancel()
+    proc.wait()
+    timed_out = bool(fired)
+    kill(proc)  # a command that left a child behind does not leave it running
     out = b"".join(chunks)[-OUTPUT_BYTES:].decode("utf-8", "replace")
     over = du(ws) > WORKSPACE_CAP
     if over:

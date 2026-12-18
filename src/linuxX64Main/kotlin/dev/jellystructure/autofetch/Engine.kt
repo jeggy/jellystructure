@@ -562,7 +562,7 @@ class AutofetchEngine(
     private suspend fun scriptDownload(f: Fetcher, recipe: Recipe, lane: SiteLane, listed: ListedItem, work: String, hosts: Set<String>, stop: () -> Boolean): ToolResult {
         val host = tools.scripts ?: return ToolResult(false, RecipeRefusal.NO_SANDBOX)
         val script = recipe.script ?: return ToolResult(false, "the recipe holds no script")
-        return when (val m = host.media(SandboxPaths.fetcherWorkspace(f.id), script, recipe.media.command, listed, work)) {
+        return when (val m = kotlinx.coroutines.withContext(ScriptRunContext.of(lane, hosts)) { host.media(SandboxPaths.fetcherWorkspace(f.id), script, recipe.media.command, listed, work) }) {
             is ScriptMedia.Failed -> ToolResult(false, m.reason, drm = m.drm)
             is ScriptMedia.File -> ToolResult(true)
             is ScriptMedia.Manifest -> {

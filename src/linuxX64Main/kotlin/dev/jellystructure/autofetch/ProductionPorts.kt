@@ -103,7 +103,12 @@ class ProductionMediaTools(private val shell: FileFixShell = PosixFileFixShell) 
     /** DEB-8875 (FR-17.4) — set once the sandbox is up (it is built after the tools); null means a script recipe has nowhere to run. */
     @kotlin.concurrent.Volatile
     var sandbox: Sandbox? = null
-    override val scripts: ScriptHost? get() = sandbox?.let { ScriptRunner(it) }
+    /** DEB-8876 (FR-17.3) — the proxy and the lanes a script's requests go through when no investigation holds the proxy (a run, a save's proof). */
+    @kotlin.concurrent.Volatile
+    var sandboxProxy: SandboxProxy? = null
+    @kotlin.concurrent.Volatile
+    var lanes: SiteLanes? = null
+    override val scripts: ScriptHost? get() = sandbox?.let { ScriptRunner(it, sandboxProxy, lanes) }
 
     override suspend fun ytdlpListing(url: String, cookies: String?): YtDlpOutput = ytdlp.listing(url, FetchIdentity.userAgent(), cookies)
     override suspend fun ytdlpInfo(url: String, cookies: String?): YtDlpOutput = ytdlp.info(url, FetchIdentity.userAgent(), cookies)

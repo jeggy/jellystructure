@@ -191,6 +191,12 @@ object YtDlpCommands {
 object YtDlpInfo {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** DEB-8876 (FR-17.7) — yt-dlp's last error says the page gave it no playable format. */
+    fun noFormat(message: String): Boolean {
+        val m = message.lowercase()
+        return "no video formats found" in m || "no formats found" in m || "requested format is not available" in m
+    }
+
     /**
      * The item's facts as one object: the line starting `{` (yt-dlp may print lines before it), its `formats` taken from the line starting `[`
      * when it has none of its own. A whole `-J` document is still read.
