@@ -14,6 +14,11 @@
       "url": "https://github.com/jeggy/jellystructure/releases/download/v1.81/ravilo-linux-aarch64-1.81.flatpak",
       "size": 71892776
     },
+    "linux": {
+      "name": "ravilo-linux-x86_64-1.81.flatpak",
+      "url": "https://github.com/jeggy/jellystructure/releases/download/v1.81/ravilo-linux-x86_64-1.81.flatpak",
+      "size": 75351712
+    },
     "mac": {
       "name": "ravilo-mac-1.81.dmg",
       "url": "https://github.com/jeggy/jellystructure/releases/download/v1.81/ravilo-mac-1.81.dmg",
