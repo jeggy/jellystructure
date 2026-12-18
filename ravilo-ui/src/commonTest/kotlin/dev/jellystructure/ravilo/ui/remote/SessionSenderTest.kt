@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.remote
 
 import dev.jellystructure.shared.tv.CastTrack
+import dev.jellystructure.shared.tv.ScrubPreviews
 import dev.jellystructure.shared.tv.SessionDetail
 import dev.jellystructure.shared.tv.SessionNextUp
 import dev.jellystructure.shared.tv.SessionOwner
@@ -179,5 +180,12 @@ class SessionSenderTest {
         val some = none.copy(ops = setOf("play"))
         assertTrue(some.offers("play"))
         assertFalse(some.offers("stop"))
+    }
+
+    // DEB-8865 (DEB-8849 FR-6) — the row's descriptor is the remote's: the cast's own cut, or none from an older server.
+    @Test fun `the rows preview descriptor reaches the status and none stays none`() {
+        val cut = ScrubPreviews("/api/tv/previews/i/s/320/{sheet}.jpg", 320, 180, 10, 10, 19, 10_000)
+        assertEquals(cut, SessionSender.status(view().copy(scrubPreviews = cut), null, 0, 0, 0).scrubPreviews)
+        assertNull(SessionSender.status(view(), null, 0, 0, 0).scrubPreviews)
     }
 }

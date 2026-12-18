@@ -130,6 +130,10 @@ data class SessionView(
     /** DEB-8622 (FR-5) — what a Cast card of this film or episode names beyond the two lines: the episode's own name, its numbers and
      *  date, a film's year, the portrait poster. Absent for music and books, and from an older backend. */
     val card: SessionCard? = null,
+    /** DEB-8865 (DEB-8849 FR-6) — the preview sheets of a film or an episode as the playing place's own ticket offered them, so a phone that is the
+     *  remote of a cast draws the picture of the moment while its scrubber is dragged. Absent for music and books, for a title with no sheets for
+     *  the place's media source, for a viewer who may not see the title, and from an older backend. */
+    @SerialName("scrub_previews") val scrubPreviews: ScrubPreviews? = null,
 )
 
 /** DEB-8622 (FR-5) — the parts of a film's or an episode's Cast card the session knows; each absent when it is not known. [air_date] is ISO. */

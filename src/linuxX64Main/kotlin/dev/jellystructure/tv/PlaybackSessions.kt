@@ -308,6 +308,8 @@ internal fun sessionViewFor(
      *  one production caller is `SessionPublisher.viewOf`, which passes [PlaybackSessions.bookPartsOf]; a test's film or
      *  song needs none. */
     bookParts: (SessionRec) -> List<Pair<String, Long>> = { emptyList() },
+    /** DEB-8865 (DEB-8849 FR-6) — the descriptor the playing place's own ticket carried, so the remote draws the scrubber's picture. */
+    scrubPreviews: (SessionRec) -> dev.jellystructure.shared.tv.ScrubPreviews? = { null },
 ): SessionView? {
     val mine = s.ownerUserId == viewer.device.jellyfinUserId
     if (!mine && !isNearby(viewer.address, targetAddress)) return null
@@ -319,8 +321,10 @@ internal fun sessionViewFor(
     val visible = mine || canSee
     val controllable = visible && s.live && (here || (castMintedBy != null && castMintedBy == viewer.device.deviceId) ||
         widened && (mine || viewer.householdControl))
+    // Only a film's or an episode's picture, only for a viewer who may see the title, and only while it is live (an ended row has no scrubber).
+    val previews = if (visible && s.live && (s.kind == SessionKind.FILM || s.kind == SessionKind.EPISODE)) scrubPreviews(s) else null
     return toView(s, mine = mine, here = here, controllable = controllable, visible = visible, targetPlatform = targetPlatform,
-        targetDeviceKind = targetDeviceKind, bookParts = bookParts)
+        targetDeviceKind = targetDeviceKind, bookParts = bookParts, scrubPreviews = previews)
 }
 
 /**
@@ -348,6 +352,8 @@ internal fun toView(
     /** FR-R368-13 — the book's parts, for [viewPositionMs]. No default: both projections must pass the same resolver,
      *  or one of them silently draws part time again (the whole of DEB-1099). */
     bookParts: (SessionRec) -> List<Pair<String, Long>>,
+    /** DEB-8865 (DEB-8849 FR-6) — already gated by the caller ([sessionViewFor]); the admin's whole-row view carries none. */
+    scrubPreviews: dev.jellystructure.shared.tv.ScrubPreviews? = null,
 ): SessionView {
     val cur = s.current
     val targetKind = if (s.options.rooms.size > 1) "cast_group" else s.targetKind
@@ -360,6 +366,7 @@ internal fun toView(
         artwork = cur?.artwork?.takeIf { visible },
         seriesName = cur?.seriesName?.takeIf { visible && s.kind == SessionKind.EPISODE },
         card = cur?.card?.takeIf { visible },
+        scrubPreviews = scrubPreviews.takeIf { visible },   // DEB-8865 (DEB-8849 FR-6)
         sound = s.options.sound.takeIf { visible },   // DEB-8494 (FR-11)
         target = SessionTarget(
             kind = targetKind, id = s.targetId,
@@ -529,6 +536,12 @@ class PlaybackSessions(
      * same shape (and the same store read) as `SessionStarter.bookParts`, which a book's `session_load` starts from.
      */
     internal var bookPartsOf: (SessionRec) -> List<Pair<String, Long>> = { emptyList() }
+
+    /**
+     * DEB-8865 (DEB-8849 FR-6) — the preview descriptor the ticket of the place a session plays on carried (the place's own media source),
+     * for [SessionView.scrubPreviews]. Wired to the playback service, keyed by the place's device and the item; null for no ticket since a restart.
+     */
+    internal var scrubPreviewsOf: (SessionRec) -> dev.jellystructure.shared.tv.ScrubPreviews? = { null }
 
     /** Main: a device's display name for [SessionRec.targetName]; the receiver's name drops the *Chromecast via* prefix. */
     internal var placeNameOf: (DeviceData) -> String = { it.displayName.removePrefix("${CastService.DEVICE_PREFIX} · ").ifBlank { it.deviceId } }

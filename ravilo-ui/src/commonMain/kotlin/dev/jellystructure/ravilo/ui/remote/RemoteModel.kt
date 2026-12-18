@@ -153,6 +153,8 @@ class RemoteExtras(
     val openCastSheet: () -> Unit = {},
     /** DEB-2225 (FR-3) — what a song's or a book's remote opens from: ♥, ⋯, the album, the artist, the book. Absent ⇒ those are not drawn. */
     val music: MusicExtras? = null,
+    /** DEB-8865 (DEB-8849 FR-6) — one preview sheet's bytes through the sheet route as this phone; null where the app has no server to ask (the picture is then the bubble alone). */
+    val scrubSheet: (suspend (dev.jellystructure.shared.tv.ScrubPreviews, Int) -> ByteArray?)? = null,
 )
 
 /** DEB-2225 (FR-3) — the music remote's doors into the rest of the app, which [dev.jellystructure.ravilo.ui.RaviloApp] owns. */
@@ -205,6 +207,7 @@ object SessionSender {
             title = v.title,
             kicker = if (v.kind == "episode") episodeKickerOf(v.seriesName, v.subtitle) else if (kicker) v.subtitle else null,
             artUrl = v.artwork,
+            scrubPreviews = v.scrubPreviews,   // DEB-8865 (DEB-8849 FR-6)
             positionMs = drawnPositionMs(v, serverNowMs, receivedAtMs, nowMs) ?: 0L,
             durationMs = v.durationMs ?: 0L,
             playing = v.state == "playing",

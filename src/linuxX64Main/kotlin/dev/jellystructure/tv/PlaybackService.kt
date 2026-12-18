@@ -1172,7 +1172,7 @@ class PlaybackService(
     var scrubPreviews: ScrubPreviewService? = null
 
     /** DEB-8858 (FR-7) — what a play's ticket offered (`outcome`) and how many sheets its device has fetched since (`sheets`), per (device, item). */
-    internal data class ScrubSession(val outcome: String, val sheets: Int = 0)
+    internal data class ScrubSession(val outcome: String, val sheets: Int = 0, val previews: ScrubPreviews? = null)
     private val scrubSessions = kotlin.concurrent.AtomicReference<Map<PlaybackKey, ScrubSession>>(emptyMap())
 
     private fun updateScrubSession(key: PlaybackKey, f: (ScrubSession?) -> ScrubSession) {
@@ -1188,6 +1188,12 @@ class PlaybackService(
     internal fun scrubSessionOf(device: DeviceData, jellyfinId: String): ScrubSession? = scrubSessions.value[PlaybackKey(device.deviceId, jellyfinId)]
 
     /**
+     * DEB-8865 (DEB-8849 FR-6) — the descriptor the ticket of [deviceId]'s current play of [jellyfinId] carried (its own media source's cut), for the
+     * session row a remote draws its scrubber's picture from. Null: no ticket was built here since the start (a restart forgets it), or it offered none.
+     */
+    internal fun scrubPreviewsOfPlay(deviceId: String, jellyfinId: String): ScrubPreviews? = scrubSessions.value[PlaybackKey(deviceId, jellyfinId)]?.previews
+
+    /**
      * DEB-5849 (FR-2) — [scrubPreviewsOf] for a ticket, remembering the cut it chose so the sheet route knows its count and interval.
      * DEB-8858 (FR-7) — and, for a ticket a [device] will play (null: a warm-up, which is no offer), one log line with the item, the
      * source and the outcome, kept on the play. A [restart] (a new play, not a restream of the same one) begins its sheet count again.
@@ -1197,7 +1203,8 @@ class PlaybackService(
         if (device != null) {
             val outcome = scrubOutcomeOf(detail, pick)
             Logger.infoNow("scrub previews: item=$jellyfinId source=${pick?.source ?: mediaSourceId ?: "-"} device=${device.deviceId} $outcome", "tv", inActivity = false)
-            updateScrubSession(PlaybackKey(device.deviceId, jellyfinId)) { ScrubSession(outcome, if (restart) 0 else it?.sheets ?: 0) }
+            val wire = pick?.toWire(jellyfinId)
+            updateScrubSession(PlaybackKey(device.deviceId, jellyfinId)) { ScrubSession(outcome, if (restart) 0 else it?.sheets ?: 0, wire) }   // DEB-8865 (FR-6): kept for the session row
         }
         if (pick == null) return null
         scrubPreviews?.note(jellyfinId, pick.source, pick.width, pick.info)

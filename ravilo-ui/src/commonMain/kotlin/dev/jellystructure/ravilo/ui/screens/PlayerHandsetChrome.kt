@@ -506,9 +506,38 @@ internal val HandsetStepAsideAlpha = SemanticsPropertyKey<Float>("HandsetStepAsi
  * chrome's own 0.2 s and comes back on release; with reduced motion it goes and comes back at once. Every drag, with or without a tile.
  */
 @Composable
-private fun Modifier.handsetStepAside(scrubbing: Boolean, tag: String): Modifier {
+internal fun Modifier.handsetStepAside(scrubbing: Boolean, tag: String): Modifier {
     val alpha by animateFloatAsState(if (scrubbing) 0f else 1f, if (LocalReducedMotion.current) snap() else tween(200), label = tag)
     return this.graphicsLayer { this.alpha = alpha }.testTag(tag).semantics { this[HandsetStepAsideAlpha] = alpha }
+}
+
+/**
+ * DEB-8862 (DEB-8849 FR-4), DEB-8865 (FR-6) — while a finger is down on a bar: the picture of the moment above the thumb, the time bubble under it.
+ * Called inside the bar's own box, so the tile is placed against its width. A ticket (or a cast session) with no descriptor, or a failed fetch,
+ * is the bubble alone — never an empty frame. The player's bar and the cast remote's draw this one thing.
+ */
+@Composable
+internal fun HandsetScrubTile(
+    colors: RaviloColors, scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)?, scrubPos: Long, durationMs: Long, scrubFrac: Float, widthDp: androidx.compose.ui.unit.Dp,
+) {
+    val frame = if (durationMs > 0) scrubPreview?.invoke(scrubPos) else null
+    val hasTile = frame != null && frame !is ScrubPreviewFrame.None
+    // The bubble stays centred under the tile at a clamped end, where the thumb runs out from under it.
+    val halfW = if (hasTile) HANDSET_TILE_W / 2 else HANDSET_BUBBLE_W / 2
+    val centre = (widthDp * scrubFrac).coerceIn(halfW, (widthDp - halfW).coerceAtLeast(halfW))
+    if (hasTile) {
+        ScrubPreviewTileOverlay(
+            colors, frame, scrubFrac, hmsLabel(scrubPos),
+            tileSize = DpSize(HANDSET_TILE_W, HANDSET_TILE_H), radius = 10.dp, gap = 36.dp, showTime = false,
+        )
+    }
+    Box(
+        Modifier.offset(x = centre - HANDSET_BUBBLE_W / 2, y = (-30).dp).width(HANDSET_BUBBLE_W)
+            .background(Color(0xF00A0C13), RoundedCornerShape(9.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(9.dp))
+            .padding(vertical = 5.dp).testTag(HANDSET_BUBBLE_TAG),
+        contentAlignment = Alignment.Center,
+    ) { Text(hmsLabel(scrubPos), color = Color(0xFFF3F4FB), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace) }
 }
 
 // ─── Seek bar (FR-R244-9) ─────────────────────────────────────────────────────
@@ -546,28 +575,7 @@ private fun HandsetSeekBar(
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val widthDp = maxWidth
-        // DEB-8862 (DEB-8849 FR-4) — while dragging: the picture of the moment above the thumb, the time bubble under it. A ticket with no
-        // descriptor, or a failed fetch, is the bubble alone — never an empty frame.
-        if (scrubbing) {
-            val frame = if (durationMs > 0) scrubPreview?.invoke(scrubPos) else null
-            val hasTile = frame != null && frame !is ScrubPreviewFrame.None
-            // The bubble stays centred under the tile at a clamped end, where the thumb runs out from under it.
-            val halfW = if (hasTile) HANDSET_TILE_W / 2 else HANDSET_BUBBLE_W / 2
-            val centre = (widthDp * scrubFrac).coerceIn(halfW, (widthDp - halfW).coerceAtLeast(halfW))
-            if (hasTile) {
-                ScrubPreviewTileOverlay(
-                    colors, frame, scrubFrac, hmsLabel(scrubPos),
-                    tileSize = DpSize(HANDSET_TILE_W, HANDSET_TILE_H), radius = 10.dp, gap = 36.dp, showTime = false,
-                )
-            }
-            Box(
-                Modifier.offset(x = centre - HANDSET_BUBBLE_W / 2, y = (-30).dp).width(HANDSET_BUBBLE_W)
-                    .background(Color(0xF00A0C13), RoundedCornerShape(9.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(9.dp))
-                    .padding(vertical = 5.dp).testTag(HANDSET_BUBBLE_TAG),
-                contentAlignment = Alignment.Center,
-            ) { Text(hmsLabel(scrubPos), color = Color(0xFFF3F4FB), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace) }
-        }
+        if (scrubbing) HandsetScrubTile(colors, scrubPreview, scrubPos, durationMs, scrubFrac, widthDp)
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()

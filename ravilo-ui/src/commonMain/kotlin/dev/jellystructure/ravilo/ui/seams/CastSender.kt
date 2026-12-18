@@ -71,6 +71,8 @@ data class CastRemoteStatus(
      * [kicker] the station and [artUrl] its logo. A station has no queue, so [music] is false, and no seek.
      */
     val radio: Boolean = false,
+    /** DEB-8865 (DEB-8849 FR-6) — the picture sheets of what plays, as the server's session row carries them; null from a receiver's own report and from an older server. */
+    val scrubPreviews: dev.jellystructure.shared.tv.ScrubPreviews? = null,
 )
 
 interface CastSender {

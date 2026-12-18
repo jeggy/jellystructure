@@ -2375,6 +2375,7 @@ fun RaviloApp(
                 else dev.jellystructure.ravilo.ui.sessions.SessionRemote.move(s.id, "here")
                 pop()
             },
+            scrubSheet = { p, n -> apiClient.previewSheet(p.url, n) },   // DEB-8865 (DEB-8849 FR-6)
             playHereLabel = str(when { dev.jellystructure.ravilo.ui.isMacPlatform -> "cast.play_here_mac"; dev.jellystructure.ravilo.ui.isDesktopPlatform -> "cast.play_here_desk"; else -> "cast.play_here" }),
             openCastSheet = { castController.openSheet() },
             // DEB-2225 (FR-3) — a song's ♥, ⋯, album and artist, and a book's page and author, open from the remote as they did from Playing.

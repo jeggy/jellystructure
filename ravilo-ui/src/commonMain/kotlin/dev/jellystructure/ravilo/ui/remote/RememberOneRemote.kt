@@ -152,7 +152,9 @@ internal fun linkRemote(
     val kind = remoteKindOf(view?.kind, episodeLike = status.hasNext || status.kicker != null, radio = status.radio)
     val music = kind == "music" || kind == "audiobook"
     // A song's artist (a book's chapter) rides on the server's row when the receiver does not say it.
-    val s = if (music && status.kicker == null) status.copy(kicker = view?.subtitle) else status
+    val withKicker = if (music && status.kicker == null) status.copy(kicker = view?.subtitle) else status
+    // DEB-8865 (DEB-8849 FR-6) — the link carries the receiver's own report, which has no pictures; the server's row for the same cast does.
+    val s = if (withKicker.scrubPreviews == null && view?.scrubPreviews != null) withKicker.copy(scrubPreviews = view.scrubPreviews) else withKicker
     val model = RemoteModel(
         sessionId = view?.id, placeName = placeName, placeIcon = view?.target?.icon, status = s, kind = kind,
         unreachable = unreachable, retryable = unreachable, view = view, leavesOnStop = true,

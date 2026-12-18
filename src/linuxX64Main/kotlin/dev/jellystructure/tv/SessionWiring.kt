@@ -73,6 +73,8 @@ suspend fun wirePlaybackSessions(
         if (s.kind != SessionKind.AUDIOBOOK) emptyList()
         else (s.bookId ?: musicPipeline?.audiobooks?.store?.bookOfPart(s.itemId))?.let { bookPartsOf(it) }.orEmpty()
     }
+    // DEB-8865 (DEB-8849 FR-6) — the picture of a scrub on the remote: the cut the playing place's own ticket offered.
+    sessions.scrubPreviewsOf = { s -> playback.scrubPreviewsOfPlay(s.targetId, s.itemId) }
     sessions.describe = describe@{ itemId, bookId ->
         describeAudiobookPart(musicPipeline?.audiobooks?.store, itemId, bookId)?.let { return@describe it }
         musicPipeline?.store?.track(itemId)?.let { t ->

@@ -186,12 +186,19 @@ class PlaybackScrubPreviewTicketTest {
         val tv = device("tv-outcome")
         assertNull(service.scrubSessionOf(tv, "film-sheets"), "nothing before a ticket")
         service.startPlayback(tv, "film-sheets", ClientCapabilities())
-        assertEquals(PlaybackService.ScrubSession("offered 320 19", 0), service.scrubSessionOf(tv, "film-sheets"))
+        assertEquals("offered 320 19", service.scrubSessionOf(tv, "film-sheets")?.outcome)
+        assertEquals(0, service.scrubSessionOf(tv, "film-sheets")?.sheets)
+        // DEB-8865 (DEB-8849 FR-6) — the cut the ticket carried is what the session row of that place reads back.
+        assertEquals(19, service.scrubPreviewsOfPlay(tv.deviceId, "film-sheets")?.count)
         service.startPlayback(tv, "film-bare", ClientCapabilities())
         assertEquals("none: no sheets for this item", service.scrubSessionOf(tv, "film-bare")?.outcome)
         service.startPlayback(tv, "film-cuts", ClientCapabilities())
         service.restream(tv, "film-cuts", -1, 60_000, ClientCapabilities(), mediaSourceId = "cut-b")
         assertEquals("offered 320 99", service.scrubSessionOf(tv, "film-cuts")?.outcome)
+        assertEquals(99, service.scrubPreviewsOfPlay(tv.deviceId, "film-cuts")?.count, "a restream to another cut replaces the row's picture with that cut's")
+        assertTrue(service.scrubPreviewsOfPlay(tv.deviceId, "film-cuts")!!.url.contains("/cut-b/"))
+        assertNull(service.scrubPreviewsOfPlay(tv.deviceId, "film-bare"), "a title with no sheets has none")
+        assertNull(service.scrubPreviewsOfPlay("another-place", "film-sheets"), "another place's play of it is not this one's")
     }
 
     @Test

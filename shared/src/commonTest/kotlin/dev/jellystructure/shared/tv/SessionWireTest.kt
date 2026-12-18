@@ -192,4 +192,17 @@ class SessionWireTest {
         val back = lenient.decodeFromString(PlaybackQoeReport.serializer(), text)
         assertEquals(4, back.scrubTilesShown); assertEquals("decode", back.scrubTileFailure)
     }
+
+    // DEB-8865 (DEB-8849 FR-6) — the remote's picture of a scrub rides on the session row, additive both ways.
+    @Test fun aSessionRowCarriesTheScrubPreviewsAndAnOlderRowHasNone() {
+        val cut = ScrubPreviews("/api/tv/previews/i/s/320/{sheet}.jpg", 320, 180, 10, 10, 19, 10_000)
+        val v = SessionView(id = "s", revision = 1, owner = SessionOwner("u", "Anna"), kind = "film", target = SessionTarget("cast", "d", "TV", "tv"), state = "playing", scrubPreviews = cut)
+        val text = Json.encodeToString(SessionView.serializer(), v)
+        assertTrue("\"scrub_previews\":{\"url\":\"/api/tv/previews/i/s/320/{sheet}.jpg\"" in text, text)
+        assertEquals(cut, lenient.decodeFromString(SessionView.serializer(), text).scrubPreviews)
+        val old = """{"id":"s","revision":1,"owner":{"id":"u","name":"Anna"},"kind":"film","target":{"kind":"cast","id":"d","name":"TV","icon":"tv"},"state":"playing"}"""
+        assertNull(lenient.decodeFromString(SessionView.serializer(), old).scrubPreviews)
+        // An older app ignores the key it does not know.
+        assertNull(lenient.decodeFromString(SessionView.serializer(), old.dropLast(1) + ""","future":1}""").scrubPreviews)
+    }
 }

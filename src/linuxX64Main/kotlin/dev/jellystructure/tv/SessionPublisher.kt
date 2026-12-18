@@ -75,6 +75,7 @@ class SessionPublisher(
             SessionViewer(viewer, viewer.lastPublicAddress, householdControl()), s, target?.lastPublicAddress, visible,
             sessions.castMinterOf(s.targetId), target?.platform, target?.kind, widened = controlWidened(),
             bookParts = sessions.bookPartsOf,   // FR-R368-13
+            scrubPreviews = sessions.scrubPreviewsOf,   // DEB-8865 (DEB-8849 FR-6)
         )
     }
 

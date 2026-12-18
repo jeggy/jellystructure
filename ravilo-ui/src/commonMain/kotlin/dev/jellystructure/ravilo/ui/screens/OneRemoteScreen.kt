@@ -35,6 +35,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.ImageBitmap
+import dev.jellystructure.ravilo.ui.seams.ScrubPreviewSheets
+import dev.jellystructure.ravilo.ui.seams.decodeScrubSheet
+import dev.jellystructure.shared.tv.ScrubPreviewFrame
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -141,6 +148,17 @@ fun OneRemoteScreen(
     // simply adopting the next report; nothing animates a snap).
     var scrubbing by remember { mutableStateOf(false) }
     var scrubPos by remember { mutableLongStateOf(0L) }
+    // DEB-8865 (DEB-8849 FR-6) — the picture of the moment on the phone that scrubs: the cast's own cut, read off the session's row, fetched through the
+    // sheet route as this phone (FR-4's rule: nothing until the first step, one sheet in flight, two held). No descriptor or no way to fetch: the bubble alone.
+    val previews = s.scrubPreviews.takeIf { !m.musicShape && !m.radioShape }
+    val loadSheet = remote.extras.scrubSheet
+    val sheetScope = rememberCoroutineScope()
+    val sheets = remember(previews, loadSheet) {
+        if (previews == null || loadSheet == null) null
+        else ScrubPreviewSheets<ImageBitmap>(previews, sheetScope) { n -> withContext(Dispatchers.Default) { loadSheet(previews, n)?.let { b -> decodeScrubSheet(b) } } }
+    }
+    DisposableEffect(sheets) { onDispose { sheets?.release() } }
+    LaunchedEffect(sheets, scrubbing, scrubPos) { if (scrubbing) sheets?.aim(scrubPos) }
     // FR-R245-9 · Server busy — the elapsed wait, the one number in the whole viewer half.
     var busyElapsed by remember { mutableIntStateOf(0) }
     LaunchedEffect(s.busySinceMs) {
@@ -185,8 +203,11 @@ fun OneRemoteScreen(
                 Spacer(Modifier.height(gap(16.dp)))
 
                 // ── Kicker + title + state line ──
+                // DEB-8865 (DEB-8849 FR-4, FR-6) — the title sits under FR-4's tile: it fades out for any drag of the bar (0.2 s, at once with reduced motion) and back on release.
+                Column(Modifier.handsetStepAside(scrubbing, REMOTE_TITLE_TAG), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!m.musicShape) s.kicker?.let { Text(it.uppercase(), color = colors.accentSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1) }
                 Text(s.title ?: str("loading"), color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 // DEB-2611 — a song's artist, a book's chapter: under the title, not over it.
                 if (m.musicShape) s.kicker?.let { Text(it, color = colors.textSecondary, fontSize = 15.sp, fontFamily = Sora, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("remote-artist")) }
                 Spacer(Modifier.height(4.dp))
@@ -231,6 +252,7 @@ fun OneRemoteScreen(
                     onSeekStart = { ms -> scrubbing = true; scrubPos = ms },
                     onSeekDrag = { ms -> scrubPos = ms },
                     onSeekEnd = { scrubbing = false; act.seekTo(scrubPos) },
+                    scrubbing = scrubbing, scrubPos = scrubPos, scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms) } },
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(hmsLabel(if (scrubbing) scrubPos else s.positionMs), color = colors.textSecondary, fontSize = 13.sp, fontFamily = Sora)
@@ -693,12 +715,18 @@ internal fun RemoteSkip(label: String, back: Boolean, enabled: Boolean, colors: 
 }
 
 @Composable
-internal fun RemoteSeekBar(colors: RaviloColors, positionMs: Long, durationMs: Long, enabled: Boolean, readOnly: Boolean = false, onSeekStart: (Long) -> Unit, onSeekDrag: (Long) -> Unit, onSeekEnd: () -> Unit) {
+internal fun RemoteSeekBar(
+    colors: RaviloColors, positionMs: Long, durationMs: Long, enabled: Boolean, readOnly: Boolean = false, onSeekStart: (Long) -> Unit, onSeekDrag: (Long) -> Unit, onSeekEnd: () -> Unit,
+    /** DEB-8865 (DEB-8849 FR-6) — a finger is down; while it is, the time bubble (and, with [scrubPreview], the picture of [scrubPos]) shows above the thumb. */
+    scrubbing: Boolean = false, scrubPos: Long = 0L, scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)? = null,
+) {
     val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     fun posAt(x: Float, w: Int): Long = if (durationMs <= 0 || w <= 0) 0L else ((x / w) * durationMs).toLong().coerceIn(0L, durationMs)
     val accent = colors.accent; val accentS = colors.accentSecondary; val track = colors.surfaceVariant; val thumb = colors.text
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    if (scrubbing) HandsetScrubTile(colors, scrubPreview, scrubPos, durationMs, frac, maxWidth)
     Canvas(
-        Modifier.fillMaxWidth().height(HANDSET_TARGET)
+        Modifier.fillMaxWidth().height(HANDSET_TARGET).testTag(REMOTE_SEEK_TAG)
             .pointerInput(durationMs, enabled) { if (enabled) detectTapGestures(onTap = { o -> onSeekStart(posAt(o.x, size.width)); onSeekEnd() }) }
             .pointerInput(durationMs, enabled) {
                 if (enabled) detectDragGestures(
@@ -713,7 +741,11 @@ internal fun RemoteSeekBar(colors: RaviloColors, positionMs: Long, durationMs: L
         if (frac > 0f) drawRoundRect(Brush.linearGradient(listOf(accent, accentS), Offset.Zero, Offset(w, 0f)), Offset(0f, y - barH / 2), Size(w * frac, barH), CornerRadius(barH / 2))
         if (!readOnly) drawCircle(thumb, 9.dp.toPx(), Offset(w * frac, y))
     }
+    }
 }
+
+internal const val REMOTE_TITLE_TAG = "remote-title"
+internal const val REMOTE_SEEK_TAG = "remote-seek"
 
 internal fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
