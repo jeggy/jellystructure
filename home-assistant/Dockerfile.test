@@ -23,6 +23,7 @@ RUN python -m venv /opt/household && /opt/household/bin/pip install --no-cache-d
 WORKDIR /ha
 COPY home-assistant/pytest.ini home-assistant/smoke.py home-assistant/run-tests.sh ./
 COPY home-assistant/custom_components ./custom_components
+COPY home-assistant/dashboard ./dashboard
 COPY home-assistant/tests ./tests
 
 CMD ["sh", "run-tests.sh"]

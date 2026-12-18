@@ -1,4 +1,4 @@
-"""FR-20–FR-23, FR-26 — the seven entities, the socket, the action, the bus events, diagnostics."""
+"""FR-20–FR-23, FR-26 — the seven entities (FR-21, FR-27), the socket, the action, the bus events, diagnostics."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ SEVEN = [
     "sensor.jellystructure_active_sessions",
     "sensor.jellystructure_transcodes",
     "sensor.jellystructure_clients",
-    "sensor.jellystructure_now_playing",
+    "sensor.jellystructure_sessions",
     "binary_sensor.jellystructure_library_scan",
     "binary_sensor.jellystructure_problem",
     "binary_sensor.jellystructure_connected",
@@ -45,10 +45,11 @@ async def test_a_snapshot_builds_all_seven_entities(hass: HomeAssistant, fake: F
     assert state(hass, SEVEN[1]).state == "1" and state(hass, SEVEN[1]).attributes["state_class"] == "measurement"
     assert state(hass, SEVEN[2]).state == "7" and state(hass, SEVEN[2]).attributes["state_class"] == "measurement"
 
-    now = state(hass, SEVEN[3])
-    assert now.state == "Title b"  # the newest play: the snapshot is newest first
-    assert (now.attributes["user"], now.attributes["device"], now.attributes["progress_pct"]) == ("Bob", "Phone", 10)
-    assert "state_class" not in now.attributes and "device_class" not in now.attributes
+    sessions = state(hass, SEVEN[3])
+    assert sessions.state == "2"
+    assert sessions.attributes["state_class"] == "measurement"
+    assert [r["user"] for r in sessions.attributes["sessions"]] == ["Bob", "Alice"]
+    assert sessions.attributes["more"] == 0
 
     assert state(hass, SEVEN[4]).state == "off" and state(hass, SEVEN[4]).attributes["device_class"] == "running"
     assert state(hass, SEVEN[4]).attributes["step"] is None
@@ -71,11 +72,6 @@ async def test_the_connected_sensor_is_diagnostic_and_the_rest_are_not(hass: Hom
     assert registry.async_get("binary_sensor.jellystructure_connected").entity_category is er.EntityCategory.DIAGNOSTIC
     for entity_id in SEVEN[:6]:
         assert registry.async_get(entity_id).entity_category is None
-
-
-async def test_now_playing_attributes_are_not_recorded(hass: HomeAssistant, entry) -> None:
-    entity = hass.data["sensor"].get_entity("sensor.jellystructure_now_playing")
-    assert entity._unrecorded_attributes == {"user", "device", "progress_pct"}
 
 
 async def test_it_never_polls(hass: HomeAssistant, fake: FakeJellystructure, entry) -> None:
@@ -101,7 +97,8 @@ async def test_a_disconnect_makes_them_unavailable_and_the_next_snapshot_restore
     fake.refuse_connects = False
     await wait_for(lambda: state(hass, SEVEN[0]).state != "unavailable")
     assert state(hass, SEVEN[0]).state == "0"
-    assert state(hass, SEVEN[3]).state == "idle"
+    assert state(hass, SEVEN[3]).state == "0"
+    assert state(hass, SEVEN[3]).attributes["sessions"] == []
     assert state(hass, SEVEN[2]).state == "2"
     assert state(hass, SEVEN[6]).state == "on"
 
@@ -136,11 +133,11 @@ async def test_the_frames_amend_the_state(hass: HomeAssistant, fake: FakeJellyst
 
     new = make_session("c", user="Carol", device="Laptop", kind="episode", title="Series · S2E5 · Name", progress_pct=0)
     await fake.push({"type": "session_started", "rev": 2, "session": new})
-    await wait_for(lambda: state(hass, SEVEN[3]).state == "Series · S2E5 · Name")
-    assert state(hass, SEVEN[3]).attributes["user"] == "Carol"
+    await wait_for(lambda: state(hass, SEVEN[3]).state == "3")
+    assert state(hass, SEVEN[3]).attributes["sessions"][0]["user"] == "Carol"
 
     await fake.push({"type": "session_changed", "rev": 3, "id": "c", "changes": {"progress_pct": 5}})
-    await wait_for(lambda: state(hass, SEVEN[3]).attributes["progress_pct"] == 5)
+    await wait_for(lambda: state(hass, SEVEN[3]).attributes["sessions"][0]["progress_pct"] == 5)
 
     # pause, resume and progress fire nothing (FR-23)
     await fake.push({"type": "session_changed", "rev": 4, "id": "c", "changes": {"state": "paused"}})
@@ -158,7 +155,8 @@ async def test_the_frames_amend_the_state(hass: HomeAssistant, fake: FakeJellyst
     await wait_for(lambda: state(hass, SEVEN[4]).state == "on")
     assert state(hass, SEVEN[4]).attributes["step"] == "scan"
     assert state(hass, SEVEN[0]).state == "4"
-    await wait_for(lambda: state(hass, SEVEN[3]).state == "Title b")
+    await wait_for(lambda: state(hass, SEVEN[3]).state == "2")
+    assert state(hass, SEVEN[3]).attributes["sessions"][0]["title"] == "Title b"
 
     await hass.async_block_till_done()
     assert [e.data for e in started] == [{"user": "Carol", "device": "Laptop", "kind": "episode", "title": "Series · S2E5 · Name"}]
@@ -205,13 +203,16 @@ async def test_get_sessions_without_a_server_says_so(hass: HomeAssistant) -> Non
 async def test_nothing_serialises_above_one_kilobyte(hass: HomeAssistant, fake: FakeJellystructure, entry) -> None:
     huge = "x" * 5000
     await fake.push({"type": "session_started", "rev": 2, "session": make_session("h", user=huge, device=huge, title=huge)})
-    await wait_for(lambda: state(hass, SEVEN[3]).state.startswith("xxx"))
+    await wait_for(lambda: state(hass, SEVEN[3]).state == "3")
     for entity_id in SEVEN:
         s = state(hass, entity_id)
         assert len(s.state) <= 255, entity_id
         for key, value in s.attributes.items():
+            if entity_id == SEVEN[3] and key in ("sessions", "more"):
+                continue  # FR-21 amended: FR-27's `sessions` is the one list, capped at 20 rows (test_sessions.py)
             assert len(json.dumps(value)) <= 1024, (entity_id, key)
-        assert len(json.dumps(dict(s.attributes))) <= 1024, entity_id
+        if entity_id != SEVEN[3]:
+            assert len(json.dumps(dict(s.attributes))) <= 1024, entity_id
 
 
 async def test_diagnostics_redact_users_and_titles(hass: HomeAssistant, hass_client, fake: FakeJellystructure, entry) -> None:

@@ -36,7 +36,7 @@
       "active_sessions": { "name": "Active sessions" },
       "transcodes": { "name": "Transcodes" },
       "clients": { "name": "Clients" },
-      "now_playing": { "name": "Now playing" }
+      "sessions": { "name": "Sessions" }
     },
     "binary_sensor": {
       "library_scan": { "name": "Library scan" },

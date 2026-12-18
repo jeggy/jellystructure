@@ -1,0 +1,40 @@
+# DEB-9176 (FR-30) — one card to paste into a dashboard: Edit dashboard ▸ Add card ▸ Manual. Stock cards only; no resource.
+type: vertical-stack
+cards:
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.jellystructure_active_sessions
+      - type: tile
+        entity: sensor.jellystructure_transcodes
+      - type: tile
+        entity: binary_sensor.jellystructure_library_scan
+      - type: tile
+        entity: binary_sensor.jellystructure_problem
+  - type: markdown
+    title: Playing now
+    content: |-
+      {%- set rows = state_attr('sensor.jellystructure_sessions', 'sessions') or [] -%}
+      {%- set more = state_attr('sensor.jellystructure_sessions', 'more') or 0 -%}
+      {%- set other = state_attr('sensor.jellystructure_active_sessions', 'other') or 0 -%}
+      {%- set marks = {'playing': '▶', 'paused': '⏸', 'buffering': '⏳'} -%}
+      {%- if rows | count == 0 -%}
+      Nothing is playing.
+      {%- endif -%}
+      {%- for p in rows -%}
+      {%- if not loop.first %}
+
+      {% endif -%}
+      **{{ p['user'] }}** · {{ p['device'] }}\
+      {{ marks.get(p['state'], '▶') }} {{ p['title'] }} · {{ 'live' if p['progress_pct'] is none else p['progress_pct'] ~ ' %' }}{{ ' · transcoding' if p['transcoding'] else '' }}
+      {%- endfor -%}
+      {%- if more | int(0) > 0 %}
+
+      …and {{ more }} more
+      {%- endif -%}
+      {%- if other | int(0) > 0 %}
+
+      \+ {{ other }} on other Jellyfin apps
+      {%- endif -%}

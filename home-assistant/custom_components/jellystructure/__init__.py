@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
@@ -89,6 +90,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: JellystructureConfigEntr
             dr.async_get(hass).async_update_device(device.id, model=version)
 
     entry.async_on_unload(client.add_listener(keep_device_model))
+
+    # FR-29 — 1.0.0's `now_playing` is gone; its registry entry would linger as "no longer provided".
+    registry = er.async_get(hass)
+    if (retired := registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_now_playing")) is not None:
+        registry.async_remove(retired)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     client.start(lambda coro, name: entry.async_create_background_task(hass, coro, name))

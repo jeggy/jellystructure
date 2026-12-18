@@ -25,6 +25,10 @@ CLOSE_REVOKED = 4401
 CLOSE_TOO_MANY = 4429
 CLOSE_RESTARTING = 1012
 
-# FR-21 — no state or attribute over 1 KB; the state of a sensor is cut at 255.
+# FR-21 — no state or attribute over 1 KB (FR-27's `sessions` is the one exception); the state of a sensor is cut at 255.
 STATE_MAX = 255
 ATTRIBUTE_MAX = 255
+
+# FR-27 — the one list an entity carries: at most this many rows, `user` and `device` cut at this length.
+SESSIONS_MAX_ROWS = 20
+SESSIONS_NAME_MAX = 64
