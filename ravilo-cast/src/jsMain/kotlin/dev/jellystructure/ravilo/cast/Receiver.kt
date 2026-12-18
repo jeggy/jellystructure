@@ -334,7 +334,6 @@ private class Receiver {
     private var armedIndex: Int? = null
     private var armedNext: String? = null
     private var armedItemId: Int? = null
-    private var itemSeq = 1_000_000
     /** A song the receiver asked CAF's queue to jump to (next, previous, a pick); its LOAD has not come through yet. */
     private var pendingJump: Int? = null
     /** CAF did not take an in-session change (or has no queue): every change of this cast is a new load, as before. */
@@ -1303,9 +1302,9 @@ private class Receiver {
         // DEB-8090 (FR-6) — a sender's LOAD carries no queue, and CAF's queue manager has nothing to insert the armed song into
         // without one: the LOAD leaves CAF a queue of this one song. The receiver's own loads (a local PlayerManager#load) and the
         // item CAF enters itself (in session) already have theirs.
+        // CAF assigns the item's id itself: an item handed to it carries none (DEB-9111).
         if (withQueue) {
             val item: dynamic = js("({})")
-            item.itemId = ++itemSeq
             item.media = request.media
             item.autoplay = true
             val items = js("[]"); items.push(item)
@@ -1477,17 +1476,22 @@ private class Receiver {
     }
 
     /**
-     * DEB-8090 (FR-6, FR-8) — whether CAF's queue holds item [id] at or after the current one, noted as `next: queue items=…
-     * current=… armed=… held=…` (and the [where] it was read at when it is not an arm), so a failed change names its cause.
+     * DEB-8090 (FR-6, FR-8, DEB-9111) — CAF's own id for the armed item, read back from its queue: the item whose media is
+     * [contentId], after the current one. Null when CAF's queue does not hold it. Noted as `next: queue items=… current=…
+     * armed=… held=…` (and the [where] it was read at when it is not an arm), so a failed change names its cause.
      */
-    private fun queueHolds(qm: dynamic, id: Int, where: String): Boolean {
-        val ids = runCatching { (qm.getItems() as Array<dynamic>).map { (it.itemId as? Number)?.toInt() } }.getOrNull().orEmpty()
+    private fun queueHolds(qm: dynamic, contentId: String, where: String): Int? {
+        val items = runCatching { (qm.getItems() as Array<dynamic>).toList() }.getOrNull().orEmpty()
+        val ids = items.map { (it.itemId as? Number)?.toInt() }
         val cur = runCatching { (qm.getCurrentItem()?.itemId as? Number)?.toInt() }.getOrNull()
-        val at = ids.indexOf(id)
         val curAt = if (cur == null) -1 else ids.indexOf(cur)
-        val held = at >= 0 && at >= curAt && (at > 0 || cur == id)
-        note("next: queue items=${ids.size} current=${cur ?: "?"} armed=$id held=$held" + if (where == "arm") "" else " ($where)")
-        return held
+        // After the current item only: a repeat arms the song that is playing, whose own item (entered as the same placeholder) has that contentId too.
+        val at = items.indexOfFirst { (it.media?.contentId as? String) == contentId }.let { first ->
+            if (first > curAt) first else items.withIndex().indexOfFirst { (n, it) -> n > curAt && (it.media?.contentId as? String) == contentId }
+        }
+        val id = if (at > 0) ids[at] else null
+        note("next: queue items=${ids.size} current=${cur ?: "?"} armed=${id ?: "none"} held=${id != null}" + if (where == "arm") "" else " ($where)")
+        return id
     }
 
     /** DEB-8090 (FR-8) — a change begins: the media session CAF is in now, said again once the new song plays. */
@@ -1509,7 +1513,8 @@ private class Receiver {
             unarm()
             val messages = cast.framework.messages
             val media = js("new cast.framework.messages.MediaInformation()")
-            media.contentId = "$NEXT_PREFIX$i:${t.id}"
+            val contentId = "$NEXT_PREFIX$i:${t.id}"
+            media.contentId = contentId
             media.contentType = "audio/mpeg"
             media.streamType = messages.StreamType.BUFFERED
             t.durationMs?.takeIf { it > 0 }?.let { media.duration = it / 1000.0 }
@@ -1521,16 +1526,16 @@ private class Receiver {
             absolute(t.coverUrl)?.let { c -> val img = js("({})"); img.url = c; val arr = js("[]"); arr.push(img); meta.images = arr }
             media.metadata = meta
             val item = js("new cast.framework.messages.QueueItem()")
-            item.itemId = ++itemSeq
             item.media = media
             item.autoplay = true
             item.preloadTime = 0
             val items = js("[]")
             items.push(item)
             qm.insertItems(items)
-            val id = item.itemId as Int
             // FR-6, FR-8 — the arm took only if CAF's queue now holds the item after the current one; the log says what it holds.
-            if (!queueHolds(qm, id, "arm")) {
+            // The item carries no id (CAF assigns it): the one it gave the armed song is read back and is what the receiver keeps.
+            val id = queueHolds(qm, contentId, "arm")
+            if (id == null) {
                 armRefusedSeq = loadSeq
                 note("next: CAF's queue did not take the armed song; the next song is tried again")
                 return@runCatching false
@@ -2449,9 +2454,8 @@ private class Receiver {
                 val at = armedIndex!!
                 // DEB-8090 (FR-7, FR-8) — CAF's queue is read at once: an armed item it does not hold is a change it cannot make, and the
                 // next song loads with no wait (the road stays on; the next song's arm is tried again). One it holds is waited for, 1 s.
-                val armedId = armedItemId
                 val qm = queueManager()
-                val held = armedId != null && qm != null && queueHolds(qm, armedId, "natural end")
+                val held = armedItemId != null && qm != null && queueHolds(qm, "$NEXT_PREFIX$at:$armedNext", "natural end") != null
                 if (!held) { loadTrack(at, why = "error"); return }
                 sessionChangeBegins()
                 finishSpent = true

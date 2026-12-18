@@ -181,10 +181,12 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     await settle(page);
     const state = await page.evaluate(() => { const q = (window as any).__castSim; return { hasQueue: q.hasQueue, items: q.queue.length }; });
     expect(state, "the sender's LOAD opened a queue of one song, and the arm added the next").toEqual({ hasQueue: true, items: 2 });
+    // DEB-9111 (FR-6) — an item handed to CAF carries no itemId (CAF assigns it): the model refuses one that does.
+    expect((await page.evaluate(() => (window as any).__castSimState().refusedWithId)), "no item handed to CAF carried an itemId").toBe(0);
     await end(page);
     const said = await notes(page);
     const queueLines = said.filter((n) => n.includes("next: queue items="));
-    expect(queueLines[0], said.join("\n")).toMatch(/^next: queue items=2 current=\d+ armed=\d+ held=true$/);
+    expect(queueLines[0], said.join("\n")).toMatch(/^next: queue items=2 current=\d+ armed=\d{1,3} held=true$/);   // CAF's own small id for the armed song, read back (never a number the receiver made up)
     expect(queueLines.some((n) => n.includes("(natural end)") && n.includes("held=true")), queueLines.join("\n")).toBe(true);
     // FR-8 — the media session before and after the change, once the new song plays.
     expect(said.filter((n) => n.startsWith("next: mediaSessionId")), said.join("\n")).toContain("next: mediaSessionId before=1 after=1");

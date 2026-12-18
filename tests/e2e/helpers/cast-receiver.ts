@@ -34,6 +34,9 @@ export function fakeCafInitScript() {
   // interceptor hands CAF `queueData` (a local PlayerManager#load opens one of its own); with none, `insertItems` has nothing to
   // insert into and refuses, and the item ends IDLE with no next. `ignoreQueueData` models a CAF that does not take the receiver's
   // `queueData` either; `stall` one that holds the armed item and never moves to it.
+  // DEB-9111 — and the case the second device leg showed: CAF assigns an item's id itself, so an item handed to `insertItems` or
+  // in `queueData` must carry none; one that does is refused (INVALID_PARAMS), and the queue stays as it was. The ids the model
+  // assigns start at 1, which is not a number the receiver can guess.
   // Whether a real CAF does exactly this is the on-device leg (spec acceptance 4).
   const sim: any = w.__castSim = { on: false, session: 0, nextItemId: 1, queue: [] as any[], hasQueue: false, ignoreQueueData: false, stall: false, cur: null as any, frames: [] as any[], order: "finish-first", local: [] as any[], title: "", contentId: "" };
   const fire = (type: string, ev: any = {}) => { for (const fn of listeners[type] ?? []) fn(ev); };
@@ -94,7 +97,12 @@ export function fakeCafInitScript() {
     getQueueManager() {
       return {
         // No queue (a sender's LOAD the receiver gave no queueData for): the framework has nothing to insert into.
-        insertItems(items: any[]) { if (!sim.hasQueue) return false; for (const it of items) sim.queue.push({ itemId: it.itemId ?? sim.nextItemId++, media: it.media }); return true; },
+        insertItems(items: any[]) {
+          if (!sim.hasQueue) return false;
+          if (items.some((it: any) => it.itemId != null)) { sim.refusedWithId = (sim.refusedWithId ?? 0) + 1; return false; }   // INVALID_PARAMS
+          for (const it of items) sim.queue.push({ itemId: sim.nextItemId++, media: it.media });
+          return true;
+        },
         getCurrentItem() { return sim.queue.find((i: any) => i.itemId === sim.cur) ?? null; },
         removeItems(ids: number[]) { sim.queue = sim.queue.filter((i: any) => !ids.includes(i.itemId)); return true; },
         getItems() { return sim.queue; },
@@ -165,8 +173,9 @@ export function fakeCafInitScript() {
     const item: any = { itemId: sim.nextItemId++, media: req.media };
     return enter(item, req, true, (r: any) => {
       const qi = sim.ignoreQueueData ? null : r.queueData?.items;
-      if (qi?.length) {
-        sim.queue = qi.map((i: any) => ({ itemId: i.itemId ?? sim.nextItemId++, media: i.media }));
+      if (qi?.some((i: any) => i.itemId != null)) { sim.refusedWithId = (sim.refusedWithId ?? 0) + 1; sim.queue = []; sim.hasQueue = false; }   // INVALID_PARAMS: no queue opens
+      else if (qi?.length) {
+        sim.queue = qi.map((i: any) => ({ itemId: sim.nextItemId++, media: i.media }));
         item.itemId = sim.queue[0].itemId;
         sim.hasQueue = true;
       } else { sim.queue = []; sim.hasQueue = false; }
@@ -181,7 +190,7 @@ export function fakeCafInitScript() {
     if (next) { await advance(next, { endedReason: "END_OF_STREAM" }); return; }
     w.__castState = "IDLE"; frame("IDLE", "FINISHED"); fire("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
   };
-  w.__castSimState = () => ({ frames: sim.frames, queue: sim.queue.map((i: any) => i.media?.contentId), local: sim.local });
+  w.__castSimState = () => ({ refusedWithId: sim.refusedWithId ?? 0, frames: sim.frames, queue: sim.queue.map((i: any) => i.media?.contentId), local: sim.local });
   w.__castFire = (type: string, ev: any) => { for (const fn of listeners[type] ?? []) fn(ev); return (listeners[type] ?? []).length; };
   // DEB-4994 — a phone's or a Mac's EDIT_TRACKS_INFO, through the receiver's interceptor as CAF routes it. Answers what
   // the interceptor hands back to CAF (the request itself, unchanged) or null.
