@@ -73,6 +73,11 @@ data class CastRemoteStatus(
     val radio: Boolean = false,
     /** DEB-8865 (DEB-8849 FR-6) — the picture sheets of what plays, as the server's session row carries them; null from a receiver's own report and from an older server. */
     val scrubPreviews: dev.jellystructure.shared.tv.ScrubPreviews? = null,
+    /**
+     * DEB-9167 — the receiver itself has sent its `status` since this sender's last LOAD. A sender writes its own echo of a LOAD into
+     * the status the moment it sends it (`loaded`, the item, the kind), so those fields alone cannot say the receiver has the item.
+     */
+    val reported: Boolean = false,
 )
 
 interface CastSender {

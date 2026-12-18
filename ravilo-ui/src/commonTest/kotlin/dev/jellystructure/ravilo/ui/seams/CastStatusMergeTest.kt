@@ -23,6 +23,15 @@ class CastStatusMergeTest {
     }
 
     @Test
+    fun `DEB-9167 only the receiver's own status says it has reported since the load, and later words keep it`() {
+        val echo = CastRemoteStatus(itemId = "i1", loaded = true, buffering = true)
+        assertFalse(mergeCastStatus(echo, null, playing, null, 0).reported)
+        val st = mergeCastStatus(echo, CastReceiverMessage(type = "status", itemId = "i1"), playing, "status", 0)
+        assertTrue(st.reported)
+        assertTrue(mergeCastStatus(st, CastReceiverMessage(type = "busy"), playing, "busy", 0).reported)
+    }
+
+    @Test
     fun `DEB-8090 FR-4 a song change inside one media session is the new song playing, never the end, until the queue's own end`() {
         // What both senders read when CAF's queue moves on: the SDK's media status (the phone) or MEDIA_STATUS (the Mac) goes
         // PLAYING → BUFFERING → PLAYING with new media and no IDLE, and the receiver's own status names the new song.

@@ -132,6 +132,7 @@ fun mergeCastStatus(prev: CastRemoteStatus?, said: CastReceiverMessage?, media: 
         ended = ended,
         // R299 — set by the receiver's own word, cleared by the next load's status.
         failed = failedAfter(event, p.failed),
+        reported = p.reported || said?.type == "status",   // DEB-9167 — the sender's LOAD echo clears it; only the receiver's own status sets it
         hasNext = said?.hasNext ?: p.hasNext,
         nextUpSecs = if (event == "nextup" || (event == "status" && counting)) said?.nextupSecs else if (event == "status" || ended) null else p.nextUpSecs,
         nextTitle = said?.nextTitle ?: p.nextTitle,
