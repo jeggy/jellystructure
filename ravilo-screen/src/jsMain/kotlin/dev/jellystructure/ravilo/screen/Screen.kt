@@ -13,6 +13,7 @@ import dev.jellystructure.shared.tv.NEXT_UP_NO_MARKER_MS
 import dev.jellystructure.shared.tv.PairResult
 import dev.jellystructure.shared.tv.ReconnectBackoff
 import dev.jellystructure.shared.tv.PlayItemEnvelope
+import dev.jellystructure.shared.tv.PlaybackQoeReport
 import dev.jellystructure.shared.tv.PlayerCommandEnvelope
 import dev.jellystructure.shared.tv.PlaystateCommandEnvelope
 import dev.jellystructure.shared.tv.RaviloWireJson
@@ -130,7 +131,7 @@ private class Screen(private val serverUrl: String) {
      */
     private var lastQoePost: Job? = null
 
-    private val qoe = ScreenQoe(::nowMs, backend::currentBandwidthBps, ::onLowestRung, ::askForLowerRung, backend::availableBitratesBps, ::askAfterFreeze, ::showFrozen) { report -> lastQoePost = GlobalScope.launch { api.postPlaybackQoe(report) } }
+    private val qoe = ScreenQoe(::nowMs, backend::currentBandwidthBps, ::onLowestRung, ::askForLowerRung, backend::availableBitratesBps, ::askAfterFreeze, ::showFrozen) { report -> lastQoePost = GlobalScope.launch { postQoe(report) } }
     /** DEB-5396 (FR-36) — the next episode's encode, started at the credits (or 60 s before the end) and dropped by anything but its own start. */
     private val nextWarm = ScreenPrewarm(api, backend::capabilities, ::rememberedAudioFor)
     private val shell = ScreenShell(api, serverUrl, ::reopenServerSetup, onProfileMenu = { openProfileMenu() }, onSignIn = ::signInAgain, userId = { activeUserId }, onPlay = ::playFromTv,
@@ -235,6 +236,10 @@ private class Screen(private val serverUrl: String) {
     /** DEB-5694 (FR-63) — a play that lost its network after its first picture is being asked for again at [recoveredAt]; the position of the stream asked for last, null until one was. */
     private var recovering = false
     private var recoveredAt: Long? = null
+    /** DEB-9201 (FR-4) — the code of the error that began FR-63's restream, kept for the report if the restream never answers. */
+    private var recoverCode = "unknown"
+    /** DEB-9201 (FR-3) — why the item on screen is being left for another (`next`, or `end` under the countdown), set where the TV decides it; the start that follows ends the item with it, `replaced` when none was set. */
+    private var leaving: EndedBy? = null
     // DEB-4661 (FR-9) — a start made with this TV's remote (the Play button, or the next-up card's `remotePlay` on this
     // very device), so a refusal never says *from your phone*. [tvNextItem] is the item the TV asked its own backend for.
     private var tvNextItem: String? = null
@@ -275,15 +280,17 @@ private class Screen(private val serverUrl: String) {
             override fun onStreamCompleted() { onFinished() }
             override fun onError(detail: String) {
                 console.error("Ravilo screen: backend error: $detail")
-                if (reopen != Reopen.NONE) { reopenFailed(); return }   // DEB-5503 (FR-44)
+                if (reopen != Reopen.NONE) { reopenFailed(playErrorCode(detail)); return }   // DEB-5503 (FR-44)
                 if (askingAgain || recovering) return
                 val failure = HTTP_STATUS.find(detail)?.value?.toIntOrNull() ?: -1
-                if (askAgain(failure)) return   // FR-33
+                val code = playErrorCode(detail)   // DEB-9201 (FR-2) — the code only, never the text
+                if (askAgain(failure, code)) return   // FR-33
                 val pos = backend.positionMs().let { p -> recoveredAt?.takeIf { p <= it } ?: p }   // a stream asked for at recoveredAt that has not moved is still there
+                recoverCode = code
                 if (recoverStream(pos)) return   // FR-63
                 // FR-63 — an error after the first picture ends the play with its stop at the position, which the server's watchdog used to close.
                 val stopped = itemId?.takeIf { loaded && pastFirstFrame() }
-                qoe.end(failure = failure)   // FR-25 — a start that never reached a picture
+                qoe.end(failure = failure, endedBy = EndedBy.ERROR, error = PlayError(code, recoveredAt != null, pos))   // FR-25 — a start that never reached a picture
                 failPlay(null)
                 if (stopped != null) GlobalScope.launch { stopWithRetry(stopped, pos) }
             }
@@ -306,9 +313,10 @@ private class Screen(private val serverUrl: String) {
         if (backend.watchesPosition) GlobalScope.launch { positionLoop() }
     }
 
-    private fun idle() {
+    private fun idle(endedBy: EndedBy = EndedBy.OTHER, error: PlayError? = null) {
         nextWarm.cancel()   // FR-36 — Back, a stop, Home, hiding the app and a refused start all end here: a viewer who leaves leaves nothing running
-        qoe.end()   // FR-25 — the item's final report, whichever way it ended (Back, stop, the stream's end, hiding the app)
+        qoe.end(endedBy = leaving ?: endedBy, error = error)   // FR-25 — the item's final report, whichever way it ended (Back, stop, the stream's end, hiding the app); DEB-9201 (FR-3) — and how
+        leaving = null
         loaded = false; playing = false; buffering = false; itemId = null; title = null; kicker = null; artUrl = null; ticket = null; scrubPreview.release(); scrubMs = null   // DEB-8849 (FR-3) — a pending landing must not seek an idle player
         attempt = null; askingAgain = false; recovering = false; recoveredAt = null
         reopen = Reopen.NONE; reopenAsk = null
@@ -564,7 +572,8 @@ private class Screen(private val serverUrl: String) {
         el("loading-label").textContent = ScreenLanguage.t("loading")
         shell.showPlayer()
         show("loading")
-        qoe.end()   // FR-25 — an item still open when another starts (a phone's push over a playing title) ends first
+        qoe.end(endedBy = leaving ?: EndedBy.REPLACED)   // FR-25 — an item still open when another starts (a phone's push over a playing title) ends first; DEB-9201 (FR-3) — `next` when the TV left it for the next
+        leaving = null
         // R237 (FR-R237-5) — one "Still trying…" line if the start runs past ~5 s, nothing else.
         val generation = ++loadGeneration
         GlobalScope.launch {
@@ -613,8 +622,9 @@ private class Screen(private val serverUrl: String) {
             // DEB-4874 — a start that never opened has played nothing: the server's session for it is closed at 0, never at the
             // length of whatever was open before (which marked the episode watched), and the viewer is told once.
             console.error("Ravilo screen: open failed: ${opened.exceptionOrNull()}")
-            if (askAgain(-1)) return   // FR-33
-            qoe.end(failure = -1)
+            val code = playErrorCode(opened.exceptionOrNull()?.toString())
+            if (askAgain(-1, code)) return   // FR-33
+            qoe.end(failure = -1, endedBy = EndedBy.ERROR, error = PlayError(code, false, 0L))
             GlobalScope.launch { runCatching { api.stopPlayback(env.jellyfinId, 0) } }
             failPlay(null)
             return
@@ -628,12 +638,12 @@ private class Screen(private val serverUrl: String) {
      * loading view stays, with no error, no shutter and no second *Still trying…*. False — and today's error — for a ticket that is not
      * ours, a failure after the first frame, a second failure, and a start Back or a newer start has already replaced.
      */
-    private fun askAgain(failure: Int): Boolean {
+    private fun askAgain(failure: Int, code: String): Boolean {
         val a = attempt ?: return false
         if (a.asked || a.generation != loadGeneration || ticket?.encoder != "ours" || !qoe.active || pastFirstFrame()) return false
         askingAgain = true
         loaded = false   // Back during the second ask is a Back on a start that has not begun (cancelStart)
-        qoe.end(failure = failure)
+        qoe.end(failure = failure, endedBy = EndedBy.ERROR, error = PlayError(code, false, 0L))
         backend.close()
         GlobalScope.launch {
             runCatching { api.stopPlayback(a.env.jellyfinId, 0) }
@@ -837,7 +847,7 @@ private class Screen(private val serverUrl: String) {
         // real receiver — found 2026-09-19 building phase 248's cast e2e test, which drives this exact
         // code path for the first time ever.
         when (env.command.lowercase()) {
-            "stop" -> { stopAndIdle(); return }
+            "stop" -> { stopAndIdle(EndedBy.REMOTE); return }
             "pause" -> backend.pause()
             "unpause" -> if (nextUpShown && creditsMode == CreditsMode.ASK) { playNext(); return } else backend.play()   // DEB-5843 (FR-5) — play is Continue watching
             "seek" -> env.seekPositionMs?.let { seekTo(it); showChrome() }
@@ -1165,7 +1175,7 @@ private class Screen(private val serverUrl: String) {
     /** FR-48 — nothing to seek to: the item ends as the end of the stream does, stopped at its length when R347's rule calls it finished. */
     private fun skipCredits() {
         hideNextUp()
-        if (playbackFinished(backend.positionMs(), backend.durationMs(), segments?.creditsStartMs)) endHere() else stopAndIdle()
+        if (playbackFinished(backend.positionMs(), backend.durationMs(), segments?.creditsStartMs)) endHere() else stopAndIdle(EndedBy.VIEWER)
     }
 
     private fun hideNextUp() { nextUpShown = false; el("nextup").classList.remove("on") }
@@ -1194,6 +1204,7 @@ private class Screen(private val serverUrl: String) {
         val queue = following
         val known = queue.firstOrNull()?.takeIf { it.id == id }
         hideNextUp(); hideSkip(); nextId = null
+        leaving = if (finishedUnderNextUp) EndedBy.END else EndedBy.NEXT   // DEB-9201 (FR-3) — the start that follows ends this item with it
         if (known != null) {
             startEpisode(current, pos, known, queue.drop(1))
             return
@@ -1201,7 +1212,7 @@ private class Screen(private val serverUrl: String) {
         tvNextItem = id
         GlobalScope.launch {
             if (current != null) stopWithRetry(current, pos)
-            runCatching { api.remotePlay(deviceId, id, 0) }.onFailure { tvNextItem = null; startedFromTv = true; failPlay(0) }
+            runCatching { api.remotePlay(deviceId, id, 0) }.onFailure { tvNextItem = null; startedFromTv = true; leaving = null; failPlay(0) }
         }
     }
 
@@ -1274,6 +1285,7 @@ private class Screen(private val serverUrl: String) {
         val at = order.indexOfFirst { it.id == pick.id }
         val after = if (railNewestFirst || at < 0) emptyList() else order.drop(at + 1).map { ScreenFollowing(it.id, it.title, it.kicker, it.segments) }
         closeRail(); hideSkip(); hideNextUp(); nextId = null
+        leaving = EndedBy.NEXT   // DEB-9201 (FR-3)
         startEpisode(current, pos, ScreenFollowing(pick.id, pick.title, pick.kicker, pick.segments), after)
     }
 
@@ -1447,7 +1459,7 @@ private class Screen(private val serverUrl: String) {
     }
 
     private fun onNavigate(env: NavigateEnvelope) {
-        if (env.destination == "home") stopAndIdle()
+        if (env.destination == "home") stopAndIdle(EndedBy.REMOTE)
     }
 
     /** FR-63 — the play has shown a picture: QoE's first frame, or a stream asked for again after one (a restream starts QoE's count of its first frame over, and it is not a start). */
@@ -1455,6 +1467,15 @@ private class Screen(private val serverUrl: String) {
 
     /** FR-63 — where the play is: the position it was lost at while its stream is being asked for again (an errored AVPlay answers 0), else AVPlay's. */
     private fun currentPos(): Long = if (!loaded) 0L else if (recovering) recoveredAt ?: 0L else backend.positionMs()
+
+    /** DEB-9201 (FR-5) — a report that ends the item on a player error rides the stop's retry (the network is often what died); every other report is posted once. The server's upsert makes a repeat harmless. */
+    private suspend fun postQoe(report: PlaybackQoeReport) {
+        if (report.playError == null) { api.postPlaybackQoe(report); return }
+        for (wait in STOP_RETRY_WAITS_MS) {
+            if (wait > 0) delay(wait)
+            if (api.postPlaybackQoeStatus(report) in 200..299) return
+        }
+    }
 
     /** DEB-5694 (FR-63) — Android TV's Phase 180 stop: up to three tries, 1 s then 2 s apart, so a network that comes back a moment late still closes the session at its position. */
     private suspend fun stopWithRetry(id: String, positionMs: Long) {
@@ -1488,20 +1509,20 @@ private class Screen(private val serverUrl: String) {
             if (generation != loadGeneration || itemId != id) return@launch
             recovering = false
             if (answered) return@launch
-            qoe.end(failure = -1)
+            qoe.end(failure = -1, endedBy = EndedBy.ERROR, error = PlayError(recoverCode, true, pos))
             failPlay(null)
             stopWithRetry(id, pos)
         }
         return true
     }
 
-    private fun stopAndIdle() {
+    private fun stopAndIdle(endedBy: EndedBy) {
         finishedUnderNextUp = false
         val id = itemId
         val pos = currentPos()
         if (id != null) GlobalScope.launch { stopWithRetry(id, pos) }
         backend.close()
-        idle()
+        idle(endedBy)
         sendStatus()
     }
 
@@ -1526,7 +1547,7 @@ private class Screen(private val serverUrl: String) {
         if (id != null) GlobalScope.launch { stopWithRetry(id, dur) }
         backend.close()
         val endedItem = itemId; val endedTitle = title; val endedArt = artUrl
-        idle()
+        idle(EndedBy.END)
         // FR-R245-9-shaped "ended" report — the phone/backend decide what (if anything) plays next.
         GlobalScope.launch {
             runCatching { api.postScreenStatus(ScreenStatus(itemId = endedItem, title = endedTitle, artUrl = endedArt, ended = true, sessionUserId = activeUserId)) }
@@ -1543,7 +1564,7 @@ private class Screen(private val serverUrl: String) {
             awaySince = nowMs()
             shell.awayFromApp(true)   // FR-35 — a title's page stops its warm encode
             // AVPlay's plane does not survive the app being sent away: end the stream as Back would, the return is a fresh start.
-            if (loaded) stopAndIdle() else if (shell.isPlayer()) cancelStart()
+            if (loaded) stopAndIdle(EndedBy.HIDDEN) else if (shell.isPlayer()) cancelStart()
             return
         }
         val since = awaySince ?: return
@@ -1592,7 +1613,7 @@ private class Screen(private val serverUrl: String) {
             isKey(e, "MediaPlayPause", "XF86PlayBack", 10252) -> if (scrubMs != null) { commitScrub(); showChrome() } else { togglePlay(); showChrome() }   // DEB-8849 (FR-3) — Play lands a scrub at once
             isKey(e, "MediaPlay", "XF86AudioPlay", 415) -> if (scrubMs != null) { commitScrub(); showChrome() } else { backend.play(); showChrome() }
             isKey(e, "MediaPause", "XF86AudioPause", 19) -> { backend.pause(); showChrome() }
-            isKey(e, "MediaStop", "XF86AudioStop", 413) -> stopAndIdle()
+            isKey(e, "MediaStop", "XF86AudioStop", 413) -> stopAndIdle(EndedBy.VIEWER)
             isKey(e, "MediaRewind", "XF86AudioRewind", 412) -> { scrubByKey(-SKIP_BACK_MS); showChrome() }
             e.key == "MediaFastForward" || e.keyCode == 417 -> { scrubByKey(SKIP_FWD_MS); showChrome() }   // 417 is Tizen's fast-forward, whatever name it arrives under
             e.key == "MediaTrackNext" -> if (nextId != null) playNext() else showChrome()
@@ -1626,7 +1647,7 @@ private class Screen(private val serverUrl: String) {
             isBack(e) -> when {
                 scrubMs != null -> { scrubMs = null; scrubPreview.stats.endScrub(); showChrome() }   // DEB-8858 (FR-7)
                 chromeUp -> hideChrome()
-                else -> stopAndIdle()
+                else -> stopAndIdle(EndedBy.VIEWER)
             }
             else -> return false
         }
@@ -1850,7 +1871,7 @@ private class Screen(private val serverUrl: String) {
         reopenAsk = ReopenAsk(subIndex, audioIndex, thenShow, pos)
         reopen = if (fallback) Reopen.FALLBACK_OPENED else Reopen.OPENED
         val opened = runCatching { backend.open(t.hlsUrl ?: "", pos, t.startVariantBps, t.directPlay) }
-        if (opened.isFailure) { console.error("Ravilo screen: reopen failed: ${opened.exceptionOrNull()}"); reopenFailed() }
+        if (opened.isFailure) { console.error("Ravilo screen: reopen failed: ${opened.exceptionOrNull()}"); reopenFailed(playErrorCode(opened.exceptionOrNull()?.toString())) }
         sendStatus()
         return true
     }
@@ -1859,7 +1880,7 @@ private class Screen(private val serverUrl: String) {
      * DEB-5503 (FR-44) — a restream's `open()` or `prepareAsync` failed. The first time, the same restream is asked once more as `hls_only`; the second time, or when that
      * ask itself gets no answer, the play ends on FR-60's failure screen with its stop at the position. The page keeps taking keys throughout.
      */
-    private fun reopenFailed() {
+    private fun reopenFailed(code: String) {
         val id = itemId ?: return
         val ask = reopenAsk ?: return
         when (reopen) {
@@ -1867,17 +1888,17 @@ private class Screen(private val serverUrl: String) {
                 reopen = Reopen.ASKING
                 GlobalScope.launch {
                     val answered = restream(ask.subIndex, ask.audioIndex, ask.thenShow, atMs = ask.atMs, fallback = true)
-                    if (itemId == id && !answered) endFailedReopen(id, ask.atMs)
+                    if (itemId == id && !answered) endFailedReopen(id, ask.atMs, code)
                 }
             }
-            Reopen.FALLBACK_OPENED -> endFailedReopen(id, ask.atMs)
+            Reopen.FALLBACK_OPENED -> endFailedReopen(id, ask.atMs, code)
             else -> {}   // NONE: nothing reopened; ASKING: a second error of the failure already being answered
         }
     }
 
-    private fun endFailedReopen(id: String, pos: Long) {
+    private fun endFailedReopen(id: String, pos: Long, code: String) {
         reopen = Reopen.NONE; reopenAsk = null
-        qoe.end(failure = -1)
+        qoe.end(failure = -1, endedBy = EndedBy.ERROR, error = PlayError(code, false, pos))
         failPlay(null)
         GlobalScope.launch { stopWithRetry(id, pos) }
     }

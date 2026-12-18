@@ -1,0 +1,7 @@
+-- DEB-9201 (FR-6) — how the play ended, and the player error behind it: `ended_by` (viewer, end, next, remote, error, hidden, replaced,
+-- still_watching, other), the error's code (a token, never a message), whether FR-63's restream was tried, and the position. NULL = an
+-- older app, or a report that is not the item's last. Kept once written. Must stay byte-for-byte in sync with PlaybackQoe.sq's CREATE TABLE.
+ALTER TABLE playback_qoe ADD COLUMN ended_by TEXT;
+ALTER TABLE playback_qoe ADD COLUMN play_error TEXT;
+ALTER TABLE playback_qoe ADD COLUMN play_error_recovery_tried INTEGER;
+ALTER TABLE playback_qoe ADD COLUMN play_error_position_ms INTEGER;

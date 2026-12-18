@@ -290,6 +290,14 @@ data class PlaybackQoeReport(
     @SerialName("scrub_tiles_shown") val scrubTilesShown: Int = 0,
     @SerialName("scrub_tiles_missing") val scrubTilesMissing: Int = 0,
     @SerialName("scrub_tile_failure") val scrubTileFailure: String? = null,
+    /** DEB-9201 (FR-1, FR-3) — how the item ended (`viewer`, `end`, `next`, `remote`, `error`, `hidden`, `replaced`,
+     *  `still_watching` or `other`), on the final report only. Null from an older app and on every non-final report. Additive. */
+    @SerialName("ended_by") val endedBy: String? = null,
+    /** DEB-9201 (FR-2, FR-4) — the player's error CODE when the item ended on a player error: a `^[A-Za-z0-9_]{1,64}$` token or
+     *  `unknown`, never the raw message (it can carry a URL). Whether FR-63's restream was tried, and the position it ended at. */
+    @SerialName("play_error") val playError: String? = null,
+    @SerialName("play_error_recovery_tried") val playErrorRecoveryTried: Boolean? = null,
+    @SerialName("play_error_position_ms") val playErrorPositionMs: Long? = null,
 )
 
 /** R381 (FR-R381-3) — one counted stall: a wait after this item's first frame that no seek, track switch, variant

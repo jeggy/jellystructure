@@ -764,15 +764,15 @@ test.describe("DEB-5078 FR-33 — a start that fails on our encoder is asked onc
 test.describe("DEB-5685 FR-63 — a play that loses the network picks up where it was", () => {
   const API = "http://app:9505";
 
-  type Seen = { starts: any[]; restreams: any[]; stops: any[] };
+  type Seen = { starts: any[]; restreams: any[]; stops: any[]; qoe: any[]; order: string[] };
 
   /**
-   * [restreamStatuses] / [stopStatuses]: the status each successive call is answered with (the last repeats); 200 on a restream is a new ticket.
+   * [qoeStatuses]: the status each successive error report (one with play_error) is answered with (the last repeats). [restreamStatuses] / [stopStatuses]: the status each successive call is answered with (the last repeats); 200 on a restream is a new ticket.
    * [encoder]: the start ticket's encoder (undefined = the field is absent); [directPlay]: the start ticket's direct_play.
    */
-  async function boot(page: Page, opts: { restreamStatuses?: number[]; stopStatuses?: number[]; encoder?: string; directPlay?: boolean } = {}): Promise<Seen> {
-    const { restreamStatuses = [200], stopStatuses = [204], encoder = "ours", directPlay = false } = opts;
-    const seen: Seen = { starts: [], restreams: [], stops: [] };
+  async function boot(page: Page, opts: { restreamStatuses?: number[]; stopStatuses?: number[]; qoeStatuses?: number[]; encoder?: string; directPlay?: boolean } = {}): Promise<Seen> {
+    const { restreamStatuses = [200], stopStatuses = [204], qoeStatuses = [204], encoder = "ours", directPlay = false } = opts;
+    const seen: Seen = { starts: [], restreams: [], stops: [], qoe: [], order: [] };
     const card = { id: "m1", kind: "MOVIE", title: "Paper Moon", year: 2024, genre: null, rating: null, poster_url: "/api/tv/image/m1-poster", backdrop_url: "/api/tv/image/m1-backdrop" };
     const detail = { card, synopsis: "x", runtime: 90, cast: [], related: [], logo_url: null };
     const feed = { heroes: [], channels: [], rows: [{ id: "new", title: "New Arrivals", kind: "NEWLY_ADDED", items: [card] }], tile_shape: "POSTER", hero_height_pct: 48, focus_detail: "none" };
@@ -800,7 +800,15 @@ test.describe("DEB-5685 FR-63 — a play that loses the network picks up where i
         const status = nth(restreamStatuses, n);
         return status === 200 ? json(route, 200, ticketFor(seen.restreams.length)) : json(route, status);
       }
+      if (path === "/api/tv/playback/qoe") {
+        const body = JSON.parse(req.postData() ?? "{}");
+        const n = seen.qoe.filter((q) => q.play_error != null).length;   // [qoeStatuses] answers the error reports only; every other report is 204
+        seen.qoe.push(body); seen.order.push("qoe");
+        const status = body.play_error != null ? nth(qoeStatuses, n) : 204;
+        return status < 300 ? route.fulfill({ status }) : json(route, status);
+      }
       if (path === "/api/tv/playback/stop") {
+        seen.order.push("stop");
         const n = seen.stops.length;
         seen.stops.push(JSON.parse(req.postData() ?? "{}"));
         const status = nth(stopStatuses, n);
@@ -907,6 +915,81 @@ test.describe("DEB-5685 FR-63 — a play that loses the network picks up where i
     await expect.poll(() => seen.stops.length, { timeout: 10_000 }).toBe(1);
     expect(seen.stops[0].position_ms).toBeGreaterThan(1_000);
     expect(seen.restreams, "Jellyfin's stream is not asked for again").toHaveLength(0);
+  });
+
+  // DEB-9201 (FR-3, FR-4, FR-5) — the final report says how the item ended; a player error says which one.
+  const finals = (seen: Seen) => seen.qoe.filter((q) => q.ended_by != null);
+
+  test("DEB-9201: an error after the first frame of a direct play posts ended_by error with its code, then the stop", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page, { directPlay: true, encoder: "direct" });
+    await playPastFirstFrame(page);
+    await page.evaluate(() => (window as any).__avplay.error("PLAYER_ERROR_NOT_SUPPORTED_FILE"));
+    await expect(page.locator("#failed")).toHaveClass(/\bon\b/, { timeout: 10_000 });
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(1);
+    expect(finals(seen)[0]).toMatchObject({ item_id: "m1", ended_by: "error", play_error: "PLAYER_ERROR_NOT_SUPPORTED_FILE", play_error_recovery_tried: false });
+    expect(finals(seen)[0].play_error_position_ms).toBeGreaterThan(0);
+    await expect.poll(() => seen.stops.length, { timeout: 10_000 }).toBe(1);
+    expect(seen.order.lastIndexOf("qoe"), "the report goes before the stop").toBeLessThan(seen.order.indexOf("stop"));
+  });
+
+  test("DEB-9201: an error report answered 500 is posted again", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page, { directPlay: true, encoder: "direct", qoeStatuses: [500, 204] });
+    await playPastFirstFrame(page);
+    await page.evaluate(() => (window as any).__avplay.error("PLAYER_ERROR_NOT_SUPPORTED_FILE"));
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(1);
+    await page.clock.runFor(1_000);
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(2);
+    expect(finals(seen)[1]).toMatchObject({ ended_by: "error", play_error: "PLAYER_ERROR_NOT_SUPPORTED_FILE" });
+  });
+
+  test("DEB-9201: four failed restreams end with play_error_recovery_tried true", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page, { restreamStatuses: [500] });
+    await playPastFirstFrame(page);
+    await lose(page);
+    await advance(page, () => seen.restreams.length, 1, 2_000);
+    await advance(page, () => seen.restreams.length, 2, 4_000);
+    await advance(page, () => seen.restreams.length, 3, 8_000);
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(1);
+    expect(finals(seen)[0]).toMatchObject({ ended_by: "error", play_error: "PLAYER_ERROR_CONNECTION_FAILED", play_error_recovery_tried: true });
+  });
+
+  test("DEB-9201: an error detail that carries a URL and no code posts unknown", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page, { directPlay: true, encoder: "direct" });
+    await playPastFirstFrame(page);
+    await page.evaluate(() => (window as any).__avplay.error("failed to read http://app:9505/Videos/abc/stream.mkv?x=1"));
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(1);
+    expect(finals(seen)[0]).toMatchObject({ ended_by: "error", play_error: "unknown" });
+    expect(JSON.stringify(seen.qoe), "nothing of the message reaches the wire").not.toContain("stream.mkv");
+  });
+
+  test("DEB-9201: Back posts viewer with no play_error, and the stream's end posts end", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page);
+    await playPastFirstFrame(page);
+    for (let i = 0; i < 3 && !(await page.locator("#idle").evaluate((e) => e.classList.contains("on"))); i++) await page.keyboard.press("Escape");
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(1);
+    expect(finals(seen)[0].ended_by).toBe("viewer");
+    expect(finals(seen)[0].play_error ?? null).toBeNull();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await waitForAvplayCall(page, "play");
+    await expect.poll(() => page.evaluate(() => (window as any).webapis.avplay.getCurrentTime()), { timeout: 10_000 }).toBeGreaterThan(1_000);
+    await page.evaluate(() => (window as any).__avplay.complete());
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(2);
+    expect(finals(seen)[1].ended_by).toBe("end");
+  });
+
+  test("DEB-9201: hiding the app posts hidden", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page);
+    await playPastFirstFrame(page);
+    await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(1);
+    expect(finals(seen)[0].ended_by).toBe("hidden");
   });
 
   test("a stop answered 500 twice is sent a third time, 1 s then 2 s apart, with the same position", async ({ page }) => {

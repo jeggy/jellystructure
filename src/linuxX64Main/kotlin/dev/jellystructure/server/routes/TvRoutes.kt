@@ -194,6 +194,8 @@ private data class QoeActivityRow(
     @SerialName("link_kind") val linkKind: String,
     @SerialName("link_mbps") val linkMbps: Int,
     @SerialName("updated_at") val updatedAt: Long,
+    // DEB-9201 (FR-7) — the player error's code when the play ended on one (never a message); null otherwise.
+    @SerialName("play_error") val playError: String? = null,
 )
 
 @Serializable
@@ -1157,6 +1159,7 @@ fun Route.tvRoutes(
                 linkKind = q.linkKind,
                 linkMbps = q.linkMbps,
                 updatedAt = q.updatedAt,
+                playError = q.playError,
             )
         }
         call.respond(rows)

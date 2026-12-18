@@ -81,14 +81,24 @@ CREATE TABLE playback_qoe (
     scrub_tiles_shown INTEGER NOT NULL DEFAULT 0,
     scrub_tiles_missing INTEGER NOT NULL DEFAULT 0,
     scrub_tile_failure TEXT,
+    -- DEB-9201 (FR-6) — how the play ended (a final report's `ended_by`), and on a player error its code, whether FR-63's restream was
+    -- tried and the position. NULL = an older app or a report that is not the last; kept once written (COALESCE). 111.sqm.
+    ended_by TEXT,
+    play_error TEXT,
+    play_error_recovery_tried INTEGER,
+    play_error_position_ms INTEGER,
     PRIMARY KEY (device_id, jellyfin_id, play_session_id)
 );
 CREATE INDEX playback_qoe_device ON playback_qoe(device_id);
 CREATE INDEX playback_qoe_updated ON playback_qoe(updated_at);
 
 upsertQoe:
-INSERT OR REPLACE INTO playback_qoe(device_id, jellyfin_id, play_session_id, dropped_frames, rebuffer_count, rebuffer_ms, bandwidth_estimate_bps, video_decoder, direct_play, link_kind, link_mbps, subtitle_load_errors, start_failure_status, video_output_recoveries, video_output_recovery_rung, video_output_recovery_ms, background_returns, restored_after_recreate, variant_switches_down, variant_switches_up, variant_bandwidth_bps, variant_height, bandwidth_samples, bandwidth_bytes, first_frame_ms, updated_at, per_item, stalls_json, waits_json, session_rebuffer_count, session_rebuffer_ms, audio_decoder, start_variant_bps, encoder, encoder_summary, frozen_count, frozen_ms, rendered_frames, start_request_ms, open_to_prepared_ms, start_seek_ms, prepared_to_first_frame_ms, scrub_tiles_shown, scrub_tiles_missing, scrub_tile_failure)
-VALUES (:device_id, :jellyfin_id, :play_session_id, :dropped_frames, :rebuffer_count, :rebuffer_ms, :bandwidth_estimate_bps, :video_decoder, :direct_play, :link_kind, :link_mbps, :subtitle_load_errors, :start_failure_status, :video_output_recoveries, :video_output_recovery_rung, :video_output_recovery_ms, :background_returns, :restored_after_recreate, :variant_switches_down, :variant_switches_up, :variant_bandwidth_bps, :variant_height, :bandwidth_samples, :bandwidth_bytes, :first_frame_ms, :updated_at, :per_item, :stalls_json, :waits_json, :session_rebuffer_count, :session_rebuffer_ms, :audio_decoder, :start_variant_bps, :encoder, :encoder_summary, :frozen_count, :frozen_ms, :rendered_frames, :start_request_ms, :open_to_prepared_ms, :start_seek_ms, :prepared_to_first_frame_ms, :scrub_tiles_shown, :scrub_tiles_missing, :scrub_tile_failure);
+INSERT OR REPLACE INTO playback_qoe(device_id, jellyfin_id, play_session_id, dropped_frames, rebuffer_count, rebuffer_ms, bandwidth_estimate_bps, video_decoder, direct_play, link_kind, link_mbps, subtitle_load_errors, start_failure_status, video_output_recoveries, video_output_recovery_rung, video_output_recovery_ms, background_returns, restored_after_recreate, variant_switches_down, variant_switches_up, variant_bandwidth_bps, variant_height, bandwidth_samples, bandwidth_bytes, first_frame_ms, updated_at, per_item, stalls_json, waits_json, session_rebuffer_count, session_rebuffer_ms, audio_decoder, start_variant_bps, encoder, encoder_summary, frozen_count, frozen_ms, rendered_frames, start_request_ms, open_to_prepared_ms, start_seek_ms, prepared_to_first_frame_ms, scrub_tiles_shown, scrub_tiles_missing, scrub_tile_failure, ended_by, play_error, play_error_recovery_tried, play_error_position_ms)
+VALUES (:device_id, :jellyfin_id, :play_session_id, :dropped_frames, :rebuffer_count, :rebuffer_ms, :bandwidth_estimate_bps, :video_decoder, :direct_play, :link_kind, :link_mbps, :subtitle_load_errors, :start_failure_status, :video_output_recoveries, :video_output_recovery_rung, :video_output_recovery_ms, :background_returns, :restored_after_recreate, :variant_switches_down, :variant_switches_up, :variant_bandwidth_bps, :variant_height, :bandwidth_samples, :bandwidth_bytes, :first_frame_ms, :updated_at, :per_item, :stalls_json, :waits_json, :session_rebuffer_count, :session_rebuffer_ms, :audio_decoder, :start_variant_bps, :encoder, :encoder_summary, :frozen_count, :frozen_ms, :rendered_frames, :start_request_ms, :open_to_prepared_ms, :start_seek_ms, :prepared_to_first_frame_ms, :scrub_tiles_shown, :scrub_tiles_missing, :scrub_tile_failure, :ended_by, :play_error, :play_error_recovery_tried, :play_error_position_ms);
+
+-- DEB-9201 (FR-6) — the four columns a later report must not erase; read before upsertQoe rewrites the row.
+endOf:
+SELECT ended_by, play_error, play_error_recovery_tried, play_error_position_ms FROM playback_qoe WHERE device_id = :device_id AND jellyfin_id = :jellyfin_id AND play_session_id = :play_session_id;
 
 startSpansOf:
 SELECT start_request_ms, open_to_prepared_ms, start_seek_ms, prepared_to_first_frame_ms FROM playback_qoe WHERE device_id = :device_id AND jellyfin_id = :jellyfin_id AND play_session_id = :play_session_id;

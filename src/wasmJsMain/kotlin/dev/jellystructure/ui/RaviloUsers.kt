@@ -364,6 +364,7 @@ private fun deviceRow(u: dev.jellystructure.api.OverviewUser, d: dev.jellystruct
             if (q.rebufferCount > 0) add("${q.rebufferCount} rebuffer${if (q.rebufferCount != 1) "s" else ""} (${q.rebufferMs / 1000}s)")
             if (q.frozenCount > 0) add("${q.frozenCount} frozen picture${if (q.frozenCount != 1) "s" else ""} (${q.frozenMs / 1000}s)")
             if (q.droppedFrames > 0) add("${q.droppedFrames} dropped frames")
+            q.playError?.let { add("ended on a player error (${it.esc()})") }   // DEB-9201 (FR-7)
         }.joinToString(", ")
         """<div class="usr-d-wide usr-flag warn"><span class="badge warn">quality</span><span class="usr-flag-t">$bits · ${q.linkKind.esc()}${if (q.linkMbps > 0) " ${q.linkMbps} Mbps" else ""}${if (!q.directPlay) " · transcoding" else ""}</span></div>"""
     } ?: ""

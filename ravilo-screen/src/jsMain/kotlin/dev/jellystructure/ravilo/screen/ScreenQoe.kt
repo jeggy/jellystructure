@@ -31,8 +31,29 @@ private const val CRAWL_MIN_ADVANCE_PCT = 70L
 private const val END_OF_STREAM_MS = 3_000L
 /** DEB-5621 (FR-25) — a report goes out after this much play since the last post, so a clean play closes 309's 2-minute proof hold (`PROOF_HOLD_SEC`). */
 private const val PROOF_EVERY_MS = 120_000L
+/** DEB-9201 (FR-2) — a player error code the wire may carry; anything else goes as `unknown`. */
+private val PLAY_ERROR_CODE = Regex("^[A-Za-z0-9_]{1,64}$")
+/** DEB-9201 (FR-4) — AVPlay's `onerror` event types, then a WebAPIException name. */
+private val AVPLAY_ERROR = Regex("PLAYER_ERROR_[A-Z_]+")
+private val WEB_ERROR = Regex("[A-Z][A-Za-z]{2,40}Error")
 /** R381 — the report carries the item's newest 20. */
 private const val MAX_STALLS = 20
+
+/** DEB-9201 (FR-3) — why an item ended, as the TV decided at the place that ended it. [name] is the `ended_by` wire value. */
+internal enum class EndedBy(val wire: String) {
+    VIEWER("viewer"), END("end"), NEXT("next"), REMOTE("remote"), ERROR("error"),
+    HIDDEN("hidden"), REPLACED("replaced"), STILL_WATCHING("still_watching"), OTHER("other"),
+}
+
+/** DEB-9201 (FR-4) — the code of a player error from its detail text (never the text): the first `PLAYER_ERROR_…`, else the first WebAPIException name, else `unknown`. */
+internal fun playErrorCode(detail: String?): String {
+    if (detail == null) return "unknown"
+    val code = AVPLAY_ERROR.find(detail)?.value ?: WEB_ERROR.find(detail)?.value ?: return "unknown"
+    return if (PLAY_ERROR_CODE.matches(code)) code else "unknown"
+}
+
+/** DEB-9201 (FR-4) — the error that ended an item: its [code] (already [playErrorCode]d), whether FR-63's restream was tried, and the position. */
+internal class PlayError(val code: String, val recoveryTried: Boolean, val positionMs: Long)
 
 /**
  * DEB-5024 (FR-25) — what one item went through on a Samsung's AVPlay, in the shape Android and the receiver report
@@ -425,14 +446,15 @@ internal class ScreenQoe(
     /**
      * The item is over (stop, Back, hiding the app, the end of the stream, a start that failed): its final report goes out.
      * [failure] is `start_failure_status` for a start that never reached a picture (the HTTP status, or -1); it is ignored once
-     * a first frame was seen. A second call with nothing open does nothing.
+     * a first frame was seen. A second call with nothing open does nothing. DEB-9201 (FR-3/FR-4): [endedBy] is how it ended,
+     * decided where the TV ended it, and [error] the player error behind an `ERROR`.
      */
-    fun end(failure: Int? = null) {
+    fun end(failure: Int? = null, endedBy: EndedBy = EndedBy.OTHER, error: PlayError? = null) {
         if (itemId == null) return
         if (waitStartMs >= 0) closeWait(clock())
         if (frozenStartMs >= 0) endFrozen(clock(), count = true, ladder = false, hideView = true)
         if (recoveryAtMs >= 0) finishRecovery(clock())
-        postReport(failure?.takeIf { firstFrameMs == null })
+        postReport(failure?.takeIf { firstFrameMs == null }, final = endedBy to error)
         itemId = null
     }
 
@@ -454,7 +476,7 @@ internal class ScreenQoe(
     }
 
     /** [withStartSpans]: the item's first-frame report carries where its start's time went (DEB-5503, FR-25); no other report does. */
-    private fun postReport(failure: Int?, withStartSpans: Boolean = false) {
+    private fun postReport(failure: Int?, withStartSpans: Boolean = false, final: Pair<EndedBy, PlayError?>? = null) {
         val id = itemId ?: return
         playSincePostMs = 0L
         post(PlaybackQoeReport(
@@ -482,6 +504,10 @@ internal class ScreenQoe(
             scrubTilesShown = scrubStats?.shown ?: 0,
             scrubTilesMissing = scrubStats?.missing ?: 0,
             scrubTileFailure = scrubStats?.failure,
+            endedBy = final?.first?.wire,
+            playError = final?.second?.code,
+            playErrorRecoveryTried = final?.second?.recoveryTried,
+            playErrorPositionMs = final?.second?.positionMs,
         ))
     }
 }

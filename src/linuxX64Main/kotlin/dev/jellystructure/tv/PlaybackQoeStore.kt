@@ -2,6 +2,7 @@ package dev.jellystructure.tv
 
 import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.db.Playback_qoe
+import dev.jellystructure.log.Logger
 import dev.jellystructure.nowEpochSec
 import dev.jellystructure.shared.tv.PlaybackQoeReport
 import dev.jellystructure.shared.tv.QoeStall
@@ -52,6 +53,11 @@ data class QoeSummary(
     // R237 (FR-R237-6) — non-null only when the start never reached the player.
     @SerialName("start_failure_status") val startFailureStatus: Int? = null,
     @SerialName("updated_at") val updatedAt: Long,
+    // DEB-9201 (FR-6) — how the play ended, and the player error behind it (a code, never a message); null = an older app or no final report.
+    @SerialName("ended_by") val endedBy: String? = null,
+    @SerialName("play_error") val playError: String? = null,
+    @SerialName("play_error_recovery_tried") val playErrorRecoveryTried: Boolean? = null,
+    @SerialName("play_error_position_ms") val playErrorPositionMs: Long? = null,
     // R381 (FR-R381-1/-3/-4) — true when the counters are this item's own. On a legacy row (false) [rebufferCount]
     // and [rebufferMs] are reported as 0: they were session totals or a reused player's next start, never a stall
     // of this item; [legacyRebufferCount] keeps what the old app sent, for the record only.
@@ -80,10 +86,15 @@ data class QoeSummary(
     // look; a plain return from the background is not (it is what HOME does), so it is carried, not badged.
     // DEB-2205 (FR-1) — a stop of either kind (buffer empty, or frozen with buffer) is worth badging: ≥ 1 stop.
     val hasIssue: Boolean get() = rebufferCount > 0 || frozenCount > 0 || droppedFrames > 0 || subtitleLoadErrors > 0 || startFailureStatus != null ||
-        videoOutputRecoveries > 0 || restoredAfterRecreate > 0
+        videoOutputRecoveries > 0 || restoredAfterRecreate > 0 || playError != null
 }
 
 private const val QOE_RETENTION_DAYS = 90L
+
+/** DEB-9201 (FR-2) — the player error codes the store keeps: a plain token, else `unknown` (a URL, a path or a title has a character outside it). */
+private val PLAY_ERROR_CODE = Regex("^[A-Za-z0-9_]{1,64}$")
+/** DEB-9201 (FR-3) — how an item may end; anything else is stored as `other`. */
+private val ENDED_BY = setOf("viewer", "end", "next", "remote", "error", "hidden", "replaced", "still_watching", "other")
 
 /** DEB-8858 (FR-7) — the only causes a report may name; anything else is stored as none. */
 private val SCRUB_TILE_FAILURES = setOf("no_descriptor", "fetch", "decode")
@@ -92,7 +103,11 @@ private val SCRUB_TILE_FAILURES = setOf("no_descriptor", "fetch", "decode")
  *  jellystructure playback session's actual delivery quality (dropped frames, rebuffers, bandwidth) is
  *  ever recorded, closing the gap that made three separate stutter investigations a forensic
  *  reconstruction from router/Jellyfin logs days later. */
-class PlaybackQoeStore(private val db: JellystructureDb) {
+class PlaybackQoeStore(
+    private val db: JellystructureDb,
+    /** DEB-9201 (FR-6) — one WARN line (the `tv` log) when a play's row first gets a player error. */
+    private val warn: (String) -> Unit = { Logger.warnNow(it, "tv") },
+) {
     private val queries get() = db.playbackQoeQueries
 
     /** DEB-2205 (FR-8) — a summary that arrived before its play's first QoE report: kept (bounded) and written with the row. */
@@ -110,6 +125,12 @@ class PlaybackQoeStore(private val db: JellystructureDb) {
         // DEB-5503 (FR-25) — the spans ride the first-frame report only; the rewrite a later report (a stall, the last one) makes keeps
         // what an earlier one stored, a field it does carry wins, and a play that never sent them stays null.
         val spans = queries.startSpansOf(deviceId, report.itemId, playSessionId).executeAsOneOrNull()
+        // DEB-9201 (FR-2, FR-6) — validated here whatever the client sent; once written the four stay (a late interval report carries nulls).
+        val before = queries.endOf(deviceId, report.itemId, playSessionId).executeAsOneOrNull()
+        val endedBy = report.endedBy?.let { if (it in ENDED_BY) it else "other" } ?: before?.ended_by
+        val playError = report.playError?.let { if (PLAY_ERROR_CODE.matches(it)) it else "unknown" } ?: before?.play_error
+        val recoveryTried = report.playErrorRecoveryTried?.let { if (it) 1L else 0L } ?: before?.play_error_recovery_tried
+        val errorPositionMs = report.playErrorPositionMs?.coerceAtLeast(0L) ?: before?.play_error_position_ms
         queries.upsertQoe(
             device_id = deviceId,
             jellyfin_id = report.itemId,
@@ -156,7 +177,15 @@ class PlaybackQoeStore(private val db: JellystructureDb) {
             scrub_tiles_shown = report.scrubTilesShown.toLong(),
             scrub_tiles_missing = report.scrubTilesMissing.toLong(),
             scrub_tile_failure = report.scrubTileFailure?.takeIf { it in SCRUB_TILE_FAILURES },
+            ended_by = endedBy,
+            play_error = playError,
+            play_error_recovery_tried = recoveryTried,
+            play_error_position_ms = errorPositionMs,
         )
+        if (playError != null && before?.play_error == null) {
+            warn("Playback QoE: device=$deviceId item=${report.itemId} ended on a player error code=$playError recovery_tried=${recoveryTried == 1L} " +
+                "position_ms=${errorPositionMs ?: 0L} direct_play=${report.directPlay} encoder=${encoder ?: "none"}")
+        }
     }
 
     /**
@@ -251,4 +280,8 @@ private fun Playback_qoe.toSummary() = QoeSummary(
     scrubTilesShown = scrub_tiles_shown.toInt(),
     scrubTilesMissing = scrub_tiles_missing.toInt(),
     scrubTileFailure = scrub_tile_failure,
+    endedBy = ended_by,
+    playError = play_error,
+    playErrorRecoveryTried = play_error_recovery_tried?.let { it == 1L },
+    playErrorPositionMs = play_error_position_ms,
 )

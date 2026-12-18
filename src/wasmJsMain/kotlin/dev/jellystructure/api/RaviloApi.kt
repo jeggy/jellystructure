@@ -113,8 +113,10 @@ data class QoeSummary(
     @SerialName("frozen_count") val frozenCount: Int = 0,
     @SerialName("frozen_ms") val frozenMs: Long = 0,
     @SerialName("updated_at") val updatedAt: Long,
+    // DEB-9201 (FR-7) — the player error's code when the play ended on one.
+    @SerialName("play_error") val playError: String? = null,
 ) {
-    val hasIssue: Boolean get() = rebufferCount > 0 || frozenCount > 0 || droppedFrames > 0 || subtitleLoadErrors > 0 || videoOutputRecoveries > 0 || restoredAfterRecreate > 0
+    val hasIssue: Boolean get() = rebufferCount > 0 || frozenCount > 0 || droppedFrames > 0 || subtitleLoadErrors > 0 || videoOutputRecoveries > 0 || restoredAfterRecreate > 0 || playError != null
 }
 
 /** Phase 177 §FR-177-5 — mirrors the backend's `QoeActivityRow` (device/title already resolved). */
@@ -131,6 +133,7 @@ data class QoeActivityRow(
     @SerialName("link_kind") val linkKind: String,
     @SerialName("link_mbps") val linkMbps: Int,
     @SerialName("updated_at") val updatedAt: Long,
+    @SerialName("play_error") val playError: String? = null,
 )
 
 @Serializable

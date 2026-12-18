@@ -193,6 +193,21 @@ class SessionWireTest {
         assertEquals(4, back.scrubTilesShown); assertEquals("decode", back.scrubTileFailure)
     }
 
+    // DEB-9201 (FR-1) — how a play ended is additive both ways: an older app's report has none, a newer one's round-trips, and a key a future client adds is ignored.
+    @Test fun aQoeReportWithoutTheEndFieldsDecodesToNulls() {
+        val r = lenient.decodeFromString(PlaybackQoeReport.serializer(), """{"item_id":"i","a_future_field":1}""")
+        assertNull(r.endedBy); assertNull(r.playError); assertNull(r.playErrorRecoveryTried); assertNull(r.playErrorPositionMs)
+    }
+
+    @Test fun aQoeReportWithTheEndFieldsWritesSnakeCaseAndReadsBack() {
+        val text = Json { encodeDefaults = true }.encodeToString(PlaybackQoeReport.serializer(),
+            PlaybackQoeReport(itemId = "i", endedBy = "error", playError = "PLAYER_ERROR_CONNECTION_FAILED", playErrorRecoveryTried = true, playErrorPositionMs = 2900))
+        assertTrue("\"ended_by\":\"error\"" in text && "\"play_error\":\"PLAYER_ERROR_CONNECTION_FAILED\"" in text &&
+            "\"play_error_recovery_tried\":true" in text && "\"play_error_position_ms\":2900" in text, text)
+        val back = lenient.decodeFromString(PlaybackQoeReport.serializer(), text)
+        assertEquals("error", back.endedBy); assertEquals(true, back.playErrorRecoveryTried); assertEquals(2900L, back.playErrorPositionMs)
+    }
+
     // DEB-8865 (DEB-8849 FR-6) — the remote's picture of a scrub rides on the session row, additive both ways.
     @Test fun aSessionRowCarriesTheScrubPreviewsAndAnOlderRowHasNone() {
         val cut = ScrubPreviews("/api/tv/previews/i/s/320/{sheet}.jpg", 320, 180, 10, 10, 19, 10_000)

@@ -219,6 +219,7 @@ private suspend fun loadRecentPlaybackQuality(container: Element) {
             if (q.rebufferCount > 0) add("${q.rebufferCount} rebuffer${if (q.rebufferCount != 1) "s" else ""} (${q.rebufferMs / 1000}s)")
             if (q.frozenCount > 0) add("${q.frozenCount} frozen picture${if (q.frozenCount != 1) "s" else ""} (${q.frozenMs / 1000}s)")
             if (q.droppedFrames > 0) add("${q.droppedFrames} dropped frames")
+            q.playError?.let { add("ended on a player error (${it.esc()})") }   // DEB-9201 (FR-7)
         }
         // A clean session is never badged — only a rebuffer or dropped frame is (FR-177-5's own wording).
         val badge = if (bits.isEmpty()) "" else """<span class="badge warn" style="margin-left:6px">${bits.joinToString(", ")}</span>"""
