@@ -451,3 +451,20 @@ line; this is the road that never gave it. Amended:
 
 Tests: `RoomJoinPlanTest` (`routeForKey`, `unreachableRoomReport`). Not provable in CI: whether the Pixel 9 Pro's routes now resolve — that is the
 device check (DEB-8120, DEB-2613).
+
+## Amendment 2026-12-18 — one song on two rows keeps one list of rooms (DEB-9222)
+
+Found by QA on the Pixel 9 Pro (DEB-8809): after *Move to… → Stue* the server held two live rows for the one song — the phone's own
+(target kind `app`, the one the phone's members report is keyed to) and the one the Stue receiver made about a second later (target kind
+`cast`). The remote opened the receiver's row, whose `rooms` and `addable` were null, so *Add a speaker…* opened an empty list, with nothing
+to tap and no *Couldn't add {room}* — a silent nothing, which FR-R371-2 (as amended 2026-12-15) forbids. The phone reports its members on
+change only, so the second row never heard them. `add_room` sent through that row worked; only the list was missing. Amended:
+
+1. **A members report reaches every live row of the song the reporting app holds or minted** (same item, lane and owner; target the app
+   itself or a receiver it redeemed), not only the one row it named. The rooms, the `addable` list, a room that left and a failed add
+   (*Couldn't add {room}*) are the same on each, whichever row a remote opens.
+2. **A row a receiver makes for a song its minting app already reported rooms for starts with those rooms and that `addable` list.**
+   The wire is unchanged: `rooms` and `addable` already exist on the session detail.
+
+Tests: `PlaybackSessionsTest` (*the phone's room report reaches the row its receiver makes later and the one made before it*). Not provable
+in CI: that the Pixel 9 Pro's remote now lists Gæsteværelse under *Add a speaker…* — the device check (DEB-8809 step 1, DEB-8120, DEB-2613).

@@ -236,6 +236,31 @@ class PlaybackSessionsTest {
         assertEquals(listOf("c-stue"), after.options.addable?.map { it.castDeviceId })
     }
 
+    @Test fun `the phone's room report reaches the row its receiver makes later and the one made before it`() = runBlocking {
+        // Found on the Pixel 9 Pro: the report lands on the phone's own row, the remote opens the receiver's, and Add a speaker… listed nothing.
+        val s = service()
+        val phone = device("pixel")
+        val stue = SessionRoom("c-stue", "Lounge")
+        val guest = SessionRoom("c-guest", "Guest room")
+        val own = s.onStart(phone, "song-1", 0, kindHint = SessionKind.MUSIC)
+        s.onProgress(phone, "song-1", 1_000, paused = false, sessionId = own)
+        s.onMembersReport(phone, dev.jellystructure.shared.tv.SessionMembersReport("song-1", listOf(stue), selectable = listOf(stue, guest)))
+        val rx = device("rx-stue", kind = "cast")
+        s.onReceiverRedeemed(rx, "pixel", "c-stue", null)
+        val made = s.onStart(rx, "song-1", 0, kindHint = SessionKind.MUSIC)
+        assertTrue(made != own, "two rows for the one song")
+        assertEquals(listOf(stue), s.get(made)!!.options.rooms, "a row made after the report starts with its rooms")
+        assertEquals(listOf("c-stue", "c-guest"), s.get(made)!!.options.addable?.map { it.castDeviceId })
+        // A later report (a failed add, a new room) reaches both rows.
+        s.onMembersReport(phone, dev.jellystructure.shared.tv.SessionMembersReport("song-1", emptyList(), failed = "Kitchen hub", selectable = listOf(guest)))
+        assertEquals("Kitchen hub", s.get(made)!!.roomFailed)
+        assertEquals("Kitchen hub", s.get(own)!!.roomFailed)
+        assertEquals(listOf("c-guest"), s.get(made)!!.options.addable?.map { it.castDeviceId })
+        s.onMembersReport(phone, dev.jellystructure.shared.tv.SessionMembersReport("song-1", listOf(stue, guest)))
+        assertEquals(listOf(stue, guest), s.get(made)!!.options.rooms)
+        assertEquals(listOf(stue, guest), s.get(own)!!.options.rooms)
+    }
+
     @Test fun `a music start with a book id is an audiobook`() = runBlocking {
         val s = service()
         val id = s.onStart(device("pixel"), "part-1", 0, bookId = "book-1")

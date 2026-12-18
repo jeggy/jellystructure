@@ -832,6 +832,12 @@ class PlaybackSessions(
                     if (d is StartDecision.Replace) {
                         endLocked(d.sessionId, "replaced", by = device)?.let { changes += SessionChange.List }
                     }
+                    // DEB-9222 — the phone that holds the link reports its rooms on change only, to the row it started; a row the
+                    // receiver makes a second later (the one a remote opens) would never hear it. It starts with the same rooms.
+                    val heldRooms = if (device.kind == "cast") castMinter[device.deviceId]?.let { minter ->
+                        sessions.values.lastOrNull { it.live && it.lane == lane && it.itemId == itemId && it.ownerUserId == device.jellyfinUserId &&
+                            it.targetId == minter && (it.options.rooms.isNotEmpty() || it.options.addable != null) }
+                    } else null
                     // R370 (found on the Pixel 9 Pro) — music cast from an app: what that app held in the same lane goes
                     // with it. A playing one ends by its own stop report; a paused one (restored after a relaunch, never
                     // opened, so nothing stops it) stayed beside the cast as the same song twice.
@@ -846,7 +852,10 @@ class PlaybackSessions(
                         targetKind = if (device.kind == "cast") "cast" else "app", targetId = device.deviceId,
                         targetName = placeNameOf(device), lane = lane, kind = kind, itemId = itemId, bookId = book,
                         queue = listOf(item), queueIndex = 0, positionMs = positionMs, positionAt = t,
-                        state = SessionState.STARTING, options = SessionOptions(directPlay = directPlay).withPlan(plan),
+                        state = SessionState.STARTING,
+                        options = SessionOptions(directPlay = directPlay).withPlan(plan).let { o ->
+                            if (heldRooms == null) o else o.copy(rooms = heldRooms.options.rooms, addable = heldRooms.options.addable)
+                        },
                         revision = 1, startedByDeviceId = (if (device.kind == "cast") castMinter[device.deviceId] else null) ?: starter.deviceId,
                         jellyfinPlaySessionId = jellyfinPlaySessionId, offline = false, endReason = null, endedBy = null,
                         createdAt = t, updatedAt = t, endedAt = null,
@@ -1168,6 +1177,7 @@ class PlaybackSessions(
      */
     suspend fun onMembersReport(device: DeviceData, r: dev.jellystructure.shared.tv.SessionMembersReport) {
         var change: SessionChange? = null
+        val siblingChanges = mutableListOf<SessionChange>()
         mutex.withLock {
             val cur = membersSessionLocked(device, r) ?: return@withLock
             val before = cur.options.rooms
@@ -1191,8 +1201,21 @@ class PlaybackSessions(
             sessions[next.id] = next
             next.persist()
             change = if (next.revision != cur.revision) SessionChange.State(next.id) else SessionChange.Detail(next.id)
+            // DEB-9222 — the same song may sit on two rows (the phone's own, and the one its Cast receiver made): a remote may open
+            // either, and the phone reports once. Each live row of that song the app holds or minted takes the same rooms.
+            sessions.values.filter { o -> o.id != cur.id && o.live && o.itemId == cur.itemId && o.lane == cur.lane && o.ownerUserId == cur.ownerUserId &&
+                (o.targetId == device.deviceId || castMinter[o.targetId] == device.deviceId) }.toList().forEach { o ->
+                val sib = o.copy(options = o.options.copy(rooms = members, addable = r.selectable ?: o.options.addable),
+                    leftRoom = diff.left.lastOrNull()?.name ?: o.leftRoom, leftAt = if (diff.left.isNotEmpty()) t else o.leftAt,
+                    roomFailed = r.failed ?: o.roomFailed, roomFailedAt = if (r.failed != null) t else o.roomFailedAt,
+                    revision = if (moved) o.revision + 1 else o.revision, updatedAt = if (moved) t else o.updatedAt)
+                sessions[sib.id] = sib
+                sib.persist()
+                siblingChanges += if (sib.revision != o.revision) SessionChange.State(sib.id) else SessionChange.Detail(sib.id)
+            }
         }
         change?.let { notify(it) }
+        siblingChanges.forEach { notify(it) }
     }
 
     /** The app each session's last room op went to as its relay: the one app whose members report may name the session by id (DEB-8494, FR-10). */
