@@ -374,9 +374,7 @@ actual class RaviloPlayer actual constructor() {
             // R379 (FR-R379-2) — a platform decoder failed: once, restart the item on an engine that prefers FFmpeg
             // instead of reporting the failure. Posted, so the failed engine is released outside its own callback.
             val failed = engine ?: return   // DEB-4285 — a released engine's late error (the release wait timing out) is no failure of this load
-            if (!preferExtensions &&
-                error.cause is androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
-            ) {
+            if (!preferExtensions && isPlatformDecoderFailure(error)) {
                 preferExtensions = true
                 recordFailedPlatformAudioDecoder(error)
                 android.os.Handler(failed.applicationLooper).post { restartPreferringExtensions(failed) }
@@ -386,9 +384,8 @@ actual class RaviloPlayer actual constructor() {
         }
         /** DEB-9198 (FR-R379-2) — when the platform decoder that failed was an audio one, remember it for its track's own mime. */
         private fun recordFailedPlatformAudioDecoder(error: androidx.media3.common.PlaybackException) {
-            val failure = error.cause as? androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException ?: return
             val mime = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat?.sampleMimeType ?: return
-            val decoder = failure.codecInfo?.name ?: return
+            val decoder = failedDecoderName(error) ?: return
             if (!androidx.media3.common.MimeTypes.isAudio(mime)) return
             android.util.Log.i("DEB-9198", "platform audio decoder $decoder failed on $mime: passed over for it for the rest of this process")
             RaviloPlayerEngine.audioDecoderFailureRecorder?.invoke(decoder, mime)
