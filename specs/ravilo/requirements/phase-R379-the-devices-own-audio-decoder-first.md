@@ -247,3 +247,39 @@ the unchanged `EXTENSION_RENDERER_MODE_ON` (FR-R379-1). The player is not rebuil
    player's init, with no `0x80000000` and no rebuild. A plain E-AC-3 or AC-3 film started after it in the same
    process still names `c2.dolby.eac3.decoder`. After the app process restarts, the first Atmos start tries the
    platform decoder again.
+
+## Amendment (2026-12-18, DEB-9242) — FR-R379-2a: the first init of a later Atmos start still goes to the platform renderer, so the retry also covers a decoder that cannot be built
+
+**What QA found (DEB-9206, Pixel 9 Pro, `1.83-7-gb262f1126-debug`).** After one Atmos start in a process, every later
+Atmos start showed *Noget gik galt* and never played, until the app was force-stopped. Starts 2 to 6 each logged one
+player `Init`, no `c2.dolby` allocation, and `ERROR_CODE_DECODER_INIT_FAILED` (`Decoder init failed: [-49999]`, no
+suitable decoder) from `MediaCodecAudioRenderer`. FFmpeg was never started and no second player was built.
+
+**Why.** FR-R379-2a said the decision is made where the track's `Format` is known and that FFmpeg then takes the track
+from the first init. For an MKV that is not true at the moment Media3 hands a track to a renderer. The container header
+only says `audio/eac3`; `RaviloMatroskaExtractor` declares `audio/eac3-joc` from the first sample (DEB-3162), after
+track mapping. Mapping therefore sees plain E-AC-3, which the platform renderer still claims (and must keep claiming),
+and the platform renderer then receives the JOC format and finds no decoder, because the record has already removed
+it. That failure is a `DecoderInitializationException`, not the `MediaCodecDecoderException` FR-R379-2's retry was keyed
+on, so the retry did not fire.
+
+**Amended FR-R379-2a.** The record still does its job: the passed-over platform decoder is never created again in the
+process (no codec is allocated, so the DEB-9131 window stays closed). The "from the first init, no rebuild" sentence is
+withdrawn for an MKV Atmos track. What replaces it: FR-R379-2's retry **also fires on a `DecoderInitializationException`
+from an audio renderer**, once per player screen as before. The rebuilt engine prefers FFmpeg and plays the track. A
+later Atmos start therefore costs one quick failure with no codec involved (no `0x80000000`) and one rebuild, about the
+detour DEB-9133 measured, and plays. Video decoder init failures are not retried: no video renderer uses FFmpeg. A
+second failure on the preferring engine is still a failure (R306). Plain `audio/eac3` and `audio/ac3` are unchanged.
+
+**Rejected.** Offering FFmpeg every `audio/eac3` track once a JOC failure is recorded, which would put plain E-AC-3 on
+FFmpeg and reopen the channel-count crash this phase exists to prevent. Also rejected: holding back the extractor's
+initial format until the first sample so mapping sees JOC; a track with no early sample would stall preparation.
+
+**Acceptance (amendment).**
+
+6. `PlatformDecoderFailureTest`: an audio renderer's `DecoderInitializationException` counts as a platform decoder
+   failure (retry), a video renderer's and an unrelated cause do not.
+7. On the `pixel-9`, one process, an Atmos title whose platform decoder fails there, started 5 times: every start plays.
+   Every start after the first shows one failed first player (`ERROR_CODE_DECODER_INIT_FAILED`, no `0x80000000`, no
+   `c2.dolby` allocation), a second `Init` and `audio decoder ffmpegLavc…`. A plain E-AC-3 and an AC-3 film in the same
+   process still name `c2.dolby.eac3.decoder.*`. This replaces acceptance 5's "no rebuild".
