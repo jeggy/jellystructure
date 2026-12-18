@@ -1,10 +1,13 @@
 package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
@@ -73,23 +76,54 @@ class SettingsPlaybackTest {
         assertEquals(0, onAllNodes(hasText("Show progress on Continue Watching")).fetchSemanticsNodes().size)
     }
 
-    /** DEB-8666 (FR-5) — Linux: an `AdwCombo` under Autoplay, the line as its subtitle, the resolved count shown; a pick writes it. */
-    @Test fun `the Linux preferences draw the still-watching combo under Autoplay and a pick selects it`() = runComposeUiTest {
+    private fun count(store: SettingsStore) = (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes
+
+    /** DEB-8928 (FR-5a) — Linux: the switch, then the spin row with its line as the subtitle, the number, − and +; the switch off takes the row away. */
+    @Test fun `the Linux preferences draw the still-watching switch and the spin row under Autoplay`() = runComposeUiTest {
         val store = store()
         setContent {
             DesktopSettingsPanel(store, "Olivar", {}, {}, onChangePassword = {}, onSignOut = {}, onClose = {})
         }
         waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Ask if I'm still watching", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        onNode(hasText("Ask if I'm still watching", substring = true)).assertTextContains("After this many episodes in a row, if nobody touches anything.", substring = true)
-        onNode(hasText("Ask if I'm still watching", substring = true)).assertTextContains("10", substring = true)
-        assertEquals(10, (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes)
+        onNode(hasText("After this many episodes in a row, if nobody touches anything.")).assertExists()
+        assertEquals(10, count(store))
+        onNode(hasContentDescription("More")).performClick()
+        onNode(hasContentDescription("More")).performClick()
+        assertEquals(12, count(store))
+        onNode(hasContentDescription("Fewer")).performClick()
+        assertEquals(11, count(store))
         onNode(hasText("Ask if I'm still watching", substring = true)).performClick()
-        listOf("Off", "3", "5").forEach { waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() } }
-        onNode(hasText("5")).performClick()
-        waitUntil(timeoutMillis = 15_000) { (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes == 5 }
+        waitUntil(timeoutMillis = 15_000) { count(store) == 0 }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Episodes before asking", substring = true)).fetchSemanticsNodes().isEmpty() }
+        onNode(hasText("Ask if I'm still watching", substring = true)).performClick()
+        waitUntil(timeoutMillis = 15_000) { count(store) == 10 }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Episodes before asking", substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    @Test fun `the handset page draws the still-watching choices whether Autoplay is on or off`() = runComposeUiTest {
+    /** DEB-8928 (FR-5a) — the Mac: a field and the ▲/▼ beside it, in the row's own place; ▲ steps up, ▼ down, and the ends are disabled. */
+    @Test fun `the Mac count row steps with its arrows and disables the ends`() = runComposeUiTest {
+        val store = store()
+        waitUntil(timeoutMillis = 15_000) { store.state.value is SettingsState.Loaded }
+        setContent {
+            val shown by store.state.collectAsState()
+            val n = (shown as? SettingsState.Loaded)?.config?.stillWatchingEpisodes ?: 10
+            MacCountRow("Episodes before asking", n, store::stepStillWatching, store::setStillWatchingCount, store::commitStillWatching)
+        }
+        onNode(hasContentDescription("More")).performClick()
+        assertEquals(11, count(store))
+        onNode(hasContentDescription("Fewer")).performClick()
+        onNode(hasContentDescription("Fewer")).performClick()
+        assertEquals(9, count(store))
+        store.setStillWatchingCount(1)
+        waitForIdle()
+        onNode(hasContentDescription("Fewer")).assertIsNotEnabled()
+        store.setStillWatchingCount(99)
+        waitForIdle()
+        onNode(hasContentDescription("More")).assertIsNotEnabled()
+    }
+
+    /** DEB-8928 (FR-5a) — the phone: the switch, then − n + whether Autoplay is on or off; seven taps on + from 10 show 17; the switch off draws no count. */
+    @Test fun `the handset page draws the still-watching switch and count`() = runComposeUiTest {
         val store = store()
         setContent {
             CompositionLocalProvider(LocalHandset provides true) {
@@ -97,10 +131,29 @@ class SettingsPlaybackTest {
             }
         }
         waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isNotEmpty() }
-        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Ask if I'm still watching")).fetchSemanticsNodes().isNotEmpty() }
-        listOf("3", "5", "10").forEach { assertEquals(1, onAllNodes(hasText(it)).fetchSemanticsNodes().size, it) }
-        // The theme's own *Off* sits above: the still-watching one is the last on the page.
-        onAllNodes(hasText("Off")).onLast().performClick()
-        waitUntil(timeoutMillis = 15_000) { (store.state.value as SettingsState.Loaded).config.stillWatchingEpisodes == 0 }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Episodes before asking")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, onAllNodes(hasText("Ask if I'm still watching")).fetchSemanticsNodes().size)
+        assertEquals(1, onAllNodes(hasText("After this many episodes in a row, if nobody touches anything.")).fetchSemanticsNodes().size)
+        repeat(7) { onNode(hasContentDescription("More")).performClick() }
+        assertEquals(17, count(store))
+        onNode(hasText("17")).assertExists()
+        // The pick is a switch, not a choice among numbers: none of the old pills is drawn.
+        listOf("3", "5").forEach { assertEquals(0, onAllNodes(hasText(it)).fetchSemanticsNodes().size, it) }
+        onNode(hasText("Ask if I'm still watching")).performClick()
+        waitUntil(timeoutMillis = 15_000) { count(store) == 0 }
+        waitUntil(timeoutMillis = 15_000) { onAllNodes(hasText("Episodes before asking")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** FR-5a — the remote's number keys: a digit replaces the number, a second within 1.5 s makes two, a third starts again; 0 on its own is nothing. */
+    @Test fun `typed digits make one or two digits and ignore a lone zero`() {
+        val d = DigitEntry()
+        assertEquals(1, d.key(1, 0))
+        assertEquals(15, d.key(5, 400))
+        assertEquals(7, d.key(7, 800), "a third digit starts again")
+        assertEquals(null, d.key(0, 10_000), "0 alone is ignored")
+        assertEquals(null, d.key(0, 10_100), "00 is ignored")
+        assertEquals(3, d.key(3, 20_000))
+        assertEquals(3, d.key(3, 22_000), "a pause starts again")
+        assertEquals(10, d.key(1, 30_000).let { d.key(0, 30_500) })
     }
 }

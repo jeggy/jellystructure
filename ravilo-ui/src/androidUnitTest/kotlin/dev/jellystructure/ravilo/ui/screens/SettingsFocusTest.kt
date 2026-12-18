@@ -41,16 +41,17 @@ class SettingsFocusTest {
 
     private fun writes() = requests.count { it == "/api/tv/settings" }
 
-    private fun render() {
+    private fun render(stillWatching: Int = 10) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         // A TV viewer on Noir: the TV lists the dark themes only, so the first pill (Aurora) is NOT the one in use —
         // an OK on it would change the theme.
-        val config = RaviloConfig(themeFollow = false, theme = RaviloThemes.NOIR, themeDark = RaviloThemes.NOIR)
+        val config = RaviloConfig(themeFollow = false, theme = RaviloThemes.NOIR, themeDark = RaviloThemes.NOIR, stillWatchingEpisodes = stillWatching)
         val body = RaviloWireJson.encodeToString(RaviloConfig.serializer(), config)
         val api = fakeTvApiClient { path ->
             requests += path
             when (path) {
                 "/api/tv/config" -> body
+                "/api/tv/settings" -> "{}"
                 else -> null
             }
         }
@@ -99,11 +100,11 @@ class SettingsFocusTest {
         press(Key.DirectionDown); focusedWith("Aurora")
         press(Key.DirectionDown); focusedWith("English")                                  // Language
         press(Key.DirectionDown); focusedWith("Autoplay next episode")                    // Playback
-        press(Key.DirectionDown); focusedWith("10")                                       // DEB-8666: the selected still-watching pill
-        press(Key.DirectionLeft); focusedWith("5")
-        press(Key.DirectionRight); focusedWith("10")
+        press(Key.DirectionDown); focusedWith("Ask if I'm still watching")                // DEB-8928: the switch
+        press(Key.DirectionDown); focusedWith("Episodes before asking")                   // and the count, one focus target
         press(Key.DirectionDown); focusedWith("Change password")                          // Account
-        press(Key.DirectionUp); focusedWith("10")
+        press(Key.DirectionUp); focusedWith("Episodes before asking")                     // Up from below lands on the count
+        press(Key.DirectionUp); focusedWith("Ask if I'm still watching")
         press(Key.DirectionUp); focusedWith("Autoplay next episode")
         press(Key.DirectionUp); focusedWith("English")
         press(Key.DirectionUp); focusedWith("Aurora")
@@ -111,5 +112,47 @@ class SettingsFocusTest {
         rule.onNode(hasText("Settings"), useUnmergedTree = true).assertIsDisplayed()
         assertEquals(0, writes(), "walking writes nothing")
         assertTrue(requests.contains("/api/tv/config"))
+    }
+
+    /** DEB-8928 (FR-5a, acceptance 7) — switch off: the count is not drawn and not in the chain; Down from the switch reaches Account, Up from Account lands on the switch. */
+    @Test fun `with the switch off the count is gone and the chain skips it`() {
+        render(stillWatching = 0)
+        assertEquals(0, rule.onAllNodes(hasText("Episodes before asking"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)    // Aurora, English, Autoplay
+        focusedWith("Autoplay next episode")
+        press(Key.DirectionDown); focusedWith("Ask if I'm still watching")
+        press(Key.DirectionDown); focusedWith("Change password")
+        press(Key.DirectionUp); focusedWith("Ask if I'm still watching")
+        assertEquals(0, writes())
+    }
+
+    private fun focusCount() {
+        press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
+        focusedWith("Episodes before asking")
+    }
+
+    /** DEB-8928 (FR-5a) — Left and Right step the number at once, and a run of them is ONE write, sent 1 s after the last. */
+    @Test fun `Left and Right step the count and a run is one write`() {
+        render()
+        focusCount()
+        press(Key.DirectionLeft); press(Key.DirectionLeft); press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        focusedWith("Episodes before asking")
+        rule.onNode(hasText("8"), useUnmergedTree = true).assertExists()
+        assertEquals(0, writes(), "nothing is sent inside the second")
+        rule.waitUntil(5_000) { writes() == 1 }
+        Thread.sleep(1_500)
+        assertEquals(1, writes())
+    }
+
+    /** DEB-8928 (FR-5a) — the number keys type: 1 then 5 makes 15; leaving the count writes it at once. */
+    @Test fun `the number keys type the count and leaving it writes at once`() {
+        render()
+        focusCount()
+        press(Key.One); press(Key.Five)
+        rule.onNode(hasText("15"), useUnmergedTree = true).assertExists()
+        assertEquals(0, writes())
+        press(Key.DirectionUp)                                                             // focus leaves the count
+        rule.waitUntil(900) { writes() == 1 }
     }
 }

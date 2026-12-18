@@ -196,9 +196,11 @@ class PasswordManagedElsewhereTest {
         press(Key.DirectionDown); focusedWith("Aurora")
         press(Key.DirectionDown); focusedWith("English")
         press(Key.DirectionDown); focusedWith("Autoplay next episode")
-        press(Key.DirectionDown); focusedWith("10")                                       // DEB-8666: the still-watching pills
+        press(Key.DirectionDown); focusedWith("Ask if I'm still watching")                // DEB-8928: the switch
+        press(Key.DirectionDown); focusedWith("Episodes before asking")                   // and the count
         press(Key.DirectionDown); focusedWith("Sign out")
-        press(Key.DirectionUp); focusedWith("10")
+        press(Key.DirectionUp); focusedWith("Episodes before asking")
+        press(Key.DirectionUp); focusedWith("Ask if I'm still watching")
         press(Key.DirectionUp); focusedWith("Autoplay next episode")
     }
 
@@ -207,7 +209,8 @@ class PasswordManagedElsewhereTest {
         renderSettings(configOf(false))
         press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
         focusedWith("Autoplay next episode")
-        press(Key.DirectionDown); focusedWith("10")                                       // DEB-8666: the still-watching pills
+        press(Key.DirectionDown); focusedWith("Ask if I'm still watching")                // DEB-8928: the switch
+        press(Key.DirectionDown); focusedWith("Episodes before asking")                   // and the count
         press(Key.DirectionDown); focusedWith("Change password")
         press(Key.DirectionDown); focusedWith("Sign out")
         press(Key.DirectionUp); focusedWith("Change password")

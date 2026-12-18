@@ -74,13 +74,24 @@ import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.shared.tv.RaviloConfig
 import dev.jellystructure.shared.tv.Skin
 import dev.jellystructure.shared.tv.TvApiClient
+import dev.jellystructure.shared.tv.STILL_WATCHING_EPISODES
+import dev.jellystructure.shared.tv.STILL_WATCHING_MAX
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** DEB-8928 (FR-5a) — the quiet time after the last step of the still-watching count before its one write. */
+internal const val STILL_WATCHING_DEBOUNCE_MS = 1_000L
 
 sealed class SettingsState {
     data object Loading : SettingsState()
@@ -91,6 +102,8 @@ sealed class SettingsState {
 class SettingsStore(
     private val apiClient: TvApiClient,
     private val onWriteFailed: (Throwable?) -> Unit = { dev.jellystructure.ravilo.ui.music.writeFailedToast(it) },
+    /** DEB-8928 (FR-5a) — how long after the last step of the still-watching count its one write goes out. */
+    private val stillWatchingDebounceMs: Long = STILL_WATCHING_DEBOUNCE_MS,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<SettingsState>(SettingsState.Loading)
@@ -111,7 +124,18 @@ class SettingsStore(
     fun refresh(silent: Boolean = true) {
         if (!silent) { load(); return }
         scope.launch {
-            runCatching { apiClient.getConfig() }.getOrNull()?.let { _state.value = SettingsState.Loaded(it) }
+            // DEB-8928 (FR-5a) — while a run of count steps waits or is in flight the pushed config does not move the
+            // number (the echo of an earlier step must not undo a later one); when the run ends the config is read again.
+            val epoch = withContext(serial) { countEpoch.also { if (countRun != null) pushHeld = true } }
+            val fetched = runCatching { apiClient.getConfig() }.getOrNull() ?: return@launch
+            withContext(serial) {
+                if (epoch != countEpoch) { refresh(); return@withContext }   // a run ended meanwhile: this read may predate its write
+                val run = countRun
+                _state.value = SettingsState.Loaded(
+                    if (run == null) fetched
+                    else fetched.copy(stillWatchingEpisodes = (_state.value as? SettingsState.Loaded)?.config?.stillWatchingEpisodes ?: fetched.stillWatchingEpisodes),
+                )
+            }
         }
     }
 
@@ -155,12 +179,89 @@ class SettingsStore(
         write(cur, updated) { apiClient.putViewerSettings(autoplayNext = v) }
     }
 
-    /** DEB-8666 (FR-5) — the still-watching count (0 = never, 3, 5, 10): taken at once, put back when the write fails. */
-    fun saveStillWatchingEpisodes(n: Int) {
+    /** DEB-8666 (FR-5) — a still-watching count taken and written at once (0 = never): put back when the write fails. */
+    fun saveStillWatchingEpisodes(n: Int) = takeStillWatching(n, atOnce = true)
+
+    /**
+     * DEB-8928 (FR-5a) — the switch *Ask if I'm still watching*: off writes 0, on writes the household default
+     * (`still_watching_default`, so the viewer follows it again), both at once.
+     */
+    fun setStillWatchingAsk(on: Boolean) {
         val cur = (_state.value as? SettingsState.Loaded)?.config ?: return
-        val updated = cur.copy(stillWatchingEpisodes = n)
-        _state.value = SettingsState.Loaded(updated)
-        write(cur, updated) { apiClient.putViewerSettings(stillWatchingEpisodes = n) }
+        takeStillWatching(if (!on) 0 else cur.stillWatchingDefault.takeIf { it in 1..STILL_WATCHING_MAX } ?: STILL_WATCHING_EPISODES, atOnce = true)
+    }
+
+    /** DEB-8928 (FR-5a) — one step of the count, −1 or +1: stops at 1 and 99, shows at once, writes 1 s after the last step. */
+    fun stepStillWatching(delta: Int) {
+        val cur = (_state.value as? SettingsState.Loaded)?.config?.stillWatchingEpisodes ?: return
+        setStillWatchingCount(cur + delta)
+    }
+
+    /** DEB-8928 (FR-5a) — the count typed or stepped to [n] (clamped to 1–99): shown at once, written with the rest of its run. */
+    fun setStillWatchingCount(n: Int) {
+        val cur = (_state.value as? SettingsState.Loaded)?.config?.stillWatchingEpisodes ?: return
+        val to = n.coerceIn(1, STILL_WATCHING_MAX)
+        if (to != cur) takeStillWatching(to, atOnce = false)
+    }
+
+    /** DEB-8928 (FR-5a) — focus left the count: a waiting run is written now. */
+    fun commitStillWatching() {
+        scope.launch(serial) { countRun?.let { flushCount(it) } }
+    }
+
+    /** A run of changes to the count: [before] is the number the run started from, [pending] the one not yet sent. */
+    private class CountRun(val before: Int) {
+        var pending: Int? = null
+        var inFlight = 0
+        var timer: Job? = null
+    }
+
+    // The run's bookkeeping is touched on [serial] only. The shown number is set in the caller, so it changes at once.
+    private val serial = Dispatchers.Default.limitedParallelism(1)
+    private var countRun: CountRun? = null
+    private var countEpoch = 0
+    private var pushHeld = false
+    private val countWrites = Mutex()
+
+    private fun takeStillWatching(n: Int, atOnce: Boolean) {
+        var before = 0
+        var taken = false
+        _state.update { s ->
+            if (s is SettingsState.Loaded) { before = s.config.stillWatchingEpisodes; taken = true; SettingsState.Loaded(s.config.copy(stillWatchingEpisodes = n)) } else s
+        }
+        if (!taken) return
+        scope.launch(serial) {
+            val run = countRun ?: CountRun(before).also { countRun = it }
+            run.pending = n
+            run.timer?.cancel()
+            run.timer = null
+            if (atOnce) flushCount(run) else run.timer = launch { delay(stillWatchingDebounceMs); flushCount(run) }
+        }
+    }
+
+    /** Sends what the run has pending, in the order the writes were taken; on [serial]. */
+    private fun flushCount(run: CountRun) {
+        val n = run.pending ?: return
+        run.pending = null
+        run.timer?.cancel()
+        run.timer = null
+        run.inFlight++
+        scope.launch(serial) {
+            val failure = countWrites.withLock { runCatching { apiClient.putViewerSettings(stillWatchingEpisodes = n) }.exceptionOrNull() }
+            run.inFlight--
+            if (failure != null) {
+                // A failed run puts back the number it started from — unless a later step has moved the number on.
+                if (run.pending == null) _state.update { s ->
+                    if (s is SettingsState.Loaded && s.config.stillWatchingEpisodes == n) SettingsState.Loaded(s.config.copy(stillWatchingEpisodes = run.before)) else s
+                }
+                onWriteFailed(failure)
+            }
+            if (run.pending == null && run.inFlight == 0) {
+                countRun = null
+                countEpoch++
+                if (pushHeld) { pushHeld = false; refresh() }
+            }
+        }
     }
 
     /** R161: a per-user viewer override, resolved server-side (R162) against the admin override then
@@ -551,14 +652,17 @@ fun DesktopSettingsPanel(
             heading(str("settings.playback"), first)
             ToggleRow(str("settings.autoplay_next"), config.autoplayNext, remember { FocusRequester() },
                 onToggle = { store.saveAutoplayNext(!config.autoplayNext) })
-            // DEB-8666 (FR-5) — shown whether Autoplay is on or off.
+            // DEB-8928 (FR-5a) — shown whether Autoplay is on or off: the switch, and under it the count while it is on.
+            val askOn = config.stillWatchingEpisodes > 0
             Spacer(Modifier.height(10.dp))
-            Text(str("settings.still_watching"), color = colors.text, fontSize = 13.sp, fontFamily = ui)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                STILL_WATCHING_CHOICES.forEach { n -> DeskChoice(stillWatchingLabel(n), config.stillWatchingEpisodes == n) { store.saveStillWatchingEpisodes(n) } }
+            ToggleRow(str("settings.still_watching"), askOn, remember { FocusRequester() },
+                onToggle = { store.setStillWatchingAsk(!askOn) })
+            if (askOn) {
+                Spacer(Modifier.height(10.dp))
+                MacCountRow(str("settings.still_watching_count"), config.stillWatchingEpisodes,
+                    onStep = store::stepStillWatching, onSet = store::setStillWatchingCount, onCommit = store::commitStillWatching)
+                note(str("settings.still_watching_sub"))
             }
-            note(str("settings.still_watching_sub"))
             // R322 (FR-R322-9) / R323 (FR-R323-9) — the listening switches, where music plays.
             if (dev.jellystructure.ravilo.ui.music.MusicEngine.supported) {
                 heading(str("music.listening"))
@@ -701,9 +805,12 @@ private fun GnomePreferences(
     }
     AdwGroup(str("settings.playback")) {
         AdwRow(str("settings.autoplay_next"), onClick = { store.saveAutoplayNext(!config.autoplayNext) }) { DeskSwitch(config.autoplayNext) }
-        // DEB-8666 (FR-5) — the four choices as one combo, the line as its subtitle.
-        AdwCombo(str("settings.still_watching"), str("settings.still_watching_sub"),
-            STILL_WATCHING_CHOICES.map { it.toString() to stillWatchingLabel(it) }, config.stillWatchingEpisodes.toString()) { v -> v.toIntOrNull()?.let { store.saveStillWatchingEpisodes(it) } }
+        // DEB-8928 (FR-5a) — the switch, and while it is on the spin row: the number, − and +, the line as its subtitle.
+        val askOn = config.stillWatchingEpisodes > 0
+        AdwRow(str("settings.still_watching"), onClick = { store.setStillWatchingAsk(!askOn) }) { DeskSwitch(askOn) }
+        if (askOn) AdwRow(str("settings.still_watching_count"), str("settings.still_watching_sub")) {
+            GnomeCountEnd(config.stillWatchingEpisodes, onStep = store::stepStillWatching, onSet = store::setStillWatchingCount, onCommit = store::commitStillWatching)
+        }
     }
     // R322 (FR-R322-9) / R323 (FR-R323-9) — the listening switches, where music plays.
     if (dev.jellystructure.ravilo.ui.music.MusicEngine.supported) AdwGroup(str("music.listening")) {
@@ -1083,12 +1190,6 @@ private fun SignOutChoiceRow(
 private val UI_LANGUAGES: List<Pair<String, String>>
     get() = SUPPORTED_LANGUAGES.map { it.code to it.name }
 
-/** DEB-8666 (FR-5) — the still-watching choices, in the order they are drawn; 0 reads *Off*. */
-private val STILL_WATCHING_CHOICES = listOf(0, 3, 5, 10)
-
-@Composable
-private fun stillWatchingLabel(n: Int): String = if (n == 0) str("off") else n.toString()
-
 @Composable
 private fun SettingsContent(
     config: RaviloConfig,
@@ -1126,11 +1227,12 @@ private fun SettingsContent(
     }
     val goTop: (() -> Unit)? = topFR?.let { fr -> { runCatching { fr.requestFocus() }; Unit } }
     val autoplayFR = remember { FocusRequester() }
-    // DEB-8666 (FR-5) — the still-watching pills sit between Autoplay and whatever Down from it reached before; a pill
-    // row is entered at the selected pill, from above and from below.
-    val stillFRs = remember { STILL_WATCHING_CHOICES.map { FocusRequester() } }
-    val stillSelected = STILL_WATCHING_CHOICES.indexOf(config.stillWatchingEpisodes).let { if (it < 0) STILL_WATCHING_CHOICES.lastIndex else it }
-    val stillEntryFR = stillFRs[stillSelected]
+    // DEB-8928 (FR-5a) — the still-watching switch and, while it is on, the count sit between Autoplay and whatever Down from
+    // it reached before. From below the chain lands on the count, or on the switch when the count is not drawn.
+    val stillSwitchFR = remember { FocusRequester() }
+    val stillCountFR = remember { FocusRequester() }
+    val stillOn = config.stillWatchingEpisodes > 0
+    val stillEntryFR = if (stillOn) stillCountFR else stillSwitchFR
     // DEB-4910 (FR-1) — TV only: the Home screen section sits between Playback and Account. The state is read once per composition
     // and again each time the screen comes back on (the viewer returns from Android's settings: FR-2 shows the true state).
     val hhController = HomeHook.controller.takeIf { HomeHook.sectionShows() }
@@ -1255,43 +1357,35 @@ private fun SettingsContent(
         focusRequester = autoplayFR,
         onToggle = { store.saveAutoplayNext(!config.autoplayNext) },
         onUp = { langFRs[0].requestFocus() },
-        onDown = { stillEntryFR.requestFocus() },
+        onDown = { stillSwitchFR.requestFocus() },
     )
     Spacer(Modifier.height(16.dp))
-    Text(str("settings.still_watching"), color = colors.text, fontSize = 16.sp)
-    Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        STILL_WATCHING_CHOICES.forEachIndexed { i, n ->
-            val isActive = config.stillWatchingEpisodes == n
-            var focused by rememberFocusVisual()
-            Box(
-                modifier = Modifier
-                    .background(if (isActive) colors.accent else colors.surfaceVariant, RoundedCornerShape(10.dp))
-                    .chipFocusRing(focused, isActive, RoundedCornerShape(10.dp), colors)
-                    .dpadFocusable(
-                        focusRequester = stillFRs[i],
-                        onFocused = { focused = true },
-                        onBlurred = { focused = false },
-                        onLeft  = { if (i > 0) stillFRs[i - 1].requestFocus() },
-                        onRight = { if (i < STILL_WATCHING_CHOICES.lastIndex) stillFRs[i + 1].requestFocus() },
-                        onUp = { autoplayFR.requestFocus() },
-                        onDown = { (if (hhController != null) hhToggleFR else belowAutoplayFR).requestFocus() },
-                        onSelect = { store.saveStillWatchingEpisodes(n) },
-                    )
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stillWatchingLabel(n),
-                    color = if (isActive) colors.onAccent else if (focused) colors.text else colors.textSecondary,
-                    fontSize = 14.sp,
-                    fontWeight = if (isActive || focused) FontWeight.SemiBold else FontWeight.Normal,
-                )
-            }
-        }
+    // DEB-8928 (FR-5a) — Ask if I'm still watching: a switch (off writes 0, on writes the household default) and, while on,
+    // the count as one − n + row. Down from either leaves for the row the pills used to lead to.
+    val belowStillFR = if (hhController != null) hhToggleFR else belowAutoplayFR
+    ToggleRow(
+        label = str("settings.still_watching"),
+        checked = stillOn,
+        focusRequester = stillSwitchFR,
+        onToggle = { store.setStillWatchingAsk(!stillOn) },
+        onUp = { autoplayFR.requestFocus() },
+        onDown = { (if (stillOn) stillCountFR else belowStillFR).requestFocus() },
+    )
+    if (stillOn) {
+        Spacer(Modifier.height(16.dp))
+        StillWatchingCountRow(
+            label = str("settings.still_watching_count"),
+            count = config.stillWatchingEpisodes,
+            focusRequester = stillCountFR,
+            onStep = store::stepStillWatching,
+            onSet = store::setStillWatchingCount,
+            onCommit = store::commitStillWatching,
+            onUp = { stillSwitchFR.requestFocus() },
+            onDown = { belowStillFR.requestFocus() },
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(str("settings.still_watching_sub"), color = colors.textSecondary, fontSize = 13.sp)
     }
-    Spacer(Modifier.height(6.dp))
-    Text(str("settings.still_watching_sub"), color = colors.textSecondary, fontSize = 13.sp)
     // R322 (FR-R322-9, J6's lean) — Settings ▸ Listening: *Even out volume*, on by default. Wherever music plays
     // and the device is not a TV: the phone, and (R329) the Mac.
     if ((dev.jellystructure.ravilo.ui.theme.LocalHandset.current || !dev.jellystructure.ravilo.ui.isTvPlatform) && dev.jellystructure.ravilo.ui.music.MusicEngine.supported) {
