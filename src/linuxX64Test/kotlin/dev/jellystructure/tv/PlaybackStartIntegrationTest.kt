@@ -41,6 +41,16 @@ class PlaybackStartIntegrationTest {
         assertEquals(s.id, joined)
     }
 
+    @Test fun `DEB-9167 a report from a freshly signed-in app carries the address its socket stamped and the relay pick does not skip it`() = loopback("start-relay-fresh") {
+        // `device()` hands back the row as sign-in made it, before the address stamp — what an events socket holds for its whole life.
+        val signedIn = device("phone-fresh", "u-anna", "phone", "phone")
+        assertEquals(null, signedIn.lastPublicAddress)
+        starter.onCastDevicesSeen(signedIn, """{"type":"cast_devices_seen","devices":[{"cast_device_id":"c-office","name":"Office","kind":"speaker"}]}""")
+        val entry = starter.reach.entries().single()
+        assertEquals("198.51.100.7", entry.app.lastPublicAddress)
+        assertEquals("phone-fresh", chooseRelayApp(listOf(entry), "c-office", "198.51.100.7", setOf("phone-fresh"))?.deviceId)
+    }
+
     @Test fun `a start on a speaker from the web app relays cast_relay_load to the Android app that sees it`() = loopback("start-relay") {
         val web = device("web-a", "u-anna", "web", "web")
         val phone = device("phone-a", "u-anna", "phone", "phone")

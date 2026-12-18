@@ -453,7 +453,11 @@ class SessionStarter(
         val arr = obj["devices"] as? kotlinx.serialization.json.JsonArray ?: return
         val list = arr.mapNotNull { runCatching { Json { ignoreUnknownKeys = true }.decodeFromJsonElement(CastSeenDevice.serializer(), it) }.getOrNull() }
         Logger.info("Playback sessions: ${app.deviceId} sees ${list.size} Cast devices: ${list.joinToString { "${it.name} (${it.kind})" }}", "tv")
-        reach.report(app, list)
+        // DEB-9167 — the `app` the events socket holds was read at its sign-in, before the socket's own address stamp
+        // ([RaviloDeviceService.recordAddress]), so a freshly signed-in device carried none for as long as that socket lived and
+        // [chooseRelayApp]'s `isNearby` skipped it. The report keeps the row as stored now.
+        val current = devices.listSessions(app.deviceId).firstOrNull { it.jellyfinUserId == app.jellyfinUserId } ?: app
+        reach.report(current, list)
         targetsChanged()
     }
 }
