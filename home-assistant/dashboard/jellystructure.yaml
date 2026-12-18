@@ -7,12 +7,16 @@ cards:
     cards:
       - type: tile
         entity: sensor.jellystructure_active_sessions
+        name: Active sessions
       - type: tile
         entity: sensor.jellystructure_transcodes
+        name: Transcodes
       - type: tile
         entity: binary_sensor.jellystructure_library_scan
+        name: Library scan
       - type: tile
         entity: binary_sensor.jellystructure_problem
+        name: Server problem
   - type: markdown
     title: Playing now
     content: |-

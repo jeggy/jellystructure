@@ -85,9 +85,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: JellystructureConfigEntr
         version = client.server_version
         if version is None:
             return
-        device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, entry.entry_id)})
-        if device is not None and device.model != version:
-            dr.async_get(hass).async_update_device(device.id, model=version)
+        # The device belongs to this entry, so ask for the entry's devices: `async_get_device` is deprecated (HA 2027.8).
+        registry = dr.async_get(hass)
+        for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+            if device.model != version:
+                registry.async_update_device(device.id, model=version)
 
     entry.async_on_unload(client.add_listener(keep_device_model))
 

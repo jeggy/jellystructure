@@ -67,6 +67,19 @@ async def test_one_device_whose_model_is_the_server_version(hass: HomeAssistant,
     await wait_for(lambda: dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0].model == "v1.81-0-g123456")
 
 
+async def test_keeping_the_model_never_calls_the_deprecated_device_lookup(
+    hass: HomeAssistant, fake: FakeJellystructure, entry, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # FR-31 — `DeviceRegistry.async_get_device` stops working in HA 2027.8.
+    def refuse(*args, **kwargs):
+        raise AssertionError("async_get_device is deprecated")
+
+    monkeypatch.setattr(dr.DeviceRegistry, "async_get_device", refuse)
+    await fake.push({"type": "summary", "rev": 3, "summary": make_summary(rev=3, server={**make_summary()["server"], "version": "v1.82-0-g654321"})})
+    await wait_for(lambda: dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0].model == "v1.82-0-g654321")
+    assert "async_get_device" not in caplog.text and "homeassistant.helpers.frame" not in caplog.text
+
+
 async def test_the_connected_sensor_is_diagnostic_and_the_rest_are_not(hass: HomeAssistant, entry) -> None:
     registry = er.async_get(hass)
     assert registry.async_get("binary_sensor.jellystructure_connected").entity_category is er.EntityCategory.DIAGNOSTIC

@@ -268,3 +268,23 @@ newest first. This amendment is integration-only: no backend change, no new wire
 
 Stand-in data in tests and examples is invented (users `Parent`, `Child`; devices `Stue TV`, `Phone`; titles
 `Example Show · S1E2`, `Example Film`). No library title goes into the repo.
+
+## Amendment 2026-12-18 (DEB-9220): 1.1.1 — a deprecated lookup, and named tiles
+
+Found installing 1.1.0 in the household's Home Assistant (2026.12.2), which logs that `device_registry.async_get_device`
+"will stop working in Home Assistant 2027.8.0".
+
+- **FR-31 No deprecated registry lookup.** Keeping the device's `model` at the server version (FR-21) finds the device
+  with `device_registry.async_entries_for_config_entry(registry, entry.entry_id)`, not `async_get_device`: an
+  identifier is no longer unique across config entries. Setup and a version change log no `homeassistant.helpers.frame`
+  warning for `jellystructure`.
+- **FR-30, amended: named tiles.** Each of the four tiles carries a `name:`, because a tile otherwise shows the
+  device-prefixed friendly name and a phone cuts it to "jellystructure Acti…": **Active sessions**, **Transcodes**,
+  **Library scan**, **Server problem**.
+- The integration's version becomes **1.1.1**.
+
+### Acceptance, added
+
+15. With `DeviceRegistry.async_get_device` made to raise, a server version change still updates the device's
+    `model`, and the log carries no `async_get_device` or `homeassistant.helpers.frame` line. (FR-31)
+16. The dashboard's four tiles carry the names above, in order. (FR-30)

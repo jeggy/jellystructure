@@ -154,11 +154,11 @@ def overview_template() -> str:
     assert card["type"] == "vertical-stack"
     grid, markdown = card["cards"]
     assert grid["type"] == "grid" and grid["columns"] == 2
-    assert [(c["type"], c["entity"]) for c in grid["cards"]] == [
-        ("tile", "sensor.jellystructure_active_sessions"),
-        ("tile", "sensor.jellystructure_transcodes"),
-        ("tile", "binary_sensor.jellystructure_library_scan"),
-        ("tile", "binary_sensor.jellystructure_problem"),
+    assert [(c["type"], c["entity"], c["name"]) for c in grid["cards"]] == [
+        ("tile", "sensor.jellystructure_active_sessions", "Active sessions"),
+        ("tile", "sensor.jellystructure_transcodes", "Transcodes"),
+        ("tile", "binary_sensor.jellystructure_library_scan", "Library scan"),
+        ("tile", "binary_sensor.jellystructure_problem", "Server problem"),
     ]
     assert markdown["type"] == "markdown" and markdown["title"] == "Playing now"
     return markdown["content"]
