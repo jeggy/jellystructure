@@ -50,6 +50,9 @@ class FakeAi : InvestigationAi {
     }
     override suspend fun record(model: String, usage: AiPricing.Usage) { recorded += usage; spent += AiPricing.fullCostMicroUsd(model, usage) }
     override fun noteRun(line: String) { runs += line }
+    /** DEB-8877 (FR-17.8) — `[ai.autofetch] repair`. */
+    var repair = true
+    override fun repairEnabled() = repair
 
     fun tool(name: String, input: String, before: () -> Unit = {}) = tools(name, listOf(input), before)
     /** One turn that asks for several tools at once. */

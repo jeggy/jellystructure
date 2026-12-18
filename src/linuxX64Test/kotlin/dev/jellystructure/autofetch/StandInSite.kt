@@ -26,6 +26,9 @@ class StandInSite(private val clock: FakeClock) : Transport {
     var listingStatus = 200
     var listingHeaders: Map<String, String> = emptyMap()
     var empty = false
+    /** DEB-8877 (FR-17.8) — the class Dagbók's list items carry (`ep`), and the days its dates are printed later than they are: a markup change, and a page that re-dates its items. */
+    var listingClass = "ep"
+    var dateShift = 0
     var drm = false
     var badMedia: Set<Int> = emptySet()
     var onlyOnePage = false
@@ -68,8 +71,9 @@ class StandInSite(private val clock: FakeClock) : Transport {
     fun dagbokListing(): String {
         if (empty) return "<html><body><h1>Dagbók</h1><p class=\"about\">Dagligur tátturin.</p><ul></ul></body></html>"
         val shown = (dagbokItems ?: days.map { it to "2026-10-$it" }).let { if (onlyOnePage) it.take(1) else it }
-        val items = shown.joinToString("\n") { (d, date) ->
-            """<li class="ep"><a href="/sendingar/dagbok/$d">Dagbók · $d. oktober</a><time datetime="$date">$d.10.2026</time><p>Lýsing $d</p></li>"""
+        val items = shown.joinToString("\n") { (d, date0) ->
+            val date = if (dateShift == 0) date0 else "2026-10-${d + dateShift}"
+            """<li class="$listingClass"><a href="/sendingar/dagbok/$d">Dagbók · $d. oktober</a><time datetime="$date">$d.10.2026</time><p>Lýsing $d</p></li>"""
         }
         return """<html><body><h1>Dagbók</h1><p class="about">Dagligur tátturin.</p><img class="poster" src="/img/dagbok.jpg"><ul>$items$extraItems</ul>$listingExtra</body></html>"""
     }

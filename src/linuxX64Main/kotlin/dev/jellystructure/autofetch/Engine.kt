@@ -19,7 +19,19 @@ enum class RunTrigger(val id: String) { MANUAL("manual"), SCHEDULE("schedule"), 
 /** FR-12 — what saving a retention would do at the next run. */
 data class RetentionPreview(val deletes: Int, val keeps: Int, val onPage: Int)
 
-data class RunResult(val status: String, val summary: String, val lines: List<RunLine>, val placed: Int = 0, val deleted: Int = 0)
+/**
+ * DEB-8877 (FR-17.8) — why a run failed in a way a new recipe could mend: [step] is `listing`, `media` or `script` (the words Activity names), [words]
+ * the failure in the server's own sentence, which the repair's first message carries. A run stopped for being blocked, a session that ran out, DRM,
+ * Sonarr, or the spending limit has none.
+ */
+data class RunFailure(val step: String, val words: String)
+
+/** DEB-8877 (FR-17.8) — what the engine tells whoever repairs a failed run; it returns at once, the repair is its own job. */
+fun interface RepairHook {
+    suspend fun failed(fetcher: Fetcher, trigger: RunTrigger, failure: RunFailure)
+}
+
+data class RunResult(val status: String, val summary: String, val lines: List<RunLine>, val placed: Int = 0, val deleted: Int = 0, val failure: RunFailure? = null)
 
 class AutofetchEngine(
     private val store: AutofetchStore,
@@ -30,6 +42,9 @@ class AutofetchEngine(
 ) {
     /** *Not on TMDB yet* (FR-9): filed from a run, cleared by the daily check. */
     val queue = NotOnTmdbQueue(store, tools, world, shell)
+
+    /** DEB-8877 (FR-17.8) — set once the investigation rail is wired; a server without one never repairs. */
+    var repairHook: RepairHook? = null
 
     // Cancellation-safe: a plain lock, so the release in `finally` can never be skipped by a cancelled coroutine.
     private val running = dev.jellystructure.ops.LockedMap<String, Boolean>()
@@ -66,6 +81,13 @@ class AutofetchEngine(
         world.activity(if (result.status == "failed") "warn" else "info", "Auto-fetch · ${f.name} · ${result.summary}", activityRun)
         for (l in result.lines) world.activity(if (l.kind == "failed" || l.kind == "stopped") "warn" else "info", l.text, activityRun)
         world.activityEnd(activityRun)
+        // FR-17.8 — a failed run asks for its repair last, once its record and Activity entry are written and the fetcher is free to run again.
+        result.failure?.let { failure ->
+            runCatching { repairHook?.failed(f, trigger, failure) }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                dev.jellystructure.log.Logger.warn("auto-fetch: the repair of ${f.name} could not start: ${it.message}", "autofetch")
+            }
+        }
         return result
     }
 
@@ -81,12 +103,13 @@ class AutofetchEngine(
         val stoppedBefore = lane.state().stopped
 
         val read = ListingFetcher.read(recipe, lane, tools, SandboxPaths.fetcherWorkspace(f.id))
-        if (read is ListingRead.Blocked) return blockedResult(f, lane, read.outcome, stoppedBefore, lines)
+        if (read is ListingRead.Blocked) return blockedResult(f, lane, read.outcome, stoppedBefore, lines).copy(failure = listingFailure(recipe, read.outcome))
         read as ListingRead.Read
         val now = world.nowSec()
         if (read.items.isEmpty()) {
             store.setState(f.id, "needs_reinvestigation", "0 videos found")
-            return RunResult("needs_reinvestigation", "Needs re-investigation · 0 videos found", lines.also { it += RunLine("changed", "the listing yields 0 videos") })
+            return RunResult("needs_reinvestigation", "Needs re-investigation · 0 videos found", lines.also { it += RunLine("changed", "the listing yields 0 videos") },
+                failure = RunFailure("listing", "the listing yields 0 videos"))
         }
         store.setListOk(f.id, now)
 
@@ -183,6 +206,9 @@ class AutofetchEngine(
         var attempted = 0
         var cutShort = false
         var skippedForCap = 0
+        // FR-17.8 — a run whose every attempted item failed in a way only a new recipe mends: the other results (a skip, a stop, DRM) are not that.
+        var mendable = 0
+        var firstFailure: String? = null
         for (row in candidates) {
             val item = store.item(f.id, row.itemId) ?: continue
             val (listedItem, se0) = listed[row.itemId] ?: continue
@@ -236,7 +262,7 @@ class AutofetchEngine(
                     placedLines += text; lines += RunLine("placed", text)
                 }
                 is OneResult.Skipped -> lines += RunLine("skipped", "${label(item)}: ${r.reason}")
-                is OneResult.Failed -> lines += RunLine("failed", "${label(item)}: ${r.reason}")
+                is OneResult.Failed -> { lines += RunLine("failed", "${label(item)}: ${r.reason}"); if (r.mendable) { mendable++; firstFailure = firstFailure ?: r.reason } }
                 is OneResult.SiteDown -> {
                     cutShort = true; lines += RunLine("stopped", r.reason)
                     if (lane.state().stopped && !stoppedBefore) world.notifySiteStopped(f.site, lane.state().stoppedReason.orEmpty())
@@ -270,7 +296,26 @@ class AutofetchEngine(
             if (undatedLeft > 0) append(" · $undatedLeft items not dated yet, on the next runs")
         }
         val status = if (cutShort && placed + followed.replacedLines.size == 0) "stopped" else "ok"
-        return RunResult(status, summary, lines, placed + followed.replacedLines.size, deleted)
+        // FR-17.8 — the media read failed on every new item (a script part that exits non-zero is one), or the listing fell below FR-4.2's floor.
+        val failure = when {
+            attempted > 0 && mendable == attempted && placed == 0 && !cutShort && !lane.state().stopped ->
+                RunFailure(if (recipe.media.kind == "script") "script" else "media", "the media read failed on every new item: ${firstFailure.orEmpty()}")
+            placed == 0 && listed.size == 1 && StillAiring.floor(world, f.pageOnly, f.tmdbId) > 1 ->
+                RunFailure("listing", "the listing yields 1 item, below the floor of 2")
+            else -> null
+        }
+        return RunResult(status, summary, lines, placed + followed.replacedLines.size, deleted, failure)
+    }
+
+    /**
+     * FR-17.8 — a listing the lane could not read: a script part that failed, or the site answering `4xx` (a `429` is a slow-down, a `401`/`403` is FR-3.6's,
+     * and `robots.txt`, a stopped site and a back-off are FR-2's). A network error or a `5xx` is the site's trouble, not the recipe's.
+     */
+    private fun listingFailure(recipe: Recipe, o: LaneOutcome): RunFailure? {
+        if (o !is LaneOutcome.Failed || o.refusedForSignIn) return null
+        val script = recipe.list.kind == "script"
+        if (!script && (o.status == null || o.status !in 400..499 || o.status == 429)) return null
+        return RunFailure(if (script) "script" else "listing", "the listing could not be read: ${o.reason}")
     }
 
     private fun label(item: FetchItem) = item.title ?: item.link
@@ -424,7 +469,8 @@ class AutofetchEngine(
     private sealed class OneResult {
         data class Placed(val text: String, val path: String, val durationSec: Double) : OneResult()
         data class Skipped(val reason: String) : OneResult()
-        data class Failed(val reason: String) : OneResult()
+        /** [mendable] is false for a failure a new recipe cannot help: the lane's own refusal, the work folder, a move onto a file. */
+        data class Failed(val reason: String, val mendable: Boolean = true) : OneResult()
         data class SiteDown(val reason: String) : OneResult()
     }
 
@@ -490,7 +536,7 @@ class AutofetchEngine(
         if (oldPath == null && shell.exists(finalPath)) return OneResult.Skipped("${Numbering.code(se)} already has a file")
         if (oldPath != null && !shell.exists(finalPath)) return OneResult.Skipped("the episode it replaces is no longer there")
         val work = WorkFiles.pathFor(finalPath, WorkFiles.Kind.FETCH)
-        shell.run(WorkFiles.prepareCommand(finalPath)).let { if (!it.ok) return OneResult.Failed("could not make the work folder") }
+        shell.run(WorkFiles.prepareCommand(finalPath)).let { if (!it.ok) return OneResult.Failed("could not make the work folder", mendable = false) }
 
         val recipeHosts = RecipeValidator.lanes(recipe)
         // DEB-3613 (FR-3.6) — the session goes to yt-dlp as a file that exists for this call only, and to ffmpeg as cookies scoped to their own domains.
@@ -531,7 +577,7 @@ class AutofetchEngine(
                 if (replacing != null) {
                     if (!swapOnto(work, finalPath)) {
                         shell.remove(work)
-                        return@download OneResult.Failed("the file could not be moved onto the episode that left the page; nothing was replaced")
+                        return@download OneResult.Failed("the file could not be moved onto the episode that left the page; nothing was replaced", mendable = false)
                     }
                     store.setReplaced(f.id, replacing.itemId, "replaced by ${item.title ?: item.link}")
                 } else if (!moveNoOverwrite(work, finalPath)) {
@@ -578,9 +624,10 @@ class AutofetchEngine(
     private fun refusal(o: LaneOutcome): OneResult = when (o) {
         is LaneOutcome.Stopped -> OneResult.SiteDown("Site stopped · ${o.reason}")
         is LaneOutcome.BackOff -> OneResult.SiteDown("waiting · ${o.reason}")
-        is LaneOutcome.Forbidden -> OneResult.Failed(o.reason)
-        is LaneOutcome.Failed -> OneResult.Failed(o.reason)
-        is LaneOutcome.Ok -> OneResult.Failed("")
+        is LaneOutcome.Forbidden -> OneResult.Failed(o.reason, mendable = false)
+        // A sign-in the session did not answer is FR-3.6's, not a recipe's.
+        is LaneOutcome.Failed -> OneResult.Failed(o.reason, mendable = !o.refusedForSignIn)
+        is LaneOutcome.Ok -> OneResult.Failed("", mendable = false)
     }
 
     private fun failItem(f: Fetcher, item: FetchItem, why: String): OneResult {

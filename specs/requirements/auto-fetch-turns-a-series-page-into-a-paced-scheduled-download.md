@@ -1974,6 +1974,32 @@ connectors bind to*: the API port is not reachable from the sandbox, because not
   installed* are the server's own words already and stay. **Unchanged:** a saved fetcher's run lines and a save's refusal (FR-6, FR-4.2) still name yt-dlp's
   last line, and a script part's failure was already the server's own sentence (piece 2); this amendment does not touch what those promise.
 
+**How FR-17.8 is realised (2026-12-18, DEB-8877).**
+- **What counts as a failed run.** The engine tells the repair, after the run's own record and Activity entry are written and the fetcher is free to run again,
+  when the listing yields nothing (*0 videos*), when a lone listed item is below FR-4.2's floor (the floor is two unless TMDB says the series is still airing),
+  when the site answers the listing `4xx` (not `401`/`403`, `429` or a stop) or a script listing part fails, and when **every** item the run tried failed in its media
+  read (a script media part that exits non-zero is one). A skipped item, a stopped or backed-off site, `robots.txt`, DRM, a session that ran out, Sonarr and
+  an item that was never tried are none of these. The step Activity names is `listing`, `media` or `script`.
+- **Whether it starts.** `[ai.autofetch] repair` is on, `[autofetch] enabled` is on, the AI job can run and is under its monthly limit, the fetcher has a saved
+  recipe, no repair of that fetcher began in the last 24 hours (whatever came of it), and the one investigation slot is free. If any is not so, nothing starts and the
+  run's failure stands. The repair is `Investigator.run` on the fetcher's saved recipe (FR-5.11), on the job's model, with one more line in its first message:
+  the run's failure in the server's words, and that the episodes already placed keep their numbers. It counts against the job's limit as any investigation does.
+- **The once-a-day record is a row of `autofetch_run` with the trigger `repair`**, so there is no migration. The run history and *Last run* never list it.
+- **Nothing moves.** The repaired recipe's proof lists the items and their numbers. Each already-placed item is looked up in it by item id, else by link, else by an
+  unambiguous title; one the new listing numbers differently, or not at all, has *moved*. An item the new listing no longer shows has not. A `mapped` recipe is
+  never saved without the admin, since its numbers are the admin's ticks.
+- **When nothing moves** the recipe is saved as *Re-investigate page*'s Keep saves one (the same shape check and proof against the live site), the fetcher is
+  `ok` again, the run is tried again at once with the trigger it had, and Activity says *Auto-fetch repaired `<fetcher>`: `<step>` changed on `<site>`.*
+- **When something moves** the investigation stays as the fetcher's review (`review`, with the fetcher's id, *Keep* and *Re-investigate page* as for any
+  re-investigation). Nothing is saved and no run is retried; Activity says *Auto-fetch found a repair for `<fetcher>` that changes its numbering. It waits for you on AI ▸ Fetchers.*
+- **A repair that fails** (the model gives up, the limit is reached, the proof does not hold) leaves no failed investigation on the screen: the AI job's last-run
+  line says why, and the repair still counts for the day. An admin who stops a repair that is running ends it as any investigation.
+- **No wire change.** No DTO field, route or table is added. `[ai.autofetch] repair` is a file setting the admin's Settings save carries through unchanged; it has no control.
+- **Tests.** `RepairTest` (`:linuxX64Test`): a markup change on the saved fixture is repaired and the run retried; a second change that day is not repaired and one a day
+  later is; a renumbering repair waits in the review and saves nothing; a repair that moves nothing is saved with episodes placed; a failed media read is repaired
+  as the media step; the setting, the limit and a held slot stop it; a slow-down, DRM and Sonarr never start one; a repair the model cannot make leaves the failure standing.
+  The DR step on prod stays QA's.
+
 ## Stand-in data
 
 `Royndin`, TMDB `9000001`, `varpid.example.fo/sendingar/royndin`, episode name `Útfall` (all cleared under DEB-1246);

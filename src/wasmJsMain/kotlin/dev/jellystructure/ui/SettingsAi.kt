@@ -154,7 +154,7 @@ internal fun readAi(): AiConfig {
         support = job("support", aiLoaded.support),
         autofetch = job("autofetch", aiLoaded.autofetch.job()).let { j ->
             // FR-5.10 — a blank or non-numeric field keeps the saved limit; a number outside 6–100 is sent as typed and the server answers 400 with the bounds.
-            AiAutofetchConfig(j.enabled, j.model, j.effort, j.monthlyLimitUsd, input("ai-autofetch-turns")?.value?.trim()?.toIntOrNull() ?: aiLoaded.autofetch.maxTurns)
+            AiAutofetchConfig(j.enabled, j.model, j.effort, j.monthlyLimitUsd, input("ai-autofetch-turns")?.value?.trim()?.toIntOrNull() ?: aiLoaded.autofetch.maxTurns, aiLoaded.autofetch.repair)
         },
     )
 }
@@ -245,7 +245,7 @@ internal fun aiTomlPreview(c: AiConfig): String = buildString {
         appendLine("model = \"${j.model}\"")
         appendLine("effort = \"${j.effort}\"")
         appendLine("monthly_limit_usd = ${j.monthlyLimitUsd}")
-        if (name == "autofetch") appendLine("max_turns = ${c.autofetch.maxTurns}")
+        if (name == "autofetch") { appendLine("max_turns = ${c.autofetch.maxTurns}"); appendLine("repair = ${c.autofetch.repair}") }
     }
 }
 

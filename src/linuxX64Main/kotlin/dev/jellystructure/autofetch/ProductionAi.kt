@@ -36,4 +36,6 @@ class AiJobsInvestigationAi(
     override suspend fun record(model: String, usage: AiPricing.Usage) { jobs()?.recordAutofetchTurn(model, usage) }
 
     override fun noteRun(line: String) { jobs()?.noteAutofetchRun(line) }
+
+    override fun repairEnabled(): Boolean = configStore.current.ai.autofetch.repair
 }

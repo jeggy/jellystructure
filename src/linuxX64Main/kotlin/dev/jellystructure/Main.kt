@@ -455,7 +455,8 @@ fun main(): Unit = runBlocking {
             today = { dev.jellystructure.util.epochTicksToIso(autofetchWorld.nowSec() * 10_000_000L).take(10) },
         )
         autofetchRuntime.proposer = dev.jellystructure.autofetch.Proposer(ai, autofetchStore, autofetchWorld, autofetchService)
-        autofetchRuntime.investigations = dev.jellystructure.autofetch.Investigations(ai, investigator, autofetchService, autofetchStore, autofetchWorld, rootScope) { kotlin.uuid.Uuid.random().toString() }
+        autofetchRuntime.investigations = dev.jellystructure.autofetch.Investigations(ai, investigator, autofetchService, autofetchStore, autofetchWorld, rootScope, engine = autofetchEngine) { kotlin.uuid.Uuid.random().toString() }
+        autofetchEngine.repairHook = autofetchRuntime.investigations   // DEB-8877 (FR-17.8) — a failed run asks for its repair
     }
     autofetchRuntime.startTick()
     dev.jellystructure.media.TrackCoverageFlags.service = trackCoverage

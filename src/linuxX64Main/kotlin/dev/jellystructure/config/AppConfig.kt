@@ -307,6 +307,8 @@ data class AiAutofetchConfig(
     val effort: String = "medium",
     @SerialName("monthly_limit_usd") val monthlyLimitUsd: Double = 5.0,
     @SerialName("max_turns") val maxTurns: Int = DEFAULT_TURNS,
+    /** DEB-8877 (FR-17.8) — a run that breaks repairs itself, for every fetcher; off here and nothing but the admin's *Re-investigate page* mends one. */
+    val repair: Boolean = true,
 ) {
     fun job() = AiJobConfig(enabled, model, effort, monthlyLimitUsd)
 

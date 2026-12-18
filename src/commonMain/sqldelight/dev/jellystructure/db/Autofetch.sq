@@ -244,8 +244,12 @@ SELECT last_insert_rowid();
 runFinish:
 UPDATE autofetch_run SET finished_at = :finished_at, status = :status, summary = :summary, lines_json = :lines_json WHERE id = :id;
 
+-- DEB-8877 (FR-17.8) — a repair's record is a row here with the trigger `repair`; it is no run, so the history and *Last run* never list it.
 runsByFetcher:
-SELECT * FROM autofetch_run WHERE fetcher_id = :fetcher_id ORDER BY started_at DESC, id DESC LIMIT :limit;
+SELECT * FROM autofetch_run WHERE fetcher_id = :fetcher_id AND run_trigger <> 'repair' ORDER BY started_at DESC, id DESC LIMIT :limit;
+
+repairLastStarted:
+SELECT MAX(started_at) AS started FROM autofetch_run WHERE fetcher_id = :fetcher_id AND run_trigger = 'repair';
 
 runsDeleteByFetcher:
 DELETE FROM autofetch_run WHERE fetcher_id = :fetcher_id;

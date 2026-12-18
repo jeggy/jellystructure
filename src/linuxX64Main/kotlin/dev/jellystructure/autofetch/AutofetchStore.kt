@@ -229,6 +229,12 @@ class AutofetchStore(private val db: JellystructureDb) : SiteStore, SessionStore
             runCatching { json.decodeFromString(ListSerializer(RunLine.serializer()), it.lines_json) }.getOrDefault(emptyList()))
     }
 
+    /** DEB-8877 (FR-17.8) — when the last repair of [fetcherId] began, whatever came of it; the once-a-day guard reads it. */
+    fun lastRepairStartedAt(fetcherId: String): Long? = q.repairLastStarted(fetcherId).executeAsOne().started
+
+    /** DEB-8877 (FR-17.8) — a repair began: the record is a run row with the trigger `repair` (no schema of its own), closed by [finishRun]. */
+    fun startRepair(fetcherId: String, at: Long): Long = startRun(fetcherId, "repair", at)
+
     /** A process that stopped mid-run leaves a `running` record; the next start closes them. */
     fun abandonRunning(at: Long) = q.runsAbandon(at)
 

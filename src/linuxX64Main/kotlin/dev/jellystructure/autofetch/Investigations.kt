@@ -54,11 +54,19 @@ class Investigations(
     private val store: AutofetchStore,
     private val world: AutofetchWorld,
     private val scope: CoroutineScope,
+    /** DEB-8877 (FR-17.8) — the engine whose run a saved repair tries again. Null in a test that has none. */
+    private val engine: AutofetchEngine? = null,
     private val newId: () -> String,
-) {
+) : RepairHook {
     val current = MutableStateFlow<InvestigationView?>(null)
     private var job: Job? = null
     private var held: Held? = null
+    private var retry: Job? = null
+
+    /** A test's way to wait for the investigation's job, and for the run a saved repair tries again, to end. */
+    internal suspend fun settled() { job?.join(); retry?.join() }
+
+    private companion object { const val REPAIR_EVERY_SEC = 24 * 3600L }
 
     fun view(): InvestigationView? = current.value
 
@@ -99,9 +107,18 @@ class Investigations(
             steps = Investigator.STEP_LABELS.map { (k, l) -> StepView(k, l) }, startedAt = world.nowSec(),
         )
         current.value = first
+        launch(first, fetcher, null)
+        return StartResult.Started(first)
+    }
+
+    /** What an unattended repair is for: the run that broke, how it was started (the retry starts the same way), and the repair's own record. */
+    private class Repair(val failure: RunFailure, val trigger: RunTrigger, val recordId: Long)
+
+    private fun launch(first: InvestigationView, fetcher: Fetcher?, repair: Repair?) {
+        val id = first.id
         job = scope.launch(GateClass.BACKGROUND) {
             val outcome = try {
-                investigator.run(id, url, tmdbId, pageOnly, fetcher?.id, ignoreRobots, fetcher?.recipeJson) { v -> if (current.value?.id == id && current.value?.state == "running") current.value = v }
+                investigator.run(id, first.url, first.tmdbId, first.pageOnly, fetcher?.id, first.ignoreRobots, fetcher?.recipeJson, repair?.failure?.words) { v -> if (current.value?.id == id && current.value?.state == "running") current.value = v }
             } catch (e: Throwable) {
                 if (e is CancellationException && !currentCoroutineContext().isActive) throw e
                 Logger.warn("auto-fetch: the investigation failed: ${e.message}", "autofetch")
@@ -109,6 +126,7 @@ class Investigations(
             }
             val now = current.value
             if (now?.id != id || now.state != "running") return@launch   // stopped, or replaced
+            if (repair != null && fetcher != null) { settleRepair(fetcher, repair, outcome); return@launch }
             if (outcome == null) {
                 val reason = "the investigation failed unexpectedly; nothing was written"
                 current.value = now.copy(
@@ -125,7 +143,62 @@ class Investigations(
             held = outcome.held
             current.value = outcome.view
         }
-        return StartResult.Started(first)
+    }
+
+    /**
+     * DEB-8877 (FR-17.8) — a run that failed asks for its repair. It starts only when `[ai.autofetch] repair` is on, the job can run and is under its
+     * limit, the fetcher has had no repair in the last 24 hours (whatever came of it), the investigation slot is free and the fetcher has a recipe to
+     * start from. Every one of those that is not so ends it quietly: the run's failure stands as it was.
+     */
+    override suspend fun failed(fetcher: Fetcher, trigger: RunTrigger, failure: RunFailure) {
+        if (!world.enabled() || !ai.repairEnabled()) return
+        if (fetcher.recipe == null || Urls.siteOf(fetcher.pageUrl) == null) return
+        val settings = ai.settings() ?: return
+        if (ai.spentMicroUsd() >= settings.limitMicroUsd) return
+        if (current.value != null) return
+        val now = world.nowSec()
+        if (store.lastRepairStartedAt(fetcher.id)?.let { now - it < REPAIR_EVERY_SEC } == true) return
+        val fresh = store.fetcher(fetcher.id) ?: return
+        val id = newId()
+        held = null
+        val first = InvestigationView(
+            id = id, state = "running", url = fresh.pageUrl, host = Urls.host(fresh.pageUrl).orEmpty(), tmdbId = fresh.tmdbId, pageOnly = fresh.pageOnly, fetcherId = fresh.id,
+            ignoreRobots = fresh.ignoreRobots, steps = Investigator.STEP_LABELS.map { (k, l) -> StepView(k, l) }, startedAt = now,
+        )
+        current.value = first
+        launch(first, fresh, Repair(failure, trigger, store.startRepair(fresh.id, now)))
+    }
+
+    /**
+     * What a finished repair does. A recipe that proves and numbers every episode already placed as it is numbered now is saved, and the run is tried again
+     * at once. One that would move a placed episode waits as the fetcher's review, saving nothing. Anything else leaves the failure standing.
+     */
+    private suspend fun settleRepair(f: Fetcher, repair: Repair, outcome: Outcome?) {
+        val now = world.nowSec()
+        val h = outcome?.held
+        fun end(status: String, summary: String) { store.finishRun(repair.recordId, now, status, summary, emptyList()) }
+        if (outcome == null || h == null) {
+            // Failed, out of steps, at the limit: the in-memory view goes; the AI job's own last-run line already says why.
+            current.value = null
+            end("failed", outcome?.view?.reason ?: "the repair failed unexpectedly")
+            return
+        }
+        val moved = RepairNumbering.moved(store.items(f.id), h.proof)
+        if (h.recipe.numbering.kind == "mapped" || moved.isNotEmpty()) {
+            // The proposal stays where *Re-investigate page* leaves its own: Keep saves it (FR-10), and nothing was written.
+            held = h
+            current.value = outcome.view
+            end("review", if (moved.isNotEmpty()) "would renumber ${moved.size} placed ${if (moved.size == 1) "episode" else "episodes"}" else "numbers its items by a mapping")
+            world.activity("warn", "Auto-fetch found a repair for ${f.name} that changes its numbering. It waits for you on AI ▸ Fetchers.")
+            return
+        }
+        val saved = service.replaceRecipe(f.id, h.recipe, h.mapping)
+        current.value = null
+        if (saved is SaveResult.Refused) { end("failed", saved.reason); return }
+        end("repaired", "${repair.failure.step} changed on ${f.site}")
+        world.activity("info", "Auto-fetch repaired ${f.name}: ${repair.failure.step} changed on ${f.site}.")
+        // The run is tried again at once; one that fails again is not repaired again today.
+        engine?.let { e -> retry = scope.launch(GateClass.BACKGROUND) { e.run(f.id, repair.trigger) } }
     }
 
     /** *Stop* (FR-5.5): ends it, discards what it found, writes nothing. */

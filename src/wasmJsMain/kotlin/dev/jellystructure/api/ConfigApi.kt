@@ -346,6 +346,8 @@ data class AiAutofetchConfig(
     val effort: String = "medium",
     @SerialName("monthly_limit_usd") val monthlyLimitUsd: Double = 5.0,
     @SerialName("max_turns") val maxTurns: Int = 40,
+    /** DEB-8877 (FR-17.8) — carried on every save, so Settings never resets it. */
+    val repair: Boolean = true,
 ) {
     fun job() = AiJobConfig(enabled, model, effort, monthlyLimitUsd)
 }

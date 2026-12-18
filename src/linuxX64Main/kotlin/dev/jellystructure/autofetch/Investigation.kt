@@ -47,6 +47,8 @@ interface InvestigationAi {
     suspend fun send(requestJson: String): AnthropicClient.Message
     suspend fun record(model: String, usage: AiPricing.Usage)
     fun noteRun(line: String)
+    /** DEB-8877 (FR-17.8) — `[ai.autofetch] repair`: a run that breaks repairs itself. On unless the file says otherwise. */
+    fun repairEnabled(): Boolean = true
 }
 
 /** [maxTurns] is `[ai.autofetch] max_turns` (FR-5.10), read once when an investigation starts. */
@@ -224,18 +226,18 @@ class Investigator(
         var lastRefusal: Triple<String, String?, Int>? = null
     }
 
-    suspend fun run(id: String, url: String, tmdbId: Int?, pageOnly: Boolean, fetcherId: String?, ignoreRobots: Boolean = false, savedRecipeJson: String? = null, publish: (InvestigationView) -> Unit): Outcome {
+    suspend fun run(id: String, url: String, tmdbId: Int?, pageOnly: Boolean, fetcherId: String?, ignoreRobots: Boolean = false, savedRecipeJson: String? = null, repairFailure: String? = null, publish: (InvestigationView) -> Unit): Outcome {
         val site = Urls.siteOf(url).orEmpty()
         val r = Run(id, url, site, tmdbId, pageOnly, fetcherId, ignoreRobots, world.nowSec())
         val box = sandbox
         // FR-17.6 — what the model must never read: the stored session's values, now and whatever a script run makes from them.
         r.secrets.addAll(lanes.forSite(site).sessionValues())
         // The scripts the proof runs add to this investigation's secrets, not to a set of their own.
-        if (box == null) return kotlinx.coroutines.withContext(ScriptRunContext(null, r.secrets, null)) { investigate(r, savedRecipeJson, publish) }
+        if (box == null) return kotlinx.coroutines.withContext(ScriptRunContext(null, r.secrets, null)) { investigate(r, savedRecipeJson, repairFailure, publish) }
         // FR-17.3 — the sandbox's requests are this investigation's: they count against its cap and add to its seen hosts, and nothing else may use the proxy meanwhile.
         sandboxProxy?.open(SandboxAccess(lanes, ignoreRobots, { if (r.requests >= MAX_TOOL_REQUESTS) false else { r.requests++; true } }, { h -> if (Urls.publicName(h)) r.seenHosts += h }, onSecret = { v -> r.secrets.add(v) }))
         try {
-            return kotlinx.coroutines.withContext(ScriptRunContext(null, r.secrets, null)) { investigate(r, savedRecipeJson, publish) }
+            return kotlinx.coroutines.withContext(ScriptRunContext(null, r.secrets, null)) { investigate(r, savedRecipeJson, repairFailure, publish) }
         } finally {
             sandboxProxy?.open(null)
             // FR-17.1 — an investigation that does not end in a saved recipe leaves nothing behind. Nothing here saves one yet.
@@ -243,7 +245,7 @@ class Investigator(
         }
     }
 
-    private suspend fun investigate(r: Run, savedRecipeJson: String?, publish: (InvestigationView) -> Unit): Outcome {
+    private suspend fun investigate(r: Run, savedRecipeJson: String?, repairFailure: String?, publish: (InvestigationView) -> Unit): Outcome {
         val id = r.id; val url = r.url; val site = r.site; val tmdbId = r.tmdbId; val pageOnly = r.pageOnly; val fetcherId = r.fetcherId; val ignoreRobots = r.ignoreRobots
         // FR-5.10 — `[ai.autofetch] max_turns`, read once when the investigation starts (below) and kept to its end.
         var maxTurns = AiAutofetchConfig.DEFAULT_TURNS
@@ -294,7 +296,7 @@ class Investigator(
         r.floor = StillAiring.floor(world, pageOnly, tmdbId)
         val system = systemPrompt(pageOnly, maxTurns, saved?.json != null, sandbox != null)
         val messages = ArrayList<JsonObject>()
-        messages += userText(openingMessage(url, tmdbId, pageOnly, r.sessionSet, saved, r.floor, sandbox != null))
+        messages += userText(openingMessage(url, tmdbId, pageOnly, r.sessionSet, saved, r.floor, sandbox != null, repairFailure))
         var repairs = 0
 
         while (true) {
@@ -923,7 +925,7 @@ class Investigator(
         if (!pageOnly) add(tool("tmdb_series", "The TMDB series this fetcher was given: its name, and every season's episode numbers, names and air dates.", mapOf("id" to "the TMDB id")))
     }
 
-    private fun openingMessage(url: String, tmdbId: Int?, pageOnly: Boolean, sessionSet: Boolean, saved: SavedRecipe? = null, floor: Int = 2, sandboxed: Boolean = false): String = buildString {
+    private fun openingMessage(url: String, tmdbId: Int?, pageOnly: Boolean, sessionSet: Boolean, saved: SavedRecipe? = null, floor: Int = 2, sandboxed: Boolean = false, repairFailure: String? = null): String = buildString {
         append("Series page: $url\n")
         // FR-5.2 (DEB-3613) — one line, never the session.
         if (sessionSet) append("The admin has given the engine a signed-in session for this site. The engine uses it for its own reads and for yt-dlp; your fetch and probe do not send it, so a page may look signed out to you.${if (sandboxed) " The session is SET: a script recipe's command finds it at ${Sandbox.SESSION_PATH} when the engine runs it, and never in your own shell." else ""}\n")
@@ -936,6 +938,8 @@ class Investigator(
             if (saved.json != null) append("This fetcher's saved recipe:\n${saved.json}\n")
             append(saved.line).append('\n')
         }
+        // FR-17.8 (DEB-8877) — a repair starts from the run that broke, in the server's words; nobody is at the screen, so the fetcher's placed episodes keep their numbers.
+        if (repairFailure != null) append("The engine's last run of this fetcher failed: $repairFailure. This is an automatic repair: no one is watching, and the episodes already placed must keep the season and episode numbers they have.\n")
         append("Work out the recipe, then answer in the required form.")
     }
 
