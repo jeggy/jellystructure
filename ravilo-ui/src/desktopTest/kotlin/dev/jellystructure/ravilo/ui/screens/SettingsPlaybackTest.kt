@@ -35,7 +35,13 @@ class SettingsPlaybackTest {
             engine {
                 addInterceptor { chain ->
                     val request = chain.request()
-                    val answer = if (request.url.encodedPath == "/api/tv/config") body else null
+                    // The config is served and a viewer-settings write is accepted: a refused write rolls the pick back
+                    // (SettingsStore.write), and a test that waits for the pick would race that rollback on a loaded runner.
+                    val answer = when {
+                        request.url.encodedPath == "/api/tv/config" -> body
+                        request.method == "PUT" && request.url.encodedPath == "/api/tv/settings" -> "{}"
+                        else -> null
+                    }
                     Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                         .code(if (answer != null) 200 else 404).message(if (answer != null) "OK" else "Not Found")
                         .body((answer ?: "").toResponseBody("application/json".toMediaType())).build()
