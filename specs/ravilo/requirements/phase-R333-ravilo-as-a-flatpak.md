@@ -358,3 +358,44 @@ the app itself still writes `hs_err_pid*.log`; it just leaves no core.
 2. On `lab-kde` (and the aarch64 bundle on Fedora Asahi, as DEB-8279 did), with the Flatpak from the fix's commit: start
    it three times, wait 5 s each, and `coredumpctl list` shows no `Ravilo` row and no `drkonqi-coredump-launcher@`
    unit starts (`systemctl --user list-units 'drkonqi*'`). The window opens and signs in as before.
+
+## Amendment 2026-12-18 — the launcher starts the JVM itself, so nothing aborts (DEB-9164)
+
+> QA failed DEB-8301's fix (DEB-8304, 2026-12-12, the aarch64 bundle on Fedora Asahi 45, KDE Plasma 6); the finding is
+> DEB-9164. This **amends FR-R333-6 and replaces the mechanism of FR-R333-9**; the promise of FR-R333-9, that opening
+> Ravilo leaves no crashed process a desktop reports, stands. The decision the 2026-12-12 amendment left open ("running the
+> JVM from `Ravilo.cfg` directly … is a decision of its own") is taken here, on the evidence below.
+
+**What QA measured.** With `ulimit -S -c 0` in the launcher no core was stored, yet every launch still added a
+`coredumpctl` row, started a `drkonqi-coredump-launcher@` unit, wrote a DrKonqi record and raised the tray notification
+*Application Crash* about 1.5 s after launch (a D-Bus monitor on `org.freedesktop.Notifications` `Notify` saw it for the
+unfixed control and for both fixed runs). The core limit decides whether a core is *stored*; it does not stop the kernel
+handing the `SIGABRT` to the desktop's handler, and the handler's own reporting does not depend on the stored core. The
+abort itself has to go.
+
+**FR-R333-6 (amended) — The launcher.** `/app/bin/ravilo` no longer execs jpackage's `bin/Ravilo`. It execs the
+jlinked runtime's own `java` (`/app/ravilo/lib/runtime/bin/java`) with what jpackage wrote to `lib/app/Ravilo.cfg`: the
+`java-options=` lines, then `-cp` with the `app.classpath=` lines joined by `:`, then `app.mainclass=`, then every argument
+the launcher was given, as given (`$APPDIR` and `$ROOTDIR` are substituted, as jpackage does). `bin/Ravilo` and
+`libapplauncher.so` stay in the app image, unused: the image layout and the way the Mac builds it are unchanged.
+Compose's runtime has no `bin/java` (jlink strips the native commands), so the manifest installs the build JDK's `java`
+there. It is the JDK that jlinked that runtime, so they match by construction.
+
+**FR-R333-9 (amended) — Opening Ravilo produces no crashed process that a desktop reports.** The abort was in the child
+that jpackage's launcher forks at start-up. With that launcher not run there is no such child, and the app's own process
+is the only one. The launcher **no longer sets a core limit**: a real crash of the JVM now reaches the desktop's crash
+handler like any other app's, which is what a viewer reporting a crash needs; `hs_err_pid*.log` is written as before.
+
+**Not changed.** The window class, the app id, the `.desktop` file and the icon are as before (AWT names the window from
+the main class, not from the executable). The process is now called `java` in `ps` and in a task manager's process list.
+
+**Acceptance (FR-R333-9, replacing the 2026-12-12 list):**
+1. `scripts/test-flatpak-launcher.sh`, run in CI's first job: with the runtime's `java` swapped for a stub and a sample
+   `Ravilo.cfg`, the stub gets the options, the classpath, the main class and then the viewer's arguments, in that
+   order and unsplit; jpackage's launcher is not run; the core limit is what the session had; and the manifest installs
+   `java` where the launcher execs it.
+2. On `macbook-personal-fedora` (aarch64 Fedora Asahi, KDE Plasma 6), with the Flatpak built from the fix's commit, and
+   a D-Bus monitor on `org.freedesktop.Notifications` `Notify` started **before** launch and kept for 45 s, with
+   screenshots from launch (DEB-8304's method): there is no `Notify` from the Crash Reporting System, no new `Ravilo` row
+   in `coredumpctl list`, and no new `drkonqi-coredump-launcher@` unit, on three launches. The window opens, signs in,
+   and plays a film with sound (libmpv is found as it was).

@@ -142,6 +142,9 @@ modules:
         -Pravilo.macPackageVersion=@VERSION@.0
         :ravilo-desktop:createDistributable
       - mkdir -p /app/ravilo && cp -a ravilo-desktop/build/compose/binaries/main/app/Ravilo/. /app/ravilo/
+      # FR-R333-9 (DEB-9164): the jlinked runtime has no `bin/java` (jlink strips the native commands), and the launcher starts the JVM
+      # itself instead of jpackage's `bin/Ravilo`, whose start-up child aborts at every launch. The JDK that jlinked the runtime is this one.
+      - install -Dm755 /usr/lib/sdk/openjdk21/jvm/openjdk-21/bin/java /app/ravilo/lib/runtime/bin/java
       - install -Dm755 flatpak/ravilo /app/bin/ravilo
       - install -Dm644 ravilo-desktop/linux/net.jebster.Ravilo.desktop -t /app/share/applications
       # The metainfo's release row and screenshot URL are this build's (FR-R333-4): the version, date and commit the render put here.

@@ -1,11 +1,28 @@
 #!/bin/sh
-# R333 — Ravilo's entry point inside the Flatpak: jpackage's own launcher, which reads lib/app/Ravilo.cfg and runs the
-# jlinked runtime beside it. `$XDG_DATA_HOME` is the sandbox's (~/.var/app/net.jebster.Ravilo/data), so the app's
-# files land there without knowing they are sandboxed (DesktopPaths).
+# R333 — Ravilo's entry point inside the Flatpak. `$XDG_DATA_HOME` is the sandbox's (~/.var/app/net.jebster.Ravilo/data),
+# so the app's files land there without knowing they are sandboxed (DesktopPaths).
 #
-# FR-R333-9 (DEB-8301) — no core dumps. The JDK's launcher forks a child at start-up that always dies by SIGABRT on
-# its way out (a pure virtual call in libapplauncher.so's finalisers, since libstdc++ is linked dynamically here). The
-# app is unaffected, but the desktop's core handler (systemd-coredump → DrKonqi, ABRT) reports "Ravilo crashed" at every
-# launch. A soft limit of 0 makes systemd-coredump store nothing; the hard limit is left for a user who wants cores.
-ulimit -S -c 0 2>/dev/null
-exec /app/ravilo/bin/Ravilo "$@"
+# FR-R333-9 (DEB-8301, DEB-9164) — no crashed process. jpackage's own `bin/Ravilo` forks a child at start-up that always
+# dies by SIGABRT on its way out (a pure virtual call in libapplauncher.so's finalisers, since libstdc++ is linked
+# dynamically here). The app is unaffected, but the kernel hands that SIGABRT to the desktop's core handler whatever the
+# core limit is, so systemd-coredump logs a row and KDE's DrKonqi raises "Application Crash" at every launch. So this
+# starts the JVM itself: the runtime's own `java` (the build copies it beside the jlinked runtime), with the classpath,
+# the main class and the JVM options that jpackage wrote to lib/app/Ravilo.cfg. `bin/Ravilo` is not run, so there is no
+# child to abort.
+root=/app/ravilo
+appdir=$root/lib/app
+cfg=$appdir/Ravilo.cfg
+
+# Keep the viewer's own arguments for last, behind the JVM's.
+n=$#
+cp=$(sed -n 's/^app\.classpath=//p' "$cfg" | sed -e "s#\$APPDIR#$appdir#g" -e "s#\$ROOTDIR#$root#g" | paste -sd: -)
+main=$(sed -n 's/^app\.mainclass=//p' "$cfg")
+while IFS= read -r opt; do
+  [ -n "$opt" ] && set -- "$@" "$opt"
+done <<EOF
+$(sed -n 's/^java-options=//p' "$cfg" | sed -e "s#\$APPDIR#$appdir#g" -e "s#\$ROOTDIR#$root#g")
+EOF
+set -- "$@" -cp "$cp" "$main"
+i=0
+while [ "$i" -lt "$n" ]; do set -- "$@" "$1"; shift; i=$((i + 1)); done
+exec "$root/lib/runtime/bin/java" "$@"
