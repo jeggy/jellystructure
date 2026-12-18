@@ -140,7 +140,31 @@ object SandboxProxyPolicy {
  */
 object SandboxScrub {
     private val TOKEN = Regex("""\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*""")
-    private val EMAIL = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}""")
+    private val DOMAIN = Regex("""^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}""")
+    private fun local(c: Char) = c.isLetterOrDigit() && c.code < 128 || c == '.' || c == '_' || c == '%' || c == '+' || c == '-'
 
-    fun scrub(text: String): String = text.replace(TOKEN, "[token removed]").replace(EMAIL, "[e-mail removed]")
+    /**
+     * DEB-8875 — every e-mail address replaced, found from each `@` outward. A single regex that starts at every word character is quadratic on a 30 kB run of
+     * them (a base64 blob), which is what a script's output can be; this reads each `@` once, with a domain looked at 255 characters at most.
+     */
+    private fun emails(text: String): String {
+        if ('@' !in text) return text
+        val out = StringBuilder()
+        var copied = 0
+        var from = 0
+        while (true) {
+            val at = text.indexOf('@', from)
+            if (at < 0) break
+            var start = at
+            while (start > copied && local(text[start - 1])) start--
+            val m = if (start < at) DOMAIN.find(text.substring(at + 1, minOf(text.length, at + 256))) else null
+            if (m == null) { from = at + 1; continue }
+            out.append(text, copied, start).append("[e-mail removed]")
+            copied = at + 1 + m.value.length
+            from = copied
+        }
+        return out.append(text, copied, text.length).toString()
+    }
+
+    fun scrub(text: String): String = emails(text.replace(TOKEN, "[token removed]"))
 }

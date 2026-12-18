@@ -322,4 +322,13 @@ class ScriptRecipeTest {
         val drm = runBlocking { RecipeProof(h.tools, h.world).prove(tokenSite, false, null, lane, workspace = "inv-x") }
         assertFalse(drm.ok); assertEquals(RecipeRefusal.DRM, drm.failure)
     }
+
+    @Test
+    fun `the scrub replaces addresses and reads a 40 kB run of word characters in one pass`() {
+        assertEquals("a [e-mail removed] b [e-mail removed].", SandboxScrub.scrub("a jo.x+y@mail.example.org b z@q.fo."))
+        assertEquals("x@y and @ and a@b", SandboxScrub.scrub("x@y and @ and a@b"), "no domain, no address")
+        val big = "x".repeat(40_000)
+        assertEquals(big, SandboxScrub.scrub(big))
+        assertEquals("[e-mail removed]", SandboxScrub.scrub("$big@host.example"), "the run is the address's local part")
+    }
 }
