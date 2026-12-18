@@ -1,6 +1,6 @@
 # Flag assets
 
-99 country flags as 4:3 SVGs in `4x3/<iso-3166-1-alpha-2>.svg`
+101 country flags as 4:3 SVGs in `4x3/<iso-3166-1-alpha-2>.svg`
 (source: [lipis/flag-icons](https://github.com/lipis/flag-icons), MIT licence).
 
 ## Use in HTML / CSS
@@ -26,5 +26,5 @@ en→gb  fr→fr  de→de  es→es  da→dk  fo→fo  is→is  no→no  sv→se 
 nl→nl  it→it  pt→pt  pl→pl  ru→ru  ja→jp  ko→kr  zh→cn  ar→sa  hi→in
 ```
 
-(The full 99-flag set also covers most other countries directly by code —
+(The full 101-flag set also covers most other countries directly by code —
 `us`, `ca`, `br`, `in`, `cn`, `jp`, `au`, … — see `4x3/` for the complete list.)
