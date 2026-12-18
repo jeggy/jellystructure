@@ -119,7 +119,7 @@ class AutofetchService(
         val f = store.fetcher(id) ?: return SaveResult.Refused(404, "no such fetcher")
         val recipe = recipe0.copy(source = recipe0.source.copy(url = f.pageUrl, hosts = (recipe0.source.hosts + listOfNotNull(Urls.host(f.pageUrl))).distinct()), retention = f.retention)
         RecipeValidator.validate(recipe, f.pageOnly).firstOrNull()?.let { return SaveResult.Refused(422, it) }
-        val pr = proof.prove(recipe, f.pageOnly, f.tmdbId, lanes.forSite(f.site, f.ignoreRobots, signedIn = true, proving = true), mapping)
+        val pr = proof.prove(recipe, f.pageOnly, f.tmdbId, lanes.forSite(f.site, f.ignoreRobots, signedIn = true, proving = true), mapping, workspace = SandboxPaths.fetcherWorkspace(f.id))
         if (!pr.ok) return SaveResult.Refused(if (pr.blocked != null) 502 else 422, pr.failure ?: "the recipe failed its proof", notASeries = pr.blocked == null, proof = pr)
         // A recipe that no longer maps by hand drops the numbers the admin approved for items it has not placed; a placed one keeps its own.
         if (f.recipe?.numbering?.kind == "mapped" && recipe.numbering.kind != "mapped") store.clearApprovedUnplaced(id)

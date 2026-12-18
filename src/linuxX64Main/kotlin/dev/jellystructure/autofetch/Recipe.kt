@@ -23,6 +23,8 @@ data class Recipe(
     val pattern: List<PatternRule> = emptyList(),
     val language: LanguageSpec = LanguageSpec(),
     val quality: String = "highest",
+    /** DEB-8875 (FR-17.4) — the files, install steps and tools of a `script` list or media part; null when neither part is one. */
+    val script: ScriptSpec? = null,
     /** FR-4.4 — the model that wrote it and the date; blank for a recipe entered by hand. */
     @SerialName("written_by") val writtenBy: String = "",
     @SerialName("written_at") val writtenAt: String = "",
@@ -41,8 +43,10 @@ data class Field(val selector: String = "", val attr: String = "text", val path:
 
 @Serializable
 data class ListSpec(
-    /** `html` · `json` · `ytdlp` (yt-dlp's flat playlist of the source page, FR-4.1, FR-6.3). */
+    /** `html` · `json` · `ytdlp` (yt-dlp's flat playlist of the source page, FR-4.1, FR-6.3) · `script` (DEB-8875, FR-17.4: [command] in the sandbox prints one JSON object per item). */
     val kind: String = "html",
+    /** `script`: the shell command that runs the listing part in the fetcher's workspace. */
+    val command: String = "",
     /** `html`: a CSS selector for each item. */
     @SerialName("item_selector") val itemSelector: String = "",
     /** `json`: a URL template on the same site, and the path to the array of items. */
@@ -56,10 +60,38 @@ data class ListSpec(
 
 const val MAX_PAGES = 10
 
+/**
+ * DEB-8875 (FR-17.4) — what a `script` recipe holds: the files the model wrote ([ScriptFile], 200 kB at most in all), the [install] steps that set its
+ * tools up in a fresh workspace, and the [tools] it names (shown in the review's header). Data until the engine hands it to the sandbox.
+ */
+@Serializable
+data class ScriptSpec(
+    val files: List<ScriptFile> = emptyList(),
+    val install: List<String> = emptyList(),
+    val tools: List<String> = emptyList(),
+) {
+    /** The lines of every file, as the review's *script · n lines* counts them. */
+    val lineCount: Int get() = files.sumOf { f -> if (f.text.isEmpty()) 0 else f.text.trimEnd('\n').count { it == '\n' } + 1 }
+    val bytes: Int get() = files.sumOf { it.text.encodeToByteArray().size }
+
+    companion object {
+        const val MAX_FILES = 40
+        const val MAX_COMMAND_CHARS = 2_000
+        const val MAX_STEPS = 20
+    }
+}
+
+@Serializable
+data class ScriptFile(val path: String, val text: String)
+
 @Serializable
 data class MediaSpec(
-    /** `hls` · `dash` · `ytdlp` (the item's own link, handed to yt-dlp, FR-6.3). */
+    /** `hls` · `dash` · `ytdlp` (the item's own link, handed to yt-dlp, FR-6.3) · `script` (DEB-8875, FR-17.4: [command] writes one media file, or prints `MANIFEST <url>`). */
     val kind: String = "hls",
+    /** `script`: the shell command that runs the media part, called with the item's JSON file and a staging path. */
+    val command: String = "",
+    /** `script`: what a printed `MANIFEST` URL is, `hls` or `dash`. */
+    @SerialName("script_kind") val scriptKind: String = "hls",
     /** A manifest URL template with `{id}` (the listing's `id` field) and `{value}` (the item page's value). */
     val manifest: String = "",
     /** Or a listing field that already holds the manifest URL. */
@@ -137,6 +169,8 @@ object RecipeCodec {
 object RecipeRefusal {
     const val MAPPED_PAGE_ONLY = "mapped numbering is offered to a TMDB fetcher only; a page-only fetcher has nothing to map to"
     const val DRM = "this site protects its videos; Auto-fetch does not get past that"
+    /** FR-17.4 — a `script` part with no sandbox to run in; a run, `prove` and an answer all say it in these words. */
+    const val NO_SANDBOX = "This recipe runs a script, and this server has no sandbox for it"
     const val NO_TMDB_ID = "Auto-fetch needs a TMDB id, or tick \"not on TMDB\""
 }
 
@@ -170,6 +204,7 @@ object RecipeValidator {
                 }
                 // FR-4.1 — yt-dlp reads the source page itself; the items are its `entries` unless the recipe says otherwise.
                 "ytdlp" -> if (recipe.list.url.isNotBlank()) errors += "a ytdlp list reads the source page; it takes no URL"
+                "script" -> errors += scriptErrors(recipe, "list", recipe.list.command)
                 else -> errors += "unknown list kind '${recipe.list.kind}'"
             }
             for ((k, f) in recipe.list.fields) {
@@ -177,7 +212,8 @@ object RecipeValidator {
                 else if (recipe.list.kind == "html" && f.selector.isNotBlank() && Selector.parse(f.selector) == null) errors += "the $k selector is not a supported selector"
                 else if ((recipe.list.kind == "json" || recipe.list.kind == "ytdlp") && f.path.isBlank() && k != "image") errors += "the $k field needs a path"
             }
-            if (fields["link"] == null) errors += "the listing needs a link field"
+            // A script's items carry their own fields (FR-17.4); every other kind names where each is read.
+            if (recipe.list.kind != "script" && fields["link"] == null) errors += "the listing needs a link field"
         }
         return errors
     }
@@ -189,8 +225,13 @@ object RecipeValidator {
         val hosts = (recipe.source.hosts + listOfNotNull(pageHost)).map { it.lowercase() }.toSet()
         val fields = YtDlpListing.fieldsOf(recipe.list)
         run {
-            if (recipe.media.kind !in setOf("hls", "dash", "ytdlp")) errors += "unknown media kind '${recipe.media.kind}'"
-            if (recipe.media.kind == "ytdlp") {
+            if (recipe.media.kind !in setOf("hls", "dash", "ytdlp", "script")) errors += "unknown media kind '${recipe.media.kind}'"
+            if (recipe.media.kind == "script") {
+                errors += scriptErrors(recipe, "media", recipe.media.command)
+                if (recipe.media.scriptKind !in setOf("hls", "dash")) errors += "a script media part's manifest is hls or dash, not '${recipe.media.scriptKind}'"
+                if (recipe.media.manifest.isNotBlank() || recipe.media.manifestField != null || recipe.media.itemPage != null)
+                    errors += "a script media part takes the item and a staging path; it has no manifest and no item_page"
+            } else if (recipe.media.kind == "ytdlp") {
                 if (recipe.media.manifest.isNotBlank() || recipe.media.manifestField != null || recipe.media.itemPage != null)
                     errors += "a ytdlp media kind takes the item's link; it has no manifest and no item_page"
             } else {
@@ -207,7 +248,7 @@ object RecipeValidator {
         }
         when (recipe.numbering.kind) {
             "source" -> {
-                if (recipe.pattern.isEmpty() && recipe.list.fields["season"] == null) errors += "source numbering needs at least one pattern rule"
+                if (recipe.pattern.isEmpty() && recipe.list.fields["season"] == null && recipe.list.kind != "script") errors += "source numbering needs at least one pattern rule"
                 recipe.pattern.forEachIndexed { i, r ->
                     if (r.on !in setOf("title", "link", "description", "published")) errors += "pattern rule ${i + 1}: unknown field '${r.on}'"
                     PatternSafety.check(r.regex, required = emptySet(), anyOf = setOf("season", "episode"))?.let { errors += "pattern rule ${i + 1}: $it" }
@@ -244,6 +285,26 @@ object RecipeValidator {
         if (r.mode == "newest" && r.keep !in 1..999) errors += "Keep the newest N takes a number from 1 to 999"
         if (recipe.language.audio.isNotBlank() && !Regex("^[a-z]{3}$").matches(recipe.language.audio)) errors += "the audio language must be an ISO 639-2 code"
         if (recipe.language.subtitle.isNotBlank() && !Regex("^[a-z]{3}$").matches(recipe.language.subtitle)) errors += "the subtitle language must be an ISO 639-2 code"
+        return errors
+    }
+
+    /** FR-17.4 — the shape and safety of a script part: its command, and the files, install steps and size the recipe holds for it (once, whichever part says it). */
+    private fun scriptErrors(recipe: Recipe, part: String, command: String): List<String> {
+        val errors = ArrayList<String>()
+        if (command.isBlank()) errors += "the script $part part needs a command"
+        else if (command.length > ScriptSpec.MAX_COMMAND_CHARS) errors += "the script $part command is longer than ${ScriptSpec.MAX_COMMAND_CHARS} characters"
+        else if (part == "media" && command.contains('\n')) errors += "the script media command is one line: the engine adds the item's file and the staging path to its end"
+        val script = recipe.script
+        if (script == null) { errors += "a script $part part needs the recipe's script (files, install, tools)"; return errors }
+        // The files are checked with the listing, and not again with the media part.
+        if (part == "media" && recipe.list.kind == "script") return errors
+        if (script.files.isEmpty()) errors += "the script holds no file"
+        if (script.files.size > ScriptSpec.MAX_FILES) errors += "the script holds more than ${ScriptSpec.MAX_FILES} files"
+        for (f in script.files) SandboxPaths.relative(f.path).second?.let { errors += "script file '${f.path.take(60)}': $it" }
+        if (script.files.map { it.path.trim().removePrefix("./") }.let { it.size != it.toSet().size }) errors += "the script names one file twice"
+        if (script.bytes > Sandbox.MAX_FILE_BYTES) errors += "the script's files are ${script.bytes / 1000} kB; 200 kB is the most a recipe holds"
+        if (script.install.size > ScriptSpec.MAX_STEPS) errors += "the script has more than ${ScriptSpec.MAX_STEPS} install steps"
+        if (script.install.any { it.isBlank() || it.length > ScriptSpec.MAX_COMMAND_CHARS }) errors += "an install step is blank, or longer than ${ScriptSpec.MAX_COMMAND_CHARS} characters"
         return errors
     }
 

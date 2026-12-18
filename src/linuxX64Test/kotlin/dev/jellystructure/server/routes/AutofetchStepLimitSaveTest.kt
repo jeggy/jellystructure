@@ -21,7 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** DEB-3737 (DEB-2474 FR-5.10, Acceptance 24) — `PUT /api/config` refuses an `[ai.autofetch] max_turns` outside 6–30 with 400 and the bounds. */
+/** DEB-3737 (DEB-2474 FR-5.10, Acceptance 24) — `PUT /api/config` refuses an `[ai.autofetch] max_turns` outside 6–100 with 400 (DEB-8875, FR-17.9: it was 6–30) and the bounds. */
 class AutofetchStepLimitSaveTest {
     private val path = "/tmp/jellystructure-test-af-turns-save-${getpid()}.toml"
 
@@ -41,22 +41,22 @@ class AutofetchStepLimitSaveTest {
     private fun body(turns: String?) =
         """{"public_url":"","scan_schedule":"","ai":{"autofetch":{"enabled":true${turns?.let { ",\"max_turns\":$it" }.orEmpty()}}}}"""
 
-    @Test fun `no max_turns reads 12`() = save(body(null)) { status, _, store ->
+    @Test fun `no max_turns reads 40`() = save(body(null)) { status, _, store ->
         assertEquals(HttpStatusCode.NoContent, status)
-        assertEquals(12, store.current.ai.autofetch.maxTurns)
+        assertEquals(40, store.current.ai.autofetch.maxTurns)
     }
 
-    @Test fun `5 and 31 are refused with 400 and the bounds and store nothing`() {
-        for (bad in listOf("5", "31", "0", "-1")) save(body(bad)) { status, text, store ->
+    @Test fun `5 and 101 are refused with 400 and the bounds and store nothing`() {
+        for (bad in listOf("5", "101", "0", "-1")) save(body(bad)) { status, text, store ->
             assertEquals(HttpStatusCode.BadRequest, status, bad)
-            assertTrue("6 to 30" in text && "max_turns" in text, text)
-            assertEquals(12, store.current.ai.autofetch.maxTurns)
+            assertTrue("6 to 100" in text && "max_turns" in text, text)
+            assertEquals(40, store.current.ai.autofetch.maxTurns)
             assertEquals(false, store.current.ai.autofetch.enabled, "a refused save stores nothing")
         }
     }
 
     @Test fun `8 is stored and the bounds themselves are accepted`() {
-        for (ok in listOf(8, 6, 30)) save(body(ok.toString())) { status, _, store ->
+        for (ok in listOf(8, 6, 100)) save(body(ok.toString())) { status, _, store ->
             assertEquals(HttpStatusCode.NoContent, status, ok.toString())
             assertEquals(ok, store.current.ai.autofetch.maxTurns)
         }

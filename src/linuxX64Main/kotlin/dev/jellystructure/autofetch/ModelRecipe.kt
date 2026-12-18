@@ -37,6 +37,8 @@ data class MList(
     @SerialName("items_path") val itemsPath: String = "",
     val fields: MFields = MFields(),
     val next: String = "",
+    /** DEB-8875 (FR-17.4) — `script`: the shell command that prints one JSON object per item. */
+    val command: String = "",
 )
 
 @Serializable
@@ -45,7 +47,13 @@ data class MMedia(
     val manifest: String = "",
     @SerialName("manifest_field") val manifestField: String = "",
     @SerialName("item_page") val itemPage: ItemPageSpec? = null,
+    /** DEB-8875 (FR-17.4) — `script`: the shell command, called with the item's JSON file and a staging path. */
+    val command: String = "",
 )
+
+/** DEB-8875 (FR-17.4) — a script recipe's parts: the paths of the files the model wrote with `write_file` (their text is the server's own record of what was written), the install steps, and the tools it names. */
+@Serializable
+data class MScript(val files: List<String> = emptyList(), val install: List<String> = emptyList(), val tools: List<String> = emptyList())
 
 @Serializable
 data class MSeries(val name: String = "", val description: String = "", val image: String = "")
@@ -64,6 +72,7 @@ data class MRecipe(
     /** DEB-3567 (FR-4.5) — how the page prints its dates; a blank [MDatePattern.regex] is none. */
     @SerialName("date_pattern") val datePattern: MDatePattern = MDatePattern(),
     val pattern: List<PatternRule> = emptyList(),
+    val script: MScript = MScript(),
     val series: MSeries? = null,
     val hosts: List<String> = emptyList(),
     @SerialName("audio_language") val audioLanguage: String = "",
@@ -122,7 +131,7 @@ object ModelRecipe {
      * The engine's recipe for [m]. The page URL is the admin's own, and the hosts are the model's plus the page's: [RecipeValidator]
      * then refuses a non-public name. Retention is left at its default for the saver to set (FR-16.1).
      */
-    fun toRecipe(m: MRecipe, pageUrl: String, model: String, today: String): Recipe {
+    fun toRecipe(m: MRecipe, pageUrl: String, model: String, today: String, written: Map<String, String> = emptyMap()): Recipe {
         val fields = LinkedHashMap<String, Field>()
         fun add(k: String, v: String) { field(v)?.let { fields[k] = it } }
         with(m.list.fields) {
@@ -132,18 +141,34 @@ object ModelRecipe {
         val host = Urls.host(pageUrl)
         return Recipe(
             source = RecipeSource(url = pageUrl, hosts = (listOfNotNull(host) + m.hosts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }).distinct()),
-            list = ListSpec(kind = m.list.kind, itemSelector = m.list.itemSelector, url = m.list.url, itemsPath = m.list.itemsPath, fields = fields, next = field(m.list.next)),
-            media = MediaSpec(kind = m.media.kind, manifest = m.media.manifest, manifestField = field(m.media.manifestField), itemPage = itemPage(m.media.itemPage)),
+            list = ListSpec(kind = m.list.kind, command = m.list.command.trim(), itemSelector = m.list.itemSelector, url = m.list.url, itemsPath = m.list.itemsPath, fields = fields, next = field(m.list.next)),
+            media = MediaSpec(kind = m.media.kind, command = m.media.command.trim(), manifest = m.media.manifest, manifestField = field(m.media.manifestField), itemPage = itemPage(m.media.itemPage)),
             numbering = NumberingSpec(m.numbering, m.datePattern.takeIf { it.regex.isNotBlank() && m.numbering in setOf("date", "datetime") }?.let { d ->
                 WhenSpec(d.on.trim().ifEmpty { "published" }, groupSyntax(d.regex.trim()),
                     d.months.filter { it.name.isNotBlank() }.associate { it.name.trim().trimEnd('.').lowercase() to it.month })
             }),
             series = m.series?.let { SeriesSpec(name = field(it.name) ?: Field(), description = field(it.description), image = field(it.image)) },
             pattern = m.pattern.map { it.copy(regex = groupSyntax(it.regex)) },
+            script = scriptOf(m, written),
             language = LanguageSpec(audio = m.audioLanguage.trim().lowercase(), subtitle = m.subtitleLanguage.trim().lowercase()),
             writtenBy = model, writtenAt = today,
         )
     }
+
+    /** FR-17.4 — the script of a recipe with a `script` part: the files named (all that were written, when none is named), as written. Null for any other recipe. */
+    fun scriptOf(m: MRecipe, written: Map<String, String>): ScriptSpec? {
+        if (m.list.kind != "script" && m.media.kind != "script") return null
+        val named = m.script.files.map { it.trim().removePrefix("./") }.filter { it.isNotEmpty() }.ifEmpty { written.keys.toList() }
+        return ScriptSpec(
+            files = named.distinct().mapNotNull { p -> written[p]?.let { ScriptFile(p, it) } },
+            install = m.script.install.map { it.trim() }.filter { it.isNotEmpty() },
+            tools = m.script.tools.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+        )
+    }
+
+    /** The files an answer's `script` names that `write_file` never wrote in this investigation; empty when every one was. */
+    fun unwritten(m: MRecipe, written: Map<String, String>): List<String> =
+        m.script.files.map { it.trim().removePrefix("./") }.filter { it.isNotEmpty() && it !in written }
 
     // ---- the schema ----------------------------------------------------------------------------------------------------------
 
@@ -172,7 +197,7 @@ object ModelRecipe {
         "reason" to str("one plain sentence: why this is, or is not, a series Auto-fetch can fetch"),
         "recipe" to obj(mapOf(
             "list" to obj(mapOf(
-                "kind" to enumOf("html", "json", "ytdlp"),
+                "kind" to enumOf("html", "json", "ytdlp", "script"),
                 "item_selector" to str("html: CSS selector matching each episode on the page"),
                 "url" to str("json: the listing's URL on the page's own site"),
                 "items_path" to str("json: path to the array of episodes"),
@@ -181,13 +206,15 @@ object ModelRecipe {
                     "season" to FIELD, "episode" to FIELD, "duration" to FIELD, "image" to FIELD,
                 ), listOf("title", "link", "published", "description", "id", "season", "episode", "duration", "image")),
                 "next" to FIELD,
-            ), listOf("kind", "item_selector", "url", "items_path", "fields")),
+                "command" to str("script: the shell command, run in your sandbox's workspace, that prints one JSON object per episode (id, title, link, published, season, episode, duration)"),
+            ), listOf("kind", "item_selector", "url", "items_path", "fields", "command")),
             "media" to obj(mapOf(
-                "kind" to enumOf("hls", "dash", "ytdlp"),
+                "kind" to enumOf("hls", "dash", "ytdlp", "script"),
                 "manifest" to str("manifest URL template with {id} (the listing's id field) and/or {value} (item_page's value), on a recorded host"),
                 "manifest_field" to FIELD,
                 "item_page" to obj(mapOf("selector" to str(), "attr" to str(), "pattern" to str("one regex with the single named group `(?<value>…)`, not Python's `(?P<value>…)`")), listOf("selector", "attr", "pattern")),
-            ), listOf("kind", "manifest")),
+                "command" to str("script: one shell line the engine calls with the episode's JSON file and a staging path added to its end; it writes one media file at the staging path, or prints a last line `MANIFEST <url>`"),
+            ), listOf("kind", "manifest", "command")),
             "numbering" to enumOf("source", "date", "datetime", "mapped"),
             "date_pattern" to obj(mapOf(
                 "on" to enumOf("published", "title", "description"),
@@ -198,11 +225,16 @@ object ModelRecipe {
                 put("type", "array")
                 put("items", obj(mapOf("on" to enumOf("title", "link", "description", "published"), "regex" to str("named groups `(?<season>…)` and/or `(?<episode>…)`, not Python's `(?P<season>…)`")), listOf("on", "regex")))
             },
+            "script" to obj(mapOf(
+                "files" to buildJsonObject { put("type", "array"); put("items", str("a path you wrote with write_file")) },
+                "install" to buildJsonObject { put("type", "array"); put("items", str("a shell step that sets a tool up in a fresh workspace, such as `pip install requests`")) },
+                "tools" to buildJsonObject { put("type", "array"); put("items", str("a tool the script uses, for the admin's review: `python3`, `ffmpeg`, `playwright`")) },
+            ), listOf("files", "install", "tools")),
             "series" to obj(mapOf("name" to FIELD, "description" to FIELD, "image" to FIELD), listOf("name", "description", "image")),
             "hosts" to buildJsonObject { put("type", "array"); put("items", str()) },
             "audio_language" to str("ISO 639-2 of the spoken language, such as `fao`"),
             "subtitle_language" to str("ISO 639-2 of the subtitle track to look for, or blank"),
-        ), listOf("list", "media", "numbering", "date_pattern", "pattern", "hosts", "audio_language", "subtitle_language")),
+        ), listOf("list", "media", "numbering", "date_pattern", "pattern", "script", "hosts", "audio_language", "subtitle_language")),
         "examples" to buildJsonObject {
             put("type", "array")
             put("items", obj(mapOf("title" to str(), "season" to int(), "episode" to int(), "date" to str("yyyy-MM-dd, for date and datetime numbering")), listOf("title")))

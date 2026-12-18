@@ -52,7 +52,7 @@ class SandboxToolsTest {
     fun `with a sandbox the model is offered shell and write_file and told about it`() {
         ai.answer(giveUp); run()
         val first = Json.parseToJsonElement(ai.sent[0]).jsonObject
-        assertEquals(listOf("fetch", "probe", "shell", "write_file"), first["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+        assertEquals(listOf("fetch", "probe", "shell", "write_file", "prove"), first["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
         val shell = first["tools"]!!.jsonArray.first { it.jsonObject["name"]!!.jsonPrimitive.content == "shell" }.jsonObject["input_schema"]!!.jsonObject
         assertEquals(listOf("command"), shell["required"]!!.jsonArray.map { it.jsonPrimitive.content }, "the timeout is optional")
         assertTrue(first["system"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.contains("SANDBOX"))
@@ -71,6 +71,8 @@ class SandboxToolsTest {
 
     @Test
     fun `shell answers the exit code and the last 30 kB in a workspace named by the investigation`() {
+        // DEB-8875: the prompt now describes script recipes and the worst-case cost of 14 more turns on a 30 kB answer passes $5; the limit is raised so this test stays about shell.
+        ai.limit = 20_000_000L
         box.result = ExecResult(3, "x".repeat(40_000) + "TAIL")
         ai.tool("shell", """{"command":"python3 a.py","timeout":9999}"""); ai.tool("shell", """{"command":"ls"}"""); ai.answer(giveUp)
         run()

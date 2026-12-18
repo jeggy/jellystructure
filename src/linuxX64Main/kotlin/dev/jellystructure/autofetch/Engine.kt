@@ -80,7 +80,7 @@ class AutofetchEngine(
         lane.state().let { if (it.stopped) return RunResult("stopped", "Site stopped · ${it.stoppedReason}", lines) }
         val stoppedBefore = lane.state().stopped
 
-        val read = ListingFetcher.read(recipe, lane, tools)
+        val read = ListingFetcher.read(recipe, lane, tools, SandboxPaths.fetcherWorkspace(f.id))
         if (read is ListingRead.Blocked) return blockedResult(f, lane, read.outcome, stoppedBefore, lines)
         read as ListingRead.Read
         val now = world.nowSec()
@@ -432,6 +432,8 @@ class AutofetchEngine(
     private sealed class Source {
         class Manifest(val url: String, val reply: HttpReply) : Source()
         class YtDlp(val link: String) : Source()
+        /** DEB-8875 (FR-17.4) — the recipe's media part runs in the sandbox, for this item, when the download starts. */
+        data object Script : Source()
     }
 
     private suspend fun fetchOne(
@@ -439,7 +441,10 @@ class AutofetchEngine(
         /** FR-4.5 *A re-upload* — the placed episode that left the page; the new copy takes its path once FR-6.5's checks pass. */
         replacing: RetentionRow? = null,
     ): OneResult {
-        val source: Source = if (recipe.media.kind == "ytdlp") {
+        val source: Source = if (recipe.media.kind == "script") {
+            // The script's own requests are paced and counted by the sandbox's proxy on the site's lane (FR-17.3); the engine makes none for it.
+            Source.Script
+        } else if (recipe.media.kind == "ytdlp") {
             // yt-dlp opens the item's own link, so it is held to what a page request in the lane is: a recorded host, and robots.txt (DEB-2480).
             val link = listed.link
             if (link == null || Urls.host(link) !in RecipeValidator.lanes(recipe)) {
@@ -495,6 +500,11 @@ class AutofetchEngine(
                 val dl = when (source) {
                     is Source.Manifest -> tools.download(DownloadSpec(source.reply.finalUrl ?: source.url, source.reply.body, recipe.media.kind, work, recipe.language.audio, recipe.language.subtitle, lane.ffmpegCookies(recipeHosts)), stop)
                     is Source.YtDlp -> tools.ytdlpDownload(YtDlpDownload(source.link, work, recipe.language.audio, recipe.language.subtitle, FetchIdentity.userAgent(), cookies), stop)
+                    is Source.Script -> scriptDownload(f, recipe, lane, listed, work, recipeHosts, stop)
+                }
+                if (source is Source.Script && !dl.ok && dl.drm) {
+                    store.setItemState(f.id, item.itemId, "refused", RecipeRefusal.DRM, item.failures)
+                    return@download OneResult.Skipped(RecipeRefusal.DRM)
                 }
                 if (source is Source.YtDlp) {
                     // What yt-dlp's own last error says is an answer from the site: a 429 slows the lane, a 403 on a site that worked stops it (FR-2.4, FR-2.5).
@@ -541,6 +551,26 @@ class AutofetchEngine(
             } finally {
                 shell.remove(work)
                 cleanEmpty(seasonDir, f.seriesPath)
+            }
+        }
+    }
+
+    /**
+     * DEB-8875 (FR-17.4) — the media part of a `script` recipe for one item: the file it leaves is at [work] (already read for encryption markers), or the
+     * manifest URL it prints is read through the lane and handed to the engine's own ffmpeg. The checks that follow are the engine's, as for any download.
+     */
+    private suspend fun scriptDownload(f: Fetcher, recipe: Recipe, lane: SiteLane, listed: ListedItem, work: String, hosts: Set<String>, stop: () -> Boolean): ToolResult {
+        val host = tools.scripts ?: return ToolResult(false, RecipeRefusal.NO_SANDBOX)
+        val script = recipe.script ?: return ToolResult(false, "the recipe holds no script")
+        return when (val m = host.media(SandboxPaths.fetcherWorkspace(f.id), script, recipe.media.command, listed, work)) {
+            is ScriptMedia.Failed -> ToolResult(false, m.reason, drm = m.drm)
+            is ScriptMedia.File -> ToolResult(true)
+            is ScriptMedia.Manifest -> {
+                if (Urls.host(m.url) !in hosts) return ToolResult(false, "the media script printed a manifest on ${Urls.host(m.url)}, which the recipe does not record")
+                val reply = lane.page(m.url, Expect.MANIFEST, player = true, hosts = hosts)
+                if (reply !is LaneOutcome.Ok) return ToolResult(false, describeOutcome(reply))
+                if (Manifests.hasDrm(reply.reply.body)) return ToolResult(false, RecipeRefusal.DRM, drm = true)
+                tools.download(DownloadSpec(reply.reply.finalUrl ?: m.url, reply.reply.body, ScriptManifest.kind(m.url, recipe), work, recipe.language.audio, recipe.language.subtitle, lane.ffmpegCookies(hosts)), stop)
             }
         }
     }

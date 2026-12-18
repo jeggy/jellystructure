@@ -298,7 +298,7 @@ data class AiSupportConfig(
 
 /**
  * DEB-3737 (DEB-2474 FR-5.10, FR-13) — `[ai.autofetch]`: an [AiJobConfig] and the investigation's step limit, [maxTurns]
- * (12 by default, [MIN_TURNS]..[MAX_TURNS]; a save outside that is refused with `400`, and a file value outside it is clamped).
+ * (40 by default, [MIN_TURNS]..[MAX_TURNS]; a save outside that is refused with `400`, and a file value outside it is clamped).
  */
 @Serializable
 data class AiAutofetchConfig(
@@ -314,9 +314,9 @@ data class AiAutofetchConfig(
     fun turns(): Int = maxTurns.coerceIn(MIN_TURNS, MAX_TURNS)
 
     companion object {
-        const val DEFAULT_TURNS = 12
+        const val DEFAULT_TURNS = 40
         const val MIN_TURNS = 6
-        const val MAX_TURNS = 30
+        const val MAX_TURNS = 100
         fun problem(turns: Int): String? =
             if (turns in MIN_TURNS..MAX_TURNS) null else "Steps per investigation must be a whole number from $MIN_TURNS to $MAX_TURNS"
     }

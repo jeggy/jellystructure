@@ -94,7 +94,7 @@ private fun aiJobCardHtml(j: AiJobUi): String = """
                   <div class="field aim-f" style="margin:0" id="ai-${j.key}-effort-field"><label>Effort</label>
                     <select id="ai-${j.key}-effort" class="input aim-effort aim-sel"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div>
                   <div class="field aim-f" style="margin:0"><label>Monthly limit (USD)</label><input id="ai-${j.key}-limit" class="input aim-limit" type="number" min="0" step="0.5"></div>${if (j.key == "autofetch") """
-                  <div class="field aim-f" style="margin:0"><label>Steps per investigation</label><input id="ai-autofetch-turns" class="input aim-steps" type="number" min="6" max="30" step="1"></div>""" else ""}
+                  <div class="field aim-f" style="margin:0"><label>Steps per investigation</label><input id="ai-autofetch-turns" class="input aim-steps" type="number" min="6" max="100" step="1"></div>""" else ""}
                 </div>
                 <div class="tiny muted" id="ai-${j.key}-inactive" style="margin-top:10px;display:none"></div>
                 <div class="tiny muted" id="ai-${j.key}-spent" style="margin-top:10px"></div>
@@ -153,7 +153,7 @@ internal fun readAi(): AiConfig {
         clusters = job("clusters", aiLoaded.clusters),
         support = job("support", aiLoaded.support),
         autofetch = job("autofetch", aiLoaded.autofetch.job()).let { j ->
-            // FR-5.10 — a blank or non-numeric field keeps the saved limit; a number outside 6–30 is sent as typed and the server answers 400 with the bounds.
+            // FR-5.10 — a blank or non-numeric field keeps the saved limit; a number outside 6–100 is sent as typed and the server answers 400 with the bounds.
             AiAutofetchConfig(j.enabled, j.model, j.effort, j.monthlyLimitUsd, input("ai-autofetch-turns")?.value?.trim()?.toIntOrNull() ?: aiLoaded.autofetch.maxTurns)
         },
     )

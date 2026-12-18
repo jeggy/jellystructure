@@ -100,6 +100,11 @@ class ProductionMediaTools(private val shell: FileFixShell = PosixFileFixShell) 
     private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
     private val ytdlp = ProductionYtDlp(shell)
 
+    /** DEB-8875 (FR-17.4) — set once the sandbox is up (it is built after the tools); null means a script recipe has nowhere to run. */
+    @kotlin.concurrent.Volatile
+    var sandbox: Sandbox? = null
+    override val scripts: ScriptHost? get() = sandbox?.let { ScriptRunner(it) }
+
     override suspend fun ytdlpListing(url: String, cookies: String?): YtDlpOutput = ytdlp.listing(url, FetchIdentity.userAgent(), cookies)
     override suspend fun ytdlpInfo(url: String, cookies: String?): YtDlpOutput = ytdlp.info(url, FetchIdentity.userAgent(), cookies)
     override suspend fun ytdlpDate(url: String, cookies: String?): YtDlpOutput = ytdlp.date(url, FetchIdentity.userAgent(), cookies)

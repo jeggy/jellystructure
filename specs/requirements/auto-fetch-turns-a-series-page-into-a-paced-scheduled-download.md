@@ -1905,6 +1905,42 @@ connectors bind to*: the API port is not reachable from the sandbox, because not
 - `[autofetch] sandbox_dir` names the shared directory. Blank (the default) means no sandbox: `shell` and `write_file`
   are not offered, and an investigation runs as it did before. It is read when the process starts.
 
+**How FR-17.2's `prove`, FR-17.4, FR-17.5 and FR-17.9 are realised (2026-12-18, DEB-8875).**
+- **The recipe.** `list.kind` and `media.kind` each gain `script`; a recipe holds `script` (the *files*, as path and text, 200 kB in
+  all; the *install* steps; the *tools* it names, for the review's header) and `list.command` and `media.command`, the shell command
+  that runs each part in the workspace. All of it is data until the engine hands it to the sandbox; `RecipeValidator` refuses a
+  script part with no command, a command over 2 000 characters, more than 40 files, a path that leaves the workspace and a total
+  over 200 kB. A script part needs `[autofetch] sandbox_dir`: with none set, a run says *This recipe runs a script, and this server has no
+  sandbox for it* and fails without a request, and `prove` and an answer with a script part are refused in the same words.
+- **The model writes the files with `write_file`; the answer names them.** The answer's `script` lists the paths the engine takes from what
+  the investigation wrote (the last text written to each path), so a script is never sent twice. A re-investigation from a saved recipe
+  starts with the saved files written back to the workspace.
+- **Where a script runs.** In the fetcher's own workspace (`fetcher-<id>`; the investigation's, `inv-<id>`, for a proof). The engine writes the
+  files, runs the install steps once for that content (a marker file records them), then the part's command. The listing part is
+  run as `<command>` and prints JSON lines (at most 500 kB, read back in 20 kB pieces so the 30 kB tail never cuts it): `id`, `title`,
+  `link`, `published` (or `date`), `description`, `image`, `season`, `episode` and `duration` (seconds). A line that is not a JSON
+  object is skipped, and a listing of no lines is *the listing yields 0 videos* as for any recipe. The media part is run as
+  `<command> <item.json> <staging>`; `item.json` holds that item's listing line; `<staging>` is a workspace path. It leaves one file
+  there, which the engine pulls out of the sandbox (a streamed `/pull` on `exec.sock`, never a mount), or prints a last line
+  `MANIFEST <url>`, which the engine reads as a manifest of the recipe's `media.script_kind` (`hls` by default; `dash`). A manifest URL
+  on a host the recipe does not record is refused, as FR-4.1 says of a template.
+- **Pacing.** A script's own requests go through the proxy and the lane (FR-17.3); the engine adds none. A script part that exits non-zero, or
+  stops at its 5-minute limit, fails the run for the item with the exit code and the scrubbed last lines (to the autofetch log, not the
+  screen, FR-17.7); the failed item follows FR-6.5's three-attempt rule.
+- **Everything after the script is the engine's.** The pulled file goes through the same check as a yt-dlp download: ffprobe, audio language,
+  duration against the listing, `Tracks` before the first `Cluster`, atomic placement over nothing. **DRM from the file:** before those
+  checks the engine reads the produced file's encryption markers (ffprobe's `encryption_scheme`/`cenc` and a `pssh`/`tenc` box in the
+  first 1 MB), and a file that carries them is refused as DRM (FR-3.3), whatever the script printed.
+- **`prove(recipe)`.** The model passes the recipe object it would answer with. The server runs FR-4.2's proof on it, in the site's lane, and
+  answers with the proof's report, the same sentence a refused answer gets, or *The recipe proves: N items, …*. It is a tool call, so it
+  counts as a turn and its reads count against FR-5.1's cap; a recipe whose proof passes is still proved again when it is answered.
+- **The review.** A script recipe's block reads *script · `<n>` lines · `<tools>`* in the place of the selectors, with the existing recipe
+  classes. `n` is the lines of the recipe's files.
+- **FR-5.10 / FR-17.9.** `[ai.autofetch] max_turns` reads 40 when absent and is clamped to 6..100; a save outside it answers `400`.
+  A value already in the file stays.
+- **Not in this piece.** The session in the sandbox (FR-17.6), the sign-in wall (FR-17.7) and the repair (FR-17.8). A script that
+  needs the session therefore runs without it until piece 3.
+
 ## Stand-in data
 
 `Royndin`, TMDB `9000001`, `varpid.example.fo/sendingar/royndin`, episode name `Útfall` (all cleared under DEB-1246);
@@ -2165,8 +2201,8 @@ Added 2026-11-04 (DEB-3591):
     - On prod, after the build is deployed, the first run renames the misfiled episode to its own date and places the
       one that was missing. QA checks this from the run record. It is not a unit test.
 24. **The step limit (FR-5.10, FR-10.10; DEB-3695).**
-    - `[ai.autofetch]` with no `max_turns` reads 12. Saving 5 or 31 on the card answers `400` and stores nothing.
-      Saving 8 stores 8.
+    - `[ai.autofetch]` with no `max_turns` reads 40. Saving 5 or 101 on the card answers `400` and stores nothing.
+      Saving 8 stores 8. *(Amended 2026-12-18, DEB-8875: the bounds were 12 and 6 to 30; FR-17.9.)*
     - With the limit at 8, a fake model that only asks for tools ends after turn 8 with `outOfSteps: true`,
       `stepLimit: 8` and `notASeries: false`. The reason reads *Auto-fetch stopped after 8 steps, its limit, while on
       'Find how the videos are served'.*, and that step is marked failed. The tool answers carry the notice from turn 5.

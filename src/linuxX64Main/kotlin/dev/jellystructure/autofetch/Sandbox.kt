@@ -5,7 +5,9 @@ import io.ktor.network.sockets.UnixSocketAddress
 import io.ktor.network.sockets.aSocket
 import io.ktor.network.sockets.openReadChannel
 import io.ktor.network.sockets.openWriteChannel
+import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
+import kotlinx.io.buffered
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -44,6 +46,12 @@ interface Sandbox {
     /** Removes [workspace] and everything in it. */
     suspend fun clean(workspace: String)
 
+    /**
+     * DEB-8875 (FR-17.4) — copies the file at [path] in [workspace] to [dest] on this host, up to [PULL_BYTES]: the one way a media file a script wrote
+     * leaves the sandbox, which has no mount into the library. Null when it was copied, else why not. Throws [SandboxUnavailable] when it cannot be reached.
+     */
+    suspend fun pull(workspace: String, path: String, dest: String): String? = "this sandbox cannot hand a file back"
+
     companion object {
         /** FR-17.2 — a command's answer is the exit code and the last 30 kB of its output. */
         const val OUTPUT_BYTES = 30_000
@@ -55,6 +63,8 @@ interface Sandbox {
         /** FR-17.4 — a file the model writes is at most 200 kB (the recipe's whole script budget). */
         const val MAX_FILE_BYTES = 200_000
         const val MAX_COMMAND_CHARS = 20_000
+        /** FR-17.4 — the most one pulled media file may be: the workspace's own 2 GB cap. */
+        const val PULL_BYTES = 2L * 1024 * 1024 * 1024
 
         fun timeout(asked: Int?): Int = (asked ?: DEFAULT_TIMEOUT_SEC).coerceIn(1, MAX_TIMEOUT_SEC)
     }
@@ -64,6 +74,9 @@ class SandboxUnavailable(message: String) : Exception(message)
 
 object SandboxPaths {
     /** A workspace is named by its investigation, never by the model. */
+    /** DEB-8875 (FR-17.1) — each fetcher has a workspace of its own, which holds its script and what the script installed. */
+    fun fetcherWorkspace(fetcherId: String): String = "fetcher-" + fetcherId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64)
+
     fun workspace(investigationId: String): String = "inv-" + investigationId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64)
 
     /** [path] as the workspace-relative path the sandbox will write, or the reason it is refused. */
@@ -101,6 +114,56 @@ class UnixSandbox(private val socketPath: String) : Sandbox {
 
     override suspend fun clean(workspace: String) {
         try { post("/clean", buildJsonObject { put("workspace", workspace) }, 60_000L) } catch (e: SandboxUnavailable) { /* nothing to clear if it is not there */ }
+    }
+
+    override suspend fun pull(workspace: String, path: String, dest: String): String? {
+        val bytes = buildJsonObject { put("workspace", workspace); put("path", path) }.toString().encodeToByteArray()
+        try {
+            return withTimeout(PULL_TIMEOUT_MS) {
+                val socket = aSocket(selector).tcp().connect(UnixSocketAddress(socketPath))
+                try {
+                    val out = socket.openWriteChannel(autoFlush = false)
+                    val input = socket.openReadChannel()
+                    Wire.writeHead(out, "POST /pull HTTP/1.1", listOf("Host" to "sandbox", "Content-Type" to "application/json", "Content-Length" to bytes.size.toString(), "Connection" to "close"))
+                    out.writeFully(bytes, 0, bytes.size)
+                    out.flush()
+                    val head = Wire.readHead(input) ?: throw SandboxUnavailable("the sandbox closed the connection without an answer")
+                    val status = head.first.split(' ').getOrNull(1)?.toIntOrNull() ?: 0
+                    val length = head.header("Content-Length")?.toLongOrNull() ?: throw SandboxUnavailable("the sandbox answered without a length")
+                    if (status != 200) {
+                        val text = Wire.readBody(input, length.coerceIn(0, 100_000).toInt()).decodeToString()
+                        return@withTimeout runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull() ?: "the sandbox answered $status"
+                    }
+                    if (length > Sandbox.PULL_BYTES) return@withTimeout "the file is ${length / (1024 * 1024)} MB; ${Sandbox.PULL_BYTES / (1024 * 1024)} MB is the most that leaves the sandbox"
+                    val sink = kotlinx.io.files.SystemFileSystem.sink(kotlinx.io.files.Path(dest)).buffered()
+                    try {
+                        val buf = ByteArray(64 * 1024)
+                        var left = length
+                        while (left > 0) {
+                            val n = input.readAvailable(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                            if (n < 0) throw SandboxUnavailable("the sandbox closed the connection $left bytes short")
+                            if (n > 0) { sink.write(buf, 0, n); left -= n }
+                        }
+                    } finally {
+                        sink.close()
+                    }
+                    null
+                } finally {
+                    runCatching { socket.close() }
+                }
+            }
+        } catch (e: SandboxUnavailable) {
+            throw e
+        } catch (e: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw e
+            throw SandboxUnavailable(if (e is kotlinx.coroutines.TimeoutCancellationException) "the sandbox did not hand the file over in time" else "the call to the sandbox was cancelled")
+        } catch (e: Throwable) {
+            throw SandboxUnavailable("the sandbox could not be reached: ${e.message ?: e::class.simpleName}")
+        }
+    }
+
+    private companion object {
+        const val PULL_TIMEOUT_MS = 30 * 60 * 1000L
     }
 
     private suspend fun post(route: String, body: JsonObject, timeoutMs: Long): JsonObject {

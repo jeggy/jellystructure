@@ -39,6 +39,8 @@ data class FileFacts(
 )
 
 interface MediaTools {
+    /** DEB-8875 (FR-17.4) — what runs a `script` recipe part in the sandbox; null when there is no sandbox, and then a script recipe says so ([RecipeRefusal.NO_SANDBOX]). */
+    val scripts: ScriptHost? get() = null
     /** Whether a manifest resolves to a video variant `ffprobe` can read, and its duration (FR-4.2). Null when it cannot be read. */
     suspend fun probeManifest(url: String, text: String, kind: String, cookies: String? = null): ManifestFacts?
     /** FR-6.3/6.4 — highest variant and best audio into one MKV, audio tagged at the mux, subtitles embedded when the source has them. */

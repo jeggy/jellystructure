@@ -441,6 +441,7 @@ fun main(): Unit = runBlocking {
             val up = runCatching { kotlinx.coroutines.runBlocking { dev.jellystructure.autofetch.SandboxProxyServer(proxy, "$sandboxDir/proxy.sock", rootScope).start() } }
             if (up.isSuccess) {
                 sandbox = dev.jellystructure.autofetch.UnixSandbox("$sandboxDir/exec.sock"); sandboxProxy = proxy
+                autofetchTools.sandbox = sandbox
             } else dev.jellystructure.log.Logger.warn("auto-fetch: the sandbox proxy could not start in $sandboxDir: ${up.exceptionOrNull()?.message}", "autofetch")
         }
         val investigator = dev.jellystructure.autofetch.Investigator(

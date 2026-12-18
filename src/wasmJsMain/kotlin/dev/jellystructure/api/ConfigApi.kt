@@ -338,14 +338,14 @@ data class AiConfig(
     val autofetch: AiAutofetchConfig = AiAutofetchConfig(),
 )
 
-/** DEB-3737 (DEB-2474 FR-5.10) — `[ai.autofetch]`: the job's four fields and the investigation's step limit, 6 to 30. */
+/** DEB-3737 (DEB-2474 FR-5.10) — `[ai.autofetch]`: the job's four fields and the investigation's step limit, 6 to 100. */
 @Serializable
 data class AiAutofetchConfig(
     val enabled: Boolean = false,
     val model: String = "claude-opus-5",
     val effort: String = "medium",
     @SerialName("monthly_limit_usd") val monthlyLimitUsd: Double = 5.0,
-    @SerialName("max_turns") val maxTurns: Int = 12,
+    @SerialName("max_turns") val maxTurns: Int = 40,
 ) {
     fun job() = AiJobConfig(enabled, model, effort, monthlyLimitUsd)
 }

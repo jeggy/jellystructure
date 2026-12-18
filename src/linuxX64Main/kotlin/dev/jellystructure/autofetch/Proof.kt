@@ -13,8 +13,9 @@ sealed class ListingRead {
 
 object ListingFetcher {
     /** Reads the recipe's listing through [lane]: the first page, then `next` pages up to [MAX_PAGES], on the same hosts only. */
-    suspend fun read(recipe: Recipe, lane: SiteLane, tools: MediaTools? = null): ListingRead {
+    suspend fun read(recipe: Recipe, lane: SiteLane, tools: MediaTools? = null, workspace: String = ""): ListingRead {
         if (recipe.list.kind == "ytdlp") return readYtDlp(recipe, lane, tools)
+        if (recipe.list.kind == "script") return readScript(recipe, lane, tools, workspace)
         val hosts = RecipeValidator.lanes(recipe)
         var url: String? = if (recipe.list.kind == "json") recipe.list.url else recipe.source.url
         val expect = if (recipe.list.kind == "json") Expect.JSON else Expect.HTML
@@ -46,6 +47,26 @@ object ListingFetcher {
         if (url != null && pages >= MAX_PAGES) full = false // more pages than the cap: not read in full
         return ListingRead.Read(all, full, firstBody, firstUrl)
     }
+}
+
+/** DEB-8875 (FR-17.4) — the sandbox workspace a script recipe runs in: its fetcher's or its investigation's, else one named for the site. */
+internal fun scriptWorkspace(recipe: Recipe, workspace: String): String =
+    workspace.ifBlank { "site-" + (Urls.siteOf(recipe.source.url) ?: "unknown").filter { it.isLetterOrDigit() || it == '-' || it == '.' }.take(64) }
+
+/**
+ * DEB-8875 (FR-17.4) — a `script` listing: the recipe's listing part, run in the sandbox, prints one JSON object per item. The script's own requests go
+ * through the sandbox's proxy and the site's lane (FR-17.3), so none is made or counted here. The source page is read through the lane when the recipe
+ * has a `series` block, as for a yt-dlp listing, because that block's selectors read the page itself.
+ */
+private suspend fun readScript(recipe: Recipe, lane: SiteLane, tools: MediaTools?, workspace: String): ListingRead {
+    val host = tools?.scripts ?: return ListingRead.Blocked(LaneOutcome.Failed(RecipeRefusal.NO_SANDBOX))
+    val script = recipe.script ?: return ListingRead.Blocked(LaneOutcome.Failed("the recipe holds no script"))
+    val listed = when (val r = host.list(scriptWorkspace(recipe, workspace), script, recipe.list.command, recipe.source.url)) {
+        is ScriptListing.Failed -> return ListingRead.Blocked(LaneOutcome.Failed(r.reason))
+        is ScriptListing.Items -> r.items
+    }
+    val body = if (recipe.series == null) "" else (lane.page(recipe.source.url, Expect.HTML, hosts = RecipeValidator.lanes(recipe)) as? LaneOutcome.Ok)?.reply?.body.orEmpty()
+    return ListingRead.Read(listed.mapIndexed { i, it -> it.copy(order = i) }, true, body, recipe.source.url)
 }
 
 /**
@@ -182,8 +203,8 @@ internal object TmdbAgreement {
 class RecipeProof(private val tools: MediaTools, private val world: AutofetchWorld) {
 
     /** [mapping] is the model's proposed table when the recipe's numbering is `mapped` (FR-4.3); nothing else reads it. */
-    suspend fun prove(recipe: Recipe, pageOnly: Boolean, tmdbId: Int?, lane: SiteLane, mapping: List<MapRow> = emptyList(), onSignInRefused: () -> Unit = {}): ProofResult {
-        val read = ListingFetcher.read(recipe, lane, tools)
+    suspend fun prove(recipe: Recipe, pageOnly: Boolean, tmdbId: Int?, lane: SiteLane, mapping: List<MapRow> = emptyList(), onSignInRefused: () -> Unit = {}, workspace: String = ""): ProofResult {
+        val read = ListingFetcher.read(recipe, lane, tools, workspace)
         if (read is ListingRead.Blocked && read.outcome.refusedForSignIn) onSignInRefused()
         if (read is ListingRead.Blocked) return fail(describe(read.outcome)).copy(blocked = read.outcome, robotsRefused = read.outcome is LaneOutcome.Forbidden)
         read as ListingRead.Read
@@ -229,7 +250,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
             }
             items = listed.map { it -> if (ItemDates.undated(it)) readNow[itemKeyOf(it)]?.let { d -> it.copy(published = d) } ?: it else it }
         }
-        if (recipe.numbering.kind == "mapped") return proveMapped(recipe, pageOnly, tmdbId, lane, items, mapping, onSignInRefused).let { if (it.ok) it.copy(dated = dated) else it }
+        if (recipe.numbering.kind == "mapped") return proveMapped(recipe, pageOnly, tmdbId, lane, items, mapping, onSignInRefused, workspace).let { if (it.ok) it.copy(dated = dated) else it }
         val numbered = ArrayList<Pair<ListedItem, SeasonEpisode>>()
         // An item with no date is not held against *every item maps to exactly one identity*: it gets its number on the run that dates it.
         val byDate = recipe.list.kind == "ytdlp" && recipe.numbering.kind == "date"
@@ -260,7 +281,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         val series = if (pageOnly) readSeries(recipe, read) else null
         if (pageOnly && series?.name.isNullOrBlank()) return fail("the page gives the programme no name", items, numbered)
 
-        val probe = early ?: probeOne(recipe, numbered.first().first, lane) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
+        val probe = early ?: probeOne(recipe, numbered.first().first, lane, workspace) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
         if (probe.signIn) onSignInRefused()
         probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true) }
         val facts = probe.facts!!
@@ -299,7 +320,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
      * resolves to an item. It is never *proven*: the admin's tick on each row is what approves it, so nothing here
      * decides a number. A listing item the proposal leaves out is simply an item waiting for a number.
      */
-    private suspend fun proveMapped(recipe: Recipe, pageOnly: Boolean, tmdbId: Int?, lane: SiteLane, items: List<ListedItem>, mapping: List<MapRow>, onSignInRefused: () -> Unit): ProofResult {
+    private suspend fun proveMapped(recipe: Recipe, pageOnly: Boolean, tmdbId: Int?, lane: SiteLane, items: List<ListedItem>, mapping: List<MapRow>, onSignInRefused: () -> Unit, workspace: String): ProofResult {
         if (pageOnly || tmdbId == null) return fail(RecipeRefusal.MAPPED_PAGE_ONLY, items)
         world.tmdbEpisodes(tmdbId) ?: return fail("TMDB could not be reached to check the numbering", items)
         val resolved = resolveMapping(recipe.source.url, items, mapping)
@@ -310,7 +331,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         // FR-4.2 — the listing floor holds under `mapped` too: a lone item must be a row the proposal names, and an episode TMDB has and agrees with.
         if (items.size == 1) loneConfirmed(tmdbId, numbered, items)?.let { return it }
         if (numbered.isEmpty()) return fail("the proposal maps no item of the listing", items)
-        val probe = probeOne(recipe, numbered.first().first, lane) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
+        val probe = probeOne(recipe, numbered.first().first, lane, workspace) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
         if (probe.signIn) onSignInRefused()
         probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true) }
         val facts = probe.facts!!
@@ -386,8 +407,36 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         return YtDlpInfo.facts(out.body)?.let { Probed(it, null, YtDlpDate.parse(out.body), dateRead = true) } ?: Probed(null, "yt-dlp's answer for the item could not be read")
     }
 
-    private suspend fun probeOne(recipe: Recipe, item: ListedItem, lane: SiteLane): Probed? {
+    /**
+     * DEB-8875 (FR-17.4) — an item a script is to produce: the media part runs for it, and what it leaves is what the engine would check: a manifest read
+     * through the lane and probed, or a file that is pulled out, read for encryption markers (FR-3.3) and probed by ffprobe, then removed.
+     */
+    private suspend fun probeScript(recipe: Recipe, item: ListedItem, lane: SiteLane, workspace: String): Probed {
+        val host = tools.scripts ?: return Probed(null, RecipeRefusal.NO_SANDBOX)
+        val script = recipe.script ?: return Probed(null, "the recipe holds no script")
+        val dest = "${world.stillsDir()}/script-proof-${item.order}-${world.nowSec()}.media"
+        return when (val m = host.media(scriptWorkspace(recipe, workspace), script, recipe.media.command, item, dest)) {
+            is ScriptMedia.Failed -> Probed(null, m.reason)
+            is ScriptMedia.Manifest -> {
+                if (Urls.host(m.url) !in RecipeValidator.lanes(recipe)) return Probed(null, "the media script printed a manifest on ${Urls.host(m.url)}, which the recipe does not record")
+                val reply = lane.page(m.url, Expect.MANIFEST, player = true, hosts = RecipeValidator.lanes(recipe))
+                if (reply !is LaneOutcome.Ok) return Probed(null, describe(reply), blocked = reply.takeIf { it is LaneOutcome.Stopped || it is LaneOutcome.BackOff })
+                if (Manifests.hasDrm(reply.reply.body)) return Probed(null, RecipeRefusal.DRM)
+                Probed(tools.probeManifest(reply.reply.finalUrl ?: m.url, reply.reply.body, ScriptManifest.kind(m.url, recipe), lane.ffmpegCookies(RecipeValidator.lanes(recipe))), null)
+            }
+            is ScriptMedia.File -> try {
+                val facts = tools.inspect(m.path)
+                if (facts == null) Probed(null, "ffprobe could not read the file the media script left")
+                else Probed(ManifestFacts(hasVideo = facts.height != null, durationSec = facts.durationSec), null)
+            } finally {
+                runCatching { kotlinx.io.files.SystemFileSystem.delete(kotlinx.io.files.Path(m.path), mustExist = false) }
+            }
+        }
+    }
+
+    private suspend fun probeOne(recipe: Recipe, item: ListedItem, lane: SiteLane, workspace: String = ""): Probed? {
         if (recipe.media.kind == "ytdlp") return probeYtDlp(recipe, item, lane)
+        if (recipe.media.kind == "script") return probeScript(recipe, item, lane, workspace)
         val manifestUrl = ManifestResolver.resolveWithPage(recipe, item, lane) { _, _ -> }
         return when (manifestUrl) {
             is ManifestResolver.Resolved -> {

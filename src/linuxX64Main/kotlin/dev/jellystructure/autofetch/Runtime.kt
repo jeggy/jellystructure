@@ -203,10 +203,12 @@ object RecipeView {
         add(RecipeLineView("#", "recipe v${r.version} · ${f.name} · ${if (f.pageOnly) "page only, no TMDB id" else "tmdb ${f.tmdbId}"}${if (r.writtenBy.isNotBlank()) " · written by ${r.writtenBy}${if (r.writtenAt.isNotBlank()) " on ${r.writtenAt}" else ""}" else ""} · read-only here"))
         add(RecipeLineView("source", r.source.url, "hosts fixed at save; nothing else may be named"))
         add(RecipeLineView("list", when (r.list.kind) {
+            "script" -> scriptHeader(r)
             "json" -> "GET ${r.list.url} → ${r.list.fields.keys.joinToString(", ")}"
             else -> "${r.list.kind} ${r.list.itemSelector} → ${r.list.fields.keys.joinToString(", ")}"
         }))
         add(RecipeLineView("media", when {
+            r.media.kind == "script" -> scriptHeader(r)
             r.media.itemPage != null -> "${r.media.manifest}  (the media id is read from each item's own page)"
             r.media.manifest.isNotBlank() -> r.media.manifest
             else -> "the listing's own manifest field"
@@ -221,8 +223,12 @@ object RecipeView {
         if (f.pageOnly && r.series != null) add(RecipeLineView("series", "the programme page's own name, description and image", "read at save and on Re-investigate, never on a run"))
         add(RecipeLineView("retention", if (r.retention.keepsAll) "all episodes" else "newest ${r.retention.keep}${if (r.retention.leavesPage) " · also delete once it leaves the page" else ""}"))
         add(RecipeLineView("quality", "highest variant, always"))
-        add(RecipeLineView("#", "nothing in a recipe is executed. The engine runs it, not the model."))
+        if (r.script != null) add(RecipeLineView("#", "a script runs only in the sandbox, which has no library and no way out but the engine's proxy. The engine runs it, not the model."))
+        else add(RecipeLineView("#", "nothing in a recipe is executed. The engine runs it, not the model."))
     }
+
+    /** FR-17.4 — a script recipe's header in the place of the selectors: *script · n lines · tools*. */
+    fun scriptHeader(r: Recipe): String = "script · ${r.script?.lineCount ?: 0} lines · ${r.script?.tools.orEmpty().joinToString(", ").ifBlank { "no tools named" }}"
 
     fun patternText(r: Recipe): String = when (r.numbering.kind) {
         "date" -> "By date"

@@ -174,6 +174,24 @@ def clean(body):
 
 ROUTES = {"/exec": run, "/write": write, "/clean": clean}
 
+PULL_CAP = int(os.environ.get("SANDBOX_PULL_BYTES", str(2 * 1024 ** 3)))
+
+
+def pull_target(body):
+    """The regular file a script left in the workspace (FR-17.4), or an error: never a link out of it, never anything that is not a plain file."""
+    ws = workspace_path(body.get("workspace"))
+    path = body.get("path")
+    if not isinstance(path, str) or path.startswith("/") or "\0" in path or any(p in ("", "..") for p in path.split("/")):
+        return None, "a file is named by a path inside the workspace"
+    target = os.path.realpath(os.path.join(ws, path))
+    if os.path.commonpath([os.path.realpath(ws), target]) != os.path.realpath(ws):
+        return None, "a file is named by a path inside the workspace"
+    if not os.path.isfile(target):
+        return None, "the script left no file at the staging path"
+    if os.path.getsize(target) > PULL_CAP:
+        return None, "the file is over the %d MB that may leave the sandbox" % (PULL_CAP // 1024 ** 2)
+    return target, None
+
 
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
@@ -189,6 +207,8 @@ class Handler(socketserver.StreamRequestHandler):
                     length = int(h.split(":", 1)[1])
             if method == "GET" and route == "/health":
                 return self.reply(200, {"ok": True})
+            if method == "POST" and route == "/pull":
+                return self.pull(json.loads(self.rfile.read(min(length, 1_000_000)) or b"{}"))
             fn = ROUTES.get(route) if method == "POST" else None
             if fn is None:
                 return self.reply(404, {"error": "not found"})
@@ -198,6 +218,21 @@ class Handler(socketserver.StreamRequestHandler):
             self.reply(400, {"error": str(e)})
         except Exception as e:  # the daemon outlives any one request
             self.reply(500, {"error": "%s: %s" % (type(e).__name__, e)})
+
+    def pull(self, body):
+        target, why = pull_target(body)
+        if target is None:
+            return self.reply(404, {"error": why})
+        size = os.path.getsize(target)
+        self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % size)
+        sent = 0
+        with open(target, "rb") as f:
+            while sent < size:
+                chunk = f.read(min(1 << 20, size - sent))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                sent += len(chunk)
 
     def reply(self, status, obj):
         data = json.dumps(obj).encode()

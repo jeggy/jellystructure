@@ -131,6 +131,9 @@ high.m3u8
 }
 
 class FakeTools(private val clock: FakeClock, private val dir: String) : MediaTools {
+    /** DEB-8875 (FR-17.4) — what runs a `script` recipe part; null = no sandbox. */
+    var scriptHost: ScriptHost? = null
+    override val scripts: ScriptHost? get() = scriptHost
     var downloads = ArrayList<Pair<String, Long>>()
     var overlapping = false
     private var active = 0
