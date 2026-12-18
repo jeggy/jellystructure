@@ -1915,6 +1915,9 @@ connectors bind to*: the API port is not reachable from the sandbox, because not
 - **The model writes the files with `write_file`; the answer names them.** The answer's `script` lists the paths the engine takes from what
   the investigation wrote (the last text written to each path), so a script is never sent twice. A re-investigation from a saved recipe
   starts with the saved files written back to the workspace.
+  *(Amended 2026-12-18, DEB-9126.)* In the model's answer and its `prove` call, `script.files`, `script.install` and `script.tools` are each
+  **one string, an entry to a line** (blank = none), not an array: the API compiles the answer's schema to a grammar and refused it, with a 400
+  on every investigation, once those three were arrays. The engine still reads an array if the model passes one; the saved recipe is unchanged.
 - **Where a script runs.** In the fetcher's own workspace (`fetcher-<id>`; the investigation's, `inv-<id>`, for a proof). The engine writes the
   files, runs the install steps once for that content (a marker file records them), then the part's command. The listing part is
   run as `<command>` and prints JSON lines (at most 500 kB, read back in 20 kB pieces so the 30 kB tail never cuts it): `id`, `title`,

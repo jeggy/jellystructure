@@ -3,6 +3,7 @@ package dev.jellystructure.autofetch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -20,6 +21,7 @@ import kotlin.test.assertTrue
 class ModelRecipeSchemaTest {
     private var optional = 0
     private var unions = 0
+    private var arrays = 0
 
     private fun walk(node: JsonElement) {
         if (node !is JsonObject) return
@@ -30,6 +32,7 @@ class ModelRecipeSchemaTest {
             optional += props.keys.count { it !in required }
             props.values.forEach { walk(it) }
         }
+        if ((node["type"] as? JsonPrimitive)?.content == "array") arrays++
         node["items"]?.let { walk(it) }
     }
 
@@ -38,6 +41,35 @@ class ModelRecipeSchemaTest {
         walk(ModelRecipe.SCHEMA)
         assertTrue(optional <= 24, "optional parameters: $optional")
         assertTrue(unions <= 16, "union-typed parameters: $unions")
+    }
+
+    /**
+     * DEB-9126 — the API also refuses a schema whose compiled grammar is too large, and answered 400 to every investigation once the script
+     * part's three string arrays joined the five arrays the answer already held. Only the API can say the limit; probed with `max_tokens` 16,
+     * the answer is accepted at six arrays and refused at seven. This holds the count, so a new array is a new probe.
+     */
+    @Test
+    fun `the answer schema holds no more arrays than the API compiled into a grammar`() {
+        walk(ModelRecipe.SCHEMA)
+        assertTrue(arrays <= 6, "arrays: $arrays")
+    }
+
+    @Test
+    fun `a script part is read from one string an entry to a line or from an array`() {
+        fun answer(script: String) = """{"verdict":"series","reason":"x","recipe":{"list":{"kind":"script","command":"python3 list.py"},"media":{"kind":"script","command":"python3 media.py"},"script":$script}}"""
+        for (text in listOf(
+            answer("""{"files":"list.py\nmedia.py\n","install":"pip install requests","tools":"python3\nrequests"}"""),
+            answer("""{"files":["list.py","media.py"],"install":["pip install requests"],"tools":["python3","requests"]}"""),
+        )) {
+            val m = assertNotNull(ModelRecipe.parse(text)?.recipe)
+            val spec = assertNotNull(ModelRecipe.scriptOf(m, mapOf("list.py" to "a", "media.py" to "b")))
+            assertEquals(listOf("list.py", "media.py"), spec.files.map { it.path })
+            assertEquals(listOf("pip install requests"), spec.install)
+            assertEquals(listOf("python3", "requests"), spec.tools)
+        }
+        val blank = assertNotNull(ModelRecipe.parse(answer("""{"files":"","install":"","tools":""}"""))?.recipe)
+        assertEquals(emptyList(), ModelRecipe.unwritten(blank, emptyMap()))
+        assertEquals(emptyList(), assertNotNull(ModelRecipe.scriptOf(blank, emptyMap())).install)
     }
 
     @Test

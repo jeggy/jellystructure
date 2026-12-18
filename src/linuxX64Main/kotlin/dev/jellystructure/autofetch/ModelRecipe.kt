@@ -1,11 +1,19 @@
 package dev.jellystructure.autofetch
 
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -51,9 +59,27 @@ data class MMedia(
     val command: String = "",
 )
 
-/** DEB-8875 (FR-17.4) — a script recipe's parts: the paths of the files the model wrote with `write_file` (their text is the server's own record of what was written), the install steps, and the tools it names. */
+/**
+ * DEB-8875 (FR-17.4) — a script recipe's parts: the paths of the files the model wrote with `write_file` (their text is the server's own record of
+ * what was written), the install steps, and the tools it names. Each is ONE string in the answer, one entry to a line, and [Lines] reads it:
+ * three arrays here took the answer's compiled grammar over the API's limit (DEB-9126). An array is read too, as the model's `prove` call may pass one.
+ */
 @Serializable
-data class MScript(val files: List<String> = emptyList(), val install: List<String> = emptyList(), val tools: List<String> = emptyList())
+data class MScript(
+    @Serializable(with = Lines::class) val files: List<String> = emptyList(),
+    @Serializable(with = Lines::class) val install: List<String> = emptyList(),
+    @Serializable(with = Lines::class) val tools: List<String> = emptyList(),
+)
+
+/** A list of entries written as one string, an entry to a line; a JSON array of strings reads the same (DEB-9126). */
+object Lines : KSerializer<List<String>> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("dev.jellystructure.autofetch.Lines", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: List<String>) = encoder.encodeString(value.joinToString("\n"))
+    override fun deserialize(decoder: Decoder): List<String> {
+        val e = (decoder as JsonDecoder).decodeJsonElement()
+        return if (e is JsonArray) e.map { it.jsonPrimitive.content } else e.jsonPrimitive.content.lines()
+    }
+}
 
 @Serializable
 data class MSeries(val name: String = "", val description: String = "", val image: String = "")
@@ -187,7 +213,9 @@ object ModelRecipe {
      * schema had 74). `anyOf [T, null]` counts as a union, so neither optional nor nullable is the way out: a property is required, and a blank
      * string is how the model says "none". [parse] and [toRecipe] already read blank as absent. It also refuses a schema whose compiled grammar
      * is too large, which 13 three-key objects were (DEB-3399): a field is one string. [SchemaBudgetTest] holds the first two limits; only the
-     * API can say the third, so the build's request body is sent to it with `max_tokens` 16 when this schema changes.
+     * API can say the third, so the build's request body is sent to it with `max_tokens` 16 when this schema changes. Every array of the answer
+     * costs grammar: with the script part's three as arrays (DEB-8875) the answer was refused on every investigation (DEB-9126), and with them as
+     * strings it fits with room for one more. [ModelRecipeSchemaTest] holds the arrays to that count.
      */
     private val FIELD = str("`selector@attr`: html, a CSS selector relative to the item and `text` or an attribute such as `href`; blank selector = the item itself (`@data-id`). `json:path`: a json list, such as `json:title` or `json:a.b[0].c`. Blank = none")
 
@@ -226,9 +254,9 @@ object ModelRecipe {
                 put("items", obj(mapOf("on" to enumOf("title", "link", "description", "published"), "regex" to str("named groups `(?<season>…)` and/or `(?<episode>…)`, not Python's `(?P<season>…)`")), listOf("on", "regex")))
             },
             "script" to obj(mapOf(
-                "files" to buildJsonObject { put("type", "array"); put("items", str("a path you wrote with write_file")) },
-                "install" to buildJsonObject { put("type", "array"); put("items", str("a shell step that sets a tool up in a fresh workspace, such as `pip install requests`")) },
-                "tools" to buildJsonObject { put("type", "array"); put("items", str("a tool the script uses, for the admin's review: `python3`, `ffmpeg`, `playwright`")) },
+                "files" to str("the paths you wrote with write_file, one to a line"),
+                "install" to str("the shell steps that set the script's tools up in a fresh workspace, such as `pip install requests`, one to a line; blank = none"),
+                "tools" to str("the tools the script uses, for the admin's review, one to a line: `python3`, `ffmpeg`, `playwright`; blank = none"),
             ), listOf("files", "install", "tools")),
             "series" to obj(mapOf("name" to FIELD, "description" to FIELD, "image" to FIELD), listOf("name", "description", "image")),
             "hosts" to buildJsonObject { put("type", "array"); put("items", str()) },
