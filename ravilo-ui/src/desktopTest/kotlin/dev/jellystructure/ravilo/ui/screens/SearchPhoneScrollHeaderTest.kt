@@ -21,6 +21,7 @@ import dev.jellystructure.shared.tv.RecentSearch
 import dev.jellystructure.shared.tv.RecentSearches
 import dev.jellystructure.shared.tv.SearchPersonHit
 import dev.jellystructure.shared.tv.SearchResults
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -38,10 +39,19 @@ class SearchPhoneScrollHeaderTest {
     private val people = listOf(SearchPersonHit("p1", "Face One", count = 3), SearchPersonHit("p2", "Face Two", count = 2))
     /** The query is put to the store, not typed: a typed field holds focus, and a focused field never hides (FR-3). */
     private fun seeded(): SearchStore {
-        val store = SearchStore { q -> if (q.isBlank()) SearchResults(q, emptyList()) else SearchResults(q, cards(60), people = people) }
-        store.runNow("ab")
+        // A new store loads the suggestions (a blank search) on its own, on another thread, and writes the answer to the state when
+        // it lands. Asked "ab" before that, the store can take the blank answer over the real one, and the page never shows it
+        // (DEB-9212): so the first thing the test waits for is that blank answer, written.
+        val blankAnswered = AtomicBoolean(false)
+        val store = SearchStore { q ->
+            if (q.isBlank()) SearchResults(q, emptyList()).also { blankAnswered.set(true) } else SearchResults(q, cards(60), people = people)
+        }
         val until = System.currentTimeMillis() + 10_000
-        while ((store.state.value as? SearchState.Loaded)?.query != "ab" && System.currentTimeMillis() < until) Thread.sleep(20)
+        while (!blankAnswered.get() && System.currentTimeMillis() < until) Thread.sleep(20)
+        Thread.sleep(200)   // the answer is written to the state a moment after the search returns
+        store.runNow("ab")
+        while ((store.state.value as? SearchState.Loaded)?.query != "ab" && System.currentTimeMillis() < until + 10_000) Thread.sleep(20)
+        check((store.state.value as? SearchState.Loaded)?.query == "ab") { "the store never loaded the seeded query: ${store.state.value}" }
         return store
     }
 
