@@ -68,6 +68,8 @@ data class AdminSessionRow(
     val channelKind: String? = null,
     /** DEB-2656 (DEB-2628 FR-5) — on a radio row: the station's format, already worded (*MP3 · 192 kb/s*). */
     val format: String? = null,
+    /** DEB-9226 (FR-32) — the picture the Home Assistant monitor shows for this play; the admin page draws nothing from it. */
+    val monitorImage: MonitorImage? = null,
 )
 
 @Serializable

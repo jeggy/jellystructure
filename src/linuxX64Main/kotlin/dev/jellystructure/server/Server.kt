@@ -199,6 +199,7 @@ fun startServer(
     apiKeyStore: dev.jellystructure.auth.ApiKeyStore,
     monitorTokenStore: dev.jellystructure.auth.MonitorTokenStore,   // DEB-8533
     monitorHub: dev.jellystructure.monitor.MonitorHub,   // DEB-8533 (FR-7–FR-14)
+    monitorImages: dev.jellystructure.monitor.MonitorImages? = null,   // DEB-9226 (FR-33)
     realtimeIngest: dev.jellystructure.media.RealtimeIngestService,
     dirtyItemStore: dev.jellystructure.media.DirtyItemStore,
     fdWatchdog: dev.jellystructure.ops.FdWatchdog,
@@ -371,7 +372,7 @@ fun startServer(
         val monitorLimiter = dev.jellystructure.auth.LoginRateLimiter(maxAttempts = 60)
         installAuthPlugin(sessionService, validateDeviceToken = { token, appVersion, platform -> deviceService.validateDeviceToken(token, appVersion, platform) }, validateApiKey = { apiKeyStore.validate(it) },
             validateSeatToken = { token -> supportService?.checkSeatToken(token) ?: dev.jellystructure.auth.SeatTokenCheck.Invalid },
-            validateMonitorToken = { monitorTokenStore.validate(it) }, monitorLimiter = monitorLimiter, monitorSocketsFull = { monitorHub.socketsFull(it) },
+            validateMonitorToken = { monitorTokenStore.validate(it) }, monitorLimiter = monitorLimiter, monitorImageLimiter = dev.jellystructure.auth.LoginRateLimiter(maxAttempts = 120), monitorSocketsFull = { monitorHub.socketsFull(it) },
             corsOriginFor = { path, origin -> admittedCorsOrigin(path, origin, corsOrigins) })
 
         // Security fix (2026-08-02 review, finding H4) — shared between /api/auth/login and
@@ -737,7 +738,7 @@ fun startServer(
                 remoteRoutes(deviceService, tvEventBus, mediaStore, apiKeyStore, screenPairingService, playPushResolver)
                 apiKeyManagementRoutes(apiKeyStore)
                 monitorTokenManagementRoutes(monitorTokenStore, monitorHub)   // DEB-8533
-                monitorRoutes(monitorHub)   // DEB-8533 (FR-12–FR-14)
+                monitorRoutes(monitorHub, monitorImages)   // DEB-8533 (FR-12–FR-14), DEB-9226 (FR-33)
                 webhookRoutes(configStore, jellyfinClient, realtimeIngest, appScope, dirtyItemStore)
                 subtitleCheckWiring?.let { w -> subtitleCheckRoutes(configStore, w.db, mediaStore, w.checks, w.steering, w.hook, w.advisor, settleDashboard = { dashboardService.settleAfterAction() }) }
                 musicPipeline?.let { musicRoutes(configStore, it, appScope, mediaJobQueue, jellyfinClient, publishQueue, { mediaStore.allItems() }, jsTagStore, imageProxyService) }   // Phases 276–278 (+ 307)

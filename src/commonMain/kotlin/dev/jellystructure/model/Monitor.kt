@@ -47,6 +47,13 @@ data class MonitorSummary(
 )
 
 /**
+ * DEB-9226 (FR-32) — the picture of a play, by what the server would be asked for it: [type] is `poster` · `album` · `audiobook` ·
+ * `channel`, [id] the item's id, [v] the version the apps' `?v=` carries (null when there is none). Never a file name or a URL.
+ */
+@Serializable
+data class MonitorImage(val type: String, val id: String, val v: String? = null)
+
+/**
  * FR-9 — one Ravilo play, as a pushed frame carries it: [progressPct] in steps of 5 (null for Live TV), never an exact position.
  * [deviceKind] is `tv` · `phone` · `web` · `desktop` · `cast` · `speaker`; [kind] is `movie` · `episode` · `music` · `audiobook` ·
  * `live_tv` · `other`; [state] is `playing` · `paused` · `buffering`; [startedAt] is an ISO time.
@@ -63,6 +70,8 @@ data class MonitorSession(
     @SerialName("progress_pct") val progressPct: Int? = null,
     val transcoding: Boolean,
     @SerialName("started_at") val startedAt: String,
+    /** DEB-9226 (FR-32) — null when the play has no picture. */
+    val image: MonitorImage? = null,
 )
 
 /** FR-13 — [MonitorSession] plus the exact position, which only `GET /api/monitor/sessions` carries (never a frame). */
@@ -80,8 +89,10 @@ data class MonitorSessionDetail(
     @SerialName("started_at") val startedAt: String,
     @SerialName("position_ms") val positionMs: Long? = null,
     @SerialName("duration_ms") val durationMs: Long? = null,
+    /** DEB-9226 (FR-32) — null when the play has no picture. */
+    val image: MonitorImage? = null,
 ) {
-    fun toSession() = MonitorSession(id, user, device, deviceKind, kind, title, state, progressPct, transcoding, startedAt)
+    fun toSession() = MonitorSession(id, user, device, deviceKind, kind, title, state, progressPct, transcoding, startedAt, image)
 }
 
 /** FR-13 — `GET /api/monitor/sessions`: Ravilo plays newest first; other clients are the count. */
@@ -116,7 +127,7 @@ data class MonitorBatch(override val rev: Long, val events: List<MonitorEvent>) 
 @SerialName("session_started")
 data class MonitorSessionStarted(override val rev: Long, val session: MonitorSession) : MonitorEvent
 
-/** [changes] holds only the FR-9 fields that moved: `progress_pct` (crossing a 5 % step), `state`, `title`, `transcoding`. */
+/** [changes] holds only the FR-9 fields that moved: `progress_pct` (crossing a 5 % step), `state`, `title`, `transcoding`, `image` (FR-34). */
 @Serializable
 @SerialName("session_changed")
 data class MonitorSessionChanged(override val rev: Long, val id: String, val changes: JsonObject) : MonitorEvent

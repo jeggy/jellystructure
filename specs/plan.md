@@ -313,16 +313,17 @@ data class Episode(
 
 An admin issues a **monitor token** on *Settings ▸ Connections ▸ Monitor tokens*: `jsm_` + 32 random bytes (base32), shown once,
 revocable in one click (`POST` / `DELETE /api/settings/monitor-tokens`, cookie only). It is no one's account and changes nothing. It
-reaches **exactly** the three routes below, always as `Authorization: Bearer jsm_…` (never a query string, never a cookie, on the
+reaches **exactly** the four routes below, always as `Authorization: Bearer jsm_…` (never a query string, never a cookie, on the
 socket too); every other path is `403 not_for_monitor`, an unknown or revoked token is `401 monitor_token_invalid`, any method but
 `GET` is `405`. A cookie, a device token or a `jsk_` key on these paths is `401`. At most **60 HTTP requests a minute** per token
-(`429` + `Retry-After`) and **4 open sockets** per token (the 5th is a `429` before the upgrade).
+(`429` + `Retry-After`; the picture route has its own budget of 120) and **4 open sockets** per token (the 5th is a `429` before the upgrade).
 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/monitor/summary` | The numbers: `rev`, `server` (`status` `ok` · `degraded`, `version`, `jellyfin_version`, `jellyfin_reachable`), `playing`, `ravilo_playing`, `ravilo_paused`, `other_playing`, `transcoding`, `other_transcoding`, `clients`, `scan` (`running`, `step`, `next_run`) |
 | GET | `/monitor/sessions` | `{rev, sessions, other_playing}`: the Ravilo plays, newest first, each with the session fields below **plus** `position_ms` and `duration_ms` |
 | GET (WebSocket) | `/monitor/events` | The push feed below |
+| GET | `/monitor/image/{type}/{id}` | A play's picture (DEB-9226, below): `type` `poster` · `album` · `audiobook` · `channel` |
 
 **Two kinds of play.** A *Ravilo* play (every live Playing-now session, Live TV included) is a full session. A play on any *other*
 Jellyfin client is a number only — `other_playing` (a session with a `NowPlayingItem`, paused included) and `other_transcoding`
@@ -333,7 +334,18 @@ everything. `playing` = `ravilo_playing` + `other_playing`; `transcoding` counts
 **Session** (`/monitor/sessions`, `snapshot` and `session_started`): `id`, `user`, `device`, `device_kind` (`tv` · `phone` · `web` ·
 `desktop` · `cast` · `speaker`), `kind` (`movie` · `episode` · `music` · `audiobook` · `live_tv` · `other`), `title` (one line:
 `A Film`, `Series · S2E5`, `Artist · Track`, the channel), `state` (`playing` · `paused` · `buffering`), `progress_pct` (0–100 **in steps of 5**,
-rounded down; `null` for Live TV), `transcoding` (a jellystructure encoder job serves it), `started_at` (ISO time).
+rounded down; `null` for Live TV), `transcoding` (a jellystructure encoder job serves it), `started_at` (ISO time), `image`
+(`{type, id, v}` or `null`, DEB-9226 FR-32): the picture to ask `/monitor/image/{type}/{id}` for. A film's is its `poster`, an episode's
+the **series'** `poster`, a song's its `album` cover, a book's its `audiobook` cover, a channel's its `channel` logo; `v` is the picture's
+version (the apps' `?v=`, or `null`) and a changed picture is a new `(type, id, v)`. `null` when there is no picture. It never carries a file
+name.
+
+**Pictures** (`GET /monitor/image/{type}/{id}`, DEB-9226 FR-33). It serves only what plays now: a `(type, id)` that is the `image` of a play the
+monitor shows, or showed in the last 5 minutes (a fetch in flight as a play ends). Anything else, an id that does not exist included, is
+`404 {"error":"not_playing"}`, so the answer does not reveal what the library holds. The bytes come from the artwork service's cache the
+apps use (a poster, album or book cover at 320 px wide, a channel logo as stored); the content type is the picture's own. The response is
+`Cache-Control: private, max-age=86400` with an `ETag`, and `If-None-Match` gets `304`. The budget is **120 a minute** per token, separate
+from the 60, so a screen of pictures never starves `summary`. The open `/api/tv/image/**` paths are not used (a `jsm_` header there is `403`).
 
 **Socket frames** (JSON text, snake_case, each with `rev`; `rev` rises by one per change, so a client can see a gap):
 
@@ -341,7 +353,7 @@ rounded down; `null` for Live TV), `transcoding` (a jellystructure encoder job s
 |--------|---------|
 | `snapshot` | `summary`, `sessions`. **The first frame on every connect**, and what a client more than 3 frames behind is sent instead of the backlog |
 | `session_started` | `session` |
-| `session_changed` | `id`, `changes` — only the fields that moved among `progress_pct` (crossing a 5 % step), `state`, `title`, `transcoding` |
+| `session_changed` | `id`, `changes` — only the fields that moved among `progress_pct` (crossing a 5 % step), `state`, `title`, `transcoding`, `image` (with `title`, in the same frame, on the next episode or track) |
 | `session_ended` | `id` |
 | `summary` | `summary` — any summary field changed; the only way other clients' plays show |
 | `batch` | `events` — the changes of one 1-second window, when there is more than one; a lone change is sent as itself |
@@ -353,6 +365,8 @@ open or a monitor `GET` came in the last 5 minutes; an unmonitored server does n
 ```sh
 curl -s -H "Authorization: Bearer $JSM_TOKEN" https://jelly.example.net/api/monitor/summary
 websocat -H "Authorization: Bearer $JSM_TOKEN" wss://jelly.example.net/api/monitor/events
+# a play's picture, by the type and id its `image` names (here a poster); 404 not_playing for anything that is not playing now
+curl -s -H "Authorization: Bearer $JSM_TOKEN" -o poster.jpg https://jelly.example.net/api/monitor/image/poster/$ITEM_ID
 ```
 
 ### WebSocket

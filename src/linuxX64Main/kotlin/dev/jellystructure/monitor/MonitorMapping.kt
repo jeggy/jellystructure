@@ -2,12 +2,14 @@ package dev.jellystructure.monitor
 
 import dev.jellystructure.model.AdminSessionRow
 import dev.jellystructure.model.MonitorEvent
+import dev.jellystructure.model.MonitorImage
 import dev.jellystructure.model.MonitorSessionChanged
 import dev.jellystructure.model.MonitorSessionDetail
 import dev.jellystructure.model.MonitorSessionEnded
 import dev.jellystructure.model.MonitorSessionStarted
 import dev.jellystructure.model.MonitorSummary
 import dev.jellystructure.model.MonitorSummaryChanged
+import io.ktor.http.decodeURLPart
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -71,8 +73,30 @@ internal fun monitorTitle(kind: String, title: String?, subtitle: String?): Stri
     return line.take(TITLE_MAX)
 }
 
-/** FR-9 — [AdminSessionRow] → the session, every field of the table. [platform] is the target app's platform, null when unknown. */
-internal fun AdminSessionRow.toMonitorDetail(platform: String?): MonitorSessionDetail {
+/**
+ * DEB-9226 (FR-32) — a play's picture as the type and id the server is asked for it by, read from the URLs the session already
+ * holds (the ones `RaviloImageUrl`, `MusicTvService.albumImage` and `AudiobooksTvService.coverUrl` build, so no second source of
+ * truth for what a cover is). A film's and an episode's is the **poster** of the film or of the series, taken from the Cast card's
+ * `posterUrl` — never the episode still, whose path carries the file's name. Null when the play has none, and for a URL of any
+ * other shape.
+ */
+internal fun monitorImageOf(sessionKind: String, artwork: String?, posterUrl: String?): MonitorImage? {
+    fun parts(url: String?): Pair<List<String>, String?>? {
+        val u = url?.takeIf { it.startsWith("/api/tv/image/") } ?: return null
+        val path = u.substringBefore('?')
+        val v = u.substringAfter('?', "").split('&').firstOrNull { it.startsWith("v=") }?.removePrefix("v=")?.takeIf { it.isNotEmpty() }
+        return path.removePrefix("/api/tv/image/").split('/').map { it.decodeURLPart() } to v
+    }
+    return when (sessionKind) {
+        "film", "episode" -> parts(posterUrl)?.let { (seg, v) -> if (seg.size == 2 && seg[1] == "poster" && seg[0].isNotEmpty()) MonitorImage("poster", seg[0], v) else null }
+        "music" -> parts(artwork)?.let { (seg, v) -> if (seg.size == 3 && seg[0] == "music" && seg[1] == "album" && seg[2].isNotEmpty()) MonitorImage("album", seg[2], v) else null }
+        "audiobook" -> parts(artwork)?.let { (seg, v) -> if (seg.size == 2 && seg[0] == "audiobook" && seg[1].isNotEmpty()) MonitorImage("audiobook", seg[1], v) else null }
+        else -> null
+    }
+}
+
+/** FR-9 — [AdminSessionRow] → the session, every field of the table. [platform] is the target app's platform, null when unknown; [image] is FR-32's, already checked. */
+internal fun AdminSessionRow.toMonitorDetail(platform: String?, image: MonitorImage? = null): MonitorSessionDetail {
     val live = kind == "live"
     return MonitorSessionDetail(
         id = id,
@@ -88,6 +112,7 @@ internal fun AdminSessionRow.toMonitorDetail(platform: String?): MonitorSessionD
         startedAt = kotlin.time.Instant.fromEpochMilliseconds(createdAt).toString(),
         positionMs = if (live) null else positionMs,
         durationMs = if (live) null else durationMs,
+        image = image,
     )
 }
 
@@ -96,8 +121,8 @@ internal data class MonitorState(val summary: MonitorSummary, val sessions: List
 
 /**
  * FR-14 — the frames that take [old] to [new], each stamped with the next `rev` from [startRev]; the second is the last `rev`
- * used (== [startRev] when nothing changed). A session's change is only `progress_pct` (crossing a step), `state`, `title` or
- * `transcoding`; a move inside one step is no change at all. A `summary` frame goes out when any summary field changed.
+ * used (== [startRev] when nothing changed). A session's change is only `progress_pct` (crossing a step), `state`, `title`,
+ * `transcoding` or `image`; a move inside one step is no change at all. A `summary` frame goes out when any summary field changed.
  */
 internal fun diffMonitor(old: MonitorState?, new: MonitorState, startRev: Long): Pair<List<MonitorEvent>, Long> {
     var rev = startRev
@@ -126,4 +151,8 @@ private fun changesOf(was: MonitorSessionDetail, now: MonitorSessionDetail): Jso
     if (was.state != now.state) put("state", JsonPrimitive(now.state))
     if (was.title != now.title) put("title", JsonPrimitive(now.title))
     if (was.transcoding != now.transcoding) put("transcoding", JsonPrimitive(now.transcoding))
+    // DEB-9226 (FR-34) — moves with `title` (the next episode, the next track), so it is the same frame.
+    if (was.image != now.image) put("image", now.image?.let { MONITOR_IMAGE_JSON.encodeToJsonElement(MonitorImage.serializer(), it) } ?: kotlinx.serialization.json.JsonNull)
 }
+
+private val MONITOR_IMAGE_JSON = kotlinx.serialization.json.Json { encodeDefaults = true; explicitNulls = true }

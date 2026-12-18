@@ -266,6 +266,7 @@ class SessionPublisher(
                 startedFrom = s.startedByDeviceId?.let { id -> index[id]?.let { sessions.placeNameOf(it) } ?: id },
                 controllers = runCatching { controllersOf(s.id) }.getOrDefault(emptyList()),
                 reconnecting = s.reconnecting, offline = s.offline, rooms = s.options.rooms.map { it.name },
+                monitorImage = dev.jellystructure.monitor.monitorImageOf(s.kind, v.artwork, v.card?.posterUrl),   // DEB-9226 (FR-32)
                 ops = if (s.live) runCatching { opsOf(s) }.getOrDefault(emptyList()) else emptyList(),
                 events = sessions.timeline(s.id).map { (at, what, src) ->
                     AdminSessionEvent(at, what, src.first?.let { id -> if (id == "admin") "admin" else index[id]?.let { sessions.placeNameOf(it) } ?: id }, src.second)

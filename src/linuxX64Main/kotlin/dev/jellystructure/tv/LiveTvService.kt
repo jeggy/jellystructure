@@ -805,6 +805,8 @@ class LiveTvService(
                 // DEB-2628 FR-5 — a station through our relay reads *relayed*; a speaker's own tune is its own row, named by the device.
                 encoder = if (a.relay != null) "relayed" else a.delivery,
                 channelKind = a.channelKind, format = a.format,
+                // DEB-9226 (FR-32) — a channel's picture is its logo, and only when it has one.
+                monitorImage = ch?.takeIf { it.logoUrl != null }?.let { dev.jellystructure.model.MonitorImage("channel", it.channelId) },
             )
         }
     }

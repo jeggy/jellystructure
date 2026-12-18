@@ -27,6 +27,7 @@ fun wireMonitor(
     tvEventBus: TvEventBus,
     scanTracker: ScanTracker,
     broadcaster: WsBroadcaster,
+    images: MonitorImageSource? = null,
 ): MonitorHub {
     val watcher = MonitorJellyfinWatcher(configStore, scope, raviloIds = { devices.allDevices().mapTo(HashSet()) { JellyfinDeviceIdentity.forDevice(it).deviceId } })
     val sources = MonitorSources(
@@ -43,6 +44,7 @@ fun wireMonitor(
                 .mapTo(HashSet()) { it.deviceId }.size
         },
         server = { monitorServer(watcher) },
+        imageAvailable = { image -> images?.available(image) ?: true },
         scan = {
             val s = scanTracker.status()
             MonitorScan(running = s.running, step = s.activeStep.takeIf { s.running }, nextRun = s.nextScheduledRun?.let { kotlin.time.Instant.fromEpochSeconds(it).toString() })

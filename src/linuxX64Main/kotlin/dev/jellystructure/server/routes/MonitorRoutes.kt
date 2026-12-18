@@ -7,6 +7,9 @@ import dev.jellystructure.monitor.MONITOR_CLOSE_TOO_MANY
 import dev.jellystructure.monitor.MonitorHub
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.response.respond
+import dev.jellystructure.server.respondCachedBytes
 import io.ktor.server.response.header
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
@@ -24,11 +27,11 @@ import kotlinx.serialization.json.Json
 val MONITOR_JSON = Json { encodeDefaults = true; explicitNulls = true; classDiscriminator = "type" }
 
 /**
- * DEB-8533 (FR-4, FR-12, FR-13, FR-14) — the three monitor routes. `AuthPlugin` has already judged the call: a `jsm_` bearer and
+ * DEB-8533 (FR-4, FR-12, FR-13, FR-14) + DEB-9226 (FR-33) — the monitor routes. `AuthPlugin` has already judged the call: a `jsm_` bearer and
  * nothing else reaches them (any other credential is a 401 there), read-only, `MonitorTokenKey` on the call. They return the hub's
  * state and make no Jellyfin call of their own, and write nothing.
  */
-fun Route.monitorRoutes(hub: MonitorHub) {
+fun Route.monitorRoutes(hub: MonitorHub, images: dev.jellystructure.monitor.MonitorImageSource? = null) {
     route("/monitor") {
         get("/summary") {
             call.response.header(HttpHeaders.CacheControl, "no-store")
@@ -37,6 +40,17 @@ fun Route.monitorRoutes(hub: MonitorHub) {
         get("/sessions") {
             call.response.header(HttpHeaders.CacheControl, "no-store")
             call.respondText(MONITOR_JSON.encodeToString(dev.jellystructure.model.MonitorSessions.serializer(), hub.sessions()), ContentType.Application.Json)
+        }
+        // DEB-9226 (FR-33) — one picture, by type and id, and only of what plays now (or ended within 5 minutes). Anything else is the
+        // same 404 as an id that does not exist, so the answer says nothing about what the library holds. Never routed through
+        // /api/tv/image: a `jsm_` header there is a 403 by design.
+        get("/image/{type}/{id}") {
+            val type = call.parameters["type"].orEmpty()
+            val id = call.parameters["id"].orEmpty()
+            val notPlaying = suspend { call.respond(HttpStatusCode.NotFound, mapOf("error" to "not_playing")) }
+            if (!hub.imageServable(type, id)) return@get notPlaying()
+            val (bytes, contentType) = images?.serve(type, id) ?: return@get notPlaying()
+            call.respondCachedBytes(bytes, ContentType.parse(contentType), private = true)
         }
         // The token rides the Authorization header only (FR-3): a browser cannot set one on a WebSocket, and this is not for browsers.
         webSocket("/events") {

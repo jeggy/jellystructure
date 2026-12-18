@@ -31,14 +31,15 @@ internal fun parseImageWidth(raw: String?): Int? = raw?.toIntOrNull()?.coerceIn(
 /** Content-hash ETag + long-lived Cache-Control on an image response; a matching If-None-Match short-
  *  circuits to 304 before the bytes are even sent. Artwork is immutable at a given URL in this app (a
  *  changed poster gets a new path/version, not an in-place overwrite), so a long max-age is safe. */
-suspend fun ApplicationCall.respondCachedBytes(bytes: ByteArray, contentType: ContentType, maxAgeSeconds: Int = 86_400) {
+suspend fun ApplicationCall.respondCachedBytes(bytes: ByteArray, contentType: ContentType, maxAgeSeconds: Int = 86_400, private: Boolean = false) {
     val etag = "\"${bytes.crc32Hex()}\""
     if (request.headers[HttpHeaders.IfNoneMatch] == etag) {
         respond(HttpStatusCode.NotModified)
         return
     }
     response.headers.append(HttpHeaders.ETag, etag)
-    response.cacheControl(CacheControl.MaxAge(maxAgeSeconds = maxAgeSeconds, mustRevalidate = false))
+    // DEB-9226 (FR-33) — a monitor's picture is for that caller only: `private`, never a shared cache's.
+    response.cacheControl(CacheControl.MaxAge(maxAgeSeconds = maxAgeSeconds, mustRevalidate = false, visibility = if (private) CacheControl.Visibility.Private else CacheControl.Visibility.Public))
     respondBytes(bytes, contentType)
 }
 

@@ -5,6 +5,7 @@ import dev.jellystructure.model.AdminSessionRow
 import dev.jellystructure.model.MonitorBatch
 import dev.jellystructure.model.MonitorEvent
 import dev.jellystructure.model.MonitorFrame
+import dev.jellystructure.model.MonitorImage
 import dev.jellystructure.model.MonitorScan
 import dev.jellystructure.model.MonitorServer
 import dev.jellystructure.model.MonitorSessions
@@ -35,6 +36,9 @@ const val MONITOR_MAX_SOCKETS_PER_TOKEN = 4
 /** FR-14 — a client this many frames behind is sent a fresh `snapshot` instead of the backlog. */
 const val MONITOR_MAX_FRAMES_BEHIND = 3
 
+/** DEB-9226 (FR-33) — a picture of a play that ended is still served this long, for a fetch in flight as the play ends. */
+const val MONITOR_IMAGE_GRACE_MS = 5 * 60_000L
+
 /** FR-7 (2), FR-11 — what the Jellyfin watcher keeps of the other clients: counts, never a user, a device or a title. */
 data class OtherPlays(val playing: Int = 0, val transcoding: Int = 0, val clients: Int = 0)
 
@@ -50,6 +54,8 @@ class MonitorSources(
     val raviloClients: suspend () -> Int = { 0 },
     val server: suspend () -> MonitorServer,
     val scan: suspend () -> MonitorScan,
+    /** DEB-9226 (FR-32) — is there a picture behind this (a poster on disk, a cover, a logo)? A row whose picture is not there has `image` null. */
+    val imageAvailable: suspend (MonitorImage) -> Boolean = { true },
 )
 
 class MonitorHub(
@@ -73,6 +79,8 @@ class MonitorHub(
     private val subs = ArrayList<MonitorSubscription>()
     private var loop: Job? = null
     private var trailing: Job? = null
+    /** DEB-9226 (FR-33) — a picture that left the state, and when; dropped after [MONITOR_IMAGE_GRACE_MS]. */
+    private val endedImages = HashMap<Pair<String, String>, Long>()
     @kotlin.concurrent.Volatile private var demanded = false
 
     /** FR-8 — told when the monitor becomes wanted (a socket is open or a GET came in the last 5 minutes) and when it stops being. */
@@ -94,6 +102,21 @@ class MonitorHub(
         return mutex.withLock {
             val s = state!!
             MonitorSessions(rev, s.sessions, s.summary.otherPlaying)
+        }
+    }
+
+    /**
+     * DEB-9226 (FR-33) — is `(type, id)` the `image` of a play the monitor shows, or showed within [MONITOR_IMAGE_GRACE_MS]? The
+     * only question `GET /api/monitor/image` asks: anything else is `not_playing`, an unknown id included.
+     */
+    suspend fun imageServable(type: String, id: String): Boolean {
+        look(minRefreshMs)
+        return mutex.withLock {
+            val key = type to id
+            if (state!!.sessions.any { it.image?.let { i -> i.type == type && i.id == id } == true }) return@withLock true
+            val now = nowMs()
+            endedImages.entries.removeAll { now - it.value > MONITOR_IMAGE_GRACE_MS }
+            key in endedImages
         }
     }
 
@@ -175,6 +198,7 @@ class MonitorHub(
         lastLookMs = now
         val old = state
         state = next
+        old?.let { noteEndedImages(it, next, now) }
         if (old == null) return   // the first look is the baseline: there is nobody to tell yet
         val (events, last) = diffMonitor(old, next, rev)
         if (events.isEmpty()) return
@@ -182,10 +206,25 @@ class MonitorHub(
         for (s in subs) s.offer(events)
     }
 
+    /** DEB-9226 (FR-33) — what [old] showed and [next] does not stays servable for the grace; what [next] shows needs no entry. */
+    private fun noteEndedImages(old: MonitorState, next: MonitorState, now: Long) {
+        val shown = next.sessions.mapNotNullTo(HashSet()) { s -> s.image?.let { it.type to it.id } }
+        for (s in old.sessions) {
+            val i = s.image ?: continue
+            if ((i.type to i.id) !in shown) endedImages[i.type to i.id] = now
+        }
+        endedImages.entries.removeAll { now - it.value > MONITOR_IMAGE_GRACE_MS }
+        for (k in shown) endedImages.remove(k)
+    }
+
     private suspend fun computeState(): MonitorState {
         val rows = sources.ravilo().filter { it.endedAt == null }
             .sortedByDescending { it.createdAt }
-            .map { it.toMonitorDetail(sources.platformOf(it.targetId)) }
+            .map { row ->
+                // FR-32 — a row's picture, only when there is one behind it (a poster not on disk gives null).
+                val image = row.monitorImage?.takeIf { sources.imageAvailable(it) }
+                row.toMonitorDetail(sources.platformOf(row.targetId), image)
+            }
         val other = sources.other()
         val raviloPaused = rows.count { it.state == "paused" }
         val raviloTranscoding = rows.count { it.transcoding }

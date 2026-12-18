@@ -28,6 +28,11 @@ const val MONITOR_TOKEN_PREFIX = "jsm_"
 internal const val MONITOR_EVENTS_PATH = "/api/monitor/events"
 internal val MONITOR_PATHS = setOf("/api/monitor/summary", "/api/monitor/sessions", MONITOR_EVENTS_PATH)
 
+/** DEB-9226 (FR-33) — the fourth route, `GET /api/monitor/image/{type}/{id}`: the only one with path parameters, so the only prefix match. */
+internal const val MONITOR_IMAGE_PREFIX = "/api/monitor/image/"
+
+private fun isMonitorPath(path: String): Boolean = path in MONITOR_PATHS || path.startsWith(MONITOR_IMAGE_PREFIX)
+
 /** DEB-1508 (FR-3) — what a `jss_` bearer comes to. Unknown or revoked → 401; live with the switch off → 403; live and on → the call is judged against [SEAT_ROUTES]. */
 // Plain objects, compared with `==`: on Kotlin/Native a `data object` answered `is` for its sibling (`Disabled is Invalid` read true).
 sealed interface SeatTokenCheck {
@@ -153,6 +158,8 @@ fun Application.installAuthPlugin(
     validateMonitorToken: ((String) -> MonitorTokenData?)? = null,
     // DEB-8533 (FR-5) — 60 HTTP requests a minute per token, keyed by the token's id. Null (the tests that do not care) limits nothing.
     monitorLimiter: LoginRateLimiter? = null,
+    // DEB-9226 (FR-33) — the picture route's own budget (120 a minute per token), so a screen of pictures never starves FR-5's 60.
+    monitorImageLimiter: LoginRateLimiter? = null,
     // DEB-8533 (FR-5) — is this token already holding its 4 sockets? Asked before the upgrade of `/api/monitor/events`: the 5th is a 429.
     monitorSocketsFull: (suspend (tokenId: String) -> Boolean)? = null,
     // DEB-6700 (DEB-5835 FR-1) — the origin the route's CORS policy would echo for a path and an Origin, or null. This plugin answers
@@ -208,8 +215,11 @@ fun Application.installAuthPlugin(
             val token = validateMonitorToken?.invoke(monitorBearer)
             when {
                 token == null -> refuse(HttpStatusCode.Unauthorized, "monitor_token_invalid")
-                monitorLimiter?.tryAcquire(token.id) == false -> refuse(HttpStatusCode.TooManyRequests, "monitor_rate_limited", monitorLimiter?.retryAfterSeconds(token.id) ?: 1)
-                path !in MONITOR_PATHS -> refuse(HttpStatusCode.Forbidden, "not_for_monitor")
+                path.startsWith(MONITOR_IMAGE_PREFIX) && monitorImageLimiter?.tryAcquire(token.id) == false ->
+                    refuse(HttpStatusCode.TooManyRequests, "monitor_rate_limited", monitorImageLimiter.retryAfterSeconds(token.id))
+                !path.startsWith(MONITOR_IMAGE_PREFIX) && monitorLimiter?.tryAcquire(token.id) == false ->
+                    refuse(HttpStatusCode.TooManyRequests, "monitor_rate_limited", monitorLimiter.retryAfterSeconds(token.id))
+                !isMonitorPath(path) -> refuse(HttpStatusCode.Forbidden, "not_for_monitor")
                 call.request.httpMethod != io.ktor.http.HttpMethod.Get -> refuse(HttpStatusCode.MethodNotAllowed, "method_not_allowed")
                 path == MONITOR_EVENTS_PATH && monitorSocketsFull?.invoke(token.id) == true -> refuse(HttpStatusCode.TooManyRequests, "monitor_socket_limit", 5)
                 else -> {
@@ -249,7 +259,7 @@ fun Application.installAuthPlugin(
 
         // DEB-8533 (FR-4) — the monitor routes accept nothing but a `jsm_` bearer: with none (or a bearer of another kind) a cookie, a
         // device token or a `jsk_` key is refused here and never reaches the cookie branch below.
-        if (path in MONITOR_PATHS) {
+        if (isMonitorPath(path)) {
             allowOriginOfRefusal(path)
             call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "monitor_token_invalid"))
             finish()

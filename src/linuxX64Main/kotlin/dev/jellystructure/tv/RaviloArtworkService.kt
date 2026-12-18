@@ -396,6 +396,12 @@ class RaviloArtworkService(
     fun backfillDone(): Boolean = SystemFileSystem.exists(Path("$cacheDir/.presize-done"))
     suspend fun markBackfillDone() = atomicWrite("$cacheDir/.presize-done", nowEpochMs().toString().encodeToByteArray())
 
+    /** DEB-9226 (FR-32) — is there a [type] picture on disk for [itemId]? The monitor's `image` is null for a poster that is not. */
+    suspend fun hasSource(itemId: String, type: String): Boolean {
+        val item = store.resolve(itemId) ?: return false
+        return sourceFile(item, type)?.let { SystemFileSystem.exists(Path(it)) } == true
+    }
+
     private fun sourceFile(item: MediaItem, type: String): String? = when (type) {
         "poster"   -> artwork.assetPath(item, "poster")
         "backdrop" -> artwork.assetPath(item, "backdrop")

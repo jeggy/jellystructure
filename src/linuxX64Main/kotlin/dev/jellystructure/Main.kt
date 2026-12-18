@@ -891,11 +891,18 @@ fun main(): Unit = runBlocking {
     val processingActivity = dev.jellystructure.server.routes.ProcessingActivityService(configStore, processingRuns, mediaJobQueue, scanTracker, activityLog, broadcaster) { bazarrSteering.activeRuns() }
     dev.jellystructure.media.ActivityPublisher.over(broadcaster, { processingActivity.view() }, { kotlinx.datetime.Clock.System.now().toEpochMilliseconds() }).start(rootScope)
     // DEB-8533 (FR-7–FR-14) — the monitor API's state; it looks only while a monitor socket is open or a monitor GET came lately.
-    val monitorHub = dev.jellystructure.monitor.wireMonitor(rootScope, configStore, sessionPublisher, raviloDeviceService, tvEventBus, scanTracker, broadcaster)
+    // DEB-9226 (FR-32, FR-33) — the pictures of the plays the monitor shows, from the same artwork service and covers the apps use.
+    val monitorImages = dev.jellystructure.monitor.MonitorImages(
+        imageProxyService,
+        musicPipeline.media.let { musicPipeline.store to it },
+        musicPipeline.audiobooks?.let { it.store to musicPipeline.audiobooksMedia },
+        liveTvService, channelLogoStore, jellyfinClient, configStore,
+    )
+    val monitorHub = dev.jellystructure.monitor.wireMonitor(rootScope, configStore, sessionPublisher, raviloDeviceService, tvEventBus, scanTracker, broadcaster, monitorImages)
     val shutdown = startServer(
         configStore, sessionService, raviloDeviceService, raviloConfigService, channelLogoStore, homeFeedService, browseService, detailService, playbackService, jellyfinClient, mediaStore, scanner,
         artworkDownloader, tmdbClient, scanTracker, mediaHistory, activityLog, broadcaster,
-        frontendDir, raviloWebDir = raviloWebDir, port = port, scanDispatcher = scanDispatcher, effectiveScanThreads = effectiveScanThreads, jsTagStore = jsTagStore, seedingGuard = seedingGuard, seedingSnapshot = seedingSnapshot, logoDownloader = logoDownloader, qbClient = qbClient, arrClient = arrClient, arrRescan = arrRescan, sonarrEnrich = sonarrEnrich, acquisitionService = acquisitionService, seerrClient = seerrClient, suggestionService = suggestionService, publishQueue = publishQueue, looseFilms = looseFilms, bazarrClient = bazarrClient, tvEventBus = tvEventBus, imageProxyService = imageProxyService, mediaJobQueue = mediaJobQueue, sessionBridge = sessionBridge, apiKeyStore = apiKeyStore, monitorTokenStore = monitorTokenStore, monitorHub = monitorHub, realtimeIngest = realtimeIngest, dirtyItemStore = dirtyItemStore, fdWatchdog = fdWatchdog, imdbClient = imdbClient, upcomingService = upcomingService, requestLanguageService = requestLanguageService, requestIntentStore = requestIntentStore, requestLifecycleService = requestLifecycleService, liveTvService = liveTvService, fingerprintService = fingerprintService, mediaSegmentStore = mediaSegmentStore,
+        frontendDir, raviloWebDir = raviloWebDir, port = port, scanDispatcher = scanDispatcher, effectiveScanThreads = effectiveScanThreads, jsTagStore = jsTagStore, seedingGuard = seedingGuard, seedingSnapshot = seedingSnapshot, logoDownloader = logoDownloader, qbClient = qbClient, arrClient = arrClient, arrRescan = arrRescan, sonarrEnrich = sonarrEnrich, acquisitionService = acquisitionService, seerrClient = seerrClient, suggestionService = suggestionService, publishQueue = publishQueue, looseFilms = looseFilms, bazarrClient = bazarrClient, tvEventBus = tvEventBus, imageProxyService = imageProxyService, mediaJobQueue = mediaJobQueue, sessionBridge = sessionBridge, apiKeyStore = apiKeyStore, monitorTokenStore = monitorTokenStore, monitorHub = monitorHub, monitorImages = monitorImages, realtimeIngest = realtimeIngest, dirtyItemStore = dirtyItemStore, fdWatchdog = fdWatchdog, imdbClient = imdbClient, upcomingService = upcomingService, requestLanguageService = requestLanguageService, requestIntentStore = requestIntentStore, requestLifecycleService = requestLifecycleService, liveTvService = liveTvService, fingerprintService = fingerprintService, mediaSegmentStore = mediaSegmentStore,
         playbackQoeStore = playbackQoeStore,
         castService = castService, castDir = castDir,
         lidarrClient = lidarrClient,
