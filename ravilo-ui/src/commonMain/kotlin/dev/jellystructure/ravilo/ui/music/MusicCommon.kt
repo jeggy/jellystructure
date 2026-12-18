@@ -324,7 +324,10 @@ fun TrackRow(
         }
         // R352 (FR-R352-2) — a gap between the title column (its chips can reach its end) and the lyrics mark or length.
         Spacer(Modifier.width(8.dp))
+        // DEB-9166 (FR-5) — the desktop keeps the mark's slot (13 dp + 8 dp) on a row without lyrics, so the count column's right
+        // edge does not move when a list mixes rows with and without the mark.
         if (t.hasLyrics) { MusicGlyph(MusicIcon.LYRICS, colors.textDim, if (desk) 13.dp else 15.dp); Spacer(Modifier.width(8.dp)) }
+        else if (desk) Spacer(Modifier.width(21.dp))
         Text(fmtLen(t.durationMs), color = colors.textDim, fontSize = if (desk) 12.sp else 12.5.sp, fontFamily = Sora)
         Box(Modifier.size(if (desk) 34.dp else PHONE_TOUCH_TARGET).moreTap(onMore), contentAlignment = Alignment.Center) { MusicGlyph(MusicIcon.MORE, colors.textSecondary, if (desk) 16.dp else 18.dp, description = str("music.more")) }
     }

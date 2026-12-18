@@ -86,4 +86,11 @@ class TrackRowPlaysTest {
         assertEquals(five.getValue("3:20").left, big.getValue("3:20").left, 0.5f, "the length does not move with the count")
         assertEquals(five.getValue("3:20").left, none.getValue("3:20").left, 0.5f, "an empty cell keeps the column's width")
     }
+
+    @Test fun `a desktop row with the lyrics mark and one without end their figures on the same right edge`() {
+        val marked = place(song(25, "A").copy(hasLyrics = true), LayoutFamily.DESKTOP, 900, "25 plays", "3:20")
+        val plain = place(song(14, "A"), LayoutFamily.DESKTOP, 900, "14 plays", "3:20")
+        assertEquals(marked.getValue("25 plays").right, plain.getValue("14 plays").right, 0.5f, "DEB-9166: the mark's slot is kept, the column does not move")
+        assertEquals(marked.getValue("3:20").left, plain.getValue("3:20").left, 0.5f, "the length does not move either")
+    }
 }
