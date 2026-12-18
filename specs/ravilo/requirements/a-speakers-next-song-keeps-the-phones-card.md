@@ -240,3 +240,36 @@ the songs. Nothing was cut early and nothing overlapped on the server. Two side 
   road the change takes. If a sender saw no reply before this change either, that is noted on the build task, not here.
 - **FR-9's model** applies an insert asynchronously, as CAF does: `getItems()` in the same tick does not show it. The
   in-session e2e spec must still pass against that model.
+
+## Amendment 2026-12-19 — at the song's end, CAF has already moved to the armed song
+
+**What the speaker did** (QA on DEB-9132, 12-18, Óluva; prod `v1.82-9`, which carries `b65d16c98`; host sender; fix row
+DEB-9231). Arm: `armed=pending`, then `QUEUE_CHANGE INSERT itemIds=[3]`. At the natural end: `next: queue items=2
+current=3 armed=none held=false (natural end)`, then `next: new load (error)`, then `the armed song was reached after a
+new load began; ignored`. **`current=3` is the armed item.** By the time the receiver sees `MEDIA_FINISHED`, CAF has
+already made the armed song its current item, and its LOAD for it is on the way. The receiver looked only *after* the
+current item, found nothing, and loaded the song itself. CAF's own move then arrived second and was thrown away.
+A Next mid-song found the armed item (`held=true (jump)`, `armed=2`), but CAF then logged `REMOVE [2]` and `INSERT [3]`.
+The receiver re-armed the target under a new CAF id, and the jump asked for id 2, which was gone. After 1 s it gave up
+and loaded the song.
+
+**The 2026-12-18 (evening) wording is corrected.** "Held" at a natural end means: CAF's queue holds an item with the
+armed `contentId` that is **either the current item or the one after it**. If it is the current item, CAF has already
+moved, and the receiver waits (FR-7's 1 s at most) for that LOAD instead of loading the song itself. "Held" after the
+current item keeps the same meaning for a jump and a re-arm.
+
+**And for a jump:**
+- If the target is the song that is already armed, the jump uses the existing item, found by `contentId` when the
+  `QUEUE_UPDATE` is sent. It does not insert it again.
+- If the target is a different song (previous, a pick), the receiver inserts it and sends `QUEUE_UPDATE
+  {currentItemId}` with the id CAF gives it. It takes that id from the queue once the insert has landed (the
+  `QUEUE_CHANGE`/`INSERT` event, or a read at the next tick), never from before the insert.
+- No re-arm or unarm runs between a jump's start and CAF's LOAD for it.
+
+**The CI model** (FR-9) also makes the entered item the current item *before* it fires the old song's `MEDIA_FINISHED`
+(as the speaker did), and renumbers an item that is removed and inserted again. The in-session e2e spec must pass
+against that model.
+
+**Acceptance 4, the phone.** Reading Play services' card needs only `adb shell dumpsys media_session` on a phone near
+the speaker. The phone does not have to be the sender, be signed in, or be touched. A phone with a dead touchscreen
+qualifies.
