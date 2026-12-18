@@ -22,7 +22,13 @@ name="sandbox-reach-$$"
 run="$(mktemp -d)"
 work="$(mktemp -d)"
 chmod 777 "$run" "$work"
-cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$run" "$work"; }
+# The sandbox writes its workspace as 1000:1000, which on a hosted runner (another uid) the host cannot delete: empty the directories from inside first, and
+# never let cleanup change the script's own exit status.
+cleanup() {
+  docker exec -u 1000:1000 "$name" sh -c 'rm -rf /work/* /work/.[!.]* /run/sandbox/* 2>/dev/null' >/dev/null 2>&1 || true
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  rm -rf "$run" "$work" 2>/dev/null || true
+}
 trap cleanup EXIT
 
 docker run -d --name "$name" --user 1000:1000 --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
@@ -112,7 +118,7 @@ while True:
     c.close()
 '
 docker exec -d -u 1000:1000 "$name" python3 -I -c "$fake"
-sleep 1
+for _ in $(seq 1 30); do box test -S /run/sandbox/proxy.sock && break; sleep 1; done
 check "an HTTP request reaches the proxy as an absolute address" test "$(box curl -s -x http://127.0.0.1:3128 http://api.example.org/a?b=1)" = "saw: GET http://api.example.org/a?b=1 HTTP/1.1"
 check "an HTTPS request reaches it in the clear, with its path" test "$(box curl -s -x http://127.0.0.1:3128 https://api.example.org/a/b?c=2)" = "saw: GET https://api.example.org/a/b?c=2 HTTP/1.1"
 # These go through the exec daemon, which sets the proxy and certificate variables a model's commands get.
