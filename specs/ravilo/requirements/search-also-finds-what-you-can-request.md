@@ -230,3 +230,35 @@ shorter than a title row (about 275 dp) plus the heading. FR-5b stands as writte
 - **On the TV** (QA): a word that matches only titles and requests shows *Available to request* and the top of its row
   at rest, before any press. A word that also matches people shows *Available to request* once the Down lands on the
   titles, and the next Down reaches the first request tile.
+
+## Amendment 2026-12-18 (DEB-9156) — the empty field's suggestions are not capped
+
+> From the owner's report on DEB-9156 (a phone on v1.81): with the field empty, a viewer who may request saw two
+> suggestions, a *See all titles* cell with a count, and the rest of the screen empty.
+
+FR-8 was written for a search: *"If the search found more titles than that…"*, and its reason is the press ladder to
+the Request group (FR-5). The empty field asks the request service nothing (FR-1), so it has no Request group and the
+cap buys nothing there. The build applied it to every answer the title grid draws, the empty field's suggestions
+included. That breaks an older promise: R277 (FR-R277-1) says the suggestions on the empty field *"are visible in full,
+which is the reason they are drawn"*. No frame in the design round (DEB-8443) draws the empty field, so this restores
+what the page drew before DEB-8493 and needs no round.
+
+### FR-8a — FR-8's cap applies to a query's answer only
+- The cap follows the answer the title grid is drawing. **An answer for the empty field (the suggestions) is drawn
+  whole, for every viewer, with no *See all titles* cell**, as it was before this spec. An answer for a query is capped
+  as FR-8 says.
+- So nothing jumps while an answer is out: a first query loading over the suggestions keeps them drawn as they are
+  (DEB-5837 FR-2) until its own answer arrives capped, and *Clear* or emptying the field draws the suggestions whole
+  when they arrive.
+- *See all titles* and the expanded state are a query's. The empty field never shows the cell, and a later query starts
+  capped as FR-8 already says.
+- Every client that draws `SearchScreen.kt` (Scope). On a TV, Down from the field or the recent chips reaches the
+  suggestions as DEB-5842 FR-7 says; with no Request group there is no ladder for the cap to protect.
+
+### Acceptance, added (DEB-9156)
+- **Unit** (desktop, the cap's own test): for a viewer who may request, the empty field's answer with more suggestions
+  than one row draws every one and no *See all titles*; a query's answer with as many titles is capped at columns − 1
+  plus *See all titles N*.
+- **On a phone** (QA): signed in as a viewer who may request, open Search with the field empty. The suggestions fill the
+  page in whole rows, under *Recent searches* and *Suggestions*, with no *See all titles*. Type a word that finds more
+  than a row: one row and *See all titles N*. Clear it: the suggestions are whole again.
