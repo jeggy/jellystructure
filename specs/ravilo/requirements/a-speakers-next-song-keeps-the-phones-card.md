@@ -211,3 +211,32 @@ next device leg proves it or not.
   armed item's id back from `getItems()` (the item after the current one), and uses that id for `held`, a jump's
   `QUEUE_UPDATE {currentItemId}`, and `removeItems`.
 - FR-9's model also refuses an item that carries an `itemId`, as CAF does, so CI fails the way the speaker did.
+
+## Amendment 2026-12-18 (evening) — CAF takes the item, but the receiver reads its queue too early
+
+**What the speaker did** (QA on DEB-9112, 12-18, Óluva; prod `v1.81-13`, which carries `1a5bc112a`; a host-side sender
+with the log-channel observer; six arms and four natural changes in four casts, plus one Next). At every arm the
+receiver logged `next: queue items=1 current=1 armed=none held=false`. A `QUEUE_CHANGE INSERT itemIds=[2]` frame
+followed 20–40 ms later (`[4]`, `[6]` on later arms), and then `next: the preload of the armed song was refused`. So
+**CAF now accepts the item and numbers it**, which is what the earlier `itemId` fix was for. But the receiver reads
+`getItems()` straight after `insertItems`, before the insert has landed. It finds nothing, keeps no armed song, and at the
+song's end takes the fallback at once. That probably pre-empts the move CAF would have made, since CAF was already
+preloading the item. Song end to next song `PLAYING` was 0.40–0.54 s, with a new `mediaSessionId` and an `IDLE` between
+the songs. Nothing was cut early and nothing overlapped on the server. Two side findings:
+- One change logged both `next: new load (error)` and `next: in session <a> → <b>`, which breaks FR-5's one line per change.
+- A sender's `QUEUE_NEXT` got no reply frame, so pychromecast timed out after 10 s, although the receiver acted on it.
+
+**What changes.** Nothing in FR-1..FR-9. The code is to do what FR-1, FR-6 and FR-7 already ask:
+- **The armed song is found by its `contentId`, when it is needed.** An arm records which song it armed (`ravilo-next:<place>:<song id>`),
+  not a CAF id read at once. At a natural end, at a jump and at a re-arm, the receiver reads CAF's queue *then*. "Held"
+  means an item after the current one carries that `contentId`, and its CAF id is the one used for `QUEUE_UPDATE
+  {currentItemId}` and `removeItems`. The arm line in FR-8 may say `held=pending`. The line at the end is the one that
+  decides.
+- An arm is not treated as refused because of what the queue held in the same tick as the insert. It is refused only if
+  `insertItems` throws, or if the item is still absent at the song's end. In that case FR-7's no-wait fallback applies,
+  as now.
+- **FR-5:** a change logs exactly one of `next: in session …` or `next: new load (…)`.
+- A `QUEUE_NEXT` / `QUEUE_PREV` from a sender gets the media status reply CAF owes it (with its `requestId`), whichever
+  road the change takes. If a sender saw no reply before this change either, that is noted on the build task, not here.
+- **FR-9's model** applies an insert asynchronously, as CAF does: `getItems()` in the same tick does not show it. The
+  in-session e2e spec must still pass against that model.
