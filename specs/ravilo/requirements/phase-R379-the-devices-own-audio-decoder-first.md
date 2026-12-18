@@ -3,12 +3,13 @@
 > Owner, 2026-10-07, relaying a remote household member: Ravilo crashes on his phone — an episode *"crashed at 0.35"*,
 > just as its intro finished. Then: *"We want the same approach jellyfin android has."*
 
-## Status
+## Scope
 
-`⚠ Partial` — written and built 2026-10-07 (dev-authored) from the owner's ask; re-dev-reviewed 2026-10-08; the
-owner's decisions built 2026-10-08 (*Build notes (2026-10-08)*), unit-tested; device acceptance partly owed. Android only (`:ravilo-player`, `:ravilo-ui`
-androidMain, `:ravilo-android`); no server, wire, string or config change. Number verified free on `origin/main`
-`eacc83bb`'s tree and the local `main` (Ravilo tops at R378).
+Written 2026-10-07 from the owner's ask. The decoder choice and the retry are Android only (`:ravilo-player`,
+`:ravilo-ui` androidMain, `:ravilo-android`), with no string or config change. The owner's 2026-10-08 decisions (*Decided
+by the owner*) added the backend's audio-only re-encode for devices without a platform Dolby decoder
+(`tv/PlatformAudio.kt`) and three additive wire fields (`platform_audio_decoders`, `hls_hevc_capable`, QoE
+`audio_decoder`). The 2026-12-18 amendment to FR-R379-2 (DEB-9197) is Tróndur's decision and is Android only.
 
 ## What happened
 
@@ -58,7 +59,8 @@ Video stays MediaCodec-only, as today (the cover-track fix in `RaviloRenderers`)
 releases its engine, builds a new one with `EXTENSION_RENDERER_MODE_PREFER`, and starts the same item where it was,
 in the same play/pause state and with the same track choices. It does this once: a failure on the preferring engine
 is a failure (R306 as today). The preference holds for the rest of that player's life (the player screen, including
-the next episodes), as in jellyfin-android.
+the next episodes), as in jellyfin-android. *Amended 2026-12-18 (DEB-9197): a failed platform audio decoder is
+also passed over for that track's mime for the rest of the process — see the amendment at the end.*
 
 **FR-R379-3 — Nothing else changes.** The audio codecs Ravilo declares to the server (`supportedAudioCodecs`) stay as
 they are; direct play vs transcode is decided exactly as today.
@@ -199,3 +201,49 @@ prove; that is what the Pixel-set QA task covers.
 
 This mirrors R335, whose GPU/4K/HDR path is unprovable for the same kind of reason. Two of the 29 `⚠ Partial` rows
 are limited by hardware we do not own, and saying so beats keeping a test on a queue nobody can run.
+
+## Amendment (2026-12-18, DEB-9197) — FR-R379-2: a platform audio decoder that failed on a mime is passed over for the process
+
+**Why.** A native crash on the Pixel 9 (DEB-9131) came ~1 s after *Afspil* on a film with HEVC 4K video and an Atmos
+(E-AC-3 JOC) track. Its frames are the audio renderer copying one E-AC-3 frame (3084 bytes) into a MediaCodec input
+buffer. On that film the platform `c2.dolby.eac3.decoder` fails on **every** start (DEB-9133, 41 starts, release
+build): `Codec reported err 0x80000000` 0.54–0.64 s after the first player's init, the engine released 34–64 ms
+later, then FR-R379-2's rebuild plays it with FFmpeg. A film with no such track never does this. The likeliest cause
+is a write into the failing codec's input buffer racing its teardown. That is not proven, because no crash occurred in
+those 41 starts. The decoder bug is the platform's, but FR-R379-2 as written chooses to start the failing decoder again
+on every new player screen, so it opens that window on every start.
+
+**FR-R379-2a — Remember the failure for the process.** When FR-R379-2's retry fires because a **platform audio
+decoder** failed, the app records that decoder together with **the sample mime of the track it was decoding, as Media3
+reports it for the track's `Format`**. For the rest of the app process, the video player's renderers do not offer that
+platform decoder for a track with that mime. With nothing else on the device offering it, FFmpeg takes the track under
+the unchanged `EXTENSION_RENDERER_MODE_ON` (FR-R379-1). The player is not rebuilt and there is no detour.
+
+- **The key is the track's own mime, not the decoder's family.** An Atmos track is `audio/eac3-joc`. A failure on one
+  passes the platform decoder over for `audio/eac3-joc` only. Plain E-AC-3 (`audio/eac3`) and AC-3 (`audio/ac3`)
+  tracks stay on `c2.dolby.eac3.decoder`, which plays them. Keeping them off FFmpeg is what this phase exists for (the
+  channel-count crash above). So FFmpeg gets exactly the tracks it already gets today after the retry, without the
+  detour first. Media3 also asks the codec selector for a JOC format's fallback mime (`audio/eac3`), so the rule has to
+  be applied where the track's `Format` is known, not on the mime string the selector is given.
+- **For the process, not persisted.** The record lives in memory and is gone when the app process ends. A firmware
+  update can fix the decoder, and one transient failure must not demote it permanently. The cost is one failure and
+  retry on the first such start after each app launch, so the window opens once per process, not on every start.
+  Persisting it per install is not decided. If QA shows once per process is not enough, it comes back as its own task.
+- **Unchanged:** the failing start's own FR-R379-2 retry (rebuilt with `EXTENSION_RENDERER_MODE_PREFER`, kept for the
+  rest of that player screen), and a second failure on that preferring engine is still a failure (R306). The music
+  engine, passthrough (a track the audio output takes is not decoded at all), the video decoders, the wire, strings and
+  `platform_audio_decoders` (still read from `MediaCodecList` and not narrowed by this record) are all unchanged.
+- **Rejected:** leaving it as written, because then every Atmos start runs into a known native crash window. Also
+  rejected: making FR-R379-2's FFmpeg preference last for the process, because one unrelated failure would then put
+  every later AC-3 track on FFmpeg, which is the crash this phase exists to avoid.
+
+**Acceptance (amendment).**
+
+4. A unit test of the decoder choice shows three things. Before any failure, nothing is dropped. After a recorded
+   failure on an `audio/eac3-joc` track, the platform decoder is no longer offered for an `audio/eac3-joc` format.
+   `audio/eac3` and `audio/ac3` formats still get the platform decoder.
+5. On the `pixel-9` with an Atmos (E-AC-3 JOC) title started 5+ times in one app process: the first start shows the
+   platform failure and FR-R379-2's retry, as today. Every later start logs FFmpeg as the audio decoder from the first
+   player's init, with no `0x80000000` and no rebuild. A plain E-AC-3 or AC-3 film started after it in the same
+   process still names `c2.dolby.eac3.decoder`. After the app process restarts, the first Atmos start tries the
+   platform decoder again.
