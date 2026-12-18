@@ -187,3 +187,27 @@ covers both paths. It also covers the FR-7 bound: a refused arm falls back at th
 FR-5 lines) and `MEDIA_STATUS` frames carrying `mediaSessionId` and `currentItemId`. It runs **two** natural changes in
 one cast. A leg with no phone and no Mac (a host-side Cast sender plus the log-channel observer, as on DEB-5017) can
 prove the receiver half. The Pixel's card is the owner's symptom, so a phone leg still closes the task.
+
+## Amendment 2026-12-18 — the second device leg: CAF has a queue, but refuses our item
+
+**What the speaker did** (QA on DEB-8893, 12-17, Óluva; prod `v1.80-64`, which carries `270b50d77`; a host-side sender
+with the log-channel observer; four natural changes in two casts, plus two Next presses). At every arm, after a sender
+LOAD and after the receiver's own local load alike: `next: queue items=1 current=1 armed=1000002 held=false`, then `next:
+CAF's queue did not take the armed song`. Each change then fell back with no wait, which is FR-7 working: the next song
+was `PLAYING` 0.38–0.52 s after the old one ended. `mediaSessionId` went up by one at every change, with an
+`IDLE`/`FINISHED` between the songs. The Pixel's `cast_rcn_media_session` kept its id and stayed in the list, but read
+`NONE` for one poll (about 0.4–0.8 s) at each change. The admin overview never showed two songs at once. The Mac leg did
+not run because the Mac was locked.
+
+**So the 12-17 cause was wrong.** CAF *does* hold a queue (`items=1`) after either kind of load. The item the receiver
+inserts is what it refuses. The receiver sets `itemId` on the `QueueItem` it inserts, and on the item it hands back as
+`queueData` (`itemSeq`, from 1 000 001). CAF's reference says an item for `insertItems` or a queue load must carry
+**no `itemId`**, because the receiver framework assigns it (a sender's insert that has one fails `INVALID_PARAMS`).
+`current=1` while our own item said `1000001` matches that: CAF used its own numbering. This is the likely cause; the
+next device leg proves it or not.
+
+**What changes.** Nothing in FR-1..FR-9. The code is to do what FR-6 and FR-1 already ask:
+- An item handed to CAF (inserted or in `queueData`) carries no `itemId`. After the insert, the receiver reads the
+  armed item's id back from `getItems()` (the item after the current one), and uses that id for `held`, a jump's
+  `QUEUE_UPDATE {currentItemId}`, and `removeItems`.
+- FR-9's model also refuses an item that carries an `itemId`, as CAF does, so CI fails the way the speaker did.
