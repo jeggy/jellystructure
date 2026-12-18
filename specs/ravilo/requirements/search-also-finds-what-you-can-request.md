@@ -247,9 +247,9 @@ what the page drew before DEB-8493 and needs no round.
 - The cap follows the answer the title grid is drawing. **An answer for the empty field (the suggestions) is drawn
   whole, for every viewer, with no *See all titles* cell**, as it was before this spec. An answer for a query is capped
   as FR-8 says.
-- So nothing jumps while an answer is out: a first query loading over the suggestions keeps them drawn as they are
-  (DEB-5837 FR-2) until its own answer arrives capped, and *Clear* or emptying the field draws the suggestions whole
-  when they arrive.
+- Nothing else about loading changes. A first query never loads over the suggestions: it waits as the skeleton
+  (DEB-5837 FR-2, `LastShown` keeps only a query's results), so the only results ever kept while a query loads are a
+  query's, still capped. *Clear* or emptying the field draws the suggestions whole when they arrive.
 - *See all titles* and the expanded state are a query's. The empty field never shows the cell, and a later query starts
   capped as FR-8 already says.
 - Every client that draws `SearchScreen.kt` (Scope). On a TV, Down from the field or the recent chips reaches the
