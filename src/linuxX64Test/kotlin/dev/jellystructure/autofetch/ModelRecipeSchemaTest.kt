@@ -45,13 +45,29 @@ class ModelRecipeSchemaTest {
 
     /**
      * DEB-9126 — the API also refuses a schema whose compiled grammar is too large, and answered 400 to every investigation once the script
-     * part's three string arrays joined the five arrays the answer already held. Only the API can say the limit; probed with `max_tokens` 16,
-     * the answer is accepted at six arrays and refused at seven. This holds the count, so a new array is a new probe.
+     * part's three string arrays joined the five arrays the answer already held. DEB-9205: the API compiles the tools' grammar together with the
+     * answer's, so alone the answer was accepted at six and the real first call, tools beside it, was refused at five. Probed with `max_tokens` 16
+     * and the six tools: accepted at four arrays, refused at five. This holds the count, so a new array is a new probe WITH the tools.
      */
     @Test
     fun `the answer schema holds no more arrays than the API compiled into a grammar`() {
         walk(ModelRecipe.SCHEMA)
-        assertTrue(arrays <= 6, "arrays: $arrays")
+        assertTrue(arrays <= 4, "arrays: $arrays")
+    }
+
+    @Test
+    fun `the month names are read from one string a name=month to a line or from an array`() {
+        fun answer(months: String) = """{"verdict":"series","reason":"x","recipe":{"list":{"kind":"html"},"media":{"kind":"hls"},"numbering":"date","date_pattern":{"on":"published","regex":"(?<day>\\d+)\\. (?<month>\\p{L}+) (?<year>\\d{4})","months":$months}}}"""
+        for (text in listOf(
+            answer("\"nov=11\\nDes.: 12\\nnonsense\\n\""),
+            answer("""[{"name":"nov","month":11},{"name":"Des.","month":12}]"""),
+        )) {
+            val m = assertNotNull(ModelRecipe.parse(text)?.recipe)
+            assertEquals(listOf(MMonth("nov", 11), MMonth("Des.", 12)), m.datePattern.months)
+            val w = assertNotNull(ModelRecipe.toRecipe(m, "https://x.example/s", "", "2026-12-18", emptyMap()).numbering.whenPattern)
+            assertEquals(mapOf("nov" to 11, "des" to 12), w.months)
+        }
+        assertEquals(emptyList(), assertNotNull(ModelRecipe.parse(answer("\"\""))?.recipe).datePattern.months)
     }
 
     @Test

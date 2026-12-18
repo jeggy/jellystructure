@@ -1918,6 +1918,11 @@ connectors bind to*: the API port is not reachable from the sandbox, because not
   *(Amended 2026-12-18, DEB-9126.)* In the model's answer and its `prove` call, `script.files`, `script.install` and `script.tools` are each
   **one string, an entry to a line** (blank = none), not an array: the API compiles the answer's schema to a grammar and refused it, with a 400
   on every investigation, once those three were arrays. The engine still reads an array if the model passes one; the saved recipe is unchanged.
+  *(Amended 2026-12-18, DEB-9205.)* That was not enough: the API compiles the answer's schema together with the tools' calls, and the first
+  model call, tools beside the schema, was still refused with the same 400 (the schema alone had been accepted, which is all DEB-9126 probed).
+  `date_pattern.months` is now also **one string, a `name=month` to a line** (`nov=11`; blank = none), not an array of `{name, month}`; the engine
+  still reads the array. The answer holds four arrays, which the API accepted with the six tools in the request and refused at five. Any change to the answer's
+  schema is probed with the tools in the request.
 - **Where a script runs.** In the fetcher's own workspace (`fetcher-<id>`; the investigation's, `inv-<id>`, for a proof). The engine writes the
   files, runs the install steps once for that content (a marker file records them), then the part's command. The listing part is
   run as `<command>` and prints JSON lines (at most 500 kB, read back in 20 kB pieces so the 30 kB tail never cuts it): `id`, `title`,

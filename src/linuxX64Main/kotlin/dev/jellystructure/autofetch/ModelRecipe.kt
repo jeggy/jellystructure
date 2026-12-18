@@ -88,7 +88,31 @@ data class MSeries(val name: String = "", val description: String = "", val imag
 data class MMonth(val name: String = "", val month: Int = 0)
 
 @Serializable
-data class MDatePattern(val on: String = "published", val regex: String = "", val months: List<MMonth> = emptyList())
+data class MDatePattern(
+    val on: String = "published",
+    val regex: String = "",
+    @Serializable(with = MonthLines::class) val months: List<MMonth> = emptyList(),
+)
+
+/**
+ * The page's month names in the answer: ONE string, a `name=month` to a line (`nov=11`). An array of `{name, month}` objects is read too, as the
+ * model's `prove` call may pass one. The answer's schema was refused with a 400 on every first model call once the tools rode along (DEB-9205): the
+ * API compiles the tool-call and the answer grammars together, and this array of objects was the one that took it over.
+ */
+object MonthLines : KSerializer<List<MMonth>> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("dev.jellystructure.autofetch.MonthLines", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: List<MMonth>) = encoder.encodeString(value.joinToString("\n") { "${it.name}=${it.month}" })
+    override fun deserialize(decoder: Decoder): List<MMonth> {
+        val e = (decoder as JsonDecoder).decodeJsonElement()
+        if (e is JsonArray) return e.map { Json.decodeFromJsonElement(MMonth.serializer(), it) }
+        return e.jsonPrimitive.content.lines().mapNotNull { line ->
+            val at = line.lastIndexOfAny(charArrayOf('=', ':'))
+            if (at < 0) return@mapNotNull null
+            val month = line.substring(at + 1).trim().toIntOrNull() ?: return@mapNotNull null
+            MMonth(line.substring(0, at).trim(), month)
+        }
+    }
+}
 
 @Serializable
 data class MRecipe(
@@ -214,8 +238,9 @@ object ModelRecipe {
      * string is how the model says "none". [parse] and [toRecipe] already read blank as absent. It also refuses a schema whose compiled grammar
      * is too large, which 13 three-key objects were (DEB-3399): a field is one string. [SchemaBudgetTest] holds the first two limits; only the
      * API can say the third, so the build's request body is sent to it with `max_tokens` 16 when this schema changes. Every array of the answer
-     * costs grammar: with the script part's three as arrays (DEB-8875) the answer was refused on every investigation (DEB-9126), and with them as
-     * strings it fits with room for one more. [ModelRecipeSchemaTest] holds the arrays to that count.
+     * costs grammar, and the API compiles it together with the tools' (DEB-9205): the answer alone was accepted at six arrays (DEB-9126), yet the
+     * first model call, with the tools beside it, was refused at five. Four fit, with room for one more; the months are a string. Probe the
+     * schema WITH the tools in the request, not alone. [ModelRecipeSchemaTest] holds the arrays to that count.
      */
     private val FIELD = str("`selector@attr`: html, a CSS selector relative to the item and `text` or an attribute such as `href`; blank selector = the item itself (`@data-id`). `json:path`: a json list, such as `json:title` or `json:a.b[0].c`. Blank = none")
 
@@ -247,7 +272,7 @@ object ModelRecipe {
             "date_pattern" to obj(mapOf(
                 "on" to enumOf("published", "title", "description"),
                 "regex" to str("named groups `(?<year>…)`, `(?<month>…)`, `(?<day>…)` and for datetime `(?<hour>…)`, `(?<minute>…)`, not Python's `(?P<year>…)`. Blank = none"),
-                "months" to buildJsonObject { put("type", "array"); put("items", obj(mapOf("name" to str("the page's month name or abbreviation"), "month" to int()), listOf("name", "month"))) },
+                "months" to str("the page's month names and abbreviations as `name=month` (1-12), one to a line, such as `nov=11`; blank = none"),
             ), listOf("on", "regex", "months")),
             "pattern" to buildJsonObject {
                 put("type", "array")
