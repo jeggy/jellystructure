@@ -53,7 +53,7 @@ read -r -d '' ENDPOINTS <<'EOF' || true
 JellyfinUser|/Users|[0]
 JellyfinLibrary|/Library/VirtualFolders|[0]
 JellyfinSystemInfoAuth|/System/Info|.
-JellyfinItem|/Items?Recursive=true&IncludeItemTypes=Movie,Series,MusicVideo&Limit=1&Fields=Path,ProviderIds,ProductionYear,Tags,DateCreated,SortName,SeriesId|Items[0]
+JellyfinItem|/Items?Recursive=true&IncludeItemTypes=Movie,Series,MusicVideo&Limit=1&Fields=Path,ProviderIds,ProductionYear,Tags,DateCreated,SortName,SeriesId,Overview,Genres|Items[0]
 JellyfinItem@locks|/Items/@ITEM@?userId=@USER@|.
 JellyfinItemsResponse|/Items?Recursive=true&IncludeItemTypes=Movie,Series&Limit=1|.
 JellyfinItemDetail|/Items/@ITEM@?userId=@USER@&Fields=UserData,RunTimeTicks,MediaStreams|.
@@ -68,12 +68,16 @@ read -r -d '' CONDITIONAL_FIELDS <<'EOF' || true
 JellyfinUser.PrimaryImageTag|only present when that user actually has a profile photo (phase 187's own doc says so)
 JellyfinItem.ProviderIds|absent on an item no provider has matched — a freshly scanned file with no TMDB hit
 JellyfinItem.SeriesId|set on Episode-type items only (phase 114); a Movie legitimately has none
+JellyfinItem.Overview|requested as the product requests it (DEB-9243), but Jellyfin omits it on an item with no overview — a freshly scanned test-server item has none
+JellyfinItem.Genres|requested like Overview (DEB-9243); Jellyfin omits an empty list on an item no provider has tagged
 JellyfinItem.LockData|list shape only: phase 251 measured that 12.1 sends it on GET /Items/{id} and NOT on /Items?Ids=. The JellyfinItem@locks row below checks the shape that carries it, so this is covered, not excused away.
 JellyfinItem.LockedFields|as LockData — checked on the detail shape by the JellyfinItem@locks row
 JellyfinItem.DateLastSaved|phase 251 FR-251-3: 12.1 sends it on NO shape at all (measured with and without an explicit Fields=DateLastSaved). Nothing in the product treats a null here as a fact any more; if a future server starts sending it again the value flows through unchanged.
 JellyfinItem@locks.Path|the detail shape is probed for the LOCK fields only; everything else is covered by the list row above
 JellyfinItem@locks.ProviderIds|as above
 JellyfinItem@locks.SeriesId|as above
+JellyfinItem@locks.Overview|as above
+JellyfinItem@locks.Genres|as above
 JellyfinItem@locks.DateLastSaved|as above, and see FR-251-3
 JellyfinItem@locks.Tags|as above
 JellyfinItem@locks.DateCreated|as above
