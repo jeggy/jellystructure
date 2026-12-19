@@ -244,3 +244,20 @@ Proof: a desktop UI test for each of the two searches — type a query, let it l
 with the answer held, and assert the count line is empty while the kept results are still drawn; release the answer
 and assert the new count.
 
+
+## Amendment 2026-12-19 (DEB-9340) — FR-4: the busy ring on the play/pause circle takes the glyph's tint
+
+QA on DEB-6490 measured the 36 dp ring on the music remote's play/pause circle at 1.9 to 2.0 : 1 against the circle
+(`textSecondary` is 1.74 : 1 on it). FR-4 said "one colour (`textSecondary`)", a token tuned for the page, and the circle
+is `text`-coloured, so the ring was a thin pale arc on a near-white disc.
+
+FR-4's colour clause now reads: **`WaitIndicator` draws in `textSecondary` on a page, and in the surface's own glyph tint
+where it replaces a glyph on a filled circle.** The play/pause circle on the music remote (`OneRemoteMusic.kt`) and on the
+film remote (`OneRemoteScreen.kt`) draws its ring in `colors.background`, the tint of the play/pause glyph it replaces
+while the receiver reports `buffering`, so the ring reads at least 3 : 1 on the circle in every skin, light or dark. The
+film remote's circle had the same defect; the 36 dp ring over the artwork keeps `textSecondary`. Size, stroke, spin and
+the `buffering && enabled` condition are unchanged.
+
+Proof: `WaitIndicatorCircleContrastTest` (`:ravilo-ui:desktopTest --tests '*WaitIndicatorCircleContrast*'`) asserts the
+tint is at least 3 : 1 on the circle in all five skins, and that both circles pass it. The measured contrast on a device
+is DEB-6490's mark 2 retest.

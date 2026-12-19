@@ -275,7 +275,7 @@ fun OneRemoteScreen(
                                 .testTag("remote-play-pause"),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (s.buffering && transportEnabled) WaitIndicator(WaitSize.Alone)
+                            if (s.buffering && transportEnabled) WaitIndicator(WaitSize.Alone, color = colors.background)
                             else PlayPauseGlyph(playing = s.playing, tint = colors.background, sizeDp = 30)
                         }
                     }

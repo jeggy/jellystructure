@@ -425,7 +425,7 @@ private fun RemotePlayPause(remote: OneRemote, enabled: Boolean) {
             .testTag("remote-play-pause"),
         contentAlignment = Alignment.Center,
     ) {
-        if (s.buffering && enabled) WaitIndicator(WaitSize.Alone)
+        if (s.buffering && enabled) WaitIndicator(WaitSize.Alone, color = colors.background)
         else PlayPauseGlyph(playing = s.playing, tint = colors.background, sizeDp = 28)
     }
 }
