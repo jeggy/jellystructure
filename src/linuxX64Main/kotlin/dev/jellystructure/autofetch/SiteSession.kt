@@ -1,5 +1,6 @@
 package dev.jellystructure.autofetch
 
+import dev.jellystructure.log.Logger
 import kotlinx.serialization.Serializable
 
 /**
@@ -139,6 +140,26 @@ class SessionJar(private val cookies: List<SessionCookie>, private val nowSec: (
         return if (pairs.isEmpty()) null else pairs.joinToString("; ") { "${it.name}=${it.value}" }
     }
 
+    /** DEB-9293 (FR-17.12) — [headerFor]'s answer in words for the log: whether the session goes to [url] and, when it does not, why. Counts only, never a name or a value. */
+    fun describeFor(url: String, allowedHosts: Set<String>): String {
+        val host = Urls.host(url) ?: return "not attached (not an http address)"
+        if (host !in allowedHosts) return "not attached ($host is not a host the session may go to)"
+        val now = nowSec()
+        val onHost = cookies.filter { it.matchesUrl(url) }
+        if (onHost.isEmpty()) return "not attached (none of the ${cookies.size} stored cookies matches $host)"
+        val live = onHost.count { it.live(now) }
+        return if (live == 0) "not attached (all ${onHost.size} matching cookies have run out)" else "attached ($live cookie${if (live == 1) "" else "s"})"
+    }
+
+    /** [fileFor]'s answer in words for the log: how many cookies a program is given, or why it is given none. */
+    fun describeFile(allowedHosts: Set<String>): String {
+        val now = nowSec()
+        val onHost = cookies.filter { c -> allowedHosts.any { c.matchesHost(it) } }
+        if (onHost.isEmpty()) return "no session placed (none of the ${cookies.size} stored cookies matches the recipe's hosts)"
+        val live = onHost.count { it.live(now) }
+        return if (live == 0) "no session placed (all ${onHost.size} matching cookies have run out)" else "session placed ($live cookie${if (live == 1) "" else "s"})"
+    }
+
     /** ffmpeg's `-cookies` value: one `Set-Cookie`-style line per live cookie that matches a host in [allowedHosts], each scoped to its own domain. Null when none does. */
     fun ffmpegFor(allowedHosts: Set<String>): String? {
         val now = nowSec()
@@ -153,4 +174,15 @@ class SessionJar(private val cookies: List<SessionCookie>, private val nowSec: (
         val mine = cookies.filter { c -> c.live(now) && allowedHosts.any { c.matchesHost(it) } }
         return if (mine.isEmpty()) null else SiteSessions.toNetscape(mine)
     }
+}
+
+/**
+ * DEB-9293 (FR-17.12) — the autofetch log's line for a read or a script request: where it went, whether the stored session was attached and the status it got.
+ * Counts and words only; a cookie's name or value is never in one.
+ */
+object SessionLog {
+    suspend fun line(text: String) = Logger.info("auto-fetch: $text", "autofetch", inActivity = false)
+
+    /** The address as the log may hold it: host and path, never the query (it can carry a token). */
+    fun where(url: String): String = (Urls.host(url) ?: "?") + Urls.path(url)
 }

@@ -198,6 +198,8 @@ class Investigator(
         var pageMarkedBySaved = false
         /** DEB-3613 (FR-3.6) — a session is stored for the site: the model is told so, in one line, and never the session. */
         var sessionSet = false
+        /** DEB-9293 (FR-17.12) — a proof ran with the stored session attached and one of its reads was still refused for a sign-in: the only proof that a stored session does not work. */
+        var sessionRefused = false
         /** A lane refusal for `robots.txt` is what the investigation is ending on (FR-10.7). */
         var robotsRefused = false
         var turns = 0
@@ -392,6 +394,14 @@ class Investigator(
                     if (answer.verdict == "not_a_series" || answer.verdict == "videos_not_found") return fail(answer.reason.ifBlank { "the model could not identify the page as a series" }, STEP_SERIES, notASeries = true, modelWords = true)
                     // DEB-8876 (FR-17.7) — a wall is found, not guessed: the engine's own anonymous media read of two listed items, refused, is proof as well.
                     if (answer.verdict == "needs_sign_in" && !r.signInRefused && anonymousWall(r, settings, answer.recipe)) r.signInRefused = true
+                    // DEB-9293 (FR-17.12) — the model's own reads send no session, so their 401 says nothing of a stored one: with a session set, needs_sign_in waits for a proof that had it.
+                    if (answer.verdict == "needs_sign_in" && r.sessionSet && sandbox != null && !r.sessionRefused) {
+                        refused(r, SignIn.SESSION_NOT_TRIED, text, "needs_sign_in")
+                        r.lastRefusal = Triple(SignIn.SESSION_NOT_TRIED, STEP_VIDEOS, r.turns)
+                        if (++repairs > MAX_REPAIRS) return endRefused(SignIn.SESSION_NOT_TRIED, STEP_VIDEOS)
+                        messages += userText("${SignIn.SESSION_NOT_TRIED} Write a script recipe whose commands read ${Sandbox.SESSION_PATH}, `prove` it, and answer `series` with it if it proves; answer `needs_sign_in` only after its proof is refused with the session placed.")
+                        continue
+                    }
                     if (answer.verdict == "needs_sign_in" && !r.signInRefused) {
                         // DEB-3839 (FR-3.6, *Only on proof*) — page text asking the viewer to sign in is not proof: some read of this investigation must have been refused for one.
                         // Refused like any proposal the proof refuses, on one of FR-5.9's correction turns; the listing is not even read.
@@ -449,6 +459,23 @@ class Investigator(
                 else -> return fail("the model stopped with '${reply.stopReason}'", runningStep(r))
             }
         }
+    }
+
+    /** The proof's callback for a read refused for a sign-in; DEB-9293 (FR-17.12): when the lane gave this recipe's proof the stored session, the refusal is also the session's own. */
+    private fun signInRefused(r: Run, lane: SiteLane, recipe: Recipe): () -> Unit {
+        val withSession = lane.cookiesFile(RecipeValidator.lanes(recipe)) != null
+        return { r.signInRefused = true; if (withSession) r.sessionRefused = true }
+    }
+
+    /**
+     * DEB-9293 (FR-17.12) — a proof that sent the stored session and was refused stops the site for it (FR-3.6). That is the proof the gate waits for, and it is
+     * a finding of this investigation: the stop is lifted, as a finding never stops the site, so the answer's listing can still be read.
+     */
+    private fun sessionStopped(r: Run, lane: SiteLane, stoppedBefore: Boolean) {
+        if (stoppedBefore || !SiteSessions.isExpiredReason(r.site, lane.state().stoppedReason)) return
+        r.signInRefused = true
+        r.sessionRefused = true
+        lane.resume()
     }
 
     /** DEB-8876 (FR-17.7) — what the model reads of a refused proof: the program's own message when there was one (it can correct from it), scrubbed; the screen only ever gets the sentence. */
@@ -568,7 +595,9 @@ class Investigator(
         scriptRefusal(r, mr, recipe)?.let { return Proved.Retry(it, STEP_SCRIPT) }
         RecipeValidator.validate(recipe, r.pageOnly).firstOrNull()?.let { return Proved.Retry(it, STEP_SCRIPT) }
         val lane = lanes.forSite(r.site, r.ignoreRobots, signedIn = true, proving = true)
-        val pr = proof.prove(recipe, r.pageOnly, r.tmdbId, lane, mapping, { r.signInRefused = true }, SandboxPaths.workspace(r.id)).also { r.proof = it; r.robotsRefused = it.robotsRefused }
+        val stoppedBefore = lane.state().stopped
+        val pr = proof.prove(recipe, r.pageOnly, r.tmdbId, lane, mapping, signInRefused(r, lane, recipe), SandboxPaths.workspace(r.id)).also { r.proof = it; r.robotsRefused = it.robotsRefused }
+        sessionStopped(r, lane, stoppedBefore)
         if (!pr.ok) {
             // FR-3.6 — the proof's own media read was refused for want of a sign-in: the server ends it, whatever the model said. The listing had at least the floor's items.
             if (pr.needsSignIn) r.signInRefused = true
@@ -830,7 +859,8 @@ class Investigator(
         RecipeValidator.validate(recipe, r.pageOnly).firstOrNull()?.let { return ToolAnswer(it, true) }
         if (recipe.numbering.kind == "mapped") return ToolAnswer("prove does not take a mapping: answer with `numbering: mapped` and the mapping, and the engine proves it then.", true)
         val lane = lanes.forSite(r.site, r.ignoreRobots, signedIn = true, proving = true)
-        val pr = try { proof.prove(recipe, r.pageOnly, r.tmdbId, lane, emptyList(), { r.signInRefused = true }, SandboxPaths.workspace(r.id)) } catch (e: SandboxUnavailable) {
+        val stoppedBefore = lane.state().stopped
+        val pr = try { proof.prove(recipe, r.pageOnly, r.tmdbId, lane, emptyList(), signInRefused(r, lane, recipe), SandboxPaths.workspace(r.id)).also { sessionStopped(r, lane, stoppedBefore) } } catch (e: SandboxUnavailable) {
             Logger.warn("auto-fetch: the sandbox failed: ${e.message}", "autofetch")
             return ToolAnswer("The sandbox is not available: ${e.message}", true)
         }
@@ -928,7 +958,7 @@ class Investigator(
     private fun openingMessage(url: String, tmdbId: Int?, pageOnly: Boolean, sessionSet: Boolean, saved: SavedRecipe? = null, floor: Int = 2, sandboxed: Boolean = false, repairFailure: String? = null): String = buildString {
         append("Series page: $url\n")
         // FR-5.2 (DEB-3613) — one line, never the session.
-        if (sessionSet) append("The admin has given the engine a signed-in session for this site. The engine uses it for its own reads and for yt-dlp; your fetch and probe do not send it, so a page may look signed out to you.${if (sandboxed) " The session is SET: a script recipe's command finds it at ${Sandbox.SESSION_PATH} when the engine runs it, and never in your own shell." else ""}\n")
+        if (sessionSet) append("The admin has given the engine a signed-in session for this site. The engine uses it for its own reads and for yt-dlp; your fetch and probe do not send it, so a page may look signed out to you.${if (sandboxed) " The session is SET: a script recipe's command finds it at ${Sandbox.SESSION_PATH} when the engine runs it, and never in your own shell. A 401 or 403 from your own reads is therefore the anonymous read's answer: use a script recipe that reads the session, and `prove` it, before you conclude the site needs a sign-in." else ""}\n")
         if (pageOnly) append("This is a PAGE-ONLY fetcher: the programme is not on TMDB and there is no tmdb_series tool. You must find where the page gives the programme's own name, description and image, and give them as the recipe's `series` block (name, description, image).\n")
         else append("TMDB id: $tmdbId (use tmdb_series to see the series' seasons and episodes).\n")
         // FR-4.2 (DEB-8045) — TMDB says the series is still airing, so a listing of one episode is enough, if TMDB has that episode.
@@ -1052,6 +1082,9 @@ object VideosNotFound {
 /** DEB-3613 (FR-3.6) — the words of the *Needs a sign-in* ending: fixed text, the site and the count filled in. The model's own words are never shown. */
 object SignIn {
     /** DEB-3839 (FR-3.6, *Only on proof*) — what the model reads when it answers `needs_sign_in` and no read of the investigation was refused for a sign-in. */
+    /** DEB-9293 (FR-17.12) — what the model reads when it answers `needs_sign_in` for a site whose session is stored and no proof has had that session refused. */
+    const val SESSION_NOT_TRIED = "A session is stored for this site, and none of your own reads sent it, so their refusals do not show that it fails."
+
     const val NO_PROOF = "Nothing this investigation read was refused for a sign-in. Text on a page that asks the viewer to sign in is not proof: find how the videos are served."
 
     fun sentence(site: String, count: Int): String =

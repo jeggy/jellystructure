@@ -1876,6 +1876,25 @@ let the AI work the site out with real tools.
 11. **What can never "always work".** DRM is refused always (FR-3.3), and the sandbox holds no decryption module. A
     site that plays only to a signed-in viewer needs the admin's session once (FR-3.6), and a new one when that runs
     out. No password is stored, and the model never works a sign-in form. Both stay true.
+12. **The log says where the session went, and `needs_sign_in` waits for a proof that had it (amended 2026-12-19, DEB-9293, on
+    DEB-9097's finding).** DR's episode page ended *Needs a sign-in* with the owner's session stored, and the backend log could not say whether
+    the session had run out or never reached a read. Two things follow.
+    - **A line per read, per script run and per script request**, in the autofetch log (`INFO`, never in Activity), with no value and no cookie name:
+      - an engine read (a page, listing or API request in a lane): `read <host><path> · session attached (n cookies) | not attached (<why>) · status <n>`.
+        The address is host and path, never the query. *Why* is one of: this view sends none, no session is stored, the host is not one the session may
+        go to, no stored cookie matches the host, all matching cookies have run out. A redirect adds its own note.
+      - a script part: `the listing|media script in <workspace> ran · session placed (n cookies) | no session placed (<why>) · exit <n>`.
+      - a request a script makes through the sandbox proxy on a site's lane: `script request <host><path> · session placed in the sandbox | not placed ·
+        cookie or authorization header sent | no cookie or authorization header sent · status <n>`. A `401` with the header sent and the session placed
+        says the session was offered and refused; with no header sent, the script did not use it.
+    - **`needs_sign_in` with a session stored (and the sandbox on) is accepted only after a proof that had the session attached was itself refused
+      for a sign-in.** The model's own `fetch`, `probe` and `shell` send no session (FR-3.6, FR-17.6), so their `401` is the anonymous read's answer
+      and no proof that the stored session fails. Until such a proof, the answer is refused on one of FR-5.9's correction turns, with the sentence
+      *A session is stored for this site, and none of your own reads sent it, so their refusals do not show that it fails.* and the instruction to write a
+      script recipe that reads `/tmp/session/cookies.txt`, `prove` it, and answer `series` if it proves. The opening message's session line says the
+      same in one more sentence. A site with no session stored, or no sandbox, is unchanged.
+    - **Not in this amendment.** The cap passing (a control run ended at turn 26 of 24) and the cost of two investigations ($9.76 together) are
+      their own rows; nothing here changes either.
 
 **How FR-17.1 and FR-17.3 are realised (2026-12-17, DEB-8874, on Munin's estate answer, DEB-8873).** The sandbox is a
 compose service of the backend's stack. Where Munin proposes an `internal` Docker network with the backend as its one
@@ -2357,6 +2376,11 @@ Added 2026-11-04 (DEB-3591):
       rewritten and saved, the run is retried and Activity says *repaired*. A second change on the same day is not
       repaired. A repair that would renumber an already-placed episode waits in the review, and saves nothing.
     - **DRM.** A fixture whose media part produces a CENC-encrypted file is refused as DRM, whatever the script says.
+    - **The log tells the session's path (DEB-9293, FR-17.12).** With a stored session, an engine read of the fixture's media host logs
+      `session attached (n cookies)` and its status; the same read from a view with none logs `not attached (…)`; a script that sends the session's
+      cookie logs `session placed` and `cookie or authorization header sent`, and one that does not logs `no cookie or authorization header sent`. No line
+      holds a cookie value. A model that answers `needs_sign_in` with a session stored and no proof that had it is told to write a script recipe; once a
+      script recipe's proof with the session is refused, the answer is accepted.
     - On prod, after the build is deployed, the DR series page from DEB-8850's screenshot is investigated with the
       owner's DR session on the site. That session is the one paste the product itself asks him for, on *Needs a
       sign-in*. The investigation reaches the review, and a run places episode 1. This step is QA's.

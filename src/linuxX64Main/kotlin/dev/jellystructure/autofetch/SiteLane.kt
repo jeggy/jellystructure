@@ -228,6 +228,20 @@ class SiteLane private constructor(
     /** ffmpeg's `-cookies` value for the same hosts as [cookiesFile]; null when there is none. */
     fun ffmpegCookies(hosts: Set<String>): String? = jar()?.ffmpegFor(sessionHosts(hosts))
 
+    /** DEB-9293 (FR-17.12) — in words, whether this view attaches the session to a read of [url], and why not. */
+    private fun sessionNote(url: String, hosts: Set<String>): String {
+        if (!signedIn) return "not attached (this view sends none)"
+        val stored = sessions?.session(site) ?: return "not attached (no session is stored for $site)"
+        return SessionJar(SiteSessions.fromStored(stored.cookiesTxt)) { clock.nowSec() }.describeFor(url, sessionHosts(hosts))
+    }
+
+    /** DEB-9293 (FR-17.12) — in words, whether a script run of this view is given the session for [hosts], and why not. */
+    fun fileNote(hosts: Set<String>): String {
+        if (!signedIn) return "no session placed (this view sends none)"
+        val stored = sessions?.session(site) ?: return "no session placed (none is stored for $site)"
+        return SessionJar(SiteSessions.fromStored(stored.cookiesTxt)) { clock.nowSec() }.describeFile(sessionHosts(hosts))
+    }
+
     /** DEB-8876 (FR-17.6) — every cookie value of the stored session, whatever the view and whatever the host: what the scrub must know. Never printed, never answered. */
     fun sessionValues(): List<String> = sessions?.session(site)?.let { st -> SiteSessions.fromStored(st.cookiesTxt).map { it.value } }.orEmpty()
 
@@ -365,13 +379,19 @@ class SiteLane private constructor(
         val jar = jar()
         val allowed = sessionHosts(hosts)
         var attached = false
+        // FR-17.12 — one note per request the read makes (a redirect is another), so the log says where the session went.
+        val notes = LinkedHashSet<String>()
         val reply = try {
-            if (jar == null) transport.get(url) else transport.get(url) { u -> jar.headerFor(u, allowed)?.also { attached = true } }
+            if (jar == null) { notes += sessionNote(url, hosts); transport.get(url) }
+            else transport.get(url) { u -> notes += jar.describeFor(u, allowed); jar.headerFor(u, allowed)?.also { attached = true } }
         } catch (e: Throwable) {
             // Phase 310 — only the caller's own cancellation ends the request; a foreign one is a failed call like any other.
             if (e is kotlinx.coroutines.CancellationException && !currentCoroutineContext().isActive) throw e
+            SessionLog.line("read ${SessionLog.where(url)} · session ${notes.joinToString(", then ")} · no answer")
             return LaneOutcome.Failed("$REQUEST_FAILED_LEAD${e.message ?: e::class.simpleName}")
         }
+        if (notes.isEmpty() && jar != null) notes += jar.describeFor(url, allowed)
+        SessionLog.line("read ${SessionLog.where(url)} · session ${notes.joinToString(", then ")} · status ${reply.status}")
         // FR-3.6 — a request that carried the session and was sent to a sign-in page: the session no longer works.
         if (attached && sentToSignIn(url, reply)) return sessionRanOut()
         return judge(trustRedirect(url, reply, hosts), expect, sessionSent = attached)

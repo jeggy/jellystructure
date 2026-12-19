@@ -75,6 +75,7 @@ class SandboxProxy(
         private val DROP_REQUEST = setOf("host", "connection", "proxy-connection", "proxy-authorization", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "user-agent", "content-length", "expect")
         private val DROP_RESPONSE = setOf("connection", "proxy-connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "proxy-authenticate")
         const val MAX_REQUEST_BODY = 1_000_000
+        private val CREDENTIAL_HEADERS = setOf("cookie", "authorization")
     }
 
     suspend fun serve(request: ProxyRequest, sink: ProxySink) {
@@ -95,7 +96,7 @@ class SandboxProxy(
                 if (access.capturing) SessionHeaders.capture(request.headers, access::secret)
                 val lane = access.lane(v.site)
                 val gated = try {
-                    lane.pacedProgram(request.url, listing = false) { forward(request, sink, lane) }
+                    lane.pacedProgram(request.url, listing = false) { forward(request, sink, lane, placed = access.capturing) }
                 } catch (e: Throwable) {
                     if (e is CancellationException && !currentCoroutineContext().isActive) throw e
                     return refuse(sink, 502, "The request failed: ${e.message ?: e::class.simpleName}")
@@ -115,7 +116,8 @@ class SandboxProxy(
         return null
     }
 
-    private suspend fun forward(request: ProxyRequest, sink: ProxySink, lane: SiteLane?) {
+    private suspend fun forward(request: ProxyRequest, sink: ProxySink, lane: SiteLane?, placed: Boolean = false) {
+        val credential = request.headers.any { it.first.lowercase() in CREDENTIAL_HEADERS }
         val out = ProxyRequest(
             request.method, request.url,
             request.headers.filter { it.first.lowercase() !in DROP_REQUEST } + ("User-Agent" to FetchIdentity.userAgent()),
@@ -123,6 +125,8 @@ class SandboxProxy(
         )
         upstream.send(out) { head, body ->
             // FR-2.4, FR-2.5 — a `429`/`503` slows the lane and a block stops it; the program is told in the lane's words, not the site's body.
+            // DEB-9293 (FR-17.12) — a script's request on a site's lane: whether the run was given the session, whether the request carries a cookie or an authorization, and the status.
+            if (lane != null) SessionLog.line("script request ${SessionLog.where(request.url)} · session ${if (placed) "placed in the sandbox" else "not placed"} · ${if (credential) "cookie or authorization header sent" else "no cookie or authorization header sent"} · status ${head.status}")
             val verdict = lane?.judgeProgram(head.status)
             when {
                 verdict is LaneOutcome.BackOff || verdict is LaneOutcome.Stopped || verdict is LaneOutcome.Forbidden -> refuseLane(sink, verdict)

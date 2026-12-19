@@ -40,7 +40,7 @@ sealed class ScriptMedia {
  * `cookies.txt` ([cookiesTxt], null when the view is not the engine's signed-in one or none is stored), the values the scrub must know ([secrets]; the
  * proxy adds the header values the run produced), and the lane whose site the script's requests are paced on.
  */
-class ScriptRunContext(val cookiesTxt: String?, val secrets: SessionSecrets, val lane: SiteLane?) : AbstractCoroutineContextElement(Key) {
+class ScriptRunContext(val cookiesTxt: String?, val secrets: SessionSecrets, val lane: SiteLane?, val sessionNote: String = if (cookiesTxt != null) "session placed" else "no session placed") : AbstractCoroutineContextElement(Key) {
     override fun toString(): String = "ScriptRunContext(session=${cookiesTxt != null})"
 
     companion object Key : CoroutineContext.Key<ScriptRunContext> {
@@ -51,7 +51,7 @@ class ScriptRunContext(val cookiesTxt: String?, val secrets: SessionSecrets, val
         suspend fun of(lane: SiteLane, hosts: Set<String>): ScriptRunContext {
             val secrets = currentCoroutineContext()[ScriptRunContext]?.secrets ?: SessionSecrets()
             secrets.addAll(lane.sessionValues())
-            return ScriptRunContext(lane.cookiesFile(hosts), secrets, lane)
+            return ScriptRunContext(lane.cookiesFile(hosts), secrets, lane, lane.fileNote(hosts))
         }
     }
 }
@@ -108,7 +108,7 @@ class ScriptRunner(private val sandbox: Sandbox, private val proxy: SandboxProxy
     override suspend fun list(workspace: String, script: ScriptSpec, command: String, pageUrl: String): ScriptListing {
         prepare(workspace, script)?.let { return ScriptListing.Failed(it) }
         val ctx = currentCoroutineContext()[ScriptRunContext]
-        val r = running(ctx) { exec(ctx, workspace, "{\n$command\n} > .list.jsonl 2> .list.err; ec=\$?; echo \"$BYTES\$(wc -c < .list.jsonl)\"; exit \$ec", Sandbox.DEFAULT_TIMEOUT_SEC) }
+        val r = running(ctx) { exec(ctx, workspace, "{\n$command\n} > .list.jsonl 2> .list.err; ec=\$?; echo \"$BYTES\$(wc -c < .list.jsonl)\"; exit \$ec", Sandbox.DEFAULT_TIMEOUT_SEC, "listing") }
         if (r.timedOut || r.exit == null) return ScriptListing.Failed("The listing script stopped at its ${Sandbox.DEFAULT_TIMEOUT_SEC / 60}-minute limit.")
         if (r.exit != 0) {
             logStderr(workspace, "listing", r.exit)
@@ -147,7 +147,7 @@ class ScriptRunner(private val sandbox: Sandbox, private val proxy: SandboxProxy
                 ctx, workspace,
                 "rm -rf staging .media.out .media.err; mkdir -p staging; { $command .item.json $STAGING ; } > .media.out 2> .media.err; ec=\$?; " +
                     "echo \"$LAST\$(grep -v '^[[:space:]]*\$' .media.out | tail -n 1 | head -c 2000 | base64 -w0)\"; exit \$ec",
-                Sandbox.MAX_TIMEOUT_SEC,
+                Sandbox.MAX_TIMEOUT_SEC, "media",
             )
         }
         if (r.timedOut || r.exit == null) return ScriptMedia.Failed("The media script stopped at its ${Sandbox.MAX_TIMEOUT_SEC / 60}-minute limit.")
@@ -174,9 +174,13 @@ class ScriptRunner(private val sandbox: Sandbox, private val proxy: SandboxProxy
     }
 
     /** The part's own command: with the site's session at [Sandbox.SESSION_PATH] for this command alone when [ctx] has one. */
-    private suspend fun exec(ctx: ScriptRunContext?, workspace: String, command: String, timeoutSec: Int): ExecResult {
+    private suspend fun exec(ctx: ScriptRunContext?, workspace: String, command: String, timeoutSec: Int, part: String): ExecResult {
         val session = ctx?.cookiesTxt
-        return if (session != null) sandbox.shellWithSession(workspace, command, timeoutSec, session) else sandbox.shell(workspace, command, timeoutSec)
+        // DEB-9293 (FR-17.12) — whether the program is given the session is in the log, with the exit it came back with.
+        val note = ctx?.sessionNote ?: "no session placed (this run has none)"
+        val r = if (session != null) sandbox.shellWithSession(workspace, command, timeoutSec, session) else sandbox.shell(workspace, command, timeoutSec)
+        SessionLog.line("the $part script in $workspace ran · $note · ${if (r.timedOut) "timed out" else "exit ${r.exit}"}")
+        return r
     }
 
     /**
