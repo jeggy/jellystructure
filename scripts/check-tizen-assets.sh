@@ -6,6 +6,9 @@
 #   check-tizen-assets.sh --packed <dir>   checks that <dir>/flags/<cc>.png exists for every flag the table names (a built widget)
 # DEB-5852 (FR-2) — and the two fonts Android TV is set in: fonts/sora.woff2 and fonts/space-grotesk.woff2 packed, 64 KB together at most, and
 # screen.css loading each with `font-display: fallback` from the widget's own files (never a URL).
+# DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-9) — `config.xml`'s version is a committed package version (2.0.0 up), not stamped from the
+# release tag, and a change to anything packed that the server does not serve itself raises it.
+#   check-tizen-assets.sh --version-bump <base-sha>   fails when ravilo-screen/wgt changed since <base-sha> outside the packed build's own files and config.xml's version did not
 #   check-tizen-assets.sh --selftest       plants a placeholder icon, a missing mark, a missing flag and a missing, oversize or fetched font and expects the guard to fail
 set -euo pipefail
 
@@ -87,6 +90,53 @@ check_shim() {
   grep -q 'src="regexp-u-shim.js"' "$1/index.html" || { echo "$1/index.html does not load regexp-u-shim.js" >&2; return 1; }
 }
 
+
+# The five files of the packed build — the ones the server serves itself (FR-2) and a TV runs from its cache, so a change to them needs no new package.
+# Anything else under ravilo-screen/wgt (the loader, config.xml, an icon, the mark, a font, a flag) is the package, and a package change raises its version.
+PACKED_BUILD_FILES="index.html screen.css ravilo-screen.js abort-polyfill.js regexp-u-shim.js"
+
+# package_version <config.xml text on stdin> prints the <widget version="…"> attribute.
+package_version() {
+  tr '\n' ' ' | sed -n 's|.*<widget[^>]* version="\([^"]*\)".*|\1|p'
+}
+
+# check_package_version <wgt dir> — a MAJOR.MINOR.PATCH inside Tizen's [0-255].[0-255].[0-65535] ceiling, from 2.0.0 up (above every 1.x package installed before the loader).
+check_package_version() {
+  local v
+  v=$(package_version < "$1/config.xml")
+  if ! [[ $v =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+    echo "$1/config.xml: the widget's version '$v' is not MAJOR.MINOR.PATCH" >&2
+    return 1
+  fi
+  if (( BASH_REMATCH[1] > 255 || BASH_REMATCH[2] > 255 || BASH_REMATCH[3] > 65535 )); then
+    echo "$1/config.xml: version $v exceeds Tizen's [0-255].[0-255].[0-65535] ceiling" >&2
+    return 1
+  fi
+  if (( BASH_REMATCH[1] < 2 )); then
+    echo "$1/config.xml: version $v is below 2.0.0; the loader must install over every 1.x package as an update" >&2
+    return 1
+  fi
+}
+
+# check_version_bump <repo dir> <base sha> — see --version-bump.
+check_version_bump() {
+  local repo="$1" base="$2" changed pkg f before after
+  changed=$(git -C "$repo" diff --name-only "$base" HEAD -- ravilo-screen/wgt/) || { echo "cannot diff against $base" >&2; return 1; }
+  pkg=""
+  while IFS= read -r f; do
+    [[ -n $f ]] || continue
+    case " $PACKED_BUILD_FILES " in *" ${f#ravilo-screen/wgt/} "*) continue ;; esac
+    pkg+="$f "
+  done <<< "$changed"
+  [[ -n $pkg ]] || return 0
+  before=$(git -C "$repo" show "$base:ravilo-screen/wgt/config.xml" 2>/dev/null | package_version || true)
+  after=$(git -C "$repo" show "HEAD:ravilo-screen/wgt/config.xml" | package_version)
+  if [[ -n $before && $before == "$after" ]]; then
+    echo "ravilo-screen/wgt changed since ${base:0:12} ($pkg) but config.xml's version is still $after: raise it (minor) in the commit that changes the package (a-samsung-tv-takes-its-app-from-the-server FR-9)" >&2
+    return 1
+  fi
+}
+
 # check_wgt <wgt dir>
 check_wgt() {
   local dir="$1" icon size src
@@ -161,7 +211,56 @@ if [[ ${1:-} == --selftest ]]; then
   if check_shim "$fixture" 2>/dev/null; then echo 'Tizen assets guard accepted an index.html that does not load the regexp shim' >&2; exit 1; fi
   printf '<script src="regexp-u-shim.js"></script>\n' > "$fixture/index.html"
   check_shim "$fixture"
-  echo 'Tizen assets guard rejects a placeholder icon, a missing mark, a non-image mark, a flag the table names that is not packed, and a font that is missing, oversize or not loaded fallback from the widget'
+  # DEB-9214 (FR-9) — the package version: a shape, a ceiling, a floor of 2.0.0; and a package change that leaves it alone.
+  mkdir -p "$fixture/ver"
+  for bad in 1.0.0 1.70.0 2.0 2.256.0 256.0.0 2.0.65536 abc; do
+    printf '<widget xmlns="http://www.w3.org/ns/widgets"\n        id="x"\n        version="%s"\n        viewmodes="fullscreen">\n<tizen:application required_version="2.4"/></widget>\n' "$bad" > "$fixture/ver/config.xml"
+    if check_package_version "$fixture/ver" 2>/dev/null; then echo "Tizen assets guard accepted the package version $bad" >&2; exit 1; fi
+  done
+  printf '<widget xmlns="http://www.w3.org/ns/widgets"\n        id="x"\n        version="2.0.0"\n        viewmodes="fullscreen">\n<tizen:application required_version="2.4"/></widget>\n' > "$fixture/ver/config.xml"
+  check_package_version "$fixture/ver"
+  repo="$fixture/repo"
+  mkdir -p "$repo/ravilo-screen/wgt"
+  git -C "$repo" init -q
+  git -C "$repo" config user.email guard@example.invalid
+  git -C "$repo" config user.name guard
+  cp "$fixture/ver/config.xml" "$repo/ravilo-screen/wgt/config.xml"
+  echo a > "$repo/ravilo-screen/wgt/index.html"
+  echo a > "$repo/ravilo-screen/wgt/screen.css"
+  echo a > "$repo/unrelated.txt"
+  git -C "$repo" add -A && git -C "$repo" commit -qm base
+  base=$(git -C "$repo" rev-parse HEAD)
+  commit() { git -C "$repo" add -A && git -C "$repo" commit -qm "$1"; }
+  check_version_bump "$repo" "$base"                                                  # nothing changed
+  echo b > "$repo/unrelated.txt"; commit unrelated
+  check_version_bump "$repo" "$base"                                                  # outside the widget
+  echo b > "$repo/ravilo-screen/wgt/index.html"; echo b > "$repo/ravilo-screen/wgt/screen.css"; commit build
+  check_version_bump "$repo" "$base"                                                  # the packed build changes freely
+  echo b > "$repo/ravilo-screen/wgt/loader.js"; commit loader
+  if check_version_bump "$repo" "$base" 2>/dev/null; then echo 'Tizen assets guard accepted a new loader.js with the version unchanged' >&2; exit 1; fi
+  sed -i 's/version="2.0.0"/version="2.1.0"/' "$repo/ravilo-screen/wgt/config.xml"; commit bump
+  check_version_bump "$repo" "$base"                                                  # raised: fine
+  base2=$(git -C "$repo" rev-parse HEAD)
+  echo c > "$repo/ravilo-screen/wgt/icon.png"; commit icon
+  if check_version_bump "$repo" "$base2" 2>/dev/null; then echo 'Tizen assets guard accepted a changed icon with the version unchanged' >&2; exit 1; fi
+  base3=$(git -C "$repo" rev-parse HEAD)
+  sed -i 's/required_version="2.4"/required_version="2.3"/' "$repo/ravilo-screen/wgt/config.xml"; commit privilege
+  if check_version_bump "$repo" "$base3" 2>/dev/null; then echo 'Tizen assets guard accepted a config.xml change with the version unchanged' >&2; exit 1; fi
+  echo 'Tizen assets guard rejects a placeholder icon, a missing mark, a non-image mark, a flag the table names that is not packed, a font that is missing, oversize or not loaded fallback from the widget, and a package change that leaves config.xml'"'"'s version alone'
+  exit 0
+fi
+
+if [[ ${1:-} == --version-bump ]]; then
+  base="${2:-}"
+  if [[ -z $base || $base =~ ^0+$ ]]; then
+    echo "no base commit (a new branch or a first push): nothing to compare the package version against"
+    exit 0
+  fi
+  if ! git -C "$root" cat-file -e "$base^{commit}" 2>/dev/null; then
+    git -C "$root" fetch --no-tags --depth=1 origin "$base" 2>/dev/null || { echo "base $base is not reachable (a force-push?): not comparing the package version"; exit 0; }
+  fi
+  check_version_bump "$root" "$base"
+  echo "ravilo-screen/wgt's package version is raised wherever the package changed since ${base:0:12}"
   exit 0
 fi
 
@@ -174,9 +273,10 @@ if [[ ${1:-} == --packed ]]; then
 fi
 
 check_wgt "$root/ravilo-screen/wgt"
+check_package_version "$root/ravilo-screen/wgt"
 check_shim "$root/ravilo-screen/wgt"
 check_sources "$sources" "$table"
 # A built widget (syncScreenReceiver has run) must carry them too.
 [[ ! -d $root/ravilo-screen/wgt/flags ]] || check_flags "$root/ravilo-screen/wgt" "$table"
 [[ ! -d $root/ravilo-screen/wgt/fonts ]] || check_fonts "$root/ravilo-screen/wgt"
-echo "Tizen widget carries the 512x288 icon, a packed Ravilo mark and a flag for every language the table names"
+echo "Tizen widget (package version $(package_version < "$root/ravilo-screen/wgt/config.xml")) carries the 512x288 icon, a packed Ravilo mark and a flag for every language the table names"

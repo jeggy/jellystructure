@@ -47,6 +47,15 @@ internal object WgtCertificate {
         return ids
     }
 
+    private val widgetVersion = Regex("<widget\\s[^>]*?\\sversion\\s*=\\s*\"(\\d{1,3}\\.\\d{1,3}\\.\\d{1,5})\"")
+
+    /** DEB-9214 (samsung-tv-install-requests FR-16): the `<widget version>` of `config.xml` (`MAJOR.MINOR.PATCH`); null when missing, unreadable or not that shape. */
+    fun packageVersion(packageBytes: ByteArray): String? {
+        if (packageBytes.size !in 22..MAX_PACKAGE) return null
+        val xml = zipEntry(packageBytes, "config.xml")?.decodeToString() ?: return null
+        return widgetVersion.find(xml)?.groupValues?.get(1)
+    }
+
     fun expiries(packageBytes: ByteArray): WgtExpiries {
         if (packageBytes.size !in 22..MAX_PACKAGE) return WgtExpiries(null, null)
         return WgtExpiries(notAfter(packageBytes, "signature1.xml"), notAfter(packageBytes, "author-signature.xml"))

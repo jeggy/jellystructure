@@ -85,6 +85,11 @@ RUN --mount=type=cache,id=gradle-shared,sharing=locked,target=/root/.gradle \
     --mount=type=cache,id=konan-shared,sharing=locked,target=/root/.konan \
     --mount=type=cache,id=npm-shared,sharing=locked,target=/root/.npm \
     ./gradlew :ravilo-cast:syncCastReceiver --no-daemon
+# DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-2) — the Samsung screen build of this same commit, served at /screen/** with its manifest.
+RUN --mount=type=cache,id=gradle-shared,sharing=locked,target=/root/.gradle \
+    --mount=type=cache,id=konan-shared,sharing=locked,target=/root/.konan \
+    --mount=type=cache,id=npm-shared,sharing=locked,target=/root/.npm \
+    ./gradlew :ravilo-screen:syncScreenServerBuild --no-daemon
 RUN --mount=type=cache,id=gradle-shared,sharing=locked,target=/root/.gradle \
     --mount=type=cache,id=konan-shared,sharing=locked,target=/root/.konan \
     --mount=type=cache,id=npm-shared,sharing=locked,target=/root/.npm \
@@ -211,6 +216,8 @@ COPY --from=builder --chown=jellystructure /app/ravilo-web/build/dist/wasmJs/pro
 # :ravilo-cast:syncCastReceiver above writes), so a CI checkout's context holds only index.html and the
 # published image would serve a receiver page with no bundle behind it.
 COPY --from=builder --chown=jellystructure /app/cast-receiver/ /app/cast/
+# DEB-9214 (FR-2) — the Samsung screen build and its manifest, served at /screen/**; written by :ravilo-screen:syncScreenServerBuild in the builder stage.
+COPY --from=builder --chown=jellystructure /app/ravilo-screen/build/screen-server/ /app/screen/
 # Phase 284 (FR-284-3) — the one tag reader/writer (python3 + mutagen, installed above): copy → save → verify → rename.
 COPY --chown=jellystructure scripts/tagwrite.py /app/scripts/tagwrite.py
 
@@ -219,6 +226,7 @@ EXPOSE 9505
 
 ENV FRONTEND_DIR=/app/frontend
 ENV CAST_DIR=/app/cast
+ENV SCREEN_DIR=/app/screen
 ENV CONFIG_FILE=/config/config.toml
 ENV SESSIONS_FILE=/config/sessions.json
 # FR-167-2 — real bug found live-testing this image as its own non-root USER (the default; also what

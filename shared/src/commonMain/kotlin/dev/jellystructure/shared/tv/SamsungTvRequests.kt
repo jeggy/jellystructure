@@ -25,6 +25,8 @@ data class SamsungTvRequest(
     @SerialName("decision_note") val decisionNote: String? = null,
     @SerialName("ready_from_release") val readyFromRelease: String? = null,
     @SerialName("wgt_url") val wgtUrl: String? = null,
+    /** DEB-9214 (samsung-tv-install-requests FR-16) — `config.xml`'s version of the `ready_from_release` package (`MAJOR.MINOR.PATCH`); non-null only in READY. Additive. */
+    @SerialName("package_version") val packageVersion: String? = null,
 )
 
 @Serializable
@@ -48,6 +50,8 @@ data class SamsungTvAdminRequest(
     @SerialName("decided_by") val decidedBy: String? = null,
     /** DEB-8275 (DEB-8243, FR-14) — true only when Jellyfin's users list was read and has no such account. Additive. */
     @SerialName("requester_removed") val requesterRemoved: Boolean = false,
+    /** DEB-9214 (samsung-tv-install-requests FR-16) — as [SamsungTvRequest.packageVersion]. Additive. */
+    @SerialName("package_version") val packageVersion: String? = null,
 )
 
 @Serializable

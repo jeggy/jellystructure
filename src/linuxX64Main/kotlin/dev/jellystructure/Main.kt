@@ -88,6 +88,10 @@ fun main(): Unit = runBlocking {
     // served at /tv/. Absent directory ⇒ the route simply does not answer (pairs with FR-218-3's "off
     // means absent"). Docker sets CAST_DIR=/app/cast; a dev checkout serves the repo's cast-receiver/.
     val castDir = env("CAST_DIR", "cast-receiver").takeIf { it.isNotBlank() && kotlinx.io.files.SystemFileSystem.exists(kotlinx.io.files.Path(it)) }
+    // DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-2) — the Samsung screen build, served at /screen/**. Docker sets SCREEN_DIR=/app/screen;
+    // a dev checkout reads what `:ravilo-screen:syncScreenServerBuild` wrote. No manifest there ⇒ /screen/** answers 404.
+    val screenBuild = env("SCREEN_DIR", "ravilo-screen/build/screen-server").takeIf { it.isNotBlank() }
+        ?.let { dev.jellystructure.server.ScreenBuild.load(it, ServerVersion.current) }
     val port = env("SERVER_PORT", "9505").toIntOrNull() ?: 9505
     val tmdbBaseUrl = env("TMDB_BASE_URL", "https://api.themoviedb.org/3")
 
@@ -904,7 +908,7 @@ fun main(): Unit = runBlocking {
         artworkDownloader, tmdbClient, scanTracker, mediaHistory, activityLog, broadcaster,
         frontendDir, raviloWebDir = raviloWebDir, port = port, scanDispatcher = scanDispatcher, effectiveScanThreads = effectiveScanThreads, jsTagStore = jsTagStore, seedingGuard = seedingGuard, seedingSnapshot = seedingSnapshot, logoDownloader = logoDownloader, qbClient = qbClient, arrClient = arrClient, arrRescan = arrRescan, sonarrEnrich = sonarrEnrich, acquisitionService = acquisitionService, seerrClient = seerrClient, suggestionService = suggestionService, publishQueue = publishQueue, looseFilms = looseFilms, bazarrClient = bazarrClient, tvEventBus = tvEventBus, imageProxyService = imageProxyService, mediaJobQueue = mediaJobQueue, sessionBridge = sessionBridge, apiKeyStore = apiKeyStore, monitorTokenStore = monitorTokenStore, monitorHub = monitorHub, monitorImages = monitorImages, realtimeIngest = realtimeIngest, dirtyItemStore = dirtyItemStore, fdWatchdog = fdWatchdog, imdbClient = imdbClient, upcomingService = upcomingService, requestLanguageService = requestLanguageService, requestIntentStore = requestIntentStore, requestLifecycleService = requestLifecycleService, liveTvService = liveTvService, fingerprintService = fingerprintService, mediaSegmentStore = mediaSegmentStore,
         playbackQoeStore = playbackQoeStore,
-        castService = castService, castDir = castDir,
+        castService = castService, castDir = castDir, screenBuild = screenBuild,
         lidarrClient = lidarrClient,
         screenPairingService = screenPairingService,
         tvSignInService = tvSignInService,

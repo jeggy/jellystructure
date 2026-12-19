@@ -284,3 +284,24 @@ are not measured:
   The next certificate renewal measures that on the lab before it is released.
 
 **Wire:** none.
+
+## Amendment 2026-12-19 (DEB-9214) — how piece 2 serves it
+
+Three details FR-2 left to the build, fixed while building it. None changes the wire FR-2 states.
+- **`version` is added at runtime.** The image build writes `manifest.json` with `loader_min` and each file's `path`, `size`
+  and `sha256` (`:ravilo-screen:syncScreenServerBuild`, in the builder stage). The server adds `version` itself
+  (`ServerVersion.current`, the same value `/api/health` reports). The image's version is known only at runtime:
+  publish.yml declares `BUILD_VERSION` after every compile layer so that a release build of a pushed commit stays a cache hit,
+  and a compile-time version would rebuild the image for the tag alone. A server whose files do not match its manifest
+  (a file missing or a different size) serves no build: every `/screen/**` answers 404, as an older server's missing route does.
+- **`loader_min` is a constant in `ravilo-screen/build.gradle.kts`** (`screenLoaderMin`, 1 until the build needs more than the
+  loader gives).
+- **The header is exposed to CORS.** A cross-origin script reads a response header only when `Access-Control-Expose-Headers`
+  names it, and FR-6's "no `X-Ravilo-Screen`, stop" is exactly that read. `/screen/**` exposes `X-Ravilo-Screen`. Every
+  answer carries it, 404s included.
+
+`/screen/<version>/<path>` answers only a path the manifest lists, under the manifest's own version: any other version, an
+unlisted file or a path outside the directory is a 404. Its `Cache-Control` is `public, max-age=31536000, immutable`.
+The route is `SCREEN_DIR` (the image sets `/app/screen`; a dev checkout reads `ravilo-screen/build/screen-server`).
+
+**Wire:** none beyond FR-2's route. `package_version` is `samsung-tv-install-requests.md` FR-16, built in the same piece.

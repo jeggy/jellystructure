@@ -229,6 +229,8 @@ fun startServer(
     // Phase 218 — the cast service (hand-off, ceiling, reachability, status) and the receiver bundle dir.
     castService: dev.jellystructure.tv.CastService? = null,
     castDir: String? = null,
+    // DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-2) — the image's Samsung screen build, served at /screen/**; null = those paths answer 404.
+    screenBuild: ScreenBuild? = null,
     // Phase 236 (FR-236-2) — the receiver-shows-a-code pairing flow.
     screenPairingService: dev.jellystructure.tv.ScreenPairingService? = null,
     // DEB-2233 (FR-2/FR-3) — a TV signs in from another device's approval.
@@ -984,6 +986,9 @@ fun startServer(
                 }
             }
 
+            // DEB-9214 (FR-2) — the Samsung screen build, a public static route like /cast/** above; registered before the admin catch-all.
+            screenBuildRoutes(screenBuild)
+
             // Ravilo web app — serve under /tv/** (separate bundle, different entry HTML)
             if (raviloWebDir != null) {
                 // FR-235-8 — same static <script src="runtime-config.js"> tag web-static-server serves
@@ -1148,7 +1153,7 @@ private fun ByteArray.crc32Hex(): String {
     return (crc xor 0xFFFFFFFFL).toString(16).padStart(8, '0')
 }
 
-private fun contentTypeFor(path: String): ContentType = when (path.substringAfterLast('.').lowercase()) {
+internal fun contentTypeFor(path: String): ContentType = when (path.substringAfterLast('.').lowercase()) {
     "html"        -> ContentType.Text.Html
     "css"         -> ContentType.Text.CSS
     "js", "mjs"   -> ContentType.Application.JavaScript

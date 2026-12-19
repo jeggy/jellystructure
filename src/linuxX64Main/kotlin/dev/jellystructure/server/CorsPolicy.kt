@@ -83,6 +83,27 @@ internal fun CORSConfig.tizenWidgetNullPolicy(extraOrigins: List<String>) {
 }
 
 /**
+ * DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-2, amended 2026-12-19) — the policy over `/screen/{...}`, the server's own
+ * Samsung screen build. A packaged widget's loader fetches the manifest and the build from it and its request carries `null` (5.0) or
+ * `file://`, neither of which the shared policy admits there. The route is public, read-only and reads no cookie, so admitting both
+ * gates nothing (the reasoning that already admits `null` over `/api/remote`). `GET` only, and no credentials: the answer never
+ * carries `Access-Control-Allow-Credentials`, so a page that forges `null` cannot send the visitor's cookie with it. The loader's
+ * "is this ours" test is the `X-Ravilo-Screen` response header, which a cross-origin script reads only when it is exposed.
+ * Stated whole, not on top of [jellystructurePolicy]: a child route's CORS replaces its parent's, and that policy's credentials and
+ * non-GET methods have no place here. The dev origins stay, as everywhere.
+ */
+internal fun CORSConfig.screenBuildPolicy(extraOrigins: List<String>) {
+    extraOrigins.forEach { origin -> allowHost(origin, schemes = listOf("http", "https")) }
+    allowOrigins { it == TIZEN_WIDGET_ORIGIN || it == OPAQUE_ORIGIN }
+    allowMethod(HttpMethod.Get)
+    exposeHeader(SCREEN_BUILD_HEADER)
+    allowCredentials = false
+}
+
+/** DEB-9214 (FR-2) — the header every `/screen/{...}` answer carries, so a captive portal's 200 does not pass as ours. */
+internal const val SCREEN_BUILD_HEADER = "X-Ravilo-Screen"
+
+/**
  * Phase 247 (FR-247-4, FR-247-5) — installs the policies the way the server wants them: the shared one at [this] (the
  * routing root); over `/api/tv` the `null` policy, with `/api/tv/admin` back on the shared one (it authenticates by
  * cookie) and `/api/tv/login` and `/api/tv/account/password` (the two that take a password) on the `file://`-only widget
@@ -99,6 +120,7 @@ internal fun Route.installCorsPolicies(extraOrigins: List<String>) {
         route("/account/password") { install(CORS) { tizenWidgetPolicy(extraOrigins) } }
     }
     route("/api/remote") { install(CORS) { tizenWidgetNullPolicy(extraOrigins) } }
+    route("/screen") { install(CORS) { screenBuildPolicy(extraOrigins) } }   // DEB-9214 (FR-2)
 }
 
 /**
@@ -115,7 +137,7 @@ internal fun admittedCorsOrigin(path: String, origin: String, extraOrigins: List
     val widgetOrigins = when {
         under("/api/tv/admin") -> emptyList()
         under("/api/tv/login") || under("/api/tv/account/password") -> listOf(TIZEN_WIDGET_ORIGIN)
-        under("/api/tv") || under("/api/remote") -> listOf(TIZEN_WIDGET_ORIGIN, OPAQUE_ORIGIN)
+        under("/api/tv") || under("/api/remote") || under("/screen") -> listOf(TIZEN_WIDGET_ORIGIN, OPAQUE_ORIGIN)
         else -> emptyList()
     }
     if (origin in widgetOrigins) return origin

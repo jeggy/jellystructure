@@ -7,11 +7,16 @@
     Extension 7.0.1+) also only installs a .wgt signed with a genuine Samsung-issued certificate profile,
     not a generic Tizen distributor certificate — see the Certificate Manager section of the phase's dev
     notes for how the "Ravilo" profile was created.
+
+    DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-9) — `version` is the PACKAGE version, committed here and no longer stamped from the
+    release tag. It starts at 2.0.0, above every 1.x package installed before the loader, so the loader installs over them as an update. Raise it
+    (minor) in the commit that changes anything this package holds other than the five build files the server serves itself: the loader,
+    this file, a font, a flag, the icon or the mark. scripts/check-tizen-assets.sh --version-bump fails a change that does not.
 -->
 <widget xmlns="http://www.w3.org/ns/widgets"
         xmlns:tizen="http://tizen.org/ns/widgets"
         id="http://jellystructure.dev/ravilo-screen"
-        version="1.0.0"
+        version="2.0.0"
         viewmodes="fullscreen">
     <tizen:application id="RaviloScrn.RaviloScrn" package="RaviloScrn" required_version="2.4"/>
     <name>Ravilo</name>

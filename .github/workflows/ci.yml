@@ -50,6 +50,12 @@ jobs:
         run: ./scripts/check-tizen-abort.sh && ./scripts/check-tizen-abort.sh --selftest
       - name: Tizen widget icon and packed mark, and their guard (DEB-4818)
         run: ./scripts/check-tizen-assets.sh && ./scripts/check-tizen-assets.sh --selftest
+      # DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-9) — a change to what the .wgt packs (beyond the five build files the server serves itself)
+      # raises config.xml's package version. The base is the pull request's base, or what a push replaced; a new branch or an unreachable base skips.
+      - name: A change to the Samsung package raises its version (DEB-9214)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: ./scripts/check-tizen-assets.sh --version-bump "$BASE_SHA"
       - name: Design-sync-fragile CSS
         run: ./scripts/check-mobile-css.sh
       - name: Only the caller's own cancellation is rethrown (phase 310)

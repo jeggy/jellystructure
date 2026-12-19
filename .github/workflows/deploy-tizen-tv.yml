@@ -96,7 +96,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
-      tizen_version: ${{ steps.resolve.outputs.tizen_version }}
     steps:
       - name: Resolve and validate version
         id: resolve
@@ -115,7 +114,6 @@ jobs:
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "tizen_version=$MAJOR.$MINOR.0" >> "$GITHUB_OUTPUT"
 
   ci:
     needs: version
@@ -210,10 +208,10 @@ jobs:
       - name: The widget packs a flag for every language the title page can draw (DEB-4893)
         run: ./scripts/check-tizen-assets.sh --packed ravilo-screen/wgt
 
-      - name: Set the release version in config.xml
-        run: |
-          sed -i 's/version="[0-9]\+\.[0-9]\+\.[0-9]\+"/version="${{ needs.version.outputs.tizen_version }}"/' ravilo-screen/wgt/config.xml
-          grep -o 'version="[^"]*"' ravilo-screen/wgt/config.xml
+      # DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-9) — config.xml's version is the committed PACKAGE version (2.0.0 up), raised by hand when
+      # the package changes; it is no longer stamped from the release tag. The tag still names the asset. Its [0-255].[0-255].[0-65535] ceiling is checked here.
+      - name: The committed package version is within Tizen's ceiling
+        run: ./scripts/check-tizen-assets.sh
 
       # Cached across runs — only the SDK/toolchain tree, never anything cert- or profile-related (those
       # are recreated from secrets every run, so no signing material is ever written into the cache).

@@ -246,6 +246,27 @@ class CorsPolicyTest {
         assertNull(client.get("/api/tv/home").headers[HttpHeaders.AccessControlAllowOrigin])
     }
 
+    // DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-2) — /screen/** is public and read-only: it admits `null` and `file://` for GET and no more.
+    // The route's own behaviour (files, header, exposed header, no credentials) is ScreenBuildRoutesTest's; here the policy table is held against the shared one.
+    @Test
+    fun `the screen route admits null and the widget origin for GET only and never over a cookie route`() = testApplication {
+        application {
+            routing {
+                installCorsPolicies(listOf(devOrigin))
+                get("/screen/manifest.json") { call.respondText("manifest") }
+                post("/api/auth/login") { call.respondText("auth") }
+            }
+        }
+        for (origin in listOf("null", TIZEN_WIDGET_ORIGIN)) {
+            assertAdmitted(client.get("/screen/manifest.json") { header(HttpHeaders.Origin, origin) }, origin, "$origin /screen")
+            assertNull(client.get("/screen/manifest.json") { header(HttpHeaders.Origin, origin) }.headers[HttpHeaders.AccessControlAllowCredentials], "$origin /screen credentials")
+            assertEquals(403, client.options("/screen/manifest.json") { header(HttpHeaders.Origin, origin); header(HttpHeaders.AccessControlRequestMethod, "PUT") }.status.value, "$origin PUT /screen")
+            assertRefused(post("/api/auth/login", origin), "$origin /api/auth/login")
+        }
+        assertRefused(client.get("/screen/manifest.json") { header(HttpHeaders.Origin, "https://evil.example.com") }, "foreign /screen")
+        assertEquals("http://$devOrigin", client.get("/screen/manifest.json") { header(HttpHeaders.Origin, "http://$devOrigin") }.headers[HttpHeaders.AccessControlAllowOrigin])
+    }
+
     /** The refusal's origin test is a restatement of the installed policies; this keeps the two from drifting. */
     @Test
     fun `the refusal origin test agrees with the installed policies on every route and origin`() = testApplication {

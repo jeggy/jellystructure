@@ -13,6 +13,12 @@ class SamsungTvRequests(private val db: JellystructureDb, private val clock: () 
     /** DEB-5909 (FR-9) — the admin `/ws` broadcast; wired in `Main`. Called only after a write that changed a row has committed. */
     var pushAdmin: (JobEvent) -> Unit = {}
 
+    /**
+     * DEB-9214 (samsung-tv-install-requests FR-16) — `config.xml`'s version of the last verified release package. In memory only,
+     * never written to the database: a restart reads null until the next successful check. A 304 or a failed check leaves it as it was.
+     */
+    @kotlin.concurrent.Volatile var packageVersion: String? = null
+
     fun requestedCount(): Int = all().count { it.state == "REQUESTED" }
     private fun changed() = pushAdmin(JobEvent.SamsungTvRequestsChanged(requestedCount()))
 
@@ -21,23 +27,27 @@ class SamsungTvRequests(private val db: JellystructureDb, private val clock: () 
         val tizenVersion: String, val name: String, val state: String, val createdAt: Long,
         val decidedAt: Long?, val decidedBy: String?, val decisionNote: String?,
         val readyFromRelease: String?, val readyWgtUrl: String?,
+        /** FR-16 — non-null only in READY. */
+        val packageVersion: String? = null,
     ) {
-        fun viewer() = SamsungTvRequest(id, duid, model, tizenVersion, name, state, createdAt, decidedAt, decisionNote, readyFromRelease, readyWgtUrl)
-        fun admin(requesterName: String, requesterRemoved: Boolean = false) = SamsungTvAdminRequest(id, duid, model, tizenVersion, name, state, createdAt, decidedAt, decisionNote, readyFromRelease, readyWgtUrl, requesterName, accountId, decidedBy, requesterRemoved)
+        fun viewer() = SamsungTvRequest(id, duid, model, tizenVersion, name, state, createdAt, decidedAt, decisionNote, readyFromRelease, readyWgtUrl, packageVersion)
+        fun admin(requesterName: String, requesterRemoved: Boolean = false) = SamsungTvAdminRequest(id, duid, model, tizenVersion, name, state, createdAt, decidedAt, decisionNote, readyFromRelease, readyWgtUrl, requesterName, accountId, decidedBy, requesterRemoved, packageVersion)
     }
+
+    private fun packageVersionFor(state: String): String? = if (state == "READY") packageVersion else null
 
     private fun row(id: Long): Row? = q.requestById(id).executeAsOneOrNull()?.let {
         Row(it.id, it.account_id, it.duid, it.model, it.tizen_version, it.name, it.state,
-            it.created_at, it.decided_at, it.decided_by, it.decision_note, it.ready_from_release, it.ready_wgt_url)
+            it.created_at, it.decided_at, it.decided_by, it.decision_note, it.ready_from_release, it.ready_wgt_url, packageVersionFor(it.state))
     }
     fun get(id: Long): Row? = row(id)
     fun mine(accountId: String): List<Row> = q.requestsForAccount(accountId).executeAsList().map {
         Row(it.id, it.account_id, it.duid, it.model, it.tizen_version, it.name, it.state,
-            it.created_at, it.decided_at, it.decided_by, it.decision_note, it.ready_from_release, it.ready_wgt_url)
+            it.created_at, it.decided_at, it.decided_by, it.decision_note, it.ready_from_release, it.ready_wgt_url, packageVersionFor(it.state))
     }
     fun all(): List<Row> = q.allRequests().executeAsList().map {
         Row(it.id, it.account_id, it.duid, it.model, it.tizen_version, it.name, it.state,
-            it.created_at, it.decided_at, it.decided_by, it.decision_note, it.ready_from_release, it.ready_wgt_url)
+            it.created_at, it.decided_at, it.decided_by, it.decision_note, it.ready_from_release, it.ready_wgt_url, packageVersionFor(it.state))
     }
 
     sealed interface CreateResult {

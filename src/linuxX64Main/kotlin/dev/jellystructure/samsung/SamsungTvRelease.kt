@@ -80,6 +80,8 @@ class SamsungTvRelease(
             val packageResponse = fetch(url, null)
             if (packageResponse.status != 200) error("Tizen package returned ${packageResponse.status}")
             val covered = WgtCertificate.deviceIds(packageResponse.body) ?: error("Invalid Tizen package signature")
+            // FR-16 — set before reconcile so a row it moves to READY reads the version of the package that made it so.
+            requests.packageVersion = WgtCertificate.packageVersion(packageResponse.body)
             requests.reconcile(tag, url, covered)
             verified = Triple(tag, url, covered)
             verifiedExpiries = WgtCertificate.expiries(packageResponse.body)
