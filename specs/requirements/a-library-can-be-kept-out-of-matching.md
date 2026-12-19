@@ -117,6 +117,18 @@ kept out of matching, **whatever its kind**. One shared predicate (`LibraryMatch
 only place that reads the switch. The scan rule (FR-2) is still what makes these rows home videos; this guard only
 closes the window before that.
 
+**Amendment 2026-12-19 (DEB-9457, found on DEB-9448 step 4).** The list above missed the title page's *read* routes: opening
+a stored film's page in the window made the backend ask TMDB for `translations` and `images` through
+`GET /api/media/{id}/tmdb-languages`. FR-3's intent is that nothing in a kept-out library is looked up, so the list also
+holds every other `/api/media/{id}/…` route that reads TMDB for a stored row:
+- `GET /api/media/{id}/tmdb-languages` answers **`200 []`**, the same body as a title with no TMDB id, because the page
+  calls it on every open and a 409 there would be an error on a page that is only being looked at. No TMDB request is made;
+- the artwork, season-poster and episode-still `…/candidates` GETs, and the title and episode `cast/fetch` POSTs, refuse
+  with `409 library_not_matched` like the other presses.
+
+A row already stored as a `HOME_VIDEO` is not held by this (`LibraryMatching.awaitsReplacement`), and no response shape
+changes, so no installed client breaks.
+
 ### FR-4 — Turning it on stops matching. It undoes nothing.
 
 - **On.** Saving the switch on starts that library's *Scan*, exactly as if the card's *Scan* button were pressed. From

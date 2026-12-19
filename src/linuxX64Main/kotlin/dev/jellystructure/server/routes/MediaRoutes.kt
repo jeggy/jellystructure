@@ -832,6 +832,7 @@ fun Route.mediaRoutes(
                     val asset = call.request.queryParameters["asset"] ?: "poster"
                     val item = store.resolve(id)
                         ?: return@get call.respond(HttpStatusCode.NotFound)
+                    if (refuseKeptOut(call, item, configStore.current)) return@get   // DEB-9457 (FR-3)
                     val status = artwork.check(item)
                     val onDiskExists = when (asset) {
                         "poster" -> status.posterExists
@@ -926,6 +927,7 @@ fun Route.mediaRoutes(
                 val season = call.parameters["season"]?.toIntOrNull()
                     ?: return@get call.respond(HttpStatusCode.BadRequest)
                 val item = store.resolve(id) ?: return@get call.respond(HttpStatusCode.NotFound)
+                if (refuseKeptOut(call, item, configStore.current)) return@get   // DEB-9457 (FR-3)
                 val images = item.tmdbId?.let { tmdbClient.getSeasonImages(it, season) }
                 call.respond(ArtworkCandidatesResponse("poster", artwork.checkSeasonPoster(item, season), item.resolvedLanguage, mapCandidates(images?.posters ?: emptyList(), null)))
             }
@@ -1071,6 +1073,7 @@ fun Route.mediaRoutes(
                     val id = call.parameters["id"] ?: return@get call.respond(HttpStatusCode.BadRequest)
                     val epFilename = call.parameters["epFilename"] ?: return@get call.respond(HttpStatusCode.BadRequest)
                     val item = store.resolve(id) ?: return@get call.respond(HttpStatusCode.NotFound)
+                    if (refuseKeptOut(call, item, configStore.current)) return@get   // DEB-9457 (FR-3)
                     val epNum = call.request.queryParameters["ep"]?.toIntOrNull()
                     val ep = resolveStillEpisode(item, epFilename, epNum)
                         ?: return@get call.respond(HttpStatusCode.NotFound)
@@ -1702,7 +1705,8 @@ fun Route.mediaRoutes(
             val item = store.resolve(id)
                 ?: return@get call.respond(HttpStatusCode.NotFound)
             val tmdbId = item.tmdbId
-            if (tmdbId == null) {
+            // DEB-9457 (FR-3): the page calls this on every open, so a row waiting for its scan answers like a title with no TMDB id, not 409.
+            if (tmdbId == null || dev.jellystructure.media.LibraryMatching.awaitsReplacement(item, configStore.current)) {
                 call.respond(emptyList<dev.jellystructure.tmdb.TmdbLanguageCoverage>())
                 return@get
             }
@@ -2059,6 +2063,7 @@ fun Route.mediaRoutes(
             val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val filename = call.parameters["filename"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
+            if (refuseKeptOut(call, item, configStore.current)) return@post   // DEB-9457 (FR-3)
             val ep = item.episodes.firstOrNull { it.filename == filename }
                 ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("error" to "episode not found"))
             val tmdbId = item.tmdbId
