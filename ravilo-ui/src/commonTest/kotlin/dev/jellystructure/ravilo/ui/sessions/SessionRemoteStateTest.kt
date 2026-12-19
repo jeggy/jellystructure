@@ -3,6 +3,8 @@ package dev.jellystructure.ravilo.ui.sessions
 import dev.jellystructure.shared.tv.RemoteCommand
 import dev.jellystructure.shared.tv.SessionCommandEnvelope
 import dev.jellystructure.shared.tv.SessionCommandRequest
+import dev.jellystructure.shared.tv.SessionDetail
+import dev.jellystructure.shared.tv.SessionNextUp
 import dev.jellystructure.shared.tv.SessionOwner
 import dev.jellystructure.shared.tv.SessionTarget
 import dev.jellystructure.shared.tv.SessionView
@@ -45,6 +47,18 @@ class SessionRemoteStateTest {
         assertEquals(CommandFeedback.CANT_REACH, commandFeedback(1_000, 4_100, reflected = false))
         assertEquals(CommandFeedback.NONE, commandFeedback(1_000, 4_100, reflected = true))
         assertEquals(CommandFeedback.NONE, commandFeedback(null, 4_100, reflected = false))
+    }
+
+    // DEB-9341 — Watch credits is a detail-only change: the card goes, the revision stays.
+    @Test fun `the next-up card going is the reflection of Watch credits though the revision did not move`() {
+        val card = SessionNextUp(secs = 8, title = "Next", at = 1)
+        val withCard = SessionDetail(session = view(), nextUp = card)
+        val cardGone = SessionDetail(session = view())
+        assertTrue(detailReflectsPress(withCard, cardGone))
+        assertFalse(detailReflectsPress(withCard, withCard.copy(nextUp = card.copy(secs = 7))))
+        assertFalse(detailReflectsPress(cardGone, cardGone))
+        assertTrue(detailReflectsPress(cardGone, SessionDetail(session = view().copy(revision = 2))))
+        assertTrue(detailReflectsPress(null, cardGone))
     }
 
     @Test fun `the bars play-pause and next are present only when controllable`() {

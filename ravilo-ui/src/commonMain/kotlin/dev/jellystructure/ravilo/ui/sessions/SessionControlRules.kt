@@ -58,6 +58,16 @@ fun commandFeedback(sentAtMs: Long?, nowMs: Long, reflected: Boolean): CommandFe
     }
 }
 
+/**
+ * FR-R369-6, one-remote FR-14 (DEB-9341) — a press is *reflected* when the newer detail shows it: a higher revision, a moved
+ * volume, or the next-up card gone. *Watch credits* (`nextup_cancel`) moves none of the first two: the card's going is a
+ * detail-only change (no revision bump), and waiting for a revision left the press in flight for good — *Can't reach {place}*
+ * with every control greyed, and Retry (a re-fetch of the same detail) could not clear it.
+ */
+fun detailReflectsPress(before: dev.jellystructure.shared.tv.SessionDetail?, after: dev.jellystructure.shared.tv.SessionDetail): Boolean =
+    before == null || after.session.revision > before.session.revision || after.volume != before.volume ||
+        (before.nextUp != null && after.nextUp == null)
+
 /** FR-R369-5 — the bar's ⏯ and next exist only for a session the server says this app controls. */
 fun barControlsShown(view: SessionView): Boolean = view.controllable && view.state != "ended"
 

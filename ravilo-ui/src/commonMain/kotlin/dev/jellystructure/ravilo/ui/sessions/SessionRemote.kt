@@ -126,7 +126,7 @@ object SessionRemote {
         if (env.detail.session.id != _openId.value) return
         val before = _detail.value
         _detail.value = env.detail
-        if (before == null || env.detail.session.revision > before.session.revision || env.detail.volume != before.volume) _pending.value = null
+        if (detailReflectsPress(before, env.detail)) _pending.value = null
     }
 
     /** A `session_state` for the open one also reflects a press. */
