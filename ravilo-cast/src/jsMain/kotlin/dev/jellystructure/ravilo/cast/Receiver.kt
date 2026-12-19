@@ -154,6 +154,7 @@ private const val QA_HOLD_MAX_MS = 60_000L
 private const val NEXT_PREFIX = "ravilo-next:"
 /** DEB-8090 (FR-7) — how long CAF, holding the armed item, has to take it (its LOAD through the interceptor) before the receiver loads the song itself. */
 private const val ADVANCE_WAIT_MS = 1_000L
+private const val JUMP_RETRY_MS = 350L   // DEB-9422 — how long the receiver's own jump may take to reach its interceptor before the other request goes
 /** DEB-8090 — how long after an in-session change the old song's own MEDIA_FINISHED is still the old song's. */
 private const val ADVANCE_FINISH_MS = 3_000L
 /** DEB-9130 — how long a jump waits for CAF to enter the item just armed (its insert lands a few tens of ms later), and how often it looks. */
@@ -343,6 +344,8 @@ private class Receiver {
     private var armedFromItemId: Int? = null
     /** A song the receiver asked CAF's queue to jump to (next, previous, a pick); its LOAD has not come through yet. */
     private var pendingJump: Int? = null
+    private var jumpSeen = false            // DEB-9422 — the receiver's own local jump request reached its interceptor
+    private var localNextSent = false       // DEB-9422 — the jump went out as a local QUEUE_NEXT
     /** CAF did not take an in-session change (or has no queue): every change of this cast is a new load, as before. */
     private var inSessionOff = false
     private var advanceWatch: Job? = null
@@ -533,7 +536,9 @@ private class Receiver {
                     }
                 }
                 // DEB-8090 — the receiver's own jump to the song it armed (QUEUE_UPDATE with the item's id) is CAF's to carry out.
-                else if (pendingJump != null && request.type == "QUEUE_UPDATE" && request.currentItemId != null) { note("next: the jump to item ${request.currentItemId} reached the interceptor"); request }
+                else if (pendingJump != null && request.type == "QUEUE_UPDATE" && request.currentItemId != null) { jumpSeen = true; note("next: the jump to item ${request.currentItemId} reached the interceptor"); request }
+                // DEB-9422 (FR-12) — the receiver's own local QUEUE_NEXT for the item armed right after CAF's current one: the same.
+                else if (pendingJump != null && request.type == "QUEUE_NEXT" && localNextSent) { jumpSeen = true; note("next: the jump to item ${armedItemId ?: "?"} reached the interceptor (QUEUE_NEXT)"); request }
                 // DEB-9351 (FR-10) — a sender's Next for the song already armed is CAF's own move, as at a natural end; CAF answers the sender.
                 else if (senderNextToArmed(request)) request
                 else {
@@ -1635,6 +1640,29 @@ private class Receiver {
             .onFailure { note("card: setMediaInformation failed (${it.message})") }
     }
 
+    /** DEB-9422 (FR-12) — the receiver's own request to CAF to move to [itemId], local, with the media session CAF is in. */
+    private fun sendLocalJump(itemId: Int, asNext: Boolean): Boolean = runCatching {
+        val req: dynamic = js("({})")
+        if (asNext) { req.type = "QUEUE_NEXT"; localNextSent = true } else { req.type = "QUEUE_UPDATE"; req.currentItemId = itemId }
+        if (lastMediaSession != null) req.mediaSessionId = lastMediaSession   // DEB-9351 — a request for the session CAF is in
+        playerManager.sendLocalMediaRequest(req)
+    }.isSuccess
+
+    /** True when [itemId] is the item right after CAF's current one in its queue (what a QUEUE_NEXT moves to). */
+    private fun armedIsAfterCurrent(itemId: Int): Boolean {
+        val qm = queueManager() ?: return false
+        val ids = runCatching { (qm.getItems() as Array<dynamic>).map { (it.itemId as? Number)?.toInt() } }.getOrNull() ?: return false
+        val cur = runCatching { (qm.getCurrentItem()?.itemId as? Number)?.toInt() }.getOrNull() ?: return false
+        val at = ids.indexOf(cur)
+        return at >= 0 && ids.getOrNull(at + 1) == itemId
+    }
+
+    /** CAF is still on the item it was on when the jump began (the armed item has not been entered). */
+    private fun cafIsStill(): Boolean = runCatching {
+        val cur = queueManager()?.getCurrentItem()?.itemId
+        cur == null || (cur as? Number)?.toInt() == armedFromItemId || armedFromItemId == null
+    }.getOrDefault(true)
+
     /** DEB-9351 (FR-11) — what CAF says about itself when it did not move: its current item and its player state. */
     private fun cafNow(): String {
         val cur = runCatching { queueManager()?.getCurrentItem()?.itemId }.getOrNull()
@@ -1710,16 +1738,21 @@ private class Receiver {
                     return@launch
                 }
                 armedItemId = itemId
-                val ok = runCatching {
-                    val req: dynamic = js("({})")
-                    req.type = "QUEUE_UPDATE"
-                    req.currentItemId = itemId
-                    if (lastMediaSession != null) req.mediaSessionId = lastMediaSession   // DEB-9351 — a request for the session CAF is in
-                    playerManager.sendLocalMediaRequest(req)
-                }.isSuccess
+                jumpSeen = false; localNextSent = false
+                // DEB-9422 (FR-12) — the request that moves CAF: a QUEUE_NEXT when the armed item is the one right after CAF's current
+                // one (always, after an arm; it is the road a sender's Next took on the speaker), a QUEUE_UPDATE {currentItemId} otherwise.
+                // The speaker's QUEUE_UPDATE never reached the receiver's own interceptor; whichever goes first, the other follows
+                // when nothing was seen within JUMP_RETRY_MS and CAF has not moved.
+                val firstIsNext = armedIsAfterCurrent(itemId)
+                val ok = sendLocalJump(itemId, asNext = firstIsNext)
                 if (!ok) { inSessionFailed("no local request on this framework", i); return@launch }
-                delay(ADVANCE_WAIT_MS)
-                inSessionFailed("CAF did not move to the song asked for (${cafNow()})", i)
+                delay(JUMP_RETRY_MS)
+                if (pendingJump == i && !jumpSeen && cafIsStill()) {
+                    note("next: the jump to item $itemId did not reach the interceptor in ${JUMP_RETRY_MS} ms; sent as ${if (firstIsNext) "QUEUE_UPDATE" else "QUEUE_NEXT"}")
+                    if (!sendLocalJump(itemId, asNext = !firstIsNext)) { inSessionFailed("no local request on this framework", i); return@launch }
+                }
+                delay(ADVANCE_WAIT_MS - JUMP_RETRY_MS)
+                inSessionFailed("CAF did not move to the song asked for (${cafNow()}, interceptor ${if (jumpSeen) "saw" else "did not see"} the jump)", i)
             }
             return
         }

@@ -132,9 +132,13 @@ export function fakeCafInitScript() {
     sendLocalMediaRequest(req: any) {
       sim.local.push(req);
       if (!sim.on) return;
+      // DEB-9422 — the Gæsteværelse speaker never delivered the receiver's own local QUEUE_UPDATE to its interceptor, and CAF did
+      // not act on it: `dropLocal` names the request types such a model loses (`QUEUE_UPDATE`, or `QUEUE_NEXT` for the other way round).
+      if (sim.dropLocal?.includes(req.type)) return;
       const r = interceptors[req.type]?.(req);
-      if (r == null) return;
-      const target = sim.queue.find((i: any) => i.itemId === req.currentItemId);
+      if (r == null || sim.stall) return;
+      const at = sim.queue.findIndex((i: any) => i.itemId === sim.cur);
+      const target = req.type === "QUEUE_NEXT" ? sim.queue[at + 1] : sim.queue.find((i: any) => i.itemId === req.currentItemId);
       if (target) return advance(target, { endedReason: "SKIPPED" });
     },
     stop() { w.__castState = "IDLE"; },
@@ -206,6 +210,7 @@ export function fakeCafInitScript() {
   };
   w.__castSimIgnoreQueueData = () => { sim.ignoreQueueData = true; };
   w.__castSimStall = () => { sim.stall = true; };
+  w.__castSimDropLocal = (...types: string[]) => { sim.dropLocal = types; };
   w.__castSimDropMetadata = () => { sim.dropMetadata = true; };
   w.__castSimInsertDelay = (ms: number) => { sim.insertDelayMs = ms; };
   w.__castSimEnd = async () => {

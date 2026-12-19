@@ -303,3 +303,33 @@ interceptor`). A retest then says whether the local request ever arrived, instea
 **Proof.** The in-session e2e spec gains the sender's Next through CAF (one session, no new load, the reply is CAF's) and the
 stalled CAF (gave up after 1 s, one new load, the sender replied to). Whether a real CAF moves on a sender's `QUEUE_NEXT` for
 an inserted placeholder is the on-device leg: DEB-9234 step 2, on a speaker.
+
+## Amendment 2026-12-19 (c) — the receiver's own jump goes out as a QUEUE_NEXT
+
+**What the speaker did** (QA on DEB-9355 step 2, 12-19, Gæsteværelse speaker, host sender; prod `v1.83-60-g23fdfac77`; finding
+DEB-9422). A sender's `QUEUE_NEXT` for the armed song now stays in one session (FR-10 holds). A Next pressed from the Ravilo
+remote still reloaded: `next: queue items=4 current=3 armed=4 held=true (jump)`, 1 s of nothing, `next: in session gave up: CAF
+did not move to the song asked for (current=3 state=PLAYING)`, `next: new load (error)`, `mediaSessionId 1 → 2`. There was no
+`next: the jump to item <id> reached the interceptor` line, so by FR-11 the receiver's local `QUEUE_UPDATE {currentItemId}` never
+reached its own interceptor and CAF did not act on it. The request a sender sends — `QUEUE_NEXT` — is the road seen to work.
+Not measured: whether the receiver's own local `QUEUE_NEXT` reaches CAF the way a sender's does.
+
+**FR-12 (new) — which request the receiver's own jump sends.** FR-10 bullet 2 ("the receiver's own jumps … still send
+`QUEUE_UPDATE {currentItemId}`") is replaced. After the armed item is found, the receiver reads CAF's queue:
+- the armed item is the one **right after CAF's current item** (always, after an arm): the jump goes out as a local
+  `sendLocalMediaRequest({type: "QUEUE_NEXT", mediaSessionId})`. The interceptor hands a local `QUEUE_NEXT` back to CAF while a jump
+  is pending, and says `next: the jump to item <id> reached the interceptor (QUEUE_NEXT)`;
+- otherwise it goes out as the `QUEUE_UPDATE {currentItemId, mediaSessionId}` of FR-10.
+- If the interceptor has seen nothing within **350 ms** and CAF's current item has not changed, the receiver sends the **other**
+  request and says `next: the jump to item <id> did not reach the interceptor in 350 ms; sent as <type>`. The 1 s limit of FR-7
+  still counts from the first request.
+- The previous, the pick from the queue and the Mac and phone remotes use the same road (they all arm the item and jump to it).
+
+**FR-11 (amended).** The gave-up line reads `next: in session gave up: CAF did not move to the song asked for (current=<id>
+state=<state>, interceptor saw the jump | interceptor did not see the jump)` for the receiver's own jump. A sender's Next keeps
+its line.
+
+**Proof.** The in-session e2e spec gains: a speaker whose model loses a local `QUEUE_UPDATE` (the Next stays in one session through
+the `QUEUE_NEXT`, the line above is logged); one that loses the local `QUEUE_NEXT` (the `QUEUE_UPDATE` follows after 350 ms, one
+session); one that loses both (gave up after 1 s naming the interceptor, one new load). Whether the real speaker's CAF carries out
+a receiver-sent local `QUEUE_NEXT` is the on-device leg: DEB-9355 step 2 again (`cast4.py next`).

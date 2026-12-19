@@ -296,6 +296,57 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     onlyOneAtATime(calls);
   });
 
+  test("DEB-9422 (FR-12) — the receiver's own Next goes out as a local QUEUE_NEXT; a speaker that loses a local QUEUE_UPDATE still stays in session", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimDropLocal("QUEUE_UPDATE"));
+    await load(page);
+    await settle(page);
+    await command(page, { type: "next" }); await settle(page);   // A → B, the remote's Next
+    const st = await page.evaluate(() => (window as any).__castSimState());
+    expect(st.local.map((r: any) => r.type), "one local request, a QUEUE_NEXT").toEqual(["QUEUE_NEXT"]);
+    const f = await frames(page);
+    expect(new Set(f.map((x) => x.session)), "one mediaSessionId").toEqual(new Set([1]));
+    expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B"]);
+    const said = await notes(page);
+    expect(said.some((n) => /^next: the jump to item \d+ reached the interceptor \(QUEUE_NEXT\)$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.some((n) => /^next: in session song-A → song-B$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.filter((n) => n.includes("next: new load") || n.includes("gave up")), said.join("\n")).toEqual([]);
+    onlyOneAtATime(calls);
+  });
+
+  test("DEB-9422 (FR-12) — a CAF that loses the local QUEUE_NEXT is sent the QUEUE_UPDATE after 350 ms: still one session", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimDropLocal("QUEUE_NEXT"));
+    await load(page);
+    await settle(page);
+    await command(page, { type: "next" });
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B"]);
+    const st = await page.evaluate(() => (window as any).__castSimState());
+    expect(st.local.map((r: any) => r.type), "QUEUE_NEXT first, then QUEUE_UPDATE").toEqual(["QUEUE_NEXT", "QUEUE_UPDATE"]);
+    expect(new Set((await frames(page)).map((x) => x.session)), "one mediaSessionId").toEqual(new Set([1]));
+    const said = await notes(page);
+    expect(said.some((n) => /did not reach the interceptor in 350 ms; sent as QUEUE_UPDATE$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.some((n) => /^next: the jump to item \d+ reached the interceptor$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.filter((n) => n.includes("next: new load") || n.includes("gave up")), said.join("\n")).toEqual([]);
+    onlyOneAtATime(calls);
+  });
+
+  test("DEB-9422 (FR-11, FR-12) — a CAF that loses both local requests: gave up after 1 s saying the interceptor did not see the jump, one new load", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimDropLocal("QUEUE_NEXT", "QUEUE_UPDATE"));
+    await load(page);
+    await settle(page);
+    await command(page, { type: "next" });
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B"]);
+    const said = await notes(page);
+    expect(said.some((n) => /^next: in session gave up: CAF did not move to the song asked for \(current=\d+ state=\w+, interceptor did not see the jump\)$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.filter((n) => n.includes("next: new load"))).toHaveLength(1);
+    onlyOneAtATime(calls);
+  });
+
   test("DEB-9130 — an arm taken back before its insert landed leaves one armed item, not two", async ({ page }) => {
     test.setTimeout(60_000);
     await openSpeaker(page);
