@@ -122,6 +122,34 @@ Five of the eleven accounts started this month. A new viewer meets several of th
 > - Wire: the response body is unchanged; only the status on failure changes. A client too old for FR-4 already treats
 >   a non-2xx as a failure, so no installed client reads it as a result.
 
+> **Amendment, 2026-12-19 (DEB-9331).** FR-4 says which answer replaces the kept results, but not which answers may
+> not. Two seats found the gap from two sides (DEB-9156, DEB-9212), and reading the three stores found a third:
+>
+> - **The empty field's suggestions are not tied to the field.** `SearchStore` loads them on a job it does not keep, so
+>   nothing cancels them. A viewer who clears the field and types a word whose answer arrives before the suggestions'
+>   sees the word's results replaced by the suggestions, with the word still in the field. Opening the page has the
+>   same race for a few milliseconds; clearing it lasts one server round-trip.
+> - **A cancelled query writes a failure.** Each of the three stores (`SearchStore`, `SeerrSearchStore`, the music
+>   search in `MusicBrowseScreen.kt`) wraps the call in `runCatching`, which also catches the cancellation. When the
+>   viewer types while a query is in flight, the cancelled query writes *Couldn't reach the server* with Retry, and the
+>   music search writes its failed line. That shows until the next query's 250 ms wait ends, and it clears the kept
+>   results, so the next query loads under a skeleton, not over them. On the request search, clearing the field during
+>   a query can leave *Couldn't reach the server* on an empty field.
+>
+> **FR-4a — The page shows only the answer for what the field says now.**
+> - Of all the answers a search page asks for, it draws only **the answer for the field's current text**: a query's
+>   results for a query, and the suggestions for the empty field. An answer for anything else is dropped when it
+>   arrives, whether it is a success or a failure. This holds for every way the field changes: typing, *Clear*, a
+>   recent search, a genre, or *See all*.
+> - **A query that was replaced never writes anything.** It is not a failure: it draws no error, no Retry and no
+>   failed line, and it does not clear the kept results. FR-4's *"the previous results stay on screen"* holds while the
+>   viewer types over a query that is still in flight.
+> - Covers title search, request search and music search, as FR-4 does, and the Request group under title search
+>   (DEB-8433 FR-2). That group already asks on a job each new query cancels, and lets the cancellation through, so it
+>   should need no change.
+> - Nothing else changes. Same 250 ms wait, same requests, no new string, no wire change. A viewer on a fast link sees
+>   no difference; one who types over a slow answer stops seeing a flash of error or of suggestions.
+
 ### FR-5 — One toast says a change did not happen
 
 - The app's toast (today `MusicToasts` / `MusicToastHost`, reused as is) is drawn on every layout. Today the wide Ravilo
@@ -244,6 +272,9 @@ QA on a device from the board, after each slice is on prod. Danish and Faroese a
    On a phone, Back and Retry are tappable.
 4. Search with the backend stopped: *Couldn't reach the server* and Retry, never "0 results". Typing a second query
    over results keeps the first results on screen until the second answer lands.
+   *(Added 2026-12-19, DEB-9331, FR-4a)* Unit, desktop, for each of the three searches with the answers held: type a
+   query, then type over it before it answers. No error state is ever written and the first results stay. Clear the
+   field, type a word, release the word's answer, then the suggestions': the page shows the word's results.
 5. Mark watched and My List with the backend stopped: the control flips, flips back, and the toast reads *Couldn't
    reach the server. Nothing was changed.* With the backend up, other pages flip only after the answer.
 6. A Settings switch with the backend stopped goes back and toasts. The music heart with the backend stopped does not
