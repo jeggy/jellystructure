@@ -330,6 +330,15 @@ What this directive does **not** move:
 - **Devices are still QA-only** (owner decision, DEB-681). A deployment claims the prod backend and
   the Jellyfin library, never a TV or a phone.
 
+**A swap does not wait for viewers to stop** (owner, 2026-12-19, DEB-9416: *"Please make it not wait.
+Clients should be fine with a 1 minute downtime"*; applied on DEB-9420). A swap goes in once the build
+and its gates pass: CI green on the target, the publish legs done, and the image checks passed. It does not
+wait for zero playback sessions, an idle encoder or the end of an item, so the 2026-09 rule that a
+viewer needs more than 7 minutes left is retired. The budget is **about one minute of downtime per
+host**. A swap that stays down longer than that is an incident, and is reported on the deployment's
+task. The waits that protect something other than a viewer still hold: a QA claim on the prod rows,
+the scheduled scan window, and one deployment at a time.
+
 The delta is **measured, never summarised**: `git rev-list <prod sha>..<main sha>`, with the code
 commits separated from the spec commits, and `/api/health` read for what prod is
 actually running — the image tag and `/health` have both lied before.
