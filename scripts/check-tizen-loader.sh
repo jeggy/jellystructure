@@ -20,7 +20,9 @@ check_package() {
     return 1
   fi
   # DEB-9378: a `--` inside a comment made config.xml ill-formed and the package unbuildable.
-  if command -v xmllint >/dev/null && ! xmllint --noout "$dir/config.xml"; then echo "$dir/config.xml is not well-formed XML" >&2; return 1; fi
+  # Parsed with python3's expat, which the runner always has; a missing python3 fails the guard rather than skipping the check (DEB-9382).
+  command -v python3 >/dev/null || { echo "python3 is required to check config.xml is well-formed" >&2; return 1; }
+  python3 -I -c 'import sys, xml.dom.minidom as m; m.parse(sys.argv[1])' "$dir/config.xml" 2>/dev/null || { echo "$dir/config.xml is not well-formed XML" >&2; return 1; }
   grep -q 'src="loader.js"' "$dir/loader.html" || { echo "$dir/loader.html does not load loader.js" >&2; return 1; }
   [[ -s $dir/loader.js ]] || { echo "$dir/loader.js is missing" >&2; return 1; }
   [[ -s $dir/index.html ]] || { echo "$dir/index.html (the packed build's page) is missing" >&2; return 1; }
