@@ -94,7 +94,7 @@ object SessionRemote {
     private fun refreshMirror() {
         val id = _mirrorId.value ?: return
         val a = api ?: return
-        scope.launch { runCatching { a.playbackSessionDetail(id) }.getOrNull()?.let { if (_mirrorId.value == id) _mirrorDetail.value = it } }
+        scope.launch { detailOrLog(a, id, "mirror")?.let { if (_mirrorId.value == id) _mirrorDetail.value = it } }
     }
 
     /** The socket opened again: re-attach and re-fetch (review item 13 — a controller off screen had no socket), and
@@ -118,8 +118,14 @@ object SessionRemote {
     fun refresh() {
         val id = _openId.value ?: return
         val a = api ?: return
-        scope.launch { runCatching { a.playbackSessionDetail(id) }.getOrNull()?.let { if (_openId.value == id) _detail.value = it } }
+        scope.launch { detailOrLog(a, id, "open")?.let { if (_openId.value == id) _detail.value = it } }
     }
+
+    /** The session's detail, or null with the reason in the session log (a failed GET used to leave no trace at all, DEB-9342). */
+    private suspend fun detailOrLog(a: TvApiClient, id: String, what: String): SessionDetail? =
+        runCatching { a.playbackSessionDetail(id) }
+            .onFailure { dev.jellystructure.ravilo.ui.seams.sessionLog("remote: detail of $id ($what) failed: ${it::class.simpleName}: ${it.message?.take(160)}") }
+            .getOrNull()
 
     fun onDetail(env: SessionDetailEnvelope) {
         if (env.detail.session.id == _mirrorId.value) _mirrorDetail.value = env.detail
