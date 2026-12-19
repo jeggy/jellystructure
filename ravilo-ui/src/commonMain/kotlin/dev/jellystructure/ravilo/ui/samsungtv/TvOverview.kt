@@ -41,9 +41,15 @@ data class TvCard(
     /** An Approved row no release covers yet: *Comes with the next Ravilo release* replaces *Latest*. */
     val nextRelease: Boolean get() = request?.state == "APPROVED"
 
-    private val latest: RaviloVersion? get() = if (request?.state == "READY") RaviloVersion.parse(request.readyFromRelease) else null
+    /** DEB-9203 (FR-12) — the row's `package_version`, when a Ready row carries one: the TV's `:8001` version is then a package version, and is compared with it. */
+    private val packageLatest: RaviloVersion? get() = if (request?.state == "READY") RaviloVersion.parse(request.packageVersion) else null
 
-    /** FR-10 item 3 — the row's `ready_from_release`, set by the server to the newest release covering the TV. */
+    /** True when the card compares packages: both lines read *Package 2.0* and the button reads *Update*, with no number. */
+    val packaged: Boolean get() = packageLatest != null
+
+    private val latest: RaviloVersion? get() = packageLatest ?: if (request?.state == "READY") RaviloVersion.parse(request.readyFromRelease) else null
+
+    /** FR-10 item 3 — the row's `package_version`, else its `ready_from_release`, set by the server to the newest release covering the TV. */
     val latestText: String? get() = if (request?.state == "READY") (latest?.toString() ?: request.readyFromRelease?.takeIf { it.isNotBlank() }) else null
 
     val action: CardAction get() = when (request?.state) {

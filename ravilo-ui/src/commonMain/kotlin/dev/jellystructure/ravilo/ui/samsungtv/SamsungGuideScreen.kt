@@ -668,11 +668,11 @@ private fun Versions(card: TvCard, scanning: Boolean) {
     Spacer(Modifier.height(12.dp))
     if (scanning) VersionRow("samsungtv.ov.on_tv") { Box(Modifier.size(width = 54.dp, height = 11.dp).background(colors.fg.copy(alpha = 0.14f), RoundedCornerShape(6.dp))) }
     else if (card.tv != null) when (val on = card.onTv) {
-        is InstalledRavilo.Version -> VersionRow("samsungtv.ov.on_tv") { VersionValue(on.version.toString()) }
+        is InstalledRavilo.Version -> VersionRow("samsungtv.ov.on_tv") { VersionValue(if (card.packaged) str("samsungtv.ov.package", mapOf("v" to on.version.toString())) else on.version.toString()) }
         InstalledRavilo.NotInstalled -> VersionRow("samsungtv.ov.on_tv") { VersionValue(str("samsungtv.ov.not_installed"), word = true) }
         else -> VersionRow("samsungtv.ov.on_tv") { VersionValue(str("samsungtv.ov.unknown"), dim = true) }
     }
-    card.latestText?.let { latest -> Spacer(Modifier.height(3.dp)); VersionRow("samsungtv.ov.latest") { VersionValue(latest, hi = card.action == CardAction.UPDATE) } }
+    card.latestText?.let { latest -> Spacer(Modifier.height(3.dp)); VersionRow("samsungtv.ov.latest") { VersionValue(if (card.packaged) str("samsungtv.ov.package", mapOf("v" to latest)) else latest, hi = card.action == CardAction.UPDATE) } }
     if (card.nextRelease) Text(str("samsungtv.ov.next_release"), color = colors.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp, fontFamily = Sora, modifier = Modifier.padding(top = 6.dp))
 }
 
@@ -702,7 +702,7 @@ private fun CardAction(card: TvCard, guide: SamsungGuide) {
         CardAction.INSTALL, CardAction.UPDATE -> {
             Spacer(Modifier.height(14.dp))
             GuideButton(
-                if (card.action == CardAction.UPDATE) str("samsungtv.ov.update_to", mapOf("v" to card.latestText.orEmpty())) else str("samsungtv.ready.cta"),
+                if (card.action == CardAction.UPDATE) (if (card.packaged) str("samsungtv.ov.update") else str("samsungtv.ov.update_to", mapOf("v" to card.latestText.orEmpty()))) else str("samsungtv.ready.cta"),
                 busy = false, onClick = { guide.install(card) },
                 modifier = Modifier.testTag(SAMSUNG_CARD_ACTION_TAG),
             )

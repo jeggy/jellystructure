@@ -339,6 +339,25 @@ class GuideTest {
         assertEquals(CardAction.UPDATE, card.action)
     }
 
+    @Test fun theOverviewComparesThePackageWhenTheRowCarriesIt() = runTest {
+        val (_, ov) = opened(Phone(), row("READY", duid, wgt).copy(readyFromRelease = "v1.71", packageVersion = "2.0.0"))
+        val card = ov.cards.single()
+        assertEquals(InstalledRavilo.Version(RaviloVersion(1, 70)), card.onTv); assertTrue(card.packaged); assertEquals("2.0", card.latestText)
+        assertEquals(CardAction.UPDATE, card.action)
+    }
+
+    @Test fun whenTheTvDoesNotKnowThePackageThisPhoneInstalledForThatDuidIsUsed() = runTest {
+        val phone = Phone().also { it.app = TvAppReply(200, "{}"); it.tags[duid] = "2.0.0" }
+        val (_, ov) = opened(phone, row("READY", duid, wgt).copy(readyFromRelease = "v1.71", packageVersion = "2.0.0"))
+        assertEquals(InstalledRavilo.Version(RaviloVersion(2, 0)), ov.cards.single().onTv); assertEquals(CardAction.UP_TO_DATE, ov.cards.single().action)
+    }
+
+    @Test fun anInstallRemembersThePackageVersionWhenTheRowHasOne() = runTest {
+        val phone = Phone(); val (g, ov) = opened(phone, row("READY", duid, wgt).copy(readyFromRelease = "v1.71", packageVersion = "2.0.0"))
+        g.install(ov.cards.single()); advanceUntilIdle()
+        assertIs<GuideScreen.Done>(g.screen.value); assertEquals("2.0.0", phone.tags[duid])
+    }
+
     @Test fun whenTheTvDoesNotKnowTheLocalTagForThatDuidIsUsed() = runTest {
         val phone = Phone().also { it.app = TvAppReply(200, "{}"); it.tags[duid] = "v1.71" }
         val (_, ov) = opened(phone, row("READY", duid, wgt).copy(readyFromRelease = "v1.71"))

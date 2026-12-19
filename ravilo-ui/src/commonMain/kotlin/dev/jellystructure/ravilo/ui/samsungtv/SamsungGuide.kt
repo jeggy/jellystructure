@@ -389,8 +389,8 @@ class SamsungGuide(
             }
             if (problem != null) { _screen.value = problem; return }
         }
-        // FR-11 — what this phone installed is the version to show when the TV's own answer is not known.
-        r.readyFromRelease?.let { platform.rememberInstalledTag(r.duid, it) }
+        // FR-11 — what this phone installed is the version to show when the TV's own answer is not known: the package's, when the row carried one (FR-12).
+        (r.packageVersion ?: r.readyFromRelease)?.let { platform.rememberInstalledTag(r.duid, it) }
         _screen.value = GuideScreen.Done(r)
     }
 
