@@ -7,9 +7,11 @@ Task: DEB-9243
 
 The owner's conditions, from the task:
 - The items show in the admin and in Ravilo like everything else.
-- **Access follows the item's Jellyfin tags.** The owner manages those tags as user access control. jellystructure never
-  adds, infers or rewrites a tag on these items, and an untagged item stays visible only to viewers who see the whole
-  library.
+- **Access follows the item's tags.** The owner uses those tags as user access control. Nothing adds or infers a tag on
+  these items by itself, and an untagged item stays visible only to viewers who see the whole library.
+- **The owner keeps the tags in jellystructure**, as for every other title (owner, DEB-9243, 2026-12-18: *"Jellystructure
+  should maintain tags. I maintain tags in Jellystructure. Jellyfin reads the tags from the nfo files written by
+  jellyfin or Jellystructure (most often Jellystructure)"*). So Key Invariant 6 holds unchanged for home videos (FR-6).
 - **No TMDB requirement.** These items are personal and local one-offs that TMDB does not have. Their NFOs carry
   official text or nothing. An item with no provider id is not "broken", and nothing fetches or invents metadata for it.
 - The three existing kinds are unchanged, and a full scan still completes.
@@ -20,8 +22,8 @@ The owner's conditions, from the task:
   client change. The wire carries these items as films (FR-3).
 - **Builds on:** Phase 181 (the id sweep, FR-181-1/1a), DEB-2518 (tag filter on every surface), Phase 142
   (`MediaItem.visibleTo`), R319 (the wire baseline).
-- **Needs a constitution ruling before the build:** FR-6 makes home videos an exception to Key Invariant 6. See *Open
-  question* below.
+- **Constitution:** no change. Key Invariant 6 applies to home videos as written. The first draft of this spec
+  (`c0669c9ad`) made them an exception. The owner's answer above withdrew that.
 - **Restores in passing:** the Phase 181 id sweep never reads `MusicVideo`, so every music video is recorded as
   `jellyfin_missing` on its History tab every Library cycle (FR-181-1a only meant titles Jellyfin has dropped). FR-2
   changes that query line anyway.
@@ -49,7 +51,7 @@ The owner's conditions, from the task:
     flag it.
   - A TMDB re-pull replaces every non-jellystructure tag with TMDB keywords (`mergeRepullTags`). That is a tag rewrite.
   - `FilterTagCheck` compares our tags with `getItemIdsByTag`, which does not read `Video`. It would report every tagged
-    home video as different and offer *Save to Jellyfin*, which writes an NFO.
+    home video as different, and its *Save to Jellyfin* would write a whole film NFO over the owner's.
   - Recommendations take every visible item with no kind filter. The AI re-rank, the themes job, the suggestions agent
     and support send title, year, genres and synopsis to the model.
 - **What already fits:** `visibleTo(device)` (library grant AND the tag policy, from Jellyfin's `AllowedTags` and
@@ -129,8 +131,9 @@ unchanged.
 - **Poster:** Jellyfin's own `Primary` image, served through the existing `/api/tv/image/{id}/poster` route and its
   cache, the way music and audiobook covers already are. When Jellyfin has none, Ravilo shows the same plain card it
   shows for any film without a poster. Backdrop and logo are the same rule (Jellyfin `Backdrop`, else none).
-- **jellystructure writes nothing for a home video:** no NFO, no artwork file, no `<lockdata>`, no item refresh with
-  `FullRefresh` or `ReplaceAllMetadata`. The pipeline steps `pull_tmdb`, `fetch_artwork`, `write_nfo`, `sync_jellyfin`,
+- **jellystructure writes nothing else for a home video.** The one write is FR-6's tags-only NFO write, on the
+  operator's *Save to Jellyfin*. There is no film NFO, no artwork file, no `<lockdata>`, and no refresh with
+  `ReplaceAllMetadata`. The pipeline steps `pull_tmdb`, `fetch_artwork`, `write_nfo`, `sync_jellyfin`,
   `detect_drift` (and its reassert), `rescan_arr`, `prewarm_subtitles` and `detect_segments` skip `HOME_VIDEO`, the
   way several already skip `MUSIC_VIDEO`. So do Bazarr, arr, acquisition, the seeding guard and IMDb sync.
 - **Unchanged:** the file checks (verify, lengths, subtitles, A/V sync) are read-only, so they include home videos
@@ -147,37 +150,64 @@ unchanged.
 - A row with no `libraryId` is shown to no restricted viewer. That is today's fail-closed rule, and FR-1 guarantees the
   id.
 
-### FR-6 — jellystructure never adds, infers or rewrites a tag on a home video
+### FR-6 — Tags: the owner sets them in the admin, and *Save to Jellyfin* writes only the tags
 
-- **On every read path** (full scan, the sweep, realtime ingest, *Re-pull from Jellyfin*), the row's tags are
-  **exactly** the Jellyfin item's `Tags`, in Jellyfin's order. Nothing is merged in from the previous row, including a
-  tag named in `js-tags.json`. (See *Open question*: this is the exception to Key Invariant 6.)
-- **No write path:**
-  - The admin's tag editor is read-only on a home video. It shows the tags with the line *Tags on home videos are set
-    in Jellyfin*, and the tag-edit route refuses `HOME_VIDEO` with 409.
-  - No TMDB re-pull exists for it (FR-4).
-  - `FilterTagCheck` leaves home videos out of both sides. Their tags cannot differ from Jellyfin's, and *Save to
-    Jellyfin* must never write for one.
-  - No tag carrier touches them. `MusicTagSync`, the Lidarr tag and any future automatic tagger select by their own
-    kinds.
-  - `updateItemTags` and the NFO `<tag>` writer are never called for a `HOME_VIDEO`.
-- **Tag scope:** `TagScope` gains no home-video group, since no jellystructure tag can be assigned to one.
+The owner keeps a home video's tags in jellystructure, as for a film. Jellyfin reads them from the NFO.
+
+- **Where tags come from.**
+  - Key Invariant 6 applies unchanged. A full scan sets `item.tags` = Jellyfin `Tags` + the row's existing
+    jellystructure tags. *Re-pull from Jellyfin* is additive.
+  - There is no TMDB re-pull for a home video (FR-4), so no TMDB keyword ever becomes one of its tags.
+  - The admin's tag editor works on a home video exactly as on a film. Its scope group is the films' group:
+    `TagScope.groupOf(HOME_VIDEO)` = `MOVIE`, so a tag scoped to films applies and `TagScope.KEYS` gains nothing.
+- **Nothing adds a tag on its own.** Only two things change a home video's tags: the operator's edit in the admin and
+  Jellyfin's own `Tags` on a scan. Specifically:
+  - no tagger, no inference (language, library, path or genre → tag), and no AI;
+  - `MusicTagSync`, the Lidarr tag and any future automatic tagger select by their own kinds and never reach
+    `HOME_VIDEO`.
+
+  (Owner, DEB-9243, 2026-12-19: an AI agent had put the Faroese tag on titles without telling him. *"Its me (via
+  Jellystructure) or via pull tmdb that sets tags."* The same holds for every agent seat working on the library, not
+  only the product. A seat never edits a title's tags.)
+- ***Save to Jellyfin* writes the tags, and only the tags.** This covers the title page's button and `FilterTagCheck`'s
+  *Save to Jellyfin*, which now include home videos (with `Video` in `getItemIdsByTag`, FR-2).
+  - **Which file.** The NFO Jellyfin reads for that video:
+    - `<file name without extension>.nfo` beside the file when it exists;
+    - else `movie.nfo` in the folder, when the video is the only video file in that folder and `movie.nfo` exists;
+    - else a new `<file name without extension>.nfo`.
+
+    The engineer confirms this order against the running Jellyfin's `Video` NFO lookup before building, and the spec
+    follows whatever it finds. A shared `movie.nfo` beside several videos is never written.
+  - **What changes.** In an existing NFO, every `<tag>` element is replaced by the row's tags, in the row's order.
+    Every other byte is kept exactly as it was: the root element, the owner's official text, empty elements,
+    comments, unknown elements and their order.
+  - **What is never added.** No title, overview, year, provider id, artwork reference, `<lockdata>` or any other field.
+  - **A new NFO** holds the root element Jellyfin's `Video` NFO reader accepts, with the `<tag>` elements and nothing
+    else.
+  - **How it is written.** The write is streamed and atomic (`.tmp` + `rename()`, Key Invariant 3). It is followed by
+    the same refresh a film's save triggers, without `ReplaceAllMetadata`, so Jellyfin re-reads the NFO it was given.
+  - **No other write.** `updateItemTags` (the `/Items/{id}` POST music uses) is not used for a home video, and the
+    pipeline's `write_nfo`, `sync_jellyfin` and `detect_drift` reassert still skip it (FR-4).
 - **The test** (`HomeVideoTagsTest`, `linuxX64Test`):
-  - A home video whose Jellyfin tags are `[a]`, with `a` and `b` both jellystructure tags and the previous row holding
-    `[a, b]`, rescans to exactly `[a]`.
-  - With Jellyfin tags `[]`, the row has none, and a device with `allowedTags = [a]` does not see it while an
-    unrestricted device does.
-  - With Jellyfin tags `[c]` and a device with `blockedTags = [c]`, the device does not see it.
-  - The tag-edit route answers 409.
-  - `FilterTagCheck` reports nothing for it.
-  - No NFO, `updateItemTags` or TMDB call is made during any of the above (fakes record calls).
+  - **Tags-only write.** An NFO fixture with an official title, an empty `<plot/>`, a comment, an unknown element and
+    `<tag>a</tag>` is saved after the admin sets the tags to `[a, b]`. Afterwards the file is byte-identical except
+    that its `<tag>` lines are `a`, `b`. Saving `[]` removes the `<tag>` lines and changes nothing else.
+  - **New NFO.** With no NFO present, saving `[a]` creates `<name>.nfo` holding only the root element and `<tag>a</tag>`.
+  - **Shared `movie.nfo`.** With two videos in one folder and a `movie.nfo`, saving either never writes `movie.nfo`.
+  - **Invariant 6.** A rescan where Jellyfin reports `[]` and the row holds jellystructure tag `a` keeps `[a]`. A
+    non-jellystructure tag that Jellyfin dropped is dropped.
+  - **Nothing automatic.** A full scan and a full pipeline run over a home video with Jellyfin tags `[]` leave its tags
+    `[]`.
+  - **Access.** Untagged: a device with `allowedTags = [a]` does not see it, and an unrestricted device does. Tagged
+    `[c]` with a device that has `blockedTags = [c]`: hidden.
+  - **No stray calls.** Fakes record no TMDB call, no artwork write and no `updateItemTags` anywhere above.
 
 ### FR-7 — No provider id is not a fault
 
 A home video:
 - never counts toward the no-match webhook;
-- never shows *No TMDB match*, *Find / fix match*, or the NFO button's *No TMDB match* reason (the NFO and *Save to
-  Jellyfin* actions are simply absent, FR-4);
+- never shows *No TMDB match* or *Find / fix match*. Its NFO button is *Save to Jellyfin*, enabled, and writes the tags
+  only (FR-6). It is never disabled with the *No TMDB match* reason;
 - is never in the *attention* filter or the Triage dock, for any reason (no poster file, untagged tracks, missing
   overview);
 - is never picked by any "missing" sweep.
@@ -209,25 +239,14 @@ explicit press (Key Invariant 1), as for a film.
   `HomeFeedService`, `BrowseService`, `FilterTagCheck` and recommendation suites pass unchanged, and the TV wire
   baseline does not change.
 
-## Open question (for Tróndur, before the build)
-
-**FR-6 contradicts Key Invariant 6** (*tags defined in `js_tags` are always preserved on every path*). On a home video,
-a jellystructure tag can only have come from Jellyfin, because FR-6 makes the admin's editor read-only. If the owner
-removes the household's tag in Jellyfin to hide a video from filtered viewers, the invariant would keep it here. Ravilo
-would then list the video to those viewers (title and poster) and Jellyfin would refuse the stream. That is the opposite
-of *access follows the item's Jellyfin tags*.
-
-**Recommended:** add a one-line exception to invariant 6 for `HOME_VIDEO` (*its tags are exactly Jellyfin's; nothing
-here assigns them*). The alternative is to keep the invariant and accept that a tag removed in Jellyfin lingers in Ravilo
-until a manual fix. That breaks the owner's condition.
-
 ## Acceptance
 
 1. **Scan.** A full scan with a `homevideos` library holding `Video` items indexes each as `HOME_VIDEO` with its
    `libraryId`. The scan completes, and the counts of the other three kinds are unchanged. On prod after the deploy,
    item `b5cb2c54bcf1e5dca08270e6bead6f3b` is in the admin's Library under **Home videos**.
-2. **Nothing matched or written.** During that scan and a full pipeline run, the fakes record no TMDB call, no NFO
-   write, no artwork write, no `updateItemTags` and no `FullRefresh` for a home video (`HomeVideoPipelineTest`).
+2. **Nothing matched or written by itself.** During that scan and a full pipeline run, the fakes record no TMDB call,
+   no NFO write, no artwork write and no `updateItemTags` for a home video (`HomeVideoPipelineTest`). The only NFO
+   write is the operator's *Save to Jellyfin* (FR-6).
 3. **Metadata.** A home video whose Jellyfin item has `Overview = ""` has no overview anywhere, admin or Ravilo. One
    with official text shows that text verbatim.
 4. **Tags.** `HomeVideoTagsTest` (FR-6) passes.
@@ -236,14 +255,15 @@ until a manual fix. That breaks the owner's condition.
 6. **Sweep.** `computeLibraryDiff` reports a missing `Video` id as missing, and neither a held home video nor a held
    music video as stale while Jellyfin still lists it (`LibrarySweepTest`).
 7. **On a device (QA queue).** A viewer who sees the whole library finds the acceptance item under Films on one Ravilo
-   client and plays it start to finish. A viewer whose only allowed tag is the household's does not see it, unless the
-   item carries that tag in Jellyfin.
+   client and plays it start to finish. A viewer whose only allowed tag is the household's does not see it while the
+   item is untagged. QA does not add the tag to test the other half. Tags are the owner's (FR-6), so that half is
+   proven by `HomeVideoTagsTest`.
 8. **No title in the repository.** Tests use stand-in names (*Video V1*, tags *a*/*b*/*c*). Items are named by Jellyfin
    id only.
 
 ## Build order
 
-One build piece for one engineer, **not junior-ready** (a new model kind across about 40 sites, and the access-control
-FR): FR-1 to FR-10 together, after the open question is answered. Then the deploy (Viti, the tick it lands; the prod
+One build piece for one engineer, **not junior-ready** (a new model kind across about 40 sites, the access-control FR,
+and a new tags-only NFO writer): FR-1 to FR-10 together. Then the deploy (Viti, the tick it lands; the prod
 library mapping must have `local_path` set, since `scanItem` drops a library with a blank one), then acceptance 7 on
 the QA queue.

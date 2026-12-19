@@ -187,3 +187,56 @@ old phone offers no update. That is right for every package up to the next packa
 4. **The phone's overview:** FR-12's phone half.
 
 Pieces 2 to 4 are blocked by 1. Piece 3 is blocked by 2. Piece 4 can follow 2.
+
+## Amendment 2026-12-19 (DEB-9213) — what the probe showed
+
+FR-10's probe ran on the lab's Tizen 3.0 and 5.0 emulators (QA row DEB-9253). 10.0 did not run, because it takes
+only a Samsung-signed package and the seat that ran the row could not sign it.
+
+| FR-10 | 3.0 (Chromium 47) | 5.0 | 10.0 |
+|---|---|---|---|
+| (1) code run inside the packaged document sees `tizen` and `webapis.avplay` | yes, all four ways | yes, all four ways, and code fetched over HTTPS runs | open |
+| (2) a build's markup and CSS put into it render as the packed build | yes, 144 elements equal | yes | open |
+| (3) IndexedDB keeps 3 MB across an app restart, a kill and a TV power-off | yes, read in 125–190 ms | yes, 40–55 ms | open |
+| (4) still installed and launches with the clock past the certificate's `notAfter` | yes | yes | open |
+
+**FR-1 holds.** The probe ran code by `script.text`, `new Function`, indirect `eval` and `script.src`. In each case
+the code saw `tizen`, `webapis` and `webapis.avplay`, including after the document had been swapped. Which of the four
+the loader uses is Sjúrður's choice. The build's `ravilo-screen.js` parses on both engines. On 5.0 an ES2015 bundle
+(the receiver's, not the screen build) threw a `SyntaxError` when run as text, and ran when loaded by `script.src`.
+**The CSS goes in as `<style>` text, never as a `<link>` to a fetched file,** so that `url(fonts/…)` still resolves
+against the package. That is the form the probe rendered, and FR-1 now says so.
+
+**Tizen 3.0 can't reach the server, and fixing that is not this spec's job.** Every HTTPS request from the 3.0 emulator failed, XHR and
+`script.src` alike, so it is not CORS. It is the known gap in `ravilo-on-a-samsung-tv-is-a-full-app.md` (the
+DEB-6206 and DEB-6502 amendments). The emulator's 2017 trust store lacks ISRG Root X1, which the prod chain needs, so
+the packed build can't reach prod from that emulator either. On a set without that root, FR-6's check fails
+quietly and FR-4 runs the packed build. The loader changes nothing for a TV that the server already cannot reach. No
+QA row measures the cause again, and this spec changes no certificate. A server-side certificate change stays the
+owner's question, raised only on a viewer's report, as the DEB-6502 amendment says.
+
+**FR-9's certificate rule waits on 10.0.** Neither emulator stopped the app on an expired certificate. The lab
+author certificate's `notAfter` (2027-01-01) was passed, and the distributor certificate had already expired in 2022
+when the package was installed. So on 3.0 and 5.0 a renewed certificate is no reason to raise the package version.
+10.0 runs the real Samsung chain (2027-09-18 author, 2027-11-29 distributor) and decides it:
+- if the app still launches past both dates, FR-9's sentence on renewed certificates is void;
+- if it stops, the sentence stands.
+
+A physical set's own answer can't be read in the lab. Per DEB-6502 the check closes on what the lab showed, and a
+viewer's report reopens it.
+
+**FR-2, amended: `/screen/**` admits the package's origin.** The shared CORS policy (`CorsPolicy.kt`) admits
+`Origin: null` and `file://` only under `/api/tv` and `/api/remote`. Prod answers `Origin: null` on `/cast/` with 403.
+A packaged widget's request carries `null` (5.0, measured on DEB-4721) or `file://`. In the probe, 5.0's XHR to
+`/cast/` answered 200, so what each engine sends is not settled, and admitting both covers either case:
+- `/screen/**` admits both origins, for `GET` only and without credentials;
+- this is safe because the route is public, read-only and reads no cookie, the same reasoning that already admits
+  `null` over `/api/remote`;
+- `:linuxX64Test` gains one case: `GET /screen/manifest.json` with `Origin: null`, and with `Origin: file://`,
+  answers 200 with the allow header.
+
+**Wire:** nothing beyond FR-2's new route.
+
+**Build order, amended.** Nothing in piece 2 (server and CI) depends on an engine, so it no longer waits for the
+probe. Piece 4 follows piece 2 only. Piece 3 (the loader) still waits for the probe's task, which closes when 10.0
+has answered (1) and (2). If either fails on 10.0, the spec comes back to Bárður, as FR-10 says.
