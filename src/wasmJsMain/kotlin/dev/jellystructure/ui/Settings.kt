@@ -758,6 +758,9 @@ ${aiSectionHtml()}
 
     scope.launch {
         val response = ConfigApi.get()
+        // DEB-9469 — populateForm launches the no-match-series fetch on settingsScope, which attachListeners used to set only afterwards,
+        // so on a fresh page load that launch was a silent no-op.
+        settingsScope = scope
         if (response != null) populateForm(response)
         installLanguagePickerById("fallback-language")
         attachListeners(scope)
