@@ -314,6 +314,10 @@ Details FR-1 and FR-3 to FR-8 left to the build, fixed while building it. None c
   server's build. The loader reads that page and puts its body markup, its stylesheet (as `<style>` text) and its scripts, in document
   order, into `loader.html`. The CI test stack still opens `index.html` directly, which is the *no `window.raviloLoader`* case FR-3 asks
   a build to run in. `scripts/check-tizen-loader.sh` fails a `<content src>` that is remote or is not `loader.html`.
+- **Scripts run as an inline `<script>` (`script.text`, the probe's way), or as an indirect `eval` where the page forbids inline scripts.**
+  The loader tries one tiny inline script first and falls back when it did not run. A packaged widget has no CSP, so a TV takes the
+  first path. The CI test stack's static server sends `script-src 'self' 'unsafe-eval'` and takes the second, so the e2e spec runs the same loader
+  there. `ravilo-screen-loader.spec.ts` proved it: the first push of this piece failed every test in CI for this reason alone.
 - **One path for both builds.** The packed build is read by XHR from the package and run as text, exactly as a cached one is read from
   IndexedDB. FR-5's +100 ms budget is measured on that path, on the QA row.
 - **`window.raviloLoader` has one member beyond FR-3's table, `reloadDue(hiddenMs, playerOpen)`**, FR-7's rule (30 minutes, a build
@@ -329,6 +333,8 @@ Details FR-1 and FR-3 to FR-8 left to the build, fixed while building it. None c
   rule on the app becoming visible.
 - **The package version** is read from `tizen.application.getCurrentApplication().appInfo.version`, or from `config.xml` by XHR when
   that answers nothing. About shows it as `MAJOR.MINOR` once it is known.
+- **The first package that ships is 2.1.0.** The loader changed after the commit that introduced it (the CSP fallback above), and FR-9's check
+  asks for a raised version in any commit that changes `loader.js`. 2.0.0 was never released, so no TV holds it; 2.1.0 is still above every 1.x.
 - **FR-9's check.** `check-tizen-assets.sh --version-bump` lets the commit that introduces `loader.js` ship as `2.0.0`, since `2.0.0` is
   the loader's first version; every later change to the package raises it as FR-9 says.
 - **The Samsung update line** (`an-old-app-quietly-says-an-update-exists.md` FR-11, amended 2026-12-18) shows when there is no loader,

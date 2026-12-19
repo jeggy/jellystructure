@@ -248,7 +248,21 @@
     if (v === 'bad') fail('no booted() in ' + WATCHDOG_MS + ' ms');
   }
 
-  function runScript(code) {
+  /** Whether an inline <script> runs here. A page under a CSP with no 'unsafe-inline' (the CI test stack's static server) drops it without an error. */
+  function inlineScriptsRun() {
+    window.__ravilo_loader_inline = 0;
+    var s = document.createElement('script');
+    s.text = 'window.__ravilo_loader_inline = 1;';
+    document.head.appendChild(s);
+    document.head.removeChild(s);
+    var ran = window.__ravilo_loader_inline === 1;
+    try { delete window.__ravilo_loader_inline; } catch (e) { window.__ravilo_loader_inline = undefined; }
+    return ran;
+  }
+
+  /** The build's script as an inline <script> (the way the probe ran it on 3.0 and 5.0); where the page forbids that, as an indirect eval, which runs as global code the same way. */
+  function runScript(code, inline) {
+    if (!inline) { (0, eval)(code); return; }   // eslint-disable-line no-eval
     var s = document.createElement('script');
     s.text = code;
     document.head.appendChild(s);
@@ -283,7 +297,8 @@
     var nodes = Array.prototype.slice.call(body.childNodes);
     for (var m = 0; m < nodes.length; m++) document.body.insertBefore(document.importNode(nodes[m], true), anchor);
     var wasComplete = document.readyState === 'complete';
-    for (var n = 0; n < codes.length; n++) runScript(codes[n]);
+    var canInline = inlineScriptsRun();
+    for (var n = 0; n < codes.length; n++) runScript(codes[n], canInline);
     // The build's main() waits for `load`; when the document finished loading while the build was being read, that event is already gone.
     if (wasComplete) window.dispatchEvent(new Event('load'));
   }

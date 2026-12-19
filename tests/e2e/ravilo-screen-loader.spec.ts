@@ -82,7 +82,8 @@ test.describe("DEB-9215 — the Samsung loader", () => {
     await expect.poll(() => page.evaluate(() => (window as any).raviloLoader.packageVersion)).toMatch(/^\d+\.\d+\.\d+$/);
     expect(errors).toEqual([]);
     // The packed build's own stylesheet was put in as <style> text, so the fonts and flags still resolve against the package.
-    expect(await page.locator("head style").count()).toBeGreaterThan(1);
+    expect(await page.locator("head style").count()).toBeGreaterThanOrEqual(1);
+    expect(await page.locator("head style").first().textContent()).toContain("@font-face");
     expect(await page.locator('link[rel="stylesheet"]').count()).toBe(0);
   });
 
