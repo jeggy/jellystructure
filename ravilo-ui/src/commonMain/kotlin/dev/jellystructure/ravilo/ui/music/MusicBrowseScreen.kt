@@ -189,6 +189,8 @@ internal fun reloadFailedBrowseLoaders(lists: Collection<MusicPagedList>, genres
 
 /** R321 (FR-R321-6) — Browse = the library + search: lists per chip and sort, the genre drill-in, and the query. */
 class MusicBrowseStore(private val api: TvApiClient, private val snapshots: UserMusicSnapshots? = null) {
+    /** The music search's call; a test replaces it. */
+    internal var searchMusic: suspend (String) -> MusicSearch = { q -> api.searchMusic(q) }
     /** DEB-4091 (FR-5) — read once, when the store is created on a cold start; each list seeds from it only on a matching sort. */
     private val saved = snapshots?.load()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -224,8 +226,15 @@ class MusicBrowseStore(private val api: TvApiClient, private val snapshots: User
         if (q.isBlank()) { _results.value = null; return }
         searchJob = scope.launch {
             delay(250)
-            _results.value = runCatching { Load.Ready(api.searchMusic(q)) }
-                .getOrElse { searchFailure = it; Load.Failed }
+            // DEB-5835 (FR-4a) — a replaced query is not a failure and writes nothing.
+            val answer = try {
+                Load.Ready(searchMusic(q))
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                searchFailure = t; Load.Failed
+            }
+            if (q == query.value) _results.value = answer
         }
     }
     /** DEB-8544 (FR-8) — a sort the chip no longer offers (Artists ▸ *Year*) reads as the one the server answered for it. */

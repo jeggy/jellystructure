@@ -334,7 +334,8 @@ class SearchStore internal constructor(
     // grid scrolled back to the top) instead of on the tile that was pressed.
     internal val returnTarget = SearchReturnTarget()
 
-    private var lastQuery = ""
+    // DEB-5835 (FR-4a) — written from the UI thread, read from the answer's coroutine on Dispatchers.Default.
+    @kotlin.concurrent.Volatile private var lastQuery = ""
 
     /** DEB-5835 (FR-4) — Retry on a failed search asks the same query again. */
     fun retry() = onQuery(lastQuery)
@@ -345,7 +346,7 @@ class SearchStore internal constructor(
         debounceJob?.cancel()
         if (query.isBlank()) {
             requestJob?.cancel(); _request.value = RequestGroup.Off
-            scope.launch { loadSuggestions() }
+            debounceJob = scope.launch { loadSuggestions() }
             return
         }
         debounceJob = scope.launch {
@@ -359,22 +360,28 @@ class SearchStore internal constructor(
         if (query != lastQuery) _titlesExpanded.value = false
         lastQuery = query
         debounceJob?.cancel()
-        if (query.isBlank()) { requestJob?.cancel(); _request.value = RequestGroup.Off; scope.launch { loadSuggestions() }; return }
+        if (query.isBlank()) { requestJob?.cancel(); _request.value = RequestGroup.Off; debounceJob = scope.launch { loadSuggestions() }; return }
         debounceJob = scope.launch { runQuery(query) }
     }
 
     private suspend fun runQuery(query: String) {
         askRequest(query)   // FR-2 — out on the same debounce, answered on its own
         _state.value = SearchState.Loading
-        _state.value = runCatching {
-            SearchState.Loaded(search(query).withUniqueIds(), query)
-        }.getOrElse { SearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
+        answer(query) { SearchState.Loaded(search(query).withUniqueIds(), query) }
     }
 
-    private suspend fun loadSuggestions() {
-        _state.value = runCatching {
-            SearchState.Loaded(search("").withUniqueIds(), "")
-        }.getOrElse { SearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
+    private suspend fun loadSuggestions() = answer("") { SearchState.Loaded(search("").withUniqueIds(), "") }
+
+    /** DEB-5835 (FR-4a) — only the answer for what the field says now is drawn; a replaced query is not a failure and writes nothing. */
+    private suspend fun answer(query: String, ask: suspend () -> SearchState) {
+        val answer = try {
+            ask()
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            SearchState.Error(t.message ?: "", loadErrorKindOf(t))
+        }
+        if (query == lastQuery) _state.value = answer
     }
 
     /** Patch a request tile's badge in place when its acquisition changes (server-pushed, as the request search does); a title that became AVAILABLE leaves the group (FR-3). */
@@ -388,7 +395,7 @@ class SearchStore internal constructor(
     }
 
     init {
-        scope.launch { loadSuggestions() }
+        debounceJob = scope.launch { loadSuggestions() }
         // R147: patch result tiles in place when a watched-state change is broadcast (instant, no re-fetch).
         scope.launch {
             WatchedBus.patches.collect { patch ->

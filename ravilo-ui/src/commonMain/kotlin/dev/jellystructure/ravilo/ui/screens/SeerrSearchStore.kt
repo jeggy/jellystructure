@@ -27,13 +27,14 @@ sealed class SeerrSearchState {
  * an extension of it: results are request tiles (with a live status badge), never local library items,
  * so they need their own state machine and result type ([DiscoverEntry], not `MediaCard`).
  */
-class SeerrSearchStore(private val apiClient: TvApiClient) {
+class SeerrSearchStore internal constructor(private val searchSeerr: suspend (String) -> SeerrSearchResults) {
+    constructor(apiClient: TvApiClient) : this({ q -> apiClient.searchSeerr(q) })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow<SeerrSearchState>(SeerrSearchState.Loaded(SeerrSearchResults("")))
     val state: StateFlow<SeerrSearchState> = _state.asStateFlow()
     private var debounceJob: Job? = null
 
-    private var lastQuery = ""
+    @kotlin.concurrent.Volatile private var lastQuery = ""
 
     /** DEB-5835 (FR-4) — Retry on a failed search asks the same query again. */
     fun retry() = onQuery(lastQuery)
@@ -48,8 +49,15 @@ class SeerrSearchStore(private val apiClient: TvApiClient) {
 
     private suspend fun search(query: String) {
         _state.value = SeerrSearchState.Loading
-        _state.value = runCatching { SeerrSearchState.Loaded(apiClient.searchSeerr(query)) }
-            .getOrElse { SeerrSearchState.Error(it.message ?: "", loadErrorKindOf(it)) }
+        // DEB-5835 (FR-4a) — a replaced query is not a failure and writes nothing.
+        val answer = try {
+            SeerrSearchState.Loaded(searchSeerr(query))
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            SeerrSearchState.Error(t.message ?: "", loadErrorKindOf(t))
+        }
+        if (query == lastQuery) _state.value = answer
     }
 
     fun onQuery(query: String) {
