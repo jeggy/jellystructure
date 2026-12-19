@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 const SCREEN_URL = process.env.RAVILO_SCREEN_CAST_URL ?? "http://localhost:8092";
 const SERVER = "https://tv.example";
 
-type Fake = { version: string; js: string; loaderMin?: number; corrupt?: boolean; noHeader?: boolean };
+type Fake = { version: string; js: string; loaderMin?: number; corrupt?: boolean; wrongSize?: boolean; noHeader?: boolean };
 
 const INDEX = `<!doctype html><html><head><link rel="stylesheet" href="screen.css"></head><body>
 <div id="fake-build"></div><script>window.__fakeIndexInline = true;</script><script src="ravilo-screen.js"></script></body></html>`;
@@ -39,7 +39,7 @@ async function serve(page: Page, fake: () => Fake | null) {
       hits.manifest++;
       const entries = Object.entries(all).map(([path, text]) => ({
         path,
-        size: Buffer.byteLength(text),
+        size: Buffer.byteLength(text) + (build.wrongSize ? 1 : 0),
         sha256: build.corrupt ? "0".repeat(64) : createHash("sha256").update(text).digest("hex"),
       }));
       return route.fulfill({ status: 200, headers, contentType: "application/json", body: JSON.stringify({ version: build.version, loader_min: build.loaderMin ?? 1, files: entries }) });
@@ -155,11 +155,14 @@ test.describe("DEB-9215 — the Samsung loader", () => {
     const hits = await serve(page, () => server.fake);
     await open(page);
     await packedUp(page);
+    const subtle = await page.evaluate(() => !!(window.crypto && window.crypto.subtle));
     for (const [name, fake] of [
       ["an older server's 404", null],
       ["a portal's 200 with no X-Ravilo-Screen", { version: "9.9.3", js: "", noHeader: true }],
       ["a loader_min above api", { version: "9.9.3", js: "", loaderMin: 2 }],
-      ["a file that does not match its hash", { version: "9.9.3", js: "", corrupt: true }],
+      ["a file that does not match its size", { version: "9.9.3", js: "", wrongSize: true }],
+      // crypto.subtle exists only in a secure context (localhost, https); the CI stack's http://screen origin has none, and the size then stands alone.
+      ...(subtle ? [["a file that does not match its hash", { version: "9.9.3", js: "", corrupt: true }] as [string, Fake]] : []),
     ] as [string, Fake | null][]) {
       server.fake = fake;
       await check(page);
@@ -168,6 +171,22 @@ test.describe("DEB-9215 — the Samsung loader", () => {
       expect((await loaderState(page))?.active ?? null, name).toBeNull();
     }
     expect(hits.manifest).toBeGreaterThan(0);
+  });
+
+  test("FR-6 — where the engine has no crypto.subtle the size stands alone", async ({ page }) => {
+    await page.addInitScript(() => { try { Object.defineProperty(window.crypto, "subtle", { value: undefined, configurable: true }); } catch { /* already absent */ } });
+    const server = { fake: { version: "9.9.8", js: "window.raviloLoader.booted();", corrupt: true } as Fake | null };
+    await serve(page, () => server.fake);
+    await open(page);
+    await packedUp(page);
+    expect(await page.evaluate(() => !!(window.crypto && window.crypto.subtle))).toBe(false);
+    server.fake = { version: "9.9.8", js: "", wrongSize: true };
+    await check(page);
+    await page.waitForTimeout(700);
+    expect(await pending(page)).toBeNull();   // a wrong size is still refused
+    server.fake = { version: "9.9.8", js: "window.raviloLoader.booted();", corrupt: true };
+    await check(page);
+    await expect.poll(() => pending(page)).toBe("9.9.8");   // a wrong hash cannot be seen, so the build is taken, as FR-6 says
   });
 
   test("FR-6 — a plain-HTTP server is never asked for code", async ({ page }) => {
