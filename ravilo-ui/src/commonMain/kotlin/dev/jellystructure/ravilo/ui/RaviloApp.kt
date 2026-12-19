@@ -2422,6 +2422,13 @@ fun RaviloApp(
                 }
             }
         }
+        // DEB-9325 (one-remote FR-6) — a move onto a place the server drives, picked on the Playing tab, opens that session's remote.
+        LaunchedEffect(Unit) {
+            dev.jellystructure.ravilo.ui.sessions.SessionRemote.moved.collect { id ->
+                val top = stack.lastOrNull()
+                if (top is Dest.MusicPlaying) push(Dest.Remote(destDisplayName(top), id))
+            }
+        }
         // R324 — the music bridge reads the one controller; the screens read MusicPlayback, which follows the link.
         LaunchedEffect(castController) { dev.jellystructure.ravilo.ui.music.MusicCast.bind(castController) }
         // R356 (FR-R356-6) — back on screen with a cast connected: the sender asks the receiver where it is, and rejoins

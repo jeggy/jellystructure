@@ -32,6 +32,10 @@ object SessionRemote {
     /** Frames for the events socket (`attach_session` / `detach_session`). */
     val outgoing: SharedFlow<String> = _outgoing.asSharedFlow()
 
+    private val _moved = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** DEB-9325 — the id of a session the server moved onto another place it drives, once the move was accepted (the app has nothing to LOAD). */
+    val moved: SharedFlow<String> = _moved.asSharedFlow()
+
     private val _detail = MutableStateFlow<SessionDetail?>(null)
     val detail: StateFlow<SessionDetail?> = _detail.asStateFlow()
 
@@ -170,8 +174,7 @@ object SessionRemote {
         scope.launch {
             val r = runCatching { a.movePlaybackSession(id, dev.jellystructure.shared.tv.SessionMoveRequest(targetId, rev)) }
             r.onSuccess { resp ->
-                // DEB-8851 (FR-R356-16) — a session this app moved from itself onto another place the server drives is the media card's.
-                if (targetId != "here" && !resp.loadHere) PlayMirror.adopt(id)
+                moveAccepted(id, targetId, resp.loadHere)
                 val castId = resp.castDeviceId
                 if (resp.loadHere && castId != null) {
                     val v = resp.session
@@ -180,6 +183,16 @@ object SessionRemote {
                 }
             }.onFailure { _pending.value = null; _refusals.tryEmit("unreachable"); refresh() }
         }
+    }
+
+    /**
+     * DEB-8851 (FR-R356-16) — a session this app moved from itself onto another place the server drives is the media card's;
+     * DEB-9325 (one-remote FR-6) — and the screen that picked the move is told, so it can show the new place.
+     */
+    internal fun moveAccepted(id: String, targetId: String, loadHere: Boolean) {
+        if (targetId == "here" || loadHere) return
+        PlayMirror.adopt(id)
+        _moved.tryEmit(id)
     }
 
     /** DEB-7939 — this app could not LOAD the place a move named: nothing is in flight (the old place keeps playing). */

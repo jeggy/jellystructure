@@ -7,6 +7,10 @@ import dev.jellystructure.shared.tv.SessionDetailEnvelope
 import dev.jellystructure.shared.tv.SessionOwner
 import dev.jellystructure.shared.tv.SessionTarget
 import dev.jellystructure.shared.tv.SessionView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,6 +39,29 @@ class PlayMirrorTest {
     private val allOps = listOf("play", "pause", "seek", "next", "previous", "stop", "set_volume")
 
     @AfterTest fun tidy() { PlayMirror.reset(); PlayMirror.send = { id, c -> SessionRemote.command(id, c) } }
+
+    // ── DEB-9325 (one-remote FR-6): the screen that picked a move onto a server-driven place is told ──
+
+    @Test fun `an accepted move onto a place the server drives is announced and mirrored`() {
+        val told = mutableListOf<String>()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        scope.launch { SessionRemote.moved.collect { told += it } }
+        SessionRemote.moveAccepted("s1", "app-tv-1", loadHere = false)
+        scope.cancel()
+        assertEquals(listOf("s1"), told)
+        assertEquals("s1", PlayMirror.sessionId)
+    }
+
+    @Test fun `a move to this phone or one this app LOADs itself is not announced`() {
+        val told = mutableListOf<String>()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        scope.launch { SessionRemote.moved.collect { told += it } }
+        SessionRemote.moveAccepted("s1", "here", loadHere = false)
+        SessionRemote.moveAccepted("s1", "cast:abc", loadHere = true)
+        scope.cancel()
+        assertEquals(emptyList(), told)
+        assertNull(PlayMirror.sessionId)
+    }
 
     // ── FR-R356-16: which plays are the card's ──
 
