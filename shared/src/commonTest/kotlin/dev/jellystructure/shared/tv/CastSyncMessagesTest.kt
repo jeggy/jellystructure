@@ -54,6 +54,15 @@ class CastSyncMessagesTest {
     }
 
     @Test
+    fun `a finish is the stream's end, except the one of the media a new LOAD interrupted`() {
+        assertEquals(SyncState.FINISHED, SyncState.ofCafFinished("END_OF_STREAM"))
+        assertEquals(SyncState.FINISHED, SyncState.ofCafFinished("STOPPED"))
+        assertEquals(SyncState.FINISHED, SyncState.ofCafFinished("ERROR"))
+        assertEquals(SyncState.FINISHED, SyncState.ofCafFinished(null))
+        assertNull(SyncState.ofCafFinished("INTERRUPTED"))
+    }
+
+    @Test
     fun `a field it does not know is ignored`() {
         assertEquals(SyncMessage.Play, SyncMessage.parse("""{"type":"play","later":true}"""))
     }

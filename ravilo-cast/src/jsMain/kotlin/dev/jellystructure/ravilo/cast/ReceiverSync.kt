@@ -31,7 +31,7 @@ internal class ReceiverSync(private val context: dynamic, private val playerMana
         runCatching { playerManager.addEventListener(et.PAUSE) { _: dynamic -> transition(SyncState.PAUSED) } }
         runCatching { playerManager.addEventListener(et.BUFFERING) { _: dynamic -> transition(SyncState.BUFFERING) } }
         runCatching { playerManager.addEventListener(et.SEEKED) { _: dynamic -> transition(SyncState.SEEKED, force = true) } }
-        runCatching { playerManager.addEventListener(et.MEDIA_FINISHED) { _: dynamic -> transition(SyncState.FINISHED, force = true) } }
+        runCatching { playerManager.addEventListener(et.MEDIA_FINISHED) { ev: dynamic -> SyncState.ofCafFinished(ev.endedReason as String?)?.let { transition(it, force = true) } } }
         js("setInterval")({ if (armed && SyncState.ofCaf(playerManager.getPlayerState() as String?) == SyncState.PLAYING) report(SyncState.PLAYING) }, REPORT_MS)
     }
 

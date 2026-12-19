@@ -29,6 +29,13 @@ enum class SyncState {
             "BUFFERING" -> BUFFERING
             else -> null
         }
+
+        /**
+         * What CAF's `MEDIA_FINISHED` is on this channel: [FINISHED], except for `INTERRUPTED` — the finish of the media a new LOAD took
+         * the player from, which arrives after the new LOAD armed the channel and is not the new stream's end (DEB-9284).
+         * Compared as text: a reason this framework build lacks is `undefined`, and equal to none.
+         */
+        fun ofCafFinished(endedReason: String?): SyncState? = if (endedReason == "INTERRUPTED") null else FINISHED
     }
 }
 
