@@ -404,7 +404,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     val directorFieldLabel = when (item.kind) {
         MediaKind.TV_SHOW -> "Network"
         MediaKind.MUSIC_VIDEO -> "Artist"  // Phase 168 (FR-168-1): still writes to `director` — no schema change
-        MediaKind.MOVIE -> "Director"
+        MediaKind.MOVIE, MediaKind.HOME_VIDEO -> "Director"
     }
     val directorHtml = """<div class="field">
       <label>$directorFieldLabel <button class="diff-trigger" id="diff-edit-director">≠</button></label>
@@ -444,11 +444,11 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
       </div>
     </div>"""
 
-    val nfoDisabled = item.tmdbId == null || (item.languageMix && item.resolvedLanguage.isNullOrBlank())
+    val nfoDisabled = (item.tmdbId == null && item.kind != MediaKind.HOME_VIDEO) || (item.languageMix && item.resolvedLanguage.isNullOrBlank())
     val nfoDisabledReason = when {
         item.languageMix && item.resolvedLanguage.isNullOrBlank() ->
             "No primary language set — save a primary language in the language distribution card first"
-        item.tmdbId == null -> "No TMDB match"
+        item.tmdbId == null && item.kind != MediaKind.HOME_VIDEO -> "No TMDB match"   // DEB-9243 (FR-7): a home video has no provider id by design
         else -> ""
     }
 
@@ -612,6 +612,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
               $seriesLangCard
               <div class="card">
                 <h4 style="margin:0 0 8px;">Identity</h4>
+                ${if (item.kind == MediaKind.HOME_VIDEO) "" else """   <!-- DEB-9243 (FR-7): no TMDB section for a home video -->
                 <div class="field" style="margin:0 0 6px;">
                   <label>TMDB id</label>
                   <div style="display:flex;gap:6px;align-items:center;">
@@ -637,7 +638,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
                       """<div class="tiny muted" style="margin-top:6px;">🔒 No match — an operator cleared TMDB data for this item. Scans won't re-search until it's re-matched below.</div>"""
                     else ""
                   }
-                </div>
+                </div>"""}
                 <div class="field" style="margin:0 0 6px;">
                   <label>Original language</label>
                   <div class="input">${item.originalLanguage ?: "—"}</div>
@@ -783,7 +784,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
 
     // DEB-8583 (FR-1–FR-3) — the header's two named actions. A disabled action is shown, disabled, with its reason (processing FR-11): the sentence is the button's
     // `title=` (hover, focus) and one `.pb-why` line under the row (tap, and every phone), which says why *both* buttons are off when there is no match.
-    val noTmdbMatch = item.tmdbId == null
+    val noTmdbMatch = item.tmdbId == null && item.kind != MediaKind.HOME_VIDEO
     val pullWhy: String? = when {
         noTmdbMatch -> "There is no TMDB match to pull from yet — use Find / fix match… first."
         item.tmdbMatchLocked -> "The match is locked, so a pull would change nothing — use Find / fix match… to re-enable it."
@@ -795,7 +796,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
         if (!noTmdbMatch && nfoDisabled) """<span class="wi">⚠</span>${nfoDisabledReason.esc()}""" else null,   // with no match the one sentence above already covers Save & sync
     ).joinToString("<br>")
     val whyAttrs = """ aria-describedby="pb-why""""
-    val pullButtonHtml = """<button class="btn pb-tmdb repull-tmdb" id="repull-btn"${if (pullWhy != null) """ disabled$whyAttrs title="${pullWhy.esc()}"""" else ""}><span class="mi-ic">⟲</span> Pull from TMDB</button>"""
+    val pullButtonHtml = if (item.kind == MediaKind.HOME_VIDEO) "" else """<button class="btn pb-tmdb repull-tmdb" id="repull-btn"${if (pullWhy != null) """ disabled$whyAttrs title="${pullWhy.esc()}"""" else ""}><span class="mi-ic">⟲</span> Pull from TMDB</button>"""
     val saveHtml = if (nfoDisabled) """<button id="write-nfo-refresh-btn" class="btn primary" disabled$whyAttrs title="${nfoDisabledReason.esc()}">$SAVE_SYNC_LABEL_HTML</button>""" else """<span class="split" id="save-split">
             <button class="btn primary" id="write-nfo-refresh-btn">$SAVE_SYNC_LABEL_HTML</button>
             <span class="btn primary split-caret menu-btn"><span class="caret">▾</span></span>
@@ -823,7 +824,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
             </span>
           </div>
           <div class="pb-facts">
-            ${if (item.tmdbId != null) """<span class="badge ok" id="match-badge">TMDB matched</span>""" else """<span class="badge warn" id="match-badge">No TMDB match</span>"""}
+            ${if (item.kind == MediaKind.HOME_VIDEO) """<span class="badge" id="match-badge">Home video</span>""" else if (item.tmdbId != null) """<span class="badge ok" id="match-badge">TMDB matched</span>""" else """<span class="badge warn" id="match-badge">No TMDB match</span>"""}
             ${if (item.tmdbMatchLocked) """<span class="badge warn" id="lock-chip" title="The next run leaves this match alone">🔒 Match locked</span>""" else ""}
             <span class="audio-flags" id="audio-flags">${audioFlagsHtml(item.tracks)}</span>
             <span class="audio-flags" id="subtitle-flags">${subtitleFlagsHtml(item.tracks)}</span>

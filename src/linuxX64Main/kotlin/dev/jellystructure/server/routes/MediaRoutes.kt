@@ -632,7 +632,7 @@ fun Route.mediaRoutes(
                             // asks (`?refresh=true`) gets the one title refresh; Save → Jellyfin ends in /jellyfin-refresh instead (DEB-5540, FR-2).
                             val cfg = configStore.current
                             if (call.request.queryParameters["refresh"] == "true" && !item.jellyfinId.isNullOrBlank() && cfg.apiKeys.jellyfinUrl.isNotBlank()) {
-                                val refreshOk = jellyfinClient.refreshTitle(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, item.jellyfinId, item.kind == MediaKind.TV_SHOW)
+                                val refreshOk = jellyfinClient.refreshTitle(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, item.jellyfinId, item.kind == MediaKind.TV_SHOW, replaceAll = item.kind != MediaKind.HOME_VIDEO)
                                 if (refreshOk) {
                                     store.updateOne((store.get(id) ?: item).copy(jfSyncedAt = nowEpochSec()))
                                 } else {
@@ -654,7 +654,7 @@ fun Route.mediaRoutes(
                     val item = store.resolve(id)
                         ?: return@get call.respond(HttpStatusCode.NotFound)
                     val dir = when (item.kind) {
-                        MediaKind.MOVIE, MediaKind.MUSIC_VIDEO -> item.path.substringBeforeLast('/')
+                        MediaKind.MOVIE, MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> item.path.substringBeforeLast('/')
                         MediaKind.TV_SHOW -> item.path
                     }
                     val testFile = "$dir/.jellystructure-write-test.tmp"
@@ -1772,7 +1772,7 @@ fun Route.mediaRoutes(
             val cfg = configStore.current
             if (!enriched.jellyfinId.isNullOrBlank() && cfg.apiKeys.jellyfinUrl.isNotBlank()) {
                 // Phase 193 (FR-193-1) — same bookkeeping gap as the plain NFO-write route.
-                val refreshOk = jellyfinClient.refreshTitle(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, enriched.jellyfinId, enriched.kind == MediaKind.TV_SHOW)
+                val refreshOk = jellyfinClient.refreshTitle(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, enriched.jellyfinId, enriched.kind == MediaKind.TV_SHOW, replaceAll = enriched.kind != MediaKind.HOME_VIDEO)
                 if (refreshOk) {
                     store.updateOne((store.get(id) ?: enriched).copy(jfSyncedAt = nowEpochSec()), respectMetadataLanguageLock = false)
                 } else {
@@ -2327,7 +2327,7 @@ internal suspend fun pushNfosAndRefresh(
             .onFailure { nfoFail++; Logger.warn("$label: NFO write failed for '${item.id}': ${it.message}") }
         if (!item.jellyfinId.isNullOrBlank()) {
             // DEB-5540 (FR-1) — each title's own refresh, a series recursively; no library scan behind it.
-            val ok = jellyfinClient.refreshTitle(freshCfg.apiKeys.jellyfinUrl, freshCfg.apiKeys.jellyfinToken, item.jellyfinId, item.kind == MediaKind.TV_SHOW)
+            val ok = jellyfinClient.refreshTitle(freshCfg.apiKeys.jellyfinUrl, freshCfg.apiKeys.jellyfinToken, item.jellyfinId, item.kind == MediaKind.TV_SHOW, replaceAll = item.kind != MediaKind.HOME_VIDEO)
             if (ok) { refreshOk++; store.updateOne(current.copy(jfSyncedAt = nowEpochSec())) }
             else { refreshFail++; Logger.warn("$label: Jellyfin refresh failed for '${item.id}'") }
         } else unknownToJellyfin++
@@ -2390,7 +2390,7 @@ internal suspend fun pushToJellyfin(
     if (!item.jellyfinId.isNullOrBlank()) {
         // DEB-5540 (FR-1) — the title's own refresh, once; a series recursively so tvshow.nfo and every episode NFO
         // are re-read. No /Library/Refresh: on this Jellyfin it cancels a running scan.
-        refreshOk = jellyfinClient.refreshTitle(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, item.jellyfinId, item.kind == MediaKind.TV_SHOW)
+        refreshOk = jellyfinClient.refreshTitle(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken, item.jellyfinId, item.kind == MediaKind.TV_SHOW, replaceAll = item.kind != MediaKind.HOME_VIDEO)
         if (refreshOk) store.updateOne(current.copy(jfSyncedAt = nowEpochSec()))
         else Logger.warn("pushToJellyfin: Jellyfin refresh failed for '${item.id}' (jellyfinId=${item.jellyfinId})")
     } else {
@@ -2810,7 +2810,7 @@ internal suspend fun runScan(
             if (cfg.behavior.notifyOnNoMatch) {
                 // Phase 168/171: a music video IS searched (Phase 171 reversed the "never" rule), but
                 // a miss stays unflagged — routinely and legitimately has no TMDB entry.
-                val unmatched = allItems.count { it.tmdbId == null && it.kind != dev.jellystructure.model.MediaKind.MUSIC_VIDEO }
+                val unmatched = allItems.count { it.tmdbId == null && it.kind != dev.jellystructure.model.MediaKind.MUSIC_VIDEO && it.kind != dev.jellystructure.model.MediaKind.HOME_VIDEO }
                 if (unmatched > 0)
                     fireWebhook(cfg, """{"event":"no_tmdb_match","jobId":"$jobId","unmatched":$unmatched}""")
             }

@@ -9,6 +9,7 @@ import dev.jellystructure.log.Logger
 import dev.jellystructure.model.Episode
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.model.fileDurationMs
 import dev.jellystructure.model.MediaTrailer
 import dev.jellystructure.model.Person
 import dev.jellystructure.model.TrackKind
@@ -170,6 +171,9 @@ internal fun overriddenLangPriority(basePriority: List<String>, overrideLang: St
         listOf(overrideLang) + basePriority.filter { it != overrideLang }
     else basePriority
 
+/** DEB-9243 (FR-1): the Jellyfin `collection_type`s whose `Video` items are indexed as home videos. */
+internal val HOME_VIDEO_LIBRARY_TYPES = setOf("homevideos", "mixed")
+
 class Scanner(
     private val configStore: ConfigStore,
     private val tmdb: TmdbClient,
@@ -279,6 +283,8 @@ class Scanner(
             "Movie" -> scanMovie(jItem, localPath, effectiveFallback, libraryId)
             "Series" -> scanSeries(jItem, localPath, effectiveFallback, libraryId, lib)
             "MusicVideo" -> scanMusicVideo(jItem, localPath, effectiveFallback, libraryId)
+            // DEB-9243 (FR-1): a `Video` is a home video only inside a home-videos / mixed library.
+            "Video" -> if (lib.collectionType.lowercase() in HOME_VIDEO_LIBRARY_TYPES) scanHomeVideo(jItem, localPath, effectiveFallback, libraryId) else null
             else -> null
         }
     }
@@ -479,6 +485,49 @@ class Scanner(
      * (FR-168-1) regardless of a TMDB match — the "Artist" field is about who performs, not TMDB's
      * own director/crew credit for the film.
      */
+    /**
+     * DEB-9243 (FR-4) — a home video is what Jellyfin has: its name, overview, year, genres and sort name, and the file's own tracks
+     * and runtime. No TMDB call of any kind (not even a title search), so no provider id is ever set. Tags are Jellyfin's; this
+     * never adds one (FR-6) — the caller merges the stored jellystructure tags (Key Invariant 6).
+     */
+    private suspend fun scanHomeVideo(jItem: JellyfinItem, localPath: String, fallback: String, libraryId: String?): MediaItem? {
+        if (!SystemFileSystem.exists(Path(localPath))) {
+            Logger.warn("Home video file not found on disk: $localPath")
+            return null
+        }
+        Logger.info("Scanning home video: ${jItem.id}", "scan")   // an id, never the title (the repository is public)
+        val probeStamp = FileProbe.stampBefore(localPath)
+        val tracks = FfprobeRunner.probe(localPath)
+        val audioLangs = tracks.filter { it.kind == TrackKind.AUDIO }.map { it.language }
+        val issueCount = tracks.count { (it.kind == TrackKind.AUDIO || it.kind == TrackKind.SUBTITLE) && it.language == null }
+        return MediaItem(
+            id = itemId(jItem.name, jItem.year, jItem.id),
+            title = jItem.name,
+            year = jItem.year,
+            kind = MediaKind.HOME_VIDEO,
+            path = localPath,
+            fileSizeBytes = fileSize(localPath),
+            probeStamp = probeStamp,
+            jellyfinId = jItem.id,
+            tmdbId = null,
+            originalLanguage = null,
+            posterPath = null,   // served from Jellyfin's own Primary image (FR-4)
+            resolvedLanguage = LanguageResolver.priorityList(audioLangs, fallback).firstOrNull().takeIf { audioLangs.isNotEmpty() },
+            overview = jItem.overview?.takeIf { it.isNotBlank() },
+            genres = jItem.genres,
+            runtime = tracks.fileDurationMs()?.let { ((it + 30_000) / 60_000).toInt() }?.takeIf { it > 0 },
+            tracks = tracks,
+            issueCount = issueCount,
+            languageMix = false,
+            scannedAt = epochSeconds(),
+            addedAt = jItem.dateCreated?.let { isoToEpochSeconds(it) },
+            sortName = jItem.sortName,
+            jellyfinUpdatedAt = jItem.dateLastSaved?.let { isoToEpochSeconds(it) },
+            tags = jItem.tags,
+            libraryId = libraryId,
+        )
+    }
+
     private suspend fun scanMusicVideo(jItem: JellyfinItem, localPath: String, fallback: String, libraryId: String?): MediaItem? {
         if (!SystemFileSystem.exists(Path(localPath))) {
             Logger.warn("Music video file not found on disk: $localPath")
@@ -1553,6 +1602,8 @@ class Scanner(
                     )
                 }
             }
+            // DEB-9243 (FR-4): no TMDB re-pull for a home video, ever — nothing pulled.
+            MediaKind.HOME_VIDEO -> null
         }
     }
 
@@ -1618,7 +1669,7 @@ class Scanner(
      * mirrors the early returns of scanItem/scanMovie/scanSeries without probing or hitting TMDB.
      */
     fun classifySkip(jItem: JellyfinItem): String {
-        if (jItem.type != "Movie" && jItem.type != "Series" && jItem.type != "MusicVideo") return "unsupported-type"
+        if (jItem.type != "Movie" && jItem.type != "Series" && jItem.type != "MusicVideo" && jItem.type != "Video") return "unsupported-type"
         val config = configStore.current
         val libraries = config.libraries.filter { !it.skip && it.localPath.isNotBlank() }
         val jellyfinPath = jItem.path ?: return "no-path"

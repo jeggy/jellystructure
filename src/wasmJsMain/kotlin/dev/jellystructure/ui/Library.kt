@@ -201,6 +201,7 @@ fun renderLibrary(container: Element, scope: CoroutineScope, query: Map<String, 
             <span id="k-movie">Movies</span>
             <span id="k-tv">TV</span>
             <span id="k-mv">Music videos</span>
+            <span id="k-hv">Home videos</span>
             <span id="k-music" title="Jellyfin's music library — albums, artists and songs">Music</span>
             <span id="k-audiobooks" title="Jellyfin's books library — the audiobooks in it, one folder per book">Audiobooks</span>
           </span>
@@ -311,8 +312,8 @@ private fun syncFilterUiToState(scope: CoroutineScope) {
         (document.getElementById(id) as? HTMLElement)?.className =
             if (id == filterActive) "chip active-chip" else "chip"
     }
-    val kindActive = when (libKind) { MediaKind.MOVIE -> "k-movie"; MediaKind.TV_SHOW -> "k-tv"; MediaKind.MUSIC_VIDEO -> "k-mv"; else -> "k-all" }
-    listOf("k-all", "k-movie", "k-tv", "k-mv").forEach { id ->
+    val kindActive = when (libKind) { MediaKind.MOVIE -> "k-movie"; MediaKind.TV_SHOW -> "k-tv"; MediaKind.MUSIC_VIDEO -> "k-mv"; MediaKind.HOME_VIDEO -> "k-hv"; else -> "k-all" }
+    listOf("k-all", "k-movie", "k-tv", "k-mv", "k-hv").forEach { id ->
         (document.getElementById(id) as? HTMLElement)?.className = if (id == kindActive) "on" else ""
     }
     (document.getElementById("lib-search") as? HTMLInputElement)?.value = libSearch ?: ""
@@ -378,10 +379,11 @@ private fun attachLibraryListeners(scope: CoroutineScope) {
         "k-movie" to { libKind = MediaKind.MOVIE },
         "k-tv"    to { libKind = MediaKind.TV_SHOW },
         "k-mv"    to { libKind = MediaKind.MUSIC_VIDEO },
+        "k-hv"    to { libKind = MediaKind.HOME_VIDEO },
     ).forEach { (id, setter) ->
         document.getElementById(id)?.addEventListener("click") {
             setter()
-            listOf("k-all", "k-movie", "k-tv", "k-mv").forEach { btnId ->
+            listOf("k-all", "k-movie", "k-tv", "k-mv", "k-hv").forEach { btnId ->
                 (document.getElementById(btnId) as? HTMLElement)?.className = if (btnId == id) "on" else ""
             }
             reload()

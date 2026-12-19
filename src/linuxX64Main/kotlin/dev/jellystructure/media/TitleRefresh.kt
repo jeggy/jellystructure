@@ -100,10 +100,13 @@ class TitleRefresh(private val deps: PipelineDeps) {
         return FeaturePlan(feature, parts)
     }
 
+    /** DEB-9243 (FR-4): `detect_segments` skips a home video; the read-only file checks do not. */
+private val HOME_VIDEO_SKIPPED_FEATURES = setOf(ProcessingFeatures.SEGMENTS)
+
     /** FR-10.1 — which features a title is offered. Music, Audiobooks and Recommendations & suggestions are not here at all. */
     private fun applies(item: MediaItem, featureId: String): Boolean = when (featureId) {
         ProcessingFeatures.FIND, ProcessingFeatures.METADATA -> true
-        ProcessingFeatures.SEGMENTS, ProcessingFeatures.HEALTH, ProcessingFeatures.SUBTITLES, ProcessingFeatures.DIRECT_PLAY -> item.kind != MediaKind.MUSIC_VIDEO
+        ProcessingFeatures.SEGMENTS, ProcessingFeatures.HEALTH, ProcessingFeatures.SUBTITLES, ProcessingFeatures.DIRECT_PLAY -> item.kind != MediaKind.MUSIC_VIDEO && !(item.kind == MediaKind.HOME_VIDEO && featureId in HOME_VIDEO_SKIPPED_FEATURES)
         else -> false
     }
 
@@ -253,6 +256,8 @@ class TitleRefresh(private val deps: PipelineDeps) {
             MediaKind.TV_SHOW -> if (season != null) { findSeason(item, season); out += RefreshPartDto("scan_files", ProcessingFeatures.feature(ProcessingFeatures.FIND)!!.name, StepRunStore.OK); return null } else scanner.syncSeriesEpisodes(item)
             // A music video has no per-file re-probe (Phase 171): the re-read is its metadata.
             MediaKind.MUSIC_VIDEO -> scanner.rescanMetadata(item)
+            // DEB-9243 (FR-4): the re-read is Jellyfin's item and the file's tracks — never TMDB.
+            MediaKind.HOME_VIDEO -> scanner.rescanFromJellyfin(item)
         }?.let { deps.artworkDownloader.stampHasStill(it) } ?: return "File not found, or no TMDB match."
         val enriched = deps.sonarrEnrich?.enrichOne(updated) ?: updated
         store.updateOne(enriched, examined = item.kind != MediaKind.MUSIC_VIDEO)   // FR-196-2 — only a run that read files moves the date
@@ -412,7 +417,7 @@ class TitleRefresh(private val deps: PipelineDeps) {
                 val r = queue.enqueueSegments("segments_season", item.id, "${item.title} S${s.toString().padStart(2, '0')}", params.copy(segmentSeason = s), eps.size, "seg:season:${item.id}:$s")
                 if (r.deduped) deduped++ else enqueued++
             }
-            MediaKind.MUSIC_VIDEO -> {}
+            MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> {}
         }
         out += RefreshPartDto(part.step, part.name, StepRunStore.OK, queuedWords(enqueued, deduped))
         return null

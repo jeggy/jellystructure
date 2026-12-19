@@ -18,6 +18,8 @@ object NfoWriter {
         MediaKind.MOVIE -> buildMovieXml(item, ageRatingCascade)
         MediaKind.TV_SHOW -> buildTvShowXml(item, ageRatingCascade)
         MediaKind.MUSIC_VIDEO -> buildMusicVideoXml(item, ageRatingCascade)
+        // DEB-9243 (FR-4/FR-6): a home video has no film NFO. The one write is HomeVideoNfo's tags-only edit.
+        MediaKind.HOME_VIDEO -> ""
     }
 
     // Phase 115: a stable content hash for the item-level NFO — used to tell "we haven't written this
@@ -36,11 +38,27 @@ object NfoWriter {
     /** Like [write] but also returns the content hash + write time, for callers that persist
      *  [MediaItem.nfoWrittenAt]/[MediaItem.nfoHash] (Phase 115 sync-state tracking). */
     suspend fun writeTracked(item: MediaItem, ageRatingCascade: List<String> = emptyList()): Result<WriteResult> {
+        if (item.kind == MediaKind.HOME_VIDEO) return writeHomeVideoTags(item)
         val hash = contentHash(item, ageRatingCascade)
         return write(item, ageRatingCascade).map { path -> WriteResult(path, hash, dev.jellystructure.nowEpochSec()) }
     }
 
+    /**
+     * DEB-9243 (FR-6) — a home video's one NFO write: only its `<tag>` lines. An existing NFO keeps every other byte; with none, a new
+     * one holds only the tags. The hash is of the file as written, so a later read of it matches.
+     */
+    private suspend fun writeHomeVideoTags(item: MediaItem): Result<WriteResult> = runCatching {
+        val path = HomeVideoNfo.resolvePath(item.path)
+        val existing = if (SystemFileSystem.exists(Path(path))) SystemFileSystem.source(Path(path)).buffered().use { it.readString() } else null
+        val content = if (existing == null) HomeVideoNfo.newNfo(item.tags)
+            else HomeVideoNfo.withTags(existing, item.tags) ?: error("the NFO has no root element to put tags in — left as it is")
+        if (content != existing) writeAtomically(path, content)
+        Logger.info("Home video NFO tags written: $path", "nfo")
+        WriteResult(path, content.hashCode().toString(), dev.jellystructure.nowEpochSec())
+    }
+
     suspend fun write(item: MediaItem, ageRatingCascade: List<String> = emptyList()): Result<String> {
+        if (item.kind == MediaKind.HOME_VIDEO) return writeHomeVideoTags(item).map { it.path }
         return runCatching {
             val nfoPath = nfoPath(item)
             val dir = nfoPath.substringBeforeLast('/')
@@ -60,6 +78,7 @@ object NfoWriter {
         MediaKind.MOVIE -> "${item.path.substringBeforeLast('/')}/movie.nfo"
         MediaKind.TV_SHOW -> "${item.path}/tvshow.nfo"
         MediaKind.MUSIC_VIDEO -> "${item.path.substringBeforeLast('.')}.nfo"
+        MediaKind.HOME_VIDEO -> HomeVideoNfo.resolvePath(item.path)   // DEB-9243 (FR-6): the NFO Jellyfin reads for it
     }
 
     /** On-disk path of an episode's `episodedetails.nfo` (basename.nfo next to the video). */

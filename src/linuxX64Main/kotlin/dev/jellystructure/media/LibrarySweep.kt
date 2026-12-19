@@ -46,7 +46,9 @@ fun computeLibraryDiff(
     val jfTopLevelIds = HashSet<String>()
     for (jf in jfItems) {
         when (jf.type) {
-            "Movie", "Series" -> {
+            // DEB-9243 (FR-2): a music video and a home video are top-level ids too; leaving MusicVideo out made every
+            // held music video "stale" on every sweep.
+            "Movie", "Series", "MusicVideo", "Video" -> {
                 jfTopLevelIds += jf.id
                 if (jf.id !in ourTopLevelIds) missing += jf.id
             }
@@ -91,7 +93,14 @@ suspend fun sweepJellyfinLibrary(
         return libraryPrefixes.any { it.isNotBlank() && path.startsWith(it) }
     }
 
-    val jfItems = jellyfinClient.getAllLibraryItemIds(baseUrl, token).filter(::inScope)
+    // DEB-9243 (FR-1): a `Video` counts only inside a home-videos or mixed library; anywhere else the scan skips it.
+    val homePrefixes = cfg.libraries.filter { !it.skip && it.collectionType.lowercase() in HOME_VIDEO_LIBRARY_TYPES }
+        .map { it.jellyfinPath.ifBlank { it.localPath } }
+    fun inHomeLibrary(item: JellyfinItem): Boolean {
+        val path = item.path ?: return false
+        return homePrefixes.any { it.isNotBlank() && path.startsWith(it) }
+    }
+    val jfItems = jellyfinClient.getAllLibraryItemIds(baseUrl, token).filter(::inScope).filter { it.type != "Video" || inHomeLibrary(it) }
     if (jfItems.isEmpty()) return LibrarySweepResult(emptyList(), emptyList(), 0)
 
     val ourTopLevelIds = HashSet<String>()

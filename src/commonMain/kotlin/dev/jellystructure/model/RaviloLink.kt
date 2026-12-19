@@ -6,7 +6,7 @@ object RaviloLink {
         val address = ServiceAddress.effective(raviloWebUrl, "Ravilo Web address") ?: return null
         if (jellyfinId.isNullOrBlank()) return null
         val route = when (kind) {
-            MediaKind.MOVIE -> "movie"
+            MediaKind.MOVIE, MediaKind.HOME_VIDEO -> "movie"
             MediaKind.TV_SHOW -> "series"
             MediaKind.MUSIC_VIDEO -> return null
         }

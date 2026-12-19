@@ -211,7 +211,7 @@ object ConditionEvaluator {
 
     /** DEB-2847 (FR-172-2) — the one Include check a row and a collection share: does [item] belong to
      *  the kind [mediaKind] names? A null or unknown [mediaKind] admits every item. It only excludes. */
-    fun kindAdmits(item: MediaItem, mediaKind: String?): Boolean = kindOf(mediaKind).let { it == null || item.kind == it }
+    fun kindAdmits(item: MediaItem, mediaKind: String?): Boolean = kindOf(mediaKind).let { it == null || item.kind == it || (it == MediaKind.MOVIE && item.kind == MediaKind.HOME_VIDEO) }   // DEB-9243 (FR-3): a home video is a film
 
     /** R87: does [item] fall inside one content row's filter — its include (mediaKind) + its own
      *  query tree, reusing the precomputed [facets] for this item. [RowConfig.effectiveQuery] migrates

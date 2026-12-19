@@ -270,7 +270,7 @@ suspend fun runPipeline(
         if (cfg.behavior.notifyOnScanDone)
             fireWebhook(cfg, """{"event":"scan_complete","jobId":"$jobId","items":${items.size}}""")
         if (cfg.behavior.notifyOnNoMatch) {
-            val unmatched = items.count { it.tmdbId == null && it.kind != dev.jellystructure.model.MediaKind.MUSIC_VIDEO }
+            val unmatched = items.count { it.tmdbId == null && it.kind != dev.jellystructure.model.MediaKind.MUSIC_VIDEO && it.kind != dev.jellystructure.model.MediaKind.HOME_VIDEO }
             // FR-275-6 — `unmatched` and the reason to fire stay film/series-only; music rides along as its own count.
             val musicUnmatched = deps.music?.store?.health()?.unmatched ?: 0
             if (unmatched > 0)
@@ -399,6 +399,8 @@ suspend fun runPipeline(
     val stepsToRun = if (workingSet.isEmpty()) musicSteps else pipeline
 
     Logger.info("Pipeline scan_files complete: ${workingSet.size} items in working set")
+    // DEB-9243 (FR-4): pull_tmdb, fetch_artwork, write_nfo, sync_jellyfin, rescan_arr and detect_drift never see a home video.
+    val tmdbWorkingSet = workingSet.filter { it.kind != dev.jellystructure.model.MediaKind.HOME_VIDEO }
 
     // Phase 201, 2026-09-13 amendment — the operator asked for MKV structure corruption to be found by
     // the scan that already walks every file, not discovered by a viewer hitting play. Deliberately
@@ -548,13 +550,13 @@ suspend fun runPipeline(
             "pull_tmdb" -> {
                 // Phase 269 (dev review item 3) — "missing" also means "recommendation signals never
                 // fetched" (`keywords == null`; `[]` is TMDB having none), for one pass per title.
-                var toProcess = if (step.scope == "all") workingSet
-                    else workingSet.filter { it.tmdbId == null || it.needsRecommendationSignals() }
+                var toProcess = if (step.scope == "all") tmdbWorkingSet
+                    else tmdbWorkingSet.filter { it.tmdbId == null || it.needsRecommendationSignals() }
                 // Phase 269 (FR-269-3a) — plus a bounded batch of titles the freshness filter kept out that
                 // still lack signals, on a whole-library run, so the backfill is not months long. Either scope:
                 // `all` re-pulls the whole WORKING SET, which is still only what the freshness filter let in.
                 if (target is RunTarget.Library && target.libraryJellyfinId == null) {
-                    val extra = SignalsBackfill.pick(store.allItems(), workingSet)
+                    val extra = SignalsBackfill.pick(store.allItems(), tmdbWorkingSet)
                     if (extra.items.isNotEmpty()) {
                         Logger.info("pull_tmdb: +${extra.items.size} for recommendation signals (${extra.remaining} still to fetch)")
                         toProcess = toProcess + extra.items
@@ -570,8 +572,8 @@ suspend fun runPipeline(
                 // Phase 178 §FR-178-2 — re-checked here (not just at the run's start above): playback
                 // may have started after this run began but before its turn came.
                 awaitPlaybackClear({ deferEligible && configStore.current.scan.deferWhilePlaying }, jobId, broadcaster, scanTracker)
-                val toProcess = if (step.scope == "all") workingSet
-                    else workingSet.filter { artworkDownloader.isArtworkIncomplete(it) }
+                val toProcess = if (step.scope == "all") tmdbWorkingSet
+                    else tmdbWorkingSet.filter { artworkDownloader.isArtworkIncomplete(it) }
                 Logger.info("fetch_artwork: ${toProcess.size} items (scope=${step.scope})")
                 runPipelineStepPool(
                     jobId, step.step, toProcess, { pipelineStepConcurrency(step.step, configStore.current.behavior.scanWorkers) },
@@ -591,13 +593,13 @@ suspend fun runPipeline(
                 // one-shot gate in front of the enqueue would only delay the enqueue while implying a
                 // protection the queue now provides properly.
                 scanTracker.setActiveStep(step.step)
-                broadcaster.broadcast(JobEvent.StepStarted(jobId, step.step, workingSet.size))
+                broadcaster.broadcast(JobEvent.StepStarted(jobId, step.step, tmdbWorkingSet.size))
                 var enqueued = 0
                 var deduped = 0
-                for (item in workingSet) {
+                for (item in tmdbWorkingSet) {
                     // Phase 214 (FR-214-2) — see the identical check in detect_segments above.
                     if (scanTracker.stepStopRequested) break
-                    if (item.kind == dev.jellystructure.model.MediaKind.MUSIC_VIDEO) continue
+                    if (item.kind == dev.jellystructure.model.MediaKind.MUSIC_VIDEO || item.kind == dev.jellystructure.model.MediaKind.HOME_VIDEO) continue
                     // DEB-2205 (FR-6) — the extraction reads the file on this server's disk; it no longer needs Jellyfin.
                     // deferWhilePlaying = true regardless of trigger kind (FR-213-2) — pre-warming is
                     // never urgent enough to be worth stalling a live film for; an operator who genuinely
@@ -621,7 +623,7 @@ suspend fun runPipeline(
                 // unresolved-episode repair pass inside writeNfo), preserving its existing behavior.
                 val includeEpisodes = target is RunTarget.SingleItem
                 runPipelineStepPool(
-                    jobId, step.step, workingSet, { pipelineStepConcurrency(step.step, configStore.current.behavior.scanWorkers) },
+                    jobId, step.step, tmdbWorkingSet, { pipelineStepConcurrency(step.step, configStore.current.behavior.scanWorkers) },
                     scanTracker, broadcaster, labelOf = { it.title }, onItemFailure = failedRun(step.step),
                 ) { item, _ ->
                     when (PipelineStepOps.writeNfo(
@@ -638,14 +640,14 @@ suspend fun runPipeline(
                     if (foreignSkipped.value > 0) ", ${foreignSkipped.value} foreign NFO(s) skipped (set overwrite to replace)" else "")
             }
             "sync_jellyfin" -> {
-                // Phase 193 (FR-193-2) — was scoped to workingSet ∩ unsynced, but workingSet is the
+                // Phase 193 (FR-193-2) — was scoped to tmdbWorkingSet ∩ unsynced, but tmdbWorkingSet is the
                 // freshness-filtered scan_files output (bounding the EXPENSIVE work: probing files,
                 // calling TMDB). An item this pipeline already wrote an NFO for and never synced isn't
                 // speculative extra work — it's the completion of work already begun, and shouldn't wait
                 // up to 6 months for a freshness window that has nothing to do with it. Bounded by
                 // construction: this set can only contain items a previous run's write_nfo already
                 // touched, and each item leaves it the moment its refresh succeeds.
-                val toSync = store.allItems().filter { (it.nfoWrittenAt ?: 0L) > (it.jfSyncedAt ?: 0L) && !it.jellyfinId.isNullOrBlank() }
+                val toSync = store.allItems().filter { it.kind != dev.jellystructure.model.MediaKind.HOME_VIDEO && (it.nfoWrittenAt ?: 0L) > (it.jfSyncedAt ?: 0L) && !it.jellyfinId.isNullOrBlank() }
                 val jellyfinReady = cfg.apiKeys.jellyfinUrl.isNotBlank() && cfg.apiKeys.jellyfinToken.isNotBlank()
                 Logger.info("sync_jellyfin: ${toSync.size} item(s) have unsynced NFO changes (library-wide, not just this run's working set)")
                 runPipelineStepPool(
@@ -655,10 +657,10 @@ suspend fun runPipeline(
                 ) { item, _ -> if (PipelineStepOps.syncJellyfin(item, store, jellyfinClient, cfg)) syncedByStepLock.withLock { syncedByStep.add(item.id) }; ran(item, step.step) }
             }
             "rescan_arr" -> {
-                Logger.info("rescan_arr: ${workingSet.size} items")
+                Logger.info("rescan_arr: ${tmdbWorkingSet.size} items")
                 if (arrRescan != null) {
                     runPipelineStepPool(
-                        jobId, step.step, workingSet, { pipelineStepConcurrency(step.step, configStore.current.behavior.scanWorkers) },
+                        jobId, step.step, tmdbWorkingSet, { pipelineStepConcurrency(step.step, configStore.current.behavior.scanWorkers) },
                         scanTracker, broadcaster, labelOf = { it.title }, onItemFailure = failedRun(step.step),
                     ) { item, _ -> arrRescan.nudge(item); ran(item, step.step) }
                 } else {
@@ -671,7 +673,7 @@ suspend fun runPipeline(
                 val converged = AtomicInt(0); val nfoStale = AtomicInt(0)
                 val jfBehind = AtomicInt(0); val external = AtomicInt(0)
                 runPipelineStepPool(
-                    jobId, step.step, workingSet, { pipelineStepConcurrency(step.step, configStore.current.behavior.scanWorkers) },
+                    jobId, step.step, tmdbWorkingSet, { pipelineStepConcurrency(step.step, configStore.current.behavior.scanWorkers) },
                     scanTracker, broadcaster, labelOf = { it.title }, onItemFailure = failedRun(step.step),
                 ) { item, _ ->
                     when (PipelineStepOps.detectDrift(item, store, jellyfinClient, cfg, step.autoReassert)) {
@@ -705,7 +707,7 @@ suspend fun runPipeline(
                         it.partCount == 1 && (missing(item.id, it.filename, it.episodeNumber ?: 0) ||
                             implausible(item.id, it.filename, it.episodeNumber ?: 0, it.tracks.fileDurationMs(), it.runtime ?: item.runtime))
                     }
-                    dev.jellystructure.model.MediaKind.MUSIC_VIDEO -> false
+                    dev.jellystructure.model.MediaKind.MUSIC_VIDEO, dev.jellystructure.model.MediaKind.HOME_VIDEO -> false
                 }
                 val toProcess = if (step.scope == "all") workingSet else workingSet.filter(::needsDetection)
                 scanTracker.setActiveStep(step.step)
@@ -744,7 +746,7 @@ suspend fun runPipeline(
                                 if (result.deduped) deduped++ else { enqueued++; scanTracker.noteQueued(ProcessingFeatures.SEGMENTS, "episode", "episodes", eps.size) }
                             }
                         }
-                        dev.jellystructure.model.MediaKind.MUSIC_VIDEO -> {}
+                        dev.jellystructure.model.MediaKind.MUSIC_VIDEO, dev.jellystructure.model.MediaKind.HOME_VIDEO -> {}
                     }
                 }
                 val summary = "enqueued $enqueued detection job${if (enqueued == 1) "" else "s"}" +

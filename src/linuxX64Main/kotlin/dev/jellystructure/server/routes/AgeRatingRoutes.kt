@@ -61,7 +61,7 @@ private val answerJson = Json { encodeDefaults = true }
 
 /** `GET /api/media/{id}`'s body with `age_rating` beside the item's own fields. Only gained fields (FR-6). */
 internal fun withAgeRating(base: JsonElement, item: MediaItem, cfg: AppConfig): JsonElement {
-    if (base !is JsonObject || item.kind == MediaKind.MUSIC_VIDEO) return base
+    if (base !is JsonObject || item.kind == MediaKind.MUSIC_VIDEO || item.kind == MediaKind.HOME_VIDEO) return base
     return JsonObject(base + ("age_rating" to answerJson.encodeToJsonElement(AgeRatingAnswer.serializer(), ageRatingAnswerOf(item, cfg))))
 }
 

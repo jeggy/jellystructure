@@ -635,10 +635,10 @@ class JellyfinClient(
      */
     suspend fun getItems(baseUrl: String, token: String): List<JellyfinItem>? = runCatching {
         val url = baseUrl.trimEnd('/') +
-            "/Items?IncludeItemTypes=Movie,Series,MusicVideo&Recursive=true&$NO_BOXSET_COLLAPSE&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName"
+            "/Items?IncludeItemTypes=Movie,Series,MusicVideo,Video&Recursive=true&$NO_BOXSET_COLLAPSE&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName,Overview,Genres"
         httpGet(url) { jellyfinAuth(token) }
             .bodyOrNull<JellyfinItemsResponse>("getItems")?.items
-            ?.filter { it.type == "Movie" || it.type == "Series" || it.type == "MusicVideo" }
+            ?.filter { it.type == "Movie" || it.type == "Series" || it.type == "MusicVideo" || it.type == "Video" }
     }.let { result ->
         result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         if (result.isFailure) Logger.warn("Jellyfin getItems failed: ${result.exceptionOrNull()?.message}")
@@ -650,7 +650,7 @@ class JellyfinClient(
      * `null` is a failed read, never "none carry it": the caller compares against it, and an empty answer from an
      * unreachable server would read as every title missing the tag.
      */
-    suspend fun getItemIdsByTag(baseUrl: String, token: String, tag: String, types: String = "Movie,Series,MusicVideo"): Set<String>? {
+    suspend fun getItemIdsByTag(baseUrl: String, token: String, tag: String, types: String = "Movie,Series,MusicVideo,Video"): Set<String>? {
         val base = baseUrl.trimEnd('/')
         val out = HashSet<String>()
         var start = 0
@@ -761,10 +761,10 @@ class JellyfinClient(
 
     suspend fun getItemsByParent(baseUrl: String, token: String, parentId: String): List<JellyfinItem> = runCatching {
         val url = baseUrl.trimEnd('/') +
-            "/Items?ParentId=$parentId&IncludeItemTypes=Movie,Series,MusicVideo&Recursive=true&$NO_BOXSET_COLLAPSE&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName"
+            "/Items?ParentId=$parentId&IncludeItemTypes=Movie,Series,MusicVideo,Video&Recursive=true&$NO_BOXSET_COLLAPSE&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName,Overview,Genres"
         httpGet(url) { jellyfinAuth(token) }
             .bodyOrNull<JellyfinItemsResponse>("getItemsByParent")?.items.orEmpty()
-            .filter { it.type == "Movie" || it.type == "Series" || it.type == "MusicVideo" }
+            .filter { it.type == "Movie" || it.type == "Series" || it.type == "MusicVideo" || it.type == "Video" }
     }.let { result ->
         if (result.isFailure) Logger.warn("Jellyfin getItemsByParent failed: ${result.exceptionOrNull()?.message}")
         result.getOrDefault(emptyList())
@@ -787,7 +787,7 @@ class JellyfinClient(
         var startIndex = 0
         while (true) {
             val url = baseUrl.trimEnd('/') +
-                "/Items?Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=Movie,Series,Episode&EnableImages=false&EnableUserData=false" +
+                "/Items?Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=Movie,Series,Episode,MusicVideo,Video&EnableImages=false&EnableUserData=false" +
                 "&Fields=Path,SeriesId&Limit=$JF_PAGE_SIZE&StartIndex=$startIndex"
             val resp = httpGet(url) { jellyfinAuth(token) }.bodyOrNull<JellyfinItemsResponse>("getAllLibraryItemIds") ?: break
             if (resp.items.isEmpty()) break
@@ -846,7 +846,7 @@ class JellyfinClient(
             // also happens to work. The `Ids=` filter used here needs no user context at all and is the
             // pattern this file now also uses in getItemMediaStreams for the same reason.
             val url = baseUrl.trimEnd('/') +
-                "/Items?Ids=$jellyfinId&Recursive=true&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName,SeriesId"
+                "/Items?Ids=$jellyfinId&Recursive=true&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName,SeriesId,Overview,Genres"
             httpGet(url) { jellyfinAuth(token) }.bodyOrNull<JellyfinItemsResponse>("getItem")
         }
         result.exceptionOrNull()?.let {
@@ -1000,7 +1000,7 @@ class JellyfinClient(
     suspend fun getItemsByIds(baseUrl: String, token: String, jellyfinIds: List<String>): List<JellyfinItem> {
         if (jellyfinIds.isEmpty()) return emptyList()
         val url = baseUrl.trimEnd('/') +
-            "/Items?Ids=${jellyfinIds.joinToString(",")}&Recursive=true&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName,SeriesId"
+            "/Items?Ids=${jellyfinIds.joinToString(",")}&Recursive=true&Fields=Path,ProviderIds,ProductionYear,LockData,LockedFields,Tags,DateCreated,DateLastSaved,SortName,SeriesId,Overview,Genres"
         return runCatching {
             httpGet(url) { jellyfinAuth(token) }.bodyOrNull<JellyfinItemsResponse>("getItemsByIds")?.items ?: emptyList()
         }.getOrElse { Logger.warn("Jellyfin getItemsByIds failed: ${it.message}"); emptyList() }
@@ -1027,7 +1027,7 @@ class JellyfinClient(
         resp.readRawBytes().takeIf { it.isNotEmpty() }?.let { it to ct }
     }.getOrNull()
 
-    suspend fun refreshItem(baseUrl: String, token: String, jellyfinId: String, full: Boolean = false, recursive: Boolean = false): Boolean = runCatching {
+    suspend fun refreshItem(baseUrl: String, token: String, jellyfinId: String, full: Boolean = false, recursive: Boolean = false, replaceAll: Boolean = full): Boolean = runCatching {
         // FullRefresh forces Jellyfin to actually re-read all providers (including our NFO) regardless
         // of DateLastRefreshed. Default mode skips the re-read if the item was recently refreshed.
         // ReplaceAllMetadata=true replaces all Jellyfin-cached fields with what providers return so our
@@ -1039,7 +1039,7 @@ class JellyfinClient(
         val mode = if (full) "FullRefresh" else "ValidationOnly"
         // Phase 277 (dev review item 4) — an album refresh must re-read its tracks too (a new `.lrc` sidecar
         // beside a track only reaches Jellyfin when the track itself is refreshed). Films never pass it.
-        val extra = (if (full) "&ReplaceAllMetadata=true" else "") + (if (recursive) "&Recursive=true" else "")
+        val extra = (if (replaceAll) "&ReplaceAllMetadata=true" else "") + (if (recursive) "&Recursive=true" else "")
         val url = baseUrl.trimEnd('/') +
             "/Items/$jellyfinId/Refresh?MetadataRefreshMode=$mode&ImageRefreshMode=$mode$extra"
         val response = httpPost(url) { jellyfinAuth(token) }
@@ -1222,8 +1222,8 @@ class JellyfinClient(
      * DEB-5540 (FR-1) — the ONE refresh a title gets: its own item, full metadata and image modes, a series with
      * `Recursive=true` so its seasons and episodes re-read their NFOs (FR-145-7). Never a `/Library/Refresh`.
      */
-    suspend fun refreshTitle(baseUrl: String, token: String, jellyfinId: String, isSeries: Boolean): Boolean =
-        refreshItem(baseUrl, token, jellyfinId, full = true, recursive = isSeries)
+    suspend fun refreshTitle(baseUrl: String, token: String, jellyfinId: String, isSeries: Boolean, replaceAll: Boolean = true): Boolean =
+        refreshItem(baseUrl, token, jellyfinId, full = true, recursive = isSeries, replaceAll = replaceAll)
 
     /** R186: [limit] is the CANDIDATE pool the Continue row filters from (per-channel membership, dedup),
      *  not how many cards are shown — keep it well above a realistic in-flight count or a channel row
@@ -1240,7 +1240,7 @@ class JellyfinClient(
         // Verified live 2026-09-13: byte-identical response, same filter, on this exact query shape.
         val url = baseUrl.trimEnd('/') +
             "/Items?userId=$userId&Filters=IsResumable&Recursive=true&IsPlayed=false" +
-            "&IncludeItemTypes=Movie,Episode&Limit=$limit" +
+            "&IncludeItemTypes=Movie,Episode,Video&Limit=$limit" +
             "&SortBy=DatePlayed&SortOrder=Descending" +
             "&Fields=UserData,SeriesId,SeriesName,SeasonId,IndexNumber,ParentIndexNumber"
         httpGet(url) { jellyfinAuth(userToken) }
@@ -1263,7 +1263,7 @@ class JellyfinClient(
         // Phase 208 — see getResumeItems' comment; same migration, verified the same way.
         val url = baseUrl.trimEnd('/') +
             "/Items?userId=$userId&Filters=IsPlayed&Recursive=true" +
-            "&IncludeItemTypes=Movie,Episode&Limit=$limit&StartIndex=$startIndex" +
+            "&IncludeItemTypes=Movie,Episode,Video&Limit=$limit&StartIndex=$startIndex" +
             "&SortBy=DatePlayed&SortOrder=Descending" +
             "&Fields=UserData,SeriesId,SeriesName,SeasonId,IndexNumber,ParentIndexNumber"
         httpGet(url) { jellyfinAuth(adminToken) }
@@ -1286,7 +1286,7 @@ class JellyfinClient(
                 // Phase 208 — migrated off /Users/{userId}/Items; see getResumeItems' comment.
                 val url = baseUrl.trimEnd('/') +
                     "/Items?userId=$userId&Filters=IsResumable&Recursive=true&IsPlayed=false" +
-                    "&IncludeItemTypes=Movie,Episode&Limit=$JF_PAGE_SIZE&StartIndex=$startIndex" +
+                    "&IncludeItemTypes=Movie,Episode,Video&Limit=$JF_PAGE_SIZE&StartIndex=$startIndex" +
                     "&SortBy=DatePlayed&SortOrder=Descending&EnableImages=false" +
                     "&Fields=UserData,SeriesId,SeriesName,SeasonId,IndexNumber,ParentIndexNumber"
                 val resp = httpGet(url) { jellyfinAuth(userToken) }.bodyOrNull<JellyfinPlayItemsResponse>("getResumeItemsAll") { status = it } ?: break
@@ -1320,7 +1320,7 @@ class JellyfinClient(
                 // Phase 208 — migrated off /Users/{userId}/Items; see getResumeItems' comment.
                 val url = baseUrl.trimEnd('/') +
                     "/Items?userId=$userId&Filters=IsPlayed&Recursive=true" +
-                    "&IncludeItemTypes=Movie,Episode&Limit=$JF_PAGE_SIZE&StartIndex=$startIndex" +
+                    "&IncludeItemTypes=Movie,Episode,Video&Limit=$JF_PAGE_SIZE&StartIndex=$startIndex" +
                     "&SortBy=DatePlayed&SortOrder=Descending&EnableImages=false" +
                     "&Fields=UserData,SeriesId,SeriesName,SeasonId,IndexNumber,ParentIndexNumber"
                 val resp = httpGet(url) { jellyfinAuth(userToken) }.bodyOrNull<JellyfinPlayItemsResponse>("getRecentlyPlayedAll") { pageStatus = it }
@@ -1384,7 +1384,7 @@ class JellyfinClient(
             outer@ while (true) {
                 // Phase 208 — migrated off /Users/{userId}/Items; see getResumeItems' comment.
                 val url = baseUrl.trimEnd('/') +
-                    "/Items?userId=$userId&Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=Movie,Episode" +
+                    "/Items?userId=$userId&Recursive=true&$NO_BOXSET_COLLAPSE&IncludeItemTypes=Movie,Episode,Video" +
                     "&Limit=$JF_PAGE_SIZE&StartIndex=$startIndex&SortBy=DatePlayed&SortOrder=Descending" +
                     "&EnableImages=false&Fields=UserData,SeriesId,SeriesName,SeasonId,IndexNumber,ParentIndexNumber"
                 val resp = httpGet(url) { jellyfinAuth(userToken) }.bodyOrNull<JellyfinPlayItemsResponse>("getRecentlyTouched") { status = it } ?: break
@@ -1772,7 +1772,7 @@ class JellyfinClient(
      * member series' seasons and episodes, so the types are named. A member of any other type is not listed.
      */
     suspend fun getCollectionMembers(baseUrl: String, token: String, collectionId: String): List<JellyfinItem>? =
-        collectionItemPages(baseUrl, token, "/Items?ParentId=${collectionId.encodeURLParameter()}&Recursive=true&IncludeItemTypes=Movie,Series,MusicVideo", "getCollectionMembers")
+        collectionItemPages(baseUrl, token, "/Items?ParentId=${collectionId.encodeURLParameter()}&Recursive=true&IncludeItemTypes=Movie,Series,MusicVideo,Video", "getCollectionMembers")
 
     /**
      * FR-1 create — `POST /Collections?Name=…&Ids=…`: the new collection's id, or null on any failure. [ids] are sent in batches of

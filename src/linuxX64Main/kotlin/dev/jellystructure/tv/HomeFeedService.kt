@@ -11,6 +11,7 @@ import dev.jellystructure.media.MediaStore
 import dev.jellystructure.ops.GateClass
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.model.isFilmOnTheWire
 import dev.jellystructure.model.franchisesOf
 import dev.jellystructure.model.ratingScore
 import dev.jellystructure.model.recencyKey
@@ -542,7 +543,7 @@ class HomeFeedService(
         // DEB-5003 (FR-4): a Newly Added row counts only while at least one candidate survives its list.
         fun newlyRowNonEmpty(hideTags: List<String>, mediaKind: String? = null): Boolean = filtered.any {
             !it.hiddenBy(hideTags) && when (mediaKind) {
-                "MOVIE" -> it.kind == MediaKind.MOVIE
+                "MOVIE" -> it.kind.isFilmOnTheWire()
                 "SERIES" -> it.kind == MediaKind.TV_SHOW
                 "MUSIC_VIDEO" -> it.kind == MediaKind.MUSIC_VIDEO
                 else -> true
@@ -649,7 +650,7 @@ class HomeFeedService(
                         continue
                     }
                     val filtered = when (rowCfg.mediaKind) {
-                        "MOVIE"  -> all.filter { it.kind == MediaKind.MOVIE }
+                        "MOVIE"  -> all.filter { it.kind.isFilmOnTheWire() }
                         "SERIES" -> all.filter { it.kind == MediaKind.TV_SHOW }
                         "MUSIC_VIDEO" -> all.filter { it.kind == MediaKind.MUSIC_VIDEO }
                         else     -> all
@@ -712,7 +713,7 @@ class HomeFeedService(
             if (cards.isNotEmpty()) result.add(Row(idPrefix, titlePrefix ?: "Newly Added", RowKind.NEWLY_ADDED, cards))
             return
         }
-        val movies = orderRow(src.filter { it.kind == MediaKind.MOVIE }, null).mapNotNull { it.toMediaCardOrNull() }.distinctBy { it.id }
+        val movies = orderRow(src.filter { it.kind.isFilmOnTheWire() }, null).mapNotNull { it.toMediaCardOrNull() }.distinctBy { it.id }
         val series = orderRow(src.filter { it.kind == MediaKind.TV_SHOW }, null).mapNotNull { it.toMediaCardOrNull() }.distinctBy { it.id }
         if (movies.isNotEmpty()) result.add(Row("$idPrefix-movies", titlePrefix?.let { "$it — Movies" } ?: "Movies — Newly Added", RowKind.NEWLY_ADDED, movies))
         if (series.isNotEmpty()) result.add(Row("$idPrefix-series", titlePrefix?.let { "$it — Series" } ?: "Series — Newly Added", RowKind.NEWLY_ADDED, series))
@@ -1195,7 +1196,7 @@ class HomeFeedService(
             kind = when (kind) {
                 MediaKind.TV_SHOW -> dev.jellystructure.shared.tv.MediaKind.SERIES
                 MediaKind.MUSIC_VIDEO -> dev.jellystructure.shared.tv.MediaKind.MUSIC_VIDEO
-                MediaKind.MOVIE -> dev.jellystructure.shared.tv.MediaKind.MOVIE
+                MediaKind.MOVIE, MediaKind.HOME_VIDEO -> dev.jellystructure.shared.tv.MediaKind.MOVIE   // DEB-9243 (FR-3): a home video is a film on the wire
             },
             title = title,
             year = year,

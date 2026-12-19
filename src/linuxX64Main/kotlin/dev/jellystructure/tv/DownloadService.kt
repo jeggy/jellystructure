@@ -11,6 +11,7 @@ import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.visibleTo
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.model.isFilmOnTheWire
 import dev.jellystructure.ops.LockedMap
 import dev.jellystructure.shared.tv.ClientCapabilities
 import dev.jellystructure.shared.tv.DownloadArtwork
@@ -192,7 +193,7 @@ class DownloadService(
         val movie = mediaStore.resolveByJellyfinId(itemId)
         val series = if (movie != null) null else mediaStore.allItems().firstOrNull { s -> s.episodes.any { it.jellyfinId == itemId } }
         val kind = when {
-            movie != null && movie.kind == MediaKind.MOVIE && movie.episodes.isEmpty() && movie.visibleTo(device) -> "movie"
+            movie != null && movie.kind.isFilmOnTheWire() && movie.episodes.isEmpty() && movie.visibleTo(device) -> "movie"
             series != null && series.visibleTo(device) -> "episode"
             else -> bail(DownloadOutcome.NotFound)
         }

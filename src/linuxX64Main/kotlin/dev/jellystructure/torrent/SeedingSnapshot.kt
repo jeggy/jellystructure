@@ -209,7 +209,7 @@ class SeedingSnapshot(
         val norm = (localPath ?: translateRemoteToLocal(t.contentPath, qbConfig)).trimEnd('/')
         // Primary: path-prefix matching (works when qBittorrent saves directly into the media tree)
         val directMatch = when (item.kind) {
-            MediaKind.MOVIE, MediaKind.MUSIC_VIDEO -> item.path == norm || item.path.startsWith("$norm/") || norm.startsWith(item.path.substringBeforeLast("/"))
+            MediaKind.MOVIE, MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> item.path == norm || item.path.startsWith("$norm/") || norm.startsWith(item.path.substringBeforeLast("/"))
             MediaKind.TV_SHOW ->
                 item.episodes.any { ep -> ep.path == norm || ep.path.startsWith("$norm/") } ||
                 norm.startsWith(item.path.trimEnd('/'))
@@ -224,7 +224,7 @@ class SeedingSnapshot(
     @OptIn(ExperimentalForeignApi::class)
     private fun filenameMatch(contentPath: String, item: MediaItem): Boolean {
         val targetNames: Set<String> = when (item.kind) {
-            MediaKind.MOVIE, MediaKind.MUSIC_VIDEO -> setOf(item.path.substringAfterLast("/"))
+            MediaKind.MOVIE, MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> setOf(item.path.substringAfterLast("/"))
             MediaKind.TV_SHOW -> item.episodes.mapTo(mutableSetOf()) { it.path.substringAfterLast("/") }
         }
         if (targetNames.isEmpty() || targetNames.all { it.isBlank() }) return false
@@ -307,7 +307,7 @@ class SeedingSnapshot(
     }
 
     private fun computeScopeCovers(t: QBTorrent, item: MediaItem, localPath: String): Pair<String, TorrentCoversDto?> {
-        if (item.kind == MediaKind.MOVIE) return "movie" to null
+        if (item.kind == MediaKind.MOVIE || item.kind == MediaKind.HOME_VIDEO) return "movie" to null
         // 1. Path-based episode matching (works when content is saved into the media tree directly).
         var coveredEps = item.episodes.filter { ep -> ep.path == localPath || ep.path.startsWith("$localPath/") }
         // 2. Filename-based fallback for cross-seed / hard-link setups where the torrent save path

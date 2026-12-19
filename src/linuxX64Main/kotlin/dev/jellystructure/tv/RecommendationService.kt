@@ -8,6 +8,7 @@ import dev.jellystructure.db.JellystructureDb
 import dev.jellystructure.log.Logger
 import dev.jellystructure.media.MediaStore
 import dev.jellystructure.media.visibleTo
+import dev.jellystructure.model.MediaKind
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.ops.GateClass
 import dev.jellystructure.ops.SpinLock
@@ -105,7 +106,7 @@ class RecommendationService(
     /** One viewer, now (the admin's *Rebuild now*, with [by] the admin's name, and the stale path). */
     suspend fun rebuildViewer(device: DeviceData, by: String? = null): Boolean {
         val input = buildLock.withLock {
-            val library = mediaStore.liveItems()
+            val library = mediaStore.liveItems().filter { it.kind != MediaKind.HOME_VIDEO }   // DEB-9243 (FR-8)
             val history = historyOf(device) ?: return false
             val scope = RecommendationEngine.scopeKey(device)
             var starter = storedStarter(scope)
@@ -171,7 +172,7 @@ class RecommendationService(
 
     private suspend fun buildAllLocked(inputs: MutableList<dev.jellystructure.ai.AiJobs.RerankInput>, tally: Tally, askAi: Boolean, ignoreQuiet: Boolean): String = buildLock.withLock {
         val now = nowSec()
-        val library = mediaStore.liveItems()
+        val library = mediaStore.liveItems().filter { it.kind != MediaKind.HOME_VIDEO }   // DEB-9243 (FR-8)
         val vectors = RecommendationEngine.Vectors(library, themes())
         val devices = viewers()
         // DEB-2827 (FR-2) — what to do for a viewer who has watched nothing new; a run started by hand with the AI ticked ignores it (FR-2.5, FR-4.3).

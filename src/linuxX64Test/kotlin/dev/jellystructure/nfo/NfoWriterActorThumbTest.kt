@@ -49,7 +49,8 @@ class NfoWriterActorThumbTest {
 
     @Test
     fun `a film series and music video actor with a profilePath carries the TMDB thumb and nobody else does`() {
-        for (kind in MediaKind.values()) assertThumbs(NfoWriter.buildXml(item(kind)))
+        // DEB-9243 (FR-4): a home video has no film NFO, so it is not in this list.
+        for (kind in MediaKind.values().filter { it != MediaKind.HOME_VIDEO }) assertThumbs(NfoWriter.buildXml(item(kind)))
     }
 
     @Test
@@ -84,7 +85,7 @@ class NfoWriterActorThumbTest {
 
     @Test
     fun `the content hash is a function of the item and the cascade alone`() {
-        for (kind in MediaKind.values()) {
+        for (kind in MediaKind.values().filter { it != MediaKind.HOME_VIDEO }) {
             val it = item(kind)
             assertEquals(NfoWriter.contentHash(it, emptyList()), NfoWriter.contentHash(it.copy(), emptyList()))
             assertEquals(NfoWriter.buildXml(it, emptyList()).hashCode().toString(), NfoWriter.contentHash(it, emptyList()))

@@ -19,8 +19,8 @@ object TagScope {
 
     fun label(key: String): String = LABELS[key] ?: key
 
-    /** The scope key of a film, series or music video. */
-    fun groupOf(kind: MediaKind): String = kind.name
+    /** The scope key of a film, series or music video. A home video is in the films' group (DEB-9243, FR-6). */
+    fun groupOf(kind: MediaKind): String = if (kind == MediaKind.HOME_VIDEO) MediaKind.MOVIE.name else kind.name
 
     /** FR-1 — the one predicate: an empty scope is *All*, otherwise the group must be named. */
     fun applies(scopes: Collection<String>, group: String): Boolean = scopes.isEmpty() || group in scopes

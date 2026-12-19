@@ -29,7 +29,7 @@ internal object SurprisePicker {
                 MediaKind.TV_SHOW ->
                     if (touched(playstate[id]) || item.episodes.any { ep -> ep.jellyfinId?.let { touched(playstate[it]) } == true }) null
                     else SurpriseAnswer(id, dev.jellystructure.shared.tv.MediaKind.SERIES)
-                MediaKind.MUSIC_VIDEO -> null
+                MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> null   // DEB-9243 (FR-3): never picked for the viewer (FR-8)
             }
         }
 

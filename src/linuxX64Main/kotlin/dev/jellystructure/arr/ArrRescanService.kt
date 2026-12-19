@@ -50,7 +50,7 @@ class ArrRescanService(
                 }
             }
             // Phase 168: a music video is never Radarr/Sonarr-managed (no tmdbId, filename-only).
-            MediaKind.MUSIC_VIDEO -> {}
+            MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> {}
         }
     }
 
@@ -68,7 +68,7 @@ class ArrRescanService(
                 if (!s.enabled || s.url.isBlank()) return null
                 runCatching { client.findSeriesIdByPath(s.url, s.apiKey, item.path) }.getOrNull()
             }
-            MediaKind.MUSIC_VIDEO -> null
+            MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> null
         }
     }
 
@@ -88,7 +88,7 @@ class ArrRescanService(
             when (item.kind) {
                 MediaKind.MOVIE -> cfg.radarr?.let { client.rescanMovie(it.url, it.apiKey, id) } ?: false
                 MediaKind.TV_SHOW -> cfg.sonarr?.let { client.rescanSeries(it.url, it.apiKey, id) } ?: false
-                MediaKind.MUSIC_VIDEO -> false
+                MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> false
             }
         }.getOrDefault(false)
         return Triple(true, ok, if (ok) "Rescan triggered" else "Rescan request failed")

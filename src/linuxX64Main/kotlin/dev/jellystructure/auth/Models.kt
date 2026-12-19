@@ -224,6 +224,9 @@ data class JellyfinItem(
     // Phase 114 — set on Episode-type items; used to resolve a new episode back to its parent series
     // for a targeted re-scan (jellystructure has no standalone "episode" ingest path).
     @SerialName("SeriesId") val seriesId: String? = null,
+    /** DEB-9243 (FR-4): the official text Jellyfin read from the item's NFO. Only a home video's metadata comes from here. */
+    @SerialName("Overview") val overview: String? = null,
+    @SerialName("Genres") val genres: List<String> = emptyList(),
 )
 
 @Serializable

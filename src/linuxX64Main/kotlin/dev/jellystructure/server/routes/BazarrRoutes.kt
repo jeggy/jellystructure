@@ -185,7 +185,7 @@ fun Route.bazarrRoutes(mediaStore: MediaStore, service: BazarrService, client: B
                     call.respond(BazarrTitleState(connected = true, matched = true, sonarrSeriesId = series.sonarrSeriesId))
                 }
                 // Phase 168: a music video is never matched to a Bazarr movie/series (no tmdbId).
-                MediaKind.MUSIC_VIDEO -> call.respond(BazarrTitleState(connected = true, matched = false))
+                MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> call.respond(BazarrTitleState(connected = true, matched = false))
             }
         }
 
@@ -220,7 +220,7 @@ fun Route.bazarrRoutes(mediaStore: MediaStore, service: BazarrService, client: B
             val ok = when (item.kind) {
                 MediaKind.MOVIE -> service.resolveMovie(item)?.let { client.movieAction(cfg.url, cfg.apiKey, it.radarrId, "search-wanted") } ?: false
                 MediaKind.TV_SHOW -> service.resolveSeries(item)?.let { client.seriesAction(cfg.url, cfg.apiKey, it.sonarrSeriesId, "search-wanted") } ?: false
-                MediaKind.MUSIC_VIDEO -> false
+                MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> false
             }
             call.respond(if (ok) HttpStatusCode.NoContent else HttpStatusCode.BadGateway)
         }
@@ -240,7 +240,7 @@ fun Route.bazarrRoutes(mediaStore: MediaStore, service: BazarrService, client: B
                     val bazarrEp = service.resolveEpisode(series.sonarrSeriesId, episode) ?: return@post call.respond(HttpStatusCode.NotFound)
                     client.syncSubtitle(cfg.url, cfg.apiKey, "episode", bazarrEp.sonarrEpisodeId, req.language, req.path)
                 }
-                MediaKind.MUSIC_VIDEO -> false
+                MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> false
             }
             call.respond(if (ok) HttpStatusCode.NoContent else HttpStatusCode.BadGateway)
         }
@@ -272,7 +272,7 @@ fun Route.bazarrRoutes(mediaStore: MediaStore, service: BazarrService, client: B
                         ?: return@post call.respond(HttpStatusCode.NotFound)
                     client.downloadProviderEpisodeSubtitle(cfg.url, cfg.apiKey, series.sonarrSeriesId, bazarrEp.sonarrEpisodeId, req.hi, req.forced, best.provider, best.subtitle)
                 }
-                MediaKind.MUSIC_VIDEO -> false
+                MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> false
             }
             call.respond(if (ok) HttpStatusCode.NoContent else HttpStatusCode.BadGateway)
         }
@@ -292,7 +292,7 @@ fun Route.bazarrRoutes(mediaStore: MediaStore, service: BazarrService, client: B
                     val bazarrEp = service.resolveEpisode(series.sonarrSeriesId, episode) ?: return@post call.respond(HttpStatusCode.NotFound)
                     client.downloadEpisodeSubtitle(cfg.url, cfg.apiKey, series.sonarrSeriesId, bazarrEp.sonarrEpisodeId, req.language, req.forced, req.hi)
                 }
-                MediaKind.MUSIC_VIDEO -> false
+                MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> false
             }
             call.respond(if (ok) HttpStatusCode.NoContent else HttpStatusCode.BadGateway)
         }
@@ -312,7 +312,7 @@ fun Route.bazarrRoutes(mediaStore: MediaStore, service: BazarrService, client: B
                     val bazarrEp = service.resolveEpisode(series.sonarrSeriesId, episode) ?: return@delete call.respond(HttpStatusCode.NotFound)
                     client.deleteEpisodeSubtitle(cfg.url, cfg.apiKey, series.sonarrSeriesId, bazarrEp.sonarrEpisodeId, req.language, req.forced, req.hi, req.path)
                 }
-                MediaKind.MUSIC_VIDEO -> false
+                MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> false
             }
             call.respond(if (ok) HttpStatusCode.NoContent else HttpStatusCode.BadGateway)
         }

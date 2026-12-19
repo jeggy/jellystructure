@@ -97,7 +97,7 @@ object PipelineStepOps {
         val videos: List<Triple<String, List<dev.jellystructure.model.Track>, Long?>> = when (item.kind) {
             MediaKind.MOVIE -> listOf(Triple(item.path, item.tracks, item.tracks.fileDurationMs()))
             MediaKind.TV_SHOW -> item.episodes.map { Triple(it.path, it.tracks, it.tracks.fileDurationMs()) }
-            MediaKind.MUSIC_VIDEO -> return PrewarmOutcome.Skipped
+            MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> return PrewarmOutcome.Skipped
         }.filter { it.first.isNotBlank() }
         if (videos.isEmpty()) return PrewarmOutcome.Skipped
         var done = 0
@@ -468,7 +468,7 @@ object PipelineStepOps {
                 return yielded
             }
             // Phase 168 (FR-168-6): never enqueued for detection — no-op if ever reached directly.
-            MediaKind.MUSIC_VIDEO -> {}
+            MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> {}
         }
         return false
     }

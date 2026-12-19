@@ -3,13 +3,21 @@ package dev.jellystructure.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class MediaKind { MOVIE, TV_SHOW, MUSIC_VIDEO }
+enum class MediaKind {
+    MOVIE, TV_SHOW, MUSIC_VIDEO,
+    /** DEB-9243 (FR-1): a Jellyfin `Video` of a home-videos library. Backend-only; every app receives it as a film (FR-3). */
+    HOME_VIDEO,
+}
+
+/** DEB-9243 (FR-3): every surface that lists "films" lists a home video too — it reaches the apps as a film. */
+fun MediaKind.isFilmOnTheWire(): Boolean = this == MediaKind.MOVIE || this == MediaKind.HOME_VIDEO
 
 /** DEB-8946 (FR-285-9): reads a `kind` URL parameter — the enum names the Library writes, and the Dashboard's `movie` / `series`. */
 fun mediaKindFromParam(s: String): MediaKind? = when (s.lowercase()) {
     "movie" -> MediaKind.MOVIE
     "series", "tv_show" -> MediaKind.TV_SHOW
     "music_video" -> MediaKind.MUSIC_VIDEO
+    "home_video" -> MediaKind.HOME_VIDEO
     else -> null
 }
 
@@ -421,7 +429,7 @@ data class MediaItem(
 /** Phase 269 (dev review item 3) — a matched film or series whose recommendation signals were never
  *  fetched: `pull_tmdb`'s "missing" scope treats it as missing for one pass. Music videos have none. */
 fun MediaItem.needsRecommendationSignals(): Boolean =
-    tmdbId != null && keywords == null && kind != MediaKind.MUSIC_VIDEO
+    tmdbId != null && keywords == null && kind != MediaKind.MUSIC_VIDEO && kind != MediaKind.HOME_VIDEO
 
 /** Phase 269 — one TMDB keyword. */
 @Serializable
@@ -437,7 +445,7 @@ data class Keyword(val id: Int, val name: String)
  */
 fun MediaItem.sizeBytes(): Long? = when (kind) {
     MediaKind.TV_SHOW -> episodes.sumOfDistinctFiles()
-    MediaKind.MOVIE, MediaKind.MUSIC_VIDEO -> fileSizeBytes
+    MediaKind.MOVIE, MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> fileSizeBytes
 }
 
 /** Phase 268 (FR-268-4) — one season's size, by the same distinct-file rule. */
@@ -521,7 +529,7 @@ fun MediaItem.ratingScore(minVotes: Int): Double? = rating()?.takeIf { (_, votes
  *  sorts by its most-recently-added EPISODE (max(episode.createdAt)) so a new episode re-floats it —
  *  not by the series record's own createdAt. Falls back to scannedAt for pre-backfill legacy rows. */
 fun MediaItem.recencyKey(): Long = when (kind) {
-    MediaKind.MOVIE, MediaKind.MUSIC_VIDEO -> createdAt ?: scannedAt
+    MediaKind.MOVIE, MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> createdAt ?: scannedAt
     MediaKind.TV_SHOW -> episodes.mapNotNull { it.createdAt }.maxOrNull() ?: createdAt ?: scannedAt
 }
 

@@ -11,6 +11,7 @@ import dev.jellystructure.media.MediaStore
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.shared.tv.SearchGenreHit
 import dev.jellystructure.model.MediaKind
+import dev.jellystructure.model.isFilmOnTheWire
 import dev.jellystructure.model.TrackKind
 import dev.jellystructure.model.ratingScore
 import dev.jellystructure.model.recencyKey
@@ -98,7 +99,7 @@ class BrowseService(
 
         val all = allDeferred.await()
         val kindFiltered = when (mediaKind) {
-            "MOVIE"  -> all.filter { it.kind == MediaKind.MOVIE }
+            "MOVIE"  -> all.filter { it.kind.isFilmOnTheWire() }
             "SERIES" -> all.filter { it.kind == MediaKind.TV_SHOW }
             "MUSIC_VIDEO" -> all.filter { it.kind == MediaKind.MUSIC_VIDEO }
             else     -> all
@@ -232,7 +233,7 @@ class BrowseService(
         // language its facet list or detail page showed it, and it resolves to the id here.
         val wantedGenres = genres.mapTo(HashSet()) { GenreCatalog.keyOf(it) }
         val filtered = all
-            .let { items -> if (mediaKind != null) items.filter { it.kind == mediaKind } else items }
+            .let { items -> if (mediaKind != null) items.filter { if (mediaKind == MediaKind.MOVIE) it.kind.isFilmOnTheWire() else it.kind == mediaKind } else items }
             .let { items -> if (wantedGenres.isNotEmpty()) items.filter { i -> GenreCatalog.keys(i).any { it in wantedGenres } } else items }
             .let { items -> if (studios.isNotEmpty())  items.filter { i -> studios.any  { s -> TaxonomyKey.matches(i.studio, s) || i.secondaryStudios.any { TaxonomyKey.matches(it, s) } } } else items }
             .let { items -> if (networks.isNotEmpty()) items.filter { i -> networks.any { n -> TaxonomyKey.matches(i.network, n) } } else items }
@@ -428,7 +429,7 @@ class BrowseService(
         for (item in visible) {
             all.add(item)
             when (item.kind) {
-                MediaKind.MOVIE       -> movie.add(item)
+                MediaKind.MOVIE, MediaKind.HOME_VIDEO -> movie.add(item)
                 MediaKind.TV_SHOW     -> series.add(item)
                 MediaKind.MUSIC_VIDEO -> music.add(item)
                 else -> {}
@@ -467,7 +468,7 @@ class BrowseService(
             kind = when (kind) {
                 MediaKind.TV_SHOW -> dev.jellystructure.shared.tv.MediaKind.SERIES
                 MediaKind.MUSIC_VIDEO -> dev.jellystructure.shared.tv.MediaKind.MUSIC_VIDEO
-                MediaKind.MOVIE -> dev.jellystructure.shared.tv.MediaKind.MOVIE
+                MediaKind.MOVIE, MediaKind.HOME_VIDEO -> dev.jellystructure.shared.tv.MediaKind.MOVIE   // DEB-9243 (FR-3): a home video is a film on the wire
             },
             title = title,
             year = year,

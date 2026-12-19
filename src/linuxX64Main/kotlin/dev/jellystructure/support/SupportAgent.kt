@@ -159,7 +159,7 @@ class SupportAgent(
 
         // DEB-1667 (FR-3) — rule 7 reads every live film and series, from every library, and the ids as they stand now.
         val live = library?.live?.invoke().orEmpty()
-        val keys = SupportAi.nameKeys(live.filter { it.kind != MediaKind.MUSIC_VIDEO }.flatMap { listOf(it.title, it.originalTitle) })
+        val keys = SupportAi.nameKeys(live.filter { it.kind != MediaKind.MUSIC_VIDEO && it.kind != MediaKind.HOME_VIDEO }.flatMap { listOf(it.title, it.originalTitle) })
         val device = library?.deviceOf?.invoke(c.o)
         val seen = live.filter { device != null && it.visibleTo(device) }.mapNotNull { it.jellyfinId?.let { id -> id to it } }.toMap()
         fun resolved(id: String): MediaItem? = c.ids[id]?.let(seen::get)

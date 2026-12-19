@@ -143,7 +143,7 @@ class SuggestionService(
         val rs = recommendations ?: return "not available"
         val now = nowSec()
         val thisYear = yearOf(now)
-        val library = mediaStore.liveItems()
+        val library = mediaStore.liveItems().filter { it.kind != MediaKind.HOME_VIDEO }   // DEB-9243 (FR-8)
         val films = library.filter { it.kind == MediaKind.MOVIE }
         val libTmdb = films.mapNotNull { it.tmdbId }.toSet()
         val byJf = library.mapNotNull { m -> m.jellyfinId?.let { it to m } }.toMap()

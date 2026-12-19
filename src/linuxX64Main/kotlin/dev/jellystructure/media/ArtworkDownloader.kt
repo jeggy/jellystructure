@@ -88,7 +88,7 @@ data class EpisodeStillStatus(
  * (and to Ravilo, which serves artwork from this exact path via `RaviloArtworkService`).
  */
 internal fun assetFilePath(item: MediaItem, filename: String): String = when (item.kind) {
-    MediaKind.MUSIC_VIDEO -> "${item.path.substringBeforeLast('.')}-$filename"
+    MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> "${item.path.substringBeforeLast('.')}-$filename"
     // Phase 316 (FR-316-1) — a film loose in a library root (or sharing its folder with another title) gets Jellyfin's
     // per-file names; folder names there would become the whole library's images. A film in its own folder is unchanged.
     MediaKind.MOVIE -> if (inSharedFolder(item.path)) "${item.path.substringBeforeLast('.')}${basenameSuffix(filename)}"
@@ -187,6 +187,7 @@ class ArtworkDownloader(private val tmdbClient: TmdbClient, private val screengr
     fun isEpisodeStillManual(episode: Episode): Boolean = isManual(episodeStillPath(episode))
 
     suspend fun fetch(item: MediaItem): ArtworkStatus {
+        if (item.kind == MediaKind.HOME_VIDEO) return check(item)   // DEB-9243 (FR-4): no artwork is ever written for a home video
         val poster = assetFilePath(item, "poster.jpg")
         val fanart = assetFilePath(item, "fanart.jpg")
         val logo = assetFilePath(item, "clearlogo.png")
@@ -295,6 +296,7 @@ class ArtworkDownloader(private val tmdbClient: TmdbClient, private val screengr
     /** R126: true if any artwork the "Download artwork" step can fetch is missing on disk — poster/fanart
      *  for everything, plus episode stills + season posters for series. Drives the pipeline "missing" scope. */
     fun isArtworkIncomplete(item: MediaItem): Boolean {
+        if (item.kind == MediaKind.HOME_VIDEO) return false   // DEB-9243 (FR-7)
         val st = check(item)
         if (!st.posterExists || !st.fanartExists) return true
         // Phase 176: a poster/backdrop left over from a SUPERSEDED TMDB match is present but wrong —
@@ -501,7 +503,7 @@ class ArtworkDownloader(private val tmdbClient: TmdbClient, private val screengr
     }
 
     private fun mediaDir(item: MediaItem) = when (item.kind) {
-        MediaKind.MOVIE, MediaKind.MUSIC_VIDEO -> item.path.substringBeforeLast('/')
+        MediaKind.MOVIE, MediaKind.MUSIC_VIDEO, MediaKind.HOME_VIDEO -> item.path.substringBeforeLast('/')
         MediaKind.TV_SHOW -> item.path  // item.path IS the series directory
     }
 
@@ -555,6 +557,7 @@ class ArtworkDownloader(private val tmdbClient: TmdbClient, private val screengr
      *  Phase 151: [manual] marks the result operator-chosen (the default — every caller is an explicit
      *  pick today), so no automatic path overwrites it afterwards. */
     suspend fun saveAsset(item: MediaItem, asset: String, source: String, manual: Boolean = true): Boolean {
+        if (item.kind == MediaKind.HOME_VIDEO) return false   // DEB-9243 (FR-4)
         val dest = assetPath(item, asset) ?: return false
         val ok = download(toUrl(source), dest)
         if (ok && manual) markManual(dest)

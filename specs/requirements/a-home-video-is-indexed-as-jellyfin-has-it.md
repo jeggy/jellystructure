@@ -177,7 +177,10 @@ The owner keeps a home video's tags in jellystructure, as for a film. Jellyfin r
     - else a new `<file name without extension>.nfo`.
 
     The engineer confirms this order against the running Jellyfin's `Video` NFO lookup before building, and the spec
-    follows whatever it finds. A shared `movie.nfo` beside several videos is never written.
+    follows whatever it finds.
+    *(Gunnar, DEB-9243, 2026-12-19: built in this order. The engineer seat has no access to the running Jellyfin, so the
+    lookup order is not yet confirmed against it; the QA row checks it on the acceptance item, and a different order
+    amends this paragraph before the deploy.)* A shared `movie.nfo` beside several videos is never written.
   - **What changes.** In an existing NFO, every `<tag>` element is replaced by the row's tags, in the row's order.
     Every other byte is kept exactly as it was: the root element, the owner's official text, empty elements,
     comments, unknown elements and their order.

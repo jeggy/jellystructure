@@ -160,7 +160,7 @@ fun Route.triageRoutes(store: MediaStore, jellyfinClient: JellyfinClient, config
             // Phase 150: same segmentsEnabled gate as /triage/count — kept in lockstep so the dock never
             // shows "no segments"/"low-confidence segments" entries the breakdown badge reports as 0.
             val segmentsEnabled = configStore.current.scan.pipeline.any { it.step == "detect_segments" && it.enabled }
-            val items = store.allItems()
+            val items = store.allItems().filter { it.kind != MediaKind.HOME_VIDEO }   // DEB-9243 (FR-7)
                 .mapNotNull { it.toTriageItem(segmentsEnabled, segmentStore) }
             call.respond(items + musicTriageItems(music, configStore) + audiobookTriageItems(music, configStore))
         }
@@ -549,7 +549,7 @@ internal suspend fun triageSnapshotFor(store: MediaStore, configStore: ConfigSto
     triageCountCache?.let { (v, c) -> if (v == ver) return c }
     triagePasses.incrementAndGet()
     val sets = TriageSets(configStore)
-    val items = store.allItems().map { itemTriage(it, sets, segmentStore) }
+    val items = store.allItems().filter { it.kind != MediaKind.HOME_VIDEO }.map { itemTriage(it, sets, segmentStore) }
     val types = mediaTriageTypes(items, sets)
     val movies = mediaTriageTypes(items.filter { it.kind == MediaKind.MOVIE }, sets).associateBy { it.key }
     val series = mediaTriageTypes(items.filter { it.kind == MediaKind.TV_SHOW }, sets).associateBy { it.key }

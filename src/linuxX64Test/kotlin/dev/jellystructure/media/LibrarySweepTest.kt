@@ -106,4 +106,22 @@ class LibrarySweepTest {
         )
         assertEquals(3, result.scannedCount)
     }
+
+    // DEB-9243 (FR-2) — a home video and a music video are top-level ids of the sweep.
+    @Test
+    fun `a home video jellyfin has and we don't is missing`() {
+        val result = computeLibraryDiff(listOf(jf("video-v1", "Video")), emptySet(), emptySet())
+        assertEquals(listOf("video-v1"), result.missingIds)
+    }
+
+    @Test
+    fun `a held home video and a held music video are not stale while jellyfin lists them`() {
+        val result = computeLibraryDiff(
+            listOf(jf("video-v1", "Video"), jf("clip-c1", "MusicVideo")),
+            ourTopLevelIds = setOf("video-v1", "clip-c1"),
+            ourEpisodeIds = emptySet(),
+        )
+        assertTrue(result.missingIds.isEmpty())
+        assertTrue(result.staleTopLevelIds.isEmpty())
+    }
 }

@@ -576,7 +576,7 @@ class MediaStore(
             if (kind != null) items = items.filter { it.kind == kind }
             // R122/R123: "missing artwork" = no real poster.jpg on disk (the Jellyfin poster). The only
             // artwork signal we track — we care about what's on disk, not the TMDB posterPath metadata.
-            if (filter == "missing_artwork") items = items.filter { !posterArtworkExists(it) }
+            if (filter == "missing_artwork") items = items.filter { it.kind != MediaKind.HOME_VIDEO && !posterArtworkExists(it) }
             // Phase 117: one filter value per dashboard triage-breakdown row — same TriageDetection
             // predicates the breakdown counts against, so the numbers and the Library never disagree.
             when (filter) {
@@ -648,7 +648,7 @@ class MediaStore(
             }
             if (filter == "attention") {
                 result = result.filter { item ->
-                    item.issueCount > 0 || item.languageMix || item.hasMultiDefaultAudio() || !posterArtworkExists(item)
+                    item.kind != MediaKind.HOME_VIDEO && (item.issueCount > 0 || item.languageMix || item.hasMultiDefaultAudio() || !posterArtworkExists(item))   // DEB-9243 (FR-7): a home video is never "attention"
                 }
             }
             // R74/Phase 140: when a query tree is provided, route through ConditionEvaluator so joins/
@@ -858,7 +858,7 @@ class MediaStore(
      * the deep data-class equality of MediaItem.
      */
     suspend fun relatedByGenre(source: MediaItem, limit: Int): List<MediaItem> {
-        if (source.genres.isEmpty()) return emptyList()
+        if (source.genres.isEmpty() || source.kind == MediaKind.HOME_VIDEO) return emptyList()   // DEB-9243 (FR-3/FR-8)
         val index = genreIndexCache.value ?: buildGenreIndex().also { genreIndexCache.value = it }
         val byId = LinkedHashMap<String, MediaItem>()
         for (g in GenreCatalog.keys(source)) {  // Phase 271 — by identity, whatever language the names are in
@@ -876,6 +876,7 @@ class MediaStore(
     private suspend fun buildGenreIndex(): Map<String, List<MediaItem>> {
         val map = HashMap<String, MutableList<MediaItem>>()
         for (item in allItems()) {
+            if (item.kind == MediaKind.HOME_VIDEO) continue   // DEB-9243 (FR-3/FR-8): never a "more like this" result
             for (g in GenreCatalog.keys(item)) map.getOrPut(g) { mutableListOf() }.add(item)
         }
         return map

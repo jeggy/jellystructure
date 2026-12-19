@@ -318,7 +318,7 @@ class DetailService(
             kind = when (kind) {
                 MediaKind.TV_SHOW -> dev.jellystructure.shared.tv.MediaKind.SERIES
                 MediaKind.MUSIC_VIDEO -> dev.jellystructure.shared.tv.MediaKind.MUSIC_VIDEO
-                MediaKind.MOVIE -> dev.jellystructure.shared.tv.MediaKind.MOVIE
+                MediaKind.MOVIE, MediaKind.HOME_VIDEO -> dev.jellystructure.shared.tv.MediaKind.MOVIE   // DEB-9243 (FR-3): a home video is a film on the wire
             },
             title = title,
             year = year,
