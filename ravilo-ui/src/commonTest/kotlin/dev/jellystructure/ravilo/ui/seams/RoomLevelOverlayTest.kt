@@ -32,4 +32,21 @@ class RoomLevelOverlayTest {
         o.record("r1", 16, 23, 16)
         assertEquals(23, o.level("r1", 16))
     }
+
+    /** DEB-9270 (FR-R371-5) — a muted room whose route flickers and then settles back on its old level stays muted. */
+    @Test fun `a muted room stays muted when the route returns to the level it had before the write`() {
+        val o = RoomLevelOverlay()
+        o.record("r1", requested = 0, answered = 0, routeNow = 3, routeBefore = 4)
+        assertEquals(0, o.level("r1", 3))
+        assertEquals(0, o.level("r1", 4))
+        assertEquals(0, o.level("r1", 0))
+        assertEquals(0, o.level("r1", 4))
+    }
+
+    @Test fun `a level the route never showed around the write still wins`() {
+        val o = RoomLevelOverlay()
+        o.record("r1", 0, 0, routeNow = 4, routeBefore = 4)
+        assertEquals(37, o.level("r1", 37))
+        assertEquals(4, o.level("r1", 4))
+    }
 }

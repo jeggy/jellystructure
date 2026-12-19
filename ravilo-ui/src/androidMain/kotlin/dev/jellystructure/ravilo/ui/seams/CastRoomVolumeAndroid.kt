@@ -51,12 +51,13 @@ internal object CastRoomVolume {
     /** [routeNow] reads the room's route level once the write is done, so the overlay knows what the route said then. */
     suspend fun set(castDeviceId: String, roomName: String?, percent: Int, routeNow: () -> Int? = { null }): Boolean = withContext(Dispatchers.IO) {
         val level = percent.coerceIn(0, 100) / 100.0
+        val routeBefore = withContext(Dispatchers.Main) { routeNow() }   // DEB-9270 — the level the route shows before the write is the stale one it may return to
         val m = find(castDeviceId, roomName)
             ?: return@withContext false.also {
                 sessionLog("R371: room $castDeviceId${roomName?.let { " ($it)" }.orEmpty()} — no Cast device matched in ${FIND_TIMEOUT_MS / 1000} s (saw: ${seen().joinToString { "${it.name}/${it.id}" }.ifEmpty { "none" }})")
             }
         write(m, level).also { (_, said) ->
-            if (said != null) withContext(Dispatchers.Main) { answered.record(castDeviceId, percent, (said * 100).roundToInt(), routeNow()) }
+            if (said != null) withContext(Dispatchers.Main) { answered.record(castDeviceId, percent, (said * 100).roundToInt(), routeNow(), routeBefore) }
         }.first
     }
 
