@@ -132,7 +132,7 @@ object JellyfinAdvisorService {
                 jellyfinClient.countTitlesWithoutTrickplay(base, token, lib.id) else null
             val libFindings = (
                 perLibraryFindings(lib, storageByLibrary[lib.id], tasks, noSheets) +
-                    (if (managed) metadataOwnershipFindings(lib) else emptyList())
+                    (if (managed) metadataOwnershipFindings(lib, keptOut = cfg.libraries.any { it.jellyfinId == lib.id && dev.jellystructure.media.LibraryMatching.keptOut(it) } || isHomeVideosLibrary(lib)) else emptyList())
                 ).sortedBySeverity()
             if (libFindings.isNotEmpty()) perLibrary += LibraryAdvisorSection(lib.name, libFindings)
         }
@@ -532,14 +532,18 @@ object JellyfinAdvisorService {
      *  The whole premise of this product is that jellystructure owns metadata and Jellyfin reads what is
      *  on disk, and until phase 242 exactly one setting was checked against that premise, on an endpoint
      *  nobody opens. */
-    fun metadataOwnershipFindings(lib: JellyfinLibrary): List<AdvisorFinding> {
+    internal fun isHomeVideosLibrary(lib: JellyfinLibrary): Boolean = lib.collectionType.equals("homevideos", ignoreCase = true)
+
+    /** DEB-9433 (FR-5) — [keptOut]: the library is kept out of matching (its switch, or a home-videos library). jellystructure writes no NFO
+     *  there, so the NFO-saver CRITICAL does not apply (DEB-9243 FR-9), and the fetcher warning says what its switch cannot stop. */
+    fun metadataOwnershipFindings(lib: JellyfinLibrary, keptOut: Boolean = isHomeVideosLibrary(lib)): List<AdvisorFinding> {
         val opts = lib.libraryOptions ?: return emptyList()
         val path = "Dashboard → Libraries → ${lib.name} → Manage library"
         val out = mutableListOf<AdvisorFinding>()
 
         // FR-242-1. Note `metadataSavers` is nullable: absent means Jellyfin did not tell us, which is
         // not the same as "none configured" and must not be reported as either.
-        if (opts.metadataSavers?.any { it.equals("Nfo", ignoreCase = true) } == true) {
+        if (!keptOut && opts.metadataSavers?.any { it.equals("Nfo", ignoreCase = true) } == true) {
             out += AdvisorFinding(
                 id = "nfo_saver_${lib.id}",
                 severity = CRITICAL,
@@ -570,7 +574,8 @@ object JellyfinAdvisorService {
                     severity = WARNING,
                     summary = "Jellyfin has metadata fetchers configured for $type in ${lib.name}",
                     currentValue = "$type → Metadata downloaders: ${metadataFetchers.joinToString(", ")}",
-                    costHere = "A configured downloader is a route to an external metadata provider for a library jellystructure already owns — two sources of truth, and outbound requests that none of this product's pacing (phase 183) knows about.",
+                    costHere = if (keptOut) "Jellyfin itself can match these videos and change their title and text. jellystructure's switch does not stop Jellyfin's own downloaders."
+                    else "A configured downloader is a route to an external metadata provider for a library jellystructure already owns — two sources of truth, and outbound requests that none of this product's pacing (phase 183) knows about.",
                     navigationPath = path,
                     fieldLabel = "\"Metadata downloaders\" for $type",
                     recommendation = "Clear them, unless this library is deliberately Jellyfin's to enrich.",

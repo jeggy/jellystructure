@@ -1585,6 +1585,7 @@ fun Route.mediaRoutes(
             val item = store.resolve(id) ?: return@patch call.respond(HttpStatusCode.NotFound)
             @Serializable data class TmdbIdReq(val tmdbId: Int? = null)
             val req = call.receive<TmdbIdReq>()
+            if (req.tmdbId != null && refuseKeptOut(call, item, configStore.current)) return@patch   // DEB-9433 (FR-3): Find / fix match on a library kept out of matching
             val tmdbSnap = """{"tmdbId":${item.tmdbId ?: "null"}}"""
             // Phase 174 (FR-174-3): setting a real id IS the explicit re-match that lifts a cleared
             // match's lock — and the guard has to stand down for this one write, or it would strip the
@@ -1673,6 +1674,7 @@ fun Route.mediaRoutes(
                 ?: return@get call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id)
                 ?: return@get call.respond(HttpStatusCode.NotFound)
+            if (refuseKeptOut(call, item, configStore.current)) return@get   // DEB-9433 (FR-3)
             val q = call.request.queryParameters["q"]?.takeIf { it.isNotBlank() }
                 ?: item.title
             val year = call.request.queryParameters["year"]?.toIntOrNull()
@@ -1723,6 +1725,7 @@ fun Route.mediaRoutes(
             val req = runCatching { call.receive<MetaLangReq>() }.getOrElse {
                 return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "invalid request"))
             }
+            if (refuseKeptOut(call, item, configStore.current)) return@patch   // DEB-9433 (FR-3)
             val chosen = req.language?.trim()?.lowercase()?.ifBlank { null }
             if (item.tmdbId == null) {
                 return@patch call.respond(HttpStatusCode.BadRequest, mapOf("error" to "item has no TMDB match"))
@@ -1844,6 +1847,7 @@ fun Route.mediaRoutes(
         post("/{id}/sync") {
             val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
+            if (refuseKeptOut(call, item, configStore.current)) return@post   // DEB-9433 (FR-3)
             if (scanTracker.running) {
                 call.respond(HttpStatusCode.Conflict, mapOf("error" to "scan already running"))
                 return@post
@@ -1877,6 +1881,7 @@ fun Route.mediaRoutes(
             val feature = call.parameters["feature"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
             val req = runCatching { call.receive<dev.jellystructure.media.RefreshRequest>() }.getOrDefault(dev.jellystructure.media.RefreshRequest())
+            if ((feature == dev.jellystructure.config.ProcessingFeatures.FIND || feature == dev.jellystructure.config.ProcessingFeatures.METADATA) && refuseKeptOut(call, item, configStore.current)) return@post   // DEB-9433 (FR-3)
             if (feature == dev.jellystructure.config.ProcessingFeatures.FIND && scanTracker.running) {
                 return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to "A scan is running. Wait for it, or cancel it on Now."))
             }
@@ -1892,6 +1897,7 @@ fun Route.mediaRoutes(
         post("/{id}/trailer/refetch") {
             val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
+            if (refuseKeptOut(call, item, configStore.current)) return@post   // DEB-9433 (FR-3)
             if (item.tmdbId == null) {
                 call.respond(HttpStatusCode.BadRequest, mapOf("error" to "item has no TMDB id"))
                 return@post
@@ -1937,6 +1943,7 @@ fun Route.mediaRoutes(
                 call.respond(HttpStatusCode.BadRequest, mapOf("error" to "only available for TV shows"))
                 return@post
             }
+            if (refuseKeptOut(call, item, configStore.current)) return@post   // DEB-9433 (FR-3)
             if (scanTracker.running) {
                 call.respond(HttpStatusCode.Conflict, mapOf("error" to "scan already running"))
                 return@post
@@ -1958,6 +1965,7 @@ fun Route.mediaRoutes(
                     ?: return@post call.respond(HttpStatusCode.BadRequest)
                 val item = store.resolve(id)
                     ?: return@post call.respond(HttpStatusCode.NotFound)
+                if (refuseKeptOut(call, item, configStore.current)) return@post   // DEB-9433 (FR-3): Pull from TMDB
                 if (!titleRefresh.repull(item, configStore.current)) {
                     Logger.warn("Re-pull TMDB failed for $id (no TMDB match or API error)")
                     call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "TMDB fetch failed — no match found"))
@@ -2001,6 +2009,7 @@ fun Route.mediaRoutes(
         post("/{id}/cast/fetch") {
             val id = call.parameters["id"] ?: return@post call.respond(HttpStatusCode.BadRequest)
             val item = store.resolve(id) ?: return@post call.respond(HttpStatusCode.NotFound)
+            if (refuseKeptOut(call, item, configStore.current)) return@post   // DEB-9433 (FR-3)
             val tmdbId = item.tmdbId
             if (tmdbId == null) {
                 call.respond(HttpStatusCode.BadRequest, mapOf("error" to "item has no TMDB id"))
@@ -2776,7 +2785,7 @@ internal suspend fun runScan(
         Logger.info("Scan summary: ${allItems.size} stored, ${skipped.size} skipped ($byReason)", "scan")
         // Expected skips (out-of-scope content) vs unexpected (something the operator likely wants fixed).
         // DEB-7046 (FR-195-7) — an empty series folder is expected, and counted on its own line below.
-        val expected = setOf("no-matching-library", "unsupported-type", "no-path", "no-episode-files")
+        val expected = setOf("no-matching-library", "unsupported-type", "no-path", "no-episode-files", "no-match-series")
         val unexpected = reasons.filterValues { it !in expected }
         if (unexpected.isNotEmpty()) {
             Logger.warn("Scan: ${unexpected.size} item(s) unexpectedly skipped:", "scan")
@@ -2869,4 +2878,14 @@ private fun episodeNfoLabel(ep: Episode): String {
     val code = if (s != null && e != null) "S${pad2(s)}E${pad2(e)}" else null
     val title = ep.title?.takeIf { it.isNotBlank() } ?: ep.filename
     return if (code != null) "$code — $title" else title
+}
+
+/**
+ * DEB-9433 (FR-3) — a title still stored as a film or series in a library kept out of matching is refused every TMDB look-up with
+ * `409 library_not_matched` until the scan replaces it by its home video. True when it refused (the route returns).
+ */
+private suspend fun refuseKeptOut(call: io.ktor.server.application.ApplicationCall, item: MediaItem, config: dev.jellystructure.config.AppConfig): Boolean {
+    if (!dev.jellystructure.media.LibraryMatching.awaitsReplacement(item, config)) return false
+    call.respond(HttpStatusCode.Conflict, mapOf("error" to dev.jellystructure.media.LibraryMatching.REFUSAL, "message" to dev.jellystructure.media.LibraryMatching.REASON))
+    return true
 }

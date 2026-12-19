@@ -604,7 +604,7 @@ fun startServer(
                         val managedIds = dev.jellystructure.advisor.JellyfinAdvisorService.managedJellyfinIds(cfg)
                         val jfLibs = runCatching { jellyfinClient.getLibraries(cfg.apiKeys.jellyfinUrl, cfg.apiKeys.jellyfinToken) }.getOrDefault(emptyList())
                         for (lib in jfLibs.filter { it.id in managedIds }) {
-                            for (f in dev.jellystructure.advisor.JellyfinAdvisorService.metadataOwnershipFindings(lib)) {
+                            for (f in dev.jellystructure.advisor.JellyfinAdvisorService.metadataOwnershipFindings(lib, keptOut = cfg.libraries.any { it.jellyfinId == lib.id && dev.jellystructure.media.LibraryMatching.keptOut(it) } || dev.jellystructure.advisor.JellyfinAdvisorService.isHomeVideosLibrary(lib))) {
                                 checks.add(HealthCheck(
                                     name = "Jellyfin library: ${lib.name}",
                                     ok = false,

@@ -217,6 +217,8 @@ fun Route.bazarrRoutes(mediaStore: MediaStore, service: BazarrService, client: B
             val id = call.parameters["id"]!!
             val item = mediaStore.get(id) ?: return@post call.respond(HttpStatusCode.NotFound)
             val cfg = cfgOrNull() ?: return@post call.respond(HttpStatusCode.ServiceUnavailable)
+            // DEB-9433 (FR-3): a title in a library kept out of matching is not searched for subtitles.
+            if (service.keptOut(item) && item.kind != MediaKind.HOME_VIDEO) return@post call.respond(HttpStatusCode.Conflict, mapOf("error" to dev.jellystructure.media.LibraryMatching.REFUSAL))
             val ok = when (item.kind) {
                 MediaKind.MOVIE -> service.resolveMovie(item)?.let { client.movieAction(cfg.url, cfg.apiKey, it.radarrId, "search-wanted") } ?: false
                 MediaKind.TV_SHOW -> service.resolveSeries(item)?.let { client.seriesAction(cfg.url, cfg.apiKey, it.sonarrSeriesId, "search-wanted") } ?: false

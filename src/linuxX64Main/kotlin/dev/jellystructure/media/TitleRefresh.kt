@@ -100,6 +100,9 @@ class TitleRefresh(private val deps: PipelineDeps) {
         return FeaturePlan(feature, parts)
     }
 
+    /** DEB-9433 (FR-3): the parts that look a title up, write what they found, or tell *arr about it. */
+    private val MATCHING_STEPS = setOf("pull_tmdb", "fetch_artwork", "write_nfo", "sync_jellyfin", "rescan_arr", "sync_imdb_ratings", "detect_drift")
+
     /** DEB-9243 (FR-4): `detect_segments` skips a home video; the read-only file checks do not. */
 private val HOME_VIDEO_SKIPPED_FEATURES = setOf(ProcessingFeatures.SEGMENTS)
 
@@ -112,6 +115,8 @@ private val HOME_VIDEO_SKIPPED_FEATURES = setOf(ProcessingFeatures.SEGMENTS)
 
     /** Why a run leaves this part out for this title, or null. */
     private fun partSkip(item: MediaItem, step: String, featureId: String, season: Int?, cfg: AppConfig): String? {
+        // DEB-9433 (FR-3): a row the scan has not yet replaced by its home video is held back from everything that looks a title up.
+        if (step in MATCHING_STEPS && LibraryMatching.awaitsReplacement(item, cfg)) return LibraryMatching.REASON
         val p = cfg.processingOrDerived()
         if (!p.featureOn(featureId)) return ProcessingViews.PART_OFF
         if (!p.partOn(step)) return ProcessingViews.PART_OFF
@@ -250,6 +255,7 @@ private val HOME_VIDEO_SKIPPED_FEATURES = setOf(ProcessingFeatures.SEGMENTS)
 
     /** Find new & changed for one title: its files re-read and the metadata a re-read needs; nothing written to the NFO, nothing told to Jellyfin (FR-10.2). */
     private suspend fun runFind(item: MediaItem, season: Int?, out: MutableList<RefreshPartDto>): String? {
+        if (LibraryMatching.awaitsReplacement(item, deps.configStore.current)) return LibraryMatching.REASON   // DEB-9433 (FR-3)
         val scanner = deps.scanner
         val updated = when (item.kind) {
             MediaKind.MOVIE -> scanner.syncMovie(item)

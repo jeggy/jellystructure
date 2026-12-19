@@ -9,6 +9,7 @@ import dev.jellystructure.api.PipelineStep
 import dev.jellystructure.api.ScanConfig
 import dev.jellystructure.api.ConfigResponse
 import dev.jellystructure.api.LibraryMapping
+import dev.jellystructure.api.keptOutOfMatching
 import dev.jellystructure.api.LibraryPathDiag
 import dev.jellystructure.api.ChromecastConfig
 import dev.jellystructure.api.ChromecastStatus
@@ -915,6 +916,10 @@ private var scanEpisodeCap = 0
 private var tvImageCacheMb = 2048
 private var effectiveScanThreads = 4
 private var libraryMappings: MutableList<LibraryMapping> = mutableListOf()
+/** DEB-9433 (FR-5) — per library id, the series the scan left out of a library kept out of matching. */
+private var noMatchSeriesCounts: Map<String, Int> = emptyMap()
+/** DEB-9433 (FR-4) — the libraries kept out of matching as the server last held them, so a save knows which ones it just switched on. */
+private var keptOutOnServer: Set<String> = emptySet()
 private var qbEnabled = false
 private var qbNoAuth = false
 private var qbThrottleWhilePlaying = false
@@ -1053,6 +1058,7 @@ internal fun populateForm(response: ConfigResponse) {
     updateToggle("defer-while-playing-toggle", deferWhilePlaying)
 
     libraryMappings = config.libraries.toMutableList()
+    keptOutOnServer = config.libraries.filter { it.keptOutOfMatching() }.map { it.jellyfinId }.toSet()
     if (libraryMappings.isNotEmpty()) { renderLibraryList(); settingsScope?.launch { renderJellyfinAdvisor() } }
 
     val qb = config.qbittorrent
@@ -1423,6 +1429,7 @@ internal suspend fun saveSettings(scope: CoroutineScope) {
     // DEB-6523 (FR-1) — the refusal sits beside the toggle, in the server's words.
     if (result.field == "sign_in_sso_only") showSignInSsoOnlyError(result.error ?: "No single sign-on is set up on this server, so nobody could sign in.")
     showProcessingScheduleError(result.field, result.error ?: "Invalid schedule")
+    if (ok) startScanForNewlyKeptOut(config)   // DEB-9433 (FR-4)
     if (ok) {
         renderPathCheckInline(ConfigApi.pathCheck())
         // The server derives the legacy pipeline and schedule from `[processing]` on every save (FR-2.4): take them
@@ -1435,6 +1442,26 @@ internal suspend fun saveSettings(scope: CoroutineScope) {
     // rather than left describing the one before the save (switching the check off, or correcting
     // the sidecar's address, changes what that line says).
     if (ok) loadAvSyncStatus()
+}
+
+/**
+ * DEB-9433 (FR-4) — saving the switch on starts that library's Scan, as if its card's Scan were pressed, over every title (a row not due for a
+ * recheck is still replaced by its home video). A scan already running is not cancelled: the server holds the library's rows from matching until
+ * a scan reaches them (FR-3), and the card says so.
+ */
+private suspend fun startScanForNewlyKeptOut(saved: AppConfig) {
+    val now = saved.libraries.filter { it.keptOutOfMatching() && !it.skip && it.jellyfinId.isNotBlank() }.map { it.jellyfinId }.toSet()
+    val fresh = now - keptOutOnServer
+    keptOutOnServer = saved.libraries.filter { it.keptOutOfMatching() }.map { it.jellyfinId }.toSet()
+    for (id in fresh) {
+        val name = saved.libraries.firstOrNull { it.jellyfinId == id }?.name ?: "this library"
+        val msg = when (dev.jellystructure.api.ProcessingApi.startScan(dev.jellystructure.api.ScanRunRequest(library = id, recheckAll = true))) {
+            is dev.jellystructure.api.ScanStart.Started -> "Scan started for $name: its titles become home videos."
+            dev.jellystructure.api.ScanStart.Busy -> "A scan is running. $name is held out of matching until the next scan reaches it."
+            dev.jellystructure.api.ScanStart.Failed -> "Couldn't start the scan for $name. It is held out of matching until a scan reaches it."
+        }
+        showSettingsMsg("Saved. $msg", true)
+    }
 }
 
 private suspend fun fetchAndRenderLibraries() {
@@ -1451,6 +1478,8 @@ private suspend fun fetchAndRenderLibraries() {
     }
     // The server already holds this list (it saved the reconciliation), so a clean Libraries tab stays clean (DEB-8240, FR-2).
     settingsAdopt("libraries") { libraryMappings = reconciled.toMutableList() }
+    keptOutOnServer = reconciled.filter { it.keptOutOfMatching() }.map { it.jellyfinId }.toSet()
+    noMatchSeriesCounts = ConfigApi.getNoMatchSeries()
 
     renderLibraryList()
     renderJellyfinAdvisor()
@@ -1691,6 +1720,27 @@ private fun buildLibraryCardHtml(i: Int, lib: LibraryMapping): String {
           style="width:110px">
         <span style="font-size:.72rem;color:var(--ink-soft)">overrides global fallback for this library</span>
       </div>"""}
+      ${if (lib.collectionType.equals("music", ignoreCase = true) || lib.collectionType.equals("books", ignoreCase = true)) "" else {
+        // DEB-9433 (FR-5) — Matching: a home-videos library is always kept out of matching (its type says so), shown on and locked.
+        val alwaysOn = lib.collectionType.equals("homevideos", ignoreCase = true)
+        val kept = lib.keptOutOfMatching()
+        val series = noMatchSeriesCounts[lib.jellyfinId] ?: 0
+        """
+      <div class="lib-skip-gov" style="display:flex;gap:6px;align-items:baseline;margin-bottom:6px">
+        <span style="font-size:.75rem;color:var(--ink-soft);width:80px;flex-shrink:0">Matching</span>
+        <span>
+          <label style="display:flex;align-items:center;gap:5px;font-size:.82rem;cursor:pointer">
+            <input type="checkbox" id="lib-nomatch-$i" ${if (kept) "checked" else ""} ${if (alwaysOn) "disabled" else ""}>
+            No TMDB or Bazarr matching
+          </label>
+          <span class="tiny muted" id="lib-nomatch-help-$i">${when {
+            alwaysOn -> "Always on for a home-videos library."
+            kept -> "Every title here is indexed as Jellyfin has it, as a home video. Nothing is looked up, written or matched. Text an earlier match already wrote stays until you edit it."
+            else -> ""
+        }}${if (kept && series > 0) " $series series here are not indexed: a library kept out of matching indexes single videos only." else ""}</span>
+        </span>
+      </div>"""
+      }}
       <div style="display:flex;gap:6px;align-items:center;margin-top:2px">
         <span style="font-size:.75rem;color:var(--ink-soft);width:80px;flex-shrink:0">Match prefix</span>
         <code id="match-prefix-$i" style="font-size:.72rem;color:var(--ink-soft)">${lib.jellyfinPath.ifBlank { lib.localPath }}</code>
@@ -1738,6 +1788,17 @@ private fun renderLibraryList() {
             val checked = (document.getElementById("lib-skip-$i") as? HTMLInputElement)?.checked ?: false
             val current = libraryMappings[i]
             libraryMappings[i] = current.copy(skip = checked)
+            renderLibraryList()
+            refreshTomlPreview(readForm())
+        }
+        document.getElementById("lib-nomatch-$i")?.addEventListener("change") {
+            val box = document.getElementById("lib-nomatch-$i") as? HTMLInputElement ?: return@addEventListener
+            // DEB-9433 (FR-4): turning matching back on is a decision — the next scan searches TMDB by these titles and may change them.
+            if (!box.checked && !window.confirm("The next scan will search TMDB by these titles and may change their title, text and poster. Turn matching back on?")) {
+                box.checked = true
+                return@addEventListener
+            }
+            libraryMappings[i] = libraryMappings[i].copy(noMatch = box.checked)
             renderLibraryList()
             refreshTomlPreview(readForm())
         }
@@ -1962,6 +2023,7 @@ private fun buildToml(c: AppConfig): String = buildString {
         appendLine("""local_path = "${lib.localPath}"""")
         appendLine("skip = ${lib.skip}")
         if (!lib.fallbackLanguage.isNullOrBlank()) appendLine("""fallback_language = "${lib.fallbackLanguage}"""")
+        if (lib.noMatch) appendLine("no_match = true")   // DEB-9433 (FR-1): written only when set
     }
     val qb = c.qbittorrent
     if (qb != null) {

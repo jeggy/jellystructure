@@ -94,13 +94,22 @@ suspend fun sweepJellyfinLibrary(
     }
 
     // DEB-9243 (FR-1): a `Video` counts only inside a home-videos or mixed library; anywhere else the scan skips it.
-    val homePrefixes = cfg.libraries.filter { !it.skip && it.collectionType.lowercase() in HOME_VIDEO_LIBRARY_TYPES }
+    // DEB-9433 (FR-2): a library kept out of matching indexes its single videos too, and never its series (scanItem skips them as
+    // `no-match-series`), so a series there must not read as "missing" on every sweep.
+    val homePrefixes = cfg.libraries.filter { !it.skip && (it.collectionType.lowercase() in HOME_VIDEO_LIBRARY_TYPES || LibraryMatching.keptOut(it)) }
         .map { it.jellyfinPath.ifBlank { it.localPath } }
+    val keptOutPrefixes = cfg.libraries.filter { !it.skip && LibraryMatching.keptOut(it) }.map { it.jellyfinPath.ifBlank { it.localPath } }
     fun inHomeLibrary(item: JellyfinItem): Boolean {
         val path = item.path ?: return false
         return homePrefixes.any { it.isNotBlank() && path.startsWith(it) }
     }
-    val jfItems = jellyfinClient.getAllLibraryItemIds(baseUrl, token).filter(::inScope).filter { it.type != "Video" || inHomeLibrary(it) }
+    fun inKeptOutLibrary(item: JellyfinItem): Boolean {
+        val path = item.path ?: return false
+        return keptOutPrefixes.any { it.isNotBlank() && path.startsWith(it) }
+    }
+    val jfItems = jellyfinClient.getAllLibraryItemIds(baseUrl, token).filter(::inScope)
+        .filter { it.type != "Video" || inHomeLibrary(it) }
+        .filter { (it.type != "Series" && it.type != "Episode") || !inKeptOutLibrary(it) }
     if (jfItems.isEmpty()) return LibrarySweepResult(emptyList(), emptyList(), 0)
 
     val ourTopLevelIds = HashSet<String>()

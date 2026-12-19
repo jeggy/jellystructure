@@ -805,4 +805,6 @@ data class LibraryMapping(
     @SerialName("local_path") val localPath: String = "",
     val skip: Boolean = false,
     @SerialName("fallback_language") val fallbackLanguage: String? = null,
+    // DEB-9433 (FR-1) — "No TMDB or Bazarr matching": every video here is indexed as a home video. See LibraryMatching.keptOut.
+    @SerialName("no_match") val noMatch: Boolean = false,
 )

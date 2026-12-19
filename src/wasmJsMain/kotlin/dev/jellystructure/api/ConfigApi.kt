@@ -556,7 +556,12 @@ data class LibraryMapping(
     @SerialName("local_path") val localPath: String = "",
     val skip: Boolean = false,
     @SerialName("fallback_language") val fallbackLanguage: String? = null,
+    // DEB-9433 (FR-1) — "No TMDB or Bazarr matching": every video in the library is indexed as a home video.
+    @SerialName("no_match") val noMatch: Boolean = false,
 )
+
+/** DEB-9433 (FR-1) — a library is kept out of matching when its switch is on or it is a home-videos library (mirrors the backend's LibraryMatching). */
+fun LibraryMapping.keptOutOfMatching(): Boolean = noMatch || collectionType.equals("homevideos", ignoreCase = true)
 
 // Phase 212 — mirrors dev.jellystructure.advisor.{AdvisorFinding,LibraryAdvisorSection,AdvisorResponse}.
 @Serializable
@@ -684,6 +689,11 @@ object ConfigApi {
     suspend fun getReconciledLibraries(): List<LibraryMapping>? = runCatching {
         httpClient.get("/api/jellyfin/libraries/reconcile").body<List<LibraryMapping>>()
     }.getOrNull()
+
+    // DEB-9433 (FR-5) — per library kept out of matching, how many series the scan left out (the card says so).
+    suspend fun getNoMatchSeries(): Map<String, Int> = runCatching {
+        httpClient.get("/api/jellyfin/libraries/no-match-series").body<Map<String, Int>>()
+    }.getOrDefault(emptyMap())
 
     // Phase 212 — Settings → Libraries' Jellyfin settings advisor.
     suspend fun getJellyfinAdvisor(): AdvisorResponse? = runCatching {

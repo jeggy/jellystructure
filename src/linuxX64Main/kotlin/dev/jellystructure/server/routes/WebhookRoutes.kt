@@ -341,6 +341,9 @@ private suspend fun computeJellyfinWebhookStatus(cfg: AppConfig, jellyfinClient:
  *  already resolvable the instant this arrives. Reads defensively (never binds a strict DTO to a
  *  third-party sender) and accepts both this phase's own minimal Template body and the plugin's
  *  SendAllProperties shape — both carry `ItemId`/`ItemType` alongside whatever else is in the body. */
+/** The Jellyfin item types a webhook event can ingest. DEB-9433 (DEB-9243 FR-2): `Video` is one — Scanner.scanItem decides from its library. */
+internal val INGESTED_ITEM_TYPES = setOf("Movie", "Series", "Episode", "Video")
+
 private suspend fun handleJellyfinWebhook(
     call: io.ktor.server.application.ApplicationCall,
     configStore: ConfigStore,
@@ -363,14 +366,14 @@ private suspend fun handleJellyfinWebhook(
     val itemType = json?.get("ItemType")?.jsonPrimitive?.contentOrNull
 
     // Ack immediately regardless — an unacknowledged webhook makes the plugin retry, and an unsupported
-    // item type (Season/Album/Song/Video — never enabled on our destination anyway) is not an error.
+    // item type (Season/Album/Song — never enabled on our destination anyway) is not an error.
     call.respond(HttpStatusCode.OK, mapOf("ok" to true))
 
     if (itemId.isNullOrBlank()) {
         Logger.warn("Webhook: jellyfin ItemAdded with no ItemId", "ingest")
         return
     }
-    if (itemType != null && itemType !in setOf("Movie", "Series", "Episode")) return
+    if (itemType != null && itemType !in INGESTED_ITEM_TYPES) return
     // Phase 181 — RealtimeIngestService.enqueue() is no longer gated on this setting itself (the library
     // sweep and dirty-set retry must keep working as a correctness backstop even when an admin has
     // turned "instant" reactive ingest off); the webhook path is the genuinely optional "react within

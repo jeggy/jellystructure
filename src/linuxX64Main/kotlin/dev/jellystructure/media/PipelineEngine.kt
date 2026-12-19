@@ -400,7 +400,8 @@ suspend fun runPipeline(
 
     Logger.info("Pipeline scan_files complete: ${workingSet.size} items in working set")
     // DEB-9243 (FR-4): pull_tmdb, fetch_artwork, write_nfo, sync_jellyfin, rescan_arr and detect_drift never see a home video.
-    val tmdbWorkingSet = workingSet.filter { it.kind != dev.jellystructure.model.MediaKind.HOME_VIDEO }
+    // DEB-9433 (FR-3): nor a row of a library kept out of matching that the scan has not yet replaced by its home video.
+    val tmdbWorkingSet = workingSet.filter { it.kind != dev.jellystructure.model.MediaKind.HOME_VIDEO && !LibraryMatching.keptOut(it, configStore.current) }
 
     // Phase 201, 2026-09-13 amendment — the operator asked for MKV structure corruption to be found by
     // the scan that already walks every file, not discovered by a viewer hitting play. Deliberately
@@ -556,7 +557,7 @@ suspend fun runPipeline(
                 // still lack signals, on a whole-library run, so the backfill is not months long. Either scope:
                 // `all` re-pulls the whole WORKING SET, which is still only what the freshness filter let in.
                 if (target is RunTarget.Library && target.libraryJellyfinId == null) {
-                    val extra = SignalsBackfill.pick(store.allItems(), tmdbWorkingSet)
+                    val extra = SignalsBackfill.pick(store.allItems().filter { !LibraryMatching.keptOut(it, configStore.current) }, tmdbWorkingSet)   // DEB-9433 (FR-3)
                     if (extra.items.isNotEmpty()) {
                         Logger.info("pull_tmdb: +${extra.items.size} for recommendation signals (${extra.remaining} still to fetch)")
                         toProcess = toProcess + extra.items
@@ -647,7 +648,7 @@ suspend fun runPipeline(
                 // up to 6 months for a freshness window that has nothing to do with it. Bounded by
                 // construction: this set can only contain items a previous run's write_nfo already
                 // touched, and each item leaves it the moment its refresh succeeds.
-                val toSync = store.allItems().filter { it.kind != dev.jellystructure.model.MediaKind.HOME_VIDEO && (it.nfoWrittenAt ?: 0L) > (it.jfSyncedAt ?: 0L) && !it.jellyfinId.isNullOrBlank() }
+                val toSync = store.allItems().filter { it.kind != dev.jellystructure.model.MediaKind.HOME_VIDEO && !LibraryMatching.keptOut(it, configStore.current) && (it.nfoWrittenAt ?: 0L) > (it.jfSyncedAt ?: 0L) && !it.jellyfinId.isNullOrBlank() }
                 val jellyfinReady = cfg.apiKeys.jellyfinUrl.isNotBlank() && cfg.apiKeys.jellyfinToken.isNotBlank()
                 Logger.info("sync_jellyfin: ${toSync.size} item(s) have unsynced NFO changes (library-wide, not just this run's working set)")
                 runPipelineStepPool(
@@ -756,7 +757,7 @@ suspend fun runPipeline(
                 broadcaster.broadcast(JobEvent.StepFinished(jobId, step.step, summary))
             }
             "sync_imdb_ratings" -> {
-                val toSync = workingSet.filter { !it.imdbId.isNullOrBlank() }
+                val toSync = workingSet.filter { !it.imdbId.isNullOrBlank() && !LibraryMatching.keptOut(it, configStore.current) }   // DEB-9433 (FR-3)
                 Logger.info("sync_imdb_ratings: ${toSync.size} of ${workingSet.size} items have an IMDb id")
                 val updated = AtomicInt(0)
                 runPipelineStepPool(

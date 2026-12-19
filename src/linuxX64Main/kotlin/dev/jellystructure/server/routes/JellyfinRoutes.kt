@@ -41,6 +41,11 @@ fun Route.jellyfinRoutes(configStore: ConfigStore, jellyfinClient: JellyfinClien
             call.respond(dev.jellystructure.config.LibraryReconciler.reconcileNow(jellyfinClient, configStore, mediaStore))
         }
 
+        // DEB-9433 (FR-5) — the library card's "n series here are not indexed": per library kept out of matching, what the scan left out.
+        get("/libraries/no-match-series") {
+            call.respond(dev.jellystructure.media.LibraryMatching.seriesSkippedByLibrary())
+        }
+
         get("/users") {
             val config = configStore.current
             if (config.apiKeys.jellyfinUrl.isBlank() || config.apiKeys.jellyfinToken.isBlank()) {

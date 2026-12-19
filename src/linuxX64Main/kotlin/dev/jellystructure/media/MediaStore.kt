@@ -943,19 +943,26 @@ class MediaStore(
         // that case, keyed under the old id), otherwise `existing` — so createdAt/episode createdAt
         // survive a slug change instead of resetting.
         val old = stale ?: existing
+        // DEB-9433 (FR-4, FR-6) — a film or music video the scan now reads as a home video (its library is kept out of matching): nothing
+        // TMDB-derived is carried onto the new row (no match lock, no IMDb id, no locked artwork path, no localized titles). Its jellystructure
+        // tags still follow Key Invariant 6 below. One info line per row — the row is a home video afterwards, so it never fires twice — and
+        // never the title: these are personal videos.
+        val becomesHomeVideo = item.kind == MediaKind.HOME_VIDEO && old != null && old.kind != MediaKind.HOME_VIDEO
+        if (becomesHomeVideo) Logger.info("Library kept out of matching: Jellyfin item ${item.jellyfinId} in library ${item.libraryId} was ${old?.kind}, now a home video", "scan")
+        val matchOld = if (becomesHomeVideo) null else old
         // Phase 199 (FR-199-1): keyed off `old`, not `existing`, matching the three guards beside it —
         // a slug rename now keeps the operator's JS tags instead of silently losing them.
         var merged = preserveJsTags(item, old, jsTagStore.nameSet())
         // Phase 151: key the artwork lock off `old`, not `existing`, so a slug rename (id change) keeps
         // the operator's locked poster instead of silently falling back to the fresh TMDB default.
-        merged = preserveLockedArtwork(merged, old)
+        merged = preserveLockedArtwork(merged, matchOld)
         // Phase 174: same idea one field over — a scan-fresh item carries `tmdbMatchLocked = false` and
         // has already re-run the search the operator rejected, so the flag AND the match it suppresses
         // both have to come from `old`.
-        merged = preserveTmdbMatchLock(merged, old)
+        merged = preserveTmdbMatchLock(merged, matchOld)
         // DEB-2093 (Phase 131): after the lock guard so its clearing wins — a rescan whose TMDB external-ids
         // call failed must not blank the stored IMDb id, nor an ordinary rescan the rating.
-        merged = preserveImdb(merged, old)
+        merged = preserveImdb(merged, matchOld)
         // Phase 184: same idea again — an operator's chosen fetch language must survive a fresh scan
         // exactly like the artwork lock and the TMDB match lock do.
         merged = preserveMetadataLanguage(merged, old)
@@ -967,7 +974,7 @@ class MediaStore(
         // without this guard every scan would write that over whatever was really recorded.
         merged = preserveJellyfinLockState(merged, old)
         merged = preserveHandEdits(merged, old, scan = true)  // DEB-8901 (FR-6.1)
-        if (existing != null && existing.titlesByLang.isNotEmpty()) {
+        if (existing != null && !becomesHomeVideo && existing.titlesByLang.isNotEmpty()) {
             merged = merged.copy(titlesByLang = existing.titlesByLang + item.titlesByLang)
         }
         merged = merged.copy(episodes = stampEpisodeCreatedAt(merged.episodes, old?.episodes))

@@ -172,7 +172,8 @@ internal fun overriddenLangPriority(basePriority: List<String>, overrideLang: St
     else basePriority
 
 /** DEB-9243 (FR-1): the Jellyfin `collection_type`s whose `Video` items are indexed as home videos. */
-internal val HOME_VIDEO_LIBRARY_TYPES = setOf("homevideos", "mixed")
+// DEB-9433 (FR-1): Jellyfin reports a mixed library with an EMPTY CollectionType, so "" counts as mixed.
+internal val HOME_VIDEO_LIBRARY_TYPES = setOf("homevideos", "mixed", "")
 
 class Scanner(
     private val configStore: ConfigStore,
@@ -279,6 +280,13 @@ class Scanner(
         }
         val effectiveFallback = lib.fallbackLanguage?.ifBlank { null } ?: globalFallback
         val libraryId = lib.jellyfinId.ifBlank { null }
+        // DEB-9433 (FR-2) — a library kept out of matching indexes every single video as a home video, whatever Jellyfin types it, so
+        // the DEB-9243 fail-closed rules apply. A series has no home-video shape and TV_SHOW would go to TMDB: not indexed.
+        if (LibraryMatching.keptOut(lib)) return when (jItem.type) {
+            "Movie", "Video", "MusicVideo" -> scanHomeVideo(jItem, localPath, effectiveFallback, libraryId)   // the replaced-row log line is MediaStore.addOrUpdate's
+            "Series" -> { LibraryMatching.noteSeriesSkipped(libraryId, jItem.id); null }   // classifySkip reads this as `no-match-series`
+            else -> null
+        }
         return when (jItem.type) {
             "Movie" -> scanMovie(jItem, localPath, effectiveFallback, libraryId)
             "Series" -> scanSeries(jItem, localPath, effectiveFallback, libraryId, lib)
@@ -1039,6 +1047,11 @@ class Scanner(
 
     /** Full re-probe + TMDB for a movie. Replaces tracks and re-resolves language. */
     suspend fun syncMovie(item: MediaItem): MediaItem? {
+        // DEB-9433 (FR-3): a row of a library kept out of matching is never matched, whatever it is stored as, until the scan replaces it.
+        if (LibraryMatching.keptOut(item, configStore.current)) {
+            Logger.info("Not matching '${item.id}' — its library is kept out of matching", "scan")
+            return null
+        }
         val config = configStore.current
         val lib = config.libraries.firstOrNull { lib ->
             val prefix = lib.localPath.ifBlank { lib.jellyfinPath }
@@ -1116,6 +1129,11 @@ class Scanner(
 
     /** Re-probes every episode file on disk and re-fetches TMDB for a TV series. */
     suspend fun syncSeriesEpisodes(item: MediaItem): MediaItem? {
+        // DEB-9433 (FR-3): a row of a library kept out of matching is never matched, whatever it is stored as, until the scan replaces it.
+        if (LibraryMatching.keptOut(item, configStore.current)) {
+            Logger.info("Not matching '${item.id}' — its library is kept out of matching", "scan")
+            return null
+        }
         val config = configStore.current
         val lib = config.libraries.firstOrNull { lib ->
             val prefix = lib.localPath.ifBlank { lib.jellyfinPath }
@@ -1333,6 +1351,7 @@ class Scanner(
 
     /** Re-syncs episodes of a specific season. probeFiles=true re-runs ffprobe on each file. */
     suspend fun syncSeason(item: MediaItem, seasonNumber: Int, probeFiles: Boolean): Pair<MediaItem, Int> {
+        if (LibraryMatching.keptOut(item, configStore.current)) return Pair(item, 0)   // DEB-9433 (FR-3)
         val config = configStore.current
         val lib = config.libraries.firstOrNull { lib ->
             val prefix = lib.localPath.ifBlank { lib.jellyfinPath }
@@ -1381,6 +1400,11 @@ class Scanner(
     // Re-fetches TMDB metadata for an already-scanned item without re-probing
     // the file. Keeps existing tracks, path, and Jellyfin IDs.
     suspend fun rescanMetadata(item: MediaItem): MediaItem? {
+        // DEB-9433 (FR-3): a row of a library kept out of matching is never matched, whatever it is stored as, until the scan replaces it.
+        if (LibraryMatching.keptOut(item, configStore.current)) {
+            Logger.info("Not matching '${item.id}' — its library is kept out of matching", "scan")
+            return null
+        }
         // Phase 174: an operator has decided this item has no correct TMDB entry. Every branch below
         // reads `item.tmdbId ?: tmdb.searchXxx(...)` — a null id is exactly what triggers a fresh
         // search — so without this guard the rejected match would come straight back on the next
@@ -1677,6 +1701,7 @@ class Scanner(
             val prefix = lib.jellyfinPath.ifBlank { lib.localPath }
             prefix.isNotBlank() && jellyfinPath.startsWith(prefix)
         } ?: return "no-matching-library"
+        if (jItem.type == "Series" && LibraryMatching.keptOut(lib)) return "no-match-series"   // DEB-9433 (FR-2)
         val localPath = if (lib.jellyfinPath.isNotBlank())
             jellyfinPath.replaceFirst(lib.jellyfinPath, lib.localPath) else jellyfinPath
         if (!SystemFileSystem.exists(Path(localPath)))

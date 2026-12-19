@@ -47,8 +47,11 @@ class BazarrService(
             bazarrPath.startsWith(itemPath.substringBeforeLast('/', itemPath).trimEnd('/') + "/")
     }
 
+    /** DEB-9433 (FR-3): a title in a library kept out of matching is never resolved to a Bazarr entry, whatever it is stored as. */
+    fun keptOut(item: MediaItem): Boolean = dev.jellystructure.media.LibraryMatching.keptOut(item, configStore.current)
+
     suspend fun resolveMovie(item: MediaItem): BazarrMovie? {
-        if (item.kind != MediaKind.MOVIE) return null
+        if (item.kind != MediaKind.MOVIE || keptOut(item)) return null
         val list = movies()
         val imdb = item.imdbId
         return (if (imdb != null) list.firstOrNull { it.imdbId == imdb } else null)
@@ -56,7 +59,7 @@ class BazarrService(
     }
 
     suspend fun resolveSeries(item: MediaItem): BazarrSeries? {
-        if (item.kind != MediaKind.TV_SHOW) return null
+        if (item.kind != MediaKind.TV_SHOW || keptOut(item)) return null
         val list = seriesList()
         val tvdb = item.tvdbId
         return (if (tvdb != null) list.firstOrNull { it.tvdbId == tvdb } else null)

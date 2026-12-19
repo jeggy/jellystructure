@@ -225,7 +225,8 @@ class RealtimeIngestService(
             }
         }
 
-        if (jItem.type != "Movie" && jItem.type != "Series") return IngestOutcome.OK // nothing to ingest — not a failure
+        // DEB-9433 (FR-2 / DEB-9243 FR-2): a `Video` reaches scanItem too, which decides from its library whether it is a home video.
+        if (jItem.type != "Movie" && jItem.type != "Series" && jItem.type != "Video") return IngestOutcome.OK // nothing to ingest — not a failure
 
         // Phase 145 — coalesce bursts: skip a target whose full ingest ran within the debounce window.
         val now = store.nowMs()
@@ -242,6 +243,10 @@ class RealtimeIngestService(
         val existing = store.resolveByJellyfinId(jItem.id)
         val fresh = scanner.scanItem(jItem)
             ?: return if (jItem.type == "Series" && scanner.classifySkip(jItem) == "no-episode-files") IngestOutcome.EMPTY
+            // A Video (or a Series) scanItem leaves out on purpose — a Video outside a home-videos library, a series in a library kept out
+            // of matching — is not a failure to retry; only a missing file is.
+            else if (jItem.type == "Video" && scanner.classifySkip(jItem) != "file-not-found") IngestOutcome.OK
+            else if (jItem.type == "Series" && scanner.classifySkip(jItem) == "no-match-series") IngestOutcome.OK
             else IngestOutcome.FAILED
         // Same additive tag-union as Scanner.rescanFromJellyfin — a re-scan must not drop tags the item
         // already had (TMDB-sourced + jellystructure-defined tags all survive).
