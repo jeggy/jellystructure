@@ -54,4 +54,13 @@ class DriftEvaluatorTest {
         // No jellyfinId/Jellyfin config on this item → falls straight to CONVERGED without a live call.
         assertEquals(DriftState.CONVERGED.name.lowercase(), result.state)
     }
+
+    @Test
+    fun homeVideoNeverReportsNfoStale() = runBlocking {
+        // DEB-9350 (DEB-9243, FR-7) — a fresh home video has nfoHash == null and no film NFO is ever written for it,
+        // so the film hash comparison must not put "Your edits aren't in the NFO yet" on its title page.
+        val item = baseItem(nfoWrittenAt = null, jfSyncedAt = null).copy(kind = MediaKind.HOME_VIDEO, nfoHash = null)
+        val result = DriftEvaluator.evaluate(item, JellyfinClient(), AppConfig(), scanRunning = false)
+        assertEquals(DriftState.CONVERGED.name.lowercase(), result.state)
+    }
 }

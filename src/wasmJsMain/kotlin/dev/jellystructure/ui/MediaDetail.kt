@@ -356,6 +356,8 @@ private const val REPULL_JELLYFIN_ITEM_HTML =
     """<div class="menu-item repull-jellyfin" id="repull-jellyfin-btn"><span class="mi-ic">⟲</span><span>From Jellyfin…<span class="mi-sub">Re-discover name, path, IDs &amp; tracks</span></span></div>"""
 
 /** DEB-8583 (FR-1) — the Save & sync face carries both labels and CSS shows one (CSS cannot change text); a run that rewrites the face restores this, not a bare string. */
+/** DEB-9350 (DEB-9243 FR-7): a home video's NFO button is *Save to Jellyfin* — it writes the tags only, no artwork. */
+private const val SAVE_JELLYFIN_LABEL_HTML = """<span class="pb-lab-full">Save to Jellyfin ↻</span><span class="pb-lab-min">Save ↻</span>"""
 private const val SAVE_SYNC_LABEL_HTML = """<span class="pb-lab-full">Save &amp; sync to Jellyfin ↻</span><span class="pb-lab-min">Save &amp; sync ↻</span>"""
 
 private fun renderDetailView(container: Element, item: MediaItem, scope: CoroutineScope, fallbackLang: String = "en", jellyfinUrl: String = "", tmdbLangs: Set<String>? = null, jsTags: List<JsTag> = emptyList(), initialTab: String? = null, ageRatingCascade: List<String> = emptyList(), raviloWebUrl: String = "") {
@@ -393,7 +395,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
                ${userRemovedGenres.joinToString("") { genreRestoreHtml(it) }}
                <span id="genre-add-chip" class="chip ghost" style="cursor:pointer;">＋ add</span>
              </div>
-             <div class="tiny muted" style="margin-top:6px;">Your genre edits survive TMDB re-syncs — <span style="color:var(--acc-ink)">●</span> added by you${if (userRemovedGenres.isNotEmpty()) "; strikethrough = removed, TMDB still has it" else ""}.</div>
+             ${if (item.kind == MediaKind.HOME_VIDEO) "" else """<div class="tiny muted" style="margin-top:6px;">Your genre edits survive TMDB re-syncs — <span style="color:var(--acc-ink)">●</span> added by you${if (userRemovedGenres.isNotEmpty()) "; strikethrough = removed, TMDB still has it" else ""}.</div>"""}
              <div id="genre-add-row" style="display:none;position:relative;gap:6px;margin-top:6px;align-items:center;">
                <input id="genre-input" class="input" type="text" placeholder="pick or type a genre…" maxlength="40" style="width:200px;" autocomplete="off">
                <button id="genre-add-btn" class="btn sm ghost">Add</button>
@@ -677,7 +679,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
                 <div class="field">
                   <label>Overview <button class="diff-trigger" id="diff-edit-overview">≠</button></label>
                   <textarea id="edit-overview" class="input" rows="4" style="width:100%;resize:vertical;">${item.overview?.esc() ?: ""}</textarea>
-                  ${if (item.overview.isNullOrBlank() && !item.resolvedLanguage.isNullOrBlank())
+                  ${if (item.overview.isNullOrBlank() && !item.resolvedLanguage.isNullOrBlank() && item.kind != MediaKind.HOME_VIDEO)
                     """<div class="tiny warn" style="margin-top:4px;">No ${langDisplay(item.resolvedLanguage!!)} overview on TMDB — you can write one above</div>"""
                   else ""}
                 </div>
@@ -701,7 +703,7 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
             $leftRailHtml
             $overviewMainHtml
           </div>
-          ${buildTrailerCard(item)}
+          ${if (item.kind == MediaKind.HOME_VIDEO) "" else buildTrailerCard(item)}   <!-- DEB-9350 (DEB-9243 FR-7): a home video has no TMDB trailer -->
           ${buildImdbCard(item)}
           <div class="card" id="checks-card" style="margin-top:16px;"><div class="row center"><h4 style="margin:0;">Checks</h4></div><div class="tiny muted" style="margin-top:8px;">Loading…</div></div>
           ${buildTimestampsCard(item)}"""
@@ -797,8 +799,9 @@ private fun renderDetailView(container: Element, item: MediaItem, scope: Corouti
     ).joinToString("<br>")
     val whyAttrs = """ aria-describedby="pb-why""""
     val pullButtonHtml = if (item.kind == MediaKind.HOME_VIDEO) "" else """<button class="btn pb-tmdb repull-tmdb" id="repull-btn"${if (pullWhy != null) """ disabled$whyAttrs title="${pullWhy.esc()}"""" else ""}><span class="mi-ic">⟲</span> Pull from TMDB</button>"""
-    val saveHtml = if (nfoDisabled) """<button id="write-nfo-refresh-btn" class="btn primary" disabled$whyAttrs title="${nfoDisabledReason.esc()}">$SAVE_SYNC_LABEL_HTML</button>""" else """<span class="split" id="save-split">
-            <button class="btn primary" id="write-nfo-refresh-btn">$SAVE_SYNC_LABEL_HTML</button>
+    val saveLabelHtml = if (item.kind == MediaKind.HOME_VIDEO) SAVE_JELLYFIN_LABEL_HTML else SAVE_SYNC_LABEL_HTML
+    val saveHtml = if (nfoDisabled) """<button id="write-nfo-refresh-btn" class="btn primary" disabled$whyAttrs title="${nfoDisabledReason.esc()}">$saveLabelHtml</button>""" else """<span class="split" id="save-split">
+            <button class="btn primary" id="write-nfo-refresh-btn">$saveLabelHtml</button>
             <span class="btn primary split-caret menu-btn"><span class="caret">▾</span></span>
             <div class="menu">
               <div class="menu-item" id="write-nfo-refresh-btn-2"><span class="mi-ic">↻</span><span>Save &amp; sync to Jellyfin<span class="mi-sub">Write NFO &amp; artwork, then trigger a Jellyfin refresh</span></span></div>
@@ -4804,6 +4807,7 @@ private suspend fun handleWriteNfo(id: String, refresh: Boolean = false, scope: 
     // The Save split's primary face shows progress; "Save → disk" is now a menu item (a div), so we
     // only drive the primary button's state here.
     val face = document.getElementById("write-nfo-refresh-btn") as? HTMLElement
+    val faceLabelHtml = face?.innerHTML ?: SAVE_SYNC_LABEL_HTML   // restored below; a home video's reads Save to Jellyfin (DEB-9350)
     face?.setAttribute("disabled", "true"); face?.textContent = "Writing…"
 
     // DEB-5540 (FR-2) — in the Save → Jellyfin chain the NFO and artwork steps do not refresh; the one
@@ -4830,7 +4834,7 @@ private suspend fun handleWriteNfo(id: String, refresh: Boolean = false, scope: 
         showNfoWriteError(error ?: "NFO write failed.")
     }
 
-    face?.removeAttribute("disabled"); face?.innerHTML = SAVE_SYNC_LABEL_HTML
+    face?.removeAttribute("disabled"); face?.innerHTML = faceLabelHtml
 }
 
 private fun permCopyBlock(command: String, comment: String? = null): String {
@@ -5032,13 +5036,14 @@ private fun renderDiffOverlay(bodyHtml: String) {
 // --- Phase 75: Cast & crew tab ---
 
 private fun renderMovieCastTabHtml(item: MediaItem): String = buildString {
-    append("""<div class="card" style="margin-bottom:16px;"><div class="row center" style="margin-bottom:14px;"><h4 style="margin:0;">Cast &amp; crew</h4><span class="spacer"></span><button class="btn sm ghost" id="cast-fetch-btn">↻ Fetch from TMDB</button></div>""")
+    val fromTmdb = item.kind != MediaKind.HOME_VIDEO   // DEB-9350 (DEB-9243 FR-7): a home video has no TMDB to fetch from
+    append("""<div class="card" style="margin-bottom:16px;"><div class="row center" style="margin-bottom:14px;"><h4 style="margin:0;">Cast &amp; crew</h4><span class="spacer"></span>${if (fromTmdb) """<button class="btn sm ghost" id="cast-fetch-btn">↻ Fetch from TMDB</button>""" else ""}</div>""")
     append("""<h5 style="margin:0 0 10px;color:var(--fg-2);font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;">Cast</h5>""")
-    append("""<div class="cast-grid" id="cast-grid">${renderCastGridHtml(item.cast)}</div>""")
+    append("""<div class="cast-grid" id="cast-grid">${renderCastGridHtml(item.cast, fromTmdb = fromTmdb)}</div>""")
     append("""<div style="margin-top:14px;display:flex;gap:8px;align-items:center;"><button class="btn sm ghost" id="add-cast-btn">＋ Add person</button></div>""")
     append("""<hr class="dash" style="margin:18px 0;">""")
     append("""<h5 style="margin:0 0 10px;color:var(--fg-2);font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;">Crew</h5>""")
-    append("""<div id="crew-list">${renderCrewHtml(item.crew)}</div>""")
+    append("""<div id="crew-list">${renderCrewHtml(item.crew, fromTmdb = fromTmdb)}</div>""")
     append("""<div style="margin-top:14px;"><button class="btn sm ghost" id="add-crew-btn">＋ Add crew member</button></div></div>""")
 }
 
@@ -5247,13 +5252,13 @@ private fun renderPersonCardHtml(p: Person, showEpBadge: Boolean = false, inheri
     append("""</div>""")
 }
 
-private fun renderCastGridHtml(cast: List<Person>, showEpBadge: Boolean = false): String {
-    if (cast.isEmpty()) return """<span class="muted tiny">No cast — click "Fetch from TMDB" to populate.</span>"""
+private fun renderCastGridHtml(cast: List<Person>, showEpBadge: Boolean = false, fromTmdb: Boolean = true): String {
+    if (cast.isEmpty()) return """<span class="muted tiny">No cast${if (fromTmdb) """ — click "Fetch from TMDB" to populate.""" else "."}</span>"""
     return cast.joinToString("") { p -> renderPersonCardHtml(p, showEpBadge = showEpBadge) }
 }
 
-private fun renderCrewHtml(crew: List<Person>): String {
-    if (crew.isEmpty()) return """<span class="muted tiny">No crew — click "Fetch from TMDB" to populate.</span>"""
+private fun renderCrewHtml(crew: List<Person>, fromTmdb: Boolean = true): String {
+    if (crew.isEmpty()) return """<span class="muted tiny">No crew${if (fromTmdb) """ — click "Fetch from TMDB" to populate.""" else "."}</span>"""
     val pal = listOf("#7b6ef0","#2dd49a","#f5b542","#3fb6f5","#e36588","#5b8def","#19d6c6","#b15cd0")
     val byDept = crew.groupBy { person -> person.department?.takeIf { it.isNotBlank() } ?: "Other" }
     return byDept.entries.joinToString("") { (dept, members) ->
@@ -5292,7 +5297,7 @@ private fun wireMovieCastTab(item: MediaItem, mutableCast: MutableList<Person>, 
                 btn.addEventListener("click") {
                     mutableCast.removeAll { it.tmdbId == tmdbId }
                     scope.launch { MediaApi.patchCast(item.id, mutableCast) }
-                    document.getElementById("cast-grid")?.innerHTML = renderCastGridHtml(mutableCast)
+                    document.getElementById("cast-grid")?.innerHTML = renderCastGridHtml(mutableCast, fromTmdb = item.kind != MediaKind.HOME_VIDEO)
                     wireCastRemove()
                 }
             }
@@ -5307,7 +5312,7 @@ private fun wireMovieCastTab(item: MediaItem, mutableCast: MutableList<Person>, 
                 btn.addEventListener("click") {
                     mutableCrew.removeAll { it.tmdbId == tmdbId && it.job == job }
                     scope.launch { MediaApi.patchCrew(item.id, mutableCrew) }
-                    document.getElementById("crew-list")?.innerHTML = renderCrewHtml(mutableCrew)
+                    document.getElementById("crew-list")?.innerHTML = renderCrewHtml(mutableCrew, fromTmdb = item.kind != MediaKind.HOME_VIDEO)
                     wireCrewRemove()
                 }
             }
@@ -5319,8 +5324,8 @@ private fun wireMovieCastTab(item: MediaItem, mutableCast: MutableList<Person>, 
     document.getElementById("cast-fetch-btn")?.addEventListener("click") {
         scope.launch {
             val updated = MediaApi.fetchCastFromTmdb(item.id) ?: return@launch
-            document.getElementById("cast-grid")?.innerHTML = renderCastGridHtml(updated.cast)
-            document.getElementById("crew-list")?.innerHTML = renderCrewHtml(updated.crew)
+            document.getElementById("cast-grid")?.innerHTML = renderCastGridHtml(updated.cast, fromTmdb = item.kind != MediaKind.HOME_VIDEO)
+            document.getElementById("crew-list")?.innerHTML = renderCrewHtml(updated.crew, fromTmdb = item.kind != MediaKind.HOME_VIDEO)
             mutableCast.clear(); mutableCast.addAll(updated.cast)
             mutableCrew.clear(); mutableCrew.addAll(updated.crew)
             wireCastRemove(); wireCrewRemove()
@@ -5331,7 +5336,7 @@ private fun wireMovieCastTab(item: MediaItem, mutableCast: MutableList<Person>, 
             if (mutableCast.none { it.tmdbId == result.tmdbId }) {
                 mutableCast.add(Person(tmdbId = result.tmdbId, name = result.name, profilePath = result.profilePath, order = mutableCast.size, type = "Actor"))
                 scope.launch { MediaApi.patchCast(item.id, mutableCast) }
-                document.getElementById("cast-grid")?.innerHTML = renderCastGridHtml(mutableCast)
+                document.getElementById("cast-grid")?.innerHTML = renderCastGridHtml(mutableCast, fromTmdb = item.kind != MediaKind.HOME_VIDEO)
                 wireCastRemove()
             }
         }
@@ -5341,7 +5346,7 @@ private fun wireMovieCastTab(item: MediaItem, mutableCast: MutableList<Person>, 
             if (mutableCrew.none { it.tmdbId == result.tmdbId }) {
                 mutableCrew.add(Person(tmdbId = result.tmdbId, name = result.name, profilePath = result.profilePath, department = result.knownForDepartment, type = "Director"))
                 scope.launch { MediaApi.patchCrew(item.id, mutableCrew) }
-                document.getElementById("crew-list")?.innerHTML = renderCrewHtml(mutableCrew)
+                document.getElementById("crew-list")?.innerHTML = renderCrewHtml(mutableCrew, fromTmdb = item.kind != MediaKind.HOME_VIDEO)
                 wireCrewRemove()
             }
         }

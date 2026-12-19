@@ -3,6 +3,7 @@ package dev.jellystructure.nfo
 import dev.jellystructure.auth.JellyfinClient
 import dev.jellystructure.config.AppConfig
 import dev.jellystructure.model.MediaItem
+import dev.jellystructure.model.MediaKind
 import kotlinx.serialization.Serializable
 
 /** Phase 115 — the three real states of the DB → NFO → Jellyfin sync chain, replacing a blunt
@@ -26,6 +27,10 @@ data class DriftResult(
 
 object DriftEvaluator {
     suspend fun evaluate(item: MediaItem, jellyfinClient: JellyfinClient, cfg: AppConfig, scanRunning: Boolean = false): DriftResult {
+        // DEB-9350 (DEB-9243, FR-7): a home video has no film NFO — jellystructure writes only its tags — so the
+        // film hash never matches nfoHash (null) and "your edits aren't in the NFO" would show on a fresh item.
+        if (item.kind == MediaKind.HOME_VIDEO) return DriftResult(DriftState.CONVERGED.name.lowercase(), "")
+
         // State 1 — NFO stale: the XML we'd generate right now doesn't match what we last wrote, so
         // there's nothing to compare against Jellyfin yet — this is the write-through model working as
         // designed (an edit not yet saved to disk), not drift.
