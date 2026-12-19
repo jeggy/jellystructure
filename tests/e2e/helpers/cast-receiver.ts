@@ -207,14 +207,24 @@ export function fakeCafInitScript() {
     if (next) { await advance(next, { endedReason: "END_OF_STREAM" }); return; }
     w.__castState = "IDLE"; frame("IDLE", "FINISHED"); fire("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
   };
-  w.__castSimState = () => ({ refusedWithId: sim.refusedWithId ?? 0, frames: sim.frames, queue: sim.queue.map((i: any) => i.media?.contentId), local: sim.local, queueChanges: w.__castQueueChanges ?? [], statusReplies: w.__castStatusReplies ?? [] });
+  w.__castSimState = () => ({ refusedWithId: sim.refusedWithId ?? 0, frames: sim.frames, queue: sim.queue.map((i: any) => i.media?.contentId), local: sim.local, queueChanges: w.__castQueueChanges ?? [], statusReplies: w.__castStatusReplies ?? [], cafReplies: w.__castCafReplies ?? [] });
   w.__castFire = (type: string, ev: any) => { for (const fn of listeners[type] ?? []) fn(ev); return (listeners[type] ?? []).length; };
   // DEB-4994 — a phone's or a Mac's EDIT_TRACKS_INFO, through the receiver's interceptor as CAF routes it. Answers what
   // the interceptor hands back to CAF (the request itself, unchanged) or null.
   w.__castEdit = (req: any) => { const r = interceptors.EDIT_TRACKS_INFO(req); return r === req ? "same" : r ? "other" : null; };
   // DEB-5843 — a PLAY / PAUSE / SEEK a sender or the TV's remote hands the receiver; answers what the interceptor hands back
   // to CAF: the request itself (go on), or null (the receiver took it).
-  w.__castIntercept = (type: string, req: any = {}) => { const r = interceptors[type]?.({ type, ...req }); return r == null ? null : "same"; };
+  w.__castIntercept = (type: string, req: any = {}) => {
+    const r = interceptors[type]?.({ type, ...req });
+    // DEB-9351 — a QUEUE_NEXT handed back to CAF is CAF's to carry out: it enters the item after the current one itself (a LOAD through the
+    // interceptor, the same session) and answers the sender; a model that stalls holds the item and never moves.
+    if (r != null && type === "QUEUE_NEXT" && sim.on && !sim.stall) {
+      const at = sim.queue.findIndex((i: any) => i.itemId === sim.cur);
+      const next = sim.queue[at + 1];
+      if (next) { (w.__castCafReplies ??= []).push(req.requestId); void advance(next, { endedReason: "SKIPPED" }); }
+    }
+    return r == null ? null : "same";
+  };
   w.__castInterceptors = () => Object.keys(interceptors);
   w.__castHasInterceptor = () => typeof interceptors.LOAD === "function" && typeof interceptors.EDIT_TRACKS_INFO === "function";
 }

@@ -308,14 +308,51 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     expect(queue.filter((c) => c.startsWith("ravilo-next:")), queue.join(", ")).toEqual(["ravilo-next:0:song-A"]);
   });
 
-  test("DEB-9130 — a sender's QUEUE_NEXT gets its media status reply with its requestId", async ({ page }) => {
+  test("DEB-9351 (FR-10) — a sender's QUEUE_NEXT for the armed song is handed back to CAF: one session, no new load, CAF's own reply", async ({ page }) => {
     test.setTimeout(60_000);
-    await openSpeaker(page);
+    const calls = await openSpeaker(page);
     await load(page);
     await settle(page);
-    expect(await page.evaluate(() => (window as any).__castIntercept("QUEUE_NEXT", { requestId: 41, senderId: "sender-1" }))).toBeNull();
+    expect(await page.evaluate(() => (window as any).__castIntercept("QUEUE_NEXT", { requestId: 41, senderId: "sender-1" }))).toBe("same");
     await settle(page);
-    expect((await page.evaluate(() => (window as any).__castSimState().statusReplies)).map((r: any) => r.requestId)).toEqual([41]);
+    const st = await page.evaluate(() => (window as any).__castSimState());
+    expect(st.cafReplies, "CAF answered the sender").toEqual([41]);
+    expect(st.statusReplies, "the receiver answered nobody").toEqual([]);
+    expect(st.local, "no local QUEUE_UPDATE of its own").toEqual([]);
+    const f = await frames(page);
+    expect(new Set(f.map((x) => x.session)), "one mediaSessionId").toEqual(new Set([1]));
+    expect(f.filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B"]);
+    const said = await notes(page);
+    expect(said.some((n) => /^next: sender next to \d+ handed to CAF$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.filter((n) => n.includes("next: new load") || n.includes("gave up")), said.join("\n")).toEqual([]);
+    onlyOneAtATime(calls);
+  });
+
+  test("DEB-9351 (FR-10, FR-11) — a QUEUE_NEXT CAF does not carry out: gave up after 1 s naming CAF's state, one new load, the sender answered", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimStall());
+    await load(page);
+    await settle(page);
+    const t0 = Date.now();
+    expect(await page.evaluate(() => (window as any).__castIntercept("QUEUE_NEXT", { requestId: 42, senderId: "sender-1" }))).toBe("same");
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B"]);
+    expect(Date.now() - t0, "about 1 s").toBeGreaterThan(800);
+    const said = await notes(page);
+    expect(said.some((n) => /^next: in session gave up: CAF did not move to the song asked for \(current=\d+ state=\w+\)$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.filter((n) => n.includes("next: new load"))).toHaveLength(1);
+    expect((await page.evaluate(() => (window as any).__castSimState().statusReplies)).map((r: any) => r.requestId), "the sender got a reply").toEqual([42]);
+    onlyOneAtATime(calls);
+  });
+
+  test("DEB-9130 — a sender's QUEUE_NEXT with nothing armed the receiver can hand to CAF is the receiver's own jump, and gets its reply", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openSpeaker(page);
+    await load(page, { repeat: "one" });   // repeat one: Next from a viewer goes to the next song, the armed item is the song again
+    await settle(page);
+    expect(await page.evaluate(() => (window as any).__castIntercept("QUEUE_NEXT", { requestId: 43, senderId: "sender-1" }))).toBeNull();
+    await settle(page);
+    expect((await page.evaluate(() => (window as any).__castSimState().statusReplies)).map((r: any) => r.requestId)).toEqual([43]);
     expect((await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title)).toEqual(["Song A", "Song B"]);
   });
 

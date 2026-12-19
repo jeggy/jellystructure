@@ -273,3 +273,33 @@ against that model.
 **Acceptance 4, the phone.** Reading Play services' card needs only `adb shell dumpsys media_session` on a phone near
 the speaker. The phone does not have to be the sender, be signed in, or be touched. A phone with a dead touchscreen
 qualifies.
+
+## Amendment 2026-12-19 (b) — a sender's Next is CAF's to carry out
+
+**What the speaker did** (QA on DEB-9234, 12-19, host sender; prod `v1.83-39-g296be553b`, which carries `7c7de4aad`; finding
+DEB-9351). The natural end now passes: two changes, one `mediaSessionId`. A mid-song **Next** for the armed song still
+failed, twice (`next2`, `next3`): `next: queue items=2 current=1 armed=2 held=true (jump)`, then 1 s of nothing, then
+`next: in session gave up: CAF did not move to the song asked for`, `next: new load (error)`, and `mediaSessionId 1 → 2`.
+No `REMOVE`/`INSERT` followed the press (the 12-19 fix holds). The sender's `queue_next` got no reply with its `requestId`
+(`RequestTimeout` after 10 s). The receiver had swallowed the sender's `QUEUE_NEXT` and asked CAF for the same move itself with
+`sendLocalMediaRequest(QUEUE_UPDATE {currentItemId})`; no LOAD for the armed item ever came. Not measured: whether that local
+request reaches CAF's queue at all. The natural end, where CAF itself moves, is the one road seen to work.
+
+**FR-10 (new).** A sender's Next (`QUEUE_NEXT`, or `QUEUE_UPDATE {jump: 1}` with no `currentItemId`) that names the song
+already armed and held after CAF's current item is handed back to CAF **unchanged**: the interceptor returns the request. CAF
+moves to the item as it does at a natural end (a LOAD for the armed item through the interceptor, the same media session, no
+IDLE) and answers the sender with its own `requestId`. The receiver notes `next: sender next to <id> handed to CAF`, marks the
+jump pending, and waits for that LOAD for at most 1 s (FR-7). If it does not come: `next: in session gave up: …`, the new
+load of today's road, and the sender gets the status reply it was owed.
+- A Next for another song than the armed one (repeat, shuffle changed since), with nothing held, or with the road off, is the
+  receiver's own jump as before.
+- The receiver's own jumps (the phone's and the Mac's remote commands, previous, a pick) still send `QUEUE_UPDATE
+  {currentItemId}`; the local request carries the current `mediaSessionId`.
+
+**FR-11 (new) — what the next retest needs.** `next: in session gave up` names what CAF said at that moment: its current item
+and the player state, and whether the receiver's own interceptor saw the jump (`next: the jump to item <id> reached the
+interceptor`). A retest then says whether the local request ever arrived, instead of guessing.
+
+**Proof.** The in-session e2e spec gains the sender's Next through CAF (one session, no new load, the reply is CAF's) and the
+stalled CAF (gave up after 1 s, one new load, the sender replied to). Whether a real CAF moves on a sender's `QUEUE_NEXT` for
+an inserted placeholder is the on-device leg: DEB-9234 step 2, on a speaker.

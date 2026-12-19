@@ -531,7 +531,9 @@ private class Receiver {
                     }
                 }
                 // DEB-8090 — the receiver's own jump to the song it armed (QUEUE_UPDATE with the item's id) is CAF's to carry out.
-                else if (pendingJump != null && request.type == "QUEUE_UPDATE" && request.currentItemId != null) request
+                else if (pendingJump != null && request.type == "QUEUE_UPDATE" && request.currentItemId != null) { note("next: the jump to item ${request.currentItemId} reached the interceptor"); request }
+                // DEB-9351 (FR-10) — a sender's Next for the song already armed is CAF's own move, as at a natural end; CAF answers the sender.
+                else if (senderNextToArmed(request)) request
                 else {
                     val jump = (request.jump as? Int) ?: (request.jump as? Double)?.toInt()
                     when {
@@ -1576,6 +1578,42 @@ private class Receiver {
         note("next: mediaSessionId before=${sessionBeforeChange ?: "?"} after=${lastMediaSession ?: "?"}")
     }
 
+    /**
+     * DEB-9351 (FR-10) — a sender's Next (QUEUE_NEXT, or QUEUE_UPDATE with `jump` 1 and no item) for the song already armed and held
+     * after CAF's current item: CAF carries it out itself, so the interceptor hands the request back. The jump is marked pending and
+     * watched like the receiver's own; a sender CAF left unanswered gets the status reply it was owed when the watch gives up.
+     */
+    private fun senderNextToArmed(request: dynamic): Boolean {
+        val jump = (request.jump as? Int) ?: (request.jump as? Double)?.toInt()
+        val isNext = request.type == "QUEUE_NEXT" || (request.type == "QUEUE_UPDATE" && jump == 1 && request.currentItemId == null)
+        if (!isNext || inSessionOff || armRefusedSeq == loadSeq || loading != 0 || radio != null) return false
+        val st = playerManager.getPlayerState() as String?
+        val i = armedIndex ?: return false
+        val contentId = armedContentId() ?: return false
+        if (st == null || st == "IDLE" || nextIndex(true) != i) return false
+        val qm = queueManager() ?: return false
+        val itemId = queueHolds(qm, contentId, "sender next") ?: return false
+        pendingJump = i
+        armedItemId = itemId
+        sessionChangeBegins()
+        note("next: sender next to $itemId handed to CAF")
+        advanceWatch?.cancel()
+        advanceWatch = GlobalScope.launch {
+            delay(ADVANCE_WAIT_MS)
+            if (pendingJump != i) return@launch
+            replyStatus(request)
+            inSessionFailed("CAF did not move to the song asked for (${cafNow()})", i)
+        }
+        return true
+    }
+
+    /** DEB-9351 (FR-11) — what CAF says about itself when it did not move: its current item and its player state. */
+    private fun cafNow(): String {
+        val cur = runCatching { queueManager()?.getCurrentItem()?.itemId }.getOrNull()
+        val st = runCatching { playerManager.getPlayerState() as String? }.getOrNull()
+        return "current=${cur ?: "?"} state=${st ?: "?"}"
+    }
+
     /** Puts song [i] in CAF's queue as the item after the current one, replacing what was armed. False: CAF would not take it. */
     private fun armSong(i: Int): Boolean {
         val d = current ?: return false
@@ -1654,11 +1692,12 @@ private class Receiver {
                     val req: dynamic = js("({})")
                     req.type = "QUEUE_UPDATE"
                     req.currentItemId = itemId
+                    if (lastMediaSession != null) req.mediaSessionId = lastMediaSession   // DEB-9351 — a request for the session CAF is in
                     playerManager.sendLocalMediaRequest(req)
                 }.isSuccess
                 if (!ok) { inSessionFailed("no local request on this framework", i); return@launch }
                 delay(ADVANCE_WAIT_MS)
-                inSessionFailed("CAF did not move to the song asked for", i)
+                inSessionFailed("CAF did not move to the song asked for (${cafNow()})", i)
             }
             return
         }
