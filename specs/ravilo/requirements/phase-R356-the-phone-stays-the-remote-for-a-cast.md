@@ -429,3 +429,14 @@ learn of a play while it holds no connection (R293), which is a push channel thi
 
 Unit-tested in commonMain where the decision lives (which plays the card mirrors, the newest wins, the hold), and the
 card's commands in `CastRemotePlayerTest` (Robolectric) against a fake session/screen sender.
+
+### Amendment, 2026-12-19 (DEB-9333, finding on DEB-8882) — the place is on the card's second line
+
+FR-R356-16 says the card shows the place; it did not say *where*, and the first build put it in the media item's album
+field. System UI draws the **artist** line under the title and the output chip from a MediaRouter2 route, which a server-road
+play has none of. So a film's card read *"null"* under its title (the film's kicker is empty) and the chip said *This phone*.
+**FR-R356-16a — a card built from a session carries its place in the second line**: the kicker (an episode's *Series ·
+S01E02*, a song's artists) followed by ` · ` and the place's name, or the place's name alone when there is no kicker. The
+line is never empty and never the text *null*. The album field is not used for the place. A Cast card is unchanged.
+**Acceptance 6 (amendment).** The shade and lock-screen card of a film played on a Ravilo TV through the server shows the
+TV's name under the title, no *null*; an episode shows *Series · S01E02 · TV's name*.

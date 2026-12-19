@@ -51,9 +51,11 @@ fun sessionMirrorCard(v: SessionView, d: SessionDetail?, serverNowMs: Long, rece
     val ops: Set<String> = if (v.controllable) d?.ops.orEmpty().toSet() else emptySet()
     val music = v.kind == "music" || v.kind == "audiobook"
     return CastCard(
-        key = "${v.id}:$title", title = title, subtitle = st.kicker,
-        // A film's or an episode's place rides under the title, where a song's album would.
-        album = if (music) null else v.target.name,
+        key = "${v.id}:$title", title = title,
+        // DEB-9333 (FR-R356-16a) — the place rides on the second line System UI draws (the artist): after the kicker, or alone
+        // for a film. The album field is not drawn, and an empty artist line is printed as the text "null".
+        subtitle = listOfNotNull(st.kicker?.takeIf { it.isNotBlank() }, v.target.name.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { null },
+        album = null,
         artUrl = v.artwork, positionMs = st.positionMs, durationMs = st.durationMs, playing = st.playing, buffering = st.buffering,
         music = music, hasNext = "next" in ops && v.kind != "film",
         volume = d?.volume?.let { (it / 100.0).coerceIn(0.0, 1.0) },

@@ -99,13 +99,19 @@ class PlayMirrorTest {
         val view = v(kind = "episode", subtitle = "S01E08", series = "A Series", title = "An Episode")
         val c = assertNotNull(sessionMirrorCard(view, detail(view, allOps), serverNowMs = 11_000, receivedAtMs = 5_000, nowMs = 5_000))
         assertEquals("An Episode", c.title)
-        assertEquals("A Series · S01E08", c.subtitle)
-        assertEquals("Stue TV", c.album)
+        assertEquals("A Series · S01E08 · Stue TV", c.subtitle)   // FR-R356-16a — the place on the line System UI draws
+        assertNull(c.album)
         assertEquals("/Items/x/Images/Primary", c.artUrl)
         assertEquals(7_200_000L, c.durationMs)
         assertTrue(c.playing)
         assertEquals(0.4, c.volume)
         assertTrue(c.hasNext, "an episode with *next* in its ops")
+    }
+
+    @Test fun `a film has no kicker and its second line is the place, never empty`() {
+        val view = v(kind = "film")
+        val c = assertNotNull(sessionMirrorCard(view, detail(view, allOps), 0, 0, 0))
+        assertEquals("Stue TV", c.subtitle)
     }
 
     @Test fun `one media item per play, a new one when the item changes`() {
