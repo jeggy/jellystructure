@@ -93,7 +93,14 @@ export function fakeCafInitScript() {
     getDurationSec() { return w.__castDuration; },
     pause() { w.__castPlayerCalls.push("pause"); w.__castState = "PAUSED"; if (w.__castEchoPause) interceptors.PAUSE?.({ type: "PAUSE" }); },
     play() { w.__castPlayerCalls.push("play"); w.__castState = "PLAYING"; },
-    seek: noop,
+    // DEB-9449 — a seek to the item's end is a natural end: CAF finishes the item and enters the next itself (`dropSeekEnd` models a CAF that does not).
+    seek(sec: number) {
+      (w.__castSeeks ??= []).push(sec);
+      if (!sim.on || sim.stall || sim.dropSeekEnd || !(w.__castDuration > 0) || sec < w.__castDuration) return;
+      const at = sim.queue.findIndex((i: any) => i.itemId === sim.cur);
+      const next = sim.hasQueue ? sim.queue[at + 1] : null;
+      if (next) void advance(next, { endedReason: "END_OF_STREAM" });
+    },
     setTextTrackStyle: noop,
     load(req: any) {
       w.__castLoads.push(req);
@@ -211,6 +218,7 @@ export function fakeCafInitScript() {
   w.__castSimIgnoreQueueData = () => { sim.ignoreQueueData = true; };
   w.__castSimStall = () => { sim.stall = true; };
   w.__castSimDropLocal = (...types: string[]) => { sim.dropLocal = types; };
+  w.__castSimDropSeekEnd = () => { sim.dropSeekEnd = true; };
   w.__castSimDropMetadata = () => { sim.dropMetadata = true; };
   w.__castSimInsertDelay = (ms: number) => { sim.insertDelayMs = ms; };
   w.__castSimEnd = async () => {

@@ -333,3 +333,36 @@ its line.
 the `QUEUE_NEXT`, the line above is logged); one that loses the local `QUEUE_NEXT` (the `QUEUE_UPDATE` follows after 350 ms, one
 session); one that loses both (gave up after 1 s naming the interceptor, one new load). Whether the real speaker's CAF carries out
 a receiver-sent local `QUEUE_NEXT` is the on-device leg: DEB-9355 step 2 again (`cast4.py next`).
+
+## Amendment 2026-12-19 (d) — the receiver's own jump ends the song itself
+
+**What the speaker did** (QA on DEB-9425, 12-19, Gæsteværelse speaker, host sender; prod `v1.83-63-g4e5cc617a`, which carries
+`a40f39a13`; finding DEB-9449). Neither local request of FR-12 did anything: `next: queue items=4 current=3 armed=4 held=true
+(jump)`, `next: the jump to item 4 did not reach the interceptor in 350 ms; sent as QUEUE_UPDATE`, then `next: in session gave up:
+CAF did not move to the song asked for (current=3 state=PLAYING, interceptor did not see the jump)`, `next: new load (error)`,
+`mediaSessionId 1 → 2`. No `reached the interceptor` line, for the `QUEUE_NEXT` or for the `QUEUE_UPDATE`; a second run (a pick
+from the queue) failed the same way. So on a real speaker `sendLocalMediaRequest` neither reaches the receiver's own interceptor
+nor makes CAF move. The two roads that have been seen to work are a **sender's** `QUEUE_NEXT` (FR-10) and **a song's natural end**
+(the 2026-12-19 amendment): in both CAF itself enters the armed item, as the same media session, through the LOAD interceptor.
+
+**FR-13 (new) — the third road: end the song.** When FR-12's first request (350 ms) and its retry (a further 350 ms) have both
+passed with the interceptor having seen nothing and CAF's current item unchanged, the receiver ends the song it is playing the
+way a natural end does: `playerManager.seek(<the song's duration in seconds>)`, once. CAF then finishes the item and enters the
+armed one itself (the road of the natural end, FR-1). It says `next: the jump to item <id> did not reach the interceptor; the
+song is ended to move CAF on`.
+- It is sent only while the jump is still pending, the interceptor has not seen the jump, CAF is still on the item the jump began
+  at, and the player knows the song's duration (> 0). Otherwise the receiver waits out the limit and gives up as before.
+- The song's end is the receiver's own, not a person's: a real CAF hands the receiver's own `seek()` to its SEEK interceptor, so
+  a seek inside **2 s** of this one is not counted as input for still-watching and does not end a QA hold (the same shape as the
+  receiver's own pause, DEB-8758).
+- The limit of FR-7 now counts **1 s from the third request** (the song's end) — a receiver whose CAF carries out nothing gives
+  up after about 1.7 s instead of 1 s. FR-11's gave-up line is unchanged.
+- The previous, the pick from the queue and the Mac and phone remotes use the same road (they all arm the item and jump to it).
+
+**What changes.** Nothing in FR-1..FR-12 for a CAF that carries out a local request. No route, DTO, string or screen.
+
+**Proof.** The in-session e2e spec: a speaker that loses both local requests but ends a song when asked to (one session, no new
+load, the line above, `seek` once with the song's duration); one that loses all three (gave up after about 1.7 s, one new load);
+and the receiver's own seek is not counted as input. Whether the real speaker's CAF enters the armed item after a receiver-sent
+`seek()` to the song's end is the on-device leg: DEB-9355 step 2 again (`cast4.py next`, the remote's Next on the third song:
+`next: in session <a> → <b>`, `mediaSessionId` 1 → 1).

@@ -154,6 +154,8 @@ private const val QA_HOLD_MAX_MS = 60_000L
 private const val NEXT_PREFIX = "ravilo-next:"
 /** DEB-8090 (FR-7) — how long CAF, holding the armed item, has to take it (its LOAD through the interceptor) before the receiver loads the song itself. */
 private const val ADVANCE_WAIT_MS = 1_000L
+/** DEB-9449 (FR-13) — how long CAF has, after the receiver ended the song itself, to enter the armed item before the receiver gives up. */
+private const val JUMP_END_WAIT_MS = 1_000L
 private const val JUMP_RETRY_MS = 350L   // DEB-9422 — how long the receiver's own jump may take to reach its interceptor before the other request goes
 /** DEB-8090 — how long after an in-session change the old song's own MEDIA_FINISHED is still the old song's. */
 private const val ADVANCE_FINISH_MS = 3_000L
@@ -286,6 +288,8 @@ private class Receiver {
     /** DEB-8758 — until this time a PAUSE reaching the interceptor is the receiver's own [pauseOwn], not a person's input. */
     private var ownPauseUntilMs = 0L
     private fun pauseOwn() { ownPauseUntilMs = nowMs() + 2_000; runCatching { playerManager.pause() } }
+    /** DEB-9449 (FR-13) — until this time a SEEK reaching the interceptor is the receiver's own [endSongOwn], not a person's input. */
+    private var ownSeekUntilMs = 0L
     private val stillWatching = dev.jellystructure.shared.tv.StillWatching(tvClass = true, startMs = nowMs())
     private var stillAsk = false
     private var stillAskJob: Job? = null
@@ -574,9 +578,11 @@ private class Receiver {
                 if (type != null) playerManager.setMessageInterceptor(type) { request: dynamic ->
                     // DEB-8758 (DEB-5843 FR-6, FR-7) — a real CAF hands the receiver's own pause() to this interceptor too; counted as
                     // input it zeroed the count and the clock and the ask never showed. A PAUSE inside the own-pause window is skipped.
-                    if (name == "PAUSE" && nowMs() <= ownPauseUntilMs) note("input: PAUSE skipped, the receiver's own")
+                    // DEB-9449 (FR-13) — and the same for the seek the receiver's own jump ends a song with.
+                    val own = (name == "PAUSE" && nowMs() <= ownPauseUntilMs) || (name == "SEEK" && nowMs() <= ownSeekUntilMs)
+                    if (own) note("input: $name skipped, the receiver's own")
                     else { stillWatching.onInput(nowMs()); note("input: $name counted for still-watching") }
-                    if (name == "PAUSE" && nowMs() <= ownPauseUntilMs) return@setMessageInterceptor request
+                    if (own) return@setMessageInterceptor request
                     if (name != "PLAY") qaEnd(name.lowercase())   // DEB-4768 — a viewer's pause or seek ends a QA hold
                     if (name == "PLAY" && stillAsk) { loadNext(); null } else request
                 }
@@ -1648,6 +1654,15 @@ private class Receiver {
         playerManager.sendLocalMediaRequest(req)
     }.isSuccess
 
+    /** DEB-9449 (FR-13) — the song ends where it is: a seek to its duration, which CAF finishes as it does a natural end. False: no duration, or no seek. */
+    private fun endSongOwn(): Boolean = runCatching {
+        val dur = (playerManager.getDurationSec() as Double?) ?: 0.0
+        if (dur <= 0.0) return@runCatching false
+        ownSeekUntilMs = nowMs() + 2_000
+        playerManager.seek(dur)
+        true
+    }.getOrDefault(false)
+
     /** True when [itemId] is the item right after CAF's current one in its queue (what a QUEUE_NEXT moves to). */
     private fun armedIsAfterCurrent(itemId: Int): Boolean {
         val qm = queueManager() ?: return false
@@ -1751,7 +1766,14 @@ private class Receiver {
                     note("next: the jump to item $itemId did not reach the interceptor in ${JUMP_RETRY_MS} ms; sent as ${if (firstIsNext) "QUEUE_UPDATE" else "QUEUE_NEXT"}")
                     if (!sendLocalJump(itemId, asNext = !firstIsNext)) { inSessionFailed("no local request on this framework", i); return@launch }
                 }
-                delay(ADVANCE_WAIT_MS - JUMP_RETRY_MS)
+                // DEB-9449 (FR-13) — a real speaker carried out neither local request. A song's natural end is a road seen to work, so the
+                // song is ended: CAF finishes the item and enters the armed one itself. The limit of FR-7 counts from this request.
+                delay(JUMP_RETRY_MS)
+                if (pendingJump == i && !jumpSeen && cafIsStill() && endSongOwn()) {
+                    note("next: the jump to item $itemId did not reach the interceptor; the song is ended to move CAF on")
+                    delay(JUMP_END_WAIT_MS)
+                } else delay(ADVANCE_WAIT_MS - 2 * JUMP_RETRY_MS)
+                if (pendingJump != i) return@launch
                 inSessionFailed("CAF did not move to the song asked for (${cafNow()}, interceptor ${if (jumpSeen) "saw" else "did not see"} the jump)", i)
             }
             return

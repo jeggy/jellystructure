@@ -333,7 +333,41 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     onlyOneAtATime(calls);
   });
 
-  test("DEB-9422 (FR-11, FR-12) — a CAF that loses both local requests: gave up after 1 s saying the interceptor did not see the jump, one new load", async ({ page }) => {
+  test("DEB-9449 (FR-13) — a CAF that loses both local requests is moved on by ending the song: still one session, no new load", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => { (window as any).__castSimDropLocal("QUEUE_NEXT", "QUEUE_UPDATE"); (window as any).__castDuration = 200; });
+    await load(page);
+    await settle(page);
+    await command(page, { type: "next" });
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 3_500 }).toEqual(["Song A", "Song B"]);
+    const st = await page.evaluate(() => (window as any).__castSimState());
+    expect(st.local.map((r: any) => r.type), "QUEUE_NEXT first, then QUEUE_UPDATE").toEqual(["QUEUE_NEXT", "QUEUE_UPDATE"]);
+    expect(await page.evaluate(() => (window as any).__castSeeks), "one seek, to the song's duration").toEqual([200]);
+    expect(new Set((await frames(page)).map((x) => x.session)), "one mediaSessionId").toEqual(new Set([1]));
+    const said = await notes(page);
+    expect(said.some((n) => /^next: the jump to item \d+ did not reach the interceptor; the song is ended to move CAF on$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.some((n) => /^next: in session song-A → song-B$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.filter((n) => n.includes("next: new load") || n.includes("gave up")), said.join("\n")).toEqual([]);
+    expect(said.filter((n) => n.startsWith("input: SEEK counted")), "the receiver's own seek is not input").toEqual([]);
+    onlyOneAtATime(calls);
+  });
+
+  test("DEB-9449 (FR-13, FR-11) — a CAF that carries out nothing: gave up about 1 s after the song's end, saying the interceptor did not see the jump, one new load", async ({ page }) => {
+    test.setTimeout(60_000);
+    const calls = await openSpeaker(page);
+    await page.evaluate(() => { (window as any).__castSimDropLocal("QUEUE_NEXT", "QUEUE_UPDATE"); (window as any).__castSimDropSeekEnd(); (window as any).__castDuration = 200; });
+    await load(page);
+    await settle(page);
+    await command(page, { type: "next" });
+    await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 4_500 }).toEqual(["Song A", "Song B"]);
+    const said = await notes(page);
+    expect(said.some((n) => /^next: in session gave up: CAF did not move to the song asked for \(current=\d+ state=\w+, interceptor did not see the jump\)$/.test(n)), said.join("\n")).toBe(true);
+    expect(said.filter((n) => n.includes("next: new load"))).toHaveLength(1);
+    onlyOneAtATime(calls);
+  });
+
+  test("DEB-9449 (FR-13) — a song with no known duration is not seeked: the receiver gives up after 1 s as before", async ({ page }) => {
     test.setTimeout(60_000);
     const calls = await openSpeaker(page);
     await page.evaluate(() => (window as any).__castSimDropLocal("QUEUE_NEXT", "QUEUE_UPDATE"));
@@ -341,9 +375,9 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     await settle(page);
     await command(page, { type: "next" });
     await expect.poll(async () => (await frames(page)).filter((x) => x.state === "PLAYING").map((x) => x.title), { timeout: 2_500 }).toEqual(["Song A", "Song B"]);
+    expect(await page.evaluate(() => (window as any).__castSeeks ?? [])).toEqual([]);
     const said = await notes(page);
-    expect(said.some((n) => /^next: in session gave up: CAF did not move to the song asked for \(current=\d+ state=\w+, interceptor did not see the jump\)$/.test(n)), said.join("\n")).toBe(true);
-    expect(said.filter((n) => n.includes("next: new load"))).toHaveLength(1);
+    expect(said.some((n) => /gave up: CAF did not move to the song asked for \(current=\d+ state=\w+, interceptor did not see the jump\)$/.test(n)), said.join("\n")).toBe(true);
     onlyOneAtATime(calls);
   });
 
