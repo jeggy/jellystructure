@@ -206,7 +206,7 @@ private class SessionActions(private val id: String) : RemoteActions {
     override fun nextUpPlay() = send(SessionCommandRequest(op = "next"))
     override fun nextUpCancel() = send(SessionCommandRequest(op = "nextup_cancel"))
     override fun subtitleSize(size: Char) = send(SessionCommandRequest(op = "set_subtitle_size", size = size.toString()))
-    override fun retry() = SessionRemote.refresh()
+    override fun retry() = SessionRemote.retry()
     override fun previous() = send(SessionCommandRequest(op = "previous"))
     override fun setShuffle(on: Boolean) = send(SessionCommandRequest(op = "set_shuffle", on = on))
     override fun setRepeat(mode: String) = send(SessionCommandRequest(op = "set_repeat", mode = mode))

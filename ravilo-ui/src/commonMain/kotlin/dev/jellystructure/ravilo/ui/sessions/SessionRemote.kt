@@ -65,6 +65,7 @@ object SessionRemote {
     fun open(id: String) {
         if (_openId.value != id) { _openId.value?.let { detachUnlessMirrored(it) }; _detail.value = null }
         _openId.value = id
+        _pending.value = null   // DEB-9354 (FR-R369-6c) — a press sent before this remote opened is not waited on by it
         PlaybackSessions.touch(id)
         _outgoing.tryEmit(attachFrame(id))
         refresh()
@@ -118,8 +119,21 @@ object SessionRemote {
     fun refresh() {
         val id = _openId.value ?: return
         val a = api ?: return
-        scope.launch { detailOrLog(a, id, "open")?.let { if (_openId.value == id) _detail.value = it } }
+        scope.launch { detailOrLog(a, id, "open")?.let { if (_openId.value == id) seedDetail(it) } }
     }
+
+    /** DEB-9354 (FR-R369-6a) — *Try again*: the press in flight is dropped and the detail fetched again; the line follows the server's state alone. */
+    fun retry() { _pending.value = null; refresh() }
+
+    /** DEB-9354 (FR-R369-6b) — a fetched detail is judged for reflection as a pushed one is, never swapped in silently. */
+    internal fun seedDetail(d: SessionDetail) {
+        val before = _detail.value
+        _detail.value = d
+        if (detailReflectsPress(before, d)) _pending.value = null
+    }
+
+    /** The press in flight, set when a command is sent (internal: the tests drive it without a server). */
+    internal fun pressSent(revision: Long?) { _pending.value = now() to (revision ?: 0L) }
 
     /** The session's detail, or null with the reason in the session log (a failed GET used to leave no trace at all, DEB-9342). */
     private suspend fun detailOrLog(a: TvApiClient, id: String, what: String): SessionDetail? =
@@ -130,9 +144,7 @@ object SessionRemote {
     fun onDetail(env: SessionDetailEnvelope) {
         if (env.detail.session.id == _mirrorId.value) _mirrorDetail.value = env.detail
         if (env.detail.session.id != _openId.value) return
-        val before = _detail.value
-        _detail.value = env.detail
-        if (detailReflectsPress(before, env.detail)) _pending.value = null
+        seedDetail(env.detail)
     }
 
     /** A `session_state` for the open one also reflects a press. */
@@ -155,13 +167,15 @@ object SessionRemote {
             ?: _mirrorDetail.value?.session?.takeIf { it.id == id }?.revision
             ?: PlaybackSessions.state.value.sessions.firstOrNull { it.id == id }?.revision)
         // R371 — a room op's answer is the rooms report (or *Couldn't add*), not the session's revision.
-        if (commandAwaitsReflection(c) && (id == _openId.value || id != _mirrorId.value)) _pending.value = now() to (rev ?: 0L)
+        if (commandAwaitsReflection(c) && (id == _openId.value || id != _mirrorId.value)) pressSent(rev)
+        val sent = _pending.value
         PlaybackSessions.touch(id)
         dev.jellystructure.ravilo.ui.seams.sessionLog("remote: ${c.op} on $id (rev $rev)")
         scope.launch {
             val refusal: SessionCommandRefusal? = runCatching { a.playbackSessionCommand(id, c.copy(revision = rev)) }.getOrElse { SessionCommandRefusal("unreachable") }
             when (refusal?.reason) {
-                null -> Unit
+                // DEB-9354 (FR-R369-6d) — the server pushes nothing for a seek of 3 s or less: its 202 is the reflection
+                null -> if (commandAnsweredByAccept(c) && sent != null && _pending.value == sent) _pending.value = null
                 "stale" -> { _pending.value = null; refresh(); if (id == _mirrorId.value) refreshMirror() }   // FR-R369-1 — redraw and do nothing more
                 else -> { _pending.value = null; _refusals.tryEmit(refusal.reason) }
             }

@@ -74,4 +74,39 @@ class SessionRemoteStateTest {
 
     @Test fun `the TV obeys session commands and since R372 reads the list for its Speakers panel`() =
         assertEquals(setOf("sessions", "session_control"), eventsFeaturesFor(isTv = true, obeysSessionCommands = true))
+
+    // DEB-9354 — a press nothing can reflect must not read Can't reach for good.
+    @Test fun `try again drops the press in flight`() {
+        SessionRemote.close()
+        SessionRemote.pressSent(1)
+        assertTrue(SessionRemote.pending.value != null)
+        SessionRemote.retry()
+        assertEquals(null, SessionRemote.pending.value)
+    }
+
+    @Test fun `opening a remote drops a press sent before it opened`() {
+        SessionRemote.close()
+        SessionRemote.pressSent(1)
+        SessionRemote.open("s")
+        assertEquals(null, SessionRemote.pending.value)
+        SessionRemote.close()
+    }
+
+    @Test fun `a fetched detail is judged for reflection like a pushed one`() {
+        SessionRemote.close()
+        SessionRemote.open("s")
+        SessionRemote.seedDetail(SessionDetail(session = view()))
+        SessionRemote.pressSent(1)
+        SessionRemote.seedDetail(SessionDetail(session = view()))                      // same revision: not reflected
+        assertTrue(SessionRemote.pending.value != null)
+        SessionRemote.seedDetail(SessionDetail(session = view().copy(revision = 2)))   // a higher one is
+        assertEquals(null, SessionRemote.pending.value)
+        SessionRemote.close()
+    }
+
+    @Test fun `only a seek is answered by the servers 202`() {
+        assertTrue(commandAnsweredByAccept(SessionCommandRequest(op = "seek", positionMs = 1_000)))
+        assertFalse(commandAnsweredByAccept(SessionCommandRequest(op = "play")))
+        assertFalse(commandAnsweredByAccept(SessionCommandRequest(op = "nextup_cancel")))
+    }
 }

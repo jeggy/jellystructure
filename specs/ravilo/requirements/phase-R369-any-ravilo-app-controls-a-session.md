@@ -512,3 +512,27 @@ is reversed. FR-R369-6's intent, one remote pointed at whatever plays, is restor
 - The ⋯ entries *Play here* and *Stop* move to the place pill's *Move to…* and the footer's **Stop**.
 - Everything else in FR-R369-1 to FR-R369-9 (commands, revision rule, controllers, the dim and spinner, book-time
   seek) stands.
+
+## Amendment 2026-12-19 — a press that nothing can reflect no longer reads Can't reach (DEB-9354)
+
+Task: DEB-9354. Found on the Mac (the remote opened from the capsule on a TV's own episode read *Can't reach {place}* with
+every control greyed, *Try again* did not clear it, a close and reopen did; and once for 4–5 s after a seek from the slider).
+Review item 11's rule — *Can't reach* after 3 s with no `session_state` or `session_detail` reflecting the press — stands. The
+press in flight is a **property of the remote that sent it**, and three ways of leaving it behind are closed:
+
+- **FR-R369-6a — Try again answers for itself.** *Try again* on the remote (the server driver) drops the press in flight and
+  fetches the detail again; the line then follows the server's state alone. A re-fetch that left the press waiting for a
+  revision it never gets could not clear *Can't reach* before.
+- **FR-R369-6b — a detail fetched is a detail received.** The `GET` that seeds or refreshes the open remote's detail is
+  judged for reflection exactly as a pushed `session_detail` is (a higher revision, a moved volume, the next-up card gone),
+  never swapped in silently.
+- **FR-R369-6c — opening a remote starts clean.** A press sent from the capsule, the mini bar or a remote since closed is
+  not waited on by the remote that opens afterwards; `open` drops it, as `close` does.
+- **FR-R369-6d — a seek is answered by the server's 202.** The server bumps the revision for a seek of more than 3 s only
+  (`isSessionChange`, `SEEK_TOLERANCE_MS`), so a slider move of 3 s or less is never followed by a push. The server accepting
+  a `seek` (202) is its reflection; a refused one (409) still says what it says. Every other op keeps waiting for a
+  `session_state` / `session_detail`.
+
+Tests: `ravilo-ui` `commonTest` `SessionRemoteStateTest` — Retry clears a press in flight; `open` clears one; the fetched
+detail of the same revision after a press does not leave it; a `seek` accepted clears it and a `play` accepted does not.
+Whether a real TV's reopened remote reads *Playing on {place}* is the Mac leg of the QA ticket.

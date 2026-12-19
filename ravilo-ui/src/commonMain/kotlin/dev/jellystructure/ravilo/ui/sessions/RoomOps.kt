@@ -138,6 +138,12 @@ fun rejoinAfterDrop(msSinceRoomOp: Long?, stoppedHere: Boolean, castDeviceId: St
 fun commandAwaitsReflection(c: SessionCommandRequest): Boolean =
     !(c.op == "add_room" || c.op == "remove_room" || ((c.op == "set_volume" || c.op == "set_mute") && c.castDeviceId != null))
 
+/**
+ * DEB-9354 (FR-R369-6d) — a press the server's 202 answers: the server bumps the revision for a seek of more than 3 s only
+ * (`SEEK_TOLERANCE_MS`), so a slider move within it is never followed by a push and waiting for one read *Can't reach*.
+ */
+fun commandAnsweredByAccept(c: SessionCommandRequest): Boolean = c.op == "seek"
+
 /** DEB-8494 (FR-10, FR-11) — a TV's film or episode whose sound plays on a speaker: its room ops reach this app as a gateway, and the rooms are not music's. */
 fun isFilmSoundSession(row: dev.jellystructure.shared.tv.SessionView?): Boolean =
     row != null && (row.kind == "film" || row.kind == "episode") && row.sound != null
