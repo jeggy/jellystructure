@@ -1059,7 +1059,18 @@ internal fun populateForm(response: ConfigResponse) {
 
     libraryMappings = config.libraries.toMutableList()
     keptOutOnServer = config.libraries.filter { it.keptOutOfMatching() }.map { it.jellyfinId }.toSet()
-    if (libraryMappings.isNotEmpty()) { renderLibraryList(); settingsScope?.launch { renderJellyfinAdvisor() } }
+    if (libraryMappings.isNotEmpty()) {
+        renderLibraryList()
+        settingsScope?.launch {
+            // DEB-9458 (DEB-9433 FR-5) — the "n series here are not indexed" line must be on the card of a normal visit, not only after
+            // Fetch libraries, so the counts are asked here too; the cards are drawn again only when a kept-out library has some.
+            if (keptOutOnServer.isNotEmpty()) {
+                val counts = ConfigApi.getNoMatchSeries()
+                if (counts != noMatchSeriesCounts) { noMatchSeriesCounts = counts; renderLibraryList() }
+            }
+            renderJellyfinAdvisor()
+        }
+    }
 
     val qb = config.qbittorrent
     qbEnabled = qb?.enabled ?: false
