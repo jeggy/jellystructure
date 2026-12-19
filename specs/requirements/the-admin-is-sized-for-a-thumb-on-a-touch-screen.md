@@ -95,6 +95,14 @@ spec, pixel for pixel. FR-3's class and FR-6's moved declarations draw nothing d
 **FR-10 — A fence.** `scripts/check-mobile-css.sh` gains one line that fails if the `@media (pointer: coarse)`
 block, or its `.chip::after` hit area, disappears from the shared CSS.
 
+**Amendment 2026-12-19 (DEB-9366, found on DEB-9361) — FR-4's overlay must not take the control inside the
+chip.** `.chip::after` is a positioned 44 px box painted over the whole chip, so a control drawn inside a chip
+and not itself positioned sits under it: a tap on the ✕ of a tag chip or a genre chip on a title page lands on
+the overlay and does nothing (`document.elementFromPoint` at the ✕'s centre returns the chip; at 1280 px it
+returns the ✕). FR-4 therefore adds a second rule, the one DEB-8784 already gave `.cw-chip .x`: a ✕ inside a
+`.chip` (`.tag-rm`, `.genre-rm`) is `position: relative; z-index: 1` with its own centred 44 × 44 `::after`, so
+it paints above the chip's overlay and is the target. The chip keeps its look. The mouse is unchanged (FR-9).
+
 ## Acceptance
 
 1. On the Pixel 7 in Chrome, portrait, on the prod admin: Dashboard, Metadata → Tags, Live TV, Users & devices,

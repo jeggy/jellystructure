@@ -85,6 +85,9 @@ check "$APP" "touch tier Processing tier fields (.sch-n)" "html .pfx .pf-age .pf
 check "$APP" "touch tier burger 44 x 44" "html .app-topbar .burger { width: 44px; height: 44px; }"
 check "$APP" "touch tier ＋ Add" "html .cw-add { height: auto; min-height: 44px; min-width: 44px; }"
 check "$APP" "touch tier tag chip ✕ hit area" "html .cw-chip .x::after {"
+# DEB-9366 (FR-4 amendment) — a tag / genre chip's ✕ sits above the chip's 44 px overlay; without it the tap lands on the chip and nothing is removed.
+check "$APP" "touch tier chip ✕ above the chip overlay (.tag-rm, .genre-rm)" "html .chip .genre-rm { position: relative; z-index: 1; }"
+check "$APP" "touch tier chip ✕ hit area (.genre-rm::after)" "html .chip .genre-rm::after {"
 check "$APP" "touch tier nav item / summary / range floor" "html input[type=\"range\"] { min-height: 44px; }"
 check "$APP" "touch tier bare checkbox label row" "html label:has(> input[type=\"checkbox\"]) { min-height: 44px; align-items: center; }"
 check "$APP" "touch tier in-line hit areas (.ov-more, a.badge.info)" "html a.badge.info::after {"
