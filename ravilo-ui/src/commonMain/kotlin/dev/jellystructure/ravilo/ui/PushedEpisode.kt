@@ -47,7 +47,10 @@ internal fun playerDestForPush(env: PlayItemEnvelope, handover: ServerQueueHando
  * queue, which keeps chaining through `serverQueue` (FR-R370-7). An older server writes no `series_id`: today's one hop.
  */
 internal fun seriesToLoadForPush(env: PlayItemEnvelope, handover: ServerQueueHandover.Claim?): String? =
-    env.seriesId?.takeIf { it.isNotBlank() && env.kind == "episode" && !env.shuffled && handover == null }
+    env.seriesId?.takeIf { it.isNotBlank() && env.kind == "episode" && !env.shuffled && handover.isNothingAfterOpened() }
+
+/** DEB-9339 (R370 FR-R370-13) — no hand-over, or one whose queue has no entry after the one it opened: an episode picked on its own. */
+private fun ServerQueueHandover.Claim?.isNothingAfterOpened(): Boolean = this == null || queue.getOrNull(at + 1) == null
 
 /**
  * [seriesId]'s loaded [detail] given to the player in front of the viewer, or null when it no longer applies: the top is not
@@ -60,7 +63,7 @@ internal fun seriesToLoadForPush(env: PlayItemEnvelope, handover: ServerQueueHan
 internal fun withLoadedSeries(top: Dest?, seriesId: String, detail: dev.jellystructure.shared.tv.SeriesDetail, lang: String): Dest.Player? {
     val dest = top as? Dest.Player ?: return null
     if (dest.seriesId != seriesId || dest.seriesEpisodes.isNotEmpty()) return null
-    if (dest.fromDownload || dest.shufflePlan != null || dest.shuffled || dest.serverQueue.isNotEmpty()) return null
+    if (dest.fromDownload || dest.shufflePlan != null || dest.shuffled || dest.serverQueue.size > dest.serverQueueAt + 1) return null
     val seasonIdx = detail.seasons.indexOfFirst { s -> s.episodes.any { it.id == dest.itemId } }
     if (seasonIdx < 0) return null
     val ctx = buildEpisodeContext(detail, seasonIdx, detail.seasons[seasonIdx].episodes, dest.itemId, emptyMap(), lang)

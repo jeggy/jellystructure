@@ -2176,6 +2176,9 @@ fun RaviloApp(
                             livePlayItem.emit(PlayItemEnvelope(
                             type = "play_item", jellyfinId = id, kind = if (env.kind == "episode") "episode" else "movie", title = env.title, startPositionMs = env.startMs,
                             nextId = next?.queue?.getOrNull(next.at + 1)?.id,
+                            // DEB-9339 (R370 FR-R370-13) — an episode picked on its own names its series, so the push road
+                            // loads it and the binge goes on past the one entry; a queue with a next entry chains itself.
+                            seriesId = env.seriesId.takeIf { env.kind == "episode" && next?.queue?.getOrNull(next.at + 1) == null },
                             // R370 (FR-R370-8) — a handed-over shuffle's card says *UP NEXT · SHUFFLED*: the entry
                             // after this one is the shuffle's, not the next episode in order (R343 FR-R343-8).
                             shuffled = env.shuffle,

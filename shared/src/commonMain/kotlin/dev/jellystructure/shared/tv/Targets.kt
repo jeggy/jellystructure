@@ -120,6 +120,12 @@ data class SessionLoadEnvelope(
     @SerialName("book_id") val bookId: String? = null,
     /** R380 (FR-R380-11) — a book: the place to start, in **book time**; null = this viewer's stored place. */
     @SerialName("book_ms") val bookMs: Long? = null,
+    /**
+     * DEB-9339 (R370 FR-R370-13) — an episode: the Jellyfin id of the series of `items[index]`, so an episode picked on
+     * its own binges on as one started from its series page does. Null for every other kind, an id the library does
+     * not hold, and a server older than this.
+     */
+    @SerialName("series_id") val seriesId: String? = null,
 )
 
 /**

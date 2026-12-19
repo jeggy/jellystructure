@@ -104,4 +104,24 @@ class PushedEpisodeTest {
         assertNull(filled.nextEpId)
         assertEquals(true, filled.nothingFollows)
     }
+
+    @Test fun `FR-R370-13 a session_load of one picked episode loads its series and advances twice`() {
+        val env = push(next = null)
+        val handover = ServerQueueHandover.Claim("session-1", listOf(SessionQueueEntry("s1e1")), 0)
+        assertEquals("series-1", seriesToLoadForPush(env, handover))
+        val pushed = playerDestForPush(env, handover, "Home")
+        val filled = assertNotNull(withLoadedSeries(pushed, "series-1", detail(), "en"))
+        assertEquals("s1e2", filled.nextEpId, "nothing followed the picked episode until the series landed")
+        val first = assertNotNull(advance(filled))
+        assertEquals("s1e3", first.next?.id)
+        val second = assertNotNull(advanceSeriesEpisode(filled.seriesEpisodes, first.next!!.id, filled.nothingFollows))
+        assertEquals("s2e1", second.next?.id)
+    }
+
+    @Test fun `FR-R370-13 a hand-over with an entry after the opened one keeps chaining through its queue`() {
+        val env = push(next = "s1e2")
+        val handover = ServerQueueHandover.Claim("session-1", listOf(SessionQueueEntry("s1e1"), SessionQueueEntry("s1e2")), 0)
+        assertNull(seriesToLoadForPush(env, handover))
+        assertNull(withLoadedSeries(playerDestForPush(env, handover, "Home"), "series-1", detail(), "en"))
+    }
 }

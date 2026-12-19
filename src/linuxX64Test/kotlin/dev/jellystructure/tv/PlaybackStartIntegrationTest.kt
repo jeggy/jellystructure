@@ -41,6 +41,23 @@ class PlaybackStartIntegrationTest {
         assertEquals(s.id, joined)
     }
 
+    @Test fun `DEB-9339 an episode start on an app target names its series on the session_load and a film start does not`() = loopback("start-episode-series") {
+        starter.seriesOf = { id -> if (id == "ep-1") "series-1" else null }
+        kinds["ep-1"] = SessionKind.EPISODE
+        val phone = device("phone-e", "u-anna", "phone", "phone")
+        val tv = device("tv-e", "u-anna", "tv", "android_tv", name = "Den TV")
+        open(phone, "sessions,session_control", plays = "video,music,book")
+        val ts = open(tv, "sessions,session_control", plays = "video")
+        assertEquals(200, post("/tv/playback/sessions", """{"target_id":"tv-e","kind":"episode","items":["ep-1"]}""", phone).status)
+        waitFor("the TV gets the episode's session_load") { ts.frames("session_load").any { "ep-1" in it } }
+        assertTrue("\"series_id\":\"series-1\"" in ts.frames("session_load").single { "ep-1" in it }, ts.frames("session_load").toString())
+        val tv2 = device("tv-f", "u-anna", "tv", "android_tv", name = "Bed TV")
+        val ts2 = open(tv2, "sessions,session_control", plays = "video")
+        assertEquals(200, post("/tv/playback/sessions", """{"target_id":"tv-f","kind":"film","items":["film-9"]}""", phone).status)
+        waitFor("the second TV gets the film's session_load") { ts2.frames("session_load").any { "film-9" in it } }
+        assertTrue("series_id" !in ts2.frames("session_load").single { "film-9" in it })
+    }
+
     @Test fun `DEB-9167 a report from a freshly signed-in app carries the address its socket stamped and the relay pick does not skip it`() = loopback("start-relay-fresh") {
         // `device()` hands back the row as sign-in made it, before the address stamp — what an events socket holds for its whole life.
         val signedIn = device("phone-fresh", "u-anna", "phone", "phone")

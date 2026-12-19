@@ -6,7 +6,8 @@ Written 2026-10-03 (design-authored) and dev-reviewed 2026-10-04 (see the end: t
 so only the Android and desktop apps start on one, and the app's own discovery is half the list; books never cast).
 Phase 3 of R368's six. Depends on R368 and R369. Designs: `Playback Sessions - Directions.html` §B3 (one *Play on…*
 list) and §B6 (join-or-new moments). Amended 2026-10-12 (DEB-781, FR-R370-7/8), 2026-11-16 (DEB-4765,
-FR-R370-9/10), 2026-12-07 (DEB-7879, FR-R370-11) and 2026-12-08 (DEB-7917, FR-R370-12).
+FR-R370-9/10), 2026-12-07 (DEB-7879, FR-R370-11), 2026-12-08 (DEB-7917, FR-R370-12) and 2026-12-19
+(DEB-9339, FR-R370-13).
 
 ## Requirements
 
@@ -691,3 +692,48 @@ confirmation step.
 **Acceptance (devices, on the QA queue).** A phone signed in as a throwaway viewer opens *Play on…* for a film, with an
 Android TV nearby signed in as a different account and idle. The TV is under *Free* and reads *Signed in as {person}*.
 The same TV signed in as the phone's own account reads its name alone.
+
+## Amendment 2026-12-19 — an episode started through *Play on…* ends at Home (DEB-9339)
+
+QA saw this three times: Óluva on the lab (2026-12-01), Høgni from a real phone to a real TV (2026-12-15) and on
+2026-12-19 from the Mac to `lab-tv` (DEB-6509, build `1.83-31`, which contains FR-R370-11). An episode of a series that has a
+following episode was started on a TV from *Play on…*. It ran out, the TV showed Home, and there was no *UP NEXT* card and
+no advance. The same series started from the TV's own page advanced. FR-R370-11's own acceptance (step 1) pushes through
+`/api/remote/play`, which is a different road.
+
+Read on `main` `6f004eaba`. *Play on…* in the apps starts a session (`POST /api/tv/playback/sessions`), and the server
+sends the TV a `session_load` whose `items` is **the one episode picked**. The app's `session_load` arm (`RaviloApp.kt`
+~2119–2182) builds a `play_item` for it with `next_id` taken from the queue (none: it is a one-item queue) and **no
+`series_id`**. `seriesToLoadForPush` also refuses any play that has a hand-over, and `withLoadedSeries` refuses a player
+holding a `serverQueue`. FR-R370-7 says a genuine last queue item gets the last-item card, and that is right for a
+queue; a *single episode picked from a series* is not the last item of anything, only the whole of what the sheet
+named. Nothing in the app can tell the two apart, so the player counts the episode as the last and closes at its end.
+
+**FR-R370-13 — an episode started through a session binges as far as one started from its series page.** A
+`session_load` of kind `episode` whose queue has no entry after the one it opens is a series' episode picked on its own.
+The TV plays it as FR-R370-11 plays a pushed episode: it loads the series beside the play, and each advance picks its
+next episode from it.
+
+- **Wire, additive.** `SessionLoadEnvelope` gains `series_id`: for kind `episode`, the Jellyfin id of the series of
+  `items[index]`, read where `play_item`'s `series_id` is read. Null for every other kind, for an id the library does
+  not hold, and from an older server. It is optional and never retyped. An older app ignores it; a newer app on an older
+  server finds it absent and keeps today's single episode. Written on a start and on a *Move to…*.
+- **The app.** The `session_load` arm hands `series_id` on to the `play_item` it opens. The push road loads the series
+  when the claimed hand-over has nothing after the opened entry, and `withLoadedSeries` accepts a player whose queue is
+  that single entry. A hand-over with a **next** entry is unchanged: it chains through the queue (FR-R370-7), the series
+  is not loaded, and a shuffle is unchanged (FR-R370-11).
+- **After the series lands** the advance uses the series order, so the session's queue report stays the one entry it
+  was started with. The TV's own play of the next episode reports as any TV play does.
+- **A failed load** keeps today's single episode and writes one log line, as FR-R370-11.
+- **Unchanged:** a film, a book and music; a newest-first series (*nothing follows*, as FR-R370-11).
+
+**Tests (CI).**
+- A backend `linuxX64Test`: an episode start on an app target writes `series_id` on the `session_load`; a film start does
+  not.
+- A `:ravilo-ui:desktopTest`: a hand-over whose queue is the one opened entry gives a series to load and accepts the
+  loaded series (two advances in a row each name the following episode); a hand-over with a next entry gives none.
+
+**Acceptance (devices, on the QA queue, not verified here).** On `lab-tv`, a per-run throwaway viewer and a series of at
+least three episodes: from the Mac or a phone, *Play on a TV* the first episode, seek to about 30 s before its end.
+*UP NEXT* names episode 2 and autoplay starts it. Then the same for episode 2 to 3. Control: a *Play on…* of a film still
+ends with the last-item card.
