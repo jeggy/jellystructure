@@ -427,6 +427,7 @@ one lane.
    - Page, listing and API requests: at most one every **10 seconds**, or the site's own `Crawl-delay` when it asks for
      more. A limiter of its own, keyed by site (there is no generic per-host limiter: phase 183 paced TMDB only).
    - An investigation reads at most **25** requests from the site. A scheduled run reads only the listing it needs.
+     *(Amended 2026-12-20, DEB-8850: with the sandbox on, FR-17.13's budget replaces the 25.)*
    - Downloads: **one at a time per site**, never in parallel, with **60 seconds** between two episodes.
    - At most **20 episodes per run** per fetcher. A first run on a long back-catalogue takes several runs; the card says
      *20 of 64 fetched · the rest on the next runs*.
@@ -1606,7 +1607,7 @@ is a setting on each fetcher (FR-2.8), not in `config.toml`, and it changes none
 DEB-3591).
 *Amended 2026-11-05 (DEB-3695):* `[ai.autofetch] max_turns` (default 12, from 6 to 30) is the investigation's step
 limit (FR-5.10). It is edited on the job's card, like the job's other settings, and it changes none of FR-2.3's
-numbers. FR-5.1's 20 reads stay a constant.
+numbers. FR-5.1's 20 reads stay a constant. *(Amended 2026-12-20, DEB-8850: 60 with the sandbox on, FR-17.13.)*
 
 *Amended 2026-12-17 (DEB-8850):* `max_turns` is 40 by default, from 6 to 100 (FR-17.9). `[ai.autofetch] repair`
 (`true` by default) turns FR-17.8's repair of a broken run on or off for every fetcher.
@@ -1895,6 +1896,30 @@ let the AI work the site out with real tools.
       same in one more sentence. A site with no session stored, or no sandbox, is unchanged.
     - **Not in this amendment.** The cap passing (a control run ended at turn 26 of 24) and the cost of two investigations ($9.76 together) are
       their own rows; nothing here changes either.
+
+13. **A budget that fits an agent (amended 2026-12-20, DEB-8850, on DEB-9297's finding).** With the owner's session
+    reaching DR (`session attached (12 cookies) · status 200`), the DR investigation wrote a script recipe. It then
+    ended *failed* with *The listing script exited with 1.*, on turn 23 of 24, having used 20 of 20 site requests. The
+    script had failed on an answer it did not parse. The budget, not the site, ended the run. FR-5.1's 20 reads were set
+    for a model that only `fetch`es pages. Since FR-17.3, the 20 also counts every request a script makes in `prove`, so
+    each try of a script spends the reads that the next correction needs.
+    With the sandbox on, three things change. Without it, nothing changes.
+    - **60 reads for the model's own tools.** `fetch`, `probe` and the requests made by `shell` share a cap of 60
+      (FR-5.1's 20 without the sandbox). The run line reads *site requests: n of 60*.
+    - **A proof's requests are the engine's.** The requests a script part makes during `prove` or during the proof of an
+      answer never count on the 60, just as the saved recipe's proof never counted on the 20 (FR-5.11). Each proof
+      may make at most 30 requests. More than that refuses the proof with *the script made more than 30 requests in one
+      proof*. That refusal goes back to the model like any other.
+    - **FR-2.3's 25 per investigation does not apply.** Every request is still paced on its site's lane (one every 10 s,
+      or the site's `Crawl-delay`), with `robots.txt` (unless ticked), the back-off and the stop on a block. FR-17.1's
+      45 minutes of wall-clock time bounds the whole investigation.
+    - **A script that fails is a correction, never the end.** A script part that exits non-zero, or leaves no item or no
+      file, refuses the proof. The model reads the exit code and the last 4 kB of the script's error output, scrubbed as
+      FR-17.6 says. The answer uses one of FR-5.9's correction turns, so it gets that turn even when it was answered on
+      the last turn. Only when no correction is left does the investigation end on the proof's reason. *The listing
+      script exited with 1* on turn 23 of 24, with corrections left, is the defect this closes.
+    - Unchanged: `max_turns` (a value saved on the card stays), the 20 episodes per run, the per-site pacing, the
+      spending limit, and a run, which has no request cap (FR-2.3).
 
 **How FR-17.1 and FR-17.3 are realised (2026-12-17, DEB-8874, on Munin's estate answer, DEB-8873).** The sandbox is a
 compose service of the backend's stack. Where Munin proposes an `internal` Docker network with the backend as its one
@@ -2384,6 +2409,10 @@ Added 2026-11-04 (DEB-3591):
     - On prod, after the build is deployed, the DR series page from DEB-8850's screenshot is investigated with the
       owner's DR session on the site. That session is the one paste the product itself asks him for, on *Needs a
       sign-in*. The investigation reaches the review, and a run places episode 1. This step is QA's.
+    - **The budget (DEB-8850, FR-17.13).** A fixture script that fails on its first two proofs and passes on the
+      third reaches the review. Its proofs' requests are not on the run line's *n of 60*. An answer on the last turn
+      whose script exits 1 gets a correction turn. A script that makes 31 requests in one proof is refused with FR-17.13's
+      sentence. Without the sandbox, the cap is still 20.
 
 ## Non-goals
 
@@ -2533,6 +2562,10 @@ the one before. None of them is junior work: a new container, a security boundar
    script's run, and the widened proof. Acceptance 28's *The session is never sent* and *The sign-in wall*.
 4. **Backend: the repair** (FR-17.8). The trigger after a failed run, the once-a-day guard, the unchanged-numbering
    check, the review hand-off and Activity's lines. Acceptance 28's *Repair*, then the DR step on prod.
+5. **Backend: the budget** (FR-17.13, 2026-12-20). The 60-read cap with the sandbox on, the proof's own count of 30,
+   FR-2.3's 25 lifted for a sandbox investigation, and a failing script as a correction (`autofetch/Investigation.kt`,
+   `Proof.kt`, the sandbox proxy's counter). *Acceptance* 28's *The budget*. No route, DTO, screen or migration: the
+   run line's *of 60* is text.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
