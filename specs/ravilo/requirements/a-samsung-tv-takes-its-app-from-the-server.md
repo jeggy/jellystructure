@@ -260,3 +260,27 @@ are already signed.
 
 **Build order, amended again.** The probe's task (DEB-9213) closes on 3.0 and 5.0. Piece 3 (the loader) waits only for
 piece 2. Its QA plan gains the 10.0 legs for (1) to (3).
+
+## Amendment 2026-12-19 (DEB-9264) — an expired certificate does not stop the app
+
+QA ran the released v1.83 `.wgt` (CI-signed, unmodified) on the Tizen 10.0 lab emulator (`lab-tv-10`, DEB-9264). The
+package's certificates expire on 2027-09-18 (author, `author-signature.xml`) and **2027-12-18** (distributor,
+`signature1.xml`, the `Ravilo-5` profile). The guest clock was set a day past each date, with the net offline and the
+disk kept. Each time, the app was still installed, it launched and drew Home, and no dialog appeared. 3.0 and 5.0
+had already shown the same.
+
+**FR-9's sentence on renewed certificates is void.** A release signed with a renewed certificate is no reason to raise
+the package version. The package version rises only for a change FR-9 lists: the loader, `config.xml`, or a packed
+asset. So an installed TV does **not** need a phone visit when a certificate expires. The phone is needed for:
+- the first install of the loader;
+- a package change;
+- a TV new to Ravilo, which needs a package signed with a current certificate that carries its DUID.
+
+**Limits.** This is the lab's answer. An emulator checks the clock and the certificate as its image does, and a real
+set may differ. Per DEB-6502 the check closes on what the lab showed, and a viewer's report reopens it. Two things
+are not measured:
+- what an expired certificate does once the app reaches a server, because the legs ran offline;
+- whether a package signed with a **renewed author** certificate installs over one signed with the old certificate.
+  The next certificate renewal measures that on the lab before it is released.
+
+**Wire:** none.
