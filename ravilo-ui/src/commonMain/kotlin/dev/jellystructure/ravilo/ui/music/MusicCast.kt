@@ -235,6 +235,16 @@ object MusicCast {
 
     private fun remember(tracks: List<MusicTrackItem>) { tracks.forEach { known[it.id] = it } }
 
+    /**
+     * DEB-9374 (DEB-2185 FR-3) — a *Move to…* of a song this device plays hands the speaker bare `CastTrackItem`s, and the receiver echoes
+     * those back: without the full items [state] rebuilt the queue with no lyrics flag, album or *Playing from* context, so the phone's
+     * remote lost its lyrics button for the whole cast and, after *Stop*, [takeBack] gave the engine the stripped queue. The mover calls
+     * this with the player's own state before the LOAD; a move of someone else's playback ([own] false) brings no context of ours.
+     */
+    fun adoptMove(own: Boolean, held: MusicPlayerState) {
+        if (own && held.queue.isNotEmpty()) { remember(held.queue); context = held.context } else context = null
+    }
+
     // R352 (FR-R352-4) — the device's last-played record follows what the speaker plays: saved when the song changes,
     // when it pauses, and at most every 15 s while it plays. Without it a relaunch after a cast (or after quitting while
     // casting) restored the song from before the hand-over.

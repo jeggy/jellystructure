@@ -387,6 +387,7 @@ class CastController(
                 currentIndex = if (music) (detail.queueIndex - detail.queueOffset).coerceAtLeast(0) else -1, lang = lang,
                 shuffle = detail.shuffle, repeat = detail.repeat, sessionId = sessionId,
             ).withFacts(castFactsOfSession(v))
+            if (music) dev.jellystructure.ravilo.ui.music.MusicCast.adoptMove(v.here, dev.jellystructure.ravilo.ui.music.MusicEngine.state.value)   // DEB-9374
             pendingMoveFromHere = v.here
             pendingMoveRef = MoveRef(sessionId, castDeviceId, lang)
             // Cast SDK and MediaRouter calls belong on the main thread (the hand-off above ran on Default).
