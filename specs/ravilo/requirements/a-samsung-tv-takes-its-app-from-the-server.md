@@ -240,3 +240,23 @@ A packaged widget's request carries `null` (5.0, measured on DEB-4721) or `file:
 **Build order, amended.** Nothing in piece 2 (server and CI) depends on an engine, so it no longer waits for the
 probe. Piece 4 follows piece 2 only. Piece 3 (the loader) still waits for the probe's task, which closes when 10.0
 has answered (1) and (2). If either fails on 10.0, the spec comes back to Bárður, as FR-10 says.
+
+## Amendment 2026-12-19 (DEB-9264) — 10.0 is answered without signing a probe
+
+Tizen 10.0 installs only a Samsung-signed package. Signing the probe needs the certificate password from Proton Pass,
+and none of the seats that could build or run it holds that grant (QA row DEB-9264, handed back twice). A credential
+grant for one throwaway package costs more than the risk it removes. So 10.0's four answers come from packages that
+are already signed.
+- **(4), the certificate rule: from the released `.wgt`.** The latest GitHub release's `ravilo-tizen-*.wgt` is
+  signed by CI with the real Samsung certificate. QA installs it on 10.0 as it is and moves the clock past each
+  `notAfter` it carries. Then it records whether the app is still installed and still launches. That decides FR-9's
+  sentence on renewed certificates, as the amendment above says. If 10.0 refuses that package, the leg closes on that
+  fact. The sentence then stands, because it is the cautious side.
+- **(1) to (3): on the loader itself.** The loader ships CI-signed (FR-9). Its QA on 10.0 is now the check that 10.0
+  runs fetched code in the packaged document, renders the injected markup and CSS, and keeps the build in IndexedDB.
+  The risk is low: 10.0's engine is far newer than 3.0 and 5.0, which passed all three, and every mechanism FR-1 needs
+  is older than either. If 10.0 fails any of them, the watchdog (FR-8) runs the packed build, so a viewer is never left
+  without the app. The spec comes back to Bárður before the loader is merged.
+
+**Build order, amended again.** The probe's task (DEB-9213) closes on 3.0 and 5.0. Piece 3 (the loader) waits only for
+piece 2. Its QA plan gains the 10.0 legs for (1) to (3).
