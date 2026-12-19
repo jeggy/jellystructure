@@ -106,8 +106,10 @@ class LogLevelTest {
             routing {
                 get("/Items") {
                     val n = fake.lock.withLock { ++fake.requests }
-                    delay(50)
+                    // The refusal answers at once and every other chunk takes longer, so the refusal is always recorded before a
+                    // permit frees for a fifth chunk — on a loaded runner a flat delay let a 200 overtake it and five were sent.
                     if (n == 1 && fake.firstStatus != null) return@get call.respondText("no", status = fake.firstStatus)
+                    delay(150)
                     call.respondText("""{"Items":[],"TotalRecordCount":0}""", ContentType.Application.Json)
                 }
             }
