@@ -100,8 +100,11 @@ chip.** `.chip::after` is a positioned 44 px box painted over the whole chip, so
 and not itself positioned sits under it: a tap on the ✕ of a tag chip or a genre chip on a title page lands on
 the overlay and does nothing (`document.elementFromPoint` at the ✕'s centre returns the chip; at 1280 px it
 returns the ✕). FR-4 therefore adds a second rule, the one DEB-8784 already gave `.cw-chip .x`: a ✕ inside a
-`.chip` (`.tag-rm`, `.genre-rm`) is `position: relative; z-index: 1` with its own centred 44 × 44 `::after`, so
+`.chip` (`.rm` — the title page's `.tag-rm` and the Jellyfin collections' member ✕ — and `.genre-rm`) is `position: relative; z-index: 1` with its own centred 44 × 44 `::after`, so
 it paints above the chip's overlay and is the target. The chip keeps its look. The mouse is unchanged (FR-9).
+Proved by `tests/e2e/title-chips-on-a-phone.spec.ts`: every control inside a `.chip` on the pages the suite opens is the
+`elementFromPoint` at its centre at 412 px touch, a tap on a tag or genre ✕ removes the chip and sends one `PATCH`, and the
+same holds with a mouse at 1280 px.
 
 ## Acceptance
 

@@ -632,11 +632,11 @@ main.ws-lost #ai-support :is([data-tk-w],.tk-cp textarea) { opacity:.45; pointer
     height: 44px;
   }
 
-  /* FR-4 amendment (DEB-9366) — a ✕ inside a chip (a title page's tag and genre chips) sits above the chip's overlay and is its own 44 × 44 target;
-     otherwise `.chip::after` takes the tap and the chip never goes. */
-  html .chip .tag-rm,
+  /* FR-4 amendment (DEB-9366) — a ✕ inside a chip (a title page's tag and genre chips, a Jellyfin collection's member chips) sits above the chip's
+     overlay and is its own 44 × 44 target; otherwise `.chip::after` takes the tap and the chip never goes. */
+  html .chip .rm,
   html .chip .genre-rm { position: relative; z-index: 1; }
-  html .chip .tag-rm::after,
+  html .chip .rm::after,
   html .chip .genre-rm::after {
     content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     width: 44px; height: 44px;
