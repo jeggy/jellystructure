@@ -32,4 +32,9 @@ if grep -qE "$newer" "$bundle"; then
   echo "ravilo-screen bundle uses a web API newer than Chromium 47" >&2
   exit 1
 fi
+# DEB-9378: the loader runs the bundle as inline text, where webpack's automatic public path throws on Tizen 3.0 and 5.0.
+if grep -q 'Automatic publicPath is not supported' "$bundle"; then
+  echo "ravilo-screen bundle derives its public path from a <script src>: set output.publicPath in webpack.config.d (DEB-9378)" >&2
+  exit 1
+fi
 echo "ES5 parse passed: $bundle"

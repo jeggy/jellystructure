@@ -19,6 +19,8 @@ check_package() {
     echo "$dir/config.xml's content is '$content'; it must be the packaged loader.html" >&2
     return 1
   fi
+  # DEB-9378: a `--` inside a comment made config.xml ill-formed and the package unbuildable.
+  if command -v xmllint >/dev/null && ! xmllint --noout "$dir/config.xml"; then echo "$dir/config.xml is not well-formed XML" >&2; return 1; fi
   grep -q 'src="loader.js"' "$dir/loader.html" || { echo "$dir/loader.html does not load loader.js" >&2; return 1; }
   [[ -s $dir/loader.js ]] || { echo "$dir/loader.js is missing" >&2; return 1; }
   [[ -s $dir/index.html ]] || { echo "$dir/index.html (the packed build's page) is missing" >&2; return 1; }
@@ -29,8 +31,11 @@ if [[ ${1:-} == --selftest ]]; then
   trap 'rm -rf "$fixture"' EXIT
   printf '<content src="loader.html"/>\n' > "$fixture/config.xml"
   if check_package "$fixture" 2>/dev/null; then echo 'Tizen loader guard accepted a package with no loader' >&2; exit 1; fi
+  printf '<widget><content src="loader.html"/></widget>\n' > "$fixture/config.xml"
   printf '<script src="loader.js"></script>\n' > "$fixture/loader.html"; echo '//' > "$fixture/loader.js"; echo '<html>' > "$fixture/index.html"
   check_package "$fixture"
+  printf '<widget><!-- a -- b --><content src="loader.html"/></widget>\n' > "$fixture/config.xml"
+  if check_package "$fixture" 2>/dev/null; then echo 'Tizen loader guard accepted an ill-formed config.xml' >&2; exit 1; fi
   printf '<content src="https://tv.example/app/index.html"/>\n' > "$fixture/config.xml"
   if check_package "$fixture" 2>/dev/null; then echo 'Tizen loader guard accepted a remote content src' >&2; exit 1; fi
   printf '<content src="index.html"/>\n' > "$fixture/config.xml"

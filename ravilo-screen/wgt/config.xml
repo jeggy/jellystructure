@@ -11,7 +11,7 @@
     DEB-9214 (a-samsung-tv-takes-its-app-from-the-server FR-9) — `version` is the PACKAGE version, committed here and no longer stamped from the
     release tag. It starts at 2.0.0, above every 1.x package installed before the loader, so the loader installs over them as an update. Raise it
     (minor) in the commit that changes anything this package holds other than the five build files the server serves itself: the loader,
-    this file, a font, a flag, the icon or the mark. scripts/check-tizen-assets.sh --version-bump fails a change that does not.
+    this file, a font, a flag, the icon or the mark. scripts/check-tizen-assets.sh (its version-bump mode) fails a change that does not.
 -->
 <widget xmlns="http://www.w3.org/ns/widgets"
         xmlns:tizen="http://tizen.org/ns/widgets"

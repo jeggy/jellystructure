@@ -39,3 +39,7 @@ config.output.environment = Object.assign({}, config.output.environment, {
     optionalChaining: false,
     templateLiteral: false,
 });
+// DEB-9378: no automatic public path. The default reads document.currentScript / the last <script src>, and the Samsung loader runs this
+// bundle as inline text (loader.js runScript), so Tizen 3.0 and 5.0 threw "Automatic publicPath is not supported in this browser" and
+// stayed on the splash. An empty path resolves a chunk against the document, which is the package's loader.html (or the server's index.html).
+config.output.publicPath = '';

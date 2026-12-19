@@ -336,3 +336,17 @@ Details FR-1 and FR-3 to FR-8 left to the build, fixed while building it. None c
   server's own, or a `loader_min` above `api`). Settings asks for the manifest itself, once, only when an update would be named.
 
 **Wire:** none.
+
+## Amendment 2026-12-19 (DEB-9378) — the package must build and the packed build must run inside loader.html
+
+Found by QA on DEB-9377 against `4e34b418f`. Restores FR-1 and FR-3 (the packed build runs, in the loader's document, on every set); no new promise.
+- **`config.xml` is well-formed XML.** A `--` inside its comment (the words `--version-bump`) made the Tizen packager fail with
+  `The string "--" is not permitted within comments`, so no package could be built or signed. `scripts/check-tizen-loader.sh` now runs
+  `xmllint --noout` on it and its selftest plants a `--` comment.
+- **The bundle names its public path.** webpack's automatic public path reads `document.currentScript.src` or the last `<script src>`, and the
+  loader runs the bundle as inline text, so Tizen 3.0 and 5.0 threw `Automatic publicPath is not supported in this browser` and stayed on the
+  splash. `webpack.config.d/chromium-47.js` sets `output.publicPath = ''`, and `scripts/check-tizen-bundle.sh` fails a bundle that still carries
+  the automatic detection. CI's Chromium never hit it; the retest is DEB-9377 leg 1 on 3.0 and 5.0.
+- Not measured: the `ravilo-loader: the packed build could not be read` line QA saw once on 3.0.
+
+**Wire:** none.
