@@ -131,6 +131,10 @@ check_version_bump() {
   [[ -n $pkg ]] || return 0
   before=$(git -C "$repo" show "$base:ravilo-screen/wgt/config.xml" 2>/dev/null | package_version || true)
   after=$(git -C "$repo" show "HEAD:ravilo-screen/wgt/config.xml" | package_version)
+  # The commit that introduces the loader IS the 2.0.0 package (FR-9: it starts at 2.0.0 and installs over every 1.x one): a base with no loader.js has shipped no loader to raise past.
+  if [[ $before == 2.0.0 && $after == 2.0.0 ]] && ! git -C "$repo" cat-file -e "$base:ravilo-screen/wgt/loader.js" 2>/dev/null; then
+    return 0
+  fi
   if [[ -n $before && $before == "$after" ]]; then
     echo "ravilo-screen/wgt changed since ${base:0:12} ($pkg) but config.xml's version is still $after: raise it (minor) in the commit that changes the package (a-samsung-tv-takes-its-app-from-the-server FR-9)" >&2
     return 1
@@ -237,9 +241,12 @@ if [[ ${1:-} == --selftest ]]; then
   echo b > "$repo/ravilo-screen/wgt/index.html"; echo b > "$repo/ravilo-screen/wgt/screen.css"; commit build
   check_version_bump "$repo" "$base"                                                  # the packed build changes freely
   echo b > "$repo/ravilo-screen/wgt/loader.js"; commit loader
-  if check_version_bump "$repo" "$base" 2>/dev/null; then echo 'Tizen assets guard accepted a new loader.js with the version unchanged' >&2; exit 1; fi
+  check_version_bump "$repo" "$base"                                                  # the commit that introduces the loader ships as 2.0.0
+  loaded=$(git -C "$repo" rev-parse HEAD)
+  echo c > "$repo/ravilo-screen/wgt/loader.js"; commit loader2
+  if check_version_bump "$repo" "$loaded" 2>/dev/null; then echo 'Tizen assets guard accepted a changed loader.js with the version unchanged' >&2; exit 1; fi
   sed -i 's/version="2.0.0"/version="2.1.0"/' "$repo/ravilo-screen/wgt/config.xml"; commit bump
-  check_version_bump "$repo" "$base"                                                  # raised: fine
+  check_version_bump "$repo" "$loaded"                                                # raised: fine
   base2=$(git -C "$repo" rev-parse HEAD)
   echo c > "$repo/ravilo-screen/wgt/icon.png"; commit icon
   if check_version_bump "$repo" "$base2" 2>/dev/null; then echo 'Tizen assets guard accepted a changed icon with the version unchanged' >&2; exit 1; fi

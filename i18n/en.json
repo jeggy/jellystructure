@@ -472,6 +472,7 @@
   "settings.server_signs_out": {"text": "A new address signs every profile out.", "note": "DEB-4663 (FR-11) — under Change server: the tokens belong to the old server, so typing a different address signs everyone out of this TV."},
   "settings.app_version": {"text": "App version", "note": "DEB-4663 (FR-11) — Tizen Settings ▸ About: the line naming this app's own version."},
   "settings.server_version": {"text": "Server version", "note": "DEB-4663 (FR-11) — Tizen Settings ▸ About: the line naming the server's version, read from the server itself."},
+  "settings.package_version": {"text": "Package", "note": "DEB-9215 (a-samsung-tv-takes-its-app-from-the-server FR-11) — Tizen Settings ▸ About: the line naming the .wgt package this build runs in (MAJOR.MINOR), shown only under the loader. Draft da/fo."},
   "settings.sign_out_yes": "Yes, sign out",
   "signout.title": {"text": "Sign out", "note": "R340 — the TV's one Sign out dialog: this profile only, or everyone on this TV (which also forgets the server)."},
   "signout.one": "Only {name}",

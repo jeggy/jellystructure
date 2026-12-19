@@ -41,6 +41,7 @@ internal suspend fun runServerSetup(): String {
     // no server yet it would sit under setup, both "on" at once (seen in the emulator's DOM).
     document.getElementById("idle")?.classList?.remove("on")
     root.classList.add("on")
+    ScreenLoader.booted()   // DEB-9215 (FR-3) — setup is a first screen: the loader's watchdog stops here
 
     val probeClient = HttpClient(Js)
     val resolved = CompletableDeferred<String>()

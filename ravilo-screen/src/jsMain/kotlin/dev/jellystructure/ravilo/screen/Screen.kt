@@ -296,10 +296,12 @@ private class Screen(private val serverUrl: String) {
             }
         })
         idle()
+        ScreenLoader.attach { loaded || shell.isPlayer() }   // DEB-9215 (FR-6, FR-7) — a player open holds a check and a reload back
         if (activeUserId != null) {
             profiles.setActive(activeUserId)
             shell.showHome()
         } else if (profiles.profiles().isNotEmpty()) showPicker() else showSignIn()
+        ScreenLoader.booted()   // DEB-9215 (FR-3) — the first screen (Home's skeleton or saved feed, the picker or sign-in) has drawn
         if (legacyTokens.isNotEmpty()) GlobalScope.launch {
             for (token in legacyTokens) runCatching { api.unpair(token) }
         }
@@ -332,6 +334,7 @@ private class Screen(private val serverUrl: String) {
         document.getElementById("idle-server")?.textContent = serverUrl.removePrefix("https://").removePrefix("http://")
         show("idle")
         shell.returnFromPlayer()
+        ScreenLoader.playerClosed()   // DEB-9215 (FR-6) — a check that fell due during the play runs now
     }
 
     // ── DEB-4657 FR-1–FR-3: sign-in and one active viewer ──
@@ -1574,6 +1577,7 @@ private class Screen(private val serverUrl: String) {
         if (activeUserId != null) GlobalScope.launch { adoptLanguageOfActiveUser() }
         if (nowMs() - since >= LONG_AWAY_MS) shell.refreshAfterAway()
         else shell.refocus()
+        ScreenLoader.returned((nowMs() - since).toDouble())   // DEB-9215 (FR-7) — 30 minutes away with a build waiting and no player: start it
     }
 
     // ── remote control: Tizen's registered keys arrive as ordinary keydown events (same names as

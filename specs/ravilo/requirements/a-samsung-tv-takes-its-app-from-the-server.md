@@ -305,3 +305,34 @@ unlisted file or a path outside the directory is a 404. Its `Cache-Control` is `
 The route is `SCREEN_DIR` (the image sets `/app/screen`; a dev checkout reads `ravilo-screen/build/screen-server`).
 
 **Wire:** none beyond FR-2's route. `package_version` is `samsung-tv-install-requests.md` FR-16, built in the same piece.
+
+## Amendment 2026-12-19 (DEB-9215) — how piece 3 builds the loader
+
+Details FR-1 and FR-3 to FR-8 left to the build, fixed while building it. None changes the wire or what a viewer sees.
+- **The packaged document is `loader.html`.** `config.xml`'s `<content src>` is `loader.html` (a black page and one `<script src="loader.js">`).
+  The packed build keeps its own page, `index.html`, which is the file the server serves too, so one file is the packed build and the
+  server's build. The loader reads that page and puts its body markup, its stylesheet (as `<style>` text) and its scripts, in document
+  order, into `loader.html`. The CI test stack still opens `index.html` directly, which is the *no `window.raviloLoader`* case FR-3 asks
+  a build to run in. `scripts/check-tizen-loader.sh` fails a `<content src>` that is remote or is not `loader.html`.
+- **One path for both builds.** The packed build is read by XHR from the package and run as text, exactly as a cached one is read from
+  IndexedDB. FR-5's +100 ms budget is measured on that path, on the QA row.
+- **`window.raviloLoader` has one member beyond FR-3's table, `reloadDue(hiddenMs, playerOpen)`**, FR-7's rule (30 minutes, a build
+  pending, no player), so the build's glue (`ScreenLoader.kt`) carries no rule of its own. `api` stays 1: a build that does not call it
+  loses nothing.
+- **The loader's decisions are plain functions in `loader.js`** (`core`), covered by `ravilo-screen/test/loader.test.js` under node, run
+  by `scripts/check-tizen-loader.sh` in CI. The spec said `jsTest`: `ravilo-screen` has no Kotlin test source set, the loader is
+  not Kotlin, and the repository's Tizen guards already run `ravilo-screen/test/*.test.js` this way. The shell around them (XHR,
+  IndexedDB, the DOM) is `tests/e2e/ravilo-screen-loader.spec.ts`, which drives the real packed build behind a made-up
+  `https://tv.example`.
+- **Where the build calls the loader.** `booted()` when the first screen has drawn (setup, sign-in, the picker, or Home's skeleton or
+  saved feed). `check()` once Home has drawn content, again after 24 h, and when a player closes if a call fell due during it. The 30-minute
+  rule on the app becoming visible.
+- **The package version** is read from `tizen.application.getCurrentApplication().appInfo.version`, or from `config.xml` by XHR when
+  that answers nothing. About shows it as `MAJOR.MINOR` once it is known.
+- **FR-9's check.** `check-tizen-assets.sh --version-bump` lets the commit that introduces `loader.js` ship as `2.0.0`, since `2.0.0` is
+  the loader's first version; every later change to the package raises it as FR-9 says.
+- **The Samsung update line** (`an-old-app-quietly-says-an-update-exists.md` FR-11, amended 2026-12-18) shows when there is no loader,
+  or when the loader is present and Settings finds the server cannot give this TV a build (not `https://`, no `/screen/manifest.json` of the
+  server's own, or a `loader_min` above `api`). Settings asks for the manifest itself, once, only when an update would be named.
+
+**Wire:** none.

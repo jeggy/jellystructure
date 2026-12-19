@@ -21,7 +21,7 @@
     <tizen:application id="RaviloScrn.RaviloScrn" package="RaviloScrn" required_version="2.4"/>
     <name>Ravilo</name>
     <icon src="icon.png"/>
-    <content src="index.html"/>
+    <content src="loader.html"/>
     <tizen:profile name="tv"/>
     <feature name="http://tizen.org/feature/screen.size.normal.d"/>
     <!-- Without this the web runtime refuses every request to another origin before CORS is even asked

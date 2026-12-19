@@ -208,12 +208,14 @@ internal object ScreenSettings {
 
         body.appendChild(line("h2", null, ScreenLanguage.t("about.title")))
         body.appendChild(versionLine("set-app-version", ScreenLanguage.t("settings.app_version"), raviloVersion()))
+        // DEB-9215 (a-samsung-tv-takes-its-app-from-the-server FR-11) — the package the build runs in, only under the loader.
+        ScreenLoader.packageLine?.let { body.appendChild(versionLine("set-package-version", ScreenLanguage.t("settings.package_version"), it)) }
         body.appendChild(versionLine("set-server-version", ScreenLanguage.t("settings.server_version"), serverVersion ?: "…"))
         // DEB-5851 (FR-11) — under the two versions: a newer Ravilo is out (FR-1), after the 48 h hold (FR-3).
         val update = document.createElement("div") as HTMLElement
         update.id = "set-update"
         body.appendChild(update)
-        serverVersion?.let { showUpdate(update, it) }
+        serverVersion?.let { showUpdate(update, it, serverUrl) }
         if (serverVersion == null) loadServerVersion(serverUrl)
     }
 
@@ -331,7 +333,7 @@ internal object ScreenSettings {
             fetching = false
             serverVersion = found ?: "—"
             document.getElementById("set-server-version")?.textContent = serverVersion
-            found?.let { v -> document.getElementById("set-update")?.let { showUpdate(it as HTMLElement, v) } }
+            found?.let { v -> document.getElementById("set-update")?.let { showUpdate(it as HTMLElement, v, serverUrl) } }
         }
     }
 
@@ -339,8 +341,11 @@ internal object ScreenSettings {
      * DEB-5851 (FR-11) — FR-1's rule over this app's own version and the server's, held for 48 h by a first-seen record kept
      * in the TV's `localStorage`. Two lines, in the About block's own `set-version` class, and nothing at all when the
      * rule answers nothing. Read only when Settings opens, as the version itself is.
+     *
+     * DEB-9215 (an-old-app-quietly-says-an-update-exists FR-11, amended 2026-12-18) — and only when this TV can't take the server's build by itself:
+     * a TV under the loader is behind its server only until its next launch, so *Update it from Ravilo on your Android phone* would be wrong.
      */
-    private fun showUpdate(host: HTMLElement, server: String) {
+    private fun showUpdate(host: HTMLElement, server: String, serverUrl: String) {
         val seen = runCatching { localStorage.getItem(UPDATE_RECORD) }.getOrNull()?.let { raw ->
             val (release, at) = raw.split('|').takeIf { it.size == 2 } ?: return@let null
             UpdateFirstSeen(parseRaviloRelease(release) ?: return@let null, at.toLongOrNull() ?: return@let null)
@@ -351,9 +356,13 @@ internal object ScreenSettings {
             if (record == null) localStorage.removeItem(UPDATE_RECORD) else localStorage.setItem(UPDATE_RECORD, "${record.release}|${record.atMs}")
         }
         val release = outcome.release ?: return
-        host.textContent = ""
-        host.appendChild(line("div", "set-update-line", t("update.available", ScreenLanguage.lang, mapOf("version" to release.toString()))).also { it.className = "set-version" })
-        host.appendChild(line("div", "set-update-how", t("update.available_samsung", ScreenLanguage.lang)).also { it.className = "set-version" })
+        val draw = {
+            host.textContent = ""
+            host.appendChild(line("div", "set-update-line", t("update.available", ScreenLanguage.lang, mapOf("version" to release.toString()))).also { it.className = "set-version" })
+            host.appendChild(line("div", "set-update-how", t("update.available_samsung", ScreenLanguage.lang)).also { it.className = "set-version" })
+        }
+        if (!ScreenLoader.present) { draw(); return }   // a package from before the loader, and the CI test stack
+        GlobalScope.launch { if (!ScreenLoader.takesServerBuild(serverUrl) && document.getElementById("set-update") === host) draw() }
     }
 
     /** The `version` of `/api/health`'s `{"status":"ok","version":"…"}`, or null. */

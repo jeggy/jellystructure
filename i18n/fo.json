@@ -460,6 +460,7 @@
   "settings.server_signs_out": "Ein nýggj adressa ritar allar vangar út.",
   "settings.app_version": "App-útgáva",
   "settings.server_version": "Útgáva av ambætara",
+  "settings.package_version": "Pakki",
   "settings.sign_out_yes": "Ja, rita út",
   "signout.title": "Rita út",
   "signout.one": "Bara {name}",

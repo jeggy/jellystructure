@@ -460,6 +460,7 @@
   "settings.server_signs_out": "En ny adresse logger alle profiler ud.",
   "settings.app_version": "App-version",
   "settings.server_version": "Serverversion",
+  "settings.package_version": "Pakke",
   "settings.sign_out_yes": "Ja, log ud",
   "signout.title": "Log ud",
   "signout.one": "Kun {name}",

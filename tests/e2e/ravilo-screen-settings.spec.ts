@@ -99,6 +99,16 @@ test("About names the app's version and the server's own (DEB-4663 FR-11)", asyn
   await expect(page.locator("#set-server-address")).toHaveText("app:9505");
 });
 
+// DEB-9215 (a-samsung-tv-takes-its-app-from-the-server FR-11) — the Package line is the loader's: this stack opens index.html directly, with no
+// window.raviloLoader, so About has no such line. The line under the loader is proved in ravilo-screen-loader.spec.ts.
+test("About has no Package line without the loader (DEB-9215 FR-11)", async ({ page }) => {
+  await boot(page);
+  await openSettings(page);
+  await expect(page.locator("#set-app-version")).not.toHaveText("…");
+  expect(await page.evaluate(() => (window as any).raviloLoader)).toBeUndefined();
+  await expect(page.locator("#set-package-version")).toHaveCount(0);
+});
+
 // DEB-5851 (FR-11) — the quiet "a newer Ravilo exists" line in About. The test stack's screen is a development build
 // (`-N-g<sha>` or `dev`), which FR-1 never tells, so what is provable here is the silence: a server that reports a far
 // newer release adds no line and writes no first-seen record. The line itself (a release app against a newer server,

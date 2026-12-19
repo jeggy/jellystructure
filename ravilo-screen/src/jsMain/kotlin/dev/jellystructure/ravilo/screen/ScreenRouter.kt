@@ -352,6 +352,7 @@ internal class ScreenShell(
                 keep?.let { (kept, next) -> kept.restoreRails(body, next) }   // FR-59 — before focus settles, which judges a rail by where it rests
                 if (current.skeleton) ScreenSkeleton.fadeIn(body.firstElementChild as? HTMLElement)
                 current.skeleton = false
+                if (current.name == "home") ScreenLoader.homeDrawn()   // DEB-9215 (FR-6) — Home's first content: the loader may look for a new build
             } else if (current.failed) {
                 body.appendChild(ScreenSkeleton.failure(current.failedKind))
             } else {
