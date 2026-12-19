@@ -168,14 +168,19 @@ internal object AndroidCastDiscovery {
         }
     }
 
-    private fun publish() {
-        val app = appId
-        val list = synchronized(lock) { byService.values.toList() }
-        val reachable = castReachableOf(list, ownName(), ownAddresses()) { d -> app?.let { availability["$it/${d.id}"] } }
-        _found.value = list
-        _reachable.value = reachable
-        _seen.value = castSeenOfReachable(reachable)
-    }
+    /** DEB-9269 — one snapshot-then-write at a time, so six resolves finishing within 20 ms never leave a shorter, earlier list in [found] after a fuller one. */
+    private val publisher = SnapshotPublisher(
+        read = { synchronized(lock) { byService.values.toList() } },
+        write = { list ->
+            val app = appId
+            val reachable = castReachableOf(list, ownName(), ownAddresses()) { d -> app?.let { availability["$it/${d.id}"] } }
+            _found.value = list
+            _reachable.value = reachable
+            _seen.value = castSeenOfReachable(reachable)
+        },
+    )
+
+    private fun publish() = publisher.publish()
 
     /** The device's own name, as its built-in receiver would advertise it (`fn`). `DEVICE_NAME` is Android 7.1+. */
     private fun ownName(): String? =
@@ -188,4 +193,10 @@ internal object AndroidCastDiscovery {
             .mapNotNull { it.hostAddress }
             .toSet()
     }.getOrDefault(emptySet())
+}
+
+/** DEB-9269 — [publish] reads and writes under one lock, so the last write is always the last read. */
+internal class SnapshotPublisher<T>(private val read: () -> T, private val write: (T) -> Unit) {
+    private val gate = Any()
+    fun publish() = synchronized(gate) { write(read()) }
 }
