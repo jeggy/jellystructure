@@ -348,6 +348,8 @@ private class Receiver {
     private var advanceWatch: Job? = null
     /** DEB-8090 (FR-7) — [loadSeq] of the song whose arm CAF's queue did not take: the next song (a new load) tries again. */
     private var armRefusedSeq = -1
+    /** DEB-9371 — [loadSeq] of the load whose song card ([checkSongCard]) was last read. */
+    private var cardCheckedSeq = -1
     /** DEB-8090 (FR-8) — the `mediaSessionId` of the last MEDIA_STATUS CAF raised, and the one an in-session or new-load change left behind. */
     private var lastMediaSession: dynamic = undefined
     private var sessionBeforeChange: dynamic = undefined
@@ -443,7 +445,7 @@ private class Receiver {
         runCatching { playerManager.addEventListener(et.BITRATE_CHANGED) { ev: dynamic -> onBitrate((ev.totalBitrate as? Number)?.toDouble()) } }
         runCatching { playerManager.addEventListener(et.SEEKING) { _: dynamic -> qoeSeeking = true; qaEnd("seek") } }
         // DEB-8090 (FR-8) — the media session CAF reports, so a change can say whether it kept it.
-        runCatching { playerManager.addEventListener(et.MEDIA_STATUS) { ev: dynamic -> val sid = ev.mediaStatus?.mediaSessionId; if (sid != null) lastMediaSession = sid } }
+        runCatching { playerManager.addEventListener(et.MEDIA_STATUS) { ev: dynamic -> val sid = ev.mediaStatus?.mediaSessionId; if (sid != null) lastMediaSession = sid; checkSongCard() } }
         playerManager.addEventListener(et.MEDIA_FINISHED) { ev: dynamic -> note("finished ${ev.endedReason} loading=$loading state=${playerManager.getPlayerState()}"); onFinished(ev.endedReason as String?) }
         // R297 (FR-R297-3) — record why a stream failed, so the next failure is read through DevTools, not guessed.
         playerManager.addEventListener(et.ERROR) { ev: dynamic ->
@@ -1296,14 +1298,7 @@ private class Receiver {
         // (the Home app's too) then reads 0:00 with no progress.
         t.durationMs?.takeIf { it > 0 }?.let { request.media.duration = it / 1000.0 }
         // FR-286-3 — the metadata block the Home app and the Assistant read: title · artist · album · album artist · cover.
-        val meta = js("new cast.framework.messages.MusicTrackMediaMetadata()")
-        meta.title = t.title
-        meta.artist = t.artist ?: ""
-        meta.albumName = t.album ?: ""
-        meta.albumArtist = t.albumArtist ?: t.artist ?: ""
-        t.year?.let { meta.releaseDate = "$it-01-01" }
-        absolute(t.coverUrl)?.let { c -> val img = js("({})"); img.url = c; val arr = js("[]"); arr.push(img); meta.images = arr }
-        request.media.metadata = meta
+        request.media.metadata = songMetadata(t)
         // R356 (FR-R356-8) — CAF echoes the media's customData in its media status to every sender: without the songs.
         // The queue lives in `current`; the receiver's own next load copies it from there, never from this.
         request.media.customData = JSON.parse(json.encodeToString(CastLoadData.serializer(), data.copy(tracks = emptyList(), code = "")))
@@ -1607,6 +1602,39 @@ private class Receiver {
         return true
     }
 
+    /** FR-286-3 — the metadata block a sender's card reads for one song: title · artist · album · album artist · year · cover. */
+    private fun songMetadata(t: CastTrackItem): dynamic {
+        val meta = js("new cast.framework.messages.MusicTrackMediaMetadata()")
+        meta.title = t.title
+        meta.artist = t.artist ?: ""
+        meta.albumName = t.album ?: ""
+        meta.albumArtist = t.albumArtist ?: t.artist ?: ""
+        t.year?.let { meta.releaseDate = "$it-01-01" }
+        absolute(t.coverUrl)?.let { c -> val img = js("({})"); img.url = c; val arr = js("[]"); arr.push(img); meta.images = arr }
+        return meta
+    }
+
+    /**
+     * DEB-9371 (FR-286-3) — a phone's Cast card read "Ravilo / <speaker>" with no song, artist or cover while the LOAD the receiver
+     * handed CAF carried all three. Which side lost them (CAF's status, Play services' mirror) was not measured, so the receiver
+     * reads what CAF itself holds for the playing song at the first MEDIA_STATUS of each load, says it in the log (`card:`), and
+     * when CAF's media information has another title (or none) puts the song's metadata back and broadcasts it. Once per load.
+     */
+    private fun checkSongCard() {
+        val d = current ?: return
+        if (d.tracks.isEmpty() || d.radio != null || cardCheckedSeq == loadSeq) return
+        val t = d.tracks.getOrNull(d.currentIndex) ?: return
+        val info: dynamic = runCatching { playerManager.getMediaInformation() }.getOrNull()
+        if (info == null) { note("card: CAF holds no media information for ${t.id}"); cardCheckedSeq = loadSeq; return }
+        val held = info.metadata?.title as? String
+        val images = (info.metadata?.images as? Array<dynamic>)?.size ?: 0
+        if (held == t.title && (images > 0) == (absolute(t.coverUrl) != null)) { note("card: CAF holds the song's title and ${images} cover(s)"); cardCheckedSeq = loadSeq; return }
+        note("card: CAF holds title=${held ?: "none"} images=$images for ${t.id}; the song's metadata is set again")
+        cardCheckedSeq = loadSeq
+        runCatching { info.metadata = songMetadata(t); playerManager.setMediaInformation(info, true) }
+            .onFailure { note("card: setMediaInformation failed (${it.message})") }
+    }
+
     /** DEB-9351 (FR-11) — what CAF says about itself when it did not move: its current item and its player state. */
     private fun cafNow(): String {
         val cur = runCatching { queueManager()?.getCurrentItem()?.itemId }.getOrNull()
@@ -1629,13 +1657,7 @@ private class Receiver {
             media.contentType = "audio/mpeg"
             media.streamType = messages.StreamType.BUFFERED
             t.durationMs?.takeIf { it > 0 }?.let { media.duration = it / 1000.0 }
-            val meta = js("new cast.framework.messages.MusicTrackMediaMetadata()")
-            meta.title = t.title
-            meta.artist = t.artist ?: ""
-            meta.albumName = t.album ?: ""
-            meta.albumArtist = t.albumArtist ?: t.artist ?: ""
-            absolute(t.coverUrl)?.let { c -> val img = js("({})"); img.url = c; val arr = js("[]"); arr.push(img); meta.images = arr }
-            media.metadata = meta
+            media.metadata = songMetadata(t)
             val item = js("new cast.framework.messages.QueueItem()")
             item.media = media
             item.autoplay = true

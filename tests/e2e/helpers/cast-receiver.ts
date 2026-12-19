@@ -79,7 +79,14 @@ export function fakeCafInitScript() {
     setMessageInterceptor(type: string, fn: (req: any) => any) { interceptors[type] = fn; },
     addEventListener(type: string, fn: (ev: any) => void) { (listeners[type] ??= []).push(fn); },
     getPlayerState() { return w.__castState; },
-    getMediaInformation() { return null; },
+    // DEB-9371 — with the model on, the media CAF holds for the playing item; `dropMetadata` models a CAF whose status carries none.
+    getMediaInformation() {
+      if (!sim.on) return null;
+      const cur = sim.queue.find((i: any) => i.itemId === sim.cur);
+      if (!cur) return null;
+      return sim.dropMetadata ? (sim.held ??= { ...cur.media, metadata: undefined }) : cur.media;
+    },
+    setMediaInformation(info: any, broadcast?: boolean) { (sim.setInfo ??= []).push({ title: info?.metadata?.title ?? null, images: info?.metadata?.images?.length ?? 0, broadcast: !!broadcast }); sim.held = info; },
     getStats() { return {}; },
     getTextTracksManager() { return { getActiveIds: () => w.__castActive, setActiveByIds: (ids: number[]) => { w.__castSetActive.push(Array.from(ids)); }, getTracks: () => [] }; },
     getCurrentTimeSec() { return w.__castTime; },
@@ -199,6 +206,7 @@ export function fakeCafInitScript() {
   };
   w.__castSimIgnoreQueueData = () => { sim.ignoreQueueData = true; };
   w.__castSimStall = () => { sim.stall = true; };
+  w.__castSimDropMetadata = () => { sim.dropMetadata = true; };
   w.__castSimInsertDelay = (ms: number) => { sim.insertDelayMs = ms; };
   w.__castSimEnd = async () => {
     const at = sim.queue.findIndex((i: any) => i.itemId === sim.cur);
@@ -207,7 +215,7 @@ export function fakeCafInitScript() {
     if (next) { await advance(next, { endedReason: "END_OF_STREAM" }); return; }
     w.__castState = "IDLE"; frame("IDLE", "FINISHED"); fire("MEDIA_FINISHED", { endedReason: "END_OF_STREAM" });
   };
-  w.__castSimState = () => ({ refusedWithId: sim.refusedWithId ?? 0, frames: sim.frames, queue: sim.queue.map((i: any) => i.media?.contentId), local: sim.local, queueChanges: w.__castQueueChanges ?? [], statusReplies: w.__castStatusReplies ?? [], cafReplies: w.__castCafReplies ?? [] });
+  w.__castSimState = () => ({ setInfo: sim.setInfo ?? [], refusedWithId: sim.refusedWithId ?? 0, frames: sim.frames, queue: sim.queue.map((i: any) => i.media?.contentId), local: sim.local, queueChanges: w.__castQueueChanges ?? [], statusReplies: w.__castStatusReplies ?? [], cafReplies: w.__castCafReplies ?? [] });
   w.__castFire = (type: string, ev: any) => { for (const fn of listeners[type] ?? []) fn(ev); return (listeners[type] ?? []).length; };
   // DEB-4994 — a phone's or a Mac's EDIT_TRACKS_INFO, through the receiver's interceptor as CAF routes it. Answers what
   // the interceptor hands back to CAF (the request itself, unchanged) or null.

@@ -366,4 +366,25 @@ test.describe("a speaker's song change stays inside one media session (DEB-8090)
     expect(new Set((await frames(page)).map((f) => f.session))).toEqual(new Set([1, 2]));
     expect((await notes(page)).some((n) => n.includes("next: new load (sender load)"))).toBe(true);
   });
+  // DEB-9371 (FR-286-3) — a phone's card read "Ravilo / <speaker>" with no song, artist or cover; the receiver reads what CAF holds.
+  test("DEB-9371 — CAF's media information carries the song's title, artist and cover: the receiver says so and sets nothing again", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openSpeaker(page);
+    await load(page, { tracks: SONGS.map((t) => ({ ...t, cover_url: `/api/tv/image/${t.id}` })) });
+    await settle(page);
+    const said = await notes(page);
+    expect(said.filter((n) => n.startsWith("card: CAF holds the song's title and 1 cover(s)")), said.join("\n")).toHaveLength(1);
+    expect((await page.evaluate(() => (window as any).__castSimState().setInfo))).toEqual([]);
+  });
+
+  test("DEB-9371 — CAF's media information carries no metadata: the receiver sets the song's again, broadcast, once per song", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openSpeaker(page);
+    await page.evaluate(() => (window as any).__castSimDropMetadata());
+    await load(page, { tracks: SONGS.map((t) => ({ ...t, cover_url: `/api/tv/image/${t.id}` })) });
+    await settle(page);
+    const state = await page.evaluate(() => (window as any).__castSimState());
+    expect(state.setInfo).toEqual([{ title: "Song A", images: 1, broadcast: true }]);
+    expect((await notes(page)).some((n) => n.startsWith("card: CAF holds title=none images=0 for song-A"))).toBe(true);
+  });
 });
