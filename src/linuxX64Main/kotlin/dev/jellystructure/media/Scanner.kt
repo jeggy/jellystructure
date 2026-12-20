@@ -35,7 +35,7 @@ import kotlinx.io.files.SystemFileSystem
 // per-item `PlaybackPositionTicks` and nothing here migrates it across ids, the "new" primary can carry
 // a stale position from whatever it was last played as. Grouping + a path-based tiebreak (rather than
 // response order) makes the winner the same physical file on every scan, independent of API ordering.
-private fun bySeasonEpDeterministic(items: List<JellyfinEpisodeItem>): Map<Pair<Int, Int>, JellyfinEpisodeItem> =
+internal fun bySeasonEpDeterministic(items: List<JellyfinEpisodeItem>): Map<Pair<Int, Int>, JellyfinEpisodeItem> =
     items.groupBy { (it.parentIndexNumber ?: 0) to (it.indexNumber ?: 0) }
         .mapValues { (_, group) -> group.minByOrNull { it.path ?: it.id } ?: group.first() }
 

@@ -135,7 +135,10 @@ class DetailService(
         // which no navigation can satisfy (verified: Tellytots S01 existed twice, once nested inside the
         // S02 folder). The redundant copies stay in the workbench (see the `duplicate_episode` triage
         // type); the playback API only ever exposes ONE entry per (season, episode).
-        val uniqueEpisodes = DuplicateEpisodes.deduped(item.episodes)
+        // R346 (FR-R346-6, DEB-6831) — a viewer is never shown an episode that cannot play: a file where no episode has a
+        // Jellyfin item is left out (its id would be the path, which playback/start refuses), and so is a season with no
+        // file left. A multi-episode file stays whole when any part has an item (R179). The admin's own page is not this one.
+        val uniqueEpisodes = withJellyfinItem(DuplicateEpisodes.deduped(item.episodes))
         val newestFirst = mediaStore.isNewestFirst(item)  // DEB-2916 (FR-1)
         // R346 (FR-R346-2) — Specials last: 1, 2, …, then 0. Installed apps open on the first unwatched
         // season and play the first unwatched episode in list order, so a Specials folder first made them
@@ -247,6 +250,12 @@ class DetailService(
             shuffle           = !newestFirst && countedEpisodes(uniqueEpisodes) >= SHUFFLE_MIN_EPISODES,
             newestFirst       = newestFirst,
         )
+    }
+
+    /** R346 (FR-R346-6) — [episodes] without the files in which no episode has a Jellyfin item; a file's parts stand or fall together. */
+    private fun withJellyfinItem(episodes: List<Episode>): List<Episode> {
+        val listed = episodes.filter { !it.jellyfinId.isNullOrBlank() }.mapTo(HashSet()) { it.path }
+        return episodes.filter { it.path in listed }
     }
 
     /**

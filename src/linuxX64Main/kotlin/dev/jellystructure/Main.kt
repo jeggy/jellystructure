@@ -663,6 +663,39 @@ fun main(): Unit = runBlocking {
                 .onFailure { Logger.warn("file fix: grouping retry failed: ${it.message} (314, FR-314-21)", "jobs") }
         }
     }
+    // R346 (FR-R346-7, DEB-6831) — a file Jellyfin lists a minute after it was placed has no id in the store until the next
+    // scan; this fills it in within minutes. The id and nothing else; the store is reread every tick and nothing is queued.
+    val episodeIdMatcher = dev.jellystructure.media.EpisodeIdMatcher(
+        series = {
+            val cfg = configStore.current
+            if (cfg.apiKeys.jellyfinUrl.isBlank() || cfg.apiKeys.jellyfinToken.isBlank()) emptyList()
+            else mediaStore.allItems().filter { it.kind == dev.jellystructure.model.MediaKind.TV_SHOW && !it.jellyfinId.isNullOrBlank() &&
+                !dev.jellystructure.media.LibraryMatching.keptOut(it, cfg) }
+        },
+        reread = { id -> mediaStore.get(id) },
+        jellyfinEpisodes = { jfId ->
+            val k = configStore.current.apiKeys
+            jellyfinClient.getSeriesEpisodesMeta(k.jellyfinUrl.trimEnd('/'), k.jellyfinToken, jfId)
+        },
+        jellyfinView = { path -> dev.jellystructure.filefix.jellyfinViewOf(path, configStore.current.libraries) },
+        onDisk = { path -> kotlinx.io.files.SystemFileSystem.exists(kotlinx.io.files.Path(path)) },
+        save = { mediaStore.updateOne(it) },
+        tellJellyfin = { jfPath ->
+            val k = configStore.current.apiKeys
+            jellyfinClient.notifyMediaUpdated(k.jellyfinUrl.trimEnd('/'), k.jellyfinToken, listOf(jfPath to "Created"))
+        },
+        history = { id -> mediaHistory.forItem(id).filter { it.action == dev.jellystructure.media.EpisodeIdMatcher.HISTORY_ACTION }.map { it.detail } },
+        record = { id, text -> mediaHistory.record(id, dev.jellystructure.media.EpisodeIdMatcher.HISTORY_ACTION, text) },
+        warn = { id, text -> activityLog.log("warn", "jellyfin", text, mediaId = id) },
+        nowSec = { platform.posix.time(null) },
+    )
+    rootScope.launch(dev.jellystructure.ops.GateClass.BACKGROUND) {
+        while (true) {
+            kotlinx.coroutines.delay(dev.jellystructure.media.EpisodeIdMatcher.EVERY_MS)
+            runCatching { episodeIdMatcher.tick() }
+                .onFailure { Logger.warn("episode id match: tick failed: ${it.message} (R346, FR-R346-7)", "jobs") }
+        }
+    }
     // Phase 281 — the book editor: suggestions from four providers, the cover, Save (tags only with the switch on).
     musicPipeline.audiobooksMedia = musicPipeline.audiobooks?.let { b ->
         dev.jellystructure.audiobooks.AudiobooksMediaService(b.store, dev.jellystructure.audiobooks.AudiobookProviders(configStore, musicPipeline.matcher.mb),
