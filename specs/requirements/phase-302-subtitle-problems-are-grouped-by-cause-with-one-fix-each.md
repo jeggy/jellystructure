@@ -10,10 +10,9 @@
 >    plainly that it is wrong and suggest what to do.
 > 2. Verdicts measured against the speech track may act like any other (*"whatever solves this is allowed"*).
 
-## Status
+## Scope
 
-`✓ Built` 2026-10-02, **not deployed** (see Build notes). Written 2026-10-02 (dev-authored), against `main` `f98f6c52`. Number verified free (admin specs top at
-301). Not dev-reviewed. Builds on **301** (the measurement is right first).
+Written 2026-10-02 (dev-authored), against `main` `f98f6c52`. Builds on **301** (the measurement is right first).
 
 **Amends** phase 273: FR-273-21 (the Dashboard card), FR-273-16's rule that a verdict from the speech track only
 ever waits (dev review item 3), and FR-273-20's admin view (one list per cause). Phase 285's subtitle rows.
@@ -209,3 +208,72 @@ breaks this spec's own rule (FR-302-4, acceptance 4).
   (blacklist or remove), whatever the content is now. Once the check after that sync has run and still finds the
   file off, the press replaces it. Until that check has run, it is skipped for now (unchanged).
 - The confirmation no longer says the run waits while a TV is playing.
+
+## Amendment 2026-12-21 — a constant shift is moved by the amount measured, and *done* means the file changed
+
+**Bug confirmed** (owner, DEB-9626: *"13 of this: Subtitles early or late by 2 s or more … I can see it fixing one
+at a time. But it doesn't seem like it actually fixes anything … I'm seeing a progress of a fake thing and the fix
+doesn't actually work"*). This is the third report on these buttons (10-11 here; DEB-6732 on 12-01). The run is
+real and the progress is real; what it counts is not. Read on production after the owner's press of 2026-12-20,
+23:47 UTC (13 subtitles, done in 3 s, *6 done, 7 not done*):
+
+| What the press answered | n | What actually happened |
+|---|---|---|
+| *synced* | 2 | Bazarr's own log: *subtitles synchronization was rejected, original subtitles left untouched*, 9 s after jellystructure had already logged *synced*. The files are byte-for-byte unchanged. |
+| *Waiting for the check after its sync; press again later* | 4 | The same, three days earlier (12-18). The file never changed, so the check skips it as unchanged and `checked_at` never moves past the sync. Every later press gives this answer, forever. |
+| *replaced: blacklisted, searching again* | 4 | One now fits. Two are removed and their language is empty while Bazarr searches. One came back off by the same 7.1 s as the file it replaced. |
+| *Bazarr doesn't know this episode / film* | 2 | Nothing a press can do; they are counted again on every press. |
+| *The title is no longer in the library* | 1 | A check row left behind by a video that is gone. |
+
+The four stuck ones have been round the loop since 10-03: synced (rejected), still off, blacklisted, Bazarr finds
+another subtitle off by about the same amount (within 9 s every time), synced (rejected), blacklisted, synced (rejected).
+On production since 12-14, 37 of 477 Bazarr syncs left the file untouched and still off, and 14 of those are
+stuck behind *Waiting for the check*. It is the same in `speed` (two of the 12-19 press's four *not done*).
+
+The cause is the fix, not the measurement. A `shift` verdict is a constant offset at speed 1, measured to 100 ms.
+Bazarr's sync throws that away and asks ffsubsync to measure again from scratch, and ffsubsync rejects a large
+offset on a low score. Bazarr already has the exact tool for a known constant offset: its *Adjust times* mod
+(`shift_offset`), applied through the same `PATCH /api/subtitles` call. It writes before it answers.
+
+**FR-302-8 — A `shift` subtitle is moved by the amount measured.** The press asks Bazarr to move every line of the
+file by the shift the verdict measured (Bazarr's `shift_offset`), not to sync it. The direction is the one that lines
+the file up: a file *107.5 s late* moves 107.5 s earlier. Bazarr still does the writing, so FR-302-5 and owner
+decision 1 are unchanged. If the check after the move still finds the file off, the next press replaces it once
+(FR-302-4). A sync recorded on this file earlier, with the file unchanged since it, counts for nothing: the file was
+never touched. The row's sentence becomes: *The whole file is early or late by the same amount. Bazarr moves it by
+the amount measured; each is checked again after, and one that still doesn't fit is replaced.* The button reads
+*Move them into place in Bazarr*, and the run's line for one is *moved into place*, a new *done* word on DEB-6732's
+FR-5 list. `slight` and `speed` keep Bazarr's sync.
+
+**FR-302-9 — *Done* means the file changed.** A sync or a move counts as *done*, in the run's line, its count and the
+action log, only when the sidecar's content differs from what it was before the call. Bazarr's sync finishes after it
+answers. The press waits for the result, at most two minutes per subtitle, and still does one at a time. A file that
+is unchanged after that is *not done* with a new reason on DEB-6732's FR-5 list: *Bazarr couldn't line it up; the
+file is unchanged*. The action is recorded as `failed`, not `done`. A sync answered this way, in this press or an
+earlier one, never makes a press answer *Waiting for the check after its sync*. The next step for that file goes
+ahead: in `speed`, replace (FR-302-4), and in `slight`, nothing, because a readable file is not replaced. After a
+change, the check runs on the file as Bazarr left it, not at a fixed delay that Bazarr may not have finished by.
+
+**FR-302-10 — What a press can't reach is said once, not counted as work.**
+- A check row whose video has left the library is dropped. It is no sidecar verdict (FR-302-1), and no viewer meets
+  it.
+- A subtitle Bazarr doesn't know stays in the group's count, because a viewer still meets it (FR-302-2). The row's
+  sentence adds *n of these Bazarr doesn't know, so the button can't fix them*, and the list (FR-302-7) marks each.
+  The run still writes its line (DEB-6732 FR-5).
+
+### Acceptance (added)
+
+7. A `shift` subtitle off by 107.5 s: one press moves it through Bazarr's `shift_offset`. The file changes, the line
+   says *moved into place*, and the check after finds it `in_sync`.
+8. A sync Bazarr rejects (file unchanged): the line says *Bazarr couldn't line it up; the file is unchanged*, the
+   action is `failed`, and the next press never answers *Waiting for the check after its sync* for it.
+9. A check row for a video no longer in the library is in no group.
+10. Unit tests with `BazarrOps` faked cover 7–9. On production, after a deploy: one press of `shift` takes the four
+    subtitles stuck since 12-18 to `in_sync` or, failing that, to one replacement each. This is admin only, so it
+    goes on the QA queue with no device.
+
+### Not in scope (this amendment)
+
+- `speed` by Bazarr's `change_FPS` mod. Most of that group is a known pair of frame rates and could be fixed the same
+  exact way; that is its own task once this one is proved.
+- Bazarr's post-processing hook, which on production can't reach this server. It is followed on its own task.
