@@ -2,12 +2,13 @@
 
 > Found 2026-10-01 in R343's dev review, by reading the code. Owner, the same day: spec it now, fix it later.
 
-## Status
+## Scope
 
-`Planned` — written 2026-10-01 (dev-authored), from R343's dev review (item 2) against `main` `44e26871`. Not built,
-not checked against live data. Number given by the coordinator (Ravilo R345 is spoken for). **Amends** R150-2 (which
+Written 2026-10-01 (dev-authored), from R343's dev review (item 2) against `main` `44e26871`. **Amends** R150-2 (which
 season a series opens on) and R84's watched counts. **Used by** R343 (*the episodes that count*). One FR (FR-R346-5)
-fixes the episode-code spelling on the viewer's screens.
+fixes the episode-code spelling on the viewer's screens. **Amended 2026-12-20 (DEB-6831)** with FR-R346-6 and
+FR-R346-7: a file Jellyfin does not have yet is left off the viewer's page, and its Jellyfin id is filled in within
+minutes.
 
 ## What happens
 
@@ -62,6 +63,68 @@ S01E01–E03. The viewer's screens print other spellings today:
 Put one formatter in `shared` (season, episode, optional range end → `S01E05` / `S01E01–E03`) and use it at every
 site above. The admin's own codes (already padded) are not in scope. The strings are display text, not wire values,
 so an older app on a newer server just shows the new spelling.
+
+## Amended 2026-12-20 (DEB-6831): a file Jellyfin does not have yet is not on the viewer's page
+
+Found by QA on DEB-6456 (2026-12-01, prod `v1.76-92-g4b70ffbd6`), on a newest-first programme that Auto-fetch numbers
+by `datetime`. 5 of its 8 cards had no Jellyfin item. One was the bulletin from 30 Nov 21:00, still unmatched at
+1 Dec 15:01Z, so this is not a lag of minutes. Tapping one sent its path id to `/api/tv/playback/start`, which answers
+`403 Item not visible to this device` (`PlaybackService.requireVisible`), and the player said *Not available on this
+profile*. *Play newest* skipped those cards (FR-R346-1), so the rail's first card and the button named different
+bulletins, and on Ravilo Web the rail opened one card in. What is true today #3 said such a row "can never be played";
+this spec never said what a viewer should see of it.
+
+**Why the row exists.** Jellyfin is not slow: told `Created` by path (auto-fetch FR-6.7), it lists the file 50–60 s
+later (measured on 12.1, DEB-1009). The row is ours. A scan builds a series' episodes from the files on disk and takes
+each Jellyfin id from Jellyfin's episode list at that moment (`Scanner.scanSeries`, R82; season and episode, then path,
+Phase 152). A file Jellyfin has not listed yet gets `DetailService`'s path id. Nothing fills that id in until the next
+thing that rescans the series: a Jellyfin `ItemAdded` webhook for that series (Phase 165) or a scheduled scan. A
+programme that airs several times a day places files between scans all day.
+
+**FR-R346-6 — A viewer is never shown an episode that cannot play.**
+- `GET /api/tv/series/{id}` leaves out every file where no episode has a Jellyfin item. It also leaves out a season,
+  Specials included, that has no file left.
+- A multi-episode file stays whole when any of its episodes has an item (R179).
+- This is the server's rule. Every installed app gets it without an update: the TV, phone, web and desktop apps, the
+  Cast sender and `ravilo-screen`. The wire's shape is unchanged: no field is added, removed or retyped. The list is
+  only shorter.
+- The client's `isCatalogOnly` guards stay, for an app talking to an older server.
+- With the rule in place, the rail's first card on a newest-first series is the episode *Play newest* plays (FR-4 of
+  `a-newest-first-series-lists-and-plays-its-latest-episode.md`). A tap never reaches the 403, so *Not available on
+  this profile* keeps its one meaning: the profile's scope (R237, R280). No new message is added.
+- The admin's series page is unchanged. It lists every file on disk, matched or not.
+
+**FR-R346-7 — A file Jellyfin has is matched within minutes.**
+- **The loop.** Every 2 minutes, for each series with an episode whose file is on disk and that has no Jellyfin id,
+  the server asks Jellyfin once for that series' episodes. It fills in each id it can match by the scan's own rules:
+  season and episode, then path.
+- **What it changes.** Only the id. It probes no file, asks TMDB nothing and writes no NFO. A series with no unmatched
+  episode costs no request.
+- **No memory of its own.** The loop rereads the store on every tick and keeps no queue, so an episode that is removed
+  or rescanned in the meantime needs no cleanup (FR-314-21's *asserted, never remembered*).
+- **A file Jellyfin still lacks after 15 minutes.** The server tells Jellyfin again, once, by path (`Created`, the call
+  auto-fetch FR-6.7 uses). A dropped notice heals no other way before the next scan.
+- **After an hour unmatched.** One Activity warning names the series and the file, once per file.
+- An Auto-fetch bulletin is therefore on the viewer's page about 1 to 3 minutes after it is placed (Jellyfin's
+  50–60 s, then the next tick).
+
+**Acceptance (DEB-6831):**
+1. On the `datetime` programme, a newly placed bulletin is not on the series page, and is on it within 5 minutes of
+   placement. This holds on a new app and on an app installed before this change.
+2. On that page the rail's first card is the bulletin *Play newest* names, and on Ravilo Web the rail opens at its
+   start.
+3. No card on any series page answers *Not available on this profile* because its file is not in Jellyfin yet.
+4. A multi-episode file is still one card, as before.
+5. The admin's series page lists the placed file before Jellyfin has it, as before.
+
+**Tests (`linuxX64Test`):**
+- FR-R346-6: a file with no Jellyfin item is left out; a season of only such files is left out; a multi-episode file
+  with one matched part stays whole; `WireCompatTest`.
+- FR-R346-7:
+  - an id filled by season and episode, and by path;
+  - nothing else on the episode changes;
+  - no Jellyfin request while every episode is matched;
+  - one re-notice at 15 minutes, and one warning at an hour.
 
 ## Out of scope
 
