@@ -120,6 +120,9 @@ class AutofetchStoreTest {
         for (c in listOf("scrub_tiles_shown", "scrub_tiles_missing", "scrub_tile_failure")) raw.execute(null, "ALTER TABLE playback_qoe DROP COLUMN $c", 0)
         // …and DEB-9201's 111 adds four more.
         for (c in listOf("ended_by", "play_error", "play_error_recovery_tried", "play_error_position_ms")) raw.execute(null, "ALTER TABLE playback_qoe DROP COLUMN $c", 0)
+        // …and DEB-9621's 112 creates autofetch_site_learning and autofetch_once.
+        raw.execute(null, "DROP TABLE IF EXISTS autofetch_site_learning", 0)
+        raw.execute(null, "DROP TABLE IF EXISTS autofetch_once", 0)
         raw.execute(null, "DROP TABLE IF EXISTS recent_search", 0)
         raw.execute(null, "DROP TABLE IF EXISTS continue_hidden", 0)
         raw.execute(null, "DROP TABLE IF EXISTS music_lidarr_tagged", 0)

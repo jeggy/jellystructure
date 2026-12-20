@@ -448,9 +448,17 @@ fun main(): Unit = runBlocking {
                 autofetchTools.sandbox = sandbox; autofetchTools.sandboxProxy = proxy; autofetchTools.lanes = autofetchLanes
             } else dev.jellystructure.log.Logger.warn("auto-fetch: the sandbox proxy could not start in $sandboxDir: ${up.exceptionOrNull()?.message}", "autofetch")
         }
+        // DEB-9621 (FR-17.14) — a `max_turns` below 40 that was saved before this build is raised to 40, once, at its first start with the sandbox on.
+        if (sandbox != null) runCatching {
+            kotlinx.coroutines.runBlocking {
+                dev.jellystructure.autofetch.StepLimit.raiseOnce(autofetchStore, autofetchWorld.nowSec(), { configStore.current.ai.autofetch.maxTurns },
+                    { turns -> val c = configStore.current; configStore.update(c.copy(ai = c.ai.copy(autofetch = c.ai.autofetch.copy(maxTurns = turns)))) },
+                    { line -> autofetchWorld.activity("info", line) })
+            }
+        }.onFailure { dev.jellystructure.log.Logger.warn("auto-fetch: the step limit could not be raised: ${it.message}", "autofetch") }
         val investigator = dev.jellystructure.autofetch.Investigator(
             ai, autofetchLanes, autofetchTools, autofetchWorld, dev.jellystructure.autofetch.RecipeProof(autofetchTools, autofetchWorld),
-            sandbox = sandbox, sandboxProxy = sandboxProxy,
+            sandbox = sandbox, sandboxProxy = sandboxProxy, memory = autofetchStore,
             libraries = {
                 autofetchWorld.libraries().filter { !it.skip && it.collectionType.equals("tvshows", true) && it.localPath.isNotBlank() }
                     .map { dev.jellystructure.autofetch.LibraryChoice(it.localPath.trimEnd('/'), it.name) }

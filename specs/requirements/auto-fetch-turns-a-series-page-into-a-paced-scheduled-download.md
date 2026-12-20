@@ -1961,6 +1961,15 @@ let the AI work the site out with real tools.
       *Steps per investigation raised from 24 to 40 for the AI's new tools.*
     - Unchanged: the 60 and the 30 (FR-17.13), the 45 minutes, the pacing, and the spending limit. The two correction
       turns past the limit (FR-5.9) still apply.
+    - **How it is built (2026-12-21, DEB-9621).** `try_script`'s `args` is a list of strings, each handed to the script
+      quoted, never a shell line; the interpreter follows the extension (`.py` Python, `.js`/`.mjs`/`.cjs` Node, `.sh`
+      bash), and any other file is refused. The session goes to the page's own host and to the hosts of its registrable
+      domain that the investigation has seen. What is kept is written when a sandbox investigation ends, whatever the
+      ending (a stopped one and one that reached the review too), and only when it wrote a script or reached a host; one
+      that learned nothing leaves what the one before kept. The scripts it was handed stay its own, so they carry on to the
+      next. The opening message holds each script's text up to 20 kB in all; every script is in the workspace. The raise of
+      `max_turns` is marked in the database (`autofetch_once`), not in the file, and happens at the first start with the
+      sandbox on; a save that fails is tried again at the next start.
 
 **How FR-17.1 and FR-17.3 are realised (2026-12-17, DEB-8874, on Munin's estate answer, DEB-8873).** The sandbox is a
 compose service of the backend's stack. Where Munin proposes an `internal` Docker network with the backend as its one

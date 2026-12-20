@@ -1,0 +1,17 @@
+-- DEB-9621 (DEB-8850, DEB-2474 FR-17.14) — what the last investigation on a site that did not end in a saved recipe learned, for the site's next one: its
+-- script files (a JSON list of path and text, at most 200 kB), the hosts and paths its reads and script requests reached with their status (a JSON list of
+-- lines, no query and no value) and the reason it ended. One row per site (FR-2's registrable domain); the next investigation replaces it, a saved recipe or
+-- *Forget session* deletes it. This file is the migration; Autofetch.sq carries the same tables.
+CREATE TABLE autofetch_site_learning (
+    site TEXT NOT NULL PRIMARY KEY,
+    scripts TEXT NOT NULL,
+    reached TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    saved_at INTEGER NOT NULL
+);
+
+-- DEB-9621 (FR-17.14) — a one-time change of this build that has been made, by name, so that a value an admin saves afterwards is never changed again.
+CREATE TABLE autofetch_once (
+    name TEXT NOT NULL PRIMARY KEY,
+    done_at INTEGER NOT NULL
+);

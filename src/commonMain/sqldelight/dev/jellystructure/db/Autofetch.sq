@@ -45,6 +45,20 @@ CREATE TABLE autofetch_site_session (
     expires_at INTEGER
 );
 
+-- DEB-9621 (FR-17.14) — 112.sqm's CREATE TABLEs: what the last investigation on a site learned, and the one-time changes of a build that have been made.
+CREATE TABLE autofetch_site_learning (
+    site TEXT NOT NULL PRIMARY KEY,
+    scripts TEXT NOT NULL,
+    reached TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    saved_at INTEGER NOT NULL
+);
+
+CREATE TABLE autofetch_once (
+    name TEXT NOT NULL PRIMARY KEY,
+    done_at INTEGER NOT NULL
+);
+
 CREATE TABLE autofetch_item (
     fetcher_id TEXT NOT NULL,
     item_id TEXT NOT NULL,
@@ -165,6 +179,21 @@ SELECT site FROM autofetch_site_session ORDER BY site;
 
 sessionDelete:
 DELETE FROM autofetch_site_session WHERE site = :site;
+
+learningGet:
+SELECT * FROM autofetch_site_learning WHERE site = :site;
+
+learningPut:
+INSERT OR REPLACE INTO autofetch_site_learning(site, scripts, reached, reason, saved_at) VALUES (:site, :scripts, :reached, :reason, :saved_at);
+
+learningDelete:
+DELETE FROM autofetch_site_learning WHERE site = :site;
+
+onceGet:
+SELECT done_at FROM autofetch_once WHERE name = :name;
+
+oncePut:
+INSERT OR IGNORE INTO autofetch_once(name, done_at) VALUES (:name, :done_at);
 
 itemsByFetcher:
 SELECT * FROM autofetch_item WHERE fetcher_id = :fetcher_id ORDER BY list_order, item_id;

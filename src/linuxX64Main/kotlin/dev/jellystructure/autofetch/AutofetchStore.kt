@@ -111,7 +111,7 @@ data class RunLine(val kind: String, val text: String)
 data class RunRecord(val id: Long, val fetcherId: String, val startedAt: Long, val finishedAt: Long?, val trigger: String, val status: String, val summary: String, val lines: List<RunLine>)
 
 /** The `autofetch_*` tables. Lives on the shared database; every write is one statement. */
-class AutofetchStore(private val db: JellystructureDb) : SiteStore, SessionStore {
+class AutofetchStore(private val db: JellystructureDb) : SiteStore, SessionStore, InvestigationMemory {
     private val q get() = db.autofetchQueries
     private val json = Json { ignoreUnknownKeys = true }
     private val retentionJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -168,6 +168,23 @@ class AutofetchStore(private val db: JellystructureDb) : SiteStore, SessionStore
     override fun deleteSession(site: String) = q.sessionDelete(site)
     /** The sites that have a session, so one saved before any request to the site is still listed (it has no `autofetch_site` row yet). */
     fun sessionSites(): List<String> = q.sessionSites().executeAsList()
+
+    // ---- what the last investigation on a site learned (DEB-9621, FR-17.14) and the one-time changes of a build ----------------------------
+
+    override fun learned(site: String): Learned? = q.learningGet(site).executeAsOneOrNull()?.let { r ->
+        val scripts = runCatching { json.decodeFromString(ListSerializer(ScriptFile.serializer()), r.scripts) }.getOrDefault(emptyList())
+        val reached = runCatching { json.decodeFromString(ListSerializer(String.serializer()), r.reached) }.getOrDefault(emptyList())
+        Learned(scripts, reached, r.reason, r.saved_at)
+    }
+
+    override fun keep(site: String, learned: Learned) =
+        q.learningPut(site, json.encodeToString(ListSerializer(ScriptFile.serializer()), learned.scripts), json.encodeToString(ListSerializer(String.serializer()), learned.reached), learned.reason, learned.savedAt)
+
+    override fun forgetLearned(site: String) = q.learningDelete(site)
+
+    /** Whether the one-time change [name] has been made. */
+    fun onceDone(name: String): Boolean = q.onceGet(name).executeAsOneOrNull() != null
+    fun markOnce(name: String, at: Long) = q.oncePut(name, at)
 
     // ---- items -------------------------------------------------------------------------------------------------------
 

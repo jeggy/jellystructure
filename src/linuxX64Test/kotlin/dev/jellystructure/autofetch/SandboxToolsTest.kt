@@ -52,7 +52,7 @@ class SandboxToolsTest {
     fun `with a sandbox the model is offered shell and write_file and told about it`() {
         ai.answer(giveUp); run()
         val first = Json.parseToJsonElement(ai.sent[0]).jsonObject
-        assertEquals(listOf("fetch", "probe", "shell", "write_file", "prove"), first["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+        assertEquals(listOf("fetch", "probe", "shell", "write_file", "try_script", "prove"), first["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
         val shell = first["tools"]!!.jsonArray.first { it.jsonObject["name"]!!.jsonPrimitive.content == "shell" }.jsonObject["input_schema"]!!.jsonObject
         assertEquals(listOf("command"), shell["required"]!!.jsonArray.map { it.jsonPrimitive.content }, "the timeout is optional")
         assertTrue(first["system"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.contains("SANDBOX"))

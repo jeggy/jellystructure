@@ -107,6 +107,7 @@ class AutofetchService(
         store.insert(f)
         if (req.pageOnly) store.mark(seriesPath, f.id)
         storeListed(f.id, recipe, pr, req.accept.toSet())
+        store.forgetLearned(site)   // DEB-9621 (FR-17.14) — a saved recipe clears what the site's last investigation left
         return SaveResult.Saved(f, pr)
     }
 
@@ -127,6 +128,7 @@ class AutofetchService(
         store.setState(id, "ok", "")
         store.clearOwnDates(id)
         storeListed(id, recipe, pr, accept.toSet())
+        store.forgetLearned(f.site)   // DEB-9621 (FR-17.14)
         return SaveResult.Saved(store.fetcher(id)!!, pr)
     }
 
@@ -252,6 +254,7 @@ class AutofetchService(
     /** `DELETE …/session` — forgets it. Fetchers that need it stop at their next run with FR-3.6's reason. True when there was one. */
     fun forgetSession(site0: String): Boolean {
         val site = site0.trim().lowercase().removePrefix("www.")
+        store.forgetLearned(site)   // DEB-9621 (FR-17.14) — what the last investigation on the site left goes with the session
         if (store.session(site) == null) return false
         store.deleteSession(site)
         return true
