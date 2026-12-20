@@ -580,6 +580,8 @@ one lane.
        name or e-mail, never reaches Anthropic. The model is told only that a session is set for this site (FR-5.2).
        That is enough for the usual case, a `ytdlp` media kind, where yt-dlp does the signed-in part.
      - Rejected for now: signed-in `fetch` for the model. It would send the account's own pages out of the house.
+       *(Amended 2026-12-20, DEB-8850: still rejected. With the sandbox on, FR-17.14's `try_script` returns what a
+       model-written script printed from a signed-in read, at most 8 kB per call, scrubbed. No signed-in page is sent whole.)*
    - **Everything else still holds.** DRM is refused (FR-3.3), and pacing, the request cap, `robots.txt` and the
      recorded hosts apply as before (FR-2). With a session, the requests are made as the household's account. The
      field's hint says so: *Requests are made as you. If the site objects, it is your account it may block.*
@@ -1871,6 +1873,7 @@ let the AI work the site out with real tools.
      repair for `<fetcher>` that changes its numbering. It waits for you on AI ▸ Fetchers.*
    - This replaces the non-goal *a model call on a schedule* for this case only.
 9. **More steps.** FR-5.10's `max_turns` is 40 by default and may be set from 6 to 100. A saved value stays as it is.
+   *(Amended 2026-12-20, DEB-8850: a value below 40 saved before FR-17.14's build is raised to 40 once; FR-17.14.)*
    FR-5.9's notice, its two correction turns and FR-5.4's worst case follow the setting as before.
 10. **What leaves the house** (FR-5.2's line for phase 270, FR-270-8, gains): *what the investigation's sandbox printed,
     with every session value, token and e-mail address removed.* Nothing from the library, as before.
@@ -1920,6 +1923,44 @@ let the AI work the site out with real tools.
       script exited with 1* on turn 23 of 24, with corrections left, is the defect this closes.
     - Unchanged: `max_turns` (a value saved on the card stays), the 20 episodes per run, the per-site pacing, the
       spending limit, and a run, which has no request cap (FR-2.3).
+
+14. **The agent tries with the session, keeps what it learned, and has the steps for it (amended 2026-12-20, DEB-8850,
+    on DEB-9490's finding).** On the DEB-9474 build, the DR investigation stopped at *24 steps, its limit, while on
+    Find how the videos are served*. It had used 57 of 60 reads, and the review was never reached. All 55 of its script
+    requests went out without the session, because the model's own tools never carry it (FR-17.6). The only way it
+    could see what DR answers a signed-in viewer was `prove`, and `prove` wants a whole recipe. So it probed DR
+    anonymously until the steps ran out. It also started blind: DEB-9297's run, the day before, had written a script
+    that reached DR with the session, and nothing of that run was kept. Three changes, all with the sandbox on only:
+    - **`try_script(path, args)`.** A tool that runs one script from the fetcher's workspace the way a proof runs a
+      script part: the session is placed (FR-17.6), the requests go through the proxy on the site's lanes, and they
+      count on that call's own 30 (FR-17.13), never on the 60. It answers with the exit code and, scrubbed as FR-17.6
+      says, the last 4 kB of standard output and the last 4 kB of error output.
+      - This is how the model sees a signed-in answer without the session ever being in its hands. It is the same
+        channel FR-17.13 already opened for a failing script's error output.
+      - The prompt tells the model to print the shape of an answer (status, keys, hosts and paths), never the body of
+        an account or profile endpoint. The scrub still removes every cookie value, token and e-mail address whatever
+        the script prints.
+      - FR-3.6's *a signed-in page never reaches Anthropic* now reads: *no signed-in page is sent whole. What reaches
+        the model from a signed-in read is what a model-written script printed, at most 8 kB per call, scrubbed.*
+      - `try_script` is one step, like any tool. At most 15 calls are allowed per investigation.
+    - **What an investigation learned is kept for the site's next one.** When an investigation on a site ends in any
+      way other than a saved recipe (failed, out of steps, *Needs a sign-in*, discarded), the engine keeps three things
+      for that site (FR-2's registrable domain):
+      - its last script files, at most 200 kB, as the model wrote them;
+      - the list of hosts and paths its reads and script requests reached, each with its status and whether the session
+        went with it. These are FR-17.12's log lines, with no query and no value;
+      - the ending's reason.
+      The next investigation on that site, of any fetcher, starts with all three in its opening message, under *An
+      earlier investigation on this site got this far*. The scripts are in its workspace before turn 1. Only the
+      latest is kept, replaced by the next. *Forget session* (FR-3.6) also forgets it, and a saved recipe clears it.
+      Nothing in it is a model's prose.
+    - **The step limit fits an agent.** A value of `[ai.autofetch] max_turns` below 40 that was saved before this build
+      is raised to 40 once, at the first start of the build. It was chosen under the 6–30 bounds, for a model that
+      could only `fetch`; prod's saved 24 is such a value. After that, a value the admin saves stays as it is
+      (FR-17.9). This replaces FR-17.9's *A saved value stays as it is* for that one rewrite. The Activity line says
+      *Steps per investigation raised from 24 to 40 for the AI's new tools.*
+    - Unchanged: the 60 and the 30 (FR-17.13), the 45 minutes, the pacing, and the spending limit. The two correction
+      turns past the limit (FR-5.9) still apply.
 
 **How FR-17.1 and FR-17.3 are realised (2026-12-17, DEB-8874, on Munin's estate answer, DEB-8873).** The sandbox is a
 compose service of the backend's stack. Where Munin proposes an `internal` Docker network with the backend as its one
@@ -2413,6 +2454,13 @@ Added 2026-11-04 (DEB-3591):
       third reaches the review. Its proofs' requests are not on the run line's *n of 60*. An answer on the last turn
       whose script exits 1 gets a correction turn. A script that makes 31 requests in one proof is refused with FR-17.13's
       sentence. Without the sandbox, the cap is still 20.
+    - **Trying with the session, and keeping what was learned (DEB-8850, FR-17.14).** With a session stored,
+      `try_script` on a fixture script that prints a signed-in API answer's keys returns them. A sentinel cookie value,
+      e-mail address and token that the script prints come back scrubbed. Its requests are not on *n of 60*. A 16th
+      call is refused. An investigation that ends *Out of steps* leaves its scripts and its host-and-path list, and the
+      next investigation on the same site starts with them in its workspace and in its opening message. A saved recipe,
+      or *Forget session*, clears them. A config with `max_turns = 24` reads 40 after the build's first start, once,
+      with the Activity line. A value of 24 saved after that stays 24.
 
 ## Non-goals
 
@@ -2566,6 +2614,11 @@ the one before. None of them is junior work: a new container, a security boundar
    FR-2.3's 25 lifted for a sandbox investigation, and a failing script as a correction (`autofetch/Investigation.kt`,
    `Proof.kt`, the sandbox proxy's counter). *Acceptance* 28's *The budget*. No route, DTO, screen or migration: the
    run line's *of 60* is text.
+6. **Backend: try with the session, keep what was learned, and 40 steps** (FR-17.14, 2026-12-20). `try_script` in the
+   tool set, the per-site record of the last failed investigation and its hand-over to the next one, and the one-time
+   raise of `max_turns` (`autofetch/Investigation.kt`, `Investigations.kt`, `AutofetchStore.kt`, the config loader).
+   *Acceptance* 28's *Trying with the session*. The per-site record is a new table, so this piece carries a migration:
+   it ends the retag-only rollback for its deploy.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
