@@ -366,3 +366,20 @@ load, the line above, `seek` once with the song's duration); one that loses all 
 and the receiver's own seek is not counted as input. Whether the real speaker's CAF enters the armed item after a receiver-sent
 `seek()` to the song's end is the on-device leg: DEB-9355 step 2 again (`cast4.py next`, the remote's Next on the third song:
 `next: in session <a> → <b>`, `mediaSessionId` 1 → 1).
+
+## Amendment 2026-12-20 — acceptance 4: Play services' card never names a speaker's song (DEB-9495, DEB-9497)
+
+DEB-9493 read the phone's card at two natural song changes and found `cast_rcn_media_session` stuck at `size=4,
+description=Ravilo, null, null` through every song. DEB-9497 measured whether that was ours: on the **stock Default Media
+Receiver** (`CC1AD845`) on the same speaker, with a MusicTrack LOAD (`title`, `artist`) that the receiver itself reported in its
+own `MEDIA_STATUS`, the same card read `Default Media Receiver, null, null`. Ravilo's receiver with no cover, with a cover
+(`images` in the status) and with generic sender metadata read `Ravilo, null, null` each time. So Play services' Cast
+remote-control card on a phone that did not start the cast shows the receiver app's name and the device's name for a speaker,
+whatever the receiver sends. It is not ours to fix, and nothing in the receiver's metadata (FR-286-3, DEB-9371's read-back) can
+change it. Leg 5 of DEB-9497 (a Play services rejoin) did not run; the control answers the question without it.
+
+**Acceptance 4 is read that way from now on.** What the on-device leg checks on a phone that is not the sender is that the card
+stays on the shade and that `cast_rcn_media_session` never goes to `NONE` or `STOPPED` between songs (the part DEB-9493 passed). It
+does **not** check that the card's metadata names the next song: the text "changes to the next song in place" holds for the
+sender phone's own Ravilo card (R356, acceptance 2), whose lines come from the receiver's `status`, and not for Play services'
+card. Nothing in FR-1..FR-13 changes; no code, route, DTO or string.
