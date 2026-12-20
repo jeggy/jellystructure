@@ -100,7 +100,11 @@ sealed class LaneOutcome {
     /** `robots.txt` forbids the path: never requested (FR-2.2). */
     data class Forbidden(val reason: String) : LaneOutcome()
     /** Any other failure: the request was made and refused or did not answer. The lane carries on. */
-    data class Failed(val reason: String, val status: Int? = null, val needsLogin: Boolean = false) : LaneOutcome()
+    data class Failed(
+        val reason: String, val status: Int? = null, val needsLogin: Boolean = false,
+        /** DEB-9474 (FR-17.13) — a script part of the recipe failed: what it wrote to stderr, scrubbed, last 4 kB (empty when it wrote none). The model reads it; the screen never does. */
+        val scriptStderr: String? = null,
+    ) : LaneOutcome()
 
     /** DEB-3839 (FR-3.6) — the read was refused for want of a sign-in: a `401`/`403`, or yt-dlp saying it needs a login or cookies. */
     val refusedForSignIn: Boolean get() = this is Failed && (status == 401 || status == 403 || needsLogin)

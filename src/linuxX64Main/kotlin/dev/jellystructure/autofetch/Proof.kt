@@ -65,7 +65,7 @@ private suspend fun readScript(recipe: Recipe, lane: SiteLane, tools: MediaTools
     val script = recipe.script ?: return ListingRead.Blocked(LaneOutcome.Failed("the recipe holds no script"))
     val ctx = ScriptRunContext.of(lane, RecipeValidator.lanes(recipe))
     val listed = when (val r = withContext(ctx) { host.list(scriptWorkspace(recipe, workspace), script, recipe.list.command, recipe.source.url) }) {
-        is ScriptListing.Failed -> return ListingRead.Blocked(LaneOutcome.Failed(r.reason))
+        is ScriptListing.Failed -> return ListingRead.Blocked(LaneOutcome.Failed(r.reason, scriptStderr = r.stderr))
         is ScriptListing.Items -> r.items
     }
     val body = if (recipe.series == null) "" else (lane.page(recipe.source.url, Expect.HTML, hosts = RecipeValidator.lanes(recipe)) as? LaneOutcome.Ok)?.reply?.body.orEmpty()
@@ -158,6 +158,8 @@ data class ProofResult(
     val onMedia: Boolean = false,
     /** DEB-8876 (FR-17.7) — [failure] is yt-dlp's own message; the investigation's failed state says this sentence instead. The model and the log read [failure]. */
     val sentence: String? = null,
+    /** DEB-9474 (FR-17.13) — a script part of the recipe failed (it exited non-zero or stopped, or left no file): its stderr's last 4 kB, scrubbed. Null when none did. */
+    val scriptStderr: String? = null,
 )
 
 /** The id an item is kept under: its `id` field, else its link (the same key the store and a run use). */
@@ -214,7 +216,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
     suspend fun prove(recipe: Recipe, pageOnly: Boolean, tmdbId: Int?, lane: SiteLane, mapping: List<MapRow> = emptyList(), onSignInRefused: () -> Unit = {}, workspace: String = ""): ProofResult {
         val read = ListingFetcher.read(recipe, lane, tools, workspace)
         if (read is ListingRead.Blocked && read.outcome.refusedForSignIn) onSignInRefused()
-        if (read is ListingRead.Blocked) return fail(describe(read.outcome)).copy(blocked = read.outcome, robotsRefused = read.outcome is LaneOutcome.Forbidden, sentence = if (recipe.list.kind == "ytdlp") programSentence(read.outcome) else null)
+        if (read is ListingRead.Blocked) return fail(describe(read.outcome)).copy(blocked = read.outcome, robotsRefused = read.outcome is LaneOutcome.Forbidden, sentence = if (recipe.list.kind == "ytdlp") programSentence(read.outcome) else null, scriptStderr = (read.outcome as? LaneOutcome.Failed)?.scriptStderr)
         read as ListingRead.Read
         val listed = read.items
         val floor = if (listed.size >= 2) 2 else StillAiring.floor(world, pageOnly, tmdbId)
@@ -291,7 +293,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
 
         val probe = early ?: probeOne(recipe, numbered.first().first, lane, workspace) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
         if (probe.signIn) onSignInRefused()
-        probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true, sentence = probe.sentence) }
+        probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true, sentence = probe.sentence, scriptStderr = probe.stderr) }
         val facts = probe.facts!!
         if (!facts.hasVideo || facts.durationSec == null || facts.durationSec <= 0.0) return fail("the manifest has no video variant ffprobe can read, with a duration", items, numbered).copy(onMedia = true)
 
@@ -341,7 +343,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         if (numbered.isEmpty()) return fail("the proposal maps no item of the listing", items)
         val probe = probeOne(recipe, numbered.first().first, lane, workspace) ?: return fail("no manifest could be probed", items, numbered).copy(onMedia = true)
         if (probe.signIn) onSignInRefused()
-        probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true) }
+        probe.failure?.let { return fail(it, items, numbered).copy(blocked = probe.blocked, needsSignIn = probe.signIn, onMedia = true, scriptStderr = probe.stderr) }
         val facts = probe.facts!!
         if (!facts.hasVideo || facts.durationSec == null || facts.durationSec <= 0.0) return fail("the manifest has no video variant ffprobe can read, with a duration", items, numbered).copy(onMedia = true)
         return ProofResult(true, items = items, numbered = numbered, proven = false, probe = facts, mapped = true, whys = resolved.associate { (item, row) -> itemKeyOf(item) to row.why })
@@ -397,6 +399,8 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         val sentence: String? = null,
         /** DEB-8876 (FR-17.7) — the read was answered with a `4xx`, or its reader found no playable format: what the anonymous read of a sign-in wall looks like. */
         val unplayable: Boolean = false,
+        /** DEB-9474 (FR-17.13) — the media script's stderr tail when it is what failed this probe; see [ProofResult.scriptStderr]. */
+        val stderr: String? = null,
     )
 
     /** FR-6.3 — an item yt-dlp is to download: its link is on a recorded host and robots.txt allows it, and yt-dlp's own metadata shows a video format, not all DRM. */
@@ -429,7 +433,7 @@ class RecipeProof(private val tools: MediaTools, private val world: AutofetchWor
         val script = recipe.script ?: return Probed(null, "the recipe holds no script")
         val dest = "${world.stillsDir()}/script-proof-${item.order}-${world.nowSec()}.media"
         return when (val m = withContext(ScriptRunContext.of(lane, RecipeValidator.lanes(recipe))) { host.media(scriptWorkspace(recipe, workspace), script, recipe.media.command, item, dest) }) {
-            is ScriptMedia.Failed -> Probed(null, m.reason)
+            is ScriptMedia.Failed -> Probed(null, m.reason, stderr = m.stderr)
             is ScriptMedia.Manifest -> {
                 if (Urls.host(m.url) !in RecipeValidator.lanes(recipe)) return Probed(null, "the media script printed a manifest on ${Urls.host(m.url)}, which the recipe does not record")
                 val reply = lane.page(m.url, Expect.MANIFEST, player = true, hosts = RecipeValidator.lanes(recipe))

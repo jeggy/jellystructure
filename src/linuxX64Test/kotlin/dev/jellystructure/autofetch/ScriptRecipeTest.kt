@@ -297,7 +297,9 @@ class ScriptRecipeTest {
         val item = ListedItem(id = "R1", link = "https://varpid.example.fo/e/1")
         val script = tokenSite.script!!.copy(install = emptyList())
         box.pullError = "the script left no file at the staging path"
-        assertEquals(ScriptMedia.Failed("The media script left no file and printed no manifest."), runBlocking { ScriptRunner(box).media("w", script, "x", item, "${h.dir}/o1.mkv") })
+        val noFile = runBlocking { ScriptRunner(box).media("w", script, "x", item, "${h.dir}/o1.mkv") } as ScriptMedia.Failed
+        assertEquals("The media script left no file and printed no manifest.", noFile.reason)
+        assertNotNull(noFile.stderr, "a script that left no file is a failed script part, whose stderr the model reads (FR-17.13)")
         box.pullError = "the file is over the 2048 MB that may leave the sandbox"
         assertTrue((runBlocking { ScriptRunner(box).media("w", script, "x", item, "${h.dir}/o2.mkv") } as ScriptMedia.Failed).reason.startsWith("The file could not leave the sandbox"))
         box.pullError = null

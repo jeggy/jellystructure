@@ -43,6 +43,8 @@ class SandboxAccess(
     private val onHost: (String) -> Unit,
     /** DEB-8876 (FR-17.6) — a request header value a script run produced from the session; told to the scrub, while [capturing]. */
     private val onSecret: (String) -> Unit = {},
+    /** DEB-9474 (FR-17.13) — the sentence a request refused for the budget is answered with: the investigation's 60, or a proof's 30. */
+    private val refusal: () -> String = { "The request budget of this investigation is spent (${Investigator.MAX_TOOL_REQUESTS} reads). Work with what you have." },
 ) {
     /** True while a script runs with the site's session: the headers of its requests are then read for values the scrub must know. */
     @kotlin.concurrent.Volatile
@@ -50,6 +52,7 @@ class SandboxAccess(
 
     suspend fun lane(site: String): SiteLane = lanes.forSite(site, ignoreRobots, proving = true)
     fun charge(): Boolean = charge.invoke()
+    fun refusal(): String = refusal.invoke()
     fun host(h: String) = onHost(h)
     fun secret(v: String) = onSecret(v)
 }
@@ -91,7 +94,7 @@ class SandboxProxy(
             is ProxyVerdict.Lane -> {
                 val access = current.value ?: return refuse(sink, 403, "No investigation is running, so nothing may be requested")
                 resolveRefusal(request.url)?.let { return refuse(sink, 403, it) }
-                if (!access.charge()) return refuse(sink, 429, "The request budget of this investigation is spent (${Investigator.MAX_TOOL_REQUESTS} reads). Work with what you have.")
+                if (!access.charge()) return refuse(sink, 429, access.refusal())
                 access.host(v.host)
                 if (access.capturing) SessionHeaders.capture(request.headers, access::secret)
                 val lane = access.lane(v.site)

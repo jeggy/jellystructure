@@ -40,6 +40,8 @@ internal class ReportInput(
     val ignoreRobots: Boolean = false,
     /** DEB-3737 (FR-5.10) — `[ai.autofetch] max_turns` as the investigation read it. */
     val turnLimit: Int = AiAutofetchConfig.DEFAULT_TURNS,
+    /** DEB-9474 (FR-17.13) — the model's own site reads allowed: 20, or 60 with the sandbox on. */
+    val requestCap: Int = Investigator.MAX_TOOL_REQUESTS,
 )
 
 internal object BugReport {
@@ -68,7 +70,7 @@ internal object BugReport {
             append("Fetcher: ${if (i.pageOnly) "page only" else "TMDB series"}${if (i.ignoreRobots) " · robots.txt ignored" else ""}\n")
             append("Server: ${ServerVersion.current.ifBlank { "dev" }}\n")
             append("Model: ${i.model?.let { m -> m + i.effort.takeIf { it.isNotBlank() }?.let { e -> " · effort $e" }.orEmpty() } ?: "none"}\n")
-            append("Ended: ${i.ended} · turns: ${i.turns} of ${i.turnLimit} · site requests: ${i.requests} of ${Investigator.MAX_TOOL_REQUESTS} · cost: ${AiPricing.usd(i.spentMicroUsd)}\n")
+            append("Ended: ${i.ended} · turns: ${i.turns} of ${i.turnLimit} · site requests: ${i.requests} of ${i.requestCap} · cost: ${AiPricing.usd(i.spentMicroUsd)}\n")
             append("Reason: ${if (i.reasonIsModelWords) MODEL_WORDS else redact.reason(i.reason)}\n")
             append("Steps:\n")
             i.steps.forEach { s -> append("- ${s.key}: ${s.state}${s.ms?.let { " · ${seconds(it)}" }.orEmpty()}\n") }

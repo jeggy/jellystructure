@@ -84,7 +84,7 @@ class SessionInScriptTest {
     fun `a script that prints the session has it scrubbed from the log`() {
         h.service.setSession("varpid.example.fo", cookiesTxt)
         val box = RecordingBox()
-        box.output = { c -> if ("tail -c 1500" in c) ExecResult(0, "Traceback: sid=$cookie mail=sentinel.viewer@example.invalid") else ExecResult(3, "") }
+        box.output = { c -> if ("tail -c" in c) ExecResult(0, "Traceback: sid=$cookie mail=sentinel.viewer@example.invalid") else ExecResult(3, "") }
         val ctx = runBlocking { ScriptRunContext.of(lane(), setOf("varpid.example.fo")) }
         val log = h.captureLog { runBlocking { withContext(ctx) { ScriptRunner(box).list("w", script.copy(install = emptyList()), "python3 list.py", "https://varpid.example.fo/") } } }
         assertTrue("exited 3" in log, log)

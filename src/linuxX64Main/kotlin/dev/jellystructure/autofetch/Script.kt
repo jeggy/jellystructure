@@ -24,15 +24,15 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 sealed class ScriptListing {
     /** [skipped] is the lines that were not a JSON object. */
     data class Items(val items: List<ListedItem>, val skipped: Int = 0) : ScriptListing()
-    /** [reason] is the server's own sentence; what the program printed went to the log. */
-    data class Failed(val reason: String) : ScriptListing()
+    /** [reason] is the server's own sentence; what the program printed went to the log. [stderr] is its last 4 kB, scrubbed, for the model's correction (DEB-9474, FR-17.13). */
+    data class Failed(val reason: String, val stderr: String = "") : ScriptListing()
 }
 
 sealed class ScriptMedia {
     /** One file, now on this host at [path]. */
     data class File(val path: String) : ScriptMedia()
     data class Manifest(val url: String) : ScriptMedia()
-    data class Failed(val reason: String, val drm: Boolean = false) : ScriptMedia()
+    data class Failed(val reason: String, val drm: Boolean = false, val stderr: String? = null) : ScriptMedia()
 }
 
 /**
@@ -69,6 +69,8 @@ class ScriptRunner(private val sandbox: Sandbox, private val proxy: SandboxProxy
     companion object {
         /** The most a listing may print: the engine reads it back in pieces, so the sandbox's 30 kB tail never cuts it. */
         const val MAX_LISTING_BYTES = 500_000
+        /** DEB-9474 (FR-17.13) — how much of a failed script part's stderr the model reads. */
+        const val STDERR_BYTES = 4_096
         private const val PIECE_BYTES = 20_000
         private const val BYTES = "BYTES="
         private const val LAST = "LAST="
@@ -109,11 +111,8 @@ class ScriptRunner(private val sandbox: Sandbox, private val proxy: SandboxProxy
         prepare(workspace, script)?.let { return ScriptListing.Failed(it) }
         val ctx = currentCoroutineContext()[ScriptRunContext]
         val r = running(ctx) { exec(ctx, workspace, "{\n$command\n} > .list.jsonl 2> .list.err; ec=\$?; echo \"$BYTES\$(wc -c < .list.jsonl)\"; exit \$ec", Sandbox.DEFAULT_TIMEOUT_SEC, "listing") }
-        if (r.timedOut || r.exit == null) return ScriptListing.Failed("The listing script stopped at its ${Sandbox.DEFAULT_TIMEOUT_SEC / 60}-minute limit.")
-        if (r.exit != 0) {
-            logStderr(workspace, "listing", r.exit)
-            return ScriptListing.Failed("The listing script exited with ${r.exit}.")
-        }
+        if (r.timedOut || r.exit == null) return ScriptListing.Failed("The listing script stopped at its ${Sandbox.DEFAULT_TIMEOUT_SEC / 60}-minute limit.", logStderr(workspace, "listing", r.exit))
+        if (r.exit != 0) return ScriptListing.Failed("The listing script exited with ${r.exit}.", logStderr(workspace, "listing", r.exit))
         val size = r.output.lineSequence().lastOrNull { it.startsWith(BYTES) }?.removePrefix(BYTES)?.trim()?.toIntOrNull()
             ?: return ScriptListing.Failed("The listing script's output could not be read.")
         if (size > MAX_LISTING_BYTES) return ScriptListing.Failed("The listing script printed ${size / 1000} kB; ${MAX_LISTING_BYTES / 1000} kB is the most the engine reads.")
@@ -150,11 +149,8 @@ class ScriptRunner(private val sandbox: Sandbox, private val proxy: SandboxProxy
                 Sandbox.MAX_TIMEOUT_SEC, "media",
             )
         }
-        if (r.timedOut || r.exit == null) return ScriptMedia.Failed("The media script stopped at its ${Sandbox.MAX_TIMEOUT_SEC / 60}-minute limit.")
-        if (r.exit != 0) {
-            logStderr(workspace, "media", r.exit, ".media.err")
-            return ScriptMedia.Failed("The media script exited with ${r.exit}.")
-        }
+        if (r.timedOut || r.exit == null) return ScriptMedia.Failed("The media script stopped at its ${Sandbox.MAX_TIMEOUT_SEC / 60}-minute limit.", stderr = logStderr(workspace, "media", r.exit, ".media.err"))
+        if (r.exit != 0) return ScriptMedia.Failed("The media script exited with ${r.exit}.", stderr = logStderr(workspace, "media", r.exit, ".media.err"))
         val last = r.output.lineSequence().lastOrNull { it.startsWith(LAST) }?.removePrefix(LAST)?.trim()
             ?.let { runCatching { Base64.decode(it).decodeToString().trim() }.getOrNull() }.orEmpty()
         if (last.startsWith(MANIFEST)) {
@@ -164,7 +160,10 @@ class ScriptRunner(private val sandbox: Sandbox, private val proxy: SandboxProxy
         }
         val why = sandbox.pull(workspace, STAGING, dest)
         runCatching { sandbox.shell(workspace, "rm -rf staging", 30) }
-        if (why != null) return ScriptMedia.Failed(if (why.startsWith("the script left no file")) "The media script left no file and printed no manifest." else "The file could not leave the sandbox: $why")
+        if (why != null) {
+            return if (why.startsWith("the script left no file")) ScriptMedia.Failed("The media script left no file and printed no manifest.", stderr = logStderr(workspace, "media", r.exit, ".media.err"))
+            else ScriptMedia.Failed("The file could not leave the sandbox: $why")
+        }
         // DRM is read from the produced file, whatever the script printed (FR-3.3, FR-17.4).
         if (EncryptionMarkers.isEncrypted(dest)) {
             runCatching { SystemFileSystem.delete(Path(dest), mustExist = false) }
@@ -224,10 +223,15 @@ class ScriptRunner(private val sandbox: Sandbox, private val proxy: SandboxProxy
         return null
     }
 
-    /** What a script part wrote to stderr goes to the autofetch log, scrubbed, and never to the screen (FR-17.7). */
-    private suspend fun logStderr(workspace: String, part: String, exit: Int?, file: String = ".list.err") {
-        val tail = runCatching { sandbox.shell(workspace, "tail -c 1500 $file", 30).output }.getOrDefault("")
-        Logger.info("auto-fetch: the $part script in $workspace exited $exit: ${scrubbed(tail).trim()}", "autofetch", inActivity = false)
+    /**
+     * What a script part wrote to stderr goes to the autofetch log, scrubbed, and never to the screen (FR-17.7). DEB-9474 (FR-17.13) — the last [STDERR_BYTES] of it
+     * is also what the model reads in its correction, scrubbed as FR-17.6 says; the log keeps the last 1500 of that.
+     */
+    private suspend fun logStderr(workspace: String, part: String, exit: Int?, file: String = ".list.err"): String {
+        val tail = runCatching { sandbox.shell(workspace, "tail -c $STDERR_BYTES $file", 30).output }.getOrDefault("")
+        val text = scrubbed(tail).trim()
+        Logger.info("auto-fetch: the $part script in $workspace exited $exit: ${text.takeLast(1_500)}", "autofetch", inActivity = false)
+        return text
     }
 }
 
