@@ -98,6 +98,12 @@ programme that airs several times a day places files between scans all day.
 - **The loop.** Every 2 minutes, for each series with an episode whose file is on disk and that has no Jellyfin id,
   the server asks Jellyfin once for that series' episodes. It fills in each id it can match by the scan's own rules:
   season and episode, then path.
+- **Which episodes it looks at** (clarified 2026-12-20, from DEB-9562's prod read). The loop considers only a file
+  that has a season and an episode number and is not a duplicate copy (`DuplicateEpisodes`' extra: a second file on
+  the same season and episode). On prod, every episode with no Jellyfin id on 12-20 was one of these. A duplicate's
+  id belongs to the other file, and filling it would give two cards one Jellyfin item. A file with no number, such as
+  one in an `Extras/` folder, is never listed by Jellyfin as an episode. Neither kind costs a request, a re-notice or
+  a warning. FR-R346-6 still leaves both off the viewer's page, because neither has a Jellyfin item.
 - **What it changes.** Only the id. It probes no file, asks TMDB nothing and writes no NFO. A series with no unmatched
   episode costs no request.
 - **No memory of its own.** The loop rereads the store on every tick and keeps no queue, so an episode that is removed
