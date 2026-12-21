@@ -82,9 +82,10 @@ test.describe("Continue Watching progress follows show_continue_progress (DEB-56
 });
 
 test("Tizen Home draws server order, unknown kind as CUSTOM, and opens a channel feed (DEB-4658 FR-5)", async ({ page }) => {
+  // DEB-9860 (FR-65): the channel's feed carries the whole rail, as `getChannelFeed` sends it.
   await page.route("**/api/tv/channel/forest", route => route.fulfill({
     status: 200, contentType: "application/json",
-    body: JSON.stringify({ heroes: [], channels: [], rows: [
+    body: JSON.stringify({ heroes: [], channels: homeFeed.channels, rows: [
       { id: "forest-row", title: "Forest Favorites", kind: "CUSTOM", items: [card("forest-a", "Moss House")] },
     ], tile_shape: "POSTER", hero_height_pct: 56, focus_detail: "none" }),
   }));
@@ -107,6 +108,7 @@ test("Tizen Home draws server order, unknown kind as CUSTOM, and opens a channel
   await page.keyboard.press("Enter");
   await expect(page.locator("#shell-body .home-heading")).toHaveText(["Forest Favorites"]);
   await expect(page.locator("#home-row-0-tile-0")).toContainText("Moss House");
+  await expect(page.locator("#shell-body .home-channel")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("#home-channel-0")).toHaveClass(/focused/);
   await page.keyboard.press("ArrowDown");
@@ -116,6 +118,118 @@ test("Tizen Home draws server order, unknown kind as CUSTOM, and opens a channel
   await expect(page.locator("#shell-body .load-failure-title")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/focused/);
+});
+
+// DEB-9860 (FR-65): a collection's page is Android TV's ChannelScreen — no channel buttons, its name in the bar, no tab current.
+test.describe("Tizen a collection's page says which collection it is (DEB-9860 FR-65)", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });   // the panel the bar is drawn for: a narrower page leaves the name no room
+  const forest = { id: "forest", name: "Forest Stories", logo_url: null, style: "TEXT", brand_color: null };
+  const meadow = { id: "meadow", name: "Meadow Evenings", logo_url: null, style: "TEXT", brand_color: null };
+  const home = { ...homeFeed, channels: [forest, meadow] };
+  const json = (route: any, status: number, body: object = {}) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  /** The collection's feed as the server sends it: the whole rail beside its own hero and rows. */
+  const channelFeed = (over: object = {}) => ({ heroes: [], channels: [forest, meadow], rows: [
+    { id: "forest-row", title: "Forest Favorites", kind: "CUSTOM", items: [card("forest-a", "Moss House"), card("forest-b", "Fern Hollow")] },
+  ], tile_shape: "POSTER", hero_height_pct: 56, focus_detail: "none", ...over });
+  const context = (page: Page) => page.locator("#shell-context");
+
+  /** Home, then Down to the Collections strip and OK on its first button. */
+  async function openForest(page: Page, feed: object = channelFeed(), bootFeed: object = home) {
+    await page.route("**/api/tv/channel/forest", route => json(route, 200, feed));
+    await boot(page, bootFeed);
+    await expect(context(page)).toBeHidden();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#home-channel-0")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+  }
+
+  test("it draws no channel button, names itself in the bar with no tab current, and one Back is Home", async ({ page }) => {
+    await openForest(page);
+    await expect(page.locator("#shell-body .home-heading")).toHaveText([/^Forest Favorites/]);
+    await expect(page.locator("#shell-body .home-channel")).toHaveCount(0);
+    await expect(context(page)).toBeVisible();
+    await expect(context(page)).toHaveText("· Forest Stories");
+    await expect(page.locator(".shell-bar .cur")).toHaveCount(0);
+    // Focus is on the collection's first tile, so a second OK opens a title, never the collection again.
+    await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#shell-body .load-failure-title")).toBeVisible();   // the title's page (its facts are not mocked)
+    await expect(context(page)).toBeHidden();
+    await expect(page.locator("#nav-home")).toHaveClass(/cur/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/focused/);
+    await expect(context(page)).toHaveText("· Forest Stories");
+    await expect(page.locator(".shell-bar .cur")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".home-hero")).toHaveCount(1);   // Home, in one Back
+    await expect(page.locator("#home-channel-0")).toHaveClass(/focused/);
+    await expect(context(page)).toBeHidden();
+    await expect(context(page)).toHaveText("");
+    await expect(page.locator("#nav-home")).toHaveClass(/cur/);
+  });
+
+  test("a collection with a hero opens on its hero", async ({ page }) => {
+    await openForest(page, channelFeed({ heroes: homeFeed.heroes }));
+    await expect(page.locator(".home-hero .hero-title")).toHaveText("Harbor Lights");
+    await expect(page.locator("#home-hero")).toHaveClass(/focused/);
+    await expect(page.locator("#shell-body .home-channel")).toHaveCount(0);
+    await expect(context(page)).toHaveText("· Forest Stories");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/focused/);
+  });
+
+  test("the name is in the bar while the feed loads, and on its failure", async ({ page }) => {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/tv/channel/forest", async route => { await held; await route.abort(); });
+    await boot(page, home);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#shell-body > .skeleton-home")).toBeVisible();
+    await expect(context(page)).toHaveText("· Forest Stories");
+    await expect(page.locator(".shell-bar .cur")).toHaveCount(0);
+    release();
+    await expect(page.locator("#shell-body .load-failure")).toBeVisible();
+    await expect(context(page)).toHaveText("· Forest Stories");
+  });
+
+  test("an empty collection says so, with focus on the bar", async ({ page }) => {
+    await openForest(page, channelFeed({ rows: [{ id: "forest-row", title: "Forest Favorites", kind: "CUSTOM", items: [] }] }));
+    await expect(page.locator("#shell-body .browse-empty")).toHaveText("Nothing in this collection yet.");
+    await expect(page.locator("#shell-body .home-heading")).toHaveCount(0);
+    await expect(page.locator("#shell-body .shell-target")).toHaveCount(0);
+    await expect(context(page)).toHaveText("· Forest Stories");
+    await expect(page.locator("#nav-home")).toHaveClass(/focused/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#home-channel-0")).toHaveClass(/focused/);
+  });
+
+  test("the name is PageContextLabel at 2 px per dp, moves no tab, and a long one ends before the viewer's face", async ({ page }) => {
+    const long = { ...forest, name: "Stories from the Forest and the Meadow and the Harbour and the Hills beyond the Old Stone Bridge at Dusk" };
+    const left = (id: string) => page.locator(id).evaluate(el => el.getBoundingClientRect().left);
+    await page.route("**/api/tv/channel/forest", route => json(route, 200, channelFeed()));
+    await boot(page, { ...home, channels: [long, meadow] });
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    const label = context(page);
+    await expect(label).toHaveText(`· ${long.name}`);
+    await expect(label).toHaveCSS("font-size", "32px");
+    await expect(label).toHaveCSS("font-weight", "600");
+    await expect(label).toHaveCSS("color", "rgb(174, 180, 203)");
+    await expect(label).toHaveCSS("white-space", "nowrap");
+    await expect(label).toHaveCSS("text-overflow", "ellipsis");
+    // The tabs and the face stand where they stand with no name beside them.
+    const [search, face] = [await left("#nav-search"), await left("#nav-profile")];
+    await label.evaluate(el => { (el as HTMLElement).style.display = "none"; });
+    expect(await left("#nav-search")).toBe(search);
+    expect(await left("#nav-profile")).toBe(face);
+    await label.evaluate(el => { (el as HTMLElement).style.display = ""; });
+    expect(await page.locator("#nav-profile").evaluate(el => el.getBoundingClientRect().width)).toBe(80);
+    const box = await label.evaluate(el => ({ right: el.getBoundingClientRect().right, left: el.getBoundingClientRect().left, cut: el.scrollWidth > el.clientWidth }));
+    expect(box.cut).toBe(true);
+    expect(box.left).toBeGreaterThan(await page.locator("#nav-search").evaluate(el => el.getBoundingClientRect().right));
+    expect(box.right).toBeLessThanOrEqual(await left("#nav-profile"));
+  });
 });
 
 test("Tizen Home delays distant artwork and keeps at most 60 tile images (DEB-4658 FR-14)", async ({ page }) => {

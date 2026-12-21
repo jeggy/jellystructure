@@ -349,7 +349,9 @@ internal class ScreenShell(
             seedFromSaved(current)
             val feed = current.feed
             if (feed != null) {
-                home.render(feed, body, ScreenLanguage.lang, current.heroSlide) { current.heroSlide = it }
+                // DEB-9860 (FR-65) — a collection with nothing in it says so; Home never does.
+                home.render(feed, body, ScreenLanguage.lang, current.heroSlide,
+                    emptyLine = if (current.name == "channel") ScreenLanguage.t("browse.empty_channel") else null) { current.heroSlide = it }
                 keep?.let { (kept, next) -> kept.restoreRails(body, next) }   // FR-59 — before focus settles, which judges a rail by where it rests
                 if (current.skeleton) ScreenSkeleton.fadeIn(body.firstElementChild as? HTMLElement)
                 current.skeleton = false
@@ -361,7 +363,9 @@ internal class ScreenShell(
                 current.skeleton = true
             }
         }
-        renderScreenNav(if (current.name == "channel" || current.name == "detail" || current.name == "person" || current.name == SEE_ALL_ROUTE) "home" else current.name, ScreenLanguage.lang)
+        // DEB-9860 (FR-65) — a collection's page marks no tab and carries its name in the bar, as Android TV's `ChannelScreen` does.
+        val tab = when (current.name) { "channel" -> ""; "detail", "person", SEE_ALL_ROUTE -> "home"; else -> current.name }
+        renderScreenNav(tab, ScreenLanguage.lang, context = current.title.takeIf { current.name == "channel" })
         focus.refocus()
         syncSavedLine()
         if (current.isFeed && current.feed == null && !current.failed) loadFeed(current)
@@ -489,7 +493,9 @@ internal class ScreenShell(
         }
     }
 
-    private suspend fun readFeed(entry: ScreenRouteEntry): HomeFeed = entry.channelId?.let { api.getChannel(it) } ?: api.getHome()
+    /** DEB-9860 (FR-65) — a collection's feed carries the whole channel rail; its page draws no channel button, so the rail is dropped as it is read. */
+    private suspend fun readFeed(entry: ScreenRouteEntry): HomeFeed =
+        entry.channelId?.let { api.getChannel(it).copy(channels = emptyList()) } ?: api.getHome()
 
     /**
      * DEB-5697 (DEB-5685, FR-61) — Home, at start and on a profile switch, draws the profile's last saved feed at once when it is fresh, with no

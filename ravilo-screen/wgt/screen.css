@@ -192,6 +192,10 @@
     .shell-nav .shell-target { padding: 12px 24px; border-radius: 22px; color: #AEB4CB; font-size: 30px; margin-right: 36px; }
     .shell-nav .shell-target.cur { color: #F3F4FB; font-weight: 600; }
     .shell-nav .shell-target.focused { background: #fff; color: #0a0c13; }
+    /* DEB-9860 (FR-65) — the page the bar is over, a collection's name: Android TV's PageContextLabel (16 sp SemiBold in text-secondary) at 2 px per dp, in the
+       flexible slot after the tabs so it never moves them. One line; it ends in an ellipsis before the viewer's face. */
+    #shell-context { flex: 1 1 0; min-width: 0; margin-right: 36px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #AEB4CB; font-size: 32px; font-weight: 600; }
+    #shell-context[hidden] { display: none; }
     /* DEB-6629 — the viewer's face (ScreenProfileFace.kt): initials from data-initial on the gradient the script sets, 0.4 of the circle as ProfileFace draws them. */
     #nav-profile { margin-left: auto; width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(145deg, #7B6EF0, #3FB6F5); color: #fff; text-align: center; line-height: 80px; font-size: 32px; font-weight: 700; }
     #nav-profile::before { content: attr(data-initial); }

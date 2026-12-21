@@ -17,9 +17,15 @@ import org.w3c.dom.HTMLElement
 internal class ScreenHome(private val serverUrl: String, private val showProgress: () -> Boolean = { true }) {
     private val hero = ScreenHero(::absoluteUrl)
 
-    fun render(feed: HomeFeed, mount: HTMLElement, language: String, slide: Int = 0, onSlide: (Int) -> Unit = {}) {
+    fun render(feed: HomeFeed, mount: HTMLElement, language: String, slide: Int = 0, emptyLine: String? = null, onSlide: (Int) -> Unit = {}) {
         mount.textContent = ""
         val home = node("div", "home-feed lane-page")
+        // DEB-9860 (FR-65) — a collection's page with no hero and no title in any row draws [emptyLine] in place of the rows (Android TV's `ChannelScreen`).
+        if (emptyLine != null && feed.heroes.isEmpty() && feed.rows.none { it.items.isNotEmpty() }) {
+            home.appendChild(label("p", "browse-empty", emptyLine))
+            mount.appendChild(home)
+            return
+        }
         if (feed.heroes.isNotEmpty()) {
             home.appendChild(hero.build(feed.heroes, slide, feed.heroHeightPct, feed.autoAdvanceSeconds, onSlide))
         }
