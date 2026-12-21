@@ -44,6 +44,8 @@ data class CastVideoSnapshot(
     val itemId: String,
     val title: String,
     val kicker: String?,
+    /** DEB-9681 — an episode's series (null for a film), so the phone's kicker reads *Series · S01E08*. */
+    val seriesName: String? = null,
     val audioTracks: List<CastTrack>,
     val subtitleTracks: List<CastTrack>,
     val selectedAudio: Int,
@@ -305,7 +307,7 @@ object TvCastChannel {
             Mode.FILM -> {
                 val v = video?.snapshot() ?: return
                 sendMessage(CastReceiverMessage(
-                    type = "status", itemId = v.itemId, title = v.title, kicker = v.kicker, hasNext = v.hasNext,
+                    type = "status", itemId = v.itemId, title = v.title, kicker = v.kicker, seriesName = v.seriesName, hasNext = v.hasNext,
                     audioTracks = v.audioTracks, subtitleTracks = v.subtitleTracks, selectedAudio = v.selectedAudio,
                     selectedSub = v.selectedSub, subSize = v.subSize, transcoding = v.transcoding,
                 ))

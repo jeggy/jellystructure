@@ -130,6 +130,8 @@ internal fun castVideoLists(
 internal class CastVideoSource {
     var title: () -> String = { "" }
     var kicker: () -> String? = { null }
+    /** DEB-9681 — the series an episode belongs to; the phone's remote draws *Series · S01E08* from it. */
+    var seriesName: () -> String? = { null }
     var lists: () -> CastVideoLists? = { null }
     var subSize: () -> Char = { 'M' }
     var hasNext: () -> Boolean = { false }
@@ -231,7 +233,7 @@ internal fun CastChannelVideoHost(itemId: String, source: CastVideoSource) {
             override fun snapshot(): CastVideoSnapshot? {
                 val l = source.lists() ?: return null
                 return CastVideoSnapshot(
-                    itemId = itemId, title = source.title(), kicker = source.kicker(), audioTracks = l.audio, subtitleTracks = l.subtitles,
+                    itemId = itemId, title = source.title(), kicker = source.kicker(), seriesName = source.seriesName(), audioTracks = l.audio, subtitleTracks = l.subtitles,
                     selectedAudio = l.selectedAudio, selectedSub = l.selectedSub, subSize = source.subSize().toString(),
                     hasNext = source.hasNext(), transcoding = null,
                 )

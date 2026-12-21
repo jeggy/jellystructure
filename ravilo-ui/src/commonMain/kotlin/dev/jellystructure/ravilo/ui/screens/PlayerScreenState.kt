@@ -703,6 +703,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
     fun bindCastSource() {
         castSource.title = { itemTitle }
         castSource.kicker = { itemKicker }
+        castSource.seriesName = { inputs.seriesName }
         castSource.lists = { castVideoLists(audioGroups, subGroupsWithOff, audioTracks, subVersionOptions, shownAudioNow, shownSubNow) }
         castSource.subSize = { subtitleSize }
         castSource.hasNext = { resolvedNextEpisodeId != null }
