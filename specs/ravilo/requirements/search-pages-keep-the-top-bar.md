@@ -57,12 +57,32 @@ On the TV layout, on both pages:
 - **Down** from any item of the bar moves focus back to the field, without the keyboard.
 - **Search** on the library Search page moves focus to the field and does not push a second Search page.
 
+## Amendment 2026-12-21 — the TV layout's Search is not zoomed in (FR-4)
+
+> Owner, on DEB-9812, 2026-12-21: *"Also the search page seems very "Zoomed in" like (atleast on Stue TV, probably other
+> places as well). Can we make it look better and more not soo zoomed-in "like"*
+
+Checked against a 1920 × 1080 render of the TV layout (960 × 540 dp): the posters are the Movies and Series grid's own
+(the server's *Items per row on grids*, which already names search), but above them a 28 sp *Search* title sat over a
+full-width 60 dp field, so the first poster started about 200 dp down a 540 dp screen and less than one and a half rows
+fitted.
+
+### FR-4 — On the TV layout the title and the field share one row
+
+On the TV layout (not a phone, not a computer) the library Search page draws *Search* at 24 sp with the field beside it,
+48 dp high and taking the rest of the row, and *Clear* at the row's end while there is a query. The page's results start
+about 60 dp higher than before. The field's text, its placeholder, R350's OK-to-type, R365's Right to *Clear* and FR-3's
+Up to the bar are unchanged. The grid's columns stay the server's setting, shared with Movies and Series. The phone
+(DEB-8840) and the computer (R337) layouts are unchanged; so is the request search page.
+
 ## Acceptance
 
 1. A TV-layout test of `SearchScreen` with the bar's callbacks finds the brand and the four tab labels on screen; with
    none of them, the page draws no bar (the shape every existing test composes).
 2. A TV-layout test of `SeerrSearchScreen` finds the brand; a phone-layout test finds it too.
 3. A D-pad test: from the focused field, Up puts focus on the bar's Search; Down from there puts it back on the field.
+4. A TV-layout test of `SearchScreen` finds the field's vertical centre within 2 dp of the *Search* title's, and its left
+   edge past the title's right (FR-4).
 
 ## Out of scope
 
