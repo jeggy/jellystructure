@@ -124,7 +124,8 @@ FR-5, redrawn in DOM.
 - A row kind the app does not know draws as a plain `CUSTOM` row, and the rest of Home draws (R318
   FR-R318-1; amended 2026-11-16, see below).
 - **Live TV is not in v1.** `live_tv_home` is treated as absent.
-- A channel button opens that channel's feed (`getChannel`) with the same renderer.
+- A channel button opens that channel's feed (`getChannel`) with the same renderer (replaced 2026-12-22 by FR-65,
+  DEB-9860, see below).
 - `focus_detail` is honoured as `none`. The focus-detail panel comes later.
 - While the feed loads, Home draws FR-20's skeleton (amended 2026-11-17, DEB-4889, see below).
 
@@ -2641,3 +2642,36 @@ The media-key line's **rewind −10 s, fast-forward +30 s** (`MediaRewind`/412, 
 once. Each press starts or moves the `#ov-seek.scrub` state that the arrow steps use, so `#ov-trick` shows the tile. The seek
 lands once, 1.5 s after the last key or at once on Enter or Play, and Back cancels it. This is
 [`seek-previews-on-every-seek-and-every-client.md`](seek-previews-on-every-seek-and-every-client.md) FR-3.
+
+## Amendment 2026-12-22 (DEB-9860) — a collection's page says which collection it is
+
+QA on the lab emulator (DEB-9830) pressed OK on a tile in Home's *Collections* strip. The page that opened still began
+with the *Collections* strip and the same tile in focus, under a bar that still marked Home. Nothing named the
+collection. OK again opened the same collection on top of itself, and Back then took one press for each. FR-5's *opens
+that channel's feed with the same renderer* draws whatever the feed carries, and `GET /api/tv/channel/{id}` carries the
+whole channel rail (`HomeFeedService.getChannelFeed`). The test's channel feed had `channels: []`, so CI never drew it.
+
+**FR-65 · A collection's page is Android TV's `ChannelScreen`.** This replaces FR-5's line *A channel button opens that
+channel's feed (`getChannel`) with the same renderer*.
+
+- **What it draws.** The feed's `heroes`, then its `rows`, with Home's renderer. It draws no channel buttons, whatever
+  `channels` the answer carries. The app drops them as it reads the feed, so FR-59's redraw compares and keeps a feed
+  without them.
+- **Its name.** The bar draws `· {name}` in the slot after the tabs. This is Android TV's `PageContextLabel` (R136) at
+  2 px per dp: 32 px Sora 600 in the tabs' resting colour, on one line, ellipsised before it reaches the profile's face.
+  - The name is the one the button carried. So it shows while the page loads, on its failure, and once it has drawn.
+  - It shows only while the collection's page is the route on top. A title, a *See all* or a person page opened from it
+    has none, and Back to the collection shows it again. Home has none.
+- **The bar.** No tab is marked current on a collection's page (Android TV's `activeNav = -1`).
+- **Focus** lands on the hero when the collection has one, else on the first row's first tile. One Back returns to Home
+  with focus on the collection's button (FR-4).
+- **An empty collection** (no hero, and no row with a title in it) draws `browse.empty_channel` in place of the rows, as
+  Android TV does. Focus rests on the bar.
+- **No wire change and no new string.**
+- **Tests.** Playwright, `ravilo-screen-home.spec.ts`, with a channel feed that carries the rail as the server sends it:
+  the page draws no channel button and no *Collections* heading; the bar reads `· {name}` and no tab is current; focus
+  is on the first tile and OK opens that title's page, where the bar has no name; Back shows the name again; one more
+  Back is Home, the name gone, focus on the collection's button. The name is in the bar while the feed is still held.
+  An empty collection draws the line.
+- **QA** on the lab emulator, because CI's Chromium is not the TV's engine: the same walk from Home, on a collection with
+  a hero and on one without, and a long collection name against the profile's face.
