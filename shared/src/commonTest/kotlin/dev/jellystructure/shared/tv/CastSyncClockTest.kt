@@ -42,17 +42,103 @@ class CastSyncClockTest {
     }
 
     @Test
-    fun `a known 40 ppm drift is recovered`() {
+    fun `a known 40 ppm drift is recovered from five minutes of reports`() {
         val sim = Sim(offset = 5_000.0, rate = 1.0 + 40e-6, seed = 3)
         val clock = CastSyncClock()
         for (i in 0 until 40) sim.pong(clock, i * 200.0)
         var tv = 8_000.0
-        repeat(150) { sim.pos(clock, tv, jitter = 1.0); tv += 200.0 }
-        assertEquals(40.0, clock.driftPpm, 15.0)
+        repeat(CastSyncClock.RATE_WINDOW) { sim.pos(clock, tv, jitter = 1.0); tv += 200.0 }
+        assertEquals(40.0, clock.driftPpm, 3.0)
         // …and the position it reports is the truth at a TV time beyond the fit.
         val now = tv + 1_000.0
         sim.pong(clock, tv)
         assertTrue(abs(clock.positionMsAt(now - 0.0)!! - sim.mediaMs(now)) < 3.0)
+    }
+
+    /** Ten minutes of 200 ms reports with a ping a second, from a lock; [each] sees the ms since the run began and the error of the position. */
+    private fun play(sim: Sim, clock: CastSyncClock, from: Double, ms: Double = 600_000.0, each: (Double, Double) -> Unit) {
+        var tv = from
+        while (tv - from <= ms) {
+            if ((tv - from).toLong() % 1_000L == 0L) sim.pong(clock, tv - 50.0)
+            sim.pos(clock, tv, jitter = 10.0)
+            if (clock.isLocked(tv)) each(tv - from, clock.positionMsAt(tv + 100.0)!! - sim.mediaMs(tv + 100.0))
+            tv += 200.0
+        }
+    }
+
+    // FR-15 — DEB-8501's lock fitted 6,587 ppm from the 1.6 s of reports that followed a stall.
+    @Test
+    fun `a lock taken just after a stall has a rate of exactly 1 and holds it for 30 s of playing`() {
+        for (seed in 1..10) {
+            val sim = Sim(offset = -24_028_565.2, seed = seed)
+            val clock = CastSyncClock()
+            for (i in 0 until 10) sim.pong(clock, i * 200.0)
+            assertFalse(sim.pos(clock, 2_000.0, SyncState.BUFFERING))
+            // The speaker comes out of the stall 12 ms behind and catches up over its first half second, under ±10 ms of noise.
+            var tv = 2_400.0
+            var took = false
+            val late = Sim(offset = sim.offset, startTv = 12.0, seed = seed + 100)
+            repeat(3) { late.pos(clock, tv, jitter = 10.0); tv += 200.0 }
+            while (!took) { took = sim.pos(clock, tv, jitter = 10.0); tv += 200.0 }
+            assertEquals(1.0, clock.rate, "seed $seed: the rate at the lock")
+            while (tv - 2_400.0 < CastSyncClock.STEADY_MS) {
+                sim.pos(clock, tv, jitter = 10.0)
+                assertEquals(1.0, clock.rate, "seed $seed: the rate ${tv - 2_400.0} ms into the run")
+                tv += 200.0
+            }
+        }
+    }
+
+    // ±10 ms of noise is 5.8 ms a report: 30 s of them place the speaker to 0.5 ms, so ±2 ms is four of those and is met all but once in a thousand.
+    @Test
+    fun `under 10 ms of report noise the position is within 2 ms from 30 s of playing on for ten minutes`() {
+        var readings = 0
+        var beyond = 0
+        for (seed in 1..10) {
+            val sim = Sim(offset = 48_271.4, seed = seed)
+            val clock = CastSyncClock()
+            for (i in 0 until 10) sim.pong(clock, i * 200.0)
+            var worstEarly = 0.0
+            var worst = 0.0
+            play(sim, clock, from = 2_000.0) { at, err ->
+                if (at < CastSyncClock.STEADY_MS) worstEarly = maxOf(worstEarly, abs(err))
+                else { worst = maxOf(worst, abs(err)); readings++; if (abs(err) >= 2.0) beyond++ }
+            }
+            // Before that the position is the mean of the few reports there are, so it is as good as they are and no better.
+            assertTrue(worstEarly < 10.0, "seed $seed: $worstEarly ms off in the first 30 s")
+            assertTrue(worst < 2.5, "seed $seed: $worst ms off after 30 s")
+            assertTrue(abs(clock.driftPpm) < 5.0, "seed $seed: a steady speaker reads ${clock.driftPpm} ppm after ten minutes")
+        }
+        assertTrue(beyond * 1_000 <= readings, "$beyond of $readings readings were 2 ms off or more")
+    }
+
+    @Test
+    fun `a real 50 ppm drift is followed after 30 s`() {
+        for (seed in 1..10) {
+            val sim = Sim(offset = 48_271.4, rate = 1.0 + 50e-6, seed = seed)
+            val clock = CastSyncClock()
+            for (i in 0 until 10) sim.pong(clock, i * 200.0)
+            var worst = 0.0
+            var at3min = Double.NaN
+            play(sim, clock, from = 2_000.0) { at, err ->
+                if (at < CastSyncClock.STEADY_MS) assertEquals(1.0, clock.rate, "seed $seed: the rate $at ms into the run")
+                else worst = maxOf(worst, abs(err))
+                if (at == 180_000.0) at3min = clock.driftPpm
+            }
+            assertEquals(50.0, at3min, 12.0, "seed $seed: the drift read after 3 min")
+            assertEquals(50.0, clock.driftPpm, 5.0, "seed $seed: the drift read after ten minutes")
+            assertTrue(worst < 2.5, "seed $seed: $worst ms off after 30 s")
+        }
+    }
+
+    @Test
+    fun `the rate never leaves plus or minus 200 ppm`() {
+        val sim = Sim(offset = 100.0, rate = 1.0 + 900e-6)
+        val clock = CastSyncClock()
+        for (i in 0 until 10) sim.pong(clock, i * 200.0)
+        var tv = 2_000.0
+        repeat(600) { sim.pos(clock, tv); tv += 200.0 }
+        assertEquals(CastSyncClock.MAX_PPM, clock.driftPpm, 1e-6)
     }
 
     @Test
