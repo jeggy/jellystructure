@@ -23,7 +23,7 @@ Phase 1 of DEB-8134 ([feasibility](/DEB/issues/DEB-8134#document-feasibility)). 
 **Out:** the Samsung TV app, Ravilo Web, the Mac and Linux apps and a phone as the *picture* player. Also out: live
 channels and radio (they need another start handshake), music (it already plays on speakers, R324/R371), surround
 sound on the speakers, and any group made in Google Home. A phone-microphone sound check is built only if proof leg A
-shows it is needed (FR-9, layer 3).
+shows it is needed (FR-9, layer 3). *Withdrawn 2026-12-21 (DEB-9810): no microphone, see the amendment.*
 
 **Wire:** additive only. There is one new stream route, one new optional session field, and one new server capability.
 No enum gains a value (`RaviloWireJson` decodes enums strictly). An old TV app against a new server sees nothing new.
@@ -265,6 +265,7 @@ The pick is a mix, in layers. Each layer ships only if proof leg A shows it is n
 
   The check plays a click on the TV and on the speaker; Ravilo on a phone in the room hears both, and the TV stores
   the gap per speaker. Its spec and its design come then. Otherwise it is not built.
+  *Withdrawn 2026-12-21 (DEB-9810): no microphone. FR-16 and FR-17 replace layers 1 and 3.*
 - **Always: Audio delay.** The Speakers panel has an **Audio delay** row, from −300 to +300 ms in 10 ms steps, ◀▶ on
   the D-pad. It is kept on this TV per speaker (Cast device id), or per set of rooms for a group. It sits on top of
   the automatic value, and shows *+0 ms* when untouched. On this row, **OK does nothing**: the panel's standing OK
@@ -343,7 +344,7 @@ These are the lines QA reads. Nothing user-identifying beyond the device names i
 - A cast button, a *Play on…* sheet or moving the **picture** anywhere from the TV (R360's amendment stands).
 - Surround sound on speakers, and live channels or radio.
 - Speaker groups made in Google Home, and adding a room from the TV without a phone.
-- A phone-microphone sound check, unless leg A calls for it (FR-9, layer 3).
+- A phone-microphone sound check (withdrawn 2026-12-21, DEB-9810).
 - The Samsung TV app (no Cast discovery in its player).
 
 ## Open questions for the owner (on the Decisions tab)
@@ -401,6 +402,8 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
 - **Prerequisite:** a prod backend that carries FR-3, FR-4 and FR-12. The receiver ships with it.
 - **Test material:** a generated A/V-sync clip (a flash and a click on the same frame, every 2 s). It is never a
   library title. Where it lives is Turið's call with Munin (media-safety rules).
+
+*Legs A–C are replaced by* On-device proof, without hands *(amendment 2026-12-21, DEB-9810).*
 
 - **A. Delay per model:** 10 starts on each speaker model in the house, measured with the phone's microphone against the
   TV's own speakers (the harness's click/xcorr method). Each model's delay must **repeat within ±15 ms**. The median
@@ -531,6 +534,119 @@ What the gateway slice settled where FR-10 left it to the engineer. One wire add
   An add made from **another** remote that closes the receiver's link before the members report lands falls to FR-7's question, whose *Try again* re-starts the sound
   on the group's leader; whether that ever happens is leg E's to find.
 
+## Amendment 2026-12-21 (DEB-9810): in sync without a microphone
+
+> Owner, DEB-9810, 2026-12-21: *"Instead of using a microphone. Let's try to invent some good algorithm/setup that will
+> make this feature perfect."*
+
+This replaces the phone microphone in FR-9 (layer 3 and leg A's measurement) and the hands in legs A–C. Nothing else
+in FR-1 to FR-14 changes. Slices 7 (DEB-9813) and 8 (DEB-9814) build it. Slice 6 (DEB-8504) keeps the table and the
+layer 2 decision.
+
+**Where the error comes from.** For a frame and its sound, the sound's lateness at the viewer is
+`R − delay − P`, where:
+- **R** is how long after the speaker's reported `pos` the sound leaves the speaker.
+- **delay** is FR-9's value. The picture is shown at *the speaker's reported position − delay* (slice 3).
+- **P** is how long the TV's own picture processing (motion, scaling, the panel) holds a frame after ExoPlayer
+  releases it. With the sound on the TV, the TV's own lip-sync hides P. With the sound on a speaker nothing does.
+  P depends on the TV model and the picture mode: typically 15–25 ms in Game mode and 50–120 ms outside it.
+
+Everything else is already measured in software: the clock offset and rate (FR-5) and the frame release times.
+- **Assumption A: R is about 0 on a Cast speaker.** A Cast receiver's `currentTime` is the sample being played out,
+  with the platform's mixer and post-processing delay already counted. Cast's own speaker groups play in sync across
+  models only because of this. Slice 7 confirms it in Chromium's `chromecast/media` source and records the file
+  under its *as built*.
+- **So the delay that matters is −P.** At today's default of 0, the sound runs **ahead** of the picture by P. Sound
+  that comes early is the direction a viewer notices.
+
+### FR-15 — The speaker's rate is steady
+
+- The rate in FR-5's fit is exactly 1.0 until there has been 30 s of unbroken PLAYING.
+- After that it is fitted over up to 5 min of `pos` reports and clamped to ±200 ppm.
+- A report from the first 500 ms after PLAYING, the end of a stall, or a seek is never used for the rate.
+- The position offset is still fitted from every report.
+
+Why: DEB-8501's lock on 2026-12-21 logged `rate 1.006587` (6,587 ppm). It was fitted from 1.6 s of reports just
+after a stall. Phase 0 measured +0.8 ppm.
+
+### FR-16 — The automatic delay is the TV's picture time, aimed a little late
+
+The automatic delay is `R(model) − P − 20 ms`. The viewer's Audio delay (FR-9) is added on top, unchanged.
+- **R(model)** is 0 for every speaker, by assumption A.
+- **P**, in this order:
+  1. **Layer 2:** the TV's own output latency for its built-in speakers, read once at each start from a silent
+     `AudioTrack`'s `getTimestamp()`. It is used only if leg A′ shows that it follows the picture mode. If it does, P
+     is the table's value plus the change from the latency recorded beside that value.
+  2. **The table:** one P per TV model (`Build.MODEL`). It is seeded by slice 6 from that model's published
+     picture-latency measurements, outside Game mode.
+  3. **Otherwise, 70 ms.**
+- **20 ms late on purpose.** Viewers notice early sound from about 45 ms, and late sound only from about 125 ms
+  (ITU-R BT.1359). Late is also how sound arrives in a room anyway. Aiming 20 ms late keeps the error inside the
+  stricter broadcast limit (EBU R37: 40 ms early, 60 ms late) even if P is 40 ms too high or 60 ms too low.
+- **Why −90 ms beats 0 when nothing is known** (a TV with P = 70 ms):
+
+  | Default | If assumption A holds | If assumption A is 50 ms off |
+  |---|---|---|
+  | −90 ms | sound 20 ms late | sound 70 ms late (unnoticed) |
+  | 0 ms | sound 70 ms early (noticed) | sound 20 ms early |
+
+  The worst case of −90 ms is one a viewer does not notice. The worst case of 0 is one they do.
+- FR-9's layer 1 (*a measured default per speaker model*) is now R(model). It is 0 unless a speaker proves
+  otherwise.
+- FR-9's layer 3 (*a sound check with the phone*) is withdrawn.
+
+### FR-17 — Viewers' settled fine-tunes teach the default
+
+- A viewer's Audio delay counts after 20 min of play on that speaker with no further change.
+- The TV reports it on its session, in one optional field: TV model, speaker model (TXT `md`), the automatic delay
+  used, and the fine-tune. No title, room name or device id.
+- The server keeps one vote per TV device for each pair of models. Once 3 or more TVs have voted, it serves the
+  median as a correction, clamped to ±150 ms, beside `speaker_sound`. The TV adds it to FR-16's value at the next
+  start.
+- The wire change is additive. An old TV neither sends nor reads it.
+
+### FR-18 — The TV checks its own sync and says so
+
+FR-13 gains these lines:
+- `SOUND: tv audio latency <n> ms` at each start.
+- `SOUND: delay auto <n> ms (P <p> ms from <layer 2|table|default>, bias 20, fine-tune <f>)` at each start.
+- `SOUND: sync` once a minute and at every lock:
+  - the offset, rate and RTT;
+  - for the frames released in that minute, the release time against the speaker clock: p50, p95 and max of the
+    error, and the frames dropped;
+  - the hindsight error: the estimate used at each release, against a fit of the whole minute's reports.
+
+Debug builds also take `DEBUG_SOUND_LINK_DROP --ei seconds N`. It ignores the speaker's sync messages for N s, which
+is a silent speaker loss with no hands and no network change.
+
+### On-device proof, without hands
+
+These replace legs A–C. Legs D–E keep their text, except that D's group offset is read in software: the lock's
+offset across the move to the group.
+- **Nobody is in the room.**
+  - Keys go in with `adb shell input keyevent`, which takes the remote's Android input path.
+  - The picture mode is changed through the TV's settings the same way.
+  - The speaker's level is read over CASTV2 `GET_STATUS` from this host.
+- **The clip** is the generated A/V-sync clip, in a 2 h 15 min version kept where DEB-9478 put the clips.
+- **A′. Repeatability and the picture mode.**
+  - 10 starts on each speaker model in the house. Each lock's hindsight error is within ±5 ms.
+  - On the BRAVIA, Standard, Cinema and Game, 3 starts each, logging `tv audio latency`. Bárður decides from these
+    numbers whether layer 2 ships, and dates the decision here.
+- **B′. In sync.**
+  - 10 min of play: 95 % of each minute's released frames are within ±5 ms of the speaker clock, from FR-18's lines.
+  - Pause/resume ×3, seek ×3 and an audio-track change ×1 each re-lock within 3 s.
+  - No frame is released while unlocked.
+- **C′. Long play and loss.**
+  - 2 h: the hindsight error is still within ±5 ms, and the rate within ±50 ppm.
+  - Loss, two ways. Each brings FR-7's question within its time. *Play on the TV* and *Try again* then work.
+    - `DEBUG_SOUND_LINK_DROP` for 40 s (silent loss);
+    - this host launching the Default Media Receiver on the speaker (another app takes it).
+  - FR-8 as written: before and after each key, the speaker's level from `GET_STATUS` and the TV's own from
+    `dumpsys audio`, with one screenshot per readout.
+- **What software cannot prove:** P itself, the number of ms the panel adds. FR-16's 20 ms aim and its 100 ms
+  margin cover it, the viewer's Audio delay corrects it, and FR-17 learns from those corrections. A one-off
+  acoustic recording would settle P exactly. It is not part of this plan.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
@@ -543,5 +659,7 @@ What the gateway slice settled where FR-10 left it to the engineer. One wire add
    and the round.*
 5. **The gateway:** FR-10. The TV follows the receiver onto a group; the phone's relay acts for a film session.
    *Blocked by 4.*
-6. **The defaults:** FR-9's measured table, from proof leg A, and layer 2 if leg A shows it follows the picture
-   mode. *Blocked by QA leg A.* Layer 3, if leg A calls for it, becomes its own slice.
+6. **The defaults:** FR-16's P table per TV model, and layer 2 if leg A′ shows it follows the picture mode
+   (amended 2026-12-21, DEB-9810). *Blocked by slice 7 and QA leg A′.*
+7. **Without a microphone:** FR-15, FR-16's start-time parts and FR-18 (DEB-9813).
+8. **Viewers teach the default:** FR-17 (DEB-9814). *Blocked by 6 and 7.*
