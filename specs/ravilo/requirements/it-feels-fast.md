@@ -114,6 +114,8 @@ This restores R213's 2026-10-23 amendment. It is not a new promise.
 - `scripts/check-baseline-profile.sh` is added. It fails when the committed `baseline-prof.txt` names no class from
   `HomeScreen`, `ContentRow`, `Tile` or a detail screen. It goes green in the commit that lands the regenerated file.
 - This needs a device. It waits behind DEB-4608 and is run by a QA seat. The engineer commits the file.
+- *(Amended 2026-12-21, DEB-9825: the journey also opens a series page and Search, the guard requires them, and the
+  file moves. See the amendment at the end.)*
 
 ## Design
 
@@ -269,3 +271,52 @@ the loaded button). The proof is `DetailCardHeaderTest`. Its film and series ful
 It adds a series whose card and detail both carry an upcoming episode, and a film whose card has no genre and whose
 detail has no genres. All must hold within 2 px. Same Gradle task as above. The on-device re-check is DEB-6776's plan,
 run again.
+
+## Amendment 2026-12-21 (DEB-9825) — FR-6: the profile covers the series page and Search, and there is one profile file
+
+The TV audit on DEB-9818 (rows P3 and P4) read the committed profile. It names `MovieDetailScreen` on 108 lines and
+`SeriesDetailScreen`, `EpisodeCard`, `SeasonPicker` and `SearchScreen` on none. The journey opened the first title page
+a Home row gave it, which on the capture run was a film, and the guard accepted a film **or** a series. So the first
+open of a series page and of Search after an install still ran interpreted, which is what FR-6 was written to end.
+
+FR-6 now reads:
+
+- **The journey.** After Home, the rows and the first title page (unchanged), it opens one page of each kind from its
+  own tab: a film from Movies and a series from Series. On the series page it goes to the season pills, changes season
+  where the series has more than one, and runs focus along the episode rail. It plays a title of each kind. Then it
+  opens Search from the top bar, makes the field editable, types one letter and runs focus along the results.
+  - The run fails, and writes no profile, if either page, the episode rail, a play or the typed query is missing.
+  - A season change needs a series with more than one season among the Series tab's first four tiles. Where the library
+    has none, the run passes without it and says so in its log. The library is not ours to assert.
+  - The query is one letter. Nothing that names a title is committed.
+- **The bar's tags.** The top bar's tabs and its Search circle carry test tags (`app-bar-tab-<n>`, `app-bar-search`) on
+  the node that takes focus, so the journey steers the bar by what reports focus and not by counting presses. A viewer
+  sees no change.
+- **The guard.** `scripts/check-baseline-profile.sh` fails unless the profile names a class from **each** of
+  `HomeScreen`, `ContentRow`, `Tile`, `MovieDetailScreen`, `SeriesDetailScreen`, `EpisodeCard`, `SeasonPicker`,
+  `SearchScreen` and `PlayerScreen`. As in the original FR-6, the stricter list goes green in the commit that lands the
+  regenerated file; until then the guard keeps the original list.
+- **One file, where the generator writes it.** The committed profile is
+  `ravilo-android/src/main/generated/baselineProfiles/baseline-prof.txt` (the plugin's `mergeIntoMain` output), not
+  `ravilo-android/src/main/baseline-prof.txt`. A regeneration then lands on the guarded file and `git diff` shows it;
+  nobody copies a file by hand. This replaces the path in R213's FR-RV-R213-4 and in build order 8 above.
+  - The guard also fails on a profile anywhere else under `ravilo-android/src`. The plugin's old output folder
+    (`src/release/generated/`) was git-ignored, and a file left there from 2026-09-02 was merged into every release
+    build made from that checkout: 65,446 merged rules against 50,770 from a clean checkout. It was never committed, so
+    it was never in a CI or a shipped build. The folder is no longer ignored.
+- **A start-up profile.** A second, short run launches to a drawn Home and stops. Its rules are the start-up profile
+  (`startup-prof.txt`, beside the baseline profile), which R8 uses to lay the release DEX out with the classes a cold
+  start loads first. It is committed only if the release build and `scripts/check-player-dex.sh` pass with it; if they
+  do not, the file is left out and the baseline profile lands alone.
+
+**What this does not promise.** No frame number. Acceptance 7 stands as written; the measurement on DEB-9825's QA row
+(deadline misses on the first series open after a fresh install, compiled `speed-profile`, old profile against new) is
+the evidence for this amendment and is reported on that row, not here.
+
+**Acceptance** adds: `scripts/check-baseline-profile.sh` is green with the stricter list on the regenerated file, and
+`AppBarTagsTest` holds the bar's tags on the focused node.
+
+**Build:** `BaselineProfileGenerator.kt` (the journey, and the `startup` test), `AppBar.kt` (the tags),
+`ravilo-android/build.gradle.kts` (`mergeIntoMain`), `scripts/check-baseline-profile.sh`, `.gitignore`,
+`ravilo-android-benchmark/README.md`. The generation run needs an `Emulated TV` (API 33 or later) and is a QA seat's, as
+before; the engineer commits the two files it attaches.
