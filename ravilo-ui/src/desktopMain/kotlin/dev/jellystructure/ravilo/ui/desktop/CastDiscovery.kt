@@ -120,3 +120,17 @@ internal object CastAvailability {
         }
     }
 }
+
+/** FR-R330-2a — how often a device that gave no definite answer is asked again while discovery runs. */
+internal const val CAST_REASK_PERIOD_MS = 10_000L
+
+/**
+ * FR-R330-2a — asks every device in [devices] now and then every [periodMs] until the caller's scope ends. [ask] is
+ * idempotent per device (one in flight, nothing for a definite answer), so a device that answered costs nothing here.
+ */
+internal suspend fun keepAsking(periodMs: Long, devices: () -> List<CastDevice>, ask: (CastDevice) -> Unit) {
+    while (true) {
+        devices().forEach(ask)
+        delay(periodMs)
+    }
+}

@@ -7,9 +7,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import dev.jellystructure.ravilo.ui.desktop.CastAvailability
+import dev.jellystructure.ravilo.ui.desktop.CAST_REASK_PERIOD_MS
 import dev.jellystructure.ravilo.ui.desktop.CastDiscovery
 import dev.jellystructure.ravilo.ui.desktop.CastSenderDesktop
 import dev.jellystructure.ravilo.ui.desktop.DesktopPaths
+import dev.jellystructure.ravilo.ui.desktop.keepAsking
 import dev.jellystructure.shared.tv.TvApiClient
 
 /**
@@ -45,7 +47,10 @@ actual fun rememberCastRoutes(appId: String?, discovering: Boolean): List<CastRo
     val devices by CastDiscovery.devices.collectAsState()
     val answered by CastAvailability.changed.collectAsState()
     val connectedId by CastSenderDesktop.connectedDeviceId.collectAsState()
-    LaunchedEffect(devices, appId) { if (appId != null) devices.forEach { CastAvailability.ask(it, appId) } }
+    // FR-R330-2a: a device that gave no answer is asked again while the sheet is open, not only when the list changes.
+    LaunchedEffect(devices, active, appId) {
+        if (active && appId != null) keepAsking(CAST_REASK_PERIOD_MS, { devices }) { CastAvailability.ask(it, appId) }
+    }
     if (appId == null) return emptyList()
     return remember(devices, answered, connectedId, appId) {
         devices.filter { CastAvailability.known(it, appId) == true }.map { d ->
