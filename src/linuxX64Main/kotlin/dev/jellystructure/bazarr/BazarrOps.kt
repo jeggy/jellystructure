@@ -18,6 +18,8 @@ interface BazarrOps {
         reference: String? = null, maxOffsetSeconds: Int? = null, noFixFramerate: Boolean? = null, gss: Boolean? = null,
         forced: Boolean = false, hi: Boolean = false,
     ): Boolean
+    /** DEB-9626 (FR-302-8) — Bazarr's *Adjust times* mod: every line of the file moves by [shiftMs] (negative = earlier). */
+    suspend fun shiftSubtitle(url: String, apiKey: String, type: String, id: Int, language: String, path: String, shiftMs: Long, forced: Boolean = false, hi: Boolean = false): Boolean
     suspend fun blacklistEpisodeSubtitle(url: String, apiKey: String, seriesId: Int, episodeId: Int, provider: String, subsId: String, language: String, subtitlesPath: String): Boolean
     suspend fun blacklistMovieSubtitle(url: String, apiKey: String, radarrId: Int, provider: String, subsId: String, language: String, subtitlesPath: String): Boolean
     suspend fun uploadEpisodeSubtitle(url: String, apiKey: String, seriesId: Int, episodeId: Int, language: String, forced: Boolean, hi: Boolean, fileName: String, content: ByteArray): Boolean

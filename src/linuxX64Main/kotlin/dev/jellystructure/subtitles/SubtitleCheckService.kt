@@ -101,6 +101,22 @@ class SubtitleCheckService(
         return rows.isNotEmpty()
     }
 
+    /**
+     * DEB-9626 (FR-302-10) — a verdict whose video has left the library (its title is gone, or the title no longer lists the
+     * video) is dropped: it is no sidecar's verdict any viewer meets, and no button can reach it. Nothing on disk is touched.
+     * Returns how many rows went.
+     */
+    suspend fun dropGone(): Int {
+        var n = 0
+        for ((itemId, rows) in q.allChecks().executeAsList().groupBy { it.item_id }) {
+            val item = store.resolve(itemId)
+            val gone = rows.filter { item == null || unitOf(item, it.video_path) == null }
+            for (r in gone) { q.removeCheck(r.sidecar_path); n++ }
+            for (v in gone.map { it.video_path }.toSet()) SubtitleVerdicts.updateVideo(v, q.checksForVideo(v).executeAsList())
+        }
+        return n
+    }
+
     /** FR-273-8 — a video is due when a sidecar has no current verdict, or an unsettled verdict could now be settled. */
     fun isDue(videoPath: String, force: Boolean = false): Boolean {
         val sidecars = sidecarsOf(videoPath)

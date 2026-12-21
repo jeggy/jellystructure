@@ -18,6 +18,7 @@ class FixOutcome private constructor(val done: Boolean, val words: String) {
 object FixWords {
     const val SYNCED = "synced"
     const val SYNCED_SPEED = "synced, fixing the speed"
+    const val SHIFTED = "moved into place"
     const val REPLACED_BLACKLISTED = "replaced: blacklisted, searching again"
     const val REPLACED_REMOVED = "replaced: removed, searching again"
     const val REPLACED_NEIGHBOUR = "replaced: another episode's candidate downloaded"
@@ -31,6 +32,8 @@ object FixWords {
     const val DEST_HAS_GOOD = "The episode it belongs to already has a good subtitle in this language"
     const val UNREADABLE = "The file couldn't be read"
     const val ALREADY_DONE = "Already done to this file"
+    /** DEB-9626 (FR-302-9) — Bazarr answered, and the file is byte for byte what it was. */
+    const val COULDNT_LINE_UP = "Bazarr couldn't line it up; the file is unchanged"
     const val WAIT_FOR_CHECK = "Waiting for the check after its sync; press again later"
     const val BUDGET = "The daily download budget is used; the rest continue on the next press"
     const val LEFT_GROUP = "Checked again since the press, and no longer in this group"
@@ -45,12 +48,12 @@ object FixWords {
     fun failed(message: String?) = "$ERROR${message?.takeIf { it.isNotBlank() } ?: "something went wrong"}"
 
     val NOT_DONE = listOf(
-        NO_SERIES, NO_EPISODE, NO_FILM, NO_MATCH, DEST_NOT_IN_BAZARR, DEST_HAS_GOOD, UNREADABLE, ALREADY_DONE, WAIT_FOR_CHECK,
+        NO_SERIES, NO_EPISODE, NO_FILM, NO_MATCH, DEST_NOT_IN_BAZARR, DEST_HAS_GOOD, UNREADABLE, ALREADY_DONE, COULDNT_LINE_UP, WAIT_FOR_CHECK,
         BUDGET, LEFT_GROUP, NOT_CONNECTED, GONE, WAITING_FOR_OK, WAITING_FOR_TV,
     )
 
     fun isListed(o: FixOutcome): Boolean = o.words in NOT_DONE || o.words.startsWith(ERROR) ||
-        (o.done && (o.words in setOf(SYNCED, SYNCED_SPEED, REPLACED_BLACKLISTED, REPLACED_REMOVED, REPLACED_NEIGHBOUR) || o.words.startsWith("moved to ")))
+        (o.done && (o.words in setOf(SYNCED, SYNCED_SPEED, SHIFTED, REPLACED_BLACKLISTED, REPLACED_REMOVED, REPLACED_NEIGHBOUR) || o.words.startsWith("moved to ")))
 }
 
 /**

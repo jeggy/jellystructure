@@ -215,8 +215,10 @@ class DashboardService(
             if (cfg.bazarr?.let { it.enabled && it.url.isNotBlank() } == true) {
                 // Phase 302 — one row per cause, severity from what a viewer meets today, and the fix on the row.
                 val sc = cfg.subtitleCheck
+                runCatching { w.steering?.checks?.dropGone() }
                 val all = runCatching { w.db.subtitleCheckQueries.allChecks().executeAsList() }.getOrDefault(emptyList())
-                for ((g, dto) in fitGroups(all, w.steering, sc.reportOnly, sc.dailyDownloadBudget)) {
+                val unknown = runCatching { w.steering?.unknownToBazarr(all.filter { dev.jellystructure.subtitles.FitGroup.of(it) != null }) }.getOrNull() ?: emptySet()
+                for ((g, dto) in fitGroups(all, w.steering, sc.reportOnly, sc.dailyDownloadBudget, unknownToBazarr = unknown)) {
                     val running = dto.running
                     val sentence = if (running != null) "${dto.sentence} Fixing now: ${running.done + running.notDone} of ${running.total}." else dto.sentence
                     rows += DashboardRow("subs_${g.id}", "subs", dto.severity, dto.label, sentence, dto.count, "subtitle",

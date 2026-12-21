@@ -140,6 +140,8 @@ data class FitRowDto(
     val offered: Boolean,
     @SerialName("video_ms") val videoMs: Long? = null,
     @SerialName("runtime_min") val runtimeMin: Int? = null,
+    /** DEB-9626 (FR-302-10) — Bazarr doesn't know this video, so the group's button can't fix it. */
+    @SerialName("bazarr_unknown") val bazarrUnknown: Boolean = false,
 )
 
 @Serializable
@@ -149,12 +151,19 @@ data class SubtitleFitDto(val groups: List<FitGroupDto>, val group: String? = nu
 fun fitGroups(
     rows: List<Subtitle_check>, steering: BazarrSteering?, reportOnly: Boolean, dailyBudget: Int,
     lastRuns: Map<String, SubtitleFixRuns.Last> = emptyMap(),
+    unknownToBazarr: Set<String> = emptySet(),
 ): List<Pair<dev.jellystructure.subtitles.FitGroup, FitGroupDto>> {
     val by = rows.groupBy { dev.jellystructure.subtitles.FitGroup.of(it) }
     return dev.jellystructure.subtitles.FitGroup.entries.mapNotNull { g ->
         val rs = by[g] ?: return@mapNotNull null
         val run = steering?.run(g.id)
-        g to FitGroupDto(g.id, g.label, dev.jellystructure.subtitles.FitGroup.sentence(g, dailyBudget), g.action, rs.size,
+        val unknown = rs.count { it.sidecar_path in unknownToBazarr }
+        val note = when (unknown) {
+            0 -> ""
+            1 -> " 1 of these Bazarr doesn't know, so the button can't fix it."
+            else -> " $unknown of these Bazarr doesn't know, so the button can't fix them."
+        }
+        g to FitGroupDto(g.id, g.label, dev.jellystructure.subtitles.FitGroup.sentence(g, dailyBudget) + note, g.action, rs.size,
             dev.jellystructure.subtitles.FitGroup.severity(g, rs, reportOnly), run?.let { FitRunDto(it.total, it.done, it.notDone) },
             lastRuns[g.id]?.let { FitLastRunDto(it.runId, it.finishedAt, it.tally.done + it.tally.notDone, it.tally.done, it.tally.notDone, it.tally.topReason, it.tally.topReasonCount) })
     }
@@ -266,9 +275,11 @@ fun Route.subtitleCheckRoutes(
     // Phase 302 (FR-302-7) — the groups, and one group's subtitles for the Subtitles page.
     get("/subtitles/fit") {
         val cfg = configStore.current.subtitleCheck
+        checks.dropGone()
         val all = db.subtitleCheckQueries.allChecks().executeAsList()
+        val unknown = steering?.unknownToBazarr(all.filter { dev.jellystructure.subtitles.FitGroup.of(it) != null }) ?: emptySet()
         val groups = fitGroups(all, steering, cfg.reportOnly, cfg.dailyDownloadBudget,
-            SubtitleFixRuns.last(Logger.activityLog, dev.jellystructure.subtitles.FitGroup.entries.map { it.id }))
+            SubtitleFixRuns.last(Logger.activityLog, dev.jellystructure.subtitles.FitGroup.entries.map { it.id }), unknown)
         val g = dev.jellystructure.subtitles.FitGroup.byId(call.request.queryParameters["group"])
         val inGroup = if (g == null) emptyList() else all.filter { dev.jellystructure.subtitles.FitGroup.of(it) == g }
         val rows = inGroup.sortedWith(compareBy({ it.item_id }, { it.video_path }, { it.sidecar_path })).take(500).map { r ->
@@ -283,6 +294,7 @@ fun Route.subtitleCheckRoutes(
                 offered = cfg.reportOnly || !SubtitleVerdicts.isHidden(r),
                 videoMs = tracks.fileDurationMs(),
                 runtimeMin = ep?.runtime ?: item?.runtime,
+                bazarrUnknown = r.sidecar_path in unknown,
             )
         }
         call.respond(SubtitleFitDto(groups.map { it.second }, g?.id, rows, inGroup.size))

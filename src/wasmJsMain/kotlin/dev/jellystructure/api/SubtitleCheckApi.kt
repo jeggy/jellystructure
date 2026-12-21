@@ -146,6 +146,7 @@ data class FitRow(
     val offered: Boolean = true,
     @SerialName("video_ms") val videoMs: Long? = null,
     @SerialName("runtime_min") val runtimeMin: Int? = null,
+    @SerialName("bazarr_unknown") val bazarrUnknown: Boolean = false,
 )
 
 @Serializable

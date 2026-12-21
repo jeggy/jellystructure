@@ -392,6 +392,16 @@ class BazarrClient : BazarrOps {
         }.status == HttpStatusCode.NoContent
     }.getOrElse { false }
 
+    /** DEB-9626 (FR-302-8) — the *Adjust times* mod (`shift_offset`) through the same call as a sync. Bazarr applies a mod before it
+     *  answers, and only to an `.srt`. Every part carries the sign, so `-107500` is `m=-1,s=-47,ms=-500`. */
+    override suspend fun shiftSubtitle(url: String, apiKey: String, type: String, id: Int, language: String, path: String, shiftMs: Long, forced: Boolean, hi: Boolean): Boolean = runCatching {
+        httpPatch(base(url) + "/subtitles", apiKey) {
+            parameter("action", shiftOffsetMod(shiftMs)); parameter("type", type); parameter("id", id)
+            parameter("language", language); parameter("path", path)
+            parameter("forced", if (forced) "True" else "False"); parameter("hi", if (hi) "True" else "False")
+        }.status == HttpStatusCode.NoContent
+    }.getOrElse { false }
+
     /** Manual search — list candidate subtitles for a movie/episode so the UI can offer a pick. */
     suspend fun searchProvidersMovie(url: String, apiKey: String, radarrId: Int): List<BazarrProviderResult> = runCatching {
         httpGet(base(url) + "/providers/movies", apiKey) { parameter("radarrid", radarrId) }.body<BazarrEnvelope<BazarrProviderResult>>().data
@@ -428,4 +438,11 @@ class BazarrClient : BazarrOps {
     suspend fun seriesAction(url: String, apiKey: String, seriesId: Int, action: String): Boolean = runCatching {
         httpPatch(base(url) + "/series", apiKey) { parameter("seriesid", seriesId); parameter("action", action) }.status == HttpStatusCode.NoContent
     }.getOrElse { false }
+}
+
+/** DEB-9626 — Bazarr's `shift_offset(h=,m=,s=,ms=)` for [shiftMs]; each part carries the sign (Bazarr adds them with `int()`). */
+internal fun shiftOffsetMod(shiftMs: Long): String {
+    val sign = if (shiftMs < 0) -1 else 1
+    val a = kotlin.math.abs(shiftMs)
+    return "shift_offset(h=${sign * (a / 3_600_000)},m=${sign * (a / 60_000 % 60)},s=${sign * (a / 1000 % 60)},ms=${sign * (a % 1000)})"
 }

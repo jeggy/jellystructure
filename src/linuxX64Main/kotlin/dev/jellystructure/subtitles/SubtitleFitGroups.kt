@@ -14,9 +14,9 @@ enum class FitGroup(val id: String, val fix: Fix, val label: String, val sentenc
     SPEED("speed", Fix.SYNC, "Subtitles at the wrong speed",
         "Timed for video at another frame rate (25 instead of 23.976, or 24 instead of 23.976), so they drift further off through the file: up to a minute by the end of an episode at 25. Bazarr’s sync fixes the speed; each is checked again after, and one that still doesn’t fit is replaced.",
         "Sync them in Bazarr"),
-    SHIFT("shift", Fix.SYNC, "Subtitles early or late by 2 s or more",
-        "The whole file is early or late by the same amount. Bazarr’s sync moves it into place; each is checked again after, and one that still doesn’t fit is replaced.",
-        "Sync them in Bazarr"),
+    SHIFT("shift", Fix.SHIFT, "Subtitles early or late by 2 s or more",
+        "The whole file is early or late by the same amount. Bazarr moves it by the amount measured; each is checked again after, and one that still doesn’t fit is replaced.",
+        "Move them into place in Bazarr"),
     CUT("cut", Fix.REPLACE, "Subtitles that fit only part of the video",
         "Timed for another cut: they drift apart partway through, which a sync can’t fix. Bazarr blacklists each one and searches again.",
         "Replace them in Bazarr"),
@@ -30,7 +30,7 @@ enum class FitGroup(val id: String, val fix: Fix, val label: String, val sentenc
         "Each matches another episode of the same series. Bazarr gives it to that episode, then searches again for this one.",
         "Move them in Bazarr");
 
-    enum class Fix { SYNC, REPLACE, MOVE }
+    enum class Fix { SYNC, SHIFT, REPLACE, MOVE }
 
     companion object {
         fun byId(id: String?): FitGroup? = entries.firstOrNull { it.id == id }
@@ -60,6 +60,6 @@ enum class FitGroup(val id: String, val fix: Fix, val label: String, val sentenc
             "A language with nothing right stays empty: rather nothing than wrong. Downloads count against the daily budget ($dailyBudget); the rest continue the next day."
 
         fun sentence(group: FitGroup, dailyBudget: Int): String =
-            if (group.fix == Fix.SYNC) group.sentence else group.sentence + " " + replaceNote(dailyBudget)
+            if (group.fix == Fix.SYNC || group.fix == Fix.SHIFT) group.sentence else group.sentence + " " + replaceNote(dailyBudget)
     }
 }

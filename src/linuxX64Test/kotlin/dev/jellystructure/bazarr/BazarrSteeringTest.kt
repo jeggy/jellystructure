@@ -20,6 +20,7 @@ import dev.jellystructure.model.MediaKind
 import dev.jellystructure.model.Track
 import dev.jellystructure.model.TrackKind
 import dev.jellystructure.subtitles.Cue
+import dev.jellystructure.subtitles.CueParser
 import dev.jellystructure.subtitles.CueCodec
 import dev.jellystructure.subtitles.FitGroup
 import dev.jellystructure.subtitles.SubtitleCheckService
@@ -49,6 +50,7 @@ class BazarrSteeringTest {
     private val dir = "/tmp/jellystructure-test-steer-${getpid()}"
     private lateinit var db: JellystructureDb
     private lateinit var config: ConfigStore
+    private lateinit var store: MediaStore
     private lateinit var checks: SubtitleCheckService
     private lateinit var steering: BazarrSteering
     private lateinit var fake: FakeBazarr
@@ -61,8 +63,11 @@ class BazarrSteeringTest {
         var episodes = listOf<BazarrEpisode>()
         var history = listOf<BazarrHistoryRow>()
         val uploads = ArrayList<Pair<String, ByteArray>>()
-        /** DEB-6732 — Bazarr refuses the sync and the blacklist. */
+        /** DEB-6732 — Bazarr refuses the sync, the move and the blacklist. */
         var refusing = false
+        /** DEB-9626 — what Bazarr does to the file when it accepts a sync (by file name) or a move; none = it rejects the result and leaves the file as it was. */
+        var onSync: ((String) -> Unit)? = null
+        var onShift: ((String, Long) -> Unit)? = null
         override suspend fun allMovies(url: String, apiKey: String) = movies
         override suspend fun allSeries(url: String, apiKey: String) = series
         override suspend fun episodesFor(url: String, apiKey: String, sonarrSeriesId: Int) = episodes.filter { it.sonarrSeriesId == sonarrSeriesId }
@@ -71,7 +76,14 @@ class BazarrSteeringTest {
         override suspend fun movieHistoryRows(url: String, apiKey: String, radarrId: Int?, start: Int, length: Int) = history.filter { it.radarrId == radarrId }
         override suspend fun episodeHistoryRows(url: String, apiKey: String, episodeId: Int?, start: Int, length: Int) = history.filter { it.sonarrEpisodeId == episodeId }
         override suspend fun syncSubtitle(url: String, apiKey: String, type: String, id: Int, language: String, path: String, reference: String?, maxOffsetSeconds: Int?, noFixFramerate: Boolean?, gss: Boolean?, forced: Boolean, hi: Boolean): Boolean {
-            calls += "sync $type $id $language ${path.substringAfterLast('/')} ref=$reference max=$maxOffsetSeconds nofix=$noFixFramerate"; return !refusing
+            calls += "sync $type $id $language ${path.substringAfterLast('/')} ref=$reference max=$maxOffsetSeconds nofix=$noFixFramerate"
+            if (!refusing) onSync?.invoke(path.substringAfterLast('/'))
+            return !refusing
+        }
+        override suspend fun shiftSubtitle(url: String, apiKey: String, type: String, id: Int, language: String, path: String, shiftMs: Long, forced: Boolean, hi: Boolean): Boolean {
+            calls += "shift $type $id $language ${path.substringAfterLast('/')} by=$shiftMs"
+            if (!refusing) onShift?.invoke(path.substringAfterLast('/'), shiftMs)
+            return !refusing
         }
         override suspend fun blacklistEpisodeSubtitle(url: String, apiKey: String, seriesId: Int, episodeId: Int, provider: String, subsId: String, language: String, subtitlesPath: String): Boolean {
             calls += "blacklist episode $episodeId $provider $subsId ${subtitlesPath.substringAfterLast('/')}"; return true
@@ -129,7 +141,7 @@ class BazarrSteeringTest {
         db = createDatabase("$dir/test.db")
         config = ConfigStore("$dir/config.toml").also { it.load() }
         config.update(config.current.copy(bazarr = BazarrConfig(enabled = true, url = "http://bazarr.test", apiKey = "k"), subtitleCheck = SubtitleCheckConfig(action = "fix")))
-        val store = MediaStore(db, JsTagStore("$dir/tags.json"), config)
+        store = MediaStore(db, JsTagStore("$dir/tags.json"), config)
         checks = SubtitleCheckService(db, store, config, SubtitleReferences(db, JellyfinClient(), config), MediaHistory(db))
         SubtitleVerdicts.reportOnly = { config.current.subtitleCheck.reportOnly }
         checks.init()
@@ -137,6 +149,7 @@ class BazarrSteeringTest {
         scope = CoroutineScope(SupervisorJob())
         steering = BazarrSteering(db, store, config, fake, BazarrService(config, fake), JellyfinClient(), MediaHistory(db), scope)
         steering.checks = checks
+        steering.changeWaitMs = 100; steering.changePollMs = 10
         checks.steering = steering
         store.addOrUpdate(film())
         store.addOrUpdate(show())
@@ -173,8 +186,21 @@ class BazarrSteeringTest {
         fake.history = listOf(BazarrHistoryRow(action = 1, provider = "opensubtitlescom", subsId = "123", subtitlesPath = "/media/movies/Film (2020)/Film.hr.srt", radarrId = 7))
     }
 
+    /** What Bazarr does to a subtitle when it moves every line by [ms]: the file on disk is rewritten. */
+    private fun shiftFile(name: String, ms: Long) {
+        val path = "$dir/Film (2020)/$name"
+        write(path, srt(CueParser.parse(FileIo.readBytes(Path(path)).decodeToString()).map { Cue(it.startMs + ms, it.endMs + ms) }))
+    }
+
+    /** Bazarr lines the 50 s late English subtitle up, whichever tool is asked. */
+    private fun bazarrFixesTheLateOne() {
+        fake.onSync = { shiftFile(it, -50_000) }
+        fake.onShift = { name, ms -> shiftFile(name, ms) }
+    }
+
     @Test
     fun `fix syncs the late one and blacklists the wrong one only once`() = runBlocking {
+        bazarrFixesTheLateOne()
         filmWithThree()
         checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
         steering.act("film", filmVideo)
@@ -209,7 +235,8 @@ class BazarrSteeringTest {
     }
 
     @Test
-    fun `a press on a fix button syncs while a TV plays and the defer switch is on`() = runBlocking {
+    fun `a press on a fix button moves the file while a TV plays and the defer switch is on`() = runBlocking {
+        bazarrFixesTheLateOne()
         defer(true); steering.playing = { true }
         config.update(config.current.copy(subtitleCheck = config.current.subtitleCheck.copy(action = "report")))
         filmWithThree()
@@ -217,7 +244,7 @@ class BazarrSteeringTest {
         steering.act("film", filmVideo)
         assertEquals(0, syncCalls(), "${fake.calls}")
         steering.fixGroup(FitGroup.SHIFT); waitFor(FitGroup.SHIFT)
-        assertEquals(1, syncCalls(), "${fake.calls}")
+        assertEquals(1, fake.calls.count { it.startsWith("shift ") }, "${fake.calls}")
     }
 
     @Test
@@ -318,6 +345,7 @@ class BazarrSteeringTest {
 
     @Test
     fun `a press fixes the group through Bazarr whatever the mode`() = runBlocking {
+        bazarrFixesTheLateOne()
         config.update(config.current.copy(subtitleCheck = config.current.subtitleCheck.copy(action = "report")))
         filmWithThree()
         checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
@@ -326,30 +354,135 @@ class BazarrSteeringTest {
         val run = steering.fixGroup(FitGroup.SHIFT)
         assertEquals(1, run?.total)
         waitFor(FitGroup.SHIFT)
-        assertEquals(listOf("sync movie 7 en Film.en.srt ref=s:0 max=120 nofix=false"), fake.calls)
+        // FR-302-8 — the 50 s late file is moved 50 s earlier (a negative amount), not synced; the check after finds it in sync (acceptance 7).
+        assertEquals(1, fake.calls.size, "${fake.calls}")
+        val by = fake.calls.single().substringAfter("shift movie 7 en Film.en.srt by=").toLong()
+        assertTrue(by in -50_300..-49_700, "late by 50 s means moved earlier by about 50 s: ${fake.calls}")
+        assertEquals("in_sync", rows().single { it.language == "en" }.verdict)
         // The wrong one is a group of its own, replaced through Bazarr's blacklist.
         steering.fixGroup(FitGroup.WRONG); waitFor(FitGroup.WRONG)
         assertTrue(fake.calls.contains("blacklist movie 7 opensubtitlescom 123 Film.hr.srt"), "${fake.calls}")
     }
 
     @Test
-    fun `a synced subtitle that is still off is replaced and never synced twice`() = runBlocking {
+    fun `a moved subtitle that is still off is replaced and never moved twice`() = runBlocking {
+        // Bazarr moves it, but only 30 s of the 50.
+        fake.onShift = { name, _ -> shiftFile(name, -30_000) }
         config.update(config.current.copy(subtitleCheck = config.current.subtitleCheck.copy(action = "ask")))
         filmWithThree()
         checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
         steering.act("film", filmVideo)
         assertTrue(steering.waiting().any { it.action == "sync" }, "Ask me first proposes the sync")
         val late = rows().single { it.language == "en" }
-        assertTrue(steering.fixRow(late).done, "a press is not held back by the waiting proposal")
+        assertEquals(FixWords.SHIFTED, steering.fixRow(late).words, "a press is not held back by the waiting proposal")
         assertTrue(steering.waiting().none { it.sidecar_path == late.sidecar_path }, "the proposal is answered")
-        // The check after the sync has not run: nothing yet.
+        // The press checked the file as Bazarr left it: still 20 s off, so it is replaced (deleted through Bazarr: it did not come from Bazarr).
+        val now = rows().single { it.language == "en" }
+        assertEquals(FitGroup.SHIFT, FitGroup.of(now))
+        // A press made on the row as it was before the move says the check has not run.
         assertEquals(FixWords.WAIT_FOR_CHECK, steering.fixRow(late).words)
-        // It ran, and the file is still off: replaced (deleted through Bazarr: it did not come from Bazarr). Bazarr's
-        // sync rewrote the file, so its content is new — that must not read as "never synced" (302, 2026-10-11).
-        assertTrue(steering.fixRow(late.copy(checked_at = late.checked_at + 100, content_hash = late.content_hash + "-synced")).done)
-        assertEquals(1, fake.calls.count { it.startsWith("sync") }, "${fake.calls}")
+        assertTrue(steering.fixRow(now).done)
+        assertEquals(1, fake.calls.count { it.startsWith("shift") }, "${fake.calls}")
         assertTrue(fake.calls.contains("delete movie 7 Film.en.srt"), "${fake.calls}")
         assertNull(steering.run(FitGroup.SHIFT.id))
+    }
+
+    /** A 50 s late file in the `speed` group (its scale says 4 % off), as the check would have judged one. */
+    private fun speedRow(r: dev.jellystructure.db.Subtitle_check) = r.copy(scale = 1.04, drift_ms_per_hour = 4_000)
+
+    @Test
+    fun `a sync Bazarr rejects is not done and never makes the next press wait`() = runBlocking {
+        filmWithThree()
+        checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
+        val row = speedRow(rows().single { it.language == "en" })
+        val before = FileIo.readBytes(Path(row.sidecar_path)).decodeToString()
+        val first = steering.fixRow(row)
+        assertListed(first)
+        assertTrue(!first.done)
+        assertEquals(FixWords.COULDNT_LINE_UP, first.words)
+        assertEquals(before, FileIo.readBytes(Path(row.sidecar_path)).decodeToString(), "the file is unchanged")
+        assertEquals("failed", db.subtitleCheckQueries.lastAttempt(row.sidecar_path, "sync").executeAsOne().state)
+        // The next press goes on to the replacement (speed) and never answers "Waiting for the check".
+        val second = steering.fixRow(row)
+        assertListed(second)
+        assertEquals(FixWords.REPLACED_REMOVED, second.words)
+        assertEquals(1, syncCalls(), "Bazarr is not asked to sync the same unchanged file again: ${fake.calls}")
+    }
+
+    @Test
+    fun `a slight subtitle whose sync is rejected is left alone press after press`() = runBlocking {
+        filmWithThree()
+        write("$dir/Film (2020)/Film.sv.srt", srt(episodeCues(1).map { Cue(it.startMs + 1_200, it.endMs + 1_200) }))
+        checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
+        val row = rows().single { it.language == "sv" }
+        assertEquals(FitGroup.SLIGHT, FitGroup.of(row))
+        assertEquals(FixWords.COULDNT_LINE_UP, steering.fixRow(row).words)
+        assertEquals(FixWords.COULDNT_LINE_UP, steering.fixRow(row).words)
+        assertEquals(1, syncCalls(), "${fake.calls}")
+        assertTrue(fake.calls.none { it.startsWith("delete") || it.startsWith("blacklist") }, "a readable file is not replaced: ${fake.calls}")
+    }
+
+    @Test
+    fun `a sync recorded earlier on a file that is unchanged since counts for nothing`() = runBlocking {
+        filmWithThree()
+        bazarrFixesTheLateOne()
+        checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
+        val late = rows().single { it.language == "en" }
+        // What production holds: a sync logged `done` at the call, the file untouched (Bazarr rejected it later), the check never rerun.
+        db.subtitleCheckQueries.insertAction("sync", "done", "film", filmVideo, late.sidecar_path, "en", null, null, 0, "hash=${late.content_hash};reference=s:0;max=120", late.checked_at + 5, late.checked_at + 5)
+        assertEquals(FixWords.SHIFTED, steering.fixRow(late).words, "the group's own tool is tried, and no wait is answered")
+    }
+
+    @Test
+    fun `a speed subtitle whose recorded sync changed nothing goes on to a replacement`() = runBlocking {
+        filmWithThree()
+        checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
+        val late = rows().single { it.language == "en" }
+        db.subtitleCheckQueries.insertAction("sync", "done", "film", filmVideo, late.sidecar_path, "en", null, null, 0, "hash=${late.content_hash};reference=s:0;max=120", late.checked_at + 5, late.checked_at + 5)
+        assertEquals(FixWords.REPLACED_REMOVED, steering.fixRow(speedRow(late)).words)
+        assertEquals(0, syncCalls(), "${fake.calls}")
+    }
+
+    @Test
+    fun `a check row for a video no longer in the library is in no group`() = runBlocking {
+        filmWithThree()
+        checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
+        assertEquals(setOf(FitGroup.SHIFT, FitGroup.WRONG), rows().mapNotNull { FitGroup.of(it) }.toSet())
+        assertEquals(0, checks.dropGone(), "a title still in the library keeps its rows")
+        store.addOrUpdate(film().copy(missingFromSource = true))
+        assertEquals(true, store.deleteItem("film"))
+        assertEquals(3, checks.dropGone())
+        assertEquals(emptyList(), rows().mapNotNull { FitGroup.of(it) })
+    }
+
+    @Test
+    fun `a Bazarr that lists no film marks nothing`() = runBlocking {
+        filmWithThree()
+        checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
+        fake.movies = emptyList()
+        assertEquals(emptySet(), steering.unknownToBazarr(rows()), "an empty list tells nothing: Bazarr may be down")
+    }
+
+    @Test
+    fun `a film missing from a Bazarr that knows others is marked`() = runBlocking {
+        filmWithThree()
+        checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
+        fake.movies = listOf(BazarrMovie(title = "Other", path = "/media/movies/Other (2019)/Other.mkv", imdbId = "tt0000009", radarrId = 9))
+        assertEquals(rows().map { it.sidecar_path }.toSet(), steering.unknownToBazarr(rows()))
+    }
+
+    @Test
+    fun `an episode missing from a series Bazarr knows is marked`() = runBlocking {
+        misfiledEpisode()
+        fake.episodes = fake.episodes.filter { it.episode == 2 }
+        assertEquals(setOf(episodeRow().sidecar_path), steering.unknownToBazarr(rows()))
+    }
+
+    @Test
+    fun `the move asks Bazarr for each part with its sign`() {
+        assertEquals("shift_offset(h=0,m=-1,s=-47,ms=-500)", shiftOffsetMod(-107_500))
+        assertEquals("shift_offset(h=1,m=1,s=1,ms=250)", shiftOffsetMod(3_661_250))
+        assertEquals("shift_offset(h=0,m=0,s=0,ms=0)", shiftOffsetMod(0))
     }
 
     // ── DEB-6732 — a press is a run, and every subtitle says what happened to it ──────────────────
@@ -392,7 +525,8 @@ class BazarrSteeringTest {
         budget(0)
         not(FixWords.BUDGET, steering.fixRow(wrong))
         budget(50)
-        assertEquals(FixWords.SYNCED, steering.fixRow(late).words)
+        bazarrFixesTheLateOne()
+        assertEquals(FixWords.SHIFTED, steering.fixRow(late).words)
         not(FixWords.WAIT_FOR_CHECK, steering.fixRow(late))
         assertEquals(FixWords.REPLACED_BLACKLISTED, steering.fixRow(wrong).words)
         not(FixWords.ALREADY_DONE, steering.fixRow(wrong))
@@ -408,7 +542,7 @@ class BazarrSteeringTest {
         val sync = steering.fixRow(rows().single { it.language == "en" })
         val replace = steering.fixRow(rows().single { it.language == "hr" })
         assertListed(sync); assertListed(replace)
-        assertEquals("Bazarr answered an error: the sync was not accepted", sync.words)
+        assertEquals("Bazarr answered an error: the move was not accepted", sync.words)
         assertEquals("Bazarr answered an error: the blacklist was not accepted", replace.words)
         assertTrue(!sync.done && !replace.done)
     }
@@ -427,8 +561,9 @@ class BazarrSteeringTest {
     fun `a sync of a drifting subtitle says it fixed the speed`() = runBlocking {
         filmWithThree()
         checks.checkVideo(film(), filmVideo, SubtitleCheckService.Mode.INLINE)
+        bazarrFixesTheLateOne()
         val late = rows().single { it.language == "en" }
-        assertEquals(FixWords.SYNCED_SPEED, steering.fixRow(late.copy(drift_ms_per_hour = 4_000)).words)
+        assertEquals(FixWords.SYNCED_SPEED, steering.fixRow(speedRow(late)).words)
     }
 
     @Test

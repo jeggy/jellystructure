@@ -190,3 +190,8 @@ SELECT COUNT(*) FROM subtitle_check WHERE checked_at >= :since AND verdict NOT I
 -- When jellystructure last acted on one sidecar this way (a sync waits for a check after it before escalating).
 lastActionAt:
 SELECT MAX(created_at) AS at FROM subtitle_action WHERE sidecar_path = :path AND action = :action AND state IN ('done', 'failed');
+
+-- DEB-9626 (FR-302-9) — the latest time Bazarr was asked and answered (a call it refused is not an attempt: it is tried again).
+lastAttempt:
+SELECT * FROM subtitle_action WHERE sidecar_path = :path AND action = :action AND state IN ('done', 'failed') AND detail NOT LIKE 'refused%'
+ORDER BY created_at DESC, id DESC LIMIT 1;

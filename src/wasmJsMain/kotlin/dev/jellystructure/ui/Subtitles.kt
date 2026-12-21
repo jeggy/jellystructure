@@ -170,7 +170,7 @@ private suspend fun loadFit(scope: CoroutineScope, group: String?) {
             val length = if (fit.group == "longer" && r.videoMs != null) " · video ${clock(r.videoMs)}${r.runtimeMin?.let { " · TMDB $it min" } ?: ""}" else ""
             append("""<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);align-items:baseline;">""")
             append("""<span style="flex:1;min-width:0;"><a href="#/media/${r.itemId.esc()}">${r.title.esc()}</a> <span class="tiny muted">${where.esc()}</span>""")
-            append("""<span class="tiny" style="display:block;">${r.words.esc()}</span>""")
+            append("""<span class="tiny" style="display:block;">${r.words.esc()}${if (r.bazarrUnknown) " · Bazarr doesn't know this one, so the button can't fix it" else ""}</span>""")
             append("""<span class="tiny muted" style="display:block;overflow-wrap:anywhere;">${r.name.esc()}${r.against?.let { " · measured against " + it.esc() } ?: ""}${length.esc()}</span></span>""")
             append("""<span class="tiny ${if (r.offered) "" else "muted"}" style="flex-shrink:0;">${if (r.offered) "offered to viewers" else "hidden from viewers"}</span></div>""")
         }
