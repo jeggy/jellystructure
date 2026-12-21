@@ -285,6 +285,23 @@ model call on a schedule* (the repair only). The owner's ask is the decision. Do
 root on the host that serves prod. DRM is still refused. *Acceptance* 28. This needs a new container on the server, so
 it is a stack change, and the estate (Munin) answers where it runs and how it is kept off the house network.
 
+**Amended 2026-12-21 (DEB-9751, on DEB-9749 and DEB-9750):** the admin accepted a `dr.dk` session that could never
+sign in. FR-17.15's DR reader reached `login.dr.dk` with the owner's stored session, and DR answered `login_required`.
+DEB-9750 read the stored session (names, domains and flags only, no value). It holds 12 cookies, all front-end, consent
+and player cookies from `www.dr.dk`. It does not hold DR's sign-in pair, `session` and `session.sig`. `login.dr.dk`
+keeps that pair for itself, and it is `HttpOnly`. The paste was a `Cookie:` header, which is what FR-10.8's hint offers.
+A header copied from a `www.dr.dk` request, a *Copy as cURL* of one, and `document.cookie` all leave the pair out. The
+admin saved it anyway: the 12 cookies are on `dr.dk`, so by domain they cover `login.dr.dk`, and FR-3.6's only check is
+*a cookie for the site*. This is also the likeliest reading of DEB-3831's *"after I pasted the session cookie in"*.
+- FR-3.6 *A sign-in cookie the site names* (new): a site's reader (FR-17.15) may name the host that signs a viewer in
+  and the cookies that carry the sign-in. A paste without them is refused at save (`422`), and nothing is stored.
+- FR-10.8: on such a site the hint asks for a `cookies.txt` export only and says why. It no longer offers a header. On
+  every other site the hint is unchanged.
+- FR-12: the failed investigation's view, and each site in `GET /api/autofetch`, carry `signInHost`. FR-17.15's
+  `seed.json` names the host and the cookies. *Acceptance* 29.
+- Not an owner card. This is a refusal message and one hint's words on a screen the owner already has, and it changes
+  nothing he decided. The paste he is being asked for now (decision `8857a68c`, a `cookies.txt` export) already passes it.
+
 ### What the household does by hand today
 
 The household fetches broadcaster series with hand-run scripts kept outside this repository, one per title, plus an
@@ -573,6 +590,28 @@ one lane.
      - It is never logged, never in a run line, never in Activity, and never in FR-10.4's bug report. It is never
        sent to Anthropic.
      - A paste that holds no cookie for the site's domain is refused (`422`): *That holds no cookie for `<site>`.*
+   - **A sign-in cookie the site names (amended 2026-12-21, DEB-9751).** Some sites sign a viewer in on a host of
+     their own and keep the sign-in in cookies only that host receives. A header copied from the page's own requests
+     never carries those cookies. On `dr.dk` that host is `login.dr.dk` and the cookies are `session` and
+     `session.sig`, both host-only and `HttpOnly`.
+     - **The reader names them.** A site's reader (FR-17.15) may name its sign-in host and the cookies that carry the
+       sign-in. Only a reader names them. A site without a reader, or with a reader that names none, is checked as
+       before.
+     - **The check, at save.** On a site whose reader names them, a paste is saved only if **every** named cookie is in
+       it, on a domain that covers the sign-in host (the host itself or a parent of it, as *Where it is used* matches),
+       and not already run out by the paste's own expiry. Otherwise it is refused (`422`) with *That holds no sign-in
+       cookie for `<host>`. Export cookies.txt from a browser signed in to `<site>`.*, and nothing is stored. A session
+       stored before keeps working as before.
+     - The check runs after the two refusals above. It names the host only, never which cookie is missing. Nothing
+       about the paste is logged except that it was refused for this reason.
+     - **What it does not check.** It cannot tell a live sign-in from a signed-out one. A cookie with the right name
+       and an old value passes, and DR then answers `login_required` as before. The check catches the shape of the
+       paste, not its age.
+     - **A `Cookie:` header is still read.** Its cookies are taken for the site, as before. A header copied from a
+       request to the sign-in host itself carries the named cookies and passes. Only the hint stops offering it
+       (FR-10.8).
+     - **Already stored.** A session saved before this amendment is not checked again. The only one affected is
+       `dr.dk`'s, and the owner's next paste replaces it.
    - **Where it is used.** The session goes only to the site's recorded hosts (FR-2.7), and only those its cookies'
      own domains match. It is used for the engine's own requests: the proof, the engine's probe, `item_page` reads,
      yt-dlp's reads (handed over as a `cookies.txt` file that exists only for that call) and the download.
@@ -1531,6 +1570,13 @@ As drawn in round 2, with these changes:
      own browser, export its cookies as cookies.txt (or copy the Cookie header), and paste them here. Requests are
      made as you. If the site objects, it is your account it may block.* Under it is *Save session and investigate
      again*. A `422` is shown under the field in the server's words.
+     - *Amended 2026-12-21 (DEB-9751, FR-3.6 *A sign-in cookie the site names*):* when the view's `signInHost` is set,
+       the hint is *Sign in to `<site>` in your own browser, export its cookies as cookies.txt, and paste them here. A
+       copied Cookie header cannot carry `<host>`'s sign-in. Requests are made as you. If the site objects, it is your
+       account it may block.* The field's placeholder then shows only the `cookies.txt` form (`# Netscape HTTP Cookie
+       File …`), not `name=value; name=value`. With `signInHost` null, the hint and placeholder are unchanged. The same
+       holds for *Replace session* on the fetchers list, which takes `signInHost` from the site's entry. No CSS class is
+       added.
    - **The fetchers list.** A site with a session says so on its line: *Signed in with your session · saved 4 Nov ·
      runs out 3 Dec* (or *· no expiry given*), with *Replace session* and *Forget session*. A stopped site shows FR-2.5's
      reason as before, and *Replace session* is offered there.
@@ -1590,6 +1636,10 @@ All admin-only, behind the admin's existing auth, not on the Ravilo wire:
   carries `session: {set, savedAt, expiresAt}` or null, never the value. A failed investigation's view carries
   `needsSignIn` and `site`. `POST /api/autofetch/investigate` takes no session field: it uses the site's stored session
   by itself;
+- *Added 2026-12-21 (DEB-9751, FR-3.6):* `PUT …/session` also answers `422` with *That holds no sign-in cookie for
+  `<host>`. …* for a paste that lacks the cookies the site's reader names. The failed investigation's view and each
+  site in `GET /api/autofetch` carry `signInHost`: the host the site's reader names, or null when it names none. It is
+  an added field, admin-only, and not on the Ravilo wire;
 - `POST /api/autofetch/{id}/items/{itemId}/number` `{season, episode}` and `…/propose`;
 - `GET /api/autofetch/queue/{episodeId}/still/{n}`, `POST /api/autofetch/queue/{episodeId}/submitted`.
 - *Added 2026-11-01 (DEB-2477):* `POST /api/autofetch/queue/{episodeId}/still/{n}` `{at}` cuts still `n` again at `at` seconds
@@ -2052,6 +2102,10 @@ let the AI work the site out with real tools.
         `MANIFEST <url>`. The listing reads the catalogue (`/api/items/<id>` and `/children`, show to seasons to episodes) with an
         anonymous catalogue token and needs no session; an episode whose `AvailableFrom` is in the future is left out. Its hosts
         include the CDN names `drod20a` to `drod29f` on `akamaized.net`, because a recipe records the host a manifest is on (FR-2) and DR varies it.
+      - **The sign-in a reader needs (amended 2026-12-21, DEB-9751).** A `seed.json` may name the site's sign-in host and the
+        cookies that carry the sign-in. FR-3.6's save then refuses a paste without them. The field's shape is the engineer's.
+        `dr.dk`'s names `login.dr.dk` with `session` and `session.sig`, the pair `drtv.py`'s authorize step needs, as DEB-9750
+        read from an anonymous `login.dr.dk/oidc/authorize`.
       - **What is measured, and what is not.** The listing half was read against DR's live catalogue (anonymous). The sign-in half
         is checked only against the stand-in: nobody but the stored session's owner can run it, so the first prod run (QA's step
         below) is its first real test. `sub` is not known for a free account, so the reader asks with none, then `Subscriber`,
@@ -2581,6 +2635,22 @@ Added 2026-11-04 (DEB-3591):
       `200` is refused with FR-17.15's sentence that names the host and path.
     - On prod, after the build is deployed: the DR series page from DEB-8850's screenshot reaches the review, and the
       next scheduled run of the DR news fetcher (DEB-9647) places a bulletin. This step is QA's.
+29. **A paste without the site's sign-in cookie (FR-3.6, FR-10.8, FR-12; DEB-9751).** A test reader for a stand-in site
+    names `login.<site>` and two cookies, `session` and `session.sig`. Every value is a sentinel.
+    - A `Cookie:` header with twelve cookies, none of them named, answers `422` with *That holds no sign-in cookie for
+      `login.<site>`. Export cookies.txt from a browser signed in to `<site>`.* The session stored before is unchanged.
+    - A `cookies.txt` with the same twelve on `www.<site>` and only `session` on `login.<site>` is refused the same way.
+      So is one whose `session.sig` line expired before now.
+    - A `cookies.txt` with both on `login.<site>`, host-only, `#HttpOnly_` lines included, answers `200`. So does one
+      with both on `.<site>`. So does a header copied from a request to `login.<site>` that carries both.
+    - On a site with no reader, or a reader that names nothing, the twelve-cookie header still answers `200`, as
+      *Acceptance* 21.
+    - `GET /api/autofetch` gives the test site `signInHost: "login.<site>"` and a site with no reader `null`. The
+      *Needs a sign-in* panel's hint for the test site has no *Cookie header* offer and names `login.<site>`. A site
+      with no reader shows the hint as before.
+    - No log line, `422` body or Activity line holds a cookie name or value.
+    - The `dr.dk` reader's `seed.json` names `login.dr.dk`, `session` and `session.sig`. On prod, the owner's next
+      `cookies.txt` paste for `dr.dk` saves. Whether DR then signs in is FR-17.15's QA step, not this one.
 
 ## Non-goals
 
@@ -2744,6 +2814,11 @@ the one before. None of them is junior work: a new container, a security boundar
    scripts DEB-9652's first sample kept in `autofetch_site_learning` (no secrets, checked by QA) and from yt-dlp
    #18212's notes on the new API, and the refusal sentence. *Acceptance* 28's *A seed first*. No route, DTO, screen or
    migration.
+8. **Backend + admin: the sign-in cookie a reader names** (FR-3.6, FR-10.8, FR-12, FR-17.15; 2026-12-21, DEB-9751). The
+   field in `seed.json` and the `dr.dk` reader's entry, the check in `AutofetchService.setSession` after
+   `SiteSessions.parse`, `signInHost` on the investigation view and the site entry (`ui/AutofetchWire.kt`), and the hint
+   and placeholder in `ui/AutofetchInvestigationHtml.kt`'s `afSessionHint` and `afSessionPaste`. *Acceptance* 29. An
+   added DTO field, no migration, no CSS class.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
