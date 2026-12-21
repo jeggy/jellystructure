@@ -25,18 +25,27 @@ private fun safeName(id: String): String = id.replace(Regex("[^A-Za-z0-9_-]"), "
 actual object HomeSnapshotCache {
     private fun file(userId: String) = File(DesktopPaths.dataDir, "home_snapshot_${safeName(userId)}.json")
 
-    actual fun load(userId: String): HomeSnapshot? = runCatching {
+    // DEB-9824 — the cold start's second read of the same profile is the first one's copy, not the file again.
+    private val coldStart = ColdStartRead<HomeSnapshot>()
+
+    actual fun load(userId: String): HomeSnapshot? =
+        coldStart.read(userId, ::stored)?.takeIf { isSnapshotFresh(it, System.currentTimeMillis()) }
+
+    private fun stored(userId: String): HomeSnapshot? = runCatching {
         val f = file(userId)
         if (!f.isFile) return null
         homeSnapshotJson.decodeFromString(HomeSnapshot.serializer(), f.readText())
-    }.getOrNull()?.takeIf { isSnapshotFresh(it, System.currentTimeMillis()) }
+    }.getOrNull()
 
     // DEB-5839 (FR-5) — the encode and the write run on a background coroutine; a newer save replaces a pending one.
     private val writer = LatestWinsWriter<String, HomeSnapshot> { userId, snapshot ->
         if (snapshot == null) file(userId).delete() else writeNow(userId, snapshot)
     }
 
-    actual fun save(userId: String, snapshot: HomeSnapshot) = writer.submit(userId, snapshot)
+    actual fun save(userId: String, snapshot: HomeSnapshot) {
+        coldStart.written()
+        writer.submit(userId, snapshot)
+    }
 
     private fun writeNow(userId: String, snapshot: HomeSnapshot) {
         runCatching {
@@ -49,7 +58,10 @@ actual object HomeSnapshotCache {
         }
     }
 
-    actual fun clear(userId: String) = writer.submit(userId, null)
+    actual fun clear(userId: String) {
+        coldStart.written()
+        writer.submit(userId, null)
+    }
 }
 
 /** R279 — survives sign-out and unpair: it is the device's, not a viewer's. */

@@ -76,6 +76,34 @@ expect object HomeSnapshotCache {
     fun clear(userId: String)
 }
 
+/**
+ * DEB-9824 (DEB-5839, FR-3) — a cold start reads the active profile's snapshot twice before Home's first frame: the root
+ * for its display settings, then Home for its seed. The second read is handed the first one's decoded copy in place of
+ * another read and JSON decode on the main thread. Only the process's first read is kept, and only until the next read,
+ * save or clear: nothing has been written before then, so the kept copy is exactly what is stored. Freshness is not part
+ * of it — the caller judges that on every read. Called on the UI thread, as the cache itself is.
+ */
+internal class ColdStartRead<V : Any> {
+    private var first = true
+    private var kept: Pair<String, V?>? = null
+
+    fun read(userId: String, stored: (String) -> V?): V? {
+        val was = kept
+        kept = null
+        if (was != null && was.first == userId) return was.second
+        val value = stored(userId)
+        if (first) kept = userId to value
+        first = false
+        return value
+    }
+
+    /** A save or a clear was submitted: what is stored may no longer be what was read. */
+    fun written() {
+        first = false
+        kept = null
+    }
+}
+
 /** DEB-5839 (FR-3) — a retained Home store is the profile's own, never shared by display name. */
 internal fun homeStoreKey(userId: String?): String = "home:${userId.orEmpty()}"
 
