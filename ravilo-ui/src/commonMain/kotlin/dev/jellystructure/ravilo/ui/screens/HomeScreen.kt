@@ -43,6 +43,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -189,19 +191,42 @@ fun HomeScreen(
                 store = store,   // R137 retained scroll + R139 focus-key
                 activeNav = activeNav,
                 displayName = displayName,
-                onNavSelect = onNavSelect,
-                onItemSelect = onItemSelect,
-                onItemPlay = onItemPlay,
-                onChannelSelect = onChannelSelect,
-                onSeeAll = onSeeAll,
-                onProfile = onProfile,
-                onSearch = onSearch,
-                onLiveTvChannelSelect = onLiveTvChannelSelect,
-                onOpenLiveTvGuide = onOpenLiveTvGuide,
+                // DEB-9822 — each callback keeps one identity and calls the caller's latest, so a caller that hands Home new
+                // lambdas (it closes over what it read this time round) does not run the page and its rows again.
+                onNavSelect = rememberLatest(onNavSelect),
+                onItemSelect = rememberLatest(onItemSelect),
+                onItemPlay = rememberLatest(onItemPlay),
+                onChannelSelect = rememberLatest(onChannelSelect),
+                onSeeAll = rememberLatest(onSeeAll),
+                onProfile = rememberLatest(onProfile),
+                onSearch = rememberLatest(onSearch),
+                onLiveTvChannelSelect = rememberLatest(onLiveTvChannelSelect),
+                onOpenLiveTvGuide = rememberLatest(onOpenLiveTvGuide),
             )
         }
     }
 }
+
+/** DEB-9822 — [block] under one identity for as long as the caller is composed: calling it calls the latest [block] handed in. */
+@Composable
+private fun <T> rememberLatest(block: (T) -> Unit): (T) -> Unit {
+    val latest by rememberUpdatedState(block)
+    return remember { { latest(it) } }
+}
+
+@Composable
+private fun rememberLatest(block: () -> Unit): () -> Unit {
+    val latest by rememberUpdatedState(block)
+    return remember { { latest() } }
+}
+
+/**
+ * DEB-9822 (it-feels-fast.md, DEB-5839) — a recompose scope of its own for [content]: a state read inside runs [content]
+ * again and not the composable that called this. It draws nothing and adds no layout node, so [content] lays out as if
+ * it had been written in place.
+ */
+@Composable
+private fun OwnScope(content: @Composable () -> Unit) = content()
 
 /**
  * DEB-5837 (FR-3) — the Home hero band's height, from the one function the loaded Home and its skeleton both call.
@@ -289,7 +314,9 @@ private fun HomeLoaded(
     // Phase R240 — this Home content-row phase is the only thing FocusDetailController tracks; every
     // OTHER focusable Home surface (hero, channel rail, nav bar) must say so by clearing it the moment
     // IT takes focus, or L/J would keep stating a title that's no longer focused (FR-R240-1's reverse).
-    val fdUi by store.focusDetail.current.collectAsState()
+    // DEB-9822 — collected here and read only in the leaves (the backdrop, the bar's opacity, L's strip), each in a scope
+    // of its own: every focus move changes it, and while this body read it a move ran every row and tile on the page again.
+    val fdState = store.focusDetail.current.collectAsState()
     // Open question 3 — a system "reduce motion" preference falls back to L: J's whole mechanism IS
     // the motion (see seams/ReducedMotion.kt's doc), so there is no reduced version of it to offer.
     // Read once per composition, not live-observed — the same tradeoff R216's link-state sampling
@@ -309,12 +336,17 @@ private fun HomeLoaded(
     // DEB-4273 (FR-12, FR-13) — Surprise me closes Home: a TV whose server sends `surprise_me` (the frame provides the action,
     // null otherwise). It is the last place on the page, so the return rule sees it as a one-tile row after every other.
     val onSurprise = LocalSurpriseMe.current
-    val rowOrder: List<Pair<String, List<String>>> = buildList {
-        if (hasChannels) add("channels" to feed.channels.map { it.id })
-        feed.rows.take(clampedOnNowIndex).forEach { add(it.id to it.items.map { c -> c.id }) }
-        if (liveTvChannels.isNotEmpty()) add("on_now" to liveTvChannels.map { it.channelId })
-        feed.rows.drop(clampedOnNowIndex).forEach { add(it.id to it.items.map { c -> c.id }) }
-        if (onSurprise != null) add(SURPRISE_ROW_KEY to listOf(SURPRISE_ROW_KEY))
+    // DEB-9822 — one list for as long as what it is built from stands: the rows' callbacks close over it, and a list built
+    // anew each time round handed every row new ones.
+    val hasSurprise = onSurprise != null
+    val rowOrder: List<Pair<String, List<String>>> = remember(feed, liveTvChannels, hasSurprise) {
+        buildList {
+            if (hasChannels) add("channels" to feed.channels.map { it.id })
+            feed.rows.take(clampedOnNowIndex).forEach { add(it.id to it.items.map { c -> c.id }) }
+            if (liveTvChannels.isNotEmpty()) add("on_now" to liveTvChannels.map { it.channelId })
+            feed.rows.drop(clampedOnNowIndex).forEach { add(it.id to it.items.map { c -> c.id }) }
+            if (hasSurprise) add(SURPRISE_ROW_KEY to listOf(SURPRISE_ROW_KEY))
+        }
     }
     val rowIndexOf: (String) -> Int = { key -> rowOrder.indexOfFirst { it.first == key } }
     // DEB-4273 (FR-12) — Down from ANY tile of the last row lands on the button, whichever column the tile is in: the button sits at
@@ -348,7 +380,9 @@ private fun HomeLoaded(
     // DEB-4273 — the tile (row key, tile key) Surprise me was reached from, for Up.
     var surpriseFrom by remember { mutableStateOf<Pair<String, String>?>(null) }
     var contentFocused by remember { mutableStateOf(false) }
-    val rowsHadFocusAtSwap = contentFocused
+    // Sampled in the composition that applies a new row order, not observed (DEB-9822): focus crossing between the bar and
+    // the rows does not run the page again.
+    val rowsHadFocusAtSwap = Snapshot.withoutReadObservation { contentFocused }
 
     // DEB-4290 — the rows below the last visible one get their first tiles warmed as focus nears them, so a fast
     // scroll down meets cached posters instead of a decode per new row. Keys are the LazyColumn's own item keys.
@@ -433,9 +467,9 @@ private fun HomeLoaded(
     ) {
     // Phase R242 — the focused title's own backdrop, painted as the FIRST child of this Box so it
     // sits behind the LazyColumn, the AppBar overlay and L's foot strip alike (FR-R242-4). Reacts to
-    // the same shared [fdUi] every row's own panel already reads — no new state at the feed/store
+    // the same shared [fdState] every row's own panel already reads — no new state at the feed/store
     // level, no new payload (FR-R242-2).
-    FocusDetailBackdrop(fd = fdUi)
+    OwnScope { FocusDetailBackdrop(fd = fdState.value) }
     @Suppress("OPT_IN_USAGE")
     // R140: comfortable vertical framing for content rows.
     //  - topInsetDp clears the 60dp AppBar + the full ~64dp row-title band (was 34, too small → the title
@@ -627,6 +661,7 @@ private fun HomeLoaded(
         listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
     } }
     val barCollapsed by dev.jellystructure.ravilo.ui.components.rememberBarCollapsed(listState)   // DEB-4270 (FR-15, FR-18)
+    OwnScope {   // DEB-9822 — the bar's own states (scrolled, collapsed, opaque) run the bar again, not the page
     AppBar(
         navItems = navItems,
         activeNav = activeNav,
@@ -652,10 +687,11 @@ private fun HomeLoaded(
         scrolled = appBarScrolled,
         collapsed = barCollapsed,
         // R250 (FR-R250-3) — opaque to anything scrolled under it for as long as J's backdrop is up.
-        opaque = fdUi?.mode == "rowOpen",
+        opaque = fdState.value?.mode == "rowOpen",
         // Phase R240 — the nav bar is outside Home content rows too.
         modifier = Modifier.onFocusChanged { if (it.hasFocus) store.focusDetail.clear() },
     )
+    }
     // R212 — small, non-blocking: a cached snapshot is on screen and the background refresh keeps
     // failing. Never takes over the screen (no Loading/Error state change) and disappears the
     // instant any refresh succeeds (HomeStore clears the flag on every successful getHome()).
@@ -665,13 +701,15 @@ private fun HomeLoaded(
     // Phase R240 (FR-R240-2) — L's foot strip. Reserved space comes from the LazyColumn's own bottom
     // padding above; this is an overlay ONLY in the sense that it paints on top of that reserved,
     // never-scrolled-under band — it never covers a tile.
-    FocusDetailLine(ui = fdUi, active = lineActive, modifier = Modifier.align(Alignment.BottomCenter))
+    val lineModifier = Modifier.align(Alignment.BottomCenter)
+    OwnScope { FocusDetailLine(ui = fdState.value, active = lineActive, modifier = lineModifier) }
     }
 }
 
 /** R361 — what a Home row needs to take part in the return rule: its place on the page, the tile resolved for
- *  it (if any), and the callbacks that keep HomeLoaded's resolver informed. */
-private class RowReturn(
+ *  it (if any), and the callbacks that keep HomeLoaded's resolver informed. A data class, so a row handed an equal one
+ *  is not run again (DEB-9822). */
+private data class RowReturn(
     val rowIndex: Int = -1,
     val restoreItemKey: String? = null,
     val onRestored: () -> Unit = {},
@@ -750,8 +788,10 @@ private fun ContentRowItem(
     val canSeeAll = row.offersSeeAll()   // R187 / R318 — the one rule, in shared
 
     // Phase R240 — this row's own slice of the shared FocusDetailController state.
-    val fd by store.focusDetail.current.collectAsState()
-    val rowHasOpen = fd?.rowId == row.id && fd?.mode == "rowOpen"
+    // DEB-9822 — the row's body does not read it: a focus move changes it for every row on the page, and a row that read it
+    // ran itself and all its tiles again for a title that is not its own. The panel's effects read it in a scope of their
+    // own below, and a tile reads only whether it is the open one.
+    val fdState = store.focusDetail.current.collectAsState()
     // FR-R240-7 — the panel item stays anchored at [panelKey] through its whole exit tween (not
     // immediately reassigned to wherever focus lands next), so leaving the row entirely gets a real
     // narrow-out instead of the node just vanishing.
@@ -772,6 +812,15 @@ private fun ContentRowItem(
     var closingKey by remember(row.id) { mutableStateOf<String?>(null) }
     var closingUi by remember(row.id) { mutableStateOf<dev.jellystructure.ravilo.ui.focus.FocusDetailUi?>(null) }
 
+    // FR-R240-9 — the row's own top/foot in window space, refreshed on every layout pass (incl. every
+    // frame of the open/collapse width-and-height tween). The effect below only ever READS these once
+    // the tween has settled, so a mid-animation value never leaks into the scroll target.
+    var rowTopPx by remember(row.id) { mutableStateOf(0f) }
+    var rowFootPx by remember(row.id) { mutableStateOf(0f) }
+
+    OwnScope {
+    val fd by fdState
+    val rowHasOpen = fd?.rowId == row.id && fd?.mode == "rowOpen"
     LaunchedEffect(rowHasOpen, fd?.itemKey) {
         val targetKey = if (rowHasOpen) fd?.itemKey else null
         if (targetKey == panelKey) return@LaunchedEffect
@@ -804,11 +853,6 @@ private fun ContentRowItem(
         if (closingKey == key) { closingKey = null; closingUi = null }
     }
 
-    // FR-R240-9 — the row's own top/foot in window space, refreshed on every layout pass (incl. every
-    // frame of the open/collapse width-and-height tween). The effect below only ever READS these once
-    // the tween has settled, so a mid-animation value never leaks into the scroll target.
-    var rowTopPx by remember(row.id) { mutableStateOf(0f) }
-    var rowFootPx by remember(row.id) { mutableStateOf(0f) }
     val density = LocalDensity.current
     val appBarHeight = RaviloDimens.appBarHeight   // DEB-3967 — the active header style's, read where it can be
     val screenHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
@@ -832,6 +876,7 @@ private fun ContentRowItem(
                 if (up < 0f) scope.launch { runCatching { listState.animateScrollBy(up) } }
             }
         }
+    }
     }
 
     StaticContentRow(
@@ -883,6 +928,10 @@ private fun ContentRowItem(
             dev.jellystructure.shared.tv.episodeCode(card.seasonNumber!!, card.episodeNumber!!, card.episodeNumberEnd) else null   // R346 (FR-R346-5) — S01E05 / S01E01–E03
         // DEB-2938 (FR-15) — a newest-first series' card names its episode by air date, in the code's place.
         val dateBadge = if (isContinue) continueDateBadge(card.episodeAirDate, card.progressPct ?: 0f, LocalLang.current, airTime = card.episodeAirTime) else null
+        // DEB-9822 — whether THIS tile is the open one, as a state of its own: a move runs the tiles it changes, not the row's.
+        val open by remember(row.id, card.id) {
+            derivedStateOf { fdState.value.let { it != null && it.rowId == row.id && it.mode == "rowOpen" && it.itemKey == card.id } }
+        }
         Tile(
             title = card.title,
             subtitle = if (isContinue) null else card.nextUpLabel,
@@ -899,7 +948,7 @@ private fun ContentRowItem(
             focusRequester = fr,  // R139 restore target only — the hero-down bridge is row-level now (R236)
             // Phase R240 — the tile that's actually open right now grows in place (FR-R240-7); every
             // other tile in every other row is untouched.
-            open = rowHasOpen && fd?.itemKey == card.id,
+            open = open,
             onFocused = { store.focusDetail.onFocus(row.id, card.id, card, effectiveFocusDetail, feed.focusDetailDelayMs) },
             onSelect = { store.rememberReturn(row.id, card.id, returnTo.rowIndex, cardIdx); onItemSelect(card) },  // R139 / R361
         )

@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import dev.jellystructure.ravilo.ui.seams.PrefetchLazyRowEffect
@@ -233,6 +234,7 @@ fun <T> StaticContentRow(
     // focused tile focused when it merely moves; this scrolls it back into view if the move took it out.
     // `rowFocused` is read *during* the composition that applied the new items — before the removed
     // tile's detach clears focus — so the effect knows whether this row owned focus at the swap.
+    // DEB-9822 — sampled, not observed: focus entering or leaving the row does not run the row again.
     //
     // R361 (FR-R361-3, amends FR-R248-3) — when the title is gone, focus goes to the tile now at its
     // position (`fallbackIndex`), not to index 0, through a requester on THAT item (never a fixed lazy-item-0
@@ -243,7 +245,7 @@ fun <T> StaticContentRow(
     val targetFR = remember { FocusRequester() }
     var targetKey by remember { mutableStateOf<Any?>(null) }
     val prevItems = remember { mutableStateOf(items) }
-    val hadFocusAtSwap = rowFocused
+    val hadFocusAtSwap = Snapshot.withoutReadObservation { rowFocused }
     val lead = if (leadingItem != null) 1 else 0
     LaunchedEffect(items) {
         val prev = prevItems.value
