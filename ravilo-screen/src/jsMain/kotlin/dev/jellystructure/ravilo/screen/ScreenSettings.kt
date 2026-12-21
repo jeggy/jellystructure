@@ -34,6 +34,9 @@ private const val DIGIT_WINDOW_MS = 1500
 /** DEB-8928 (FR-5a) — the key just used fills with the accent this long. */
 private const val KEY_PRESSED_MS = 200
 
+/** DEB-9859 (FR-11) — a focused row rests at least this clear of the page's top and bottom edges: the page's own bottom padding. */
+private const val REST_MARGIN_PX = 70.0
+
 /**
  * DEB-5632 (DEB-5621 FR-11, FR-5) — the viewer's playback switch, Autoplay next episode. The app's loaded [config] is
  * the one copy of each value: a flip writes it at once, so the next card and the next Home use it without a reload,
@@ -220,6 +223,38 @@ internal object ScreenSettings {
     }
 
     /**
+     * DEB-9859 (FR-11) — where the page rests with [element] focused. The first row of targets shows the page's top and the last row
+     * its end, so About, which holds no target, is on screen under *Change server*. A row between them moves the page only as far
+     * as keeps it [REST_MARGIN_PX] clear of the top and bottom edges, and no row is ever moved off the screen to show the end.
+     */
+    fun rest(element: HTMLElement, body: HTMLElement) {
+        val view = body.getBoundingClientRect()
+        val box = element.getBoundingClientRect()
+        var above = false
+        var below = false
+        val targets = body.getElementsByClassName("shell-target")
+        for (index in 0 until targets.length) {
+            val other = (targets.item(index) as? HTMLElement)?.getBoundingClientRect() ?: continue
+            if (other.height <= 0) continue
+            if (other.bottom <= box.top) above = true
+            if (other.top >= box.bottom) below = true
+        }
+        val top = box.top - view.top + body.scrollTop
+        val end = (body.scrollHeight - body.clientHeight).toDouble().coerceAtLeast(0.0)
+        val wanted = if (!above) 0.0 else if (!below) end else body.scrollTop
+        val highest = top - REST_MARGIN_PX                                  // further and the row's top is under the bar
+        val lowest = top + box.height + REST_MARGIN_PX - body.clientHeight   // nearer and its bottom is on the screen's edge
+        body.scrollTop = wanted.coerceAtLeast(lowest).coerceAtMost(highest).coerceIn(0.0, end)
+    }
+
+    /** The page has grown under the focused row (the update lines): it rests again. */
+    private fun restAgain() {
+        val body = document.getElementById("shell-body") as? HTMLElement ?: return
+        if (!body.classList.contains("settings")) return
+        (body.querySelector(".shell-target.focused") as? HTMLElement)?.let { rest(it, body) }
+    }
+
+    /**
      * Draws the still-watching rows for [n]: the switch on when it is 1–99, and under it the count row and its line, or nothing at all
      * while it is off (FR-5a: the row is not drawn and is not in the focus chain). A count already drawn only changes its number, so the
      * ring on it stays. When the count goes while focus is on it, focus goes to the switch ([onFocusLost]).
@@ -360,6 +395,7 @@ internal object ScreenSettings {
             host.textContent = ""
             host.appendChild(line("div", "set-update-line", t("update.available", ScreenLanguage.lang, mapOf("version" to release.toString()))).also { it.className = "set-version" })
             host.appendChild(line("div", "set-update-how", t("update.available_samsung", ScreenLanguage.lang)).also { it.className = "set-version" })
+            restAgain()
         }
         if (!ScreenLoader.present) { draw(); return }   // a package from before the loader, and the CI test stack
         GlobalScope.launch { if (!ScreenLoader.takesServerBuild(serverUrl) && document.getElementById("set-update") === host) draw() }

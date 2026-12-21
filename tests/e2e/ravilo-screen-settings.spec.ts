@@ -409,3 +409,69 @@ test.describe("Still-watching switch and count (DEB-8928 FR-5a)", () => {
     await expect(num(page)).toHaveText("10");
   });
 });
+
+// DEB-9859 (DEB-4654 FR-11) — About holds no focus target, so on a 1080p set the page went no further than *Change server* resting on the
+// screen's bottom edge: the line under it and the versions could never be read. Settings now rests by its own rule (ScreenSettings.rest).
+test.describe("Settings on a 1080p TV rests so all of it can be read (DEB-9859, FR-11)", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  const EDGE = 70;   // REST_MARGIN_PX: the page's own bottom padding
+  const ROWS = ["set-autoplay-next", "set-still-watching", "set-still-watching-count", "set-change-server"];
+
+  async function open(page: Page) {
+    await page.route("**/api/tv/config", route => route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ autoplay_next: true, still_watching_episodes: 10 }) }));
+    await boot(page);
+    await openSettings(page);
+    await expect(page.locator("#shell .shell-target.focused")).toHaveAttribute("id", "set-lang-tv");
+  }
+
+  /** The page's window, how far it is scrolled and can be, and the focused row's box, all in screen px. */
+  const rest = (page: Page) => page.evaluate(() => {
+    const body = document.getElementById("shell-body") as HTMLElement;
+    const view = body.getBoundingClientRect();
+    const row = (document.querySelector("#shell .shell-target.focused") as HTMLElement).getBoundingClientRect();
+    return { top: view.top, bottom: view.bottom, scrollTop: body.scrollTop, end: body.scrollHeight - body.clientHeight, rowTop: row.top, rowBottom: row.bottom };
+  });
+
+  test("Down to Change server shows the page's end: the button clear of the bottom edge, its line and About on screen", async ({ page }) => {
+    await open(page);
+    expect((await rest(page)).end).toBeGreaterThan(100);   // the page is taller than its window, or this proves nothing
+    for (const id of ROWS) {
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#shell .shell-target.focused")).toHaveAttribute("id", id);
+    }
+    const at = await rest(page);
+    expect(Math.abs(at.scrollTop - at.end)).toBeLessThan(1);
+    expect(at.rowBottom).toBeLessThanOrEqual(1080 - EDGE);
+    expect(at.rowTop).toBeGreaterThanOrEqual(at.top);
+    for (const id of ["set-server-note", "set-app-version", "set-server-version"]) {
+      await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 1 });
+    }
+    await expect(page.locator("#shell-body h2").last()).toHaveText("About");
+    await expect(page.locator("#shell-body h2").last()).toBeInViewport({ ratio: 1 });
+  });
+
+  test("every row rests clear of the top and bottom edges on the way down and back, and the first row shows the page's top", async ({ page }) => {
+    await open(page);
+    expect((await rest(page)).scrollTop).toBe(0);
+    const clear = async (id: string) => {
+      await expect(page.locator("#shell .shell-target.focused")).toHaveAttribute("id", id);
+      const at = await rest(page);
+      expect(at.rowTop, `${id} top`).toBeGreaterThanOrEqual(at.top + EDGE - 0.5);
+      expect(at.rowBottom, `${id} bottom`).toBeLessThanOrEqual(at.bottom - EDGE + 0.5);
+    };
+    for (const id of ROWS) {
+      await page.keyboard.press("ArrowDown");
+      await clear(id);
+    }
+    for (const id of [...ROWS].reverse().slice(1)) {
+      await page.keyboard.press("ArrowUp");
+      await clear(id);
+    }
+    await page.keyboard.press("ArrowUp");
+    await expect(page.locator("#shell .shell-target.focused")).toHaveAttribute("id", "set-lang-tv");
+    expect((await rest(page)).scrollTop).toBe(0);
+    await expect(page.locator("#set-title")).toBeInViewport({ ratio: 1 });
+  });
+});

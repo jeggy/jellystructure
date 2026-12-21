@@ -47,6 +47,7 @@ internal class ScreenFocus(
             body.classList.toggle("lane", laneOn)
             if (laneOn) body.scrollTop = 0.0
         }
+        val restFrom = body?.scrollTop ?: 0.0
         // Chromium 63 (Tizen 5.0) ignores preventScroll, so a page or rail the move owns is put back after the native scroll.
         element.asDynamic().focus(js("({preventScroll: true})"))
         val track = ScreenLane.trackOf(element)
@@ -58,6 +59,10 @@ internal class ScreenFocus(
             // A title's page keeps its native vertical scroll (FR-39); its episode rail slides like any other (FR-41).
             ScreenLane.slide(element, track)
             (track.parentElement as? HTMLElement)?.scrollIntoView(false)
+        } else if (body != null && body.classList.contains("settings") && body.contains(element)) {
+            // DEB-9859 (FR-11): Settings rests by its own rule, so About, which holds no target, is shown under the last one.
+            body.scrollTop = restFrom
+            ScreenSettings.rest(element, body)
         } else {
             element.scrollIntoView(false)
         }
@@ -83,8 +88,8 @@ internal class ScreenFocus(
         }
         // The row above rests partly under the bar (FR-39), so its centre can sit higher than the bar's: inside a page, the page's own
         // targets are visited before the bar is.
-        val page = ScreenLane.pageOf(current)
-        val inPage = if (page != null && dy != 0) directional.filter { ScreenLane.pageOf(it) == page } else directional
+        val page = pageOf(current)
+        val inPage = if (page != null && dy != 0) directional.filter { pageOf(it) == page } else directional
         val reachable = inPage.ifEmpty { directional }
         val candidates = if (dx != 0) directional.filter { it.getAttribute("data-row") == currentRow } else nearestBand(reachable, fy)
         val rows = route().rowFocus
@@ -145,6 +150,10 @@ internal class ScreenFocus(
         val nearest = directional.minOfOrNull(::gap) ?: return directional
         return directional.filter { gap(it) <= nearest + BAND_TOLERANCE_PX }
     }
+
+    /** The page Up and Down stay inside: a lane page, or Settings (DEB-9859), whose rows above the focused one can rest under the bar too. */
+    private fun pageOf(element: HTMLElement): HTMLElement? = ScreenLane.pageOf(element)
+        ?: (root().querySelector("#shell-body.settings") as? HTMLElement)?.takeIf { it.contains(element) }
 
     private fun targets(): List<HTMLElement> {
         val nodes = root().getElementsByClassName("shell-target")
