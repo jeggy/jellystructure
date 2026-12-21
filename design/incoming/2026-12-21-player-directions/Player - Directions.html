@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>Ravilo — the film and episode player: three directions</title>
+<!--
+  The directions doc. PROCESS.md: "what is fixed → the named directions → how they compare → every
+  state … → decided rows → new strings."
+
+  It is built from the SAME pd-data.js and pd-kit.js as frames.html, so a time, a label or a colour
+  here cannot disagree with a picture there: both read window.PD. The screens below are the real
+  frames at their real size (TV 1920 x 1080, phone 915 x 412 dp, desktop 1440 x 900), scaled down by
+  a CSS transform for the page — not redrawn.
+
+  Linked, not copied: ../../ravilo/ravilo.css, ../../ravilo/ravilo-player.css, ../../flags.css.
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../ravilo/ravilo-player.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="pd-round.css">
+<style>
+/* Page-local. Dark ink on the light backdrop; light text only inside the dark screens. */
+body { padding: 56px 64px 120px; max-width: 2040px; }
+h1 { font-family: 'Space Grotesk', sans-serif; font-size: 44px; font-weight: 700; letter-spacing: -1px; color: #12141b; margin: 0 0 10px; }
+.lede { font-size: 20px; line-height: 1.6; color: #262a35; max-width: 1180px; margin: 0 0 10px; }
+h2 { font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -.5px; color: #12141b; margin: 54px 0 14px; }
+h3 { font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; color: #12141b; margin: 34px 0 10px; }
+p  { font-size: 17px; line-height: 1.62; color: #262a35; max-width: 1180px; margin: 0 0 12px; }
+p b, li b, td b { color: #12141b; }
+code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 15px; color: #12141b; }
+ul { margin: 0 0 14px 22px; max-width: 1180px; }
+li { font-size: 17px; line-height: 1.6; color: #262a35; margin-bottom: 7px; }
+.rule { height: 1px; background: rgba(18,20,27,.14); margin: 44px 0 0; }
+.tbl { width: 100%; max-width: 1760px; border-collapse: collapse; font-size: 16px; color: #262a35;
+  background: #f4f5f8; border-radius: 12px; overflow: hidden; margin: 14px 0 18px; }
+.tbl th { text-align: left; font-size: 12.5px; letter-spacing: .1em; text-transform: uppercase; color: #4a5063;
+  padding: 11px 14px; background: #eceef3; border-bottom: 1px solid rgba(18,20,27,.16); }
+.tbl td { padding: 11px 14px; border-bottom: 1px solid rgba(18,20,27,.08); vertical-align: top; line-height: 1.5; }
+.tbl td.k { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; white-space: nowrap; color: #12141b; }
+.tag { display: inline-block; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: .08em;
+  text-transform: uppercase; padding: 4px 10px; border-radius: 7px; vertical-align: 5px; margin-left: 12px;
+  background: rgba(18,20,27,.07); border: 1px solid rgba(18,20,27,.2); color: #262a35; }
+.tag.lean { background: rgba(21,110,76,.1); border-color: rgba(21,110,76,.34); color: #156e4c; }
+.tag.open { background: rgba(122,35,24,.08); border-color: rgba(122,35,24,.3); color: #7a2318; }
+.tag.new { margin-left: 0; vertical-align: 0; }
+/* A screen at its real size, scaled for the page. */
+.strip { display: flex; flex-wrap: wrap; margin: 14px 0 6px; }
+.shot { margin: 0 26px 26px 0; }
+.sc { overflow: hidden; }
+.sc > .pd-frame { transform-origin: 0 0; }
+.sc.tv { width: 864px; height: 486px; }   .sc.tv > .pd-frame { transform: scale(.45); }
+.sc.tvq { width: 672px; height: 378px; }  .sc.tvq > .pd-frame { transform: scale(.35); }
+.sc.dk { width: 720px; height: 450px; }   .sc.dk > .pd-frame { transform: scale(.5); }
+.sc.ph { width: 732px; height: 330px; }   .sc.ph > .pd-frame { transform: scale(.8); }
+.shot.tv { width: 864px; } .shot.tvq { width: 672px; } .shot.dk { width: 720px; } .shot.ph { width: 732px; }
+.cap { font-size: 15px; line-height: 1.5; color: #262a35; margin-top: 9px; }
+.cap b { color: #12141b; }
+.cap .n { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12.5px; color: #4a5063; display: block; margin-top: 4px; }
+.doc-sheet { width: 1152px; overflow: hidden; }
+.doc-sheet > .fs-wrap { transform: scale(.6); transform-origin: 0 0; }
+</style>
+</head>
+<body>
+
+<h1>The film and episode player &mdash; three directions</h1>
+<p class="lede">One question: <b>which of three directions replaces today&rsquo;s player chrome?</b>
+Each is drawn on the TV, the phone held sideways and the desktop window, on aurora, with one noir
+frame and one frame for the oldest television browsers. This round picks a direction; the full set of
+states for the picked one comes in the next round. <b>Every screen below is the real frame, scaled for
+this page.</b></p>
+
+<div class="rule"></div>
+<h2>What is fixed</h2>
+<ul>
+  <li><b>The same title, the same minute, in every frame.</b> <span id="fx-data"></span></li>
+  <li><b>The logo stays and the clock shows.</b> What is playing is always in the chrome as its own
+      mark, and fades with it; a title with no logo gets its name on a plate. The time of day sits
+      near <i id="fx-ends"></i>, never under the logo, and on a TV it is text only &mdash; it never
+      takes focus.</li>
+  <li><b>Focus is one treatment, never two strokes.</b> A resting edge is drawn as an inset shadow,
+      and focus replaces it. Each direction picks one treatment and uses it on every control; the
+      sheet further down shows all three beside today&rsquo;s.</li>
+  <li><b>One slot for Skip Intro and Next up</b>, bottom right, in every direction: never two
+      floating cards. The chrome is down while the slot is up.</li>
+  <li><b>On the TV there is no Back button, no &minus;10 / +30 buttons and nothing to cast to.</b>
+      Left and Right on the bar already move by <span id="fx-skip"></span>; the remote has a Back
+      key. The phone and the desktop keep the arrows, with the amount written under each.</li>
+  <li><b>Every direction adds the same three things</b>: <i>Ends at</i> beside the time left, a
+      speed choice (<span id="fx-speeds"></span>), and &mdash; in one frame each &mdash; chapter
+      ticks on the bar.</li>
+  <li><b>The audio and subtitle rows are the shipped rows</b>: flag first, plain words, no
+      technical vocabulary.</li>
+</ul>
+
+<div class="rule"></div>
+<h2>The three directions</h2>
+
+<h3>A &middot; Calm <span class="tag lean">B&aacute;r&eth;ur&rsquo;s lean</span></h3>
+<p>One group at the bottom: the logo and episode line, the bar, and one row with &#9654; in the
+middle. Everything else is behind <b>More</b> &mdash; audio and subtitles, speed, episodes, and on a
+TV the speakers. Colour is spare: the skin&rsquo;s accent on the bar and nowhere else, and the
+control in focus simply turns white. Paused, a quiet card says what this is and when it ends.</p>
+<div class="strip" id="dir-A"></div>
+
+<h3>B &middot; Colour from the picture <span class="tag">drawn in full</span></h3>
+<p>The same structure as A, but the chrome takes <b>one colour from the title&rsquo;s own artwork</b>:
+the bar, the control in focus, a soft glow along the bottom edge and the tint of every panel. The
+series is a cold blue, the film a teal green. Paused, the backdrop comes forward as a page: logo,
+what the episode is about, the time, when it ends and what comes next.</p>
+<div class="strip" id="dir-B"></div>
+
+<h3>C &middot; Tabs <span class="tag">drawn in full</span></h3>
+<p>The chrome is only the bar and one row. Under it sits a strip of tabs &mdash; <i>Info &middot;
+Episodes &middot; Audio &amp; Subs &middot; Speed</i>, and <i>Speakers</i> on a TV &mdash; and moving
+onto it raises one panel across the lower third. Every popup the player has today moves into that
+panel. Focus is one ring.</p>
+<div class="strip" id="dir-C"></div>
+
+<div class="rule"></div>
+<h2>How they compare</h2>
+<table class="tbl">
+  <thead><tr><th style="width:300px">&nbsp;</th><th>A &middot; Calm</th><th>B &middot; Colour</th><th>C &middot; Tabs</th></tr></thead>
+  <tbody>
+    <tr><td><b>What is on screen when the chrome comes up (TV)</b></td>
+      <td>Logo, episode line, clock, bar, &#9654;, <i>Next</i>, <i>More</i></td>
+      <td>The same as A</td>
+      <td>Logo, episode line, clock, bar, &#9654;, and the strip of five tab names</td></tr>
+    <tr><td><b>Presses from &#9654; to a subtitle row (TV, an episode)</b><br>today: 3</td>
+      <td>4 &mdash; Right, Right, OK on <i>More</i>, OK on <i>Audio &amp; Subs</i>. 3 for a film, which has no <i>Next</i>.</td>
+      <td>The same as A</td>
+      <td>4 &mdash; Down onto the strip, Right, Right, Down into the list</td></tr>
+    <tr><td><b>How much of the picture the audio panel covers (TV)</b></td>
+      <td>22 % of the screen, on the right half; chrome and panel reach 73 % of the way up there</td>
+      <td>The same as A</td>
+      <td>35 % of the screen, full width; chrome and panel reach 63 % of the way up</td></tr>
+    <tr><td><b>Colour</b></td>
+      <td>The skin&rsquo;s accent on the bar only</td>
+      <td>One colour per title, on the bar, the focus, the glow and the panels. Needs a new field from the server.</td>
+      <td>The skin&rsquo;s accent on the bar, the ring and the current tab</td></tr>
+    <tr><td><b>Focus</b></td>
+      <td>The face turns white, the label dark. No ring.</td>
+      <td>The face fills with the colour, lifts and glows. No stroke. A third treatment beside the two the app has.</td>
+      <td>One ring on the edge; the resting hairline becomes it.</td></tr>
+    <tr><td><b>Paused</b></td>
+      <td>A quiet card: logo, episode, two lines about it, <i>Ends at</i></td>
+      <td>A page: the backdrop forward, logo, synopsis, a large clock, <i>Ends at</i>, the next episode</td>
+      <td>The panel opens on <i>Info</i>: the same facts, beside the next episode</td></tr>
+    <tr><td><b>On the oldest television browsers</b></td>
+      <td colspan="3">Nothing in any direction needs blur, masks or grid. Each gives up only the glass of its panel, which becomes a flat plate.
+        B&rsquo;s colour would have to be written onto each element there rather than set once.</td></tr>
+  </tbody>
+</table>
+
+<div class="strip" id="cmp-shots"></div>
+
+<div class="rule"></div>
+<h2>Paused, three ways</h2>
+<div class="strip" id="paused"></div>
+
+<div class="rule"></div>
+<h2>Skip Intro and Next up &mdash; one slot</h2>
+<p>The countdown is a ring round the button&rsquo;s own &#9654;, emptying as the number falls, so the
+button&rsquo;s face stays one flat colour and its label stays readable for all fifteen seconds.</p>
+<div class="strip" id="slot"></div>
+
+<div class="rule"></div>
+<h2>Phone and desktop</h2>
+<div class="strip" id="pointer"></div>
+
+<div class="rule"></div>
+<h2>The logo and the clock</h2>
+<table class="tbl">
+  <thead><tr><th style="width:220px">&nbsp;</th><th>The logo</th><th>The clock</th><th><i>Ends at</i></th></tr></thead>
+  <tbody>
+    <tr><td><b>A and B, chrome up</b></td><td>Left end of the row above the bar, the episode line under it</td>
+      <td>Right end of the same row, directly above <i>Ends at</i></td><td>Under the bar, right end, after the time left</td></tr>
+    <tr><td><b>C, chrome up</b></td><td>Left end of the row above the bar; smaller and on one line with the episode once the panel is open</td>
+      <td>Right end of the same row</td><td>Right end of the transport row, after the time left</td></tr>
+    <tr><td><b>A, paused</b></td><td>In the quiet card, larger</td><td>Where it was</td><td>In the card, and under the bar</td></tr>
+    <tr><td><b>B, paused</b></td><td>Top left of the page, at its largest</td><td>Top right, large</td><td>A pill under the clock; the bar keeps only the time left</td></tr>
+    <tr><td><b>C, paused</b></td><td>Where it was</td><td>Where it was</td><td>Where it was, and in the <i>Info</i> tab</td></tr>
+    <tr><td><b>Phone, C, panel open</b></td><td colspan="3">The group is replaced by the panel, so logo, clock and <i>Ends at</i> move to one strip along the top edge.</td></tr>
+  </tbody>
+</table>
+<div class="strip" id="nologo"></div>
+
+<div class="rule"></div>
+<h2>Focus, one treatment at a time</h2>
+<p>Today, only the app&rsquo;s buttons draw two edges in focus &mdash; a filled or bordered face, a
+gap, and then a ring. That is the doubled border. Chips, tiles and the player&rsquo;s own controls
+already draw one. Below: today, then A, B and C on the same controls, on aurora and on noir.</p>
+<div class="doc-sheet" id="sheet"></div>
+
+<div class="rule"></div>
+<h2>Noir, and the oldest television browsers</h2>
+<div class="strip" id="skins"></div>
+
+<div class="rule"></div>
+<h2>Still open <span class="tag open">the owner&rsquo;s</span></h2>
+<table class="tbl">
+  <thead><tr><th style="width:60px">#</th><th style="width:420px">Question</th><th>Lean, and why</th></tr></thead>
+  <tbody>
+    <tr><td class="k">0</td><td><b>A, B or C.</b></td><td>B&aacute;r&eth;ur leans A. This round does not pick.</td></tr>
+    <tr><td class="k">1</td><td><b>Is there a visible Back on the TV?</b></td><td>Lean <b>no</b> &mdash; drawn without. The remote has the key.</td></tr>
+    <tr><td class="k">2</td><td><b>&minus;10 / +30 buttons on the TV?</b></td><td>Lean <b>no</b> &mdash; drawn without; Left and Right on the bar do it. Kept on the phone and the desktop.</td></tr>
+    <tr><td class="k">3</td><td><b>Skip Intro and Next up in one slot?</b></td><td>Lean <b>yes</b> &mdash; drawn that way in every direction.</td></tr>
+    <tr><td class="k">4</td><td><b>New from the drawing: <i>More</i> costs an episode one press.</b></td><td>With <i>Next</i> between &#9654; and <i>More</i>, an episode&rsquo;s subtitles are four presses away where today they are three. Putting <i>More</i> next to &#9654; makes it three again and moves <i>Next</i> to the far end.</td></tr>
+    <tr><td class="k">5</td><td><b>New from the drawing: the phone has no Next button.</b></td><td>Sideways, the phone&rsquo;s row is &minus;10 &middot; &#9654; &middot; +30 &middot; More. The next episode is reached through <i>Episodes</i> or the Next-up slot. Say if it should have its own button.</td></tr>
+  </tbody>
+</table>
+
+<div class="rule"></div>
+<h2>New strings</h2>
+<p>Everything else on the screens is a string the apps already ship, Danish and Faroese included; where
+a shipped string exists it wins. These are this round&rsquo;s drafts, for a native reader to check.</p>
+<table class="tbl">
+  <thead><tr><th style="width:240px">Key</th><th>English</th><th>Dansk</th><th>F&oslash;royskt</th><th>Note</th></tr></thead>
+  <tbody id="strings"></tbody>
+</table>
+
+<script src="pd-data.js"></script>
+<script src="pd-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.PD, K = window.PDKit, by = {};
+  K.FRAMES.forEach(function (f) { by[f.id] = f; });
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function shot(id, cap, size) {
+    var f = by[id], k = size || { tv: 'tv', ph: 'ph', dk: 'dk' }[f.sf];
+    /* the frame's id belongs to frames.html (it names the PNG); here it would only collide */
+    var html = K.frame(f).replace(' id="' + id + '"', '');
+    return '<div class="shot ' + k + '"><div class="sc ' + k + '">' + html + '</div><div class="cap">' + cap
+      + '<span class="n">player-directions-' + id + '.png</span></div></div>';
+  }
+  function put(where, list) { document.getElementById(where).innerHTML = list.map(function (r) { return shot(r[0], r[1], r[2]); }).join(''); }
+
+  var s = S.SERIES, f = S.FILM;
+  document.getElementById('fx-data').textContent = s.show + ' · ' + S.t('se', { s: s.season, e: s.ep }) + ' · ' + s.epTitle + ', '
+    + S.mmss(s.at) + ' into ' + S.mmss(s.dur) + ', at ' + S.clock() + '; it ends at ' + S.endsAt(s) + '. The film is '
+    + f.title + ' (' + f.year + '). Both are stand-ins, and so is every picture.';
+  document.getElementById('fx-ends').textContent = S.t('ends_at', { time: S.endsAt(s) });
+  document.getElementById('fx-skip').textContent = S.SKIP.back + ' seconds back and ' + S.SKIP.fwd + ' forward';
+  document.getElementById('fx-speeds').textContent = S.SPEEDS.map(S.speedLabel).join(' · ');
+
+  ['A', 'B', 'C'].forEach(function (d) {
+    var ab = d !== 'C';
+    put('dir-' + d, [
+      [d + '-tv-01-playing', '<b>Playing, the chrome just up.</b> Focus starts on &#9654;.'],
+      [d + '-tv-06-focus-bar', '<b>Focus on the bar.</b> Left and Right move ' + S.SKIP.back + ' s back and ' + S.SKIP.fwd + ' s forward.'],
+      ab ? [d + '-tv-07-focus-secondary', '<b>Focus on <i>More</i></b> — the one control that opens everything else.']
+         : [d + '-tv-07-focus-secondary', '<b>Focus on the <i>Audio &amp; Subs</i> tab</b>; its panel is already showing.'],
+      ab ? [d + '-tv-08-more', '<b><i>More</i>, open.</b> Each row says what is chosen now.']
+         : [d + '-tv-08-episodes', '<b>The <i>Episodes</i> tab.</b>'],
+      [d + '-tv-04-audio-subs', '<b>Audio and subtitles.</b> Focus on <i>English</i>; <i>Dansk</i> is the one in use.'],
+      [d + '-tv-09-speed', '<b>Speed.</b>'],
+      [d + '-tv-03-scrub', '<b>Scrubbing.</b> The tile follows the handle; <i>Ends at</i> follows the tile.'],
+      [d + '-tv-10-chapters', '<b>Chapter ticks</b>, on the film. They read only while the bar is in focus and thick.']
+    ]);
+  });
+  put('cmp-shots', [
+    ['A-tv-04-audio-subs', '<b>A</b> — the panel sits bottom right, above the group.', 'tvq'],
+    ['B-tv-04-audio-subs', '<b>B</b> — the same panel, in the title&rsquo;s colour.', 'tvq'],
+    ['C-tv-04-audio-subs', '<b>C</b> — the panel runs the full width; the group lifts above it.', 'tvq']
+  ]);
+  put('paused', [
+    ['A-tv-02-paused', '<b>A</b> — a quiet card.', 'tvq'],
+    ['B-tv-02-paused', '<b>B</b> — a page.', 'tvq'],
+    ['C-tv-02-paused', '<b>C</b> — the <i>Info</i> tab.', 'tvq']
+  ]);
+  put('slot', [
+    ['A-tv-05-next-up', '<b>A</b> — Next up, ' + s.countdown + ' seconds left.', 'tvq'],
+    ['B-tv-05-next-up', '<b>B</b>', 'tvq'],
+    ['C-tv-05-next-up', '<b>C</b>', 'tvq'],
+    ['A-tv-05b-skip-intro', '<b>A</b> — Skip Intro, in the same slot.', 'tvq'],
+    ['B-tv-05b-skip-intro', '<b>B</b>', 'tvq'],
+    ['C-tv-05b-skip-intro', '<b>C</b>', 'tvq']
+  ]);
+  var ptr = [];
+  ['A', 'B', 'C'].forEach(function (d) {
+    ptr.push([d + '-phone-01-playing', '<b>' + d + ', phone.</b> Playing.'], [d + '-phone-04-audio-subs', '<b>' + d + ', phone.</b> Audio and subtitles.'],
+      [d + '-phone-02-paused', '<b>' + d + ', phone.</b> Paused.']);
+  });
+  ['A', 'B', 'C'].forEach(function (d) {
+    ptr.push([d + '-desktop-01-playing', '<b>' + d + ', desktop.</b> Playing, the film.'], [d + '-desktop-04-audio-subs', '<b>' + d + ', desktop.</b> Audio and subtitles.'],
+      [d + '-desktop-02-paused', '<b>' + d + ', desktop.</b> Paused, the episode.']);
+  });
+  put('pointer', ptr);
+  put('nologo', ['A', 'B', 'C'].map(function (d) { return [d + '-tv-11-no-logo', '<b>' + d + '</b> — a title with no logo: its name on a plate, in the logo&rsquo;s place.', 'tvq']; }));
+  put('skins', ['A', 'B', 'C'].map(function (d) { return [d + '-tv-12-noir', '<b>' + d + ', noir.</b>' + (d === 'B' ? ' Inside the player B keeps the title&rsquo;s blue; the skin&rsquo;s amber is gone.' : ''), 'tvq']; })
+    .concat(['A', 'B', 'C'].map(function (d) { return [d + '-tv-13-tizen-floor', '<b>' + d + ', the oldest television browsers.</b> Flat plates, no glass.', 'tvq']; })));
+
+  document.getElementById('sheet').innerHTML = K.focusSheet().replace(' id="focus-sheet"', '');
+  /* the sheet is 1920 wide and as tall as it grows: give its scaled box the height it needs */
+  var sh = document.getElementById('sheet'); sh.style.height = Math.ceil(sh.firstChild.offsetHeight * .6) + 'px';
+
+  var rows = '';
+  Object.keys(S.STR).forEach(function (k) {
+    var r = S.STR[k]; if (r.src !== 'new') return;
+    rows += '<tr><td class="k">' + esc(r.key) + '</td><td>' + esc(r.en) + '</td><td>' + esc(r.da) + '</td><td>' + esc(r.fo) + '</td><td>' + esc(r.note || '') + '</td></tr>';
+  });
+  document.getElementById('strings').innerHTML = rows;
+})();
+</script>
+</body>
+</html>
