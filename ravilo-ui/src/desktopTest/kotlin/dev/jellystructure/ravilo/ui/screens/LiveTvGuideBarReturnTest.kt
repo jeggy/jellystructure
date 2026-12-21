@@ -65,4 +65,17 @@ class LiveTvGuideBarReturnTest {
             onNode(onChannel).assertExists()
         }
     }
+
+    // DEB-9826 (R236 FR-R236-5) — the guide opens with focus on its first channel row, which is an item of a lazy list:
+    // one requestFocus() before that item is attached moves nothing, and the first arrow key then has nowhere to start.
+    @Test
+    fun `the guide opens with focus on the first channel row`() = withGuideServer { client ->
+        runComposeUiTest {
+            setContent { LiveTvGuideScreen(store = LiveTvGuideStore(client), displayName = "A", onBack = {}, onTuneChannel = {}) }
+            val onChannel = isFocused().and(hasAnyDescendant(hasText(channelName)).or(hasText(channelName)))
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(channelName)).fetchSemanticsNodes().isNotEmpty() }
+            waitForIdle()
+            onNode(onChannel).assertExists()
+        }
+    }
 }

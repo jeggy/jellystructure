@@ -100,7 +100,7 @@ private fun DetailContent(
     val e = detail.entry
     val a = detail.acquisition
     val actionFR = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { actionFR.requestFocus() } }
+    val changeLanguageFR = remember { FocusRequester() }
 
     val scrim = remember(colors.background) {
         Brush.verticalGradient(0f to Color.Transparent, 0.55f to colors.background.copy(alpha = 0.85f), 1f to colors.background)
@@ -110,10 +110,14 @@ private fun DetailContent(
     // Phase 139 §A — 0-1 catalog languages resolves server-side with no popup at all; otherwise the
     // popup appears and the chosen id flows into whichever action asked for it (Request vs Change language).
     var pendingAction by remember { mutableStateOf<((String) -> Unit)?>(null) }
-    // DEB-2446 (FR-R340-5) — when the language picker closes, focus returns to the action button
-    LaunchedEffect(pendingAction == null) { if (pendingAction == null) actionFR.requestFocusAwaiting() }
+    // DEB-9826 (R172 §F) — the popup's focused row leaves the tree when it closes, so focus goes back to the control that
+    // opened it, and to the action button when that control is gone. The first run is the page's arrival focus.
+    var popupOpener by remember { mutableStateOf(actionFR) }
+    LaunchedEffect(pendingAction == null) {
+        if (pendingAction == null && !popupOpener.requestFocusAwaiting(maxFrames = 5)) actionFR.requestFocusAwaiting()
+    }
     fun withLanguage(action: (String?) -> Unit) {
-        if (detail.hasLanguageChoice()) pendingAction = { lang -> action(lang) } else action(null)
+        if (detail.hasLanguageChoice()) { popupOpener = actionFR; pendingAction = { lang -> action(lang) } } else action(null)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -179,7 +183,8 @@ private fun DetailContent(
             // Phase 139 §D — switch a still-waiting strict request to a different language.
             if (a.languageStrictWaiting && detail.hasLanguageChoice()) {
                 Spacer(Modifier.height(8.dp))
-                RaviloButton(str("request.change_language"), style = ButtonStyle.GHOST, onSelect = {
+                RaviloButton(str("request.change_language"), focusRequester = changeLanguageFR, style = ButtonStyle.GHOST, onSelect = {
+                    popupOpener = changeLanguageFR
                     pendingAction = { lang -> store.changeLanguage(lang) }
                 })
             }
@@ -235,30 +240,34 @@ private fun PrimaryAction(
 ) {
     val a = detail.acquisition
     val itemId = a.itemId
+    val status = discoverStatusLabel(a, LocalLang.current) ?: str("discover.working")
+    // DEB-9826 (R172 §F) — what the button says and does is worked out first and drawn by one RaviloButton: a button per state
+    // was a new focus target per state, so the answer to a request (Request → Requested) took the highlight off the page.
+    val label: String
+    var style = ButtonStyle.PRIMARY
+    var onSelect: (() -> Unit)? = null
     when {
         // In library (or ≥1 episode): play a movie, or open the proper library series detail.
         itemId != null && (a.status == AcquisitionStatus.AVAILABLE || a.firstAvailable) -> {
             if (detail.entry.mediaKind == MediaKind.SERIES) {
-                RaviloButton(str("discover.go_to_series"), focusRequester = fr, onSelect = { onGoToSeries(itemId) })
+                label = str("discover.go_to_series"); onSelect = { onGoToSeries(itemId) }
             } else {
-                RaviloButton(str("action.watch_now"), focusRequester = fr, onSelect = { onWatchMovie(itemId, detail.entry.title) })
+                label = str("action.watch_now"); onSelect = { onWatchMovie(itemId, detail.entry.title) }
             }
         }
         // In flight — a non-actionable progress button reflecting the live stage.
         a.status == AcquisitionStatus.DOWNLOADING || a.status == AcquisitionStatus.QUEUED ||
             a.status == AcquisitionStatus.REQUESTED || a.status == AcquisitionStatus.IMPORTING -> {
-            RaviloButton(discoverStatusLabel(a, LocalLang.current) ?: str("discover.working"), focusRequester = fr, style = ButtonStyle.GHOST)
+            label = status; style = ButtonStyle.GHOST
         }
         else -> when (requestButtonFor(a, detail.canRequest)) {
-            RequestButton.RETRY ->
-                RaviloButton(str("discover.retry_request"), focusRequester = fr, onSelect = { requestWithLanguage { lang -> store.request(lang) } })
-            RequestButton.STATUS ->
-                RaviloButton(discoverStatusLabel(a, LocalLang.current) ?: str("discover.working"), focusRequester = fr, style = ButtonStyle.GHOST)
-            RequestButton.NOT_ALLOWED -> RaviloButton(str("request.not_allowed"), focusRequester = fr, style = ButtonStyle.GHOST)
-            RequestButton.REQUEST ->
-                RaviloButton(str("action.request"), focusRequester = fr, onSelect = { requestWithLanguage { lang -> store.request(lang) } })
+            RequestButton.RETRY -> { label = str("discover.retry_request"); onSelect = { requestWithLanguage { lang -> store.request(lang) } } }
+            RequestButton.STATUS -> { label = status; style = ButtonStyle.GHOST }
+            RequestButton.NOT_ALLOWED -> { label = str("request.not_allowed"); style = ButtonStyle.GHOST }
+            RequestButton.REQUEST -> { label = str("action.request"); onSelect = { requestWithLanguage { lang -> store.request(lang) } } }
         }
     }
+    RaviloButton(label, focusRequester = fr, style = style, onSelect = onSelect)
 }
 
 @Composable

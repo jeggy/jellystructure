@@ -20,8 +20,10 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import dev.jellystructure.ravilo.ui.components.RequestLanguagePicker
 import dev.jellystructure.ravilo.ui.screens.ConfirmOverlay
 import dev.jellystructure.ravilo.ui.screens.SignOutChoiceOverlay
+import dev.jellystructure.shared.tv.RequestLanguageOption
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -81,5 +83,26 @@ class DialogKeepsFocusTest {
         setContent(signOut { cancels++ }); waitForIdle()
         press(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionLeft, Key.Enter))
         assertEquals(1, cancels)
+    }
+
+    // DEB-9826 (R172 §F) — the request-language popup is a dialog like the two above: Up on its first row and Down on its last stay inside.
+    private fun languages(onSelect: (String) -> Unit = {}): @Composable () -> Unit = {
+        val options = listOf(RequestLanguageOption("original", "Original"), RequestLanguageOption("nordic", "Nordic"), RequestLanguageOption("standard", "Standard"))
+        Behind { RequestLanguagePicker(languages = options, default = "original", onSelect = onSelect, onDismiss = {}) }
+    }
+
+    @Test
+    fun `request language popup dead ends stay inside`() = runComposeUiTest {
+        setContent(languages()); waitForIdle()
+        press(listOf(Key.DirectionUp, Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight))
+        press(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionLeft))
+    }
+
+    @Test
+    fun `the trap does not swallow the request language popup own moves`() = runComposeUiTest {
+        val picked = mutableListOf<String>()
+        setContent(languages { picked += it }); waitForIdle()
+        press(listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionUp, Key.Enter))
+        assertEquals(listOf("nordic"), picked)
     }
 }
