@@ -861,7 +861,11 @@ private class Receiver {
 
     private suspend fun intercept(request: dynamic): dynamic {
         // DEB-8494 (FR-4) — a LOAD marked as a film's sound for a TV is taken whole; every other LOAD ends that mode and goes on as before.
-        SoundForTvMark.parse(runCatching { JSON.stringify(request.media?.customData) as String? }.getOrNull())?.let { return interceptSoundForTv(request, it) }
+        // DEB-9678 — the TV's LOAD carries the mark on the request (castLoadBody), every other sender's on the media: both are read, or the sound plays unarmed and no ping is answered.
+        SoundForTvMark.parseLoad(
+            runCatching { JSON.stringify(request.media?.customData) as String? }.getOrNull(),
+            runCatching { JSON.stringify(request.customData) as String? }.getOrNull(),
+        )?.let { return interceptSoundForTv(request, it) }
         sync.disarm()
         // DEB-8090 (FR-1, FR-3) — CAF moved on to the item the receiver armed: that is the next song, inside the same media session.
         (request.media?.contentId as? String)?.takeIf { it.startsWith(NEXT_PREFIX) }?.let { return advanceInSession(request, it) }

@@ -77,4 +77,20 @@ class CastSyncMessagesTest {
         assertNull(SoundForTvMark.parse("""{"sound_for_tv":{"session_id":"s","url":""}}"""))
         assertNull(SoundForTvMark.parse("""{"server_url":"https://example.test","code":"c","item_id":"i","title":"t"}"""))
     }
+
+    @Test
+    fun `a LOAD's mark is found on the request, where the TV puts it, or on the media (DEB-9678)`() {
+        val mark = SoundForTvMark.customData("tv-session-1", "https://example.test/audio/abc.m3u8")
+        val expected = SoundForTvMark.Mark("tv-session-1", "https://example.test/audio/abc.m3u8", "application/x-mpegURL")
+        // castLoadBody's shape: the mark is the request's customData and the media has none.
+        assertEquals(expected, SoundForTvMark.parseLoad(null, mark))
+        assertEquals(expected, SoundForTvMark.parseLoad(mark, null))
+        // The media's wins when both carry one; an unusable media customData does not hide the request's.
+        val other = SoundForTvMark.customData("tv-session-2", "https://example.test/audio/def.m3u8")
+        assertEquals("tv-session-2", SoundForTvMark.parseLoad(other, mark)?.sessionId)
+        assertEquals(expected, SoundForTvMark.parseLoad("""{"code":"c"}""", mark))
+        // A sender's own LOAD (a code in customData) and a LOAD with none are not ours.
+        assertNull(SoundForTvMark.parseLoad(null, null))
+        assertNull(SoundForTvMark.parseLoad("""{"code":"c"}""", """{"code":"c"}"""))
+    }
 }

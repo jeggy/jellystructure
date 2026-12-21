@@ -110,4 +110,10 @@ object SoundForTvMark {
         fun s(k: String) = (m[k] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotEmpty() }
         return Mark(s("session_id") ?: return null, s("url") ?: return null, s("content_type") ?: "application/x-mpegURL")
     }
+
+    /**
+     * The mark of a LOAD, wherever the sender put it: the media's `customData` (what every other sender of ours uses) or the LOAD
+     * request's own (where `:ravilo-castv2`'s `castLoadBody` puts the one a TV sends, DEB-9678). The media's wins when both carry one.
+     */
+    fun parseLoad(mediaCustomData: String?, requestCustomData: String?): Mark? = parse(mediaCustomData) ?: parse(requestCustomData)
 }
