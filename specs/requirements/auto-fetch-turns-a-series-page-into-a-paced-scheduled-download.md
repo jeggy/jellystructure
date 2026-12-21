@@ -2057,6 +2057,18 @@ let the AI work the site out with real tools.
         below) is its first real test. `sub` is not known for a free account, so the reader asks with none, then `Subscriber`,
         `Free`, `Anonymous`. If any step differs, the reader fails with a status and a path, never a value, and the model starts
         from it as above.
+      - *(Amended 2026-12-21, DEB-9713: the first real run, on prod, sent no cookie to `login.dr.dk`. Cause: a cookie with no
+        expiry is stored as `0`, and the file the engine places wrote that `0` as it was; Python's `http.cookiejar` reads `0`
+        as already expired and never sends it. The stored `dr.dk` session held 12 cookies, all on `dr.dk` (so all covering
+        `login.dr.dk`), all with no expiry. So the session had not run out and the paste was right.)* **The file a program is
+        given** (`SessionJar.fileFor`) writes a cookie with no expiry with the expiry `4102444800` (2100-01-01): a program
+        reads the file for one call and the file is removed after, so a session cookie lasts as long as the call. The
+        stored text still holds `0`. `drtv.py` also reads a `0` as no expiry, whatever the engine placed. Before it asks
+        `login.dr.dk`, `drtv.py` prints one line to its error output: how many of the placed cookies cover `login.dr.dk`
+        and how many of those have run out, as counts, never a name or a value. `SESSION_REFUSED` says which it saw:
+        *no cookie for login.dr.dk in the stored session* (none covers it), *every cookie for login.dr.dk has run out*
+        (all that cover it are past their expiry), or *login.dr.dk answered <error>: the stored session has run out*
+        (cookies were sent and DR refused them).
     - **The misleading refusal (DEB-9662).** When the model answers `needs_sign_in` after a `try_script` or proof read
       that **sent the session and got a `2xx`**, the refusal says so: *Your script reached `<host><path>` with the
       session and got `<status>`. The session works here. Write the recipe from that script and `prove` it.* It no
