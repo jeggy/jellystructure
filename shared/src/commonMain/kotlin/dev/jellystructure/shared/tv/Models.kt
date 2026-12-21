@@ -1516,6 +1516,25 @@ data class RowConfig(
      *  its matches. `null` = the row as it is today. Ignored by every installed client (rows reach it as ordinary
      *  rows). */
     @SerialName("split_by") val splitBy: String? = null,
+    /** DEB-9684 (FR-9) — the yearly dates this row shows between; `null` = always. Home rows only. */
+    val window: RowWindow? = null,
+    /** DEB-9684 (FR-11) — the [RowPool.id] this row rotates in; `null` = the row always shows. Home rows only. */
+    val pool: String? = null,
+)
+
+/** DEB-9684 (FR-9) — [from] and [to] as `MM-DD`, inclusive. `from` after `to` wraps the new year. */
+@Serializable
+data class RowWindow(val from: String = "", val to: String = "")
+
+/** DEB-9684 (FR-11) — a set of rows of which Home shows [shows] at a time, a different few each period: every [everyDays] days (3 or 7), or the layout's [RaviloConfig.rotationDays] when absent.
+ *  [name] is shown only in the admin; a candidate row of fewer than [minTitles] titles is never picked. */
+@Serializable
+data class RowPool(
+    val id: String,
+    val name: String = "",
+    val shows: Int = 2,
+    @SerialName("every_days") val everyDays: Int? = null,
+    @SerialName("min_titles") val minTitles: Int = 10,
 )
 
 /** Phase 225 — [by] ∈ `added` · `title` · `year`. [descending] = newest first for added/year, Z → A for title. */
@@ -1531,6 +1550,10 @@ data class RaviloConfig(
     val heroes: List<HeroConfig> = emptyList(),
     val channels: List<ChannelConfig> = emptyList(),
     val rows: List<RowConfig> = emptyList(),
+    /** DEB-9684 (FR-11) — the pools [RowConfig.pool] names. Absent = none, and every row always shows. */
+    @SerialName("row_pools") val rowPools: List<RowPool> = emptyList(),
+    /** DEB-9684 (FR-1) — how often rotating rows turn: every 3 days (the default) or 7. Any other value is a 400. */
+    @SerialName("rotation_days") val rotationDays: Int = 3,
     // Newly Added on Home: true = one combined row (all media); false = split Movies + Series.
     // Channel pages follow this too (R143): inherit-mode channels and custom channels set to
     // "inherit" use it; custom channels can override per-channel (merged/split/none).

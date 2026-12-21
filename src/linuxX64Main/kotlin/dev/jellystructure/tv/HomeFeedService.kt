@@ -36,6 +36,7 @@ import dev.jellystructure.shared.tv.RowConfig
 import dev.jellystructure.shared.tv.RowKind
 import dev.jellystructure.shared.tv.DEFAULT_MIN_VOTES
 import dev.jellystructure.shared.tv.RowOrder
+import dev.jellystructure.shared.tv.RowRotation
 import dev.jellystructure.shared.tv.effectiveQuery
 import dev.jellystructure.shared.tv.isLive
 import dev.jellystructure.shared.tv.CardPlayState
@@ -104,10 +105,15 @@ class HomeFeedService(
 
     /** What one build reads besides the library: the viewer's hero ids, and DEB-7144's one Jellyfin-collections snapshot (FR-2), taken once so a feed never
      *  mixes two refreshes. A cache entry records [collVer], the snapshot's membership version, so a membership change is a miss (FR-3) like a feedVersion bump. */
-    private class FeedCtx(val heroIds: Set<String>, val collections: dev.jellystructure.media.JellyfinCollectionsSnapshot) {
+    private class FeedCtx(val heroIds: Set<String>, val collections: dev.jellystructure.media.JellyfinCollectionsSnapshot, val userId: String, val day: HomeDay, val rotationDays: Int) {
         val collVer: Long get() = collections.membershipVersion
     }
-    private fun feedCtx(config: RaviloConfig) = FeedCtx(config.heroes.map { it.itemId }.toSet(), mediaStore.jellyfinCollections())
+    /** DEB-9684 (FR-1) — [userId] and the viewer's day travel with the build, so every daily choice is a function of them alone. */
+    private fun feedCtx(config: RaviloConfig, userId: String) = FeedCtx(config.heroes.map { it.itemId }.toSet(), mediaStore.jellyfinCollections(), userId, currentDay(), config.rotationDays)
+
+    /** DEB-9684 (FR-1) — test seam only: the clock the day turns on (epoch ms); the cache's own TTL clock is untouched. */
+    internal var dayClockMs: () -> Long = { nowMs() }
+    private fun currentDay(): HomeDay = HomeDay.of(dayClockMs(), dev.jellystructure.cron.ScheduleZone.resolve(configStore.current.general.timezone))
 
     // Phase R86-A: stale-while-revalidate home feed cache per Jellyfin user.
     // Key = jellyfinUserId; invalidated on a card-relevant library write (feedVersion — Phase 204;
@@ -117,7 +123,7 @@ class HomeFeedService(
     // Phase 229 (FR-229-3) — [continueStamp] is the [ContinueListEntry.stamp] this feed read (0 = the
     // user had no list). A feed can never outlive the Continue list it was built from: a differing
     // stamp is a miss, which is what makes the background loop's work visible on Home at all.
-    private data class FeedEntry(val feed: HomeFeed, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long, val collVer: Long)
+    private data class FeedEntry(val feed: HomeFeed, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long, val collVer: Long, val dayNumber: Long)
     // Phase 294 (FR-294-2) — this and the three caches below are read and written by concurrent requests (Home right
     // after a sign-in among them): LockedMaps, not HashMaps.
     private val feedCache = dev.jellystructure.ops.LockedMap<String, FeedEntry>()
@@ -163,7 +169,7 @@ class HomeFeedService(
     // Phase 206 (FR-206-4) — [buildChannelContent]'s own cache, per (user, channelId), same TTL and
     // invalidation signal as [feedCache]. A viewer moving between channels pays for one build per
     // channel, not one per navigation.
-    private data class ChannelContentEntry(val heroes: List<Hero>, val rows: List<Row>, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long, val collVer: Long)
+    private data class ChannelContentEntry(val heroes: List<Hero>, val rows: List<Row>, val builtAt: Long, val feedVer: Long, val cfgHash: Int, val allowedHash: Int, val continueStamp: Long, val collVer: Long, val dayNumber: Long)
     private val channelContentCache = dev.jellystructure.ops.LockedMap<Pair<String, String>, ChannelContentEntry>()
 
     /**
@@ -180,7 +186,7 @@ class HomeFeedService(
     suspend fun getChannels(device: DeviceData): List<Channel> {
         val config = configService.getConfig(device.jellyfinUserId)
         val allItems = mediaStore.liveItems(device)
-        return channelRail(device, config, allItems, feedCtx(config))
+        return channelRail(device, config, allItems, feedCtx(config, device.jellyfinUserId))
     }
 
     /** Phase 206 (FR-206-3) — see the cache field's own doc. Same shape as [feedCache]'s own gate. */
@@ -207,7 +213,7 @@ class HomeFeedService(
         val userId = device.jellyfinUserId
         val feedVer = mediaStore.feedVersion
         val config = configService.getConfig(userId)
-        val ctx = feedCtx(config)
+        val ctx = feedCtx(config, userId)
         val cfgHash = config.hashCode()
         val allowedHash = (device.allowedLibraries.hashCode() * 31 + device.allowedTags.hashCode()) * 31 + device.blockedTags.hashCode()
         val now = nowMs()
@@ -215,7 +221,7 @@ class HomeFeedService(
         // Phase 229 — read BEFORE the build: a list that lands mid-build leaves this entry already stale.
         val contStamp = rowStamp(userId)
         val cachedStructural = feedCache[userId]?.takeIf {
-            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && (now - it.builtAt) < FEED_TTL_MS
+            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && it.dayNumber == ctx.day.number && (now - it.builtAt) < FEED_TTL_MS   // DEB-9684 (FR-2)
         }
 
         // Bug fix: these two used to run sequentially (build the whole feed — including its own live
@@ -226,7 +232,7 @@ class HomeFeedService(
         // change to it can't accidentally re-serialize onto feedDeferred's path.
         val feedDeferred = async {
             cachedStructural?.feed ?: buildHomeFeed(device, config, ctx).also {
-                feedCache[userId] = FeedEntry(it, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer)
+                feedCache[userId] = FeedEntry(it, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number)
             }
         }
         val playstateDeferred = async { PlaystateCache.get(userId) }
@@ -356,7 +362,7 @@ class HomeFeedService(
         val channelCfg = config.channels.find { it.id == channelId }
             ?: return HomeFeed(emptyList(), emptyList(), emptyList())
         val allItems = mediaStore.liveItems(device)
-        val ctx = feedCtx(config)
+        val ctx = feedCtx(config, device.jellyfinUserId)
         // Phase 206 (FR-206-2/FR-206-4) — both cached; channelContent builds this channel's heroes/rows
         // at most once per (user, channel, feedVersion, config, scope) instead of buildChannels (below,
         // via channelRail) building it again as a side effect of assembling the rail.
@@ -388,10 +394,10 @@ class HomeFeedService(
         val cacheKey = userId to channelCfg.id
         val contStamp = rowStamp(userId)  // Phase 229 (FR-229-3), Phase 269
         channelContentCache[cacheKey]?.takeIf {
-            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && (now - it.builtAt) < FEED_TTL_MS
+            it.feedVer == feedVer && it.cfgHash == cfgHash && it.allowedHash == allowedHash && it.continueStamp == contStamp && it.collVer == ctx.collVer && it.dayNumber == ctx.day.number && (now - it.builtAt) < FEED_TTL_MS
         }?.let { return it.heroes to it.rows }
         val (heroes, rows) = buildChannelContent(device, config, channelCfg, allItems, ctx)
-        channelContentCache[cacheKey] = ChannelContentEntry(heroes, rows, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer)
+        channelContentCache[cacheKey] = ChannelContentEntry(heroes, rows, now, feedVer, cfgHash, allowedHash, contStamp, ctx.collVer, ctx.day.number)
         return heroes to rows
     }
 
@@ -623,7 +629,12 @@ class HomeFeedService(
         }
 
         // ── Home / inherit-mode channel — unchanged behaviour (config.rows drives system + filter rows).
-        val enabledRows = config.rows.filter { it.enabled }.sortedBy { it.order }
+        // DEB-9684 (FR-9) — a row outside its yearly window is not served and is not a pool candidate. A system row has none (FR-12).
+        val today = ctx.day.date
+        val enabledRows = config.rows.filter { it.enabled && (it.kind == RowKind.CONTINUE || it.kind == RowKind.NEWLY_ADDED || it.kind == RowKind.RECOMMENDED ||
+            RowRotation.inWindow(it.window, today.month.ordinal + 1, today.day)) }.sortedBy { it.order }
+        val poolsById = config.rowPools.associateBy { it.id }
+        val poolsPlaced = HashSet<String>()
         val mergeNewly = config.mergeNewlyAdded
         // DEB-5003 (FR-3): one Newly Added list per layout, applied to every Newly Added row it produces.
         val newlyHide = newlyHideTagsOf(config)
@@ -663,7 +674,17 @@ class HomeFeedService(
                     if (cards.isNotEmpty()) result.add(Row(rowCfg.id, rowCfg.title ?: "Newly Added", RowKind.NEWLY_ADDED, cards))
                 }
 
-                RowKind.GENRE, RowKind.CUSTOM -> result.addAll(buildFilterRows(rowCfg, all, ctx, channelFilter))
+                RowKind.GENRE, RowKind.CUSTOM -> {
+                    val pool = rowCfg.pool?.let { poolsById[it] }
+                    if (pool == null) result.addAll(buildFilterRows(rowCfg, all, ctx, channelFilter))
+                    // DEB-9684 (FR-11) — the pool's picks are placed together at its lowest-`order` member; the other members take no position.
+                    else if (poolsPlaced.add(pool.id)) {
+                        val members = enabledRows.filter { it.pool == pool.id && (it.kind == RowKind.GENRE || it.kind == RowKind.CUSTOM) }
+                        val candidates = members.flatMap { buildFilterRows(it, all, ctx, channelFilter) }
+                            .filter { (it.seedTotalCount ?: it.items.size) >= pool.minTitles }
+                        result.addAll(RowRotation.poolPick(candidates, { it.id }, ctx.userId, pool, ctx.rotationDays, ctx.day.number))
+                    }
+                }
                 RowKind.RECOMMENDED -> buildRecommendedRow(rowCfg, device, all, channelFilter)?.let { result.add(it) }
             }
         }
@@ -765,7 +786,7 @@ class HomeFeedService(
         val visible = mediaStore.liveItems(device)
         val ch = channelId?.let { id -> config.channels.find { it.id == id } }
         val scoped = if (ch == null) visible else {
-            val ctx = feedCtx(config)
+            val ctx = feedCtx(config, device.jellyfinUserId)
             visible.filter { it.matchesChannel(ch, ctx) }
         }
         return service.servedFor(device, scoped)
@@ -786,11 +807,12 @@ class HomeFeedService(
     /** Phase 225 (FR-225-2) — every row is lined up HERE and nowhere else, through the shared [RowOrder]
      *  (the admin editor previews with the same function). [rowCfg] null = a system row: today's order,
      *  30 titles (FR-225-7). Pins compare on the id the served card carries (`jellyfinId ?: id`). */
-    private fun orderRow(items: List<MediaItem>, rowCfg: RowConfig?): List<MediaItem> = RowOrder.resolve(
+    private fun orderRow(items: List<MediaItem>, rowCfg: RowConfig?, ctx: FeedCtx? = null): List<MediaItem> = RowOrder.resolve(
         items, rowCfg?.sort, rowCfg?.pinned.orEmpty(), rowCfg?.limit,
         id = { it.jellyfinId ?: it.id }, added = { it.recencyKey() }, year = { it.year }, title = { it.title }, sortName = { it.sortName },
         size = { it.sizeBytes() },   // Phase 268
         rating = { it.ratingScore(DEFAULT_MIN_VOTES) },   // DEB-2837 (FR-4)
+        rotatingSeed = if (rowCfg != null && ctx != null) RowRotation.rotatingSeed(ctx.userId, rowCfg.id, RowRotation.period(ctx.day.number, ctx.rotationDays)) else null,   // DEB-9684 (FR-10)
     )
 
     /** R143: build one GENRE or CUSTOM filter row from [all] (already channel-scoped in channel context).
@@ -801,7 +823,7 @@ class HomeFeedService(
         RowKind.GENRE -> {
             val matched = all.filter { matchesConfiguredRow(it, rowCfg, ctx, configStore.current.metadata.ageRatingCascade) }
             val cards = matched
-                .let { orderRow(it, rowCfg) }
+                .let { orderRow(it, rowCfg, ctx) }
                 .mapNotNull { it.toMediaCardOrNull() }
                 .distinctBy { it.id }
             if (cards.isEmpty()) emptyList() else {
@@ -835,7 +857,7 @@ class HomeFeedService(
             if (rowCfg.splitBy == RowOrder.SPLIT_FRANCHISE) franchiseRows(rowCfg, filtered, seed, rowCfg.mediaKind ?: channelFilter?.mediaKind)
             else {
                 val cards = filtered
-                    .let { orderRow(it, rowCfg) }
+                    .let { orderRow(it, rowCfg, ctx) }
                     .mapNotNull { it.toMediaCardOrNull() }
                     .distinctBy { it.id }
                 if (cards.isEmpty()) emptyList() else listOf(Row(
@@ -881,7 +903,7 @@ class HomeFeedService(
         val config = configService.getConfig(device.jellyfinUserId)
         val channelCfg = channelId?.let { id -> config.channels.find { it.id == id } }
         val scoped = if (channelCfg != null) {
-            val ctx = feedCtx(config)
+            val ctx = feedCtx(config, device.jellyfinUserId)
             canonical.filter { it.mediaItem.matchesChannel(channelCfg, ctx) }
         } else canonical
         // DEB-1264 (FR-5): the list FR-3 picks for this page — a Custom collection's own, otherwise Home's first Continue row.

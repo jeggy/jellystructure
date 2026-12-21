@@ -9,7 +9,9 @@ import dev.jellystructure.model.recencyKey
 import dev.jellystructure.shared.tv.DEFAULT_MIN_VOTES
 import dev.jellystructure.shared.tv.RowConfig
 import dev.jellystructure.shared.tv.RowOrder
+import dev.jellystructure.shared.tv.RowPool
 import dev.jellystructure.shared.tv.RowSort
+import dev.jellystructure.shared.tv.RowWindow
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +28,8 @@ import org.w3c.dom.events.Event
  * what the admin arranges is what the TV shows. Everything is said in words — never "asc"/"desc".
  * State lives here; [Workbench] only opens it, feeds it the row's current matches, and reads the result.
  */
-data class WbOrderResult(val sort: RowSort?, val pinned: List<String>, val limit: Int?, val splitBy: String? = null)
+data class WbOrderResult(val sort: RowSort?, val pinned: List<String>, val limit: Int?, val splitBy: String? = null,
+                         val pool: String? = null, val window: RowWindow? = null)
 
 private var ordActive = false
 private var ordBy = "added"
@@ -41,6 +44,12 @@ private var ordDragId: String? = null
 private var ordSplit = false                      // DEB-2837 (FR-6.6) — "One row per franchise"
 private var ordFilmsPossible = true               // the row's Include (with the collection's) can hold films
 private var ordScope: CoroutineScope? = null
+// DEB-9684 (FR-9, FR-11) — Home rows only: the pools on offer (null = a collection's row, which offers neither), the row's pool and its yearly window.
+private var ordPools: List<RowPool>? = null
+private var ordPool: String? = null
+private var ordFrom = ""
+private var ordTo = ""
+private var ordRotationDays = 3
 // DEB-6225 (FR-225-9) — what a stale pin is: its catalogue entry by id, null = gone from the library altogether.
 // A stale pin is by definition not among [ordMatches], so the editor asks the catalogue once per id (the media
 // route takes a Jellyfin id) and a re-render never asks again.
@@ -48,14 +57,18 @@ private val ordStaleItems = mutableMapOf<String, MediaItem?>()
 private val ordStaleAsked = mutableSetOf<String>()
 
 private fun idOf(m: MediaItem) = m.jellyfinId ?: m.id
-private fun words() = RowOrder.directionWords(ordBy, ordDesc)
-private fun keyLabel(by: String) = when (by) { "title" -> "Title"; "year" -> "Release year"; "size" -> "Size"; "rating" -> "Rating"; else -> "Date added" }
+/** DEB-9684 (FR-12) — the keys on offer: `rotating` is for Home rows, and the server rejects it on a collection's row. */
+private fun keysOnOffer() = RowOrder.KEYS.filter { it != RowOrder.SORT_ROTATING || ordScopeName == null }
+private fun words() = RowOrder.directionWords(ordBy, ordDesc, ordRotationDays)
+private fun keyLabel(by: String) = when (by) { "title" -> "Title"; "year" -> "Release year"; "size" -> "Size"; "rating" -> "Rating"; RowOrder.SORT_ROTATING -> "Rotates"; else -> "Date added" }
 
-internal fun wbOrderOpen(row: RowConfig?, collectionName: String?, scope: CoroutineScope? = null) {
+internal fun wbOrderOpen(row: RowConfig?, collectionName: String?, scope: CoroutineScope? = null, pools: List<RowPool>? = null, rotationDays: Int = 3) {
     ordActive = row != null
+    ordPools = pools; ordRotationDays = rotationDays
+    ordPool = row?.pool?.takeIf { p -> pools?.any { it.id == p } == true }; ordFrom = row?.window?.from.orEmpty(); ordTo = row?.window?.to.orEmpty()
     ordScope = scope; ordStaleItems.clear(); ordStaleAsked.clear()
     val s = row?.sort ?: RowSort()
-    ordBy = s.by.takeIf { it in RowOrder.KEYS } ?: "added"; ordDesc = s.descending
+    ordBy = s.by.takeIf { it in RowOrder.KEYS && (it != RowOrder.SORT_ROTATING || collectionName == null) } ?: "added"; ordDesc = s.descending
     ordPins = row?.pinned.orEmpty().distinct().toMutableList()
     ordHand = ordPins.isNotEmpty()
     ordLimit = RowOrder.effectiveLimit(row?.limit)
@@ -73,9 +86,11 @@ internal fun wbOrderActive() = ordActive
  *  first* with nothing picked saves as the plain key. */
 fun workbenchOrderResult(): WbOrderResult {
     // DEB-2837 (FR-6.4) — a split row is always in release order: no sort and no hand-picks are saved for it.
-    if (ordSplit) return WbOrderResult(null, emptyList(), ordLimit.takeIf { it != RowOrder.DEFAULT_LIMIT }, RowOrder.SPLIT_FRANCHISE)
+    val window = if (ordPools == null || (ordFrom.isBlank() && ordTo.isBlank())) null else RowWindow(ordFrom.trim(), ordTo.trim())
+    val pool = ordPool.takeIf { ordPools != null }
+    if (ordSplit) return WbOrderResult(null, emptyList(), ordLimit.takeIf { it != RowOrder.DEFAULT_LIMIT }, RowOrder.SPLIT_FRANCHISE, pool, window)
     val sort = RowSort(ordBy, ordDesc).takeIf { it != RowSort() }
-    return WbOrderResult(sort, if (ordHand) ordPins.toList() else emptyList(), ordLimit.takeIf { it != RowOrder.DEFAULT_LIMIT })
+    return WbOrderResult(sort, if (ordHand) ordPins.toList() else emptyList(), ordLimit.takeIf { it != RowOrder.DEFAULT_LIMIT }, null, pool, window)
 }
 
 internal fun wbOrderSetMatches(items: List<MediaItem>) { ordMatches = items; wbOrderRender() }
@@ -138,7 +153,7 @@ internal fun wbOrderRender() {
     val atCeiling = ordPins.size >= ordLimit
     fun seg(sel: String, extraHand: Boolean) = buildString {
         append("""<span class="seg">""")
-        for (k in RowOrder.KEYS) append("""<span class="${if (!ordHand && ordBy == k && !extraHand || extraHand && ordBy == k) "on" else ""}" data-$sel="$k">${keyLabel(k)}</span>""")
+        for (k in keysOnOffer()) append("""<span class="${if (!ordHand && ordBy == k && !extraHand || extraHand && ordBy == k) "on" else ""}" data-$sel="$k">${keyLabel(k)}</span>""")
         if (!extraHand) append("""<span class="${if (ordHand) "on" else ""}" data-$sel="hand">Hand-picked first</span>""")
         append("</span>")
     }
@@ -172,12 +187,19 @@ internal fun wbOrderRender() {
         for (id in stale) staleNote(id)?.let { append(it) }
     }
     val splitSwitch = if (!ordFilmsPossible) "" else """<label class="wbo-split"><input type="checkbox" id="wbo-split"${if (ordSplit) " checked" else ""}> <b>One row per franchise</b> <span class="tiny muted">Each film series gets its own row, in release order.</span></label>"""
+    // DEB-9684 (FR-9, FR-11) — Home rows only: which pool the row rotates in, and the dates it shows between each year.
+    val rotation = ordPools?.let { pools ->
+        val opts = """<option value=""${if (ordPool == null) " selected" else ""}>none</option>""" + pools.joinToString("") { """<option value="${it.id.esc()}"${if (ordPool == it.id) " selected" else ""}>${it.name.ifBlank { it.id }.esc()}</option>""" }
+        """<div class="wbo-rot" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="tiny muted">Rotates in</span><select id="wbo-pool">$opts</select>
+          <span class="tiny muted">Show between</span><input id="wbo-from" class="input" placeholder="MM-DD" maxlength="5" value="${ordFrom.esc()}" style="width:84px"><span class="tiny muted">and</span><input id="wbo-to" class="input" placeholder="MM-DD" maxlength="5" value="${ordTo.esc()}" style="width:84px"><span class="tiny muted">every year</span></div>"""
+    }.orEmpty()
     host.innerHTML = """
       <div class="wbo">
+        $rotation
         $splitSwitch
         <div class="wbo-head"><b>Order</b>
           ${if (ordSplit) """<span class="tiny muted">Each franchise in release order, newest franchise first</span>""" else seg("by", false)}
-          ${if (ordHand || ordSplit) "" else """<button class="btn sm ghost" id="wbo-dir" type="button">${words()}</button>"""}
+          ${if (ordHand || ordSplit || ordBy == RowOrder.SORT_ROTATING) "" else """<button class="btn sm ghost" id="wbo-dir" type="button">${words()}</button>"""}
           <span class="spacer"></span>
           <span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap"><span class="tiny muted">Show</span><span class="wbo-step"><b id="wbo-dec" class="${if (ordLimit <= maxOf(RowOrder.MIN_LIMIT, ordPins.size)) "off" else ""}">−</b><span id="wbo-limit">$ordLimit</span><b id="wbo-inc" class="${if (ordLimit >= RowOrder.DEFAULT_LIMIT) "off" else ""}">+</b></span><span class="tiny muted">titles</span></span>
         </div>
@@ -230,6 +252,9 @@ private fun pin(id: String, at: Int? = null) {
 }
 
 private fun wbOrderWire() {
+    (document.getElementById("wbo-pool") as? org.w3c.dom.HTMLSelectElement)?.addEventListener("change") { e -> ordPool = (e.target as? org.w3c.dom.HTMLSelectElement)?.value?.ifBlank { null } }
+    (document.getElementById("wbo-from") as? HTMLInputElement)?.addEventListener("input") { e -> ordFrom = (e.target as? HTMLInputElement)?.value.orEmpty() }
+    (document.getElementById("wbo-to") as? HTMLInputElement)?.addEventListener("input") { e -> ordTo = (e.target as? HTMLInputElement)?.value.orEmpty() }
     (document.getElementById("wbo-split") as? HTMLInputElement)?.addEventListener("change") { e ->
         ordSplit = (e.target as? HTMLInputElement)?.checked == true
         wbOrderRender()

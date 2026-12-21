@@ -15,7 +15,8 @@ object RowOrder {
     const val DEFAULT_LIMIT = 30
     const val MIN_LIMIT = 3
     const val SPLIT_FRANCHISE = "franchise"   // DEB-2837 (FR-6.1) — RowConfig.splitBy's only value
-    val KEYS = listOf("added", "title", "year", "size", "rating")   // Phase 268 (FR-268-6) — size; DEB-2837 (FR-4) — rating
+    const val SORT_ROTATING = "rotating"   // DEB-9684 (FR-10) — a fresh order each rotation period for each viewer
+    val KEYS = listOf("added", "title", "year", "size", "rating", SORT_ROTATING)   // Phase 268 (FR-268-6) — size; DEB-2837 (FR-4) — rating
 
     fun effectiveLimit(limit: Int?): Int = limit?.takeIf { it in MIN_LIMIT..DEFAULT_LIMIT } ?: DEFAULT_LIMIT
 
@@ -31,7 +32,8 @@ object RowOrder {
         sortName: (T) -> String?,
         size: (T) -> Long? = { null },   // Phase 268 — the title's size on disk (its `sizeBytes()`)
         rating: (T) -> Double? = { null },   // DEB-2837 (FR-4) — the title's `ratingScore()`
-    ): List<T> = resolveAll(matches, sort, pinned, id, added, year, title, sortName, size, rating).take(effectiveLimit(limit))
+        rotatingSeed: String? = null,   // DEB-9684 (FR-10) — [RowRotation.rotatingSeed]; read by the `rotating` key only
+    ): List<T> = resolveAll(matches, sort, pinned, id, added, year, title, sortName, size, rating, rotatingSeed).take(effectiveLimit(limit))
 
     /** The whole match set in the row's order, UNCAPPED — what the editor previews and picks from, and what
      *  [resolve] takes its first `limit` of. */
@@ -46,6 +48,7 @@ object RowOrder {
         sortName: (T) -> String?,
         size: (T) -> Long? = { null },
         rating: (T) -> Double? = { null },
+        rotatingSeed: String? = null,
     ): List<T> {
         val name: (T) -> String = { (sortName(it)?.takeIf { s -> s.isNotBlank() } ?: title(it)).lowercase() }
         val comparator: Comparator<T> = when {
@@ -60,6 +63,9 @@ object RowOrder {
             sort.by == "rating" -> compareBy<T> { rating(it) == null }
                 .then(Comparator { a, b -> val x = rating(a) ?: 0.0; val y = rating(b) ?: 0.0; if (sort.descending) y.compareTo(x) else x.compareTo(y) })
                 .thenBy { name(it) }
+            // DEB-9684 (FR-10) — FNV(user | row | period | item), `descending` ignored. Without a seed (no viewer) it is today's order.
+            sort.by == SORT_ROTATING && rotatingSeed != null -> compareBy<T> { RowRotation.fnv(rotatingSeed, id(it) ?: "") }.thenBy { name(it) }
+            sort.by == SORT_ROTATING -> compareByDescending<T> { added(it) }.thenBy { name(it) }
             else -> (if (sort.descending) compareByDescending<T> { added(it) } else compareBy<T> { added(it) }).thenBy { name(it) }
         }
         if (pinned.isEmpty()) return matches.sortedWith(comparator)
@@ -78,6 +84,7 @@ object RowOrder {
             if (it != SPLIT_FRANCHISE || system) return "Row '${row.title ?: row.id}': " +
                 if (system) "a system row cannot be split into one row per franchise." else "split_by must be \"$SPLIT_FRANCHISE\" or absent."
         }
+        RowRotation.problem(row, null)?.takeIf { row.kind == RowKind.CONTINUE || row.kind == RowKind.NEWLY_ADDED || row.kind == RowKind.RECOMMENDED }?.let { return it }   // DEB-9684 (FR-12)
         val touched = row.sort != null || row.pinned.isNotEmpty() || row.limit != null
         if (!touched) return null
         val label = row.title ?: row.id
@@ -89,25 +96,26 @@ object RowOrder {
     }
 
     /** The order in words — never "asc"/"desc" (FR-225-9/10). */
-    fun directionWords(by: String, descending: Boolean): String = when (by) {
+    fun directionWords(by: String, descending: Boolean, rotationDays: Int = 3): String = when (by) {
         "title" -> if (descending) "Z → A" else "A → Z"
         "year" -> if (descending) "newest release first" else "oldest release first"
         "size" -> if (descending) "largest first" else "smallest first"
         "rating" -> if (descending) "best-rated first" else "lowest-rated first"
+        SORT_ROTATING -> if (rotationDays == 7) "a new order every week" else "a new order every $rotationDays days"
         else -> if (descending) "newest first" else "oldest first"
     }
 
     /** FR-225-10 — the row-list suffix; empty for the default order and count. */
-    fun summary(row: RowConfig): String {
+    fun summary(row: RowConfig, rotationDays: Int = 3): String {
         // DEB-2837 (FR-6.6) — a split row has no sort or hand-picks to describe; the franchise count is added by the caller.
         if (row.splitBy == SPLIT_FRANCHISE) return listOf("One row per franchise", row.limit?.takeIf { it != DEFAULT_LIMIT }?.let { "shows $it" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
         val sort = row.sort ?: RowSort()
         val pins = row.pinned.distinct().size
         val order = when {
-            pins > 0 -> "$pins hand-picked, then " + (if (sort.by == "title") "title " else "") + directionWords(sort.by, sort.descending)
+            pins > 0 -> "$pins hand-picked, then " + (if (sort.by == "title") "title " else "") + directionWords(sort.by, sort.descending, rotationDays)
             sort == RowSort() -> ""
-            sort.by == "title" -> "title " + directionWords(sort.by, sort.descending)
-            else -> directionWords(sort.by, sort.descending)
+            sort.by == "title" -> "title " + directionWords(sort.by, sort.descending, rotationDays)
+            else -> directionWords(sort.by, sort.descending, rotationDays)
         }
         val shows = row.limit?.takeIf { it != DEFAULT_LIMIT }?.let { "shows $it" }.orEmpty()
         return listOf(order, shows).filter { it.isNotEmpty() }.joinToString(" · ")

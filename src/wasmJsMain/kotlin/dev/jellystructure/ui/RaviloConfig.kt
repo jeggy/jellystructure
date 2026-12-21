@@ -1148,7 +1148,7 @@ private fun openChannelEditorPage(container: Element, scope: CoroutineScope, idx
         }
         val eq = r.effectiveQuery()
         val condSrc = (if (eq.isLive()) groupSummary(eq.toWbGroup(), top = true) else "No filter — shows all media") +
-            dev.jellystructure.shared.tv.RowOrder.summary(r).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()   // DEB-2837 (FR-6.6)
+            dev.jellystructure.shared.tv.RowOrder.summary(r, 3).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()   // DEB-2837 (FR-6.6)
         val name = r.title?.takeIf { it.isNotBlank() } ?: "Custom row"
         return """<div class="cfg-row" draggable="true" data-chrow-i="$pos" style="margin-bottom:6px">$grabHtml<div style="flex:1;min-width:0"><input class="input input-fs84" style="width:100%;max-width:220px;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-ch-title="$i"><div class="src" style="margin-top:3px">${condSrc.htmlEsc()}${franchiseCountSlot(r)}</div></div><button class="btn sm ghost" data-row-ch-edit="$i" style="white-space:nowrap">Edit filter</button><button class="btn sm ghost btn-ico" data-row-ch-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
     }
@@ -2035,6 +2035,35 @@ private fun syncHideTagsOff(sect: Element) {
     }
 }
 
+private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+private fun monthDayWords(md: String): String? = dev.jellystructure.shared.tv.RowRotation.monthDay(md)?.let { "${MONTHS[it / 100 - 1]} ${it % 100}" }
+
+/** DEB-9684 (FR-9, FR-11) — a Home row's yearly window and pool, in words, for its summary line (`· Dec 1 – Dec 31 · in Genres`). */
+private fun rotationWords(r: RowConfig): String {
+    val window = r.window?.let { w -> val a = monthDayWords(w.from); val b = monthDayWords(w.to); if (a != null && b != null) "$a – $b" else null }
+    val pool = r.pool?.let { id -> currentConfig.rowPools.firstOrNull { it.id == id } }?.let { "in ${it.name.ifBlank { it.id }}" }
+    return listOfNotNull(window, pool).joinToString(" · ").let { if (it.isEmpty()) "" else " · $it" }
+}
+
+/** DEB-9684 (FR-1, FR-11) — the Home rows header's rotation period and pool list. A pool's period is *layout*, 3 days or a week. */
+private fun rotationHeaderHtml(): String {
+    val days = currentConfig.rotationDays
+    val pools = currentConfig.rowPools.mapIndexed { i, p ->
+        fun opt(v: Int?, label: String) = """<option value="${v ?: ""}"${if (p.everyDays == v) " selected" else ""}>$label</option>"""
+        """<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><input class="input input-fs84" data-pool-name="$i" value="${p.name.htmlEsc()}" placeholder="Pool name" style="width:150px">
+          <span class="tiny muted">Show</span><input class="input input-fs84" type="number" min="1" max="10" data-pool-shows="$i" value="${p.shows}" style="width:60px">
+          <span class="tiny muted">at least</span><input class="input input-fs84" type="number" min="1" max="30" data-pool-min="$i" value="${p.minTitles}" style="width:64px"><span class="tiny muted">titles, every</span>
+          <select data-pool-every="$i">${opt(null, "layout")}${opt(3, "3 days")}${opt(7, "week")}</select>
+          <button class="btn sm ghost btn-ico" data-pool-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
+    }.joinToString("")
+    return """<div class="box flat" style="border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px">
+      <label style="display:flex;align-items:center;gap:10px;font-size:.9rem"><b>Rotating rows change</b>
+        <select id="rotation-days"><option value="3"${if (days == 3) " selected" else ""}>every 3 days</option><option value="7"${if (days == 7) " selected" else ""}>every week</option></select></label>
+      <div class="tiny muted" style="margin-top:3px">Rows in a pool show a few at a time, a different few each period, and rows sorted <i>Rotates</i> get a new order each period. Each viewer gets their own mix.</div>
+      $pools
+      <button id="pool-add" class="btn sm ghost" style="margin-top:8px">+ Add pool</button></div>"""
+}
+
 private fun renderRows(container: Element) {
     val sect = container.querySelector("#sect-rows") ?: return
     val merging = currentConfig.mergeNewlyAdded
@@ -2086,7 +2115,7 @@ private fun renderRows(container: Element) {
             val badgeLabel = if (r.kind == RowKind.GENRE) "genre" else "filter"
             val eq = r.effectiveQuery()
             // Phase 225 (FR-225-10) — the order in words, appended only when it differs from the default.
-            val orderWords = dev.jellystructure.shared.tv.RowOrder.summary(r).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
+            val orderWords = (dev.jellystructure.shared.tv.RowOrder.summary(r, currentConfig.rotationDays) + rotationWords(r)).takeIf { it.isNotEmpty() }?.let { " · $it".replace(" ·  · ", " · ") }.orEmpty()   // DEB-9684 (FR-9, FR-10)
             val condSrc = (if (eq.isLive()) groupSummary(eq.toWbGroup(), top = true) else "No filter — shows all media") + orderWords
             val name = r.title?.takeIf { it.isNotBlank() } ?: "Custom row"
             """<div class="cfg-row" draggable="true" data-row-i="$i" style="${rowOpacity}transition:opacity .2s"><span class="grab" style="cursor:grab;user-select:none;flex-shrink:0">&#x2807;</span><span class="badge info" style="flex:none;font-size:.65rem">$badgeLabel</span><div style="flex:1;min-width:0"><input class="input input-fs84" style="width:100%;max-width:200px;padding:3px 8px;height:auto" placeholder="Row title" value="${name.htmlEsc()}" data-row-title="$i"><div class="src" style="margin-top:3px">${condSrc.htmlEsc()}${franchiseCountSlot(r)}</div></div><button class="btn sm ghost" data-row-edit="$i" style="white-space:nowrap">Edit filter</button>$toggleHtml<button class="btn sm ghost btn-ico" data-row-del="$i" style="color:var(--bad)">&#x2715;</button></div>"""
@@ -2104,6 +2133,7 @@ private fun renderRows(container: Element) {
                 <div class="tiny muted" style="margin-top:3px">ON: one "Newly Added" row for all media. OFF: separate "Movies — Newly Added" and "Series — Newly Added" rows. Applies to Home and to collections set to "Same as Home"; each collection can override this in its own editor.</div></div>
             </label>
           </div>
+          ${rotationHeaderHtml()}
           <div id="row-list">$rows</div>
           <button id="row-add" class="btn sm ghost" style="margin-top:6px">+ Add row</button>
           ${if (currentConfig.rows.none { it.kind == RowKind.RECOMMENDED }) """<button id="row-add-rec" class="btn sm ghost" style="margin-top:6px" title="Each viewer's own list, built in the background from what they watch">+ Recommended for you</button>""" else ""}
@@ -2145,6 +2175,40 @@ private fun renderRows(container: Element) {
         val checked = (sect.querySelector("#merge-newly-added") as? HTMLInputElement)?.checked ?: false
         structural(container, { currentConfig = currentConfig.copy(mergeNewlyAdded = checked) }, ::renderRows)
     }
+    // DEB-9684 (FR-1, FR-11) — the rotation period and the pools ride the unsaved layout like any other edit.
+    sect.querySelector("#rotation-days")?.addEventListener("change") { _ ->
+        val v = (sect.querySelector("#rotation-days") as? HTMLSelectElement)?.value?.toIntOrNull() ?: 3
+        structural(container, { currentConfig = currentConfig.copy(rotationDays = v) }, ::renderRows)
+    }
+    sect.querySelector("#pool-add")?.addEventListener("click") { _ ->
+        structural(container, { currentConfig = currentConfig.copy(rowPools = currentConfig.rowPools + dev.jellystructure.shared.tv.RowPool(id = genId("pool"), name = "Pool ${currentConfig.rowPools.size + 1}")) }, ::renderRows)
+    }
+    fun editPool(attr: String, change: (dev.jellystructure.shared.tv.RowPool, String) -> dev.jellystructure.shared.tv.RowPool, rerender: Boolean = false) {
+        val els = sect.querySelectorAll("[$attr]")
+        for (k in 0 until els.length) {
+            val el = els.item(k) as? HTMLElement ?: continue
+            val i = el.getAttribute(attr)?.toIntOrNull() ?: continue
+            el.addEventListener(if (el is HTMLSelectElement) "change" else "input") { _ ->
+                val v = (el as? HTMLInputElement)?.value ?: (el as? HTMLSelectElement)?.value ?: ""
+                val next = currentConfig.rowPools.mapIndexed { j, p -> if (j == i) change(p, v) else p }
+                if (rerender) structural(container, { currentConfig = currentConfig.copy(rowPools = next) }, ::renderRows) else currentConfig = currentConfig.copy(rowPools = next)
+            }
+        }
+    }
+    editPool("data-pool-name", { p, v -> p.copy(name = v) })
+    editPool("data-pool-shows", { p, v -> p.copy(shows = v.toIntOrNull() ?: p.shows) })
+    editPool("data-pool-min", { p, v -> p.copy(minTitles = v.toIntOrNull() ?: p.minTitles) })
+    editPool("data-pool-every", { p, v -> p.copy(everyDays = v.toIntOrNull()) })
+    val poolDels = sect.querySelectorAll("[data-pool-del]")
+    for (k in 0 until poolDels.length) {
+        val el = poolDels.item(k) as? HTMLElement ?: continue
+        el.addEventListener("click") { _ ->
+            val i = el.getAttribute("data-pool-del")?.toIntOrNull() ?: return@addEventListener
+            val gone = currentConfig.rowPools.getOrNull(i)?.id
+            // FR-12 — a pool deleted here clears `pool` from its members in the same save.
+            structural(container, { currentConfig = currentConfig.copy(rowPools = currentConfig.rowPools.filterIndexed { j, _ -> j != i }, rows = currentConfig.rows.map { if (it.pool == gone) it.copy(pool = null) else it }) }, ::renderRows)
+        }
+    }
     // Phase 269 (FR-269-1) — the Recommended row: no workbench, it takes no conditions, sort or hand-picks.
     sect.querySelector("#row-add-rec")?.addEventListener("click") { _ ->
         structural(container, {
@@ -2156,12 +2220,13 @@ private fun renderRows(container: Element) {
         val scope = rcScope ?: return@addEventListener
         openWorkbench(scope, "New content row", viewer = currentUserId, applyLabel = "Add row",
             orderRow = RowConfig(id = "", kind = RowKind.CUSTOM),   // Phase 225
+            orderPools = currentConfig.rowPools, orderRotationDays = currentConfig.rotationDays,
             onApply = { query, include ->
                 val label = wbDefaultName(query) ?: "Custom row"
                 val mediaKind = when (include) { "movies" -> "MOVIE"; "series" -> "SERIES"; "musicvideos" -> "MUSIC_VIDEO"; else -> null }
                 structural(container, {
                     currentConfig = currentConfig.copy(rows = currentConfig.rows +
-                        workbenchOrderResult().let { o -> RowConfig(id = genId("row"), kind = RowKind.CUSTOM, title = label, mediaKind = mediaKind, query = query, sort = o.sort, pinned = o.pinned, limit = o.limit, splitBy = o.splitBy) })
+                        workbenchOrderResult().let { o -> RowConfig(id = genId("row"), kind = RowKind.CUSTOM, title = label, mediaKind = mediaKind, query = query, sort = o.sort, pinned = o.pinned, limit = o.limit, splitBy = o.splitBy, pool = o.pool, window = o.window) })
                 }, ::renderRows)
             })
     }
@@ -2198,11 +2263,12 @@ private fun renderRows(container: Element) {
             openWorkbench(scope, "Edit row — ${(r.title ?: "custom row")}", viewer = currentUserId,
                 initialQuery = r.effectiveQuery(), initialInclude = include, applyLabel = "Update row",
                 orderRow = r,   // Phase 225
+                orderPools = currentConfig.rowPools, orderRotationDays = currentConfig.rotationDays,
                 onApply = { query, inc ->
                     val mediaKind = when (inc) { "movies" -> "MOVIE"; "series" -> "SERIES"; "musicvideos" -> "MUSIC_VIDEO"; else -> null }
                     structural(container, {
                         currentConfig = currentConfig.copy(rows = currentConfig.rows.map {
-                            if (it.id == rowId) workbenchOrderResult().let { o -> it.copy(kind = RowKind.CUSTOM, query = query, mediaKind = mediaKind, sort = o.sort, pinned = o.pinned, limit = o.limit, splitBy = o.splitBy) } else it
+                            if (it.id == rowId) workbenchOrderResult().let { o -> it.copy(kind = RowKind.CUSTOM, query = query, mediaKind = mediaKind, sort = o.sort, pinned = o.pinned, limit = o.limit, splitBy = o.splitBy, pool = o.pool, window = o.window) } else it
                         })
                     }, ::renderRows)
                 })
@@ -3148,6 +3214,7 @@ private fun collectConfig(container: Element) {
         channels = channels,
         rows = rows,
         mergeNewlyAdded = mergeNewlyAdded,
+        rowPools = currentConfig.rowPools, rotationDays = currentConfig.rotationDays,   // DEB-9684 — edited in place by the Home rows header
         defaultSkin = defaultSkin,
         defaultTheme = defaultTheme,
         defaultThemeFollow = defaultThemeFollow,

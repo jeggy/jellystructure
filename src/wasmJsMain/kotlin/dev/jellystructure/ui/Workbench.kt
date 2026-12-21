@@ -321,6 +321,9 @@ fun openWorkbench(
     // DEB-2847 (FR-172-4): the owning collection's Include (the same strings as [initialInclude]); a row editor
     // inside it counts with that kind ANDed onto its own.
     baseInclude: String = "all",
+    // DEB-9684 (FR-11) — a Home row passes the layout's pools and rotation period; a collection's row passes none and is offered neither pools nor dates.
+    orderPools: List<dev.jellystructure.shared.tv.RowPool>? = null,
+    orderRotationDays: Int = 3,
 ) {
     wbScope = scope
     wbTitle = title
@@ -332,7 +335,7 @@ fun openWorkbench(
     wbBaseRoot = baseQuery?.toWbGroup()
     wbLockedCount = null
     wbRowsContext = rowsContext
-    wbOrderOpen(orderRow, orderCollectionName, scope)
+    wbOrderOpen(orderRow, orderCollectionName, scope, orderPools, orderRotationDays)
     wbApplyLabel = applyLabel
     wbOnApply = onApply
     wbChannelMode = channelMode

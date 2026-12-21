@@ -94,7 +94,7 @@ class RowOrderTest {
     @Test fun handPicksStillComeFirstUnderTheRatingKey() = assertEquals(listOf("none", "hi2", "hi", "lo"), byRating(true, rated, pinned = listOf("none")))
 
     @Test fun ratingIsAKeyWithItsWordsAndTheOtherKeysAreUnmoved() {
-        assertEquals(listOf("added", "title", "year", "size", "rating"), RowOrder.KEYS)
+        assertEquals(listOf("added", "title", "year", "size", "rating", "rotating"), RowOrder.KEYS)
         assertEquals("best-rated first", RowOrder.directionWords("rating", true)); assertEquals("lowest-rated first", RowOrder.directionWords("rating", false))
         assertEquals("best-rated first", RowOrder.summary(row(sort = RowSort("rating", true))))
         assertNull(RowOrder.problem(row(sort = RowSort("rating", true))))
