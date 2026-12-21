@@ -556,6 +556,8 @@ Everything else is already measured in software: the clock offset and rate (FR-5
   with the platform's mixer and post-processing delay already counted. Cast's own speaker groups play in sync across
   models only because of this. Slice 7 confirms it in Chromium's `chromecast/media` source and records the file
   under its *as built*.
+  **Slice 7, 2026-12-21: the source does not confirm it.** The reported time is the last buffer handed to the mixer,
+  with the delay kept beside it. See *Slice 7 as built*; FR-16's formula is not built until that is answered.
 - **So the delay that matters is −P.** At today's default of 0, the sound runs **ahead** of the picture by P. Sound
   that comes early is the direction a viewer notices.
 
@@ -646,6 +648,82 @@ offset across the move to the group.
 - **What software cannot prove:** P itself, the number of ms the panel adds. FR-16's 20 ms aim and its 100 ms
   margin cover it, the viewer's Audio delay corrects it, and FR-17 learns from those corrections. A one-off
   acoustic recording would settle P exactly. It is not part of this plan.
+
+## Slice 7 as built (2026-12-21, DEB-9813)
+
+What slice 7 found and settled. FR-15 and FR-18 are built. **FR-16's formula is not**: assumption A does not hold in
+the source it was to be confirmed in, so the automatic delay is still 0 and the viewer's Audio delay is all there is,
+as slices 4 and 5 left it. Neither `SOUND: delay auto` nor a debug switch for it exists yet.
+
+- **Assumption A, as Chromium's source has it.** Read at tag `120.0.6099.0`; the same lines are in `90.0.4430.0`.
+  The `chromecast/media/cma` mixer backend has since left Chromium's `main`.
+  - A Cast receiver's `currentTime` is the timestamp of the **last buffer handed to the mixer**, not of the sample
+    being heard. `chromecast/media/cma/backend/audio_decoder_for_mixer.cc`: `GetCurrentPts()` returns `last_push_pts_`,
+    which `OnBufferDecoded()` sets just before `WritePcm()`.
+    `chromecast/media/cma/backend/media_pipeline_backend_for_mixer.cc` passes it on unchanged, and
+    `chromecast/media/cma/pipeline/media_pipeline_impl.cc` (`UpdateMediaTime()`, every 250 ms) hands it to the
+    renderer, where `media/mojo/clients/mojo_renderer.cc` interpolates between two of them. Nothing on that road
+    subtracts a delay.
+  - The delay assumption A took as counted is kept **beside** the time and never applied to it: `GetRenderingDelay()`
+    and `GetTimestampedPts()` in the same file. `chromecast/public/media/media_pipeline_backend.h` calls it *the
+    amount of data in the pipeline that have not been rendered yet*.
+  - It is not small: the decoder keeps the mixer's input queue filled to `kDefaultInputQueueMs = 200` (playback starts
+    at `kDefaultStartThresholdMs = 70`), and the mixer's own output comes after that.
+  - **So in this source R is 200 ms or more, not 0.** With a TV whose P is 70 ms and a delay of 0, the sound would
+    be about 130 ms *late*, not 70 ms early, and FR-16's −90 ms would make it about 220 ms late: past what a viewer
+    lets through. The sign of the default depends on R.
+  - What the source cannot say: a speaker's firmware is not this code. The queue's length is a build setting, and
+    a vendor backend can report the heard sample instead. One hint agrees with the source: the reports' ±10 ms of
+    noise looks like a position that moves one pushed audio buffer at a time. Only a measurement of R settles it.
+- **FR-15, the rate (`CastSyncClock`).**
+  - The position is the mean of the newest 150 reports (30 s), every one of them, carried at the rate.
+  - The rate is exactly 1.0 until a run of PLAYING is 30 s long. After that it is the slope of up to 1,500 reports
+    (5 min), without the first 500 ms of the run, clamped to ±200 ppm. A pause, a stall, a seek and a jump each start
+    a new run.
+  - **The slope is pulled toward 1.0**, with the weight the first minute of reports has. Reports carry ±10 ms of
+    noise, and 30 s of them alone give a slope that is ±54 ppm of noise. With the pull it is ±6 ppm then, and by
+    3 min the pull is under 5 % of a real drift. A real 50 ppm drift reads 50 ± 5 ppm at 10 min.
+  - **What ±10 ms of noise allows.** A lock is taken from 8 reports, so the position at the lock itself is good to
+    about ±2 ms (one standard deviation), and it sharpens as reports come. From 30 s on, 99.9 % of the readings in
+    the test are within 2 ms and none is beyond 2.5 ms, over 10 min. The slice's own target was ±2 ms throughout;
+    no estimator reaches that from 8 noisy reports.
+  - **For leg A′:** *each lock's hindsight error within ±5 ms* is 2.5 standard deviations of that. About one lock
+    in a hundred misses it with nothing wrong.
+- **FR-18, the line.** One line, the same numbers on every TV (never a Danish TV's `1,000012`):
+
+  `SOUND: sync on <speaker> (<when>): offset <ms> ms, rate <r>, RTT p50 <ms> / p95 <ms> ms; frames <n>, error p50
+  <±ms> / p95 <ms> / max <ms> ms, dropped <n>, unlocked <n>; hindsight p50 <±ms> / p95 <ms> / max <ms> ms; vsync <ms>
+  ms, delay <ms> ms`
+
+  - **When:** `lock` or `re-lock` at each lock, `lock + 10 s` ten seconds after it, then `minute` for each minute of
+    locked playing, and `end` when the sound stops or drops with frames not yet told. Each line is of the frames
+    since the line before it. The `lock + 10 s` line is what a lock was worth: it is the one leg A′ reads, so 10
+    starts take 10 s each and not a minute.
+  - **error:** how late a frame is shown against the speaker's clock, the delay taken off; + is a late picture.
+    `p50` is the signed median, `p95` and `max` are sizes. A frame is on screen at its release time plus 80 % of a
+    refresh period: Media3 snaps a frame to a refresh and hands it over that much before
+    (`VideoFrameReleaseHelper.VSYNC_OFFSET_PERCENTAGE`). `vsync` is that period, read from the display each second.
+  - **hindsight:** the clock's estimate at each frame, against a line through all of that stretch's reports of the
+    same unbroken run; + is an estimate that ran ahead. `n/a` when the stretch has under 5 reports of the run.
+  - **dropped:** the video decoder's dropped frames since the line before.
+  - **unlocked:** frames released with no lock. ExoPlayer shows one still frame at a start and after a seek, so
+    **one per start or seek is expected**; leg B′'s *no frame is released while unlocked* is read as *no more than
+    that*. Frames after the speaker played to its end are not counted.
+  - **For leg B′:** a frame can only be shown on a refresh. On a 60 Hz display a 24 fps film's frames land up to
+    ±8.3 ms from their time whatever the clock does, so *95 % within ±5 ms* cannot be met there, and the error's
+    spread is the display's. The clock's own part is the hindsight figure and the error's `p50`.
+- **`SOUND: tv audio latency <n> ms`** (FR-16's start-time part, `SilentTrackLatency`). At each start of the sound, off
+  the application thread: a silent 48 kHz stereo `AudioTrack` plays for up to 1.5 s, and the latency is how far the
+  frames the mixer has taken (`playbackHeadPosition`) are ahead of the frame `getTimestamp()` says is being presented,
+  the median of up to 21 readings. `unknown` when the output gives no timestamp. Nothing uses the number yet.
+- **The debug switch.** Debug builds only:
+  `adb shell am broadcast -a dev.jellystructure.ravilo.DEBUG_SOUND_LINK_DROP --ei seconds 40`. The TV ignores every
+  sync message from the speaker for that long and logs `SOUND: debug link drop: …`. The lock is held for FR-5's 30 s,
+  the picture playing on by it, and then it is FR-7's drop (*no answer for 30 s*). Under 30 s nothing drops and the
+  speaker is heard again.
+- **Where CI stops.** The frame times come from a real decoder and a real display, and the latency from a real audio
+  output: the tests feed the engine frames and a fake latency. What the listener's times and the `AudioTrack` say on
+  the BRAVIA is legs A′ and B′'s to read.
 
 ## Build slices
 
