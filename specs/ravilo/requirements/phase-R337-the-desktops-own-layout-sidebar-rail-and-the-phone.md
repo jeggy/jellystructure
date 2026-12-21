@@ -797,8 +797,9 @@ The Mac is unchanged. A font change on the desktop while Ravilo runs may wait un
 **Unchanged:**
 
 - **The shapes.** KDE and every other Linux desktop still get GNOME's (*Out of scope*). That covers the drawn window,
-  the 46 dp header bars, the toggle group and close on the right. Whether Plasma should draw Ravilo's window frame
-  instead is put to the owner on DEB-9791.
+  the 46 dp header bars, the toggle group and close on the right. **Owner, 2026-12-21 (DEB-9791, Decisions tab):
+  keep the GNOME-style window on KDE.** Plasma does not draw Ravilo's frame; `-Dravilo.csd=false` stays the only way
+  to get the system's title bar.
 - **The content's type** is Sora and Space Grotesk everywhere, as before.
 - **Compact** (below 600 dp) is the phone family, under its 32 dp strip.
 - **The TV family**, the web app and the phone.
