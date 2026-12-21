@@ -108,5 +108,6 @@ writes the stand-in rows through the admin config route, then puts the saved con
 - The touch-target sizes: DEB-8244's spec.
 - Reordering by drag on a touch screen. HTML drag does not work with a finger, today or after this.
 - The *Collections* list above, which already wraps (DEB-8243 FR-5, `14ebad85a`), and the hero list (DEB-8243).
-- The collection editor's own width on a phone. FR-1 gives its rows the classes; the popup is not measured here.
+- The rest of the collection editor page (`openChannelEditorPage()`) on a phone. FR-1 gives its row list the
+  classes; FR-6 measures Home's list only.
 - The Requests tab's Discover feed rows, which the DEB-8238 audit found fine at phone width.
