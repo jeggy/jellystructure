@@ -19,15 +19,25 @@ class JmdnsCastBrowser {
     val devices: StateFlow<List<CastDevice>> = _devices.asStateFlow()
     private var jmdns: JmDNS? = null
     private val found = LinkedHashMap<String, CastDevice>()
+    private val retries = HashMap<String, Int>()
 
     private val listener = object : ServiceListener {
         override fun serviceAdded(event: ServiceEvent) { event.dns.requestServiceInfo(event.type, event.name, 3_000) }
         override fun serviceRemoved(event: ServiceEvent) {
-            synchronized(found) { found.remove(event.name); publish() }
+            synchronized(found) { found.remove(event.name); retries.remove(event.name); publish() }
         }
         override fun serviceResolved(event: ServiceEvent) {
-            val device = event.info.toDevice() ?: return
-            synchronized(found) { found[event.name] = device; publish() }
+            val device = event.info.toDevice()
+            if (device == null) {
+                // No address that can be reached yet (FR-R330-2): the IPv4 record may still be on its way.
+                val again = synchronized(found) {
+                    val n = retries.getOrDefault(event.name, 0)
+                    if (n < MAX_RETRIES) { retries[event.name] = n + 1; true } else false
+                }
+                if (again) event.dns.requestServiceInfo(event.type, event.name, 3_000)
+                return
+            }
+            synchronized(found) { found[event.name] = device; retries.remove(event.name); publish() }
         }
     }
 
@@ -44,16 +54,16 @@ class JmdnsCastBrowser {
         val dns = jmdns ?: return
         jmdns = null
         runCatching { dns.removeServiceListener(TYPE, listener); dns.close() }
-        synchronized(found) { found.clear(); publish() }
+        synchronized(found) { found.clear(); retries.clear(); publish() }
     }
 
     private fun ServiceInfo.toDevice(): CastDevice? {
-        val host = inet4Addresses.firstOrNull()?.hostAddress ?: inetAddresses.firstOrNull()?.hostAddress ?: return null
         val txt = propertyNames.toList().associateWith { getPropertyString(it).orEmpty() }
-        return CastDevice.fromTxt(txt, host, port)
+        return castDeviceOfRecord(txt, inetAddresses.map { it.hostAddress }, port)
     }
 
     private companion object {
         const val TYPE = "_googlecast._tcp.local."
+        const val MAX_RETRIES = 3
     }
 }

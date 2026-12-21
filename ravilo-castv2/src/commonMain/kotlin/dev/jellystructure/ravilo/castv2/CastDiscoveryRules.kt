@@ -20,6 +20,14 @@ fun preferredCastHost(addresses: List<String>): String? {
 }
 
 /**
+ * R330 (FR-R330-2), R378 (FR-R378-1) — a resolved `_googlecast._tcp` record as a [CastDevice]: its address is
+ * [preferredCastHost]'s pick of every [addresses] the record has (IPv4 first, never a bare link-local one). Null when the
+ * TXT record names no device, or when no address will do — the caller asks again rather than list what it cannot reach.
+ */
+fun castDeviceOfRecord(txt: Map<String, String>, addresses: List<String>, port: Int): CastDevice? =
+    preferredCastHost(addresses)?.let { CastDevice.fromTxt(txt, it, port) }
+
+/**
  * R378 (FR-R378-1) — the TV's own built-in Cast receiver is never listed (a TV does not relay to itself): matched by its
  * friendly name (the TV advertises its `Settings.Global.DEVICE_NAME` as `fn`) or by an address the TV holds.
  */

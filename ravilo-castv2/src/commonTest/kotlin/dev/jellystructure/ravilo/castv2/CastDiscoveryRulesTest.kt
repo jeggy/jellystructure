@@ -56,4 +56,14 @@ class CastDiscoveryRulesTest {
         assertFalse(isOwnCastDevice(speaker, null, emptySet()))
         assertFalse(isOwnCastDevice(speaker, "  ", emptySet()), "a blank DEVICE_NAME matches nothing")
     }
+
+    @Test
+    fun `a record is a device only over an address that can be reached`() {
+        val txt = mapOf("id" to "dev-1", "fn" to "Test display", "ca" to "4101")
+        assertNull(castDeviceOfRecord(txt, listOf("fe80::1c2:3"), 8009))
+        val device = castDeviceOfRecord(txt, listOf("fe80::1c2:3", "10.0.0.9"), 8009)!!
+        assertEquals("10.0.0.9", device.host)
+        assertEquals("display", device.kind)
+        assertNull(castDeviceOfRecord(mapOf("fn" to "Test display"), listOf("10.0.0.9"), 8009), "no id")
+    }
 }
