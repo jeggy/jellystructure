@@ -460,14 +460,14 @@ private fun HomeLoaded(
         modifier = Modifier.fillMaxSize().onFocusChanged { contentFocused = it.hasFocus },
     ) {
         // DEB-5837 (FR-5) — a feed with no hero, no channel and no row (On Now counts as a row) says so, under the bar.
-        if (!hasHero && !hasChannels && feed.rows.isEmpty() && liveTvChannels.isEmpty()) item(key = "empty") {
+        if (!hasHero && !hasChannels && feed.rows.isEmpty() && liveTvChannels.isEmpty()) item(key = "empty", contentType = "hero") {
             Box(Modifier.fillParentMaxHeight().padding(top = RaviloDimens.appBarHeight)) {
                 dev.jellystructure.ravilo.ui.components.EmptyState(str("home.empty"), body = str("home.empty_body"))
             }
         }
         // Hero carousel
         if (hasHero) {
-            item(key = "hero") {
+            item(key = "hero", contentType = "hero") {
                 // R45: whenever the hero holds focus — on launch and when focus returns up from a
                 // content row — snap the list to the top so the full hero re-frames (the buttons sit
                 // low in the hero, so a bare bring-into-view would otherwise strand it mid-scroll).
@@ -506,7 +506,7 @@ private fun HomeLoaded(
 
         // Channel rail
         if (hasChannels) {
-            item(key = "channels") {
+            item(key = "channels", contentType = "row") {
                 Spacer(Modifier.height(24.dp))
                 // Phase R240 — the channel rail is outside Home content rows (spec non-goal list).
                 Box(modifier = Modifier.onFocusChanged { if (it.hasFocus) store.focusDetail.clear() }.then(downToSurprise("channels"))) {
@@ -543,7 +543,7 @@ private fun HomeLoaded(
 
         // Content rows, with the Phase R177 "On now" row interleaved at feed.liveTvHome's configured
         // position (never a top-nav tab — it only ever lives among the Home rows).
-        items(clampedOnNowIndex, key = { ri -> feed.rows[ri].id }) { ri ->
+        items(clampedOnNowIndex, key = { ri -> feed.rows[ri].id }, contentType = { "row" }) { ri ->
             val row = feed.rows[ri]
             HeadingClearOfAppBar(listState, downToSurprise(row.id)) {
                 ContentRowItem(row, feed, store, listState, onItemSelect, onSeeAll, reduceMotion, rowFocusRequester = if (!hasChannels && ri == 0) firstRowFR else null,
@@ -552,7 +552,7 @@ private fun HomeLoaded(
             }
         }
         if (liveTvChannels.isNotEmpty()) {
-            item(key = "on_now") {
+            item(key = "on_now", contentType = "row") {
                 Spacer(Modifier.height(raviloRowGap))
                 // Phase R240 — On Now isn't a Home content row either (spec non-goal list).
                 HeadingClearOfAppBar(listState) {
@@ -564,7 +564,7 @@ private fun HomeLoaded(
                 }
             }
         }
-        items(feed.rows.size - clampedOnNowIndex, key = { i -> feed.rows[clampedOnNowIndex + i].id }) { i ->
+        items(feed.rows.size - clampedOnNowIndex, key = { i -> feed.rows[clampedOnNowIndex + i].id }, contentType = { "row" }) { i ->
             val isVeryFirstRow = !hasChannels && clampedOnNowIndex == 0 && liveTvChannels.isEmpty() && i == 0
             val row = feed.rows[clampedOnNowIndex + i]
             HeadingClearOfAppBar(listState, downToSurprise(row.id)) {
@@ -576,7 +576,7 @@ private fun HomeLoaded(
         // DEB-4273 (FR-12) — Surprise me, the last thing on Home: one ghost button one row gap below the last row, on the rows' side
         // gutter, no heading. With the gate off there is no item, so no gap.
         if (onSurprise != null) {
-            item(key = SURPRISE_ROW_KEY) {
+            item(key = SURPRISE_ROW_KEY, contentType = "row") {
                 Spacer(Modifier.height(raviloRowGap))
                 val surpriseRestore = pendingRestore?.takeIf { it.rowKey == SURPRISE_ROW_KEY }
                 // R139/R361 — the return from the page Surprise me opened (after any number of Another one): spent once focused.

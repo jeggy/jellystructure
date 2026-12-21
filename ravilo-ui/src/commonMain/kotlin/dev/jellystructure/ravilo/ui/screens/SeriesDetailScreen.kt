@@ -720,7 +720,7 @@ internal fun SeriesDetailLoaded(
         CompositionLocalProvider(LocalBringIntoViewSpec provides detailBivSpec) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             // Full-bleed hero: title · meta · progress · synopsis · resume · actions overlaid in the lower third.
-            item(key = "hero") {
+            item(key = "hero", contentType = "hero") {
             // R295 (FR-R295-3) — the hero fills the LIST'S visible height, not the window's. The list sits
             // inside the safe-area insets, so a window-sized hero always overhung it by the system bars —
             // and by a different amount right after the landscape, bars-hidden player, which pushed Play
@@ -1070,7 +1070,7 @@ internal fun SeriesDetailLoaded(
             // pills (with Shuffle last on the TV), then the episode rail. The header and the pill row are ONE
             // lazy item (key `seasons`), still item 1, so Down from the hero keeps landing on the selected pill.
             // With no pill row the header stays in the rail's own item, as before (R296's single-season path).
-            if (hasPillRow) item(key = "seasons") {
+            if (hasPillRow) item(key = "seasons", contentType = "row") {
                 Column {
                     Spacer(Modifier.height(28.dp))
                     episodesHeader()
@@ -1099,7 +1099,7 @@ internal fun SeriesDetailLoaded(
             }
 
             // Episode rail — own lazy item.
-            if (episodes.isNotEmpty()) item(key = "episodes") {
+            if (episodes.isNotEmpty()) item(key = "episodes", contentType = "row") {
                 Column {
                     if (!hasPillRow) {
                         Spacer(Modifier.height(28.dp))
@@ -1146,7 +1146,7 @@ internal fun SeriesDetailLoaded(
                         // seasons the picker is right above and stays composed, so native search already
                         // reaches it reliably; no bridge needed there.
                         val cardUp = if (!hasPillRow) Modifier.onKeyEvent(upToHero) else Modifier   // R343 — a one-season Shuffle row is "a row above" too
-                        items(episodeGroups.size, key = { i -> episodeGroups[i].first().id }) { i ->
+                        items(episodeGroups.size, key = { i -> episodeGroups[i].first().id }, contentType = { "tile" }) { i ->
                             val group = episodeGroups[i]
                             if (group.size > 1) {
                                 // The whole card plays/toggles as one unit — target whichever contained
@@ -1225,9 +1225,9 @@ internal fun SeriesDetailLoaded(
             // Cast row — own lazy item.
             // R325 (FR-R325-1) — the About section: after the synopsis and the episodes, before the cast.
             detail.about?.let { about ->
-                item(key = "about") { dev.jellystructure.ravilo.ui.components.AboutSection(about, series = true, twoColumns = !LocalCompact.current) }
+                item(key = "about", contentType = "row") { dev.jellystructure.ravilo.ui.components.AboutSection(about, series = true, twoColumns = !LocalCompact.current) }
             }
-            if (detail.cast.isNotEmpty()) item(key = "cast") {
+            if (detail.cast.isNotEmpty()) item(key = "cast", contentType = "row") {
                 Column {
                     Spacer(Modifier.height(raviloRowGap))
                     Text(str("detail.cast"), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
@@ -1241,7 +1241,7 @@ internal fun SeriesDetailLoaded(
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                     ) {
-                        items(castShown.size, key = { i -> castShown[i].id }) { i ->
+                        items(castShown.size, key = { i -> castShown[i].id }, contentType = { "tile" }) { i ->
                             val person = castShown[i]
                             CastCircle(person = person, focusRequester = castFRs[person.id], onSelect = onCastSelect?.let { { returnTarget?.remember(SeriesReturnFocus.Cast(selectedSeasonIdx, person.id, listScrollNow())); it(person, detail.card.title) } })
                         }
@@ -1250,7 +1250,7 @@ internal fun SeriesDetailLoaded(
             }
 
             // More Like This — own lazy item.
-            if (detail.related.isNotEmpty()) item(key = "related") {
+            if (detail.related.isNotEmpty()) item(key = "related", contentType = "row") {
                 Column {
                     Spacer(Modifier.height(raviloRowGap))
                     Text(str("section.related"), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
@@ -1263,7 +1263,7 @@ internal fun SeriesDetailLoaded(
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                     ) {
-                        items(detail.related.size, key = { i -> detail.related[i].id }) { i ->
+                        items(detail.related.size, key = { i -> detail.related[i].id }, contentType = { "tile" }) { i ->
                             val card = detail.related[i]
                             Tile(
                                 title = card.title,
@@ -1280,7 +1280,7 @@ internal fun SeriesDetailLoaded(
                     }
                 }
             }
-            item(key = "tail") { Spacer(Modifier.height(48.dp)) }
+            item(key = "tail", contentType = "tail") { Spacer(Modifier.height(48.dp)) }
         }
         } // CompositionLocalProvider
 

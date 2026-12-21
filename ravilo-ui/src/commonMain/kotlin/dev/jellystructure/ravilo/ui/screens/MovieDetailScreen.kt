@@ -306,7 +306,7 @@ internal fun MovieDetailLoaded(
         CompositionLocalProvider(LocalBringIntoViewSpec provides detailBivSpec) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             // Full-bleed hero: title · meta · synopsis · actions overlaid in the lower third.
-            item(key = "hero") {
+            item(key = "hero", contentType = "hero") {
             // R295 (FR-R295-3) — the hero fills the LIST'S visible height, not the window's. The list sits
             // inside the safe-area insets, so a window-sized hero always overhung it by the system bars —
             // and by a different amount right after the landscape, bars-hidden player, which pushed Play
@@ -559,9 +559,9 @@ internal fun MovieDetailLoaded(
             // Cast row — its own lazy item, so it composes only when scrolled into view (R109).
             // R325 (FR-R325-1) — the About section: after the synopsis, before the cast.
             detail.about?.let { about ->
-                item(key = "about") { dev.jellystructure.ravilo.ui.components.AboutSection(about, series = false, twoColumns = !LocalCompact.current) }
+                item(key = "about", contentType = "row") { dev.jellystructure.ravilo.ui.components.AboutSection(about, series = false, twoColumns = !LocalCompact.current) }
             }
-            if (detail.cast.isNotEmpty()) item(key = "cast") {
+            if (detail.cast.isNotEmpty()) item(key = "cast", contentType = "row") {
                 Column {
                     Spacer(Modifier.height(raviloRowGap))
                     Text(str("detail.cast"), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
@@ -575,7 +575,7 @@ internal fun MovieDetailLoaded(
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                     ) {
-                        items(castShown.size, key = { i -> castShown[i].id }) { i ->
+                        items(castShown.size, key = { i -> castShown[i].id }, contentType = { "tile" }) { i ->
                             val person = castShown[i]
                             CastCircle(person = person, focusRequester = castFRs[person.id], onSelect = onCastSelect?.let { { park(DetailReturnFocus.Cast(person.id)); it(person, detail.card.title) } })
                         }
@@ -584,7 +584,7 @@ internal fun MovieDetailLoaded(
             }
 
             // More Like This — own lazy item.
-            if (detail.related.isNotEmpty()) item(key = "related") {
+            if (detail.related.isNotEmpty()) item(key = "related", contentType = "row") {
                 Column {
                     Spacer(Modifier.height(raviloRowGap))
                     Text(str("section.related"), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
@@ -597,7 +597,7 @@ internal fun MovieDetailLoaded(
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                     ) {
-                        items(detail.related.size, key = { i -> detail.related[i].id }) { i ->
+                        items(detail.related.size, key = { i -> detail.related[i].id }, contentType = { "tile" }) { i ->
                             val card = detail.related[i]
                             Tile(
                                 title = card.title,
@@ -614,7 +614,7 @@ internal fun MovieDetailLoaded(
                     }
                 }
             }
-            item(key = "tail") { Spacer(Modifier.height(48.dp)) }
+            item(key = "tail", contentType = "tail") { Spacer(Modifier.height(48.dp)) }
         }
         } // CompositionLocalProvider
 

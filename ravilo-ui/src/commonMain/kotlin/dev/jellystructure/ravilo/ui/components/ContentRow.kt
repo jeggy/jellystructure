@@ -208,11 +208,23 @@ fun <T> StaticContentRow(
     if (onScrollKept != null) {
         val report by rememberUpdatedState(onScrollKept)
         LaunchedEffect(listState) {
-            snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-                .collect { (index, offset) ->
-                    val itemIdx = index - keptLead
-                    report(KeptRowScroll(index, offset, if (itemIdx in items.indices) itemKey?.invoke(items[itemIdx]) else null))
-                }
+            fun current(): KeptRowScroll {
+                val index = listState.firstVisibleItemIndex
+                val itemIdx = index - keptLead
+                return KeptRowScroll(
+                    index,
+                    listState.firstVisibleItemScrollOffset,
+                    if (itemIdx in items.indices) itemKey?.invoke(items[itemIdx]) else null,
+                )
+            }
+            // Reported once the row settles, not every frame of a scroll; a row that leaves composition
+            // mid-scroll still reports where it stopped, so the row-return restore lands on the same tile.
+            try {
+                snapshotFlow { current().takeUnless { listState.isScrollInProgress } }
+                    .collect { settled -> if (settled != null) report(settled) }
+            } finally {
+                report(current())
+            }
         }
     }
 
@@ -461,14 +473,14 @@ fun <T> StaticContentRow(
                 ),
             ) {
                 if (leadingItem != null) {
-                    item(key = "__leading") { leadingItem() }
+                    item(key = "__leading", contentType = "row") { leadingItem() }
                 }
                 // Manual per-index items (rather than the items() builder) so the panel can be spliced
                 // in right after whichever item's key matches openAfterKey — items() has no hook for
                 // "one more item conditionally after index i" without this same unrolling underneath.
                 for (i in items.indices) {
                     val key = itemKey?.invoke(items[i])
-                    item(key = key) {
+                    item(key = key, contentType = "tile") {
                         val fr = if (itemKey != null && key != null && key == (restoreKeyNow ?: restoreItemKey)) restoreFR else null
                         // R248 (FR-R248-3) — see `focusedKey` above; the wrapper adds no size of its own.
                         // R361 (FR-R361-3) — the refresh's target carries its own requester, keyed to its item.
@@ -479,18 +491,18 @@ fun <T> StaticContentRow(
                         ) { itemContent(i, items[i], fr) }
                     }
                     if (openPanel != null && key != null && key == openAfterKey) {
-                        item(key = "__openpanel__$key") { openPanel(panelMaxWidthDp) }
+                        item(key = "__openpanel__$key", contentType = "panel") { openPanel(panelMaxWidthDp) }
                     }
                     // FR-R240-10: the closing slot renders at its own tile's position, distinct from
                     // the open slot above — the guard against `closingAfterKey == openAfterKey` stops a
                     // tile from ever getting two panel items on itself (e.g. the instant a hop lands on
                     // what was already the closing key from an even earlier hop).
                     if (closingPanel != null && key != null && key == closingAfterKey && closingAfterKey != openAfterKey) {
-                        item(key = "__closingpanel__$key") { closingPanel() }
+                        item(key = "__closingpanel__$key", contentType = "panel") { closingPanel() }
                     }
                 }
                 if (trailingItem != null) {
-                    item(key = "__trailing") { trailingItem() }
+                    item(key = "__trailing", contentType = "row") { trailingItem() }
                 }
             }
         }
