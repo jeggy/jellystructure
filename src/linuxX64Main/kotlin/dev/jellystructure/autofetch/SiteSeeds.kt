@@ -16,7 +16,13 @@ internal class SeedSpec(
     /** A page-only fetcher has no TMDB to number against, so it takes this instead (`date` for a daily programme). */
     @SerialName("numbering_page_only") val numberingPageOnly: String = "",
     val tools: List<String> = emptyList(),
+    /** DEB-9751 (FR-3.6, FR-17.15) — the host that signs a viewer in and the cookies that carry the sign-in; absent when the reader names none. */
+    @SerialName("sign_in") val signIn: SeedSignIn? = null,
 )
+
+/** DEB-9751 (FR-17.15) — `"sign_in": {"host": "login.dr.dk", "cookies": ["session", "session.sig"]}`. */
+@Serializable
+internal class SeedSignIn(val host: String = "", val cookies: List<String> = emptyList())
 
 /**
  * DEB-9662 (FR-17.15) — a **site reader** the team wrote for one registrable domain: a script recipe's files, hosts and commands, held under
@@ -32,6 +38,9 @@ internal class SiteSeed(val domain: String, private val spec: SeedSpec, val file
         script = MScript(files = spec.files, install = emptyList(), tools = spec.tools),
         hosts = spec.hosts,
     )
+
+    /** DEB-9751 (FR-3.6) — the sign-in the reader names, or null when it names none (a host without a cookie, or a cookie without a host, is none). */
+    val signIn: SeedSignIn? get() = spec.signIn?.takeIf { it.host.isNotBlank() && it.cookies.isNotEmpty() }
 
     /** The script files the seed's recipe names, by path. */
     val scripts: Map<String, String> get() = spec.files.associateWith { files.getValue(it) }
@@ -51,6 +60,9 @@ internal object SiteSeeds {
     }.toMap()
 
     fun forSite(site: String): SiteSeed? = all[site.lowercase()]
+
+    /** DEB-9751 (FR-3.6, FR-12) — the sign-in [site]'s reader names, or null. */
+    fun signIn(site: String): SeedSignIn? = forSite(site)?.signIn
 
     fun quote(t: String) = "'" + t.replace("'", "'\\''") + "'"
 }

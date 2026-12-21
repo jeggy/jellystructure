@@ -12,6 +12,7 @@ import dev.jellystructure.autofetch.StartResult
 import dev.jellystructure.autofetch.RetentionSpec
 import dev.jellystructure.autofetch.SaveRequest
 import dev.jellystructure.autofetch.SaveResult
+import dev.jellystructure.autofetch.SiteSeeds
 import dev.jellystructure.autofetch.SiteView
 import dev.jellystructure.config.ConfigStore
 import dev.jellystructure.io.FileIo
@@ -72,7 +73,7 @@ fun Route.autofetchRoutes(configStore: ConfigStore, runtime: AutofetchRuntime?) 
             enabled = configStore.current.autofetch.enabled,
             fetchers = rt.store.fetchers().map { rt.view(it) },
             sites = (rt.store.sites().map { it.site } + rt.store.sessionSites()).distinct().map { rt.store.get(it) }.map { st ->
-                SiteView(st.site, st.stopped, st.stoppedReason, st.stoppedAt, st.backoffUntil, rt.store.fetchers().count { it.site == st.site }, rt.store.session(st.site)?.view())
+                SiteView(st.site, st.stopped, st.stoppedReason, st.stoppedAt, st.backoffUntil, rt.store.fetchers().count { it.site == st.site }, rt.store.session(st.site)?.view(), SiteSeeds.signIn(st.site)?.host)
             },
             queue = rt.queueViews(),
             investigate = rt.investigations?.gate() ?: InvestigateGate(false, "The investigation is not running"),

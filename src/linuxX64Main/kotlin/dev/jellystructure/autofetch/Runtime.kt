@@ -187,6 +187,8 @@ data class SiteView(
     val site: String, val stopped: Boolean, val reason: String?, val stoppedAt: Long?, val backoffUntil: Long?, val fetchers: Int = 0,
     /** DEB-3613 (FR-3.6, FR-12) — that a session is set for the site, when it was saved and when its first cookie runs out; null when none. Never the session. */
     val session: SessionView? = null,
+    /** DEB-9751 (FR-3.6, FR-12) — the host the site's reader names for its sign-in, or null when it names none; the screen then asks for a `cookies.txt` export only. */
+    val signInHost: String? = null,
 )
 
 @Serializable

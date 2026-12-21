@@ -54,6 +54,13 @@ object SiteSessions {
     const val UNREADABLE = "That is neither a cookies.txt export nor a Cookie header."
     fun noCookieFor(site: String) = "That holds no cookie for $site."
 
+    /** DEB-9751 (FR-3.6) — the refusal for a paste that lacks the sign-in a site's reader names. It names the host, never which cookie is missing. */
+    fun noSignInCookieFor(host: String, site: String) = "That holds no sign-in cookie for $host. Export cookies.txt from a browser signed in to $site."
+
+    /** Whether [cookies] hold every cookie in [names], each on a domain that covers [host] and not already run out at [nowSec] by the paste's own expiry. */
+    fun carriesSignIn(cookies: List<SessionCookie>, host: String, names: List<String>, nowSec: Long): Boolean =
+        names.all { n -> cookies.any { it.name == n && it.matchesHost(host) && it.live(nowSec) } }
+
     /** FR-3.6 — the reason a stopped site carries when its session no longer works; a new paste resumes a site stopped for it. */
     fun expiredReason(site: String) = "The session for $site has run out. Paste a new one on AI ▸ Fetchers."
     fun isExpiredReason(site: String, reason: String?): Boolean = reason == expiredReason(site)

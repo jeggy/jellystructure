@@ -94,6 +94,8 @@ data class AfSite(
     val fetchers: Int = 0,
     /** DEB-3613 (FR-3.6, FR-10.8) — the site has the admin's own session: when it was saved, and when its first cookie runs out. Never the session. */
     val session: AfSession? = null,
+    /** DEB-9751 (FR-3.6, FR-12) — the host the site's reader names for its sign-in, or null when it names none. */
+    val signInHost: String? = null,
 )
 
 @Serializable
@@ -195,6 +197,8 @@ data class AfInvestigation(
     val stepRefusal: String? = null,
     /** The site a pasted session is saved for (FR-2's lane key). */
     val site: String = "",
+    /** DEB-9751 (FR-3.6, FR-12) — the host the site's reader names for its sign-in, or null when it names none. */
+    val signInHost: String? = null,
     val limitReached: Boolean = false,
     val turns: Int = 0,
     val requests: Int = 0,

@@ -124,6 +124,8 @@ data class InvestigationView(
     val stepRefusal: String? = null,
     /** DEB-3613 (FR-3.6) — the site (FR-2's lane key) a session would be saved for. */
     val site: String = "",
+    /** DEB-9751 (FR-3.6, FR-12) — the host the site's reader names for its sign-in, or null when it names none. Additive, admin-only. */
+    val signInHost: String? = null,
     /** The month's limit stopped it. */
     val limitReached: Boolean = false,
     val turns: Int = 0,
@@ -334,7 +336,7 @@ class Investigator(
         fun view(state: String, reason: String? = null, notASeries: Boolean = false, limit: Boolean = false, review: ReviewView? = null, report: ReportView? = null, needsSignIn: Boolean = false, videosNotFound: Boolean = false, outOfSteps: Boolean = false, stepRefusal: String? = null) = InvestigationView(
             id = id, state = state, url = url, host = Urls.host(url).orEmpty(), tmdbId = tmdbId, pageOnly = pageOnly, fetcherId = fetcherId, ignoreRobots = ignoreRobots,
             steps = r.steps.toList(), reason = reason, robotsRefused = state == "failed" && r.robotsRefused && !ignoreRobots, notASeries = notASeries, limitReached = limit, turns = r.turns, requests = r.requests,
-            spentMicroUsd = r.spent, startedAt = r.startedAt, review = review, report = report, needsSignIn = needsSignIn, videosNotFound = videosNotFound, outOfSteps = outOfSteps, stepLimit = if (outOfSteps) maxTurns else 0, stepRefusal = stepRefusal, site = r.site,
+            spentMicroUsd = r.spent, startedAt = r.startedAt, review = review, report = report, needsSignIn = needsSignIn, videosNotFound = videosNotFound, outOfSteps = outOfSteps, stepLimit = if (outOfSteps) maxTurns else 0, stepRefusal = stepRefusal, site = r.site, signInHost = SiteSeeds.signIn(r.site)?.host,
         )
         fun pub() = publish(view("running"))
         fun fail(reason: String, stepKey: String? = null, notASeries: Boolean = false, limit: Boolean = false, modelWords: Boolean = false, signIn: Int? = null, videosNotFound: Int? = null, outOfSteps: Boolean = false, stepRefusal: String? = null, outOfTime: Boolean = false): Outcome {

@@ -34,17 +34,18 @@ data class AfReviewDraft(
  * DEB-3613 (FR-3.6, FR-10.8) — the paste field for the admin's own session, as typed and not yet sent. [key] says where it is open: an investigation's id
  * (the failed *Needs a sign-in* state) or `site:<site>` (a fetcher's site line). [text] is never shown again once sent, and never kept past the send.
  */
-data class AfSessionDraft(val key: String, val site: String, val text: String = "", val error: String? = null, val saving: Boolean = false)
+data class AfSessionDraft(val key: String, val site: String, val text: String = "", val error: String? = null, val saving: Boolean = false, val signInHost: String? = null)
 
 internal fun afSiteKey(site: String) = "site:$site"
 
-internal fun afSessionHint(site: String): String =
-    "Sign in to $site in your own browser, export its cookies as cookies.txt (or copy the Cookie header), and paste them here. Requests are made as you. If the site objects, it is your account it may block."
+internal fun afSessionHint(site: String, signInHost: String? = null): String =
+    if (signInHost == null) "Sign in to $site in your own browser, export its cookies as cookies.txt (or copy the Cookie header), and paste them here. Requests are made as you. If the site objects, it is your account it may block."
+    else "Sign in to $site in your own browser, export its cookies as cookies.txt, and paste them here. A copied Cookie header cannot carry $signInHost's sign-in. Requests are made as you. If the site objects, it is your account it may block."
 
 /** The paste field, its hint, the server's refusal under it, and *Save session and investigate again* (or *Save session* from the site's line). */
 internal fun afSessionPaste(d: AfSessionDraft, investigateAgain: Boolean): String = """<div class="field" style="margin-top:12px"><label>Your session on ${afEsc(d.site)}</label>
-      <textarea class="input mono" data-af-session-text rows="5" spellcheck="false" autocomplete="off" placeholder="# Netscape HTTP Cookie File …   or   name=value; name=value"${if (d.saving) " disabled" else ""}>${afEsc(d.text)}</textarea>
-      <span class="hint">${afEsc(afSessionHint(d.site))}</span>${d.error?.let { """<div class="af-why" style="margin-top:6px;color:var(--bad)" data-af-session-error>${afEsc(it)}</div>""" }.orEmpty()}</div>
+      <textarea class="input mono" data-af-session-text rows="5" spellcheck="false" autocomplete="off" placeholder="# Netscape HTTP Cookie File …${if (d.signInHost == null) "   or   name=value; name=value" else ""}"${if (d.saving) " disabled" else ""}>${afEsc(d.text)}</textarea>
+      <span class="hint">${afEsc(afSessionHint(d.site, d.signInHost))}</span>${d.error?.let { """<div class="af-why" style="margin-top:6px;color:var(--bad)" data-af-session-error>${afEsc(it)}</div>""" }.orEmpty()}</div>
     <div class="row center" style="gap:8px;margin-top:8px"><span class="btn primary${if (d.saving || d.text.isBlank()) " af-dis" else ""}" data-af-session-save>${if (d.saving) "Saving…" else if (investigateAgain) "Save session and investigate again" else "Save session"}</span>
       <span class="btn sm ghost${if (d.saving) " af-dis" else ""}" data-af-session-cancel>Cancel</span></div>"""
 

@@ -243,11 +243,11 @@ private fun bind(panel: Element, scope: CoroutineScope) {
         // ---- DEB-3613 (FR-3.6, FR-10.8): the admin's own session
         t.closest("[data-af-usesession]")?.let {
             val inv = afOverview?.investigation ?: return@let
-            afSession = AfSessionDraft(inv.id, inv.site.ifBlank { inv.host }); paint(); return@addEventListener
+            afSession = AfSessionDraft(inv.id, inv.site.ifBlank { inv.host }, signInHost = inv.signInHost); paint(); return@addEventListener
         }
         t.closest("[data-af-replacesession]")?.let { b ->
             val site = b.getAttribute("data-af-replacesession") ?: return@let
-            afSession = AfSessionDraft(afSiteKey(site), site); paint(); return@addEventListener
+            afSession = AfSessionDraft(afSiteKey(site), site, signInHost = afOverview?.sites?.firstOrNull { it.site == site }?.signInHost); paint(); return@addEventListener
         }
         t.closest("[data-af-session-cancel]")?.let { afSession = null; paint(); return@addEventListener }
         t.closest("[data-af-forgetsession]")?.let { b ->
