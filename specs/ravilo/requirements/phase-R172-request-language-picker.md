@@ -95,3 +95,37 @@ duplicated between `AudioFlagStrip.kt` and `RaviloPlayer.kt` — centralise if t
   change its language.
 - en/da/fo strings present; endonyms render on the rows; flags render for da/fo/gb/original.
 - Verified via `:ravilo-web:compileKotlinWasmJs` (+ Android compile for the seam-free common UI).
+
+## Amendment 2026-12-21 — the popup keeps focus and gives it back (DEB-9826)
+
+The TV audit on DEB-9818 (item U5) read the popup's code. §A says what Select and Back do in the popup. It says nothing
+about the other keys, or about where focus is once the popup has closed. Three things followed, and each has a test that
+fails on `524ca1b42`:
+
+- Up on the first language and Down on the last moved focus out of the popup, to a control on the page under the scrim.
+- When the popup closed, by a pick or by Back, nothing on the page had focus: the focused row had left the tree.
+- With or without a popup, the answer to a request replaced the *Request* button with the status label. That was a
+  different focus target, so the highlight left the page again.
+
+### F. The popup keeps focus and gives it back (FR-R172-F)
+
+1. While the popup is open, no key moves focus out of it. A direction with nowhere to go inside it does nothing. This is
+   FR-R340-5 of [R340](phase-R340-one-sign-out-on-the-tv-and-add-user-only-on-switch.md), written for the Sign out
+   dialog, applied to this popup with the same modifier. Select and Back are unchanged (§A.2).
+2. When the popup closes, focus is on the control that opened it: the page's action button after *Request* or
+   *Retry request*, and *Change language* after *Change language*. If that control is no longer on the page, focus is
+   on the action button.
+3. The action button is one focus target whatever it says. When the server's answer changes it from *Request* to the
+   status label, or to *Retry request*, a button that had focus still has it.
+
+No wire change and no new string. The phone and the desktop layouts get the same behaviour, and it shows only where a
+focus ring is drawn.
+
+**Acceptance F.** On a title with two languages, press Request, then Up, Up, Down three times, Left and Right: the
+highlight never leaves the popup. Back: the highlight is on *Request*. Request again and pick a language: the highlight
+is on the same button, which now reads *Requested*. On a waiting request, Change language and then Back: the highlight
+is on *Change language*.
+
+**Tests.** `:ravilo-ui:desktopTest` runs `DialogKeepsFocusTest` (the two popup cases) and
+`DiscoverLanguagePopupFocusTest`, which press the keys through Compose's desktop test host. A real remote on an Android
+TV build is the part CI cannot press, so that check is on the task's QA row.
