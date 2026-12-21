@@ -47,6 +47,7 @@ import dev.jellystructure.ravilo.ui.LocalLiveAcquisition
 import dev.jellystructure.ravilo.ui.components.ButtonStyle
 import dev.jellystructure.ravilo.ui.components.RaviloButton
 import dev.jellystructure.ravilo.ui.components.RequestLanguagePicker
+import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import dev.jellystructure.ravilo.ui.components.requestLanguageFlag
 import dev.jellystructure.ravilo.ui.components.requestLanguageLabel
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
@@ -109,6 +110,8 @@ private fun DetailContent(
     // Phase 139 §A — 0-1 catalog languages resolves server-side with no popup at all; otherwise the
     // popup appears and the chosen id flows into whichever action asked for it (Request vs Change language).
     var pendingAction by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    // DEB-2446 (FR-R340-5) — when the language picker closes, focus returns to the action button
+    LaunchedEffect(pendingAction == null) { if (pendingAction == null) actionFR.requestFocusAwaiting() }
     fun withLanguage(action: (String?) -> Unit) {
         if (detail.hasLanguageChoice()) pendingAction = { lang -> action(lang) } else action(null)
     }

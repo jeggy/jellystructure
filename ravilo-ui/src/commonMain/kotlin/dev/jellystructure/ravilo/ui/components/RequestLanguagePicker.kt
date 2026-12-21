@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.components
 
 import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.keepsFocusInside
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,7 +66,7 @@ fun RequestLanguagePicker(
     LaunchedEffect(languages) { runCatching { focusRequesters.getOrNull(defaultIdx)?.requestFocus() } }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).keepsFocusInside(),   // DEB-2446 (FR-R340-5) — Up/Down never walk out to the page behind
         contentAlignment = Alignment.Center,
     ) {
         Column(

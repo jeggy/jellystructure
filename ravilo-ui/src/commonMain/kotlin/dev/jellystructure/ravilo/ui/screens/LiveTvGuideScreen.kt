@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.components.skeleton
@@ -295,7 +296,7 @@ fun LiveTvGuideScreen(
                     // nothing to move focus away from the (non-directional) root box: LEFT/RIGHT/DOWN were
                     // all silently swallowed. Land on the first channel's row like BrowseScreen's firstCellFR.
                     LaunchedEffect(visibleChannels.isNotEmpty()) {
-                        if (visibleChannels.isNotEmpty()) runCatching { firstChannelFR.requestFocus() }
+                        if (visibleChannels.isNotEmpty()) firstChannelFR.requestFocusAwaiting()   // R236 FR-R236-5 / DEB-4291 — the row is lazy
                     }
 
                     Column(modifier = Modifier.fillMaxSize().padding(top = 88.dp)) {
