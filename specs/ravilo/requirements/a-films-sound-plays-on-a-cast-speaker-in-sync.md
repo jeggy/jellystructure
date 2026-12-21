@@ -560,6 +560,7 @@ Everything else is already measured in software: the clock offset and rate (FR-5
   with the delay kept beside it. See *Slice 7 as built*; FR-16's formula is not built until that is answered.
 - **So the delay that matters is −P.** At today's default of 0, the sound runs **ahead** of the picture by P. Sound
   that comes early is the direction a viewer notices.
+  *Withdrawn 2026-12-22 (DEB-9865): it rested on assumption A. See that amendment.*
 
 ### FR-15 — The speaker's rate is steady
 
@@ -573,8 +574,11 @@ after a stall. Phase 0 measured +0.8 ppm.
 
 ### FR-16 — The automatic delay is the TV's picture time, aimed a little late
 
+*Amended 2026-12-22 (DEB-9865): R is measured, never assumed, and the automatic delay is 0 for a speaker whose R
+is not known. The table below (−90 ms against 0) no longer holds. See that amendment.*
+
 The automatic delay is `R(model) − P − 20 ms`. The viewer's Audio delay (FR-9) is added on top, unchanged.
-- **R(model)** is 0 for every speaker, by assumption A.
+- **R(model)** is 0 for every speaker, by assumption A. *Withdrawn 2026-12-22: R(model) comes from FR-19.*
 - **P**, in this order:
   1. **Layer 2:** the TV's own output latency for its built-in speakers, read once at each start from a silent
      `AudioTrack`'s `getTimestamp()`. It is used only if leg A′ shows that it follows the picture mode. If it does, P
@@ -725,6 +729,80 @@ as slices 4 and 5 left it. Neither `SOUND: delay auto` nor a debug switch for it
   output: the tests feed the engine frames and a fake latency. What the listener's times and the `AudioTrack` say on
   the BRAVIA is legs A′ and B′'s to read.
 
+## Amendment 2026-12-22 (DEB-9865): the automatic delay waits for a measured R
+
+The decision on slice 7's finding (Claude Top, DEB-9865). **The automatic delay stays 0 until a speaker's R is
+measured, and R is measured in software, at the end of a stream.** There is still no microphone (DEB-9810). Slice 9
+(DEB-9867) builds the measurement. Slice 6 (DEB-8504) then builds FR-16's delay from its numbers.
+
+**What changes in FR-16**
+- Assumption A is withdrawn. R is measured per speaker model and never assumed.
+- The automatic delay is `R − P − 20 ms` **only for a speaker whose R is known**. For any other speaker it is 0, as
+  today.
+- `−(P + 20 ms)` on its own never ships. If a speaker behaves like the source, it moves the sound further from the
+  picture: about 220 ms late instead of about 130 ms.
+- P, the 20 ms aim and the viewer's Audio delay on top are unchanged.
+- FR-18's start line names R: `SOUND: delay auto <n> ms (R <r> ms from <table|unknown>, P <p> ms from <layer
+  2|table|default>, bias 20, fine-tune <f>)`. With R unknown it is `SOUND: delay auto 0 ms (R unknown)`.
+
+**Why R can be read without a microphone.** Checked in the source slice 7 read, at the same tag
+(`120.0.6099.0`), one file further on: `chromecast/media/cma/backend/mixer/mixer_input_connection.cc`.
+- **R has two parts: R = Q + D.**
+  - **Q, the queue.** The reported position is the last buffer pushed into the mixer's input queue. The decoder
+    keeps that queue full: the mixer answers a push only once the queue is under its limit (`queued_frames_ >=
+    max_queued_frames_` holds the next buffer back). So Q is the queue's length, 200 ms in the public build, give or
+    take one buffer.
+  - **D, the output.** What comes after the queue: the mixer's output buffer and the speaker's own processing. In
+    the public build the output buffer alone is 1,024 frames, about 21 ms
+    (`chromecast/media/cma/backend/alsa/mixer_output_stream_alsa.cc`).
+- **The end of a stream shows Q.** The position stops moving at the last push. The end is told only when the queue
+  has run empty (`state_ == State::kGotEos && queued_frames_ == 0`, then `PostEos()` and slice 7's `OnEosPlayed()`).
+  That does not wait for D. So on the speaker's own clock, *the time the end is told, less the time the position
+  reached the stream's last sample,* is Q.
+- **The same number tells the two cases apart.** Near 200 ms, the speaker runs the public path. Near 0, its
+  position is the heard sample, and assumption A was right for that speaker.
+- The sync channel already carries both times: the `pos` reports and the `rx` of the FINISHED report. The receiver
+  does not change, so nothing is deployed for this.
+
+### FR-19 — The TV reads a speaker's queue at the end of a stream
+
+- When a sound stream plays to its own end while locked, the TV logs one line:
+  `SOUND: end gap <n> ms on <speaker> (<model>): end told at <rx> ms, position at its end at <t> ms, held at <pos> ms`.
+  - **held at:** the position the speaker reports once it stops moving, before FINISHED.
+  - **position at its end:** the receiver time at which that run's clock (FR-15) reaches the held position.
+  - **end told:** the `rx` of the FINISHED report.
+  - **end gap** is *end told − position at its end*.
+- There is no line when the stream did not play out: a stop, a drop, a seek in the stream's last 2 s, or no lock.
+- At the film's end the TV waits for the speaker's FINISHED, for up to 1 s, before it stops the sound. Without the
+  wait there is no gap to read, and a speaker with a queue loses the film's last R ms of sound.
+- Nothing uses the number yet. The automatic delay is still 0 after this slice.
+
+**Leg F′, the end gap (QA, nobody in the room).**
+- On each speaker model in the house, 10 plays of the generated clip, each started 30 s before the clip's end and
+  left to finish. Give all 10 gaps for each model, and its median.
+- **A model's gap is usable** when its 10 values are within ±15 ms of their median.
+- A group of speakers is its own entry. Its gap is read in leg D, on the group.
+
+**From the gap to R(model).** Slice 6 fills FR-16's table by this rule, with no further decision:
+
+| A model's median end gap | R(model) |
+|---|---|
+| 100 ms or more, usable | the median + 10 ms |
+| 30 ms or less, usable (it can be below 0) | 0 |
+| anything else, or not usable | not known: the automatic delay stays 0, and the numbers go to a new row for Claude Top |
+
+- **The 10 ms** stands for three things software cannot measure apart: D, less the time the end takes to reach the
+  page, less the one buffer (about 21 ms) by which the held position stands before the stream's true end. D is
+  somewhere from 20 to 70 ms, so the 10 ms can be off by about 35 ms either way.
+- **A speaker model that was not measured** has no R, so its automatic delay is 0. Whether the TV measures such a
+  speaker itself, with a 2 s silent stream before the first film on it, is decided from leg F′'s numbers.
+
+**What software still cannot prove:** D and P.
+- If the 10 ms is off by 35 ms and P by 30 ms, both the same way, the sound lands between 45 ms early and 85 ms
+  late. Viewers notice from about 45 ms early and 125 ms late (FR-16). That is the edge of the early side, with
+  nothing to spare.
+- FR-17 is the check on the sum: settled fine-tunes near 0 say R and P were right, and anything else corrects them.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
@@ -737,7 +815,9 @@ as slices 4 and 5 left it. Neither `SOUND: delay auto` nor a debug switch for it
    and the round.*
 5. **The gateway:** FR-10. The TV follows the receiver onto a group; the phone's relay acts for a film session.
    *Blocked by 4.*
-6. **The defaults:** FR-16's P table per TV model, and layer 2 if leg A′ shows it follows the picture mode
-   (amended 2026-12-21, DEB-9810). *Blocked by slice 7 and QA leg A′.*
+6. **The defaults:** FR-16's automatic delay for a speaker whose R is known, with its two tables: R per speaker
+   model, from leg F′'s gaps by the 2026-12-22 rule, and P per TV model. Layer 2 if leg A′ shows it follows the
+   picture mode (amended 2026-12-21, DEB-9810, and 2026-12-22, DEB-9865). *Blocked by slice 9 and QA legs A′ and F′.*
 7. **Without a microphone:** FR-15, FR-16's start-time parts and FR-18 (DEB-9813).
 8. **Viewers teach the default:** FR-17 (DEB-9814). *Blocked by 6 and 7.*
+9. **The speaker's queue:** FR-19, the end gap (DEB-9867). *Blocks 6.*
