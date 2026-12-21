@@ -39,6 +39,7 @@ test.describe("Admin sign-in with single sign-on only (DEB-6523 FR-8)", () => {
     const s = await stubServer(page, ["Harbour ID"], false);
     await page.goto("/");
     await expect.poll(() => s.idp, { timeout: 10_000 }).toBe(1);
+    await page.waitForURL(`${IDP}**`);   // the route answered, but the navigation may not have committed yet
     expect(s.starts).toEqual(["Harbour ID"]);
     expect(page.url()).toContain(IDP);
   });
