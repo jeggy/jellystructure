@@ -1970,6 +1970,69 @@ let the AI work the site out with real tools.
       next. The opening message holds each script's text up to 20 kB in all; every script is in the workspace. The raise of
       `max_turns` is marked in the database (`autofetch_once`), not in the file, and happens at the first start with the
       sandbox on; a save that fails is tried again at the next start.
+    - **The session working is a measurement the model is told (2026-12-21, DEB-9662, on DEB-9652).** On the DEB-9621
+      build both DR samples ended *Out of steps* on *Find how the videos are served* with no proof. In the first, the
+      model's `try_script` calls had already got DR's videos API to answer `200` with the session sent, and at turn 38
+      it still answered `needs_sign_in`; the refusal said only that none of *its own reads* sent the session, which
+      told it nothing it could act on. In the second, 42 of 44 reads were anonymous probes and two were `try_script`.
+      With the sandbox on and a session stored:
+      - **The engine counts what the session opened.** A request made with the session placed (in `try_script` or in a
+        proof) that got a `2xx` and whose path is not a page asset (a script, style, image or font file) is recorded,
+        by host and path, with its status. This is the engine's measure, never the model's.
+      - **`try_script` says so.** A call in which such a request was made ends its answer with *Your script reached
+        `<host><path>` with the session and got `<status>` (measured by the engine). The session works here. Write the
+        recipe from that script and `prove` it.*
+      - **`needs_sign_in` is refused with that sentence** once any such request was recorded, in place of FR-17.12's
+        *none of your own reads sent it*, which stays for an investigation that has none.
+      - **Once, at half the steps,** a run that has not yet called `prove` is told, at the end of a tool answer, the turn
+        it is on and: the sentence above when a request was recorded; else, with a session stored and fewer than three
+        `try_script` calls, that only `try_script` and `prove` place the session and the model should run its scripts
+        with `try_script` now; else to stop probing, write the recipe and `prove` it. FR-5.9's notice three turns
+        from the end takes its place when both fall on one answer.
+      - **The earlier investigation's record says the same.** With a session stored, the opening message's *earlier
+        investigation* text adds: *run a kept script with `try_script` before reading anything with your own fetch,
+        probe or shell, which send none.*
+      - **The bug report names the verdict.** *Refused turns* names the verdict the model gave (`needs_sign_in`,
+        `videos_not_found`, `not_a_series`), where it named `not_a_series` for every one of them.
+      - Tested by `TryScriptTest` and `InvestigationBugReportTest`, which run in `:linuxX64Test`. Whether DR's investigation
+        now reaches the review is QA's, on prod.
+
+15. **A site reader we wrote, as the agent's starting point (amended 2026-12-21, DEB-8850, on DEB-9652 and DEB-9647).**
+    Four DR investigations reached no review: DEB-9097, DEB-9297, DEB-9490 and both DEB-9652 samples. Together they
+    cost about $40. In DEB-9652's first sample the model's own `try_script` calls got DR's videos API to answer
+    `200` with the session sent, and it still did not turn that into a recipe in 40 steps. Meanwhile DEB-9647 found the
+    cause is wider than one page. Around 2026-12-04 DR moved DRTV to `api.drtv-platform.dr.dk`, and sign-in is now
+    mandatory for every on-demand video (`mandatoryLoginEnabled: true` in DR's public `/api/config`, upstream yt-dlp
+    #18212, open). Every DR fetcher has placed nothing since, both the household's series fetcher and its date-numbered
+    news fetcher. A model that has to rediscover a broadcaster's sign-in flow from nothing, at about $9 a try, is
+    the wrong tool for the first time. It is the right tool for every time after that.
+    - **A seed per site.** The repository may carry a **site reader** for a registrable domain: a script recipe's
+      `list` and `media` parts and their install steps, as FR-17.4 defines them, written and tested by an engineer. It
+      lives under `autofetch/seeds/<domain>/` in the backend's resources. Its tests run in CI against a stub of the
+      site's API, with no real titles. The first is `dr.dk`. It covers a series or season page and a date-numbered
+      programme page, and it uses the stored session through the sign-in flow DR's own web player uses.
+    - **Tried before turn 1.** An investigation on a site that has a seed proves the seed against today's page, with
+      the session, before any model call, as FR-5.11 does for a saved recipe. These reads are the proof's own: not on
+      the 60, and no turn spent.
+      - If the seed proves, the investigation goes on to the series and numbering steps with the seed as its recipe.
+        The model is used only for what the seed does not answer, such as FR-4.3's mapping.
+      - If the seed fails, the model starts with the seed in its workspace, the proof's refusal in its opening message
+        (*The team's reader for this site failed today: <reason>*), and FR-17.14's kept record. Its job is then to
+        repair the seed, not to start blind.
+    - **A broken run starts there too.** FR-17.8's repair of a fetcher on a site with a seed tries the seed first, with
+      no model call, when the fetcher's own recipe fails. A seed that proves and numbers every placed episode as before
+      is saved as the fetcher's recipe, under FR-17.8's rule. This is how the two dead DR fetchers come back without an
+      admin.
+    - **When the agent mends a seed,** the repaired script is kept as the fetcher's recipe like any other. Activity says
+      *Auto-fetch repaired the team's reader for <site>.* The seed in the repository is updated by an engineer, and that
+      line is the signal to do it.
+    - **What stays AI.** Every site without a seed, every page the seed does not cover, the numbering and mapping, and
+      every repair after a site changes are still the agent's (FR-17.1 to FR-17.14). A seed is a starting point. It
+      is never a fixed reader that fails with no one to repair it.
+    - **The misleading refusal (DEB-9662).** When the model answers `needs_sign_in` after a `try_script` or proof read
+      that **sent the session and got a `2xx`**, the refusal says so: *Your script reached `<host><path>` with the
+      session and got `<status>`. The session works here. Write the recipe from that script and `prove` it.* It no
+      longer says that none of the model's reads sent it.
 
 **How FR-17.1 and FR-17.3 are realised (2026-12-17, DEB-8874, on Munin's estate answer, DEB-8873).** The sandbox is a
 compose service of the backend's stack. Where Munin proposes an `internal` Docker network with the backend as its one
@@ -2470,6 +2533,14 @@ Added 2026-11-04 (DEB-3591):
       next investigation on the same site starts with them in its workspace and in its opening message. A saved recipe,
       or *Forget session*, clears them. A config with `max_turns = 24` reads 40 after the build's first start, once,
       with the Activity line. A value of 24 saved after that stays 24.
+    - **A seed first (DEB-8850, FR-17.15).** A stub site with a seed under `autofetch/seeds/` reaches the review with
+      no model call before the series step, and its run line shows the seed's proof outside *n of 60*. When the stub is
+      changed so the seed fails, the model's opening message carries *The team's reader for this site failed today* and
+      the seed is in its workspace. A fetcher whose saved `ytdlp` recipe fails on that stub is repaired to the seed with
+      no model call, with FR-17.8's Activity line. A `needs_sign_in` answer after a session-sent `try_script` read got
+      `200` is refused with FR-17.15's sentence that names the host and path.
+    - On prod, after the build is deployed: the DR series page from DEB-8850's screenshot reaches the review, and the
+      next scheduled run of the DR news fetcher (DEB-9647) places a bulletin. This step is QA's.
 
 ## Non-goals
 
@@ -2628,6 +2699,11 @@ the one before. None of them is junior work: a new container, a security boundar
    raise of `max_turns` (`autofetch/Investigation.kt`, `Investigations.kt`, `AutofetchStore.kt`, the config loader).
    *Acceptance* 28's *Trying with the session*. The per-site record is a new table, so this piece carries a migration:
    it ends the retag-only rollback for its deploy.
+7. **Backend: the DR reader as a seed, and seeds before turn 1** (FR-17.15, 2026-12-21). The seed mechanism (resources,
+   the proof before turn 1, the repair's first try, the Activity line), the `dr.dk` seed itself, which starts from the
+   scripts DEB-9652's first sample kept in `autofetch_site_learning` (no secrets, checked by QA) and from yt-dlp
+   #18212's notes on the new API, and the refusal sentence. *Acceptance* 28's *A seed first*. No route, DTO, screen or
+   migration.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
