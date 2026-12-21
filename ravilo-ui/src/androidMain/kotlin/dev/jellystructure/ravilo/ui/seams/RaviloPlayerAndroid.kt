@@ -72,11 +72,6 @@ actual class RaviloPlayer actual constructor() {
             val play = e.playWhenReady
             e.stop(); e.seekTo(positionMs); e.prepare(); e.playWhenReady = play
         }
-        override fun rebuildSession() {
-            if (mediaSessionRef == null) return
-            mediaSessionRef?.release(); mediaSessionRef = null
-            ensureMediaSession()
-        }
         override fun jellyfinAudioIndex(row: Int): Int? = audioRows().getOrNull(row)?.ticket?.index
     }
     private val sound: SpeakerSoundHost? by lazy {
@@ -525,7 +520,7 @@ actual class RaviloPlayer actual constructor() {
                 }
                 return SessionResult.RESULT_SUCCESS
             }
-        }).build()
+        }).build().also { sound?.sessionBuilt() }   // DEB-9805 (FR-8) — a session is built local; the host tells it where the sound is once it listens
     // R292 — a session only ever wraps a LIVE engine: with none, nothing to advertise (bindEngine creates it).
     private fun ensureMediaSession(): MediaSession? {
         if (!RaviloAppContext.isTelevision) return null

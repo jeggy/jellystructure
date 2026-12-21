@@ -455,6 +455,12 @@ What the TV engine settled where the spec left it to the engineer. Nothing here 
   the speaker's own flag. On *This TV* neither road exists: the session is the player's own and the keys pass through. **No readout is drawn
   here**: whether the BRAVIA draws its own overlay for a remote session is QA leg C's to find out, and the app's own readout (the round's
   state 7) is slice 4's.
+  **Amended 2026-12-21 (DEB-9805, QA DEB-8501 leg C):** on a TV the window manager takes the volume keys before any app (a TV's keys
+  never reach the foreground window), so the player's own key handler is a second road only where the keys do arrive; on the BRAVIA the
+  media session is the only road, and it did not work: media3 hands the OS a volume provider only when the session's player *reports* a
+  change of device info, and a session built already remote never does. The session's player is now always built local and told the change
+  once the session listens (`SpeakerVolumePlayer.sync`), so a session rebuilt mid-sitting (engine rebuild, activation toggle) routes the
+  keys to the speaker too, and the level the OS shows follows the speaker's (`onDeviceVolumeChanged`). FR-8's promise is unchanged.
 - **The sitting (FR-2, FR-6).** The speaker is the sitting's: the film ending stops the receiver, the next episode in the same player is a start on
   the same speaker, and leaving the player or the app going off screen ends the sitting.
 - **The debug switch.** Debug builds only: `adb shell am broadcast -a dev.jellystructure.ravilo.DEBUG_SOUND_SPEAKER --es speaker "<name>" --ei delay_ms 0`

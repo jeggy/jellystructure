@@ -74,7 +74,6 @@ class SpeakerSoundHostTest {
     private val link = FakeLink()
     private var now = 0.0
     private val restarts = mutableListOf<Long>()
-    private val sessionRebuilds = mutableListOf<Unit>()
     private lateinit var player: ExoPlayer
     private lateinit var host: SpeakerSoundHost
     private lateinit var port: SoundPlayerPort
@@ -106,7 +105,6 @@ class SpeakerSoundHostTest {
                 val play = player.playWhenReady
                 player.stop(); player.seekTo(positionMs); player.prepare(); player.playWhenReady = play
             }
-            override fun rebuildSession() { sessionRebuilds += Unit }
             override fun jellyfinAudioIndex(row: Int): Int? = row + 1
         }
         host = SpeakerSoundHost(port, scope, { now }, {}, { "RECEIVER" }, { _, _ -> link }, SoundTiming(tickMs = 1_000_000L), delays, { if (it == speaker.id) speaker else null })
@@ -143,7 +141,6 @@ class SpeakerSoundHostTest {
         assertTrue(host.onSpeaker)
         assertEquals(1, link.loads)
         assertEquals(listOf(5_000L), restarts, "the renderers are enabled afresh as a start")
-        assertEquals(1, sessionRebuilds.size, "the media session takes the speaker's volume")
     }
 
     @Test fun `a drop pauses the film where the speaker reached, and Play on the TV resumes there with the TV's audio`() {
@@ -227,8 +224,9 @@ class SpeakerSoundHostTest {
     }
 
     @Test fun `the media session's player is a remote playback whose volume keys reach the speaker`() {
-        host.choose(speaker); idle()
         val wrapped = host.wrapForSession(player)
+        assertTrue(wrapped.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE, "built local: media3 only hands the OS a volume provider on a change")
+        host.choose(speaker); idle()
         assertEquals(DeviceInfo.PLAYBACK_TYPE_REMOTE, wrapped.deviceInfo.playbackType)
         assertTrue(wrapped.isCommandAvailable(Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS))
         assertTrue(wrapped.isCommandAvailable(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS))
@@ -241,7 +239,28 @@ class SpeakerSoundHostTest {
         assertEquals(50, wrapped.deviceVolume)
 
         host.choose(null); idle()
-        assertTrue(host.wrapForSession(player) === player, "on This TV the session is the player's own, the TV's volume")
+        assertTrue(wrapped.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE, "on This TV the session's volume is the TV's again")
+    }
+
+    @Test fun `a session built while the sound is on a speaker is told the change, so the OS routes the volume keys to it (DEB-9805)`() {
+        host.choose(speaker); idle()
+        val changes = mutableListOf<DeviceInfo>()
+        val volumes = mutableListOf<Int>()
+        val wrapped = host.wrapForSession(player)   // a rebuilt session: born with the sound already on the speaker
+        wrapped.addListener(object : Player.Listener {
+            override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) { changes += deviceInfo }
+            override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) { volumes += volume }
+        })
+        assertTrue(wrapped.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE)
+        host.sessionBuilt(); idle()
+        assertEquals(listOf(DeviceInfo.PLAYBACK_TYPE_REMOTE), changes.map { it.playbackType }, "the session hears the change once")
+        assertEquals(100, changes.single().maxVolume)
+
+        host.volumeKey(TvVolumeKey.UP)
+        assertEquals(55, volumes.last(), "the OS readout follows the speaker's level")
+
+        host.choose(null); idle()
+        assertEquals(2, changes.size, "and hears it when the sound is back on the TV")
     }
 
     @Test fun `a speaker the server cannot make a stream for leaves the sound on the TV`() {

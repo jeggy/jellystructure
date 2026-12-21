@@ -66,8 +66,6 @@ internal interface SoundPlayerPort {
     val mainHandler: Handler
     /** Stop and prepare again at [positionMs] with the current media, so the renderers are enabled afresh (FR-6: a start). */
     fun restartAt(positionMs: Long)
-    /** The OS media session is rebuilt so its volume is the speaker's (FR-8) — or the TV's again. */
-    fun rebuildSession()
     /** The first of the film's audio rows' Jellyfin stream index for audio row [row], or null. */
     fun jellyfinAudioIndex(row: Int): Int?
 }
@@ -230,7 +228,7 @@ internal class SpeakerSoundHost(
         SpeakerClock.wanted = true
         port.exo?.let { x -> x.trackSelectionParameters = x.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build() }
         // Already on a speaker the renderers hold the clock: a new engine with no lock yet is the buffering state by itself.
-        if (!wasOnSpeaker) { port.restartAt(positionMs); port.rebuildSession() }
+        if (!wasOnSpeaker) { port.restartAt(positionMs); sessionFollows() }
         val url = if (path.startsWith("http")) path else raviloBaseUrl().trimEnd('/') + path
         e.start(url, positionMs, newCastQueueId(), playing)
         TvSpeakerSound.controls = this
@@ -398,7 +396,7 @@ internal class SpeakerSoundHost(
             x.playWhenReady = resume
         }
         port.restartAt(positionMs)
-        port.rebuildSession()
+        sessionFollows()
         log("SOUND: the sound is on the TV again at $positionMs ms ($why)")
     }
 
@@ -416,6 +414,7 @@ internal class SpeakerSoundHost(
         }
         volumePlayerState.set(e.volumePercent(), e.isMuted())
         publishVolume()
+        sessionPlayer?.volumeChanged()
         return true
     }
 
@@ -424,7 +423,21 @@ internal class SpeakerSoundHost(
 
     private companion object { const val START_DEBOUNCE_MS = 300L }
 
-    fun wrapForSession(p: Player): Player = if (onSpeaker) SpeakerVolumePlayer(p, this) else p
+    /** The wrapper the live media session holds, or null with none. */
+    @Volatile private var sessionPlayer: SpeakerVolumePlayer? = null
+
+    /**
+     * The player a new media session is built on: always the wrapper, born with the player's own volume (the TV's). media3 hands the OS a
+     * volume provider only when the session's player *reports* a change of device info — never for a session built already remote — so
+     * the session is built local and [sessionBuilt] flips it, whichever sitting it is built in (DEB-9805, FR-8).
+     */
+    fun wrapForSession(p: Player): Player = SpeakerVolumePlayer(p, this).also { sessionPlayer = it }
+
+    /** Called with the session just built on [wrapForSession]'s player: tell it where the sound is, now that it listens. */
+    fun sessionBuilt() { port.mainHandler.post { sessionPlayer?.sync() } }
+
+    /** The sound moved to a speaker or back: the live session's volume follows (FR-8). */
+    private fun sessionFollows() { port.mainHandler.post { sessionPlayer?.sync() } }
 
     internal fun sessionStep(up: Boolean) { volumeKey(if (up) TvVolumeKey.UP else TvVolumeKey.DOWN) }
     internal fun sessionMute(muted: Boolean) { if (engine?.isMuted() != muted) volumeKey(TvVolumeKey.MUTE) }
@@ -434,6 +447,7 @@ internal class SpeakerSoundHost(
         while (e.volumePercent() > percent + 2) e.stepVolume(false)
         volumePlayerState.set(e.volumePercent(), e.isMuted())
         publishVolume()
+        sessionPlayer?.volumeChanged()
     }
 }
 
@@ -447,29 +461,52 @@ internal class SpeakerVolume {
 }
 
 /**
- * DEB-8494 (FR-8) — the player the OS media session wraps while the sound is on a speaker: a **remote** playback with a volume of its
- * own, so Android hands the remote's volume keys to the app whatever has focus and the keys reach the speaker over CASTV2 (`SET_VOLUME`)
- * and never the TV's output. Everything else is the player's.
+ * DEB-8494 (FR-8) — the player the OS media session wraps on a TV. While the sound is on a speaker it is a **remote** playback with a volume
+ * of its own, so Android hands the remote's volume keys to the media session (a TV's window manager never gives them to the app) and they
+ * reach the speaker over CASTV2 (`SET_VOLUME`), never the TV's output. On *This TV* it is the player's own, the TV's volume.
+ *
+ * The session only learns of a change of device info from the player's `onDeviceInfoChanged`, so [sync] raises it (DEB-9805).
  */
 internal class SpeakerVolumePlayer(player: Player, private val host: SpeakerSoundHost) : ForwardingPlayer(player) {
     private val volume get() = host.sessionVolume()
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<Player.Listener>()
+    /** What the session has been told: false until [sync] says otherwise, so a session is always built local. */
+    @Volatile private var remote = false
+
+    /** On the application thread: make the player's device info the host's, and tell the session when it changed. */
+    fun sync() {
+        val want = host.onSpeaker
+        if (want == remote) return
+        remote = want
+        val info = deviceInfo
+        listeners.forEach { it.onDeviceInfoChanged(info) }
+        volumeChanged()
+    }
+
+    fun volumeChanged() {
+        if (remote) listeners.forEach { it.onDeviceVolumeChanged(deviceVolume, isDeviceMuted) }
+    }
+
+    override fun addListener(listener: Player.Listener) { listeners += listener; super.addListener(listener) }
+    override fun removeListener(listener: Player.Listener) { listeners -= listener; super.removeListener(listener) }
 
     override fun getDeviceInfo(): DeviceInfo =
-        DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).setMinVolume(0).setMaxVolume(100).build()
-    override fun getDeviceVolume(): Int = volume.percent
-    override fun isDeviceMuted(): Boolean = volume.muted
+        if (remote) DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).setMinVolume(0).setMaxVolume(100).build() else super.getDeviceInfo()
+    override fun getDeviceVolume(): Int = if (remote) volume.percent else super.getDeviceVolume()
+    override fun isDeviceMuted(): Boolean = if (remote) volume.muted else super.isDeviceMuted()
 
-    override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon().addAll(*VOLUME_COMMANDS).build()
-    override fun isCommandAvailable(command: Int): Boolean = command in VOLUME_COMMANDS || super.isCommandAvailable(command)
+    override fun getAvailableCommands(): Player.Commands =
+        if (remote) super.getAvailableCommands().buildUpon().addAll(*VOLUME_COMMANDS).build() else super.getAvailableCommands()
+    override fun isCommandAvailable(command: Int): Boolean = (remote && command in VOLUME_COMMANDS) || super.isCommandAvailable(command)
 
-    @Deprecated("Deprecated in Player") override fun setDeviceVolume(volume: Int) { host.sessionSet(volume) }
-    override fun setDeviceVolume(volume: Int, flags: Int) { host.sessionSet(volume) }
-    @Deprecated("Deprecated in Player") override fun increaseDeviceVolume() { host.sessionStep(true) }
-    override fun increaseDeviceVolume(flags: Int) { host.sessionStep(true) }
-    @Deprecated("Deprecated in Player") override fun decreaseDeviceVolume() { host.sessionStep(false) }
-    override fun decreaseDeviceVolume(flags: Int) { host.sessionStep(false) }
-    @Deprecated("Deprecated in Player") override fun setDeviceMuted(muted: Boolean) { host.sessionMute(muted) }
-    override fun setDeviceMuted(muted: Boolean, flags: Int) { host.sessionMute(muted) }
+    @Deprecated("Deprecated in Player") override fun setDeviceVolume(volume: Int) { if (remote) host.sessionSet(volume) else super.setDeviceVolume(volume) }
+    override fun setDeviceVolume(volume: Int, flags: Int) { if (remote) host.sessionSet(volume) else super.setDeviceVolume(volume, flags) }
+    @Deprecated("Deprecated in Player") override fun increaseDeviceVolume() { if (remote) host.sessionStep(true) else super.increaseDeviceVolume() }
+    override fun increaseDeviceVolume(flags: Int) { if (remote) host.sessionStep(true) else super.increaseDeviceVolume(flags) }
+    @Deprecated("Deprecated in Player") override fun decreaseDeviceVolume() { if (remote) host.sessionStep(false) else super.decreaseDeviceVolume() }
+    override fun decreaseDeviceVolume(flags: Int) { if (remote) host.sessionStep(false) else super.decreaseDeviceVolume(flags) }
+    @Deprecated("Deprecated in Player") override fun setDeviceMuted(muted: Boolean) { if (remote) host.sessionMute(muted) else super.setDeviceMuted(muted) }
+    override fun setDeviceMuted(muted: Boolean, flags: Int) { if (remote) host.sessionMute(muted) else super.setDeviceMuted(muted, flags) }
 
     private companion object {
         val VOLUME_COMMANDS = intArrayOf(
