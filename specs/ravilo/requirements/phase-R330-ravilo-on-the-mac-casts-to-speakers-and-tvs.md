@@ -522,3 +522,26 @@ session).
 4. *Stop casting* from the Mac, and separately Spotify taking the speaker over. Pass: both end in silence, with no
    `rejoin` line.
 
+
+## Amendment 2026-12-21 — a device that did not answer is asked again while the sheet is open (DEB-9802)
+
+Found on the Linux desktop (DEB-9794): the kitchen hub was discovered and never listed, because
+the one `GET_APP_AVAILABILITY` it was asked got no answer — its port 8009 did not accept a connection from that host
+while another process there held one. D2 says *a device that could not be asked is asked again the next time it is
+seen*, but `rememberCastRoutes` asked only when the browsed device list changed. A hub that was reported once and was
+slow, or briefly full, once was never asked again while the sheet stayed open.
+
+**FR-R330-2a — Unanswered devices are asked again.** While discovery is running (the sheet on screen, R293), every
+discovered device that has no definite answer is asked again every 10 s, until it answers or discovery stops. A
+definite answer (yes or no) is still asked once per app session; one ask per device is in flight at a time; no new
+work runs while the sheet is closed. Linux, the Mac and the phone share nothing here but the rule: the Mac's browser
+re-reports devices on its own, and this changes the desktop sender only.
+
+**Unchanged.** The 8 s bound on one ask, the wire (no message, field or DTO), and the rule that a device whose answer
+is *no* stays unlisted. What this does **not** fix: a hub whose port 8009 refuses every connection from a host (Nest
+Hubs keep a small number of sender connections; Home Assistant on the same box as the QA desktop is the unmeasured
+suspect for the established connection to the hub's port 8009). That host is not a valid place to prove a hub listing until the connection is freed;
+the ARM laptop is.
+
+**Test.** `CastAvailabilityRetryTest` in `:ravilo-ui:desktopTest`: the retry loop asks an unanswered device again after
+the period and never asks an answered one.
