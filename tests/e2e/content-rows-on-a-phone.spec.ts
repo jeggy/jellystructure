@@ -16,7 +16,7 @@ const ROWS = [
   { id: "9726-foryou", kind: "RECOMMENDED", title: "For You", enabled: true, order: 2 },
   { id: "9726-filter", kind: "CUSTOM", title: "Example Filter Row", enabled: true, order: 3, match: "ALL",
     conditions: [{ facet: "tag", op: "is_any_of", values: LONG_RULE }, { facet: "genre", op: "is_none_of", values: ["Horror"] }],
-    sort: { by: "release", descending: true } },
+    sort: { by: "year", descending: true } },
   { id: "9726-genre", kind: "GENRE", title: "Example Genre Row", enabled: true, order: 4, conditions: [{ facet: "genre", op: "is_any_of", values: ["Comedy"] }] },
   { id: "9726-hidden", kind: "CUSTOM", title: "Example Hidden Row", enabled: false, order: 5, conditions: [{ facet: "tag", op: "is_any_of", values: ["example-tag"] }] },
 ];
