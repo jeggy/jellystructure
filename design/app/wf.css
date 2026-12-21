@@ -627,6 +627,17 @@ body.nav-open.set-leave-open .nav-backdrop { opacity: 0; }
   .cfg-row.hero-row .hero-ctl { flex-basis: 100%; justify-content: flex-end; }
   .cfg-row.hero-row .hero-nm { white-space: normal; overflow-wrap: anywhere; }
 }
+/* Ravilo → Layout's content rows (DEB-9724): the title column and box are classes so the phone rules can win over
+   inline style; the controls sit in one .cr-ctl that takes a second line at <= 640 px. */
+.cfg-row.cr-row .cr-main { flex: 1; min-width: 0; }
+.cfg-row.cr-row .cr-ttl { width: 100%; max-width: 220px; }
+.cr-ctl { display: flex; align-items: center; gap: 12px; flex: none; }
+@media (max-width: 640px) {
+  .cfg-row.cr-row { flex-wrap: wrap; row-gap: 10px; }
+  .cfg-row.cr-row .cr-ctl { flex-basis: 100%; justify-content: flex-end; }
+  .cfg-row.cr-row .cr-ttl { max-width: none; }
+  .cfg-row.cr-row .src { overflow-wrap: anywhere; }
+}
 
 /* Settings > Metadata's age-rating region-cascade editor (#rc-list/.rc-add/.rc-menu) — reorder
    (drag or ▲▼), remove, add-from-catalog. Never had a design pass at all (no mockup, no shipped
