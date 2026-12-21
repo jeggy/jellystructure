@@ -34,6 +34,8 @@ jobs:
         run: ./scripts/check-deanonymization.sh
       - name: yt-dlp is pinned, checksummed and backend-only (DEB-2480)
         run: ./scripts/check-ytdlp-pin.sh
+      - name: The site readers pass their own tests against a stand-in of the site (DEB-9662, FR-17.15)
+        run: ./scripts/check-site-seeds.sh
       - name: In-place media writers ask the seeding guard (315)
         run: ./scripts/check-inplace-guard.sh
       - name: The in-place guard script still fails what it should (315 FR-315-6)

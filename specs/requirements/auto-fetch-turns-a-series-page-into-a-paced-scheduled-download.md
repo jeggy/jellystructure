@@ -2029,6 +2029,34 @@ let the AI work the site out with real tools.
     - **What stays AI.** Every site without a seed, every page the seed does not cover, the numbering and mapping, and
       every repair after a site changes are still the agent's (FR-17.1 to FR-17.14). A seed is a starting point. It
       is never a fixed reader that fails with no one to repair it.
+    - **How it is built (2026-12-21, DEB-9662).** A reader is the directory `src/linuxX64Main/seeds/<domain>/`: its script
+      files, a `seed.json` (the files it names, the hosts it records, the listing and media commands with `{url}` for the page's
+      address, quoted, and the numbering: `source`, or for a page-only fetcher `date`), and its own `test_*.py`. A Gradle task embeds
+      everything but the tests in the backend; `scripts/check-site-seeds.sh` runs the tests in CI against a stand-in of the site.
+      - **Where it runs.** In `Investigator.run`, after the saved recipe's own proof and before turn 1, on a site that has a reader,
+        with the sandbox on, and unless the fetcher's saved recipe still proves. Its proof is the one a model's `prove` runs
+        (the proof's own 30 requests, none of the 60, no turn). A repair (FR-17.8) runs the same way, so it tries the reader before
+        any model call, and FR-17.8's rule on a placed episode that would move is unchanged.
+      - **It proves.** The investigation ends at the review, with the reader as the recipe, and no model call.
+      - **It fails.** The reader's files are in the workspace, and the opening message says *The team's reader for this site failed
+        today: <the server's reason, then the last 4 kB of the reader's error output, scrubbed>*. The model repairs it.
+      - **The reader says the site refused the session.** A script that writes `SESSION_REFUSED` to its error output (exit 3) is the
+        team's own proof of FR-17.12's kind: the engine marks the session refused, and when the listing yielded the floor's items the
+        investigation ends as *Needs a sign-in* with FR-3.6's sentence, with no model call.
+      - **The activity line.** A repair saved on a site with a reader, whose script files are no longer the reader's own byte for byte,
+        says *Auto-fetch repaired the team's reader for <site>.* in place of FR-17.8's *repaired <fetcher>* line.
+      - **`dr.dk`.** `drtv.py` does what DRTV's web player does, read from the player's public script and `/api/config` (client
+        `283ba39a2cf31d3b81e922b8`): `login.dr.dk/oidc/authorize` with the viewer's session cookies, `response_type=code`, PKCE,
+        `prompt=none`; `login.dr.dk/oidc/token`; `api.drtv-platform.dr.dk/api/authorization/exchange`; then
+        `production.dr-massive.com/api/account/items/<id>/videos` with the account token, whose clear HLS address it prints as
+        `MANIFEST <url>`. The listing reads the catalogue (`/api/items/<id>` and `/children`, show to seasons to episodes) with an
+        anonymous catalogue token and needs no session; an episode whose `AvailableFrom` is in the future is left out. Its hosts
+        include the CDN names `drod20a` to `drod29f` on `akamaized.net`, because a recipe records the host a manifest is on (FR-2) and DR varies it.
+      - **What is measured, and what is not.** The listing half was read against DR's live catalogue (anonymous). The sign-in half
+        is checked only against the stand-in: nobody but the stored session's owner can run it, so the first prod run (QA's step
+        below) is its first real test. `sub` is not known for a free account, so the reader asks with none, then `Subscriber`,
+        `Free`, `Anonymous`. If any step differs, the reader fails with a status and a path, never a value, and the model starts
+        from it as above.
     - **The misleading refusal (DEB-9662).** When the model answers `needs_sign_in` after a `try_script` or proof read
       that **sent the session and got a `2xx`**, the refusal says so: *Your script reached `<host><path>` with the
       session and got `<status>`. The session works here. Write the recipe from that script and `prove` it.* It no

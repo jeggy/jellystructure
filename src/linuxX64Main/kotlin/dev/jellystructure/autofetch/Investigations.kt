@@ -196,7 +196,10 @@ class Investigations(
         current.value = null
         if (saved is SaveResult.Refused) { end("failed", saved.reason); return }
         end("repaired", "${repair.failure.step} changed on ${f.site}")
-        world.activity("info", "Auto-fetch repaired ${f.name}: ${repair.failure.step} changed on ${f.site}.")
+        // DEB-9662 (FR-17.15) — on a site with a reader the team wrote, a saved recipe whose files are no longer that reader's own is the agent's mend of it: the engineer is told to update the seed.
+        val seed = SiteSeeds.forSite(f.site)
+        if (seed != null && h.recipe.script != null && !seed.isOwn(h.recipe.script)) world.activity("info", "Auto-fetch repaired the team's reader for ${f.site}.")
+        else world.activity("info", "Auto-fetch repaired ${f.name}: ${repair.failure.step} changed on ${f.site}.")
         // The run is tried again at once; one that fails again is not repaired again today.
         engine?.let { e -> retry = scope.launch(GateClass.BACKGROUND) { e.run(f.id, repair.trigger) } }
     }
