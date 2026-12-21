@@ -100,6 +100,9 @@ class MusicEditionsStoreTest {
         raw.execute(null, "DROP TABLE IF EXISTS monitor_token", 0)
         // …and DEB-8694's 109 creates person_profile.
         raw.execute(null, "DROP TABLE IF EXISTS person_profile", 0)
+        // …and DEB-9621's 112 creates autofetch_site_learning and autofetch_once.
+        raw.execute(null, "DROP TABLE IF EXISTS autofetch_site_learning", 0)
+        raw.execute(null, "DROP TABLE IF EXISTS autofetch_once", 0)
         raw.execute(null, "PRAGMA user_version = ${MIGRATION_305}", 0)
         raw.close()
 
