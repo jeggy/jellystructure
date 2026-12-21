@@ -91,6 +91,9 @@ fun Condition.ratingVoteCeiling(): Int? = values.getOrNull(2)?.trim()?.toIntOrNu
 /** DEB-9688 (FR-6) — the values a `series_status` condition accepts. */
 val SERIES_STATUSES = listOf("ended", "continuing")
 
+/** DEB-9684 (FR-7) — the values a `played` condition accepts: the viewer's own state. */
+val PLAYED_STATES = listOf("unplayed", "started", "played")
+
 /** FR-8 — what is wrong with a `year` or `rating` condition, as a clause the caller prefixes with the row or
  *  collection; `null` when it is fine (or is another facet). */
 fun Condition.valueProblem(): String? = when (facet) {
@@ -129,6 +132,7 @@ fun Condition.valueProblem(): String? = when (facet) {
             else -> null
         }
     }
+    "played" -> if (values.any { it.trim().lowercase() !in PLAYED_STATES }) "a played state is unplayed, started or played." else null   // DEB-9684 (FR-7)
     "series_status" ->
         if (values.any { it.trim().lowercase() !in SERIES_STATUSES }) "a series status is ended or continuing." else null
     "rating" -> {

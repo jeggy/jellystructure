@@ -111,8 +111,11 @@ class BrowseService(
         // of by recency. Every other "recently added" surface (Newly Added rows, the old plain
         // browse()/search() below) already uses this same recencyKey() -- this endpoint was the one
         // gap, since it backs the Movies/Series tabs and every "-> See all" page in ravilo-ui.
+        // DEB-9684 (FR-7) — the same map the row read; with none yet, a `played` query matches nothing (the row is left out too).
+        val playstate = PlaystateCache.getOrNull(device.jellyfinUserId)
         val matched = (if (query == null) kindFiltered
-            else kindFiltered.filter { ConditionEvaluator.matches(it, query, heroIds, cascade, configStore.current.metadata.ageRatingMap, collections) })
+            else if (playstate == null && query.usesPlayed()) emptyList()
+            else kindFiltered.filter { ConditionEvaluator.matches(it, query, heroIds, cascade, configStore.current.metadata.ageRatingMap, collections, playstate) })
             .sortedByDescending { it.recencyKey() }
 
         seededResponse(browseCards(device, matched, cfg), matched.size, peopleFacet(matched))

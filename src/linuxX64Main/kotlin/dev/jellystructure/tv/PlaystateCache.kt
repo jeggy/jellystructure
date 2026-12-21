@@ -70,6 +70,10 @@ object PlaystateCache {
 
     fun get(userId: String): Map<String, CardPlayState> = data[userId].orEmpty()
 
+    /** DEB-9684 (FR-7) — the viewer's map, or `null` while none has been read yet (the cold window after a restart), which a
+     *  row filtering on `played` must tell apart from a viewer who has played nothing. */
+    fun getOrNull(userId: String): Map<String, CardPlayState>? = data[userId]
+
     /** DEB-2675 (FR-3, FR-8) — Main sets the reconciler: it says which users the last complete `/Users` read lacked (skipped) and takes a 404's hint. */
     var presence: UserPresence? = null
 
@@ -118,6 +122,9 @@ object PlaystateCache {
 
     /** Test seam: one user's map, as a refresh would have left it. */
     internal fun replaceForTest(userId: String, map: Map<String, CardPlayState>) { data = data + (userId to map) }
+
+    /** Test seam: the cold window — this user has no map. */
+    internal fun dropForTest(userId: String) { data = data - userId }
 
     /** Called once from `Main.kt` at boot. */
     fun start(

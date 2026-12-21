@@ -20,6 +20,7 @@ import dev.jellystructure.shared.tv.QueryJoin
 import dev.jellystructure.shared.tv.QueryNode
 import dev.jellystructure.shared.tv.RowConfig
 import dev.jellystructure.shared.tv.DEFAULT_MIN_VOTES
+import dev.jellystructure.shared.tv.anyCondition
 import dev.jellystructure.shared.tv.isLive
 import dev.jellystructure.shared.tv.ratingThreshold
 import dev.jellystructure.shared.tv.ratingVoteCeiling
@@ -185,7 +186,7 @@ internal fun groupSummary(g: WbGroup, top: Boolean): String {
 }
 
 private val WB_GROUPS = listOf(
-    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "age" to "Age", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "runtime" to "Runtime", "keyword" to "Theme", "series_status" to "Series status", "franchise" to "Franchise", "media_item" to "Media item", "jellyfin_collection" to "Jellyfin collection"),
+    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "age" to "Age", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "runtime" to "Runtime", "keyword" to "Theme", "series_status" to "Series status", "played" to "Played", "franchise" to "Franchise", "media_item" to "Media item", "jellyfin_collection" to "Jellyfin collection"),
     "Audio track" to listOf("audio_language" to "Audio language", "audio_codec" to "Audio codec", "track_title" to "Audio track title"),
     "Subtitle track" to listOf("subtitle_language" to "Subtitle language"),   // DEB-8861 (DEB-8848, FR-4)
     "People" to listOf("cast_crew" to "Cast or crew"),
@@ -401,6 +402,7 @@ fun openWorkbench(
             <div class="wb-side">
               <div class="wb-count" id="wb-count"><span class="muted tiny">Computing…</span></div>
               <div class="wb-preview" id="wb-preview"></div>
+              <div class="tiny muted" id="wb-played-note" hidden>Varies per viewer: their played titles are left out.</div>
             </div>
           </div>
           <div class="wb-foot">
@@ -453,6 +455,7 @@ private fun wbItemsFor(facet: String): List<TrackFacetItem> {
         "metadata_language" -> n?.metadataLanguages ?: wbMeta?.metadataLanguages ?: emptyList()
         "keyword" -> n?.themes ?: wbMeta?.themes ?: emptyList()   // DEB-9688 (FR-4)
         "series_status" -> listOf(TrackFacetItem("ended", 0), TrackFacetItem("continuing", 0))   // DEB-9688 (FR-6)
+        "played" -> listOf(TrackFacetItem("unplayed", 0), TrackFacetItem("started", 0), TrackFacetItem("played", 0))   // DEB-9684 (FR-7)
         "jellyfin_collection" -> n?.jellyfinCollections ?: wbJfFacets ?: wbMeta?.jellyfinCollections ?: emptyList()   // DEB-7144 (FR-5)
         else -> emptyList()
     }
@@ -993,6 +996,8 @@ private fun wbRefreshPreview() {
     val scope = wbScope ?: return
     val countEl = document.getElementById("wb-count") as? HTMLElement
     countEl?.innerHTML = """<span class="muted tiny">Computing…</span>"""
+    // DEB-9684 (FR-7) — the preview ignores the viewer's state, so say so while a played condition is in the tree.
+    (document.getElementById("wb-played-note") as? HTMLElement)?.hidden = !wbRoot.toSharedGroup().anyCondition { it.facet == "played" && it.values.isNotEmpty() }
     scope.launch {
         val rootTree = wbRoot.toSharedGroup()
         val baseTree = wbBaseRoot?.toSharedGroup()?.takeIf { it.isLive() }
