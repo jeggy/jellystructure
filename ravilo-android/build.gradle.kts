@@ -138,10 +138,14 @@ android {
 }
 
 // R213 — ./gradlew :ravilo-android:generateBaselineProfile drives :ravilo-android-benchmark's
-// journey against a connected device and writes the result to src/main/baseline-prof.txt. No
-// managed-device is configured (none of this environment's Android SDK setups include one), so this
-// runs against whatever real device/emulator is connected via adb — plugin default behavior.
+// journey against a connected device. No managed-device is configured (none of this environment's
+// Android SDK setups include one), so this runs against whatever real device/emulator is connected
+// via adb — plugin default behavior.
 baselineProfile {
+    // DEB-9825 (it-feels-fast.md FR-6, as amended 2026-12-21) — one profile for every variant, written where it is
+    // committed and guarded: src/main/generated/baselineProfiles/. Without this the plugin writes under src/release/,
+    // which is not the file scripts/check-baseline-profile.sh reads, and a second profile is merged beside the first.
+    mergeIntoMain = true
     warnings {
         maxAgpVersion = false // this plugin predates AGP 9.0.1; the mismatch is a known, accepted gap
     }

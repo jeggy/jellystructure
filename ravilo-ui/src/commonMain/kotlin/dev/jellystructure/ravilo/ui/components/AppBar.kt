@@ -370,7 +370,8 @@ fun AppBar(
                             },
                             onDown     = onDown,
                             onSelect   = { onNavSelect(i) },
-                        ),
+                        )
+                        .testTag(appBarTabTag(i)),
                 )
             }
 
@@ -674,7 +675,8 @@ private fun SearchIcon(
                 onRight = onRight,
                 onDown = onDown,
                 onSelect = onSelect,
-            ),
+            )
+            .testTag(APP_BAR_SEARCH_TAG),
         contentAlignment = Alignment.Center,
     ) {
         val glyph = if (focused) colors.onAccent else colors.text
@@ -734,6 +736,10 @@ internal val BAR_RING_OUTSET = 4.dp
 
 /** R364 / R365 — the app bar's avatar, by tag for the focus tests. */
 const val APP_BAR_AVATAR_TAG = "app-bar-avatar"
+
+/** DEB-9825 — the bar's Search circle and its section tabs by tag: the start-up profile's journey steers the bar by them. */
+const val APP_BAR_SEARCH_TAG = "app-bar-search"
+fun appBarTabTag(index: Int) = "app-bar-tab-$index"
 
 /**
  * R365 (FR-R365-5) — provided by the app frame to the page the profile menu was opened from, once that page is on top

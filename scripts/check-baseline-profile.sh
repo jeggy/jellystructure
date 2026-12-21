@@ -8,13 +8,23 @@
 # Fails when the committed baseline-prof.txt names no class from any one of: HomeScreen, ContentRow, Tile, a detail
 # screen (MovieDetailScreen or SeriesDetailScreen) or PlayerScreen.
 #
-# Usage: scripts/check-baseline-profile.sh [path/to/baseline-prof.txt]   (default: ravilo-android/src/main/baseline-prof.txt)
+# DEB-9825 — the profile is the one the generator writes, in the folder it writes it to (`mergeIntoMain`), so a
+# regeneration lands on the guarded file. Also fails on a profile anywhere else under ravilo-android/src: a stale second
+# file (the plugin's old src/release/ output, the old src/main/ path) is merged into the build beside the guarded one,
+# unread by this script.
+#
+# Usage: scripts/check-baseline-profile.sh [path/to/baseline-prof.txt]
+#   (default: ravilo-android/src/main/generated/baselineProfiles/baseline-prof.txt)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-FILE=${1:-ravilo-android/src/main/baseline-prof.txt}
+DIR=ravilo-android/src/main/generated/baselineProfiles
+FILE=${1:-$DIR/baseline-prof.txt}
 [ -f "$FILE" ] || { echo "FAIL — no $FILE"; exit 2; }
 
 status=0
+while IFS= read -r stray; do
+  echo "FAIL a second profile: $stray — delete it, the build merges it beside the guarded one under $DIR"; status=1
+done < <(find ravilo-android/src \( -name 'baseline-prof.txt' -o -name 'startup-prof.txt' \) -not -path "$DIR/*" | sort)
 check() {  # <label> <ERE matching a profile line that names the class>
   local n
   n=$(grep -cE "^[HSP]*L[^;]*($2)" "$FILE" || true)
@@ -25,5 +35,5 @@ check ContentRow 'ContentRow'
 check Tile 'Tile'
 check "a detail screen" 'MovieDetailScreen|SeriesDetailScreen'
 check PlayerScreen 'PlayerScreen'
-[ "$status" -eq 0 ] || echo "Regenerate it on a TV: ravilo-android-benchmark/README.md"
+[ "$status" -eq 0 ] || echo "The profile is regenerated on a TV: ravilo-android-benchmark/README.md"
 exit "$status"
