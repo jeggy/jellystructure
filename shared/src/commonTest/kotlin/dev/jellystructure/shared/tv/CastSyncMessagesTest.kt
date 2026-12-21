@@ -79,7 +79,7 @@ class CastSyncMessagesTest {
     }
 
     @Test
-    fun `a LOAD's mark is found on the request, where the TV puts it, or on the media (DEB-9678)`() {
+    fun `a LOAD's mark is found on the request where the TV puts it or on the media - DEB-9678`() {
         val mark = SoundForTvMark.customData("tv-session-1", "https://example.test/audio/abc.m3u8")
         val expected = SoundForTvMark.Mark("tv-session-1", "https://example.test/audio/abc.m3u8", "application/x-mpegURL")
         // castLoadBody's shape: the mark is the request's customData and the media has none.
