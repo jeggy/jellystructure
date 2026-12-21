@@ -66,6 +66,13 @@ interface CastChannelVideo {
     fun nextEpisode()
 }
 
+/** The `status` the phone's remote mirrors for the film or episode the TV plays (DEB-9681: an episode names its series). */
+internal fun filmStatus(v: CastVideoSnapshot): CastReceiverMessage = CastReceiverMessage(
+    type = "status", itemId = v.itemId, title = v.title, kicker = v.kicker, seriesName = v.seriesName, hasNext = v.hasNext,
+    audioTracks = v.audioTracks, subtitleTracks = v.subtitleTracks, selectedAudio = v.selectedAudio,
+    selectedSub = v.selectedSub, subSize = v.subSize, transcoding = v.transcoding,
+)
+
 object TvCastChannel {
     enum class Mode { NONE, FILM, MUSIC }
 
@@ -306,11 +313,7 @@ object TvCastChannel {
             Mode.NONE -> Unit
             Mode.FILM -> {
                 val v = video?.snapshot() ?: return
-                sendMessage(CastReceiverMessage(
-                    type = "status", itemId = v.itemId, title = v.title, kicker = v.kicker, seriesName = v.seriesName, hasNext = v.hasNext,
-                    audioTracks = v.audioTracks, subtitleTracks = v.subtitleTracks, selectedAudio = v.selectedAudio,
-                    selectedSub = v.selectedSub, subSize = v.subSize, transcoding = v.transcoding,
-                ))
+                sendMessage(filmStatus(v))
             }
             Mode.MUSIC -> {
                 val st = MusicEngine.state.value
