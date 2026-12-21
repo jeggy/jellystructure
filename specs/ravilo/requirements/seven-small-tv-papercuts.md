@@ -1,0 +1,157 @@
+# Seven small things the TV gets wrong
+
+Task: DEB-9828
+
+> Part of the owner's 15-hour TV push, DEB-9818 (plan approved 2026-12-21 22:19Z). Its code-reading audit
+> ([`tv-audit`](/DEB/issues/DEB-9818#document-tv-audit), items U2, U3, U4, U8, U9, U11 and U12) found these. Each one was
+> re-read against `524ca1b42` before it went in here. None of them changes a shipped promise. Each is a page that
+> loses the highlight, hides part of itself from the remote, or sits off the TV's edge and text sizes.
+
+## Scope
+
+Touches `:ravilo-ui` only, in the TV layout family (`LayoutFamily.TV`: Android TV, and Ravilo Web in a window that is not
+phone-sized), unless an FR says otherwise. Ravilo Samsung (`ravilo-screen`) has its own pages and is out.
+
+- **In:** the Live TV guide (`LiveTvGuideScreen.kt`), Coming Soon's detail page (`UpcomingDetailScreen.kt`), the request
+  detail page (`DiscoverDetailScreen.kt`), the after-film page (`PostFilmScreen.kt`), TV sign-in (`TvSignInScreen.kt`),
+  Apps (`AppsScreen.kt`), and the TV layout's `EmptyState` and profile picker.
+- **Out:** the phone and desktop layouts of every page here, which keep their gutters, text and keys. Also out are the
+  four calls the audit marked for the owner (U1, U6, U10, U13), which went to him as one decision on this task. A top bar
+  on Coming Soon's or the request detail page (U10) would come in a later amendment to this file, not here.
+- **Restores, does not amend:** FR-6's first half makes the after-film page keep the promise of
+  [`something-to-watch-when-a-film-ends.md`](something-to-watch-when-a-film-ends.md) FR-5, *"There is always exactly
+  one focus target"*, during the wait its FR-3 allows.
+- **Extends, does not amend:** FR-3 adds one row to the empty-state table of
+  [`one-look-for-waiting-and-for-nothing-here.md`](one-look-for-waiting-and-for-nothing-here.md) FR-5, using its
+  `EmptyState`. FR-8 does not touch the browse surfaces that
+  [`tv-screen-scale-and-slim-header.md`](tv-screen-scale-and-slim-header.md) describes at 10 sp (tiles, badges,
+  captions). Those are shared with the phone, and they are a separate question.
+- No wire change, no migration, no design round. One new string (FR-3).
+
+## Requirements
+
+### FR-1 — Back from a programme returns to the cell that opened it (U2)
+
+In the guide, Back from a programme's details puts the highlight back on the cell that opened them, and the guide does
+not scroll. Today Back always asks for the first channel's row
+(`LiveTvGuideScreen.kt:375-381`). Twenty channels down that row has left the lazy list. The request fails silently and
+the highlight is lost. When the row is still there, the guide jumps back to channel 1. The page remembers which cell
+opened the details, and only that cell carries the focus requester.
+
+### FR-2 — A Down pressed while the guide loads is not lost (U8)
+
+While the guide shows its loading skeleton (DEB-5837 FR-2), focus stays on the top bar. A Down pressed during that time
+is remembered. When the channel rows arrive, focus lands on the first channel's programme that is on now, exactly where
+it would have gone had the rows been there. Without a Down, focus goes where arrival puts it today. Up, Left and Right on the bar keep working while it loads.
+
+### FR-3 — A guide with no channels says so (U8)
+
+When the guide's answer has no channel at all, after any hiding the guide already does, the page shows
+`EmptyState(title = "livetv.empty")` in the region below the title. The time ruler and the category chips are not
+drawn. Focus stays on the top bar. New key: `livetv.empty`, *No channels yet*. It goes into `en.json`, `da.json` and
+`fo.json` in the same change, and the Danish and Faroese values carry a `note` marking them a draft for review. A failed
+load stays the failure card it is today and is never this line.
+
+### FR-4 — Coming Soon's detail page scrolls with the D-pad (U3)
+
+On the TV layout, on Coming Soon's detail page (`UpcomingDetailScreen`), Down scrolls the page about 120 dp a press
+until its last line (the schedule and the footer) is fully on screen, and Up scrolls back to the top. Today the only
+focus target is the page's background box (`UpcomingDetailScreen.kt:140-144`), and the page scrolls only by touch, so
+on a TV the schedule and the footer can never be seen. Back leaves in one press from any scroll position, as it does
+today. Nothing new takes focus. Scrolling uses the page's existing scroll state with no animation of its own beyond
+`animateScrollBy`.
+
+### FR-5 — The request detail page's cast row can be walked (U4)
+
+On the TV layout, on the request detail page (`DiscoverDetailScreen`), Down from the request button lands on the first
+cast face. A focused face draws the standard TV focus ring (R298), and Left and Right walk the row. The page scrolls so
+the focused face is fully on screen, and Up returns to the request button. Selecting a face does nothing: a title not
+in the library has no person page to open. Today the faces take focus (`DiscoverDetailScreen.kt:276`) but draw no
+ring, so the highlight seems to vanish. On a phone and a computer the faces stay as they are.
+
+### FR-6 — The after-film page is never blank while it waits, and its kicker ends in "…" (U9)
+
+- **The wait.** While the page waits, for up to the 3 s that DEB-5841 FR-3 allows, it draws six placeholder tiles in
+  the row, in the loaded tiles' shape (R304's placeholder tile, DEB-5837's waiting look), under the kicker and the
+  heading. This applies only when the film was not started from its own page, the case where it fetches
+  (`PostFilmScreen.kt:53`, `:76-97`). The first placeholder holds focus, and selecting it does nothing. When the picks
+  arrive they replace the placeholders in that frame, and focus moves to the first tile. When none arrive, the page
+  closes exactly as FR-3 says. Back leaves at any moment, as it does today. This is what *"There is always exactly one
+  focus target"* (FR-5) needs. Today the wait is up to 3 s of backdrop with nothing focused.
+- **The kicker.** The kicker line (*End of film* with the title) stays one line and ends in "…" when the title is too
+  long (`TextOverflow.Ellipsis`). Today it is cut off mid-letter (`PostFilmScreen.kt:99-103`). On every layout.
+
+### FR-7 — One 48 dp edge on the TV (U11)
+
+In the TV layout, every page's left and right content edge sits on `raviloHPad` (48 dp, `RaviloDimens.screenPadH`), the
+gutter every browse page already uses:
+
+| Where | Today | After |
+|---|---|---|
+| TV sign-in (`TvSignInScreen.kt:150`) | 32 dp | 48 dp |
+| Apps, signed-out header (`AppsScreen.kt:332`) | 32 dp | 48 dp |
+| `EmptyState` (`components/EmptyState.kt:40`), TV layout | 32 dp | 48 dp |
+| Profile picker (`ProfilePickerScreen.kt:153,163`), TV layout | 24 dp | 48 dp |
+| Guide title and category chips (`LiveTvGuideScreen.kt:305,310`), TV layout | 28 dp | 48 dp |
+| Guide channel column's logo and number, TV layout | 0 dp | 48 dp from the screen's edge |
+
+The guide's grid may still run to the right-hand edge, as a row of tiles does. `EmptyState` and the profile picker are
+centred, so on the TV they only wrap earlier. On a phone and a computer each keeps the gutter it has today: the
+phone and desktop values in the shared components are not changed.
+
+### FR-8 — No text under 12 sp on the TV-only surfaces (U12)
+
+On the surfaces below, no text is set smaller than **12 sp** before the TV screen scale
+([`tv-screen-scale-and-slim-header.md`](tv-screen-scale-and-slim-header.md) FR-2) applies. At 100 % on a 1080p set that
+is 24 px, and at the 85 % setting about 22 px. Weight and colour are unchanged. Every line that was one line stays one
+line and ellipsises.
+
+| Where | Text | Today |
+|---|---|---|
+| `TvSignInScreen.kt:205` | the *Back to profiles* hint | 10 sp |
+| `TvSignInScreen.kt:226` | the sign-in code's label | 11 sp |
+| `TvSignInScreen.kt:253` | *THIS TV* | 9 sp |
+| `AppsScreen.kt:92`, `:339` | the signed-out header's Back hint | 10 sp |
+| `AppsScreen.kt:415` | the pinned badge | 9 sp |
+| `LiveTvGuideScreen.kt:465`, TV layout | the ruler's hour labels | 11 sp |
+| `LiveTvGuideScreen.kt:528`, TV layout | the channel number | 11 sp |
+| `LiveTvGuideScreen.kt:536`, TV layout | a radio station's category line | 10 sp |
+| `LiveTvGuideScreen.kt:555`, TV layout | the *LIVE* badge | 10 sp |
+| `LiveTvGuideScreen.kt:699`, TV layout | a programme cell's time range | 10 sp |
+
+The guide's rows keep their 78 dp height. At 12 sp the time line and up to two lines of title still fit in it. The
+person panel (10.5–11 sp, a design pick on DEB-8824 that the desktop shares), shared tiles and badges, Coming Soon's
+cards and the request page's chips are not in this table, and they keep their sizes.
+
+## Acceptance
+
+1. **FR-1:** a desktop test of the guide with 40 channels opens a programme on channel 25's on-now cell and presses
+   Back. Focus is on that same cell and the list's first visible index has not changed. (`LiveTvGuideBarReturnTest`,
+   `:ravilo-ui:desktopTest`.)
+2. **FR-2:** the same test with the channel load held: Down on the bar, then release the load. Focus is on channel 1's
+   on-now cell. Without the Down, focus is where arrival puts it today.
+3. **FR-3:** a guide answer with zero channels shows *No channels yet* and no ruler. `en`, `da` and `fo` all carry
+   `livetv.empty` (`scripts/check-ravilo-strings.sh` stays green).
+4. **FR-4:** a desktop test of `UpcomingDetailScreen` in the TV layout, with a long schedule: repeated Down reaches the
+   footer (its bounds inside the window), and Up returns the scroll to 0. New `UpcomingDetailScrollTest`.
+5. **FR-5:** `DiscoverRequestStateTest` in the TV layout: Down from the request button focuses the first face, which
+   draws the ring; Right moves to the second face, and Up returns to the button.
+6. **FR-6:** `PostFilmScreenTest`: with the fetch held, six placeholders are drawn and one has focus. When the fetch is
+   released, focus is on the first real tile. A held fetch that never answers closes the page at 3 s. A kicker with a
+   long title has one line and ends in "…".
+7. **FR-7 and FR-8:** `TvSignInScreenTest` (`:ravilo-ui:testDebugUnitTest`) and `AppsScreensTest`
+   (`:ravilo-ui:desktopTest`) assert the 48 dp edge and the sizes in FR-8's rows, and a guide test asserts the TV
+   layout's title edge and the cell's time-range size.
+8. **On a TV:** one QA pass on `lab-tv`, then the Stue TV, walks each FR with the D-pad. It also checks the guide's
+   12 sp rows at the 85 % screen scale for clipping.
+
+## Build pieces
+
+Four pieces with no file shared between them, so they can run in parallel. None is a wire change.
+
+1. **The guide:** FR-1, FR-2, FR-3, and the guide's rows of FR-7 and FR-8. `LiveTvGuideScreen.kt` and the three
+   language tables.
+2. **The two detail pages:** FR-4 and FR-5. `UpcomingDetailScreen.kt` and `DiscoverDetailScreen.kt`.
+3. **The after-film page:** FR-6. `PostFilmScreen.kt`.
+4. **Sign-in, Apps and the TV edge:** the other rows of FR-7 and FR-8. `TvSignInScreen.kt`, `AppsScreen.kt`,
+   `EmptyState.kt` and `ProfilePickerScreen.kt`.
