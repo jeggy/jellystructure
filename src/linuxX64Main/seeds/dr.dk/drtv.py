@@ -150,11 +150,27 @@ def load_session():
     if not os.path.exists(SESSION):
         fail(3, "SESSION_REFUSED no session is placed for this run")
     jar.load(SESSION, ignore_discard=True, ignore_expires=True)
+    for c in jar:
+        if c.expires == 0:  # Netscape's 0 is a cookie with no expiry; http.cookiejar would read it as run out and never send it
+            c.expires = None
     return jar
+
+
+def cookies_for_login(jar):
+    """How many of the placed cookies cover login.dr.dk, and how many of those are past their expiry. Counts only: no name, no value."""
+    host = urllib.parse.urlsplit(HOSTS["login"]).hostname
+    covering = [c for c in jar if host == c.domain.lstrip(".") or host.endswith("." + c.domain.lstrip("."))]
+    return len(covering), sum(1 for c in covering if c.is_expired())
 
 
 def account_token():
     jar = load_session()
+    covering, expired = cookies_for_login(jar)
+    say("session cookies covering login.dr.dk: %d (%d run out)" % (covering, expired))
+    if covering == 0:
+        fail(3, "SESSION_REFUSED no cookie for login.dr.dk in the stored session (%d placed, none covers it)" % len(list(jar)))
+    if expired == covering:
+        fail(3, "SESSION_REFUSED every cookie for login.dr.dk has run out (%d)" % covering)
     verifier = base64.urlsafe_b64encode(secrets.token_bytes(48)).rstrip(b"=").decode()
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     state = json.dumps({"logonRedirectPath": "/", "optout": False, "stateString": secrets.token_hex(8)}, separators=(",", ":"))

@@ -103,12 +103,18 @@ object SiteSessions {
         }
     }
 
-    /** The cookies as a Netscape file (what yt-dlp reads): [cookies] only, one line each. */
-    fun toNetscape(cookies: List<SessionCookie>): String = buildString {
+    /**
+     * DEB-9713 (FR-17.15) — what a cookie with no expiry is written as in a file handed to a program for one call: Python's `http.cookiejar` reads `0` as already
+     * expired and never sends the cookie. 2100-01-01; the stored text keeps `0`.
+     */
+    const val NO_EXPIRY_IN_FILE = 4_102_444_800L
+
+    /** The cookies as a Netscape file (what yt-dlp reads): [cookies] only, one line each; a cookie with no expiry is written with [noExpiry]. */
+    fun toNetscape(cookies: List<SessionCookie>, noExpiry: Long = 0L): String = buildString {
         append("# Netscape HTTP Cookie File\n")
         for (c in cookies) {
             append('.').append(c.domain).append('\t').append("TRUE").append('\t').append(c.path).append('\t')
-                .append(if (c.secure) "TRUE" else "FALSE").append('\t').append(c.expires ?: 0L).append('\t').append(c.name).append('\t').append(c.value).append('\n')
+                .append(if (c.secure) "TRUE" else "FALSE").append('\t').append(c.expires ?: noExpiry).append('\t').append(c.name).append('\t').append(c.value).append('\n')
         }
     }
 
@@ -172,7 +178,7 @@ class SessionJar(private val cookies: List<SessionCookie>, private val nowSec: (
     fun fileFor(allowedHosts: Set<String>): String? {
         val now = nowSec()
         val mine = cookies.filter { c -> c.live(now) && allowedHosts.any { c.matchesHost(it) } }
-        return if (mine.isEmpty()) null else SiteSessions.toNetscape(mine)
+        return if (mine.isEmpty()) null else SiteSessions.toNetscape(mine, SiteSessions.NO_EXPIRY_IN_FILE)
     }
 }
 

@@ -186,6 +186,32 @@ class DrtvTest(unittest.TestCase):
         self.assertEqual(p.returncode, 3)
         self.assertIn("SESSION_REFUSED", p.stderr)
 
+    def write_cookie(self, domain, expires):
+        with open(self.cookies, "w") as f:
+            f.write("# Netscape HTTP Cookie File\n%s\tTRUE\t/\tFALSE\t%s\tsid\t%s\n" % (domain, expires, COOKIE))
+
+    def test_a_cookie_with_no_expiry_is_sent_to_the_login_host(self):
+        self.write_cookie(".127.0.0.1", 0)  # Netscape's 0: no expiry; DEB-9713, http.cookiejar would call it run out
+        p = self.run_reader("media", self.item(), "s")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(("GET", "/oidc/authorize", True), Stand.log)
+        self.assertIn("session cookies covering login.dr.dk: 1 (0 run out)", p.stderr)
+
+    def test_a_session_with_no_cookie_for_the_login_host_says_so(self):
+        self.write_cookie(".www.example.net", 1893456000)
+        p = self.run_reader("media", self.item(), "s")
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("SESSION_REFUSED no cookie for login.dr.dk in the stored session", p.stderr)
+        self.assertIn("covering login.dr.dk: 0", p.stderr)
+        self.assertNotIn("/oidc/authorize", [path for _, path, _ in Stand.log], "nothing was asked of the login host")
+
+    def test_a_session_whose_login_cookies_have_all_run_out_says_so(self):
+        self.write_cookie(".127.0.0.1", 1000000000)
+        p = self.run_reader("media", self.item(), "s")
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("SESSION_REFUSED every cookie for login.dr.dk has run out (1)", p.stderr)
+        self.assertIn("covering login.dr.dk: 1 (1 run out)", p.stderr)
+
     def test_no_session_placed_exits_3(self):
         item = self.item()
         p = self.run_reader("media", item, "s", session=False)

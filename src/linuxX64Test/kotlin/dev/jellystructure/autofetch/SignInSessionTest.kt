@@ -357,6 +357,15 @@ class SignInSessionTest {
     }
 
     @Test
+    fun `the file a program is given writes a cookie with no expiry as a far-off one - and the stored text keeps 0`() {
+        val jar = SessionJar(SiteSessions.fromStored(cookiesTxt)) { 1_800_000_000L }
+        val file = jar.fileFor(setOf(site))!!
+        assertTrue("\tFALSE\t${SiteSessions.NO_EXPIRY_IN_FILE}\tlang\tfo" in file, "Python's cookiejar reads 0 as run out, so the file carries a far-off expiry (DEB-9713, FR-17.15)")
+        assertFalse("\t0\tlang" in file)
+        assertTrue("\tFALSE\t0\tlang\tfo" in SiteSessions.toNetscape(SiteSessions.fromStored(cookiesTxt)), "the stored form is unchanged")
+    }
+
+    @Test
     fun `nothing prints a value`() {
         val c = SiteSessions.fromStored(cookiesTxt).first { it.name == "s" }
         assertFalse("ok" in c.toString().substringAfter("("));
