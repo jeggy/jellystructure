@@ -195,3 +195,11 @@ export async function ownSignInBucket(page: Page): Promise<void> {
   await page.route(/\/api\/tv\/signin\/(code|poll)$/, (route) =>
     route.fallback({ headers: { ...route.request().headers(), "x-forwarded-for": client } }));
 }
+
+/** Chromium 47 (Tizen 3.0) has no `KeyboardEvent.key` (51): a keydown carries `keyCode` only (DEB-9856). An init script, so it is
+ *  gone before any page script runs and the bundle's own key names are what a handler reads. */
+export function noKeyNamesInitScript() {
+  if (!Reflect.deleteProperty(KeyboardEvent.prototype, "key") || "key" in KeyboardEvent.prototype) {
+    throw new Error("Could not simulate Chromium 47 without KeyboardEvent.key");
+  }
+}

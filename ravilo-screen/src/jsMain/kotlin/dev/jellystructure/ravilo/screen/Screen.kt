@@ -2054,6 +2054,7 @@ private fun randomHex(length: Int): String {
 
 
 fun main() {
+    installKeyNames()   // DEB-9856 — Chromium 47's keydown has no `key`; before any listener
     // DEB-4663 (FR-11) — the language is the one Settings picked on this TV, else the TV's own
     // (`navigator.language`, the standard Web API: no Tizen-specific systeminfo call), else English.
     // It is resolved before any screen, setup included.

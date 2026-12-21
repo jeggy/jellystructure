@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { noKeyNamesInitScript } from "./helpers/screen-cast";
 
 const SCREEN_URL = process.env.RAVILO_SCREEN_CAST_URL ?? "http://localhost:8092";
 
@@ -126,6 +127,53 @@ test("Back on Home moves to the bar before exiting; all five bar targets are rea
   }
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "XF86Back" })));
   expect(await page.evaluate(() => (window as any).__exitCalls)).toBe(1);
+});
+
+// DEB-9856 (restores DEB-4654 FR-4 at FR-13's floor) — a 2017 set (Tizen 3.0, Chromium 47) sends a key code and no `key`. The bundle
+// names the key itself there, so the arrows, OK and Back answer on Home as they do on a newer set.
+test("Tizen Home answers the arrows, OK and Back on an engine with no KeyboardEvent.key (DEB-9856)", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/api/tv/browse?**", route => route.fulfill({ status: 200, contentType: "application/json",
+    body: JSON.stringify({ query: "", items: [], total: 0 }) }));
+  await page.addInitScript(noKeyNamesInitScript);
+  await page.addInitScript(() => {
+    localStorage.setItem("ravilo.screen.serverUrl", "http://app:9505");
+    localStorage.setItem("ravilo.screen.profiles", JSON.stringify([{ userId: "viewer", displayName: "Test Viewer", token: "test-token" }]));
+  });
+  await page.goto(SCREEN_URL);
+  await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
+  const focused = page.locator("#shell .shell-target.focused");
+  await expect(focused).toHaveAttribute("id", "shell-page-target");
+  // A remote's key as that engine delivers it: the code alone (Back is 10009).
+  const remoteKey = (keyCode: number) => page.evaluate(code => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { keyCode: code, bubbles: true } as KeyboardEventInit));
+  }, keyCode);
+
+  await page.keyboard.press("ArrowUp");
+  await expect(focused).toHaveAttribute("data-row", "bar");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
+  await expect(focused).toHaveAttribute("id", "nav-home");
+  await page.keyboard.press("ArrowRight");
+  await expect(focused).toHaveAttribute("id", "nav-movies");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#shell-body .browse-heading")).toHaveText("Movies");
+  await remoteKey(10009);
+  await expect(page.locator("#shell-body .browse-heading")).toHaveCount(0);   // Back left the browse page for Home
+  await expect(focused).toHaveAttribute("id", "nav-movies");
+
+  // The name each handler asks for, from the code alone; a code no handler names is the standard's `Unidentified`, never undefined.
+  const names = await page.evaluate(codes => codes.map(code => {
+    let seen: unknown = "no keydown";
+    const read = (e: Event) => { seen = (e as KeyboardEvent).key; };
+    document.addEventListener("keydown", read, true);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { keyCode: code, bubbles: true } as KeyboardEventInit));
+    document.removeEventListener("keydown", read, true);
+    return seen;
+  }), [8, 13, 27, 37, 38, 39, 40, 48, 57, 19, 412, 413, 415, 417, 10009, 10252, 65]);
+  expect(names).toEqual(["Backspace", "Enter", "Escape", "ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown", "0", "9", "MediaPause",
+    "MediaRewind", "MediaStop", "MediaPlay", "MediaFastForward", "XF86Back", "MediaPlayPause", "Unidentified"]);
+  expect(errors).toEqual([]);
 });
 
 test("a row re-enters at its last tile and scrolls it into view", async ({ page }) => {

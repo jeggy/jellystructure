@@ -1,5 +1,5 @@
 import { test, expect, Browser } from "@playwright/test";
-import { ownSignInBucket } from "./helpers/screen-cast";
+import { noKeyNamesInitScript, ownSignInBucket } from "./helpers/screen-cast";
 
 const SCREEN_URL = process.env.RAVILO_SCREEN_CAST_URL ?? "http://localhost:8092";
 const APP_URL = process.env.APP_URL ?? "http://localhost:9505";
@@ -391,6 +391,22 @@ test("Tizen sign-in's could-not-reach state reaches Wrong server? from Retry (DE
   await expect(page.locator("#signin-retry")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(page.locator("#signin-change-server")).toBeFocused();
+});
+
+// DEB-9856 (restores DEB-4654 FR-4 at FR-13's floor): a 2017 set's keydown has a key code and no `key`, and the arrows did nothing here.
+test("Tizen sign-in answers the arrows on an engine with no KeyboardEvent.key: Left and Down leave Retry (DEB-9856)", async ({ page }) => {
+  await page.addInitScript(noKeyNamesInitScript);
+  await page.route("**/api/tv/signin/code", route => route.abort());
+  await bootSeeded(page);
+  await expect(page.locator("#signin-retry")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#signin-password-instead")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#signin-retry")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#signin-change-server")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("#signin-retry")).toBeFocused();
 });
 
 // DEB-5696 (DEB-5685 FR-60): the server ending this sign-in. `{"type":"signed_out"}` on the events socket removes the profile and stops the
