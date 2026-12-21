@@ -9,6 +9,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -123,6 +124,17 @@ class SearchPagesTopBarTest {
         press(Key.DirectionUp)
         press(Key.DirectionCenter)
         assertEquals(1, opened)
+    }
+
+    @Test fun `on the TV layout the field sits in the title's row, so the results start one field higher`() {
+        rule.setContent { SearchScreen(store = libraryStore, onBack = {}, onItemSelect = {}, topBar = bar) }
+        rule.waitForIdle()
+        val fieldBox = field.getBoundsInRoot()
+        val titleBox = rule.onNode(hasText("Search"), useUnmergedTree = true).getBoundsInRoot()
+        val fieldMid = (fieldBox.top + fieldBox.bottom) / 2
+        val titleMid = (titleBox.top + titleBox.bottom) / 2
+        assertTrue(kotlin.math.abs((fieldMid - titleMid).value) <= 2f, "FR-4 — the field and the title share a row ($fieldMid vs $titleMid)")
+        assertTrue(fieldBox.left > titleBox.right, "FR-4 — the field starts after the title")
     }
 
     @Test fun `the request search page draws the phone's brand row`() {

@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -596,6 +597,8 @@ fun SearchScreen(
     val handset = LocalHandset.current
     // DEB-9812 (FR-1, FR-3) — the TV layout's bar, and the requester of its Search for Up from the field.
     val tvBarShown = topBar != null && !handset && !desk
+    // DEB-9812 (FR-4) — the TV layout's title and field share one row (the sidebar's field on a computer is not this page's).
+    val tvRow = !handset && !desk && externalQuery == null
     val barSearchFR = remember { FocusRequester() }
     // R350 (FR-R350-4) — on a TV, focusing the field does not raise the keyboard: OK on the field does. A viewer
     // arriving with a D-pad lands on the field with the suggestions in view, and Back is never spent closing a
@@ -685,18 +688,18 @@ fun SearchScreen(
         }
     }
 
-    // The field. On a TV and a computer it sits in the column; on a phone it is drawn over the page ([extra] places it).
-    val fieldBox: @Composable (Modifier) -> Unit = { extra ->
+    // The field. On a computer it sits in the column; on a phone it is drawn over the page ([extra] places it); on the TV
+    // layout it sits in the title's row ([inRow], DEB-9812 FR-4), the row giving it its width.
+    val fieldBox: @Composable (Modifier, Boolean) -> Unit = { extra, inRow ->
         // Native IME text field. On a phone the OS keyboard comes with a tap; on a TV with OK (R350), and the field
         // shows its focus with a ring meanwhile.
         Box(
             modifier = extra
-                .fillMaxWidth()
-                .padding(horizontal = raviloHPad)
-                .height(SEARCH_FIELD_HEIGHT)
-                .background(colors.surfaceVariant, RoundedCornerShape(14.dp))
-                .focusRing(edit.focused, RoundedCornerShape(14.dp), colors.focusRing, 3.dp)
-                .padding(horizontal = 24.dp),
+                .then(if (inRow) Modifier else Modifier.fillMaxWidth().padding(horizontal = raviloHPad))
+                .height(if (inRow) SEARCH_FIELD_HEIGHT_TV else SEARCH_FIELD_HEIGHT)
+                .background(colors.surfaceVariant, RoundedCornerShape(if (inRow) 12.dp else 14.dp))
+                .focusRing(edit.focused, RoundedCornerShape(if (inRow) 12.dp else 14.dp), colors.focusRing, 3.dp)
+                .padding(horizontal = if (inRow) 20.dp else 24.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
@@ -766,12 +769,14 @@ fun SearchScreen(
             Text(
                 str("nav.search"),
                 color = colors.text,
-                fontSize = if (desk) 30.sp else 28.sp,
+                fontSize = if (desk) 30.sp else if (tvRow) 24.sp else 28.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = spaceGrotesk,
                 letterSpacing = (-0.5).sp,
             )
-            Spacer(Modifier.weight(1f))
+            // DEB-9812 (FR-4) — on the TV layout the field is in this row, so the page's results start one field higher.
+            if (tvRow) { Spacer(Modifier.width(24.dp)); fieldBox(Modifier.weight(1f), true) }
+            else Spacer(Modifier.weight(1f))
             if (query.isNotEmpty() && externalQuery == null) {
                 // R277 (FR-R277-3) — this was a plain Text: an accent-coloured affordance that had
                 // never been clickable. It clears and nothing else; raising the keyboard is the
@@ -814,10 +819,10 @@ fun SearchScreen(
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        if (!tvRow) Spacer(Modifier.height(12.dp))
 
         // DEB-8840 — on a phone this is only the field's place; the field itself is drawn over the page (see [fieldBox]).
-        if (externalQuery == null) { if (phoneHeader) Spacer(Modifier.height(SEARCH_FIELD_HEIGHT)) else fieldBox(Modifier) }
+        if (externalQuery == null && !tvRow) { if (phoneHeader) Spacer(Modifier.height(SEARCH_FIELD_HEIGHT)) else fieldBox(Modifier, false) }
         Spacer(Modifier.height(if (externalQuery != null || tvTight) 4.dp else 24.dp))
     }
     val headerRest: @Composable () -> Unit = {
@@ -1090,7 +1095,7 @@ fun SearchScreen(
                 else -> Float.NEGATIVE_INFINITY
             }
             IntOffset(0, maxOf(slot, quick.offset).roundToInt())
-        })
+        }, false)
     }
     // R267 (FR-R267-2) — the handset's top row: brand · cast, as on every other page; the phone's search and profile live in
     // the bottom bar. DEB-9812 (FR-1, FR-3) — the TV layout draws the bar every other page draws; its Search and Down both
@@ -1128,6 +1133,9 @@ internal fun SearchPageTopBar(bar: SearchPageBar?, searchFR: FocusRequester, onD
 
 /** The search field's height (R277); on a phone also the distance a scroll travels to hide or show it (DEB-8840, FR-2). */
 private val SEARCH_FIELD_HEIGHT = 60.dp
+
+/** DEB-9812 (FR-4) — the field's height in the TV layout's title row. */
+private val SEARCH_FIELD_HEIGHT_TV = 48.dp
 
 
 /** DEB-5842 (FR-5) — Up and Down on a row of the page (the genre chips, the faces) move between the groups; Left and Right stay
