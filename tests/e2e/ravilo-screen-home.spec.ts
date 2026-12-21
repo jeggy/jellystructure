@@ -845,6 +845,20 @@ test.describe("Tizen a row's See all and its grid (DEB-5685 FR-55)", () => {
     await expect(page.locator("#shell-body .shell-target.focused")).toHaveCount(1);
   });
 
+  // DEB-9858 (FR-66) — the report's second walk: Up in a See all grid is the poster above, and only the first row reaches the Home tab.
+  test("Up inside a See all grid is the poster above; the first row's Up is the Home tab (DEB-9858, FR-66)", async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await open(page, [shelf("a", 9)], { seeded: () => ({ status: 200, body: { items: cards("w", 24).map(c => ({ card: c })), total: 24 } }) });
+    await toEnd(page, 0, 9);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#browse-tile-0")).toHaveClass(/focused/);
+    for (const [key, lands] of [["ArrowDown", "browse-tile-6"], ["ArrowDown", "browse-tile-12"], ["ArrowUp", "browse-tile-6"],
+      ["ArrowUp", "browse-tile-0"], ["ArrowUp", "nav-home"]]) {
+      await page.keyboard.press(key);
+      await expect(page.locator(".shell-target.focused")).toHaveId(lands);
+    }
+  });
+
   test("the row's media kind is sent with its seed", async ({ page }) => {
     const seen = await open(page, [shelf("a", 9, { seedMediaKind: "SERIES" })]);
     await toEnd(page, 0, 9);

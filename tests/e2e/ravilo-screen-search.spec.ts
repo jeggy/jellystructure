@@ -97,6 +97,22 @@ test("a search with no titles says so, and clearing the field goes back to the h
   expect(asked).toEqual(["zz"]);
 });
 
+// DEB-9858 (FR-66) — the results are a grid like any other: Up and Down keep the column, and the first row's Up is the field.
+test("Up and Down in the results keep the column, and the first row's Up is the field (DEB-9858, FR-66)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await boot(page, () => Array.from({ length: 18 }, (_, i) => card(`find-${i}`)));
+  await page.keyboard.type("st");
+  await expect(page.locator("#search-tile-17")).toHaveCount(1);
+  for (const [key, lands] of [["ArrowDown", "search-tile-0"], ["ArrowDown", "search-tile-6"], ["ArrowDown", "search-tile-12"],
+    ["ArrowUp", "search-tile-6"], ["ArrowUp", "search-tile-0"],                       // rows 1 and 2 now remember their first tile
+    ["ArrowRight", "search-tile-1"], ["ArrowRight", "search-tile-2"],
+    ["ArrowDown", "search-tile-8"], ["ArrowDown", "search-tile-14"], ["ArrowRight", "search-tile-15"],
+    ["ArrowUp", "search-tile-9"], ["ArrowUp", "search-tile-3"], ["ArrowUp", "search-input"]]) {
+    await page.keyboard.press(key);
+    await expect(page.locator(".shell-target.focused")).toHaveId(lands);
+  }
+});
+
 test("Back from the empty field leaves Search for the page before it (DEB-4662 FR-8)", async ({ page }) => {
   await boot(page, () => []);
   await page.keyboard.press("Escape");

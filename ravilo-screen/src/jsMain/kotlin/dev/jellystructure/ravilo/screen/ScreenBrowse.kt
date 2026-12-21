@@ -116,6 +116,9 @@ internal class ScreenBrowse(
         return page > 0 && !loading && !complete && index >= cards.size - 12
     }
 
+    /** DEB-9858 (FR-66) — the tile on [focusId] is in the grid's first row, the only one whose Up leaves the grid. */
+    fun onFirstRow(focusId: String): Boolean = (focusId.removePrefix(TILE_PREFIX).toIntOrNull() ?: 0) < COLUMNS
+
     /**
      * DEB-5698 (DEB-5685, FR-64) — one grid row: its tiles while it is within range of the focused row, else [gap], the empty box that
      * holds its place at the height the tiles had. [first] is where the row starts in the grid, for the rows after it to go before.

@@ -93,6 +93,8 @@ internal class ScreenFocus(
         val reachable = inPage.ifEmpty { directional }
         val candidates = if (dx != 0) directional.filter { it.getAttribute("data-row") == currentRow } else nearestBand(reachable, fy)
         val rows = route().rowFocus
+        // DEB-9858 (FR-66): a grid's rows are one lattice, so Up/Down inside it keeps the column: a row's remembered tile is a rail's rule.
+        val grid = gridOf(current)
         // DEB-6551 (DEB-5640, FR-53): "Up returns to the tile above it" — a tile and its toggle are twins, so Up/Down between the two rows goes to
         // the twin itself, never to whichever tile the distance happens to favour.
         if (dy != 0 && dx == 0) {
@@ -111,7 +113,7 @@ internal class ScreenFocus(
             val x = rect.centerX - fx
             val y = rect.centerY - fy
             val row = candidate.getAttribute("data-row")
-            val enters = row != null && rows[row] == candidate.id
+            val enters = row != null && rows[row] == candidate.id && (grid == null || gridOf(candidate) != grid)
             val rowBonus = if (dy != 0 && row != null && row != currentRow && enters) -10000.0 else 0.0
             val distance = if (dx != 0) kotlin.math.abs(x) + kotlin.math.abs(y) * 2 else kotlin.math.abs(y) + kotlin.math.abs(x) * 2
             distance + rowBonus
@@ -165,6 +167,9 @@ internal class ScreenFocus(
         }
         return result
     }
+
+    private fun gridOf(element: HTMLElement): HTMLElement? =
+        (element.parentElement as? HTMLElement)?.takeIf { it.classList.contains("browse-grid") }
 
     private companion object {
         const val BAND_TOLERANCE_PX = 24.0

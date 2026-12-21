@@ -292,7 +292,8 @@ internal class ScreenShell(
                 val more = current.browse?.seed?.profile?.takeIf { it.hasMore }?.more()
                 if (current.focusId == ScreenPersonProfile.MORE_ID) {
                     focus.focus(document.getElementById("nav-home") as HTMLElement)
-                } else if (current.browse != null && current.focusId.startsWith("browse-tile-")) {
+                } else if (current.browse != null && current.focusId.startsWith("browse-tile-") && current.browse.onFirstRow(current.focusId)) {
+                    // DEB-9858 (FR-66) — only a grid's first row leaves it; from a row further down, Up is the tile above (the move below).
                     // DEB-8825 (FR-5) — on a person page that has a *More*, Up from the grid reaches it, and Up again the bar. Tizen's browse has no facet bar.
                     if (more != null && more.parentNode != null) { focus.focus(more); event.preventDefault(); return true }
                     val tab = when (current.name) { "mylist" -> "profile"; "person", SEE_ALL_ROUTE -> "home"; else -> current.name }

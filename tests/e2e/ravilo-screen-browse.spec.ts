@@ -165,6 +165,64 @@ test("a grid's first row keeps the page at its top and a later row rests 248 px 
   await expect.poll(() => layoutTop("#browse-tile-0"), { timeout: 4000 }).toBeCloseTo(natural, 0);
 });
 
+// DEB-9858 (FR-66) — a grid is a lattice: Up is the poster above and only the first row leaves for the tab; Up and Down keep the column.
+test.describe("Tizen Up and Down inside a grid stay in the grid (DEB-9858, FR-66)", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  async function openMovies(page: Page, count: number) {
+    await page.route("**/api/tv/browse?**", route => route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ query: "", items: Array.from({ length: count }, (_, i) => card(`movie-${i}`)), total: count }) }));
+    await boot(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#browse-tile-0.focused")).toBeVisible();
+  }
+  /** One press, then the one target that holds the focus. */
+  async function press(page: Page, key: string, lands: string) {
+    await page.keyboard.press(key);
+    await expect(page.locator(".shell-target.focused")).toHaveId(lands);
+  }
+
+  test("Up from the third row is the poster above, and only the first row reaches the tab", async ({ page }) => {
+    await openMovies(page, 30);
+    await press(page, "ArrowDown", "browse-tile-6");
+    await press(page, "ArrowDown", "browse-tile-12");
+    await press(page, "ArrowRight", "browse-tile-13");
+    await press(page, "ArrowUp", "browse-tile-7");                                    // the report: this press landed on #nav-movies
+    // FR-39 — the row it came to rests on the line, as it does on the way down.
+    await expect.poll(() => page.locator("#browse-tile-7").evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return Math.abs(rect.top + (rect.height - (element as HTMLElement).offsetHeight) / 2 - 248);
+    }), { timeout: 4000 }).toBeLessThanOrEqual(2);
+    await press(page, "ArrowUp", "browse-tile-1");
+    await press(page, "ArrowUp", "nav-movies");
+    await press(page, "ArrowDown", "browse-tile-1");                                  // back in on the tile it left (FR-4)
+  });
+
+  test("Up and Down keep the column over a row's remembered tile", async ({ page }) => {
+    await openMovies(page, 30);
+    await press(page, "ArrowDown", "browse-tile-6");
+    await press(page, "ArrowDown", "browse-tile-12");
+    await press(page, "ArrowUp", "browse-tile-6");
+    await press(page, "ArrowUp", "browse-tile-0");                                    // rows 1 and 2 now remember their first tile
+    for (const tile of [1, 2, 3]) await press(page, "ArrowRight", `browse-tile-${tile}`);
+    await press(page, "ArrowDown", "browse-tile-9");
+    await press(page, "ArrowDown", "browse-tile-15");
+    await press(page, "ArrowLeft", "browse-tile-14");
+    await press(page, "ArrowUp", "browse-tile-8");                                    // row 1 remembers tile 9
+  });
+
+  test("Down into a short last row takes its last tile, and Up from there the tile above it", async ({ page }) => {
+    await openMovies(page, 15);                                                        // rows of 6, 6 and 3
+    await press(page, "ArrowDown", "browse-tile-6");
+    for (const tile of [7, 8, 9, 10]) await press(page, "ArrowRight", `browse-tile-${tile}`);
+    await press(page, "ArrowDown", "browse-tile-14");
+    await press(page, "ArrowUp", "browse-tile-8");
+    await press(page, "ArrowDown", "browse-tile-14");
+    await press(page, "ArrowDown", "browse-tile-14");                                  // the last row: Down stays
+  });
+});
+
 // DEB-5852 (FR-1) — a grid keeps six columns, so its tiles grow with the 1920 px page and keep the poster's 2:3 shape.
 test("Tizen a grid keeps six columns and its posters their 2:3 shape at 1920 x 1080 (DEB-5852, FR-1)", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -266,7 +324,7 @@ test.describe("a long grid stays light (DEB-5685 FR-64)", () => {
     await expect(page.locator("#browse-tile-0")).toHaveCount(0);                      // far above: a box holds its place
     const bottom = await measure(page);
     const reach = 3 * Math.ceil(bottom.viewport / bottom.pitch);
-    // Up to the top, wherever FR-4 takes each press (it passes through the tab, as it does with every tile drawn): the drawn rows follow
+    // Up to the top, a row for each press (DEB-9858, FR-66; it passed through the tab before): the drawn rows follow
     // the focus, one target is focused throughout, and the grid is as tall as ever.
     const focusedTile = () => page.evaluate(() => Number(document.querySelector(".browse-grid .focused")?.id.replace("browse-tile-", "") ?? -1));
     let tile = 99 * 6;

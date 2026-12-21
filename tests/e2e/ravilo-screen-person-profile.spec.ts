@@ -155,6 +155,18 @@ test("Back and Close shut the panel and return focus to More; nothing under the 
   await expect(page.locator("#nav-home")).toHaveClass(/focused/);
 });
 
+// DEB-9858 (FR-66) — More is the first row's Up; a row further down goes to the poster above it.
+test("Up from a person's second row is the first row, and only then More (DEB-9858, FR-66)", async ({ page }) => {
+  await boot(page);
+  await openPerson(page);
+  await expect(page.locator("#person-more")).toHaveCount(1);
+  for (const [key, lands] of [["ArrowDown", "browse-tile-6"], ["ArrowRight", "browse-tile-7"], ["ArrowUp", "browse-tile-1"],
+    ["ArrowUp", "person-more"], ["ArrowUp", "nav-home"]]) {
+    await page.keyboard.press(key);
+    await expect(page.locator(".shell-target.focused")).toHaveId(lands);
+  }
+});
+
 test("a long biography scrolls with Down and Up inside the panel, and Close keeps the panel's foot (FR-5)", async ({ page }) => {
   const long = Array.from({ length: 14 }, (_, i) => `Paragraph ${i + 1}. ` + "A sentence of the life that runs on. ".repeat(12)).join("\n\n");
   await boot(page, { profile: { ...profile, biography: long } });
