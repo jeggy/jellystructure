@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.LocalUserAvatarUrl
@@ -126,12 +127,15 @@ fun AppBar(
     /** R364 (FR-R364-3) / R365 (FR-R365-5) — the avatar's requester, so a page can put focus on the control it was
      *  opened from (My List and Settings come from the profile menu) instead of the active tab. Null = the bar's own. */
     avatarFocusRequester: FocusRequester? = null,
+    /** DEB-9791 (R337, FR-R337-5) — on a computer, a page whose ground is its own picture (the Playing page) has the
+     *  bar see-through on Linux, so no solid strip crosses it. Ignored off the desktop layout; the Mac's is already so. */
+    seeThrough: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // R337 (FR-R337-5, dev review 5) — on the desktop the page's top bar is the platform's toolbar: the sidebar or rail
     // holds the pages, the search and the viewer, so every screen's AppBar call stays as it is.
     if (dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily.current == dev.jellystructure.ravilo.ui.theme.LayoutFamily.DESKTOP) {
-        DesktopToolbar(title = title, solid = opaque || scrolled, modifier = modifier)
+        DesktopToolbar(title = title, solid = opaque || scrolled, seeThrough = seeThrough, modifier = modifier)
         return
     }
     val colors = RaviloTheme.colors
@@ -486,6 +490,12 @@ val LocalDesktopChromeStart = androidx.compose.runtime.staticCompositionLocalOf 
 val LocalDesktopForward = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
+ * DEB-9791 (R337, FR-R337-7) — the desktop toolbar's height: 52 dp on the Mac, 46 dp on Linux. The one place it is
+ * read, so [DesktopToolbar] and a page that starts below it (the Playing page) cannot drift apart.
+ */
+fun desktopToolbarHeight(mac: Boolean = dev.jellystructure.ravilo.ui.isMacPlatform): Dp = if (mac) 52.dp else 46.dp
+
+/**
  * R337 (FR-R337-5) — the desktop's toolbar over a page (`.mtb` / `.ghb` in `design/ravilo/desktop-directions.css`).
  * **macOS:** 52 dp, transparent, a glass pill with Back and Forward at its start and *Play on…* in a glass pill at its
  * end, laid over the page's hero; empty toolbar moves the window, as a title bar does. **GNOME:** the content's header
@@ -493,16 +503,16 @@ val LocalDesktopForward = androidx.compose.runtime.staticCompositionLocalOf<(() 
  * Solid once the page scrolls under it.
  */
 @Composable
-private fun DesktopToolbar(title: String?, solid: Boolean, modifier: Modifier) {
+private fun DesktopToolbar(title: String?, solid: Boolean, seeThrough: Boolean, modifier: Modifier) {
     val colors = RaviloTheme.colors
     val mac = dev.jellystructure.ravilo.ui.isMacPlatform
     val back = LocalDesktopBack.current
     val forward = LocalDesktopForward.current
     // The Mac's toolbar floats over the page (a hero runs up under it) and turns solid once the page scrolls. GNOME's
     // is a header bar (`.ghb`): always there, the page's colour, the page's name in the middle — the page starts under it.
-    val bg by animateColorAsState(if (!mac) colors.background else if (solid) colors.background.copy(alpha = 0.94f) else Color.Transparent, tween(180), label = "deskBar")
+    val bg by animateColorAsState(if (!mac) (if (seeThrough) Color.Transparent else colors.background) else if (solid) colors.background.copy(alpha = 0.94f) else Color.Transparent, tween(180), label = "deskBar")
     val shownTitle = title ?: LocalDesktopTitle.current
-    Box(modifier.fillMaxWidth().height(if (mac) 52.dp else 46.dp).background(bg).windowDragArea()) {
+    Box(modifier.fillMaxWidth().height(desktopToolbarHeight(mac)).background(bg).windowDragArea()) {
         Row(
             Modifier.matchParentSize().padding(start = (if (mac) 14.dp else 6.dp) + LocalDesktopChromeStart.current, end = if (mac) 14.dp else dev.jellystructure.ravilo.ui.seams.windowControlsWidth(false).let { if (it > 0.dp) it + 20.dp else 8.dp }),
             verticalAlignment = Alignment.CenterVertically,

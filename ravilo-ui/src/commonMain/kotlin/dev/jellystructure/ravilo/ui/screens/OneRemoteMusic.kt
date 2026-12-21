@@ -604,6 +604,11 @@ private fun MusicRemoteWide(
     val stacked = width < WindowWidths.EXPANDED
     val coverSize = if (width >= WindowWidths.LARGE) 380.dp else if (stacked) 220.dp else 280.dp
     val pad = if (stacked) 28.dp else 48.dp
+    // DEB-9791 (FR-R337-7) — embedded on a computer the toolbar sits over the page: the page starts at its foot. The cover
+    // column keeps its 24 dp gap inside what scrolls, so it stops at the bar's lower edge; the lyrics start 24 dp below it.
+    // Neither ever passes under the bar's buttons.
+    val barTop = if (embedded) dev.jellystructure.ravilo.ui.components.desktopToolbarHeight() else 24.dp
+    val gapTop = if (embedded) 24.dp else 0.dp
     val side: @Composable (Modifier) -> Unit = { mod ->
         when {
             face.book != null && face.local && extras != null -> BookChapters(face.book, mod)
@@ -613,6 +618,7 @@ private fun MusicRemoteWide(
     val hasSide = (face.book != null && face.local && face.book.detail.chapters.size > 1) || (face.hasLyrics && track != null && extras != null)
     val column: @Composable (Modifier) -> Unit = { mod ->
         Column(mod, horizontalAlignment = Alignment.Start) {
+            Spacer(Modifier.height(gapTop))
             header()
             Spacer(Modifier.height(12.dp))
             PlayingFromLine(face, remote)
@@ -636,12 +642,12 @@ private fun MusicRemoteWide(
             Spacer(Modifier.height(16.dp))
         }
     }
-    if (stacked) Column(Modifier.fillMaxSize().padding(top = 24.dp, start = pad, end = pad)) {
+    if (stacked) Column(Modifier.fillMaxSize().padding(top = barTop, start = pad, end = pad)) {
         column(Modifier.width(coverSize.coerceAtLeast(320.dp)).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()))
         if (hasSide) side(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp))
-    } else Row(Modifier.fillMaxSize().padding(top = 24.dp, start = pad, end = pad), horizontalArrangement = if (hasSide) Arrangement.spacedBy(48.dp) else Arrangement.Center) {
+    } else Row(Modifier.fillMaxSize().padding(top = barTop, start = pad, end = pad), horizontalArrangement = if (hasSide) Arrangement.spacedBy(48.dp) else Arrangement.Center) {
         column(Modifier.width(coverSize.coerceAtLeast(360.dp)).verticalScroll(rememberScrollState()))
-        if (hasSide) side(Modifier.weight(1f).fillMaxHeight())
+        if (hasSide) side(Modifier.weight(1f).fillMaxHeight().padding(top = gapTop))
     }
 }
 

@@ -45,7 +45,8 @@ fun MusicPlayingTab(cast: CastController?, extras: RemoteExtras, onClose: () -> 
     }
     Box(Modifier.fillMaxSize()) {
         OneRemoteScreen(remote = remote, onBack = onClose, onPlayAgain = {}, onPlayHere = { _, _, _ -> }, desktop = isDesktopPlatform, embedded = inTab)
-        // R337 — on a computer the app bar sits over the page, as it did over the old Playing page.
-        if (isDesktopLayout) AppBar()
+        // R337 — on a computer the app bar sits over the page, as it did over the old Playing page. DEB-9791 — see-through
+        // on Linux: the blurred cover is the page's ground and runs up to the window's top edge behind it.
+        if (isDesktopLayout) AppBar(seeThrough = true)
     }
 }

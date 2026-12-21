@@ -147,14 +147,11 @@ internal object LinuxPortal {
     /** The last quoted string of a printed variant: the value in `(<<'x'>>,)` and in `('ns', 'key', <'x'>)`. */
     private fun lastQuoted(text: String): String? = Regex("""'([^']*)'""").findAll(text).lastOrNull()?.groupValues?.get(1)
 
-    /** R337 (Q9) — GNOME's interface font family (`Adwaita Sans 11` ⇒ `Adwaita Sans`), or null. */
-    fun interfaceFontFamily(): String? {
-        val text = readSetting("org.gnome.desktop.interface", "font-name") ?: return null
-        val name = Regex("'([^']+)'").find(text)?.groupValues?.get(1) ?: return null
-        return name.trim().split(' ').let { parts -> if (parts.size > 1 && parts.last().toDoubleOrNull() != null) parts.dropLast(1) else parts }
-            .joinToString(" ").ifBlank { null }
-    }
+    /** R337 (Q9) — GNOME's interface font as the portal printed it (`<<'Adwaita Sans 11'>>`), or null. */
+    fun interfaceFontSetting(): String? = readSetting("org.gnome.desktop.interface", "font-name")
 
+    /** DEB-9791 — KDE's *General font* as the portal printed it (`<<'Noto Sans,10,-1,5,400,…'>>`), or null. */
+    fun kdeFontSetting(): String? = readSetting("org.kde.kdeglobals.General", "font")
     /**
      * FR-R337-12 — asks the Background portal once whether Ravilo may keep playing with its window closed. [onAnswer]
      * gets true (allowed), false (refused) or null (no portal — keep playing, as the Mac does). The response arrives
