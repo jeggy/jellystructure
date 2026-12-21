@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>The film and series page on the TV, three directions — frames</title>
+<!--
+  frames.html — every frame of this round, built from tp-data.js by tp-kit.js.
+
+  The element's id IS the PNG's name (render-design.sh --all names each file after it, with
+  --prefix title-page-directions-): <today|A|B|C>-<nn>-<state>.
+
+  LINKED, NOT COPIED:
+      ../../ravilo/ravilo.css        the TV family's tokens, its skins, --ease
+      ../../flags.css                the language flags
+      ../../ravilo/ravilo-data.js    the corpus: Nordvest's seasons, cast, About, IMDb, next episode
+  tp-round.css loads last.
+
+  Date.now is pinned before the corpus loads: it computes the next air date and "In your library
+  since" from now, and a picture must not change with the day it is rendered.
+
+  ?only=<id-prefix>   only the frames whose id starts with it (e.g. ?only=A-)
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="tp-round.css">
+</head>
+<body>
+<div class="tp-frames" id="frames"></div>
+<script>Date.now = function () { return Date.UTC(2026, 11, 21, 12, 0, 0); };</script>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="tp-data.js"></script>
+<script src="tp-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = window.TPKit, only = new URLSearchParams(location.search).get('only'), h = '';
+  K.FRAMES.forEach(function (f) { if (!only || f.id.indexOf(only) === 0) h += K.frame(f); });
+  document.getElementById('frames').innerHTML = h;
+})();
+</script>
+</body>
+</html>

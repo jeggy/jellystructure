@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The film and series page on the TV — three directions</title>
+<!--
+  The page to read. Self-contained: no stylesheet, no script, no network; the pictures are the round's
+  own PNGs in png/. REPORT.md carries the measurements, the spec lines and the strings.
+-->
+<style>
+  body { margin: 0; background: #d9dbe2; color: #12141b; font: 17px/1.5 system-ui, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 40px 32px 80px; }
+  h1 { font-size: 34px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 26px; margin: 48px 0 6px; padding-top: 22px; border-top: 2px solid #b9bcc8; }
+  h3 { font-size: 19px; margin: 26px 0 8px; }
+  p, li { color: #262a35; max-width: 980px; }
+  .rec { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    background: #12141b; color: #fff; border-radius: 6px; padding: 2px 8px; margin-left: 10px; vertical-align: middle; }
+  .grid { display: flex; flex-wrap: wrap; margin: 0 -8px; }
+  figure { width: calc(50% - 16px); margin: 8px; }
+  figure.wide { width: calc(100% - 16px); }
+  figure img { display: block; width: 100%; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  figcaption { font-size: 14px; color: #262a35; margin-top: 6px; }
+  figcaption b { color: #12141b; }
+  table { border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid #b9bcc8; color: #12141b; }
+  th { font-weight: 700; }
+  .gives { margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The film and series page on the TV — three directions</h1>
+  <p>A pick-a-direction round. The 1920×1080 TV stage, aurora unless a picture says otherwise; focus is
+  drawn as the white face with a dark label and no ring. Stand-ins: <i>Nordvest</i> resumed at S2 E3 and
+  <i>Cannery Lights</i> resumed at 0:41:12. The picked direction gets every state, and the phone, next.</p>
+
+  <h2>Today</h2>
+  <p>Up to eight lines above the buttons; the resume is said three times; labels at 18 px.</p>
+  <div class="grid">
+    <figure><img src="png/title-page-directions-today-01-series-opened.png" alt="Today: the series just opened"><figcaption><b>Series, just opened</b></figcaption></figure>
+    <figure><img src="png/title-page-directions-today-06-film-busiest.png" alt="Today: the film at its busiest"><figcaption><b>Film, the busiest case</b> — six buttons</figcaption></figure>
+  </div>
+
+  <h2>A · A lean hero <span class="rec">Recommended</span></h2>
+  <p class="gives"><b>Gives</b> the calmest first screen and keeps today's D-pad paths. <b>Costs</b> a held OK to mark an episode watched, and one more press to a genre.</p>
+  <div class="grid" id="A"></div>
+
+  <h2>B · Tabs under the hero</h2>
+  <p class="gives"><b>Gives</b> a page that never scrolls past a screen and a half, its shape visible at once. <b>Costs</b> the most presses to another season (7) and to a genre (6).</p>
+  <div class="grid" id="B"></div>
+
+  <h2>C · Two columns</h2>
+  <p class="gives"><b>Gives</b> five episodes on the first screen and the shortest paths to the next episode and to mark one watched (3, no held key). <b>Costs</b> a new focus map on the page with the worst focus history; another season is 8 presses and grows with the season.</p>
+  <div class="grid" id="C"></div>
+
+  <h2>How they compare — presses from the page opening</h2>
+  <table>
+    <tr><th><i>Nordvest</i></th><th>Today</th><th>A</th><th>B</th><th>C</th></tr>
+    <tr><td>Resume</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+    <tr><td>Another episode, same season</td><td>4</td><td>4</td><td>5</td><td>3</td></tr>
+    <tr><td>An episode of another season</td><td>5</td><td>5</td><td>7</td><td>8</td></tr>
+    <tr><td>Mark one episode watched</td><td>4</td><td>5 (held)</td><td>6 (held)</td><td>3</td></tr>
+    <tr><td>Add to My List</td><td>2</td><td>2</td><td>2</td><td>2</td></tr>
+    <tr><td>Play the trailer</td><td>3</td><td>3</td><td>3</td><td>3</td></tr>
+    <tr><td>Reach Cast</td><td>4</td><td>4</td><td>4</td><td>5</td></tr>
+    <tr><td>Open a genre</td><td>3</td><td>4</td><td>6</td><td>5</td></tr>
+  </table>
+  <p>The one-season counts, the contrast table, the sizes, the spec lines each direction amends and every new string are in <code>REPORT.md</code>.</p>
+</main>
+<script>
+/* the same fourteen states per direction; the PNG names are the round's own */
+(function () {
+  var S = [
+    ['01-series-opened', 'Series, just opened'], ['02-focus-resume-episode', 'Focus on the episode to resume'],
+    ['03-changing-season', 'Changing season'], ['04-marking-watched', 'Marking an episode watched'],
+    ['05-film-opened', 'Film, just opened'], ['06-film-busiest', 'Film, the busiest case'],
+    ['07-rest-of-page', 'The rest of the page'], ['08-panel-open', 'A panel open'],
+    ['09-finished-series', 'Finished series'], ['10-sparse-title', 'The sparse title'],
+    ['11-noir', 'Noir'], ['12-samsung-floor', 'The Samsung floor'],
+    ['13-title-colour-series', 'In the title’s colour — series'], ['14-title-colour-film', 'In the title’s colour — film']
+  ];
+  ['A', 'B', 'C'].forEach(function (d) {
+    var h = '';
+    S.forEach(function (s) {
+      var src = 'png/title-page-directions-' + d + '-' + s[0] + '.png';
+      h += '<figure><img src="' + src + '" alt="' + d + ': ' + s[1] + '"><figcaption><b>' + s[0].slice(0, 2) + '</b> ' + s[1] + '</figcaption></figure>';
+    });
+    document.getElementById(d).innerHTML = h;
+  });
+})();
+</script>
+</body>
+</html>
