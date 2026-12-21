@@ -17,7 +17,9 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential libffi-dev libssl-dev libjpeg-dev zlib1g-dev ffmpeg \
  && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir "pytest-homeassistant-custom-component==${PLUGIN}"
+# habluetooth is held below 10 (DEB-9621, 2026-12-21): 10.0.0 renamed `habluetooth.util.recover_adapter`, which this plugin release still patches, and
+# `pip` took 10.0.0 the hour it came out (it is only a `>=4.0` floor of home-assistant-bluetooth). Drop the bound when a plugin release follows it.
+RUN pip install --no-cache-dir "pytest-homeassistant-custom-component==${PLUGIN}" "habluetooth<10"
 RUN python -m venv /opt/household && /opt/household/bin/pip install --no-cache-dir "homeassistant==${HOUSEHOLD_HA}"
 
 WORKDIR /ha
