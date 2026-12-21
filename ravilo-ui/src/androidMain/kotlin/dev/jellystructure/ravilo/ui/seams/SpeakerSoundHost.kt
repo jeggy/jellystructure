@@ -68,7 +68,21 @@ internal interface SoundPlayerPort {
     fun restartAt(positionMs: Long)
     /** The first of the film's audio rows' Jellyfin stream index for audio row [row], or null. */
     fun jellyfinAudioIndex(row: Int): Int?
+    /** FR-18 — the video frames the decoder has dropped so far. Called from any thread. */
+    fun droppedVideoFrames(): Long = 0L
+    /** FR-18 — the display's refresh period, ms; 0 when it is not known. Called from any thread. */
+    fun vsyncMs(): Double = 0.0
 }
+
+/**
+ * FR-18 — where in a refresh period ExoPlayer aims a frame's release: it snaps the frame to a refresh of the display and hands it to the
+ * codec this share of a period before it (Media3's `VideoFrameReleaseHelper.VSYNC_OFFSET_PERCENTAGE`). So a frame is on screen at its
+ * release time plus this much of a period.
+ */
+internal const val RELEASE_TO_SHOWN_VSYNCS = 0.8
+
+/** FR-18 — how often the display's refresh period is read again: the TV may change its mode for the film a moment after the start. */
+private const val VSYNC_READ_MS = 1_000.0
 
 /**
  * DEB-8494 (FR-6, FR-7, FR-8) — a film's sound on a Cast speaker, from the player's side: the picked speaker for the sitting, the engine
@@ -89,6 +103,10 @@ internal class SpeakerSoundHost(
     private val lookup: (String) -> CastDevice? = { AndroidCastDiscovery.device(it) },
     /** FR-10 — where the receiver went when the group changed: the group's record on the leader, or the speaker itself once the group is gone. */
     private val endpointOf: suspend (leader: CastDevice, group: Boolean) -> CastDevice? = { leader, group -> findReceiverEndpoint(leader, group) },
+    /** FR-16, FR-18 — the TV's own output latency, logged at each start. */
+    private val latency: TvAudioLatency = SilentTrackLatency,
+    /** FR-18 — the clock ExoPlayer stamps a frame's release with. */
+    private val playerNowNs: () -> Long = System::nanoTime,
 ) : TvSpeakerSound.Controls, TvSpeakerSound.Chooser {
     /** This sitting's speaker, or null on *This TV*. It stays across the next episode and ends with the player. */
     @Volatile var device: CastDevice? = null
@@ -221,9 +239,11 @@ internal class SpeakerSoundHost(
     private fun begin(d: CastDevice, app: String, path: String, positionMs: Long, playing: Boolean) {
         val l = soundLink ?: link(d, app).also { soundLink = it }
         engine?.detach()
-        val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { delayMs }, log, ::onEvent, timing)
+        val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { delayMs }, log, ::onEvent, timing, port::droppedVideoFrames, { vsync })
         engine = e
         SpeakerClock.engine = e
+        vsync = port.vsyncMs(); vsyncReadAt = nowMs()
+        logTvLatency()
         val wasOnSpeaker = SpeakerClock.wanted
         SpeakerClock.wanted = true
         port.exo?.let { x -> x.trackSelectionParameters = x.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build() }
@@ -232,6 +252,38 @@ internal class SpeakerSoundHost(
         val url = if (path.startsWith("http")) path else raviloBaseUrl().trimEnd('/') + path
         e.start(url, positionMs, newCastQueueId(), playing)
         TvSpeakerSound.controls = this
+    }
+
+    // ── the self-check (FR-16, FR-18) ──
+
+    @Volatile private var vsync = 0.0
+    @Volatile private var vsyncReadAt = Double.NEGATIVE_INFINITY
+    private val latencyBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** FR-18 — `SOUND: tv audio latency <n> ms` at each start, measured off the application thread (it plays a moment of silence). */
+    private fun logTvLatency() {
+        if (!latencyBusy.compareAndSet(false, true)) return
+        scope.launch {
+            try { log("SOUND: tv audio latency ${latency.measureMs()?.let { "$it ms" } ?: "unknown"}") } finally { latencyBusy.set(false) }
+        }
+    }
+
+    /**
+     * FR-18 — ExoPlayer is about to release the frame of [presentationTimeUs] (the period's time) at [releaseTimeNs] (`System.nanoTime()`'s
+     * clock). Called on the playback thread, for every frame; the engine measures it against the speaker's clock.
+     */
+    fun frameReleased(presentationTimeUs: Long, releaseTimeNs: Long) {
+        val e = SpeakerClock.engine?.takeIf { it.isActive } ?: return
+        val now = nowMs()
+        if (now - vsyncReadAt > VSYNC_READ_MS) { vsyncReadAt = now; vsync = port.vsyncMs() }
+        val shown = now + (releaseTimeNs - playerNowNs()) / 1e6 + RELEASE_TO_SHOWN_VSYNCS * vsync
+        e.frameReleased((presentationTimeUs - SpeakerClock.windowOffsetUs) / 1000.0, shown)
+    }
+
+    /** Debug builds (FR-18) — a silent speaker loss with no hands: the speaker's sync messages are ignored for [seconds]. */
+    fun debugLinkDrop(seconds: Int) {
+        val e = engine ?: return log("SOUND: debug link drop: the sound is not on a speaker")
+        e.debugIgnoreSync(seconds)
     }
 
     // ── the player's transport (FR-6: both, always) ──

@@ -2,12 +2,14 @@ package dev.jellystructure.ravilo.ui.seams
 
 import dev.jellystructure.shared.tv.CastSyncClock
 import dev.jellystructure.shared.tv.SyncMessage
+import dev.jellystructure.shared.tv.SyncSelfCheck
 import dev.jellystructure.shared.tv.SyncState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** DEB-8494 (FR-7) — why a speaker was given up on mid-film. The word is what the log prints. */
@@ -73,6 +75,9 @@ internal data class SoundTiming(
     val moveWindowMs: Long = 30_000L,
     /** FR-10 — the new link has this long to launch-or-join the receiver and answer. */
     val followMs: Long = 15_000L,
+    /** FR-18 — a `SOUND: sync` line this long after each lock (what the lock itself was worth), then one every [syncEveryMs]. */
+    val syncAfterLockMs: Long = 10_000L,
+    val syncEveryMs: Long = 60_000L,
 )
 
 /**
@@ -80,8 +85,8 @@ internal data class SoundTiming(
  * conversation, the lock, and what a stall or a drop is. It does not touch the player: [positionUs] is what the picture follows
  * (null until there is a lock, which keeps the player in its normal buffering state), and [events] says what happened.
  *
- * Every call but [positionUs] is made from one thread (the host's); [positionUs] is read by ExoPlayer's playback thread. The sync
- * sink runs on the reader loop. State shared across them is `@Volatile` or guarded by [clock].
+ * Every call but [positionUs] and [frameReleased] is made from one thread (the host's); those two come from ExoPlayer's playback
+ * thread. The sync sink runs on the reader loop. State shared across them is `@Volatile` or guarded by [clock].
  */
 internal class SpeakerSoundEngine(
     private val scope: CoroutineScope,
@@ -92,10 +97,16 @@ internal class SpeakerSoundEngine(
     private val log: (String) -> Unit,
     private val events: (SoundEvent) -> Unit,
     private val timing: SoundTiming = SoundTiming(),
+    /** FR-18 — the video frames the player has dropped so far; a count that starts again (a new decoder) is read as one. */
+    private val droppedFrames: () -> Long = { 0L },
+    /** FR-18 — the display's refresh period, ms, for the sync line; 0 when it is not known. */
+    private val vsyncMs: () -> Double = { 0.0 },
 ) {
     private enum class Phase { OFF, STARTING, RUNNING, PAUSED, DROPPED }
 
     private val clock = CastSyncClock()
+    /** FR-18 — guarded by [clock], like the clock. */
+    private val check = SyncSelfCheck()
     private val rtts = ArrayDeque<Double>()
     private var seq = 0
     private var job: Job? = null
@@ -114,6 +125,13 @@ internal class SpeakerSoundEngine(
     @Volatile private var lastPongAt = 0.0
     /** FR-10 — until this TV time a closed link is a move onto a group (or off one), not a drop; negative = no move expected. */
     @Volatile private var moveUntil = -1.0
+    /** FR-18 — the lock whose `SOUND: sync` line the next [tick] writes ("lock" or "re-lock"), and when the next timed line is due. */
+    @Volatile private var lockLine: String? = null
+    @Volatile private var nextSyncAt = Double.POSITIVE_INFINITY
+    @Volatile private var afterLock = false
+    @Volatile private var droppedSeen = 0L
+    /** Debug builds (FR-18) — until this TV time every sync message from the speaker is ignored: a speaker that went silent. */
+    @Volatile private var deafUntil = -1.0
 
     /** True once the speaker played its sound to the end: the player's own clock plays out the last frames (FR-5). */
     val isFinished: Boolean get() = finished
@@ -135,10 +153,33 @@ internal class SpeakerSoundEngine(
 
     fun delayUsed(): Int = delayMs()
 
+    /**
+     * FR-18 — the player is about to release the frame of [filmMs], and the display shows it at [shownTvMs] (the TV's clock). It is
+     * measured against the speaker's clock as that clock is now: the estimate the picture is being timed by.
+     */
+    fun frameReleased(filmMs: Double, shownTvMs: Double) {
+        if (phase != Phase.RUNNING && phase != Phase.STARTING) return
+        if (finished) return   // the speaker played to its end: the last frames are the player's own clock's
+        val delay = delayMs()
+        synchronized(clock) {
+            val at = clock.positionMsAt(shownTvMs)
+            if (at == null) check.unlockedFrame() else check.frame(clock.run, shownTvMs, at, (at - delay) - filmMs)
+        }
+    }
+
+    /** Debug builds (FR-18) — a silent speaker loss with no hands: every sync message from the speaker is ignored for [seconds]. */
+    fun debugIgnoreSync(seconds: Int) {
+        if (phase == Phase.OFF || phase == Phase.DROPPED) return
+        deafUntil = tvNowMs() + seconds * 1000.0
+        log("SOUND: debug link drop: ignoring $speakerName's sync messages for $seconds s")
+    }
+
     /** FR-6 — launch the receiver, LOAD [url] from [startMs] and lock after PLAYING. [playing] false loads the film paused (nothing starts the sound). */
     fun start(url: String, startMs: Long, sessionId: String, playing: Boolean = true) {
         stopJob()
-        synchronized(clock) { clock.reset() }; rtts.clear(); seq = 0
+        synchronized(clock) { clock.reset(); check.take() }; synchronized(rtts) { rtts.clear() }; seq = 0
+        lockLine = null; nextSyncAt = Double.POSITIVE_INFINITY; afterLock = false; deafUntil = -1.0
+        droppedSeen = droppedFrames()
         finished = false; stalledSince = -1.0; playingSeen = false; pongSeen = false; everLocked = false; loadAt = -1.0
         lastPosMs = startMs
         lastPongAt = tvNowMs()
@@ -236,6 +277,7 @@ internal class SpeakerSoundEngine(
 
     /** A restart on the same link (a track change, the next episode, a try again): this engine is done, the receiver is not told to stop. */
     fun detach() {
+        endLine()
         stopJob()
         phase = Phase.OFF
         link.onSync(null)
@@ -245,6 +287,7 @@ internal class SpeakerSoundEngine(
     fun stop(why: String) {
         if (phase == Phase.OFF) return
         log("SOUND: stop $speakerName ($why)")
+        endLine()
         stopJob()
         phase = Phase.OFF
         link.sendSync { SyncMessage.Stop.encode() }
@@ -284,10 +327,11 @@ internal class SpeakerSoundEngine(
     private fun onFrame(text: String) {
         val m = SyncMessage.parse(text) ?: return
         val now = tvNowMs()
+        if (now < deafUntil) return
         when (m) {
             is SyncMessage.Pong -> {
                 synchronized(clock) { clock.onPong(m, now) }
-                rtts.addLast(now - m.t1 - (m.t3 - m.t2)); while (rtts.size > 40) rtts.removeFirst()
+                synchronized(rtts) { rtts.addLast(now - m.t1 - (m.t3 - m.t2)); while (rtts.size > 40) rtts.removeFirst() }
                 pongSeen = true
                 lastPongAt = now
             }
@@ -310,20 +354,65 @@ internal class SpeakerSoundEngine(
             else -> {}
         }
         if (phase != Phase.RUNNING && phase != Phase.STARTING) return
-        val took = synchronized(clock) { clock.onPos(m) }
+        val took = synchronized(clock) {
+            val took = clock.onPos(m)
+            // FR-18 — every report the clock placed on the TV's time is one the minute's hindsight line goes through.
+            val off = clock.offsetMs
+            if (m.state == SyncState.PLAYING && off != null) check.report(clock.run, m.rx - off, m.pos * 1000.0)
+            took
+        }
         if (took) {
             val relock = everLocked
             everLocked = true
             phase = Phase.RUNNING
             val p = positionMs() ?: lastPosMs
             val (p50, p95) = rttPercentiles()
-            log("SOUND: ${if (relock) "re-lock" else "lock"} on $speakerName at $p ms: offset ${"%.1f".format(clock.offsetMs ?: 0.0)} ms, rate ${"%.6f".format(clock.rate)}, RTT p50 ${"%.1f".format(p50)} / p95 ${"%.1f".format(p95)} ms, delay ${delayMs()} ms")
+            val word = if (relock) "re-lock" else "lock"
+            log("SOUND: $word on $speakerName at $p ms: offset ${ms(clock.offsetMs ?: 0.0)} ms, rate ${rate(clock.rate)}, RTT p50 ${ms(p50)} / p95 ${ms(p95)} ms, delay ${delayMs()} ms")
+            lockLine = word
             events(SoundEvent.Locked(p, relock))
         }
     }
 
+    // ── the self-check (FR-18) ──
+
+    // A number in a log line reads the same on every TV: `1.000012`, never a Danish TV's `1,000012`.
+    private fun ms(v: Double) = String.format(Locale.ROOT, "%.1f", v)
+    private fun signedMs(v: Double) = String.format(Locale.ROOT, "%+.1f", v)
+    private fun rate(v: Double) = String.format(Locale.ROOT, "%.6f", v)
+
+    /**
+     * FR-18 — one `SOUND: sync` line for the frames released since the last one: where the clock stands, how the frames sat against
+     * it, and how the estimates they were timed by look now that the later reports are in. [what] says which line it is.
+     */
+    private fun syncLine(what: String) {
+        val locking = what == "lock" || what == "re-lock"
+        var offset = 0.0; var r = 1.0
+        // A lock's own reports stay: they are what the frames after it were timed by.
+        val s = synchronized(clock) { offset = clock.offsetMs ?: 0.0; r = clock.rate; check.take(if (locking) clock.run else SyncSelfCheck.NO_RUN) }
+        nextSyncAt = tvNowMs() + if (locking) timing.syncAfterLockMs else timing.syncEveryMs
+        afterLock = locking
+        val total = droppedFrames()
+        val dropped = if (total >= droppedSeen) total - droppedSeen else total
+        droppedSeen = total
+        val (p50, p95) = rttPercentiles()
+        val error = if (s.frames == 0) "" else ", error p50 ${signedMs(s.errorP50)} / p95 ${ms(s.errorP95)} / max ${ms(s.errorMax)} ms"
+        val hindsight = if (s.judged == 0) "n/a" else "p50 ${signedMs(s.hindsightP50)} / p95 ${ms(s.hindsightP95)} / max ${ms(s.hindsightMax)} ms"
+        log(
+            "SOUND: sync on $speakerName ($what): offset ${ms(offset)} ms, rate ${rate(r)}, RTT p50 ${ms(p50)} / p95 ${ms(p95)} ms; " +
+                "frames ${s.frames}$error, dropped $dropped, unlocked ${s.unlocked}; hindsight $hindsight; vsync ${ms(vsyncMs())} ms, delay ${delayMs()} ms",
+        )
+    }
+
+    /** The frames since the last line are not lost with the engine: a last line, when there is anything to say. */
+    private fun endLine() {
+        if (phase != Phase.RUNNING && phase != Phase.STARTING) return
+        if (synchronized(clock) { check.isEmpty }) return
+        syncLine("end")
+    }
+
     private fun rttPercentiles(): Pair<Double, Double> {
-        val s = rtts.sorted()
+        val s = synchronized(rtts) { rtts.sorted() }   // the reader loop adds to it; the tick reads it for the sync line
         if (s.isEmpty()) return 0.0 to 0.0
         return s[(s.size - 1) / 2] to s[((s.size - 1) * 0.95).toInt()]
     }
@@ -347,6 +436,9 @@ internal class SpeakerSoundEngine(
             lastPing = now
             link.sendSync { SyncMessage.Ping(seq++, tvNowMs()).encode() }
         }
+        // FR-18 — at every lock, a while after it, and then once a minute of locked playing.
+        lockLine?.let { lockLine = null; syncLine(it) }
+        if (phase == Phase.RUNNING && locked && now >= nextSyncAt) syncLine(if (afterLock) "lock + ${timing.syncAfterLockMs / 1000} s" else "minute")
         link.lost()?.let { loss ->
             if (moveUntil >= 0 && now <= moveUntil) {
                 // FR-10 — the receiver moved onto the group: this link is done and the host finds the new one. Nothing is told to the speaker.
@@ -381,6 +473,7 @@ internal class SpeakerSoundEngine(
 
     private fun drop(r: DropReason, detail: String) {
         val at = positionMs() ?: (lastPosMs - delayMs())
+        endLine()
         frozenMs = at
         phase = Phase.DROPPED
         log("SOUND: drop on $speakerName at $at ms: ${r.word}${if (detail.isNotBlank()) " ($detail)" else ""}")

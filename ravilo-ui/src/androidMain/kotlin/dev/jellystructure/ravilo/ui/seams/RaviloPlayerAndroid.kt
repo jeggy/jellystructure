@@ -73,6 +73,11 @@ actual class RaviloPlayer actual constructor() {
             e.stop(); e.seekTo(positionMs); e.prepare(); e.playWhenReady = play
         }
         override fun jellyfinAudioIndex(row: Int): Int? = audioRows().getOrNull(row)?.ticket?.index
+        override fun droppedVideoFrames(): Long = droppedVideoFrameCount()
+        override fun vsyncMs(): Double {
+            val hz = runCatching { (ctx.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate }.getOrNull()
+            return if (hz != null && hz > 0f) 1000.0 / hz else 0.0
+        }
     }
     private val sound: SpeakerSoundHost? by lazy {
         if (runCatching { RaviloAppContext.isTelevision }.getOrDefault(false)) SpeakerSoundHost(soundPort) else null
@@ -179,6 +184,7 @@ actual class RaviloPlayer actual constructor() {
         sound?.attach()   // DEB-8494 (FR-1) — Audio & Subs' *Sound plays on* and the Speakers panel's Audio delay act through the host, in every build
         player.addListener(cueListener)
         player.addListener(soundListener)
+        sound?.let { s -> player.setVideoFrameMetadataListener { presentationTimeUs, releaseTimeNs, _, _ -> s.frameReleased(presentationTimeUs, releaseTimeNs) } }   // DEB-8494 (FR-18)
         if (shownTimeline != null) mainHandler.post { applyShownOnMain() }   // DEB-2205 — a rebuilt engine keeps showing the app-fed track
         currentSurfaceView?.let { player.setVideoSurfaceView(it) }
         if (RaviloAppContext.isTelevision && mediaSessionRef == null) {
@@ -686,13 +692,18 @@ actual class RaviloPlayer actual constructor() {
     }
 
     // DEB-8494 — a debug build's switch for the sound on a speaker (slice 4 adds Audio & Subs' row): `am broadcast -a <SOUND_ACTION> --es speaker "<name>" --ei delay_ms 0`;
-    // no `speaker` (or `tv`) puts the sound back on the TV.
+    // no `speaker` (or `tv`) puts the sound back on the TV. FR-18: `am broadcast -a <SOUND_LINK_DROP_ACTION> --ei seconds 40` is a speaker that goes silent for that long.
     private var debugSoundReceiver: android.content.BroadcastReceiver? = null
 
     private fun bindDebugSound() {
         if (debugSoundReceiver != null || sound == null) return
         val r = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: Context, intent: android.content.Intent) {
+                if (intent.action == DEBUG_SOUND_LINK_DROP_ACTION) {
+                    val seconds = intent.getIntExtra("seconds", 0)
+                    if (seconds > 0) mainHandler.post { sound?.debugLinkDrop(seconds) }
+                    return
+                }
                 val name = intent.getStringExtra("speaker")?.trim()?.takeIf { it.isNotEmpty() && !it.equals("tv", true) }
                 val delay = intent.getIntExtra("delay_ms", sound?.delayMs ?: 0)
                 mainHandler.post {
@@ -704,7 +715,7 @@ actual class RaviloPlayer actual constructor() {
             }
         }
         debugSoundReceiver = r
-        val filter = android.content.IntentFilter(DEBUG_SOUND_ACTION)
+        val filter = android.content.IntentFilter(DEBUG_SOUND_ACTION).apply { addAction(DEBUG_SOUND_LINK_DROP_ACTION) }
         if (android.os.Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(r, filter, Context.RECEIVER_EXPORTED) else ctx.registerReceiver(r, filter)
     }
 
@@ -1035,6 +1046,22 @@ actual class RaviloPlayer actual constructor() {
         runOnAppThread = { r -> engine?.let { android.os.Handler(it.applicationLooper).post(r) } ?: false },
     )
 
+    /** DEB-8494 (FR-18) — the frames the live video decoder has dropped, for the speaker's sync line; a new decoder counts from 0 again. */
+    private fun droppedVideoFrameCount(): Long {
+        val e = engine ?: return 0L
+        return droppedRead.read {
+            e.videoDecoderCounters?.let { counters ->
+                counters.ensureUpdated()
+                counters.droppedBufferCount.toLong()
+            } ?: 0L
+        }
+    }
+
+    private val droppedRead = AppThreadRead(
+        onAppThread = { engine?.let { android.os.Looper.myLooper() == it.applicationLooper } ?: true },
+        runOnAppThread = { r -> engine?.let { android.os.Handler(it.applicationLooper).post(r) } ?: false },
+    )
+
     /** Used directly by [PlayerVideoSurface]'s recovery-ladder rung 1 (detach immediately followed by
      *  re-[setVideoSurfaceView] on the same instance). */
     fun clearVideoSurfaceView(sv: SurfaceView) { engine?.clearVideoSurfaceView(sv) }
@@ -1068,3 +1095,5 @@ private const val CUE_POLL_MS = 150L
 const val DEBUG_FREEZE_RENDER_ACTION = "dev.jellystructure.ravilo.DEBUG_FREEZE_RENDER"
 /** DEB-8494 — a debug build puts a film's sound on a speaker: `--es speaker <name> [--ei delay_ms <n>]`; no speaker (or `tv`) is the TV. */
 const val DEBUG_SOUND_ACTION = "dev.jellystructure.ravilo.DEBUG_SOUND_SPEAKER"
+/** DEB-8494 (FR-18) — a debug build ignores the speaker's sync messages for `--ei seconds <n>`: a silent speaker loss, with no hands and no network change. */
+const val DEBUG_SOUND_LINK_DROP_ACTION = "dev.jellystructure.ravilo.DEBUG_SOUND_LINK_DROP"

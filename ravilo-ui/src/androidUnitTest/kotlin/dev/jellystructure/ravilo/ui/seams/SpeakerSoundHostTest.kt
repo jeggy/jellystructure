@@ -74,6 +74,8 @@ class SpeakerSoundHostTest {
     private val link = FakeLink()
     private var now = 0.0
     private val restarts = mutableListOf<Long>()
+    private val logged = mutableListOf<String>()
+    private var playerNs = 0L
     private lateinit var player: ExoPlayer
     private lateinit var host: SpeakerSoundHost
     private lateinit var port: SoundPlayerPort
@@ -106,8 +108,10 @@ class SpeakerSoundHostTest {
                 player.stop(); player.seekTo(positionMs); player.prepare(); player.playWhenReady = play
             }
             override fun jellyfinAudioIndex(row: Int): Int? = row + 1
+            override fun vsyncMs() = 20.0
         }
-        host = SpeakerSoundHost(port, scope, { now }, {}, { "RECEIVER" }, { _, _ -> link }, SoundTiming(tickMs = 1_000_000L), delays, { if (it == speaker.id) speaker else null })
+        host = SpeakerSoundHost(port, scope, { now }, { logged += it }, { "RECEIVER" }, { _, _ -> link }, SoundTiming(tickMs = 1_000_000L), delays, { if (it == speaker.id) speaker else null },
+            latency = { 43 }, playerNowNs = { playerNs })
         TvSpeakerSound.source = { SoundStream("http://server/api/tv/stream/x/sound/main.m3u8", 600_000L, it ?: 1) }
     }
 
@@ -119,6 +123,7 @@ class SpeakerSoundHostTest {
         TvSpeakerSound.showNotice(null)
         TvSpeakerSound.setPlace(null)
         TvSpeakerSound.chooser = null
+        SpeakerClock.windowOffsetUs = 0L
         scope.cancel()
         player.release()
     }
@@ -358,7 +363,7 @@ class SpeakerSoundHostTest {
     private fun hostFor(groupLink: FakeLink, endpoint: suspend (CastDevice, Boolean) -> CastDevice? = { _, g -> if (g) group else speaker }): SpeakerSoundHost {
         host.close("replaced by the group's host")
         return SpeakerSoundHost(port, scope, { now }, {}, { "RECEIVER" }, { d, _ -> if (d.id == group.id) groupLink else link }, SoundTiming(tickMs = 1_000_000L), delays,
-            { id -> listOf(speaker, other).firstOrNull { it.id == id } }, endpoint).also { host = it }
+            { id -> listOf(speaker, other).firstOrNull { it.id == id } }, endpoint, latency = { null }).also { host = it }
     }
 
     @Test fun `a room added is followed - the link closes, the group's record is found and joined with no LOAD and no restart of the picture`() {
@@ -426,5 +431,33 @@ class SpeakerSoundHostTest {
         host.choose(other); idle()
         assertTrue(link.stopped > stoppedBefore, "the first speaker's receiver is told to stop")
         assertEquals(SoundPlace("dev-2", "Gæsteværelse"), TvSpeakerSound.place.value)
+    }
+
+    // ── DEB-8494 slice 7: the TV checks its own sync (FR-16, FR-18) ──
+
+    @Test fun `the TV's own audio latency is logged at a start of the sound`() {
+        host.choose(speaker); idle()
+        assertEquals(1, logged.count { it == "SOUND: tv audio latency 43 ms" }, logged.joinToString("\n"))
+    }
+
+    @Test fun `a frame the player releases is measured where the display shows it, on the film's time`() {
+        SpeakerClock.windowOffsetUs = 2_000_000L   // the film starts 2 s into its first period
+        host.choose(speaker); idle()
+        lockAt(5_000L)
+        // The speaker is at 6_600 ms of the film now. A frame released 4 ms from now is on a 20 ms display 16 ms after that: at 6_620 ms.
+        playerNs = 1_000_000_000L
+        host.frameReleased(presentationTimeUs = 2_000_000L + 6_616_750L, releaseTimeNs = playerNs + 4_000_000L)
+        host.currentEngine!!.tick()
+        val line = logged.last { it.startsWith("SOUND: sync on Stue (lock)") }
+        assertTrue("; frames 1, error p50 +3.3 / p95 3.3 / max 3.3 ms, " in line, "the frame of 6_616.75 ms is 3.3 ms late: $line")
+        assertTrue("; vsync 20.0 ms, delay 0 ms" in line, line)
+    }
+
+    @Test fun `a debug link drop reaches the engine, and says so when no speaker has the sound`() {
+        host.debugLinkDrop(40)
+        assertEquals("SOUND: debug link drop: the sound is not on a speaker", logged.last())
+        host.choose(speaker); idle()
+        host.debugLinkDrop(40)
+        assertEquals("SOUND: debug link drop: ignoring Stue's sync messages for 40 s", logged.last())
     }
 }
