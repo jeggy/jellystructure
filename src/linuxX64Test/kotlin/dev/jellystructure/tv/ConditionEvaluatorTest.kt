@@ -4,6 +4,7 @@ import dev.jellystructure.media.JellyfinCollection
 import dev.jellystructure.media.JellyfinCollectionsSnapshot
 import dev.jellystructure.model.AgeSetHere
 import dev.jellystructure.model.AgeSetKind
+import dev.jellystructure.model.Keyword
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.ImdbRating
 import dev.jellystructure.model.MediaKind
@@ -487,5 +488,71 @@ class ConditionEvaluatorTest {
         val added = renamed.succeededBy(JellyfinCollectionsSnapshot(listOf(JellyfinCollection("aaaa1111bbbb2222", "Renamed", listOf("f1", "s1", "f2"), 0))))
         assertEquals(renamed.membershipVersion + 1, added.membershipVersion)
         assertEquals(added.membershipVersion + 1, added.succeededBy(JellyfinCollectionsSnapshot.EMPTY).membershipVersion, "a deleted collection")
+    }
+
+    // ─── DEB-9688 (DEB-9684, FR-3..FR-6): runtime, keyword, a vote ceiling, series status ────────
+
+    private fun runtime(from: String, to: String) = cond("runtime", "between", listOf(from, to))
+
+    @Test fun runtimeIsInclusiveAndAFilmWithNoneOrZeroAndASeriesNeverMatch() {   // FR-3
+        val g = one(runtime("", "99"))
+        assertTrue(eval(item().copy(runtime = 99), g)); assertTrue(eval(item().copy(runtime = 1), g)); assertFalse(eval(item().copy(runtime = 100), g))
+        assertFalse(eval(item().copy(runtime = 0), g), "runtime 0"); assertFalse(eval(item().copy(runtime = null), g), "no runtime")
+        assertFalse(eval(item(kind = MediaKind.TV_SHOW).copy(runtime = 45), g), "a series")
+        val open = one(runtime("140", ""))
+        assertTrue(eval(item().copy(runtime = 140), open)); assertFalse(eval(item().copy(runtime = 139), open))
+        assertTrue(runtime("90", "").isLive()); assertFalse(runtime("", "").isLive())
+    }
+
+    @Test fun runtimeValuesAreNamedForTheValidator() {   // FR-3
+        assertNull(runtime("90", "120").valueProblem()); assertNull(runtime("", "99").valueProblem()); assertNull(runtime("", "").valueProblem())
+        assertNotNull(runtime("0", "").valueProblem()); assertNotNull(runtime("", "601").valueProblem()); assertNotNull(runtime("abc", "").valueProblem())
+        assertNotNull(runtime("120", "90").valueProblem())
+    }
+
+    @Test fun keywordReadsTmdbKeywordsAndAiThemesLowerCasedAndTrimmed() {   // FR-4
+        val film = item().copy(jellyfinId = "jf-kw", keywords = listOf(Keyword(1, "Heist"), Keyword(2, " Time Travel ")))
+        assertTrue(eval(film, one(cond("keyword", "is_any_of", listOf("heist")))))
+        assertTrue(eval(film, one(cond("keyword", "is_any_of", listOf("TIME TRAVEL")))))
+        assertFalse(eval(film, one(cond("keyword", "is_any_of", listOf("space")))))
+        assertTrue(eval(film, one(cond("keyword", "is_none_of", listOf("space")))))
+        assertFalse(eval(film, one(cond("keyword", "is_none_of", listOf("heist")))))
+        assertFalse(eval(item().copy(keywords = null), one(cond("keyword", "is_any_of", listOf("heist")))), "never fetched")
+        ThemeIndex.aiSource = { mapOf("jf-kw" to listOf("Found Family")) }; ThemeIndex.reset()
+        try {
+            assertTrue(eval(film, one(cond("keyword", "is_any_of", listOf("found family")))), "an ai_theme theme joins")
+            assertTrue(eval(item().copy(jellyfinId = "jf-kw", keywords = null), one(cond("keyword", "is_any_of", listOf("found family")))))
+        } finally { ThemeIndex.aiSource = { emptyMap() }; ThemeIndex.reset() }
+    }
+
+    @Test fun theThemePickerListsThemesOnThreeTitlesMostFrequentFirstWithoutTheCreditStingers() {   // FR-4
+        fun kw(vararg n: String) = item().copy(keywords = n.mapIndexed { i, x -> Keyword(i, x) })
+        val items = listOf(kw("heist", "duringcreditsstinger"), kw("heist", "duringcreditsstinger", "aftercreditsstinger"), kw("Heist", "road trip", "duringcreditsstinger", "aftercreditsstinger"),
+            kw("road trip"), kw("road trip"), kw("road trip"), kw("rare"), kw("rare"))
+        assertEquals(listOf("road trip" to 4, "heist" to 3), ThemeIndex.picker(items))
+    }
+
+    @Test fun aRatingVoteCeilingCapsTheVotesAndABlankOrAbsentOneChangesNothing() {   // FR-5
+        val g = one(rating("7.3", "200", "50000"))
+        assertTrue(eval(titled(2000, imdb = 7.5 to 50000), g)); assertFalse(eval(titled(2000, imdb = 7.5 to 50001), g))
+        assertFalse(eval(titled(2000, imdb = 7.5 to 199), g), "the minimum still applies"); assertFalse(eval(titled(2000, imdb = 7.0 to 900), g))
+        assertTrue(eval(titled(2000, tmdb = 7.5 to 900), g), "the same source rule")
+        for (same in listOf(one(rating("7.3", "200")), one(rating("7.3", "200", "")), one(rating("7.3", "200", " ")))) {
+            assertTrue(eval(titled(2000, imdb = 7.5 to 900000), same), "no ceiling")
+        }
+        assertNull(rating("7.3", "200", "50000").valueProblem()); assertNull(rating("7.3", "200", "").valueProblem())
+        assertNotNull(rating("7.3", "200", "-1").valueProblem()); assertNotNull(rating("7.3", "200", "lots").valueProblem())
+    }
+
+    @Test fun seriesStatusReadsSonarrStatusAndAFilmOrAnUnknownSeriesMatchesNeitherValue() {   // FR-6
+        val ended = item(kind = MediaKind.TV_SHOW).copy(sonarrStatus = "ended"); val going = item(kind = MediaKind.TV_SHOW).copy(sonarrStatus = "continuing")
+        val unknown = item(kind = MediaKind.TV_SHOW); val film = item().copy(sonarrStatus = "ended")
+        val g = one(cond("series_status", "is_any_of", listOf("ended")))
+        assertTrue(eval(ended, g)); assertFalse(eval(going, g)); assertFalse(eval(unknown, g)); assertFalse(eval(film, g))
+        val both = one(cond("series_status", "is_any_of", listOf("ended", "continuing")))
+        assertTrue(eval(ended, both)); assertTrue(eval(going, both)); assertFalse(eval(unknown, both)); assertFalse(eval(film, both))
+        val none = one(cond("series_status", "is_none_of", listOf("ended")))
+        assertFalse(eval(ended, none)); assertTrue(eval(going, none))
+        assertNull(cond("series_status", values = listOf("ended")).valueProblem()); assertNotNull(cond("series_status", values = listOf("cancelled")).valueProblem())
     }
 }

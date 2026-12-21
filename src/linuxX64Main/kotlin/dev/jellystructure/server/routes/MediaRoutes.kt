@@ -337,6 +337,7 @@ fun Route.mediaRoutes(
                 val franchises: List<FacetItem> = emptyList(),
                 val metadataLanguages: List<FacetItem> = emptyList(),
                 val jellyfinCollections: List<FacetItem> = emptyList(),   // DEB-7144 (FR-5)
+                val themes: List<FacetItem> = emptyList(),   // DEB-9688 (FR-4)
             )
             val f = store.metaFacets()
             call.respond(MetaFacetsResponse(
@@ -349,6 +350,7 @@ fun Route.mediaRoutes(
                 franchises = f.franchises.map { FacetItem(it.value, it.count, label = it.label) },
                 metadataLanguages = f.metadataLanguages.map { FacetItem(it.value, it.count) },
                 jellyfinCollections = f.jellyfinCollections.map { FacetItem(it.value, it.count, label = it.label) },
+                themes = f.themes.map { FacetItem(it.value, it.count) },
             ))
         }
 
@@ -386,6 +388,7 @@ fun Route.mediaRoutes(
                 val metadataLanguages: List<FItem> = emptyList(),
                 val jellyfinCollections: List<FItem> = emptyList(),   // DEB-7144 (FR-5)
                 val subtitleLanguages: List<FItem> = emptyList(),   // DEB-8861 (FR-4)
+                val themes: List<FItem> = emptyList(),   // DEB-9688 (FR-4)
             )
             val req = call.receive<FacetReq>()
             val tree = req.query ?: migrateFlatQuery(runCatching { MatchMode.valueOf(req.match) }.getOrElse { MatchMode.ALL }, req.conditions)
@@ -404,6 +407,7 @@ fun Route.mediaRoutes(
                 metadataLanguages = meta.metadataLanguages.map { FItem(it.value, it.count) },
                 jellyfinCollections = meta.jellyfinCollections.map { FItem(it.value, it.count, label = it.label) },
                 subtitleLanguages = track.subtitleLanguages.map { FItem(it.value, it.count) },
+                themes = meta.themes.map { FItem(it.value, it.count) },
             ))
         }
 

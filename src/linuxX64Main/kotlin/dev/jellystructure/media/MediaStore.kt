@@ -1296,6 +1296,7 @@ class MediaStore(
             metadataLanguages = metadataLanguageCounts.entries
                 .sortedWith(compareBy({ it.key != "automatic" }, { -it.value }))
                 .map { TrackFacetItem(it.key, it.value) },
+            themes = dev.jellystructure.tv.ThemeIndex.picker(items).map { (t, n) -> TrackFacetItem(t, n) },
         )
     }
 
@@ -1427,6 +1428,7 @@ data class MetaFacets(
     // language-code list and the chosen/automatic distinction the spec asks for.
     val metadataLanguages: List<TrackFacetItem> = emptyList(),
     val jellyfinCollections: List<TrackFacetItem> = emptyList(),   // DEB-7144 (FR-5) — value = Jellyfin collection id, label = its name
+    val themes: List<TrackFacetItem> = emptyList(),   // DEB-9688 (FR-4) — value = the lower-cased theme, on at least 3 titles, most frequent first
 )
 
 private fun MediaItem.hasMultiDefaultAudio(): Boolean {

@@ -19,6 +19,8 @@ import dev.jellystructure.shared.tv.effectiveQuery
 import dev.jellystructure.shared.tv.isLive
 import dev.jellystructure.shared.tv.migrateFlatQuery
 import dev.jellystructure.shared.tv.ratingThreshold
+import dev.jellystructure.shared.tv.ratingVoteCeiling
+import dev.jellystructure.shared.tv.runtimeBounds
 import dev.jellystructure.shared.tv.yearBounds
 
 /**
@@ -79,7 +81,11 @@ object ConditionEvaluator {
         val metadataLanguage: Set<String>,
         // DEB-6616 (FR-2) — the title's resolved age, the number every other age reader uses.
         val age: Int,
+        // DEB-9688 (FR-4) — the title's themes, read only when a `keyword` condition asks.
+        private val themesOf: () -> Set<String>,
     ) {
+        val themes: Set<String> by lazy(themesOf)
+
         companion object {
             fun of(item: MediaItem, ageRatingCascade: List<String>, ageRatingMap: Map<String, Int>): ItemFacets {
                 val audio = (if (item.kind == MediaKind.TV_SHOW) item.episodes.flatMap { it.tracks } else item.tracks).filter { it.kind == TrackKind.AUDIO }
@@ -105,6 +111,7 @@ object ConditionEvaluator {
                     franchise      = setOfNotNull(item.franchiseId()),
                     metadataLanguage = setOf(item.metadataLanguage?.lowercase() ?: "automatic"),
                     age            = CertificationResolver.resolveAge(ageRatingCascade, ageRatingMap, item.certifications, item.ageSetHere).age,
+                    themesOf       = { ThemeIndex.of(item) },
                 )
             }
         }
@@ -147,6 +154,16 @@ object ConditionEvaluator {
             "cast_crew"      -> setMatch(facets.castCrew, vals, c.op)
             "franchise"      -> setMatch(facets.franchise, vals, c.op)
             "metadata_language" -> setMatch(facets.metadataLanguage, vals, c.op)
+            // DEB-9688 (FR-4) — TMDB keyword names plus ai_theme themes, lower-cased and trimmed.
+            "keyword"        -> setMatch(facets.themes, c.values.map { it.trim().lowercase() }, c.op)
+            // DEB-9688 (FR-6) — a film, and a series with no status, matches neither value.
+            "series_status"  -> setMatch(setOfNotNull(item.sonarrStatus?.takeIf { item.kind == MediaKind.TV_SHOW }?.trim()?.lowercase()), vals.map { it.trim() }, c.op)
+            // DEB-9688 (FR-3) — inclusive minutes; no runtime, a runtime of 0 and every series match nothing.
+            "runtime" -> {
+                val (from, to) = c.runtimeBounds()
+                val m = item.runtime
+                item.kind != MediaKind.TV_SHOW && m != null && m > 0 && (from == null || m >= from) && (to == null || m <= to)
+            }
             // DEB-6223 (FR-1, FR-2) — exact match on the Jellyfin id or the row id; an id not in the library matches nothing.
             "media_item" -> {
                 val any = c.values.any { it == item.jellyfinId || it == item.id }
@@ -172,7 +189,9 @@ object ConditionEvaluator {
             // DEB-2837 (FR-3) — at least r, from a source with at least m votes (FR-1's rule).
             "rating" -> {
                 val (min, votes) = c.ratingThreshold() ?: return false
-                item.meetsMinVotes(votes) && (item.rating()?.first ?: return false) >= min
+                // DEB-9688 (FR-5) — an optional third value caps the votes; blank or absent = no ceiling.
+                val ceiling = c.ratingVoteCeiling()
+                item.meetsMinVotes(votes) && (ceiling == null || (item.rating()?.second ?: return false) <= ceiling) && (item.rating()?.first ?: return false) >= min
             }
             "track_title" -> {
                 val needle = vals.firstOrNull() ?: return c.op == "not_contains"

@@ -53,7 +53,7 @@ fun QueryNode.isLive(): Boolean = when (this) {
     is Condition -> when (facet) {
         "content_row" -> rows.isNotEmpty()
         // DEB-2837 (FR-2, FR-3) — a range is live when a bound is filled in; a rating when its minimum is.
-        "year", "age" -> values.any { it.isNotBlank() }
+        "year", "age", "runtime" -> values.any { it.isNotBlank() }
         "rating" -> values.firstOrNull()?.isNotBlank() == true
         else -> values.isNotEmpty()
     }
@@ -81,6 +81,16 @@ fun Condition.ratingThreshold(): Pair<Double, Int>? {
     return r to m
 }
 
+/** DEB-9688 (FR-3) — a `runtime` condition's inclusive bounds in minutes; `null` = no bound on that side. */
+fun Condition.runtimeBounds(): Pair<Int?, Int?> =
+    values.getOrNull(0)?.trim()?.toIntOrNull() to values.getOrNull(1)?.trim()?.toIntOrNull()
+
+/** DEB-9688 (FR-5) — a `rating` condition's optional vote ceiling (third value); `null` = none (blank, absent or unreadable). */
+fun Condition.ratingVoteCeiling(): Int? = values.getOrNull(2)?.trim()?.toIntOrNull()
+
+/** DEB-9688 (FR-6) — the values a `series_status` condition accepts. */
+val SERIES_STATUSES = listOf("ended", "continuing")
+
 /** FR-8 — what is wrong with a `year` or `rating` condition, as a clause the caller prefixes with the row or
  *  collection; `null` when it is fine (or is another facet). */
 fun Condition.valueProblem(): String? = when (facet) {
@@ -107,10 +117,26 @@ fun Condition.valueProblem(): String? = when (facet) {
             else -> null
         }
     }
+    // DEB-9688 (FR-3) — a runtime bound is blank or a whole number 1-600, and from is not after to.
+    "runtime" -> {
+        val bounds = values.take(2).map { it.trim() }
+        val parsed = bounds.map { it.toIntOrNull() }
+        when {
+            bounds.indices.any { bounds[it].isNotEmpty() && (parsed[it] == null || parsed[it] !in 1..600) } ->
+                "a runtime must be blank or a whole number of minutes from 1 to 600."
+            parsed.size == 2 && parsed[0] != null && parsed[1] != null && parsed[0]!! > parsed[1]!! ->
+                "the runtime range starts after it ends."
+            else -> null
+        }
+    }
+    "series_status" ->
+        if (values.any { it.trim().lowercase() !in SERIES_STATUSES }) "a series status is ended or continuing." else null
     "rating" -> {
         val r = values.getOrNull(0)?.trim().orEmpty()
         val m = values.getOrNull(1)?.trim().orEmpty()
+        val ceiling = values.getOrNull(2)?.trim().orEmpty()
         when {
+            ceiling.isNotEmpty() && (ceiling.toIntOrNull() ?: -1) < 0 -> "the vote ceiling must be a whole number, 0 or more."
             r.isNotEmpty() && r.toDoubleOrNull()?.let { it in 0.0..10.0 } != true -> "a rating must be a number from 0 to 10."
             m.isNotEmpty() && (m.toIntOrNull() ?: -1) < 0 -> "the vote minimum must be a whole number, 0 or more."
             else -> null

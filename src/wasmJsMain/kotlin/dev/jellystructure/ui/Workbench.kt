@@ -22,6 +22,8 @@ import dev.jellystructure.shared.tv.RowConfig
 import dev.jellystructure.shared.tv.DEFAULT_MIN_VOTES
 import dev.jellystructure.shared.tv.isLive
 import dev.jellystructure.shared.tv.ratingThreshold
+import dev.jellystructure.shared.tv.ratingVoteCeiling
+import dev.jellystructure.shared.tv.runtimeBounds
 import dev.jellystructure.shared.tv.ageBounds
 import dev.jellystructure.shared.tv.yearBounds
 import kotlin.js.JsString
@@ -109,10 +111,20 @@ private fun condSummary(c: WbCond): String {
                 else -> "…"
             }
         }
+        "runtime" -> {   // DEB-9688 (FR-3)
+            val (from, to) = (c.toShared() as Condition).runtimeBounds()
+            return "Runtime " + when {
+                from != null && to != null -> if (from == to) "$from min" else "$from–$to min"
+                to != null -> "up to $to min"
+                from != null -> "$from min or more"
+                else -> "…"
+            }
+        }
         "rating" -> {
             val r = c.values.getOrNull(0)?.trim().orEmpty().ifEmpty { "…" }
             val m = (c.toShared() as Condition).ratingThreshold()?.second ?: DEFAULT_MIN_VOTES
-            return "Rating $r or higher ($m+ votes)"
+            val ceiling = (c.toShared() as Condition).ratingVoteCeiling()
+            return "Rating $r or higher ($m+ votes${if (ceiling != null) ", at most $ceiling" else ""})"
         }
     }
     val label = facetLabel(c.facet)
@@ -173,7 +185,7 @@ internal fun groupSummary(g: WbGroup, top: Boolean): String {
 }
 
 private val WB_GROUPS = listOf(
-    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "age" to "Age", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "franchise" to "Franchise", "media_item" to "Media item", "jellyfin_collection" to "Jellyfin collection"),
+    "Metadata" to listOf("studio" to "Studio", "network" to "Network", "genre" to "Genre", "tag" to "Tag", "age_rating" to "Age rating", "age" to "Age", "metadata_language" to "Metadata language", "year" to "Year", "rating" to "Rating", "runtime" to "Runtime", "keyword" to "Theme", "series_status" to "Series status", "franchise" to "Franchise", "media_item" to "Media item", "jellyfin_collection" to "Jellyfin collection"),
     "Audio track" to listOf("audio_language" to "Audio language", "audio_codec" to "Audio codec", "track_title" to "Audio track title"),
     "Subtitle track" to listOf("subtitle_language" to "Subtitle language"),   // DEB-8861 (DEB-8848, FR-4)
     "People" to listOf("cast_crew" to "Cast or crew"),
@@ -187,6 +199,7 @@ private fun opsFor(f: String): List<Pair<String, String>> = when (f) {
     "age" -> listOf("between" to "between")           // DEB-6616 (FR-1)
     "year" -> listOf("between" to "between")          // DEB-2837 (FR-2)
     "rating" -> listOf("at_least" to "at least")      // DEB-2837 (FR-3)
+    "runtime" -> listOf("between" to "between")       // DEB-9688 (FR-3)
     else -> listOf("is_any_of" to "is any of", "is_none_of" to "is none of")
 }
 private fun opLabel(facet: String, op: String) = opsFor(facet).firstOrNull { it.first == op }?.second ?: op
@@ -438,6 +451,8 @@ private fun wbItemsFor(facet: String): List<TrackFacetItem> {
         "cast_crew" -> n?.castCrew ?: wbMeta?.castCrew ?: emptyList()
         "franchise" -> n?.franchises ?: wbMeta?.franchises ?: emptyList()   // DEB-2837 (FR-5)
         "metadata_language" -> n?.metadataLanguages ?: wbMeta?.metadataLanguages ?: emptyList()
+        "keyword" -> n?.themes ?: wbMeta?.themes ?: emptyList()   // DEB-9688 (FR-4)
+        "series_status" -> listOf(TrackFacetItem("ended", 0), TrackFacetItem("continuing", 0))   // DEB-9688 (FR-6)
         "jellyfin_collection" -> n?.jellyfinCollections ?: wbJfFacets ?: wbMeta?.jellyfinCollections ?: emptyList()   // DEB-7144 (FR-5)
         else -> emptyList()
     }
@@ -626,10 +641,11 @@ private fun renderCondRow(c: WbCond, path: List<Int>): String {
             """<input class="input wb-tsearch" data-path="$p" placeholder="Search titles…" autocomplete="off" value="${(wbTitleQuery[p] ?: "").esc()}" style="display:block;width:100%;margin-bottom:8px">""" +
                 """<div class="wb-vchips">$chosen$hits</div>"""
         }
-        "studio", "network" -> {
+        "studio", "network", "keyword" -> {
             // DEB-2859: no .take(N) cap — the generic branch cut prod's studios to the 80 most
             // common, so every single-title studio (a hand-set one included) could never be picked.
-            val noun = if (c.facet == "studio") "studios" else "networks"
+            // DEB-9688 (FR-4): a theme is listed the same way, most frequent first with its count (the server's order).
+            val noun = when (c.facet) { "studio" -> "studios"; "network" -> "networks"; else -> "themes" }
             val items = wbItemsFor(c.facet)
             buildString {
                 if (items.isEmpty()) {
@@ -660,10 +676,20 @@ private fun renderCondRow(c: WbCond, path: List<Int>): String {
                 """<div class="tiny muted" style="margin-top:6px">The age the title is shown with: TMDB's mapped rating, or one set here. A title with no rating counts as 18.</div>""" +
                 """<div class="wb-vchips" style="margin-top:8px">${picks.joinToString("") { (l, b) -> """<span class="wb-vchip" data-path="$p" data-pick="${b.first},${b.second}">$l</span>""" }}</div>"""
         }
+        // DEB-9688 (FR-3) — a from–to length in minutes; "any" = no bound on that side. Films only: a series has no runtime.
+        "runtime" -> {
+            fun field(i: Int, label: String) = """<span class="tiny muted">$label</span><input class="input wb-num" type="number" min="1" max="600" step="1" data-path="$p" data-idx="$i" placeholder="any" style="width:90px" value="${(c.values.getOrNull(i) ?: "").esc()}"><span class="tiny muted">min</span>"""
+            val picks = listOf("Under 100 min" to ("" to "99"), "100 to 140 min" to ("100" to "140"), "140 min and over" to ("140" to ""))
+            """<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${field(0, "from")}${field(1, "to")}</div>""" +
+                """<div class="tiny muted" style="margin-top:6px">Films only: a series, and a film with no runtime, never match.</div>""" +
+                """<div class="wb-vchips" style="margin-top:8px">${picks.joinToString("") { (l, b) -> """<span class="wb-vchip" data-path="$p" data-pick="${b.first},${b.second}">$l</span>""" }}</div>"""
+        }
         // DEB-2837 (FR-3) — at least r, with at least m votes (blank = 200), and where the number comes from.
         "rating" -> {
             """<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input class="input wb-num" type="number" min="0" max="10" step="0.1" data-path="$p" data-idx="0" placeholder="e.g. 7.5" style="width:90px" value="${(c.values.getOrNull(0) ?: "").esc()}">""" +
-                """<span class="tiny muted">with at least</span><input class="input wb-num" type="number" min="0" step="1" data-path="$p" data-idx="1" placeholder="$DEFAULT_MIN_VOTES" style="width:90px" value="${(c.values.getOrNull(1) ?: "").esc()}"><span class="tiny muted">votes</span></div>""" +
+                """<span class="tiny muted">with at least</span><input class="input wb-num" type="number" min="0" step="1" data-path="$p" data-idx="1" placeholder="$DEFAULT_MIN_VOTES" style="width:90px" value="${(c.values.getOrNull(1) ?: "").esc()}"><span class="tiny muted">votes</span>""" +
+                // DEB-9688 (FR-5) — the optional ceiling: blank = none.
+                """<span class="tiny muted">at most</span><input class="input wb-num" type="number" min="0" step="1" data-path="$p" data-idx="2" placeholder="any" style="width:90px" value="${(c.values.getOrNull(2) ?: "").esc()}"><span class="tiny muted">votes</span></div>""" +
                 """<div class="tiny muted" style="margin-top:6px">IMDb's rating, or TMDB's when IMDb has none.</div>"""
         }
         "content_row" -> {
@@ -845,8 +871,9 @@ private fun wbWireCondRows() {
                 val path = parsePath(el.getAttribute("data-path") ?: return@addEventListener)
                 val idx = el.getAttribute("data-idx")?.toIntOrNull() ?: return@addEventListener
                 val c = condAt(path) ?: return@addEventListener
-                while (c.values.size < 2) c.values.add("")
+                while (c.values.size < 2 || c.values.size <= idx) c.values.add("")
                 c.values[idx] = el.value.trim()
+                if (c.values.size > 2 && c.values.last().isBlank()) c.values.removeAt(c.values.lastIndex)   // DEB-9688 (FR-5): a blank ceiling is no third value
                 if (c.values.all { it.isBlank() }) c.values.clear()
                 wbRefreshPreview(); wbRenderSummary()
             } }
