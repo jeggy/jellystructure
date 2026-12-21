@@ -747,3 +747,91 @@ There is no design round. Nothing is drawn, and the shortcuts row already says S
   best.
 - **The test.** Put the decision in one pure function (key, modifiers, text field focused, player active, repeat) and
   give it a desktop test (`:ravilo-ui:desktopTest`).
+
+## Amendment 2026-12-21 — KDE's font in the chrome, and the Playing page under the header bar (DEB-9791)
+
+Owner, 2026-12-21, on DEB-9791, with a picture of the music Playing page on his KDE desktop: *"This design looks bad.
+This is from KDE desktop."*
+
+**What the picture shows (`main` `8bd049768`).**
+
+- **The chrome's font is DejaVu Sans.** That covers the sidebar, its switch, its search and the header bars, while the
+  page itself is in Sora. `platformUiFontFamily` (`ravilo-ui/…/theme/PlatformUiFont.kt`) asks the Settings portal
+  only for GNOME's `org.gnome.desktop.interface font-name`. Plasma's portal does not answer that key, so the name
+  falls back to fontconfig's `sans-serif`. Inside the Flatpak's `org.freedesktop.Platform` runtime, that is DejaVu
+  Sans. The page gets two unrelated typefaces side by side, and the wide one is in the chrome.
+- **A black band across the top of the Playing page.** On Linux the header bar (`DesktopToolbar`, `AppBar.kt`) is
+  always filled with the theme's background. The wide Playing page's ground is its cover, blurred and faint
+  (`OneRemoteMusic.kt`, `.np .bl`), so the bar draws a solid strip above a tinted picture.
+- **The page slides under that band.** The wide Playing page starts 24 dp from the window's top
+  (`MusicRemoteWide`). The bar is 46 dp, so the device chip and ⋯ sit half under it and are cut through the middle.
+  The second pass already says *"the page starts under it"*. The Playing page never followed that.
+
+**FR-R337-5 is amended (Fonts, Q9).** On Linux, the chrome's font is found in this order:
+
+1. **GNOME:** `org.gnome.desktop.interface` `font-name` through the Settings portal, as today.
+2. **KDE Plasma:** `org.kde.kdeglobals.General` `font` through the Settings portal. The family is the value's first
+   comma-separated field (`Noto Sans,10,-1,5,400,…` → *Noto Sans*). When the desktop is Plasma
+   (`XDG_CURRENT_DESKTOP` contains `KDE`) and the key is absent, the viewer never changed it, so the family is
+   Plasma's default, *Noto Sans*.
+3. **A named family is used only if it is installed** where Ravilo can see it: fontconfig resolves the name to that
+   family, not to a substitute.
+4. **Otherwise the chrome is Sora**, Ravilo's own UI font, as on the web app and Android (FR-R337-5's "Sora
+   elsewhere"). It is never fontconfig's generic `sans-serif`. That generic is DejaVu Sans in the Flatpak, and it
+   is what the owner's picture shows.
+
+The Mac is unchanged. A font change on the desktop while Ravilo runs may wait until the next launch.
+
+**The Playing page and the toolbar (FR-R337-5, FR-R337-7) are amended.** In the desktop family (600 dp and wider):
+
+- **On Linux, the header bar is see-through on the Playing page.** The blurred cover runs up to the window's top
+  edge behind it. The bar keeps Back, the page's title, *Play on…* and the window's buttons, all drawn on that
+  ground. Every other page keeps today's solid bar.
+- **The Playing page starts below the toolbar**, on Linux and on the Mac. The device chip, ⋯, the cover column and
+  the lyrics are measured from the toolbar's foot (46 dp on Linux, 52 dp on the Mac), not from the window's top. At
+  rest, nothing on the page is under the toolbar.
+- **A scrolled column is clipped at the toolbar's foot.** When the cover column or the lyrics scroll, their content
+  ends at the toolbar's lower edge. It never passes under Back, the title or the window's buttons. This applies to
+  both Linux and the Mac.
+
+**Unchanged:**
+
+- **The shapes.** KDE and every other Linux desktop still get GNOME's (*Out of scope*). That covers the drawn window,
+  the 46 dp header bars, the toggle group and close on the right. Whether Plasma should draw Ravilo's window frame
+  instead is put to the owner on DEB-9791.
+- **The content's type** is Sora and Space Grotesk everywhere, as before.
+- **Compact** (below 600 dp) is the phone family, under its 32 dp strip.
+- **The TV family**, the web app and the phone.
+
+There is no design round. The bar, the ground and both fonts already exist, and nothing new is drawn.
+
+**Acceptance** (the Flatpak, at 1280 × 800):
+
+1. **KDE Plasma, default font.** The sidebar, its switch, its search and the header bar are in Noto Sans, not DejaVu
+   Sans. The page's titles are in Sora and Space Grotesk.
+2. **KDE Plasma, a changed font.** Set *General font* in System Settings to another installed family and relaunch
+   Ravilo: the chrome uses that family.
+3. **No font found.** With a named family that is not installed, or on a desktop that names none, the chrome is in
+   Sora. It is never DejaVu Sans.
+4. **GNOME.** The chrome is in Adwaita Sans (or Cantarell before GNOME 48), as before.
+5. **The Playing page, Linux.** The blurred cover runs to the window's top edge, and no solid strip crosses it. The
+   device chip and ⋯ are fully visible below the header bar. Scroll the cover column on a short window: its
+   content stops at the bar's lower edge.
+6. **The Playing page, Mac.** The chip and ⋯ sit below the toolbar's glass buttons and never under them.
+7. **Every other page**, on both platforms, looks as it did.
+
+**Build notes** (`main` `8bd049768`):
+
+- **The font.** Add `LinuxPortal.kdeFontFamily()` beside `interfaceFontFamily()` (`LinuxPortal.kt:151`), reading
+  `org.kde.kdeglobals.General` `font`. Put the order and the parsing in one pure function, and test it with
+  `:ravilo-ui:desktopTest`. Cover a Qt 5 value, a Qt 6 value, an absent key on KDE, and GNOME's `'Cantarell 11'`.
+  For "installed", ask Skia's `FontMgr.default.matchFamily(name)` for a non-empty set; it sees the same fontconfig.
+  Return `null` from `platformUiFontFamily` when there is no installed family. `SystemUiFont` already falls back to
+  Sora on `null`.
+- **The bar.** `DesktopToolbar` already takes `solid`. Give it a see-through mode for the Playing page,
+  through a composition local or an `AppBar` parameter from `MusicPlayingTab`. Do not test the destination inside
+  the bar.
+- **The top.** In `MusicRemoteWide` (`OneRemoteMusic.kt:639` and `:642`), the top padding becomes the toolbar's
+  height plus today's 24 dp. Read the height from one place, the same 46/52 dp `DesktopToolbar` uses, so the two
+  cannot drift apart. The `verticalScroll` column and the lyrics then clip at their own top, which is now the bar's
+  foot.
