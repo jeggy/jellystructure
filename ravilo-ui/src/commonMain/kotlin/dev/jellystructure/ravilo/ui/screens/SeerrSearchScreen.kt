@@ -83,6 +83,10 @@ fun SeerrSearchScreen(
     onEntrySelect: (mediaType: String, tmdbId: Int) -> Unit,
     /** DEB-8493 (FR-3) — the Search page's *See all*: the words typed there are in the field and their results are showing. */
     initialQuery: String = "",
+    /** DEB-9812 (FR-2) — the top bar's actions on the TV layout. Null draws no bar there (the phone's and computer's are drawn regardless). */
+    topBar: SearchPageBar? = null,
+    /** DEB-9812 (FR-2) — the TV layout bar's Search: the library's Search page. Null puts focus on this page's field. */
+    onOpenSearch: (() -> Unit)? = null,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -112,6 +116,10 @@ fun SeerrSearchScreen(
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
+    // DEB-9812 (FR-2, FR-3) — the TV layout's bar, and the requester of its Search for Up from the field.
+    val tvBarShown = topBar != null && !dev.jellystructure.ravilo.ui.theme.LocalHandset.current && !dev.jellystructure.ravilo.ui.theme.isDesktopLayout
+    val barSearchFR = remember { FocusRequester() }
+    val backToField: () -> Unit = { inGrid = false; scope.launch { runCatching { textFieldFR.requestFocus() } } }
 
     // R350 (FR-R350-4), as on the library's Search — on a TV the field takes focus without raising the keyboard
     // (OK on the field raises it), and Back from the results leaves, one press.
@@ -131,6 +139,7 @@ fun SeerrSearchScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -181,7 +190,12 @@ fun SeerrSearchScreen(
                     .okToEdit(edit, keyboardController)
                     .onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        if (ev.key == Key.DirectionDown && items.isNotEmpty()) {
+                        if (ev.key == Key.DirectionUp && tvBarShown && edit.readOnly) {
+                            // DEB-9812 (FR-3) — Up from the field (not editing) reaches the bar's Search on the TV layout.
+                            keyboardController?.hide()
+                            barSearchFR.tryRequestFocus()
+                            true
+                        } else if (ev.key == Key.DirectionDown && items.isNotEmpty()) {
                             inGrid = true
                             scope.launch { runCatching { gridFR.requestFocus() } }
                             keyboardController?.hide()
@@ -275,5 +289,8 @@ fun SeerrSearchScreen(
                 }
             }
         }
+    }
+    // DEB-9812 (FR-2) — the bar every other page draws: brand · cast on a phone, the toolbar on a computer, the TV bar.
+    SearchPageTopBar(topBar, barSearchFR, onDown = backToField, onSearch = onOpenSearch ?: backToField)
     }
 }

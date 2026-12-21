@@ -1642,6 +1642,18 @@ fun RaviloApp(
         // R342 — the Mac's running Dock icon follows what the screen shows (a no-op everywhere else).
         LaunchedEffect(inMusic) { dev.jellystructure.ravilo.ui.seams.reportListeningMode(inMusic) }
         fun homeDest(name: String): Dest = if (inMusic) Dest.MusicListen(name) else Dest.Home(name)
+        // DEB-9812 (FR-1, FR-2) — a search page's TV-layout bar: the tabs as a title's page has them, and the avatar.
+        fun searchPageBar(name: String) = dev.jellystructure.ravilo.ui.screens.SearchPageBar(
+            onNavSelect = { idx ->
+                when (raviloNavTarget(idx)) {
+                    RaviloNavTarget.HOME -> resetTo(homeDest(name))
+                    RaviloNavTarget.MOVIES -> push(Dest.Browse(BrowseKind.MOVIES, name))
+                    RaviloNavTarget.SERIES -> push(Dest.Browse(BrowseKind.SERIES, name))
+                    RaviloNavTarget.DISCOVER -> push(Dest.Discover(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                }
+            },
+            onProfile = { openProfile() },
+        )
         // DEB-2482 (FR-R337-6) — leaving Playing pops to the page under it, or goes to the mode's first page when Playing is alone.
         fun leavePlaying() { leavePlayingTarget(stack, inMusic, destDisplayName(stack.lastOrNull()))?.let { resetTo(it) } ?: pop() }
         // R380 (FR-R380-6) — Back on the TV's Now playing only hides it: the music keeps playing and the pill
@@ -3170,6 +3182,7 @@ fun RaviloApp(
                     canRequest = discoverAvailable,
                     onOpenRequest = { mediaType, tmdbId -> push(Dest.DiscoverItem(mediaType, tmdbId, dest.displayName)) },
                     onSeeAllRequests = { q -> push(Dest.SeerrSearch(dest.displayName, q)) },
+                    topBar = searchPageBar(dest.displayName),   // DEB-9812 (FR-1)
                 )
             }
 
@@ -3261,6 +3274,8 @@ fun RaviloApp(
                     onBack = { pop() },
                     onEntrySelect = { mediaType, tmdbId -> push(Dest.DiscoverItem(mediaType, tmdbId, dest.displayName)) },
                     initialQuery = dest.query,   // DEB-8493 (FR-3) — Search's *See all* arrives with the words already in the field
+                    topBar = searchPageBar(dest.displayName),   // DEB-9812 (FR-2)
+                    onOpenSearch = { push(Dest.Search(dest.displayName)) },
                 )
             }
 

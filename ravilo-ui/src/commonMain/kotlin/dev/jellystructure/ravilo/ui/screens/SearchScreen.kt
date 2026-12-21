@@ -436,6 +436,8 @@ fun SearchScreen(
     onOpenRequest: ((mediaType: String, tmdbId: Int) -> Unit)? = null,
     /** DEB-8493 (FR-3) — the group's *See all*: the request search screen with this query in its field. Null hides the group. */
     onSeeAllRequests: ((query: String) -> Unit)? = null,
+    /** DEB-9812 (FR-1) — the top bar's actions on the TV layout. Null draws no bar there (the phone's and computer's are drawn regardless). */
+    topBar: SearchPageBar? = null,
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -592,6 +594,9 @@ fun SearchScreen(
     // they want to type, covering the suggestions the page exists to show. A phone viewer who wants to
     // type taps the field.
     val handset = LocalHandset.current
+    // DEB-9812 (FR-1, FR-3) — the TV layout's bar, and the requester of its Search for Up from the field.
+    val tvBarShown = topBar != null && !handset && !desk
+    val barSearchFR = remember { FocusRequester() }
     // R350 (FR-R350-4) — on a TV, focusing the field does not raise the keyboard: OK on the field does. A viewer
     // arriving with a D-pad lands on the field with the suggestions in view, and Back is never spent closing a
     // keyboard they did not ask for. The phone keeps R277 (the keyboard comes with a tap on the field or the bar).
@@ -713,6 +718,12 @@ fun SearchScreen(
                         // the caret's) reaches Clear on a TV.
                         if (ev.key == Key.DirectionRight && !handset && edit.readOnly && query.isNotEmpty()) {
                             clearFR.tryRequestFocus()
+                            return@onPreviewKeyEvent true
+                        }
+                        // DEB-9812 (FR-3) — Up from the field (not editing) reaches the bar's Search on the TV layout.
+                        if (ev.key == Key.DirectionUp && tvBarShown && edit.readOnly) {
+                            keyboardController?.hide()
+                            barSearchFR.tryRequestFocus()
                             return@onPreviewKeyEvent true
                         }
                         // DEB-5842 (FR-5) — Down goes to the first group the page draws: the genres, the people, the titles.
@@ -1081,9 +1092,37 @@ fun SearchScreen(
             IntOffset(0, maxOf(slot, quick.offset).roundToInt())
         })
     }
-    // R267 (FR-R267-2) — the handset's top row: brand · cast, as on every other page. The TV keeps no
-    // bar here (unchanged), and the phone's search and profile live in the bottom bar.
-    if (handset || desk) AppBar()
+    // R267 (FR-R267-2) — the handset's top row: brand · cast, as on every other page; the phone's search and profile live in
+    // the bottom bar. DEB-9812 (FR-1, FR-3) — the TV layout draws the bar every other page draws; its Search and Down both
+    // come back to the field.
+    SearchPageTopBar(topBar, barSearchFR, onDown = { enter(SearchZone.FIELD) }, onSearch = { enter(SearchZone.FIELD) })
+    }
+}
+
+/**
+ * DEB-9812 (FR-1, FR-2) — what a search page's top bar does on the TV layout: a tab (index into [raviloNavItems]) and the
+ * avatar. The page decides what the bar's Search does.
+ */
+class SearchPageBar(val onNavSelect: (Int) -> Unit, val onProfile: () -> Unit)
+
+/**
+ * DEB-9812 (FR-1, FR-2, FR-3) — a search page's top bar: the phone's brand · cast row and the computer's toolbar always,
+ * and on the TV layout the bar a title's page draws (no tab active) when [bar] is given. [searchFR] is the bar's Search,
+ * for Up from the page's field; [onDown] is Down from any of the bar's items.
+ */
+@Composable
+internal fun SearchPageTopBar(bar: SearchPageBar?, searchFR: FocusRequester, onDown: () -> Unit, onSearch: () -> Unit) {
+    when {
+        LocalHandset.current || dev.jellystructure.ravilo.ui.theme.isDesktopLayout -> AppBar()
+        bar != null -> AppBar(
+            navItems = raviloNavItems(),
+            activeNav = -1,
+            onNavSelect = bar.onNavSelect,
+            onDown = onDown,
+            onProfile = bar.onProfile,
+            onSearch = onSearch,
+            searchFocusRequester = searchFR,
+        )
     }
 }
 

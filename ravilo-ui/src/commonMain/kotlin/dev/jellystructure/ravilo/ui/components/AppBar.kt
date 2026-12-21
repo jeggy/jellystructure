@@ -127,6 +127,9 @@ fun AppBar(
     /** R364 (FR-R364-3) / R365 (FR-R365-5) — the avatar's requester, so a page can put focus on the control it was
      *  opened from (My List and Settings come from the profile menu) instead of the active tab. Null = the bar's own. */
     avatarFocusRequester: FocusRequester? = null,
+    /** DEB-9812 (FR-3) — Search's requester, so a search page can move focus from its field Up to the bar's Search.
+     *  Null = the bar's own. */
+    searchFocusRequester: FocusRequester? = null,
     /** DEB-9791 (R337, FR-R337-5) — on a computer, a page whose ground is its own picture (the Playing page) has the
      *  bar see-through on Linux, so no solid strip crosses it. Ignored off the desktop layout; the Mac's is already so. */
     seeThrough: Boolean = false,
@@ -155,7 +158,8 @@ fun AppBar(
             avatarReturn()
         }
     }
-    val searchFR = remember { FocusRequester() }
+    val ownSearchFR = remember { FocusRequester() }
+    val searchFR = searchFocusRequester ?: ownSearchFR
     // R52: Search is no longer a nav tab — it lives as the magnifier icon in the right cluster.
     val items = navItems ?: listOf(
         str("nav.home"), str("nav.movies"), str("nav.series"), str("nav.my_list"),
