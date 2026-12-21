@@ -2675,3 +2675,36 @@ channel's feed (`getChannel`) with the same renderer*.
   An empty collection draws the line.
 - **QA** on the lab emulator, because CI's Chromium is not the TV's engine: the same walk from Home, on a collection with
   a hero and on one without, and a long collection name against the profile's face.
+
+## Amendment 2026-12-22 (DEB-9858) — Up and Down inside a grid stay in the grid
+
+QA on the lab emulator (DEB-9830) went three rows down Movies and pressed Up. Focus left the grid for the *Movies* tab,
+and the next Up entered the row resting under the bar: one row gained for two presses. A row's *See all* page did the
+same with the *Home* tab. `ScreenShell.handleKey` has sent Up from every grid tile to the tab since the grids were
+first built (DEB-4659). FR-4's *The arrow keys move spatially* never said that, and the build note of 2026-12-17 in
+`the-person-page-shows-who-they-are.md` (*"keeps today's Up from the grid to the bar"*) recorded the code, not a rule.
+Android TV's grid goes to the poster above.
+
+**FR-66 · A grid is a lattice, not a stack of rails.** This is for every grid the app draws: FR-6's Movies, Series and
+My List, FR-8's results and suggestions, FR-49's person page and FR-55's *See all*.
+
+- **Up** from a tile goes to the tile directly above it. Only the first row leaves the grid, to where it went before:
+  - *More* on a person page that draws one (DEB-8825), then the bar;
+  - else the page's tab: Movies, Series, the avatar for My List, Home for a person or a *See all*;
+  - the field, on Search.
+- **Down** goes to the tile directly below. Where a short last row has no tile there, it goes to that row's nearest
+  tile, which is its last.
+- **FR-4's row memory is a rail's rule.** *Focus enters a row at the tile last focused in it* does not apply between
+  two rows of one grid: Up and Down keep the column, whichever tile a row last held. Entering a grid from the bar,
+  *More* or the field is unchanged.
+- The page rests as FR-39 says and FR-64's drawn rows follow the focus, as on a Down.
+- **No wire change and no new string.**
+- **Tests.** Playwright at 1920 × 1080:
+  - `ravilo-screen-browse.spec.ts`: from Movies' third row, each Up lands on the poster above and the row rests on
+    FR-39's line; the first row's Up reaches the tab and Down returns to the tile it left. Up and Down keep the column
+    over a row's remembered tile. Down into a short last row takes its last tile, and Up from there the tile above it.
+  - `ravilo-screen-home.spec.ts`: the same walk on a row's *See all*, ending on the *Home* tab.
+  - `ravilo-screen-person-profile.spec.ts`: Up from a person's second row is the first row, and only then *More*.
+  - `ravilo-screen-search.spec.ts`: Up and Down in the results keep the column, and the first row's Up is the field.
+- **QA** on the lab emulator, because CI's Chromium is not the TV's engine: the report's two walks (Movies, and a
+  *See all* from Home), and a long grid walked down past FR-64's window and back up to the tab.
