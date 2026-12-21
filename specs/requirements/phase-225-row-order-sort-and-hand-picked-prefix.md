@@ -9,19 +9,22 @@
 > byte-for-byte today's order. The number of titles a row shows becomes a per-row setting too, and it is
 > the ceiling on hand-picks.
 
-## Status
+## Scope
 
-`✓ Built` 2026-09-17 — **server:** `RowSort` + `RowConfig.sort/pinned/limit`, `Row.sort_by/sort_descending`, the shared `RowOrder` resolver (`shared/…/RowOrder.kt`) replacing the seven hard-coded sorts (the hero's stays), `SortName` fetched in all six scanner `Fields=` lists and stored on `MediaItem` (no `.sqm`), validation in `RaviloConfigService.validate()`, pins deduplicated in `normalize()` with an absent sort left absent. `RowOrderTest` (11) incl. *an absent sort is today's order exactly*; backend 365/0, every existing feed test unchanged. **Editor:** the Order section as `WorkbenchOrder.kt` — four-way seg + direction in words, *Show N titles* stepper that will not step below the pin count, the strip with the dashed seam (click / drag across to pin or release, drag within to reorder, ✕, *Pin a title…*), *Then the rest by*, the stale-pin note naming the collection, the ceiling line and toasts, the Matches panel numbered and faded past the limit — previewed with the **same** `RowOrder.resolve` the server serves with; all four row editors wired; the row list says the order in words. Admin wasm compiles. **Verified 2026-09-17 (evening) on a throwaway local v1.22 instance over a copy of the production config + DB**, server by API and editor in headless Chromium: the four bad writes answer 400 with their sentence (bad key, limit 2, pins > limit, an order on *Continue Watching*); a *title A → Z · 2 pins · show 8* row arrives in `/api/tv/home` with the two pins first, `sort_by = title`, and **no pin list on the wire**; a stale pin stays in the saved config; restoring the config returns the identical 30-tile row (acceptance 1). In the editor: the four-way control, direction in words, the strip with its seam, numbered picks, the limit stepper, *Then the rest by*, *Pin a title…*, the row-list summary (*2 hand-picked, then newest release first · shows 15*) and reopen-restores-state all work. **Three defects found by that pass and fixed:** the preview showed only 30 of 89 matches (the shared resolver clamped the editor's uncapped preview — now `RowOrder.resolveAll`; and the list endpoint pages at 100 — now paged), *titles* wrapped onto its own line, and toasts were wiped by the re-render that follows them. Live on production as v1.22 (server half); the three editor fixes ship with the next release. Was `Planned` — written 2026-09-17, **dev-reviewed 2026-09-17 against `main` `654869b9`** (see §Dev review at the
-bottom: one premise was wrong — the TV draws every item the server sends, so the row length's default is **30**,
-not 10 — and the editor has to be rebuilt in Kotlin, since the design's `ravilo-builders.js` is not shipped). Owner answered the design's open questions the same
-day (newest first is the default; pins only from matches; the row's shown count is per-row and caps the
-pins; See all does not put pins first; there are no genre rows any more) — all folded in below.
+**Server:** `RowSort` and `RowConfig.sort/pinned/limit`; `Row.sort_by/sort_descending` on the wire (the key only,
+never the pins); the shared `RowOrder` resolver (`shared/…/RowOrder.kt`), which replaces the seven hard-coded sorts
+(the hero's own pick stays); `SortName` fetched in all six scanner `Fields=` lists and stored on `MediaItem` (no
+`.sqm`); validation in `RaviloConfigService.validate()`; pins de-duplicated in `normalize()`, with an absent sort left
+absent. **Editor:** the Order section as `WorkbenchOrder.kt`, previewed with the same `RowOrder` the server serves
+with. Pairs with **R253**, the one client change: *See all* opens in the row's order.
 
-**Numbering:** verified against `main` on 2026-09-17 — admin taken through **224**, Ravilo through
-**R252**, no `phase-225-*` file and no `STATUS.md` row. Pairs with **R253** (the one client change: See
-all opens in the row's order). Next free: 226 / R254.
+Dev-reviewed 2026-09-17 against `main` `654869b9` (see *Dev review* at the bottom). One premise was wrong: the TV
+draws every item the server sends, so the row length's default is **30**, not 10. The owner answered the design's
+open questions the same day: newest first is the default; pins come only from matches; the row's shown count is
+per-row and caps the pins; *See all* does not put pins first; there are no genre rows any more. All are folded in
+below.
 
-Design: `design/app/Row Sorting - Directions.html` (round 1 — three hand-pick directions, states, the
+Design: `design/app/Row Sorting - Directions.html` (round 1: three hand-pick directions, states, the
 TV consequence, ten decisions), then built into `design/app/ravilo-config.html` + `ravilo-builders.js`
 (the Order section of the row editor, direction 2 · *Arrange the row*) and `ravilo-builders.css`.
 
@@ -188,6 +191,14 @@ starts mentioning it.
   concept and belongs to the Discover work, not here.
 - **No "random" / "shuffle".** A row whose order changes on every feed rebuild fights the D-pad memory
   R200/R236 spent five phases on.
+  > **Amended 2026-12-21 (DEB-9684):** a **daily** order is allowed, on Home rows only. The reason above was
+  > an order that changes *on every feed rebuild*. A daily order is fixed per viewer for a whole day: the same across
+  > rebuilds, restarts and devices, so D-pad memory holds within the day. It changes once, at 04:00 local time.
+  > `RowOrder.KEYS` gains `daily`. The order is a hash of the viewer, the row, the day and the title, and pins still
+  > come first. *Continue Watching*, *Newly Added* and *Recommended* can never take it (FR-225-7 and FR-269-7 hold).
+  > The key is still set on the row by the admin, so *No per-viewer sort* above holds: viewers get no new
+  > setting, they only see different orders. A random order per rebuild stays a non-goal. The rule is in
+  > `specs/ravilo/requirements/home-looks-new-every-day.md`, FR-1 and FR-10.
 - **No drag-to-reorder of the TV row from the TV.** Curation is an admin act.
 
 ## Acceptance
