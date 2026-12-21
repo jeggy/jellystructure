@@ -163,6 +163,15 @@ class InvestigationBugReportTest {
     }
 
     @Test
+    fun `a refused needs_sign_in is named in the report as needs_sign_in not as not_a_series - DEB-9662`() {
+        ai.tool("fetch", """{"url":"https://varpid.example.fo/sendingar/dagbok"}""")
+        times(3, """{"verdict":"needs_sign_in","reason":"The page 'Dagbók · 27. oktober' asks the viewer to sign in, $s"}""")
+        val body = clean(run(), "videos", 3)
+        assertTrue("- turn 2: ${BugReport.modelWords("needs_sign_in")}" in body, body)
+        assertFalse("not_a_series" in body.substringAfter("Refused turns"), body)
+    }
+
+    @Test
     fun `twelve turns without an answer - DEB-3737 ends out of steps`() {
         repeat(12) { ai.tool("fetch", """{"url":"https://varpid.example.fo/sendingar/dagbok"}""") }
         val body = clean(run(), "videos", 0)
@@ -303,7 +312,7 @@ class InvestigationBugReportTest {
         steps = Investigator.STEP_LABELS.map { (k, l) -> StepView(k, l, if (k == "pattern") "fail" else "done", ms = 3_100) },
         recipe = if (recipe) MRecipe() else null,
         proof = if (proof) ProofResult(false, "x") else null,
-        refusals = (1..refusals).map { Refusal(it, "'a title with some words $it' maps to no season and episode, and then ${"it goes on and on ".repeat(18)}", false) },
+        refusals = (1..refusals).map { Refusal(it, "'a title with some words $it' maps to no season and episode, and then ${"it goes on and on ".repeat(18)}") },
     )
 
     @Test

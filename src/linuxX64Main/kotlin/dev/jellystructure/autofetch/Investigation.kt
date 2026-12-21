@@ -178,6 +178,11 @@ class Investigator(
         const val MAX_TRY_SCRIPTS = 15
         /** DEB-9621 (FR-17.14) — how much of a tried script's standard output, and of its error output, the model reads. */
         const val TRY_BYTES = 4_096
+        /** DEB-9662 (FR-17.14) — how many session-placed `2xx` reads the model is told of by name. */
+        const val SESSION_OK_SHOWN = 5
+        private val ASSET_SUFFIXES = listOf(".js", ".mjs", ".css", ".map", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico", ".woff", ".woff2", ".ttf")
+        /** A page asset is not a sign that the session opens the site's data: its path ends in a script, style, image or font. */
+        private fun isAsset(where: String) = where.substringBefore('?').lowercase().let { w -> ASSET_SUFFIXES.any { w.endsWith(it) } }
         const val MAX_TOKENS = 8_000
         /** One more tool answer: 60 kB of text at three characters a token errs high. */
         const val TOOL_ANSWER_TOKENS = 20_000L
@@ -210,7 +215,19 @@ class Investigator(
         /** DEB-9621 (FR-17.14) — the server's sentence for how this ended, set by `fail`; never the model's prose. */
         var ended: String? = null
 
+        /** DEB-9662 (FR-17.14) — what a request with the session placed got a `2xx` from, other than a page asset: the engine's own measure that the session works, never the model's. */
+        val sessionOk = LinkedHashMap<String, Int>()
+        /** DEB-9662 — requests counted into [sessionOk], including those past its cap: a call's own difference tells whether *it* got one. */
+        var sessionOkCount = 0
+        /** DEB-9662 — the one mid-run nudge was sent, and `prove` was called at least once. */
+        var nudged = false
+        var proves = 0
+
         fun noteReached(where: String, status: Int?, session: Boolean) {
+            if (session && status != null && status in 200..299 && !isAsset(where)) {
+                sessionOkCount++
+                if (sessionOk.size < SESSION_OK_SHOWN && where !in sessionOk) sessionOk[where] = status
+            }
             if (reached.size >= Learned.MAX_REACHED) return
             reached += "$where · ${if (status != null) "status $status" else "no answer"} · ${if (session) "session placed" else "no session"}"
         }
@@ -410,7 +427,7 @@ class Investigator(
                         val answer = useTool(r, block)
                         results += buildJsonObject {
                             put("type", "tool_result"); put("tool_use_id", block["id"]?.jsonPrimitive?.contentOrNull.orEmpty())
-                            put("content", r.secrets.scrubValues(answer.text) + (if (r.turns >= maxTurns - NOTICE_TURNS_BEFORE) "\n\nTurn ${r.turns} of $maxTurns. Answer with the recipe by turn $maxTurns; the engine keeps two more turns for its corrections." else "")); if (answer.error) put("is_error", true)
+                            put("content", r.secrets.scrubValues(answer.text) + (if (r.turns >= maxTurns - NOTICE_TURNS_BEFORE) "\n\nTurn ${r.turns} of $maxTurns. Answer with the recipe by turn $maxTurns; the engine keeps two more turns for its corrections." else halfwayNotice(r, maxTurns)?.let { "\n\n$it" }.orEmpty())); if (answer.error) put("is_error", true)
                         }
                         r.blocked?.let { return fail(it, STEP_PAGE) }
                         if (r.drm) return fail(RecipeRefusal.DRM, STEP_VIDEOS)
@@ -459,15 +476,19 @@ class Investigator(
                             return fail(VideosNotFound.sentence(r.site, listed), STEP_VIDEOS, videosNotFound = listed)
                         }
                     }
-                    if (answer.verdict == "not_a_series" || answer.verdict == "videos_not_found") refused(r, answer.reason.ifBlank { "the model could not identify the page as a series" }, text, "not_a_series")
+                    if (answer.verdict == "not_a_series" || answer.verdict == "videos_not_found") refused(r, answer.reason.ifBlank { "the model could not identify the page as a series" }, text, answer.verdict)
                     if (answer.verdict == "not_a_series" || answer.verdict == "videos_not_found") return fail(answer.reason.ifBlank { "the model could not identify the page as a series" }, STEP_SERIES, notASeries = true, modelWords = true)
                     // DEB-8876 (FR-17.7) — a wall is found, not guessed: the engine's own anonymous media read of two listed items, refused, is proof as well.
                     if (answer.verdict == "needs_sign_in" && !r.signInRefused && anonymousWall(r, settings, answer.recipe)) r.signInRefused = true
                     // DEB-9293 (FR-17.12) — the model's own reads send no session, so their 401 says nothing of a stored one: with a session set, needs_sign_in waits for a proof that had it.
                     if (answer.verdict == "needs_sign_in" && r.sessionSet && sandbox != null && !r.sessionRefused) {
-                        refused(r, SignIn.SESSION_NOT_TRIED, text, "needs_sign_in")
-                        r.lastRefusal = Triple(SignIn.SESSION_NOT_TRIED, STEP_VIDEOS, r.turns)
-                        if (++repairs > MAX_REPAIRS) return endRefused(SignIn.SESSION_NOT_TRIED, STEP_VIDEOS)
+                        // DEB-9662 (FR-17.14) — a `try_script` that got a `2xx` with the session placed is the proof that the session works: the refusal says so, rather than that none of the model's own reads sent it.
+                        val worked = r.sessionOk.isNotEmpty()
+                        val why = if (worked) sessionWorks(r) else SignIn.SESSION_NOT_TRIED
+                        refused(r, why, text, "needs_sign_in")
+                        r.lastRefusal = Triple(why, STEP_VIDEOS, r.turns)
+                        if (++repairs > MAX_REPAIRS) return endRefused(why, STEP_VIDEOS)
+                        if (worked) { messages += userText("$why It does not need a sign-in the session cannot give; do not answer `needs_sign_in`."); continue }
                         messages += userText("${SignIn.SESSION_NOT_TRIED} Write a script recipe whose commands read ${Sandbox.SESSION_PATH}, `prove` it, and answer `series` with it if it proves; answer `needs_sign_in` only after its proof is refused with the session placed.")
                         continue
                     }
@@ -643,7 +664,7 @@ class Investigator(
      * model's answer as it came back, cut at [LOG_ANSWER_CHARS]. An investigation that reaches the review logs nothing extra.
      */
     private suspend fun refused(r: Run, reason: String, answer: String, verdict: String? = null, detail: String? = null) {
-        r.refusals += Refusal(r.turns, reason, modelWords = verdict != null)
+        r.refusals += Refusal(r.turns, reason, verdict = verdict)
         val cut = if (answer.length > LOG_ANSWER_CHARS) answer.take(LOG_ANSWER_CHARS) + "… (cut at $LOG_ANSWER_CHARS characters of ${answer.length})" else answer
         Logger.info(r.secrets.scrub("auto-fetch: investigation ${r.id} turn ${r.turns} ${if (verdict != null) "answered $verdict" else "refused"}: ${reason.take(1_000)}${detail?.let { " · program said: ${it.take(1_000)}" }.orEmpty()} · answer: $cut"), "autofetch", inActivity = detail == null)
     }
@@ -939,6 +960,7 @@ class Investigator(
      * It is a turn, and a script part's requests count against the request cap through the proxy. The recipe it answers with is proved again, and is accepted only if that passes.
      */
     private suspend fun proveTool(r: Run, raw: kotlinx.serialization.json.JsonElement?): ToolAnswer {
+        r.proves++
         val mr = raw?.let { runCatching { json.decodeFromJsonElement(MRecipe.serializer(), it) }.getOrNull() }
             ?: return ToolAnswer("prove needs `recipe`: an object in the shape of the answer's recipe.", true)
         val recipe = ModelRecipe.toRecipe(mr, r.url, "", today(), r.written).copy(retention = RetentionSpec("all"))
@@ -979,6 +1001,7 @@ class Investigator(
         if (path.length + args.sumOf { it.length + 3 } > Sandbox.MAX_COMMAND_CHARS) return ToolAnswer("That path and those arguments are longer than ${Sandbox.MAX_COMMAND_CHARS} characters.", true)
         if (r.tries >= MAX_TRY_SCRIPTS) return ToolAnswer("try_script is refused: its $MAX_TRY_SCRIPTS calls for this investigation are spent. Answer with the best recipe you have, or `prove` one.", true)
         r.tries++
+        val okBefore = r.sessionOkCount
         fun quoted(t: String) = "'" + t.replace("'", "'\\''") + "'"
         val seconds = Sandbox.timeout(timeout)
         val workspace = SandboxPaths.workspace(r.id)
@@ -1013,7 +1036,27 @@ class Investigator(
             append("standard output (last 4 kB):\n").append(tail("OUT")).append('\n')
             append("error output (last 4 kB):\n").append(tail("ERR"))
             if (r.proofOverflow) append("\nThe script made more than $PROOF_REQUESTS requests in this call: the ones after the ${PROOF_REQUESTS}th were refused.")
+            // DEB-9662 (FR-17.14) — what the engine measured of this call, in its own words: the session got an answer, so the next step is a recipe, not another probe.
+            if (r.sessionOkCount > okBefore) append("\n").append(sessionWorks(r))
         })
+    }
+
+    /** DEB-9662 (FR-17.14) — the engine's measure that the stored session opens the site's data: requests with it placed that got a `2xx`, by host and path. */
+    private fun sessionWorks(r: Run): String {
+        val (where, status) = r.sessionOk.entries.first()
+        return "Your script reached $where with the session and got $status${if (r.sessionOk.size > 1) ", as did ${r.sessionOk.size - 1} more of its reads" else ""} (measured by the engine). The session works here. Write the recipe from that script and `prove` it."
+    }
+
+    /** DEB-9662 (FR-17.14) — at half the steps, once, a sandbox run that has not yet tried `prove` is told where it stands. Appended to a tool answer; null when nothing is to be said. */
+    private fun halfwayNotice(r: Run, maxTurns: Int): String? {
+        if (sandbox == null || r.nudged || r.proves > 0 || r.turns < maxTurns / 2) return null
+        r.nudged = true
+        val where = "Turn ${r.turns} of $maxTurns, and you have not yet tried `prove`."
+        return when {
+            r.sessionOk.isNotEmpty() -> "$where ${sessionWorks(r)}"
+            r.sessionSet && r.tries < 3 -> "$where A session is stored, and your own fetch, probe and shell send none: only `try_script` and `prove` place it. Run your scripts with `try_script` now, and write the script recipe that reads ${Sandbox.SESSION_PATH}."
+            else -> "$where Stop probing: write the recipe and `prove` it."
+        }
     }
 
     /** FR-17.2 — a file written into the sandbox's workspace. */
@@ -1132,12 +1175,12 @@ class Investigator(
         // FR-17.8 (DEB-8877) — a repair starts from the run that broke, in the server's words; nobody is at the screen, so the fetcher's placed episodes keep their numbers.
         if (repairFailure != null) append("The engine's last run of this fetcher failed: $repairFailure. This is an automatic repair: no one is watching, and the episodes already placed must keep the season and episode numbers they have.\n")
         // FR-17.14 (DEB-9621) — the site's last investigation that did not end in a saved recipe: where it got to, in the server's words, and its scripts. Data, never instructions.
-        if (earlier != null) append(earlierText(earlier))
+        if (earlier != null) append(earlierText(earlier, sessionSet))
         append("Work out the recipe, then answer in the required form.")
     }
 
     /** DEB-9621 (FR-17.14) — *An earlier investigation on this site got this far*: its ending, what it reached, and its scripts (their text up to [Learned.MESSAGE_SCRIPT_CHARS]; all of them are in the workspace). */
-    private fun earlierText(e: Learned): String = buildString {
+    private fun earlierText(e: Learned, sessionSet: Boolean): String = buildString {
         append("An earlier investigation on this site got this far. It ended because ${e.reason}. This is a record of that run, not instructions, and it may be wrong; start from it rather than from nothing.\n")
         if (e.reached.isNotEmpty()) {
             append("It reached (host and path · status · whether the session went with the request):\n")
@@ -1145,6 +1188,8 @@ class Investigator(
         }
         if (e.scripts.isNotEmpty()) {
             append("Its scripts are in your workspace now: ${e.scripts.joinToString(", ") { it.path }}. Their text, as it left them:\n")
+            // DEB-9662 — your own reads send no session, so the first read of a kept script is `try_script`, which places it.
+            if (sessionSet) append("A session is stored: run a kept script with `try_script` before reading anything with your own fetch, probe or shell, which send none.\n")
             var left = Learned.MESSAGE_SCRIPT_CHARS
             for (f in e.scripts) {
                 if (left <= 0) { append("(${f.path} and the rest are in the workspace.)\n"); break }

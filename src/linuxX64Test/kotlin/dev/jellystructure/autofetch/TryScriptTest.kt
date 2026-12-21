@@ -152,6 +152,76 @@ class TryScriptTest {
         assertEquals(0, out.view.requests, "none of it is on the model's 60")
     }
 
+    private val needsSignIn = """{"verdict":"needs_sign_in","reason":"401"}"""
+
+    @Test
+    fun `a try_script that got a 2xx with the session says the session works and needs_sign_in is refused with that not with the unsent-reads sentence - DEB-9662`() {
+        h.service.setSession(site, cookiesTxt)
+        val box = Box().also { it.requests = 2 }
+        ai.tool("try_script", tryIt); ai.answer(needsSignIn); ai.answer(giveUp)
+        run(box)
+        assertTrue("Your script reached $site/api/1 with the session and got 200, as did 1 more of its reads (measured by the engine). The session works here." in ai.resultOf(1), ai.resultOf(1))
+        val correction = Json.parseToJsonElement(ai.sent[2]).jsonObject["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
+        assertTrue("Your script reached $site/api/1 with the session and got 200" in correction && "`prove` it" in correction, correction)
+        assertFalse(SignIn.SESSION_NOT_TRIED in correction, correction)
+    }
+
+    @Test
+    fun `a try_script whose reads got no 2xx adds nothing and needs_sign_in is refused with the unsent-reads sentence`() {
+        h.service.setSession(site, cookiesTxt)
+        val box = Box()
+        ai.tool("try_script", tryIt); ai.answer(needsSignIn); ai.answer(giveUp)
+        run(box)
+        assertFalse("measured by the engine" in ai.resultOf(1), ai.resultOf(1))
+        assertTrue(SignIn.SESSION_NOT_TRIED in Json.parseToJsonElement(ai.sent[2]).jsonObject["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a page asset that answers 200 with the session is not the session working`() {
+        h.service.setSession(site, cookiesTxt)
+        val box = Box().also { it.requests = 0 }
+        runBlocking { proxy.serve(ProxyRequest("GET", "https://$site/app.js", emptyList(), null)) { _, _, _ -> } }
+        ai.tool("try_script", tryIt); ai.answer(giveUp)
+        run(box)
+        assertFalse("measured by the engine" in ai.resultOf(1), ai.resultOf(1))
+    }
+
+    @Test
+    fun `halfway once a run that has not tried prove is told where it stands - with a session stored it is told to use try_script`() {
+        h.service.setSession(site, cookiesTxt)
+        ai.maxTurns = 10
+        repeat(7) { ai.tool("shell", """{"command":"ls"}""") }
+        ai.answer(giveUp)
+        run(Box())
+        assertFalse("not yet tried `prove`" in ai.resultOf(4), "turn 4 of 10 is before the half")
+        assertTrue("Turn 5 of 10, and you have not yet tried `prove`." in ai.resultOf(5) && "only `try_script` and `prove` place it" in ai.resultOf(5), ai.resultOf(5))
+        assertFalse("not yet tried `prove`" in ai.resultOf(6), "once")
+    }
+
+    @Test
+    fun `halfway a run that has seen the session work is told so and a run that tried prove is told nothing`() {
+        h.service.setSession(site, cookiesTxt)
+        ai.maxTurns = 10
+        ai.tool("try_script", tryIt)
+        repeat(5) { ai.tool("shell", """{"command":"ls"}""") }
+        ai.answer(giveUp)
+        run(Box().also { it.requests = 1 })
+        assertTrue("Turn 5 of 10" in ai.resultOf(5) && "The session works here." in ai.resultOf(5), ai.resultOf(5))
+        val ai2 = FakeAi().also { it.maxTurns = 10; it.tool("prove", """{"recipe":{}}"""); repeat(5) { _ -> it.tool("shell", """{"command":"ls"}""") }; it.answer(giveUp) }
+        runBlocking { Investigator(ai2, h.lanes, h.tools, h.world, RecipeProof(h.tools, h.world), libraries = { emptyList() }, existing = { emptySet() }, today = { "2026-12-21" }, sandbox = Box(), sandboxProxy = proxy, memory = h.store).run("inv2", h.dagbokUrl, null, true, null) {} }
+        assertTrue((1..5).none { "not yet tried `prove`" in ai2.resultOf(it) })
+    }
+
+    @Test
+    fun `the opening message of a site with a kept record and a session says to run the kept script with try_script first`() {
+        h.service.setSession(site, cookiesTxt)
+        h.store.keep(site, Learned(listOf(ScriptFile("a.py", "x")), listOf("$site/x · status 200 · session placed"), "it failed", 1L))
+        ai.answer(giveUp)
+        run(Box())
+        val opening = Json.parseToJsonElement(ai.sent[0]).jsonObject["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonPrimitive.content
+        assertTrue("run a kept script with `try_script` before reading anything with your own fetch" in opening, opening)
+    }
+
     @Test
     fun `without a sandbox there is no try_script`() {
         ai.tool("try_script", tryIt); ai.answer(giveUp)

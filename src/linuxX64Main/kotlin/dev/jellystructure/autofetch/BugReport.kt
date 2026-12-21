@@ -14,8 +14,8 @@ import dev.jellystructure.ui.afBugReportLink
  * path, a pattern or a URL template. The TMDB id is not sent either: one lookup turns it into the title.
  */
 
-/** One answer the engine refused (FR-5.6), in the turn it came in. [modelWords]: the reason is the model's own (`not_a_series`). */
-internal class Refusal(val turn: Int, val reason: String, val modelWords: Boolean)
+/** One answer the engine refused (FR-5.6), in the turn it came in. [verdict]: the model's own verdict (`not_a_series`, `needs_sign_in`), whose reason is its own words; null for the engine's reasons. */
+internal class Refusal(val turn: Int, val reason: String, val verdict: String? = null)
 
 /** What one investigation kept for its report. */
 internal class ReportInput(
@@ -46,6 +46,8 @@ internal class ReportInput(
 
 internal object BugReport {
     const val MODEL_WORDS = "the model answered not_a_series (its reason quotes the page and is left out)"
+    /** DEB-9662 — the same sentence for the verdict the model gave. */
+    fun modelWords(verdict: String) = "the model answered $verdict (its reason quotes the page and is left out)"
     const val MESSAGE_LEFT_OUT = "<message left out>"
     const val REASON_CHARS = 300
 
@@ -80,7 +82,7 @@ internal object BugReport {
             "Proof: items listed: ${it.items.size} · items numbered: ${it.numbered.size} · TMDB episodes checked: ${it.tmdbChecked} · TMDB episodes agreeing: ${it.agreements}\n"
         }.orEmpty()
         // Redacted once, in turn order, so a title reads the same in every line (step 2 numbers by first appearance in the body).
-        val turnLines = i.refusals.map { "- turn ${it.turn}: ${if (it.modelWords) MODEL_WORDS else redact.reason(it.reason)}" }
+        val turnLines = i.refusals.map { "- turn ${it.turn}: ${if (it.verdict != null) modelWords(it.verdict) else redact.reason(it.reason)}" }
         val closing = "Titles, the page's content, the model's answers and the URL's path are left out by rule. The server's log holds the full answers under autofetch, investigation ${i.id}."
 
         fun body(left: Int, withProof: Boolean, withRecipe: Boolean): String = buildString {
