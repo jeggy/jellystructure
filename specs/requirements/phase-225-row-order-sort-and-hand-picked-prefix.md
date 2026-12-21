@@ -191,10 +191,12 @@ starts mentioning it.
   concept and belongs to the Discover work, not here.
 - **No "random" / "shuffle".** A row whose order changes on every feed rebuild fights the D-pad memory
   R200/R236 spent five phases on.
-  > **Amended 2026-12-21 (DEB-9684):** a **daily** order is allowed, on Home rows only. The reason above was
-  > an order that changes *on every feed rebuild*. A daily order is fixed per viewer for a whole day: the same across
-  > rebuilds, restarts and devices, so D-pad memory holds within the day. It changes once, at 04:00 local time.
-  > `RowOrder.KEYS` gains `daily`. The order is a hash of the viewer, the row, the day and the title, and pins still
+  > **Amended 2026-12-21 (DEB-9684; the period corrected the same day by DEB-9717 to the owner's answer):** a
+  > **rotating** order is allowed, on Home rows only. The reason above was an order that changes *on every feed
+  > rebuild*. A rotating order is fixed per viewer for a whole rotation period, 3 days by default or a week: the same
+  > across rebuilds, restarts and devices, so D-pad memory holds within the period. It changes once, at 04:00 local
+  > time on the period's first day. `RowOrder.KEYS` gains `rotating`. The order is a hash of the viewer, the row, the
+  > period and the title, and pins still
   > come first. *Continue Watching*, *Newly Added* and *Recommended* can never take it (FR-225-7 and FR-269-7 hold).
   > The key is still set on the row by the admin, so *No per-viewer sort* above holds: viewers get no new
   > setting, they only see different orders. A random order per rebuild stays a non-goal. The rule is in
