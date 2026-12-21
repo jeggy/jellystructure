@@ -46,7 +46,7 @@ class RemoteClockTest {
 
     private val clock = FakeClock(true)
 
-    private fun player(remote: Remote): ExoPlayer {
+    private fun player(remote: Remote, durationUs: Long = 600_000_000L): ExoPlayer {
         val factory = RenderersFactory { handler, videoListener, _, _, _ ->
             arrayOf(
                 object : FakeVideoRenderer(clock.createHandler(handler.looper, null), videoListener) {
@@ -59,7 +59,7 @@ class RemoteClockTest {
             )
         }
         return ExoPlayer.Builder(ApplicationProvider.getApplicationContext(), factory).setClock(clock).build().also {
-            it.setMediaSource(FakeMediaSource(FakeTimeline(FakeTimeline.TimelineWindowDefinition(true, false, 600_000_000L)), video))
+            it.setMediaSource(FakeMediaSource(FakeTimeline(FakeTimeline.TimelineWindowDefinition(true, false, durationUs)), video))
         }
     }
 
@@ -107,6 +107,21 @@ class RemoteClockTest {
         remote.done = true
         TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(p)
         assertEquals("finished is ready, not buffering", Player.STATE_READY, p.playbackState)
+        p.release()
+    }
+
+    // FR-19 — the film's end is told after the speaker's: a stop sent at the film's end cannot come before the speaker's FINISHED.
+    @Test fun `the film does not end before the speaker has finished, however far past the end its position is`() {
+        val remote = Remote().apply { heard = true; offsetUs = 1_500_000L - clock.elapsedRealtime() * 1000 }
+        val p = player(remote, durationUs = 2_000_000L)
+        p.playWhenReady = true
+        p.prepare()
+        TestPlayerRunHelper.runUntilPlaybackState(p, Player.STATE_READY)
+        repeat(30) { clock.advanceTime(100); TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(p); shadowOf(Looper.getMainLooper()).idle() }
+        assertTrue("the speaker's position is past the film's 2 s: ${remote.positionUs}", remote.positionUs!! > 4_000_000L)
+        assertTrue("the film has not ended: ${p.playbackState}", p.playbackState != Player.STATE_ENDED)
+        remote.done = true
+        TestPlayerRunHelper.runUntilPlaybackState(p, Player.STATE_ENDED)
         p.release()
     }
 

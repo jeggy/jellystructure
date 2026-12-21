@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.seams
 
 import dev.jellystructure.shared.tv.CastSyncClock
+import dev.jellystructure.shared.tv.EndGapReader
 import dev.jellystructure.shared.tv.SyncMessage
 import dev.jellystructure.shared.tv.SyncSelfCheck
 import dev.jellystructure.shared.tv.SyncState
@@ -37,6 +38,8 @@ internal sealed interface SoundEvent {
     /** DEB-8494 (FR-10) — the link closed inside the window of a move onto (or off) a group: the receiver is somewhere else now, and the host finds it. The engine holds its lock. */
     data object Moved : SoundEvent
     data class Unavailable(val reason: UnavailableReason) : SoundEvent
+    /** FR-19 — the speaker said its stream played to the end: all of the film's sound has left its queue. */
+    data object Finished : SoundEvent
 }
 
 /** The one conversation with a speaker's receiver, as the engine needs it; [CastSoundLink] is the real one over `:ravilo-castv2`. */
@@ -78,6 +81,8 @@ internal data class SoundTiming(
     /** FR-18 — a `SOUND: sync` line this long after each lock (what the lock itself was worth), then one every [syncEveryMs]. */
     val syncAfterLockMs: Long = 10_000L,
     val syncEveryMs: Long = 60_000L,
+    /** FR-19 — at the film's end the sound is not stopped before the speaker's FINISHED, for this long at most. */
+    val endWaitMs: Long = 1_000L,
 )
 
 /**
@@ -101,12 +106,16 @@ internal class SpeakerSoundEngine(
     private val droppedFrames: () -> Long = { 0L },
     /** FR-18 — the display's refresh period, ms, for the sync line; 0 when it is not known. */
     private val vsyncMs: () -> Double = { 0.0 },
+    /** FR-19 — the speaker's model as its own record names it, for the end gap's line; null when the record has none. */
+    private val speakerModel: String? = null,
 ) {
     private enum class Phase { OFF, STARTING, RUNNING, PAUSED, DROPPED }
 
     private val clock = CastSyncClock()
     /** FR-18 — guarded by [clock], like the clock. */
     private val check = SyncSelfCheck()
+    /** FR-19 — guarded by [clock], like the clock. */
+    private val endGap = EndGapReader()
     private val rtts = ArrayDeque<Double>()
     private var seq = 0
     private var job: Job? = null
@@ -177,7 +186,7 @@ internal class SpeakerSoundEngine(
     /** FR-6 — launch the receiver, LOAD [url] from [startMs] and lock after PLAYING. [playing] false loads the film paused (nothing starts the sound). */
     fun start(url: String, startMs: Long, sessionId: String, playing: Boolean = true) {
         stopJob()
-        synchronized(clock) { clock.reset(); check.take() }; synchronized(rtts) { rtts.clear() }; seq = 0
+        synchronized(clock) { clock.reset(); check.take(); endGap.reset() }; synchronized(rtts) { rtts.clear() }; seq = 0
         lockLine = null; nextSyncAt = Double.POSITIVE_INFINITY; afterLock = false; deafUntil = -1.0
         droppedSeen = droppedFrames()
         finished = false; stalledSince = -1.0; playingSeen = false; pongSeen = false; everLocked = false; loadAt = -1.0
@@ -202,7 +211,7 @@ internal class SpeakerSoundEngine(
     /** Play after a pause: the speaker plays on and the lock is taken again from its fresh reports (FR-6). */
     fun play() {
         if (phase != Phase.PAUSED) return
-        synchronized(clock) { clock.relock() }; stalledSince = -1.0
+        synchronized(clock) { clock.relock(); endGap.reset() }; stalledSince = -1.0
         phase = Phase.RUNNING
         log("SOUND: play, re-locking from ${frozenMs} ms")
         link.sendSync { SyncMessage.Play.encode() }
@@ -212,7 +221,7 @@ internal class SpeakerSoundEngine(
         if (phase != Phase.RUNNING && phase != Phase.STARTING) return
         frozenMs = positionMs() ?: (lastPosMs - delayMs())
         phase = Phase.PAUSED
-        synchronized(clock) { clock.relock() }
+        synchronized(clock) { clock.relock(); endGap.reset() }
         log("SOUND: pause at ${frozenMs} ms")
         link.sendSync { SyncMessage.Pause.encode() }
     }
@@ -220,7 +229,7 @@ internal class SpeakerSoundEngine(
     /** A seek of the film to [ms]: the picture holds in its buffering state until the speaker has seeked and the lock is taken again. */
     fun seek(ms: Long) {
         if (phase == Phase.OFF || phase == Phase.DROPPED) return
-        synchronized(clock) { clock.relock() }; stalledSince = -1.0
+        synchronized(clock) { clock.relock(); endGap.reset() }; stalledSince = -1.0
         frozenMs = ms; lastPosMs = ms
         finished = false
         if (phase == Phase.PAUSED) {
@@ -350,17 +359,20 @@ internal class SpeakerSoundEngine(
             SyncState.BUFFERING -> if (phase == Phase.RUNNING || phase == Phase.STARTING) {
                 if (stalledSince < 0) { stalledSince = tvNowMs(); log("SOUND: stall on $speakerName at $lastPosMs ms"); events(SoundEvent.Stalled) }
             }
-            SyncState.FINISHED -> { finished = true; log("SOUND: $speakerName finished at $lastPosMs ms") }
+            SyncState.FINISHED -> { finished = true; log("SOUND: $speakerName finished at $lastPosMs ms"); events(SoundEvent.Finished) }
             else -> {}
         }
         if (phase != Phase.RUNNING && phase != Phase.STARTING) return
+        var end: EndGapReader.End? = null
         val took = synchronized(clock) {
             val took = clock.onPos(m)
             // FR-18 — every report the clock placed on the TV's time is one the minute's hindsight line goes through.
             val off = clock.offsetMs
             if (m.state == SyncState.PLAYING && off != null) check.report(clock.run, m.rx - off, m.pos * 1000.0)
+            end = endGap.onPos(m, clock.rate, clock.isLocked(tvNowMs()))
             took
         }
+        end?.let(::endGapLine)
         if (took) {
             val relock = everLocked
             everLocked = true
@@ -371,6 +383,23 @@ internal class SpeakerSoundEngine(
             log("SOUND: $word on $speakerName at $p ms: offset ${ms(clock.offsetMs ?: 0.0)} ms, rate ${rate(clock.rate)}, RTT p50 ${ms(p50)} / p95 ${ms(p95)} ms, delay ${delayMs()} ms")
             lockLine = word
             events(SoundEvent.Locked(p, relock))
+        }
+    }
+
+    /**
+     * FR-19 — the stream played to its own end: the speaker's queue, as the time from the reports' line reaching the stream's end to
+     * the end being told. Nothing uses the number yet; leg F′ reads it from the log.
+     */
+    private fun endGapLine(end: EndGapReader.End) {
+        val on = "on $speakerName (${speakerModel ?: "unknown model"})"
+        when (end) {
+            is EndGapReader.End.Gap -> {
+                // Which place `held` is, and what the reports themselves showed of it: a leg that reads ten of these sees both.
+                val held = if (end.toStreamEnd) "held is the stream's end from FINISHED" else "held is where the reports stood, FINISHED said ${ms(end.finishedAtMs)} ms"
+                val stood = end.reportsHeldMs?.let { "reports standing still: ${end.heldReports}, at ${ms(it)} ms" } ?: "reports standing still: 0"
+                log("SOUND: end gap ${ms(end.gapMs)} ms $on: end told at ${ms(end.endToldMs)} ms, position at its end at ${ms(end.positionAtEndMs)} ms, held at ${ms(end.heldMs)} ms; $held; $stood")
+            }
+            is EndGapReader.End.None -> log("SOUND: no end gap $on: ${end.why}")
         }
     }
 

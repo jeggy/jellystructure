@@ -238,8 +238,9 @@ internal class SpeakerSoundHost(
 
     private fun begin(d: CastDevice, app: String, path: String, positionMs: Long, playing: Boolean) {
         val l = soundLink ?: link(d, app).also { soundLink = it }
+        endWaitOver()
         engine?.detach()
-        val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { delayMs }, log, ::onEvent, timing, port::droppedVideoFrames, { vsync })
+        val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { delayMs }, log, ::onEvent, timing, port::droppedVideoFrames, { vsync }, d.model)
         engine = e
         SpeakerClock.engine = e
         vsync = port.vsyncMs(); vsyncReadAt = nowMs()
@@ -304,6 +305,7 @@ internal class SpeakerSoundHost(
         if (device == null) return
         audioRow = null
         // The outgoing film's clock must not time the incoming film's frames: no engine, no position, the buffering state, until the new lock.
+        endWaitOver()
         engine?.detach()
         engine = null
         SpeakerClock.engine = null
@@ -319,8 +321,37 @@ internal class SpeakerSoundHost(
         port.mainHandler.postDelayed(r, START_DEBOUNCE_MS)
     }
 
-    /** The film played to its end: the receiver stops. The speaker stays the sitting's, for a next episode. */
-    fun filmEnded() { stopEngine("the film ended") }
+    /** FR-19 — the engine whose FINISHED the film's end is waiting for, and the wait's own end. */
+    private var ending: SpeakerSoundEngine? = null
+    private var endWait: Runnable? = null
+
+    /**
+     * The film played to its end: the receiver stops, once the speaker has said that its own stream ended, or [SoundTiming.endWaitMs]
+     * later without that (FR-19): a speaker plays what is in its queue after the last of the sound was handed to it, and a stop before
+     * its FINISHED cuts that. The speaker stays the sitting's, for a next episode.
+     */
+    fun filmEnded() {
+        val e = engine ?: return
+        if (e.isFinished || !e.isActive) return stopEngine("the film ended")
+        if (ending === e) return
+        endWaitOver()
+        log("SOUND: the film ended before ${e.speakerName} said so; waiting up to ${timing.endWaitMs} ms for it")
+        val r = Runnable { if (ending === e) { endWaitOver(); if (engine === e) stopEngine("the film ended, and no FINISHED within ${timing.endWaitMs} ms") } }
+        ending = e; endWait = r
+        port.mainHandler.postDelayed(r, timing.endWaitMs)
+    }
+
+    /** The speaker's FINISHED: the stop a film's end was holding back goes out now. */
+    private fun speakerFinished() {
+        val e = ending ?: return
+        endWaitOver()
+        if (engine === e) stopEngine("the film ended")
+    }
+
+    private fun endWaitOver() {
+        endWait?.let(port.mainHandler::removeCallbacks)
+        endWait = null; ending = null
+    }
 
     /** Leaving the player, or the app off screen: nothing lingers on the speaker (FR-6), and the sitting ends. */
     fun close(why: String) {
@@ -339,6 +370,7 @@ internal class SpeakerSoundHost(
     }
 
     private fun stopEngine(why: String) {
+        endWaitOver()
         engine?.stop(why)
         engine = null
     }
@@ -351,6 +383,7 @@ internal class SpeakerSoundHost(
                 SoundEvent.Moved -> moved()
                 is SoundEvent.Locked -> publishVolume()   // the picture follows with no help; the panel's *Volume* reads the speaker's level from here
                 SoundEvent.Stalled -> {}   // the clock's own: the picture holds with no help
+                SoundEvent.Finished -> speakerFinished()
                 is SoundEvent.Dropped -> dropped(ev)
                 is SoundEvent.Unavailable -> {
                     val at = port.exo?.currentPosition ?: 0L

@@ -794,6 +794,8 @@ measured, and R is measured in software, at the end of a stream.** There is stil
 - **The 10 ms** stands for three things software cannot measure apart: D, less the time the end takes to reach the
   page, less the one buffer (about 21 ms) by which the held position stands before the stream's true end. D is
   somewhere from 20 to 70 ms, so the 10 ms can be off by about 35 ms either way.
+  - *2026-12-22, DEB-9867:* the line slice 9 built measures to the stream's true end, so the buffer is not taken
+    off and the same sum is **31 ms** for it. See *Slice 9 as built*.
 - **A speaker model that was not measured** has no R, so its automatic delay is 0. Whether the TV measures such a
   speaker itself, with a 2 s silent stream before the first film on it, is decided from leg F′'s numbers.
 
@@ -802,6 +804,88 @@ measured, and R is measured in software, at the end of a stream.** There is stil
   late. Viewers notice from about 45 ms early and 125 ms late (FR-16). That is the edge of the early side, with
   nothing to spare.
 - FR-17 is the check on the sum: settled fine-tunes near 0 say R and P were right, and anything else corrects them.
+
+## Slice 9 as built (2026-12-22, DEB-9867)
+
+What slice 9 found and settled. FR-19 is built on the TV. The receiver did not change. The automatic delay is still 0.
+
+- **The reports near the end do not behave as the amendment assumes.** Read at the same tag (`120.0.6099.0`), on the
+  road from the mixer to the page's `currentTime`.
+  - The amendment has the position stop at the last push, which is the *start* of the stream's last buffer
+    (`audio_decoder_for_mixer.cc`: `last_push_pts_` is the pushed buffer's timestamp, and an end-of-stream buffer
+    does not move it).
+  - The page's position does not stop there. `media/mojo/services/mojo_renderer_service.cc` hands each media time on
+    with a `max_time` 100 ms ahead of it, and `media/mojo/clients/mojo_renderer.cc` carries the position on at the
+    clock's rate up to that. So after the last push the reported position **runs on past it**, and stands only
+    where the stream's duration stops it: at the stream's true end, one buffer (about 21 ms) further on.
+  - When the end is told, `WebMediaPlayerImpl::CurrentTime()` is the duration. So the FINISHED report's own position
+    is the stream's true end, in every play.
+  - **A report that stands still is not in every play.** Reports are 200 ms apart, and the position stands only
+    from the stream's end until FINISHED: about one queue. With a 200 ms queue about one play in ten has no such
+    report. A speaker whose position is the heard sample has none in any play, and that is the speaker the rule's
+    second row is for.
+  - What this reading cannot say: a speaker's firmware is not this code. Two things were not confirmed in the
+    source: that the element holds the position at the duration while it plays (`html_media_element.cc`, read but
+    not quoted), and which of the two media-time paths in `media_pipeline_impl.cc` a build takes
+    (`CMA_USE_ACCURATE_MEDIA_TIME`). The reports' ±10 ms of noise fits the accurate one.
+- **So the gap is measured to the stream's true end.** *held at* is the FINISHED report's own position whenever
+  that is a place the stream can have ended: at or past where the reports got to, and no more than 100 ms ahead of
+  the line. It is the same place in every play, with or without a report that stood still, and it is the sample
+  that leaves the queue when the end is told.
+  - If FINISHED's position is not such a place, *held at* is where the reports stood still, as FR-19 words it. If no
+    report stood still either, there is no reading.
+  - **The constant differs.** The rule's 10 ms takes off the one buffer by which the last push stands before the
+    stream's end. A line measured to the stream's end has nothing to take off: for it **R = the median + 31 ms**. In
+    general `R = gap + 31 ms − (the stream's end − held)`. The rule's two thresholds still tell the cases apart: the
+    public path reads about 180 ms, the heard sample about 0 or less.
+  - The 31 ms carries the same doubt as the 10 ms did: D less the time the end takes to reach the page, off by
+    about 35 ms either way.
+- **The line** (`EndGapReader` in `:shared`, logged by the TV's engine):
+
+  `SOUND: end gap <n> ms on <speaker> (<model>): end told at <rx> ms, position at its end at <t> ms, held at <pos>
+  ms; held is the stream's end from FINISHED; reports standing still: <k>, at <pos> ms`
+
+  - The words after the first `;` say which place *held at* is, and what the reports themselves showed. `reports
+    standing still: 0` is a play with no such report. When FINISHED's position was not usable the words are `held is
+    where the reports stood, FINISHED said <pos> ms`.
+  - **position at its end** is from the reader's own line: FR-15's mean of the newest 150 reports, carried at the
+    clock's rate, of the reports that moved only. The clock itself takes a report that stands still for a jump and
+    drops its fit, so it cannot be asked where the end was.
+  - A report is *standing still* when it is more than 20 ms behind the line and not back behind the last report
+    that moved. One such report with the next one on the line again is a late report and is counted as playing.
+  - `<model>` is the speaker's own record's model name, `unknown model` when it has none. Times are the receiver's
+    clock; the TV's clock and the offset between them are not in the number.
+- **When there is no line.**
+  - After a stop or a drop the engine no longer listens: nothing is logged.
+  - The run of moving reports must have begun 2 s or more before the end was told. A seek, a pause, a stall and a
+    jump the speaker made by itself (100 ms ahead of the line, or backwards) each begin a new run. So does a stall
+    the speaker did not name, when the position moves on.
+  - The clock must have been locked at the newest report that moved.
+  - A stream that ended with nothing to read logs `SOUND: no end gap on <speaker> (<model>): <why>`, so a leg can
+    tell a missing reading from a missing end. It does not begin with `SOUND: end gap`.
+- **The wait, and what was found first.** Today's end-of-film stop **cannot come before FINISHED**.
+  - The stop is sent when the player says the film ended. While the sound is on a speaker the player's clock is
+    the speaker's (`RemoteClockRenderer`), and that renderer has not ended until the speaker's FINISHED. A player
+    does not end before all its renderers have. `RemoteClockTest` holds this: with the speaker's position 3 s past
+    the film's end the film has not ended, and it ends when the speaker has finished.
+  - So no film's last sound was being cut by this stop, and every play that ran to its end already had a FINISHED
+    to read.
+  - The wait is built as FR-19 has it, as a guard. At the film's end, a speaker that has said FINISHED is stopped at
+    once. Otherwise the stop waits for FINISHED, for 1 s at most (`SoundTiming.endWaitMs`). The next episode
+    loading, another start of the sound and leaving the player each end the wait.
+  - What does stop a stream before its end: leaving the player, and the next episode loading. Those are stops, and
+    they have no line.
+  - Not changed here: once a report has stood 100 ms behind the clock's line, the clock has no position until
+    FINISHED, and the picture holds for that long (FR-5) before the player's own clock plays out the last frames.
+    A FINISHED that never comes is not the wait's case either: the film's end is not told then at all.
+- **Where CI stops.** The tests feed the reader synthetic reports: ±10 ms of noise, a position that stands, and a
+  FINISHED 200 ms or 0 ms after the line reached it. The gap reads within 5 ms of that over 60 runs each. What a
+  real speaker's reports do in the last 300 ms of a stream is leg F′'s to show. Its lines carry both places, so the
+  leg also checks this section's reading of the source: by it the reports stand still at *held at* itself, and by
+  the amendment's they stand one buffer (about 21 ms) before it.
+- **For leg F′ and slice 6.** Copy each line whole. *Usable* is unchanged: 10 gaps within ±15 ms of their median.
+  A model whose lines say `held is the stream's end from FINISHED` gets `R = the median + 31 ms` in the rule's first
+  row. A model whose lines say anything else goes to the row for Claude Top with its lines.
 
 ## Build slices
 

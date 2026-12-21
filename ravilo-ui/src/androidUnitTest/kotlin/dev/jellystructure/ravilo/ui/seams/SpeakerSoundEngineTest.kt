@@ -49,7 +49,7 @@ class SpeakerSoundEngineTest {
     private val events = mutableListOf<SoundEvent>()
     // The tick loop never runs on its own here: the test calls tick().
     private val timing = SoundTiming(tickMs = 1_000_000L)
-    private val engine = SpeakerSoundEngine(scope, link, "Stue", { now }, { delay }, { log += it }, { events += it }, timing)
+    private val engine = SpeakerSoundEngine(scope, link, "Stue", { now }, { delay }, { log += it }, { events += it }, timing, speakerModel = "Google Home")
 
     @After fun tearDown() { scope.cancel() }
 
@@ -231,6 +231,92 @@ class SpeakerSoundEngineTest {
         start(); lock()
         now += 200; pos(SyncState.FINISHED)
         assertTrue(engine.isFinished)
+        assertEquals(1, events.count { it == SoundEvent.Finished })
+    }
+
+    // ── FR-19: the end gap ──
+
+    /** [reports] more of them, then a stream that ends 70 ms after the last: one report stands at its end, and FINISHED comes 180 ms after the position got there. */
+    private fun playToTheEnd(reports: Int = 12, sink: (String) -> Unit = link.sink!!, from: () -> Double = { 10.0 + now / 1000.0 }) {
+        repeat(reports) { now += 200; sink(SyncMessage.Pos(0, from(), now + 1000, SyncState.PLAYING).encode()) }
+        now += 70
+        val end = from()
+        now += 130; sink(SyncMessage.Pos(0, end, now + 1000, SyncState.PLAYING).encode())
+        now += 50; sink(SyncMessage.Pos(0, end, now + 1000, SyncState.FINISHED).encode())
+    }
+
+    private fun endGapLines() = log.filter { it.startsWith("SOUND: end gap") }
+
+    @Test fun `a stream that plays to its end while locked logs the end gap, with the speaker's model`() {
+        start(); lock()
+        playToTheEnd()
+        // lock() ends at 1630; twelve reports to 4030; the stream ends at 14.1 s, which the position reaches at the TV's 4100, the receiver's 5100.
+        assertEquals(
+            listOf(
+                "SOUND: end gap 180.0 ms on Stue (Google Home): end told at 5280.0 ms, position at its end at 5100.0 ms, held at 14100.0 ms; " +
+                    "held is the stream's end from FINISHED; reports standing still: 1, at 14100.0 ms",
+            ),
+            endGapLines(),
+        )
+        assertTrue(engine.isFinished)
+    }
+
+    @Test fun `a speaker with no model in its record is an unknown model in the line`() {
+        val lines = mutableListOf<String>()
+        val other = FakeLink()
+        val e = SpeakerSoundEngine(scope, other, "Stue", { now }, { delay }, { lines += it }, {}, timing)
+        e.start("http://x/sound.m3u8", 10_000L, "s1", true)
+        repeat(3) { now += 10; val t1 = now - 10; other.sink!!(SyncMessage.Pong(0, t1, t1 + 5 + 1000, t1 + 5.1 + 1000).encode()) }
+        playToTheEnd(reports = 20, sink = other.sink!!)
+        assertTrue(lines.single { it.startsWith("SOUND: end gap") }.startsWith("SOUND: end gap 180.0 ms on Stue (unknown model): "), lines.last())
+    }
+
+    @Test fun `there is no end gap line after a stop`() {
+        start(); lock()
+        val sink = link.sink!!
+        repeat(12) { now += 200; pos() }
+        engine.stop("the viewer left")
+        playToTheEnd(reports = 0, sink = sink)
+        assertEquals(emptyList(), endGapLines(), "a stop")
+        assertTrue(log.none { it.startsWith("SOUND: no end gap") })
+    }
+
+    @Test fun `there is no end gap line after a drop`() {
+        start(); lock()
+        val sink = link.sink!!
+        repeat(12) { now += 200; pos() }
+        link.loss = LinkLoss("the device closed the connection", false)
+        assertEquals(false, engine.tick())
+        assertTrue(events.any { it is SoundEvent.Dropped })
+        playToTheEnd(reports = 0, sink = sink)
+        assertEquals(emptyList(), endGapLines())
+    }
+
+    @Test fun `a seek in the stream's last 2 s leaves no end gap line, and one before that does not matter`() {
+        for ((reports, reads) in listOf(7 to false, 15 to true)) {
+            log.clear()
+            start(); lock()
+            repeat(12) { now += 200; pos() }
+            engine.seek(60_000)
+            now += 300; pos(SyncState.SEEKED, 60.0)
+            val at = now
+            // The lock is taken again on the eighth report after the seek, 1.4 s after the first of them.
+            playToTheEnd(reports + 1, from = { 60.0 + (now - at) / 1000.0 })
+            if (reads) assertTrue(endGapLines().single().startsWith("SOUND: end gap 180.0 ms on Stue (Google Home): "), endGapLines().toString())
+            else {
+                assertEquals(emptyList(), endGapLines(), "$reports reports after the seek")
+                assertEquals(1, log.count { it.startsWith("SOUND: no end gap on Stue (Google Home): the speaker's reports ran unbroken for 1650 ms only") }, log.takeLast(3).toString())
+            }
+            engine.stop("next")
+        }
+    }
+
+    @Test fun `with no lock there is no end gap line`() {
+        start()
+        // No pong was ever answered: the reports are there, and the clock has no offset to lock with.
+        playToTheEnd(reports = 20)
+        assertEquals(emptyList(), endGapLines())
+        assertEquals(1, log.count { it == "SOUND: no end gap on Stue (Google Home): no lock at the stream's end" })
     }
 
     // ── FR-10: the receiver moves onto a group ──

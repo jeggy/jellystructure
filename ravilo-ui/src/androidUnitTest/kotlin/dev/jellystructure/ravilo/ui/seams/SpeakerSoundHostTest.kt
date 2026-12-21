@@ -276,14 +276,69 @@ class SpeakerSoundHostTest {
         assertEquals(0, link.loads)
     }
 
+    /** The speaker says its stream played to the end. */
+    private fun speakerFinished() { now += 50; link.sink!!(SyncMessage.Pos(0, 600.0, now + 1000, SyncState.FINISHED).encode()) }
+
+    private fun idleFor(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+
     @Test fun `ending the film stops the receiver but keeps the speaker for the next episode`() {
         host.choose(speaker); idle(); lockAt(5_000L)
+        speakerFinished(); idle()
+        assertEquals(0, link.stopped, "the speaker's end is not the film's: the last frames are still to play")
         host.filmEnded()
-        assertEquals(1, link.stopped)
+        assertEquals(1, link.stopped, "the speaker had said its end: nothing to wait for")
         assertTrue(host.onSpeaker)
         host.loaded(0L, true)
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        idleFor(500)
         assertEquals(2, link.loads, "the next episode is a start on the same speaker")
+    }
+
+    // ── FR-19: the film's end waits for the speaker's, for a second at most ──
+
+    @Test fun `a film that ends before the speaker's FINISHED stops the sound when that comes`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.filmEnded()
+        idleFor(300)
+        assertEquals(0, link.stopped, "the speaker still has sound in its queue")
+        speakerFinished(); idle()
+        assertEquals(1, link.stopped, "FINISHED 300 ms after the film's end: the stop goes out then")
+        assertTrue(host.onSpeaker)
+        idleFor(2_000)
+        assertEquals(1, link.stopped, "the wait's own end has nothing left to stop")
+    }
+
+    @Test fun `with no FINISHED the sound stops a second after the film's end`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.filmEnded()
+        host.filmEnded()   // told twice is one wait
+        idleFor(999)
+        assertEquals(0, link.stopped)
+        idleFor(1)
+        assertEquals(1, link.stopped)
+        assertTrue(logged.any { it == "SOUND: stop Stue (the film ended, and no FINISHED within 1000 ms)" }, logged.takeLast(3).toString())
+        assertTrue(host.onSpeaker)
+    }
+
+    @Test fun `a next episode that loads inside the wait is not stopped by it`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.filmEnded()
+        idleFor(200)
+        host.loaded(0L, true)
+        idleFor(2_000)
+        assertEquals(0, link.stopped, "the wait ended with the film it was for")
+        assertEquals(2, link.loads, "the next episode is a start on the same speaker")
+        lockAt(0L)
+        speakerFinished(); idle()
+        assertEquals(0, link.stopped, "and a FINISHED of the new stream is not the old film's end")
+    }
+
+    @Test fun `leaving the player inside the wait stops the sound at once, once`() {
+        host.choose(speaker); idle(); lockAt(5_000L)
+        host.filmEnded()
+        host.close("left")
+        assertEquals(1, link.stopped)
+        idleFor(2_000)
+        assertEquals(1, link.stopped)
     }
 
     @Test fun `closing the player stops the receiver and ends the sitting`() {
