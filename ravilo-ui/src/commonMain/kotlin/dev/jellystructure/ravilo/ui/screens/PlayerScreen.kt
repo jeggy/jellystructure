@@ -1093,34 +1093,31 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
     val colors = RaviloTheme.colors
     val portrait = LocalPortrait.current
     // ── Next-up card ──────────────────────────────────────────────────────
-    // R90: slide-up from below + fade matches the CSS translateY(112%)→0 spec (was fade-only).
-    AnimatedVisibility(
+    // DEB-10046 — NextUpCardSlot draws the face it was shown with while it slides out; the inputs have moved on by then.
+    NextUpCardSlot(
         visible = nextUpVisible,
-        enter = slideInVertically { it } + fadeIn(tween(RaviloMotion.NEXT_UP_SLIDE_MS)),
-        exit  = slideOutVertically { it } + fadeOut(tween(RaviloMotion.NEXT_UP_SLIDE_MS)),
-        // R244 (FR-R244-12) — a corner card in landscape, a full-width strip in portrait.
-        modifier = if (handset) Modifier.align(if (portrait) Alignment.BottomCenter else Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing)
-                   else Modifier.align(Alignment.BottomEnd),
-    ) {
-        NextUpCard(
-            colors         = colors,
-            mode           = creditsCardMode,
-            itemKicker     = itemKicker,
-            isSeries       = episodes != null,
-            nextEpLabel    = inputs.nextEpisodeLabel,
-            nextEpTitle    = inputs.nextEpisodeTitle,
+        face = NextUpFace(
+            mode            = creditsCardMode,
+            itemKicker      = itemKicker,
+            isSeries        = episodes != null,
+            nextEpLabel     = inputs.nextEpisodeLabel,
+            nextEpTitle     = inputs.nextEpisodeTitle,
             // Bug fix: the card's thumbnail was always an empty placeholder box — `episodes` (the same grouped list
             // `currentEpIndex` indexes into) already carries each entry's still(s), so the next episode's is one lookup away
             // rather than needing new plumbing end-to-end.
             nextEpStillUrls = episodes?.getOrNull(currentEpIndex + 1)?.stillUrls ?: emptyList(),
-            countdown      = countdown,
-            totalSecs      = bk.skipSecs,
-            nuFocus        = nuFocus,
-            handsetFull    = handset && portrait,
-            onPrimaryTap   = if (handset) ({ creditsPrimary() }) else null,
-            onStayTap      = if (handset) ({ creditsSecondary() }) else null,
-        )
-    }
+            countdown       = countdown,
+            totalSecs       = bk.skipSecs,
+        ),
+        // R244 (FR-R244-12) — a corner card in landscape, a full-width strip in portrait.
+        modifier = if (handset) Modifier.align(if (portrait) Alignment.BottomCenter else Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing)
+                   else Modifier.align(Alignment.BottomEnd),
+        colors         = colors,
+        nuFocus        = nuFocus,
+        handsetFull    = handset && portrait,
+        onPrimaryTap   = if (handset) ({ creditsPrimary() }) else null,
+        onStayTap      = if (handset) ({ creditsSecondary() }) else null,
+    )
 
     // ── Episode rail (series only) ────────────────────────────────────────
     val epList = episodes

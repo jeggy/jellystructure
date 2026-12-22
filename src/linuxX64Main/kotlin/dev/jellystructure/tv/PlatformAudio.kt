@@ -16,9 +16,13 @@ import dev.jellystructure.shared.tv.ClientCapabilities
  * - every AC-3 family codec it does not decode itself leaves the declared audio list, so Jellyfin neither direct-plays
  *   it nor copies it into a transcode, and converts it instead (R297's `transcodeAudio` already intersects with the
  *   declared list);
- * - when THIS play's audio is such a codec and the app can take HEVC in fMP4 HLS ([ClientCapabilities.hlsHevcCapable]),
- *   the transcode is offered fMP4 with HEVC first (`hls_hevc`), so an HEVC source's picture is copied rather than
- *   re-encoded: the transcode is about the audio only. An H.264 source is copied in either container.
+ *
+ * DEB-10047 (R379's amendment of 2026-12-22) — that is all of it. Until then an AC-3 play on an app that takes HEVC in
+ * fMP4 HLS ([ClientCapabilities.hlsHevcCapable]) was also offered fMP4 (`hls_hevc`), so an HEVC picture was copied.
+ * Jellyfin's fMP4 with a re-encoded AAC track starts its audio at a decode time of −2048 (the encoder's priming, kept by
+ * `-copyts`), and Media3's fragmented-MP4 extractor refuses the first segment of every such play from 0:00 (`Top bit not
+ * zero: -2048`, found on the lab TV). The negotiation for these devices is MPEG-TS again: an H.264 picture is copied in
+ * it, an HEVC one is re-encoded (by our encoder where it runs, which reads `hls_hevc_capable` itself).
  */
 internal val AC3_FAMILY = listOf("ac3", "eac3")
 
@@ -28,24 +32,12 @@ internal fun missingPlatformAudio(c: ClientCapabilities): Set<String> {
     return AC3_FAMILY.filterTo(LinkedHashSet()) { it !in platform }
 }
 
-/**
- * The capabilities a play is negotiated with. [sourceAudioCodec] is the codec of the audio track that will play (the
- * picked one, else the file's default), or null when unknown.
- */
-internal fun forPlatformAudio(c: ClientCapabilities, sourceAudioCodec: String?): ClientCapabilities {
+/** The capabilities a play is negotiated with: [c] without the AC-3 family codecs its device cannot decode itself. */
+internal fun forPlatformAudio(c: ClientCapabilities): ClientCapabilities {
     val missing = missingPlatformAudio(c)
     if (missing.isEmpty()) return c
-    val audio = c.audioCodecs.filterNot { it.lowercase() in missing }
-    val audioOnly = sourceAudioCodec?.lowercase()?.let { it in missing } == true
-    return c.copy(
-        // A device that declares nothing keeps "declares nothing" (Jellyfin's defaults) — but every app that reports
-        // its platform decoders also declares its codecs, so this is only a guard.
-        audioCodecs = if (c.audioCodecs.isEmpty()) c.audioCodecs else audio,
-        hlsHevc = c.hlsHevc || (audioOnly && c.hlsHevcCapable),
-    )
+    // A device that declares nothing keeps "declares nothing" (Jellyfin's defaults) — but every app that reports
+    // its platform decoders also declares its codecs, so this is only a guard.
+    if (c.audioCodecs.isEmpty()) return c
+    return c.copy(audioCodecs = c.audioCodecs.filterNot { it.lowercase() in missing })
 }
-
-/** The audio codec of the track [audioStreamIndex] names in [tracks], else the default track's, else the first's. */
-internal fun playingAudioCodec(tracks: List<dev.jellystructure.shared.tv.AudioTrack>, audioStreamIndex: Int?): String? =
-    (audioStreamIndex?.let { i -> tracks.firstOrNull { it.index == i } } ?: tracks.firstOrNull { it.isDefault } ?: tracks.firstOrNull())
-        ?.codec

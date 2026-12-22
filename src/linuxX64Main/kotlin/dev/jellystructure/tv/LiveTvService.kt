@@ -567,7 +567,7 @@ class LiveTvService(
         val radio = channelKind == "radio"
         // R379 — a channel's AC-3 on a device without a platform decoder is converted, never copied (the track's codec
         // isn't known before tuning, so only the list narrows).
-        val liveCaps = forPlatformAudio(capabilities, null)
+        val liveCaps = forPlatformAudio(capabilities)
         val info = jellyfinClient.getPlaybackInfo(base, token, device.jellyfinUserId, channelId, capabilities = liveCaps, identity = identity, mediaSourceId = null)
         val source = info?.mediaSources?.firstOrNull { !it.openToken.isNullOrBlank() } ?: info?.mediaSources?.firstOrNull()
         val openToken = source?.openToken

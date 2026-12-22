@@ -311,16 +311,19 @@ so every such play from 0:00, and every seek back to 0:00, fails on a Media3 pla
 `platform_audio_decoders`, so only Media3 players take this path. On an installation with its own encoder (phase 313)
 the play is almost always served by that encoder and never reads Jellyfin's answer. Prod's log holds 60 such starts
 between 2026-12-03 and 2026-12-19: 57 on our encoder and 3 on Jellyfin's fMP4, where the copy was kept (DEB-4541
-FR-1). Those 3 were one device resuming one title on one day; the two whose end is in the log started near 1:47 and
-3:32 was reported at the stop, so they played, as the table's second row says a resume does. No start from 0:00 on
-Jellyfin's fMP4 is in that log. The failure is reached where our encoder is absent (the lab) or hands a play from
-0:00 back to Jellyfin.
+FR-1). Those 3 were one device resuming one title on one day; the two whose end is in the log resumed near 1:47 and
+stopped near 3:32, so they played, as the table's second row says a resume does. No start from 0:00 on Jellyfin's
+fMP4 is in that log. The failure is reached where our encoder is absent (the lab) or hands a play from 0:00 back to
+Jellyfin.
 
 **Amended rule.** On a device that reports `platform_audio_decoders`, the AC-3 family codecs it lacks leave the declared
 audio codecs, as before. That is all `forPlatformAudio` does. The playing track no longer turns `hls_hevc` on, so the
 negotiation for an Android app always carries the MPEG-TS transcoding profile and Jellyfin's stream has `.ts` segments.
 An H.264 picture is copied in MPEG-TS, as it was in either container. An HEVC picture on Jellyfin's stream is re-encoded
-to H.264: Jellyfin copies HEVC over HLS only in fMP4, which this player cannot start from 0:00. The sentence *"the
+to H.264: Jellyfin copies HEVC over HLS only in fMP4, which this player cannot start from 0:00. Where our encoder runs,
+that answer is a re-encode of the picture, so the play goes to our encoder (phase 313) and gets its HEVC rungs; the
+proven-path copy of DEB-4541 FR-1 no longer applies to an HEVC source on these devices, because Jellyfin's answer is no
+longer a copy. The sentence *"the
 negotiation also offers fMP4 with HEVC first, so an HEVC picture is copied, not re-encoded"* in the 2026-10-08 build
 notes is withdrawn, and the start's log line loses its `, HEVC copied in fMP4` clause.
 

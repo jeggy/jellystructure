@@ -1532,7 +1532,7 @@ class PlaybackService(
         }
         // R379 (owner, 2026-10-08) — on a device without a platform AC-3/E-AC-3 decoder those codecs leave the declared
         // list. 314's added copy is chosen against that narrowed list (an AAC copy then plays directly, no encode at all).
-        val platformAudio = forPlatformAudio(capabilities, null)
+        val platformAudio = forPlatformAudio(capabilities)
         // Phase 314 (FR-314-5) — a track jellystructure added is the same audio as its source: a device that can't decode
         // the stream that would play gets the added copy of the same language (a cast becomes a copy, not an audio
         // encode). Nothing changes for a file without one, nor for a device that decodes the original.
@@ -1541,15 +1541,15 @@ class PlaybackService(
                 .map { dev.jellystructure.filefix.JellyfinAudio(it.index, it.codec, it.language, it.title, it.isDefault) },
             wantedAudioIndex, platformAudio.audioCodecs,
         )?.also { Logger.info("playback start: device=${device.deviceId} item=$jellyfinId audio → stream $it, the added copy this device plays (314)", "tv") }
-        // R379 — then the play's own track decides: an AC-3 one it can't decode is re-encoded, its HEVC picture copied in
-        // fMP4; every use below sees the same narrowed capabilities.
+        // R379 — an AC-3 track it can't decode is re-encoded, in MPEG-TS as every other transcode for this app (DEB-10047:
+        // Jellyfin's fMP4 does not start on Media3); every use below sees the same narrowed capabilities.
         // DEB-3642 (FR-3, FR-4) — the file's own checks: an audio track that holds no packets is never asked for, and a broken header is never direct-played.
         val ghosts = ghostFactsOf(jellyfinId)
         val (pickedCaps, askedAudio) = forAudioPick(capabilities, device, itemDetail, mediaSourceId, ghosts,
             realAudioFor(jellyfinId, ghosts, copyIndex ?: wantedAudioIndex) { buildAudioTracks(itemDetail, mediaSourceId) })   // DEB-5916, DEB-6101 (FR-44)
         capabilities = pickedCaps
-        val negotiatedCaps = forPlatformAudio(capabilities, playingAudioCodec(buildAudioTracks(itemDetail), askedAudio))
-        if (negotiatedCaps !== capabilities) Logger.info("playback start: device=${device.deviceId} item=$jellyfinId no platform ${missingPlatformAudio(capabilities).joinToString("/")} decoder — those are re-encoded${if (negotiatedCaps.hlsHevc && !capabilities.hlsHevc) ", HEVC copied in fMP4" else ""} (R379)", "tv")
+        val negotiatedCaps = forPlatformAudio(capabilities)
+        if (negotiatedCaps !== capabilities) Logger.info("playback start: device=${device.deviceId} item=$jellyfinId no platform ${missingPlatformAudio(capabilities).joinToString("/")} decoder — those are re-encoded (R379)", "tv")
         // 308 (FR-308-4) — direct play only when the file fits what this device has measured its path to carry: the
         // measured budget joins Phase 177's MaxStreamingBitrate, so a file above it is transcoded (and gets the ladder).
         val measuredBps = measuredThroughputOf(device)
@@ -1711,7 +1711,7 @@ class PlaybackService(
         // not preloaded (R381's owner decision 2).
         val ghosts = ghostFactsOf(jellyfinId)   // DEB-3642 (FR-3, FR-4) — a broken header is not preloaded as a direct play either
         val (pickedCaps, askedAudio) = forAudioPick(capabilities, device, itemDetail, null, ghosts, realAudioFor(jellyfinId, ghosts, null) { buildAudioTracks(itemDetail) })   // DEB-5916, DEB-6101 (FR-44)
-        val negotiatedCaps = forPlatformAudio(pickedCaps, playingAudioCodec(buildAudioTracks(itemDetail), askedAudio))
+        val negotiatedCaps = forPlatformAudio(pickedCaps)
         val playbackInfo = jellyfinClient.getPlaybackInfo(jellyfinBase, token, device.jellyfinUserId, jellyfinId, capabilities = negotiatedCaps,
             identity = identity, audioStreamIndex = askedAudio, throughputCapBps = negotiationCap(capabilities.hlsAdaptive, takeOf(device), device.isTvApp), decodeFailed = decodeFailedOf(device),   // 309 — the start's own cap
             noDirect = ghosts.noDirect)
@@ -2756,7 +2756,7 @@ class PlaybackService(
         // R379 — narrowed first, so a burn-in on a device without a platform AC-3 decoder never copies AC-3 either.
         val ghosts = ghostFactsOf(jellyfinId)   // DEB-3642 (FR-3, FR-4)
         val askedAudio = realAudioFor(jellyfinId, ghosts, audioStreamIndex) { audio }   // a burn-in always transcodes: the asked track is carried as it is, never the default's
-        val limits = burnInLimits(capabilities?.let { forPlatformAudio(forAudioPick(it, device, itemDetail, chosenSource, ghosts, askedAudio).first, playingAudioCodec(audio, askedAudio)) })   // DEB-5916 (FR-44)
+        val limits = burnInLimits(capabilities?.let { forPlatformAudio(forAudioPick(it, device, itemDetail, chosenSource, ghosts, askedAudio).first) })   // DEB-5916 (FR-44)
         val measuredBps = measuredThroughputOf(device)   // 308 (FR-308-4)
         val take = takeOf(device)   // 309 (FR-309-1)
         val playbackInfo = jellyfinClient.getPlaybackInfo(jellyfinBase, token, device.jellyfinUserId, jellyfinId, capabilities = limits, subtitleStreamIndex = subtitleStreamIndex, identity = identity, mediaSourceId = chosenSource ?: jellyfinId, audioStreamIndex = askedAudio, throughputCapBps = negotiationCap(capabilities?.hlsAdaptive == true, take, device.isTvApp), noDirect = ghosts.noDirect)
@@ -2871,7 +2871,7 @@ class PlaybackService(
         val ghosts = ghostFactsOf(jellyfinId)   // DEB-3642 (FR-3, FR-4)
         val (capabilities, askedAudio) = forAudioPick(capabilities, device, itemDetail, chosenSource, ghosts,
             realAudioFor(jellyfinId, ghosts, audioStreamIndex) { buildAudioTracks(itemDetail, chosenSource) })   // DEB-5916, DEB-6101 (FR-44)
-        val negotiatedCaps = forPlatformAudio(capabilities, playingAudioCodec(buildAudioTracks(itemDetail), askedAudio))
+        val negotiatedCaps = forPlatformAudio(capabilities)
         val take = takeOf(device)   // 309 (FR-309-1)
         // DEB-2205 (FR-4) — a ladder that takes the place of a direct play starts within what the path measured, not at the file's own proof.
         val ladderTake = ladderTakeFor(servedByOf(device.deviceId, jellyfinId) == "direct", take, measuredBps)
