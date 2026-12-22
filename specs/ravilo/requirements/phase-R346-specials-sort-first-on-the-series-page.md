@@ -8,7 +8,7 @@ Written 2026-10-01 (dev-authored), from R343's dev review (item 2) against `main
 season a series opens on) and R84's watched counts. **Used by** R343 (*the episodes that count*). One FR (FR-R346-5)
 fixes the episode-code spelling on the viewer's screens. **Amended 2026-12-20 (DEB-6831)** with FR-R346-6 and
 FR-R346-7: a file Jellyfin does not have yet is left off the viewer's page, and its Jellyfin id is filled in within
-minutes.
+minutes. **Amended 2026-12-22 (DEB-10231)** with FR-R346-8: a file Auto-fetch places gets its row at placement.
 
 ## What happens
 
@@ -114,6 +114,20 @@ programme that airs several times a day places files between scans all day.
 - An Auto-fetch bulletin is therefore on the viewer's page about 1 to 3 minutes after it is placed (Jellyfin's
   50–60 s, then the next tick).
 
+**FR-R346-8 — A file Auto-fetch places has its row from placement** (amended 2026-12-22, DEB-10231). DEB-10231 found, on
+prod after a KVF run, that the placed file was on neither the viewer's page nor the admin's list 16 minutes later, and
+Jellyfin had it. The loop of FR-R346-7 only fills an id on an episode the store already has, and the store had no row:
+the hand-off Auto-fetch FR-6.7 promises (*handed to the single-title run every new episode gets*) rode only on Jellyfin's
+webhook, and no webhook came for that file. So the hand-off is the server's own now:
+- **At placement.** When Auto-fetch has placed a file (or replaced one) and told Jellyfin, the server runs the same
+  single-title ingest the webhook runs, on the series the file's path sits under, if the store has that series. The
+  ingest builds the episode list from the files on disk, so the row exists **before Jellyfin has the file**, with no
+  Jellyfin id. A webhook that does arrive later finds the same series and changes nothing the ingest did not.
+- **Then FR-R346-7.** The loop fills the id once Jellyfin lists the file, so the file is on the viewer's page about 1 to
+  3 minutes after placement, and in the admin's list from placement (acceptance 5).
+- **A series the store does not hold** is left for the scan, as the webhook leaves it.
+- The wire is unchanged.
+
 **Acceptance (DEB-6831):**
 1. On the `datetime` programme, a newly placed bulletin is not on the series page, and is on it within 5 minutes of
    placement. This holds on a new app and on an app installed before this change.
@@ -131,6 +145,8 @@ programme that airs several times a day places files between scans all day.
   - nothing else on the episode changes;
   - no Jellyfin request while every episode is matched;
   - one re-notice at 15 minutes, and one warning at an hour.
+- FR-R346-8: the series a placed path sits under is found (longest folder wins, a sibling folder that shares a name
+  prefix is not it, a series of another kind is not); a path under no stored series hands off nothing.
 
 ## Out of scope
 

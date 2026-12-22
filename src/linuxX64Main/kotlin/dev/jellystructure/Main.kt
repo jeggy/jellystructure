@@ -799,6 +799,7 @@ fun main(): Unit = runBlocking {
     // writes to it.
     val dirtyItemStore = dev.jellystructure.media.DirtyItemStore(db)
     val realtimeIngest = dev.jellystructure.media.RealtimeIngestService(scanner, mediaStore, jellyfinClient, configStore, artworkDownloader, rootScope, broadcaster, mediaHistory, arrRescan, sonarrEnrich, imdbClient, mediaJobQueue, db, mediaSegmentStore, dirtyItemStore)
+    autofetchWorld.ingestSeries = { realtimeIngest.enqueue(it) }   // DEB-10231 (FR-R346-8)
     // Phase 181 — the old JellyfinLibraryListener WS fallback is gone (proven live, three separate ways,
     // to never deliver a usable event on this Jellyfin version — spec §2.3); PipelineEngine's
     // sweepJellyfinLibrary() now runs from inside every RunTarget.Library pipeline run instead.

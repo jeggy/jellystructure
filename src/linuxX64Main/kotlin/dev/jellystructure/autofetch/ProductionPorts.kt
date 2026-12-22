@@ -301,6 +301,9 @@ class ProductionWorld(
     private val dataDir: String,
     private val scanRunning: () -> Boolean,
 ) : AutofetchWorld {
+    /** DEB-10231 (FR-R346-8) — runs the single-title ingest on a Jellyfin series id; set once the ingest service exists. */
+    var ingestSeries: (jellyfinSeriesId: String) -> Unit = {}
+
     override fun enabled() = configStore.current.autofetch.enabled
     override fun libraries(): List<LibraryMapping> = configStore.current.libraries
     override fun nowSec() = nowEpochSec()
@@ -350,10 +353,16 @@ class ProductionWorld(
         val k = configStore.current.apiKeys
         if (k.jellyfinUrl.isBlank() || k.jellyfinToken.isBlank()) return
         jellyfin.notifyLibraryMediaUpdated(k.jellyfinUrl.trimEnd('/'), k.jellyfinToken, jellyfinViewOf(path, configStore.current.libraries), updateType)
+        // DEB-10231 (FR-R346-8) — the episode's row comes from the single-title ingest, and it must not wait for Jellyfin's webhook.
+        if (updateType == "Created" || updateType == "Modified") {
+            PlacedFileSeries.of(path, mediaStore.allItems())?.jellyfinId?.takeIf { it.isNotBlank() }?.let { ingestSeries(it) }
+        }
     }
 
     override suspend fun history(path: String, text: String) {
-        val series = mediaStore.allItems().firstOrNull { s -> s.episodes.any { it.path == path } } ?: return
+        // A file just placed has no episode row until the ingest runs (DEB-10231), so the series is found by its folder too.
+        val all = mediaStore.allItems()
+        val series = all.firstOrNull { s -> s.episodes.any { it.path == path } } ?: PlacedFileSeries.of(path, all) ?: return
         runCatching { history.record(series.id, "autofetch", text) }
     }
 
