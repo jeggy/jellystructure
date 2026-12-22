@@ -42,33 +42,82 @@ internal object ScreenLane {
     fun trackOf(element: HTMLElement): HTMLElement? =
         (element.parentElement as? HTMLElement)?.takeIf { it.classList.contains("rail-track") }
 
-    /** Where [element] rests, in the shell's (viewport) coordinates; a target outside a page is wherever it is drawn now. */
-    fun restBox(element: HTMLElement, shell: HTMLElement): Box {
-        if (pageOf(element) != null) layoutBox(element, shell, motion = true)?.let { return it }
-        return screenBox(element)
+    /** The rail [element] is in, looking no further up than [within]. */
+    fun railOf(element: HTMLElement, within: HTMLElement): HTMLElement? {
+        var node = element.parentElement as? HTMLElement
+        while (node != null && node != within) {
+            if (node.classList.contains("rail-track")) return node
+            node = node.parentElement as? HTMLElement
+        }
+        return null
     }
+
+    /** Where [element] rests, in the shell's (viewport) coordinates; a target outside a page is wherever it is drawn now. */
+    fun restBox(element: HTMLElement, shell: HTMLElement): Box = Pass(shell).restBox(element)
 
     fun screenBox(element: HTMLElement): Box {
         val rect = element.getBoundingClientRect()
         return Box(rect.left, rect.top, rect.width, rect.height)
     }
 
-    /** [element]'s layout box up to [shell]; with [motion] the transforms the page and rails have been sent to are added. */
-    private fun layoutBox(element: HTMLElement, shell: HTMLElement, motion: Boolean): Box? {
-        var node: HTMLElement = element
-        var x = 0.0
-        var y = 0.0
-        while (node != shell) {
-            x += node.offsetLeft
-            y += node.offsetTop
-            val parent = node.offsetParent as? HTMLElement ?: return null
-            if (motion && parent != shell) {
+    /**
+     * DEB-9857: one pass of measuring. Every layout read (`offsetTop`, `offsetParent`, …) makes the engine check the whole
+     * page first, so what a key press costs is how many it makes. Walking each tile's offset parents up to the shell reads
+     * the same rail and the same page once per tile; a pass works out where an offset parent rests once and keeps it, so a
+     * tile costs its own box and nothing else.
+     *
+     * A pass is good for one read of the page: nothing may move a page or a rail, or change the layout, while it is in use.
+     * With [motion] the transforms the page and rails have been sent to are added (where things rest); without, it is the
+     * bare layout.
+     */
+    class Pass(private val shell: HTMLElement, private val motion: Boolean = true) {
+        private class Point(val x: Double, val y: Double)
+
+        private val origins = HashMap<HTMLElement, Point?>()
+        private val pages = HashMap<HTMLElement, HTMLElement?>()
+
+        /** [ScreenLane.pageOf], kept for the pass by the element's parent: the tiles of a rail share theirs. */
+        fun pageOf(element: HTMLElement): HTMLElement? {
+            if (element.classList.contains("lane-page")) return element
+            val parent = element.parentElement as? HTMLElement ?: return null
+            if (!pages.containsKey(parent)) pages[parent] = ScreenLane.pageOf(parent)
+            return pages[parent]
+        }
+
+        /** Where [element] rests, in the shell's (viewport) coordinates; a target outside a page is wherever it is drawn now. */
+        fun restBox(element: HTMLElement): Box {
+            if (pageOf(element) != null) layoutBox(element)?.let { return it }
+            return screenBox(element)
+        }
+
+        /** [element]'s layout box up to the shell; null when its offset parents do not lead there (it is not drawn). */
+        fun layoutBox(element: HTMLElement): Box? {
+            if (element == shell) return Box(0.0, 0.0, element.offsetWidth.toDouble(), element.offsetHeight.toDouble())
+            val x = element.offsetLeft
+            val y = element.offsetTop
+            val origin = origin(element.offsetParent as? HTMLElement ?: return null) ?: return null
+            return Box(x + origin.x, y + origin.y, element.offsetWidth.toDouble(), element.offsetHeight.toDouble())
+        }
+
+        /** Where what [parent] holds is measured from: its own place, and with [motion] where it has been sent. */
+        private fun origin(parent: HTMLElement): Point? {
+            if (parent == shell) return ZERO
+            if (origins.containsKey(parent)) return origins[parent]
+            var x = parent.offsetLeft.toDouble()
+            var y = parent.offsetTop.toDouble()
+            if (motion) {
                 if (parent.classList.contains("rail-track")) x += committed(parent, TX)
                 if (parent.classList.contains("lane-page")) y += committed(parent, TY)
             }
-            node = parent
+            val above = (parent.offsetParent as? HTMLElement)?.let(::origin)
+            val point = above?.let { Point(x + it.x, y + it.y) }
+            origins[parent] = point
+            return point
         }
-        return Box(x, y, element.offsetWidth.toDouble(), element.offsetHeight.toDouble())
+
+        private companion object {
+            val ZERO = Point(0.0, 0.0)
+        }
     }
 
     /**
@@ -81,7 +130,7 @@ internal object ScreenLane {
             val row = element.getAttribute("data-row")
             val onLine = (element.classList.contains("home-tile") || element.classList.contains("home-channel")) &&
                 row != "browse-row-0" && row != "search-row-0"
-            val top = if (onLine) layoutBox(element, shell, motion = false)?.top else null
+            val top = if (onLine) Pass(shell, motion = false).layoutBox(element)?.top else null
             move(page, TY, "Y", if (top == null) 0.0 else minOf(0.0, LINE_PX - top))
         }
         trackOf(element)?.let { slide(element, it) }

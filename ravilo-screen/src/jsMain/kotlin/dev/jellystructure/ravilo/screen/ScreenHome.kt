@@ -96,7 +96,8 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
         val mount = document.getElementById("shell-body") as? HTMLElement ?: return
         val shell = document.getElementById("shell") as? HTMLElement ?: return
         val focus = document.getElementById(focusId) as? HTMLElement ?: return
-        val focusBox = ScreenLane.restBox(focus, shell)
+        val pass = ScreenLane.Pass(shell)
+        val focusBox = pass.restBox(focus)
         val screenHeight = mount.clientHeight.toDouble().coerceAtLeast(1.0)
         val viewWidth = window.innerWidth.toDouble()
         val viewHeight = window.innerHeight.toDouble()
@@ -105,16 +106,38 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
         val holders = mount.getElementsByClassName("tile-art")
         val onScreen = mutableListOf<Pair<HTMLElement, Double>>()
         val nearby = mutableListOf<Pair<HTMLElement, Double>>()
+        // DEB-9857: a rail's tiles lie inside the rail's box, top to bottom, so the rail answers for them. One that rests more
+        // than a screen from focus and neither rests nor is drawn on screen has no tile to show or to keep near, and one that is
+        // not drawn on screen has no tile still sliding out: those tiles are not measured. The margin is a focused tile's grow,
+        // which is drawn outside its rail's box.
+        var rail: HTMLElement? = null
+        var railOut = false
+        var railDrawn = true
         for (index in 0 until holders.length) {
             val holder = holders.item(index) as? HTMLElement ?: continue
             if (holder.getAttribute("data-art-url") == null) continue
+            val track = ScreenLane.railOf(holder, mount)
+            if (track != rail) {
+                rail = track
+                railOut = false
+                railDrawn = true
+                val railRest = if (track != null && pass.pageOf(track) != null) pass.layoutBox(track) else null
+                if (track != null && railRest != null) {
+                    val reach = railRest.height * FOCUS_GROW + 2
+                    val drawn = ScreenLane.screenBox(track)
+                    railDrawn = drawn.bottom + reach > 0 && drawn.top - reach < viewHeight
+                    railOut = !railDrawn && !(railRest.bottom + reach > 0 && railRest.top - reach < viewHeight) &&
+                        !(railRest.top - reach <= focusBox.bottom + screenHeight && railRest.bottom + reach >= focusBox.top - screenHeight)
+                }
+            }
+            if (railOut) continue
             // Where it rests after the move, or where it is drawn now: a tile still sliding out keeps its image until it is gone.
-            val rest = ScreenLane.restBox(holder, shell)
+            val rest = pass.restBox(holder)
             val dx = rest.centerX - focusBox.centerX
             val dy = rest.centerY - focusBox.centerY
             val distance = dx * dx + dy * dy
             val near = rest.top <= focusBox.bottom + screenHeight && rest.bottom >= focusBox.top - screenHeight
-            if (showing(rest) || showing(ScreenLane.screenBox(holder))) onScreen.add(holder to distance)
+            if (showing(rest) || (railDrawn && showing(ScreenLane.screenBox(holder)))) onScreen.add(holder to distance)
             else if (near) nearby.add(holder to distance)
         }
         val selected = mutableSetOf<HTMLElement>()
@@ -255,6 +278,8 @@ internal class ScreenHome(private val serverUrl: String, private val showProgres
         fun tileId(row: Int, tile: Int) = "home-row-$row-tile-$tile"
         fun channelId(index: Int) = "home-channel-$index"
         private const val IMAGE_CAP = 60
+        /** `screen.css` draws a focused tile at 1.1: no tile is drawn further outside its rail's box than this share of the rail's height. */
+        private const val FOCUS_GROW = 0.1
         private const val LANDSCAPE_IMAGE_W = 640
     }
 }

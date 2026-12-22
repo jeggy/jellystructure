@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.screen
 
 import kotlinx.browser.document
+import org.w3c.dom.HTMLCollection
 import org.w3c.dom.HTMLElement
 
 /**
@@ -25,16 +26,22 @@ internal class ScreenFocus(
 
     fun refocus() {
         val current = route()
-        val visible = targets()
-        val target = visible.firstOrNull { it.id == current.focusId }
-            ?: visible.firstOrNull { it.id == "shell-page-target" }
-            ?: visible.firstOrNull { it.getAttribute("data-row") != "bar" && it.id != ScreenPersonProfile.MORE_ID }   // DEB-8825: a person page lands on its grid, not on *More*
-            ?: visible.firstOrNull()
+        val target = targetOf(current.focusId) ?: targets().let { visible ->
+            visible.firstOrNull { it.id == "shell-page-target" }
+                ?: visible.firstOrNull { it.getAttribute("data-row") != "bar" && it.id != ScreenPersonProfile.MORE_ID }   // DEB-8825: a person page lands on its grid, not on *More*
+                ?: visible.firstOrNull()
+        }
         if (target != null) focus(target)
     }
 
     fun focus(element: HTMLElement) {
-        for (target in targets()) target.classList.toggle("focused", target == element)
+        // DEB-9857: the ring leaves the target that had it and goes to this one; no other target on the page is read or written.
+        val marked = root().querySelectorAll(".shell-target.focused")
+        for (index in 0 until marked.length) {
+            val target = marked.item(index) as? HTMLElement ?: continue
+            if (target != element && drawn(target)) target.classList.remove("focused")
+        }
+        if (isTarget(element)) element.classList.add("focused")
         val current = route()
         current.focusId = element.id
         element.getAttribute("data-row")?.let { current.rowFocus[it] = element.id }
@@ -69,55 +76,69 @@ internal class ScreenFocus(
         onFocus(element)
     }
 
+    /**
+     * DEB-9857: a press measures the targets it can land on, not every target of the page. Left and Right stay in the row, so
+     * only the row is measured. Up and Down measure each rail's box first, and a rail's tiles only when that box says one of
+     * them can be in the nearest band; a Home of forty rows costs a press what a Home of four does. The pick is the one the
+     * rules below always made.
+     */
     fun move(dx: Int, dy: Int) {
-        val all = targets()
-        val current = all.firstOrNull { it.id == route().focusId } ?: return
+        val current = targetOf(route().focusId) ?: return
         val shell = root()
-        val from = ScreenLane.restBox(current, shell)
+        val pass = ScreenLane.Pass(shell)
+        val from = pass.restBox(current)
         val fx = from.centerX
         val fy = from.centerY
         val currentRow = current.getAttribute("data-row")
-        val directional = all.filter { candidate ->
-            if (candidate == current) return@filter false
-            val rect = ScreenLane.restBox(candidate, shell)
-            val x = rect.centerX - fx
-            val y = rect.centerY - fy
-            // Up/Down leaves the row: a neighbour whose centre is only a pixel or two lower (cast faces whose labels differ in height)
-            // is the same row, not the one below (DEB-5649).
-            (dx == 0 || x * dx > 0) && (dy == 0 || y * dy > BAND_TOLERANCE_PX)
-        }
-        // The row above rests partly under the bar (FR-39), so its centre can sit higher than the bar's: inside a page, the page's own
-        // targets are visited before the bar is.
-        val page = pageOf(current)
-        val inPage = if (page != null && dy != 0) directional.filter { pageOf(it) == page } else directional
-        val reachable = inPage.ifEmpty { directional }
-        val candidates = if (dx != 0) directional.filter { it.getAttribute("data-row") == currentRow } else nearestBand(reachable, fy)
+        val nodes = shell.getElementsByClassName("shell-target")
+        // Up/Down leaves the row: a neighbour whose centre is only a pixel or two lower (cast faces whose labels differ in height)
+        // is the same row, not the one below (DEB-5649).
+        fun directional(rect: ScreenLane.Box) = rect.width > 0 && rect.height > 0 &&
+            (dx == 0 || (rect.centerX - fx) * dx > 0) && (dy == 0 || (rect.centerY - fy) * dy > BAND_TOLERANCE_PX)
         val rows = route().rowFocus
         // DEB-9858 (FR-66): a grid's rows are one lattice, so Up/Down inside it keeps the column: a row's remembered tile is a rail's rule.
         val grid = gridOf(current)
         // DEB-6551 (DEB-5640, FR-53): "Up returns to the tile above it" — a tile and its toggle are twins, so Up/Down between the two rows goes to
         // the twin itself, never to whichever tile the distance happens to favour.
         if (dy != 0 && dx == 0) {
-            val twin = current.getAttribute("data-twin")
-            directional.firstOrNull { it.id == twin }?.let {
+            current.getAttribute("data-twin")?.let(::targetOf)?.takeIf { it != current && directional(pass.restBox(it)) }?.let {
                 focus(it)
                 return
             }
         }
-        if (dy > 0 && dx == 0 && (currentRow == "bar" || currentRow == "heroes")) firstRowTarget(all, candidates, fy, rows)?.let {
+        val candidates = if (dx != 0) {
+            val row = mutableListOf<Reach>()
+            for (index in 0 until nodes.length) {
+                val candidate = nodes.item(index) as? HTMLElement ?: continue
+                if (candidate == current || candidate.getAttribute("data-row") != currentRow) continue
+                val rect = pass.restBox(candidate)
+                if (directional(rect)) row.add(Reach(candidate, index, rect))
+            }
+            row
+        } else nearestBand(current, nodes, pass, fy, dy, ::directional)
+        if (dy > 0 && dx == 0 && (currentRow == "bar" || currentRow == "heroes")) firstRowTarget(nodes, candidates, fy, rows)?.let {
             focus(it)
             return
         }
         candidates.minByOrNull { candidate ->
-            val rect = ScreenLane.restBox(candidate, shell)
+            val rect = candidate.rect
             val x = rect.centerX - fx
             val y = rect.centerY - fy
-            val row = candidate.getAttribute("data-row")
-            val enters = row != null && rows[row] == candidate.id && (grid == null || gridOf(candidate) != grid)
+            val row = candidate.element.getAttribute("data-row")
+            val enters = row != null && rows[row] == candidate.element.id && (grid == null || gridOf(candidate.element) != grid)
             val rowBonus = if (dy != 0 && row != null && row != currentRow && enters) -10000.0 else 0.0
             val distance = if (dx != 0) kotlin.math.abs(x) + kotlin.math.abs(y) * 2 else kotlin.math.abs(y) + kotlin.math.abs(x) * 2
             distance + rowBonus
-        }?.let(::focus)
+        }?.element?.let(::focus)
+    }
+
+    /** A target a press can land on: where it rests, and its place among the page's targets (ties go to the earlier one). */
+    private class Reach(val element: HTMLElement, val index: Int, val rect: ScreenLane.Box)
+
+    /** A rail of a page: its tiles are measured only if its own box says one of them can be in the band. */
+    private class Rail(val track: HTMLElement, val nearest: Double, val inPage: Boolean) {
+        val members = mutableListOf<Pair<HTMLElement, Int>>()
+        var reached: List<Reach>? = null
     }
 
     /**
@@ -125,18 +146,20 @@ internal class ScreenFocus(
      * leftmost one (Android TV's `firstRowFR` with `focusRestorer`), never the tile nearest across.
      */
     private fun firstRowTarget(
-        all: List<HTMLElement>,
-        band: List<HTMLElement>,
+        nodes: HTMLCollection,
+        band: List<Reach>,
         fy: Double,
         remembered: Map<String, String>,
     ): HTMLElement? {
-        val nearest = band.minByOrNull { element ->
-            kotlin.math.abs(ScreenLane.restBox(element, root()).centerY - fy)
-        } ?: return null
+        val nearest = band.minByOrNull { kotlin.math.abs(it.rect.centerY - fy) }?.element ?: return null
         if (!nearest.id.startsWith("home-")) return null
         val row = nearest.getAttribute("data-row") ?: return null
-        val members = all.filter { it.getAttribute("data-row") == row }
-        return members.firstOrNull { it.id == remembered[row] } ?: members.firstOrNull()
+        remembered[row]?.let(::targetOf)?.takeIf { it.getAttribute("data-row") == row }?.let { return it }
+        for (index in 0 until nodes.length) {
+            val member = nodes.item(index) as? HTMLElement ?: continue
+            if (member.getAttribute("data-row") == row && drawn(member)) return member
+        }
+        return null
     }
 
     /**
@@ -144,26 +167,92 @@ internal class ScreenFocus(
      * the sideways gap double, so a short Continue Watching rail far from the focused avatar lost to a long rail below it
      * and the row was skipped. The band is the targets sharing the nearest vertical centre; the pick within it is the
      * remembered tile, else the nearest across.
+     *
+     * The row above rests partly under the bar (FR-39), so its centre can sit higher than the bar's: inside a page, the page's own
+     * targets are visited before the bar is.
+     *
+     * DEB-9857: a rail's tiles lie inside the rail's box, top to bottom, so that box bounds how near any of them can be. The
+     * rails are taken nearest first and the search stops at the first one that cannot reach the band, which leaves the rails
+     * beyond it unmeasured. A target outside a rail is measured as itself.
      */
-    private fun nearestBand(directional: List<HTMLElement>, fy: Double): List<HTMLElement> {
-        fun gap(element: HTMLElement): Double {
-            return kotlin.math.abs(ScreenLane.restBox(element, root()).centerY - fy)
+    private fun nearestBand(
+        current: HTMLElement,
+        nodes: HTMLCollection,
+        pass: ScreenLane.Pass,
+        fy: Double,
+        dy: Int,
+        directional: (ScreenLane.Box) -> Boolean,
+    ): List<Reach> {
+        // The page Up and Down stay inside: a lane page, or Settings (DEB-9859), whose rows above the focused one can rest under the bar too.
+        val settings = root().querySelector("#shell-body.settings") as? HTMLElement
+        fun pageOf(element: HTMLElement) = pass.pageOf(element) ?: settings?.takeIf { it.contains(element) }
+        val page = pageOf(current)
+        val alone = mutableListOf<Pair<Reach, Boolean>>()
+        val rails = mutableListOf<Rail>()
+        var rail: Rail? = null
+        for (index in 0 until nodes.length) {
+            val candidate = nodes.item(index) as? HTMLElement ?: continue
+            if (candidate == current) continue
+            val track = ScreenLane.trackOf(candidate)
+            if (track != null && track == rail?.track) {
+                rail?.members?.add(candidate to index)
+                continue
+            }
+            // Only a rail of a page rests by its layout; one on a title's page is wherever it is drawn, tile by tile.
+            val box = if (track != null && pass.pageOf(track) != null) pass.layoutBox(track) else null
+            if (track != null && box != null) {
+                // The nearest a tile's centre can be on the way of the press; a rail wholly behind it has no tile to offer.
+                val near = if (dy > 0) box.top - ROUNDING_PX - fy else fy - box.bottom - ROUNDING_PX
+                val far = if (dy > 0) box.bottom + ROUNDING_PX - fy else fy - box.top + ROUNDING_PX
+                rail = Rail(track, if (far > BAND_TOLERANCE_PX) maxOf(near, BAND_TOLERANCE_PX) else Double.POSITIVE_INFINITY,
+                    page == null || pass.pageOf(track) == page)
+                rail.members.add(candidate to index)
+                rails.add(rail)
+            } else {
+                rail = null
+                val rect = pass.restBox(candidate)
+                if (directional(rect)) alone.add(Reach(candidate, index, rect) to (page == null || pageOf(candidate) == page))
+            }
         }
-        val nearest = directional.minOfOrNull(::gap) ?: return directional
-        return directional.filter { gap(it) <= nearest + BAND_TOLERANCE_PX }
+        rails.sortBy { it.nearest }
+        fun gap(reach: Reach) = kotlin.math.abs(reach.rect.centerY - fy)
+        fun band(inPageOnly: Boolean): List<Reach> {
+            val found = alone.filter { !inPageOnly || it.second }.map { it.first }.toMutableList()
+            var nearest = found.minOfOrNull(::gap) ?: Double.POSITIVE_INFINITY
+            for (next in rails) {
+                if (next.nearest == Double.POSITIVE_INFINITY || next.nearest > nearest + BAND_TOLERANCE_PX) break
+                if (inPageOnly && !next.inPage) continue
+                val reached = next.reached ?: next.members.mapNotNull { (member, index) ->
+                    pass.restBox(member).takeIf(directional)?.let { Reach(member, index, it) }
+                }.also { next.reached = it }
+                found.addAll(reached)
+                reached.minOfOrNull(::gap)?.let { nearest = minOf(nearest, it) }
+            }
+            return found.filter { gap(it) <= nearest + BAND_TOLERANCE_PX }.sortedBy { it.index }
+        }
+        return (if (page != null) band(inPageOnly = true) else emptyList()).ifEmpty { band(inPageOnly = false) }
     }
 
-    /** The page Up and Down stay inside: a lane page, or Settings (DEB-9859), whose rows above the focused one can rest under the bar too. */
-    private fun pageOf(element: HTMLElement): HTMLElement? = ScreenLane.pageOf(element)
-        ?: (root().querySelector("#shell-body.settings") as? HTMLElement)?.takeIf { it.contains(element) }
+    /** The target with [id], if it is one of this shell's and is drawn: what [targets] would hold, without measuring the others. */
+    private fun targetOf(id: String): HTMLElement? {
+        val found = document.getElementById(id) as? HTMLElement ?: return null
+        if (isTarget(found)) return found
+        return targets().firstOrNull { it.id == id }   // the id is on something else too, and that one is not the target on screen
+    }
+
+    private fun isTarget(element: HTMLElement) = element.classList.contains("shell-target") && root().contains(element) && drawn(element)
+
+    private fun drawn(element: HTMLElement): Boolean {
+        val rect = element.getBoundingClientRect()
+        return rect.width > 0 && rect.height > 0
+    }
 
     private fun targets(): List<HTMLElement> {
         val nodes = root().getElementsByClassName("shell-target")
         val result = mutableListOf<HTMLElement>()
         for (index in 0 until nodes.length) {
             val element = nodes.item(index) as? HTMLElement ?: continue
-            val rect = element.getBoundingClientRect()
-            if (rect.width > 0 && rect.height > 0) result.add(element)
+            if (drawn(element)) result.add(element)
         }
         return result
     }
@@ -173,5 +262,7 @@ internal class ScreenFocus(
 
     private companion object {
         const val BAND_TOLERANCE_PX = 24.0
+        /** Layout offsets are whole pixels, so a tile's box can read a pixel outside its rail's. */
+        const val ROUNDING_PX = 2.0
     }
 }
