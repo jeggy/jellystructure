@@ -193,6 +193,16 @@ out.*
   otherwise at least 2. The cap is 12 rows per template, the rows with the most titles first, ties by name. In a pool,
   every qualifying row is a candidate, uncapped.
 
+**Amended with the build, 2026-12-22 (DEB-9690).** Three things the bullets above left open, as built:
+- **A person row's *See all* can hold more than the row.** The `cast_crew` condition finds a person anywhere in a
+  title's cast and crew, so a director's *See all* also lists a matching title they only act in, and an actor's lists
+  one where they are billed sixth or later. The row keeps the cut above. Its `seedTotalCount` is what the seed
+  returns, so the *See all* tile and the page it opens agree. A theme row's *See all* is exactly the row.
+- **Two named themes that give one key** (`time travel` and `time-travel`) serve one row: the first one named.
+- **The editor shows the server's answer.** The row editor's *Serve as* control offers the four splits, and its
+  Matches panel asks `POST /api/media/split-rows` (admin session; the row's matches, the split, the pool floor) for the
+  rows the feed would build, from the same code. A `franchise` split is unchanged: uncapped, as it shipped.
+
 **FR-9 — A yearly window.** `RowConfig.window: RowWindow?` with `from` and `to` as `MM-DD` strings (`@SerialName`
 `"window"`, `"from"`, `"to"`). Absent means always. The row is served only when FR-1's local date falls between them,
 inclusive. A window whose `from` is after its `to` wraps the new year (`12-15` → `01-06`). `02-29` is accepted and

@@ -1016,7 +1016,9 @@ private fun wbRefreshPreview() {
                 pageNo++
             }
             wbOrderSetFilmsPossible(wbEffectiveInclude().let { it != null && it != "series" && it != "musicvideos" })   // DEB-2837 (FR-6.6)
-            wbOrderSetMatches(all); return@launch
+            // DEB-9684 (FR-8) — a row split by theme or person is previewed from the server's own answer over the same matches.
+            val listKind = wbEffectiveInclude().let { when (it) { "movies" -> MediaKind.MOVIE; "series" -> MediaKind.TV_SHOW; "musicvideos" -> MediaKind.MUSIC_VIDEO; else -> null } }
+            wbOrderSetMatches(all, rootTree) { split, floor -> MediaApi.splitRows(split, fullTree, rootTree, listKind, wbViewer, floor) }; return@launch
         }
         val eff = wbEffectiveInclude()
         val page = if (eff == null) null else countMatching(fullTree, eff, viewer = wbViewer, pageSize = 18)

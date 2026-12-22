@@ -36,7 +36,9 @@ import dev.jellystructure.shared.tv.RowConfig
 import dev.jellystructure.shared.tv.RowKind
 import dev.jellystructure.shared.tv.DEFAULT_MIN_VOTES
 import dev.jellystructure.shared.tv.RowOrder
+import dev.jellystructure.shared.tv.RowPool
 import dev.jellystructure.shared.tv.RowRotation
+import dev.jellystructure.shared.tv.RowSplit
 import dev.jellystructure.shared.tv.effectiveQuery
 import dev.jellystructure.shared.tv.isLive
 import dev.jellystructure.shared.tv.CardPlayState
@@ -681,7 +683,7 @@ class HomeFeedService(
                     // DEB-9684 (FR-11) — the pool's picks are placed together at its lowest-`order` member; the other members take no position.
                     else if (poolsPlaced.add(pool.id)) {
                         val members = enabledRows.filter { it.pool == pool.id && (it.kind == RowKind.GENRE || it.kind == RowKind.CUSTOM) }
-                        val candidates = members.flatMap { buildFilterRows(it, all, ctx, channelFilter) }
+                        val candidates = members.flatMap { buildFilterRows(it, all, ctx, channelFilter, pool) }   // FR-8 — a split member's rows qualify by the pool's floor
                             .filter { (it.seedTotalCount ?: it.items.size) >= pool.minTitles }
                         result.addAll(RowRotation.poolPick(candidates, { it.id }, ctx.userId, pool, ctx.rotationDays, ctx.day.number))
                     }
@@ -820,7 +822,7 @@ class HomeFeedService(
      *  R187: also populates [Row.seedQuery]/[Row.seedMediaKind]/[Row.seedTotalCount] for the "→ See all"
      *  browse page — the total is the pre-[ROW_ITEM_LIMIT] match count, not `cards.size`, so a genuinely
      *  truncated row's tile shows the real number, not the 30-item cap. */
-    private fun buildFilterRows(rowCfg: RowConfig, all: List<MediaItem>, ctx: FeedCtx, channelFilter: ChannelConfig? = null): List<Row> = when (rowCfg.kind) {
+    private fun buildFilterRows(rowCfg: RowConfig, all: List<MediaItem>, ctx: FeedCtx, channelFilter: ChannelConfig? = null, pool: RowPool? = null): List<Row> = when (rowCfg.kind) {
         RowKind.GENRE -> {
             val matched = all.filter { matchesConfiguredRow(it, rowCfg, ctx, configStore.current.metadata.ageRatingCascade) }
             val cards = matched
@@ -841,7 +843,7 @@ class HomeFeedService(
                 val seed = withChannelSeed(channelFilter, ConditionGroup(QueryJoin.AND, children = listOf(
                     Condition(facet = "genre", op = "is_any_of", values = matchedGenreValues),
                 )))
-                if (rowCfg.splitBy == RowOrder.SPLIT_FRANCHISE) franchiseRows(rowCfg, matched, seed, rowCfg.mediaKind ?: channelFilter?.mediaKind)
+                if (rowCfg.splitBy in RowOrder.SPLITS) splitRows(rowCfg, matched, seed, rowCfg.mediaKind ?: channelFilter?.mediaKind, ctx, pool)
                 else listOf(Row(rowCfg.id, rowCfg.title ?: "Genre", RowKind.GENRE, cards, seedQuery = seed, seedMediaKind = rowCfg.mediaKind ?: channelFilter?.mediaKind, seedTotalCount = matched.size, sortBy = rowCfg.sort?.by, sortDescending = rowCfg.sort?.descending))
             }
         }
@@ -856,8 +858,8 @@ class HomeFeedService(
             if (ctx.playstate == null && query.usesPlayed()) return emptyList()
             val filtered = all.filter { matchesConfiguredRow(it, rowCfg, ctx, configStore.current.metadata.ageRatingCascade, resolvedQuery = query) }
             val seed = withChannelSeed(channelFilter, query)
-            // DEB-2837 (FR-6) — a split template serves one row per franchise instead of itself (and ignores sort and pins, FR-6.4).
-            if (rowCfg.splitBy == RowOrder.SPLIT_FRANCHISE) franchiseRows(rowCfg, filtered, seed, rowCfg.mediaKind ?: channelFilter?.mediaKind)
+            // DEB-2837 (FR-6), DEB-9684 (FR-8) — a split template serves one row per franchise, theme or person instead of itself.
+            if (rowCfg.splitBy in RowOrder.SPLITS) splitRows(rowCfg, filtered, seed, rowCfg.mediaKind ?: channelFilter?.mediaKind, ctx, pool)
             else {
                 val cards = filtered
                     .let { orderRow(it, rowCfg, ctx) }
@@ -873,6 +875,27 @@ class HomeFeedService(
         else -> emptyList()
     }
 
+    /** DEB-9684 (FR-8) — the rows a split template serves instead of itself. A franchise split is [franchiseRows]. A theme
+     *  or person split gives one plain CUSTOM row per [SplitRows.SplitRow], with the id `<template>~<split>-<key>` (the same
+     *  every day), the template's title with `{name}` filled in, its titles in the template's sort (`rotating` is seeded on
+     *  the row's own id; pins are ignored) and the template's seed ANDed with that theme or person. [pool] is the pool the
+     *  template is in: its floor then decides which rows qualify, and every one of them is a candidate for the pool's pick. */
+    private fun splitRows(rowCfg: RowConfig, matched: List<MediaItem>, seed: ConditionGroup, seedMediaKind: String?, ctx: FeedCtx, pool: RowPool?): List<Row> {
+        val split = rowCfg.splitBy ?: return emptyList()
+        if (split == RowOrder.SPLIT_FRANCHISE) return franchiseRows(rowCfg, matched, seed, seedMediaKind)
+        return SplitRows.of(split, matched, RowSplit.themes(rowCfg.effectiveQuery()), pool?.minTitles).mapNotNull { g ->
+            val id = RowSplit.rowId(rowCfg.id, split, g.key)
+            val cards = orderRow(g.items, rowCfg.copy(id = id, pinned = emptyList()), ctx).mapNotNull { it.toMediaCardOrNull() }.distinctBy { it.id }
+            if (cards.isEmpty()) return@mapNotNull null
+            Row(
+                id, RowSplit.title(rowCfg.title, g.name), RowKind.CUSTOM, cards,
+                seedQuery = ConditionGroup(QueryJoin.AND, children = listOf(seed, g.seed)),
+                seedMediaKind = seedMediaKind, seedTotalCount = g.total,
+                sortBy = rowCfg.sort?.by, sortDescending = rowCfg.sort?.descending,
+            )
+        }
+    }
+
     /** DEB-2837 (FR-6.2) — the rows a split template serves: its [matched] titles grouped by franchise, one plain
      *  CUSTOM row for each franchise of at least two titles, the franchise with the most recently added title first
      *  (ties by display name). Each row's titles are in release order, capped by the template's limit, and its seed
@@ -883,7 +906,7 @@ class HomeFeedService(
             val cards = f.films.take(limit).mapNotNull { it.toMediaCardOrNull() }.distinctBy { it.id }
             if (cards.isEmpty()) return@mapNotNull null
             Row(
-                "${rowCfg.id}~franchise-${f.id}", f.name, RowKind.CUSTOM, cards,
+                "${rowCfg.id}~franchise-${f.id}", RowSplit.title(rowCfg.title, f.name), RowKind.CUSTOM, cards,   // DEB-9684 (FR-8) — `{name}` in the template's title
                 seedQuery = ConditionGroup(QueryJoin.AND, children = listOf(seed, Condition(facet = "franchise", op = "is_any_of", values = listOf(f.id)))),
                 seedMediaKind = seedMediaKind, seedTotalCount = f.films.size,
                 sortBy = "year", sortDescending = false,

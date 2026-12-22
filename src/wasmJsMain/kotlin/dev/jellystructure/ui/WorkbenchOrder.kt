@@ -1,16 +1,19 @@
 package dev.jellystructure.ui
 
 import dev.jellystructure.api.MediaApi
+import dev.jellystructure.api.SplitRowPreview
 import dev.jellystructure.model.sizeBytes
 import dev.jellystructure.model.MediaItem
 import dev.jellystructure.model.franchisesOf
 import dev.jellystructure.model.ratingScore
 import dev.jellystructure.model.recencyKey
+import dev.jellystructure.shared.tv.ConditionGroup
 import dev.jellystructure.shared.tv.DEFAULT_MIN_VOTES
 import dev.jellystructure.shared.tv.RowConfig
 import dev.jellystructure.shared.tv.RowOrder
 import dev.jellystructure.shared.tv.RowPool
 import dev.jellystructure.shared.tv.RowSort
+import dev.jellystructure.shared.tv.RowSplit
 import dev.jellystructure.shared.tv.RowWindow
 import kotlinx.browser.document
 import kotlinx.browser.window
@@ -41,7 +44,7 @@ private var ordMatches: List<MediaItem> = emptyList()
 private var ordScopeName: String? = null          // the collection this row lives in, for the stale-pin note
 private var ordSearch = ""
 private var ordDragId: String? = null
-private var ordSplit = false                      // DEB-2837 (FR-6.6) — "One row per franchise"
+private var ordSplit: String? = null              // DEB-2837 (FR-6.6), DEB-9684 (FR-8) — RowConfig.splitBy: one row per franchise, theme, director or actor
 private var ordFilmsPossible = true               // the row's Include (with the collection's) can hold films
 private var ordScope: CoroutineScope? = null
 // DEB-9684 (FR-9, FR-11) — Home rows only: the pools on offer (null = a collection's row, which offers neither), the row's pool and its yearly window.
@@ -50,6 +53,14 @@ private var ordPool: String? = null
 private var ordFrom = ""
 private var ordTo = ""
 private var ordRotationDays = 3
+// DEB-9684 (FR-8) — a row split by theme or person: the row's title and own tree, and the rows the SERVER says it would
+// serve. [ordSplitAsked] is what that answer was asked for (split, pool floor, match set); a change asks again.
+private var ordTitle: String? = null
+private var ordRowTree = ConditionGroup()
+private var ordSplitRows: List<SplitRowPreview>? = null
+private var ordSplitAsked: String? = null
+private var ordMatchGen = 0
+private var ordAskSplit: (suspend (split: String, floor: Int?) -> List<SplitRowPreview>?)? = null
 // DEB-6225 (FR-225-9) — what a stale pin is: its catalogue entry by id, null = gone from the library altogether.
 // A stale pin is by definition not among [ordMatches], so the editor asks the catalogue once per id (the media
 // route takes a Jellyfin id) and a re-render never asks again.
@@ -57,6 +68,10 @@ private val ordStaleItems = mutableMapOf<String, MediaItem?>()
 private val ordStaleAsked = mutableSetOf<String>()
 
 private fun idOf(m: MediaItem) = m.jellyfinId ?: m.id
+private fun splitFranchise() = ordSplit == RowOrder.SPLIT_FRANCHISE
+/** A split by theme or person, which keeps the row's sort (FR-8); a franchise split is always in release order. */
+private fun splitNamed() = ordSplit != null && !splitFranchise()
+private fun poolFloor(): Int? = ordPool?.let { id -> ordPools?.firstOrNull { it.id == id }?.minTitles }
 /** DEB-9684 (FR-12) — the keys on offer: `rotating` is for Home rows, and the server rejects it on a collection's row. */
 private fun keysOnOffer() = RowOrder.KEYS.filter { it != RowOrder.SORT_ROTATING || ordScopeName == null }
 private fun words() = RowOrder.directionWords(ordBy, ordDesc, ordRotationDays)
@@ -73,12 +88,14 @@ internal fun wbOrderOpen(row: RowConfig?, collectionName: String?, scope: Corout
     ordHand = ordPins.isNotEmpty()
     ordLimit = RowOrder.effectiveLimit(row?.limit)
     ordMatches = emptyList(); ordScopeName = collectionName; ordSearch = ""
-    ordSplit = row?.splitBy == RowOrder.SPLIT_FRANCHISE; ordFilmsPossible = true
+    ordSplit = row?.splitBy?.takeIf { it in RowOrder.SPLITS }; ordFilmsPossible = true
+    if (splitNamed()) ordHand = false   // FR-8 — hand-picks are ignored
+    ordTitle = row?.title; ordRowTree = ConditionGroup(); ordSplitRows = null; ordSplitAsked = null; ordAskSplit = null
 }
 
-/** DEB-2837 (FR-6.6) — the switch is on offer only while the row can contain films; an Include of Series or
+/** DEB-2837 (FR-6.6) — the franchise split is on offer only while the row can contain films; an Include of Series or
  *  Music videos switches it off, since such a row would serve nothing. */
-internal fun wbOrderSetFilmsPossible(possible: Boolean) { ordFilmsPossible = possible; if (!possible) ordSplit = false }
+internal fun wbOrderSetFilmsPossible(possible: Boolean) { ordFilmsPossible = possible; if (!possible && splitFranchise()) ordSplit = null }
 
 internal fun wbOrderActive() = ordActive
 
@@ -88,12 +105,18 @@ fun workbenchOrderResult(): WbOrderResult {
     // DEB-2837 (FR-6.4) — a split row is always in release order: no sort and no hand-picks are saved for it.
     val window = if (ordPools == null || (ordFrom.isBlank() && ordTo.isBlank())) null else RowWindow(ordFrom.trim(), ordTo.trim())
     val pool = ordPool.takeIf { ordPools != null }
-    if (ordSplit) return WbOrderResult(null, emptyList(), ordLimit.takeIf { it != RowOrder.DEFAULT_LIMIT }, RowOrder.SPLIT_FRANCHISE, pool, window)
+    if (splitFranchise()) return WbOrderResult(null, emptyList(), ordLimit.takeIf { it != RowOrder.DEFAULT_LIMIT }, RowOrder.SPLIT_FRANCHISE, pool, window)
     val sort = RowSort(ordBy, ordDesc).takeIf { it != RowSort() }
-    return WbOrderResult(sort, if (ordHand) ordPins.toList() else emptyList(), ordLimit.takeIf { it != RowOrder.DEFAULT_LIMIT }, null, pool, window)
+    // DEB-9684 (FR-8) — a row split by theme or person keeps its sort; its hand-picks are ignored, so none are saved.
+    return WbOrderResult(sort, if (ordHand && ordSplit == null) ordPins.toList() else emptyList(), ordLimit.takeIf { it != RowOrder.DEFAULT_LIMIT }, ordSplit, pool, window)
 }
 
-internal fun wbOrderSetMatches(items: List<MediaItem>) { ordMatches = items; wbOrderRender() }
+/** [rowTree] is the row's own tree (a theme split reads its themes from it) and [askSplit] asks the server which rows a
+ *  split by theme or person would serve from these matches (DEB-9684, FR-8). */
+internal fun wbOrderSetMatches(items: List<MediaItem>, rowTree: ConditionGroup = ConditionGroup(), askSplit: (suspend (split: String, floor: Int?) -> List<SplitRowPreview>?)? = null) {
+    ordMatches = items; ordRowTree = rowTree; ordAskSplit = askSplit; ordMatchGen++
+    wbOrderRender()
+}
 
 private fun ordered(): List<MediaItem> = RowOrder.resolveAll(
     ordMatches, RowSort(ordBy, ordDesc), if (ordHand) ordPins else emptyList(),
@@ -157,7 +180,7 @@ internal fun wbOrderRender() {
         if (!extraHand) append("""<span class="${if (ordHand) "on" else ""}" data-$sel="hand">Hand-picked first</span>""")
         append("</span>")
     }
-    val strip = if (ordSplit || !ordHand) "" else buildString {
+    val strip = if (ordSplit != null || !ordHand) "" else buildString {
         append("""<div class="wbo-strip" id="wbo-strip"><div class="wbo-zone" data-zone="pins">""")
         ordPins.forEachIndexed { i, id ->
             val m = byId[id]
@@ -186,7 +209,19 @@ internal fun wbOrderRender() {
         append("""<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><span class="tiny muted">Then the rest by</span>${seg("rest", true)}<button class="btn sm ghost" id="wbo-dir2" type="button">${words()}</button></div>""")
         for (id in stale) staleNote(id)?.let { append(it) }
     }
-    val splitSwitch = if (!ordFilmsPossible) "" else """<label class="wbo-split"><input type="checkbox" id="wbo-split"${if (ordSplit) " checked" else ""}> <b>One row per franchise</b> <span class="tiny muted">Each film series gets its own row, in release order.</span></label>"""
+    // DEB-2837 (FR-6.6), DEB-9684 (FR-8) — one row, or one row per franchise (only while the row can hold films), theme, director or actor.
+    val splitSwitch = run {
+        val offered = listOf(null) + RowOrder.SPLITS.filter { it != RowOrder.SPLIT_FRANCHISE || ordFilmsPossible }
+        val opts = offered.joinToString("") { v -> """<option value="${v.orEmpty()}"${if (ordSplit == v) " selected" else ""}>${if (v == null) "One row" else "One row per ${RowSplit.word(v)}"}</option>""" }
+        val hint = when (ordSplit) {
+            null -> ""
+            RowOrder.SPLIT_FRANCHISE -> "Each film series gets its own row, in release order."
+            RowOrder.SPLIT_KEYWORD -> "Each theme this row's Theme condition names gets its own row. Put {name} in the row's title for the theme."
+            RowOrder.SPLIT_DIRECTOR -> "Each director gets a row. Put {name} in the row's title: Directed by {name}."
+            else -> "Each of a title's first ${RowSplit.ACTOR_BILLING} billed actors gets a row. Put {name} in the row's title: Starring {name}."
+        }
+        """<div class="wbo-split"><b>Serve as</b> <select id="wbo-split">$opts</select> <span class="tiny muted">$hint</span></div>"""
+    }
     // DEB-9684 (FR-9, FR-11) — Home rows only: which pool the row rotates in, and the dates it shows between each year.
     val rotation = ordPools?.let { pools ->
         val opts = """<option value=""${if (ordPool == null) " selected" else ""}>none</option>""" + pools.joinToString("") { """<option value="${it.id.esc()}"${if (ordPool == it.id) " selected" else ""}>${it.name.ifBlank { it.id }.esc()}</option>""" }
@@ -198,8 +233,8 @@ internal fun wbOrderRender() {
         $rotation
         $splitSwitch
         <div class="wbo-head"><b>Order</b>
-          ${if (ordSplit) """<span class="tiny muted">Each franchise in release order, newest franchise first</span>""" else seg("by", false)}
-          ${if (ordHand || ordSplit || ordBy == RowOrder.SORT_ROTATING) "" else """<button class="btn sm ghost" id="wbo-dir" type="button">${words()}</button>"""}
+          ${if (splitFranchise()) """<span class="tiny muted">Each franchise in release order, newest franchise first</span>""" else if (splitNamed()) seg("rest", true) else seg("by", false)}
+          ${if (ordHand || splitFranchise() || ordBy == RowOrder.SORT_ROTATING) "" else """<button class="btn sm ghost" id="wbo-dir" type="button">${words()}</button>"""}
           <span class="spacer"></span>
           <span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap"><span class="tiny muted">Show</span><span class="wbo-step"><b id="wbo-dec" class="${if (ordLimit <= maxOf(RowOrder.MIN_LIMIT, ordPins.size)) "off" else ""}">−</b><span id="wbo-limit">$ordLimit</span><b id="wbo-inc" class="${if (ordLimit >= RowOrder.DEFAULT_LIMIT) "off" else ""}">+</b></span><span class="tiny muted">titles</span></span>
         </div>
@@ -215,7 +250,8 @@ internal fun wbOrderRender() {
  *  dashed edge past the limit; the count line says where the limit falls. */
 private fun wbOrderRenderPreview() {
     val prev = document.getElementById("wb-preview") as? HTMLElement ?: return
-    if (ordSplit) { wbOrderRenderFranchises(prev); return }
+    if (splitFranchise()) { wbOrderRenderFranchises(prev); return }
+    if (splitNamed()) { wbOrderRenderSplitRows(prev); return }
     val list = ordered()
     val numbered = ordHand || RowSort(ordBy, ordDesc) != RowSort() || ordLimit != RowOrder.DEFAULT_LIMIT
     prev.innerHTML = list.take(60).mapIndexed { i, m ->
@@ -239,6 +275,40 @@ private fun wbOrderRenderFranchises(prev: HTMLElement) {
         if (franchises.isEmpty()) "<b>No franchise of two or more films</b>" else "<b>${franchises.size} franchise${if (franchises.size == 1) "" else "s"}</b>"
 }
 
+/** DEB-9684 (FR-8) — the Matches panel of a row split by theme or person: the rows the server says it would serve from
+ *  these matches (asked once per split, pool floor and match set), each with its title and its titles in the row's order. */
+private fun wbOrderRenderSplitRows(prev: HTMLElement) {
+    val split = ordSplit ?: return
+    val count = document.getElementById("wb-count") as? HTMLElement
+    if (split == RowOrder.SPLIT_KEYWORD && RowSplit.themes(ordRowTree).isEmpty()) {
+        prev.innerHTML = ""; count?.innerHTML = "<b>${RowSplit.KEYWORD_PROBLEM.esc()}</b>"; return
+    }
+    val floor = poolFloor()
+    val asked = "$split|$floor|$ordMatchGen"
+    if (ordSplitAsked != asked) {
+        ordSplitAsked = asked; ordSplitRows = null
+        val ask = ordAskSplit
+        if (ask != null) ordScope?.launch {
+            val rows = ask(split, floor)
+            if (!ordActive || ordSplitAsked != asked) return@launch
+            ordSplitRows = rows ?: emptyList()
+            wbOrderRenderPreview()
+        }
+    }
+    val rows = ordSplitRows
+    if (rows == null) { prev.innerHTML = ""; count?.innerHTML = """<span class="muted tiny">Computing…</span>"""; return }
+    val inOrder = ordered()
+    prev.innerHTML = rows.joinToString("") { r ->
+        val ids = r.ids.toSet()
+        """<div class="wbo-fr"><div class="wbo-fr-h"><b>${RowSplit.title(ordTitle, r.name).esc()}</b> <span class="tiny muted">${r.ids.size} titles</span></div><div class="wbo-fr-films">${inOrder.filter { idOf(it) in ids }.take(ordLimit).joinToString("") { m -> """<div class="wb-pcard" title="${m.title.esc()}">${thumb(m)}</div>""" }}</div></div>"""
+    }
+    val word = RowSplit.word(split)
+    val rule = if (floor != null) "Every $word with $floor or more titles; the pool picks from them."
+        else "Every $word with ${RowSplit.MIN_TITLES} or more titles, at most ${RowSplit.MAX_ROWS} rows: the ones with the most titles."
+    count?.innerHTML = (if (rows.isEmpty()) "<b>No $word with ${floor ?: RowSplit.MIN_TITLES} or more titles</b>" else "<b>${rows.size} row${if (rows.size == 1) "" else "s"}</b>") +
+        """<div class="tiny muted" style="margin-top:3px">$rule</div>"""
+}
+
 private fun on(sel: String, type: String, handler: (HTMLElement, Event) -> Unit) {
     val els = document.querySelectorAll("#wb-order $sel")
     for (i in 0 until els.length) { val el = els.item(i) as? HTMLElement ?: continue; el.addEventListener(type) { e -> handler(el, e) } }
@@ -252,11 +322,15 @@ private fun pin(id: String, at: Int? = null) {
 }
 
 private fun wbOrderWire() {
-    (document.getElementById("wbo-pool") as? org.w3c.dom.HTMLSelectElement)?.addEventListener("change") { e -> ordPool = (e.target as? org.w3c.dom.HTMLSelectElement)?.value?.ifBlank { null } }
+    (document.getElementById("wbo-pool") as? org.w3c.dom.HTMLSelectElement)?.addEventListener("change") { e ->
+        ordPool = (e.target as? org.w3c.dom.HTMLSelectElement)?.value?.ifBlank { null }
+        if (splitNamed()) wbOrderRenderPreview()   // FR-8 — the pool's floor decides which rows qualify
+    }
     (document.getElementById("wbo-from") as? HTMLInputElement)?.addEventListener("input") { e -> ordFrom = (e.target as? HTMLInputElement)?.value.orEmpty() }
     (document.getElementById("wbo-to") as? HTMLInputElement)?.addEventListener("input") { e -> ordTo = (e.target as? HTMLInputElement)?.value.orEmpty() }
-    (document.getElementById("wbo-split") as? HTMLInputElement)?.addEventListener("change") { e ->
-        ordSplit = (e.target as? HTMLInputElement)?.checked == true
+    (document.getElementById("wbo-split") as? org.w3c.dom.HTMLSelectElement)?.addEventListener("change") { e ->
+        ordSplit = (e.target as? org.w3c.dom.HTMLSelectElement)?.value?.takeIf { it in RowOrder.SPLITS }
+        if (splitNamed()) ordHand = false   // FR-8 — hand-picks are ignored; they come back with "Hand-picked first" on one row
         wbOrderRender()
     }
     on("[data-by]", "click") { el, _ ->
@@ -304,7 +378,7 @@ private fun wbOrderWire() {
 
 internal const val WB_ORDER_CSS = """
         .wbo { margin:14px 0 4px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; }
-        .wbo-split { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; cursor:pointer; }
+        .wbo-split { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
         .wbo-fr { margin-bottom:12px; } .wbo-fr-h { margin-bottom:4px; }
         .wbo-fr-films { display:flex; gap:6px; flex-wrap:wrap; }
         .wbo-head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }

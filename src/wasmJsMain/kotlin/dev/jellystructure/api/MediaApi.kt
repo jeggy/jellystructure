@@ -267,6 +267,14 @@ data class NarrowedFacets(
 private data class FacetReq(val match: String = "ALL", val conditions: List<Condition> = emptyList(), val query: ConditionGroup? = null)
 
 @Serializable
+private data class SplitRowsReq(val split: String, val query: ConditionGroup? = null, val rowQuery: ConditionGroup? = null,
+                                val kind: String? = null, val viewer: String? = null, val floor: Int? = null)
+
+/** DEB-9684 (FR-8) — one row a split template would serve: its key, its name, the ids of its titles and what *See all* opens. */
+@Serializable
+data class SplitRowPreview(val key: String, val name: String, val ids: List<String> = emptyList(), val total: Int = 0)
+
+@Serializable
 data class BatchCountRequest(
     val index: Int,
     val match: String = "ALL",
@@ -386,6 +394,15 @@ object MediaApi {
             contentType(ContentType.Application.Json)
             setBody(FacetReq(query = query))
         }.body<NarrowedFacets>()
+    }.getOrNull()
+
+    /** DEB-9684 (FR-8) — the rows a row split by theme, director or actor would serve (the server's own answer): [query]
+     *  is what the row matches, [rowQuery] the row's own tree, [floor] the floor of the pool it is in (null = no pool). */
+    suspend fun splitRows(split: String, query: ConditionGroup, rowQuery: ConditionGroup, kind: MediaKind?, viewer: String?, floor: Int?): List<SplitRowPreview>? = runCatching {
+        httpClient.post("/api/media/split-rows") {
+            contentType(ContentType.Application.Json)
+            setBody(SplitRowsReq(split, query, rowQuery, kind?.name, viewer, floor))
+        }.body<List<SplitRowPreview>>()
     }.getOrNull()
 
     suspend fun trackFacets(): TrackFacets? = runCatching {

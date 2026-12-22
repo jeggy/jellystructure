@@ -411,6 +411,26 @@ fun Route.mediaRoutes(
             ))
         }
 
+        // DEB-9684 (FR-8) — the rows a row split by theme, director or actor would serve, for the row editor's Matches
+        // panel: the same SplitRows the feed builds them from, over the same matches GET /api/media lists for `query`.
+        // `rowQuery` is the row's own tree, which names a theme split's themes. `floor` is the floor of the pool the row
+        // is in; absent = a row outside a pool.
+        post("/split-rows") {
+            @Serializable data class SplitReq(val split: String, val query: ConditionGroup? = null, val rowQuery: ConditionGroup? = null,
+                                              val kind: String? = null, val viewer: String? = null, val floor: Int? = null)
+            @Serializable data class SplitRes(val key: String, val name: String, val ids: List<String>, val total: Int)
+            val req = call.receive<SplitReq>()
+            val kind = req.kind?.let { runCatching { MediaKind.valueOf(it) }.getOrNull() }
+            val viewer = req.viewer?.takeIf { it.isNotBlank() }
+            val heroIds = if (req.query?.anyCondition { it.facet == "hero_item" } == true && viewer != null)
+                raviloConfigService.getConfig(viewer).heroes.map { it.itemId }.toSet() else emptySet()
+            val matched = store.list(kind, page = 1, pageSize = Int.MAX_VALUE, heroIds = heroIds, query = req.query, excludeMissing = viewer != null).items
+            val themes = dev.jellystructure.shared.tv.RowSplit.themes(req.rowQuery ?: ConditionGroup())
+            call.respond(dev.jellystructure.tv.SplitRows.of(req.split, matched, themes, req.floor?.coerceAtLeast(1)).map { g ->
+                SplitRes(g.key, g.name, g.items.map { it.jellyfinId ?: it.id }, g.total)
+            })
+        }
+
         delete("/all") {
             if (scanTracker.status().running) {
                 return@delete call.respond(HttpStatusCode.Conflict, mapOf("error" to "A scan is currently running — stop it before clearing data."))

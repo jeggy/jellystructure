@@ -520,6 +520,15 @@ fun franchisesOf(matched: List<MediaItem>): List<Franchise> =
         }
         .sortedWith(compareByDescending<Franchise> { f -> f.films.maxOf { it.recencyKey() } }.thenBy { it.name })
 
+/** DEB-9684 (FR-8) — the people a `director` split puts this title under: everyone in `crew` whose job is Director
+ *  (a director added by hand in the admin has the type and no job). A person without a TMDB id has no row. */
+fun MediaItem.splitDirectors(): List<Person> =
+    crew.filter { it.tmdbId != 0 && (it.job?.equals("Director", ignoreCase = true) ?: (it.type == "Director")) }.distinctBy { it.tmdbId }
+
+/** DEB-9684 (FR-8) — the people an `actor` split puts this title under: the first [billing] of `cast` by billing order. */
+fun MediaItem.splitActors(billing: Int): List<Person> =
+    cast.sortedBy { it.order }.take(billing).filter { it.tmdbId != 0 }.distinctBy { it.tmdbId }
+
 /** FR-4 — the rating the `rating` row order sorts by: [rating] when it meets [minVotes] (callers pass the shared
  *  `DEFAULT_MIN_VOTES`, which lives in `:shared` because this module cannot see it), else `null`. */
 fun MediaItem.ratingScore(minVotes: Int): Double? = rating()?.takeIf { (_, votes) -> votes >= minVotes }?.first

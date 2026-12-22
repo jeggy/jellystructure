@@ -14,7 +14,9 @@ package dev.jellystructure.shared.tv
 object RowOrder {
     const val DEFAULT_LIMIT = 30
     const val MIN_LIMIT = 3
-    const val SPLIT_FRANCHISE = "franchise"   // DEB-2837 (FR-6.1) — RowConfig.splitBy's only value
+    const val SPLIT_FRANCHISE = "franchise"   // DEB-2837 (FR-6.1)
+    const val SPLIT_KEYWORD = "keyword"; const val SPLIT_DIRECTOR = "director"; const val SPLIT_ACTOR = "actor"   // DEB-9684 (FR-8)
+    val SPLITS = listOf(SPLIT_FRANCHISE, SPLIT_KEYWORD, SPLIT_DIRECTOR, SPLIT_ACTOR)   // RowConfig.splitBy's values
     const val SORT_ROTATING = "rotating"   // DEB-9684 (FR-10) — a fresh order each rotation period for each viewer
     val KEYS = listOf("added", "title", "year", "size", "rating", SORT_ROTATING)   // Phase 268 (FR-268-6) — size; DEB-2837 (FR-4) — rating
 
@@ -78,11 +80,13 @@ object RowOrder {
 
     /** FR-225-11 — `null` when fine, else the sentence the config route answers 400 with. */
     fun problem(row: RowConfig): String? {
-        // DEB-2837 (FR-6.1, FR-8) — the only split is by franchise, and a system row cannot be split.
+        // DEB-2837 (FR-6.1, FR-8), DEB-9684 (FR-8) — a split is by franchise, theme, director or actor, and a system row cannot be split.
         row.splitBy?.let {
             val system = row.kind == RowKind.CONTINUE || row.kind == RowKind.NEWLY_ADDED
-            if (it != SPLIT_FRANCHISE || system) return "Row '${row.title ?: row.id}': " +
-                if (system) "a system row cannot be split into one row per franchise." else "split_by must be \"$SPLIT_FRANCHISE\" or absent."
+            if (it !in SPLITS || system) return "Row '${row.title ?: row.id}': " +
+                if (system) "a system row cannot be split into one row per ${RowSplit.word(it.takeIf { s -> s in SPLITS } ?: SPLIT_FRANCHISE)}."
+                else "split_by must be one of ${SPLITS.joinToString(", ")}, or absent."
+            if (it == SPLIT_KEYWORD && RowSplit.themes(row.effectiveQuery()).isEmpty()) return RowSplit.KEYWORD_PROBLEM
         }
         RowRotation.problem(row, null)?.takeIf { row.kind == RowKind.CONTINUE || row.kind == RowKind.NEWLY_ADDED || row.kind == RowKind.RECOMMENDED }?.let { return it }   // DEB-9684 (FR-12)
         val touched = row.sort != null || row.pinned.isNotEmpty() || row.limit != null
@@ -109,8 +113,10 @@ object RowOrder {
     fun summary(row: RowConfig, rotationDays: Int = 3): String {
         // DEB-2837 (FR-6.6) — a split row has no sort or hand-picks to describe; the franchise count is added by the caller.
         if (row.splitBy == SPLIT_FRANCHISE) return listOf("One row per franchise", row.limit?.takeIf { it != DEFAULT_LIMIT }?.let { "shows $it" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+        // DEB-9684 (FR-8) — a row split by theme or person keeps its sort; its hand-picks are ignored, so they are not described.
+        val split = row.splitBy?.takeIf { it in SPLITS }
         val sort = row.sort ?: RowSort()
-        val pins = row.pinned.distinct().size
+        val pins = if (split != null) 0 else row.pinned.distinct().size
         val order = when {
             pins > 0 -> "$pins hand-picked, then " + (if (sort.by == "title") "title " else "") + directionWords(sort.by, sort.descending, rotationDays)
             sort == RowSort() -> ""
@@ -118,6 +124,6 @@ object RowOrder {
             else -> directionWords(sort.by, sort.descending, rotationDays)
         }
         val shows = row.limit?.takeIf { it != DEFAULT_LIMIT }?.let { "shows $it" }.orEmpty()
-        return listOf(order, shows).filter { it.isNotEmpty() }.joinToString(" · ")
+        return listOf(split?.let { "One row per ${RowSplit.word(it)}" }.orEmpty(), order, shows).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 }
