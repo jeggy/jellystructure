@@ -41,6 +41,18 @@ object RowRotation {
         return List(minOf(pool.shows, n)) { sorted[(start + it) % n] }
     }
 
+    /** FR-13 — rotating hero picks: 0 (none, today's heroes) to 5. A candidate is rated at least [HERO_MIN_RATING]. */
+    const val MAX_HERO_PICKS = 5
+    const val HERO_MIN_RATING = 7.5
+    const val HERO_PICKS_PROBLEM = "Rotating hero picks are 0 to 5."
+    /** FR-13 — the pool id the picks are keyed by: `FNV(userId | "hero" | itemId)`. */
+    const val HERO_POOL_ID = "hero"
+
+    /** FR-13 — [heroDaily] picks from [candidates] by FR-11's cycle, the layout's [rotationDays] as the period. */
+    fun <T> heroPick(candidates: List<T>, id: (T) -> String, userId: String, heroDaily: Int, rotationDays: Int, dayNumber: Long): List<T> =
+        if (heroDaily <= 0) emptyList()
+        else poolPick(candidates, id, userId, RowPool(HERO_POOL_ID, shows = heroDaily), rotationDays, dayNumber)
+
     private val DAYS_IN_MONTH = intArrayOf(31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)   // February's 29: `02-29` is a valid date (FR-9)
 
     /** `MM-DD` as `month × 100 + day`, or null when it is not a date of some year. */

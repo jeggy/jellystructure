@@ -766,6 +766,11 @@ private fun renderHeroes(container: Element) {
               <select id="auto-advance" class="input input-fs85" style="width:100%;">$autoOptions</select>
             </div>
           </div>
+          <div style="margin-top:14px">
+            <label style="display:flex;align-items:center;gap:10px;font-size:.85rem"><b>Rotating picks</b>
+              <input class="input input-fs84" type="number" min="0" max="5" id="hero-daily" value="${currentConfig.heroDaily}" style="width:64px"></label>
+            <div class="tiny muted" style="margin-top:3px">Highly rated titles this viewer hasn't started, ${if (currentConfig.rotationDays == 7) "new every week" else "new every ${currentConfig.rotationDays} days"}, shown before your picks. 0 = none.</div>
+          </div>
         </div>
     """.trimIndent()
     sect.querySelector("#hero-add")?.addEventListener("click") { _ -> openHeroAddPicker(container) }
@@ -813,6 +818,11 @@ private fun renderHeroes(container: Element) {
         val v = (sect.querySelector("#hero-height") as? HTMLInputElement)?.value?.toIntOrNull() ?: return@addEventListener
         currentConfig = currentConfig.copy(heroHeightPct = v)
         (sect.querySelector("#hero-height-val") as? HTMLElement)?.textContent = "$v%"
+    }
+    // DEB-9684 (FR-13) — the number of rotating picks rides the unsaved layout like the hero height; the saved value is checked server-side (0–5).
+    sect.querySelector("#hero-daily")?.addEventListener("input") { _ ->
+        val v = (sect.querySelector("#hero-daily") as? HTMLInputElement)?.value?.toIntOrNull()?.coerceIn(0, 5) ?: return@addEventListener
+        currentConfig = currentConfig.copy(heroDaily = v)
     }
     sect.querySelector("#auto-advance")?.addEventListener("change") { _ ->
         val v = (sect.querySelector("#auto-advance") as? HTMLSelectElement)?.value?.toIntOrNull() ?: return@addEventListener
@@ -2179,6 +2189,7 @@ private fun renderRows(container: Element) {
     sect.querySelector("#rotation-days")?.addEventListener("change") { _ ->
         val v = (sect.querySelector("#rotation-days") as? HTMLSelectElement)?.value?.toIntOrNull() ?: 3
         structural(container, { currentConfig = currentConfig.copy(rotationDays = v) }, ::renderRows)
+        renderHeroes(container)   // DEB-9684 (FR-13) — the rotating picks' line names the period
     }
     sect.querySelector("#pool-add")?.addEventListener("click") { _ ->
         structural(container, { currentConfig = currentConfig.copy(rowPools = currentConfig.rowPools + dev.jellystructure.shared.tv.RowPool(id = genId("pool"), name = "Pool ${currentConfig.rowPools.size + 1}")) }, ::renderRows)
@@ -3214,7 +3225,7 @@ private fun collectConfig(container: Element) {
         channels = channels,
         rows = rows,
         mergeNewlyAdded = mergeNewlyAdded,
-        rowPools = currentConfig.rowPools, rotationDays = currentConfig.rotationDays,   // DEB-9684 — edited in place by the Home rows header
+        rowPools = currentConfig.rowPools, rotationDays = currentConfig.rotationDays, heroDaily = currentConfig.heroDaily,   // DEB-9684 — edited in place by the Home rows header and the hero carousel's
         defaultSkin = defaultSkin,
         defaultTheme = defaultTheme,
         defaultThemeFollow = defaultThemeFollow,

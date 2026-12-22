@@ -265,6 +265,7 @@ when `hero_daily > 0`).
 - **Pick.** FR-11's cycle with the layout's `rotation_days` as its period, keyed `FNV(userId | "hero" | itemId)`. A
   rotating pick is dressed like the auto mode: no badge, no tagline, clearlogo overlay on.
 - **No playstate map yet.** No rotating picks on that build. The curated heroes, or the auto mode, are served as today.
+- **Range.** `RaviloConfigService.validate` rejects a value outside 0–5 with a 400: *"Rotating hero picks are 0 to 5."* A layout that leaves it at 0 saves without the key.
 - **Editor.** The hero carousel's header gains a *Rotating picks* stepper (0–5) with the line *Highly rated titles this
   viewer hasn't started, new every 3 days, shown before your picks* (*every week* when the setting says so).
 

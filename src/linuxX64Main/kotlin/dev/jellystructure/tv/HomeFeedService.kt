@@ -304,7 +304,7 @@ class HomeFeedService(
         // Phase 202/R240 — Home content rows only (not heroes, not the channel rail, not channel
         // pages): see FocusDetailFacts' doc and the R240 spec's non-goals.
         return HomeFeed(
-            heroes = buildHeroes(config, all),
+            heroes = buildHeroes(config, all, ctx),
             channels = channelRail(device, config, all, ctx),
             rows = if (config.focusDetail == "none") rows else attachFocusDetail(rows, all),
             heroHeightPct = config.heroHeightPct,
@@ -406,22 +406,47 @@ class HomeFeedService(
 
     // ─── Heroes ───────────────────────────────────────────────────────────────
 
-    private fun buildHeroes(config: RaviloConfig, all: List<MediaItem>): List<Hero> {
+    /** An auto-mode hero: the item with no dressing, its clearlogo on. DEB-9684 (FR-13) — a rotating pick is dressed the same way. */
+    private fun autoHero(item: MediaItem) = Hero(
+        item = item.toMediaCard(),
+        taglineKicker = null,
+        backdropUrl = RaviloImageUrl.heroBackdrop(item.id, artwork.assetVersion(item, "backdrop")),
+        logoUrl = RaviloImageUrl.logo(item.id, artwork.assetVersion(item, "clearlogo")),
+        logoInk = clearlogoInk?.inkFor(item),   // Phase 232 (FR-232-5/6)
+        badge = null,
+        synopsis = item.overview,
+    )
+
+    /** DEB-9684 (FR-13) — this viewer's rotating hero picks: films and series (never a home video or a music video) rated at least
+     *  [RowRotation.HERO_MIN_RATING] by the unified rule, with a backdrop on disk and a Jellyfin id, that the viewer has not started (FR-7) and
+     *  that are not curated heroes, taken by FR-11's cycle with the layout's rotation period. Empty with no playstate map yet. */
+    private fun rotatingHeroes(config: RaviloConfig, all: List<MediaItem>, ctx: FeedCtx): List<Hero> {
+        val playstate = ctx.playstate ?: return emptyList()
+        val candidates = all.filter { item ->
+            (item.kind == MediaKind.MOVIE || item.kind == MediaKind.TV_SHOW) && item.jellyfinId != null &&
+                item.jellyfinId !in ctx.heroIds && item.id !in ctx.heroIds &&
+                (item.ratingScore(DEFAULT_MIN_VOTES) ?: 0.0) >= RowRotation.HERO_MIN_RATING &&
+                !PlayedRule.touched(item, playstate) &&
+                artwork.assetVersion(item, "backdrop") > 0L   // the stat comes last, once the cheap rules have thinned the library
+        }
+        return RowRotation.heroPick(candidates, { it.id }, ctx.userId, config.heroDaily, ctx.rotationDays, ctx.day.number).map(::autoHero)
+    }
+
+    private fun buildHeroes(config: RaviloConfig, all: List<MediaItem>, ctx: FeedCtx): List<Hero> {
+        // DEB-9684 (FR-13) — rotating picks go first, then the curated heroes, and the auto mode is not used when picks are asked for
+        // and the viewer's map is read. With no map yet the heroes are served as today (`hero_daily = 0` takes this path always).
+        if (config.heroDaily > 0 && ctx.playstate != null) return rotatingHeroes(config, all, ctx) + curatedHeroes(config, all)
         // Auto mode: pick the most-recently-scanned items with no dressing.
         if (config.heroes.isEmpty()) {
             return all.sortedWith(compareByDescending<MediaItem> { it.recencyKey() }.thenBy { it.title }).take(HERO_AUTO_COUNT).mapNotNull { item ->
                 item.jellyfinId ?: return@mapNotNull null   // hero must be navigable (detail opens by jellyfinId)
-                Hero(
-                    item = item.toMediaCard(),
-                    taglineKicker = null,
-                    backdropUrl = RaviloImageUrl.heroBackdrop(item.id, artwork.assetVersion(item, "backdrop")),
-                    logoUrl = RaviloImageUrl.logo(item.id, artwork.assetVersion(item, "clearlogo")),
-                    logoInk = clearlogoInk?.inkFor(item),   // Phase 232 (FR-232-5/6)
-                    badge = null,
-                    synopsis = item.overview,
-                )
+                autoHero(item)
             }
         }
+        return curatedHeroes(config, all)
+    }
+
+    private fun curatedHeroes(config: RaviloConfig, all: List<MediaItem>): List<Hero> {
         // Curated mode: keep the HeroConfig alongside the resolved MediaItem so badge/tagline survive.
         return config.heroes
             .filter { it.enabled }

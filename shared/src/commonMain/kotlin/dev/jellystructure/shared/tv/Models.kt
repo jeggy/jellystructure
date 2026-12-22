@@ -1563,6 +1563,8 @@ data class RaviloConfig(
     @SerialName("row_pools") val rowPools: List<RowPool> = emptyList(),
     /** DEB-9684 (FR-1) — how often rotating rows turn: every 3 days (the default) or 7. Any other value is a 400. */
     @SerialName("rotation_days") val rotationDays: Int = 3,
+    /** DEB-9684 (FR-13) — how many rotating picks open the hero carousel, 0–5: highly rated titles this viewer has not started, new each rotation period, before the curated heroes. 0 = today's heroes exactly. */
+    @SerialName("hero_daily") val heroDaily: Int = 0,
     // Newly Added on Home: true = one combined row (all media); false = split Movies + Series.
     // Channel pages follow this too (R143): inherit-mode channels and custom channels set to
     // "inherit" use it; custom channels can override per-channel (merged/split/none).

@@ -287,6 +287,7 @@ class RaviloConfigService(
         (config.rows + config.channels.flatMap { it.rows?.items.orEmpty() }).firstNotNullOfOrNull { dev.jellystructure.shared.tv.RowOrder.problem(it) }?.let { return it }
         // DEB-9684 (FR-11, FR-12) — pools are well-formed and unique; a pool, a window or a daily order stays off system rows and off collections, and names a pool that exists.
         if (config.rotationDays !in dev.jellystructure.shared.tv.RowRotation.ROTATION_DAYS) return dev.jellystructure.shared.tv.RowRotation.ROTATION_PROBLEM
+        if (config.heroDaily !in 0..dev.jellystructure.shared.tv.RowRotation.MAX_HERO_PICKS) return dev.jellystructure.shared.tv.RowRotation.HERO_PICKS_PROBLEM   // DEB-9684 (FR-13)
         val poolIds = config.rowPools.map { it.id }
         config.rowPools.firstNotNullOfOrNull { dev.jellystructure.shared.tv.RowRotation.problem(it) }?.let { return it }
         if (poolIds.size != poolIds.toSet().size) return "Pool ids must be unique."
