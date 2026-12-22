@@ -75,6 +75,23 @@ about 60 dp higher than before. The field's text, its placeholder, R350's OK-to-
 Up to the bar are unchanged. The grid's columns stay the server's setting, shared with Movies and Series. The phone
 (DEB-8840) and the computer (R337) layouts are unchanged; so is the request search page.
 
+## Amendment 2026-12-22 — Up from Clear reaches the bar too (FR-3)
+
+> QA, on DEB-9896, 2026-12-21 (Android TV, the D-pad sweep of DEB-9829): with a query typed and the highlight on *Clear*,
+> Up does nothing; the way to the bar is Left to the field and then Up.
+
+R365 (FR-R365-1) put *Clear* on the D-pad when the TV's Search had no bar, so Up from it had nowhere to go and its build
+notes record *"Up and Right do nothing"*. FR-1 then drew a bar above it and FR-4 put *Clear* in the field's row, but FR-3
+named only the field: two controls side by side in one row, and Up leaves from one of them.
+
+FR-3 gains one line, for the library Search page on the TV layout (the request search page has no *Clear*):
+
+- **Up** from *Clear* moves focus to the bar's **Search**, as Up from the field does. **Down** from the bar still lands
+  on the field, never back on *Clear*.
+
+Where the page draws no bar, Up from *Clear* stays on *Clear* as R365 built it. Left, Down, Right and OK on *Clear* are
+R365's and unchanged.
+
 ## Acceptance
 
 1. A TV-layout test of `SearchScreen` with the bar's callbacks finds the brand and the four tab labels on screen; with
@@ -83,6 +100,8 @@ Up to the bar are unchanged. The grid's columns stay the server's setting, share
 3. A D-pad test: from the focused field, Up puts focus on the bar's Search; Down from there puts it back on the field.
 4. A TV-layout test of `SearchScreen` finds the field's vertical centre within 2 dp of the *Search* title's, and its left
    edge past the title's right (FR-4).
+5. A D-pad test with a query typed: Right from the field puts focus on *Clear*, Up from there puts it on the bar's Search,
+   and Down from there puts it on the field (FR-3, amended 2026-12-22). The same Up with no bar drawn leaves it on *Clear*.
 
 ## Out of scope
 
