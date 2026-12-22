@@ -882,11 +882,12 @@ a phone whose config says `downloads`, and a viewer FR-2 allows.
 
 - **FR-8, the film page, amended.** The 2026-11-09 amendment's *Play · Download · My List* row and its width-per-language
   rule are replaced:
-  - Play is a button on its own line. It does not span the screen; its width is FR-18's.
-  - The control becomes the third item of the icon row under Play: *My List · Trailer · Download · More*. It is a glyph
-    over its word, in the same five states: *Download*, *Queued*, *n %* (a filling ring), *Downloaded*, and *Retry*.
-  - *Downloaded* is the green arrow, not a tick, because the tick means *In My List* in the same row.
-  - The reason for a wait or a failure stays in the status line under the row, now 13 sp.
+  - The row becomes FR-18's primary line (round 4, B, decision `5fcbecb2`): *Play*, then *My List*, *Download* and
+    *More* as 52 dp icon buttons with no word. Play takes the width they leave.
+  - The control is the line's second icon button, in the same five states: *Download*, *Queued*, *n %* (a filling
+    ring), *Downloaded*, and *Retry*. It shows the glyph only, and the state's word is its spoken name.
+  - *Downloaded* is the green arrow, not a tick, because the tick means *In My List* on the same line.
+  - The percent, and the reason for a wait or a failure, are in the status line under the primary line, now 13 sp.
   - `download.not_allowed` stays where it is for a viewer FR-2 turns away.
 - **FR-5, *Download season*, amended.** The 2026-11-24 amendment's own row for *Download season* and *Shuffle* goes:
   - *Download season* is a 44 dp round icon button with a 48 dp hit area, with a tray glyph, at the right end of the

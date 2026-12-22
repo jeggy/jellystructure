@@ -241,7 +241,7 @@ changes in three ways:
 
 The panel's placement, D-pad and Back rules, the item's labels and what pressing it does are unchanged.
 
-*The phone (2026-12-22, DEB-10102):* the owner also picked the tabbed title page's phone amendment ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md), FR-18 to FR-20). On the phone, *More* is the last item of the
-icon row, a glyph over its word. It opens today's phone bottom sheet, which holds the same items in the same order as
-above: on a film, always *Mark Watched* / *Mark Unwatched*, then the Continue Watching item. A series with no Continue
-Watching item has no *More*.
+*The phone (2026-12-22, DEB-10102):* the owner also picked the tabbed title page's phone amendment ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md), FR-18 to FR-20). On the phone, *More* is the last icon button
+on Play's line, with no word (FR-18 there, round 4's pick). It opens today's phone bottom sheet, which holds *Trailer*
+first when the title has one, then the same items in the same order as above: on a film, always *Mark Watched* / *Mark
+Unwatched*, then the Continue Watching item. A series with no trailer and no Continue Watching item has no *More*.

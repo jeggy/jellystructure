@@ -306,6 +306,8 @@ After round 2 is drawn, reviewed and promoted:
 2. The Samsung app: FR-14.
 3. The phone: FR-18 to FR-20. Before this step, the phone CSS from rounds 2 and 3 is promoted into
    `design/ravilo/mobile/ravilo-phone.css`. Both rounds' `REPORT.md` files list it under *Phone CSS for promotion*.
+   Round 4's direction B (`.pr-line`, `.pr-ib` and B's two-line fallback in its `primary.css`) is promoted the same
+   way and replaces the full-width primary and the worded icon row.
 
 Round 2 (`design/incoming/2026-12-22-title-page-tabs/`, DEB-10095) was reviewed on 2026-12-22 and its TV and computer
 frames are adopted, with the lines marked *Round 2* above. Its TV CSS is promoted into the reference before step 1.
@@ -322,7 +324,9 @@ phone page:
 - **The season line as one line of icons**, not a second line of words (decision `1adc4dd9`).
 
 The reference is round 2's phone frames 21–24b and round 3's frames 1–6. Each round's `REPORT.md` has the measured
-sizes.
+sizes. For the line under the hero, it is round 4 (`design/incoming/2026-12-22-title-page-phone-primary/`,
+DEB-10128) frames 05–08 instead. There the owner picked **B**, *Play shares its line with My List and More*, over a
+button that hugs its label and a centred two-thirds button (decision `5fcbecb2`, 2026-12-22).
 
 The phone is `LayoutFamily.PHONE`, which includes a desktop window narrower than 600 dp, as today.
 
@@ -335,23 +339,41 @@ The phone is `LayoutFamily.PHONE`, which includes a desktop window narrower than
 
 1. **The hero, about 330 dp tall** (today's is a whole screen tall), so the tab row reaches the first screen. It holds
    FR-1's items in FR-1's order, at the phone's gutter.
-2. **The primary button**: 52 dp tall, radius 14 dp, with FR-4's label and its progress line inside. **It does not span
-   the screen from gutter to gutter.** The owner, on DEB-10102 (2026-12-22 11:21Z): *"The phone as drawn" but please
+2. **The primary line: Play, then icon buttons, on one line** (round 4, B). **The primary button does not span the
+   screen from gutter to gutter.** The owner, on DEB-10102 (2026-12-22 11:21Z): *"The phone as drawn" but please
    update something with that huge width on the play button. I don't like it's all the way from left to right.*
-   Its width and placement are drawn in a fourth round, and the owner's pick from that round is written here. Until
-   then, rounds 2 and 3's full-width primary is not the reference.
-3. **The icon row.** Each item is a 24 dp glyph over its 13 sp word:
-   - a series: *My List · Trailer · More*;
-   - a film: *My List · Trailer · Download · More* (FR-19).
+   - **The primary button** is first: 52 dp tall, radius 14 dp, accent fill and dark ink, with FR-4's label and its
+     progress line inside. It takes the line's width that the icon buttons leave (252 dp at 412 on a series, 140 dp at
+     360 on a film).
+   - **Then the icon buttons**, each 52 × 52 dp, radius 14 dp, a 24 dp glyph on a 12 % white fill, 8 dp apart, with
+     **no word**:
+     - a series: *My List*, *More*;
+     - a film: *My List*, *Download* (FR-19), *More*.
 
-   The items share the row's width, up to 96 dp each, so four fit at 360 dp. *More* is always last.
-   - **My List keeps its word** (FR-4). Today's phone has it as a 44 dp icon-only button beside *Download*
-     (DEB-3995's 2026-11-09 amendment); that button goes.
-   - **More opens today's phone bottom sheet.** It holds FR-4's items: on a film, always *Mark Watched* / *Mark
-     Unwatched*, then the Continue Watching item when there is one. A series with no Continue Watching item has no
-     *More*.
-   - **On a *Surprise me* page**, *Another one* keeps today's phone button, on its own line under the icon row. Neither
-     round drew it.
+     *More* is always last. Each speaks its name (FR-17): `pm.my_list` or `detail.in_my_list`, the FR-19 state's
+     word, and `action.more`.
+   - **The minutes leave the button, always.** The label inside is FR-4's label without its minutes part
+     (*Resume · S02E03*, *Resume*); the progress line stays inside. The minutes are a 13 sp line in `textSecondary`
+     directly under the line, from `fd.min_left` (*32 min left*). With no minutes, there is no such line. The button's
+     spoken name is still FR-4's whole label, minutes included.
+   - **A label that still does not fit beside the icons goes on two lines inside the button**: the verb above at
+     15 sp, the episode code under it at 13 sp, the progress line under both. Round 4 met it once: Faroese
+     *Byrja av nýggjum / S01E01* at 360 dp. **The episode code is never cut.** A label with no episode code that does
+     not fit (*Play on {device}* with a long device name, *Play newest · {day} · {time}*) cuts its last part with an
+     ellipsis, the device name or the time, and never the verb.
+
+   Rounds 2 and 3's full-width primary and their worded icon row are not the reference.
+3. **What the line moved:**
+   - **My List is an icon button with no word.** Its glyph is ＋, or the tick when the title is in My List. Today's
+     phone has a 44 dp icon-only My List beside *Download* (DEB-3995's 2026-11-09 amendment); it becomes this 52 dp
+     button on the primary line.
+   - **Trailer moves into More**, as the sheet's first row, with its glyph and `action.trailer` (round 4, frame 08).
+     There is no room for it on the line: with three icon buttons, a film's button is already 140 dp at 360.
+   - **More opens today's phone bottom sheet.** It holds, in order: *Trailer* when the title has one; on a film,
+     *Mark Watched* / *Mark Unwatched*; then the Continue Watching item when there is one. **When the sheet would be
+     empty, there is no *More***, for example a series with no trailer and no Continue Watching item.
+   - **On a *Surprise me* page**, *Another one* keeps today's phone button, on its own line under the primary line
+     (and under the minutes line when there is one). No round drew it.
 4. **The tab row**: FR-5's tabs as words on an underline, 48 dp tall, with a 3 dp accent bar under the open tab.
    - It scrolls sideways when the tabs don't fit.
    - It **sticks under the top bar** once the page scrolls past it. The top bar is opaque, so nothing under it reads
@@ -375,8 +397,9 @@ The phone is `LayoutFamily.PHONE`, which includes a desktop window narrower than
 They are drawn only where today's phone draws them: when the phone's config says `downloads` and the viewer is allowed
 (DEB-3995 FR-2).
 
-- **A film: *Download* is the icon row's third item, before *More*.** It has today's five states, each as a glyph over
-  its word:
+- **A film: *Download* is the primary line's second icon button, after *My List* and before *More*** (FR-18). It has
+  today's five states. On the line it shows **the glyph only**, and the word is its spoken name. Round 4 drew only
+  *Not downloaded*; the other four are the glyphs below, inside the 52 dp button:
 
   | State | Glyph | Word |
   |---|---|---|
@@ -386,10 +409,13 @@ They are drawn only where today's phone draws them: when the phone's config says
   | Downloaded | the arrow into a line, in green `#7FE4C0` | *Downloaded* |
   | Failed | an amber triangle `#F0C07A` | *Retry*, in amber |
 
-  - **Downloaded is the green arrow, not today's tick,** because the tick already means *In My List* in the same row.
+  - **Downloaded is the green arrow, not today's tick,** because the tick already means *In My List* on the same line.
   - A tap does what today's control does in that state.
-  - A wait or a failure keeps **today's status line under the row**, at 13 sp (today's is 12.5 sp).
-  - A viewer who may not download gets no *Download* item. Today's `download.not_allowed` line stays under the row.
+  - **The percent, a wait or a failure goes on today's status line under the primary line**, at 13 sp (today's is
+    12.5 sp), after the minutes line when there is one. While downloading, it reads the percent (*42 %*), because the
+    button shows only the ring.
+  - A viewer who may not download gets no *Download* button. Today's `download.not_allowed` line stays under the
+    primary line.
 - **A series: the season line** is *Season 2 ▾ · {w} of {n} watched*, then **two round icon buttons at its right
   end**:
   - **Download season** first, then **Shuffle**.
@@ -417,7 +443,8 @@ They are drawn only where today's phone draws them: when the phone's config says
 - **Targets:** every hit area is at least **48 dp**. The Watched toggle and the genre chips are drawn 36 dp tall, and
   their hit areas are extended to 48 dp, centred on what is drawn.
 - **Contrast:** text is 4.5 : 1 or more. The rounds measured 4.96 : 1 as the dimmest, the primary's dark ink on the
-  accent.
+  accent. The primary line's glyphs are 13.3 : 1 on their fill; the fill itself is 1.34 : 1 against the page, the
+  same treatment as the season line's round buttons, so the glyph is what marks the control.
 - **Names:** FR-17 holds. Every icon-only control speaks its name.
 - **Motion:** the sheets rise as today's do (220 ms), and are a cut under reduced motion.
 
@@ -425,8 +452,8 @@ They are drawn only where today's phone draws them: when the phone's config says
 
 13. A series in progress opens with these all on the first screen:
     - the hero;
-    - *Resume · S02E03 · {n} min left*, not spanning the screen (FR-18);
-    - *My List · Trailer · More*;
+    - *Resume · S02E03* with the ＋ and ⋯ icon buttons beside it on one line, and *{n} min left* under that line
+      (FR-18);
     - the tab row;
     - the season line;
     - the top of the first card.
@@ -434,11 +461,15 @@ They are drawn only where today's phone draws them: when the phone's config says
     No genre, flag or resume line is in the hero.
 14. At 360 dp in Faroese, the season line fits on one line. On a 14-season series showing Season 14, the count gives
     way and the two buttons stay.
-15. A film reads *My List · Trailer · Download · More*. Starting a download turns *Download* into the ring and the
-    percent. A finished download shows the green arrow and *Downloaded*. *More* opens the sheet with *Mark Watched*.
+15. A film's primary line is *Play* then *My List*, *Download* and *More* as icon buttons, and a screen reader names
+    each. Starting a download turns *Download* into the ring, with the percent on the line under it. A finished
+    download shows the green arrow, named *Downloaded*. *More* opens the sheet with *Trailer* first, then *Mark
+    Watched*.
 16. A viewer who may not download:
-    - the film has no *Download* item and shows `download.not_allowed` under the row;
+    - the film has no *Download* button and shows `download.not_allowed` under the primary line;
     - the series has no *Download season* and no control under its cards;
     - Shuffle is the same icon as with downloads.
 17. Scrolling the page sticks the tab row under the top bar. Opening a short tab from there does not move the page.
 18. A tap on *Season 2 ▾* opens the season sheet. A tap on *Season 1* shows Season 1 and closes the sheet.
+19. At 360 dp in Danish, *Fortsæt · S02E03* fits whole beside the two icon buttons, with *32 min tilbage* under the
+    line. In Faroese, *Byrja av nýggjum* and *S01E01* go on two lines inside the button, and the code is whole.
