@@ -278,7 +278,9 @@ class LiveTvService(
                 ?: "Channel ${ov.number}"
             // Public path (like R133's channel-logos/image-proxy) — the TV client can't attach a device
             // token to an <img>/Coil image request, and logos aren't sensitive.
-            val logo = ov.logoOverrideUrl
+            // DEB-10007 — an empty override is no override (the store keeps "" as written, like the name's): the channel
+            // takes Jellyfin's logo again, and `logo_url` is a URL or null, never an empty text a client draws a slot for.
+            val logo = ov.logoOverrideUrl?.takeIf { it.isNotBlank() }
                 ?: live?.imageTags?.primary?.let { "/api/tv/livetv/logo/${ov.channelId}" }
             // DEB-3066 — a programme whose end has passed is never the current one, whatever the snapshot holds.
             val current = live?.currentProgram?.let { p ->
