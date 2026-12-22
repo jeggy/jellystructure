@@ -2114,7 +2114,10 @@ let the AI work the site out with real tools.
       - *(Amended 2026-12-21, DEB-9713: the first real run, on prod, sent no cookie to `login.dr.dk`. Cause: a cookie with no
         expiry is stored as `0`, and the file the engine places wrote that `0` as it was; Python's `http.cookiejar` reads `0`
         as already expired and never sends it. The stored `dr.dk` session held 12 cookies, all on `dr.dk` (so all covering
-        `login.dr.dk`), all with no expiry. So the session had not run out and the paste was right.)* **The file a program is
+        `login.dr.dk`), all with no expiry. So the session had not run out and the paste was right.)* *(Corrected the same
+        day, DEB-9750: the session had not run out, but the paste was not right. It was a `Cookie:` header copied from a
+        `www.dr.dk` request, and it held neither of `login.dr.dk`'s own sign-in cookies, so DR answers `login_required`
+        however fresh it is. FR-3.6's amendment of 2026-12-21, DEB-9751, refuses such a paste at save.)* **The file a program is
         given** (`SessionJar.fileFor`) writes a cookie with no expiry with the expiry `4102444800` (2100-01-01): a program
         reads the file for one call and the file is removed after, so a session cookie lasts as long as the call. The
         stored text still holds `0`. `drtv.py` also reads a `0` as no expiry, whatever the engine placed. Before it asks
