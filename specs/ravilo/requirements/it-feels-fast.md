@@ -337,3 +337,23 @@ guard it also adds then refuses the file, 39 minutes after the cause was known.
 
 **Build:** `BaselineProfileGenerator.kt` (`openSeries`), `ravilo-android-benchmark/README.md`. The Kotlin is not unit
 testable: the generator is an instrumentation test that needs a TV; its proof is a run, which is the retest on DEB-9906.
+
+## Amendment 2026-12-22 (DEB-9825) — FR-6: the guard lands with `SeasonPicker` as a warning
+
+The first regenerated profile (DEB-9906, `lab-tv-2`, demo backend, `6f1aee2c5`) names `MovieDetailScreen` on 149 lines,
+`SeriesDetailScreen` on 211, `EpisodeCard` on 25 and `SearchScreen` on 178, against 108, 0, 0 and 0 before. It names
+`SeasonPicker` on none, because the lab library holds one series of one season (DEB-10091). Refusing the file would
+leave the committed profile at the old one, which names the series page and Search on nothing, to wait for a library
+nobody here seeds.
+
+- **The guard** fails unless the profile names a class from each of `HomeScreen`, `ContentRow`, `Tile`,
+  `MovieDetailScreen`, `SeriesDetailScreen`, `EpisodeCard`, `SearchScreen` and `PlayerScreen`. `SeasonPicker` is
+  **reported, not required**: the script says `warn` when the profile does not name it. This narrows the 2026-12-21
+  amendment's list by one class. It goes back to required in the commit that lands a profile generated against a
+  library with a series of two seasons, which DEB-10091's generator change already insists on.
+- **The start-up profile** (`startup-prof.txt`, 34,360 rules) is committed with the baseline profile, since the release
+  build and `scripts/check-player-dex.sh` pass with it.
+- **Measurement.** DEB-9906's Part B, three samples each on the emulator, `speed-profile` both sides: the first series
+  open missed 48 of 67 frames on the old profile (median) and 46 of 66 on the new; Search 79 of 130 and 89 of 136. The
+  builds are inside each other's spread. The emulator is not a frame-timing instrument and the new profile has no
+  `SeasonPicker`, so this is reported as data and not as a gain. The Stue TV is the device that can say.

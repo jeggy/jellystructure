@@ -313,7 +313,8 @@ jobs:
         run: ./scripts/check-mac-resources.sh --selftest
       - name: Player dex register guard (FR-231-2)
         run: ./scripts/check-player-dex.sh
-      # DEB-5839 FR-6 — the start-up profile must name Home, a row, a tile, a title page and the player.
+      # DEB-5839 FR-6 — the start-up profile must name Home, a row, a tile, the film page, the series page with its
+      # episode card, Search and the player, and be the only profile in the tree (DEB-9825).
       - name: The start-up profile names the launch path (DEB-5839 FR-6)
         run: ./scripts/check-baseline-profile.sh
       # R316 (FR-R316-5) — Ktor's Android engine crashed a fast scroll; the release APK fetches over OkHttp only.

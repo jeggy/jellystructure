@@ -5,8 +5,12 @@
 # tile, title-page or player class, so the classes a viewer waits on at launch ran interpreted. A profile that does not
 # name them is a profile that does nothing, and nothing else notices — the build, the unit tests and the app all pass.
 #
-# Fails when the committed baseline-prof.txt names no class from any one of: HomeScreen, ContentRow, Tile, a detail
-# screen (MovieDetailScreen or SeriesDetailScreen) or PlayerScreen.
+# Fails when the committed baseline-prof.txt names no class from any one of: HomeScreen, ContentRow, Tile,
+# MovieDetailScreen, SeriesDetailScreen, EpisodeCard, SearchScreen or PlayerScreen. SeasonPicker only warns.
+#
+# DEB-9825 — a film page and a series page are each required, with the episode card and Search. The
+# guard used to accept either title page, and the profile it passed named the film page on 108 lines and the series
+# page, its rail, its season picker and Search on none.
 #
 # DEB-9825 — the profile is the one the generator writes, in the folder it writes it to (`mergeIntoMain`), so a
 # regeneration lands on the guarded file. Also fails on a profile anywhere else under ravilo-android/src: a stale second
@@ -33,7 +37,13 @@ check() {  # <label> <ERE matching a profile line that names the class>
 check HomeScreen 'HomeScreen'
 check ContentRow 'ContentRow'
 check Tile 'Tile'
-check "a detail screen" 'MovieDetailScreen|SeriesDetailScreen'
+check MovieDetailScreen 'MovieDetailScreen'
+check SeriesDetailScreen 'SeriesDetailScreen'
+check EpisodeCard 'EpisodeCard'
+# SeasonPicker is drawn only on a series of two or more seasons, and the lab library has none (DEB-9906, DEB-10091): a
+# missing line is said, not failed, until a generation run is pointed at a library that has one.
+if [ "$(grep -cE '^[HSP]*L[^;]*SeasonPicker' "$FILE" || true)" -gt 0 ]; then echo "ok   SeasonPicker named"; else echo "warn SeasonPicker: not named (the generating library had no series of two seasons)"; fi
+check SearchScreen 'SearchScreen'
 check PlayerScreen 'PlayerScreen'
 [ "$status" -eq 0 ] || echo "The profile is regenerated on a TV: ravilo-android-benchmark/README.md"
 exit "$status"
