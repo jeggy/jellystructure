@@ -759,8 +759,10 @@ internal class ScreenShell(
             else -> null
         }
         val search = if (destination == "search") ScreenSearch(api, home, onResults = ::searchChanged) else null
-        push(ScreenRouteEntry(destination, if (search != null) ScreenSearch.FIELD_ID else "shell-page-target",
-            mutableMapOf("bar" to focused), browse = browse, search = search))
+        val route = ScreenRouteEntry(destination, if (search != null) ScreenSearch.FIELD_ID else "shell-page-target",
+            mutableMapOf("bar" to focused), browse = browse, search = search)
+        // DEB-9988 (seven-small-tv-papercuts FR-14) — a tab replaces what was above Home, so one Back from it is Home; Search and the rest still push.
+        if (destination in TAB_DESTINATIONS) { ++loadGeneration; entries.setTab(route) } else push(route)
         render()
     }
 

@@ -18,9 +18,13 @@ kotlin {
                 outputFileName = "ravilo-screen.js"
             }
         }
+        nodejs()   // DEB-9988 — the router's pure stack logic is tested under Node, no browser in CI
     }
 
     sourceSets {
+        val jsTest by getting {
+            dependencies { implementation(kotlin("test")) }
+        }
         val jsMain by getting {
             dependencies {
                 implementation(projects.shared)

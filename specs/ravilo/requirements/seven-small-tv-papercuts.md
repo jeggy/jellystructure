@@ -383,6 +383,8 @@ On the TV layout (Android TV, and Ravilo Web in a window that is not phone-sized
     and press Back. Home shows, and one more Back is the app's exit. Home → Movies → Discover → Movies → Discover, then
     Back, shows Home.
 16. The same two walks in a `ravilo-screen` test of `ScreenRouter`, plus Movies → Series → Back, which shows Home.
+    (DEB-9988: the stack rule is `ScreenTabStack.kt`'s `setTab`, tested under Node by `:ravilo-screen:jsNodeTest`, which `ci.yml`'s desktop-test step
+    now runs; `ScreenRouter`'s DOM wiring of it is walked on the lab Samsung in Acceptance 17.)
 17. **On a TV:** `lab-tv`, then the Stue TV, and the lab Samsung: walk the three cases above with the remote.
 
 ### Build pieces 8 and 9
