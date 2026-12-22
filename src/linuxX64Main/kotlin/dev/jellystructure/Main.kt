@@ -279,7 +279,7 @@ fun main(): Unit = runBlocking {
     // Phase 185 (FR-185-4) — needed by DetailService below, for playbackNote resolution.
     val playbackStartSampleStore = dev.jellystructure.tv.PlaybackStartSampleStore(db)
     val detailService = DetailService(mediaStore, jellyfinClient, configStore, artworkDownloader, mediaSegmentStore, raviloDeviceService, playbackStartSampleStore,
-        appLanguage = { userId -> raviloConfigService.getConfig(userId).uiLanguage })  // Phase 271
+        appLanguage = raviloConfigService::appLanguage)  // Phase 271; DEB-9863
     // Phase 232 (FR-232-5) — title clearlogo ink: in memory, judged in the background, warmed once at boot.
     val clearlogoInk = dev.jellystructure.media.ClearlogoInk(rootScope, dataDir, crashMarkerDir)
     detailService.clearlogoInk = clearlogoInk
@@ -401,7 +401,7 @@ fun main(): Unit = runBlocking {
     val arrRescan = ArrRescanService(configStore, arrClient, rootScope)
     val sonarrEnrich = SonarrEnrichService(mediaStore, arrClient, configStore)
     val upcomingService = dev.jellystructure.tv.UpcomingService(configStore, arrClient, mediaStore, tmdbClient, artworkDownloader,
-        appLanguage = { userId -> raviloConfigService.getConfig(userId).uiLanguage })  // Phase 271
+        appLanguage = raviloConfigService::appLanguage)  // Phase 271; DEB-9863
     // Phase 109: single-worker persistent queue for heavy media edits (ffmpeg remuxes) — see the class
     // doc for why enqueue-then-drain replaces running ffmpeg inline on the request thread.
     // Phase 254 — deep checks + replace-from-source repairs. One instance: the queue runs the jobs,

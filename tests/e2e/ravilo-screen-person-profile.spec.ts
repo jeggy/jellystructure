@@ -21,7 +21,11 @@ const profile = {
   biography: "First paragraph of the life.\n\nSecond paragraph of the life.", biography_language: "en",
 };
 
-type Opts = { profile?: object | null | "hang"; lang?: string; delay?: Promise<void> };
+type Opts = {
+  profile?: object | null | "hang"; lang?: string; delay?: Promise<void>;
+  /** DEB-9863 — the profile by the language the read says the app is drawn in, and the `X-Ravilo-Language` of each profile read. */
+  profileIn?: Record<string, object>; asked?: string[];
+};
 
 async function boot(page: Page, opts: Opts = {}) {
   await page.addInitScript(fakeAvPlayInitScript);
@@ -45,6 +49,9 @@ async function boot(page: Page, opts: Opts = {}) {
     if (path === "/api/tv/browse/person/101/profile") {
       if (opts.delay) await opts.delay;
       if (opts.profile === "hang") return new Promise(() => {});
+      const language = route.request().headers()["x-ravilo-language"] ?? "";
+      opts.asked?.push(language);
+      if (opts.profileIn?.[language]) return json(route, 200, opts.profileIn[language]);
       return opts.profile === null ? json(route, 404) : json(route, 200, opts.profile ?? profile);
     }
     if (path.startsWith("/api/tv/image/")) return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
@@ -278,4 +285,36 @@ test("Danish: the born and died lines read as FR-2 gives them (FR-7)", async ({ 
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await expect(page.locator(".person-panel-fact")).toHaveText(["Født 14. marts 1950 · Springfield", "Død 11. januar 2019 (68 år)"]);
+});
+
+test("Dansk picked in Settings over a person's page: Back reads the profile again in Danish, and More and the biography follow (DEB-9863, FR-3 amended)", async ({ page }) => {
+  const asked: string[] = [];
+  const danish = { ...profile, biography: "Første afsnit af livet.", biography_language: "da" };
+  await boot(page, { asked, profileIn: { en: profile, da: danish } });
+  await openPerson(page);
+  await expect(page.locator("#person-more")).toHaveText("More");
+  expect(asked).toEqual(["en"]);
+  // Up to More, Up to the bar, along it to the face, the profile menu's Settings row, Dansk.
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("#person-more")).toHaveClass(/focused/);
+  await page.keyboard.press("ArrowUp");
+  for (let i = 0; i < 4 && !(await page.locator("#nav-profile.focused").count()); i++) await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#nav-profile")).toHaveClass(/focused/);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#profile-menu")).toHaveClass(/\bon\b/);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#set-lang-tv")).toHaveClass(/focused/);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#set-title")).toHaveText("Indstillinger");
+  expect(asked).toEqual(["en"]);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => asked).toEqual(["en", "da"]);
+  await expect(page.locator("#person-more")).toHaveText("Mere");
+  while (!(await page.locator("#person-more.focused").count())) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".person-panel-bio")).toHaveText("Første afsnit af livet.");
+  await expect(page.locator(".person-panel-fact").first()).toHaveText("Født 14. marts 1950 · Springfield");
 });

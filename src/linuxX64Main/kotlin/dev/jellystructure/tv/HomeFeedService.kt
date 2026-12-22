@@ -237,7 +237,7 @@ class HomeFeedService(
             }
         }
         val playstateDeferred = async { PlaystateCache.get(userId) }
-        applyPlaystate(feedDeferred.await(), playstateDeferred.await()).withGenreLabels(config.uiLanguage)  // Phase 271
+        applyPlaystate(feedDeferred.await(), playstateDeferred.await()).withGenreLabels(device.appLanguage ?: config.uiLanguage)  // Phase 271
             .let { if (focusFactsReach(device.platform)) it else it.withoutFocusFacts() }  // R314 (FR-R314-3), after the cache
     }
 
@@ -376,7 +376,7 @@ class HomeFeedService(
             autoAdvanceSeconds = config.autoAdvanceSeconds,
             tileShape = config.tileShape,
             portraitHeroHeightPct = config.portrait?.heroHeightPct,
-        ), PlaystateCache.get(device.jellyfinUserId)).withGenreLabels(config.uiLanguage)  // Phase 271
+        ), PlaystateCache.get(device.jellyfinUserId)).withGenreLabels(device.appLanguage ?: config.uiLanguage)  // Phase 271
     }
 
     /** Phase 206 (FR-206-4) — see [channelContentCache]'s own doc. Same shape as [channelRail]. */
@@ -913,7 +913,7 @@ class HomeFeedService(
         val customRows = channelCfg?.rows?.takeIf { it.mode == "custom" }
         val hideTags = if (customRows != null) customRows.system.cont.hideTags
             else config.rows.sortedBy { it.order }.firstOrNull { it.kind == RowKind.CONTINUE }?.hideTags.orEmpty()
-        return scoped.filter { !it.mediaItem.hiddenBy(hideTags) }.map { it.card.withGenreLabels(config.uiLanguage) }  // Phase 271
+        return scoped.filter { !it.mediaItem.hiddenBy(hideTags) }.map { it.card.withGenreLabels(device.appLanguage ?: config.uiLanguage) }  // Phase 271
     }
 
     /**

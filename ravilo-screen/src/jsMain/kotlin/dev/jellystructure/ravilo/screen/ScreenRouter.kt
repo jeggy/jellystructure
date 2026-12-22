@@ -331,7 +331,7 @@ internal class ScreenShell(
         ScreenSettings.digitKeys(open = current.name == ScreenSettings.ROUTE)   // DEB-8928 (FR-5a) — 0–9 are the remote's to give only while Settings is open
         if (current.name != ScreenSettings.ROUTE) playback.flushStillWatching()
         if (current.name == ScreenSettings.ROUTE) {
-            ScreenSettings.render(body, serverUrl, playback, onLanguage = { render() }, onChangeServer = onChangeServer,
+            ScreenSettings.render(body, serverUrl, playback, onLanguage = { languageChanged(); render() }, onChangeServer = onChangeServer,
                 onFocusLost = { id -> (document.getElementById(id) as? HTMLElement)?.let(focus::focus) })
         } else if (current.detail != null) {
             // DEB-4660 — focus lands on the primary action once the page has drawn, not on the loading skeleton.
@@ -375,6 +375,7 @@ internal class ScreenShell(
         syncQuietRetry()
         current.detail?.load()
         current.detail?.shown()   // FR-64 — a read it was told about while covered
+        rereadProfile(current)
         // FR-64 — a title's page that another route covers keeps its data and lets go of its drawn nodes.
         for (covered in entries) if (covered !== current) covered.detail?.cover()
         syncHero()
@@ -479,6 +480,27 @@ internal class ScreenShell(
         GlobalScope.launch {
             val answer = if (tmdbId != null) runCatching { api.personProfile(tmdbId) }.getOrNull() else null
             browse.profileArrived(answer)
+        }
+    }
+
+    /**
+     * DEB-9863 (FR-68) — the language changed in Settings: what the server worded for a page under it (a title's genre names, a person's
+     * biography) is in the old one. Each such page reads again when it shows.
+     */
+    private fun languageChanged() {
+        entries.forEach {
+            it.detail?.languageChanged()
+            it.browse?.languageChanged()
+        }
+    }
+
+    /** DEB-9863 (FR-68) — a person's page shows after the language changed: its profile is asked for again. No answer keeps the one it holds. */
+    private fun rereadProfile(entry: ScreenRouteEntry) {
+        val browse = entry.browse?.takeIf { it.profileStale } ?: return
+        browse.profileReasked()
+        val tmdbId = browse.seed?.person?.id?.toIntOrNull() ?: return
+        GlobalScope.launch {
+            runCatching { api.personProfile(tmdbId) }.getOrNull()?.let(browse::profileArrived)
         }
     }
 

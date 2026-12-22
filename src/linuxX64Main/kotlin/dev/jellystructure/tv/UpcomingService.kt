@@ -43,8 +43,8 @@ class UpcomingService(
     private val mediaStore: MediaStore,
     private val tmdbClient: TmdbClient,
     private val artwork: ArtworkDownloader,
-    // Phase 271 (FR-271-3) — the viewer's Ravilo app language by Jellyfin user id; none = English.
-    private val appLanguage: (String) -> String? = { null },
+    // Phase 271 (FR-271-3; amended 2026-12-22, DEB-9863) — the language the asking app is drawn in; none = English.
+    private val appLanguage: (DeviceData) -> String? = { null },
 ) {
     /** R167 — the tmdb/tvdb id behind one feed item, kept alongside the cache so [getDetail] can do
      *  a live TMDB enrichment (genres/runtime/cast) without a second *arr round-trip. */
@@ -93,12 +93,12 @@ class UpcomingService(
         if (tmdbId != null) {
             if (key?.isSeries == true) {
                 val det = runCatching { tmdbClient.getTvDetails(tmdbId) }.getOrNull()
-                genres = det?.genres?.map { GenreCatalog.label(it.id, appLanguage(device.jellyfinUserId)) ?: it.name } ?: emptyList()
+                genres = det?.genres?.map { GenreCatalog.label(it.id, appLanguage(device)) ?: it.name } ?: emptyList()
                 runtime = det?.episodeRunTime?.firstOrNull()
                 cast = runCatching { tmdbClient.getTvCredits(tmdbId) }.getOrNull()?.map { it.toPerson() } ?: emptyList()
             } else {
                 val det = runCatching { tmdbClient.getMovieDetails(tmdbId) }.getOrNull()
-                genres = det?.genres?.map { GenreCatalog.label(it.id, appLanguage(device.jellyfinUserId)) ?: it.name } ?: emptyList()
+                genres = det?.genres?.map { GenreCatalog.label(it.id, appLanguage(device)) ?: it.name } ?: emptyList()
                 runtime = det?.runtime
                 cast = runCatching { tmdbClient.getMovieCredits(tmdbId) }.getOrNull()?.map { it.toPerson() } ?: emptyList()
             }

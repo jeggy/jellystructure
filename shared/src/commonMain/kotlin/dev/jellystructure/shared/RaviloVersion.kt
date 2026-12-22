@@ -4,6 +4,12 @@ package dev.jellystructure.shared
 object RaviloHeaders {
     const val VERSION = "X-Ravilo-Version"
     const val PLATFORM = "X-Ravilo-Platform"
+    /**
+     * DEB-9863 (DEB-4654, FR-68) — the language the app is drawn in, sent only by an app whose language is not the viewer's server-side
+     * `uiLanguage` (the Samsung app: the TV's own, or the one its Settings picked). The backend words genre names and a person's
+     * biography in it; without it, in the viewer's `uiLanguage` as before.
+     */
+    const val LANGUAGE = "X-Ravilo-Language"
 }
 
 /**

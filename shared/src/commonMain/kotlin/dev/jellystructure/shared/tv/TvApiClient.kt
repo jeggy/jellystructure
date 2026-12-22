@@ -58,6 +58,17 @@ internal fun plainPostHeaders(version: String, platform: String, token: String?)
     token?.takeIf { it.isNotBlank() }?.let { put(HttpHeaders.Authorization, "Bearer $it") }
 }
 
+/**
+ * R252 (FR-R252-2) — the headers that say who is asking, as plain data: the build, the platform, and (DEB-9863, FR-68) the language the
+ * app is drawn in when it has one of its own. A null or blank [language] sends no language header, which is every app that draws the
+ * viewer's server-side `uiLanguage`.
+ */
+internal fun identityHeaders(version: String, platform: String, language: String?): Map<String, String> = buildMap {
+    put(RaviloHeaders.VERSION, version)
+    put(RaviloHeaders.PLATFORM, platform)
+    language?.trim()?.takeIf { it.isNotEmpty() }?.let { put(RaviloHeaders.LANGUAGE, it) }
+}
+
 class TvApiClient(
     client: HttpClient,
     val baseUrl: String,
@@ -67,6 +78,9 @@ class TvApiClient(
     // R252 (FR-R252-2) — which kind of client this is, stated on every request: tv · phone · web ·
     // tizen · cast. Each entry point passes its own; the version is never passed (see identify()).
     val platform: String = "unknown",
+    // DEB-9863 (DEB-4654, FR-68) — the language this app is drawn in, read at each request, for an app whose language is its own and
+    // not the viewer's server-side one. Null (every app but the Samsung one) sends nothing.
+    private val appLanguage: () -> String? = { null },
 ) {
     /** R305 — every REST call goes through here, detached from its caller's job (see [DetachedHttp]). */
     private val client = DetachedHttp(client)
@@ -77,7 +91,7 @@ class TvApiClient(
      * given one of these when it opens, so its start, progress, stop (with its retries), played mark and QoE post all go out under
      * the viewer it was opened for, whichever profile is active when each is sent.
      */
-    fun withDeviceToken(token: () -> String?): TvApiClient = TvApiClient(rawClient, baseUrl, token, wsClient, json, platform)
+    fun withDeviceToken(token: () -> String?): TvApiClient = TvApiClient(rawClient, baseUrl, token, wsClient, json, platform, appLanguage)
 
     // ─── Login (no auth) ─────────────────────────────────────────────────────
 
@@ -1699,10 +1713,7 @@ class TvApiClient(
     // device token outlives the build that minted it, so the only truthful moment is each request. The
     // version comes from raviloVersion() alone — no caller can pass a different one.
     private fun HttpRequestBuilder.identify() {
-        headers {
-            append(RaviloHeaders.VERSION, raviloVersion())
-            append(RaviloHeaders.PLATFORM, platform)
-        }
+        headers { identityHeaders(raviloVersion(), platform, appLanguage()).forEach { (name, value) -> append(name, value) } }
     }
 
     private fun HttpRequestBuilder.jsonBody(body: String) {

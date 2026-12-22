@@ -83,6 +83,12 @@ class RaviloConfigService(
 ) {
 
     /**
+     * DEB-9863 (FR-271-3 step 1, amended 2026-12-22) — the language an answer to [device] is worded in: the one its app says it is
+     * drawn in (`X-Ravilo-Language`), else the viewer's `ui_language`, which already falls back to the household's.
+     */
+    fun appLanguage(device: dev.jellystructure.auth.DeviceData): String = device.appLanguage ?: getConfig(device.jellyfinUserId).uiLanguage
+
+    /**
      * R51/R162: resolve config for a viewer.
      * - If the user has their own **layout** record → use it (full override) as the base.
      * - Otherwise fall through to the global record (`__global__`).

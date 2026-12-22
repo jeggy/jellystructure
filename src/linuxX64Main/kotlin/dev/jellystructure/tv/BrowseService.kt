@@ -158,7 +158,7 @@ class BrowseService(
         val ps = PlaystateCache.get(device.jellyfinUserId)
         // Phase 271 (FR-271-3/5) — the viewer's app language, without the title step: the browse page
         // counts and filters genres across these cards itself, so one genre must read the same on each.
-        val lang = cfg.uiLanguage
+        val lang = device.appLanguage ?: cfg.uiLanguage   // DEB-9863 — the language the app names comes first
         val boxSets = jellyfinCollections?.current()
         val collections = mediaStore.jellyfinCollections()   // DEB-7144 (FR-2): the channels a card is in read the same snapshot a row is built from
 
@@ -248,7 +248,7 @@ class BrowseService(
             else    -> filtered.sortedByDescending { it.recencyKey() }
         }
 
-        val lang = raviloConfigService.getConfig(device.jellyfinUserId).uiLanguage
+        val lang = raviloConfigService.appLanguage(device)
         val cards = (if (pageSize == null) sorted
                      else sorted.drop((page - 1) * pageSize).take(pageSize))
             .map { it.toMediaCard(lang) }
@@ -262,7 +262,7 @@ class BrowseService(
     /** Multi-language search: matches title, originalTitle, and every titlesByLang value. */
     suspend fun search(device: DeviceData, query: String): SearchResults {
         val all = mediaStore.liveItems(device)
-        val lang = raviloConfigService.getConfig(device.jellyfinUserId).uiLanguage
+        val lang = raviloConfigService.appLanguage(device)
 
         // Bug fix: a 1-char query used to trigger the same full-library contains-scan as any other
         // query, with no min-length guard — fall back to the same suggestions path as a blank query.
@@ -361,7 +361,7 @@ class BrowseService(
         }
         // Phase 271 (FR-271-5) — genre labels for this viewer's app language, applied AFTER the cache
         // read so the cache is never keyed by language.
-        return slice.withGenreLabels(raviloConfigService.getConfig(userId).uiLanguage)
+        return slice.withGenreLabels(raviloConfigService.appLanguage(device))
     }
 
     private fun BrowseFacets.withGenreLabels(lang: String?): BrowseFacets = copy(

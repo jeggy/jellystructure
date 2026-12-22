@@ -98,6 +98,15 @@ internal class ScreenBrowse(
     /** DEB-8825 (FR-3, FR-6) — a person page asks for its profile once; whatever the answer, the grid is where it was. */
     var profileAsked = false
 
+    /** DEB-9863 (FR-68) — the language changed after the profile was asked for: the biography is the server's, in the language it was asked in. */
+    var profileStale = false
+        private set
+
+    fun languageChanged() { if (profileAsked) profileStale = true }
+
+    /** FR-68 — the profile is being asked for again. */
+    fun profileReasked() { profileStale = false }
+
     /**
      * DEB-8825 (FR-5, FR-6) — the profile's answer, or null for every way of not having one: the sharper photo loads over the carried one, and
      * *More* appears after the name when there is a biography or a date to show. The line's height is fixed, so nothing else moves.

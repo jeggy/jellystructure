@@ -63,9 +63,9 @@ class DetailService(
     // Phase 185 (FR-185-5) — playbackNote resolution.
     private val raviloDeviceService: RaviloDeviceService,
     private val playbackStartSampleStore: PlaybackStartSampleStore,
-    // Phase 271 (FR-271-3) — the viewer's Ravilo app language (per-viewer `ui_language`, else the
-    // household's), by Jellyfin user id. Defaults to none, i.e. English, for tests.
-    private val appLanguage: (String) -> String? = { null },
+    // Phase 271 (FR-271-3; amended 2026-12-22, DEB-9863) — the language the asking app is drawn in: the one it
+    // names on the request, else the viewer's `ui_language`, else the household's. Defaults to none, i.e. English, for tests.
+    private val appLanguage: (DeviceData) -> String? = { null },
 ) {
     /** Phase 232 (FR-232-5) — set by Main; null in tests (= every logo's ink unknown). */
     var clearlogoInk: dev.jellystructure.media.ClearlogoInk? = null
@@ -75,7 +75,7 @@ class DetailService(
         // Phase 142: a blocked item's detail returns 404 (as if absent) rather than leaking metadata —
         // defense-in-depth, since the user's own token would 403 the stream anyway.
         if (!item.visibleTo(device)) return null
-        val lang = appLanguage(device.jellyfinUserId)  // Phase 271
+        val lang = appLanguage(device)  // Phase 271
 
         // R82: audio/sub languages from local scanned tracks; R83: runtime from local model.
         val movieAudioLangs = item.tracks
@@ -126,7 +126,7 @@ class DetailService(
         val item = mediaStore.resolveByJellyfinId(jellyfinId) ?: return null
         // Phase 142: see the matching check in getMovieDetail.
         if (!item.visibleTo(device)) return null
-        val lang = appLanguage(device.jellyfinUserId)  // Phase 271
+        val lang = appLanguage(device)  // Phase 271
 
         // Bug fix (Ravilo auto-play-next loop): a library can legitimately contain two FILES that both
         // parse to the same S__E__ (a folder extracted twice, or two mislabelled release files). The

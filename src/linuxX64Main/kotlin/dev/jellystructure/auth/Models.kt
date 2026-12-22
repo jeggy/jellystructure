@@ -49,6 +49,10 @@ data class DeviceData(
     // Phase 236 (FR-236-6): stamped on an events-socket open and a playback/status post. Null until
     // either has happened since this column existed.
     val lastPublicAddress: String? = null,
+    // DEB-9863 (271's amendment of 2026-12-22): the language the asking app says it is drawn in (`X-Ravilo-Language`), as its
+    // lower-cased primary subtag. It belongs to the request, not the device: the auth plugin sets it on each call's copy and it is
+    // never stored. Null = the app said nothing, and the viewer's `ui_language` words the answer.
+    val appLanguage: String? = null,
 )
 
 /**

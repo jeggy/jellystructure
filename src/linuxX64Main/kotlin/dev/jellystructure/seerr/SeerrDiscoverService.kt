@@ -201,8 +201,8 @@ class SeerrDiscoverService(
         val lib = library(device)
         if (lib.hides(kindOfMediaType(mediaType), tmdbId)) return null   // DEB-2518 (FR-4) — as the held title's own detail answers
         val viewerDefault = userId?.let { raviloConfigService.getBehaviourOverlay(it).requestLanguage }
-        // Phase 271 — genres in the viewer's app language (Seerr answers in its own locale).
-        val appLang = userId?.let { raviloConfigService.getConfig(it).uiLanguage }
+        // Phase 271 — genres in the viewer's app language (Seerr answers in its own locale). DEB-9863: the language the app names comes first.
+        val appLang = device?.appLanguage ?: userId?.let { raviloConfigService.getConfig(it).uiLanguage }
         fun List<SeerrGenre>.labelled() = map { g -> g.id?.let { GenreCatalog.label(it, appLang) } ?: g.name }
         val (languages, defaultLanguage) = requestLanguageService?.optionsFor(viewerDefault, isKids) ?: (emptyList<dev.jellystructure.shared.tv.RequestLanguageOption>() to null)
         val canRequest = userId?.let { mayRequest(it, isAdmin) }   // DEB-5835 (FR-8) — the rule request() applies

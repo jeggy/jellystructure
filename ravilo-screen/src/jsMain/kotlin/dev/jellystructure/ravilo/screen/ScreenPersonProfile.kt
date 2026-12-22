@@ -55,7 +55,7 @@ internal class ScreenPersonProfile(private val name: String, private val carried
 
     /** The pill after the name: the line's one focus stop (FR-5), reached with Up from the grid. */
     fun more(): HTMLElement {
-        moreNode?.let { return it }
+        moreNode?.let { it.textContent = t("music.more", ScreenLanguage.lang); return it }   // DEB-9863 — a kept pill reads in the language now on screen
         val pill = node("div", "shell-target person-more")
         pill.id = MORE_ID
         pill.setAttribute("data-row", "person-more")

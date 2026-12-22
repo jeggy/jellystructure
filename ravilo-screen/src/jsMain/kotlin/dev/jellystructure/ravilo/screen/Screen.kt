@@ -123,6 +123,7 @@ private class Screen(private val serverUrl: String) {
         baseUrl = serverUrl,
         deviceToken = { activeUserId?.let(tokens::get) },
         platform = "tizen",
+        appLanguage = { ScreenLanguage.lang },   // DEB-9863 (FR-68) — the TV's language is its own, so every request names it
     )
     /** DEB-5024 (FR-25) — what each item went through, posted through the shared client's QoE call (it never throws). */
     /**

@@ -557,12 +557,13 @@ fun Route.tvRoutes(
     }
 
     // DEB-8694 (DEB-8652 FR-3) — who a person is: TMDB's /person/{id} in the viewer's app language, else English, kept 7 days.
+    // DEB-9863 (FR-3 amended) — the app language is the one the app names on the request, else the viewer's own.
     // 404 when TMDB fails and nothing is kept; an older client reads that as "draw the page from what it carried in".
     personProfileService?.let { svc ->
         get("/tv/browse/person/{tmdbId}/profile") {
             val device = call.attributes[DeviceKey]
             val tmdbId = call.parameters["tmdbId"]?.toIntOrNull()?.takeIf { it > 0 } ?: return@get call.respond(HttpStatusCode.BadRequest)
-            val lang = raviloConfigService.getConfig(device.jellyfinUserId).uiLanguage
+            val lang = raviloConfigService.appLanguage(device)
             val profile = svc.profile(tmdbId, lang)
                 ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "no profile for this person"))
             call.respond(profile)

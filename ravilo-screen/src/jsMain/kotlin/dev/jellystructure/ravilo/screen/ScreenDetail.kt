@@ -112,6 +112,10 @@ internal class ScreenDetail(
     /** DEB-5698 (FR-64) — a push said the playstate changed while another route covered this page: it is read when the page shows. */
     private var stale = false
 
+    /** DEB-9863 (FR-68) — the language changed in Settings while this page was under it: what the server worded is read again when the page shows. */
+    private var reword = false
+    private var rewording = false
+
     val ready get() = movie != null || series != null
 
     /** DEB-5648 (FR-50) — the page's own reads failed, so nothing on it will ever be ready. */
@@ -214,7 +218,39 @@ internal class ScreenDetail(
     fun markStale() { stale = true }
 
     /** FR-64 — the page shows: a read it was told about while covered is made now (FR-31 decides whether the answer redraws). */
-    fun shown() { if (stale) refresh() }
+    fun shown() {
+        if (stale) refresh()
+        if (reword) readFacts()
+    }
+
+    /** DEB-9863 (FR-68) — Settings changed the language: the genre names this page holds are the server's, in the language it was asked in. */
+    fun languageChanged() { reword = true }
+
+    /**
+     * DEB-9863 (FR-68) — the title's facts, read again in the language now on screen. The page draws what it holds until the answer comes
+     * and keeps it if none does; the season, the open overview and the play state are the viewer's and stay. A page that holds nothing
+     * yet is left to its own [load], which asks in the new language anyway; one still loading asks once that answer has drawn.
+     */
+    private fun readFacts() {
+        if (loading || rewording) return
+        reword = false
+        if (!ready) return
+        rewording = true
+        GlobalScope.launch {
+            var changed = false
+            if (series != null) {
+                runCatching { api.getSeries(id) }.getOrNull()?.takeIf { it != series }?.let { fresh ->
+                    series = fresh
+                    if (fresh.seasons.none { it.index == season }) season = seriesPrimary(fresh, id, overlay)?.season ?: fresh.seasons.firstOrNull()?.index ?: 0
+                    changed = true
+                }
+            } else {
+                runCatching { api.getMovie(id) }.getOrNull()?.takeIf { it != movie }?.let { movie = it; changed = true }
+            }
+            rewording = false
+            if (changed) onChange(this@ScreenDetail)
+        }
+    }
 
     // ── What OK does ──────────────────────────────────────────────────────────
 

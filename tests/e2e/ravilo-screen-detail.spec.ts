@@ -47,6 +47,8 @@ type Seen = {
   prewarms: any[]; cancels: any[]; prewarmAnswer: object | number;
   // DEB-5649 (FR-51) — every `/api/tv/movie/*` and `/api/tv/series/*` path the page asked for.
   titles: string[];
+  // DEB-9863 (FR-68) — the `X-Ravilo-Language` each of those reads carried, in the same order ("" for none).
+  languages: string[];
 };
 type Opts = {
   home?: object; movie?: object | null; series?: object | null; playstate?: Record<string, object>;
@@ -60,6 +62,8 @@ type Opts = {
   pages?: Record<string, object>;
   /** DEB-5696 (FR-60) — what the film's page is answered, one entry per read (then the usual answer): a status, or "hang" for a read that never answers. */
   movieAnswers?: (number | "hang")[];
+  /** DEB-9863 (FR-68) — the film's page by the language the read says the app is drawn in, as the server words it (Phase 271). */
+  movieIn?: Record<string, object>;
 };
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 
@@ -70,7 +74,7 @@ async function boot(page: Page, opts: Opts = {}): Promise<Seen> {
     starts: [], favorites: [], played: [], reads: [], inFlight: 0, maxInFlight: 0,
     playstate: opts.playstate ?? {}, playstateStatus: 200, gate: null,
     push: (message) => sockets.forEach((ws) => ws.send(JSON.stringify(message))),
-    prewarms: [], cancels: [], prewarmAnswer: { status: "warm" }, titles: [],
+    prewarms: [], cancels: [], prewarmAnswer: { status: "warm" }, titles: [], languages: [],
   };
   // The events socket is accepted and says nothing until a test pushes.
   await page.routeWebSocket(/\/api\/tv\/events/, (ws) => { sockets.push(ws); });
@@ -89,13 +93,15 @@ async function boot(page: Page, opts: Opts = {}): Promise<Seen> {
     const body = req.postData() ? JSON.parse(req.postData()!) : null;
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
     if (path === "/api/tv/home") return json(route, 200, opts.home ?? feed);
-    if (/^\/api\/tv\/(movie|series)\//.test(path)) seen.titles.push(path);
+    const language = req.headers()["x-ravilo-language"] ?? "";
+    if (/^\/api\/tv\/(movie|series)\//.test(path)) { seen.titles.push(path); seen.languages.push(language); }
     if (opts.pages?.[path]) return json(route, 200, opts.pages[path]);
     if (path === "/api/tv/movie/m1" && opts.movieAnswers?.length) {
       const answer = opts.movieAnswers.shift()!;
       if (answer === "hang") return new Promise(() => {});
       if (answer !== 200) return json(route, answer);
     }
+    if (path === "/api/tv/movie/m1" && opts.movieIn?.[language]) return json(route, 200, opts.movieIn[language]);
     if (path === "/api/tv/movie/m1") return opts.movie === null ? json(route, 404) : json(route, 200, opts.movie ?? movieDetail);
     if (path === "/api/tv/series/sr1") return opts.series ? json(route, 200, opts.series) : json(route, 404);
     if (path === "/api/tv/playstate") {
@@ -1550,5 +1556,80 @@ test.describe("DEB-5698 FR-64 — a long session stays light", () => {
     expect(seen.titles.length).toBe(titlesBefore);                                   // its data was kept; nothing was asked for again
     // Moon 3 was marked stale by the same push and has not shown: nothing read it.
     expect(seen.reads.length).toBe(before + 2);
+  });
+});
+
+test.describe("DEB-9863 FR-68 — what the server words is in the language on screen", () => {
+  const genres = (names: string[]) => ({ ...movieDetail, genres: names });
+  const movieIn = { en: genres(["Animation", "Horror", "Comedy"]), da: genres(["Animation", "Gyser", "Komedie"]) };
+  /** From the title's page: Up past the synopsis to the bar, along it to the face, the profile menu's Settings row. */
+  const openSettings = async (page: Page) => {
+    for (let i = 0; i < 3 && !(await page.locator(".shell-nav .shell-target.focused").count()); i++) await page.keyboard.press("ArrowUp");
+    for (let i = 0; i < 4 && !(await page.locator("#nav-profile.focused").count()); i++) await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#nav-profile")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#profile-menu")).toHaveClass(/\bon\b/);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#set-lang-tv")).toHaveClass(/focused/);
+  };
+
+  test("a title's read says which language the app is drawn in, and the page draws that answer's genre names", async ({ page }) => {
+    const seen = await boot(page, { movieIn });
+    await openPage(page);
+    await expect(page.locator(".detail-genre-names")).toHaveText("Animation · Horror · Comedy");
+    expect(seen.titles).toEqual(["/api/tv/movie/m1"]);
+    expect(seen.languages).toEqual(["en"]);                                  // Follow the TV, and the TV is English
+  });
+
+  test.describe("a Danish TV", () => {
+    test.use({ locale: "da-DK" });
+    test("Follow the TV is the TV's language, as a bare primary subtag", async ({ page }) => {
+      const seen = await boot(page, { movieIn });
+      await openPage(page);
+      await expect(page.locator(".detail-genre-names")).toHaveText("Animation · Gyser · Komedie");
+      expect(seen.languages).toEqual(["da"]);
+    });
+  });
+
+  test("Dansk picked in Settings over a title's page: Back reads the title again in Danish and the genre names change", async ({ page }) => {
+    const seen = await boot(page, { movieIn });
+    await openPage(page);
+    await expect(page.locator(".detail-genre-names")).toHaveText("Animation · Horror · Comedy");
+    await openSettings(page);
+    await page.keyboard.press("ArrowRight"); // English
+    await page.keyboard.press("ArrowRight"); // Dansk
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#set-title")).toHaveText("Indstillinger");
+    expect(seen.titles).toHaveLength(1);                                     // the page under Settings is not read while it is covered
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".detail-genre-names")).toHaveText("Animation · Gyser · Komedie");
+    expect(seen.titles).toEqual(["/api/tv/movie/m1", "/api/tv/movie/m1"]);
+    expect(seen.languages).toEqual(["en", "da"]);
+    await expect(page.locator(".detail-title")).toHaveText("Paper Moon");
+  });
+
+  test("Settings opened and left with the language as it was reads nothing again", async ({ page }) => {
+    const seen = await boot(page, { movieIn });
+    await openPage(page);
+    await openSettings(page);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".detail-genre-names")).toHaveText("Animation · Horror · Comedy");
+    await page.waitForTimeout(300);
+    expect(seen.titles).toHaveLength(1);
+  });
+
+  test("the read after a language switch fails: the page keeps what it holds", async ({ page }) => {
+    const seen = await boot(page, { movieIn: { en: movieIn.en }, movieAnswers: [200, 503] });
+    await openPage(page);
+    await openSettings(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => seen.titles.length).toBe(2);
+    await expect(page.locator(".detail-genre-names")).toHaveText("Animation · Horror · Comedy");
+    await expect(page.locator(".detail-title")).toHaveText("Paper Moon");
+    await expect(page.locator("#shell-body .load-failure")).toHaveCount(0);
   });
 });

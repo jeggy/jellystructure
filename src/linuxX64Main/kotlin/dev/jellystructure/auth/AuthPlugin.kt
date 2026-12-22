@@ -143,6 +143,15 @@ private fun decodeRoutingPath(raw: String): String? {
     return runCatching { raw.split('/').joinToString("/") { it.decodeURLPart() } }.getOrNull()
 }
 
+/**
+ * DEB-9863 (271's amendment of 2026-12-22) — what `X-Ravilo-Language` says: the tag's primary subtag, lower-cased (`en-GB` → `en`).
+ * A value that is not a plausible language tag is no header at all, so the answer is worded by the viewer's `ui_language` as before.
+ */
+internal fun appLanguageOf(header: String?): String? =
+    header?.trim()?.takeIf { APP_LANGUAGE_TAG.matches(it) }?.substringBefore('-')?.lowercase()
+
+private val APP_LANGUAGE_TAG = Regex("^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$")
+
 fun Application.installAuthPlugin(
     sessionService: SessionService,
     // Phase 224 (FR-224-2): the request's X-Ravilo-Version / X-Ravilo-Platform ride along so the device
@@ -311,7 +320,7 @@ fun Application.installAuthPlugin(
                 )
             }
             if (device != null) {
-                call.attributes.put(DeviceKey, device)
+                call.attributes.put(DeviceKey, device.copy(appLanguage = appLanguageOf(call.request.headers[dev.jellystructure.shared.RaviloHeaders.LANGUAGE])))
                 call.attributes.put(RemoteCallerAttr, RemoteCaller(device.jellyfinUserId, deviceId = device.deviceId, viaApiKey = false))
                 proceed()
                 return@intercept
@@ -341,7 +350,7 @@ fun Application.installAuthPlugin(
                 )
             }
             if (device != null) {
-                call.attributes.put(DeviceKey, device)
+                call.attributes.put(DeviceKey, device.copy(appLanguage = appLanguageOf(call.request.headers[dev.jellystructure.shared.RaviloHeaders.LANGUAGE])))
                 proceed()
                 return@intercept
             }
