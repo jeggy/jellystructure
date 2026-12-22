@@ -882,7 +882,7 @@ a phone whose config says `downloads`, and a viewer FR-2 allows.
 
 - **FR-8, the film page, amended.** The 2026-11-09 amendment's *Play · Download · My List* row and its width-per-language
   rule are replaced:
-  - Play is a full-width button on its own.
+  - Play is a button on its own line. It does not span the screen; its width is FR-18's.
   - The control becomes the third item of the icon row under Play: *My List · Trailer · Download · More*. It is a glyph
     over its word, in the same five states: *Download*, *Queued*, *n %* (a filling ring), *Downloaded*, and *Retry*.
   - *Downloaded* is the green arrow, not a tick, because the tick means *In My List* in the same row.

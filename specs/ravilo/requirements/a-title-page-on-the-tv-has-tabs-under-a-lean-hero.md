@@ -335,7 +335,11 @@ The phone is `LayoutFamily.PHONE`, which includes a desktop window narrower than
 
 1. **The hero, about 330 dp tall** (today's is a whole screen tall), so the tab row reaches the first screen. It holds
    FR-1's items in FR-1's order, at the phone's gutter.
-2. **The primary button, full width**: 52 dp tall, radius 14 dp, with FR-4's label and its progress line inside.
+2. **The primary button**: 52 dp tall, radius 14 dp, with FR-4's label and its progress line inside. **It does not span
+   the screen from gutter to gutter.** The owner, on DEB-10102 (2026-12-22 11:21Z): *"The phone as drawn" but please
+   update something with that huge width on the play button. I don't like it's all the way from left to right.*
+   Its width and placement are drawn in a fourth round, and the owner's pick from that round is written here. Until
+   then, rounds 2 and 3's full-width primary is not the reference.
 3. **The icon row.** Each item is a 24 dp glyph over its 13 sp word:
    - a series: *My List · Trailer · More*;
    - a film: *My List · Trailer · Download · More* (FR-19).
@@ -421,7 +425,7 @@ They are drawn only where today's phone draws them: when the phone's config says
 
 13. A series in progress opens with these all on the first screen:
     - the hero;
-    - the full-width *Resume · S02E03 · {n} min left*;
+    - *Resume · S02E03 · {n} min left*, not spanning the screen (FR-18);
     - *My List · Trailer · More*;
     - the tab row;
     - the season line;
