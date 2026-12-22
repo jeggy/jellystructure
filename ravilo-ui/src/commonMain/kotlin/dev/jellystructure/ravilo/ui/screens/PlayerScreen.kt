@@ -755,7 +755,7 @@ private fun BoxScope.PlayerStatusLayer(s: PlayerScreenState) = with(s) {
     // R290 (FR-R290-1/2, open question 2) — ONE start screen from the press to the latch (negotiation, cold start, a restream,
     // R237's retry) — and R218's own COLD moment for a restream after it. R237's "still trying" line is the one variation.
     val startPhase = startPhaseNow
-    if (startPhase == StartPhase.START || (startPhase == StartPhase.PLAYING && displayedBufferMoment == PlBufferMoment.COLD)) {
+    if (startScreenShown(startPhase, cold = displayedBufferMoment == PlBufferMoment.COLD, errorCard = sessionState is PlayerSessionState.Error)) {
         PlayerStartScreen(
             colors = colors, itemKicker = itemKicker, itemTitle = itemTitle,
             retrying = startPhase == StartPhase.START && (sessionState as? PlayerSessionState.Loading)?.retrying == true,
@@ -875,7 +875,8 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
     // "full-screen on black" (moment C's chrome-forcing is the opposite intent: RAISE chrome over a stall so the viewer keeps
     // their position; moment B has no position to keep yet, so it suppresses chrome instead).
     AnimatedVisibility(
-        visible = startPhaseNow == StartPhase.PLAYING && (chromeVisible || stallActive) && !coldActive && !(handset && locked),   // R290 (FR-R290-1)
+        visible = playerChromeShown(startPhaseNow, raised = chromeVisible || stallActive, cold = coldActive, lockedHandset = handset && locked,   // R290 (FR-R290-1)
+            errorCard = sessionState is PlayerSessionState.Error),
         enter = fadeIn(tween(RaviloMotion.CHROME_FADE_IN_MS)),
         exit = fadeOut(tween(RaviloMotion.CHROME_FADE_OUT_MS)),
     ) {
@@ -3265,6 +3266,9 @@ private fun versionSentence(v: PickerVersion, isUnnamedGroup: Boolean, lang: Str
     else -> t("player.variant_plain", lang)
 }
 
+internal const val PLAYER_ERROR_RETRY_TAG = "player-error-retry"
+internal const val PLAYER_ERROR_BACK_TAG = "player-error-back"
+
 /**
  * R237 (FR-R237-2/3) — the player's failed-start card. Split out of [PlayerScreen] deliberately; see
  * the call site's comment for the release-build `VerifyError` that inlining it caused.
@@ -3274,7 +3278,7 @@ private fun versionSentence(v: PickerVersion, isUnnamedGroup: Boolean, lang: Str
  * blob, so on 2026-09-06 a precise server-side diagnosis was rendered to nobody.
  */
 @Composable
-private fun PlayerSessionErrorOverlay(
+internal fun PlayerSessionErrorOverlay(
     error: PlayerSessionState.Error,
     colors: RaviloColors,
     // R244 (FR-R244-12) — on a handset the same sentence and the same two actions sit in a bottom sheet.
@@ -3317,6 +3321,10 @@ private fun PlayerSessionErrorOverlay(
     }
     var retryFocused by rememberFocusVisual()
     var backFocused by rememberFocusVisual()
+    // DEB-10048 (FR-R237-7) — the card answers all four directions itself. A key a button leaves alone goes on to the screen's
+    // own handler under it, which takes every direction for the transport, so no focus move was ever made: on a TV the ring
+    // could not leave Try again.
+    val stay = {}
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -3339,8 +3347,11 @@ private fun PlayerSessionErrorOverlay(
                             focusRequester = retryFR,
                             onFocused = { retryFocused = true },
                             onBlurred = { retryFocused = false },
+                            onLeft = stay, onUp = stay, onDown = stay,
+                            onRight = { runCatching { backFR.requestFocus() } },
                             onSelect = { if (showSignIn) onReauthRequired?.invoke() else onRetry() },
                         )
+                        .testTag(PLAYER_ERROR_RETRY_TAG)
                         .padding(horizontal = 22.dp, vertical = 12.dp),
                 ) {
                     Text(
@@ -3356,8 +3367,11 @@ private fun PlayerSessionErrorOverlay(
                             focusRequester = backFR,
                             onFocused = { backFocused = true },
                             onBlurred = { backFocused = false },
+                            onRight = stay, onUp = stay, onDown = stay,
+                            onLeft = { if (showRetry || showSignIn) runCatching { retryFR.requestFocus() } },
                             onSelect = onBack,
                         )
+                        .testTag(PLAYER_ERROR_BACK_TAG)
                         .padding(horizontal = 22.dp, vertical = 12.dp),
                 ) {
                     Text(str("action.back"), color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

@@ -318,3 +318,22 @@ client: Android TV and Samsung keep `error.play.reauth.title` / `.body`; phone, 
 `_phone`, `_mac`, `_desk` and `_web` (the web body reuses `error.load.reauth.body`, so it names no device). The
 actions of FR-R237-3 are unchanged: REAUTH still offers Sign in, never Retry. Spec:
 `the-words-on-screen-are-right.md`.
+
+## Amendment 2026-12-22 (DEB-10048, FR-R237-7, FR-R237-8)
+
+Found on `lab-tv` (DEB-9950): on the TV the failed-start card shows *Try again* and *Back*, and the ring could not leave
+*Try again* — Right, Left and Down did nothing, and *Back* could not be chosen (the remote's Back key did leave). The
+loading page was still drawn behind the card, dimmed, its bar still moving, and the film's name showed through the heading.
+FR-R237-3 named the two actions and not how a viewer reaches the second, nor what stands behind the card.
+
+- **FR-R237-7 — The card answers every direction itself.** With both actions shown, Right from *Try again* moves the ring
+  to *Back* and Left from *Back* moves it to *Try again*; OK on *Back* does what the Back key does. Up and Down stay where
+  they are, and so does Left on the first action and Right on the last. A key the card leaves alone must not reach the
+  player's own key handler under it, which takes every direction for the transport. With one action shown (FR-R237-3's
+  *Back* alone) all four keys stay on it.
+- **FR-R237-8 — The card stands alone.** While the player's state is `Error` the start screen of FR-R290-1/2 (the pulse,
+  the title, the sweep, *Loading…*, and R218's cold moment) is not drawn, and neither are the transport controls. A failed
+  start never opens the start latch, so before this the start screen stayed up under the card.
+
+Covered by `PlayerStartPhaseTest` (`startScreenShown`, `playerChromeShown`) and by the card's own Right/Left walk in
+`PlayerErrorCardFocusTest` (desktop). Real-TV D-pad behaviour goes to the QA row.
