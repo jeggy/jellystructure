@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.components.ArrowRow
@@ -51,6 +52,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** DEB-5841 (FR-3) — how long the page waits for the film's list before it gives up and closes. */
 internal const val POST_FILM_FETCH_TIMEOUT_MS = 3_000L
+
+/** DEB-9836 (FR-6) — the stand-in tiles drawn while the fetch is out. */
+internal const val POST_FILM_PLACEHOLDERS = 6
 
 /**
  * DEB-5841 (FR-1..FR-5) — what opens when a finished film has something to offer. It holds no stream and no player, starts no play and
@@ -80,9 +84,10 @@ internal fun PostFilmScreen(
         }
         if (known.isNullOrEmpty()) onClose() else picks = known
     }
-    val firstTile = remember { FocusRequester() }
+    // The stand-ins and the real tiles each get their own requester, so a request never lands on a node about to leave.
+    val firstTile = remember(picks == null) { FocusRequester() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(picks) { if (!picks.isNullOrEmpty()) requestFocusRetrying(scope, firstTile) }
+    LaunchedEffect(picks) { if (picks == null || picks!!.isNotEmpty()) requestFocusRetrying(scope, firstTile) }
     val handset = LocalHandset.current
     val backLabel = str("action.back")
 
@@ -94,11 +99,13 @@ internal fun PostFilmScreen(
         val textBlock = remember { dev.jellystructure.ravilo.ui.components.HeroTextBlock() }
         DetailHeroScrims(textBlock)
         val shown = picks
-        if (!shown.isNullOrEmpty()) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 44.dp).heroTextBlock(textBlock)) {
+        // DEB-9836 (FR-6) — while the fetch is out the row is six stand-ins, never a blank page (FR-5's one focus target).
+        val waiting = shown == null
+        if (waiting || !shown.isNullOrEmpty()) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 44.dp).heroTextBlock(textBlock)) {
             Column(Modifier.padding(horizontal = raviloHPad)) {
                 Text(
                     "${str("player.end_of_movie")} · $title".uppercase(), color = colors.textSecondary,
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, maxLines = 1,
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("post-film-kicker"),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -114,7 +121,13 @@ internal fun PostFilmScreen(
                 contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                 horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
             ) {
-                items(shown.size, key = { i -> shown[i].id }) { i ->
+                if (shown == null) items(POST_FILM_PLACEHOLDERS) { i ->
+                    Tile(
+                        title = "", posterUrl = null, placeholder = true,
+                        focusRequester = if (i == 0) firstTile else null,
+                        modifier = Modifier.testTag("post-film-placeholder"),
+                    )
+                } else items(shown.size, key = { i -> shown[i].id }) { i ->
                     val card = shown[i]
                     Tile(
                         title = card.title,

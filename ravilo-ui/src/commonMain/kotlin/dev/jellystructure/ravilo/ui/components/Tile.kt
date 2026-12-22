@@ -158,7 +158,8 @@ fun Tile(
      *  reaching into it via `focusRestorer()` — FR-R240-5 forbids both. */
     open: Boolean = false,
     /** R304 (FR-R304-7) — a loading stand-in: this tile's exact box (poster, 8 dp gap, title line) with a plain
-     *  surface-coloured poster, no image and no focus target. Pass an empty [title]; a row of these measures what
+     *  surface-coloured poster, no image and no focus target — unless the caller hands it a [focusRequester] (DEB-9836 FR-6:
+     *  the after-film page's wait holds focus on its first stand-in, and selecting it does nothing). Pass an empty [title]; a row of these measures what
      *  the same row of loaded tiles measures, because it is the same composable. */
     placeholder: Boolean = false,
     onFocused: () -> Unit = {},
@@ -203,7 +204,7 @@ fun Tile(
         modifier = modifier
             .width(w)
             .then(
-                if (placeholder) Modifier else Modifier.dpadFocusable(
+                if (placeholder && focusRequester == null) Modifier else Modifier.dpadFocusable(
                     focusRequester = focusRequester,
                     onFocused = { focused = true; onFocused() },
                     onBlurred = { focused = false; onBlurred() },
