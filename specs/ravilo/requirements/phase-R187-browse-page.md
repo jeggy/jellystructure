@@ -605,3 +605,76 @@ episode is tagged `ger` and a later one `deu` gives one `de`; an untagged track 
 amendment's outcome, one value per language, needs both, because `normalize` alone keeps `per`/`fa`, `geo`/`ka`,
 `arm`/`hy`, `scr`/`hr` and `nb`/`no` apart. The proof gains `per` + `fa` giving one `fa`, and `nb` + `no` giving one
 `no`. The detail is in `titles-filter-by-subtitle-language.md`, FR-2a.
+
+## Amendment 2026-12-22 (DEB-9894) — the TV's filter row never shows a chip cut by a hard edge
+
+> Found on `lab-tv` and the Stue TV in the DEB-9829 D-pad sweep. Tróndur's call on DEB-9894, 2026-12-22 00:57Z: TV
+> layout only, the gutter rule for the chip that has focus, and a fade at both ends.
+
+Checked against `4170d4551`: the bar is `FacetBar` (`SeededBrowseScreen.kt:870`), a `LazyRow` of chips that runs from the
+screen's left edge to the left edge of the pinned Sort chip (DEB-7511). It carries the page's margin as content
+padding (`:898`), so once it has scrolled a chip is clipped at x = 0 and not at the margin. The default focus reveal
+moves the row only as far as the focused chip needs, so the chip before it stays cut by the screen's edge. At the other
+end a chip is clipped at Sort's left edge and looks as if it runs under Sort. FR-RV-BROWSE1-4 says one pill row with
+Sort right-aligned. R362 (FR-R362-1, FR-R362-4) says the focused chip is on screen and the bar opens from its start.
+Neither says what the two ends of a scrolled row look like, so this is a new promise.
+
+**Words used below.** The *strip* is the scrolling part of the bar: the facet chips and Reset, from the screen's left
+edge to Sort's left edge. Its *left gutter* is its first `raviloHPad` (48 dp on a TV). Its *right gutter* is its last
+`raviloHPad`, the one that ends at Sort's left edge.
+
+**FR-RV-BROWSE1-4a — On the TV layout, the focused chip rests between the strip's gutters and both gutters fade.**
+In the TV layout family (`LayoutFamily.TV`: Android TV, and Ravilo Web in a desktop browser), wherever `FacetBar` is
+drawn (Film, Serier and every seeded See-all page). The Samsung app draws its own pages (`ravilo-screen`) and is not
+part of this FR.
+
+- **The chip that has focus.** When a chip takes focus, the strip scrolls only as far as it must to put the whole chip
+  between the two gutters. Its left edge is no closer than `raviloHPad` to the screen's left edge, and its right edge
+  is no closer than `raviloHPad` to Sort's left edge. This is
+  [`seven-small-tv-papercuts.md`](seven-small-tv-papercuts.md) FR-11 applied to the chips, with Sort's left edge in
+  the place of the screen's right edge. A chip already wholly between the gutters does not move the strip.
+- **The two ends.** With the strip at its start, the first chip's left edge is at `raviloHPad` (FR-R362-4, kept). With
+  the strip at its end, the last chip's right edge is `raviloHPad` before Sort. The last chip is Reset while a filter
+  is applied, otherwise the last facet. Today that end distance is 10 dp, so the TV's strip takes `raviloHPad` as
+  its end padding.
+- **The fade.** Inside each gutter the chips fade out evenly: fully drawn at the gutter's inner edge, gone at its outer
+  edge (x = 0 on the left, Sort's left edge on the right). A chip without focus may be partly in a gutter, and there it
+  is faded. No chip is cut by a hard edge at x = 0 or against Sort. The chips themselves go transparent and no colour
+  is painted over the page, so the fade is right on all five themes.
+- **What is never faded.** The chip that has focus and its ring, Sort, and an open popover. With the strip at its
+  start the left gutter is empty, so nothing is faded there. The same holds for the right gutter with the strip at its
+  end.
+- **Arriving on a chip that is in a gutter.** Left from Sort, Down from the app bar and Up from the grid may land on a
+  chip that is partly in a gutter (R362 counts it as on screen). The first rule then moves it wholly inside. FR-R362-1
+  and FR-R362-2 are unchanged.
+- **A chip wider than the space between the gutters** rests with its left edge on the left gutter.
+- **Unchanged:** where Sort sits and what it does (DEB-7511), the look of a bar whose chips all fit without scrolling,
+  where a popover opens (FR-R362-6), what the strip's scroll is on arrival (FR-R362-4), the loading skeleton, and a
+  strip moved by the pointer or the wheel in Ravilo Web. Such a strip is not re-aimed, and its gutters fade the same
+  way.
+- **Not the phone, not the desktop.** On a phone a chip partly shown at the screen's edge is how the row shows that it
+  scrolls. A computer's bar is sized to fit without scrolling (R337). Both keep today's padding, today's reveal and no
+  fade.
+
+**Build.** One piece, in `FacetBar` only (`ravilo-ui/.../ui/screens/SeededBrowseScreen.kt`). The strip takes the shared
+gutter rule the season row already uses (`rememberGutterBringIntoViewSpec(raviloHPad)` in `focus/BringIntoView.kt`,
+provided as `SeasonPicker.kt:106` provides it). The fade is an opacity mask on the strip, as the desktop's lyrics have
+at their two ends (`MusicPlayerScreens.kt:196`). No wire change, no string and no new colour.
+
+**Proof (CI).**
+- `BrowseFocusTest` (Robolectric at 960 × 540 dp, where the bar already scrolls;
+  `:ravilo-ui:testDebugUnitTest --tests '*BrowseFocusTest'`), new cases:
+  1. Up to the bar, then Right chip by chip to Sort. After every press the focused chip's left bound is at or after
+     `raviloHPad` and its right bound is at or before Sort's left bound less `raviloHPad`.
+  2. On the last chip before Sort, its right bound is Sort's left bound less `raviloHPad`.
+  3. Left from Sort back to Genre, with the same check after every press. On Genre the left bound is `raviloHPad`.
+  4. A move between two chips that are both wholly between the gutters does not change the strip's scroll.
+  5. Cases 1 to 3 again with one filter applied, so that Reset is the last chip.
+  6. The three DEB-7511 cases and the R362 cases in the same class pass unchanged.
+- The fade, in a `:ravilo-ui:desktopTest` pixel case: a plain filled box drawn under the strip's fade is transparent
+  at its two outer edges, fully drawn at both gutters' inner edges and fully drawn between them.
+
+**Proof on a TV.** `lab-tv`, then the Stue TV. On Film: Down to the filter row, Right chip by chip to Sortér, then
+Left back to the start, with one UI dump and one screenshot per press. In every dump the focused chip is wholly
+between the gutters. In every screenshot no chip is cut at x = 0 and none is cut against Sortér; a chip partly shown
+is faded. The same on Serier, and once with a filter applied so that Reset is in the row.
