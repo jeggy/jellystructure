@@ -56,6 +56,7 @@ class SettingsSignInTvRowTest {
         focusedWith("Autoplay next episode")
         press(Key.DirectionDown); focusedWith("Ask if I'm still watching")
         press(Key.DirectionDown); focusedWith("Episodes before asking")
+        press(Key.DirectionDown); focusedWith("New video player")   // DEB-10068: the TV's last Playback row
     }
 
     @Test fun `with the callback the row follows Change password and precedes Sign out, both ways`() {
@@ -83,7 +84,7 @@ class SettingsSignInTvRowTest {
         press(Key.DirectionDown); focusedWith("Sign in a TV")
         press(Key.DirectionDown); focusedWith("Sign out")
         press(Key.DirectionUp); focusedWith("Sign in a TV")
-        press(Key.DirectionUp); focusedWith("Episodes before asking")
+        press(Key.DirectionUp); focusedWith("New video player")
     }
 
     @Test fun `without the callback nothing is drawn and the chain is today's`() {

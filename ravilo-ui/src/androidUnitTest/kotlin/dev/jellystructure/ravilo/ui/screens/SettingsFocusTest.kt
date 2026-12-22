@@ -102,8 +102,10 @@ class SettingsFocusTest {
         press(Key.DirectionDown); focusedWith("Autoplay next episode")                    // Playback
         press(Key.DirectionDown); focusedWith("Ask if I'm still watching")                // DEB-8928: the switch
         press(Key.DirectionDown); focusedWith("Episodes before asking")                   // and the count, one focus target
+        press(Key.DirectionDown); focusedWith("New video player")                  // DEB-10068: the TV's last Playback row
         press(Key.DirectionDown); focusedWith("Change password")                          // Account
-        press(Key.DirectionUp); focusedWith("Episodes before asking")                     // Up from below lands on the count
+        press(Key.DirectionUp); focusedWith("New video player")
+        press(Key.DirectionUp); focusedWith("Episodes before asking")                     // Up from the row lands on the count
         press(Key.DirectionUp); focusedWith("Ask if I'm still watching")
         press(Key.DirectionUp); focusedWith("Autoplay next episode")
         press(Key.DirectionUp); focusedWith("English")
@@ -121,7 +123,9 @@ class SettingsFocusTest {
         press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)    // Aurora, English, Autoplay
         focusedWith("Autoplay next episode")
         press(Key.DirectionDown); focusedWith("Ask if I'm still watching")
+        press(Key.DirectionDown); focusedWith("New video player")   // DEB-10068
         press(Key.DirectionDown); focusedWith("Change password")
+        press(Key.DirectionUp); focusedWith("New video player")
         press(Key.DirectionUp); focusedWith("Ask if I'm still watching")
         assertEquals(0, writes())
     }
