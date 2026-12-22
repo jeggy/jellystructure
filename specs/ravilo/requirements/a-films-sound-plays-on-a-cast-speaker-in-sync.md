@@ -973,6 +973,40 @@ ms later.
 finish. Copy each play's `SOUND: end reports` line with its gap line. The leg fails when a play that ran locked to
 its end logs no `SOUND: end gap` line.
 
+## Slice 9 as amended, as built (2026-12-22, DEB-9931)
+
+The amendment above is built on the TV as written. The receiver and the wire did not change. *end told* is the
+`rx` of the end's PAUSED report. What the amendment left open, and how the code settles it:
+
+- **Two PAUSED reports and then FINISHED read no gap.** The second PAUSED is "another report" for the first, so the
+  first was a pause and broke the run. The second then stands over an empty run. The receiver reports a state once
+  (`ReceiverSync.transition`), so a speaker should not send this. If one does, its `end reports` line shows it.
+- **The 2 s unbroken run is counted to the end told**, the PAUSED report's `rx`, not to FINISHED's.
+- **The `no end gap` words**, in the order the reader checks them. `<d>` is always against FINISHED's `rx`.
+  - `no pause before FINISHED, as a stop has it (the last report was <STATE>, <d> ms before)`, or `(no report before
+    it)`.
+  - `a pause <d> ms before FINISHED, more than 500: not the stream's end`.
+  - `no report moved after <what> <d> ms before FINISHED`. Without a report that broke the run it ends `after the
+    sound's start, or the TV's own seek or play`.
+  - `the speaker's reports ran unbroken for <n> ms only: <what> <d> ms before FINISHED`. It ends `: they began there`
+    when no report of the speaker's broke the run: the sound's start, or the TV's own seek or play.
+  - `<k> reports only before the stream's end`.
+  - `no lock at the stream's end`.
+  - `no report stood still before the end's pause, and its position (<pos> ms) is not where the reports ended`.
+- **`<what>` is one of** `a pause`, `a stall` (BUFFERING), `a seek` (SEEKED), `a jump` (the position ran 100 ms ahead
+  of the line, or went backwards) and `a stall the speaker did not name` (the position stood and moved on). For the
+  last two `<d>` is where the new run began.
+- **A short run is said before a missing lock.** After a seek 1 s before the end the clock has not locked again,
+  and the words name the seek. So `no lock at the stream's end` is left for a run of 2 s or more that the clock
+  never locked on.
+- **`SOUND: end reports`** holds every report the engine heard on this stream, also those from while the TV had the
+  film paused. It starts empty at each start of the sound and at nothing else. The reports are separated by `, `.
+  Positions and times have one decimal, and the times before FINISHED are negative:
+  `… PLAYING 14100.0 ms at -80.0 ms, PAUSED 14100.0 ms at -30.0 ms, FINISHED 0.0 ms at 0.0 ms`.
+- **Where CI stops.** `EndGapTest` feeds the reader an end as the amendment assumes it: a PAUSED report whose
+  position is the stream's end and whose `rx` is the moment the end is told. Whether a speaker's PAUSED report is
+  that is the leg's to show, from the `end reports` lines.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's

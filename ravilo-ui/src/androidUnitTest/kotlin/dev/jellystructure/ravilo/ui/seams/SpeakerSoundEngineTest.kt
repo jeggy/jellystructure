@@ -236,13 +236,17 @@ class SpeakerSoundEngineTest {
 
     // ── FR-19: the end gap ──
 
-    /** [reports] more of them, then a stream that ends 70 ms after the last: one report stands at its end, and FINISHED comes 180 ms after the position got there. */
+    /**
+     * [reports] more of them, then a stream that ends 70 ms after the last: one report stands at its end, and the end is told 180 ms after
+     * the position got there — as a speaker tells it, by a PAUSED report at the end and FINISHED at 0, 30 ms later.
+     */
     private fun playToTheEnd(reports: Int = 12, sink: (String) -> Unit = link.sink!!, from: () -> Double = { 10.0 + now / 1000.0 }) {
         repeat(reports) { now += 200; sink(SyncMessage.Pos(0, from(), now + 1000, SyncState.PLAYING).encode()) }
         now += 70
         val end = from()
         now += 130; sink(SyncMessage.Pos(0, end, now + 1000, SyncState.PLAYING).encode())
-        now += 50; sink(SyncMessage.Pos(0, end, now + 1000, SyncState.FINISHED).encode())
+        now += 50; sink(SyncMessage.Pos(0, end, now + 1000, SyncState.PAUSED).encode())
+        now += 30; sink(SyncMessage.Pos(0, 0.0, now + 1000, SyncState.FINISHED).encode())
     }
 
     private fun endGapLines() = log.filter { it.startsWith("SOUND: end gap") }
@@ -254,11 +258,48 @@ class SpeakerSoundEngineTest {
         assertEquals(
             listOf(
                 "SOUND: end gap 180.0 ms on Stue (Google Home): end told at 5280.0 ms, position at its end at 5100.0 ms, held at 14100.0 ms; " +
-                    "held is the stream's end from FINISHED; reports standing still: 1, at 14100.0 ms",
+                    "held is the stream's end from the end's pause, FINISHED 30.0 ms later; reports standing still: 1, at 14100.0 ms",
             ),
             endGapLines(),
         )
         assertTrue(engine.isFinished)
+    }
+
+    @Test fun `every FINISHED logs the speaker's last 8 reports - after the finished line and before the gap's`() {
+        start(); lock()
+        playToTheEnd()
+        // The reports' times are against FINISHED's own: the standing report 80 ms before it, the end's pause 30 ms.
+        assertEquals(
+            listOf(
+                "SOUND: Stue finished at 0 ms",
+                "SOUND: end reports on Stue: PLAYING 13230.0 ms at -1080.0 ms, PLAYING 13430.0 ms at -880.0 ms, PLAYING 13630.0 ms at -680.0 ms, " +
+                    "PLAYING 13830.0 ms at -480.0 ms, PLAYING 14030.0 ms at -280.0 ms, PLAYING 14100.0 ms at -80.0 ms, PAUSED 14100.0 ms at -30.0 ms, " +
+                    "FINISHED 0.0 ms at 0.0 ms",
+            ),
+            log.takeLast(3).take(2),
+        )
+        assertEquals(endGapLines().single(), log.last())
+    }
+
+    @Test fun `a FINISHED with no pause before it is a stop - its reports are logged and the line says why there is no gap`() {
+        start(); lock()
+        repeat(12) { now += 200; pos() }
+        now += 150; pos(SyncState.FINISHED, 0.0)
+        assertEquals(emptyList(), endGapLines())
+        assertEquals("SOUND: no end gap on Stue (Google Home): no pause before FINISHED, as a stop has it (the last report was PLAYING, 150 ms before)", log.last())
+        assertTrue(log[log.size - 2].startsWith("SOUND: end reports on Stue: PLAYING ") && log[log.size - 2].endsWith(", PLAYING 14030.0 ms at -150.0 ms, FINISHED 0.0 ms at 0.0 ms"), log[log.size - 2])
+        assertEquals("SOUND: Stue finished at 0 ms", log[log.size - 3])
+    }
+
+    @Test fun `a pause the speaker made that was not the end's leaves no gap - and a locked play never says no lock`() {
+        start(); lock()
+        repeat(12) { now += 200; pos() }
+        // Someone else paused the speaker, and it was stopped 800 ms later.
+        now += 100; pos(SyncState.PAUSED)
+        now += 800; pos(SyncState.FINISHED, 0.0)
+        assertEquals(emptyList(), endGapLines())
+        assertEquals("SOUND: no end gap on Stue (Google Home): a pause 800 ms before FINISHED, more than 500: not the stream's end", log.last())
+        assertTrue(log.none { "no lock at the stream's end" in it })
     }
 
     @Test fun `a speaker with no model in its record is an unknown model in the line`() {
@@ -305,7 +346,7 @@ class SpeakerSoundEngineTest {
             if (reads) assertTrue(endGapLines().single().startsWith("SOUND: end gap 180.0 ms on Stue (Google Home): "), endGapLines().toString())
             else {
                 assertEquals(emptyList(), endGapLines(), "$reports reports after the seek")
-                assertEquals(1, log.count { it.startsWith("SOUND: no end gap on Stue (Google Home): the speaker's reports ran unbroken for 1650 ms only") }, log.takeLast(3).toString())
+                assertEquals(1, log.count { it == "SOUND: no end gap on Stue (Google Home): the speaker's reports ran unbroken for 1650 ms only: a seek 1880 ms before FINISHED" }, log.takeLast(3).toString())
             }
             engine.stop("next")
         }

@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.seams
 
 import dev.jellystructure.shared.tv.CastSyncClock
 import dev.jellystructure.shared.tv.EndGapReader
+import dev.jellystructure.shared.tv.EndReports
 import dev.jellystructure.shared.tv.SyncMessage
 import dev.jellystructure.shared.tv.SyncSelfCheck
 import dev.jellystructure.shared.tv.SyncState
@@ -116,6 +117,8 @@ internal class SpeakerSoundEngine(
     private val check = SyncSelfCheck()
     /** FR-19 — guarded by [clock], like the clock. */
     private val endGap = EndGapReader()
+    /** FR-19 — the last reports the speaker sent, for the line at its FINISHED; guarded by [clock] too. */
+    private val endReports = EndReports()
     private val rtts = ArrayDeque<Double>()
     private var seq = 0
     private var job: Job? = null
@@ -186,7 +189,7 @@ internal class SpeakerSoundEngine(
     /** FR-6 — launch the receiver, LOAD [url] from [startMs] and lock after PLAYING. [playing] false loads the film paused (nothing starts the sound). */
     fun start(url: String, startMs: Long, sessionId: String, playing: Boolean = true) {
         stopJob()
-        synchronized(clock) { clock.reset(); check.take(); endGap.reset() }; synchronized(rtts) { rtts.clear() }; seq = 0
+        synchronized(clock) { clock.reset(); check.take(); endGap.reset(); endReports.reset() }; synchronized(rtts) { rtts.clear() }; seq = 0
         lockLine = null; nextSyncAt = Double.POSITIVE_INFINITY; afterLock = false; deafUntil = -1.0
         droppedSeen = droppedFrames()
         finished = false; stalledSince = -1.0; playingSeen = false; pongSeen = false; everLocked = false; loadAt = -1.0
@@ -351,6 +354,7 @@ internal class SpeakerSoundEngine(
 
     private fun onPos(m: SyncMessage.Pos) {
         lastPosMs = (m.pos * 1000.0).toLong()
+        val last = synchronized(clock) { endReports.onPos(m) }
         when (m.state) {
             SyncState.PLAYING -> {
                 if (!playingSeen) { playingSeen = true; log("SOUND: PLAYING on $speakerName at $lastPosMs ms, ${(tvNowMs() - startedAt).toLong()} ms after launch") }
@@ -362,6 +366,8 @@ internal class SpeakerSoundEngine(
             SyncState.FINISHED -> { finished = true; log("SOUND: $speakerName finished at $lastPosMs ms"); events(SoundEvent.Finished) }
             else -> {}
         }
+        // FR-19 — what the speaker reported on its way to FINISHED, each against FINISHED's own time on the receiver's clock.
+        last?.let { reports -> log("SOUND: end reports on $speakerName: " + reports.joinToString(", ") { "${it.state} ${ms(it.posMs)} ms at ${ms(it.atMs)} ms" }) }
         if (phase != Phase.RUNNING && phase != Phase.STARTING) return
         var end: EndGapReader.End? = null
         val took = synchronized(clock) {
@@ -388,14 +394,16 @@ internal class SpeakerSoundEngine(
 
     /**
      * FR-19 — the stream played to its own end: the speaker's queue, as the time from the reports' line reaching the stream's end to
-     * the end being told. Nothing uses the number yet; leg F′ reads it from the log.
+     * the end being told, which is the PAUSED report a speaker sends just before FINISHED. Nothing uses the number yet; leg F′ reads
+     * it from the log.
      */
     private fun endGapLine(end: EndGapReader.End) {
         val on = "on $speakerName (${speakerModel ?: "unknown model"})"
         when (end) {
             is EndGapReader.End.Gap -> {
                 // Which place `held` is, and what the reports themselves showed of it: a leg that reads ten of these sees both.
-                val held = if (end.toStreamEnd) "held is the stream's end from FINISHED" else "held is where the reports stood, FINISHED said ${ms(end.finishedAtMs)} ms"
+                val later = "FINISHED ${ms(end.finishedAfterMs)} ms later"
+                val held = if (end.toStreamEnd) "held is the stream's end from the end's pause, $later" else "held is where the reports stood, the end's pause said ${ms(end.pausedAtMs)} ms, $later"
                 val stood = end.reportsHeldMs?.let { "reports standing still: ${end.heldReports}, at ${ms(it)} ms" } ?: "reports standing still: 0"
                 log("SOUND: end gap ${ms(end.gapMs)} ms $on: end told at ${ms(end.endToldMs)} ms, position at its end at ${ms(end.positionAtEndMs)} ms, held at ${ms(end.heldMs)} ms; $held; $stood")
             }
