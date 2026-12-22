@@ -88,6 +88,9 @@ is always in the chain (R338). No date is marked as today, as before.
 ## Not in this spec
 
 - **OK on a date or on the Missing pill.** It scrolls the list to that day and leaves focus where it was; unchanged.
+  *Amended 2026-12-22 (DEB-9977):* "where it was" is a date the scroll has just taken off the screen, so the TV was
+  left with no highlight. OK now takes the highlight to that day's row:
+  [`ok-on-a-coming-soon-date-takes-the-highlight-to-that-day.md`](ok-on-a-coming-soon-date-takes-the-highlight-to-that-day.md).
 - **Which control Up from the first day reaches.** A date in the TV's 960 dp window (the test pins it); the chips in a
   window wide enough that the strip's centre is further from the card than the chips are. That is the focus search's
   geometry, as before.
