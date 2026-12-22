@@ -280,7 +280,9 @@ jobs:
         env:
           ROBOLECTRIC_ANDROID_ALL_SET: /tmp/robolectric-android-all-set
           ROBOLECTRIC_ANDROID_ALL_REQUIRE_SET: ${{ steps.robolectric-set.outputs.cache-hit == 'true' }}
-        run: ./gradlew :ravilo-ui:testDebugUnitTest :ravilo-player:testDebugUnitTest :ravilo-android:assembleRelease --no-daemon
+        # DEB-9879 — the start-up profile generator runs on a claimed TV and nowhere else; compiling it here is what keeps
+        # a claim from being spent on a generator that does not build.
+        run: ./gradlew :ravilo-ui:testDebugUnitTest :ravilo-player:testDebugUnitTest :ravilo-android:assembleRelease :ravilo-android-benchmark:compileNonMinifiedReleaseKotlin --no-daemon
       - name: Carry the Robolectric android-all jars
         if: github.ref == 'refs/heads/main' && steps.robolectric-set.outputs.cache-hit != 'true'
         continue-on-error: true

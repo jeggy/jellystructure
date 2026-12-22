@@ -1,8 +1,8 @@
 // R213 — a com.android.test module: instrumentation-only, no APK of its own. Runs against a claimed
 // TV-type device (API 33+) or a TV emulator, as the .debug id, and drives ravilo-android's TV activity
 // through a signed-in Home/rows/detail journey to generate a real Baseline Profile, replacing the hand-
-// authored wildcard file. Not wired into CI (no device available there) — regeneration is a manual/
-// periodic task, see README.md.
+// authored wildcard file. CI compiles it and runs none of it (no device available there) — regeneration
+// is a manual/periodic task, see README.md.
 plugins {
     // No version here (unlike com.android.application/library elsewhere): AGP's `com.android.test`
     // plugin is the same artifact already on the buildscript classpath via those other modules —

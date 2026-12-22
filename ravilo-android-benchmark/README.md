@@ -37,7 +37,8 @@ they are not read.
 It launches the **TV** activity (`dev.jellystructure.ravilo.android.MainActivity`) by explicit component, signs in
 if server setup, the TV's sign-in code screen (it presses *Sign in with a password instead*), the password form or the
 profile picker is in the way (first profile), then asserts Home is drawn. If Home is not there after 90 s the test
-**fails**, names the screen it is on, and no profile is written. From Home it goes down five rows (Right ×8 then Left ×8
+**fails**, names the screen it is on, and no profile is written; until then a screen that is not ready for its step
+(the code screen before its button is drawn, the form while it opens) is read again, not failed on. From Home it goes down five rows (Right ×8 then Left ×8
 in the first two), back up to the hero, then walks down the rows pressing OK until one opens a **film or series page**
 (found by its `movie-play` / `series-play` tag; a channel or collection is left with Back). It runs focus over the page,
 presses OK on Play, waits for the title page to leave and the player to run for 10 s, and goes back to Home.
@@ -51,10 +52,11 @@ one season is kept (with none, the last one that has a Play). On the series page
 the run is played for 10 s. Last it goes along the bar to **Search** (`app-bar-search`), OK, OK on the field, sets
 the one-letter query `a`, presses the keyboard's Search, runs focus along the results and opens one.
 
-The test **fails**, naming the screen and the text on it, and no profile is written, if: no Home row opens a title
-page; a tab or Search never takes focus on the bar; the Movies tab's first tile opens no film page; none of the four
-series has an episode; the series page draws no episode rail; Play never takes focus or the page does not leave on OK;
-the Search page does not open or its field does not take the letter. A season change needs a library with a series of
+The test **fails**, and no profile is written, if: no Home row opens a title page; Back from a title page does not
+leave it; a tab or Search never takes focus on the bar, or OK on a tab does not put focus in its grid; the Movies
+tab's first tile opens no film page; none of the four series has an episode; the series page draws no episode rail;
+Play never takes focus or the page does not leave on OK; the Search page does not open or its field does not take the
+letter. A season change needs a library with a series of
 more than one season among the Series tab's first four: without one the run still passes, and says
 `no season change` under the `RaviloProfile` log tag.
 
@@ -62,6 +64,29 @@ A second, short test launches to a drawn Home and stops: its rules are the **sta
 (`includeInStartupProfile`), which R8 uses to put the classes a cold start loads at the front of the DEX. Each test's
 journey runs at least three times (the library repeats it until the profile is stable), so the command takes a good
 while longer than the old one did.
+
+### How it steers, and what a failed run leaves (DEB-9879)
+
+The library resets the app's compiled code before every pass, so on the emulated TV a page takes seconds to come up
+and a key is answered long after `waitForIdle()` has returned. The journey is therefore paced by the app:
+
+- Every look at the screen is a fresh read of the window. UiAutomator's own searches go through a node cache that
+  lags the app; on the lab TV it showed the first tab focused through eight Rights, and a sign-in screen the app had
+  already left.
+- A key waits for focus to move (up to 0.8 s, 2 s along the bar) before the next key is chosen, and the next key is
+  chosen from where focus is, never counted out in advance.
+- A page that has just come back — Home, a grid after a title page — is left until focus has been in one place for a
+  second before it is steered, and two Backs are never sent within 1.6 s of each other (the TV pairs a Back's two
+  entrances for 1.5 s and would take the second for an echo).
+
+A failure's message names what was asked for, the foreground package, **what held focus**, **every tag on screen**
+and the first texts on it. The same read is in logcat under the **`RaviloProfile`** tag, node by node (`*` marks
+focus), after one line per stage of the journey (`launch: on …`, `a film from the Movies tab`, …) — so the tag says how
+far a run got even when it passed. A screenshot and a window dump, `generator-failure-<time>.png` and `.xml`, are
+written to the run's additional test output, which Gradle pulls to
+`ravilo-android-benchmark/build/outputs/connected_android_test_additional_output/` when it pulls anything from a failed
+run; the logcat lines are there either way. The texts and the picture are the library's: they go on the board row's
+attachment, never into this repository.
 
 The TV activity exposes its test tags as UiAutomator resource ids (`setup-address`, `login-username`,
 `profile-picker`, `home-loaded`, `app-bar-tab-2`, `season-pill-1`, `search-field`, …), so the screens are found without
@@ -75,7 +100,7 @@ same path. Before committing, count the classes with `scripts/check-baseline-pro
 classes from `HomeScreen`, `ContentRow`, `Tile`, `MovieDetailScreen`, `SeriesDetailScreen`, `EpisodeCard`,
 `SeasonPicker`, `SearchScreen` and `PlayerScreen`. Regenerate whenever a critical-path composable (`HomeScreen.kt`,
 `HeroCarousel.kt`, `Tile.kt`, the detail screens, `SearchScreen.kt`) changes meaningfully. There is no CI gate for
-the generation itself — CI has no TV or emulator.
+the generation itself — CI has no TV or emulator; CI compiles this module, and that is all it can say about it.
 
 ## Why this exists instead of hand-writing rules
 
