@@ -173,7 +173,13 @@ private fun ApplicationScope.RaviloDesktopApp() {
             DesktopWindow.minimizeHandler = { state.isMinimized = true }
             DesktopWindow.aboutHandler = { aboutOpen = true }
             TestDriver.start(window, isAboutOpen = { aboutOpen }, closeAbout = ::closeAbout)   // off unless RAVILO_TESTDRIVER names a directory
-            dev.jellystructure.ravilo.ui.desktop.SingleInstance.onShowRequest { SwingUtilities.invokeLater { shown = true; window.toFront() } }
+            // DEB-10139 — a minimised window comes back too, and one already showing answers the launch at once.
+            dev.jellystructure.ravilo.ui.desktop.SingleInstance.onShowRequest {
+                SwingUtilities.invokeLater {
+                    shown = true; state.isMinimized = false; window.toFront()
+                    dev.jellystructure.ravilo.ui.desktop.SingleInstance.ackIfShowing()
+                }
+            }
             // R337 (FR-R337-5, dev review 10) — the Mac: a transparent, full-size-content title bar, so the traffic lights
             // sit in the sidebar and the page runs up under them.
             if (dev.jellystructure.ravilo.ui.desktop.DesktopPaths.isMac) window.rootPane.run {

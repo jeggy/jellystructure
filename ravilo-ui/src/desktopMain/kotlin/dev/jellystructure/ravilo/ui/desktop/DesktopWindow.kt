@@ -87,6 +87,7 @@ object DesktopWindow {
         if (!focused) SpaceKey.reset()   // DEB-4133 — a Space whose KeyUp went elsewhere is not held
         if (!fullScreen) fullScreenByPlayer = false
         _fullScreen.value = fullScreen
+        SingleInstance.windowReported(shown && !minimised)   // DEB-10139 — the `shown` a second launch waits for
     }
 
     /**
