@@ -37,18 +37,14 @@ test("Settings is PageTitle 56, section header 24, chips 28 on a 20 px corner, a
   expect(await box(page, ".set-switch-track")).toEqual({ w: 112, h: 56 });
 });
 
-test("About, the language flags and the load failure are Android TV's at 2x (DEB-5852 FR-1)", async ({ page }) => {
+test("About, the language flag and the load failure are Android TV's at 2x (DEB-5852 FR-1; the title page's heading and flag line moved into Details, DEB-9839 FR-9)", async ({ page }) => {
   await mount(page, `<div id="shell-body" style="height:auto;padding:0">
-    <div class="detail-about"><h2 class="home-heading">About</h2><div class="about-grid"><div class="about-row"><div class="about-label">Studio</div><div class="about-value">Invented</div></div></div></div>
-    <div class="detail-langs"><div class="lang-group"><span class="lang-label">AUDIO</span><img class="lang-flag" alt=""><span class="lang-more">+2</span></div><span class="lang-dot">·</span></div>
+    <div class="detail-details"><div class="about-grid"><div class="about-row"><div class="about-label">Studio</div><div class="about-value">Invented</div></div></div></div>
+    <div class="details-langs"><span class="details-lang"><img class="lang-flag" alt=""></span></div>
     <div class="load-failure"><h2 class="load-failure-title">Title</h2><p class="load-failure-body">Body</p></div></div>`);
-  expect(await px(page, ".detail-about .home-heading", "font-size")).toBe("36px");
   expect(await px(page, ".about-label", "font-size")).toBe("22px");
   expect(await px(page, ".about-value", "font-size")).toBe("30px");
-  expect(await box(page, ".lang-flag")).toEqual({ w: 52, h: 36 });
-  expect(await px(page, ".lang-label", "font-size")).toBe("18px");
-  expect(await px(page, ".lang-more", "font-size")).toBe("20px");
-  expect(await px(page, ".lang-dot", "font-size")).toBe("28px");
+  expect(await box(page, ".details-lang .lang-flag")).toEqual({ w: 44, h: 30 });   // Details' own flag: 44 x 30
   expect(await px(page, ".load-failure-title", "font-size")).toBe("40px");
   expect(await px(page, ".load-failure-body", "font-size")).toBe("28px");
 });

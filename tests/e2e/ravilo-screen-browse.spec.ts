@@ -391,7 +391,8 @@ test.describe("the browse header is one line (DEB-7398 FR-7)", () => {
   const openPerson = async (page: Page) => {
     await page.keyboard.press("Enter");                              // the first tile's title page
     await expect(page.locator("#detail-play")).toHaveClass(/focused/);
-    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");                          // DEB-9839 FR-6: the open tab (Cast & Crew) ...
+    await page.keyboard.press("ArrowDown");                          // ... then its first face
     await expect(page.locator("#detail-cast-0")).toHaveClass(/focused/);
     await page.keyboard.press("Enter");
   };

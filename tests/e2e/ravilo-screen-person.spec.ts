@@ -56,12 +56,13 @@ async function boot(page: Page, opts: Opts = {}): Promise<Seen> {
   return seen;
 }
 
-/** Home → the title's page → the second face focused. */
+/** Home → the title's page → its Cast & Crew tab → the second face focused. */
 const toFace = async (page: Page) => {
   await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/focused/);
   await page.keyboard.press("Enter");
   await expect(page.locator("#detail-play")).toHaveClass(/focused/);
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");                                         // DEB-9839 FR-6: the open tab (a film with only a cast: Cast & Crew) ...
+  await page.keyboard.press("ArrowDown");                                         // ... then its first face
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#detail-cast-1")).toHaveClass(/focused/);
 };
