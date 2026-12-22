@@ -114,6 +114,17 @@ carry:
 Do not deploy, restart a service, or touch a device without being asked to. Those are the owner's
 calls, every time.
 
+**Nothing that can grow runs uncapped on this host, and heavy runs go one at a time** (owner,
+DEB-10157). This host is also prod. On 2026-12-22 four Ravilo desktop harness runs started together
+in `fedora-desktop` grew to about 107 GB of *native* memory, the host thrashed swap for twelve
+minutes, and the QA emulators and several unrelated services died with it. `-Xmx` bounds the Java
+heap only, and a container without `mem_limit` gives a process the whole host. So every leak repro,
+harness, headless Ravilo, emulator or load test runs inside a hard cap, on the host or in a
+container:
+`systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 <command>`. A run that hits the cap
+is killed, and that kill is the result to report; it is not a reason to raise the cap. Run one heavy
+run at a time, and watch `free -g` while it runs.
+
 ## Consistency checks
 
 [`scripts/`](scripts/) holds the guards — `check-phases.sh` checks that every spec is a legacy
