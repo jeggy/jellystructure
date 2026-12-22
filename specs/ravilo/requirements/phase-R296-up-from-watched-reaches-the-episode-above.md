@@ -1,8 +1,10 @@
 # Phase R296 — Up from an episode's Watched button reaches the episode above it
 
-## Status
+## Scope
 
-`Planned` — written 2026-09-24 from a device test on the stue TV, not dev-reviewed. Spec first.
+Written 2026-09-24 from a device test on the stue TV, not dev-reviewed. Touches the TV series page's episode row and the
+Watched toggle under each card (`SeriesDetailScreen.kt`). **Amended 2026-12-22 (DEB-9839):** on the tabbed title page,
+Up from a card no longer reaches the hero.
 
 ## What happens today
 
@@ -47,3 +49,14 @@ card, then the season picker.
 2. Down back into the row from Play → a card or toggle as the restorer decides, and Up from either
    behaves as in 1.
 3. A multi-season show: Up from a toggle → its card; Up from a card → the season picker. Unchanged.
+
+## Amendment (2026-12-22, DEB-9839) — the toggle stays, and Up from a card goes to the season line
+
+The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md)) for every layout that is not the phone's, and kept the Watched toggle
+under each card (Decisions tab, 2026-12-22). On that page:
+
+- **FR-R296-1 holds:** Up from a Watched toggle focuses the card above it.
+- **FR-R296-2 changes:** Up from a card goes to the *Episodes* tab's season line (the season control, or Shuffle, or
+  the *Episodes* tab when the line has no focus stop), never to the hero. One season or several, the path is the same.
+- **FR-R296-3 is retired there:** with no Up-to-the-hero bridge, no card carries `upToHero`. The row keeps only
+  `focusRestorer()`, and Up uses the focus search, which FR-R296-1 needs.

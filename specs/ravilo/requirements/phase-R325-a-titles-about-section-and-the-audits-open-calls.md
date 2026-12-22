@@ -4,12 +4,14 @@
 > write a spec for it."* The same week the owner answered the design-vs-implementation audit's other three calls
 > (tile badge, a Cast or crew facet, genres in search).
 
-## Status
+## Scope
 
-`✓ Built` 2026-09-29 (§Build notes; commit `12feb9c4`) — written 2026-09-28 from `research-reports/ravilo-design-vs-implementation-audit-2026-09-27.md` §2.1, §2.2,
-§2.5 and the mockups `design/ravilo/ravilo-app.js` (TV detail, `tileQ()`), `design/ravilo/Ravilo Mobile.html`
-(`aboutHTML()`, `.pb`), `design/ravilo/Focus Detail - Directions.html` §F. **Dev-reviewed 2026-09-28** against `main` `32daeee2` (§Dev review). Number verified free
-on `main` 2026-09-28 (Ravilo tops at R323; R324 is the speakers phase).
+Written 2026-09-28 from `research-reports/ravilo-design-vs-implementation-audit-2026-09-27.md` §2.1, §2.2, §2.5 and the
+mockups `design/ravilo/ravilo-app.js` (TV detail, `tileQ()`), `design/ravilo/Ravilo Mobile.html` (`aboutHTML()`,
+`.pb`), `design/ravilo/Focus Detail - Directions.html` §F. **Dev-reviewed 2026-09-28** against `main` `32daeee2` (§Dev
+review); built in `12feb9c4` (§Build notes). Touches the film and series detail pages (About), the tile's quality
+badge, the viewer's browse facets and search. **Amended 2026-12-22 (DEB-9839):** where About sits on every layout that
+is not the phone's.
 
 ## Decisions (owner, 2026-09-28)
 
@@ -140,3 +142,10 @@ Original language · In your library since* for the fixture film, then More Like
 
 **Mac re-test (2026-10-09 evening, backend v1.50-130): PASS** — the words before and after the colon of the stand-in
 title (*Web-Slinger Brand* for *Web-Slinger: Brand New Dawn*) find the one film.
+
+## Amendment (2026-12-22, DEB-9839) — About is in the Details tab
+
+The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md)) for every layout that is not the phone's. There, **FR-R325-1's About
+section sits in the *Details* tab**, as its right-hand column, not after the synopsis and the episodes. Its heading, rows,
+values and the rule that nothing is invented are unchanged. The left column holds the genres, the languages and the
+watched count, and the full synopsis only when the hero cut it to two lines (FR-9 there). The phone is unchanged.

@@ -549,3 +549,15 @@ FR-20 to FR-22 are D-pad and arrow-key edges, so the desktop's arrow keys (FR-R3
 - **On the TV** (a QA leg, not this seat). From the moment Discover opens: Down, Right to Request, OK, Right → the pill
   is focused, its ring visible. OK → the request search. Back → focus on the pill. From any other tab, Right past the last
   tab stays put.
+
+## Amendment (2026-12-22, DEB-9839) — Down from the primary button reaches the open tab
+
+The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md)) for every layout that is not the phone's. There:
+
+- **FR-R350-1** reads: *Down from the hero's primary button focuses the **open tab***, never the first tab and never the
+  one focus last left. Down from the *Episodes* tab focuses the shown season's control (FR-7 and FR-8 there). The rule
+  behind FR-1 holds: a request sent to a target goes to that target, and a `focusRestorer()` only answers Up from the row.
+- **FR-R350-2** holds, inside its tab: coming back from the player opens the tab and the season that started the play,
+  with focus on the control that started it. The DEB-5839 amendment's cast and related returns open *Cast & Crew* and
+  *More Like This*.
+- **FR-R350-10** holds: a card still reads *S01E01 · {title}*. The design round drew *1 · {title}*, and this FR wins.

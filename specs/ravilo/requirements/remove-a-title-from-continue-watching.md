@@ -226,3 +226,18 @@ One engineer. Slices in order. Slices 1–4 need no design. Slices 5–7 port th
 7. **The TV panel (FR-6).** After slice 5. The anchored panel, D-pad inside, Back returns focus to the `⋯`. Proof: the
    test class's TV cases (focus in, Back out, row never covered), the Android TV compile, and a QA row on an Android
    TV for focus feel.
+
+## Amendment (2026-12-22, DEB-9839) — *More* has a word, and a film's Mark Watched moves into it
+
+The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md)) for every layout that is not the phone's. On those layouts, FR-6
+changes in three ways:
+
+- **The control is *⋯ More*,** a row button with the glyph **and** the word (`action.more`). It is still the last
+  control of the row and never the first focus target.
+- **On a film it is always there,** because it also holds **Mark Watched** / **Mark Unwatched**
+  (`action.mark_watched`, `action.mark_unwatched`), the film's former row button. That item keeps DEB-5835 FR-6's
+  behaviour. The Continue Watching item follows it when the playstate gives one.
+- **On a series it is there only with a Continue Watching item,** as today.
+
+The panel's placement, D-pad and Back rules, the item's labels and what pressing it does are unchanged. The phone's
+`⋯` and sheet are unchanged.

@@ -1,0 +1,273 @@
+# A title page on the TV has tabs under a lean hero
+
+Task: DEB-9839
+
+## The ask
+
+The owner, on the player round (2026-12-21): *"And if you think something else should get a design overhaul as well,
+then let's also do that. We have TVs is our main clients and then Android phones and then all the rest."* The film and
+series page was named by the designer's review and confirmed in the code: it is the page before every play, and it has
+grown by addition. Up to eight lines sit above a series' buttons, the resume point is said three times, a film can show
+six buttons, and three labels are 18 px on the 1920 stage, under the house floor of 20.
+
+Three directions were drawn (`design/incoming/2026-12-21-title-page-directions/`, `REPORT.md` there). The owner picked
+in the Decisions tab on 2026-12-22:
+
+- **Direction B, tabs under the hero** (08:49Z). The designer and the investigator had recommended A; B was picked
+  with its costs shown beside the pictures (below).
+- **Marking one episode watched keeps the button under each episode, as today** (07:36Z), not a held OK. No held key is
+  added anywhere.
+
+## Scope
+
+- **Applies to** every layout that is not the phone's: `LayoutFamily.TV` (Android TV, and Ravilo Web in a computer's
+  browser) and `LayoutFamily.DESKTOP` (a desktop window 600 dp and wider). Both pages, `MovieDetailScreen.kt` and
+  `SeriesDetailScreen.kt`. FR-13 has what differs on a pointer device.
+- **The phone (`LayoutFamily.PHONE`) is unchanged by this spec.** Round 2 draws B on the phone, and its requirements
+  are added here as a dated amendment before any phone Kotlin.
+- **The Samsung app** (`ravilo-screen/.../ScreenDetail.kt`, `wgt/screen.css`) draws its own copy of this page. It
+  follows as its own build piece, under FR-14.
+- **Not here:** the player (DEB-9778); the focus look, which is already decided (white face, dark label, no ring, on
+  every screen; owner, 2026-12-21); the title's own colour, which is not on the wire and belongs to DEB-9778's pick.
+- **No wire change.** Everything drawn is on the wire today: the quality, the season count, the runtime, per-season and
+  per-episode watched state and progress, the next air date, About (R325 FR-2).
+- **Amends, in their own files (2026-12-22):** R343 FR-5 and FR-9; R350 FR-1; R325 FR-1; R296 FR-2 and FR-3;
+  Continue Watching (DEB-5840) FR-6; newest-first series (DEB-2916) FR-12.
+- **Supersedes on these layouts, with no amendment of its own:** where R221's genre row, R239's flag strip and the
+  hero's watched count are drawn (they move into *Details*, FR-9); the hero's resume line and next-episode line (FR-2,
+  FR-3); the film's *✓ Watched* meta chip (FR-4); the synopsis' *▾ more* (FR-1). What each of those shows is unchanged.
+- **Accepted costs (shown to the owner beside the pictures before the pick):** another season is 7 presses from the page opening
+  (5 today), a genre 6 (3 today), marking one episode watched 5 (4 today); the next episode in the same season is 5
+  (4 today). Resume, My List, the trailer and Cast are unchanged.
+
+## Requirements
+
+### The hero
+
+**FR-1 — The hero carries only these.** Top to bottom, at the page's left gutter, anchored to the bottom of the
+full-screen backdrop as today:
+
+1. the *SURPRISE* kicker, only on a page opened by *Surprise me* (unchanged);
+2. the logo, or the title as text (unchanged, up to two lines);
+3. **one meta line** (FR-2);
+4. **the status line** (FR-3), only when it has something to say; it takes no space otherwise;
+5. **the synopsis, at most two lines**, cut with an ellipsis. It is **not a focus stop** and has no *▾ more*. When it is
+   cut, its full text is in *Details* (FR-9);
+6. the buttons (FR-4).
+
+Nothing else is in the hero. Genres, the audio and subtitle flags and the watched count are in *Details*.
+
+**FR-2 — One meta line.** Each piece is its own box and the line wraps by pieces (R307 FR-1):
+
+- year · age rating (today's `CertBadge`) · IMDb chip (unchanged, R387's tap still opens IMDb) ·
+- a series: **{n} seasons** (`detail.n_seasons`, with the shipped table's plural forms), counting seasons with index ≥ 1;
+  a film: its **runtime** as *1 h 52 min* (`migrate.timeHourMin`) or *48 min* (`up.runtime_min`) ·
+- **the quality badge last**, by the tile's rule (R325 FR-3): *4K*, *HDR*, *4K HDR*, *Dolby Vision*; nothing for 1080p
+  or less.
+
+A piece with no value is left out with its separator. No genre is ever in this line (R307 FR-2 holds: the genres are
+always shown, in *Details*).
+
+**FR-3 — The status line**, under the meta line:
+
+- **A finished series** (R343 FR-1): *✓ All {n} episodes watched* (`detail.all_watched`), and beside it, when an air date
+  is known, a dot and *Next episode · S03E01 · {title} · {date}* (`sonarr.next_ep`; which episode is DEB-7410's rule).
+- **A newest-first series** (DEB-2916 FR-12): the *Newest first* pill and the state pill.
+- **Anything else:** no status line. The resume point is on the button (FR-4). The next not-yet-aired episode of an
+  unfinished series is a card at the end of its season's row (FR-7).
+
+**FR-4 — The buttons, at most five.** In this order, each with a word:
+
+1. **The primary button** (focus opens here):
+   - a series, resuming: **Resume · S02E03 · 32 min left** (`detail.resume_episode`), the minutes being the episode's
+     runtime × (1 − its progress), rounded up. A thin progress line runs inside the button, under the label. No runtime
+     on the wire: *Resume · S02E03*.
+   - a series, the next episode not started: *Play · S02E04*, no progress line.
+   - a finished series: *Start over · S01E01* (R343 FR-2).
+   - a newest-first series: unchanged (DEB-2916 FR-10).
+   - a film: unchanged (*Play*, *Resume · 71 min left* with the progress line, *Play again*, *Play on {device}*).
+2. **Another one**, only on a *Surprise me* page (unchanged).
+3. **My List** (+) / **In My List** (✓) (`nav.my_list`, `detail.in_my_list`). Always a word, never icon-only.
+4. **Trailer**, only when there is one (unchanged).
+5. **More** (`action.more`, a `⋯` glyph and the word). It opens Continue Watching FR-6's TV panel, which now holds:
+   - on a **film**, always: **Mark Watched** / **Mark Unwatched** (`action.mark_watched`, `action.mark_unwatched`), with
+     today's behaviour (DEB-5835 FR-6: at once, put back with a note if the save fails);
+   - on a film or a series, when the playstate gives one: the Continue Watching item (DEB-5840 FR-6, unchanged).
+   A series with no Continue Watching item has no *More* at all. A film's *Mark Watched* is no longer a button in the
+   row, and the meta line has no *✓ Watched* chip: *Play again* already says the film is watched.
+
+**The episode code keeps the house spelling, S02E03** (R346 FR-R346-5: *"Episode codes are S01E05 on every viewer
+screen"*), from the shared `episodeCode`. The round drew *S2 E3* on this page alone; that would bring back the mixed
+spellings R346 removed, so the round's drawing does not win here. Round 2 draws *S02E03*. The examples in this file are
+written that way.
+
+### The tabs
+
+**FR-5 — A row of tabs under the buttons.** A series: **Episodes · More Like This · Cast & Crew · Details**. A film:
+**More Like This · Cast & Crew · Details**. Labels: `detail.episodes`, `section.related`, `detail.cast`,
+`detail.details`.
+
+- **A tab with nothing in it is not drawn.** No related titles, no *More Like This*; no cast or crew, no *Cast & Crew*;
+  no genre, no language, no About value and no cut synopsis, no *Details*. *Episodes* is always drawn on a series (a
+  series with no episodes shows today's empty message in it). A film with no tab at all has no tab row.
+- **The open tab** is marked by its ink **and** a bar under the word (state is never colour alone). On opening, a
+  series opens *Episodes* and a film its first drawn tab.
+- **Only the open tab's content is drawn** under the row.
+- **The tabs are words on an underline**, not pills, so they never read as a second row of buttons. They are one focus
+  stop each.
+
+**FR-6 — Moving through the tabs (D-pad and keyboard).**
+
+- **Down from any button** focuses the **open** tab, never the first one (R350 FR-1 as amended).
+- **Left and Right** move along the tabs, and **the tab that has focus opens**: its content replaces the last one's as a
+  cut, with no animation. Left from the first tab and Right from the last do nothing.
+- **Down from a tab** enters its content at its entry point (FR-7 to FR-10).
+- **Up from a tab** returns to the button focus last left, the primary button the first time.
+- **Up from the top of a tab's content** returns to the open tab.
+- **Back** closes an open list or panel first (FR-8, FR-4). Otherwise it leaves the page, from anywhere on it, as today.
+- **Coming back to the page** (from the player, a cast member's page, a related title) opens the same tab with focus on
+  the same item: R350 FR-1/FR-2's and DEB-5839's return targets keep working, inside their tab.
+
+**FR-7 — The Episodes tab.** Top to bottom:
+
+1. **The season line**: the season control (FR-8), *{w} of {n} watched* for the shown season (`detail.season_watched`;
+   not on a newest-first series), and **Shuffle** at the line's right end (R343 FR-5 as amended; only with 9+ counted
+   episodes, never on a newest-first series). A series with one season has no season control; its line keeps the count
+   and Shuffle. A line with nothing in it is not drawn.
+2. **The episode row**, today's row of cards for the shown season, unchanged: a card's title is *S02E03 · {title}*
+   (R350 FR-R350-10), and the *UP NEXT* ribbon, the ✓, the progress bar, the runtime and the air date stay on it. The
+   round drew *3 · {title}*; R350 FR-10 already turned that down.
+3. **Under each card, its Watched toggle, as today** (owner, 2026-12-22). R296 FR-1 holds: Up from a toggle focuses
+   its card. Down from a card focuses its toggle.
+4. **The next episode that has not aired** (DEB-7410's pick), when it belongs to the season shown: a card at the end of
+   the row reading *Coming {date}* (`detail.coming_on`). It is **not** focusable, has no toggle, and Right from the last
+   real card does not land on it.
+
+Focus inside the tab:
+
+- **Down from the Episodes tab** focuses the season control; with no season control, Shuffle; with neither, the row.
+- **Right from the season control** reaches Shuffle. **Down from either** enters the row on the *UP NEXT* card when the
+  shown season has one, and on its first card otherwise.
+- **Up from a card** returns to the season control (Shuffle if focus came from there; the Episodes tab when the line has
+  no focus stop). It never jumps to the hero.
+
+**FR-8 — The season control** is one filled pill, **Season 2 ▾** (`detail.season_n`), drawn only on a series with two
+or more seasons. It does not read as a tab: it is filled, and there is only one.
+
+- **OK opens a short list** anchored under it: one row per season, in today's season order, each *Season {n}* with its
+  *{w} of {n} watched* (not on a newest-first series), the shown season marked with a ✓. Focus opens on the shown season.
+- **Up and Down** move in the list; **OK** chooses: the list closes, the row shows that season, and focus returns to
+  the control. **Back** closes the list without a change, focus on the control.
+- The list never leaves the screen and never leaves the gutter. A long list (14 seasons) scrolls inside itself with the
+  focused row always on screen. It is an always-composed column, not a lazy list (the R201 failure).
+- The page opens on the season today's rules pick (R150-2 as amended by R343 FR-2, R375, DEB-2916).
+
+**FR-9 — The Details tab.** Two columns.
+
+- **Left:** the full synopsis, only when the hero cut it; **Genres**, every genre as a chip, each one a focus stop that
+  opens that genre's page (R221); **Audio** and **Subtitles**, each language as its flag **and** its name in the
+  viewer's language (R247), an SDH track with an *SDH* badge (`player.badge_sdh`), in the order and with the honesty
+  rules of R239; on a series, **{w} of {n} episodes watched** (`detail.episodes_watched`; not on a newest-first series,
+  and not on a finished one, where the status line says it).
+- **Right:** **About**, R325 FR-1's grid, unchanged in content.
+- **Down from the Details tab** focuses the first genre chip. With no genre the tab has no focus stop, and its content
+  fits the screen.
+
+**FR-10 — More Like This and Cast & Crew** carry today's related row and cast row, unchanged in content and in what OK
+does. Down from the tab enters the row on its first item.
+
+### The page as a whole
+
+**FR-11 — The hero folds.** While focus is on a tab or below it, the hero folds to a band at the top of the page: the
+logo (or title) small, with the meta line beside it, over the backdrop's own top. The top bar is not drawn while folded.
+Focus back on a button or in the top bar unfolds it. The fold animates `transform` and `opacity` only, at most 250 ms;
+under reduced motion it is a cut. The fold changes no focus target.
+
+**FR-12 — Sizes, scrims, skins.** On the 1920 × 1080 stage at 100 %: nothing on this page is under **22 px**, and
+anything read to act on (every button, tab, pill, chip, list row, card title, cast name) is **26 px** or more, so both
+survive the 92.5 % screen scale above the house floor (20 and 24). Every scrim is the page's own background (R255
+FR-1). The page works in every skin; in noir the accent bar under the open tab is amber. No focused item and no panel
+leaves the gutter (`raviloHPad`).
+
+**FR-13 — On a pointer (desktop, Ravilo Web).** The same page, with these differences:
+
+- A tab opens on a click, never on hover.
+- The hero does not fold; the page scrolls as one column (hero, tabs, the open tab's content).
+- *More* and the season list open as the computer's pointer menus (DEB-5840 FR-6's desktop shape), below the control.
+- Keyboard focus follows FR-6 to FR-10.
+
+**FR-14 — The Samsung app** draws the same page, under the same FRs except FR-13, in its own code. Nothing in it may need
+what Chromium 47 lacks: no `backdrop-filter`, `filter`, `mask`, CSS grid or flex `gap`; values written out rather than
+custom properties, as `wgt/screen.css` does today. The round measured that B needs none of them.
+
+**FR-15 — Focus is guarded, and a test walks it.** R343 FR-9's rules carry over: no `FocusRequester` attached inside a
+lazy item that focus is sent to from outside it; the tab row, the season line and the buttons are always composed; the
+row is entered only through its `focusRestorer()`. `SeriesDetailFocusTest` and `MovieDetailFocusTest` gain the paths
+below, asserting the focused node after every key, and every existing case in them keeps passing with its path
+rewritten for the tabs:
+
+- primary → Down → the open tab → Right ×3 → *Details* open → Down → first genre chip → Up → *Details* → Up → primary;
+- Down, Down → season control → OK → list on the shown season → Up → OK → the control, the row now Season 1 → Down →
+  its first card → Down → its toggle → Up → the card → Up → the control;
+- a one-season series of 6: Down, Down → the row's *UP NEXT* card → Up → the Episodes tab;
+- a one-season series of 13: Down, Down → Shuffle → Down → the row;
+- 14 seasons with the 14th shown: the list opens with Season 14 focused and on screen;
+- a film: Down → *More Like This* → Up → primary; More → *Mark Watched* → Back → More;
+- coming back from a cast member's page: *Cast & Crew* open, that face focused.
+
+**FR-16 — Strings** × en · da · fo. Drafts; the shipped table wins, and a native speaker checks da and fo:
+
+| Key | en | da | fo |
+|---|---|---|---|
+| `detail.resume_episode` | {resume} · {code} · {n} min left | {resume} · {code} · {n} min tilbage | {resume} · {code} · {n} min eftir |
+| `detail.n_seasons` | {n} seasons (one: 1 season) | {n} sæsoner (one: 1 sæson) | {n} sesongir (one: 1 sesong) |
+| `detail.season_n` | Season {n} | Sæson {n} | Sesong {n} |
+| `detail.season_watched` | {w} of {n} watched | {w} af {n} set | {w} av {n} sædd |
+| `detail.details` | Details | Detaljer | Smálutir |
+| `detail.coming_on` | Coming {date} | Kommer {date} | Kemur {date} |
+| `detail.in_my_list` | In My List | På min liste | Í mínum lista |
+| `action.mark_unwatched` | Mark Unwatched | Marker som ikke set | Merk sum ikki sætt |
+| `player.badge_sdh` | SDH | SDH | SDH |
+
+The code is never written into a string: the button joins the label, `episodeCode`'s code and the minutes.
+`player.badge_sdh` is the player round's key; whichever lands first adds it.
+
+**FR-17 — Names for a screen reader.** Every control carries its word. A tab speaks its name and *selected* when open;
+the season control speaks *Season 2* and that it opens a list; a list row speaks its season and its count; the
+*Coming* card is announced as text, not a button. Reading order is the visual order.
+
+## Acceptance
+
+On Android TV (lab-tv), the 1920 × 1080 stage, aurora, with the design corpus' stand-ins or any series of two seasons
+with one episode in progress:
+
+1. A series in progress opens with focus on *Resume · S02E03 · {n} min left*, its progress line inside the button. Above
+   it: the logo, one meta line ending in *2 seasons*, two lines of synopsis. No genre, flag, watched count or resume
+   line in the hero.
+2. Down → *Episodes* (focused, open) → Down → *Season 2 ▾* → Down → the *UP NEXT* card → Right → OK plays S02E04. Five
+   presses.
+3. From the page opening: Down, Down, OK, Up, OK, Down, OK plays S01E01. Seven presses.
+4. From the page opening: Down, Down, Down, Down (the toggle under S02E03), OK marks it watched. Up from the toggle
+   focuses S02E03.
+5. Down → *Episodes* → Right, Right, Right → *Details* opens as focus reaches it → Down → the first genre → OK opens
+   that genre. Six presses.
+6. A film resuming at 0:41:12 reads *Resume · 71 min left*; its row is at most *Resume · Another one · My List ·
+   Trailer · More*; *More* holds *Mark Watched* and, when it is in Continue Watching, *Remove from Continue Watching*.
+   No *✓ Watched* anywhere when it is unwatched.
+7. A finished series: *Start over · S01E01*, the status line *✓ All 14 episodes watched · Next episode · S03E01 · …*, no
+   *{w} of {n}* in *Details*.
+8. A film with no cast, no related titles and nothing for *Details* has no tab row; one with only related titles has one
+   tab.
+9. Play S02E04 from the row, then Back from the player: the page opens on *Episodes*, Season 2, S02E04 focused.
+10. Noir: the open tab's bar is amber. Screen scale 92.5 %: nothing under 20 px on the stage.
+11. The focus-path tests (FR-15) pass in CI.
+12. Ravilo Web on a computer: a click on *Cast & Crew* opens it, hovering a tab does nothing, the hero does not fold.
+
+## Build order
+
+After round 2 is drawn, reviewed and promoted:
+
+1. Android TV, Ravilo Web and desktop: FR-1 to FR-13, FR-15 to FR-17, in `ravilo-ui`. The tests run under
+   `:ravilo-ui:testDebugUnitTest` (Robolectric), so this is not a junior piece.
+2. The Samsung app: FR-14.
+3. The phone, once its amendment is written here.

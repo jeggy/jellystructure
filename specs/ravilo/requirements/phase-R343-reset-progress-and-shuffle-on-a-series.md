@@ -588,3 +588,19 @@ On a series marked **newest first** ([`a-newest-first-series-lists-and-plays-its
 FR-R343-2's *Start over* and FR-R343-5's *Shuffle* are not offered. The server sends `shuffle: false` (FR-3 there), and
 the primary button always plays the newest episode (FR-10 there), on a finished series too. The watched counts are
 hidden (FR-11 there). Every other series is unchanged.
+
+## Amendment (2026-12-22, DEB-9839) — the series page gets tabs: the season line and the focus path
+
+The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md)) for every layout that is not the phone's. On those layouts:
+
+- **FR-R343-5, TV bullet.** Shuffle is no longer the last pill after a divider. It sits at the **right end of the
+  season line** in the *Episodes* tab, after the season control and the season's watched count, focusable on its own;
+  Right from the season control reaches it, Down from it enters the row. A one-season series with 9+ episodes has no
+  *Season 1* control; its line holds the count and Shuffle. The order, the player and the carry-over are unchanged. The
+  phone's chip is unchanged.
+- **FR-R343-9, the order.** Hero, then the tab row, then the open tab. On a series that is *Episodes*: the season line
+  (the *Season 2 ▾* control, the count, Shuffle), then the episode row. The *Episodes* header with its count is gone; the
+  tab names the section and the line carries the count. The focus guard holds as written, and the focus-path test walks
+  hero → tab → season control → Shuffle → row → back up (FR-15 there).
+- **FR-R343-2** is unchanged in substance. *✓ All {n} episodes watched* is on the hero's status line, and *Start over ·
+  S01E01* keeps the house spelling (R346 FR-R346-5).

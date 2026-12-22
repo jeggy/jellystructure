@@ -447,3 +447,10 @@ with a new app:
 3. **Ravilo series page and Continue tile** (FR-8–FR-12, FR-15, FR-16), after 1: DEB-2938.
 4. **Ravilo player and casting** (FR-13, FR-14), after 3: DEB-2939.
 5. **QA** on a device, after 1–4 are on prod: DEB-2940.
+
+## Amendment (2026-12-22, DEB-9839) — the two pills sit on the hero's status line
+
+The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md)) for every layout that is not the phone's. There, FR-12's *Newest first*
+pill and the state pill sit on the hero's **status line**, under the meta line. FR-11 holds in the tabs: no Shuffle on
+the season line, no count on the line, in the season list or in *Details*, and no *UP NEXT* ribbon. The phone is
+unchanged.
