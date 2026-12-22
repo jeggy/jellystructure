@@ -280,6 +280,9 @@ SELECT * FROM autofetch_run WHERE fetcher_id = :fetcher_id AND run_trigger <> 'r
 repairLastStarted:
 SELECT MAX(started_at) AS started FROM autofetch_run WHERE fetcher_id = :fetcher_id AND run_trigger = 'repair';
 
+repairLast:
+SELECT started_at, status FROM autofetch_run WHERE fetcher_id = :fetcher_id AND run_trigger = 'repair' ORDER BY started_at DESC, id DESC LIMIT 1;
+
 runsDeleteByFetcher:
 DELETE FROM autofetch_run WHERE fetcher_id = :fetcher_id;
 

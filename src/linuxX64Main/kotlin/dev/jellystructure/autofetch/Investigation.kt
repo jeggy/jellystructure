@@ -227,7 +227,12 @@ class Investigator(
         var nudged = false
         var proves = 0
 
-        fun noteReached(where: String, status: Int?, session: Boolean) {
+        /** DEB-8850 (FR-17.16) — requests of a script that carried a cookie or authorization header, whatever their status, and the host, path and status of the last: what the model has tried with the session. */
+        var credentialSent = 0
+        var lastCredential: String? = null
+
+        fun noteReached(where: String, status: Int?, session: Boolean, credential: Boolean = session) {
+            if (credential && status != null) { credentialSent++; lastCredential = "$where · status $status" }
             if (session && status != null && status in 200..299 && !isAsset(where)) {
                 sessionOkCount++
                 if (sessionOk.size < SESSION_OK_SHOWN && where !in sessionOk) sessionOk[where] = status
@@ -347,6 +352,7 @@ class Investigator(
             // FR-3.6 — the run line and the report carry the host-free sentence; the view carries the fixed sentence with the site and count filled in.
             // FR-5.10 — the step label sits in quotes in the view's sentence, and the report's redactor reads quoted text as a title; the report's Steps list names the failed step.
             val plain = if (outOfTime) reason else if (outOfSteps) "Auto-fetch stopped after $maxTurns steps, its limit." else if (signIn != null) SignIn.plain(signIn) else if (videosNotFound != null) VideosNotFound.plain(videosNotFound) else reason
+            if (signIn != null && r.sessionSet) Logger.infoNow("auto-fetch: investigation $id: needs a sign-in with the session stored for ${r.site} · ${r.credentialSent} request${if (r.credentialSent == 1) "" else "s"} sent a cookie or authorization header${r.lastCredential?.let { " · the last: $it" }.orEmpty()}", "autofetch", inActivity = false)
             r.ended = if (modelWords) "the model answered that this is not a series" else plain.take(300)
             ai.noteRun(if (outOfTime) "out of time · ${Sandbox.INVESTIGATION_LIMIT_SEC / 60} min · ${AiPricing.usd(r.spent)}" else if (outOfSteps) "out of steps · $maxTurns · ${AiPricing.usd(r.spent)}" else "${if (limit) "stopped at the limit" else if (signIn != null) "needs a sign-in" else if (videosNotFound != null) "videos not found" else if (notASeries) "not a series" else "failed"} · ${plain.take(140)} · ${AiPricing.usd(r.spent)}")
             val report = BugReport.build(ReportInput(
@@ -391,7 +397,7 @@ class Investigator(
         val seed = if (sandbox != null && saved?.line?.startsWith("The saved recipe still proves") != true) SiteSeeds.forSite(site) else null
         if (seed != null) when (val tried = trySeed(r, settings, seed, ::pub) { review -> view("review", review = review) }) {
             is SeedTry.Done -> return tried.outcome
-            is SeedTry.SignIn -> return fail(SignIn.sentence(r.site, tried.count), STEP_VIDEOS, signIn = tried.count)
+            is SeedTry.SignIn -> return fail(SignIn.sentence(r.site, tried.count, r.sessionSet), STEP_VIDEOS, signIn = tried.count)
             is SeedTry.Failed -> seedFailure = tried.reason
         }
         val system = systemPrompt(pageOnly, maxTurns, saved?.json != null, sandbox != null)
@@ -471,7 +477,7 @@ class Investigator(
                                         ai.noteRun("found · ${proved.held.name} · ${proved.held.proof.items.size} episodes · ${AiPricing.usd(r.spent)}")
                                         return Outcome(view("review", review = proved.review), proved.held)
                                     }
-                                    is Proved.SignIn -> { refused(r, "the proof's own media read was refused for want of a sign-in", text); return fail(SignIn.sentence(r.site, proved.count), STEP_VIDEOS, signIn = proved.count) }
+                                    is Proved.SignIn -> { refused(r, "the proof's own media read was refused for want of a sign-in", text); return fail(SignIn.sentence(r.site, proved.count, r.sessionSet), STEP_VIDEOS, signIn = proved.count) }
                                     // Failed on the media: a correction while one is left, else the ending the model gave. Failed earlier, or ended by the site: the model's ending stands.
                                     is Proved.Retry -> if (proved.onMedia && repairs < MAX_REPAIRS) {
                                         repairs++
@@ -493,15 +499,12 @@ class Investigator(
                     // DEB-8876 (FR-17.7) — a wall is found, not guessed: the engine's own anonymous media read of two listed items, refused, is proof as well.
                     if (answer.verdict == "needs_sign_in" && !r.signInRefused && anonymousWall(r, settings, answer.recipe)) r.signInRefused = true
                     // DEB-9293 (FR-17.12) — the model's own reads send no session, so their 401 says nothing of a stored one: with a session set, needs_sign_in waits for a proof that had it.
-                    if (answer.verdict == "needs_sign_in" && r.sessionSet && sandbox != null && !r.sessionRefused) {
-                        // DEB-9662 (FR-17.14) — a `try_script` that got a `2xx` with the session placed is the proof that the session works: the refusal says so, rather than that none of the model's own reads sent it.
-                        val worked = r.sessionOk.isNotEmpty()
-                        val why = if (worked) sessionWorks(r) else SignIn.SESSION_NOT_TRIED
-                        refused(r, why, text, "needs_sign_in")
-                        r.lastRefusal = Triple(why, STEP_VIDEOS, r.turns)
-                        if (++repairs > MAX_REPAIRS) return endRefused(why, STEP_VIDEOS)
-                        if (worked) { messages += userText("$why It does not need a sign-in the session cannot give; do not answer `needs_sign_in`."); continue }
-                        messages += userText("${SignIn.SESSION_NOT_TRIED} Write a script recipe whose commands read ${Sandbox.SESSION_PATH}, `prove` it, and answer `series` with it if it proves; answer `needs_sign_in` only after its proof is refused with the session placed.")
+                    // DEB-8850 (FR-17.16) — a script request that sent the session opens it as well, whatever its status: the model has then tried with the session, and what it concludes stands.
+                    if (answer.verdict == "needs_sign_in" && r.sessionSet && sandbox != null && !r.sessionRefused && r.credentialSent == 0) {
+                        refused(r, SignIn.SESSION_NOT_TRIED, text, "needs_sign_in")
+                        r.lastRefusal = Triple(SignIn.SESSION_NOT_TRIED, STEP_VIDEOS, r.turns)
+                        if (++repairs > MAX_REPAIRS) return endRefused(SignIn.SESSION_NOT_TRIED, STEP_VIDEOS)
+                        messages += userText("${SignIn.SESSION_NOT_TRIED} Run one script with `try_script` that reads ${Sandbox.SESSION_PATH} and asks the site for what a signed-in viewer gets, then answer again.")
                         continue
                     }
                     if (answer.verdict == "needs_sign_in" && !r.signInRefused) {
@@ -518,7 +521,7 @@ class Investigator(
                         val listed = signInListing(r, settings, answer.recipe)
                         val accepted = listed.why == null && (listed.count ?: 0) >= r.floor
                         refused(r, "the model answered needs_sign_in${if (accepted) "" else ": ${listed.why}"}", text, "needs_sign_in")
-                        if (accepted) return fail(SignIn.sentence(r.site, listed.count!!), STEP_VIDEOS, signIn = listed.count)
+                        if (accepted) return fail(SignIn.sentence(r.site, listed.count!!, r.sessionSet), STEP_VIDEOS, signIn = listed.count)
                         r.lastRefusal = Triple("the model answered needs_sign_in without a recipe whose listing yields ${if (r.floor == 1) "one item" else "two items"}: ${listed.why}", STEP_SERIES, r.turns)
                         if (++repairs > MAX_REPAIRS) return endRefused("the model answered needs_sign_in without a recipe whose listing yields ${if (r.floor == 1) "one item" else "two items"}: ${listed.why}", STEP_SERIES, notASeries = true)
                         // FR-5.1 — the check that failed, in the engine's own words; the rule is never sent alone.
@@ -540,7 +543,7 @@ class Investigator(
                             ai.noteRun("found · ${proved.held.name} · ${proved.held.proof.items.size} episodes · ${AiPricing.usd(r.spent)}")
                             return Outcome(view("review", review = proved.review), proved.held)
                         }
-                        is Proved.SignIn -> { refused(r, "the proof's own media read was refused for want of a sign-in", text); return fail(SignIn.sentence(r.site, proved.count), STEP_VIDEOS, signIn = proved.count) }
+                        is Proved.SignIn -> { refused(r, "the proof's own media read was refused for want of a sign-in", text); return fail(SignIn.sentence(r.site, proved.count, r.sessionSet), STEP_VIDEOS, signIn = proved.count) }
                         is Proved.End -> { refused(r, proved.reason, text, detail = proved.detail); return fail(proved.reason, proved.step, notASeries = proved.notASeries) }
                         is Proved.Retry -> {
                             refused(r, proved.reason, text, detail = proved.detail)
@@ -1049,7 +1052,7 @@ class Investigator(
             append("error output (last 4 kB):\n").append(tail("ERR"))
             if (r.proofOverflow) append("\nThe script made more than $PROOF_REQUESTS requests in this call: the ones after the ${PROOF_REQUESTS}th were refused.")
             // DEB-9662 (FR-17.14) — what the engine measured of this call, in its own words: the session got an answer, so the next step is a recipe, not another probe.
-            if (r.sessionOkCount > okBefore) append("\n").append(sessionWorks(r))
+            if (r.sessionOkCount > okBefore) append("\n").append(sessionAnswered(r))
         })
     }
 
@@ -1097,10 +1100,10 @@ class Investigator(
         return SeedTry.Failed(r.secrets.scrub(if (said.isNullOrBlank()) reason else "$reason — $said"))
     }
 
-    /** DEB-9662 (DEB-9621) — the engine's measure that the stored session opens the site's data: requests with it placed that got a `2xx`, by host and path. */
-    private fun sessionWorks(r: Run): String {
+    /** DEB-9662 (DEB-9621), DEB-8850 (FR-17.16) — what the engine measured: a request with the session placed got a `2xx`. It says that the address answers, never that the viewer is signed in. */
+    private fun sessionAnswered(r: Run): String {
         val (where, status) = r.sessionOk.entries.first()
-        return "Your script reached $where with the session and got $status${if (r.sessionOk.size > 1) ", as did ${r.sessionOk.size - 1} more of its reads" else ""} (measured by the engine). The session works here. Write the recipe from that script and `prove` it."
+        return "Your script reached $where with the stored cookies sent and got $status (measured by the engine). That shows the address answers. It does not show that the viewer is signed in: many sites answer anyone. Look at what the answer holds."
     }
 
     /** DEB-9662 (FR-17.14) — at half the steps, once, a sandbox run that has not yet tried `prove` is told where it stands. Appended to a tool answer; null when nothing is to be said. */
@@ -1109,7 +1112,7 @@ class Investigator(
         r.nudged = true
         val where = "Turn ${r.turns} of $maxTurns, and you have not yet tried `prove`."
         return when {
-            r.sessionOk.isNotEmpty() -> "$where ${sessionWorks(r)}"
+            r.sessionOk.isNotEmpty() -> "$where ${sessionAnswered(r)}"
             r.sessionSet && r.tries < 3 -> "$where A session is stored, and your own fetch, probe and shell send none: only `try_script` and `prove` place it. Run your scripts with `try_script` now, and write the script recipe that reads ${Sandbox.SESSION_PATH}."
             else -> "$where Stop probing: write the recipe and `prove` it."
         }
@@ -1218,7 +1221,7 @@ class Investigator(
     private fun openingMessage(url: String, tmdbId: Int?, pageOnly: Boolean, sessionSet: Boolean, saved: SavedRecipe? = null, floor: Int = 2, sandboxed: Boolean = false, repairFailure: String? = null, earlier: Learned? = null, seedFailure: String? = null): String = buildString {
         append("Series page: $url\n")
         // FR-5.2 (DEB-3613) — one line, never the session.
-        if (sessionSet) append("The admin has given the engine a signed-in session for this site. The engine uses it for its own reads and for yt-dlp; your fetch and probe do not send it, so a page may look signed out to you.${if (sandboxed) " The session is SET: a script recipe's command finds it at ${Sandbox.SESSION_PATH} when the engine runs it, and never in your own shell. A 401 or 403 from your own reads is therefore the anonymous read's answer: use a script recipe that reads the session, and `prove` it, before you conclude the site needs a sign-in." else ""}\n")
+        if (sessionSet) append("The admin has given the engine a signed-in session for this site. The engine uses it for its own reads and for yt-dlp; your fetch and probe do not send it, so a page may look signed out to you.${if (sandboxed) " The session is SET: a script recipe's command finds it at ${Sandbox.SESSION_PATH} when the engine runs it, and never in your own shell. A 401 or 403 from your own reads is therefore the anonymous read's answer: use a script recipe that reads the session, and `prove` it, before you conclude the site needs a sign-in. A signed-in answer holds what only a signed-in viewer gets, such as a media address that plays or the account's entitlement; a `2xx` alone is not one. A site whose sign-in host or API answers that a login is required, with the cookies sent, has refused the session. A script prints shapes and statuses, never an account's values." else ""}\n")
         if (pageOnly) append("This is a PAGE-ONLY fetcher: the programme is not on TMDB and there is no tmdb_series tool. You must find where the page gives the programme's own name, description and image, and give them as the recipe's `series` block (name, description, image).\n")
         else append("TMDB id: $tmdbId (use tmdb_series to see the series' seasons and episodes).\n")
         // FR-4.2 (DEB-8045) — TMDB says the series is still airing, so a listing of one episode is enough, if TMDB has that episode.
@@ -1371,8 +1374,10 @@ object SignIn {
 
     const val NO_PROOF = "Nothing this investigation read was refused for a sign-in. Text on a page that asks the viewer to sign in is not proof: find how the videos are served."
 
-    fun sentence(site: String, count: Int): String =
-        "It didn't work: $site lists $count episode${if (count == 1) "" else "s"} but plays them only to someone signed in. Auto-fetch cannot sign in by itself."
+    /** DEB-8850 (FR-17.16) — with a session stored for the site the ending says that it did not open them, and asks for a new one. */
+    fun sentence(site: String, count: Int, sessionStored: Boolean = false): String =
+        "It didn't work: $site lists $count episode${if (count == 1) "" else "s"} but plays them only to someone signed in" +
+            if (sessionStored) ", and the session stored for $site did not open them. Paste a new one." else ". Auto-fetch cannot sign in by itself."
 
     /** The same sentence without the site, for the run line and the bug report (FR-10.4: the report names the host once, in its head). */
     fun plain(count: Int): String = "the site lists $count episode${if (count == 1) "" else "s"} but plays them only to someone signed in"

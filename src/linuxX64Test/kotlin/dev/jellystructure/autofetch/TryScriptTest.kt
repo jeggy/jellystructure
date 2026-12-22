@@ -48,12 +48,14 @@ class TryScriptTest {
         /** What the script does while it runs: requests through the proxy, as a real one would. */
         var requests = 0
         var statuses = ArrayList<Int>()
+        /** Whether the script's requests carry a `Cookie` header, as a script that reads the session file does. */
+        var sendsCookie = true
 
         private suspend fun serve(command: String, session: String?): ExecResult {
             ran += command to session
             if (".try.out" in command && "base64" in command) return ExecResult(0, "OUT=${Base64.encode(stdout.encodeToByteArray())}\nERR=${Base64.encode(stderr.encodeToByteArray())}\n")
             if (".try.out" in command) {
-                for (n in 1..requests) proxy.serve(ProxyRequest("GET", "https://$site/api/$n?token=abc", emptyList(), null)) { status, _, _ -> statuses += status }
+                for (n in 1..requests) proxy.serve(ProxyRequest("GET", "https://$site/api/$n?token=abc", if (sendsCookie) listOf("Cookie" to "sid=x") else emptyList(), null)) { status, _, _ -> statuses += status }
                 return ExecResult(0, "EXIT=0\n")
             }
             return ExecResult(0, "")
@@ -154,26 +156,93 @@ class TryScriptTest {
 
     private val needsSignIn = """{"verdict":"needs_sign_in","reason":"401"}"""
 
+    private val recipeJson = """{"list":{"kind":"html","item_selector":"li.ep","fields":{"title":"a","link":"a@href","published":"time@datetime","description":"p"}},"media":{"kind":"hls","manifest":"https://media.example.fo/{value}/master.m3u8","item_page":{"pattern":"var media = '(?<value>[A-Za-z0-9._-]+)'"}},"numbering":"date","series":{"name":"h1","description":"p.about","image":"img.poster@src"},"hosts":["media.example.fo"],"audio_language":"fao"}"""
+    private val needsSignInWithRecipe = """{"verdict":"needs_sign_in","reason":"401","recipe":$recipeJson,"examples":[{"title":"Dagbók · 27. oktober","date":"2026-10-27"}]}"""
+    private val signedInOnly = "It didn't work: $site lists 12 episodes but plays them only to someone signed in, and the session stored for $site did not open them. Paste a new one."
+
+    /** The fixture of *A session that does not sign in*: the data address answers `200` to anyone, the media answers `4xx` to the anonymous viewer, and the stored session lacks the cookie that plays it. */
+    private fun wall() { h.site.mediaNeedsCookie = "s=ok"; h.site.gatedStatus = 404; h.site.listingExtra = """<link rel="preload" href="https://media.example.fo/">""" }
+
+    private fun runWithLibrary(box: Sandbox?, id: String = "inv1") = runBlocking {
+        Investigator(ai, h.lanes, h.tools, h.world, RecipeProof(h.tools, h.world), libraries = { listOf(LibraryChoice(h.lib, "TV")) }, existing = { h.engine.existingCodes(it) }, today = { "2026-12-22" }, sandbox = box, sandboxProxy = proxy, memory = h.store)
+            .run(id, h.dagbokUrl, null, true, null) {}
+    }
+    private fun lastUserMessage(sent: Int) = Json.parseToJsonElement(ai.sent[sent]).jsonObject["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
+    private fun everythingSent() = ai.sent.joinToString("\n")
+
     @Test
-    fun `a try_script that got a 2xx with the session says the session works and needs_sign_in is refused with that not with the unsent-reads sentence - DEB-9662`() {
+    fun `a try_script that got a 2xx with the cookies sent says what was measured and never that the session works - FR-17-16`() {
         h.service.setSession(site, cookiesTxt)
         val box = Box().also { it.requests = 2 }
-        ai.tool("try_script", tryIt); ai.answer(needsSignIn); ai.answer(giveUp)
+        ai.tool("try_script", tryIt); ai.answer(giveUp)
         run(box)
-        assertTrue("Your script reached $site/api/1 with the session and got 200, as did 1 more of its reads (measured by the engine). The session works here." in ai.resultOf(1), ai.resultOf(1))
-        val correction = Json.parseToJsonElement(ai.sent[2]).jsonObject["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
-        assertTrue("Your script reached $site/api/1 with the session and got 200" in correction && "`prove` it" in correction, correction)
-        assertFalse(SignIn.SESSION_NOT_TRIED in correction, correction)
+        assertTrue("Your script reached $site/api/1 with the stored cookies sent and got 200 (measured by the engine). That shows the address answers. It does not show that the viewer is signed in: many sites answer anyone. Look at what the answer holds." in ai.resultOf(1), ai.resultOf(1))
+        assertFalse("works here" in everythingSent() || "do not answer `needs_sign_in`" in everythingSent(), "no text the model is sent says the session works or forbids needs_sign_in")
     }
 
     @Test
-    fun `a try_script whose reads got no 2xx adds nothing and needs_sign_in is refused with the unsent-reads sentence`() {
+    fun `a needs_sign_in before any session-sent request is refused with the unsent-reads sentence and asked for one try_script`() {
+        wall()
         h.service.setSession(site, cookiesTxt)
-        val box = Box()
-        ai.tool("try_script", tryIt); ai.answer(needsSignIn); ai.answer(giveUp)
-        run(box)
-        assertFalse("measured by the engine" in ai.resultOf(1), ai.resultOf(1))
-        assertTrue(SignIn.SESSION_NOT_TRIED in Json.parseToJsonElement(ai.sent[2]).jsonObject["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content)
+        ai.answer(needsSignInWithRecipe); ai.answer(giveUp)
+        runWithLibrary(Box())
+        val correction = lastUserMessage(1)
+        assertTrue(SignIn.SESSION_NOT_TRIED in correction && "Run one script with `try_script`" in correction, correction)
+        assertFalse("script recipe" in correction || "`prove` it" in correction, "it no longer asks for a whole recipe and its proof")
+    }
+
+    @Test
+    fun `a needs_sign_in after a session-sent request is accepted whatever its status and ends with the stored session sentence and one log line`() {
+        wall()
+        h.service.setSession(site, cookiesTxt)
+        val box = Box().also { it.requests = 1 }
+        ai.tool("try_script", tryIt); ai.answer(needsSignInWithRecipe)
+        lateinit var out: Outcome
+        val log = h.captureLog { out = runWithLibrary(box) }
+        assertEquals("failed", out.view.state)
+        assertTrue(out.view.needsSignIn)
+        assertEquals(signedInOnly, out.view.reason)
+        assertFalse("works here" in everythingSent())
+        val line = log.lines().single { "needs a sign-in with the session stored" in it }
+        assertTrue("1 request sent a cookie or authorization header · the last: $site/api/1 · status 200" in line, line)
+        assertFalse(cookie in log || "token=abc" in line, "no value and no query")
+    }
+
+    @Test
+    fun `a script request that sent no cookie does not open the gate`() {
+        wall()
+        h.service.setSession(site, cookiesTxt)
+        val box = Box().also { it.requests = 1; it.sendsCookie = false }
+        ai.tool("try_script", tryIt); ai.answer(needsSignInWithRecipe); ai.answer(giveUp)
+        runWithLibrary(box)
+        assertTrue(SignIn.SESSION_NOT_TRIED in lastUserMessage(2), lastUserMessage(2))
+    }
+
+    @Test
+    fun `a page whose media plays to the anonymous viewer never ends as Needs a sign-in though the session was tried`() {
+        h.service.setSession(site, cookiesTxt)
+        val box = Box().also { it.requests = 1 }
+        ai.tool("try_script", tryIt); ai.answer(needsSignInWithRecipe); ai.answer(giveUp)
+        val out = runWithLibrary(box)
+        assertFalse(out.view.needsSignIn, out.view.reason)
+        assertTrue(SignIn.NO_PROOF in lastUserMessage(2), lastUserMessage(2))
+    }
+
+    @Test
+    fun `with no session stored the ending keeps its sentence`() {
+        wall()
+        ai.answer(needsSignInWithRecipe)
+        val out = runWithLibrary(Box())
+        assertEquals("It didn't work: $site lists 12 episodes but plays them only to someone signed in. Auto-fetch cannot sign in by itself.", out.view.reason)
+    }
+
+    @Test
+    fun `the opening message of a site with a session says what a signed-in answer looks like`() {
+        h.service.setSession(site, cookiesTxt)
+        ai.answer(giveUp)
+        run(Box())
+        val opening = Json.parseToJsonElement(ai.sent[0]).jsonObject["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonPrimitive.content
+        assertTrue("A signed-in answer holds what only a signed-in viewer gets" in opening && "has refused the session" in opening, opening)
     }
 
     @Test
@@ -206,7 +275,7 @@ class TryScriptTest {
         repeat(5) { ai.tool("shell", """{"command":"ls"}""") }
         ai.answer(giveUp)
         run(Box().also { it.requests = 1 })
-        assertTrue("Turn 5 of 10" in ai.resultOf(5) && "The session works here." in ai.resultOf(5), ai.resultOf(5))
+        assertTrue("Turn 5 of 10" in ai.resultOf(5) && "with the stored cookies sent and got 200 (measured by the engine)" in ai.resultOf(5), ai.resultOf(5))
         val ai2 = FakeAi().also { it.maxTurns = 10; it.tool("prove", """{"recipe":{}}"""); repeat(5) { _ -> it.tool("shell", """{"command":"ls"}""") }; it.answer(giveUp) }
         runBlocking { Investigator(ai2, h.lanes, h.tools, h.world, RecipeProof(h.tools, h.world), libraries = { emptyList() }, existing = { emptySet() }, today = { "2026-12-21" }, sandbox = Box(), sandboxProxy = proxy, memory = h.store).run("inv2", h.dagbokUrl, null, true, null) {} }
         assertTrue((1..5).none { "not yet tried `prove`" in ai2.resultOf(it) })

@@ -249,6 +249,9 @@ class AutofetchStore(private val db: JellystructureDb) : SiteStore, SessionStore
     /** DEB-8877 (FR-17.8) — when the last repair of [fetcherId] began, whatever came of it; the once-a-day guard reads it. */
     fun lastRepairStartedAt(fetcherId: String): Long? = q.repairLastStarted(fetcherId).executeAsOne().started
 
+    /** DEB-8850 (FR-17.16) — the start and the ending of [fetcherId]'s last repair; `needs_sign_in` is the ending that waits for a saved session. */
+    fun lastRepair(fetcherId: String): Pair<Long, String>? = q.repairLast(fetcherId).executeAsOneOrNull()?.let { it.started_at to it.status }
+
     /** DEB-8877 (FR-17.8) — a repair began: the record is a run row with the trigger `repair` (no schema of its own), closed by [finishRun]. */
     fun startRepair(fetcherId: String, at: Long): Long = startRun(fetcherId, "repair", at)
 

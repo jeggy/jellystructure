@@ -66,7 +66,7 @@ class Investigations(
     /** A test's way to wait for the investigation's job, and for the run a saved repair tries again, to end. */
     internal suspend fun settled() { job?.join(); retry?.join() }
 
-    private companion object { const val REPAIR_EVERY_SEC = 24 * 3600L }
+    private companion object { const val REPAIR_EVERY_SEC = 24 * 3600L; const val REPAIR_NEEDS_SIGN_IN = "needs_sign_in" }
 
     fun view(): InvestigationView? = current.value
 
@@ -157,7 +157,11 @@ class Investigations(
         if (ai.spentMicroUsd() >= settings.limitMicroUsd) return
         if (current.value != null) return
         val now = world.nowSec()
-        if (store.lastRepairStartedAt(fetcher.id)?.let { now - it < REPAIR_EVERY_SEC } == true) return
+        // DEB-8850 (FR-17.16) — a repair that ended *Needs a sign-in* waits for a session saved after it began; one saved since repairs at once, whatever is left of the 24 hours.
+        val last = store.lastRepair(fetcher.id)
+        val waitingForSession = last != null && last.second == REPAIR_NEEDS_SIGN_IN
+        if (waitingForSession) { if ((store.session(fetcher.site)?.savedAt ?: Long.MIN_VALUE) <= last!!.first) return }
+        else if (last?.let { now - it.first < REPAIR_EVERY_SEC } == true) return
         val fresh = store.fetcher(fetcher.id) ?: return
         val id = newId()
         held = null
@@ -180,6 +184,13 @@ class Investigations(
         if (outcome == null || h == null) {
             // Failed, out of steps, at the limit: the in-memory view goes; the AI job's own last-run line already says why.
             current.value = null
+            // DEB-8850 (FR-17.16) — the site plays it only to someone signed in: say so once, and wait for a session saved after this repair began.
+            if (outcome?.view?.needsSignIn == true) {
+                val stored = store.session(f.site) != null
+                end(REPAIR_NEEDS_SIGN_IN, outcome.view.reason ?: "needs a sign-in")
+                world.activity("warn", if (stored) "Auto-fetch could not repair ${f.name}: the session stored for ${f.site} did not open it. Paste a new one on AI ▸ Fetchers." else "Auto-fetch could not repair ${f.name}: ${f.site} plays it only to someone signed in. Paste a session for ${f.site} on AI ▸ Fetchers.")
+                return
+            }
             end("failed", outcome?.view?.reason ?: "the repair failed unexpectedly")
             return
         }

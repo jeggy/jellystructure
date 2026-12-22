@@ -45,8 +45,8 @@ class SandboxAccess(
     private val onSecret: (String) -> Unit = {},
     /** DEB-9474 (FR-17.13) — the sentence a request refused for the budget is answered with: the investigation's 60, or a proof's 30. */
     private val refusal: () -> String = { "The request budget of this investigation is spent (${Investigator.MAX_TOOL_REQUESTS} reads). Work with what you have." },
-    /** DEB-9621 (FR-17.14) — a request that was answered: where it went (host and path, never the query), the status, and whether the run was given the session. */
-    private val onRequest: (where: String, status: Int, session: Boolean) -> Unit = { _, _, _ -> },
+    /** DEB-9621 (FR-17.14) — a request that was answered: where it went (host and path, never the query), the status, whether the run was given the session, and (DEB-8850, FR-17.16) whether the request itself carried a cookie or authorization header. */
+    private val onRequest: (where: String, status: Int, session: Boolean, credential: Boolean) -> Unit = { _, _, _, _ -> },
 ) {
     /** True while a script runs with the site's session: the headers of its requests are then read for values the scrub must know. */
     @kotlin.concurrent.Volatile
@@ -57,7 +57,7 @@ class SandboxAccess(
     fun refusal(): String = refusal.invoke()
     fun host(h: String) = onHost(h)
     fun secret(v: String) = onSecret(v)
-    fun request(where: String, status: Int, session: Boolean) = onRequest(where, status, session)
+    fun request(where: String, status: Int, session: Boolean, credential: Boolean = session) = onRequest(where, status, session, credential)
 }
 
 class SandboxProxy(
@@ -133,7 +133,7 @@ class SandboxProxy(
             // FR-2.4, FR-2.5 — a `429`/`503` slows the lane and a block stops it; the program is told in the lane's words, not the site's body.
             // DEB-9293 (FR-17.12) — a script's request on a site's lane: whether the run was given the session, whether the request carries a cookie or an authorization, and the status.
             if (lane != null) SessionLog.line("script request ${SessionLog.where(request.url)} · session ${if (placed) "placed in the sandbox" else "not placed"} · ${if (credential) "cookie or authorization header sent" else "no cookie or authorization header sent"} · status ${head.status}")
-            if (lane != null) access?.request(SessionLog.where(request.url), head.status, placed)
+            if (lane != null) access?.request(SessionLog.where(request.url), head.status, placed, credential)
             val verdict = lane?.judgeProgram(head.status)
             when {
                 verdict is LaneOutcome.BackOff || verdict is LaneOutcome.Stopped || verdict is LaneOutcome.Forbidden -> refuseLane(sink, verdict)

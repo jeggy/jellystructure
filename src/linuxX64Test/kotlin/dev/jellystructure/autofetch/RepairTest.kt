@@ -180,6 +180,45 @@ class RepairTest {
         assertEquals(1, ai.sent.size)
     }
 
+    // ---- a repair that ends Needs a sign-in (FR-17.16) ----------------------------------------------------------------
+
+    private val site = "varpid.example.fo"
+    private val sessionTxt = "# Netscape HTTP Cookie File\n.example.fo\tTRUE\t/\tTRUE\t1893456000\tlang\tfo\n"
+    private fun signInAnswer() = answerFor("item").replace("\"verdict\":\"series\"", "\"verdict\":\"needs_sign_in\"")
+    private fun wall() { h.site.mediaNeedsCookie = "s=ok"; h.site.gatedStatus = 404; h.site.listingExtra = """<link rel="preload" href="https://media.example.fo/">""" }
+    private fun couldNotRepair() = h.world.activities.filter { it.startsWith("Auto-fetch could not repair") }
+
+    @Test
+    fun `a repair that ends Needs a sign-in warns once and gets no further repair until a session is saved after it began`() = runBlocking<Unit> {
+        val f = h.saveDagbok()
+        h.site.listingClass = "item"; wall()
+        ai.answer(signInAnswer())
+        h.engine.run(f.id, RunTrigger.MANUAL); settle()
+        assertEquals(listOf("Auto-fetch could not repair Dagbók: $site plays it only to someone signed in. Paste a session for $site on AI ▸ Fetchers."), couldNotRepair())
+        assertNull(investigations.current.value)
+        assertEquals("needs_sign_in", h.store.lastRepair(f.id)!!.second)
+        assertEquals("li.ep", h.store.fetcher(f.id)!!.recipe!!.list.itemSelector, "the site is not stopped and nothing was saved")
+
+        // Past the 24 hours, the runs still fail and no model is asked.
+        h.clock.advanceHours(30)
+        h.store.setState(f.id, "ok", "")
+        h.engine.run(f.id, RunTrigger.MANUAL); settle()
+        assertEquals(1, ai.sent.size)
+        assertEquals(1, couldNotRepair().size)
+        // A session saved now is after the repair began, so the next failed run repairs at once, though the last repair began more than a day ago only by the clock's reading of the hold.
+        h.service.setSession(site, sessionTxt)
+        h.clock.advanceHours(1)
+        h.store.setState(f.id, "ok", "")
+        ai.answer(signInAnswer())
+        h.engine.run(f.id, RunTrigger.MANUAL); settle()
+        assertEquals(2, ai.sent.size)
+        assertEquals("Auto-fetch could not repair Dagbók: the session stored for $site did not open it. Paste a new one on AI ▸ Fetchers.", couldNotRepair().last())
+        // That repair is waiting on a session again.
+        h.clock.advanceHours(1); h.store.setState(f.id, "ok", "")
+        h.engine.run(f.id, RunTrigger.MANUAL); settle()
+        assertEquals(2, ai.sent.size)
+    }
+
     // ---- the check itself ---------------------------------------------------------------------------------------------
 
     private fun placed(id: String, season: Int, episode: Int, title: String = "T $id") = FetchItem(
