@@ -153,7 +153,7 @@ fun MovieDetailScreen(
             is MovieDetailState.Loading -> {
                 DetailLoadingShell(card = openingCard, page = DetailShellPage.FILM)
                 // DEB-5837 (FR-3) — the real app bar, drawn as when loaded.
-                AppBar(navItems = raviloNavItems(), activeNav = -1, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch)
+                AppBar(navItems = raviloNavItems(), activeNav = -1, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, takesReturn = false)
             }
             is MovieDetailState.Error -> DetailErrorState(kind = s.kind, onRetry = { store.retry() }, onBack = onBack)
             // DEB-6771 — a swap between two film pages (Back from a related title) reuses this slot; the page is rebuilt per title,

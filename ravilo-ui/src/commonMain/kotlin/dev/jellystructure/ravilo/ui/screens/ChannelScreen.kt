@@ -416,6 +416,8 @@ fun ChannelScreen(
                 onSearch = onSearch,
                 scrolled = false,
                 title = channel.name,
+                // DEB-9887 (FR-3, FR-4) — the loading shell's bar gives way to the loaded page's; the failure card's stays.
+                takesReturn = storeState !is HomeState.Loading,
             )
         }
     }

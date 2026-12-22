@@ -174,7 +174,7 @@ fun SeriesDetailScreen(
             is SeriesDetailState.Loading -> {
                 DetailLoadingShell(card = openingCard, page = DetailShellPage.SERIES)
                 // DEB-5837 (FR-3) — the real app bar, drawn as when loaded.
-                AppBar(navItems = raviloNavItems(), activeNav = -1, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch)
+                AppBar(navItems = raviloNavItems(), activeNav = -1, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, takesReturn = false)
             }
             is SeriesDetailState.Error -> DetailErrorState(kind = s.kind, onRetry = { store.retry() }, onBack = onBack)
             // DEB-6771 — see MovieDetailScreen: one page per title, so a swap between two series pages rebuilds.

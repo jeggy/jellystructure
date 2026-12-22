@@ -200,6 +200,36 @@ class HomeFocusTest {
         assertEquals(1, spent)
     }
 
+    @Test fun `DEB-9887 FR-3, FR-4 — the loading shell's bar leaves the return for the loaded page's bar, which spends it once`() {
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        served = feed(six)
+        val feedMayArrive = java.util.concurrent.CountDownLatch(1)
+        val api = fakeTvApiClient { path ->
+            if (path == "/api/tv/home") { feedMayArrive.await(); RaviloWireJson.encodeToString(HomeFeed.serializer(), served) } else null
+        }
+        store = HomeStore(api)
+        var spent = 0
+        try {
+            rule.setContent {
+                androidx.compose.runtime.CompositionLocalProvider(dev.jellystructure.ravilo.ui.components.LocalSearchReturn provides { spent++ }) {
+                    HomeScreen(store = store, apiClient = api, displayName = "Olivar")
+                }
+            }
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(500)             // many frames of the loading shell, its bar drawn
+            rule.waitForIdle()
+            barSearch().assertExists()
+            assertEquals(0, spent)
+        } finally {
+            feedMayArrive.countDown()
+        }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Row1 Tile1"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { spent > 0 }
+        rule.waitForIdle()
+        barSearch().assertIsFocused()
+        assertEquals(1, spent)
+    }
+
     @Test fun `DEB-9887 FR-3 — without it Home's arrival focus is unchanged`() {
         renderReturningFromSearch(null)
         rule.onNode(isFocused() and hasAnyDescendant(hasText("Stand-in Hero")), useUnmergedTree = true).assertExists()

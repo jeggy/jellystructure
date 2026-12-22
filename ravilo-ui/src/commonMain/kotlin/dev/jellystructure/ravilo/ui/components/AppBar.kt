@@ -134,6 +134,9 @@ fun AppBar(
     /** DEB-9791 (R337, FR-R337-5) — on a computer, a page whose ground is its own picture (the Playing page) has the
      *  bar see-through on Linux, so no solid strip crosses it. Ignored off the desktop layout; the Mac's is already so. */
     seeThrough: Boolean = false,
+    /** DEB-9887 (FR-3, FR-4) — false on the bar of a loading shell: the loaded page's bar replaces it, so the one-shot
+     *  return to the avatar or to Search waits for the bar that stays and is spent there, once. */
+    takesReturn: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     // R337 (FR-R337-5, dev review 5) — on the desktop the page's top bar is the platform's toolbar: the sidebar or rail
@@ -151,7 +154,7 @@ fun AppBar(
     // gets its focus back on the avatar, not on its own default (the active tab). One shot, consumed here; it waits two
     // frames so the page's own arrival focus has run first. A TV/remote affair: a phone draws no focus (R298).
     val avatarReturn = LocalAvatarReturn.current
-    if (avatarReturn != null && onProfile != null && !LocalHandset.current) {
+    if (takesReturn && avatarReturn != null && onProfile != null && !LocalHandset.current) {
         LaunchedEffect(avatarReturn) {
             withFrameNanos { }
             withFrameNanos { }
@@ -163,7 +166,7 @@ fun AppBar(
     val searchFR = searchFocusRequester ?: ownSearchFR
     // DEB-9887 (FR-3) — Back from the Search page the bar's Search opened: the same one shot, onto the bar's Search.
     val searchReturn = LocalSearchReturn.current
-    if (searchReturn != null && onSearch != null && !LocalHandset.current) {
+    if (takesReturn && searchReturn != null && onSearch != null && !LocalHandset.current) {
         LaunchedEffect(searchReturn) {
             withFrameNanos { }
             withFrameNanos { }

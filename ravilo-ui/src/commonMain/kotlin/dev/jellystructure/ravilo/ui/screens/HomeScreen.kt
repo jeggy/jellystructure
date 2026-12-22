@@ -176,7 +176,7 @@ fun HomeScreen(
             is HomeState.Loading -> {
                 HomeLoadingShell()
                 // DEB-5837 (FR-3) — the real app bar, drawn as when loaded.
-                AppBar(navItems = raviloNavItems(), activeNav = activeNav, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch)
+                AppBar(navItems = raviloNavItems(), activeNav = activeNav, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, takesReturn = false)
             }
             is HomeState.Error   -> HomeErrorState(
                 kind = s.kind,
