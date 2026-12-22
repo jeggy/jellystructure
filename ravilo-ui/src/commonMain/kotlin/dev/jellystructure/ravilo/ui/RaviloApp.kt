@@ -1750,6 +1750,10 @@ fun RaviloApp(
         // It no longer holds the Mac's update back (DEB-3718): *Restart* is offered whatever plays.
         val updateTop = stack.lastOrNull()
         val updatePlaying = updateTop is Dest.Player || updateTop is Dest.LiveTv || updateTop is Dest.Remote || musicState.playing || musicLinkedNow
+        // DEB-10063 (the-tv-rests FR-1) — the player, Live TV, or music playing on this device keeps the TV awake; the idle clock starts again when they end.
+        LaunchedEffect(updateTop is Dest.Player || updateTop is Dest.LiveTv, musicState.playing) {
+            dev.jellystructure.ravilo.ui.TvIdle.setBusy(updateTop is Dest.Player || updateTop is Dest.LiveTv || musicState.playing)
+        }
         // FR-R386-13 — what the Mac's *Restart to update* writes down, read at the press; and, after the next start's
         // sign-in, what that record says to put back (once).
         DisposableEffect(Unit) {

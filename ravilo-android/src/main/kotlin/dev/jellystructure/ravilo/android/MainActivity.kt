@@ -3,7 +3,15 @@ package dev.jellystructure.ravilo.android
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
+import android.view.KeyEvent
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import dev.jellystructure.ravilo.ui.IdleState
+import dev.jellystructure.ravilo.ui.TvIdle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,8 +53,19 @@ class MainActivity : FragmentActivity() {
         RaviloPlayerEngine.audioDecoderFailureRecorder = PassedOverAudioDecoders::record
         RaviloPlayerEngine.extractorsFactoryProvider = { RaviloExtractorsFactory() }
 
-        // Keep screen on during playback; go full-screen (leanback style)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // DEB-10063 (the-tv-rests FR-3) — the screen is held while the TV is awake, resting or busy, and let go at Released.
+        // Go full-screen (leanback style).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    TvIdle.state.collect { s ->
+                        if (s == IdleState.Released) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+                while (true) { TvIdle.refresh(); delay(IDLE_TICK_MS) }
+            }
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).let { ctrl ->
             ctrl.hide(WindowInsetsCompat.Type.systemBars())
@@ -80,8 +99,15 @@ class MainActivity : FragmentActivity() {
     // backgrounded player.
     override fun onStart() {
         super.onStart()
+        TvIdle.activity()   // DEB-10063 (the-tv-rests FR-1, FR-6) — coming to the foreground starts the idle time again
         CastConnectReceiver.start()
         dev.jellystructure.ravilo.ui.homehook.HomeHook.activityForeground(true)   // DEB-4910 (FR-8)
+    }
+
+    // DEB-10063 (the-tv-rests FR-1, FR-5) — any key, down or up, volume included, resets the idle time; the key is then handled as always.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        TvIdle.activity()
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onStop() {
@@ -92,3 +118,5 @@ class MainActivity : FragmentActivity() {
         super.onStop()
     }
 }
+
+private const val IDLE_TICK_MS = 15_000L
