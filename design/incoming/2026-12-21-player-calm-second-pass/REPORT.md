@@ -84,8 +84,9 @@ today. Desktop: 600 × 348, 16 %.
 - **Phone:** a tap on the picture, the gesture it is today. **Desktop:** Esc, which is Back there
   already. Neither draws a hint.
 
-Back hiding the controls, and OK playing with the controls hidden, are what the player does today.
-What is new is only that the paused dim leaves with the controls, and that the row says so.
+Back hiding the controls and their dim, and OK playing with the controls hidden, are what the
+player does today. What is new is only that the row says so, and that the dim fades out with the
+controls instead of cutting.
 
 ## Skip Intro and Next up: what is kept
 
@@ -122,7 +123,7 @@ face colour of a control taking focus, and the countdown ring's `stroke-dashoffs
 | Paused for 5 s: the page | Logo to the top left, growing by half; the clock grows in place; the wash comes in | 700 ms | Nothing happens | becomes a cut |
 | The page: next episode | Fades in, rising 12 px, once the logo has nearly arrived | 320 ms, after 420 ms | — | becomes a cut |
 | Play from the page | The same journey back, in half the time | 360 ms | — | becomes a cut |
-| Back while paused | Everything fades out together, dim and wash with it | 200 ms | Fade, 200 ms; the dim stays | becomes a cut |
+| Back while paused | Everything fades out together, dim and wash with it | 200 ms | Fade, 200 ms; the dim cuts | becomes a cut |
 | Focus moves | The face that loses focus fades to rest as the one that takes it fills and grows 5 % | 150 ms | Spring | jumps to its end value |
 | A panel opens | Fades in, rising 12 px from the button that opened it | 200 ms | Fade, 200 ms | becomes a cut |
 | A panel closes | Fades out; nothing travels | 160 ms | Fade, 200 ms | becomes a cut |
@@ -281,7 +282,6 @@ Each is a thing to accept or send back, not a decision made.
 4. **The phone has no *Next* button**; the next episode is under ⋯ › Episodes or in the Next-up
    corner. Unchanged from the first round, still open.
 5. **OK on a track closes the panel after 240 ms** instead of at once.
-6. **The paused dim leaves with the controls** when Back hides them.
 
 ## States drawn, and states skipped
 
