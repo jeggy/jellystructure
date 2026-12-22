@@ -265,6 +265,7 @@ private fun HomeLoaded(
     onOpenLiveTvGuide: () -> Unit,
 ) {
     val listState = store.listState   // R137
+    store.column.Attach()   // DEB-9978 — after Back the rows ahead of the column are composed again
     val liveTvChannels by store.liveTvChannels.collectAsState()
     // R212 — true while showing a cached/stale snapshot and the background refresh keeps failing.
     val showingStale by store.showingStaleContent.collectAsState()

@@ -3,6 +3,7 @@ package dev.jellystructure.ravilo.ui.screens
 import dev.jellystructure.ravilo.ui.components.KeptRowScroll
 import dev.jellystructure.ravilo.ui.components.LoadErrorKind
 import dev.jellystructure.ravilo.ui.components.classifyLoadFailure
+import dev.jellystructure.ravilo.ui.components.HomeColumn
 import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
 import androidx.compose.foundation.lazy.LazyListState
 import dev.jellystructure.ravilo.ui.focus.FocusDetailController
@@ -63,7 +64,11 @@ class HomeStore(
     val showingStaleContent: StateFlow<Boolean> = _showingStaleContent.asStateFlow()
     // R137: scroll state lives in the retained store (not remembered per-composition), so navigate→back
     // restores the feed's scroll position instead of resetting to the top.
-    val listState = LazyListState()
+    // DEB-9978 — on a TV the column composes two rows ahead of a scroll (HomeColumn). Made on first use: the store is
+    // built before the platform can be asked what it is.
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    internal val column: HomeColumn by lazy { HomeColumn() }
+    val listState: LazyListState get() = column.state
     // R139: identity of the tile the user last navigated from, so Back re-focuses that exact tile.
     var focusRowKey: String? = null
     var focusItemKey: String? = null
