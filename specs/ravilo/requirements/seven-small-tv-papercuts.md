@@ -446,3 +446,35 @@ Down pressed while the guide loads (FR-2).
 ### Build piece 10
 
 FR-15: `LiveTvGuideScreen.kt`, `LiveTvGuideStore.kt` and the guide's route in `RaviloApp.kt`. No wire change.
+
+## Amendment 2026-12-22 — FR-12's top and bottom hold for a control at the size it has with focus (FR-12)
+
+> DEB-10045, measured on `lab-tv` in the DEB-9950 walk of acceptance 14. FR-12 gives the edges. It does not say at
+> which size a control that grows with focus is measured, and one of them ends inside the margin.
+
+Checked against `2097fd6f0`: play/pause rests at 44 dp and is drawn at 50 dp when it has focus
+(`PlayerScreen.kt:1563`), 3 dp more on every side. On a film the control row is the last thing in the bottom band, so
+the button rests on the 27 dp line and ends 24 dp above the edge with focus. It has focus every time the controls come
+up. The row's other buttons are 40 dp high, rest 29 dp up and grow by about 1 dp. On an episode the *Episodes* pill is
+under the row, and nothing but the pill reaches the line. Back rests 31 dp from the top and grows by 1 dp.
+
+**Added to FR-12's rule.** At the top and the bottom, the 27 dp holds for a control at the size it is drawn at when it
+has focus. The glow around a focused control is not counted: like a scrim, it may run past the line. At the sides the
+48 dp is where a control rests, which is how FR-11 measures a tile. A focused control that rests on that line is drawn
+over it by its growth, as a row's first tile is on every page. In the film player that is 1 to 4 dp: Back, −10s, the
+row's last button and the Skip Intro pill.
+
+- **A film's control row rests 3 dp higher on the TV.** Play/pause rests 30 dp above the bottom edge and ends at 27 dp
+  with focus. The other buttons rest at 32 dp. The same holds for an episode whenever the pill is not drawn under the
+  row. The bottom band is 3 dp taller there, and the subtitles follow its height (R251 FR-R251-4).
+- **Unchanged:** an episode's band with the pill at 27 dp, the Skip Intro pill's 171 dp, the size play/pause grows to
+  (DEB-2204 FR-2), and the phone and the computer.
+
+### Acceptance (FR-12, a focused control)
+
+20. `PlayerTvSafeAreaTest` draws a film's chrome in the TV layout at 960 × 540 dp. With focus, play/pause is drawn
+    50 dp high and ends at 513 dp. Without focus it is 44 dp high and ends at 510 dp. Back with focus starts at 27 dp
+    or below. An episode's focused play/pause ends 9 dp above the pill, and the pill still ends at 513 dp. On a
+    computer a film's play/pause still ends at 524 dp.
+21. **On a TV:** `lab-tv`, then the Stue TV. Play a film and press a key. In a screenshot the focused play/pause ends
+    27 dp or more above the bottom edge.
