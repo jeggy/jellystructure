@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.focus
 
+import kotlin.math.floor
 import kotlin.math.max
 
 /**
@@ -110,6 +111,37 @@ fun focusDetailRowOpenTargetScrollDelta(
  */
 fun focusDetailOpenTileGrownWidthPx(declaredPx: Float, measuredPx: Float, widthScale: Float): Float =
     if (declaredPx > 0f) declaredPx else measuredPx * widthScale
+
+/**
+ * DEB-9979 (seven-small-tv-papercuts FR-11; R250 FR-R250-4, FR-R250-5) — how far the row has still to scroll for the
+ * open tile to be in its place, from where the tile is **now**: positive scrolls forward, negative back, 0 is in place.
+ * The place is the same one [focusDetailRowOpenTargetScrollDelta] aims at — the panel's end on the end gutter, the tile
+ * never left of the content start — but as a distance the row reads again on every frame, not a delta worked out once.
+ *
+ * Once was the defect. The dwell fires while the row is still moving: the tile that was open is still giving its width
+ * back, and its panel's item is still in the row. A delta measured then carried the open tile past the content start by
+ * whatever the row gave up afterwards, and nothing brought it back, because the old form never scrolls backwards.
+ *
+ * [grownTileWidthPx] is the open tile's width once grown. The resting offset is a whole pixel: a base width × the scale
+ * is a fraction short of the grown width, the fraction used to add up over a walk until the row rested 1 px right of
+ * the content start, and the row was then anchored on the closing panel's empty item in front of the tile — taking that
+ * item out moved the tile left by the item gap less that pixel (31 px on the lab TV: 65 px from the edge, not 96).
+ */
+fun focusDetailRowOpenDistance(
+    openTileOffsetPx: Float,
+    grownTileWidthPx: Float,
+    itemSpacingPx: Float,
+    panelWidthPx: Float,
+    endGutterPx: Float,
+): Float {
+    // The farthest from the content start the tile may rest with its panel's end still on the end gutter.
+    val restAt = floor(endGutterPx - (grownTileWidthPx + itemSpacingPx + panelWidthPx)).coerceAtLeast(0f)
+    return when {
+        openTileOffsetPx > restAt -> openTileOffsetPx - restAt
+        openTileOffsetPx < 0f -> openTileOffsetPx
+        else -> 0f
+    }
+}
 
 /**
  * R250 (FR-R250-4) — how wide the panel may actually be once the opening tile has *landed*: the room
