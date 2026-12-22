@@ -130,7 +130,7 @@ fun TvSignInScreen(
     val unreachable = state is TvSignInState.Unreachable
     val codeOff = state is TvSignInState.CodeOff
     // Retry is the way out of an error; otherwise the password button is where focus starts and stays. With the server on single sign-on only there is no password button: Retry, Try again, or nothing.
-    LaunchedEffect(unreachable, codeOff, passwordSignIn, signedIn != null) {
+    val settleFocus: () -> Unit = {
         if (signedIn == null) when {
             codeOff -> requestFocusRetrying(scope, tryAgainFR)
             unreachable -> requestFocusRetrying(scope, retryFR)
@@ -139,10 +139,14 @@ fun TvSignInScreen(
             onBack != null -> requestFocusRetrying(scope, screenFR)
         }
     }
+    LaunchedEffect(unreachable, codeOff, passwordSignIn, signedIn != null) { settleFocus() }
     val back: (() -> Unit)? = onBack
     // On the preview pass of the screen, not on the buttons: with single sign-on only nothing on the code screen holds focus, and a bubbling handler on a button never sees Back then (DEB-7282, FR-6).
-    val backKey = if (back == null) Modifier else Modifier.onPreviewKeyEvent { ev ->
-        if (ev.key == Key.Back) { if (ev.type == KeyEventType.KeyDown) back(); true } else false
+    // With no screen to go back to, Back is the system's and it clears focus on the way: the highlight is put back so the arrows stay alive (DEB-9889).
+    val backKey = Modifier.onPreviewKeyEvent { ev ->
+        if (ev.key != Key.Back) false
+        else if (back == null) { if (ev.type == KeyEventType.KeyUp) settleFocus(); false }
+        else { if (ev.type == KeyEventType.KeyDown) back(); true }
     }
 
     Box(Modifier.fillMaxSize().then(backKey).focusRequester(screenFR).focusable().background(colors.background).testTag(TvSignInTags.SCREEN)) {

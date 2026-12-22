@@ -183,6 +183,15 @@ class TvSignInScreenTest {
     }
 
     @Test
+    fun `Back on a code screen with nothing to go back to puts the highlight back on the password button`() {
+        render(client(codeBody("https://ravilo.example.net/tv?c=K7P4QX")))
+        rule.onNodeWithTag(TvSignInTags.PASSWORD).assertIsFocused()
+        // The system clears focus on Back; the screen puts it back once the key is up (DEB-9889).
+        press(Key.Back)
+        rule.onNodeWithTag(TvSignInTags.PASSWORD).assertIsFocused()
+    }
+
+    @Test
     fun `with password sign-in on the answer is as it was`() {
         render(client("""{"available":true,"code":"K7P4QX","expiresAt":600,"secret":"s","linkUrl":null,"passwordSignIn":true}"""))
         rule.onNodeWithTag(TvSignInTags.PASSWORD).assertIsDisplayed().assertIsFocused()

@@ -234,3 +234,9 @@ each account's own answer (DEB-1854 FR-2) returns with the next `config_changed`
 6. The admin sign-in page starts the sign-on by itself, and its password form is gone. Turning the switch off in the
    config file and restarting brings the form back.
 7. With the switch off, every surface is exactly as before.
+
+## Amendment 2026-12-22 (DEB-9889)
+
+**FR-7.** On the TV code screen with no screen beneath it (first run, no `onBack`), one Back must not leave the screen
+without a highlight: the system clears focus on Back, so the screen puts focus back on the password button (or Retry /
+Try again) when the key is up, and the arrows stay alive. Real-set behaviour (the system's own clear) goes to QA.
