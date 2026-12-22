@@ -772,6 +772,9 @@ measured, and R is measured in software, at the end of a stream.** There is stil
   - **position at its end:** the receiver time at which that run's clock (FR-15) reaches the held position.
   - **end told:** the `rx` of the FINISHED report.
   - **end gap** is *end told − position at its end*.
+  - *Amended 2026-12-22 (DEB-9924):* **end told** is the `rx` of the PAUSED report that comes with the end, and
+    **held at** is that report's position. FINISHED's own position is 0 on a real speaker. See *Amendment 2026-12-22
+    (DEB-9924)*.
 - There is no line when the stream did not play out: a stop, a drop, a seek in the stream's last 2 s, or no lock.
 - At the film's end the TV waits for the speaker's FINISHED, for up to 1 s, before it stops the sound. Without the
   wait there is no gap to read, and a speaker with a queue loses the film's last R ms of sound.
@@ -820,6 +823,8 @@ What slice 9 found and settled. FR-19 is built on the TV. The receiver did not c
     where the stream's duration stops it: at the stream's true end, one buffer (about 21 ms) further on.
   - When the end is told, `WebMediaPlayerImpl::CurrentTime()` is the duration. So the FINISHED report's own position
     is the stream's true end, in every play.
+    *Not so on a speaker (leg F′, DEB-9881): FINISHED's position is 0 in every play, and a PAUSED report comes just
+    before it. See Amendment 2026-12-22 (DEB-9924).*
   - **A report that stands still is not in every play.** Reports are 200 ms apart, and the position stands only
     from the stream's end until FINISHED: about one queue. With a 200 ms queue about one play in ten has no such
     report. A speaker whose position is the heard sample has none in any play, and that is the speaker the rule's
@@ -887,6 +892,87 @@ What slice 9 found and settled. FR-19 is built on the TV. The receiver did not c
   A model whose lines say `held is the stream's end from FINISHED` gets `R = the median + 31 ms` in the rule's first
   row. A model whose lines say anything else goes to the row for Claude Top with its lines.
 
+## Amendment 2026-12-22 (DEB-9924): the end is told by the pause that comes with it
+
+The decision on leg F′'s finding (Claude Top, DEB-9924). **The reader as built can never read a gap on a real
+speaker. The end of a stream arrives as two reports, PAUSED and then FINISHED, and the reader throws its run away on
+the first. The gap is read at the PAUSED report instead.** TV only: the receiver and the wire do not change.
+
+**What leg F′ found** (DEB-9881, build `5e7b70239`, the Stue and Gæsteværelse speakers, both `Nest Wifi point`)
+- 13 of 13 plays that ran locked to their end logged `SOUND: no end gap … no lock at the stream's end`. None logged
+  a gap.
+- Every one logged `SOUND: <speaker> finished at 0 ms`. The clock was locked to the end: `sync … (end)` reads
+  dropped 0, unlocked 0.
+
+**Why.** Two things *Slice 9 as built* read in the source do not hold on a speaker.
+- **A PAUSED report comes with every end.** A media element that plays to its end pauses itself: the HTML standard
+  has it fire `pause` and then `ended`. CAF passes `pause` on as its PAUSE event, and the receiver reports every
+  PAUSE (`ReceiverSync`). The reader takes a PAUSED report for a viewer's pause and clears its run. FINISHED then
+  finds nothing, and the words it logs are the ones for a clock that was not locked.
+  - Measured, in this month's receiver captures (DEB-8658, 8893, 9112, 9132, 9234, 9451 and 9493, on the
+    Gæsteværelse speaker and the Køkken hub): **39 of 39** streams that played to their end have a state event
+    **17 to 56 ms before** CAF's `MEDIA_FINISHED`. None of the 14 stopped or replaced streams in the sync captures
+    (DEB-9169, DEB-9285) has one.
+  - Those captures log that an event came and not which of the three it was. It is PAUSE by what the TV logged in
+    leg F′: a BUFFERING report would have logged `SOUND: stall`, and a second PLAYING is not reported at all.
+- **FINISHED's own position is 0.** By the time CAF says `MEDIA_FINISHED` it has unloaded the media, and the
+  element's position is 0. All 6 FINISHED reports in the sync captures and all 13 in leg F′ say 0. So FINISHED
+  cannot say where the stream ended.
+- **What that makes of the PAUSED report.** It is sent while the element still stands at its end, at the moment the
+  page hears of the end. So it should carry what slice 9 wanted from FINISHED: the stream's true end as its
+  position, and the time the end was told as its `rx`. FINISHED's `rx` is 17 to 56 ms later, and that spread alone
+  is wider than the ±15 ms a usable model allows.
+- **Not measured:** the PAUSED report itself. No capture holds a sync channel through a stream's own end. The
+  `SOUND: end reports` line below is there so the next leg shows it.
+
+**What changes in FR-19**
+- **The end's pause.** A PAUSED report is the end's when FINISHED follows it within 500 ms with no other report
+  between them. The reader keeps its run through a PAUSED report until the next report says which it was.
+  - Followed by FINISHED within 500 ms: the gap is read as the run stood at the PAUSED report.
+  - Followed by anything else, or by FINISHED later than that: it was a pause, and the run is broken as today.
+- **end told** is the `rx` of the end's PAUSED report.
+- **held at** is the PAUSED report's own position, when that is a place the stream can have ended: at or past where
+  the reports got to, and no more than 100 ms ahead of the line. Otherwise it is where the reports stood still, as
+  before. Neither: no reading.
+- **FINISHED's position is never read.** A FINISHED with no PAUSED before it is a stop and has no gap. It logs
+  `SOUND: no end gap … : <why>`.
+- **The words after the first `;`** say which place *held at* is and how far behind FINISHED came:
+  `held is the stream's end from the end's pause, FINISHED <d> ms later; reports standing still: <k>, at <pos> ms`.
+  When the PAUSED position was not usable they are `held is where the reports stood, the end's pause said <pos>
+  ms, FINISHED <d> ms later`.
+- **A `no end gap` line says what happened.** `no lock at the stream's end` is for a clock that was not locked at
+  the newest report that moved, and for nothing else. A run that was broken names the report that broke it and how
+  long before FINISHED: a pause, a stall, a seek, a jump. A FINISHED with no pause before it says so.
+- **`SOUND: end reports on <speaker>: …`**, one line at every FINISHED the engine hears, before the gap line: the
+  last 8 reports up to and with FINISHED, each as `<STATE> <pos> ms at <rx − FINISHED's rx> ms`. It is how a leg
+  sees what a speaker did at the end, and how this amendment's reading is checked on the next one.
+- Unchanged: the lock, the 2 s unbroken run, the line the position is read from, a report standing still, the wait
+  at the film's end, and `SOUND: <speaker> finished at 0 ms` (0 is expected there now).
+
+**What it costs.** Someone else pausing the speaker and stopping it within 500 ms reads as an end with a gap near 0.
+The TV cannot tell that from a real end, because the wire does not carry why a stream finished. It is accepted: a
+leg has nobody at the speaker, and one stray value among 10 makes a model *not usable* instead of giving it a wrong
+R. The TV's own pause and stop are not this case: after either the engine no longer reads.
+
+**The rule from the gap to R(model)** is unchanged, and so is the constant. The 31 ms stands for D less the time
+the end takes to reach the page, and the PAUSED report is the page hearing of the end.
+- A model whose 10 lines say `held is the stream's end from the end's pause` gets `R = the median + 31 ms` in the
+  rule's first row, or 0 in its second.
+- A model whose lines say anything else goes to a row for Claude Top with its lines and its `end reports` lines.
+
+**Tests (CI).** The reports of a real end, as measured and as assumed here: PLAYING reports with ±10 ms of noise, a
+PAUSED report at the stream's end 200 ms and 0 ms after the line reached it, then FINISHED at position 0, 17 and 56
+ms later.
+- The gap reads within 5 ms of 200 and of 0, the same for both FINISHED delays.
+- A PAUSED report followed by PLAYING, or by FINISHED after more than 500 ms, reads no gap.
+- A FINISHED with no PAUSED before it reads no gap, and its words say so.
+- A play that was locked never logs `no lock at the stream's end`.
+- `SpeakerSoundEngineTest` holds the `end reports` line and the order: `finished`, `end reports`, the gap line.
+
+**Leg F′ again (QA, nobody in the room).** As before: 10 plays of the generated clip on each speaker model, left to
+finish. Copy each play's `SOUND: end reports` line with its gap line. The leg fails when a play that ran locked to
+its end logs no `SOUND: end gap` line.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
@@ -904,4 +990,5 @@ What slice 9 found and settled. FR-19 is built on the TV. The receiver did not c
    picture mode (amended 2026-12-21, DEB-9810, and 2026-12-22, DEB-9865). *Blocked by slice 9 and QA legs A′ and F′.*
 7. **Without a microphone:** FR-15, FR-16's start-time parts and FR-18 (DEB-9813).
 8. **Viewers teach the default:** FR-17 (DEB-9814). *Blocked by 6 and 7.*
-9. **The speaker's queue:** FR-19, the end gap (DEB-9867). *Blocks 6.*
+9. **The speaker's queue:** FR-19, the end gap (DEB-9867). *Blocks 6.* *Amended 2026-12-22 (DEB-9924): the gap is
+   read at the end's PAUSED report. Slice 6 waits for that build and its leg F′.*
