@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.shared.tv.Season
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,6 +23,13 @@ class TitlePageTabsRulesTest {
         assertEquals(emptyList(), titleTabs(series = false, hasRelated = false, hasCast = false, hasDetails = false))
         assertEquals(listOf(TitleTab.RELATED), titleTabs(series = false, hasRelated = true, hasCast = false, hasDetails = false))
         assertEquals(listOf(TitleTab.CAST, TitleTab.DETAILS), titleTabs(series = false, hasRelated = false, hasCast = true, hasDetails = true))
+    }
+
+    @Test fun `only a TV folds the hero and opens More above its row, never Ravilo Web or the desktop (FR-13)`() {
+        assertEquals(true, titlePageIsTenFoot(LayoutFamily.TV, isWeb = false))
+        assertEquals(false, titlePageIsTenFoot(LayoutFamily.TV, isWeb = true))
+        assertEquals(false, titlePageIsTenFoot(LayoutFamily.DESKTOP, isWeb = false))
+        assertEquals(false, titlePageIsTenFoot(LayoutFamily.PHONE, isWeb = false))
     }
 
     @Test fun `the minutes left are the runtime times what is left, rounded up`() {

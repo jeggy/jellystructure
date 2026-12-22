@@ -74,6 +74,7 @@ import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetrying
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import dev.jellystructure.ravilo.ui.isWebPlatform
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
@@ -102,6 +103,12 @@ internal enum class TitleTab(val labelKey: String) {
     CAST("detail.cast"),
     DETAILS("detail.details"),
 }
+
+/**
+ * FR-13 — whether the page takes the TV's shape (the folding hero, More opening above its row). Ravilo Web is in [LayoutFamily.TV] for
+ * layout, but it is a pointer: it never folds and its menus open below the control, like the desktop's.
+ */
+internal fun titlePageIsTenFoot(family: LayoutFamily, isWeb: Boolean): Boolean = family == LayoutFamily.TV && !isWeb
 
 /** FR-5 — a tab with nothing in it is not drawn; *Episodes* is always drawn on a series, and a film with no tab has no row. */
 internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean): List<TitleTab> = buildList {
@@ -173,7 +180,7 @@ internal fun TitleTabsPage(
     overlay: @Composable BoxScope.() -> Unit,
 ) {
     val colors = RaviloTheme.colors
-    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    val tv = titlePageIsTenFoot(LocalLayoutFamily.current, isWebPlatform)
     var folded by remember { mutableStateOf(false) }
     val reduced = LocalReducedMotion.current
     val progress by animateFloatAsState(if (tv && folded) 1f else 0f, if (reduced) snap() else tween(FOLD_MS), label = "titleFold")
@@ -409,7 +416,7 @@ internal fun BoxScope.MorePanel(
     onClose: () -> Unit,
 ) {
     val control = anchor.control ?: return
-    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    val tv = titlePageIsTenFoot(LocalLayoutFamily.current, isWebPlatform)
     val density = LocalDensity.current
     val requesters = remember(rows.size) { List(rows.size) { FocusRequester() } }
     LaunchedEffect(rows.size) { requesters.firstOrNull()?.let { requestFocusRetrying(scope, it) } }
