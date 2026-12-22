@@ -288,3 +288,32 @@ round's `04-clock-corner` frame is drawn for comparison and is **not** built.
 13. A title longer than the caption's width is cut with an ellipsis and never touches the clock.
 14. Compare two screenshots 10 minutes apart: the caption band has moved, and by no more than 24 dp across or 16 dp up
     and down from where it rests.
+
+## Amendment 2026-12-22 (DEB-10172, found by DEB-10085): a volume or mute key does not take the face down on a TV
+
+**Measured** on `lab-tv` (Android 16 Google TV emulator), build `c54742829` (v1.84-96, `.debug`), face up at 3:21 PM:
+`adb shell input keyevent VOLUME_UP` and `VOLUME_DOWN` changed the volume and drew the system's volume bar (level 4), and
+screenshots 2 s and 15 s later still showed the face. Mute was not tried.
+
+**Why.** On a TV, Android's window policy routes the volume and mute keys straight to the audio service and never
+dispatches them to the foreground app (AOSP `PhoneWindowManager.interceptKeyBeforeQueueing`: *"On TVs … volume keys never
+go to the foreground app"*; read from source, not measured on a device here). `MainActivity.dispatchKeyEvent` therefore
+never sees them, and FR-1's "including volume" and FR-8's "Volume and mute keys take the face down" describe a key that
+does not arrive. On a real set whose remote sends volume to the TV's firmware or over HDMI-CEC, the app sees nothing
+either. Ravilo has no other signal for it, and an audio-level observer would not see mute or a firmware-side change.
+
+**Amended.**
+
+- **FR-1**, the idle-time list: the first bullet reads *a key event reached the app's window, any key, down or up,
+  including the keys a page ignores*. A volume or mute key counts only on a device that delivers it to the window; a TV
+  does not, and it does not reset the idle time.
+- **FR-8**, the *Volume and mute keys* bullet reads: **a volume or mute key changes the volume, and the face stays up.**
+  The system's own volume bar is drawn over the face. A volume or mute key that does reach the window still takes the face
+  down, and still changes the volume, because `RestKeyGate` never consumes it; nothing in the code changes.
+- The viewer who wants the page back presses any other key (FR-8, first bullet), which takes the face down and does
+  nothing else.
+
+**Acceptance 15, on the TV** (after item 14): with the face up, `VOLUME_UP`, `VOLUME_DOWN` and `VOLUME_MUTE` each change
+the volume (the system bar appears) and the face is still up 2 s later; the next D-pad key takes the face down and does
+nothing else. On the Stue TV or Soveværelse the remote's volume keys give the same result, whichever way the set routes
+them. A set that does deliver the key to the window may take the face down; that is not a failure.
