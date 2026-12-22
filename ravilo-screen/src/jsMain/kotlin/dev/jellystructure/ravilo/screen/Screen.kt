@@ -139,8 +139,10 @@ private class Screen(private val serverUrl: String) {
         prewarmCapabilities = backend::capabilities, prewarmRemembered = ::rememberedAudioFor)
 
     private val signIn = ScreenSignIn(api, deviceId, deviceName(), ::onPaired, onBack = { showPicker() }, onChangeServer = ::reopenServerSetup)
-    private val profileUi = ScreenProfiles(profiles, ::selectProfile, ::showSignIn, ::showPicker, ::signOut,
-        ::openSettings, ::openMyList)
+    private val profileUi = ScreenProfiles(profiles, ::selectProfile, ::showSignIn, ::switchProfile, ::signOut,
+        ::openSettings, ::openMyList, ::cancelSwitch)
+    /** DEB-9861 (FR-67) — the viewer whose *Switch profile* opened the picker; Back there returns to their page. Null once anyone is chosen, signed in or removed. */
+    private var switchedFrom: String? = null
     private var eventsJob: Job? = null
     private var config: RaviloConfig? = null
     private var itemId: String? = null
@@ -354,7 +356,27 @@ private class Screen(private val serverUrl: String) {
         profileUi.showPicker()
     }
 
+    /** FR-67 — the profile menu's *Switch profile*: the picker, over a page Back can still return to. */
+    private fun switchProfile() {
+        switchedFrom = activeUserId
+        showPicker()
+    }
+
+    /** FR-67 — Back on a picker *Switch profile* opened: the shell shows the page it kept, as the viewer who left it. False when nobody did. */
+    private fun cancelSwitch(): Boolean {
+        val userId = switchedFrom?.takeIf { it in tokens } ?: return false
+        switchedFrom = null
+        activeUserId = userId
+        profileUi.hide()
+        signIn.hide()
+        shell.showHome()
+        shell.stateChanged()   // the socket was closed under the picker: what it would have said is read now
+        startEvents()
+        return true
+    }
+
     private fun selectProfile(profile: ScreenProfile) {
+        switchedFrom = null
         activeUserId = profile.userId
         profiles.setActive(profile.userId)
         profileUi.hide()
@@ -392,6 +414,7 @@ private class Screen(private val serverUrl: String) {
         val token = tokens[userId]
         eventsJob?.cancel(); eventsJob = null
         if (activeUserId == userId) activeUserId = null
+        if (switchedFrom == userId) switchedFrom = null
         tokens.remove(userId)
         profiles.remove(userId)
         ScreenHomeSnapshot.delete(userId)   // DEB-5697 (FR-61) — a signed-out profile leaves no feed behind
@@ -417,6 +440,7 @@ private class Screen(private val serverUrl: String) {
     private fun onPaired(pr: PairResult) {
         profiles.add(pr)
         tokens[pr.session.userId] = pr.deviceToken
+        switchedFrom = null
         activeUserId = pr.session.userId
         signIn.hide()
         profileUi.hide()

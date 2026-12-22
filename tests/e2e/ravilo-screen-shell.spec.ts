@@ -241,3 +241,136 @@ test("Tizen the app bar and the profile picker draw each viewer's initials on th
   expect(await avatar.evaluate(e => getComputedStyle(e, "::before").content)).toBe('"TV"');
   await expect(avatar).toHaveCSS("font-size", "32px");
 });
+
+// DEB-9861 (FR-67) — Back on the picker *Switch profile* opened returns to the page under it, as the viewer who left it. Before this the
+// press was nobody's: the only way off *Who's watching?* was to pick a profile, which opens a fresh Home.
+test.describe("Tizen Back on Who's watching? (DEB-9861, FR-67)", () => {
+  const SERVER = "http://app:9505";
+  const viewer = { userId: "viewer", displayName: "Test Viewer", token: "test-token" };
+  const other = { userId: "other", displayName: "Other Viewer", token: "other-token" };
+
+  async function boot(page: import("@playwright/test").Page, profiles: object[]) {
+    const seen = { sockets: 0, browse: [] as string[] };
+    await page.addInitScript((list) => {
+      localStorage.setItem("ravilo.screen.serverUrl", "http://app:9505");
+      localStorage.setItem("ravilo.screen.profiles", JSON.stringify(list));
+    }, profiles);
+    await page.routeWebSocket(/\/api\/tv\/events/, () => { seen.sockets++; });
+    await page.route(`${SERVER}/**`, async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const json = (status: number, body: object) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 204 });
+      if (url.pathname === "/api/tv/home") return json(200, { heroes: [], channels: [], rows: [], tile_shape: "POSTER", hero_height_pct: 48 });
+      if (url.pathname === "/api/tv/browse") {
+        seen.browse.push(`${url.searchParams.get("kind")} ${req.headers()["authorization"]}`);
+        return json(200, { query: "", items: [], total: 0 });
+      }
+      if (url.pathname === "/api/tv/signin/code") return json(200, { available: true, code: "ABCDEF", secret: "test-secret", expiresAt: Date.now() + 600_000 });
+      if (url.pathname === "/api/tv/signin/poll") return json(202, { state: "waiting" });
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto(SCREEN_URL);
+    return seen;
+  }
+
+  /** Home → Movies → the profile's face → the menu → *Switch profile* (focused first). */
+  async function switchFromMovies(page: import("@playwright/test").Page) {
+    await expect(page.locator("#nav-home.focused")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#shell-body .browse-heading")).toHaveText("Movies");
+    await expect(page.locator(".browse-count")).toHaveText("0 titles");
+    await page.keyboard.press("ArrowUp");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");   // the face is the bar's last target, wherever the bar was entered
+    await expect(page.locator("#nav-profile")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#profile-menu")).toHaveClass(/\bon\b/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#profile-picker")).toHaveClass(/\bon\b/);
+    await expect(page.locator("#shell")).not.toHaveClass(/\bon\b/);
+  }
+
+  async function backOnMovies(page: import("@playwright/test").Page) {
+    await expect(page.locator("#profile-picker")).not.toHaveClass(/\bon\b/);
+    await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
+    await expect(page.locator("#shell-body .browse-heading")).toHaveText("Movies");
+    await expect(page.locator("#nav-movies")).toHaveClass(/\bcur\b/);
+    await expect(page.locator("#nav-profile")).toHaveClass(/focused/);
+    await expect(page.locator("#nav-profile")).toHaveAttribute("data-initial", "TV");
+  }
+
+  test("Back returns to the page, as the same viewer, with its Back stack", async ({ page }) => {
+    const seen = await boot(page, [viewer]);
+    await expect.poll(() => seen.sockets).toBe(1);
+    await switchFromMovies(page);
+    await page.keyboard.press("Escape");
+    await backOnMovies(page);
+    await expect.poll(() => seen.sockets).toBe(2);                                 // the socket the picker closed is open again
+    // The next read is this viewer's: Series, one tab to the left of the face's two.
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator("#nav-series")).toHaveClass(/focused/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#shell-body .browse-heading")).toHaveText("Series");
+    expect(seen.browse.filter(b => b.startsWith("series"))).toEqual(["series Bearer test-token"]);
+    // The stack under the picker was kept: Series, Movies, Home.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#shell-body .browse-heading")).toHaveText("Movies");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#nav-home")).toHaveClass(/\bcur\b/);
+    expect(await page.evaluate(() => localStorage.getItem("ravilo.screen.profiles"))).toContain("test-token");
+  });
+
+  test("the TV remote's Back (10009, no key name) does the same", async ({ page }) => {
+    await boot(page, [viewer]);
+    await switchFromMovies(page);
+    await page.evaluate(() => {
+      const event = new KeyboardEvent("keydown", { bubbles: true });
+      Object.defineProperty(event, "keyCode", { get: () => 10009 });
+      window.dispatchEvent(event);
+    });
+    await backOnMovies(page);
+  });
+
+  test("through Add user: Back is the picker, and Back again the page", async ({ page }) => {
+    const seen = await boot(page, [viewer]);
+    await switchFromMovies(page);
+    await page.keyboard.press("ArrowRight");                                       // Add user
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#signin")).toHaveClass(/\bon\b/);
+    await expect(page.locator("#signin-code")).toHaveText("ABC DEF");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#signin")).not.toHaveClass(/\bon\b/);
+    await expect(page.locator("#profile-picker")).toHaveClass(/\bon\b/);
+    await page.keyboard.press("Escape");
+    await backOnMovies(page);
+    await expect.poll(() => seen.sockets).toBe(2);
+  });
+
+  test("picking a profile is still a fresh Home, and a later picker returns to that viewer", async ({ page }) => {
+    await boot(page, [viewer, other]);
+    await expect(page.locator("#profile-picker")).toHaveClass(/\bon\b/);
+    await page.keyboard.press("Enter");                                            // Test Viewer
+    await switchFromMovies(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");                                            // Other Viewer
+    await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
+    await expect(page.locator("#nav-home")).toHaveClass(/\bcur\b/);
+    await expect(page.locator("#nav-profile")).toHaveAttribute("data-initial", "OV");
+    await switchFromMovies(page);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#shell")).toHaveClass(/\bon\b/);
+    await expect(page.locator("#shell-body .browse-heading")).toHaveText("Movies");
+    await expect(page.locator("#nav-profile")).toHaveAttribute("data-initial", "OV");
+  });
+
+  test("a picker with nobody to return to keeps its Back", async ({ page }) => {
+    await boot(page, [viewer, other]);
+    await expect(page.locator("#profile-picker")).toHaveClass(/\bon\b/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#profile-picker")).toHaveClass(/\bon\b/);
+    await expect(page.locator("#shell")).not.toHaveClass(/\bon\b/);
+    await expect(page.locator("#profile-picker-body .profile-choice").first()).toHaveClass(/focused/);
+  });
+});

@@ -2708,3 +2708,29 @@ My List, FR-8's results and suggestions, FR-49's person page and FR-55's *See al
   - `ravilo-screen-search.spec.ts`: Up and Down in the results keep the column, and the first row's Up is the field.
 - **QA** on the lab emulator, because CI's Chromium is not the TV's engine: the report's two walks (Movies, and a
   *See all* from Home), and a long grid walked down past FR-64's window and back up to the tab.
+
+## Amendment 2026-12-22 (DEB-9861) — Back on *Who's watching?* returns to where *Switch profile* was pressed
+
+QA on the lab emulator (DEB-9830) opened the profile menu, pressed *Switch profile*, and then pressed Back on *Who's
+watching?*. Nothing happened, however often it was pressed. The only way out was to pick a profile, and picking one
+opens a fresh Home. FR-4's *Back goes up one level: it closes what is open* never named the picker, and the code gave
+its Back to nobody. Android TV pushes the picker over the page (`push(Dest.ProfilePicker)`), so its Back pops to the page.
+
+**FR-67 · Back on a picker that *Switch profile* opened returns to the page under it.**
+
+- **What comes back.** The page the viewer was on when they opened the menu, with its Back stack, as the viewer they
+  were, and with focus on the profile's face, where the menu was opened. Nothing is signed out and no profile changes.
+- **Through *Add user*.** Back on the sign-in screen returns to the picker (FR-11's *Back returns to the profiles*,
+  unchanged). Back there returns to the page as above.
+- **The socket.** The events socket is closed while the picker is up, as before. On the way back it opens again for
+  the same viewer, and the page reads its state again as it does after an event (FR-31, FR-59), since it heard nothing
+  in between.
+- **A picker with nobody to return to is unchanged.** At start with several profiles, after *Sign out*, and after the
+  server ended a sign-in (FR-60), there is no page under the picker and Back stays on it.
+- **No wire change and no new string.**
+- **Tests.** Playwright, `ravilo-screen-shell.spec.ts`: from Movies, *Switch profile* then Back shows Movies again
+  with focus on the face, the socket opens a second time, and the next read carries the same viewer's token; Back
+  again is Home, so the stack is kept. *Switch profile*, *Add user*, Back, Back ends on the same page. A picker at
+  start keeps its Back.
+- **QA** on the lab emulator, because CI's Chromium is not the TV's engine and the remote's Back is `XF86Back`: the
+  report's walk, and the walk through *Add user*.

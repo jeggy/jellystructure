@@ -77,6 +77,8 @@ internal class ScreenProfiles(
     private val onSignOut: () -> Unit,
     private val onSettings: () -> Unit = {},
     private val onMyList: () -> Unit = {},
+    /** DEB-9861 (FR-67) — Back on the picker; false when there is no page to return to, and the key is then nobody's. */
+    private val onPickerBack: () -> Boolean = { false },
 ) {
     private val picker get() = document.getElementById("profile-picker") as HTMLElement
     private val menu get() = document.getElementById("profile-menu") as HTMLElement
@@ -119,7 +121,7 @@ internal class ScreenProfiles(
     fun handleKey(event: KeyboardEvent): Boolean {
         if (!isOpen()) return false
         when {
-            isBackKey(event) -> if (isMenu()) hide() else return false
+            isBackKey(event) -> if (isMenu()) hide() else if (onPickerBack()) { event.preventDefault(); return true } else return false
             event.key == "ArrowLeft" || event.key == "ArrowUp" -> selected = (selected - 1 + targets.size) % targets.size
             event.key == "ArrowRight" || event.key == "ArrowDown" -> selected = (selected + 1) % targets.size
             event.key == "Enter" -> { targets[selected].click(); event.preventDefault(); return true }
