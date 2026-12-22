@@ -95,7 +95,8 @@ gutter every browse page already uses:
 | Guide title and category chips (`LiveTvGuideScreen.kt:305,310`), TV layout | 28 dp | 48 dp |
 | Guide channel column's logo and number, TV layout | 0 dp | 48 dp from the screen's edge |
 
-The guide's grid may still run to the right-hand edge, as a row of tiles does. `EmptyState` and the profile picker are
+The guide's grid may still run to the right-hand edge, as the tiles of a row that has more to show do. Where a row
+puts the tile that has focus, and where a row ends, is FR-11. `EmptyState` and the profile picker are
 centred, so on the TV they only wrap earlier. On a phone and a computer each keeps the gutter it has today: the
 phone and desktop values in the shared components are not changed.
 
@@ -155,3 +156,56 @@ Four pieces with no file shared between them, so they can run in parallel. None 
 3. **The after-film page:** FR-6. `PostFilmScreen.kt`.
 4. **Sign-in, Apps and the TV edge:** the other rows of FR-7 and FR-8. `TvSignInScreen.kt`, `AppsScreen.kt`,
    `EmptyState.kt` and `ProfilePickerScreen.kt`.
+
+## Amendment 2026-12-22 — A row of tiles keeps its gutter at both ends (FR-11)
+
+> DEB-9886, found on `lab-tv` and the Stue TV in the DEB-9829 D-pad sweep. Tróndur's call on that task, 2026-12-22
+> 00:51Z: the gutter rule below, on every layout. This changes one sentence of FR-7's last paragraph. It also restates
+> two promises of the pruned legacy specs R42 and R45, which have no file left to amend (read them at `95d7e04af^`).
+
+Checked against `3ba93142e`: a row's `contentPadding` is `raviloHPad` on both sides (`ContentRow.kt:472`), so a row at
+rest starts and ends on the gutter. The row's focus reveal keeps only the start one. A tile cut off at the start is
+revealed at the gutter. A tile cut off at the end is revealed flush with the screen's edge (`ContentRow.kt:198-199`).
+A Home row walked to its end with Right therefore stops with its last tile at 0 dp, its focus ring cut and the caption
+under it cut. R45 (requirement B.3) promised the start inset, and nothing promised the end. R42 (requirement B)
+promised that a focused tile's scale and glow never overflow the row's edge space, and at a row's end they do. The
+season row already follows the rule this FR gives every row (R250 FR-R250-6, `rememberGutterBringIntoViewSpec`).
+
+### FR-11 — The tile that has focus sits inside both gutters
+
+In every row drawn by `StaticContentRow` (Home, a channel's or a collection's page, Request and Coming Soon), on every
+layout:
+
+- **The rule.** When a tile takes focus, the row scrolls only as far as it must to put the whole tile between the two
+  gutters. The tile's start edge is no closer than `raviloHPad` to the row's start, and its end edge is no closer than
+  `raviloHPad` to the row's end. On the TV that is 48 dp from each edge of the screen.
+- **The two ends.** The first tile rests at `raviloHPad` from the start (R45 B.3, kept). The last tile rests with its
+  end edge at `raviloHPad` from the end. A leading tile and a trailing tile, such as *See all*, count as the row's first
+  and last tile.
+- **What does not move.** A tile that is already wholly between the two gutters does not move the row when it takes
+  focus. This replaces R42's *"an already-fully-visible focused tile does not trigger a scroll"*. A tile that is fully
+  on screen but reaches into a gutter now moves by the part that is in the gutter, never more than `raviloHPad`.
+- **What still peeks.** A tile without focus may be drawn in a gutter and cut by the screen's edge: the next tile at
+  the end, the previous one at the start. That is how a row shows it has more.
+- **A tile wider than the space between the gutters** rests with its start edge on the start gutter.
+- **Unchanged:** a row moved by touch, by the wheel or by the desktop's arrow buttons, the place a row opens at after
+  Back (DEB-5839 FR-2, R139), the open panel's end at the end gutter (R250 FR-R250-4 and FR-R250-5), and the page's
+  vertical scroll.
+
+### Acceptance (FR-11)
+
+11. A desktop test beside `HomeRowScrollKeptTest` (new `RowEndGutterTest`, `:ravilo-ui:desktopTest`) draws a
+    `StaticContentRow` of 30 focusable 120 dp tiles in the TV layout, 960 dp wide:
+    - Right to the last tile: its right bound is the row's width less `raviloHPad` (912 dp).
+    - Left back to the first tile: its left bound is `raviloHPad` (48 dp).
+    - A move between two tiles that are both wholly between the gutters does not change the row's scroll.
+    - With a trailing tile as the row's last item, Right to it: its right bound is 912 dp.
+12. **On a TV:** `lab-tv`, then the Stue TV. On Home, on the live row and on one poster row, hold Right to the end. The
+    last tile's right bound in the UI dump is 48 dp from the screen's edge, its ring is whole and the caption under it
+    is not cut. Left back to the start puts the first tile at 48 dp. The same on one row of a channel's page.
+
+### Build piece 6
+
+FR-11: `components/ContentRow.kt` only. The row's own inline reveal gives way to the shared gutter rule
+(`rememberGutterBringIntoViewSpec(raviloHPad)`, `focus/BringIntoView.kt`), and the test above is added. No file is
+shared with pieces 1 to 5.
