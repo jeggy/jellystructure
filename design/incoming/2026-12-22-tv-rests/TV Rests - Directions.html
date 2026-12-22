@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The TV rests — directions</title>
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<style>
+  html, body { height: auto; overflow: visible; background: #d9dbe2; color: #12141b; }
+  body { font-family: 'Sora', sans-serif; max-width: 1240px; margin: 0 auto; padding: 48px 32px 96px; line-height: 1.55; }
+  h1 { font-family: 'Space Grotesk', sans-serif; font-size: 40px; margin: 0 0 8px; }
+  h2 { font-family: 'Space Grotesk', sans-serif; font-size: 26px; margin: 48px 0 8px; }
+  p, li { color: #262a35; font-size: 16px; }
+  .rec { display: inline-block; padding: 2px 10px; border-radius: 6px; background: #12141b; color: #fff; font-size: 13px; vertical-align: middle; margin-left: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+  .grid figure { margin: 0; }
+  .grid img { width: 100%; display: block; border-radius: 6px; }
+  .grid figcaption { font-size: 13px; color: #262a35; margin-top: 4px; }
+</style>
+</head>
+<body>
+<h1>The TV rests</h1>
+<p>The face a TV shows after 5 idle minutes on Ravilo, outside the player: library artwork, a slow change, the time of day, any button back. Fixed in all three: backdrops only, 20 s per picture with a slow push-in and a 3 s cross-fade; a missing or failed backdrop is skipped; with nothing loaded, the skin's dark field and the clock; the clock never full white and, when it drifts, never faster than 1 px per 2 s. Full reasoning in <code>REPORT.md</code>.</p>
+<div id="dirs"></div>
+<script>
+  var D = [
+    ['a', 'A · Gallery', true, 'The picture nearly whole, a small clock on a soft shade, the logo small and dim. Gives: the library is the picture. Costs: the most light overnight.'],
+    ['b', 'B · Caption', false, 'A dark floor, the title large, the clock on its baseline. Gives: the most "what is this". Costs: a fixed band and a big bright word; the smallest drift.'],
+    ['c', 'C · Night clock', false, 'The picture at 40 % under a vignette, a 200 px clock wandering the screen, no titles. Gives: the kindest to OLED and a dark room. Costs: the artwork is mood, not subject.']
+  ];
+  var S = [['01-first', 'first frame'], ['02-mid', 'mid-slideshow (cross-fade)'], ['03-fallback', 'nothing loaded'], ['04-clock-corner', 'clock in a corner'], ['05-clock-drift', 'clock drifting (path is annotation)']];
+  document.getElementById('dirs').innerHTML = D.map(function (d) {
+    return '<h2>' + d[1] + (d[2] ? '<span class="rec">recommended — with the clock drifting</span>' : '') + '</h2><p>' + d[3] + '</p><div class="grid">' +
+      S.map(function (s) { var f = 'png/tv-rests-' + d[0] + '-' + s[0] + '.png'; return '<figure><a href="' + f + '"><img src="' + f + '" alt=""></a><figcaption>' + s[1] + '</figcaption></figure>'; }).join('') + '</div>';
+  }).join('');
+</script>
+</body>
+</html>

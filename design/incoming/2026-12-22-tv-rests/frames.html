@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The TV rests — frames</title>
+<!--
+  frames.html — every still of the round. The element's id IS the PNG's name (render-design.sh
+  `--all` names each file after it, with the prefix tv-rests-): <direction>-<nn>-<state>.
+
+  LINKED, NOT COPIED:  ../../ravilo/ravilo.css (fonts, aurora tokens). tr-round.css loads last.
+
+  ?d=a|b|c     only that direction        ?id=<frame id>   one frame
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="tr-round.css">
+</head>
+<body>
+<div class="tr-frames" id="frames"></div>
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search), only = q.get('d'), one = q.get('id');
+
+  /* the painted stand-ins, named after titles in ../../ravilo/ravilo-data.js. `logo` says whether the
+     title has a logo image (drawn as a letter-spaced wordmark) or falls back to its name in type */
+  var ART = {
+    fjord: { t: 'Nordvest',            m: 'Series · 2023', logo: true,  parts: ['m1', 'm2', 'r'] },
+    sun:   { t: 'Midnight Sun Patrol', m: 'Series · 2022', logo: false, parts: ['s', 'l', 'l2', 'w'] },
+    deep:  { t: 'Havets Hjarta',       m: 'Film · 2019',   logo: false, parts: ['rays', 'f', 'b'] },
+    city:  { t: 'Hraðar Ljós',         m: 'Film · 2024',   logo: true,  parts: ['sk'] },
+    iron:  { t: 'Iron Veil',           m: 'Film · 2021',   logo: false, parts: ['h', 'g'] },
+    none:  { t: '', m: '', parts: [] }
+  };
+  function art(k, cls) {
+    return '<div class="art sc-' + k + ' ' + (cls || '') + '"><div class="k">' +
+      ART[k].parts.map(function (p) { return '<i class="' + p + '"></i>'; }).join('') + '</div></div>';
+  }
+  var DATE = { eve: 'Tuesday 22 December', night: 'Wednesday 23 December' };
+  function clk(time, date, style) { return '<div class="clk" style="' + style + '"><b>' + time + '</b><span>' + date + '</span></div>'; }
+  var hint = '<div class="hint"><i class="ok"></i>Any button takes you back</div>';
+
+  /* the drift paths, as points the clock box's top-left passes through (px on the 1920 stage) */
+  function pathSvg(pts, w, h) {
+    var d = 'M' + pts.map(function (p) { return (p[0] + w / 2) + ' ' + (p[1] + h / 2); }).join(' L') + ' Z';
+    return '<svg class="path" viewBox="0 0 1920 1080" width="1920" height="1080"><path d="' + d +
+      '" fill="none" stroke="#ff3d9a" stroke-width="3" stroke-dasharray="10 12" stroke-linejoin="round"/></svg>';
+  }
+
+  /* ---- A · Gallery ------------------------------------------------------------------------- */
+  var A_PATH = [[120, 72], [700, 140], [1300, 72], [1500, 300], [900, 330], [300, 300]];
+  function A(o) {
+    var a = ART[o.logoOf || o.art], h = art(o.art, o.kb ? 'kb' : '') + (o.over ? art(o.over, 'fade') : '');
+    var c = o.corner ? { x: 1824 - 300, y: 72 } : { x: o.at[0], y: o.at[1] };
+    h += '<div class="shade" style="left:' + (c.x + 150) + 'px;top:' + (c.y + 60) + 'px"></div>';
+    if (o.ghost) A_PATH.forEach(function (p, i) { if (i % 2) h += '<div class="ghost clk" style="left:' + p[0] + 'px;top:' + p[1] + 'px"><b style="font-size:76px;line-height:88px">' + o.time + '</b></div>'; });
+    if (o.ghost) h += pathSvg(A_PATH, 300, 120) + '<div class="anno">Annotation: the clock’s path over 12 min, at walking pace (1 px every 2 s) — not on screen</div>';
+    h += clk(o.time, o.date, 'left:' + c.x + 'px;top:' + c.y + 'px;width:300px;' + (o.corner ? 'text-align:right' : ''));
+    if (a.t) h += '<div class="logo' + (a.logo ? ' img' : '') + '"><b>' + a.t + '</b></div>';
+    return h + (o.hint ? hint : '');
+  }
+
+  /* ---- B · Caption ------------------------------------------------------------------------- */
+  function B(o) {
+    var a = ART[o.logoOf || o.art], dx = o.shift ? o.shift[0] : 0, dy = o.shift ? o.shift[1] : 0;
+    var h = art(o.art, o.kb ? 'kb' : '') + (o.over ? art(o.over, 'fade') : '') + '<div class="floor"></div>';
+    if (o.ghost) {
+      h += '<svg class="path" viewBox="0 0 1920 1080" width="1920" height="1080"><rect x="96" y="762" width="1728" height="222" fill="none" stroke="#ff3d9a" stroke-width="3" stroke-dasharray="10 12"/></svg>';
+      h += '<div class="anno">Annotation: the whole caption band wanders inside the dashed box, ±48 px across, ±32 px up and down, over 20 min, and never past the 48 dp TV edge — not on screen</div>';
+    }
+    if (a.t) h += '<div class="cap' + (a.logo ? ' img' : '') + '" style="left:' + (144 + dx) + 'px;bottom:' + (128 - dy) + 'px"><b>' + a.t + '</b><span>' + a.m + '</span></div>';
+    h += clk(o.time, o.date, 'right:' + (144 - dx) + 'px;bottom:' + (128 - dy) + 'px;' + (a.t ? '' : 'right:auto;left:50%;transform:translateX(-50%);text-align:center'));
+    return h + (o.hint ? hint : '');
+  }
+
+  /* ---- C · Night clock --------------------------------------------------------------------- */
+  var C_PATH = [[140, 100], [700, 60], [1220, 140], [1240, 520], [700, 640], [140, 560]];
+  function C(o) {
+    var h = art(o.art, o.kb ? 'kb' : '') + (o.over ? art(o.over, 'fade') : '') + '<div class="vig"></div>';
+    var p = o.corner ? [96, 1080 - 96 - 260] : o.at;
+    if (o.ghost) C_PATH.forEach(function (g, i) { if (i === 2 || i === 4) h += '<div class="ghost clk" style="left:' + g[0] + 'px;top:' + g[1] + 'px"><b style="font-size:200px;line-height:220px">' + o.time + '</b></div>'; });
+    if (o.ghost) h += pathSvg(C_PATH, 540, 260) + '<div class="anno">Annotation: the clock’s path over 30 min — not on screen</div>';
+    h += clk(o.time, o.date, 'left:' + p[0] + 'px;top:' + p[1] + 'px');
+    return h + (o.hint ? hint : '');
+  }
+
+  var D = { a: A, b: B, c: C };
+  var FRAMES = [
+    /* first frame: the first picture, at rest, with the 5 s hint */
+    ['a', '01-first', { art: 'fjord', time: '21:47', date: DATE.eve, at: A_PATH[2], hint: true }],
+    ['b', '01-first', { art: 'fjord', time: '21:47', date: DATE.eve, hint: true }],
+    ['c', '01-first', { art: 'fjord', time: '21:47', date: DATE.eve, at: C_PATH[3], hint: true }],
+    /* mid-slideshow: halfway through a cross-fade, the outgoing picture still pushed in */
+    ['a', '02-mid', { art: 'sun', over: 'deep', logoOf: 'deep', kb: true, time: '22:31', date: DATE.eve, at: A_PATH[5] }],
+    ['b', '02-mid', { art: 'sun', over: 'deep', logoOf: 'deep', kb: true, time: '22:31', date: DATE.eve, shift: [-30, 18] }],
+    ['c', '02-mid', { art: 'sun', over: 'deep', kb: true, time: '22:31', date: DATE.eve, at: C_PATH[5] }],
+    /* nothing loaded: offline, or every picture failed — the skin's own field and the clock */
+    ['a', '03-fallback', { art: 'none', time: '02:36', date: DATE.night, at: A_PATH[4] }],
+    ['b', '03-fallback', { art: 'none', time: '02:36', date: DATE.night }],
+    ['c', '03-fallback', { art: 'none', time: '02:36', date: DATE.night, at: C_PATH[4] }],
+    /* the clock in one corner */
+    ['a', '04-clock-corner', { art: 'city', time: '23:58', date: DATE.eve, corner: true }],
+    ['b', '04-clock-corner', { art: 'iron', time: '23:58', date: DATE.eve }],
+    ['c', '04-clock-corner', { art: 'city', time: '23:58', date: DATE.eve, corner: true }],
+    /* the clock drifting: the same picture, the clock where the path has it, the path drawn */
+    ['a', '05-clock-drift', { art: 'city', time: '23:58', date: DATE.eve, at: A_PATH[0], ghost: true }],
+    ['b', '05-clock-drift', { art: 'iron', time: '23:58', date: DATE.eve, shift: [40, 24], ghost: true }],
+    ['c', '05-clock-drift', { art: 'city', time: '23:58', date: DATE.eve, at: C_PATH[0], ghost: true }]
+  ];
+  var h = '';
+  FRAMES.forEach(function (f) {
+    var id = f[0] + '-' + f[1];
+    if ((only && f[0] !== only) || (one && id !== one)) return;
+    h += '<div class="tr d' + f[0].toUpperCase() + '" id="' + id + '">' + D[f[0]](f[2]) + '</div>';
+  });
+  document.getElementById('frames').innerHTML = h;
+})();
+</script>
+</body>
+</html>
