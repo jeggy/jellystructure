@@ -62,6 +62,7 @@ import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.focusRestorerFromFirstTile
 import dev.jellystructure.ravilo.ui.focus.fallbackIndex
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
+import dev.jellystructure.ravilo.ui.focus.rightStaysInside
 import dev.jellystructure.ravilo.ui.focus.scrollThenFocus
 import dev.jellystructure.ravilo.ui.focus.focusDetailPanelAvailableWidthPx
 import dev.jellystructure.ravilo.ui.focus.focusDetailPanelClampedWidthPx
@@ -463,6 +464,7 @@ fun <T> StaticContentRow(
             ArrowRow(
                 state = listState,
                 modifier = Modifier
+                    .rightStaysInside()   // DEB-9885 (FR-3) — its own group, outside the row's requester and restorer
                     .then(if (band != null) Modifier.onFocusChanged { band.rowFocus(bandRowFR, it.hasFocus) } else Modifier)
                     .then(if (rowFocusRequester != null) Modifier.focusRequester(rowFocusRequester) else Modifier)
                     .then(if (band != null) Modifier.focusRestorerFromFirstTile(bandRowFR) { !band.holdsFocus } else Modifier.focusRestorer())

@@ -3,6 +3,7 @@ package dev.jellystructure.ravilo.ui.screens
 import dev.jellystructure.ravilo.ui.components.rememberFadeInOnLoad
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
 import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.notEnteredByRight
 import dev.jellystructure.ravilo.ui.focus.tryRequestFocus
 import dev.jellystructure.ravilo.ui.focus.fallbackIndex
 import dev.jellystructure.ravilo.ui.theme.raviloItemSpacing
@@ -763,7 +764,9 @@ fun SearchScreen(
         Row(
             modifier = Modifier.fillMaxWidth()
                 .then(if (phoneHeader) Modifier.onSizeChanged { titleRowPx = it.height } else Modifier)
-                .padding(horizontal = raviloHPad),
+                .padding(horizontal = raviloHPad)
+                // DEB-9885 (FR-2) — the field and Clear are in this row on the TV layout: Right from a result below never lands here.
+                .then(if (tvRow) Modifier.notEnteredByRight() else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

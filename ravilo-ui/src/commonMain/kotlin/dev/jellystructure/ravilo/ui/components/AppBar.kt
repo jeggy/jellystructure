@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui.components
 
 import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.notEnteredByRight
 import androidx.compose.runtime.withFrameNanos
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import androidx.compose.ui.platform.testTag
@@ -284,7 +285,8 @@ fun AppBar(
                 .fillMaxWidth()
                 .padding(horizontal = raviloHPad)
                 .matchParentSize()
-                .then(if (compact) Modifier.horizontalScroll(navScrollState) else Modifier),
+                .then(if (compact) Modifier.horizontalScroll(navScrollState) else Modifier)
+                .notEnteredByRight(),   // DEB-9885 (FR-1) — Right from the page below never lands in the bar
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(g.itemGap),   // R52: denser (was 28); DEB-3967 — 14 dp on Slim
         ) {

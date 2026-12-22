@@ -188,4 +188,31 @@ class HomeFocusTest {
         back()
         rule.onNode(isFocused() and hasAnyDescendant(hasText("Stand-in Slide 5")), useUnmergedTree = true).assertExists()
     }
+
+    // ── DEB-9885 (FR-3) — Right at the end of a row stays where it is ──
+
+    @Test fun `DEB-9885 FR-3 — Right on the last tile of a short row stays on that tile`() {
+        render(feed(listOf(row(1, listOf(1, 2, 3)), row(2, listOf(1)), row(3, (1..8).toList()))))
+        walkTo(1, 3)
+        press(Key.DirectionRight)
+        focused("Row1 Tile3").assertExists()
+        press(Key.DirectionDown)
+        focused("Row2 Tile1").assertExists()
+        press(Key.DirectionRight)                 // a one-tile row: its only tile is its last
+        focused("Row2 Tile1").assertExists()
+        press(Key.DirectionDown)                  // the row still lets every other direction through
+        rule.onNode(isFocused() and hasAnyDescendant(hasText("Row3", substring = true)), useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun `DEB-9885 FR-3 — a long row walks to its true end, then Right stays, and Left walks back`() {
+        render(feed(six))
+        walkTo(2, 8)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        focused("Row2 Tile8").assertExists()
+        press(Key.DirectionLeft)
+        focused("Row2 Tile7").assertExists()
+        press(Key.DirectionUp)
+        rule.onNode(isFocused() and hasAnyDescendant(hasText("Row1", substring = true)), useUnmergedTree = true).assertExists()
+    }
 }

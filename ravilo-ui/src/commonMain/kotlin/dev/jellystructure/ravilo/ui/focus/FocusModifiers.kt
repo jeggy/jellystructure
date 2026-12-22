@@ -272,6 +272,35 @@ fun Modifier.keepsFocusInside(): Modifier = this
     .focusGroup()
 
 /**
+ * DEB-9885 (FR-1, FR-2) — a strip that sits above the page (the top bar, Search's field row) is never entered by a Right
+ * press from outside it. With nothing to the right of a row's last tile the native search takes the nearest focusable up
+ * there, which reads as "Right does Up". A move inside the strip, an Up or Down into it and a requester's own jump are
+ * not Right moves into it, so they are untouched.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.notEnteredByRight(): Modifier = this
+    .focusProperties {
+        onEnter = {
+            if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+        }
+    }
+    .focusGroup()
+
+/**
+ * DEB-9885 (FR-3) — a row keeps a Right press: Right from its last item finds nothing inside it, and the move the native
+ * search then makes to something outside the row is cancelled, so focus stays on that item. Every other direction, and a
+ * Right between two of the row's items, is the native move.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.rightStaysInside(): Modifier = this
+    .focusProperties {
+        onExit = {
+            if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+        }
+    }
+    .focusGroup()
+
+/**
  * R260 (FR-R260-1) — the player's Back decision (picker → rail → next-up → scrub → chrome → leave, or
  * Live TV's guide → number entry → leave) needs a **second** entrance: Android's system back
  * gesture/button never arrives as a `Key.Back` [KeyEvent] under gesture navigation (it's intercepted by
