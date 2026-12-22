@@ -548,7 +548,7 @@ private fun DesktopToolbar(title: String?, solid: Boolean, seeThrough: Boolean, 
         // `.ghb.center .tt` — the title sits in the middle of the bar, whatever is on either side of it.
         if (!mac && shownTitle != null) Text(shownTitle, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             fontFamily = dev.jellystructure.ravilo.ui.theme.SystemUiFont, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 96.dp))
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 96.dp).testTag("desk-toolbar-title"))
     }
 }
 

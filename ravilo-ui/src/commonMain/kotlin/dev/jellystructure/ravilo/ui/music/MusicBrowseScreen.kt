@@ -241,6 +241,14 @@ class MusicBrowseStore(private val api: TvApiClient, private val snapshots: User
     fun setSort(chip: String, sort: String) { sorts.value = sorts.value + (chip to browseSortFor(chip, sort)) }
 }
 
+/**
+ * DEB-9941 (R337, FR-R337-5) — whether the computer's Browse page is showing as the search page: a query is typed (the
+ * sidebar's field or the page's own), or the rail's Search item opened it with its own field. The header bar is then
+ * titled *Search*, as the page is, and not with the chip the results took the place of.
+ */
+internal fun browseShowsAsSearch(query: String, externalQuery: String?, ownField: Boolean): Boolean =
+    query.isNotBlank() || (externalQuery == null && ownField)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MusicBrowseScreen(
@@ -359,6 +367,8 @@ fun MusicBrowseScreen(
             onProfile = onProfile,
             scrolled = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0,
             collapsed = barCollapsed,
+            // DEB-9941 (R337, FR-R337-5) — the header bar names the page that is showing; the frame only knows the chip.
+            title = if (deskFamily && browseShowsAsSearch(query, externalQuery, ownField)) str("nav.search") else null,
             brandBadge = { MusicModeBadge() },
             // FR-R321-6 — the sort pill sits in the top row's page slot.
             handsetTopSlot = when {
