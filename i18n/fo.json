@@ -384,6 +384,7 @@
   "home.empty": {"text": "Einki at síggja her enn", "note": "DEB-5837 FR-7 — draft Faroese, review before release."},
   "home.empty_body": {"text": "Tá titlar verða lagdir afturat hesi vangamyndini, vísa teir seg her.", "note": "DEB-5837 FR-7 — draft Faroese, review before release."},
   "browse.mylist_empty_title": {"text": "Listin hjá tær er tómur", "note": "DEB-5837 FR-7 — draft Faroese, review before release."},
+  "browse.mylist_browse_films": {"text": "Kaga filmar", "note": "DEB-9989 (DEB-5837 FR-5 amendment) — draft Faroese, review before release."},
   "music.empty_list": {"text": "Einki her enn.", "note": "DEB-5837 FR-7 — draft Faroese, review before release."},
   "browse.facet.genre": "Sjangra",
   "browse.facet.type": "Slag",

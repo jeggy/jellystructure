@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.components.fadeInOnLoad
 import dev.jellystructure.ravilo.ui.focus.chipFocusRing
+import dev.jellystructure.ravilo.ui.components.EmptyAction
 import dev.jellystructure.ravilo.ui.components.EmptyState
 import dev.jellystructure.ravilo.ui.components.PageTitle
 import dev.jellystructure.ravilo.ui.isTvPlatform
@@ -238,6 +239,9 @@ class BrowseStore(private val apiClient: TvApiClient) {
     }
 }
 
+/** [raviloNavTarget]'s index for Movies — what the bar's Movies tab sends. */
+private const val MOVIES_NAV_INDEX = 1
+
 private val emptyResults = SearchResults(query = "", items = emptyList())
 
 @Composable
@@ -250,6 +254,7 @@ fun BrowseScreen(
     onItemSelect: (MediaCard) -> Unit,
     onProfile: (() -> Unit)? = null,
     onSearch: (() -> Unit)? = null,
+    tv: Boolean = isTvPlatform,
 ) {
     val colors = RaviloTheme.colors
 
@@ -277,7 +282,9 @@ fun BrowseScreen(
     // R364 (FR-R364-3) — My List is opened from the profile menu: arrival focus goes back to the avatar, not to Home
     // (one stray OK used to leave the page).
     val avatarFR = remember { FocusRequester() }
-    val arrivalFR = if (kind == BrowseKind.MY_LIST && isTvPlatform) avatarFR else navBarFR
+    val arrivalFR = if (kind == BrowseKind.MY_LIST && tv) avatarFR else navBarFR
+    // DEB-9989 (DEB-5837 FR-5 amendment) — an empty My List's own button; on a TV it is where `onEmpty` sends focus.
+    val browseFilmsFR = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (!returning) requestFocusRetrying(scope, arrivalFR) }
 
     val navItems = raviloNavItems()
@@ -357,10 +364,13 @@ fun BrowseScreen(
                     // R364 (FR-R364-3) — an empty My List says how a title gets there, naming the button by its own label.
                     // DEB-5837 (FR-5) — as the one empty look, title over the hint.
                     if (kind == BrowseKind.MY_LIST && s.results.total == 0) {
+                        // On a TV the answer's arrival hands focus to the button (the grid has no cell to take it).
+                        if (tv) LaunchedEffect(Unit) { requestFocusRetrying(scope, browseFilmsFR) }
                         EmptyState(
                             str("browse.mylist_empty_title"),
                             body = str("browse.mylist_empty_hint", mapOf("button" to "+ ${str("nav.my_list")}")),
                             modifier = Modifier.weight(1f),
+                            action = EmptyAction(str("browse.mylist_browse_films"), browseFilmsFR) { onNavSelect(MOVIES_NAV_INDEX) },
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -371,7 +381,7 @@ fun BrowseScreen(
                         restoreItemKey = store.focusItemKey,   // R139
                         restoreItemIndex = store.focusItemIndex,   // R361 (FR-R361-4)
                         onRestoreResolved = { store.focusItemKey = null },
-                        onEmpty = { requestFocusRetrying(scope, arrivalFR) },
+                        onEmpty = { requestFocusRetrying(scope, if (kind == BrowseKind.MY_LIST && tv) browseFilmsFR else arrivalFR) },
                         onItemSelect = { card ->   // R139: save on select
                             store.focusItemKey = card.id
                             store.focusItemIndex = s.results.items.indexOfFirst { it.id == card.id }.coerceAtLeast(0)

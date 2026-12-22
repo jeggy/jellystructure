@@ -156,16 +156,18 @@ class MyListFocusTest {
     @Test fun `R361 FR-7 — an empty refetch while the restore is in flight lands on the avatar`() {
         render(listOf(card(1), card(2)))
         returnWithRefetchInFlight(emptyList())
-        rule.onNodeWithTag(APP_BAR_AVATAR_TAG, useUnmergedTree = true).assertIsFocused()
+        focused("Browse films")
     }
 
-    @Test fun `acceptance 4 — an empty My List shows the hint and focus is on the avatar, whose OK opens the profile menu`() {
+    @Test fun `DEB-9989 — an empty My List shows the hint and Browse films is focused, OK opens Movies and Up leaves it for the bar`() {
         render(emptyList())
         rule.onNode(hasText("+ My List", substring = true), useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag(APP_BAR_AVATAR_TAG, useUnmergedTree = true).assertIsFocused()
+        focused("Browse films")
         press(Key.Enter)
-        assertEquals(1, profileOpened)
-        assertEquals(0, navSelected)
+        assertEquals(1, navSelected)               // the bar's Movies index
+        press(Key.DirectionUp)
+        rule.onNode(isFocused() and hasText("Browse films"), useUnmergedTree = true).assertDoesNotExist()
+        rule.onNode(isFocused(), useUnmergedTree = true).assertExists()   // the bar took it
     }
 
     @Test fun `R362 FR-5 on My List — Down from column 4 keeps the column`() {

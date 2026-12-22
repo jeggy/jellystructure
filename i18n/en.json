@@ -393,6 +393,7 @@
   "home.empty": {"text": "Nothing to watch here yet", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
   "home.empty_body": {"text": "When titles are added for this profile, they show up here.", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
   "browse.mylist_empty_title": {"text": "Your list is empty", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
+  "browse.mylist_browse_films": {"text": "Browse films", "note": "DEB-9989 (DEB-5837 FR-5 amendment) — the empty My List action, spec one-look-for-waiting-and-for-nothing-here."},
   "music.empty_list": {"text": "Nothing here yet.", "note": "DEB-5837 FR-7 — the empty-answer text, spec one-look-for-waiting-and-for-nothing-here."},
   "browse.facet.genre": {
     "text": "Genre",
