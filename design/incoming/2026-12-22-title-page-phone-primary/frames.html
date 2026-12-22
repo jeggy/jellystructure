@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>The phone's primary button, not full width — round 4</title>
+<!--
+  frames.html — every frame of this round. The page is round 3's (dl-phone.js, B) on round 2's data
+  (tp-data.js, tp-kit.js); those six kit files are restored UNCHANGED from e7042b2bd and a8ec5829c,
+  because both rounds were pruned to their REPORT.md at adoption. primary.js rearranges only the
+  primary button and the icon row. ravilo-phone.css and flags.css are linked, not copied; primary.css
+  loads last. Render with --scale 2 --viewport 412x915 --all '#frames > *'.
+-->
+<link rel="stylesheet" href="../../ravilo/mobile/ravilo-phone.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="tp-phone.css">
+<link rel="stylesheet" href="dl-phone.css">
+<link rel="stylesheet" href="primary.css">
+</head>
+<body>
+<div class="ph-frames" id="frames"></div>
+<script>Date.now = function () { return Date.UTC(2026, 11, 21, 12, 0, 0); };</script>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="tp-data.js"></script>
+<script src="tp-kit.js"></script>
+<script src="dl-data.js"></script>
+<script src="dl-phone.js"></script>
+<script src="primary.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.TP, Pr = window.Pr, h = '';
+
+  /* 01: round 3's frame 3 as the owner picked it — the comparison, unchanged */
+  h += Pr.frame({ id: 'primary-01-round3-as-picked', t: S.SERIES, tab: 'eps' });
+
+  /* per direction: the series resuming at 412, the same at 360 in Danish, the film at Play */
+  [['a', 2], ['b', 5], ['c', 9]].forEach(function (d) {
+    var n = d[1], p = function (k) { return (k < 10 ? '0' : '') + k; };
+    h += Pr.frame({ id: 'primary-' + p(n) + '-' + d[0] + '-series-resuming', dir: d[0], t: S.SERIES, tab: 'eps' });
+    h += Pr.frame({ id: 'primary-' + p(n + 1) + '-' + d[0] + '-series-resuming-360-da', dir: d[0], t: S.SERIES, tab: 'eps', w: 360, lang: 'da' });
+    h += Pr.frame({ id: 'primary-' + p(n + 2) + '-' + d[0] + '-film-play', dir: d[0], t: S.FILM_PLAY, tab: 'related' });
+    /* B moves Trailer into More: show the sheet it lands in */
+    if (d[0] === 'b') h += Pr.frame({ id: 'primary-08-b-more-sheet', dir: 'b', t: S.SERIES, tab: 'eps', sheet: true });
+  });
+
+  /* 12–14: the widths, per direction — shortest and longest labels, both widths, three languages */
+  var R = [
+    { t: S.FILM_PLAY, dl: true, w: 412, lang: 'en', label: 'Shortest: the film at Play' },
+    { t: S.FILM_PLAY, dl: true, w: 360, lang: 'en', label: 'Shortest, 360' },
+    { t: S.FILM_PLAY, dl: true, w: 360, lang: 'da', label: 'Shortest, Danish' },
+    { t: S.SERIES, dl: true, w: 412, lang: 'en', label: 'Series resuming' },
+    { t: S.SERIES, dl: true, w: 360, lang: 'en', label: 'Series resuming, 360' },
+    { t: S.SERIES, dl: true, w: 412, lang: 'da', label: 'Longest, Danish' },
+    { t: S.SERIES, dl: true, w: 360, lang: 'da', label: 'Longest, Danish, 360' },
+    { t: S.SERIES, dl: true, w: 360, lang: 'fo', label: 'Longest, Faroese, 360' },
+    { t: S.FILM, dl: true, w: 360, lang: 'da', label: 'The film resuming, Danish, 360' },
+    { t: S.FINISHED, dl: true, w: 360, lang: 'fo', label: 'A finished series, Faroese, 360' }
+  ];
+  var SUB = {
+    a: 'A: the button is as wide as its label, 168 dp at the least, from the left gutter. Past 248 dp (two thirds of the 412 dp content width) the minutes leave the button for a line under it; a label with no minutes may run wider, so its code is never cut.',
+    b: 'B: the button takes what My List, More (and the film’s Download) leave. The minutes always sit under the line; Trailer moves into More.',
+    c: 'C: two thirds of the width, centred. The label breaks at its first · into two lines inside the button.'
+  };
+  [['a', 12], ['b', 13], ['c', 14]].forEach(function (d) {
+    h += Pr.strip(d[0], 'primary-' + d[1] + '-' + d[0] + '-widths', 'Direction ' + d[0].toUpperCase() + ' — the button’s width', SUB[d[0]], R);
+  });
+
+  document.getElementById('frames').innerHTML = h;
+  /* the fit rules measure text: run them on Sora, not on the fallback font */
+  document.fonts.load('600 15px Sora').then(function () { return document.fonts.ready; }).then(function () { Pr.fit(); document.body.setAttribute('data-fit', '1'); });
+})();
+</script>
+</body>
+</html>
