@@ -316,6 +316,22 @@ without a sign-in. FR-17.16 is new:
 Not an owner card: it changes what the model is told, one sentence on a screen the owner already has, and one Activity
 line. *Acceptance* 28, *A session that does not sign in*.
 
+**Amended 2026-12-22 (DEB-10143, owner on DEB-9749):** asked for a fresh `dr.dk` session as a `cookies.txt` export, the
+owner answered: *"This is too complicated. If we can't extract the cookies in a nice way, then we will fail and tell
+the user it failed as it requires authentication and our implementation doesn't support authenticating and extracting
+the cookie"*. A `dr.dk` sign-in lives in two `HttpOnly` cookies that only `login.dr.dk` receives, so no paste from the
+page itself can carry it. That is the case he rules out. This replaces DEB-9751's export ask:
+- FR-3.6 *A sign-in auto-fetch cannot take* (new, replacing *A sign-in cookie the site names*): a site whose reader
+  (FR-17.15) names a sign-in host of its own takes no session at all. An investigation there that meets the sign-in
+  ends at once, with no model call, saying that the site needs a sign-in and auto-fetch can't sign in to it. The admin
+  offers no paste and asks for no export. The cookie check at save goes.
+- FR-10.8: on such a site the failed state offers only *Dismiss*, and the fetchers list offers no *Replace session*.
+- FR-12: `signInHost` stays and now means that. `PUT …/session` answers `422` on such a site.
+- Clean-up: the stored `dr.dk` session is forgotten at the next start. A repair on such a site keeps its daily try,
+  which ends at the reader with no model call (FR-17.16). `drtv.py`'s signed-in half goes (FR-17.15).
+- A paste stays wherever it can work: every site with no reader, or whose reader names no sign-in host, is unchanged.
+- Not an owner card: the owner decided it. *Acceptance* 30 replaces 29.
+
 ### What the household does by hand today
 
 The household fetches broadcaster series with hand-run scripts kept outside this repository, one per title, plus an
@@ -394,6 +410,12 @@ Owner, 2026-10-27, on DEB-1076, when a daily programme was moved onto Auto-fetch
 - **A cap on how many it keeps.** *"in the ai fetcher have support for some max number of episodes"* (08:20Z), and
   then *"Let's make 12 the default, but this should be a configuration within the auto-fetcher setup"* (08:26Z).
   This led to retention (FR-16).
+
+Owner, 2026-12-22, on DEB-9749, asked for a fresh `dr.dk` session as a `cookies.txt` export:
+
+- **A sign-in we can't take in a nice way.** *"This is too complicated. If we can't extract the cookies in a nice way,
+  then we will fail and tell the user it failed as it requires authentication and our implementation doesn't support
+  authenticating and extracting the cookie"*. This led to FR-3.6's *A sign-in auto-fetch cannot take* (DEB-10143).
 
 ## Requirements
 
@@ -628,6 +650,37 @@ one lane.
        (FR-10.8).
      - **Already stored.** A session saved before this amendment is not checked again. The only one affected is
        `dr.dk`'s, and the owner's next paste replaces it.
+     - *(Replaced 2026-12-22, DEB-10143, by* A sign-in auto-fetch cannot take*, below. The owner ruled out asking for
+       an export, so the check at save, its `422` sentence and its cookie names go.)*
+   - **A sign-in auto-fetch cannot take (amended 2026-12-22, DEB-10143, owner on DEB-9749).** *"If we can't extract
+     the cookies in a nice way, then we will fail and tell the user it failed as it requires authentication and our
+     implementation doesn't support authenticating and extracting the cookie."* A paste works in a nice way where the
+     sign-in cookie goes to the page's own host: a `Cookie:` header copied from the page carries it. It does not where
+     the site signs a viewer in on a host of its own and keeps the sign-in in cookies only that host receives. On
+     `dr.dk` that host is `login.dr.dk`, its cookies are `HttpOnly`, and only an export tool can get them.
+     - **Which sites.** A site whose reader (FR-17.15) names a sign-in host. Only a reader names one, and `dr.dk` is
+       the only such site. Every other site, with or without a reader, keeps the session paste as above.
+     - **No session.** Such a site takes no session. `PUT …/session` answers `422` with *Auto-fetch can't sign in to
+       `<site>`, so it takes no session for it.*, and nothing is stored. The admin offers no field to paste into
+       (FR-10.8).
+     - **The ending.** An investigation on such a site that ends *Needs a sign-in*, by any way this FR or FR-17
+       allows, reads *It didn't work: `<site>` lists `<n>` episodes but plays them only to someone signed in, and
+       auto-fetch can't sign in to `<site>`.* That sentence is fixed text, as above. It never asks for a session or
+       an export, and FR-17.16's *Paste a new one* sentence is never given on such a site.
+     - **At once, with no model call.** The reader runs before turn 1 (FR-17.15). When it says the site needs a
+       sign-in (exit 3) and the listing yielded the floor's items, that is the proof (FR-3.6 *Only on proof*), and
+       the investigation ends there. A reader that fails for any other reason still goes to the model as FR-17.15
+       says. The ending is the same whichever way it is reached.
+     - **The stored `dr.dk` session.** It never held DR's sign-in (DEB-9750), and nothing can replace it. At the first
+       start after the build, a session stored for such a site is forgotten as *Forget session* forgets it, which also
+       clears FR-17.14's kept record. Activity says once, *Auto-fetch forgot the session stored for `<site>`: it can't
+       sign in to that site.* A site stopped because its session ran out (below) resumes at the same start.
+     - **A run that meets the sign-in.** On such a site, a run's request that FR-3.6's *When the session runs out*
+       would read as a run-out session fails that run with this FR's sentence and does **not** stop the site. Its
+       other fetchers may read pages that play to anyone.
+     - **What it does not cover.** A site with no reader can still need a sign-in from another host. Nothing knows
+       that before a paste, so the paste is offered there as before. The first such site that shows it gets a reader
+       that names its sign-in host, as `dr.dk` did.
    - **Where it is used.** The session goes only to the site's recorded hosts (FR-2.7), and only those its cookies'
      own domains match. It is used for the engine's own requests: the proof, the engine's probe, `item_page` reads,
      yt-dlp's reads (handed over as a `cookies.txt` file that exists only for that call) and the download.
@@ -1592,10 +1645,16 @@ As drawn in round 2, with these changes:
        account it may block.* The field's placeholder then shows only the `cookies.txt` form (`# Netscape HTTP Cookie
        File …`), not `name=value; name=value`. With `signInHost` null, the hint and placeholder are unchanged. The same
        holds for *Replace session* on the fetchers list, which takes `signInHost` from the site's entry. No CSS class is
-       added.
+       added. *(Replaced 2026-12-22, DEB-10143, below.)*
+   - **A sign-in auto-fetch cannot take (amended 2026-12-22, DEB-10143; FR-3.6).** When the view's `signInHost` is
+     set, the failed state shows FR-3.6's sentence for such a site and one button, *Dismiss*, as *Not a series* has.
+     There is no *Use my session*, no hint, no field and no word about cookies or an export. The bug-report link
+     (FR-10.4) stays. With `signInHost` null, the state is as above. No CSS class is added.
    - **The fetchers list.** A site with a session says so on its line: *Signed in with your session · saved 4 Nov ·
      runs out 3 Dec* (or *· no expiry given*), with *Replace session* and *Forget session*. A stopped site shows FR-2.5's
-     reason as before, and *Replace session* is offered there.
+     reason as before, and *Replace session* is offered there. *(Amended 2026-12-22, DEB-10143: a site whose entry
+     carries `signInHost` is never offered *Replace session* or any other way to paste one. If a session is still
+     stored for it, *Forget session* stays.)*
 9. **Videos not found** (amended 2026-11-05, DEB-3643; FR-5.8). This reuses the failed state and adds no CSS class.
    When `videosNotFound` is set, the failed state's heading is *Videos not found*, not *Not a series*. Its reason is
    FR-5.8's sentence. The bug-report link (FR-10.4) and *Dismiss* stay as they are on *Not a series*. The step list marks
@@ -1656,6 +1715,10 @@ All admin-only, behind the admin's existing auth, not on the Ravilo wire:
   `<host>`. …* for a paste that lacks the cookies the site's reader names. The failed investigation's view and each
   site in `GET /api/autofetch` carry `signInHost`: the host the site's reader names, or null when it names none. It is
   an added field, admin-only, and not on the Ravilo wire;
+- *Amended 2026-12-22 (DEB-10143, FR-3.6 *A sign-in auto-fetch cannot take*):* `signInHost` keeps its name and type.
+  It now means the site's sign-in is one auto-fetch cannot take, and the admin offers no session where it is set. The
+  `422` above for a missing sign-in cookie goes. `PUT …/session` on such a site answers `422` with *Auto-fetch can't
+  sign in to `<site>`, so it takes no session for it.*;
 - `POST /api/autofetch/{id}/items/{itemId}/number` `{season, episode}` and `…/propose`;
 - `GET /api/autofetch/queue/{episodeId}/still/{n}`, `POST /api/autofetch/queue/{episodeId}/submitted`.
 - *Added 2026-11-01 (DEB-2477):* `POST /api/autofetch/queue/{episodeId}/still/{n}` `{at}` cuts still `n` again at `at` seconds
@@ -1947,7 +2010,9 @@ let the AI work the site out with real tools.
     with every session value, token and e-mail address removed.* Nothing from the library, as before.
 11. **What can never "always work".** DRM is refused always (FR-3.3), and the sandbox holds no decryption module. A
     site that plays only to a signed-in viewer needs the admin's session once (FR-3.6), and a new one when that runs
-    out. No password is stored, and the model never works a sign-in form. Both stay true.
+    out. No password is stored, and the model never works a sign-in form. Both stay true. *(Amended 2026-12-22,
+    DEB-10143: a site whose sign-in lives on a host of its own takes no session at all, and its *Needs a sign-in* is
+    final; FR-3.6* A sign-in auto-fetch cannot take*.)*
 12. **The log says where the session went, and `needs_sign_in` waits for a proof that had it (amended 2026-12-19, DEB-9293, on
     DEB-9097's finding).** DR's episode page ended *Needs a sign-in* with the owner's session stored, and the backend log could not say whether
     the session had run out or never reached a read. Two things follow.
@@ -2129,6 +2194,16 @@ let the AI work the site out with real tools.
         cookies that carry the sign-in. FR-3.6's save then refuses a paste without them. The field's shape is the engineer's.
         `dr.dk`'s names `login.dr.dk` with `session` and `session.sig`, the pair `drtv.py`'s authorize step needs, as DEB-9750
         read from an anonymous `login.dr.dk/oidc/authorize`.
+      - *(Amended 2026-12-22, DEB-10143, FR-3.6* A sign-in auto-fetch cannot take*.)* A `seed.json`'s sign-in host now
+        marks a site that takes no session. The cookie names are no longer read, and may go with the check that read
+        them. **`drtv.py`'s signed-in half goes**: the `login.dr.dk` authorize and token steps, the exchange and the
+        account-token `videos` read. No session can reach it any more, it was never run against the real DR with a
+        sign-in, and git keeps it. Its media step instead reads whether DRTV requires a sign-in for on-demand video
+        (the `mandatoryLoginEnabled` that DEB-9647 found in DRTV's public config; the place is the engineer's). When it
+        does, the step writes `SESSION_REFUSED dr.dk plays this only to someone signed in` and exits 3. FR-3.6 then
+        ends the investigation at once. Otherwise it exits 5 with *DRTV no longer requires a sign-in*, and the model
+        starts from the reader as above. The listing half is unchanged. The *What is measured* bullet below and the
+        DEB-9713 counts line describe the half that goes.
       - **What is measured, and what is not.** The listing half was read against DR's live catalogue (anonymous). The sign-in half
         is checked only against the stand-in: nobody but the stored session's owner can run it, so the first prod run (QA's step
         below) is its first real test. `sub` is not known for a free account, so the reader asks with none, then `Subscriber`,
@@ -2205,6 +2280,12 @@ let the AI work the site out with real tools.
       - The site is not stopped: its other fetchers may read pages that play to anyone.
       - Once a session is saved, the fetcher's next failed run starts a repair at once, whatever is left of FR-17.8's
         24 hours.
+      - *(Amended 2026-12-22, DEB-10143, FR-3.6* A sign-in auto-fetch cannot take*.)* On such a site no session can
+        be saved, so the hold above does not apply. The repair keeps FR-17.8's one try a day. It tries the reader first,
+        and while the reader says the site needs a sign-in it ends there with no model call. Its Activity warning is
+        *Auto-fetch could not repair `<fetcher>`: `<site>` plays it only to someone signed in, and auto-fetch can't
+        sign in to `<site>`.* It is written once, and again only after a repair of that fetcher has ended some other
+        way. If the site drops its sign-in, the reader says so and the repair goes on as FR-17.8 says.
     - **What it costs.** A model that gives up too early can now end *Needs a sign-in* on a site whose session was
       good, and the admin then pastes a session that was not needed. That is cheaper than an investigation that
       cannot end, and the log line says what the model had tried.
@@ -2719,7 +2800,8 @@ Added 2026-11-04 (DEB-3591):
       `200` is refused with FR-17.15's sentence that names the host and path. *(Replaced 2026-12-22 by* A session that
       does not sign in*, below: that answer is now accepted.)*
     - On prod, after the build is deployed: the DR series page from DEB-8850's screenshot reaches the review, and the
-      next scheduled run of the DR news fetcher (DEB-9647) places a bulletin. This step is QA's.
+      next scheduled run of the DR news fetcher (DEB-9647) places a bulletin. This step is QA's. *(Replaced 2026-12-22,
+      DEB-10143: while DR requires a sign-in, these end as* Acceptance *30's prod step says.)*
     - **A session that does not sign in (DEB-8850, FR-17.16).** A fixture site's data address answers `200` to any
       request, with or without cookies. Its media answers `404` to the anonymous viewer on every item and plays only
       with a cookie the stored session does not hold. With that session stored:
@@ -2749,12 +2831,40 @@ Added 2026-11-04 (DEB-3591):
     - No log line, `422` body or Activity line holds a cookie name or value.
     - The `dr.dk` reader's `seed.json` names `login.dr.dk`, `session` and `session.sig`. On prod, the owner's next
       `cookies.txt` paste for `dr.dk` saves. Whether DR then signs in is FR-17.15's QA step, not this one.
+    - *(Replaced 2026-12-22 by* Acceptance *30, DEB-10143.)*
+30. **A sign-in auto-fetch cannot take (FR-3.6, FR-10.8, FR-12, FR-17.15, FR-17.16; DEB-10143).** A test reader for a
+    stand-in site names `login.<site>` as its sign-in host. Every value is a sentinel.
+    - `PUT …/session` for the test site, with a `Cookie:` header or with a `cookies.txt` holding any cookies on
+      `login.<site>`, answers `422` with *Auto-fetch can't sign in to `<site>`, so it takes no session for it.* Nothing
+      is stored.
+    - Investigating a page on the test site whose reader exits 3 after a listing of three items ends failed with
+      `needsSignIn: true`, `signInHost: "login.<site>"` and *It didn't work: `<site>` lists 3 episodes but plays them
+      only to someone signed in, and auto-fetch can't sign in to `<site>`.* It makes no model call and spends `$0`.
+    - A test whose reader fails another way, and whose stub model then answers `needs_sign_in` that FR-3.6's proof
+      accepts, ends with the same sentence.
+    - The admin's failed state for it shows the sentence and *Dismiss* only: no *Use my session*, no field, and no text
+      holding *cookie*, *Cookie header* or *cookies.txt*. The fetchers list's line for the site has no *Replace
+      session*.
+    - A session stored for the test site before the start is gone after it. Activity holds *Auto-fetch forgot the
+      session stored for `<site>`: it can't sign in to that site.* once, and FR-17.14's kept record for the site is
+      cleared. A site stopped with FR-3.6's run-out reason before the start is resumed.
+    - A fetcher on the test site whose run fails and whose repair ends at the reader's exit 3 writes FR-17.16's
+      warning for such a site once. The next day's repair runs, makes no model call, and writes no second line.
+    - On a site with no reader, and on one whose reader names no sign-in host, the *Needs a sign-in* state, its hint,
+      its field and the paste are as before, and *Acceptance* 21 still passes.
+    - `test_drtv.py`: with DRTV's stub config requiring a sign-in, the media step exits 3 with `SESSION_REFUSED`; with
+      the stub not requiring one, it exits 5. The listing tests are unchanged.
+    - On prod, after the build is deployed (QA's step): `dr.dk` shows no session on AI ▸ Fetchers, and Activity holds the
+      *forgot* line once. The DR series page from DEB-8850's screenshot ends at once with this sentence, the run line shows
+      no model call, and the panel shows *Dismiss* only. The DR news fetcher's next failed run leaves FR-17.16's warning
+      for such a site, once.
 
 ## Non-goals
 
 - Films and one-off clips (FR-3.1), and anything behind DRM (FR-3.3). Anything behind a login, except with the admin's
   own pasted session (FR-3.6, amended 2026-11-04, DEB-3567). A stored password, and a sign-in form worked by the
-  model, are never part of it.
+  model, are never part of it. *(Amended 2026-12-22, DEB-10143: nor is any sign-in a paste from the page cannot carry,
+  such as a sign-in host's own `HttpOnly` cookies. Such a site fails and says so; FR-3.6.)*
 - Writing to TMDB, ever. *Mark as submitted* is a note.
 - Replacing the household's hand scripts. They stay, outside this repository.
 - A model call on a schedule, except FR-17.8's repair of a run that broke (amended 2026-12-17, DEB-8850).
@@ -2922,6 +3032,15 @@ the one before. None of them is junior work: a new container, a security boundar
    `needs_sign_in` answer, `SignIn.sentence`, the opening message's session line), the ending's log line, and the
    repair's Activity warning and its hold until a session is saved (`autofetch/Investigations.kt`: `failed`,
    `settleRepair`). *Acceptance* 28's *A session that does not sign in*. No route, DTO, screen or migration.
+10. **Backend + admin: a sign-in auto-fetch cannot take** (FR-3.6, FR-10.8, FR-12, FR-17.15, FR-17.16; 2026-12-22,
+    DEB-10143). `AutofetchService.setSession`'s `422` for a site whose reader names a sign-in host, in place of
+    DEB-9751's cookie check (`SiteSessions.carriesSignIn`, `noSignInCookieFor`); the ending's sentence where a reader's
+    exit 3 or an accepted `needs_sign_in` ends the investigation on such a site (`autofetch/Investigation.kt`); the
+    forget at start with its Activity line and the resume of a run-out stop; a run's sign-in refusal that does not stop
+    such a site; the repair's daily try and its once-only warning (`autofetch/Investigations.kt`, `settleRepair`);
+    *Dismiss* only and no *Replace session* where `signInHost` is set (`ui/AutofetchInvestigationHtml.kt`,
+    `ui/FetchersTab.kt`); `drtv.py`'s media step and its tests. *Acceptance* 30. No new route, DTO field, migration or
+    CSS class.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
