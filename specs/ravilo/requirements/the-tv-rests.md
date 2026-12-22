@@ -121,8 +121,8 @@ flag or the key path.
 ### Piece B — the resting face
 
 The look of the face is Rannvá's round, DEB-10064, and the owner's pick there. These FRs are the behaviour any
-direction must keep. Piece B's build row adds the picked direction's frames to this file as a dated amendment before it
-starts.
+direction must keep. When the owner picks, the picked direction's frames go into this file as a dated amendment, and
+piece B's build row is filed after that.
 
 **FR-8 · The face comes and goes.** In the Resting state the face is drawn over the whole screen, above the page, the top
 bar and any overlay. The page stays composed underneath and keeps its scroll position and focus. The face never takes
@@ -156,7 +156,7 @@ focus from the page.
 | Piece | FRs | Can start | Row |
 |---|---|---|---|
 | **A · behaviour** | FR-1 to FR-7 | at once | DEB-10063 |
-| **B · the resting face** | FR-8, FR-9 | after the owner's pick on the design round, DEB-10064, and after piece A | filed when the round is picked |
+| **B · the resting face** | FR-8, FR-9 | after the owner's pick on the design round, DEB-10064, and after piece A | filed with the amendment for the picked direction |
 
 **Where piece A probably lands:**
 
