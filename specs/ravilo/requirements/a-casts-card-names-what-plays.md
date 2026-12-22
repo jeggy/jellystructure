@@ -10,10 +10,11 @@ Task: DEB-8622
 
 Films and episodes played by `ravilo-cast` on any Cast receiver: a Chromecast, a Nest Hub, a TV's built-in Cast. The
 work covers the media metadata the receiver reports to every Cast controller, and the two things that follow from it:
-Ravilo's own phone card (R356) and Google's previous/next for an episode. Every Cast controller means Play services'
-card on every Android phone on the network (`cast_rcn_media_session`, the sheet in the owner's screenshot), the Google
-Home app, and a sender's own cast dialog. Music and radio already report a full song card (286 FR-286-3, FR-R356-4,
-DEB-2660) and are unchanged. The receiver's screens, the streams, the server's playback reporting and R384's countdown
+Ravilo's own phone card (R356) and Google's previous/next for an episode. The controllers that name what plays from that
+metadata are Ravilo's own card on the sending phone, the Google Home app, and a sender's own cast dialog. Play services'
+remote-control card on a phone that did not start the cast (`cast_rcn_media_session`) is not one of them: it names the
+receiver app and the Cast device only, and only its controls are in scope (amendment 2026-12-22). Music and radio
+already report a full song card (286 FR-286-3, FR-R356-4, DEB-2660) and are unchanged. The receiver's screens, the streams, the server's playback reporting and R384's countdown
 are unchanged.
 
 Wire: additive fields on `CastLoadData`, `CastEpisode` and `CastReceiverMessage` (FR-5). No route, migration or
@@ -121,14 +122,14 @@ Wire round-trip tests prove that an old `CastLoadData` without the new fields st
 On devices, filed as one QA row when the last slice lands. Devices: an Android phone that is **not** the sender, the
 Chromecast or the Nest Hub, and a sender (phone or Mac).
 
-1. Cast an episode of a series with more than one episode left. On the non-sender phone, Play services' card and its
-   *Now playing* sheet show the episode's title, *Series · S01E08* and a picture. The Google Home app's card shows the
-   same.
-2. Let it advance to the next episode by itself, then do an audio-track change. After each, all three surfaces still
-   show a picture and the series. The episode number and picture follow the new episode.
+1. Cast an episode of a series with more than one episode left. The Google Home app's card shows the episode's title,
+   *Series · S01E08* and a picture. (Play services' card on the non-sender phone reads the receiver app's name and the
+   Cast device's name whatever the receiver reports; it is not read for a title — amendment 2026-12-22.)
+2. Let it advance to the next episode by itself, then do an audio-track change. After each, Google Home's card and the
+   sender's Ravilo card still show a picture and the series. The episode number and picture follow the new episode.
 3. Google's ⏭ on the non-sender phone's card plays the next episode. ⏮ goes back. On the last episode, ⏭ is greyed out.
-   A film shows both greyed out.
-4. Cast a film. The card shows its title, its year and a picture, and keeps them after a subtitle change.
+   A film shows both greyed out. Only the controls are read here, not the card's text.
+4. Cast a film. Google Home's card shows its title, its year and a picture, and keeps them after a subtitle change.
 5. On the sender phone, Ravilo's own card reads the same title and *Series · S01E08*.
 6. Music on a speaker: the song card is unchanged (FR-R356-4).
 
@@ -158,3 +159,25 @@ shows is the receiver's, and what is asserted of the SDK's JSON is the series, t
 
 What CI cannot prove, for the QA row: the receiver's `TvShowMediaMetadata` branch on a real CAF receiver, and what Play services'
 card and the Google Home app draw from it.
+
+## Amendment 2026-12-22 (DEB-10153) — Play services' card on a non-sender phone is not ours to fill
+
+Play services' own remote-control card on a phone that did **not** start the cast (`com.google.android.gms`
+`cast_rcn_media_session`, notification tag `CastRCN`) shows the receiver app's name and the Cast device's name, never the
+song, the episode or a picture. Its ⏮/⏭ do reach the receiver (on a speaker they moved the song, DEB-9372), so acceptance 3
+still reads FR-7's controls on it.
+
+This is measured, not assumed. On 2026-12-22 (DEB-9372, DEB-10153) Ravilo's receiver reported a full song card in its
+MEDIA_STATUS and Google Home on the same phone drew it, while the card read `Ravilo, null, null`: *Ravilo* and the
+speaker's name. The control (DEB-10154) put Google's own Default Media Receiver (`CC1AD845`) in Ravilo's place, with a
+song's title, artist, album and cover in its MEDIA_STATUS, and the card read `Default Media Receiver, null, null` and the
+speaker's name. DEB-9497 had measured the same on 2026-12-20, and `a-speakers-next-song-keeps-the-phones-card.md` already
+reads its acceptance 4 that way (its amendment 2026-12-20). R356 recorded the same text in 2026-10, for a song and for a
+film cast to a TV (*What was found*, 1). No receiver or sender change can fill the card. The one lever is the phone's own
+setting, which no app can change (FR-R356-12). The *Now playing* sheet in the owner's 2026-12-14 screenshot did show the
+receiver's title; which phone started that cast is not recorded, so no acceptance step relies on the sheet.
+
+So the surfaces that name what plays are Ravilo's own card on the sending phone (R356, FR-6), the Google Home app, and a
+sender's own cast dialog. The *Scope* and *Acceptance* 1–4 above are narrowed to match. FR-1 to FR-5 are unchanged: the
+receiver still reports the full card, because those surfaces read it. A QA row that reads this card's text for a title
+records the limit and points here. It does not file a FAIL.
