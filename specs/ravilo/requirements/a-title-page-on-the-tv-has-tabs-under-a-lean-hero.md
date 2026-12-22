@@ -95,6 +95,8 @@ always shown, in *Details*).
    - on a film or a series, when the playstate gives one: the Continue Watching item (DEB-5840 FR-6, unchanged).
    A series with no Continue Watching item has no *More* at all. A film's *Mark Watched* is no longer a button in the
    row, and the meta line has no *✓ Watched* chip: *Play again* already says the film is watched.
+   *Round 2 (2026-12-22):* the TV panel opens above the row, **anchored to More's right edge**, so it stays inside the
+   gutter when More is the last button (round 2, frame 14).
 
 **The episode code keeps the house spelling, S02E03** (R346 FR-R346-5: *"Episode codes are S01E05 on every viewer
 screen"*), from the shared `episodeCode`. The round drew *S2 E3* on this page alone; that would bring back the mixed
@@ -137,12 +139,25 @@ written that way.
 2. **The episode row**, today's row of cards for the shown season, unchanged: a card's title is *S02E03 · {title}*
    (R350 FR-R350-10), and the *UP NEXT* ribbon, the ✓, the progress bar, the runtime and the air date stay on it. The
    round drew *3 · {title}*; R350 FR-10 already turned that down.
+   The row opens scrolled where today's rule opens it (R350 FR-3, `railOpeningIndex`: the card focus comes back to,
+   else the primary button's episode, else the first unwatched). Round 2 draws the row unscrolled in frames 1–3, 5, 6
+   and 8; the rule wins.
+   *Round 2 (2026-12-22): three changes to the card*, because its words measured under 4.5 : 1 as drawn today:
+   - a watched card dims **its still only** (to 62 %), never its title, date or overview;
+   - the date and overview are drawn in `textSecondary` (the reference's `--ink-soft`), not `textDim`;
+   - the *UP NEXT* ribbon, and newest-first's *NEW* (DEB-2938 FR-12), is a **solid accent with the accent's own ink**,
+     not the accent gradient with white (3.94 : 1).
 3. **Under each card, its Watched toggle, as today** (owner, 2026-12-22). R296 FR-1 holds: Up from a toggle focuses
-   its card. Down from a card focuses its toggle.
+   its card. Down from a card focuses its toggle. *Round 2 (2026-12-22):* the toggle's word is **26 px and the toggle
+   56 px tall** (FR-12: it is read to act on), where today it is a 12 sp chip.
 4. **The next episode that has not aired** (DEB-7410's pick) on a series that is not finished: a card at the end of
    its own season's row, or at the end of the last season's row when its season is not in the library yet (the usual
    case: *S03E01* after two seasons), reading *Coming {date}* (`detail.coming_on`) over *S03E01 · {title}*. It is **not** focusable, has no toggle, and Right from the last
    real card does not land on it.
+   *Round 2 (2026-12-22), a newest-first series:* its row runs newest to oldest, so the *Coming* card **leads** the
+   row, before the newest episode: it stays on the future side of the row, as it does at the end of an oldest-first
+   one. Left from the first real card does not land on it, and Down into the row lands on the first real card (round 2,
+   frame 16).
 
 Focus inside the tab:
 
@@ -189,6 +204,10 @@ anything read to act on (every button, tab, pill, chip, list row, card title, ca
 survive the 92.5 % screen scale above the house floor (20 and 24). Every scrim is the page's own background (R255
 FR-1). The page works in every skin; in noir the accent bar under the open tab is amber. No focused item and no panel
 leaves the gutter (`raviloHPad`).
+*Round 2 (2026-12-22), what keeps that true, measured on every frame:* a focused item grows from its edge nearest the
+gutter (the first item of a row from its left edge, Shuffle from its right); a tab's word sits 26 px inside the gutter,
+so its focused face begins at the gutter; the More panel and the season list are **opaque** (the page's background
+under a 7 % white lift), because a 98 % panel let the synopsis read through.
 
 **FR-13 — On a pointer (desktop, Ravilo Web).** The same page, with these differences:
 
@@ -200,6 +219,8 @@ leaves the gutter (`raviloHPad`).
 **FR-14 — The Samsung app** draws the same page, under the same FRs except FR-13, in its own code. Nothing in it may need
 what Chromium 47 lacks: no `backdrop-filter`, `filter`, `mask`, CSS grid or flex `gap`; values written out rather than
 custom properties, as `wgt/screen.css` does today. The round measured that B needs none of them.
+*Round 2 (2026-12-22):* the Samsung app keeps its own top bar. The reference's `.brand` (`design/ravilo/ravilo.css`)
+uses `gap` and `filter`, so it must not be copied (round 2, frames 20a/20b).
 
 **FR-15 — Focus is guarded, and a test walks it.** R343 FR-9's rules carry over: no `FocusRequester` attached inside a
 lazy item that focus is sent to from outside it; the tab row, the season line and the buttons are always composed; the
@@ -272,3 +293,8 @@ After round 2 is drawn, reviewed and promoted:
    `:ravilo-ui:testDebugUnitTest` (Robolectric), so this is not a junior piece.
 2. The Samsung app: FR-14.
 3. The phone, once its amendment is written here.
+
+Round 2 (`design/incoming/2026-12-22-title-page-tabs/`, DEB-10095) was reviewed on 2026-12-22 and its TV and computer
+frames are adopted, with the lines marked *Round 2* above. Its TV CSS is promoted into the reference before step 1. The
+phone needs one more round: round 2 drew it without downloads, which today's phone page has. After that round, the
+owner looks at the phone as drawn beside today's phone page, and the phone's amendment is written here from the pick.
