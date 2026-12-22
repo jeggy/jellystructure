@@ -9,28 +9,19 @@
 > in the page colour. Owner direction: fullscreen only when the app is actually playing media, and
 > casting to a TV does not count as playing.
 
-## Status
+## Scope
 
-`✓ Built` — written 2026-09-18 from an owner report ("The top notification bar and bottom native
-android buttons are gone (just like when in full-screen mode). I only want this fullscreen when the
-app is actually playing some media") and a same-day trace + device measurement. **Dev-reviewed 2026-09-18 against `main`
-`140f6aba`** (see §Dev review at the bottom: `minSdk 21` — the window calls are inert only on Android
-15+ and stay, plus a cutout mode below it; FR-R261-5 is met by visibility-independent insets, not by
-ordering; the padding moves inside `AnimatedContent`). **Built 2026-09-18** per the dev review's
-corrected FR-R261-1/3/5 (see §Dev review); compiles clean on commonMain/Android/wasmJs, including
-`ravilo-android`. **Device-tested on the Pixel 9, 2026-09-18** (acceptance 1–3): a played episode in
-portrait filled the screen edge-to-edge on pure black with the status/nav bars requested-hidden
-(`dumpsys window`), leaving restored the bars, and the detail page composed with no visible position
-shift versus its pre-playback screenshot. Also confirmed on the Stue TV (acceptance 7) — bars stayed requested-invisible exactly as before this
-phase, on Home and mid-playback alike. **Acceptance 4–6 not run** — casting and the 15 s screen-timeout
-check need more session time; no Android ≤14 device was available for the dev review's added
-cutout-mode step. Client-only (`ravilo-ui` androidMain seam
-+ one root-layout rule in commonMain). No backend,
-DTO, string or design change. The TV is unaffected by design (see FR-R261-1).
+Written 2026-09-18 from an owner report (*"The top notification bar and bottom native android buttons are gone (just
+like when in full-screen mode). I only want this fullscreen when the app is actually playing media"*) and a same-day
+trace and device measurement. Dev-reviewed against `main` `140f6aba` (see *Dev review* at the bottom: `minSdk 21`, so
+the window calls are inert only on Android 15+ and stay, plus a cutout mode below it; FR-R261-5 is met by
+visibility-independent insets, not by ordering; the padding moves inside `AnimatedContent`).
 
-**Numbering:** verified against `STATUS.md` and the spec directories 2026-09-18 — Ravilo taken
-through **R259**, admin through **234**. Ravilo-only, no admin pair. Siblings: **R260** (the player's
-Back on the phone) and **R262** (Discover as one frame).
+Client-only: one `ravilo-ui` androidMain seam and one root-layout rule in commonMain. No backend, DTO, string or design
+change. The TV was unaffected by design (FR-R261-1, FR-R261-6). Since 2026-12-22 the TV's keep-screen-on is
+`the-tv-rests.md`'s (see the amendment at the end of this file).
+
+Ravilo-only, no admin pair. Siblings: R260 (the player's Back on the phone) and R262 (Discover as one frame).
 
 ## Current state (traced against `main` and measured on the Pixel 9, 2026-09-18)
 
@@ -223,3 +214,14 @@ phone Activity deliberately uses default window fitting. Both defects are real. 
 7. **Open question 1:** the panel is the canvas. **Open question 2:** no timeout.
 
 Build with or after R260; they share an acceptance session on the Pixel.
+
+## Amendment 2026-12-22 — The TV's keep-screen-on moves to `the-tv-rests.md` (DEB-10060)
+
+FR-R261-4's last sentence, *"The TV Activity's global flag is unchanged"*, and the keep-screen-on half of FR-R261-6 no
+longer hold on the TV. The owner picked *The TV rests* on DEB-9818 (2026-12-22). Under
+`specs/ravilo/requirements/the-tv-rests.md` (FR-3), the TV holds the screen while the player or Live TV is on screen,
+paused included, and while music plays on it. On every other page it lets go after 30 idle minutes. The activity no
+longer adds the flag for its whole life.
+
+Everything this file says about the phone is unchanged. FR-R261-6's other promises for the TV still stand: the bars are
+hidden in `onCreate`, the effect's entry and dispose do nothing on the TV, and no TV pixel moves.
