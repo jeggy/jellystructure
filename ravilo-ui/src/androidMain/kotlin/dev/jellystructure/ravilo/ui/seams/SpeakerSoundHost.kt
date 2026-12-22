@@ -524,9 +524,13 @@ internal class SpeakerSoundHost(
     /** The sound moved to a speaker or back: the live session's volume follows (FR-8). */
     private fun sessionFollows() { port.mainHandler.post { sessionPlayer?.sync() } }
 
-    internal fun sessionStep(up: Boolean) { volumeKey(if (up) TvVolumeKey.UP else TvVolumeKey.DOWN) }
-    internal fun sessionMute(muted: Boolean) { if (engine?.isMuted() != muted) volumeKey(TvVolumeKey.MUTE) }
+    /** DEB-10089: what the OS media session is told and asked, in the log, so a TV whose keys never reach it can be told from one whose keys do. */
+    internal fun sessionNote(text: String) { log("SOUND: media session — $text") }
+
+    internal fun sessionStep(up: Boolean) { sessionNote("the OS routed a volume ${if (up) "up" else "down"} key to the speaker"); volumeKey(if (up) TvVolumeKey.UP else TvVolumeKey.DOWN) }
+    internal fun sessionMute(muted: Boolean) { sessionNote("the OS routed ${if (muted) "mute" else "unmute"} to the speaker"); if (engine?.isMuted() != muted) volumeKey(TvVolumeKey.MUTE) }
     internal fun sessionSet(percent: Int) {
+        sessionNote("the OS set the speaker's volume to $percent %")
         val e = engine ?: return
         while (e.volumePercent() < percent - 2) e.stepVolume(true)
         while (e.volumePercent() > percent + 2) e.stepVolume(false)
@@ -564,6 +568,7 @@ internal class SpeakerVolumePlayer(player: Player, private val host: SpeakerSoun
         if (want == remote) return
         remote = want
         val info = deviceInfo
+        host.sessionNote(if (want) "now a remote playback (volume 0–100, ${listeners.size} listener(s) told)" else "now a local playback, the TV's own volume (${listeners.size} listener(s) told)")
         listeners.forEach { it.onDeviceInfoChanged(info) }
         volumeChanged()
     }
