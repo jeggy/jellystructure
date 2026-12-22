@@ -148,8 +148,11 @@ import dev.jellystructure.ravilo.ui.seams.wakeOnPointerMove
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
+import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import dev.jellystructure.shared.tv.ScrubSheetDecodeError
@@ -891,7 +894,7 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
         // R244 (FR-R244-2/12) — on a handset the pill sits bottom-START, above the seek bar and left of the rail, so the two
         // can never overlap at any frame size; ≥ 46 dp tall.
         modifier = if (handset) Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 16.dp, bottom = if (portrait) 150.dp else 96.dp)
-                   else Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 160.dp),
+                   else Modifier.align(Alignment.BottomEnd).then(skipIntroPillEdge(LocalLayoutFamily.current == LayoutFamily.TV)),
     ) {
         SkipIntroPill(
             colors = colors,
@@ -1177,7 +1180,7 @@ private fun rememberWindowShapeSettled(waitForRotation: Boolean): Boolean {
 // ─── Player chrome overlay ────────────────────────────────────────────────────
 
 @Composable
-private fun PlayerChrome(
+internal fun PlayerChrome(
     colors: RaviloColors,
     itemTitle: String,
     itemKicker: String?,
@@ -1221,6 +1224,8 @@ private fun PlayerChrome(
     val botScrim = remember {
         Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))
     }
+    // DEB-9892 (DEB-9828 FR-12) — on a TV the top bar and the bottom band keep inside the safe area.
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
 
     Box(Modifier.fillMaxSize()) {
         // Top gradient
@@ -1232,7 +1237,7 @@ private fun PlayerChrome(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
+                .then(if (tv) Modifier.padding(top = RaviloDimens.tvSafeV).height(TV_IDENT_MAX_HEIGHT) else Modifier.height(68.dp))
                 .align(Alignment.TopCenter)
                 .padding(horizontal = 48.dp)
                 // R337 (FR-R337-9) — the Mac's traffic lights float over the picture's top-left: Back sits after them.
@@ -1266,7 +1271,7 @@ private fun PlayerChrome(
                 .fillMaxWidth()
                 .onSizeChanged { onTransportBandHeight(it.height) }  // R251 (FR-R251-4)
                 .padding(horizontal = 48.dp)
-                .padding(top = 12.dp, bottom = 16.dp),
+                .padding(top = 12.dp, bottom = if (tv) RaviloDimens.tvSafeV else 16.dp),
         ) {
             // Metadata
             itemKicker?.let {
@@ -1661,6 +1666,14 @@ private fun TrackButton(label: String, focused: Boolean, onClick: () -> Unit = {
  *  chrome: that function is near ART's register ceiling (R258). */
 private val MAC_LIGHTS_PAD = if (dev.jellystructure.ravilo.ui.isMacPlatform) 44.dp else 0.dp
 
+/** DEB-9892 (DEB-9828 FR-12) — the Skip Intro pill's place: on a TV 48 dp in, and 11 dp higher with the band that grew by as much. */
+private fun skipIntroPillEdge(tv: Boolean): Modifier =
+    if (tv) Modifier.padding(end = RaviloDimens.screenPadH, bottom = 160.dp + (RaviloDimens.tvSafeV - 16.dp)) else Modifier.padding(end = 28.dp, bottom = 160.dp)
+
+internal const val PLAYER_BACK_TAG = "player-back"
+internal const val PLAYER_EPISODES_TAG = "player-episodes"
+internal const val NEXT_UP_CARD_TAG = "next-up-card"
+
 @Composable
 private fun BackButton(focused: Boolean, onClick: () -> Unit = {}, onHover: () -> Unit = {}) {
     val colors = RaviloTheme.colors
@@ -1673,6 +1686,7 @@ private fun BackButton(focused: Boolean, onClick: () -> Unit = {}, onHover: () -
     ) {
         Box(
             modifier = Modifier
+                .testTag(PLAYER_BACK_TAG)
                 .focusScaleGlow(focused, 1.06f, 14.dp, CircleShape, colors.focusGlow)
                 .size(34.dp)
                 .clip(CircleShape)
@@ -1707,6 +1721,7 @@ private fun VideoShutter(visible: Boolean) {
 private fun EpisodeChip(colors: RaviloColors) {
     Row(
         modifier = Modifier
+            .testTag(PLAYER_EPISODES_TAG)
             .height(36.dp)
             .clip(RoundedCornerShape(30.dp))
             .background(Color.White.copy(alpha = 0.06f))
@@ -2412,7 +2427,7 @@ private fun PickerGlyphGlobe(modifier: Modifier, tint: Color) {
 // ─── Next-up card ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun NextUpCard(
+internal fun NextUpCard(
     colors: RaviloColors,
     mode: CreditsCardMode,
     itemKicker: String?,
@@ -2452,9 +2467,13 @@ private fun NextUpCard(
     }
     val secondaryLabel = if (mode == CreditsCardMode.STILL_WATCHING) str("player.back") else str("player.watch_credits")
     // R111: compact card tucked into the bottom-right corner (was a 560dp full-width banner).
+    // DEB-9892 (DEB-9828 FR-12) — on a TV the corner is the safe area's, not the screen's.
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
     Box(
         modifier = (if (handsetFull) Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth()
+                    else if (tv) Modifier.padding(end = RaviloDimens.screenPadH, bottom = RaviloDimens.tvSafeV).width(360.dp)
                     else Modifier.padding(end = 28.dp, bottom = 24.dp).width(360.dp))
+            .testTag(NEXT_UP_CARD_TAG)
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF0E1119).copy(alpha = 0.95f))
             .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))

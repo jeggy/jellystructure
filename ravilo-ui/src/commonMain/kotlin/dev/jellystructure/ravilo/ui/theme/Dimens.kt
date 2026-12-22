@@ -159,6 +159,9 @@ object RaviloDimens {
      *  top edge. It docks where the cast mini bar docks, under it when both show, and content pads by the sum. */
     val musicMiniBarHeight = 66.dp
     val screenPadH    = 48.dp   // left/right padding on all screens
+    /** DEB-9892 (DEB-9828 FR-12) — the least a player overlay keeps from the TV's top and bottom edges: 5 % of a 540 dp
+     *  set, the part a set that overscans may cut. [screenPadH] is the same 5 % at the sides. */
+    val tvSafeV       = 27.dp
     val trackPadV     = 20.dp   // LazyRow contentPadding top/bottom (also covers scale-overflow)
     val itemSpacing   = 16.dp   // gap between tiles / channel cards / cast circles
     val rowGap        = 36.dp   // vertical gap between content rows

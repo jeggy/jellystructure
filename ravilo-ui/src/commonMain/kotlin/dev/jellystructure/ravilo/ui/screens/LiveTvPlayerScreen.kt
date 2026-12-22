@@ -71,6 +71,11 @@ import dev.jellystructure.ravilo.ui.seams.LiveFallbackPolicy
 import dev.jellystructure.ravilo.ui.seams.LiveLoad
 import dev.jellystructure.ravilo.ui.seams.PlayerVideoSurface
 import dev.jellystructure.ravilo.ui.seams.RaviloPlayer
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.platform.testTag
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.shared.tv.LiveTvChannel
 import kotlinx.coroutines.delay
@@ -391,43 +396,10 @@ fun LiveTvPlayerScreen(
             if (ready != null) ChannelBar(ready.channel)
         }
         AnimatedVisibility(visible = chromeVisible && !handset && !radio, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopStart)) {
-            Text(
-                str("livetv.live_badge"),
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .padding(20.dp)
-                    .background(Color(0xFFE0263B), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
+            LiveBadge()
         }
-        if (numberEntry.isNotEmpty()) {
-            Box(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 20.dp)
-                    .background(colors.surface, RoundedCornerShape(10.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(numberEntry, color = colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text(str("livetv.enter_channel"), color = colors.textSecondary, fontSize = 11.sp)
-                }
-            }
-        }
-        zapBanner?.let { ch ->
-            Box(modifier = Modifier.align(Alignment.TopEnd).padding(20.dp).background(colors.surface, RoundedCornerShape(10.dp)).padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ChannelLogo(ch, size = 36.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${ch.number} · ${ch.name}", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            if (ch.isRadio) { Spacer(Modifier.width(8.dp)); RadioMarkInline(colors.textSecondary, 18.dp) }   // DEB-2658 (FR-8) — the banner names a station with its mark
-                        }
-                        (ch.currentProgram?.name ?: if (ch.isRadio) str("radio.live_radio") else null)?.let { Text(it, color = colors.textSecondary, fontSize = 12.sp) }
-                    }
-                }
-            }
-        }
+        if (numberEntry.isNotEmpty()) ChannelNumberEntry(numberEntry)
+        zapBanner?.let { ch -> ZapBanner(ch) }
         if (guideOpen) {
             NowNextOverlay(
                 channels = lineup,
@@ -438,6 +410,72 @@ fun LiveTvPlayerScreen(
         }
         // R244 (FR-R244-8) — same lock treatment as the title player.
         if (handset && locked) HandsetLockOverlay(onUnlock = { locked = false; wake() })
+    }
+}
+
+internal const val LIVE_BADGE_TAG = "live-badge"
+internal const val LIVE_NUMBER_ENTRY_TAG = "live-number-entry"
+internal const val LIVE_ZAP_BANNER_TAG = "live-zap-banner"
+internal const val LIVE_CHANNEL_BAR_PROGRESS_TAG = "live-channel-bar-progress"
+
+// DEB-9892 (DEB-9828 FR-12, FR-13) — the three overlays below and the channel bar keep inside the TV's safe area: 48 dp
+// from the sides (RaviloDimens.screenPadH) and 27 dp from the top and bottom (RaviloDimens.tvSafeV). A phone and a
+// computer keep the edges they had.
+
+@Composable
+internal fun LiveBadge() {
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    Text(
+        str("livetv.live_badge"),
+        color = Color.White,
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        modifier = Modifier
+            .then(if (tv) Modifier.padding(start = RaviloDimens.screenPadH, top = RaviloDimens.tvSafeV) else Modifier.padding(20.dp))
+            .testTag(LIVE_BADGE_TAG)
+            .background(Color(0xFFE0263B), RoundedCornerShape(4.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/** The digits typed so far, top centre, with what they are for under them. */
+@Composable
+internal fun BoxScope.ChannelNumberEntry(typed: String) {
+    val colors = RaviloTheme.colors
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    Box(
+        modifier = Modifier.align(Alignment.TopCenter).padding(top = if (tv) RaviloDimens.tvSafeV else 20.dp).testTag(LIVE_NUMBER_ENTRY_TAG)
+            .background(colors.surface, RoundedCornerShape(10.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(typed, color = colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text(str("livetv.enter_channel"), color = colors.textSecondary, fontSize = if (tv) 12.sp else 11.sp)
+        }
+    }
+}
+
+/** The channel a zap landed on, top right, for [ZAP_BANNER_MS]. */
+@Composable
+internal fun BoxScope.ZapBanner(ch: LiveTvChannel) {
+    val colors = RaviloTheme.colors
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    Box(
+        modifier = Modifier.align(Alignment.TopEnd)
+            .then(if (tv) Modifier.padding(end = RaviloDimens.screenPadH, top = RaviloDimens.tvSafeV) else Modifier.padding(20.dp))
+            .testTag(LIVE_ZAP_BANNER_TAG)
+            .background(colors.surface, RoundedCornerShape(10.dp)).padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ChannelLogo(ch, size = 36.dp)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${ch.number} · ${ch.name}", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    if (ch.isRadio) { Spacer(Modifier.width(8.dp)); RadioMarkInline(colors.textSecondary, 18.dp) }   // DEB-2658 (FR-8) — the banner names a station with its mark
+                }
+                (ch.currentProgram?.name ?: if (ch.isRadio) str("radio.live_radio") else null)?.let { Text(it, color = colors.textSecondary, fontSize = 12.sp) }
+            }
+        }
     }
 }
 
@@ -469,8 +507,9 @@ private fun ChannelLogo(channel: LiveTvChannel, size: androidx.compose.ui.unit.D
 }
 
 @Composable
-private fun ChannelBar(channel: LiveTvChannel) {
+internal fun ChannelBar(channel: LiveTvChannel) {
     val colors = RaviloTheme.colors
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
     val program = channel.currentProgram
     val next = channel.nextProgram
     val progress = if (program != null && program.endMs > program.startMs)
@@ -479,7 +518,8 @@ private fun ChannelBar(channel: LiveTvChannel) {
     Column(
         modifier = Modifier.fillMaxWidth()
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-            .padding(horizontal = 28.dp, vertical = 18.dp),
+            .then(if (tv) Modifier.padding(start = RaviloDimens.screenPadH, end = RaviloDimens.screenPadH, top = 18.dp, bottom = RaviloDimens.tvSafeV)
+                  else Modifier.padding(horizontal = 28.dp, vertical = 18.dp)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ChannelLogo(channel, size = 52.dp)
@@ -500,7 +540,7 @@ private fun ChannelBar(channel: LiveTvChannel) {
         }
         if (program != null) {
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(4.dp).background(colors.progressBg, RoundedCornerShape(2.dp))) {
+            Box(Modifier.fillMaxWidth().height(4.dp).testTag(LIVE_CHANNEL_BAR_PROGRESS_TAG).background(colors.progressBg, RoundedCornerShape(2.dp))) {
                 Box(Modifier.fillMaxWidth(progress).height(4.dp).background(colors.progressFill, RoundedCornerShape(2.dp)))
             }
         }
@@ -516,6 +556,9 @@ internal fun NowNextOverlay(
 ) {
     val colors = RaviloTheme.colors
     val handset = LocalHandset.current && !dev.jellystructure.ravilo.ui.isDesktopPlatform   // R337 dev review 9
+    // DEB-9892 (DEB-9828 FR-12) — on a TV the panel's background still reaches the edges; its heading and rows keep inside the safe
+    // area, and the panel is 28 dp wider so the rows keep their width.
+    val tv = !handset && LocalLayoutFamily.current == LayoutFamily.TV
     Box(
         modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f))
             // R244 — a phone taps away; the TV's Back path is unchanged.
@@ -523,9 +566,10 @@ internal fun NowNextOverlay(
             .dpadFocusable(onBack = onDismiss),
     ) {
         Column(
-            modifier = Modifier.align(Alignment.CenterEnd).then(if (handset) Modifier.fillMaxWidth() else Modifier.width(420.dp)).fillMaxSize()
+            modifier = Modifier.align(Alignment.CenterEnd).then(if (handset) Modifier.fillMaxWidth() else Modifier.width(if (tv) 448.dp else 420.dp)).fillMaxSize()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                .background(colors.surface).padding(20.dp),
+                .background(colors.surface)
+                .then(if (tv) Modifier.padding(start = 20.dp, end = RaviloDimens.screenPadH, top = RaviloDimens.tvSafeV, bottom = RaviloDimens.tvSafeV) else Modifier.padding(20.dp)),
         ) {
             Text(str("livetv.guide"), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
@@ -563,7 +607,7 @@ internal fun NowNextOverlay(
                                 if (ch.isRadio) { Spacer(Modifier.width(8.dp)); RadioMarkInline(if (focused) colors.text else colors.textSecondary, 14.dp) }   // DEB-2658 (FR-8) — Now/Next lists a station with its mark
                             }
                             Text(ch.currentProgram?.name ?: if (ch.isRadio) str("radio.live_radio") else str("livetv.no_programs"), color = colors.textSecondary, fontSize = 12.sp)
-                            ch.nextProgram?.let { Text("${str("livetv.next")}: ${it.name}", color = colors.textDim, fontSize = 11.sp) }
+                            ch.nextProgram?.let { Text("${str("livetv.next")}: ${it.name}", color = colors.textDim, fontSize = if (tv) 12.sp else 11.sp) }
                         }
                     }
                 }

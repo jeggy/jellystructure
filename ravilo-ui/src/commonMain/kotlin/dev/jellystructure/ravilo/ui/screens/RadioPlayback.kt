@@ -64,6 +64,9 @@ object RadioBurnIn {
     private const val DESIGN_WIDTH = 1920f
     private const val DESIGN_HEIGHT = 1080f
 
+    /** The furthest down any step moves the block, as a share of the screen's height: what the key hint keeps clear of at the foot (DEB-9892, DEB-9828 FR-12). */
+    val LOWEST_STEP: Float = OFFSETS_PX.maxOf { it.second } / DESIGN_HEIGHT
+
     /** Which of the four positions the block holds [elapsedMs] after the layout opened. */
     fun stepAt(elapsedMs: Long): Int = ((elapsedMs.coerceAtLeast(0L) / STEP_MS) % POSITIONS).toInt()
 

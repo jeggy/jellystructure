@@ -44,7 +44,14 @@ import androidx.compose.ui.platform.LocalDensity
 import dev.jellystructure.ravilo.ui.components.RadioMarkPlate
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
+import kotlin.math.roundToInt
 import dev.jellystructure.shared.tv.LiveTvChannel
 import kotlinx.coroutines.delay
 import kotlin.time.Clock
@@ -92,10 +99,22 @@ internal fun RadioNowPlaying(
         val glide = RadioBurnIn.glideMs(reducedMotion)
         val moved by animateIntOffsetAsState(IntOffset(ox, oy), tween(glide), label = "radioOrbit")
 
-        Box(
-            Modifier.fillMaxSize().offset { moved }.alpha(if (dimmed) RadioIdleDim.DIM_ALPHA else 1f),
+        // DEB-9892 (DEB-9828 FR-12, FR-13) — on a TV the two lines that say which key to press are 12 sp or more, and the hint
+        // rests where the orbit's lowest step still leaves it inside the safe area.
+        val tv = LocalLayoutFamily.current == LayoutFamily.TV
+        val hintSp = if (tv) maxOf(18 * k, 12f) else 18 * k
+        val hintBottom = when {
+            !tv -> (42 * k).dp
+            orbit -> RaviloDimens.tvSafeV + maxHeight * RadioBurnIn.LOWEST_STEP
+            else -> maxOf((42 * k).dp, RaviloDimens.tvSafeV)
+        }
+
+        BlockOverHint(
+            hintBottom = hintBottom, keepClear = if (tv) RADIO_HINT_CLEAR else null,
+            modifier = Modifier.fillMaxSize().offset { moved }.alpha(if (dimmed) RadioIdleDim.DIM_ALPHA else 1f),
+            hint = { Text(str("radio.key_hint"), color = colors.textDim, fontSize = hintSp.sp, textAlign = TextAlign.Center, modifier = Modifier.testTag(RADIO_KEY_HINT_TAG)) },
         ) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.testTag(RADIO_BLOCK_TAG), horizontalAlignment = Alignment.CenterHorizontally) {
                 StationPlate(channel, (312 * k).dp, k)
                 Spacer(Modifier.height((38 * k).dp))
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy((16 * k).dp)) {
@@ -117,14 +136,36 @@ internal fun RadioNowPlaying(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(str("radio.stopped"), color = colors.text, fontSize = (26 * k).sp, fontWeight = FontWeight.SemiBold)
-                        Text(str("radio.tune_in_again"), color = colors.textSecondary, fontSize = (18 * k).sp)
+                        Text(str("radio.tune_in_again"), color = colors.textSecondary, fontSize = hintSp.sp)
                     }
                 }
             }
-            Text(
-                str("radio.key_hint"), color = colors.textDim, fontSize = (18 * k).sp, textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = (42 * k).dp),
-            )
+        }
+    }
+}
+
+internal const val RADIO_KEY_HINT_TAG = "radio-key-hint"
+internal const val RADIO_BLOCK_TAG = "radio-block"
+private val RADIO_HINT_CLEAR = 12.dp
+
+/**
+ * The block centred and the hint at the foot, [hintBottom] above the bottom edge. With [keepClear], the TV's case, a block tall
+ * enough to come that close to the hint sits that far above it instead of on the centre (DEB-9892, DEB-9828 FR-12).
+ */
+@Composable
+private fun BlockOverHint(hintBottom: Dp, keepClear: Dp?, modifier: Modifier, hint: @Composable () -> Unit, block: @Composable () -> Unit) {
+    Layout(content = { block(); hint() }, modifier = modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val blockPlaced = measurables[0].measure(loose)
+        val hintPlaced = measurables[1].measure(loose)
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val hintY = h - hintBottom.roundToPx() - hintPlaced.height
+        val centred = ((h - blockPlaced.height) / 2f).roundToInt()
+        val blockY = if (keepClear != null) minOf(centred, hintY - keepClear.roundToPx() - blockPlaced.height) else centred
+        layout(w, h) {
+            blockPlaced.place(((w - blockPlaced.width) / 2f).roundToInt(), blockY)
+            hintPlaced.place(((w - hintPlaced.width) / 2f).roundToInt(), hintY)
         }
     }
 }
