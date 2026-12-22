@@ -80,7 +80,7 @@ actual class RaviloPlayer actual constructor() {
         }
     }
     private val sound: SpeakerSoundHost? by lazy {
-        if (runCatching { RaviloAppContext.isTelevision }.getOrDefault(false)) SpeakerSoundHost(soundPort) else null
+        if (runCatching { RaviloAppContext.isTelevision }.getOrDefault(false)) SpeakerSoundHost(soundPort, keys = TvVolumeKeyBridge(AudioMusicStream(ctx), mainHandler, { key -> sound?.volumeKey(key) })) else null
     }
 
     private fun exo(): ExoPlayer = engine ?: buildEngine().also { built ->

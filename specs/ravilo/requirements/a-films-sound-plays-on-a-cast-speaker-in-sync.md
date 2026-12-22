@@ -241,6 +241,25 @@ the speaker together, as FR-6 says. Nothing on the remote controls only one of t
 
 This amends R372's panel note that the TV's volume keys stay the TV's, for this case only.
 
+**Amended 2026-12-22 (DEB-10089, QA DEB-10092): the keys are read from the TV's own stream.** On both BRAVIAs (4K VH21 and VH2, Android 12,
+`.debug` `7868daddb`) the volume keys never reach the media session or the app: `ravilo-player` read *remote, absolute, 0–100*, the TV logged no
+key routed to it, and the TV's own `STREAM_MUSIC` moved on every key and mute. The window manager of a television gives the keys to the audio
+service, so neither road above can work there. The road is now the stream itself:
+- **Parked.** While the sound is on a speaker the app holds the TV's `STREAM_MUSIC` at the middle of its range, unmuted. The TV is silent then,
+  so the level carries no sound. Where the platform reports the volume fixed (the TV hands it to a soundbar over HDMI-CEC) nothing is parked and
+  the keys are whatever that route does.
+- **A change is a key.** The platform's volume-changed broadcast says the stream left the middle: above is a *volume up*, below a *volume down*
+  (one step per index it moved, at most four at once), a muted stream is a *mute*. Each is the speaker's, as a key the app received would be:
+  `volumeKey` (5 % a step, mute the speaker's own flag). The app puts the stream back in the middle (and unmutes it) at once, so the next key
+  has room both ways.
+- **Put back.** When the sound is on the TV again, the sitting ends or the app goes off screen, the stream's level and mute are what they were
+  before the park. While parked the TV's volume is not reported to the remotes (R357, *—*): a guessed level is never sent.
+- The system's own overlay can not be turned off: it draws for a key's one step, with the TV's level, and the in-app readout is the speaker's.
+  That is a known cost of this road, not a second bar the app draws.
+- The media session stays remote with a volume provider, for a set whose window manager does ask it. A key that is routed there moves the speaker
+  and leaves the stream where it is, so nothing is counted twice.
+- A crash while parked leaves the stream in the middle; the next start of the sound parks it again.
+
 ### FR-9 — The delay sets itself; the viewer can still fine-tune it
 
 Not an owner question. The owner, 2026-12-14 08:41Z, on DEB-8494: *"You should just pick the one that works the best
@@ -421,7 +440,7 @@ All four are settled. The layout, picked on DEB-8495's pictures on 2026-12-14, i
   - **FR-8, a must-pass:**
     - with the chrome hidden and then shown, the remote's volume up, down and mute move and mute **the speaker**,
       with one level readout on screen, never two;
-    - the TV's own volume doesn't change;
+    - the TV's own volume is where it was before the sound went to the speaker once the sound is back on the TV (parked in the middle meanwhile, 2026-12-22 amendment);
     - the D-pad road (Speakers → *Volume*, ◀▶, OK) does the same;
     - play/pause and seek from the remote act on both.
 - **D. Gateway:** with the phone's Ravilo open, *Add a speaker…* adds Gæsteværelse from the TV.

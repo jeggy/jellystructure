@@ -17,6 +17,7 @@ import kotlin.math.roundToInt
  * - [report] is the stream's index as a percent of its maximum, and its mute; **null while [AudioManager.isVolumeFixed]**
  *   (the TV hands its volume to a soundbar or a receiver over HDMI-CEC), so the app sends no level and every remote
  *   shows *—* (FR-10). Never a guessed level.
+ *   It is also null while the sound is on a speaker and the stream is parked (specs `a-films-sound-plays-on-a-cast-speaker-in-sync`, FR-8).
  * - [set] sets the stream to the nearest index. A TV with 15 steps cannot hold 37 %: it lands on 40 % and reports that,
  *   which is exactly what the remote's 3 s rule then shows as *{place} kept 40 %*.
  * - [listen] registers for the platform's volume-changed broadcast and tells [RemoteControl] on every change of this
@@ -30,6 +31,7 @@ class TvStreamVolume(private val context: Context) : StreamVolume {
     /** The stream's level as a percent, or null when the platform reports it fixed or has no audio service. */
     fun percent(): Int? {
         val a = audio ?: return null
+        if (TvVolumeKeyBridge.parked) return null   // FR-8 (am. 2026-12-22, DEB-10089) — parked while the sound is on a speaker: not the viewer's level
         if (runCatching { a.isVolumeFixed }.getOrDefault(false)) return null
         return (a.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / max).roundToInt().coerceIn(0, 100)
     }

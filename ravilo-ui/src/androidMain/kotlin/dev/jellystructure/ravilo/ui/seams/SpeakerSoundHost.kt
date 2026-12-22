@@ -107,6 +107,8 @@ internal class SpeakerSoundHost(
     private val latency: TvAudioLatency = SilentTrackLatency,
     /** FR-18 — the clock ExoPlayer stamps a frame's release with. */
     private val playerNowNs: () -> Long = System::nanoTime,
+    /** FR-8 (am. 2026-12-22) — reads the remote's volume keys from the TV's own stream while the sound is on a speaker; null where there is no such road. */
+    private val keys: TvVolumeKeyBridge? = null,
 ) : TvSpeakerSound.Controls, TvSpeakerSound.Chooser {
     /** This sitting's speaker, or null on *This TV*. It stays across the next episode and ends with the player. */
     @Volatile var device: CastDevice? = null
@@ -249,7 +251,7 @@ internal class SpeakerSoundHost(
         SpeakerClock.wanted = true
         port.exo?.let { x -> x.trackSelectionParameters = x.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build() }
         // Already on a speaker the renderers hold the clock: a new engine with no lock yet is the buffering state by itself.
-        if (!wasOnSpeaker) { port.restartAt(positionMs); sessionFollows() }
+        if (!wasOnSpeaker) { port.restartAt(positionMs); sessionFollows(); keys?.engage() }
         val url = if (path.startsWith("http")) path else raviloBaseUrl().trimEnd('/') + path
         e.start(url, positionMs, newCastQueueId(), playing)
         TvSpeakerSound.controls = this
@@ -365,6 +367,7 @@ internal class SpeakerSoundHost(
         retrying = false
         SpeakerClock.wanted = false
         SpeakerClock.engine = null
+        keys?.release()
         TvSpeakerSound.showDrop(null)
         TvSpeakerSound.controls = null
     }
@@ -474,6 +477,7 @@ internal class SpeakerSoundHost(
         retrying = false
         SpeakerClock.wanted = false
         SpeakerClock.engine = null
+        keys?.release()
         TvSpeakerSound.controls = null
         if (!had) return
         port.exo?.let { x ->
