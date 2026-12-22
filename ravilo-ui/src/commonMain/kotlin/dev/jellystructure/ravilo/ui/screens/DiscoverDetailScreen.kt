@@ -37,8 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,12 +49,16 @@ import dev.jellystructure.ravilo.ui.LocalLiveAcquisition
 import dev.jellystructure.ravilo.ui.components.ButtonStyle
 import dev.jellystructure.ravilo.ui.components.RaviloButton
 import dev.jellystructure.ravilo.ui.components.RequestLanguagePicker
+import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import dev.jellystructure.ravilo.ui.components.requestLanguageFlag
 import dev.jellystructure.ravilo.ui.components.requestLanguageLabel
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
@@ -270,9 +276,15 @@ private fun PrimaryAction(
     RaviloButton(label, focusRequester = fr, style = style, onSelect = onSelect)
 }
 
+/** DEB-9828 (FR-5) — a cast face's circle on the request detail page, for the test that reads its ring. */
+internal const val DISCOVER_CAST_FACE_TAG = "discover-cast-face"
+
 @Composable
 private fun CastSection(cast: List<Person>) {
     val colors = RaviloTheme.colors
+    // DEB-9828 (FR-5) — the faces took focus and drew nothing, so on the TV the highlight seemed to leave the page. A
+    // focused face draws the ring there; on a phone and a computer the faces stay as they were.
+    val ringed = LocalLayoutFamily.current == LayoutFamily.TV
     Column {
         Text(str("up.cast"), color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
@@ -284,13 +296,16 @@ private fun CastSection(cast: List<Person>) {
         ) {
             items(cast.size, key = { i -> cast[i].id }) { i ->
                 val person = cast[i]
+                var focused by rememberFocusVisual()
                 Column(
-                    modifier = Modifier.widthIn(max = 72.dp).focusable(),
+                    modifier = Modifier.widthIn(max = 72.dp).onFocusChanged { focused = it.isFocused }.focusable(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
                         modifier = Modifier.size(48.dp).clip(CircleShape)
-                            .background(colors.surfaceVariant),
+                            .background(colors.surfaceVariant)
+                            .focusRing(ringed && focused, CircleShape, colors.focusRing)
+                            .testTag(DISCOVER_CAST_FACE_TAG),
                         contentAlignment = Alignment.Center,
                     ) {
                         val imgUrl = person.imageUrl
