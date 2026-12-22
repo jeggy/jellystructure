@@ -17,8 +17,7 @@ Touches CI and nothing in the app: `.github/workflows/deploy-macos.yml` (new tha
 This block named `publish.yml`'s `macos:` job as *waiting for R328–R330* until 2026-10-13. That was D1, and **the
 owner moved it on 2026-09-30** (§D1 moved) — the job has attached the `.dmg` to every release since v1.49. The
 sentence outlived the decision by two weeks and was read as current by work planned off it, which is why it is gone
-rather than corrected in place: the status of this phase is [`STATUS.md`](../../../STATUS.md)'s R331 row and nothing
-here.
+rather than corrected in place: the status of this phase is its R331 row on the board, and nothing here.
 
 **Mirrors** R264's `deploy-tizen-tv.yml`, which signs and attaches `ravilo-tizen-<N>.wgt`, and the Android release
 build that attaches `ravilo-android-<N>.apk` (named `ravilo-<N>-release.apk` until 2026-09-30). v1.44 carries both. **Builds on** phase 231: a release publishes only if
@@ -372,7 +371,75 @@ The decision is unchanged and this restores it. Two changes in the workflows:
   release still run it inside `ci.yml`, **blocking**, exactly as the 2026-10-12 list says.
 
 What a push now costs: a Mac-shaped push whose Mac job fails or is cancelled leaves the *run* red (the job is reported),
-while `ci`, `publish`, `publish-avsync` and the SHA-tagged images are unaffected.
+while `ci`, `publish`, `publish-avsync` and the SHA-tagged images are unaffected. *(Superseded on 2026-12-23, below:
+the push-time Mac build no longer shares a run with Publish.)*
+
+## Amendment (2026-12-23, DEB-10252): the push-time Mac build is its own workflow, so a runner that never arrives cannot read as Publish failing
+
+**What happened.** On 2026-12-22, `macos / macos` got no runner on four Publish runs on `main` in a row (`1ebd15a6b`,
+`c15441999`, `80433137d`, `7b4df47fa`), and on one more that morning. Each was cancelled 15:00 after it queued, with
+`runner_name` empty and no steps run. GitHub's own annotations on the cancelled job say why: *"The job was not acquired
+by Runner of type hosted even after multiple attempts"* and *"Due to capacity constraints, jobs targeting macOS arm64
+runners may experience longer queue times."* So the cause is GitHub's Apple Silicon pool, and nothing in this
+repository causes it or can make a runner arrive. The 15 minutes is GitHub's limit on acquiring a runner. It is not the
+job's `timeout-minutes`, and no workflow key changes it.
+
+**Why the 2026-11-04 cost no longer stands.** That amendment accepted "the *run* red" as the price of reporting the
+Mac job. But the run's conclusion is the thing both gates read. *CI green on that exact SHA* is the release gate and
+the deploy gate, and a run that is red because of a job nothing `needs` makes both unreadable. On 2026-12-22 the SHA
+prod was deployed at had every image published and every code check green, and its run read `failure`. DEB-7140 makes
+this persist, and it is right to: a cancelled Mac job is not a decision that held, so the next push diffs from the last
+Mac build that did run and queues the Mac again. A Mac change stays owed until it is built. The result is that while
+the pool is short, every push reads `failure`.
+
+**FR-R331-7, the push path, amended.** The decision approved on DEB-890 is unchanged: a push is advisory, a pull
+request and a release are blocking. What changes is where the advisory result is reported.
+
+1. **The push-time Mac build is its own workflow.** It runs `on: push` to `main` only, and its one job, named `macos`,
+   calls `ci-macos.yml`. `publish.yml` drops its `macos` job, so Publish's conclusion covers only jobs that publish
+   something or gate a publish.
+2. **The job names stay `macos / changed` and `macos / macos`.** `scripts/mac-diff-base.sh` already reads the runs of
+   `$GITHUB_WORKFLOW`, which is the calling workflow's name. Moved, it reads the new workflow's own runs, and the
+   DEB-7140 rule carries over unchanged: a no-runner cancel is not a base, so the next push builds the change. Its
+   header comment, which names "Publish", is corrected. The new workflow's first run has no earlier run to compare with,
+   so it builds (the existing rule). The workflow's `name:` is fixed once and does not change later, because the diff
+   base looks runs up by that name.
+3. **It has its own concurrency group, under Publish's rule:** `cancel-in-progress: false`, so a started run finishes
+   and a newer push replaces only the pending run.
+4. **What each run reads.** Publish reads `success` when its own jobs pass, whatever happens on the Mac. The Mac
+   workflow reads one of these:
+   - `success`, either built or skipped by the path filter;
+   - `failure`, a Mac break with steps that ran. That is red, and it is the CI watch's to file;
+   - `cancelled` or `failure` with no runner and zero steps. That is GitHub's pool. It is reported on that run only, and
+     the next Mac-shaped push builds the change again.
+
+**Considered and refused.**
+- *An Intel runner (`macos-15-intel`).* The app ships for Apple Silicon only (D3), so the check would compile an
+  architecture we do not ship, and GitHub is retiring its Intel images.
+- *Keep the job in Publish and teach each reader to discount it.* This is DEB-3601's five-condition waiver again. Every
+  gate would have to reimplement it, and the first one written, on DEB-3601, once matched nothing and refused a good
+  SHA.
+- *Retry or wait longer from inside the workflow.* No key extends GitHub's acquisition limit, and a re-queue loop
+  cannot make a runner exist.
+
+**A release run, when no Mac runner arrives: unchanged, and stated.** In a release, the Mac build runs inside `ci.yml`
+and blocks (DEB-890). If it gets no runner, `ci` concludes `cancelled` and every publish job is skipped: images, APK,
+`.wgt` and `.dmg` alike. The release stalls whole. It never ships everything except the `.dmg`, which is the silent
+loss acceptance 3 exists to prevent. `deploy-macos.yml`, which builds the `.dmg` and the appcast, also queues for
+`macos-15` after `ci` has passed. If that job is cancelled with no runner, the release is out without its Mac file
+until the job runs. The workflow adds no automatic retry and no longer wait, for the reason above. Recovery is
+**Re-run failed jobs on the same release run**: same tag, same SHA, never a new tag. Do it once Mac jobs are getting
+runners again, which the push-time Mac workflow's latest run shows. The cut belongs to Tróndur. This paragraph records
+what the workflows do and what to read, not when to cut.
+
+**Acceptance for this amendment.**
+- (a) A push that touches a Mac path while `macos-15` gets no runner: the Publish run concludes `success` with all its
+  publish jobs green. The Mac workflow's run on that SHA concludes not-success, with zero steps.
+- (b) The next Mac-shaped push after (a) builds the Mac: the diff base is the last Mac build that ran, not (a)'s SHA.
+- (c) A push that touches nothing Mac-shaped: the Mac workflow concludes `success`, `macos / macos` is skipped, and no
+  macOS runner is queued.
+- (d) `scripts/test-mac-diff-base.sh` stays green, and a pull request and a release still run the Mac build inside
+  `ci.yml`, blocking.
 
 ## Amendment (2026-10-12): acceptance 2 is not provable on the MacBook as it stands, and the install path has a trap
 
