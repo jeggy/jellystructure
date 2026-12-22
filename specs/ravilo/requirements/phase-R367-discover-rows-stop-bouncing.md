@@ -321,3 +321,54 @@ Coming Soon case passed.
   pivot rule from outside the screen and reads the focused card for 300 frames after each Down: last moving frame 297 of 300
   before the change (card resting 42 px low), frame 9–10 after.
 - **Device only:** `dumpsys gfxinfo` 5 s idle on a focused Coming Soon card (row 1 and row 2 or later) draws ≤ 2 frames.
+
+## Amendment — 2026-12-22 (DEB-9891): a title page's row rests clear of the TV's bottom edge
+
+Seen on the lab TV and the Stue TV (build `1.83-114-g524ca1b42`, the DEB-9829 sweep): on a series page, Down from the
+buttons to the episode cards leaves the watched chips under the cards on the bottom edge of the screen, and Down again
+highlights a chip whose ring ends 3 dp above it. The cast row's role lines end 15–18 dp above the bottom, and the related
+row's captions likewise. The TV's safe edge is 48 dp.
+
+**Cause, measured frame by frame.** The detail pages' band is off (`EdgeBand.DETAIL`, 84 · 0 · 60), and its bottom reveal
+is `min(overflow + peek, offset − top)`. Compose's `ContentInViewNode` re-reads the rule on every frame of the scroll and
+ends the animation where it answers 0, and it answers 0 on the first frame the focused target's bottom is on screen. So
+the 60 dp peek is the size of the first step and never where the page rests: the page stops with the focused tile's
+bottom on the list's bottom, or the few dp the last frame overshot (a cast face in Robolectric: 323 → 282 → 210 → 144 →
+94 → 0). A target that is already wholly on screen asks for nothing, so Down from a card to its chip moved nothing. The
+detail band has no bottom margin, and nothing in R367 promised one: this is a new promise, not a restore.
+
+### FR-R367-4 — On a title page, the focused row's last line rests 48 dp above the bottom (TV)
+On the film page and the series page, in the TV layout, while anything in a row has focus, that row's **last line** ends
+at least 48 dp above the bottom of the screen: the chips under the episode cards, a cast member's role, a related
+title's caption. The rows are the episode row, the cast row and the related row.
+
+- **A card and the chip under it share one resting place.** Down from a card to its chip, and Up back, move the
+  highlight and not the page.
+- **One request per focus move** (FR-R367-1 holds). The focused tile's own request is restated by its row with its
+  bottom stretched to 48 dp under the row's last line (`rowRequestAboveBottomEdge`, `Modifier.restsAboveTvBottomEdge`);
+  nothing is asked beside it, so there is nothing for it to disagree with.
+- **The top wins.** The request keeps the target's top and the rule still never pushes a top above the 84 dp inset, so
+  if a row ever does not fit between the bar and the edge, it is the bottom edge that gives way.
+- **What moves that did not:** on a series with season pills, Down from a pill to a card now scrolls the page by
+  40–60 dp so the chips clear the edge; the pills stay on screen above the cards. A row reached from above rests up to
+  48 dp higher than before.
+- **Unchanged:** `edgeBandScrollDistance` and every band's numbers, so acceptance 3 and
+  `identicalToTodayWhereTodayHadARestingPoint` stand as written; the hero's buttons (Play rests where it did); the
+  sideways scroll inside a row; the phone and desktop layouts; Home, collection pages and Discover.
+- **Not covered: Discover → Request.** Its bottom row's captions sit at the edge on the Stue TV too, but that is the
+  framing accepted under *Owner decisions* above (the focused row fills the area under the tabs; the header doesn't
+  slide away). A 48 dp edge there reopens that decision, so it is raised on its own task and not changed here.
+- **Test:** `EdgeBandScrollDistanceTest.aTitlePageRowRestsWithItsLastLineClearOfTheBottomEdge` (pure): for the four
+  targets of the page (a card, its chip, a cast face, a poster) at 540 and 600 dp and densities 1 and 2, every offset
+  the rule calls rest has the row's last line 48 dp clear and the top under the bar, the rule never scrolls down a row
+  that is already clear, one step from any start is a resting place (FR-R367-3), and after a card's reveal its chip asks
+  for nothing. `TitlePageBottomEdgeTest` (Robolectric `w960dp-h540dp`, clock paused, each stop read twice 2 s apart and
+  identical): a one-season series, a series with season pills and a film, walked with Down — the chip under the focused
+  card, the focused chip, the cast member's role and the related title's caption each end at least 48 dp above the
+  bottom; card → chip → card does not move the page; the season pills are still on screen beside the cards. All three
+  cases fail with the modifier off (the chip and the cast face end on or under the edge).
+- **Measured in Robolectric** (dp above the bottom, before → after): the chip under a focused card 8–17 → 52–63; a
+  focused cast face's role 0–2 → 50–71; a focused related title 8 → 56–58. The spread is the last frame's overshoot.
+- **Device only** (a 960 × 540 dp Android TV): a series page and a film page walked with Down to the bottom and Up
+  again — the highlighted chip's ring, the role lines and the captions are inside the safe edge with real font metrics,
+  nothing bounces, and Play is where it was on arrival. The phone and a desktop window: both pages scroll as before.
