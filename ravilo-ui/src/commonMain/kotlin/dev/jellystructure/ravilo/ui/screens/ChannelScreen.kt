@@ -236,6 +236,9 @@ fun ChannelScreen(
                     val hasHero = s.feed.heroes.isNotEmpty()
                     val nonEmpty = s.feed.rows.filter { it.items.isNotEmpty() }
                     if (!hasHero && nonEmpty.isEmpty()) {
+                        // DEB-9888 (FR-2) — nothing here can take focus, so the bar keeps it: the loading bar that held it
+                        // has just left the composition, and this page's own bar is the only thing a key can reach.
+                        LaunchedEffect(Unit) { channelBarFR.requestFocusAwaiting(maxFrames = 5) }
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(str("browse.empty_channel"), color = colors.textSecondary, fontSize = 16.sp)
                         }
@@ -276,11 +279,13 @@ fun ChannelScreen(
                             }
                             // R137: else focus the bar when scrolled (fixed overlay; doesn't disturb scroll), hero at top.
                             val wasScrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-                            // DEB-1745 (FR-R328-5) — a computer's AppBar is the toolbar and never attaches the bar's requester, so a
-                            // collection without a hero used to open with nothing focused: no ring, arrows and Esc unheard. The
-                            // first tile, then a native move, is the entry that exists on every layout.
-                            val landed = if (hasHero && !wasScrolled) heroFR.requestFocusAwaiting(maxFrames = 5) else channelBarFR.tryRequestFocus()
-                            if (!landed && !firstTileFR.requestFocusAwaiting()) focusManager.moveFocus(FocusDirection.Down)
+                            // DEB-9888 (FR-1) — at the top with no hero, the first title: no tab is current on a collection's
+                            // page, so the bar's entry is the Home tab, and the page opened looking like Home with a Down owed
+                            // before anything could be picked.
+                            // DEB-1745 (FR-R328-5) — a computer's AppBar is the toolbar and never attaches the bar's requester, so
+                            // the first tile, then the bar, then a native move, is the entry that exists on every layout.
+                            val landed = if (wasScrolled) channelBarFR.tryRequestFocus() else hasHero && heroFR.requestFocusAwaiting(maxFrames = 5)
+                            if (!landed && !firstTileFR.requestFocusAwaiting() && !channelBarFR.tryRequestFocus()) focusManager.moveFocus(FocusDirection.Down)
                         }
 
                         @Suppress("OPT_IN_USAGE")
