@@ -424,9 +424,9 @@ Three controls of the guide tune a channel: a channel's name, *Watch live* in a 
 
 The scroll, the time and the chip come back on every layout. The highlight is the D-pad's and the keyboard's part.
 
-The cell that Back returns to keeps its other job: when it is the on-now cell, Right from that channel's name still
-lands on it ([`tv-guide-right-from-channel.md`](tv-guide-right-from-channel.md) FR-1). Before this, the cell that
-opened the details gave up its on-now requester, and Right from its channel's name did nothing.
+The cell that Back returns to keeps its other jobs. Right from that channel's name still lands on it
+([`tv-guide-right-from-channel.md`](tv-guide-right-from-channel.md) FR-3), and channel 1's on-now cell still takes a
+Down pressed while the guide loads (FR-2).
 
 ### Acceptance (FR-15)
 

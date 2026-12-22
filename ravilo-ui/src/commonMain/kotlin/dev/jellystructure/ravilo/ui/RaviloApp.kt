@@ -2978,7 +2978,10 @@ fun RaviloApp(
                         ))
                     },
                     onLiveTvChannelSelect = { ch -> push(Dest.LiveTv(ch.channelId, dest.displayName)) },
-                    onOpenLiveTvGuide = { push(Dest.LiveTvGuide(dest.displayName)) },
+                    onOpenLiveTvGuide = {
+                        storeRegistry.remove("guide:${dest.displayName}")   // DEB-10005 (FR-15) — a new visit, not a return
+                        push(Dest.LiveTvGuide(dest.displayName))
+                    },
                 )
             }
 
@@ -3626,7 +3629,8 @@ fun RaviloApp(
             }
 
             is Dest.LiveTvGuide -> {
-                val store = remember { LiveTvGuideStore(apiClient) }
+                // DEB-10005 (FR-15) — kept while a channel tuned from the guide plays, so Back finds the guide where it was left.
+                val store = keptStore("guide:${dest.displayName}") { LiveTvGuideStore(apiClient) }
                 LiveTvGuideScreen(
                     store = store,
                     displayName = dest.displayName,

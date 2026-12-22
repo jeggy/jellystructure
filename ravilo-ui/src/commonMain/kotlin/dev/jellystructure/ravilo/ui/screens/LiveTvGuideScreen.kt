@@ -147,6 +147,12 @@ private sealed class GuideCell {
  */
 private data class GuideViewport(val minutes: Float, val animate: Boolean)
 
+// DEB-10005 (FR-15) — the key of each control Back can return to: a programme's cell (FR-1), a channel's name, a
+// guide-less station's Live radio block.
+private fun guideCellKey(p: LiveTvGuideProgram): String = "${p.channelId}-${p.startMs}"
+private fun guideChannelKey(channelId: String): String = "ch:$channelId"
+private fun guideLiveBlockKey(channelId: String): String = "live:$channelId"
+
 private fun buildGuideCells(programs: List<LiveTvGuideProgram>, originMs: Long): List<GuideCell> = buildList {
     var cursor = originMs
     for (p in programs) {
@@ -185,10 +191,13 @@ fun LiveTvGuideScreen(
     onSearch: () -> Unit = {},
 ) {
     val colors = RaviloTheme.colors
+    // DEB-10005 (FR-15) — the place a channel was tuned from, when this page is built again on Back from the player.
+    // The guide is then drawn as it was left and is not loaded again. Any other arrival loads, as it always did, and
+    // says so before the first frame: the store is kept by the app, so it may still hold the guide of an earlier visit.
+    val back = remember { store.takePlace().also { if (it == null) store.load() } }
     val state by store.state.collectAsState()
-    LaunchedEffect(Unit) { store.load() }
 
-    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by remember { mutableStateOf(back?.category) }
     val navItems = raviloNavItems()
     val navBarFR = remember { FocusRequester() }
     // Hoisted out of the Loaded branch (unlike most of its other state) so the details overlay below
@@ -197,8 +206,24 @@ fun LiveTvGuideScreen(
     val firstChannelFR = remember { FocusRequester() }
     var selectedProgram by remember { mutableStateOf<Pair<LiveTvChannel, LiveTvGuideProgram>?>(null) }
     // DEB-9834 (FR-1) — the one cell that opened the details carries this requester, so Back returns to it, not to channel 1.
-    val openedCellFR = remember { FocusRequester() }
-    var openedCellKey by remember { mutableStateOf<String?>(null) }
+    // DEB-10005 (FR-15) — after Back from the player it is the control that tuned: that cell, a channel's name or a Live radio block.
+    val returnFR = remember { FocusRequester() }
+    var returnKey by remember { mutableStateOf(back?.control) }
+    val rowsState = rememberLazyListState(back?.rows?.index ?: 0, back?.rows?.offset ?: 0)
+    var viewport by remember { mutableStateOf(GuideViewport(back?.viewportMinutes ?: 0f, animate = false)) }
+    val keepViewport = remember { booleanArrayOf(back != null) }
+    val returnFocus = remember { booleanArrayOf(back != null) }
+    // Back puts the highlight on a control the viewer already had it on. The grid was left showing it, so that focus
+    // moves nothing (FR-1: "the guide does not scroll"); a cell wider than the window would otherwise slide to its end.
+    val returning = remember { booleanArrayOf(false) }
+    suspend fun focusReturnControl(maxFrames: Int = 30): Boolean {
+        returning[0] = true
+        try { return returnFR.requestFocusAwaiting(maxFrames) } finally { returning[0] = false }
+    }
+    fun tune(channel: LiveTvChannel, control: String) {
+        store.leaveAt(GuidePlace(control, selectedCategory, ListScroll(rowsState.firstVisibleItemIndex, rowsState.firstVisibleItemScrollOffset), viewport.minutes))
+        onTuneChannel(channel)
+    }
     // DEB-9834 (FR-2) — channel 1's on-now cell, and a Down pressed on the bar while the guide still loads.
     val firstNowCellFR = remember { FocusRequester() }
     var downWhileLoading by remember { mutableStateOf(false) }
@@ -211,7 +236,8 @@ fun LiveTvGuideScreen(
 
     // Give the bar initial focus so Back works even during Loading/Error (matches ChannelScreen);
     // the Loaded branch below re-routes focus onto the first channel row once data is in.
-    LaunchedEffect(Unit) { runCatching { navBarFR.requestFocus() } }
+    // DEB-10005 (FR-15) — not on a return: the rows are there on the first frame, and the ring would blink on the bar.
+    LaunchedEffect(Unit) { if (back == null) runCatching { navBarFR.requestFocus() } }
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background).dpadFocusable(onBack = onBack)) {
         // DEB-2349 (FR-5) — the guide (or the error) fades in once over the spinner; the app bar and the details overlay do not.
@@ -259,7 +285,6 @@ fun LiveTvGuideScreen(
                     val guideOriginMs = remember(s.programs) { s.programs.minOfOrNull { it.startMs } ?: nowMs }
                     val maxEndMs = remember(s.programs) { s.programs.maxOfOrNull { it.endMs } ?: (guideOriginMs + 3_600_000L) }
                     val maxViewportMinutes = remember(guideOriginMs, maxEndMs) { ((maxEndMs - guideOriginMs) / 60_000f).coerceAtLeast(0f) }
-                    var viewport by remember { mutableStateOf(GuideViewport(0f, animate = false)) }
                     val sharedScrollableState = rememberScrollableState { delta ->
                         viewport = GuideViewport(
                             (viewport.minutes - delta / PX_PER_MINUTE).coerceIn(0f, maxViewportMinutes),
@@ -297,6 +322,7 @@ fun LiveTvGuideScreen(
                             .coerceAtLeast(0f) / PX_PER_MINUTE
                     }
                     fun onCellFocused(startMinutes: Float, endMinutes: Float) {
+                        if (returning[0]) return   // DEB-10005 — Back to a cell: the grid stays as it was left
                         val visibleStart = viewport.minutes
                         val visibleEnd = visibleStart + viewportWidthMinutes
                         val newStart = when {
@@ -319,6 +345,8 @@ fun LiveTvGuideScreen(
                         maxOf(oldest, nowMs - 3_600_000L)
                     }
                     LaunchedEffect(guideOriginMs, oldestActiveStartMs) {
+                        // DEB-10005 (FR-15) — a return keeps the time the grid was left at; this first run is spent on it.
+                        if (keepViewport[0]) { keepViewport[0] = false; return@LaunchedEffect }
                         viewport = GuideViewport(
                             ((oldestActiveStartMs - guideOriginMs) / 60_000f - 10f).coerceAtLeast(0f),
                             animate = false,
@@ -331,6 +359,16 @@ fun LiveTvGuideScreen(
                     // all silently swallowed. Land on the first channel's row like BrowseScreen's firstCellFR.
                     LaunchedEffect(visibleChannels.isNotEmpty()) {
                         if (visibleChannels.isNotEmpty()) {
+                            // DEB-10005 (FR-15) — Back from the player: the highlight goes to the control that tuned, once.
+                            // If it cannot take it, the first channel's name does, and the list goes to the top to have
+                            // that row; the bar is the last resort, since it was not given focus on this arrival.
+                            if (returnFocus[0]) {
+                                returnFocus[0] = false
+                                if (focusReturnControl()) return@LaunchedEffect
+                                rowsState.scrollToItem(0)
+                                if (!firstChannelFR.requestFocusAwaiting()) runCatching { navBarFR.requestFocus() }
+                                return@LaunchedEffect
+                            }
                             // DEB-9834 (FR-2) — a Down pressed during the load lands on channel 1's on-now cell, as it
                             // would have with the rows there; without one, arrival puts focus where it always did.
                             val landed = downWhileLoading && firstNowCellFR.requestFocusAwaiting()
@@ -372,6 +410,7 @@ fun LiveTvGuideScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         LazyColumn(
+                            state = rowsState,
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 60.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -383,13 +422,13 @@ fun LiveTvGuideScreen(
                                     guideOriginMs = guideOriginMs,
                                     viewport = { viewport },
                                     scrollableState = sharedScrollableState,
-                                    onTune = { onTuneChannel(ch) },
+                                    onTune = { control -> tune(ch, control) },
                                     onCellFocused = ::onCellFocused,
-                                    onProgramSelect = { p -> openedCellKey = "${p.channelId}-${p.startMs}"; selectedProgram = ch to p },
+                                    onProgramSelect = { p -> returnKey = guideCellKey(p); selectedProgram = ch to p },
                                     channelFocusRequester = if (index == 0) firstChannelFR else null,
                                     nowCellFocusRequester = if (index == 0) firstNowCellFR else null,
-                                    openedCellKey = openedCellKey,
-                                    openedCellFocusRequester = openedCellFR,
+                                    returnKey = returnKey,
+                                    returnFocusRequester = returnFR,
                                     colWidthDp = colWidthDp,
                                     edgeDp = edgeDp,
                                     tv = tv,
@@ -426,14 +465,14 @@ fun LiveTvGuideScreen(
                 program = program,
                 onWatchLive = {
                     selectedProgram = null
-                    onTuneChannel(channel)
+                    tune(channel, returnKey ?: guideChannelKey(channel.channelId))   // DEB-10005 (FR-15) — Back returns to the cell that opened the details
                 },
                 onDismiss = {
                     selectedProgram = null
                     // DEB-9834 (FR-1) — back to the cell that opened the details (only that cell carries the
                     // requester, so no per-lazy-item requester exists); the first channel row is the fallback
                     // when that cell is gone.
-                    scope.launch { if (!openedCellFR.requestFocusAwaiting(maxFrames = 5)) runCatching { firstChannelFR.requestFocus() } }
+                    scope.launch { if (!focusReturnControl(maxFrames = 5)) runCatching { firstChannelFR.requestFocus() } }
                 },
             )
         }
@@ -545,13 +584,13 @@ private fun GuideChannelRow(
     guideOriginMs: Long,
     viewport: () -> GuideViewport,
     scrollableState: ScrollableState,
-    onTune: () -> Unit,
+    onTune: (control: String) -> Unit,
     onCellFocused: (Float, Float) -> Unit,
     onProgramSelect: (LiveTvGuideProgram) -> Unit,
     channelFocusRequester: FocusRequester? = null,
     nowCellFocusRequester: FocusRequester? = null,
-    openedCellKey: String? = null,
-    openedCellFocusRequester: FocusRequester? = null,
+    returnKey: String? = null,
+    returnFocusRequester: FocusRequester? = null,
     colWidthDp: Float = CHANNEL_COL_WIDTH_DP.toFloat(),
     edgeDp: Float = 0f,
     tv: Boolean = false,
@@ -569,6 +608,9 @@ private fun GuideChannelRow(
     val rightFR = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     var rightPending by remember { mutableStateOf<Job?>(null) }
+    // DEB-9834 (FR-1) / DEB-10005 (FR-15) — the one control Back returns to carries the return requester beside its own.
+    fun Modifier.returnsHere(control: String): Modifier =
+        if (returnFocusRequester != null && control == returnKey) focusRequester(returnFocusRequester) else this
     Row(modifier = Modifier.fillMaxWidth().height(78.dp), verticalAlignment = Alignment.CenterVertically) {
         // Sticky-ish channel column (not a true pinned-column grid — see the R177 status note on scope).
         // Its own focus target, independent of the program cells below — selecting it tunes this
@@ -580,9 +622,10 @@ private fun GuideChannelRow(
                 // DEB-9897 — the on-now cells are accentDim; a focused channel is a ring on a lifted fill, never the same purple.
                 .background(if (chFocused) colors.surfaceVariant else colors.surface, RoundedCornerShape(6.dp))
                 .focusRing(chFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
+                .returnsHere(guideChannelKey(channel.channelId))
                 .dpadFocusable(
                     focusRequester = channelFocusRequester,
-                    onFocused = { chFocused = true }, onBlurred = { chFocused = false; rightPending?.cancel() }, onSelect = onTune,
+                    onFocused = { chFocused = true }, onBlurred = { chFocused = false; rightPending?.cancel() }, onSelect = { onTune(guideChannelKey(channel.channelId)) },
                     onRight = {
                         if (!rightFR.tryRequestFocus()) rightTarget?.let { t ->
                             // Not drawn — the guide was moved away from it, or it is hours ahead: show it, then take it.
@@ -633,7 +676,8 @@ private fun GuideChannelRow(
                     .background(colors.accentDim, RoundedCornerShape(6.dp))
                     .focusRing(bFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
                     .focusRequester(rightFR)
-                    .dpadFocusable(onFocused = { bFocused = true }, onBlurred = { bFocused = false }, onSelect = onTune)
+                    .returnsHere(guideLiveBlockKey(channel.channelId))
+                    .dpadFocusable(onFocused = { bFocused = true }, onBlurred = { bFocused = false }, onSelect = { onTune(guideLiveBlockKey(channel.channelId)) })
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -759,12 +803,9 @@ private fun GuideChannelRow(
                             .background(if (isNow) colors.accentDim else colors.surfaceVariant, RoundedCornerShape(6.dp))
                             .focusRing(pFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
                             .then(if (p.startMs == rightTarget?.startMs) Modifier.focusRequester(rightFR) else Modifier)
+                            .returnsHere(guideCellKey(p))
                             .dpadFocusable(
-                                focusRequester = when {
-                                    openedCellKey != null && "${p.channelId}-${p.startMs}" == openedCellKey -> openedCellFocusRequester
-                                    isNow -> nowFR
-                                    else -> null
-                                },
+                                focusRequester = if (isNow) nowFR else null,
                                 onFocused = { pFocused = true; onCellFocused(startMinutes, endMinutes) },
                                 onBlurred = { pFocused = false },
                                 onSelect = { onProgramSelect(p) },
