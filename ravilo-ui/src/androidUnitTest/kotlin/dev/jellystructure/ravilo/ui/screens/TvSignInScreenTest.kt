@@ -42,10 +42,12 @@ class TvSignInScreenTest {
 
     private var backed = 0
     private var passwordFormShown = false
+    private lateinit var host: android.view.View
 
     private fun render(api: TvApiClient, onBack: (() -> Unit)? = null) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         rule.setContent {
+            host = androidx.compose.ui.platform.LocalView.current
             TvSignInScreen(apiClient = api, onSignedIn = {}, onBack = onBack) {
                 passwordFormShown = true
                 LoginScreen(store = LoginStore(api), onSignedIn = {})
@@ -60,6 +62,16 @@ class TvSignInScreenTest {
 
     private fun press(key: Key) {
         rule.onRoot().performKeyInput { pressKey(key) }
+        rule.waitForIdle()
+    }
+
+    private val activity get() = host.context as android.app.Activity
+
+    /** The remote's Back as the set sends it: down and up through the Activity, so a press nobody in the app takes closes it. */
+    private fun remoteBack() {
+        for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+            rule.runOnUiThread { activity.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_BACK)) }
+        }
         rule.waitForIdle()
     }
 
@@ -182,13 +194,35 @@ class TvSignInScreenTest {
         assertEquals(1, backed)
     }
 
+    // ─── DEB-9965 (FR-7) — with nothing beneath the code screen, Back is the system's on the first press ──
+
     @Test
-    fun `Back on a code screen with nothing to go back to puts the highlight back on the password button`() {
+    fun `Back on a code screen with nothing beneath it leaves the app on the first press`() {
         render(client(codeBody("https://ravilo.example.net/tv?c=K7P4QX")))
         rule.onNodeWithTag(TvSignInTags.PASSWORD).assertIsFocused()
-        // The system clears focus on Back; the screen puts it back once the key is up (DEB-9889).
-        press(Key.Back)
+        assertEquals(false, activity.isFinishing)
+        remoteBack()
+        assertEquals(true, activity.isFinishing)
+        // Nothing took the highlight on the way out (DEB-9889).
         rule.onNodeWithTag(TvSignInTags.PASSWORD).assertIsFocused()
+    }
+
+    @Test
+    fun `Back from Retry with nothing beneath the screen leaves the app on the first press`() {
+        render(fakeTvApiClient { null })
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagCount(TvSignInTags.RETRY) > 0 }
+        rule.onNodeWithTag(TvSignInTags.RETRY).assertIsFocused()
+        remoteBack()
+        assertEquals(true, activity.isFinishing)
+    }
+
+    @Test
+    fun `Add user with the password button - Back goes to the profiles once and the app stays`() {
+        render(client(codeBody("https://ravilo.example.net/tv?c=K7P4QX")), onBack = { backed++ })
+        rule.onNodeWithTag(TvSignInTags.PASSWORD).assertIsFocused()
+        remoteBack()
+        assertEquals(1, backed)
+        assertEquals(false, activity.isFinishing)
     }
 
     @Test

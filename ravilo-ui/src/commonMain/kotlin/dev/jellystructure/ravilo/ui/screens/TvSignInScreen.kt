@@ -130,7 +130,7 @@ fun TvSignInScreen(
     val unreachable = state is TvSignInState.Unreachable
     val codeOff = state is TvSignInState.CodeOff
     // Retry is the way out of an error; otherwise the password button is where focus starts and stays. With the server on single sign-on only there is no password button: Retry, Try again, or nothing.
-    val settleFocus: () -> Unit = {
+    LaunchedEffect(unreachable, codeOff, passwordSignIn, signedIn != null) {
         if (signedIn == null) when {
             codeOff -> requestFocusRetrying(scope, tryAgainFR)
             unreachable -> requestFocusRetrying(scope, retryFR)
@@ -139,17 +139,14 @@ fun TvSignInScreen(
             onBack != null -> requestFocusRetrying(scope, screenFR)
         }
     }
-    LaunchedEffect(unreachable, codeOff, passwordSignIn, signedIn != null) { settleFocus() }
     val back: (() -> Unit)? = onBack
     // On the preview pass of the screen, not on the buttons: with single sign-on only nothing on the code screen holds focus, and a bubbling handler on a button never sees Back then (DEB-7282, FR-6).
-    // With no screen to go back to, Back is the system's and it clears focus on the way: the highlight is put back so the arrows stay alive (DEB-9889).
-    val backKey = Modifier.onPreviewKeyEvent { ev ->
-        if (ev.key != Key.Back) false
-        else if (back == null) { if (ev.type == KeyEventType.KeyUp) settleFocus(); false }
-        else { if (ev.type == KeyEventType.KeyDown) back(); true }
-    }
+    // With no screen to go back to, Back is the system's and the screen is no focus target: Compose answers a Back nobody took by moving focus to the nearest focusable parent and keeping the key, so a focusable screen under the button cost a press and the highlight (DEB-9889), and putting the highlight back after it swallowed every Back (DEB-9965, FR-7).
+    val backKey = if (back == null) Modifier else Modifier.onPreviewKeyEvent { ev ->
+        if (ev.key == Key.Back) { if (ev.type == KeyEventType.KeyDown) back(); true } else false
+    }.focusRequester(screenFR).focusable()
 
-    Box(Modifier.fillMaxSize().then(backKey).focusRequester(screenFR).focusable().background(colors.background).testTag(TvSignInTags.SCREEN)) {
+    Box(Modifier.fillMaxSize().then(backKey).background(colors.background).testTag(TvSignInTags.SCREEN)) {
         // Vertical padding keeps the focus ring clear of the overscan a set may still crop (design report, defect 3).
         Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 28.dp)) {
             Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
