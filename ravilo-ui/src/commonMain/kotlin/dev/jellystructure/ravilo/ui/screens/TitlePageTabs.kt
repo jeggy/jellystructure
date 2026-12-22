@@ -151,7 +151,7 @@ internal class PanelAnchor {
 private fun Modifier.panelSurface(): Modifier {
     val colors = RaviloTheme.colors
     val shape = RoundedCornerShape(12.dp)
-    return this.clip(shape).background(colors.background).background(Color.White.copy(alpha = 0.07f))
+    return this.clip(shape).background(colors.background).background(colors.fg.copy(alpha = 0.07f))
         .border(1.dp, colors.fg.copy(alpha = 0.10f), shape)
 }
 

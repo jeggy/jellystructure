@@ -247,7 +247,7 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
                         ReservedBlock(96.dp, brush, RoundedCornerShape(7.dp)) { CertBadge(RatingBadge(region = "US", code = "PG", tier = 1)) }
                     }
                     Spacer(Modifier.height(10.dp))
-                    ReservedBlock(Dp.Unspecified, brush, RoundedCornerShape(6.dp)) { Text("0\n0", fontSize = 15.sp, maxLines = 2) }
+                    ReservedBlock(Dp.Unspecified, brush, RoundedCornerShape(6.dp)) { Column { Text("0", fontSize = 15.sp, maxLines = 1); Text("0", fontSize = 15.sp, maxLines = 1) } }   // the hero's two lines of synopsis
                 } else if (card != null && page != null) {
                     // DEB-6773 (FR-4) — the loaded page's text rows, each at its loaded height, so the title and year hold still.
                     DetailMetaFlow {

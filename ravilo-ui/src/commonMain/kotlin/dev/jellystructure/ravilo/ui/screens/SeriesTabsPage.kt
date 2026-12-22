@@ -626,7 +626,7 @@ internal fun ComingCardView(card: ComingCard) {
     Column(
         Modifier.testTag(TitleTabsTags.COMING).width(320.dp).heightIn(min = 180.dp).clip(RoundedCornerShape(12.dp))
             .border(1.dp, colors.fg.copy(alpha = 0.18f), RoundedCornerShape(12.dp)).background(colors.card)
-            .semantics(mergeDescendants = true) { contentDescription = "$`when`. $name" }.padding(18.dp),
+            .semantics(mergeDescendants = true) { contentDescription = listOf(`when`, name).joinToString(separator = SEPARATOR) }.padding(18.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(`when`, color = colors.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = Sora)
@@ -691,3 +691,6 @@ internal fun DetailsTab(
         }
     }
 }
+
+/** Between the two spoken parts of the *Coming* card (its date, then its episode): a pause, not prose. */
+private const val SEPARATOR = ". "
