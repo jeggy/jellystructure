@@ -600,6 +600,16 @@ fun SeededBrowseScreen(
             scrollThenFocus(store.facetBarState, 0, firstFacetFR) { focusGridTop(FocusDirection.Down) }
         }
     }
+    // DEB-10006 (FR-R280-3) — Down into the page from above it. A failed load has neither chips nor grid: its card's
+    // first button is the page, and with a filter bar promised the key went looking for a chip and ended nowhere.
+    val failureFR = remember { FocusRequester() }
+    val focusPageTop: () -> Unit = {
+        when {
+            state is SeededBrowseState.Error -> { runCatching { failureFR.requestFocus() } }
+            showFacetBar -> focusFacetBar()
+            else -> focusGridTop(FocusDirection.Down)
+        }
+    }
     // R267 (FR-R267-6) — on a handset there is no nav row in the AppBar to focus (the pages moved to
     // the bottom bar), so this request fell through to the first grid cell and drew a D-pad focus ring
     // around a poster on a touch screen. Found on the Pixel 9. Selection on a phone is never carried
@@ -690,7 +700,7 @@ fun SeededBrowseScreen(
                         PersonMoreButton(
                             moreFR, scale, onOpen = { bioOpen = true },
                             onUp = { requestFocusRetrying(scope, navBarFR) },
-                            onDown = { focusFacetBar.takeIf { showFacetBar }?.invoke() ?: focusGridTop(FocusDirection.Down) },
+                            onDown = focusPageTop,
                         )
                     }) else null,
                     minLineHeight = PERSON_LINE_HEIGHT * scale, leadScale = scale,
@@ -717,7 +727,7 @@ fun SeededBrowseScreen(
                         }
                     }
                     is SeededBrowseState.Error -> Box(Modifier.fillMaxWidth().weight(1f)) {
-                        LoadErrorState(s.kind, onRetry = { store.load() }, onBack = onBack)
+                        LoadErrorState(s.kind, onRetry = { store.load() }, onBack = onBack, primaryFocus = failureFR)
                     }
                     is SeededBrowseState.Loaded -> {
                         if (showFacetBar) {
@@ -811,7 +821,7 @@ fun SeededBrowseScreen(
             onDown = {
                 movedOffBar = true
                 // R362 (FR-R362-1) — always into the page: a visible chip, else the grid's first visible tile.
-                if (showFacetBar) focusFacetBar() else focusGridTop(FocusDirection.Down)
+                focusPageTop()
             },
             onProfile = onProfile,
             onSearch = onSearch,

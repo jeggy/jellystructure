@@ -199,6 +199,8 @@ fun LiveTvGuideScreen(
     // DEB-9834 (FR-2) — channel 1's on-now cell, and a Down pressed on the bar while the guide still loads.
     val firstNowCellFR = remember { FocusRequester() }
     var downWhileLoading by remember { mutableStateOf(false) }
+    // DEB-10006 (FR-R280-3) — the failure card's first button, so Down from the bar has the card to go back to.
+    val failureFR = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     val tv = LocalLayoutFamily.current == LayoutFamily.TV
     val edgeDp = raviloHPad.value
@@ -213,7 +215,7 @@ fun LiveTvGuideScreen(
         Box(Modifier.fillMaxSize().fadeInOnLoad(loading = state is LiveTvGuideState.Loading)) {
             when (val s = state) {
                 is LiveTvGuideState.Loading -> GuideLoadingRows()
-                is LiveTvGuideState.Error -> LoadErrorState(s.kind, onRetry = { store.load() }, onBack = onBack)
+                is LiveTvGuideState.Error -> LoadErrorState(s.kind, onRetry = { store.load() }, onBack = onBack, primaryFocus = failureFR)
                 is LiveTvGuideState.Loaded -> if (s.channels.isEmpty()) {
                     // DEB-9834 (FR-3) — an answer with no channel says so; a failed load stays LoadErrorState.
                     Column(modifier = Modifier.fillMaxSize().padding(top = 88.dp)) {
@@ -402,10 +404,14 @@ fun LiveTvGuideScreen(
             navFR = navBarFR,
             // DEB-4284 — Down from the bar goes back into the guide, onto the first channel row, as it does on
             // Movies, Series and Discover. No onDown left the key with nowhere to go: focus sat on the tab.
-            // Loading/Error have no grid, so the request throws and focus stays on the bar (Back still works).
+            // A guide with no channels has nothing to take it, so focus stays on the bar (Back still works).
             onDown = {
-                if (state is LiveTvGuideState.Loading) downWhileLoading = true   // DEB-9834 (FR-2) — kept until the rows arrive
-                else runCatching { firstChannelFR.requestFocus() }
+                when (state) {
+                    is LiveTvGuideState.Loading -> downWhileLoading = true   // DEB-9834 (FR-2) — kept until the rows arrive
+                    // DEB-10006 (FR-R280-3) — a failed load has no grid: its card is the page, and the key went nowhere.
+                    is LiveTvGuideState.Error -> runCatching { failureFR.requestFocus() }
+                    is LiveTvGuideState.Loaded -> runCatching { firstChannelFR.requestFocus() }
+                }
             },
             onProfile = onProfile,
             onSearch = onSearch,

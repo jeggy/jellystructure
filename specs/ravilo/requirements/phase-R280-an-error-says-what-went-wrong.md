@@ -10,10 +10,12 @@
 > common failure these routes produce — is unclassified**, so the one error every household will
 > actually meet renders "Something went wrong" behind a Retry that can never work, on the player too.
 
-## Status
+## Scope
 
-`✓ Built` — design-authored and built 2026-09-20 from R279's deferred finding. Not dev-reviewed.
-Shipped in **v1.34**.
+Design-authored and built 2026-09-20 from R279's deferred finding. It touches the classifier
+(`ravilo-ui/.../components/LoadError.kt`), the `Error` state of fifteen stores, the ten render sites
+that drew a store's message, the three string tables and `check_ravilo_strings.py`. Amended
+2026-12-22 (DEB-10006): the failure card stays in reach of the D-pad — at the end of this file.
 
 ### Build (2026-09-20)
 
@@ -31,10 +33,13 @@ Shipped in **v1.34**.
 - **FR-R280-3** — one `LoadErrorState`. Three call sites needed a way out that did not exist:
   `UpcomingDetailStore` loaded in `init` with no retry (extracted to `retry()`), `SettingsStore.load`
   was `private`, and `DiscoverDetailScreen`/`UpcomingDetailScreen` took no `onBack` (added, wired
-  from `RaviloApp`'s `pop()`).
+  from `RaviloApp`'s `pop()`). `LoadErrorState` is its own `@Composable` because of the release-only
+  ART `VerifyError` class of failure, which `scripts/verify-release-apk-on-art.sh` rules out in CI.
 - **FR-R280-5** — the kind → key mapping is `loadErrorTitleKey` / `loadErrorBodyKey` / 
   `loadErrorOffersRetry`, **pure and outside the composable**, so what an error screen says is
-  covered by a test instead of by looking at a screen.
+  covered by a test instead of by looking at a screen. `every_cause_has_a_real_sentence_in_every_language`
+  was **proved non-vacuous** by deleting `error.load.reauth.body` from `da.json` and watching it fail —
+  `t()` falls back to English per key, so an untranslated error screen is otherwise silent.
 - **FR-R280-6** — `RAW_MESSAGE` in `check_ravilo_strings.py`. Proved by planting `Text(s.message)` in
   `ChannelScreen`: it fails, naming file and line.
 
@@ -49,33 +54,6 @@ history is made of:
   TV that is the whole interaction. `LoadErrorState` now owns **both** focus requesters and hands the
   caller each one, wiring the primary's Down to the secondary itself — so a site with a second action
   cannot forget half the chain.
-
-### Verified, and not verified
-
-**Not verified on a device.** The build is ready for one whenever it is approved: v1.34's CI is green
-end to end and the release carries `ravilo-1.34-release.apk`, signed with the real upload keystore, so
-it installs over an existing TV app with `adb install -r -d` and the pairing intact (a locally built
-release APK no longer can — CI holds the key).
-
- Every claim below is from tests, CI or a local run — no TV or phone
-ran this build. What that leaves genuinely open is how the surface *looks* at 10 feet: line lengths
-in Danish and Faroese, whether the focused button reads as focused against each of the three skins,
-and whether `fillMaxSize()` inside `SettingsScreen`'s already-padded column crowds the heading.
-
-What **is** established:
-
-- `ci / android-release` green, which runs `scripts/verify-release-apk-on-art.sh` on an emulator —
-  so the release-only ART `VerifyError` class of failure (the reason `LoadErrorState` is its own
-  `@Composable`) is ruled out by CI rather than by argument.
-- The kind → sentence mapping, the Retry rule and the 401 classification are unit-tested, including
-  that every sentence is really translated in en/da/fo.
-- Every module compiles: `ravilo-android`, `ravilo-web`, `ravilo-cast`, `ravilo-screen`, plus the
-  three `ravilo-ui` targets.
-
-**Tests: 587 green** (backend + client), including five new in `LoadErrorStringsTest` and one new in
-`PlayerStartFailureClassificationTest` for the 401. `every_cause_has_a_real_sentence_in_every_language`
-was **proved non-vacuous** by deleting `error.load.reauth.body` from `da.json` and watching it fail —
-`t()` falls back to English per key, so an untranslated error screen is otherwise silent.
 
 ⚠ **One thing the spec claimed that was wrong:** it said ten render sites over thirteen stores. The
 render sites are ten; the stores are fifteen.
@@ -309,3 +287,38 @@ ask. Its own phase.
    own. It is in FR-R280-2's list because its `"Channel not found"` is the same invented English, but
    whether its screen adopts `LoadErrorState` or keeps its own presentation is a real choice, and this
    spec does not make it.
+
+## Amendment 2026-12-22 (DEB-10006) — the failure card stays in reach of the D-pad (FR-R280-3)
+
+**What was found.** On a TV the guide failed to load and drew its card with the ring on Retry, as
+FR-R280-3 says. Up took the ring to the bar — and Down from the bar did nothing, from a tab or from
+Search, so Retry could not be reached again and the page could only be left (DEB-9927's finding).
+FR-R280-3 promised that the card takes focus *when it appears*. It said nothing about getting back
+to it, and three pages aimed the bar's Down at something only a loaded page draws: the guide at its
+first channel row, a channel's page at nothing, and a wall with a filter bar — the Movies and Series
+tabs, Library, a See-all — at a filter chip.
+
+**FR-R280-3 gains one sentence.** On a page that draws the top bar over a failed load, the card's
+first button is the page: **Down from any of the bar's items — a tab, Search, the avatar — puts
+focus on that button**, whichever one the cause draws (Retry, Sign in or Back). A failed load is
+never a dead end, and it does not become one because the viewer looked at the bar.
+
+- Discover's bar goes to the selected tab first (FR-R350-5), so there the card is the second Down.
+  That is unchanged.
+- A page that draws no bar over a failed load — Home, a film's and a series' page, Coming Soon's
+  detail page, the request page — is unchanged: the card is all the D-pad can reach there.
+- While a page is still loading, Down from the bar is whatever that page's own spec says (the guide
+  keeps the press until its rows arrive, seven-small-tv-papercuts FR-2). This amendment is about
+  the failure card only.
+- A phone and a computer are unchanged: there is no D-pad to strand.
+
+**Acceptance 11.** With the backend unreachable, on the TV guide, a channel's page, the Movies tab,
+the Series tab, Library, a See-all wall and My List: Retry has the ring when the card appears; Up
+reaches the bar; Down from each tab, from Search and from the avatar puts the ring back on Retry.
+On Discover's Coming Soon, Networks and Request the same holds in two presses. When the backend is
+back, Retry loads the page.
+
+**Proof.** `FailureCardBarReturnTest` in `:ravilo-ui:desktopTest` renders each of those pages against
+a server that refuses the connection, on a TV's layout under the root's arrow rule, and presses the
+keys. The guide, a channel's page and the walls with a filter bar failed it before the fix; My List,
+a wall without a filter bar and Discover's three already held. A remote on a real TV is the QA row's.

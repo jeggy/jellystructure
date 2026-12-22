@@ -193,6 +193,8 @@ fun ChannelScreen(
     val channelBarFR = remember { FocusRequester() }
     val heroFR       = remember { FocusRequester() }
     val firstTileFR  = remember { FocusRequester() }
+    // DEB-10006 (FR-R280-3) — the failure card's first button, so Down from the bar has the card to go back to.
+    val failureFR    = remember { FocusRequester() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val barScrolled by remember { derivedStateOf {
         listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
@@ -231,6 +233,7 @@ fun ChannelScreen(
                     s.kind,
                     onRetry = { store.refresh() },
                     onBack = onBack,
+                    primaryFocus = failureFR,
                 )
                 is HomeState.Loaded -> {
                     val hasHero = s.feed.heroes.isNotEmpty()
@@ -407,7 +410,8 @@ fun ChannelScreen(
                 activeNav = -1,
                 onNavSelect = onNavSelect,
                 navFR = channelBarFR,
-                onDown = {},
+                // DEB-10006 (FR-R280-3) — the loading shell has nothing to take the key; the failure card has its button.
+                onDown = { if (storeState is HomeState.Error) runCatching { failureFR.requestFocus() } },
                 onProfile = onProfile,
                 onSearch = onSearch,
                 scrolled = false,
