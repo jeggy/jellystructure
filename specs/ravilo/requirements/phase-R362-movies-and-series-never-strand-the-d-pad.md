@@ -13,7 +13,8 @@ left the filtered grid is **R361**.
 
 **Amends:** R187 (the facet bar and popover), R350 FR-R350-9 (Up from the grid's first row). **Amended** 2026-10-26 by
 DEB-2448 (FR-R362-5: the move is smooth; the owner chose it on card `fc075123`), and its acceptance 8 bar
-recalibrated 2026-12-01 on DEB-5607's measurement.
+recalibrated 2026-12-01 on DEB-5607's measurement. **Amended** 2026-12-22 by DEB-10025 (FR-R362-7: where the ring goes
+when OK on Reset filters takes that control away).
 
 ## What was seen
 
@@ -326,3 +327,47 @@ the jump DEB-2573 removed. That is the level of the Pixel's Browse grid (1.25%) 
 
 The janky % of Ds and Df against R is reported as data, not as a bar. DEB-5607 passes the amended bar. The owner's
 choice on `fc075123` (Down glides, no jump) is unchanged; only the measurement that judges it changes.
+
+## Amendment 2026-12-22 (DEB-10025) — OK on Reset filters leaves the ring on the page
+
+> Found on `lab-tv` in the DEB-9953 TV batch (DEB-9939, leg 3), debug `1.83-176-gc99461e23`, 2 of 2. On Film with one
+> Genre value ticked: Right to *Nulstil filtre*, OK. The filter was cleared, the chip left the row, and the ring was on
+> *Hjem* in the top bar. A second OK would have left Film.
+
+Checked against `9ae3e244b`. Reset is in the row only while a filter is applied (R187 FR-RV-BROWSE1-4), so OK on it
+takes away the control that has focus. No FR says where focus goes then, and the screen gives it to its first control,
+the top bar's first tab. This is the fault R187 already fixed for a popover that closes (`SeededBrowseScreen.kt:561`),
+left in the one chip that removes itself. The empty grid's own *Reset filters* button (DEB-5837 FR-5) removes itself
+the same way and had the same fault: OK on it brought the titles back and put the ring on the top bar's first tab.
+
+**FR-R362-7 — OK on Reset filters never sends the ring to the top bar.** On Film, Serier and every seeded browse page.
+
+- **Reset in the filter row.** OK clears every filter, and the ring goes to the chip directly before Reset: the last
+  facet chip, the one Left from Reset reaches. It is the nearest control still in the row, so the ring moves one place
+  and the strip is not sent back to its start. The ring moves before the filters are cleared, so it is never drawn on
+  the top bar in between. In the TV layout that chip then rests between the strip's gutters, `raviloHPad` before Sort
+  (R187 FR-RV-BROWSE1-4a). It is also the row's last focused chip (FR-R362-1): Up and then Down comes back to it. If
+  that chip cannot take focus, Sort takes it.
+- **Reset on the empty grid.** OK clears every filter, the titles come back where the button was, and the ring goes to
+  the grid's first title, as on arrival (R257 FR-R257-1). If there is still no title, it goes into the filter row by
+  FR-R362-1's rule.
+- **A phone.** No focus is moved on a handset, where nothing is selected by focus (R267 FR-R267-6). A tap on either
+  Reset clears the filters as it does today.
+- **Unchanged:** what Reset clears, when Reset is in the row, Sort (not a filter, so not reset), FR-R362-1, FR-R362-2
+  and FR-R362-4, and the first bullet of DEB-5837 FR-5's TV rule (the empty grid's button takes focus when the grid is
+  empty).
+
+**Build.** Client only, `SeededBrowseScreen.kt`: the Reset chip's and the empty grid's button's `onSelect`. No wire
+change and no string.
+
+**Proof (CI).** `BrowseFocusTest` (`:ravilo-ui:testDebugUnitTest --tests '*BrowseFocusTest'`), new cases:
+1. Apply *Genre: Drama*, Right to *Reset filters*, OK: the count is back at 60, Reset is gone, the focused node is in
+   the filter row and is *Cast or crew*; Up, Down lands on it again; Right from it is Sort.
+2. The same in the 440 dp window, where the strip has scrolled to reach Reset: the chip the ring moved to starts at or
+   after the left gutter and ends `raviloHPad` before Sort.
+3. Two facets that no card has together, so the grid is empty: Down from the row lands on the empty grid's *Reset
+   filters*, OK: the count is back at 60 and the first title has the ring; Up from it reaches the filter row.
+
+**Proof on a TV.** CI reads where focus ends, not what is drawn on the way. On `lab-tv` (release build): the steps
+above on Film and on Serier, with a UI dump after OK (the focused node is the last chip, then the first title), and
+the ring is not seen on the top bar at any moment. That goes to the QA ticket.
