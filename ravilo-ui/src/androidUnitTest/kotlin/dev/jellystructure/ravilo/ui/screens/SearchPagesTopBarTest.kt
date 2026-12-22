@@ -16,8 +16,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
+import dev.jellystructure.shared.tv.MediaCard
+import dev.jellystructure.shared.tv.MediaKind
 import dev.jellystructure.shared.tv.SearchResults
 import dev.jellystructure.shared.tv.TvApiClient
 import io.ktor.client.HttpClient
@@ -38,6 +41,7 @@ import kotlin.test.assertTrue
 /**
  * DEB-9812 (search-pages-keep-the-top-bar.md) — the library Search page and the request search page draw the top bar every
  * other page draws (FR-1, FR-2), and on the TV layout Up from the field reaches the bar's Search, Down comes back (FR-3).
+ * DEB-9896 (FR-3, amended 2026-12-22) — Up from Clear reaches it too.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-television")
@@ -107,6 +111,32 @@ class SearchPagesTopBarTest {
         press(Key.DirectionLeft)
         press(Key.DirectionCenter)                    // a tab does what it does on every page
         assertEquals(listOf(3), tabs)
+    }
+
+    @Test fun `on the library Search page Up from Clear reaches the bar's Search and Down comes back to the field`() {
+        val cards = (1..12).map { i ->
+            MediaCard(id = "t$i", kind = MediaKind.MOVIE, title = "Stand-in $i", year = 2020, genre = null, rating = null,
+                posterUrl = null, backdropUrl = null)
+        }
+        val store = SearchStore { q -> SearchResults(q, cards) }
+        val clear = rule.onNodeWithTag(SearchTags.CLEAR, useUnmergedTree = true)
+        rule.setContent { SearchScreen(store = store, onBack = {}, onItemSelect = {}, topBar = bar) }
+        rule.waitForIdle()
+        press(Key.DirectionCenter)                    // R350 — OK on the field is what lets it take text
+        field.performTextInput("Stand")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Stand-in 1"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        press(Key.DirectionDown)                      // to the results and back: on the field, no longer editing
+        press(Key.DirectionUp)
+        field.assertIsFocused()
+        press(Key.DirectionRight)                     // R365 — Clear is Right of the field
+        clear.assertIsFocused()
+        press(Key.DirectionUp)
+        clear.assertIsNotFocused()
+        press(Key.DirectionLeft)                      // Left from the bar's Search is the last tab: Up landed on Search
+        tabFocused("Discover")
+        press(Key.DirectionDown)
+        field.assertIsFocused()                       // Down from the bar is the field's, never Clear's
     }
 
     @Test fun `the request search page draws the TV bar, Up reaches its Search and OK there opens the library Search`() {
