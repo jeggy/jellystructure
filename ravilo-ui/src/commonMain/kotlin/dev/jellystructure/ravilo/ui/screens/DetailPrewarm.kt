@@ -1,6 +1,5 @@
 package dev.jellystructure.ravilo.ui.screens
 
-import dev.jellystructure.shared.tv.PrewarmRequest
 import dev.jellystructure.shared.tv.TvApiClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +23,11 @@ import kotlin.concurrent.Volatile
  *
  * Nothing here is awaited by anything the viewer waits on, and nothing is shown.
  */
-class DetailPrewarm(private val api: TvApiClient) {
+class DetailPrewarm(
+    private val api: TvApiClient,
+    /** DEB-10059 (FR-4) — Night sound as Play's start will send it, so the play adopts this job (FR-6: one made with the other value never is). */
+    private val nightSound: () -> Boolean = { NightSound.forRequest() },
+) {
     /** Runs while the page shows [itemId] as Play's target; cancel it (leave the composition) to leave. */
     suspend fun dwell(itemId: String, seriesId: String? = null) {
         var warmed = false
@@ -38,8 +41,7 @@ class DetailPrewarm(private val api: TvApiClient) {
             // encode, not this phone's (the server uses the receiver's own capabilities and record).
             val castTo = dev.jellystructure.ravilo.ui.seams.CastTargetHint.castDeviceId
             castDeviceId = castTo
-            val req = PrewarmRequest(itemId, currentClientCapabilities(),
-                audioLanguage = remembered?.audioLanguage, audioVariant = remembered?.audioVariant, castDeviceId = castTo)
+            val req = prewarmRequest(itemId, currentClientCapabilities(), remembered, castTo, nightSound())
             while (true) {
                 val r = api.prewarmPlayback(req) ?: return   // an older server, or a failure: nothing to keep warm
                 if (r.status != "warm") return               // direct play, or the server won't warm it

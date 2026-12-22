@@ -279,8 +279,21 @@ class PlayerStore(
      * with no viewer in mind (a test, a local play): the active profile answers, as before.
      */
     val viewerUserId: String? = null,
+    /**
+     * DEB-10059 (FR-4) — Night sound's value at the moment of each request: every start, restream (an audio pick, a subtitle burn-in or
+     * un-burn, a picture version, a replacement, a hand-over, *not our encoder*) and prepare carries it, so no restream can switch it off
+     * mid-film. True only on the Android TV with the switch on and a server that announced it ([NightSound]); a test hands its own.
+     */
+    private val nightSound: () -> Boolean = { NightSound.forRequest() },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** DEB-10059 (FR-4) — the one door every restream of this store goes through, so each carries [nightSound] as it is now. */
+    private suspend fun askRestream(
+        itemId: String, subtitleStreamIndex: Int, positionMs: Long, audioStreamIndex: Int?, mediaSourceId: String?,
+        notOurEncoder: Boolean = false, belowBandwidthBps: Long? = null, handoverAtMs: Long? = null, capabilities: ClientCapabilities? = lastCapabilities,
+    ): StreamTicket = apiClient.restream(itemId, subtitleStreamIndex, positionMs, capabilities, audioStreamIndex, mediaSourceId,
+        notOurEncoder = notOurEncoder, belowBandwidthBps = belowBandwidthBps, handoverAtMs = handoverAtMs, nightSound = nightSound())
 
     /** DEB-8494 (FR-3) — the speaker's copy of this film's sound for the picked track; null for a play from a download, from an older server, and on any failure (the TV's own sound then). */
     suspend fun soundStream(itemId: String, audioStreamIndex: Int?): dev.jellystructure.shared.tv.SoundStream? =
@@ -468,7 +481,7 @@ class PlayerStore(
                     val startAt = startPositionMs ?: (if (startOver || shuffle) 0L else null)
                     // R376 (FR-R376-3, owner 2026-10-08) — a multi-audio file starts as direct play too; only an audio
                     // pick the player cannot make inside the file moves the item to HLS ([restreamWithSub]).
-                    val ticket = apiClient.startPlayback(itemId = itemId, capabilities = capabilities, startPositionMs = startAt, audioLanguage = audioLanguage, audioVariant = audioVariant, shuffle = shuffle, startOver = startOver)
+                    val ticket = apiClient.startPlayback(itemId = itemId, capabilities = capabilities, startPositionMs = startAt, audioLanguage = audioLanguage, audioVariant = audioVariant, shuffle = shuffle, startOver = startOver, nightSound = nightSound())
                     qoeLinkKind = link.kind
                     qoeLinkMbps = link.mbps
                     ticket
@@ -567,7 +580,7 @@ class PlayerStore(
         if (local != null) return   // DEB-4072 — the next downloaded episode is on the phone already; nothing to prefetch
         val caps = lastCapabilities ?: return
         scope.launch {
-            val prepared = apiClient.preparePlayback(nextItemId, caps) ?: return@launch
+            val prepared = apiClient.preparePlayback(nextItemId, caps, nightSound = nightSound()) ?: return@launch
             if (prepared.directPlay) dev.jellystructure.ravilo.ui.seams.NextPrefetch.prefetch(prepared)
         }
     }
@@ -623,7 +636,7 @@ class PlayerStore(
         restreamJob = scope.launch {
             _state.value = PlayerSessionState.Loading()
             _state.value = runCatching {
-                PlayerSessionState.Ready(apiClient.restream(itemId, subtitleStreamIndex, positionMs, lastCapabilities, audioStreamIndex, mediaSourceId,
+                PlayerSessionState.Ready(askRestream(itemId, subtitleStreamIndex, positionMs, audioStreamIndex, mediaSourceId,
                     notOurEncoder = itemId == notOursFor, belowBandwidthBps = belowBandwidthBps).onThisServer())
             }.getOrElse {
                 val f = classifyLoadFailure(it)
@@ -674,7 +687,7 @@ class PlayerStore(
             var warmedLower: Long? = null
             var warmed: Long? = null
             val got = attempt {
-                val t = apiClient.restream(itemId, subtitleStreamIndex, askedAtPosition, lastCapabilities, audioStreamIndex, mediaSourceId,
+                val t = askRestream(itemId, subtitleStreamIndex, askedAtPosition, audioStreamIndex, mediaSourceId,
                     notOurEncoder = itemId == notOursFor, belowBandwidthBps = belowBandwidthBps, handoverAtMs = at.takeIf { it > askedAtPosition })
                 val landed = if (t.directPlay) null else t.resolvedOnThisServer().hlsUrl?.let { warmReplacement(it, t.startVariantBps, at) }
                 warmed = landed
@@ -1256,7 +1269,7 @@ class PlayerStore(
             var got: Result<StreamTicket>
             while (true) {
                 got = attempt {
-                    val r = apiClient.restream(item, t.burnedSubtitleIndex ?: -1, w.positionMs, caps, audio, currentMediaSourceId, handoverAtMs = d.atMs)
+                    val r = askRestream(item, t.burnedSubtitleIndex ?: -1, w.positionMs, audio, currentMediaSourceId, handoverAtMs = d.atMs, capabilities = caps)
                     val landed = if (!r.directPlay && unseenReplacements) r.resolvedOnThisServer().hlsUrl?.let { warmReplacement(it, r.startVariantBps, d.atMs) } else null
                     p.warmed = landed
                     p.warmedLower = r.warmedBelowStart(landed)

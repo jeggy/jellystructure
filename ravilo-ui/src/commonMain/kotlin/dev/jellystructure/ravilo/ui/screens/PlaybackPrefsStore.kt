@@ -22,4 +22,11 @@ expect object PlaybackPrefsStore {
 
     /** Called when a profile is removed/unpaired — hook into `MultiTokenStore.remove`/`clear` call sites. */
     fun clearProfile(profileId: String)
+
+    /**
+     * DEB-10059 (FR-2) — the TV's Night sound switch: one value for the device, not per profile (it is about the room), never cleared by
+     * [clearProfile] and never sent anywhere but as a stream request's `night_sound`. False until it is first set.
+     */
+    fun nightSound(): Boolean
+    fun setNightSound(on: Boolean)
 }

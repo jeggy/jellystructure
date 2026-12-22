@@ -2343,6 +2343,12 @@ fun RaviloApp(
             if (isTvPlatform && castAppId != null) dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.setCapable(
                 dev.jellystructure.shared.tv.SERVER_FEATURE_SPEAKER_SOUND in apiClient.serverFeatures())
         }
+        // DEB-10059 (FR-1, FR-3) — the TV shows Night sound, and sends it, only where the server announced `night_sound`: read once the config has
+        // answered (the server is there), and again for another server.
+        LaunchedEffect(apiClient, configAnswered) {
+            if (isTvPlatform && configAnswered) dev.jellystructure.ravilo.ui.screens.NightSound.setServed(
+                dev.jellystructure.shared.tv.SERVER_FEATURE_NIGHT_SOUND in apiClient.serverFeatures())
+        }
         // R371 (review item 5) — while this app holds a music cast, the group's rooms and their levels, on change (polled:
         // MediaRouter2 says nothing when a member's level moves on the speaker itself).
         LaunchedEffect(Unit) {

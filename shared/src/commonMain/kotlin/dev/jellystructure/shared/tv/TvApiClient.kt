@@ -465,10 +465,11 @@ class TvApiClient(
 
     // ─── Playback ────────────────────────────────────────────────────────────
 
-    suspend fun startPlayback(itemId: String, capabilities: ClientCapabilities, startPositionMs: Long? = null, audioLanguage: String? = null, audioVariant: String? = null, shuffle: Boolean = false, startOver: Boolean = false): StreamTicket {
+    /** [nightSound] — DEB-10059 (FR-4): the Android TV's Night sound switch; every other caller leaves it false and the body is today's. */
+    suspend fun startPlayback(itemId: String, capabilities: ClientCapabilities, startPositionMs: Long? = null, audioLanguage: String? = null, audioVariant: String? = null, shuffle: Boolean = false, startOver: Boolean = false, nightSound: Boolean = false): StreamTicket {
         val r = client.post("$baseUrl/api/tv/playback/start") {
             auth()
-            jsonBody(json.encodeToString(PlaybackStartRequest(itemId, capabilities, startPositionMs, audioLanguage, audioVariant, startOver = startOver, shuffle = shuffle)))
+            jsonBody(json.encodeToString(PlaybackStartRequest(itemId, capabilities, startPositionMs, audioLanguage, audioVariant, startOver = startOver, shuffle = shuffle, nightSound = nightSound)))
         }
         r.assertSuccess()
         return json.decodeFromString<StreamTicket>(r.bodyAsText())
@@ -476,11 +477,11 @@ class TvApiClient(
 
     /** R381 (FR-R381-7) — the next item's stream with none of a start's side effects (nothing reported to Jellyfin, no
      *  session, no encode). Null on any failure, including a server without the route: a preload is never worth an
-     *  error. */
-    suspend fun preparePlayback(itemId: String, capabilities: ClientCapabilities): PreparedStream? = runCatching {
+     *  error. [nightSound] — DEB-10059 (FR-4), as on [startPlayback]. */
+    suspend fun preparePlayback(itemId: String, capabilities: ClientCapabilities, nightSound: Boolean = false): PreparedStream? = runCatching {
         val r = client.post("$baseUrl/api/tv/playback/prepare") {
             auth()
-            jsonBody(json.encodeToString(PreparePlaybackRequest(itemId, capabilities)))
+            jsonBody(json.encodeToString(PreparePlaybackRequest(itemId, capabilities, nightSound = nightSound)))
         }
         if (!r.status.isSuccess()) return@runCatching null
         json.decodeFromString<PreparedStream>(r.bodyAsText())
@@ -593,11 +594,11 @@ class TvApiClient(
         }
     }
 
-    /** R56 — re-stream with a subtitle burned in via Jellyfin HLS transcode (encode/PGS path). */
-    suspend fun restream(itemId: String, subtitleStreamIndex: Int, positionMs: Long, capabilities: ClientCapabilities? = null, audioStreamIndex: Int? = null, mediaSourceId: String? = null, notOurEncoder: Boolean = false, belowBandwidthBps: Long? = null, handoverAtMs: Long? = null): StreamTicket {
+    /** R56 — re-stream with a subtitle burned in via Jellyfin HLS transcode (encode/PGS path). [nightSound] — DEB-10059 (FR-4), as on [startPlayback]. */
+    suspend fun restream(itemId: String, subtitleStreamIndex: Int, positionMs: Long, capabilities: ClientCapabilities? = null, audioStreamIndex: Int? = null, mediaSourceId: String? = null, notOurEncoder: Boolean = false, belowBandwidthBps: Long? = null, handoverAtMs: Long? = null, nightSound: Boolean = false): StreamTicket {
         val r = client.post("$baseUrl/api/tv/playback/restream") {
             auth()
-            jsonBody(json.encodeToString(PlaybackRestreamRequest(itemId, subtitleStreamIndex, positionMs, capabilities, audioStreamIndex, mediaSourceId, notOurEncoder, belowBandwidthBps, handoverAtMs)))
+            jsonBody(json.encodeToString(PlaybackRestreamRequest(itemId, subtitleStreamIndex, positionMs, capabilities, audioStreamIndex, mediaSourceId, notOurEncoder, belowBandwidthBps, handoverAtMs, nightSound)))
         }
         r.assertSuccess()
         return json.decodeFromString<StreamTicket>(r.bodyAsText())

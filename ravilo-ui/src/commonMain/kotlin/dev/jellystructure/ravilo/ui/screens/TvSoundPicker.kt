@@ -58,24 +58,30 @@ internal fun PlayerScreenState.rememberSoundPickerUi(): SoundPickerUi? {
     val speakers by TvSpeakerSound.speakers.collectAsState()
     val capable by TvSpeakerSound.capable.collectAsState()
     val place by TvSpeakerSound.place.collectAsState()
+    nightSound.served.collectAsState().value   // DEB-10059 — Night sound above it moves this row's index
     if (TvSpeakerSound.chooser == null || !soundRowShown(capable, speakers)) return null
     val thisTv = str("sound.this_tv")
     return SoundPickerUi(
         place = place?.name ?: thisTv,
-        rowFocused = pickerTab == 0 && pickerLevel == 0 && pickerIdx == pickerGroups.size,
+        rowFocused = audioTailRowFocused() == AudioTailRow.SOUND_PLAYS_ON,
         level = soundLevel,
         rows = soundChoiceRows(speakers, place, thisTv),
         idx = soundIdx,
     )
 }
 
-/** The row under the audio list: the speaker glyph, *Sound plays on*, the place, a chevron. */
+/**
+ * The row under the audio list: the speaker glyph, *Sound plays on*, the place, a chevron. [divider]: the rule that sets the rows after the
+ * tracks apart is drawn above the first of them, which is Night sound where that row shows (DEB-10059).
+ */
 @Composable
-internal fun SoundPlaysOnRow(ui: SoundPickerUi, colors: RaviloColors, onTap: () -> Unit) {
+internal fun SoundPlaysOnRow(ui: SoundPickerUi, colors: RaviloColors, divider: Boolean = true, onTap: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
-        Spacer(Modifier.height(8.dp))
+    Column(Modifier.fillMaxWidth().padding(top = if (divider) 6.dp else 0.dp)) {
+        if (divider) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
+            Spacer(Modifier.height(8.dp))
+        }
         Row(
             Modifier.fillMaxWidth().clip(shape)
                 .focusRing(ui.rowFocused, shape, colors.focusRing.copy(0.7f), 2.dp, fillFocused = Color.White.copy(alpha = 0.10f), fillResting = Color.Transparent)
@@ -134,5 +140,63 @@ private fun SoundChoiceRowView(r: SoundChoiceRow, focused: Boolean, colors: Ravi
             Text(r.name, color = colors.text.copy(alpha = alpha), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
             r.busyApp?.let { Text(str("cast.busy_with", mapOf("app" to it)), color = colors.textDim, fontSize = 13.sp, fontFamily = Sora) }
         }
+    }
+}
+
+/**
+ * DEB-10059 (FR-1, FR-10) — what Audio & Subs draws for Night sound: [on] (drawn as the shared `on`/`off`), whether the D-pad rests on it,
+ * and the small line's key (*Voices up, loud moments down*, or FR-10's *Not available for this title*). The keys are the player state's.
+ */
+internal class NightSoundUi(val on: Boolean, val focused: Boolean, val hintKey: String)
+
+/** Night sound's row, from the switch and the ticket. Null where the row is not shown (every other platform, a server without `night_sound`). */
+@Composable
+internal fun PlayerScreenState.rememberNightSoundUi(): NightSoundUi? {
+    val served by nightSound.served.collectAsState()
+    val on by nightSound.on.collectAsState()
+    if (!nightSoundRowShown(nightSound.tv(), served)) return null
+    return NightSoundUi(
+        on = on,
+        focused = audioTailRowFocused() == AudioTailRow.NIGHT_SOUND,
+        hintKey = nightSoundHintKey(on, (sessionState as? PlayerSessionState.Ready)?.ticket),
+    )
+}
+
+/** The row after the audio tracks and above *Sound plays on*: *Sound plays on*'s shape, ring and type, without the chevron; the hint under the label. */
+@Composable
+internal fun NightSoundRow(ui: NightSoundUi, colors: RaviloColors, divider: Boolean = true, onTap: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(Modifier.fillMaxWidth().padding(top = if (divider) 6.dp else 0.dp)) {
+        if (divider) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(shape)
+                .focusRing(ui.focused, shape, colors.focusRing.copy(0.7f), 2.dp, fillFocused = Color.White.copy(alpha = 0.10f), fillResting = Color.Transparent)
+                .clickable(onClick = onTap)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("tv-night-sound"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(str("sound.night"), color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora)
+                Text(str(ui.hintKey), color = colors.textDim, fontSize = 13.sp, fontFamily = Sora)
+            }
+            Text(str(nightSoundValueKey(ui.on)), color = colors.textSecondary, fontSize = 15.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** One row after the audio tracks; [first] draws the rule that sets them apart from the tracks. */
+@Composable
+internal fun AudioTailRowView(
+    row: AudioTailRow, first: Boolean, nightRow: NightSoundUi?, soundRow: SoundPickerUi?, colors: RaviloColors,
+    onTapNight: () -> Unit, onTapSound: () -> Unit,
+) {
+    when (row) {
+        AudioTailRow.NIGHT_SOUND -> nightRow?.let { NightSoundRow(it, colors, divider = first, onTap = onTapNight) }
+        AudioTailRow.SOUND_PLAYS_ON -> soundRow?.let { SoundPlaysOnRow(it, colors, divider = first, onTap = onTapSound) }
     }
 }

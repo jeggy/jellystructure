@@ -85,4 +85,10 @@ actual object PlaybackPrefsStore {
         jsRemove("ravilo_playback_global_$profileId")
         jsRemove("ravilo_playback_series_$profileId")
     }
+
+    // DEB-10059 (FR-2) — the web has no row and never sends it; kept for the shared contract.
+    actual fun nightSound(): Boolean = runCatching { jsGet("ravilo_playback_night_sound") == "1" }.getOrDefault(false)
+    actual fun setNightSound(on: Boolean) {
+        runCatching { if (on) jsSet("ravilo_playback_night_sound", "1") else jsRemove("ravilo_playback_night_sound") }
+    }
 }

@@ -109,6 +109,10 @@ actual object PlaybackPrefsStore {
         file.put("global_$profileId", storeJson.encodeToString(StoredChoice.serializer(), choice.stored()))
 
     actual fun clearProfile(profileId: String) = file.remove("series_$profileId", "global_$profileId")
+
+    // DEB-10059 (FR-2) — the desktop has no row and never sends it; kept for the shared contract.
+    actual fun nightSound(): Boolean = file.get("night_sound") == "1"
+    actual fun setNightSound(on: Boolean) = file.put("night_sound", if (on) "1" else null)
 }
 
 @Serializable

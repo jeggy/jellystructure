@@ -1099,7 +1099,10 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
             onTapBack     = { pickerBack() },
             onTapTab      = { tab -> pickerTapTab(tab) },
             soundRow      = rememberSoundPickerUi(),
-            onTapSound    = { i -> if (i < 0) pickerIdx = pickerGroups.size else soundIdx = i; pickerSelect() },
+            onTapSound    = { i -> if (i < 0) pickerIdx = audioTailIndex(AudioTailRow.SOUND_PLAYS_ON) else soundIdx = i; pickerSelect() },
+            // DEB-10059 (FR-1) — Night sound, after the tracks and above *Sound plays on*; a tap is OK on it.
+            nightRow      = rememberNightSoundUi(),
+            onTapNight    = { pickerIdx = audioTailIndex(AudioTailRow.NIGHT_SOUND); pickerSelect() },
             // DEB-7956 (FR-R329-5) — the Mac's picker carries the same Subtitle size row; the TV's stays as it was.
             extraRow = if (subtitleSizeRowShown(pickerTab, pickerLevel, handset = false, desktop = isDesktopPlatform)) ({
                 SubtitleSizeRow(colors, subtitleSize, str("pl.sub_size_note")) { subtitleSize = it; wake() }
@@ -1813,6 +1816,9 @@ internal fun TrackPicker(
     // DEB-8494 (FR-1, layout B) — the TV's *Sound plays on* row at the foot of the audio list, and the level it opens; null everywhere else.
     soundRow: SoundPickerUi? = null,
     onTapSound: (Int) -> Unit = {},
+    // DEB-10059 (FR-1) — the TV's Night sound row, after the audio tracks and above *Sound plays on*; null everywhere else.
+    nightRow: NightSoundUi? = null,
+    onTapNight: () -> Unit = {},
 ) {
     val lang = LocalLang.current
     val pictureGroups = remember(pictureVersions) { pictureVersionGroups(pictureVersions) }
@@ -1854,7 +1860,8 @@ internal fun TrackPicker(
 
             val listState = rememberLazyListState()
             val soundRowHere = soundRow != null && pickerTab == 0 && pickerLevel == 0
-            val rowCount = if (pickerLevel == 0) groups.size + (if (soundRowHere) 1 else 0) else (group?.versions?.size ?: 0)
+            val nightRowHere = nightRow != null && pickerTab == 0 && pickerLevel == 0
+            val rowCount = if (pickerLevel == 0) groups.size + (if (nightRowHere) 1 else 0) + (if (soundRowHere) 1 else 0) else (group?.versions?.size ?: 0)
             // An Unnamed cluster's hint is list item 0 at level 2, so rows sit one item further down.
             val headerItems = if (pickerLevel == 1 && group?.isUnnamed == true) 1 else 0
             val focusedIdx = if (pickerLevel == 0) pickerIdx else pickerVersionIdx
@@ -1917,7 +1924,10 @@ internal fun TrackPicker(
                             onTap = { onTapLanguage(i) },
                         )
                     }
-                    if (soundRowHere && soundRow != null) item { SoundPlaysOnRow(soundRow, colors, onTap = { onTapSound(-1) }) }
+                    // DEB-10059 (FR-1) — the rows after the tracks, in [audioTailRows]' order: Night sound, then *Sound plays on*, which ends the list.
+                    audioTailRows(nightRowHere, soundRowHere).forEachIndexed { i, row ->
+                        item { AudioTailRowView(row, first = i == 0, nightRow, soundRow, colors, onTapNight, onTapSound = { onTapSound(-1) }) }
+                    }
                 } else if (group != null) {
                     // §E — the tail: an Unnamed cluster has no name to tell its versions apart by, so
                     // the footer hint (R197: "select one to switch instantly") matters more here than
