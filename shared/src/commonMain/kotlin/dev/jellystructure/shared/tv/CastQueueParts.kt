@@ -216,3 +216,11 @@ class CastQueueAssembly {
 /** FR-R359-7 — the sender's log line for a music LOAD: `487 in the queue, 31 KB + 4 parts`. */
 fun castLoadLog(songs: Int, loadBytes: Int, parts: Int): String =
     "$songs in the queue, ${(loadBytes + 512) / 1024} KB" + (if (parts > 0) " + $parts part${if (parts == 1) "" else "s"}" else "")
+
+/**
+ * DEB-10132 — the sender's log line for a LOAD the receiver's
+ * result callback refused: the Cast status code and its name, so a phone that says *couldn't play this* at 0:00 can be read
+ * (the TV answering APPLICATION_NOT_RUNNING / TIMEOUT never opened the item; a refusal it made itself says INVALID_REQUEST).
+ */
+fun castLoadRefusedLog(itemId: String, statusCode: Int, statusName: String?, statusMessage: String?): String =
+    "the receiver refused the load of $itemId (status $statusCode${if (statusName.isNullOrBlank()) "" else " $statusName"}${if (statusMessage.isNullOrBlank()) "" else ": $statusMessage"})"

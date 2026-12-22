@@ -217,6 +217,13 @@ class CastQueuePartsTest {
     }
 
     @Test
+    fun aRefusedLoadNamesItsStatus() {
+        assertEquals("the receiver refused the load of i1 (status 2005 APPLICATION_NOT_RUNNING)", castLoadRefusedLog("i1", 2005, "APPLICATION_NOT_RUNNING", null))
+        assertEquals("the receiver refused the load of i1 (status 15 TIMEOUT: no answer)", castLoadRefusedLog("i1", 15, "TIMEOUT", "no answer"))
+        assertEquals("the receiver refused the load of i1 (status 2100)", castLoadRefusedLog("i1", 2100, "", ""))
+    }
+
+    @Test
     fun theWireFieldsAreAdditive() {
         // A receiver or sender older than R359 reads the new messages with the fields it knows.
         val c = RaviloWireJson.decodeFromString(CastCommand.serializer(), """{"type":"queue_add","index":null}""")

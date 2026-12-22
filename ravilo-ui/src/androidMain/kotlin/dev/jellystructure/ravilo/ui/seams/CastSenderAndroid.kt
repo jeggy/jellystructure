@@ -559,7 +559,10 @@ class CastSenderAndroid(private val appContext: Context) : CastSender {
         rmc.load(req).setResultCallback { r ->
             val code = r.status.statusCode
             if (!r.status.isSuccess && code != com.google.android.gms.cast.CastStatusCodes.REPLACED && code != com.google.android.gms.cast.CastStatusCodes.CANCELED) {
-                android.util.Log.w("RaviloCast", "R266: the receiver refused the load of ${data.itemId} (status $code)")
+                // DEB-10132 — the status is the only thing that says whether the TV never answered or refused; it was in logcat as a bare number.
+                val refused = dev.jellystructure.shared.tv.castLoadRefusedLog(data.itemId, code, runCatching { com.google.android.gms.cast.CastStatusCodes.getStatusCodeString(code) }.getOrNull(), r.status.statusMessage)
+                android.util.Log.w("RaviloCast", "R266: $refused")
+                sessionLog("R266: $refused")
                 receiverSaid = foldReceiverMessage(receiverSaid, dev.jellystructure.shared.tv.CastReceiverMessage(type = "failed", itemId = data.itemId, title = data.title))
                 rebuildStatus("failed")
                 // DEB-8996 (FR-R372-2a) — a move's LOAD that came back refused ends the move on the spot.
