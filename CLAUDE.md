@@ -125,6 +125,20 @@ container:
 is killed, and that kill is the result to report; it is not a reason to raise the cap. Run one heavy
 run at a time, and watch `free -g` while it runs.
 
+**A task's scratch is named for the task and deleted when the task ends** (owner, DEB-10157). The
+1 TB SSD is prod's disk too. By 2026-12-22 deploy kits, deploy source trees, QA builds and per-task
+build caches had filled it to 98%: about 250 GB, nearly all of it from finished tasks. So:
+- Scratch goes only in `/var/tmp/deb<n>…`, `~/deploy-src-deb<n>-…`, `~/qa-builds/deb<n>…` or
+  `~/.cache/jellystructure-deb<n>…`, where `<n>` is your task's number. Anything larger than a few
+  MB (a DB copy, an image tar, an emulator dump) goes there too, never loose in `~` or `/tmp`.
+- In the run that sets your task `done` or `cancelled`, run `~/ops/clean-scratch.sh <n>`. It
+  deletes that task's scratch and refuses on its own to touch the prod or rollback deploy kits, the
+  three newest deploy kits, a folder holding a `.keep`, or anything a process is using. If a
+  later task needs your evidence, copy it into that task's folder first.
+- A deploy runs `~/ops/clean-scratch.sh --sweep` after `clear-holders.sh`. The sweep deletes the
+  scratch of every done or cancelled task that was missed. Never delete another seat's scratch by
+  hand.
+
 ## Consistency checks
 
 [`scripts/`](scripts/) holds the guards — `check-phases.sh` checks that every spec is a legacy
