@@ -6,7 +6,9 @@ import androidx.compose.runtime.getValue
 import dev.jellystructure.ravilo.ui.components.LoadErrorState
 import dev.jellystructure.ravilo.ui.components.LoadErrorKind
 import dev.jellystructure.ravilo.ui.components.loadErrorKindOf
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,13 +33,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +51,8 @@ import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
@@ -140,23 +147,44 @@ fun UpcomingDetailScreen(store: UpcomingDetailStore, onBack: () -> Unit = {}) {
     val rootFR = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { rootFR.requestFocus() } }
 
+    // DEB-9828 (FR-4) — the page is its own only focus target, so on the TV Down and Up scroll it, a step a press: the
+    // schedule and the footer could be reached by touch alone. Only once the page is drawn — the error's buttons keep
+    // their arrows — and never on a phone or a computer. Back is not handled here and still bubbles to the root.
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val stepPx = with(LocalDensity.current) { UPCOMING_DETAIL_SCROLL_STEP.toPx() }
+    val scrolls = LocalLayoutFamily.current == LayoutFamily.TV && state is UpcomingDetailState.Loaded
+    // Where the running scroll is heading, so a press during it adds a whole step instead of cutting the last one short.
+    val heading = remember { mutableFloatStateOf(0f) }
+    fun scrollBy(delta: Float) {
+        val from = if (scrollState.isScrollInProgress) heading.floatValue else scrollState.value.toFloat()
+        heading.floatValue = (from + delta).coerceIn(0f, scrollState.maxValue.toFloat())
+        scope.launch { scrollState.animateScrollBy(heading.floatValue - scrollState.value) }
+    }
+
     // DEB-2349 (FR-5) — the detail (or the error) fades in once over the spinner. The focus target is outside the fade.
-    Box(Modifier.fillMaxSize().background(colors.background).dpadFocusable(focusRequester = rootFR).fadeInOnLoad(loading = state is UpcomingDetailState.Loading)) {
+    Box(
+        Modifier.fillMaxSize().background(colors.background)
+            .dpadFocusable(focusRequester = rootFR, onUp = if (scrolls) ({ scrollBy(-stepPx) }) else null, onDown = if (scrolls) ({ scrollBy(stepPx) }) else null)
+            .fadeInOnLoad(loading = state is UpcomingDetailState.Loading),
+    ) {
         when (val s = state) {
             is UpcomingDetailState.Loading -> dev.jellystructure.ravilo.ui.components.DetailLoadingShell()
             is UpcomingDetailState.Error -> LoadErrorState(s.kind, onRetry = { store.retry() }, onBack = onBack)
-            is UpcomingDetailState.Loaded -> UpcomingDetailContent(s.item, s.genres, s.runtime, s.cast, s.members)
+            is UpcomingDetailState.Loaded -> UpcomingDetailContent(s.item, s.genres, s.runtime, s.cast, s.members, scrollState)
         }
     }
 }
 
+/** DEB-9828 (FR-4) — how far one Down or Up scrolls Coming Soon's detail page on the TV. */
+internal val UPCOMING_DETAIL_SCROLL_STEP = 120.dp
+
 @Composable
-private fun UpcomingDetailContent(item: UpcomingItem, genres: List<String>, runtime: Int?, cast: List<Person>, members: List<UpcomingItem>) {
+private fun UpcomingDetailContent(item: UpcomingItem, genres: List<String>, runtime: Int?, cast: List<Person>, members: List<UpcomingItem>, scrollState: ScrollState) {
     val colors = RaviloTheme.colors
     val scrim = remember(colors.background) {
         Brush.verticalGradient(0f to Color.Transparent, 0.55f to colors.background.copy(alpha = 0.85f), 1f to colors.background)
     }
-    val scrollState = rememberScrollState()
     val gradient = remember(item.title) { gradientFor(item.title) }
 
     // Cross-module `val` properties (item.posterUrl is declared in :shared) aren't smart-cast —
