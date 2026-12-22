@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -72,6 +73,7 @@ import dev.jellystructure.ravilo.ui.seams.LiveLoad
 import dev.jellystructure.ravilo.ui.seams.PlayerVideoSurface
 import dev.jellystructure.ravilo.ui.seams.RaviloPlayer
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
@@ -583,8 +585,12 @@ internal fun NowNextOverlay(
                 // the row is an item of a lazy list: a request before it is attached moves nothing (DEB-9826), so try a few frames
                 repeat(10) { n -> withFrameNanos { }; if (runCatching { currentFR.requestFocus() }.isSuccess) return@LaunchedEffect }
             }
+            // DEB-9966 (R177, FR-R177-3) — a row moves the highlight itself. A key the row leaves alone reaches the player root,
+            // and the root takes Up (it is the key that opens this panel), so the platform's own focus move never ran for it:
+            // Down worked and Up did not. A computer's arrow keys have no focus move of their own at all.
+            val focusManager = LocalFocusManager.current
             LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(channels, key = { it.channelId }) { ch ->
+                itemsIndexed(channels, key = { _, ch -> ch.channelId }) { i, ch ->
                     val fr = if (ch.channelId == currentChannelId) currentFR else remember { FocusRequester() }
                     var focused by rememberFocusVisual()
                     Row(
@@ -594,6 +600,9 @@ internal fun NowNextOverlay(
                                 focusRequester = fr,
                                 onFocused = { focused = true },
                                 onBlurred = { focused = false },
+                                // the first row's Up and the last row's Down stay: nothing outside the list is theirs to reach
+                                onUp = { if (i > 0) focusManager.moveFocus(FocusDirection.Up) },
+                                onDown = { if (i < channels.lastIndex) focusManager.moveFocus(FocusDirection.Down) },
                                 onSelect = { onSelect(ch) },
                             )
                             .padding(10.dp),
