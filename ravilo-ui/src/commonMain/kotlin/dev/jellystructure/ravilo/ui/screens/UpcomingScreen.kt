@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
@@ -68,6 +69,9 @@ import dev.jellystructure.ravilo.ui.focus.LocalRowBand
 import dev.jellystructure.ravilo.ui.focus.RowBand
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.rememberEdgeBringIntoViewSpec
+import dev.jellystructure.ravilo.ui.focus.rememberGutterBringIntoViewSpec
+import dev.jellystructure.ravilo.ui.focus.scrollThenFocus
+import dev.jellystructure.ravilo.ui.focus.wholeOrGoneScrollDistance
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
@@ -204,19 +208,36 @@ fun UpcomingContent(
         // has had since R367. Left to the platform default, Android TV's pivot spec pins BOTH targets' tops to its pivot
         // line; they are ~97 px apart, so the list re-scrolled between them for as long as a card stayed focused.
         val edgeBringIntoViewSpec = rememberEdgeBringIntoViewSpec(EdgeBand.DISCOVER_COMING_SOON)
+        // DEB-9909 (FR-1) — the band put a focused day's row a third of the way down the list, which left the bottom of
+        // the chips-and-dates block showing under the tab strip. Item 0 is that block: it rests whole or not drawn.
+        @OptIn(ExperimentalFoundationApi::class)
+        val framingSpec = remember(edgeBringIntoViewSpec, listState) {
+            object : BringIntoViewSpec {
+                override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                    val distance = edgeBringIntoViewSpec.calculateScrollDistance(offset, size, containerSize)
+                    val controls = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 } ?: return distance
+                    return wholeOrGoneScrollDistance(distance, offset, size, containerSize, controls.offset.toFloat(), controls.size.toFloat())
+                }
+            }
+        }
         // DEB-9895 (FR-3) — the day rows and the overdue row are one band: Down from the chips or the date strip lands
         // on a row's first card, and between two days the column is kept.
         val rowBand = remember { RowBand() }
         @OptIn(ExperimentalFoundationApi::class)
-        CompositionLocalProvider(LocalBringIntoViewSpec provides edgeBringIntoViewSpec, LocalRowBand provides rowBand) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides framingSpec, LocalRowBand provides rowBand) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().focusRequester(columnFR),
                 contentPadding = PaddingValues(bottom = 120.dp),
             ) {
                 item(key = "up-controls") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = raviloHPad)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // DEB-9909 (FR-2) — the date strip runs to both screen edges and pads itself, as the day rows under it.
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = raviloHPad),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             FilterChips(filter, onFilterChange = { filter = it })
                             if (feed.missing.isNotEmpty()) {
                                 Spacer(Modifier.weight(1f))
@@ -342,43 +363,61 @@ private fun MissingJumpPill(count: Int, onClick: () -> Unit) {
 private fun DateRail(days: List<String>, grouped: Map<String, List<UpcomingItem>>, onDaySelect: (String) -> Unit) {
     val colors = RaviloTheme.colors
     val frs = remember(days) { days.map { FocusRequester() } }
-    LazyRow(state = rememberLazyListState(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(days.size, key = { i -> "rail:${days[i]}" }) { i ->
-            val day = days[i]
-            val date = remember(day) { runCatching { LocalDate.parse(day) }.getOrNull() }
-            var focused by rememberFocusVisual()
-            Column(
-                modifier = Modifier
-                    .background(colors.surfaceVariant, RoundedCornerShape(10.dp))
-                    .then(if (focused) Modifier.background(colors.accent.copy(alpha = 0.25f), RoundedCornerShape(10.dp)) else Modifier)
-                    .dpadFocusable(
-                        focusRequester = frs[i],
-                        onFocused = { focused = true },
-                        onBlurred = { focused = false },
-                        onLeft = { if (i > 0) frs[i - 1].requestFocus() },
-                        onRight = { if (i < days.lastIndex) frs[i + 1].requestFocus() },
-                        onSelect = { onDaySelect(day) },
+    val railState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // DEB-9909 (FR-2) — a date scrolled off the strip is not composed and its requester is attached to nothing: asking
+    // it for focus did nothing, and the walk back stopped on the first date still drawn. Such a date is scrolled in first.
+    fun focusDate(to: Int) {
+        if (railState.layoutInfo.visibleItemsInfo.any { it.index == to }) frs[to].requestFocus()
+        else scope.launch { scrollThenFocus(railState, to, frs[to]) {} }
+    }
+    // DEB-9909 (FR-2) — the strip's own horizontal rule. It used to inherit the page's vertical band, which held the
+    // focused date 30 % of the way along the strip.
+    @OptIn(ExperimentalFoundationApi::class)
+    CompositionLocalProvider(LocalBringIntoViewSpec provides rememberGutterBringIntoViewSpec(raviloHPad)) {
+        LazyRow(
+            state = railState,
+            contentPadding = PaddingValues(horizontal = raviloHPad),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(days.size, key = { i -> "rail:${days[i]}" }) { i ->
+                val day = days[i]
+                val date = remember(day) { runCatching { LocalDate.parse(day) }.getOrNull() }
+                var focused by rememberFocusVisual()
+                Column(
+                    modifier = Modifier
+                        .background(colors.surfaceVariant, RoundedCornerShape(10.dp))
+                        // DEB-9909 (FR-3) — the ring the filter chips above draw; the 25 % accent tint it replaces read as a mark on a day.
+                        .chipFocusRing(focused, selected = false, RoundedCornerShape(10.dp), colors)
+                        .dpadFocusable(
+                            focusRequester = frs[i],
+                            onFocused = { focused = true },
+                            onBlurred = { focused = false },
+                            onLeft = { if (i > 0) focusDate(i - 1) },
+                            onRight = { if (i < days.lastIndex) focusDate(i + 1) },
+                            onSelect = { onDaySelect(day) },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        date?.let { weekdayAbbrev(it.dayOfWeek).uppercase() } ?: "",
+                        color = colors.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                     )
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    date?.let { weekdayAbbrev(it.dayOfWeek).uppercase() } ?: "",
-                    color = colors.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    date?.day?.toString() ?: "?",
-                    color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    date?.let { monthAbbrev(it.month).uppercase() } ?: "",
-                    color = colors.textSecondary, fontSize = 10.sp,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "${grouped[day]?.size ?: 0}",
-                    color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                )
+                    Text(
+                        date?.day?.toString() ?: "?",
+                        color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        date?.let { monthAbbrev(it.month).uppercase() } ?: "",
+                        color = colors.textSecondary, fontSize = 10.sp,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "${grouped[day]?.size ?: 0}",
+                        color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
