@@ -115,9 +115,14 @@ fun rememberEdgeBringIntoViewSpec(band: EdgeBand): BringIntoViewSpec =
  * closer than [gutterPx] to either edge of the container. A merely *focused* season pill used to be
  * brought to the viewport edge (the lazy row's default), inside the content padding — Season 17 sat
  * 25 px from the screen edge on the stue TV. Selection-driven `scrollToItem` (R201) is unaffected.
+ *
+ * DEB-9894 (R187 FR-RV-BROWSE1-4a) — an item wider than the space between the gutters rests with its start on the
+ * start gutter. Without that branch it had no resting place: the end rule pushed it past the start gutter, the start
+ * rule pulled it back, and Compose re-aimed every frame (the bounce R367 removed from [edgeBandScrollDistance]).
  */
 fun gutterBringIntoViewDistance(offset: Float, size: Float, containerSize: Float, gutterPx: Float): Float = when {
     offset < gutterPx -> offset - gutterPx                                            // clipped / inside the start gutter → reveal at the gutter
+    size > containerSize - 2 * gutterPx -> offset - gutterPx                          // too wide for both gutters → the start one wins
     offset + size > containerSize - gutterPx -> offset + size - (containerSize - gutterPx)  // inside the end gutter → reveal at the gutter
     else -> 0f
 }

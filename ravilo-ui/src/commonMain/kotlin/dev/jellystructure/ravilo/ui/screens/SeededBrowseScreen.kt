@@ -42,6 +42,18 @@ import dev.jellystructure.ravilo.ui.components.CloseGlyph
 import dev.jellystructure.ravilo.ui.components.TriangleGlyph
 import dev.jellystructure.ravilo.ui.components.GlyphDirection
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
+import dev.jellystructure.ravilo.ui.focus.rememberGutterBringIntoViewSpec
+import dev.jellystructure.ravilo.ui.focus.LocalFocusVisible
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -866,6 +878,26 @@ internal fun browseFacetKeys(all: List<BrowseCard>, showTypeFacet: Boolean): Lis
     if (all.any { it.people.isNotEmpty() }) add(BrowseFacetKey.PEOPLE)   // R325 (FR-R325-4)
 }
 
+/**
+ * DEB-9894 (R187 FR-RV-BROWSE1-4a) — the TV strip's two gutters fade: what is drawn under this is whole at each
+ * [gutter]'s inner edge and gone at its outer edge. An opacity mask, so no colour is painted over the page and the fade
+ * is right on every theme. [unfaded] is the span of x, in this box, the mask leaves alone: the chip that has focus.
+ */
+internal fun Modifier.gutterFade(gutter: androidx.compose.ui.unit.Dp, unfaded: () -> ClosedFloatingPointRange<Float>? = { null }): Modifier =
+    graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val g = gutter.toPx()
+        val mask = androidx.compose.ui.graphics.BlendMode.DstIn
+        val fade = {
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = g), size = Size(g, size.height), blendMode = mask)
+            drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - g, endX = size.width),
+                topLeft = Offset(size.width - g, 0f), size = Size(g, size.height), blendMode = mask)
+        }
+        val keep = unfaded()
+        if (keep == null) fade() else clipRect(left = keep.start, right = keep.endInclusive, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) { fade() }
+    }
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun FacetBar(
     store: SeededBrowseStore,
@@ -886,17 +918,38 @@ private fun FacetBar(
     val chipPad = facetChipPadding()
     val chipFont = facetChipFont()
     val chipIdle = if (desk) colors.fg.copy(alpha = 0.07f) else colors.surfaceVariant
+    val chipGap = if (desk) 8.dp else 10.dp
+    // DEB-9894 (R187 FR-RV-BROWSE1-4a) — the TV layout only: the chip that has focus rests wholly between the strip's
+    // two raviloHPad gutters (the season row's rule, with Sort's left edge in the place of the screen's right edge),
+    // the strip ends on the gutter, and the chips fade out across both. The phone and the desktop keep theirs.
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    val gutter = raviloHPad
+    // The Reset item is always in the row, empty with no filter applied, and still takes the row's spacing: the TV's
+    // end padding gives that much back, so the last chip rests exactly raviloHPad before Sort either way.
+    val endPad = if (tv) gutter - (if (store.hasActiveFilters) 0.dp else chipGap) else chipGap
+    val reveal = if (tv) rememberGutterBringIntoViewSpec(gutter) else LocalBringIntoViewSpec.current
+    // The chip whose ring is drawn, by its item key: never faded, wherever the strip is (mid-scroll, or moved by the wheel).
+    val focusDrawn = LocalFocusVisible.current
+    var ringedChip by remember { mutableStateOf<String?>(null) }
+    val unfaded = {
+        val info = store.facetBarState.layoutInfo
+        info.visibleItemsInfo.firstOrNull { focusDrawn && it.key == ringedChip }?.let { chip ->
+            val x = (chip.offset - info.viewportStartOffset).toFloat()
+            x..(x + chip.size)
+        }
+    }
     // R187 (FR-RV-BROWSE1-4, DEB-7511) — the Sort control is right-aligned: pinned outside the scrolling chips at the
     // page's right padding, so it sits under the header's count at rest however wide the chips are.
     Row(Modifier.fillMaxWidth().padding(end = raviloHPad).testTag(SEEDED_FACET_BAR_TAG), verticalAlignment = Alignment.CenterVertically) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides reveal) {
     LazyRow(
         // R187 (FR-RV-BROWSE1-10) — the strip comes back scrolled as it was left, like the grid.
         state = store.facetBarState,
         // R362 (review item 6) — no focusRestorer(): the screen's focusFacetBar() keeps the chip explicitly
         // (store.lastChipKey), and a restorer could redirect its request to a chip that is no longer composed.
-        modifier = Modifier.weight(1f),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = raviloHPad, end = if (desk) 8.dp else 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (desk) 8.dp else 10.dp),
+        modifier = Modifier.weight(1f).then(if (tv) Modifier.gutterFade(gutter, unfaded) else Modifier),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = raviloHPad, end = endPad),
+        horizontalArrangement = Arrangement.spacedBy(chipGap),
     ) {
         items(facets.size, key = { i -> facets[i].name }) { i ->
             val key = facets[i]
@@ -917,7 +970,8 @@ private fun FacetBar(
                     .onGloballyPositioned { store.chipX[key.name] = it.positionInRoot().x }
                     .dpadFocusable(
                         focusRequester = facetChipFRs[key],
-                        onFocused = { focused = true; store.lastChipKey = key.name }, onBlurred = { focused = false },
+                        onFocused = { focused = true; ringedChip = key.name; store.lastChipKey = key.name },
+                        onBlurred = { focused = false; if (ringedChip == key.name) ringedChip = null },
                         onSelect = { store.openFacet = if (store.openFacet == key) null else key; store.sortOpen = false },
                         onUp = onBarUp, onDown = { if (store.openFacet == null) onBarDown() },
                         // Bug fix (live-tested on stue TV): this row sits directly under the AppBar, close
@@ -946,7 +1000,7 @@ private fun FacetBar(
                     Modifier
                         .background(chipIdle, chipShape)
                         .focusRing(focused, chipShape, colors.focusRing, 2.dp)
-                        .dpadFocusable(focusRequester = resetChipFR, onFocused = { focused = true; store.lastChipKey = "reset" }, onBlurred = { focused = false }, onSelect = { store.resetFilters() }, onUp = onBarUp, onDown = onBarDown)
+                        .dpadFocusable(focusRequester = resetChipFR, onFocused = { focused = true; ringedChip = "reset"; store.lastChipKey = "reset" }, onBlurred = { focused = false; if (ringedChip == "reset") ringedChip = null }, onSelect = { store.resetFilters() }, onUp = onBarUp, onDown = onBarDown)
                         .padding(chipPad),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -959,6 +1013,7 @@ private fun FacetBar(
                 }
             }
         }
+    }
     }
         var focused by rememberFocusVisual()
         Box(

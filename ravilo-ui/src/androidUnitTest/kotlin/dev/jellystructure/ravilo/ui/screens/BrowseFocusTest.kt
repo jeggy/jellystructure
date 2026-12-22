@@ -7,6 +7,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
 import dev.jellystructure.shared.tv.BrowseCard
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.MediaKind
@@ -25,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -404,5 +407,124 @@ class BrowseFocusTest {
         press(Key.DirectionLeft)
         inFacetBar()
         focusedNode().assertIsDisplayed()
+    }
+
+    // ── DEB-9894 (R187 FR-RV-BROWSE1-4a) — on the TV layout the chip that has focus rests between the strip's two gutters ──
+    // Robolectric measures text a few px wide, so at this class's 960 dp all eight chips fit and the strip never moves.
+    // These cases run in a 440 dp window, where it has to scroll; the layout family is still the TV's (the default here).
+
+    private val gutterPx get() = with(rule.density) { 48.dp.toPx() }   // raviloHPad on the TV layout
+
+    /** The focused chip's left and right in the root, unclipped (`boundsInRoot` is cut at the strip's edge). */
+    private fun focusedSpan(): ClosedFloatingPointRange<Float> =
+        focusedNode().fetchSemanticsNode().let { it.positionInRoot.x..(it.positionInRoot.x + it.size.width) }
+
+    private fun focusedHas(text: String) =
+        rule.onAllNodes(isFocused() and (hasText(text, substring = true) or hasAnyDescendant(hasText(text, substring = true))), useUnmergedTree = true)
+            .fetchSemanticsNodes().isNotEmpty()
+
+    private fun onSort() = rule.onAllNodes(isFocused() and hasTestTag(SEEDED_SORT_CHIP_TAG), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun stripScroll() = rule.runOnIdle { store.facetBarState.firstVisibleItemIndex to store.facetBarState.firstVisibleItemScrollOffset }
+
+    private fun rightGutter() = boundsOf(SEEDED_SORT_CHIP_TAG).left - gutterPx
+
+    private var stepsThatScrolled = 0
+
+    /** One press along the bar: the chip it lands on is wholly between the gutters, and the strip moved no further than a gutter's edge. */
+    private fun step(key: Key) {
+        val before = stripScroll()
+        press(key)
+        if (onSort()) return
+        inFacetBar()
+        val chip = focusedSpan()
+        assertTrue(chip.start >= gutterPx - 0.5f, "the focused chip starts at or after the left gutter, was ${chip.start}")
+        assertTrue(chip.endInclusive <= rightGutter() + 0.5f, "the focused chip ends raviloHPad before Sort (${rightGutter()}), was ${chip.endInclusive}")
+        if (stripScroll() != before) {
+            stepsThatScrolled++
+            assertTrue(abs(chip.start - gutterPx) <= 1f || abs(chip.endInclusive - rightGutter()) <= 1f, "the strip moved only as far as a gutter's edge: $chip")
+        }
+    }
+
+    /** From a chip to Sort with Right; returns the span the last chip before Sort rested at. */
+    private fun walkRightToSort(lastChip: String): ClosedFloatingPointRange<Float> {
+        var last = focusedSpan()
+        var presses = 0
+        while (!onSort()) {
+            check(presses++ < 12) { "Right never reached Sort" }
+            last = focusedSpan()
+            val wasLast = focusedHas(lastChip)
+            step(Key.DirectionRight)
+            if (onSort()) assertTrue(wasLast, "the chip before Sort is $lastChip")
+        }
+        return last
+    }
+
+    private fun walkLeftToGenre() {
+        var presses = 0
+        do {
+            check(presses++ < 12) { "Left never reached Genre" }
+            step(Key.DirectionLeft)
+        } while (!focusedHas("Genre"))
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w440dp-h540dp")
+    fun `DEB-9894 — Right chip by chip to Sort keeps the focused chip between the gutters, and the last one rests raviloHPad before Sort`() {
+        render()
+        press(Key.DirectionUp)
+        assertEquals(gutterPx, focusedSpan().start, 1f)          // the strip at its start: Genre on the left gutter (FR-R362-4)
+        val last = walkRightToSort(lastChip = "Cast or crew")
+        assertEquals(rightGutter(), last.endInclusive, 1f)       // 48 dp before Sort, not the 10 dp it was
+        assertTrue(stepsThatScrolled > 0, "the bar is wider than the strip, so the walk met the right gutter")
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w440dp-h540dp")
+    fun `DEB-9894 — Left from Sort back to Genre keeps the focused chip between the gutters, and Genre rests on the left gutter`() {
+        render()
+        press(Key.DirectionUp)
+        walkRightToSort(lastChip = "Cast or crew")
+        stepsThatScrolled = 0
+        walkLeftToGenre()
+        assertEquals(gutterPx, focusedSpan().start, 1f)
+        assertEquals(0 to 0, stripScroll())
+        assertTrue(stepsThatScrolled > 0, "the walk back met the left gutter")
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w440dp-h540dp")
+    fun `DEB-9894 — a move between two chips that are both between the gutters does not scroll the strip`() {
+        render()
+        press(Key.DirectionUp)                        // Genre, at the strip's start
+        press(Key.DirectionRight)
+        focusedWith("Maturity")
+        assertTrue(focusedSpan().endInclusive <= rightGutter(), "Maturity is wholly between the gutters at the start")
+        assertEquals(0 to 0, stripScroll())
+        // The same at the strip's other end: Sort, Left to the last chip (it rests on the right gutter), Left again.
+        repeat(10) { press(Key.DirectionRight) }
+        focusedWith("Sort")
+        press(Key.DirectionLeft)
+        val atEnd = stripScroll()
+        assertTrue(atEnd != (0 to 0), "the strip is at its far end")
+        assertEquals(rightGutter(), focusedSpan().endInclusive, 1f)
+        press(Key.DirectionLeft)
+        assertTrue(focusedSpan().start >= gutterPx && focusedSpan().endInclusive <= rightGutter(), "the chip before the last is between the gutters")
+        assertEquals(atEnd, stripScroll())
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w440dp-h540dp")
+    fun `DEB-9894 — with a filter applied Reset is the last chip, and both walks hold`() {
+        render()
+        press(Key.DirectionUp)                        // Genre
+        press(Key.Enter)                              // its popover, first row (Comedy)
+        press(Key.DirectionDown)                      // Drama
+        press(Key.Enter)                              // tick Drama
+        press(Key.Back)                               // close: focus back on the chip
+        focusedWith("Genre (Drama)")
+        assertEquals(gutterPx, focusedSpan().start, 1f)
+        val last = walkRightToSort(lastChip = "Reset filters")
+        assertEquals(rightGutter(), last.endInclusive, 1f)
+        assertTrue(stepsThatScrolled > 0, "the bar is wider than the strip, so the walk met the right gutter")
+        walkLeftToGenre()
+        focusedWith("Genre (Drama)")
+        assertEquals(gutterPx, focusedSpan().start, 1f)
     }
 }

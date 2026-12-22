@@ -75,4 +75,22 @@ class GutterBringIntoViewTest {
         assertEquals(-56f, gutterBringIntoViewDistance(offset = 40f, size = 180f, containerSize = container, gutterPx = gutter))
         assertEquals(-296f, gutterBringIntoViewDistance(offset = -200f, size = 180f, containerSize = container, gutterPx = gutter))
     }
+
+    // DEB-9894 (R187 FR-RV-BROWSE1-4a) — one step reaches the resting place from anywhere, and it stays there.
+    @Test
+    fun `a pill wider than the space between the gutters rests with its start on the start gutter`() {
+        val wide = container - 2 * gutter + 40f
+        for (start in listOf(-900f, 40f, gutter, 300f, container - 100f)) {
+            val rested = start - gutterBringIntoViewDistance(offset = start, size = wide, containerSize = container, gutterPx = gutter)
+            assertEquals(gutter, rested)
+            assertEquals(0f, gutterBringIntoViewDistance(offset = rested, size = wide, containerSize = container, gutterPx = gutter))
+        }
+    }
+
+    @Test
+    fun `a pill that exactly fills the space between the gutters has one resting place too`() {
+        val exact = container - 2 * gutter
+        assertEquals(0f, gutterBringIntoViewDistance(offset = gutter, size = exact, containerSize = container, gutterPx = gutter))
+        assertEquals(204f, gutterBringIntoViewDistance(offset = 300f, size = exact, containerSize = container, gutterPx = gutter))
+    }
 }
