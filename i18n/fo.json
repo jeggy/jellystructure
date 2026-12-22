@@ -512,6 +512,14 @@
   "player.seek_state": {"text": "{position} av {duration}", "note": "DEB-5838 FR-5 — draft, check before release."},
   "player.sound_blocked": "Trýst á ein knapp fyri at fáa ljóð",
   "player.next": "Næsti",
+  "player.hide_controls": {"text": "Fjal knøttar", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "player.ends_at": {"text": "Endar kl. {time}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "player.clock": {"text": "Klokkan {clock}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "player.more": {"text": "Meira", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "player.next_episode": {"text": "Næsti partur", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "settings.new_player": {"text": "Nýggjur filmsspælari", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "settings.new_player_sub": {"text": "Ein nýggj útsjónd til filmar og partar, bert á hesi eindini. Hon er enn á royndarstigi: tú kanst altíð skifta aftur her.", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "settings.new_player_badge": "Royndarútgáva",
   "player.up_next": {
     "text": "NÆSTI",
     "note": "R279 — was accent-stripped (`NAESTA`); replaced with ReceiverCore.kt's own shipped spelling of the same string."

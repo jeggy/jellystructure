@@ -1232,7 +1232,11 @@ private fun SettingsContent(
     val stillSwitchFR = remember { FocusRequester() }
     val stillCountFR = remember { FocusRequester() }
     val stillOn = config.stillWatchingEpisodes > 0
-    val stillEntryFR = if (stillOn) stillCountFR else stillSwitchFR
+    // DEB-10068 (DEB-9778 FR-1) — *New video player · Experimental*, the last row of Playback: device-local, drawn only where the new chrome exists.
+    val newPlayerShown = calmChromeAvailable(dev.jellystructure.ravilo.ui.theme.LocalHandset.current, dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily.current)
+    val newPlayerFR = remember { FocusRequester() }
+    val stillEntryFR = if (newPlayerShown) newPlayerFR else if (stillOn) stillCountFR else stillSwitchFR
+    val afterStillFR = if (newPlayerShown) newPlayerFR else null
     // DEB-4910 (FR-1) — TV only: the Home screen section sits between Playback and Account. The state is read once per composition
     // and again each time the screen comes back on (the viewer returns from Android's settings: FR-2 shows the true state).
     val hhController = HomeHook.controller.takeIf { HomeHook.sectionShows() }
@@ -1369,7 +1373,7 @@ private fun SettingsContent(
         focusRequester = stillSwitchFR,
         onToggle = { store.setStillWatchingAsk(!stillOn) },
         onUp = { autoplayFR.requestFocus() },
-        onDown = { (if (stillOn) stillCountFR else belowStillFR).requestFocus() },
+        onDown = { (if (stillOn) stillCountFR else afterStillFR ?: belowStillFR).requestFocus() },
     )
     if (stillOn) {
         Spacer(Modifier.height(16.dp))
@@ -1381,10 +1385,25 @@ private fun SettingsContent(
             onSet = store::setStillWatchingCount,
             onCommit = store::commitStillWatching,
             onUp = { stillSwitchFR.requestFocus() },
-            onDown = { belowStillFR.requestFocus() },
+            onDown = { (afterStillFR ?: belowStillFR).requestFocus() },
         )
         Spacer(Modifier.height(6.dp))
         Text(str("settings.still_watching_sub"), color = colors.textSecondary, fontSize = 13.sp)
+    }
+    if (newPlayerShown) {
+        Spacer(Modifier.height(16.dp))
+        var calmOn by remember { mutableStateOf(NewVideoPlayer.setting.enabled) }
+        ToggleRow(
+            label = str("settings.new_player"),
+            badge = str("settings.new_player_badge"),
+            checked = calmOn,
+            focusRequester = newPlayerFR,
+            onToggle = { calmOn = !calmOn; NewVideoPlayer.setting.enabled = calmOn },   // FR-1 — takes effect at the next play
+            onUp = { (if (stillOn) stillCountFR else stillSwitchFR).requestFocus() },
+            onDown = { belowStillFR.requestFocus() },
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(str("settings.new_player_sub"), color = colors.textSecondary, fontSize = 13.sp)
     }
     // R322 (FR-R322-9, J6's lean) — Settings ▸ Listening: *Even out volume*, on by default. Wherever music plays
     // and the device is not a TV: the phone, and (R329) the Mac.
@@ -1913,6 +1932,9 @@ private fun ThemePill(
     }
 }
 
+/** DEB-4843's Experimental badge colour, as the profile's Samsung row draws it. */
+private val ExperimentalBadgeGreen = Color(0xFF2FA866)
+
 @Composable
 private fun SectionHeader(title: String) {
     val colors = RaviloTheme.colors
@@ -1927,6 +1949,8 @@ private fun ToggleRow(
     onToggle: () -> Unit,
     onUp: (() -> Unit)? = null,
     onDown: (() -> Unit)? = null,
+    /** DEB-10068 (FR-1) — a small pill after the label (*Experimental*), in the green of the profile's Samsung row. */
+    badge: String? = null,
 ) {
     val colors = RaviloTheme.colors
     var focused by rememberFocusVisual()
@@ -1957,13 +1981,20 @@ private fun ToggleRow(
         // measured, squeezing the pill to near-zero width and wrapping its text one letter per line.
         // weight(1f) reserves the pill's own natural size first and lets the label wrap into the
         // remainder instead, on any screen width.
-        Text(
-            label,
-            color = if (focused || deskLayout) colors.text else colors.textSecondary,
-            fontSize = if (deskLayout) 13.5.sp else 15.sp,
-            fontFamily = if (deskLayout) dev.jellystructure.ravilo.ui.theme.SystemUiFont else null,
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
-        )
+        Row(Modifier.weight(1f).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                color = if (focused || deskLayout) colors.text else colors.textSecondary,
+                fontSize = if (deskLayout) 13.5.sp else 15.sp,
+                fontFamily = if (deskLayout) dev.jellystructure.ravilo.ui.theme.SystemUiFont else null,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (badge != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(badge.uppercase(), color = ExperimentalBadgeGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
+                    modifier = Modifier.background(ExperimentalBadgeGreen.copy(alpha = 0.16f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+        }
         if (deskLayout) DeskSwitch(checked)
         else Box(
             modifier = Modifier

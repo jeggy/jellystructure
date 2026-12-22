@@ -80,7 +80,7 @@ internal data class PlayerScreenInputs(
  * PlayerScreen's note on the dex register cliff). [isFilm] is a play of a `MediaKind.MOVIE`. [onFilmEnded] is set only when
  * [filmEndOpensPage] says a finished film leaves for the after-film page, and null otherwise: then `skipCredits()` closes as before.
  */
-internal class FilmEnd(val isFilm: Boolean = false, val onFilmEnded: (() -> Unit)? = null)
+internal class FilmEnd(val isFilm: Boolean = false, val onFilmEnded: (() -> Unit)? = null, val year: Int? = null)   // DEB-10068 (FR-2) — [year] is the calm chrome's line under a film's logo
 
 internal val LocalFilmEnd = androidx.compose.runtime.staticCompositionLocalOf { FilmEnd() }
 
@@ -134,7 +134,11 @@ internal fun earlyCardAllowed(trustedMarker: Boolean, mode: CreditsCardMode, can
 /** DEB-3950 (R182 amendment FR-3) — once the file has ended, Back leaves in one press, whatever is on screen. */
 internal fun backLeavesAtEnd(ended: Boolean): Boolean = ended
 
-internal class PlayerScreenState(initial: PlayerScreenInputs) {
+internal class PlayerScreenState(
+    initial: PlayerScreenInputs,
+    /** DEB-10068 (DEB-9778 FR-1) — this play opened with the calm TV chrome (the setting, read at the start of the play); fixed for the play's life. */
+    val calmTv: Boolean = false,
+) {
     var inputs by mutableStateOf(initial)
 
     // ─── The composition's inputs, read live ─────────────────────────────────
@@ -1436,6 +1440,11 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
         }
     }
 
+    /** The controls Left and Right walk: the shipped transport, or in the calm player the row of FR-2 (DEB-10068, FR-3 — ▶, Audio & Subs, Episodes, Next, Speakers). */
+    private fun rowOrder(): List<PlFocus> =
+        if (calmTv) calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
+        else transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
+
     fun dpadLeft() {
         // R329 (FR-R329-6) — on the Mac the arrows seek by the TV's steps; next-up, the rail and the picker keep them for
         // moving.
@@ -1451,6 +1460,8 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             // R195 §D — switching tab always resets to level 1, focused on whichever group currently contains the live
             // selection.
             pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab == 2) 1 else 0)   // phase 314c — Picture sits right of Subtitles
+            // DEB-10068 (FR-3) — in the calm player Left and Right on the bar are ◀◀ / ▶▶: 10 s / 30 s, previewed, landing by themselves.
+            focus == PlFocus.SEEK_BAR && calmTv -> mediaScrub(-SKIP_BACK_MS)
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos - scrubStep()).coerceAtLeast(0L)
@@ -1459,7 +1470,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             // R363 (review item 3) — Left/Right on the pill do nothing (it is not in the order).
             focus == PlFocus.SKIP_INTRO -> {}
             else -> {
-                val order = transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
+                val order = rowOrder()
                 val idx = order.indexOf(focus)
                 if (idx > 0) focus = order[idx - 1]
             }
@@ -1475,6 +1486,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             nextUpVisible -> nuFocus = NuFocus.STAY
             epRailOpen -> episodes?.let { focusedEpIdx = (focusedEpIdx + 1).coerceAtMost(it.size - 1) }
             pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab >= 1 && bk.videoVersions.size >= 2) 2 else 1)   // phase 314c
+            focus == PlFocus.SEEK_BAR && calmTv -> mediaScrub(SKIP_FWD_MS)   // DEB-10068 (FR-3)
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos + scrubStep()).coerceAtMost(durationMs)
@@ -1482,7 +1494,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             }
             focus == PlFocus.SKIP_INTRO -> {}   // R363 (review item 3)
             else -> {
-                val order = transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
+                val order = rowOrder()
                 val idx = order.indexOf(focus)
                 if (idx < order.lastIndex) focus = order[idx + 1]
             }
@@ -1576,6 +1588,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             focus == PlFocus.SKIP_BACK -> skip(-SKIP_BACK_MS)
             focus == PlFocus.SKIP_FWD  -> skip(SKIP_FWD_MS)
             focus == PlFocus.TRACKS    -> openPicker()
+            focus == PlFocus.EPISODES  -> { epRailOpen = true; chromeVisible = true }   // DEB-10068 (FR-3) — the same rail Down opens
             focus == PlFocus.NEXT_EP   -> advanceNext()
             focus == PlFocus.SPEAKERS  -> TvSpeakers.open = true
             focus == PlFocus.PIP       -> player.togglePictureInPicture()   // R376 (FR-R376-8)
@@ -1621,6 +1634,7 @@ internal class PlayerScreenState(initial: PlayerScreenInputs) {
             PlFocus.PLAY      -> togglePlay()
             PlFocus.SKIP_FWD  -> skip(SKIP_FWD_MS)
             PlFocus.TRACKS    -> openPicker()
+            PlFocus.EPISODES  -> { epRailOpen = true; chromeVisible = true }   // DEB-10068 (FR-3)
             PlFocus.NEXT_EP   -> advanceNext()
             PlFocus.SPEAKERS  -> TvSpeakers.open = true
             PlFocus.PIP       -> player.togglePictureInPicture()   // R376 (FR-R376-8)

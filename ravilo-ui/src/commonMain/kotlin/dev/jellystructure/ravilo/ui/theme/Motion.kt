@@ -74,6 +74,25 @@ object RaviloMotion {
     const val PAUSE_FLASH_TO_SCALE = 1.4f
     const val NEXT_UP_SLIDE_MS = 340
 
+    // ── The calm player (DEB-9778, FR-8) ────────────────────────────────────────
+    // Two curves, no spring, no overshoot, nothing loops: arrivals and leavings ease out ([EASE]); journeys across the screen ease both
+    // ways. Durations are starting values, tuned on a set in the experimental build — each one named here and nowhere else.
+    val EASE_JOURNEY = CubicBezierEasing(0.45f, 0f, 0.2f, 1f)
+    /** The chrome's arrival: the bar first, the row [CALM_ROW_DELAY_MS] later, the logo [CALM_LOGO_DELAY_MS] later; each rises [CALM_RISE_DP]. */
+    const val CALM_ROW_DELAY_MS = 40
+    const val CALM_LOGO_DELAY_MS = 80
+    const val CALM_RISE_DP = 12
+    /** ▶ / ❚❚ — the old glyph fades as the new one grows from [CALM_GLYPH_FROM_SCALE]. */
+    const val CALM_PLAY_SWAP_MS = 120
+    const val CALM_GLYPH_FROM_SCALE = 0.8f
+    /** Focus moves — the old face fades to rest as the new one fills and grows. */
+    const val CALM_FOCUS_MS = 150
+    const val CALM_FOCUS_SCALE = 1.05f
+    const val CALM_PLAY_FOCUS_SCALE = 1.07f
+    /** The bar takes focus — it thickens and the knob grows; the preview fades in over [CALM_PREVIEW_FADE_MS]. */
+    const val CALM_BAR_FOCUS_MS = 150
+    const val CALM_PREVIEW_FADE_MS = 120
+
     // ── Server-message toast (R152) ─────────────────────────────────────────────
     const val TOAST_TRANSITION_MS = 340
 

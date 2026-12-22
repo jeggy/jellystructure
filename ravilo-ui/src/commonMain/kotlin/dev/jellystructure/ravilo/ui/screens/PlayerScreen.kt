@@ -19,6 +19,9 @@ import dev.jellystructure.ravilo.ui.components.loadErrorTitleKey
 import dev.jellystructure.ravilo.ui.components.EpisodeTriptych
 import dev.jellystructure.ravilo.ui.components.flagFor
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -219,7 +222,7 @@ internal const val BUFFER_MOMENT_DEEPEN_MS = 60_000L
 
 // ─── Focus model ──────────────────────────────────────────────────────────────
 
-internal enum class PlFocus { SKIP_INTRO, SEEK_BAR, SKIP_BACK, PLAY, SKIP_FWD, TRACKS, NEXT_EP, BACK, SPEAKERS, PIP, FULLSCREEN }   // R372 — SPEAKERS · R376 — PIP, FULLSCREEN
+internal enum class PlFocus { SKIP_INTRO, SEEK_BAR, SKIP_BACK, PLAY, SKIP_FWD, TRACKS, NEXT_EP, BACK, SPEAKERS, PIP, FULLSCREEN, EPISODES }   // R372 — SPEAKERS · R376 — PIP, FULLSCREEN · DEB-10068 — EPISODES (the calm TV row)
 
 /** R251 — the five D-pad keys the chrome-hidden rule applies to (media keys are not among them, R44). */
 internal enum class PlayerDpadKey { LEFT, RIGHT, UP, DOWN, SELECT }
@@ -308,7 +311,7 @@ internal fun transportOrder(hasNextEp: Boolean, hasSpeakers: Boolean = false, ha
 // lower-level onPointerEvent (skiko-only — desktop/web — unavailable on Android). Shared by every
 // transport button below instead of repeating the interaction-source + LaunchedEffect boilerplate.
 @Composable
-private fun Modifier.hoverToCall(onHover: () -> Unit): Modifier {
+internal fun Modifier.hoverToCall(onHover: () -> Unit): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     LaunchedEffect(interactionSource) {
         interactionSource.interactions.collect { if (it is HoverInteraction.Enter) onHover() }
@@ -491,7 +494,8 @@ fun PlayerScreen(
         // position over, stops local playback and swaps straight to the remote.
         castLink = castController?.sender?.link?.collectAsState()?.value ?: CastLinkState.NONE,
     )
-    val s = remember { PlayerScreenState(inputs) }
+    val calm = rememberCalmTv(inputs.handset)   // DEB-10068 (FR-1) — the setting, read once at the start of the play
+    val s = remember { PlayerScreenState(inputs, calm) }
     s.inputs = inputs
     s.handsetControls = if (inputs.handset) rememberHandsetPlayerControls() else null
     PlayerScreenEffects(s)
@@ -877,11 +881,13 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
     AnimatedVisibility(
         visible = playerChromeShown(startPhaseNow, raised = chromeVisible || stallActive, cold = coldActive, lockedHandset = handset && locked,   // R290 (FR-R290-1)
             errorCard = sessionState is PlayerSessionState.Error),
-        enter = fadeIn(tween(RaviloMotion.CHROME_FADE_IN_MS)),
-        exit = fadeOut(tween(RaviloMotion.CHROME_FADE_OUT_MS)),
+        // DEB-10068 (FR-8) — the calm chrome's parts arrive on their own (the bar, the row 40 ms later, the logo 80 ms later), so the host adds no fade
+        // to the arrival; its leaving is the same 200 ms fade, and under reduced motion both are cuts.
+        enter = if (calmTv) EnterTransition.None else fadeIn(tween(RaviloMotion.CHROME_FADE_IN_MS)),
+        exit = if (calmTv && LocalReducedMotion.current) ExitTransition.None else fadeOut(tween(RaviloMotion.CHROME_FADE_OUT_MS)),
     ) {
         // R244 (FR-R244-1) — the handset gets its own chrome (its own composable, its own file); the TV layout is untouched.
-        if (handset) PlayerHandsetChromeHost(s) else PlayerTvChromeHost(s)
+        if (handset) PlayerHandsetChromeHost(s) else if (calmTv) PlayerCalmTvChromeHost(s) else PlayerTvChromeHost(s)
     }
 
     // ── Skip Intro pill (R182, FR-RV-SKIP1-1) ─────────────────────────────
@@ -964,6 +970,27 @@ private fun PlayerScreenState.rememberScrubSheets(): ScrubPreviewSheets<ImageBit
     LaunchedEffect(sheets, chromeVisible) { if (!chromeVisible) sheets?.release() }
     LaunchedEffect(sheets, scrubbing, scrubPos) { if (scrubbing) sheets?.aim(scrubPos) }
     return sheets
+}
+
+/** DEB-10068 (DEB-9778 FR-2) — the calm TV chrome over the same state; the shipped [PlayerChrome] is not touched. */
+@Composable
+private fun PlayerCalmTvChromeHost(s: PlayerScreenState) = with(s) {
+    val sheets = rememberScrubSheets()
+    val entry = episodes?.getOrNull(currentEpIndex)
+    PlayerCalmChrome(
+        colors = RaviloTheme.colors, itemTitle = itemTitle,
+        episodeLine = calmEpisodeLine(episodes != null, entry?.kicker, itemKicker, itemTitle, inputs.film.year),
+        logoUrl = inputs.logoUrl, logoInk = inputs.logoInk, seriesName = inputs.seriesName,
+        positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
+        scrubbing = scrubbing, scrubPos = scrubPos, scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms) } },
+        isPlaying = isPlaying, focus = focus,
+        row = calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available),
+        stallActive = stallActive,
+        onControlClick = { clicked -> controlClicked(clicked) },
+        onControlHover = { hovered -> focus = hovered },
+        onSeekStart = { ms -> beginScrubAt(ms) }, onSeekDrag = { ms -> scrubPos = ms }, onSeekEnd = { commitScrub() },
+        onTransportBandHeight = { transportBandPx = it },
+    )
 }
 
 @Composable

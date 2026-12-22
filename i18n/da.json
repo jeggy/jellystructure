@@ -512,6 +512,14 @@
   "player.seek_state": {"text": "{position} af {duration}", "note": "DEB-5838 FR-5 — draft, check before release."},
   "player.sound_blocked": "Klik eller tryk på en tast for at få lyd",
   "player.next": "Næste",
+  "player.hide_controls": {"text": "Skjul knapper", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "player.ends_at": {"text": "Slutter {time}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "player.clock": {"text": "Klokken {clock}", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "player.more": {"text": "Mere", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "player.next_episode": {"text": "Næste afsnit", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "settings.new_player": {"text": "Ny videoafspiller", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "settings.new_player_sub": {"text": "Et nyt udseende til film og afsnit, kun på denne enhed. Det er stadig på prøve: du kan altid skifte tilbage her.", "note": "DEB-10068 FR-11 — draft, a native speaker checks it before the setting leaves Experimental."},
+  "settings.new_player_badge": "Eksperimentel",
   "player.up_next": {
     "text": "NÆSTE",
     "note": "R279 — was accent-stripped (`NAESTE`); replaced with ReceiverCore.kt's own shipped spelling of the same string."

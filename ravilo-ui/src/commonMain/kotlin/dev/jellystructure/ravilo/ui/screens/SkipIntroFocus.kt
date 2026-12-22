@@ -15,7 +15,7 @@ import dev.jellystructure.shared.tv.SkipMode
  */
 internal fun skipIntroUpTarget(focus: PlFocus, pillVisible: Boolean): PlFocus? = when {
     focus == PlFocus.SKIP_INTRO -> null
-    pillVisible && (focus == PlFocus.SEEK_BAR || focus == PlFocus.TRACKS || focus == PlFocus.NEXT_EP) -> PlFocus.SKIP_INTRO
+    pillVisible && (focus == PlFocus.SEEK_BAR || focus == PlFocus.TRACKS || focus == PlFocus.EPISODES || focus == PlFocus.NEXT_EP) -> PlFocus.SKIP_INTRO
     focus != PlFocus.SEEK_BAR -> PlFocus.SEEK_BAR
     else -> null
 }

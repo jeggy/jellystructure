@@ -3496,6 +3496,7 @@ fun RaviloApp(
                     // DEB-5841 (FR-1) — a finished film closes to the after-film page when it may have picks; until that page exists it is the same close.
                     dev.jellystructure.ravilo.ui.screens.LocalFilmEnd provides dev.jellystructure.ravilo.ui.screens.FilmEnd(
                         isFilm = dest.isFilm,
+                        year = dest.year,   // DEB-10068 (FR-2) — the calm chrome's line under a film's logo
                         onFilmEnded = if (dev.jellystructure.ravilo.ui.screens.filmEndOpensPage(
                                 dest.isFilm, dest.fromDownload,
                                 picksKnownEmpty = dest.related?.let { dev.jellystructure.ravilo.ui.screens.postFilmPicks(it, dest.itemId).isEmpty() } ?: false,

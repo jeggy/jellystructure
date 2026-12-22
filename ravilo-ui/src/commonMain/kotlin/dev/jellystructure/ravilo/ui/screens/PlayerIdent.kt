@@ -90,9 +90,13 @@ fun PlayerIdentSlot(
     nameLineHeight: TextUnit,
     modifier: Modifier = Modifier,
     hidden: Boolean = false,
+    /** DEB-10068 (DEB-9778 FR-2) — the calm chrome's bottom-left slot: drawn from the start, and a film with no logo shows its title in text instead of nothing. */
+    alignStart: Boolean = false,
+    fallbackText: String? = null,
 ) {
     var failed by remember(logoUrl) { mutableStateOf(false) }
-    when (val ident = playerIdent(logoUrl, logoInk, seriesName, logoFailed = failed, hidden = hidden)) {
+    val drawn = playerIdent(logoUrl, logoInk, seriesName, logoFailed = failed, hidden = hidden)
+    when (val ident = if (drawn is PlayerIdent.None && !hidden && !fallbackText.isNullOrBlank()) PlayerIdent.Name(fallbackText) else drawn) {
         PlayerIdent.None -> Unit
         is PlayerIdent.Name -> Text(
             text = ident.text,
@@ -102,7 +106,7 @@ fun PlayerIdentSlot(
             fontWeight = FontWeight.Bold,
             fontFamily = SpaceGrotesk,
             letterSpacing = (-0.4).sp,
-            textAlign = TextAlign.End,
+            textAlign = if (alignStart) TextAlign.Start else TextAlign.End,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(shadow = IdentHalo),
@@ -118,13 +122,13 @@ fun PlayerIdentSlot(
             // FR-R303-4 — a dark-ink logo sits on a light plate (the logo itself is ~3/4 of the slot then).
             val plateMod = if (ident.plate) Modifier.background(PlateColor, RoundedCornerShape(maxHeight / 4)).padding(horizontal = maxHeight / 4, vertical = maxHeight / 7) else Modifier
             val logoMax = if (ident.plate) maxHeight * 0.76f else maxHeight
-            Box(modifier.then(plateMod), contentAlignment = Alignment.CenterEnd) {
+            Box(modifier.then(plateMod), contentAlignment = if (alignStart) Alignment.CenterStart else Alignment.CenterEnd) {
                 AsyncImage(
                     model = request,
                     contentDescription = seriesName,
                     modifier = Modifier.sizeIn(maxWidth = if (ident.plate) maxWidth * 0.9f else maxWidth, maxHeight = logoMax),
                     contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterEnd,
+                    alignment = if (alignStart) Alignment.CenterStart else Alignment.CenterEnd,
                     onState = { st -> if (st is AsyncImagePainter.State.Error) failed = true },
                 )
             }
