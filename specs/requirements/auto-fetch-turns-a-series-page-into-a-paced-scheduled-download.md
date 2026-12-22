@@ -302,6 +302,20 @@ admin saved it anyway: the 12 cookies are on `dr.dk`, so by domain they cover `l
 - Not an owner card. This is a refusal message and one hint's words on a screen the owner already has, and it changes
   nothing he decided. The paste he is being asked for now (decision `8857a68c`, a `cookies.txt` export) already passes it.
 
+**Amended 2026-12-22 (DEB-8850, on DEB-9750):** the stored `dr.dk` session never signed in, so no DR investigation ever
+had a signed-in read. The model answered `needs_sign_in` on DR three times and was right each time. FR-17.12 refused
+that answer, and FR-17.14 then had the engine tell the model *The session works here* after a `200` that DR gives
+without a sign-in. FR-17.16 is new:
+- the engine says only what it measured: the address answered with the cookies sent, which is not a sign-in;
+- `needs_sign_in` with a session stored is accepted once the model has tried with the session through `try_script`.
+  The wall itself must still be proved as FR-3.6 and FR-17.7 say;
+- the ending then says the stored session did not open the episodes, and asks for a new one;
+- a repair that ends this way says so in Activity once, and the fetcher gets no further repair until a session is
+  saved for its site.
+
+Not an owner card: it changes what the model is told, one sentence on a screen the owner already has, and one Activity
+line. *Acceptance* 28, *A session that does not sign in*.
+
 ### What the household does by hand today
 
 The household fetches broadcaster series with hand-run scripts kept outside this repository, one per title, plus an
@@ -571,7 +585,9 @@ one lane.
    - **The words are the server's.** The failed state reads *It didn't work: `<site>` lists `<n>` episodes but plays
      them only to someone signed in. Auto-fetch cannot sign in by itself.* That sentence is fixed text with the site
      and the count filled in. The model's own words are not shown (FR-10.4). The view carries `needsSignIn: true`, and
-     the admin shows FR-10.8's choices from that flag, never from the reason's words.
+     the admin shows FR-10.8's choices from that flag, never from the reason's words. *(Amended 2026-12-22, DEB-8850:
+     with a session stored for the site, the sentence ends* …only to someone signed in, and the session stored for
+     `<site>` did not open them. Paste a new one.*; FR-17.16.)*
    - **Two choices.**
      - *Give up* discards the investigation, as *Dismiss* does today.
      - *Use my session* opens a field for the admin's own session on that site. The admin signs in to the site in
@@ -1922,6 +1938,8 @@ let the AI work the site out with real tools.
      with *Keep* and *Re-investigate page* (FR-10). The run's failure stands, and Activity says *Auto-fetch found a
      repair for `<fetcher>` that changes its numbering. It waits for you on AI ▸ Fetchers.*
    - This replaces the non-goal *a model call on a schedule* for this case only.
+   - *(Amended 2026-12-22, DEB-8850: a repair that ends* Needs a sign-in *says so in Activity, and the fetcher gets no
+     further repair until a session is saved for its site; FR-17.16.)*
 9. **More steps.** FR-5.10's `max_turns` is 40 by default and may be set from 6 to 100. A saved value stays as it is.
    *(Amended 2026-12-20, DEB-8850: a value below 40 saved before FR-17.14's build is raised to 40 once; FR-17.14.)*
    FR-5.9's notice, its two correction turns and FR-5.4's worst case follow the setting as before.
@@ -1947,6 +1965,8 @@ let the AI work the site out with real tools.
       *A session is stored for this site, and none of your own reads sent it, so their refusals do not show that it fails.* and the instruction to write a
       script recipe that reads `/tmp/session/cookies.txt`, `prove` it, and answer `series` if it proves. The opening message's session line says the
       same in one more sentence. A site with no session stored, or no sandbox, is unchanged.
+      *(Amended 2026-12-22, DEB-8850: a `try_script` request that sent the session opens this gate too, and the
+      instruction asks for that, not for a whole script recipe; FR-17.16.)*
     - **Not in this amendment.** The cap passing (a control run ended at turn 26 of 24) and the cost of two investigations ($9.76 together) are
       their own rows; nothing here changes either.
 
@@ -2025,6 +2045,9 @@ let the AI work the site out with real tools.
       model's `try_script` calls had already got DR's videos API to answer `200` with the session sent, and at turn 38
       it still answered `needs_sign_in`; the refusal said only that none of *its own reads* sent the session, which
       told it nothing it could act on. In the second, 42 of 44 reads were anonymous probes and two were `try_script`.
+      *(Amended 2026-12-22, DEB-8850: the premise was wrong. The stored session held no sign-in cookie (DEB-9750), so
+      those `200`s were not signed-in answers and `needs_sign_in` was right. The engine still records such a request.
+      FR-17.16 replaces the sentence in the second bullet below and the refusal in the third.)*
       With the sandbox on and a session stored:
       - **The engine counts what the session opened.** A request made with the session placed (in `try_script` or in a
         proof) that got a `2xx` and whose path is not a page asset (a script, style, image or font file) is recorded,
@@ -2129,7 +2152,65 @@ let the AI work the site out with real tools.
     - **The misleading refusal (DEB-9662).** When the model answers `needs_sign_in` after a `try_script` or proof read
       that **sent the session and got a `2xx`**, the refusal says so: *Your script reached `<host><path>` with the
       session and got `<status>`. The session works here. Write the recipe from that script and `prove` it.* It no
-      longer says that none of the model's reads sent it.
+      longer says that none of the model's reads sent it. *(Replaced 2026-12-22, DEB-8850: that answer is now accepted,
+      and the engine no longer says the session works; FR-17.16.)*
+
+16. **A `2xx` with the cookies sent is not a sign-in, and the model may say the session does not sign in (amended
+    2026-12-22, DEB-8850, on DEB-9750).** DEB-9750 read the stored `dr.dk` session by name. It holds twelve front-end
+    cookies and neither of `login.dr.dk`'s sign-in pair (FR-3.6, DEB-9751), so it could never sign in, and no DR
+    investigation ever had a signed-in read. The `200`s that DEB-9297 and DEB-9652 recorded *with the session sent*
+    came from addresses that answer without a sign-in, and this file read them as proof that the session worked. The
+    model's `needs_sign_in` was the right answer each time: DEB-9097's ending, and turn 38 of both DEB-9652 samples.
+    FR-17.12 refused it. FR-17.14 (DEB-9662) then had the engine tell the model *The session works here* and not to
+    answer `needs_sign_in`. About $40 went on investigations that were not allowed to end the way they should have.
+    The team's reader found the same thing in 21 seconds with no model call (DEB-9664), because it asks the sign-in
+    host and says what it was told. A site without a reader has only the model to say it. This replaces FR-17.12's
+    *accepted only after a proof that had the session attached was itself refused* and FR-17.14's *The session working
+    is a measurement the model is told*, as follows.
+    - **The engine says what it measured, and no more.** A `try_script` or proof request that sent the session and
+      got a `2xx` on a non-asset path is still recorded (FR-17.14). The sentence is now: *Your script reached
+      `<host><path>` with the stored cookies sent and got `<status>` (measured by the engine). That shows the address
+      answers. It does not show that the viewer is signed in: many sites answer anyone. Look at what the answer
+      holds.* The half-steps note uses the same sentence. The engine never tells the model that the session works, and
+      never tells it not to answer `needs_sign_in`.
+    - **What the model is told to look for.** The opening message's session line adds two things. A signed-in answer
+      holds what only a signed-in viewer gets, such as a media address that plays or the account's entitlement. A
+      site whose sign-in host or API answers that a login is required, with the cookies sent, has refused the
+      session. As before, a script prints shapes and statuses, never an account's values.
+    - **`needs_sign_in` with a session stored** (and the sandbox on) passes FR-17.12's gate when any of these holds:
+      - a proof that had the session was refused for a sign-in (FR-17.12, unchanged);
+      - the site's reader said `SESSION_REFUSED` (FR-17.15, unchanged);
+      - **new:** the engine has recorded, in this investigation, at least one `try_script` or proof request to one of
+        the site's hosts on which a cookie or authorization header was sent (FR-17.12's log measure), whatever its
+        status. The model has then tried with the session, and what it concludes stands.
+
+      Before any such request, the answer is refused with FR-17.12's sentence, as today. The instruction with it
+      becomes: run a script with `try_script` that reads `/tmp/session/cookies.txt` and asks the site for what a
+      signed-in viewer gets, then answer again. It no longer asks for a whole script recipe and its proof.
+    - **The wall itself is still proved.** FR-3.6's *Only on proof* and FR-17.7 are unchanged. Some read must have
+      been refused for a sign-in, or the engine's own anonymous media read of two listed items must fail. A page whose
+      media plays to the anonymous viewer never ends this way, whatever the model says.
+    - **The ending says the session was tried.** When an investigation ends *Needs a sign-in* with a session stored
+      for the site, by any of the three ways above, FR-3.6's sentence is: *It didn't work: `<site>` lists `<n>`
+      episodes but plays them only to someone signed in, and the session stored for `<site>` did not open them. Paste
+      a new one.* The view and FR-10.8's two buttons are unchanged. With no session stored, the sentence is unchanged.
+    - **The log line.** That ending writes one line to the autofetch log: how many session-sent requests the
+      investigation made, and the host, path and status of the last. No name and no value.
+    - **A repair that ends this way** (FR-17.8). Activity says, as a warning, *Auto-fetch could not repair
+      `<fetcher>`: `<site>` plays it only to someone signed in. Paste a session for `<site>` on AI ▸ Fetchers.* With a
+      session stored it says *Auto-fetch could not repair `<fetcher>`: the session stored for `<site>` did not open
+      it. Paste a new one on AI ▸ Fetchers.*
+      - The fetcher gets no further repair until a session is saved for its site after that repair started. Its
+        scheduled runs go on and fail as before, with no model call.
+      - The site is not stopped: its other fetchers may read pages that play to anyone.
+      - Once a session is saved, the fetcher's next failed run starts a repair at once, whatever is left of FR-17.8's
+        24 hours.
+    - **What it costs.** A model that gives up too early can now end *Needs a sign-in* on a site whose session was
+      good, and the admin then pastes a session that was not needed. That is cheaper than an investigation that
+      cannot end, and the log line says what the model had tried.
+    - No route, DTO, screen, CSS class or migration: the repair's own record carries its ending, and the time a
+      session was saved is already stored. Tested in `TryScriptTest` (`:linuxX64Test`). *Acceptance* 28, *A session
+      that does not sign in*.
 
 **How FR-17.1 and FR-17.3 are realised (2026-12-17, DEB-8874, on Munin's estate answer, DEB-8873).** The sandbox is a
 compose service of the backend's stack. Where Munin proposes an `internal` Docker network with the backend as its one
@@ -2635,9 +2716,23 @@ Added 2026-11-04 (DEB-3591):
       changed so the seed fails, the model's opening message carries *The team's reader for this site failed today* and
       the seed is in its workspace. A fetcher whose saved `ytdlp` recipe fails on that stub is repaired to the seed with
       no model call, with FR-17.8's Activity line. A `needs_sign_in` answer after a session-sent `try_script` read got
-      `200` is refused with FR-17.15's sentence that names the host and path.
+      `200` is refused with FR-17.15's sentence that names the host and path. *(Replaced 2026-12-22 by* A session that
+      does not sign in*, below: that answer is now accepted.)*
     - On prod, after the build is deployed: the DR series page from DEB-8850's screenshot reaches the review, and the
       next scheduled run of the DR news fetcher (DEB-9647) places a bulletin. This step is QA's.
+    - **A session that does not sign in (DEB-8850, FR-17.16).** A fixture site's data address answers `200` to any
+      request, with or without cookies. Its media answers `404` to the anonymous viewer on every item and plays only
+      with a cookie the stored session does not hold. With that session stored:
+      - a `try_script` call that reaches the data address ends with FR-17.16's sentence, and no text the model is sent
+        holds *The session works here*;
+      - a `needs_sign_in` answer before any session-sent request is refused with FR-17.12's sentence. The same answer
+        after one is accepted, and the investigation ends *Needs a sign-in* with *…and the session stored for `<site>`
+        did not open them. Paste a new one.*;
+      - the autofetch log has the ending's line, with a count, a host, a path and a status, and no value;
+      - a fixture whose media plays anonymously still does not end this way;
+      - a fetcher on the fixture whose run fails gets one repair. It ends *Needs a sign-in*, and Activity carries the
+        warning once. The next day's failed run starts no repair. After a new session is saved, the next failed run
+        does.
 29. **A paste without the site's sign-in cookie (FR-3.6, FR-10.8, FR-12; DEB-9751).** A test reader for a stand-in site
     names `login.<site>` and two cookies, `session` and `session.sig`. Every value is a sentinel.
     - A `Cookie:` header with twelve cookies, none of them named, answers `422` with *That holds no sign-in cookie for
@@ -2822,6 +2917,11 @@ the one before. None of them is junior work: a new container, a security boundar
    `SiteSessions.parse`, `signInHost` on the investigation view and the site entry (`ui/AutofetchWire.kt`), and the hint
    and placeholder in `ui/AutofetchInvestigationHtml.kt`'s `afSessionHint` and `afSessionPaste`. *Acceptance* 29. An
    added DTO field, no migration, no CSS class.
+9. **Backend: the model may say the session does not sign in** (FR-17.16, 2026-12-22, DEB-8850). The engine's sentence
+   and the `needs_sign_in` gate (`autofetch/Investigation.kt`: `sessionWorks`, `halfwayNotice`, the gate at the
+   `needs_sign_in` answer, `SignIn.sentence`, the opening message's session line), the ending's log line, and the
+   repair's Activity warning and its hold until a session is saved (`autofetch/Investigations.kt`: `failed`,
+   `settleRepair`). *Acceptance* 28's *A session that does not sign in*. No route, DTO, screen or migration.
 
 ## Amendment 2026-11-12 — the *Check* picker is the shared one (DEB-4387)
 
