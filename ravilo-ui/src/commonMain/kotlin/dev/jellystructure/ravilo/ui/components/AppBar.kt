@@ -161,6 +161,16 @@ fun AppBar(
     }
     val ownSearchFR = remember { FocusRequester() }
     val searchFR = searchFocusRequester ?: ownSearchFR
+    // DEB-9887 (FR-3) — Back from the Search page the bar's Search opened: the same one shot, onto the bar's Search.
+    val searchReturn = LocalSearchReturn.current
+    if (searchReturn != null && onSearch != null && !LocalHandset.current) {
+        LaunchedEffect(searchReturn) {
+            withFrameNanos { }
+            withFrameNanos { }
+            searchFR.requestFocusAwaiting()
+            searchReturn()
+        }
+    }
     // R52: Search is no longer a nav tab — it lives as the magnifier icon in the right cluster.
     val items = navItems ?: listOf(
         str("nav.home"), str("nav.movies"), str("nav.series"), str("nav.my_list"),
@@ -758,3 +768,9 @@ fun appBarTabTag(index: Int) = "app-bar-tab-$index"
  * again: a one-shot "put focus back on the avatar", consumed (called) by the page's [AppBar]. Null everywhere else.
  */
 val LocalAvatarReturn = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * DEB-9887 (FR-3) — the same for the bar's Search: provided to the page the bar's Search was pressed on, once that page
+ * is on top again. Null everywhere else.
+ */
+val LocalSearchReturn = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }

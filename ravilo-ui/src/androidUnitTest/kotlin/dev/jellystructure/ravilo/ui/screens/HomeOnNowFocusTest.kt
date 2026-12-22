@@ -1,9 +1,13 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
 
 /**
  * DEB-4271 — D-pad Down through Home's *On Now* row. The row opens with the "Open TV Guide" tile, which is shorter
@@ -33,6 +38,9 @@ import org.robolectric.annotation.Config
  * tile nearest the source's centre in the next row — the second — and every row after kept that column.
  * Down from a row's first tile must land on the next row's first tile, and Down from the guide tile must leave
  * the row. Stand-in titles and channels only.
+ *
+ * DEB-9887 (FR-2) — and Back from the guide that tile opened lands on the tile. "Leave and return" is the screen
+ * leaving composition and coming back over the same kept [HomeStore].
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp")
@@ -52,19 +60,30 @@ class HomeOnNowFocusTest {
         logoUrl = null, category = "General", hasGuide = true,
         currentProgram = LiveTvProgramInfo(name = "Stand-in Programme $i", startMs = 0, endMs = Long.MAX_VALUE / 2))
 
+    private fun feed(onNowAfter: Int, rows: Int, onNow: Boolean = true) =
+        HomeFeed(heroes = listOf(hero), channels = emptyList(), rows = (1..rows).map(::row), autoAdvanceSeconds = 0,
+            liveTvHome = LiveTvHomePlacement(showOnNowRow = onNow, onNowRowPosition = onNowAfter))
+
+    @Volatile private var served: HomeFeed = feed(2, 6)
+    private lateinit var store: HomeStore
+    private var shown by mutableStateOf(true)
+    private var guideOpened = 0
+
     private fun render(onNowAfter: Int, rows: Int) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
-        val feed = HomeFeed(heroes = listOf(hero), channels = emptyList(), rows = (1..rows).map(::row), autoAdvanceSeconds = 0,
-            liveTvHome = LiveTvHomePlacement(showOnNowRow = true, onNowRowPosition = onNowAfter))
+        served = feed(onNowAfter, rows)
         val api = fakeTvApiClient { path ->
             when (path) {
-                "/api/tv/home" -> RaviloWireJson.encodeToString(HomeFeed.serializer(), feed)
+                "/api/tv/home" -> RaviloWireJson.encodeToString(HomeFeed.serializer(), served)
                 "/api/tv/livetv/channels" -> RaviloWireJson.encodeToString(ListSerializer(LiveTvChannel.serializer()), (1..6).map(::channel))
                 else -> null
             }
         }
-        val store = HomeStore(api)
-        rule.setContent { HomeScreen(store = store, apiClient = api, displayName = "Olivar") }
+        store = HomeStore(api)
+        rule.setContent {
+            if (shown) HomeScreen(store = store, apiClient = api, displayName = "Olivar",
+                onOpenLiveTvGuide = { guideOpened++; shown = false })
+        }
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Row1 Tile1"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
@@ -77,6 +96,40 @@ class HomeOnNowFocusTest {
 
     private fun focusedOn(text: String) =
         rule.onNode(isFocused() and (hasText(text) or hasAnyDescendant(hasText(text))), useUnmergedTree = true)
+
+    private fun back() { shown = true; rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_200); rule.waitForIdle() }
+
+    private fun noChannelFocused() =
+        rule.onAllNodes(isFocused() and hasAnyDescendant(hasText("Stand-in Channel", substring = true)), useUnmergedTree = true)
+            .assertCountEquals(0)
+
+    /** The hero → Shelf 1 → Shelf 2 → On Now's guide tile, and OK on it. */
+    private fun openTheGuide() {
+        repeat(3) { press(Key.DirectionDown) }
+        focusedOn("Open TV Guide").assertExists()
+        press(Key.Enter)
+        assertEquals(1, guideOpened)
+    }
+
+    @Test fun `DEB-9887 FR-2 — Back from the guide lands on the Open TV Guide tile, not on a channel or the bar`() {
+        render(onNowAfter = 2, rows = 6)
+        openTheGuide()
+        back()
+        focusedOn("Open TV Guide").assertExists().assertIsDisplayed()
+        noChannelFocused()
+        press(Key.DirectionRight)                      // the row goes on from there
+        focusedOn("Stand-in Channel 1").assertExists()
+    }
+
+    @Test fun `DEB-9887 FR-2 — with the On Now row gone on return, the first tile of the row now in its place`() {
+        render(onNowAfter = 2, rows = 6)
+        openTheGuide()
+        served = feed(onNowAfter = 2, rows = 6, onNow = false)
+        store.refresh(silent = true)
+        rule.waitUntil(5_000) { (store.state.value as? HomeState.Loaded)?.feed?.liveTvHome?.showOnNowRow == false && store.liveTvChannels.value.isEmpty() }
+        back()
+        focusedOn("Row3 Tile1").assertExists()
+    }
 
     @Test fun `Down through On Now leaves the guide tile, lands on the first tile below, and keeps the first column`() {
         render(onNowAfter = 2, rows = 6)

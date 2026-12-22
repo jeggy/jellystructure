@@ -130,6 +130,10 @@ fun <T> StaticContentRow(
     /** An extra, non-[T] tile rendered before [items] (e.g. Home's "Open TV Guide" entry point ahead of
      *  the On Now channel tiles) — its own focus target, unrelated to [itemKey]/[restoreItemKey]. */
     leadingItem: (@Composable () -> Unit)? = null,
+    /** DEB-9887 (FR-2) — a Back-return aimed at the [leadingItem] itself (it is no item of [items], so
+     *  [restoreItemKey] cannot name it): the leading tile's own requester, non-null only while that return is
+     *  pending. The row scrolls to its start if the tile is off screen, focuses it and calls [onRestored]. */
+    restoreLeadingFR: FocusRequester? = null,
     /** R187 — the mirror of [leadingItem], rendered AFTER [items]: a real tile in the row's own focus
      *  track (e.g. a "→ See all" card), not a header-level action link. Use this instead of
      *  [seeAllLabel]/[onSeeAll] when the destination should read as one more thing in the row, not a
@@ -298,6 +302,16 @@ fun <T> StaticContentRow(
         }
         // R200 — onRestored() must fire whether or not the target was found: it's what clears the caller's
         // pending restore, and a not-found item used to leave that pointer dangling forever.
+        onRestored()
+    }
+    // DEB-9887 (FR-2) — the same return, aimed at the leading tile.
+    LaunchedEffect(restoreLeadingFR) {
+        val fr = restoreLeadingFR ?: return@LaunchedEffect
+        withFrameNanos { }
+        if (listState.layoutInfo.visibleItemsInfo.none { it.key == LEADING_ITEM_KEY }) {
+            runCatching { listState.scrollToItem(0) }
+        }
+        fr.requestFocusAwaiting()
         onRestored()
     }
 
@@ -519,7 +533,7 @@ fun <T> StaticContentRow(
                 ),
             ) {
                 if (leadingItem != null) {
-                    item(key = "__leading", contentType = "row") { leadingItem() }
+                    item(key = LEADING_ITEM_KEY, contentType = "row") { leadingItem() }
                 }
                 // Manual per-index items (rather than the items() builder) so the panel can be spliced
                 // in right after whichever item's key matches openAfterKey — items() has no hook for
@@ -578,3 +592,6 @@ fun resolveKeptRowScroll(kept: KeptRowScroll?, itemCount: Int, lead: Int, keyAt:
     val moved = (0 until itemCount).firstOrNull { keyAt(it) == key } ?: return start
     return KeptRowScroll(moved + lead, 0)
 }
+
+/** The LazyRow key of a row's leading tile ([StaticContentRow]'s `leadingItem`). */
+private const val LEADING_ITEM_KEY = "__leading"

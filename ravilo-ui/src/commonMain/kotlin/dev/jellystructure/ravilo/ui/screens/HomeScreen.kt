@@ -373,7 +373,13 @@ private fun HomeLoaded(
     var pendingRestore by remember {
         val rk = store.focusRowKey
         val ik = store.focusItemKey
-        mutableStateOf(if (rk == null || ik == null) null else resolveReturn(rowOrder, rk, ik, store.focusRowIndex, store.focusItemIndex))
+        mutableStateOf(when {
+            rk == null || ik == null -> null
+            // DEB-9887 (FR-2) — the Open TV Guide tile is a tile of On Now but none of its channels: while the row
+            // stands the return is the tile itself; a row that is gone falls to the rule below (the row in its place).
+            rk == "on_now" && ik == ON_NOW_GUIDE_KEY && rowOrder.any { it.first == "on_now" } -> ReturnTarget("on_now", ON_NOW_GUIDE_KEY)
+            else -> resolveReturn(rowOrder, rk, ik, store.focusRowIndex, store.focusItemIndex)
+        })
     }
     val onRowRestored: () -> Unit = { pendingRestore = null }
     // The row the viewer was last focused in (key, tile index) — for a row that vanishes while it holds focus.
@@ -1025,13 +1031,17 @@ private fun OnNowRow(
     rowFocusRequester: FocusRequester? = null,
     returnTo: RowReturn = RowReturn(),
 ) {
+    // DEB-9887 (FR-2) — Back from the guide lands on the tile that opened it.
+    val guideFR = remember { FocusRequester() }
+    val returnsToGuide = returnTo.restoreItemKey == ON_NOW_GUIDE_KEY
     StaticContentRow(
         title = str("livetv.on_now"),
         items = channels,
         itemKey = { it.channelId },
         urlResolver = { it.logoUrl },
         bringRowHeaderIntoView = false,
-        restoreItemKey = returnTo.restoreItemKey,  // R139 / R361 — resolved by HomeLoaded
+        restoreItemKey = returnTo.restoreItemKey.takeUnless { returnsToGuide },  // R139 / R361 — resolved by HomeLoaded
+        restoreLeadingFR = guideFR.takeIf { returnsToGuide },
         // Bug fix: consume the restore once it fires — else scrolling this row out of the LazyColumn's
         // composed window and back in re-triggers it and yanks focus back here.
         onRestored = returnTo.onRestored,
@@ -1041,7 +1051,12 @@ private fun OnNowRow(
         onScrollKept = { store.keepRowScroll("on-now", it) },
         rowFocusRequester = rowFocusRequester,  // R236 — lands on the leading guide tile by default (first in composition order) via focusRestorer
         // The guide tile is the row's first item, reached via the row-level bridge above.
-        leadingItem = { LiveTvGuideTile(onClick = onOpenLiveTvGuide) },
+        leadingItem = {
+            LiveTvGuideTile(
+                onClick = { store.rememberReturn("on_now", ON_NOW_GUIDE_KEY, returnTo.rowIndex, 0); onOpenLiveTvGuide() },
+                focusRequester = guideFR,
+            )
+        },
         // Design inspiration (design/ravilo/ravilo-livetv.js onNowRow()'s lt-onnow-head): a live-dot
         // beside the title and a "N channels" info line where the old "TV Guide" link used to sit —
         // now that the guide has its own tile, that slot is free for this instead. User request:
@@ -1082,6 +1097,9 @@ private fun OnNowRow(
         )
     }
 }
+
+/** DEB-9887 (FR-2) — the Open TV Guide tile's key in Home's return rule: a tile of the On Now row that is no channel. */
+private const val ON_NOW_GUIDE_KEY = "__guide"
 
 /** A small solid red dot beside the "On Now" title — the same red as the in-player LIVE badge
  *  (LiveTvPlayerScreen.kt), reused here per the design mockup's `.live-dot` (ravilo-livetv.css). */

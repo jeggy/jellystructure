@@ -1048,12 +1048,16 @@ fun RaviloApp(
         // Settings is the phone's page, with About as a section of it: the window is the desktop family's. Read only when a
         // push asks, so a plain holder (set where [handset] is known, below) is enough.
         val phoneLayout = remember { BooleanArray(1) }
-        // R365 (FR-R365-5) — the page the profile menu pushed Settings / My List / Your profile from: when it is on top
-        // again (Back), its AppBar puts focus on the avatar (LocalAvatarReturn), once.
-        var avatarReturnTo by remember { mutableStateOf<Dest?>(null) }
+        // R365 (FR-R365-5) — the page the profile menu pushed Settings / My List / Your profile / the picker from: when it
+        // is on top again (Back), its AppBar puts focus on the avatar (LocalAvatarReturn), once.
+        val avatarReturn = remember { dev.jellystructure.ravilo.ui.focus.BarReturn<Dest>() }
+        // DEB-9887 (FR-3) — and the page the bar's Search was pressed on: Back to it lands on the bar's Search.
+        val searchReturn = remember { dev.jellystructure.ravilo.ui.focus.BarReturn<Dest>() }
         fun push(dest: Dest) {
             if (dest is Dest.Settings && isDesktopPlatform && !phoneLayout[0]) { deskSettingsOpen = true; return }
-            avatarReturnTo = null   // R365 — any other navigation spends it (the menu's pushes set it after this)
+            // DEB-9887 (FR-4) — going somewhere else from the page a return waits on drops it; a push from a page above
+            // it leaves it waiting underneath (the menu's and the bar's pushes set theirs after this).
+            stack.lastOrNull().let { avatarReturn.pushedFrom(it); searchReturn.pushedFrom(it) }
             navDir = NavDir.Forward
             forwardStack = emptyList()
             stack = stack + dest
@@ -1080,11 +1084,17 @@ fun RaviloApp(
             if (!fromHistory.flag) pushRoute(next.toRoute())
         }
         fun resetTo(dest: Dest) {
-            avatarReturnTo = null   // R365
+            avatarReturn.spend(); searchReturn.spend()   // R365, DEB-9887 (FR-4)
             navDir = NavDir.Reset
             forwardStack = emptyList()
             stack = listOf(dest)
             if (!fromHistory.flag) replaceRoute(dest.toRoute())
+        }
+        // DEB-9887 (FR-3) — the bar's Search: Search opens over the page it was pressed on, and Back to that page lands on it.
+        fun openSearchFromBar(name: String) {
+            val under = stack.last()
+            push(Dest.Search(name))
+            searchReturn.waitOn(under)
         }
         // Replace the top of the stack in-place (episode navigation) and sync the browser URL.
         fun replaceTop(dest: Dest) {
@@ -1452,7 +1462,7 @@ fun RaviloApp(
             val home = stack.indexOfFirst { it is Dest.Home }
             if (home < 0) return   // signed out, or no profile picked yet: nothing to open a page over
             val base = stack.take(home + 1)
-            avatarReturnTo = null
+            avatarReturn.spend(); searchReturn.spend()
             forwardStack = emptyList()
             navDir = if (page != null && page !is Dest.Home) NavDir.Forward else NavDir.Back
             stack = if (page != null && page !is Dest.Home) base + page else base
@@ -2659,7 +2669,7 @@ fun RaviloApp(
             // FR-R275-4 — one order, stated once, first match wins. backToTop sits above the stack: a
             // scrolled pushed screen goes to its top before it pops, exactly as it does on the TV.
             when {
-                profileMenuOpen -> { profileMenuOpen = false; avatarReturnTo = stack.last() }   // DEB-4278
+                profileMenuOpen -> { profileMenuOpen = false; avatarReturn.waitOn(stack.last()) }   // DEB-4278
                 trackSheet != null -> trackSheet = null   // R322 — Back with the ⋯ sheet up closes the sheet
                 dev.jellystructure.ravilo.ui.music.PlaylistEditBack.consume() -> Unit   // DEB-2254 (FR-10) — Back leaves a playlist's edit mode
                 backToTop.consumeBack() -> Unit
@@ -2821,7 +2831,10 @@ fun RaviloApp(
                 // R365 (FR-R365-5) — only to the page the menu was opened from, and only while it is the top (never to
                 // it while it slides out under the pushed page).
                 dev.jellystructure.ravilo.ui.components.LocalAvatarReturn provides (
-                    if (avatarReturnTo != null && avatarReturnTo === dest && stack.last() === dest) ({ avatarReturnTo = null }) else null),
+                    if (avatarReturn.isOfferedTo(dest, stack.last())) ({ avatarReturn.spend() }) else null),
+                // DEB-9887 (FR-3) — the same for the bar's Search.
+                dev.jellystructure.ravilo.ui.components.LocalSearchReturn provides (
+                    if (searchReturn.isOfferedTo(dest, stack.last())) ({ searchReturn.spend() }) else null),
             ) {
             when (dest) {
             is Dest.ProfilePicker -> {
@@ -2953,7 +2966,7 @@ fun RaviloApp(
                             RaviloNavTarget.DISCOVER -> push(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                     onItemSelect = { openDetail(it, dest.displayName) },
                     onItemPlay = { card ->
                         when {
@@ -3004,7 +3017,7 @@ fun RaviloApp(
                         }
                     },
                     onProfile = { openProfile() },
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                     onItemSelect = { openDetail(it, dest.displayName) },
                     onSeeAll = { row ->
                         push(Dest.SeededBrowse(
@@ -3054,7 +3067,7 @@ fun RaviloApp(
                         }
                     },
                     onProfile = { openProfile() },
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                     onItemSelect = { openDetail(it, dest.displayName) },
                     personRoleLine = dest.personRoleLine,
                     personImageUrl = dest.personImageUrl,
@@ -3155,7 +3168,7 @@ fun RaviloApp(
                         }
                     },
                     onProfile = { openProfile() },
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                     onItemSelect = { openDetail(it, dest.displayName) },
                 )
             } else {
@@ -3175,7 +3188,7 @@ fun RaviloApp(
                     },
                     onItemSelect = { openDetail(it, dest.displayName) },
                     onProfile = { openProfile() },
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                 )
             }
 
@@ -3256,7 +3269,7 @@ fun RaviloApp(
                     displayName = dest.displayName,
                     onNavSelect = onNav,
                     onProfile = { openProfile() },
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                     upcomingStore = upcomingStore,
                     onUpcomingItemSelect = { item ->
                         val itemId = item.itemId
@@ -3285,7 +3298,7 @@ fun RaviloApp(
                     onGoToSeries = { itemId -> push(Dest.SeriesDetail(itemId, dest.displayName)) },
                     onBack = { pop() },
                     topBar = titlePageBar(dest.displayName),   // DEB-9828 (FR-9)
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                 )
             }
 
@@ -3297,7 +3310,7 @@ fun RaviloApp(
                     onEntrySelect = { mediaType, tmdbId -> push(Dest.DiscoverItem(mediaType, tmdbId, dest.displayName)) },
                     initialQuery = dest.query,   // DEB-8493 (FR-3) — Search's *See all* arrives with the words already in the field
                     topBar = searchPageBar(dest.displayName),   // DEB-9812 (FR-2)
-                    onOpenSearch = { push(Dest.Search(dest.displayName)) },
+                    onOpenSearch = { openSearchFromBar(dest.displayName) },
                 )
             }
 
@@ -3307,7 +3320,7 @@ fun RaviloApp(
                     store = store,
                     onBack = { pop() },
                     topBar = titlePageBar(dest.displayName),   // DEB-9828 (FR-9)
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                 )
             }
 
@@ -3351,7 +3364,7 @@ fun RaviloApp(
                     displayName = dest.displayName,
                     onNavSelect = titlePageBar(dest.displayName).onNavSelect,
                     onProfile = { openProfile() },
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                     onAnother = if (dest.surpriseShown.isEmpty()) null else { { askSurprise(dest.surpriseShown, replace = true) } },
                     anotherEntryFocus = anotherEntryFor === dest,
                     onAnotherFocused = { anotherEntryFor = null },
@@ -3407,7 +3420,7 @@ fun RaviloApp(
                     displayName = dest.displayName,
                     onNavSelect = titlePageBar(dest.displayName).onNavSelect,
                     onProfile = { openProfile() },
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                     onAnother = if (dest.surpriseShown.isEmpty()) null else { { askSurprise(dest.surpriseShown, replace = true) } },
                     anotherEntryFocus = anotherEntryFor === dest,
                     onAnotherFocused = { anotherEntryFor = null },
@@ -3650,7 +3663,7 @@ fun RaviloApp(
                         }
                     },
                     onProfile = { openProfile() },
-                    onSearch = { push(Dest.Search(dest.displayName)) },
+                    onSearch = { openSearchFromBar(dest.displayName) },
                 )
             }
 
@@ -3848,7 +3861,7 @@ fun RaviloApp(
                             navFR = navFR,
                             onDown = onDown,
                             onProfile = { openProfile() },
-                            onSearch = { push(Dest.Search(dest.displayName)) },
+                            onSearch = { openSearchFromBar(dest.displayName) },
                             onNavSelect = { idx ->
                                 when (raviloNavTarget(idx)) {
                                     RaviloNavTarget.HOME -> resetTo(homeDest(dest.displayName))
@@ -4098,13 +4111,13 @@ fun RaviloApp(
             ProfileMenu(
                 apiClient = apiClient,
                 // DEB-4278 — Back closes the menu onto the page it was opened from: the avatar gets focus, as on the way back from Settings.
-                onClose = { profileMenuOpen = false; avatarReturnTo = stack.last() },
-                onMyList = { profileMenuOpen = false; val under = stack.last(); push(Dest.Browse(BrowseKind.MY_LIST, currentDisplayName)); avatarReturnTo = under },
-                onSettings = { profileMenuOpen = false; val under = stack.last(); push(Dest.Settings(currentDisplayName)); if (!isDesktopPlatform) avatarReturnTo = under },
-                onSwitchProfile = { profileMenuOpen = false; push(Dest.ProfilePicker) },
+                onClose = { profileMenuOpen = false; avatarReturn.waitOn(stack.last()) },
+                onMyList = { profileMenuOpen = false; val under = stack.last(); push(Dest.Browse(BrowseKind.MY_LIST, currentDisplayName)); avatarReturn.waitOn(under) },
+                onSettings = { profileMenuOpen = false; val under = stack.last(); push(Dest.Settings(currentDisplayName)); if (!isDesktopPlatform) avatarReturn.waitOn(under) },
+                onSwitchProfile = { profileMenuOpen = false; val under = stack.last(); push(Dest.ProfilePicker); avatarReturn.waitOn(under) },   // DEB-9887 (FR-1)
                 // DEB-1501 (FR-1) — the web's profile menu, on a window wide enough to use it: Support after Settings.
                 onSupport = if (supportLaneOpen && !isTvPlatform) ({ profileMenuOpen = false; push(Dest.SupportList(currentDisplayName)) }) else null,
-                onYourProfile = { profileMenuOpen = false; val under = stack.last(); push(Dest.YourProfile(currentDisplayName)); avatarReturnTo = under },
+                onYourProfile = { profileMenuOpen = false; val under = stack.last(); push(Dest.YourProfile(currentDisplayName)); avatarReturn.waitOn(under) },
                 // R191 — mirrors onUnpair's shape but only one profile was revoked/forgotten; go to
                 // the picker if another cached profile remains, else all the way to Login.
                 onSignedOut = {

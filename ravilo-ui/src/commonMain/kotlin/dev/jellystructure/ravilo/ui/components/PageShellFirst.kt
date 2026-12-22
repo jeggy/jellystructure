@@ -17,7 +17,8 @@ import androidx.compose.runtime.withFrameNanos
  * next frame, so the hold is split in two instead of lying in front of everything.
  *
  * True from the second frame on; [skip] true (a Back-return, whose focus restore needs its tile at once) is true in the
- * first, and so is a page the profile menu's Back is returning to ([LocalAvatarReturn]: the bar's own focus waits two
+ * first, and so is a page the profile menu's Back or Search's Back is returning to ([LocalAvatarReturn],
+ * [LocalSearchReturn]: the bar's own focus waits two
  * frames for the page's arrival focus to have run first, which staging would push past it). A changed [key] starts over, so a page that swaps what it shows in place (Movies to Series keeps the same
  * composable and swaps its store) tears the old content down in one frame and builds the new in the next.
  *
@@ -26,8 +27,8 @@ import androidx.compose.runtime.withFrameNanos
  */
 @Composable
 fun rememberPastFirstFrame(key: Any? = null, skip: Boolean = false): Boolean {
-    val returningToAvatar = LocalAvatarReturn.current != null
-    var past by remember(key) { mutableStateOf(skip || returningToAvatar) }
+    val returningToBar = LocalAvatarReturn.current != null || LocalSearchReturn.current != null
+    var past by remember(key) { mutableStateOf(skip || returningToBar) }
     if (!past) LaunchedEffect(key) {
         withFrameNanos { }
         past = true

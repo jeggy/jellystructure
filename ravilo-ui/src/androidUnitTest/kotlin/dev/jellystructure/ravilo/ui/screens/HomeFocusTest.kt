@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasAnyDescendant
@@ -164,6 +166,44 @@ class HomeFocusTest {
         focused("Row2 Tile3").assertExists()
         serverNow(six.map { if (it.id == "row2") row(2, listOf(1, 2, 4, 5, 6, 7, 8)) else it })
         focused("Row2 Tile4").assertExists().assertIsDisplayed()
+    }
+
+    // ── DEB-9887 (FR-3) — Back from the Search the bar opened lands on the bar's Search ──
+
+    private fun renderReturningFromSearch(searchReturn: (() -> Unit)?) {
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        served = feed(six)
+        val api = fakeTvApiClient { path ->
+            if (path == "/api/tv/home") RaviloWireJson.encodeToString(HomeFeed.serializer(), served) else null
+        }
+        store = HomeStore(api)
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(dev.jellystructure.ravilo.ui.components.LocalSearchReturn provides searchReturn) {
+                HomeScreen(store = store, apiClient = api, displayName = "Olivar")
+            }
+        }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Row1 Tile1"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        waitForArrivalFocus()
+    }
+
+    private fun barSearch() = rule.onNode(androidx.compose.ui.test.hasTestTag(dev.jellystructure.ravilo.ui.components.APP_BAR_SEARCH_TAG), useUnmergedTree = true)
+
+    @Test fun `DEB-9887 FR-3 — arriving with the return to Search focuses the bar's Search and spends it once`() {
+        var spent = 0
+        renderReturningFromSearch { spent++ }
+        rule.waitUntil(5_000) { spent > 0 }
+        rule.waitForIdle()
+        barSearch().assertIsFocused()
+        assertEquals(1, spent)
+        press(Key.DirectionDown)                       // the bar hands focus down as it always did
+        rule.waitForIdle()
+        assertEquals(1, spent)
+    }
+
+    @Test fun `DEB-9887 FR-3 — without it Home's arrival focus is unchanged`() {
+        renderReturningFromSearch(null)
+        rule.onNode(isFocused() and hasAnyDescendant(hasText("Stand-in Hero")), useUnmergedTree = true).assertExists()
+        barSearch().assertIsNotFocused()
     }
 
     // ── R365 (FR-R365-10) — Back to Home's hero shows the slide that was opened ──
