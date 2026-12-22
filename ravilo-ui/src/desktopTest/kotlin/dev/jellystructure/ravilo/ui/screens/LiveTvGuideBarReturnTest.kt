@@ -18,7 +18,18 @@ import dev.jellystructure.shared.tv.TvApiClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -76,6 +87,115 @@ class LiveTvGuideBarReturnTest {
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText(channelName)).fetchSemanticsNodes().isNotEmpty() }
             waitForIdle()
             onNode(onChannel).assertExists()
+        }
+    }
+
+    // DEB-9834 — a guide of [n] channels, each with one programme on now, optionally holding the channel answer back.
+    private fun <T> withBigGuideServer(n: Int, hold: CountDownLatch? = null, block: (TvApiClient) -> T): T {
+        val now = System.currentTimeMillis()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            val path = ex.requestURI.path
+            if (path.endsWith("/channels")) hold?.await()
+            val body = when {
+                path.endsWith("/channels") -> (1..n).joinToString(",", "[", "]") {
+                    """{"channel_id":"c$it","name":"Chan $it","number":$it,"order":$it,"shown":true,"logo_url":null,"category":"","has_guide":true}"""
+                }
+                path.endsWith("/guide") -> (1..n).joinToString(",", "[", "]") {
+                    """{"channel_id":"c$it","name":"Prog $it","start_ms":${now - 1_800_000},"end_ms":${now + 3_600_000}}"""
+                }
+                else -> "[]"
+            }
+            val bytes = body.toByteArray()
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            return block(TvApiClient(HttpClient(OkHttp), "http://127.0.0.1:${server.address.port}", { "token" }, platform = "tv"))
+        } finally { hold?.countDown(); server.stop(0) }
+    }
+
+    // DEB-9834 (FR-1) — Back from a programme's details returns to the cell that opened them, twenty-five channels down,
+    // and the guide does not jump back to channel 1.
+    @Test
+    fun `Back from a programme returns to its own cell and the list does not scroll`() = withBigGuideServer(40) { client ->
+        runComposeUiTest {
+            setContent { LiveTvGuideScreen(store = LiveTvGuideStore(client), displayName = "A", onBack = {}, onTuneChannel = {}) }
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Chan 1")).fetchSemanticsNodes().isNotEmpty() }
+            waitForIdle()
+            // Scroll the channel list to channel 25 (the first row leaves the lazy list), then focus its on-now cell.
+            onNode(SemanticsMatcher("the vertical list") { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null })
+                .performScrollToNode(hasText("Chan 25"))
+            waitForIdle()
+            onNode(hasText("Prog 25", substring = true)).performSemanticsAction(SemanticsActions.RequestFocus)
+            waitForIdle()
+            onNode(isFocused()).assertTextContains("Prog 25", substring = true)
+            assertTrue(onAllNodes(hasText("Chan 1")).fetchSemanticsNodes().isEmpty(), "channel 25 is far below the first row")
+            onRoot().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            onRoot().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            waitUntil(timeoutMillis = 2_000) { onAllNodes(isFocused().and(hasText("Prog 25", substring = true))).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(onAllNodes(hasText("Chan 1")).fetchSemanticsNodes().isEmpty(), "the list must not have scrolled back to channel 1")
+        }
+    }
+
+    // DEB-9834 (FR-2) — a Down pressed on the bar while the guide loads is kept: channel 1's on-now cell has focus on arrival.
+    @Test
+    fun `a Down pressed while the guide loads lands on channel 1's on-now cell`() {
+        val hold = CountDownLatch(1)
+        withBigGuideServer(5, hold) { client ->
+            runComposeUiTest {
+                setContent { LiveTvGuideScreen(store = LiveTvGuideStore(client), displayName = "A", onBack = {}, onTuneChannel = {}) }
+                waitForIdle()
+                onNode(hasText("Home")).performSemanticsAction(SemanticsActions.RequestFocus)
+                onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+                waitForIdle()
+                onNode(isFocused()).assertTextContains("Home")
+                hold.countDown()
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(isFocused().and(hasText("Prog 1", substring = true))).fetchSemanticsNodes().isNotEmpty() }
+            }
+        }
+    }
+
+    @Test
+    fun `without a Down the guide still opens on channel 1's row`() {
+        val hold = CountDownLatch(1)
+        withBigGuideServer(5, hold) { client ->
+            runComposeUiTest {
+                setContent { LiveTvGuideScreen(store = LiveTvGuideStore(client), displayName = "A", onBack = {}, onTuneChannel = {}) }
+                waitForIdle()
+                hold.countDown()
+                waitUntil(timeoutMillis = 5_000) { onAllNodes(isFocused().and(hasText("Chan 1", substring = true))).fetchSemanticsNodes().isNotEmpty() }
+            }
+        }
+    }
+
+    // DEB-9834 (FR-3) — an answer with no channel says so, with no ruler and no chips.
+    @Test
+    fun `a guide with no channels says so`() = withBigGuideServer(0) { client ->
+        runComposeUiTest {
+            setContent { LiveTvGuideScreen(store = LiveTvGuideStore(client), displayName = "A", onBack = {}, onTuneChannel = {}) }
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("No channels yet")).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(onAllNodes(hasText("All")).fetchSemanticsNodes().isEmpty(), "no category chips")
+            assertTrue(onAllNodes(SemanticsMatcher("an hour label") { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { Regex("\\d\\d:00").matches(it.text) } == true }).fetchSemanticsNodes().isEmpty(), "no hour ruler")
+        }
+    }
+
+    // DEB-9834 (FR-7, FR-8) — the TV layout's title sits on the 48 dp edge, and the cell's time range is 12 sp.
+    @Test
+    fun `the TV layout's guide title is on the 48 dp edge and a time range is 12 sp`() = withBigGuideServer(3) { client ->
+        runComposeUiTest {
+            setContent { LiveTvGuideScreen(store = LiveTvGuideStore(client), displayName = "A", onBack = {}, onTuneChannel = {}) }
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Chan 1")).fetchSemanticsNodes().isNotEmpty() }
+            waitForIdle()
+            assertEquals(48.dp, onNodeWithText("TV Guide").getUnclippedBoundsInRoot().left)
+            val range = onAllNodes(hasText("–", substring = true)).fetchSemanticsNodes().first()
+            val results = mutableListOf<TextLayoutResult>()
+            range.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+            assertEquals(12.sp, results.first().layoutInput.style.fontSize)
         }
     }
 }

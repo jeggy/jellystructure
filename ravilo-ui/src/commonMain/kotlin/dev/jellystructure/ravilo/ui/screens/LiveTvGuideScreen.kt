@@ -2,6 +2,11 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.components.EmptyState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.components.skeleton
 import androidx.compose.ui.platform.testTag
@@ -81,6 +86,10 @@ import kotlinx.datetime.toLocalDateTime
 private const val PX_PER_MINUTE = 4.4f
 private const val CHANNEL_COL_WIDTH_DP = 140
 private const val CHANNEL_COL_SPACER_DP = 2
+
+/** DEB-9834 (FR-7) — on the TV the channel column's logo and number sit one 48 dp edge in; the column's fill still
+ *  starts at the screen's edge, so it grows by the difference between that edge and the 10 dp it was padded by. */
+private fun guideColWidthDp(tv: Boolean, edgeDp: Float): Float = if (tv) CHANNEL_COL_WIDTH_DP + edgeDp - 10f else CHANNEL_COL_WIDTH_DP.toFloat()
 // Bug fix: below this rendered cell width (~25min at PX_PER_MINUTE), the program cell drops its time
 // range label entirely rather than wrapping/truncating it into unreadable fragments — see the call
 // site's doc comment.
@@ -184,6 +193,16 @@ fun LiveTvGuideScreen(
     // (from inside Loaded) and read it (from outside).
     val firstChannelFR = remember { FocusRequester() }
     var selectedProgram by remember { mutableStateOf<Pair<LiveTvChannel, LiveTvGuideProgram>?>(null) }
+    // DEB-9834 (FR-1) — the one cell that opened the details carries this requester, so Back returns to it, not to channel 1.
+    val openedCellFR = remember { FocusRequester() }
+    var openedCellKey by remember { mutableStateOf<String?>(null) }
+    // DEB-9834 (FR-2) — channel 1's on-now cell, and a Down pressed on the bar while the guide still loads.
+    val firstNowCellFR = remember { FocusRequester() }
+    var downWhileLoading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    val edgeDp = raviloHPad.value
+    val colWidthDp = guideColWidthDp(tv, edgeDp)
 
     // Give the bar initial focus so Back works even during Loading/Error (matches ChannelScreen);
     // the Loaded branch below re-routes focus onto the first channel row once data is in.
@@ -195,7 +214,17 @@ fun LiveTvGuideScreen(
             when (val s = state) {
                 is LiveTvGuideState.Loading -> GuideLoadingRows()
                 is LiveTvGuideState.Error -> LoadErrorState(s.kind, onRetry = { store.load() }, onBack = onBack)
-                is LiveTvGuideState.Loaded -> {
+                is LiveTvGuideState.Loaded -> if (s.channels.isEmpty()) {
+                    // DEB-9834 (FR-3) — an answer with no channel says so; a failed load stays LoadErrorState.
+                    Column(modifier = Modifier.fillMaxSize().padding(top = 88.dp)) {
+                        Text(
+                            str("livetv.guide"),
+                            color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = if (tv) edgeDp.dp else 28.dp),
+                        )
+                        EmptyState(title = str("livetv.empty"))
+                    }
+                } else {
                     val categories = remember(s.channels) { s.channels.map { it.category }.filter { it.isNotBlank() }.distinct().sorted() }
                     val visibleChannels = remember(s.channels, selectedCategory) {
                         if (selectedCategory == null) s.channels else s.channels.filter { it.category == selectedCategory }
@@ -258,8 +287,8 @@ fun LiveTvGuideScreen(
                     // in minutes instead of pixels since that's this screen's own canonical unit.
                     val density = LocalDensity.current.density
                     val screenWidthPx = LocalWindowInfo.current.containerSize.width
-                    val viewportWidthMinutes = remember(screenWidthPx, density) {
-                        ((screenWidthPx / density) - CHANNEL_COL_WIDTH_DP - CHANNEL_COL_SPACER_DP)
+                    val viewportWidthMinutes = remember(screenWidthPx, density, colWidthDp) {
+                        ((screenWidthPx / density) - colWidthDp - CHANNEL_COL_SPACER_DP)
                             .coerceAtLeast(0f) / PX_PER_MINUTE
                     }
                     fun onCellFocused(startMinutes: Float, endMinutes: Float) {
@@ -296,19 +325,25 @@ fun LiveTvGuideScreen(
                     // nothing to move focus away from the (non-directional) root box: LEFT/RIGHT/DOWN were
                     // all silently swallowed. Land on the first channel's row like BrowseScreen's firstCellFR.
                     LaunchedEffect(visibleChannels.isNotEmpty()) {
-                        if (visibleChannels.isNotEmpty()) firstChannelFR.requestFocusAwaiting()   // R236 FR-R236-5 / DEB-4291 — the row is lazy
+                        if (visibleChannels.isNotEmpty()) {
+                            // DEB-9834 (FR-2) — a Down pressed during the load lands on channel 1's on-now cell, as it
+                            // would have with the rows there; without one, arrival puts focus where it always did.
+                            val landed = downWhileLoading && firstNowCellFR.requestFocusAwaiting()
+                            downWhileLoading = false
+                            if (!landed) firstChannelFR.requestFocusAwaiting()   // R236 FR-R236-5 / DEB-4291 — the row is lazy
+                        }
                     }
 
                     Column(modifier = Modifier.fillMaxSize().padding(top = 88.dp)) {
                         Text(
                             str("livetv.guide"),
                             color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 28.dp),
+                            modifier = Modifier.padding(horizontal = if (tv) edgeDp.dp else 28.dp),
                         )
                         Spacer(Modifier.height(12.dp))
                         if (categories.isNotEmpty()) {
                             LazyRow(
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 28.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (tv) edgeDp.dp else 28.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 item(key = "__all") {
@@ -327,6 +362,8 @@ fun LiveTvGuideScreen(
                             maxEndMs = maxEndMs,
                             viewport = { viewport },
                             scrollableState = sharedScrollableState,
+                            colWidthDp = colWidthDp,
+                            tv = tv,
                         )
                         Spacer(Modifier.height(8.dp))
                         LazyColumn(
@@ -343,8 +380,14 @@ fun LiveTvGuideScreen(
                                     scrollableState = sharedScrollableState,
                                     onTune = { onTuneChannel(ch) },
                                     onCellFocused = ::onCellFocused,
-                                    onProgramSelect = { p -> selectedProgram = ch to p },
+                                    onProgramSelect = { p -> openedCellKey = "${p.channelId}-${p.startMs}"; selectedProgram = ch to p },
                                     channelFocusRequester = if (index == 0) firstChannelFR else null,
+                                    nowCellFocusRequester = if (index == 0) firstNowCellFR else null,
+                                    openedCellKey = openedCellKey,
+                                    openedCellFocusRequester = openedCellFR,
+                                    colWidthDp = colWidthDp,
+                                    edgeDp = edgeDp,
+                                    tv = tv,
                                 )
                             }
                         }
@@ -360,7 +403,10 @@ fun LiveTvGuideScreen(
             // DEB-4284 — Down from the bar goes back into the guide, onto the first channel row, as it does on
             // Movies, Series and Discover. No onDown left the key with nowhere to go: focus sat on the tab.
             // Loading/Error have no grid, so the request throws and focus stays on the bar (Back still works).
-            onDown = { runCatching { firstChannelFR.requestFocus() } },
+            onDown = {
+                if (state is LiveTvGuideState.Loading) downWhileLoading = true   // DEB-9834 (FR-2) — kept until the rows arrive
+                else runCatching { firstChannelFR.requestFocus() }
+            },
             onProfile = onProfile,
             onSearch = onSearch,
             scrolled = true,
@@ -375,10 +421,10 @@ fun LiveTvGuideScreen(
                 },
                 onDismiss = {
                     selectedProgram = null
-                    // No per-cell FocusRequester exists to return to precisely (deliberately, to avoid
-                    // one-per-lazy-item — see the channel-box comment on the same tradeoff); the first
-                    // channel row is a stable, always-present fallback anchor.
-                    runCatching { firstChannelFR.requestFocus() }
+                    // DEB-9834 (FR-1) — back to the cell that opened the details (only that cell carries the
+                    // requester, so no per-lazy-item requester exists); the first channel row is the fallback
+                    // when that cell is gone.
+                    scope.launch { if (!openedCellFR.requestFocusAwaiting(maxFrames = 5)) runCatching { firstChannelFR.requestFocus() } }
                 },
             )
         }
@@ -415,6 +461,8 @@ private fun GuideTimeRuler(
     maxEndMs: Long,
     viewport: () -> GuideViewport,
     scrollableState: ScrollableState,
+    colWidthDp: Float,
+    tv: Boolean,
 ) {
     val colors = RaviloTheme.colors
     val firstTickMs = remember(guideOriginMs) {
@@ -450,7 +498,7 @@ private fun GuideTimeRuler(
     }
 
     Row(modifier = Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.width((CHANNEL_COL_WIDTH_DP + CHANNEL_COL_SPACER_DP).dp).fillMaxHeight())
+        Spacer(Modifier.width((colWidthDp + CHANNEL_COL_SPACER_DP).dp).fillMaxHeight())
         LazyRow(
             state = listState,
             userScrollEnabled = false,
@@ -463,7 +511,7 @@ private fun GuideTimeRuler(
                 Box(Modifier.width((60 * PX_PER_MINUTE).dp).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
                     Text(
                         formatGuideTime(firstTickMs + i * 3_600_000L),
-                        color = colors.textDim, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                        color = colors.textDim, fontSize = if (tv) 12.sp else 11.sp, fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -492,11 +540,17 @@ private fun GuideChannelRow(
     onCellFocused: (Float, Float) -> Unit,
     onProgramSelect: (LiveTvGuideProgram) -> Unit,
     channelFocusRequester: FocusRequester? = null,
+    nowCellFocusRequester: FocusRequester? = null,
+    openedCellKey: String? = null,
+    openedCellFocusRequester: FocusRequester? = null,
+    colWidthDp: Float = CHANNEL_COL_WIDTH_DP.toFloat(),
+    edgeDp: Float = 0f,
+    tv: Boolean = false,
 ) {
     val colors = RaviloTheme.colors
     val listState = rememberLazyListState()
     // DEB-9897 — Right from the channel lands on what is on now, not on the row's first (possibly long over) cell.
-    val nowFR = remember { FocusRequester() }
+    val nowFR = nowCellFocusRequester ?: remember { FocusRequester() }
     val hasNow = remember(programs, nowMs) { programs.any { nowMs in it.startMs until it.endMs } }
     Row(modifier = Modifier.fillMaxWidth().height(78.dp), verticalAlignment = Alignment.CenterVertically) {
         // Sticky-ish channel column (not a true pinned-column grid — see the R177 status note on scope).
@@ -505,7 +559,7 @@ private fun GuideChannelRow(
         // the cells' richer per-program flow.
         var chFocused by rememberFocusVisual()
         Row(
-            modifier = Modifier.width(CHANNEL_COL_WIDTH_DP.dp).fillMaxSize()
+            modifier = Modifier.width(colWidthDp.dp).fillMaxSize()
                 // DEB-9897 — the on-now cells are accentDim; a focused channel is a ring on a lifted fill, never the same purple.
                 .background(if (chFocused) colors.surfaceVariant else colors.surface, RoundedCornerShape(6.dp))
                 .focusRing(chFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
@@ -514,7 +568,7 @@ private fun GuideChannelRow(
                     onFocused = { chFocused = true }, onBlurred = { chFocused = false }, onSelect = onTune,
                     onRight = if (hasNow) ({ runCatching { nowFR.requestFocus() } }) else null,
                 )
-                .padding(10.dp),
+                .padding(start = if (tv) edgeDp.dp else 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // User request: channel logos alongside the name.
@@ -532,7 +586,7 @@ private fun GuideChannelRow(
                 Spacer(Modifier.width(8.dp))
             }
             Column(verticalArrangement = Arrangement.Center) {
-                Text("${channel.number}", color = colors.textSecondary, fontSize = 11.sp)
+                Text("${channel.number}", color = colors.textSecondary, fontSize = if (tv) 12.sp else 11.sp)
                 GuideChannelName(channel.name, channel.isRadio)
                 // DEB-2658 (DEB-2628 FR-7) — a station carries the radio mark on the category line UNDER the name, never after it: the
                 // column has about 128 px for a name, and a glyph beside it would cost the name its last letters.
@@ -540,7 +594,7 @@ private fun GuideChannelRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioMarkInline(colors.textSecondary, 12.dp)
                         Spacer(Modifier.width(5.dp))
-                        Text(channel.category.ifBlank { str("radio.label") }, color = colors.textDim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(channel.category.ifBlank { str("radio.label") }, color = colors.textDim, fontSize = if (tv) 12.sp else 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -559,7 +613,7 @@ private fun GuideChannelRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(str("radio.live_radio"), color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(str("radio.live_badge"), color = Color(0xFFE0263B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(str("radio.live_badge"), color = Color(0xFFE0263B), fontSize = if (tv) 12.sp else 10.sp, fontWeight = FontWeight.Bold)
             }
         } else if (programs.isEmpty()) {
             Box(Modifier.fillMaxSize().background(colors.surfaceVariant), contentAlignment = Alignment.CenterStart) {
@@ -679,7 +733,11 @@ private fun GuideChannelRow(
                             .background(if (isNow) colors.accentDim else colors.surfaceVariant, RoundedCornerShape(6.dp))
                             .focusRing(pFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
                             .dpadFocusable(
-                                focusRequester = if (isNow) nowFR else null,
+                                focusRequester = when {
+                                    openedCellKey != null && "${p.channelId}-${p.startMs}" == openedCellKey -> openedCellFocusRequester
+                                    isNow -> nowFR
+                                    else -> null
+                                },
                                 onFocused = { pFocused = true; onCellFocused(startMinutes, endMinutes) },
                                 onBlurred = { pFocused = false },
                                 onSelect = { onProgramSelect(p) },
@@ -704,7 +762,7 @@ private fun GuideChannelRow(
                                 if (showTimeLabel) {
                                     Text(
                                         "${formatGuideTime(p.startMs)}–${formatGuideTime(p.endMs)}",
-                                        color = colors.textDim, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                                        color = colors.textDim, fontSize = if (tv) 12.sp else 10.sp, fontWeight = FontWeight.Medium,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                 }

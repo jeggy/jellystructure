@@ -161,6 +161,7 @@
   "section.related": "Mere som dette",
   "livetv.on_now": "Nu",
   "livetv.no_programs": "Ingen programinfo",
+  "livetv.empty": {"text": "Ingen kanaler endnu", "note": "DEB-9834 FR-3 — draft Danish, review before release."},
   "livetv.guide": "TV-guide",
   "livetv.now": "Nu",
   "livetv.next": "Næste",

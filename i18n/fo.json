@@ -161,6 +161,7 @@
   "section.related": "Meira líkt hesum",
   "livetv.on_now": "Beinleiðis nú",
   "livetv.no_programs": "Eingin upplýsing um sending",
+  "livetv.empty": {"text": "Eingir kanalir enn", "note": "DEB-9834 FR-3 — draft Faroese, review before release."},
   "livetv.guide": "Sjónvarpsskrá",
   "livetv.now": "Nú",
   "livetv.next": "Næst",
