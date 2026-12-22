@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +100,8 @@ fun MultiEpisodeCard(
     val pct by animateFloatAsState(groupPct, label = "mepProgressBar")
 
     val upNextGradient = remember(colors.accent, colors.accentSecondary) { colors.accentGradient }
+    val tabsPage = dev.jellystructure.ravilo.ui.screens.drawsTitleTabs()   // DEB-9839 (FR-7, round 2), as EpisodeCard
+    val wordInk = if (tabsPage) colors.textSecondary else colors.textDim
 
     Box(
         modifier = Modifier
@@ -123,7 +126,7 @@ fun MultiEpisodeCard(
             }
             .background(colors.card)
             .border(borderWidth, colors.focusRing, cardShape)
-            .alpha(if (allWatched) 0.62f else 1f),
+            .alpha(if (allWatched && !tabsPage) 0.62f else 1f),
     ) {
         // Triptych still — full-width 16:9, up to 3 panels from the group's own episode stills.
         Box(
@@ -136,7 +139,7 @@ fun MultiEpisodeCard(
             EpisodeTriptych(
                 stillUrls = panels.map { it.stillUrl },
                 contentDescriptions = panels.map { it.title },
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier.matchParentSize().alpha(if (allWatched && tabsPage) 0.62f else 1f),
             )
 
             // Duration badge (top-end) — combined runtime.
@@ -156,10 +159,10 @@ fun MultiEpisodeCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .background(upNextGradient, RoundedCornerShape(topEnd = 8.dp))
+                        .background(if (tabsPage) SolidColor(colors.accent) else upNextGradient, RoundedCornerShape(topEnd = 8.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
-                    Text(str("player.up_next"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.5.sp)
+                    Text(str("player.up_next"), color = if (tabsPage) colors.onAccent else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.5.sp)
                 }
             }
 
@@ -204,7 +207,7 @@ fun MultiEpisodeCard(
             Text(
                 // DEB-5501 (FR-8) — a download that is not at rest says where it is in this line's place.
                 text = wordLine ?: str("up.episodes_one_file", mapOf("n" to "${ordered.size}", "mins" to "$totalRuntime")),
-                color = if (wordLine == null) colors.textDim else if (wordFailed) Amber else colors.textSecondary,
+                color = if (wordLine == null) wordInk else if (wordFailed) Amber else colors.textSecondary,
                 fontSize = 13.sp,
                 fontFamily = sora,
                 maxLines = 1,
@@ -214,7 +217,7 @@ fun MultiEpisodeCard(
             ordered.take(3).forEach { ep ->
                 Text(
                     text = "${cardEpisodeCode(seasonNumber, ep.episodeNumber)} · ${ep.title}",
-                    color = colors.textDim,
+                    color = wordInk,
                     fontSize = 12.sp,
                     fontFamily = sora,
                     maxLines = 1,

@@ -229,7 +229,10 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
             )
             DetailHeroScrims(textBlock)
         }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 44.dp).heroTextBlock(textBlock)) {
+        // DEB-9839 (DEB-10103) — on the TV and the computer the loaded hero is the lean one (title, meta line, two lines of synopsis, the
+        // buttons) a screen's height less the tabs' peek: the shell keeps that shape, so the title and the year hold still when the detail lands.
+        val tabsHero = card != null && page != null && dev.jellystructure.ravilo.ui.screens.drawsTitleTabs()
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = if (tabsHero) dev.jellystructure.ravilo.ui.screens.HERO_PEEK + dev.jellystructure.ravilo.ui.screens.HERO_FOOT else 44.dp).heroTextBlock(textBlock)) {
             Column(Modifier.fillMaxWidth(if (compact) 1f else 0.6f).padding(horizontal = raviloHPad)) {
                 // Title (the loaded title's 40 sp line, or the 80 dp logo's room is the taller of the two)
                 if (card != null) TitleLogoOrText(logoUrl = null, title = card.title, logoModifier = Modifier)
@@ -237,7 +240,15 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
                 Spacer(Modifier.height(8.dp))
                 // Meta line — the card's year as text, the rest (runtime, badges) when the detail lands
                 val year = card?.year
-                if (card != null && page != null) {
+                if (tabsHero && card != null) {
+                    DetailMetaFlow {
+                        if (year != null) Text(year.toString(), color = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                        else ReservedBlock(80.dp, brush) { Text("2001", fontSize = 15.sp, maxLines = 1, softWrap = false) }
+                        ReservedBlock(96.dp, brush, RoundedCornerShape(7.dp)) { CertBadge(RatingBadge(region = "US", code = "PG", tier = 1)) }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    ReservedBlock(Dp.Unspecified, brush, RoundedCornerShape(6.dp)) { Text("0\n0", fontSize = 15.sp, maxLines = 2) }
+                } else if (card != null && page != null) {
                     // DEB-6773 (FR-4) — the loaded page's text rows, each at its loaded height, so the title and year hold still.
                     DetailMetaFlow {
                         if (year != null) Text(year.toString(), color = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false)

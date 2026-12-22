@@ -34,7 +34,8 @@ import kotlin.test.fail
 
 /**
  * DEB-9981 (R72, requirement 3) — on the TV's film and series pages, Up from a row back to the buttons puts the page back
- * as it opened. With an About section between the hero and the cast row, the cast row rests with the hero off screen
+ * as it opened. DEB-9839 (DEB-10103): the rows are in tabs now, the hero folds while focus is below it, and Up from a row goes to its
+ * tab first (FR-6) — the walks go through the tab; what they hold is unchanged: the buttons' anchor is where it was on arrival. With an About section between the hero and the cast row, the cast row rests with the hero off screen
  * altogether; the reframe measured its way to the top by the first visible item's offset, which was then About's and not
  * the hero's, so Play stayed under the top bar (on a set) or above the screen (here, at -95 dp).
  *
@@ -144,8 +145,9 @@ class TitlePageUpToTheButtonsTest {
         assertTrue(opened.top >= belowBar && opened.bottom <= screenH, "the buttons' anchor opened at $opened, off the screen")
 
         walk()
-        val heroGone = all(anchor).none { it.bottom > 0f }
-        assertEquals(heroLeavesTheScreen, heroGone, "on the row, the buttons' anchor is at ${all(anchor)}")
+        // The hero folds (FR-11): the page has risen by most of a screen and the hero's own opacity is gone, so nothing of it is read as a button.
+        val folded = all(anchor).single().top < opened.top - 100f
+        assertEquals(heroLeavesTheScreen, folded, "on the row, the buttons' anchor is at ${all(anchor)}, it opened at $opened")
 
         press(Key.DirectionUp, upsToTheButtons)
         val back = all(anchor).singleOrNull() to all(isFocused()).single()
@@ -158,49 +160,67 @@ class TitlePageUpToTheButtonsTest {
     // ── the walks ────────────────────────────────────────────────────────────────────────────
 
     private val play = hasTestTag("movie-play")
+    private fun aTab(t: TitleTab) = hasTestTag(TitleTabsTags.tab(t))
+    private val onAChip = hasTestTag(SeriesDetailTags.toggle("s1e1"))
 
-    @Test fun `a film with an About section - Up from the first cast face puts the page back as it opened`() {
+    @Test fun `a film with an About section - Up from the first cast face, through its tab, puts the page back as it opened`() {
         renderFilm(facts)
-        backAsItOpened(play, heroLeavesTheScreen = true) { step(Key.DirectionDown, "Down to the cast row", onAFace) }
+        backAsItOpened(play, heroLeavesTheScreen = true, upsToTheButtons = 2) {
+            step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
+            step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
+            step(Key.DirectionDown, "Down to the cast row", onAFace)
+        }
     }
 
-    @Test fun `a film with an About section - Up from the third cast face too, onto the button above it`() {
+    @Test fun `a film with an About section - Up from the third cast face too, onto its tab and the button above it`() {
         renderFilm(facts)
-        backAsItOpened(play, heroLeavesTheScreen = true) {
+        backAsItOpened(play, heroLeavesTheScreen = true, upsToTheButtons = 2) {
+            step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
+            step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
             step(Key.DirectionDown, "Down to the cast row", onAFace)
             press(Key.DirectionRight, 2)
         }
     }
 
-    @Test fun `a film with an About section - Up from the related row through the cast row`() {
+    @Test fun `a film with an About section - Up from the related row, through its tab`() {
         renderFilm(facts)
         backAsItOpened(play, heroLeavesTheScreen = true, upsToTheButtons = 2) {
-            step(Key.DirectionDown, "Down to the cast row", onAFace)
+            step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
             step(Key.DirectionDown, "Down to the related row", onARelatedTitle)
         }
     }
 
-    @Test fun `a film without one - the hero stays on screen beside the cast row and Up still puts the page back`() {
+    @Test fun `a film without one - Up from the cast row puts the page back as it opened`() {
         renderFilm(null)
-        backAsItOpened(play, heroLeavesTheScreen = false) { step(Key.DirectionDown, "Down to the cast row", onAFace) }
-    }
-
-    @Test fun `a series with no episodes and an About section - Up from the cast row puts the page back as it opened`() {
-        renderSeries(episodes = 0)
-        backAsItOpened(hasTestTag(SeriesDetailTags.NO_EPISODES), heroLeavesTheScreen = true) { step(Key.DirectionDown, "Down to the cast row", onAFace) }
-    }
-
-    @Test fun `a one-season series with an About section - Up from the cast row through the chip and its card`() {
-        renderSeries(episodes = 6)
-        backAsItOpened(hasTestTag(SeriesDetailTags.PLAY), heroLeavesTheScreen = true, upsToTheButtons = 3) {
-            step(Key.DirectionDown, "Down to the episode cards", onACard)
-            press(Key.DirectionDown)   // the chip under the card
+        backAsItOpened(play, heroLeavesTheScreen = true, upsToTheButtons = 2) {
+            step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
+            step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
             step(Key.DirectionDown, "Down to the cast row", onAFace)
         }
     }
 
-    // ── DEB-10112: a burst of Down and Up after a walk through the rows (green before the fix too: the in-flight scroll it
-    // guards is a device-timing race the paused clock does not reach; these hold the end state) ─────────
+    @Test fun `a series with no episodes and an About section - Up from the cast row puts the page back as it opened`() {
+        renderSeries(episodes = 0)
+        backAsItOpened(hasTestTag(SeriesDetailTags.NO_EPISODES), heroLeavesTheScreen = true, upsToTheButtons = 2) {
+            step(Key.DirectionDown, "Down to the Episodes tab", aTab(TitleTab.EPISODES))
+            step(Key.DirectionRight, "Right to More Like This", aTab(TitleTab.RELATED))
+            step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
+            step(Key.DirectionDown, "Down to the cast row", onAFace)
+        }
+    }
+
+    @Test fun `a one-season series with an About section - Up from its chip, its card and its tab`() {
+        renderSeries(episodes = 6)
+        backAsItOpened(hasTestTag(SeriesDetailTags.PLAY), heroLeavesTheScreen = true, upsToTheButtons = 3) {
+            step(Key.DirectionDown, "Down to the Episodes tab", aTab(TitleTab.EPISODES))
+            step(Key.DirectionDown, "Down to the episode cards", onACard)
+            step(Key.DirectionDown, "Down to the chip under the card", onAChip)
+        }
+    }
+
+    // ── DEB-10112: a burst of Down and Up after a walk through the rows. The cause it fixed (a bring-into-view animation left in flight
+    // on a scrolled list) is gone with the list: the page folds by one transform and one alpha, so Play is where it opened or it is not.
+    // The end state is kept as a guard (DEB-9986 A1.4–A1.5) ──────────────────────────────────────────────────────────────
 
     private fun pressFast(key: Key, gapMs: Long) {
         rule.onRoot().performKeyInput { pressKey(key) }
@@ -210,20 +230,20 @@ class TitlePageUpToTheButtonsTest {
     private fun burstAfterAWalk(gapMs: Long) {
         renderFilm(facts)
         val opened = all(play).single()
-        // The ticket's walk (DEB-9986 A1.5): face, poster, back to the face; then from the buttons, the second button and back.
+        // The ticket's walk: the cast face, the related poster, back to the face; then from the buttons, the second button and back.
+        step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
+        step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
         step(Key.DirectionDown, "Down to the cast row", onAFace)
-        step(Key.DirectionDown, "Down to the related row", onARelatedTitle)
         press(Key.DirectionUp, 2)
         assertEquals(opened, all(play).single(), "the first walk did not come back")
+        press(Key.DirectionRight)
         press(Key.DirectionDown)
-        press(Key.DirectionRight, 2)
-        press(Key.DirectionUp)
-        press(Key.DirectionDown, 2)
+        press(Key.DirectionDown)
         press(Key.DirectionUp, 2)
         assertEquals(opened, all(play).single(), "the second walk did not come back")
         repeat(3) { pressFast(Key.DirectionDown, gapMs); pressFast(Key.DirectionUp, gapMs) }
         rule.mainClock.advanceTimeBy(2_000)
-        assertEquals(opened, all(play).single(), "a Down/Up burst ($gapMs ms apart) left the page scrolled")
+        assertEquals(opened, all(play).single(), "a Down/Up burst ($gapMs ms apart) left the page folded")
     }
 
     @Test fun `a burst of Down and Up 1 ms apart after the walk leaves Play where it opened`() = burstAfterAWalk(1)

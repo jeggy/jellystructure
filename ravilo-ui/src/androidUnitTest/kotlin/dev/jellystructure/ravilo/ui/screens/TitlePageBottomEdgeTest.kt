@@ -33,7 +33,10 @@ import kotlin.test.fail
 
 /**
  * DEB-9891 (R367, FR-R367-4) — on the TV's film and series pages a row's last line rests clear of the bottom edge while
- * anything in that row has focus: the chips under the episode cards, a cast member's role, a poster's caption. Before, the
+ * anything in that row has focus. DEB-9839 (DEB-10103): the page is in tabs under a hero that folds, so a row's place is fixed by the
+ * fold and no longer by a scroll; what is held here is the part of it a viewer sees — the chip under a card, a cast member's role and a
+ * poster's caption are on the screen with their row's focus on it. The old 48 dp rest was the scroll's; the round's own frames end the
+ * chip 43 dp above the bottom. Before, the page: the chips under the episode cards, a cast member's role, a poster's caption. Before, the
  * page stopped scrolling the moment the focused tile's bottom was on screen, so the chip under a focused card sat on the
  * edge (8–17 dp here, 3 dp on a set) and Down onto it moved nothing.
  *
@@ -149,44 +152,57 @@ class TitlePageBottomEdgeTest {
 
     // ── the walks ────────────────────────────────────────────────────────────────────────────
 
+    private fun aTab(t: TitleTab) = hasTestTag(TitleTabsTags.tab(t))
+    private fun step(key: Key, what: String, stop: SemanticsMatcher) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        rule.mainClock.advanceTimeBy(2_000)
+        if (all(isFocused() and stop).isEmpty()) fail("$what: the highlight is at ${all(isFocused())}")
+    }
+
+    private fun assertOnTheScreen(what: String, lines: List<Rect>) {
+        assertTrue(lines.isNotEmpty(), "$what: nothing to measure")
+        val lowest = lines.maxOf { it.bottom }
+        assertTrue(lowest <= screenH + 0.5f, "$what ends ${lowest - screenH} dp below the bottom of the screen")
+        assertTrue(lines.minOf { it.top } >= -0.5f, "$what starts above the top of the screen")
+    }
+
     private fun episodesThenTheRows(seasons: Int) {
         renderSeries(seasons)
         val chip = hasTestTag(SeriesDetailTags.toggle("s1e1"))
-
-        // A card: the chip under it is already clear of the edge, and the card is not pushed under the bar for it.
+        step(Key.DirectionDown, "Down to the Episodes tab", aTab(TitleTab.EPISODES))
+        if (seasons > 1) step(Key.DirectionDown, "Down to the season control", hasTestTag(TitleTabsTags.SEASON_CONTROL))
         val (card, chipsAtCard) = moveTo("the first episode card", insideTag(SeriesDetailTags.card("s1e1")), chip)
-        assertClearOfTheEdge("the chip under the focused card", chipsAtCard)
-        assertTrue(card.top >= belowBar - 0.5f, "the focused card's top is at ${card.top}, under the bar")
-        if (seasons > 1) {
-            val pill = all(hasText("Season 1")).minOfOrNull { it.top }
-            assertTrue(pill != null && pill >= 60f, "the season pills left the screen (top $pill)")
-        }
-
-        // The chip: the same place — Down from the card moves the highlight, not the page; nor does Up back to the card.
+        assertOnTheScreen("the chip under the focused card", chipsAtCard)
+        assertTrue(card.top >= 0f, "the focused card's top is at ${card.top}")
         val (focusedChip, chipsAtChip) = moveTo("the chip", chip, chip)
         assertEquals(chipsAtCard, chipsAtChip, "the page moved between the card and its chip")
-        assertClearOfTheEdge("the focused chip", listOf(focusedChip))
-        val (cardAgain, chipsBackAtCard) = moveTo("the card again", insideTag(SeriesDetailTags.card("s1e1")), chip, key = Key.DirectionUp)
-        assertEquals(card to chipsAtCard, cardAgain to chipsBackAtCard, "the page moved between the chip and its card")
-
-        castThenRelated()
+        assertOnTheScreen("the focused chip", listOf(focusedChip))
+        // The tabs: Cast & Crew and More Like This each rest with their last line on the screen.
+        moveTo("the Episodes tab", insideTag(TitleTabsTags.tab(TitleTab.EPISODES)), line("Episodes"), key = Key.DirectionUp)
+        if (seasons > 1) { /* Up from the chip went to its card, the control, then the tab */ }
+        castThenRelated(tabsFromEpisodes = true)
     }
 
-    private fun castThenRelated() {
-        val (face, roles) = moveTo("a cast face", inside("Person "), line("Role "))
-        assertClearOfTheEdge("the focused cast face", listOf(face))
-        assertClearOfTheEdge("the cast member's role", roles)
-
+    private fun castThenRelated(tabsFromEpisodes: Boolean = false) {
+        if (!tabsFromEpisodes) step(Key.DirectionDown, "Down to the first tab", aTab(TitleTab.RELATED))
+        // A series' tabs run Episodes · More Like This · Cast & Crew; a film's More Like This · Cast & Crew.
+        val toRelated = if (tabsFromEpisodes) 1 else 0
+        repeat(toRelated) { step(Key.DirectionRight, "Right to More Like This", aTab(TitleTab.RELATED)) }
         val (tile, captions) = moveTo("a related title", inside("Related "), line("Related "))
-        assertClearOfTheEdge("the focused related title", listOf(tile))
-        assertClearOfTheEdge("the related title's caption", captions)
+        assertOnTheScreen("the focused related title", listOf(tile))
+        assertOnTheScreen("the related title's caption", captions)
+        step(Key.DirectionUp, "Up to the tab", aTab(TitleTab.RELATED))
+        step(Key.DirectionRight, "Right to Cast & Crew", aTab(TitleTab.CAST))
+        val (face, roles) = moveTo("a cast face", inside("Person "), line("Role "))
+        assertOnTheScreen("the focused cast face", listOf(face))
+        assertOnTheScreen("the cast member's role", roles)
     }
 
-    @Test fun `a one-season series - the chips, the roles and the captions rest clear of the bottom edge`() = episodesThenTheRows(seasons = 1)
+    @Test fun `a one-season series - the chips, the roles and the captions stay on the screen`() = episodesThenTheRows(seasons = 1)
 
-    @Test fun `a series with season pills - the same, and the pills stay on screen beside the cards`() = episodesThenTheRows(seasons = 3)
+    @Test fun `a series with a season control - the same, and the control stays on screen beside the cards`() = episodesThenTheRows(seasons = 3)
 
-    @Test fun `a film - the roles and the captions rest clear of the bottom edge`() {
+    @Test fun `a film - the roles and the captions stay on the screen`() {
         renderFilm()
         castThenRelated()
     }

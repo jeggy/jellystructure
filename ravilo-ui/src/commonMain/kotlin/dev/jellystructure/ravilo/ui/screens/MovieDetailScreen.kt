@@ -206,6 +206,16 @@ internal fun MovieDetailLoaded(
     onAnotherFocused: () -> Unit = {},
     returnTarget: DetailReturnTarget? = null,
 ) {
+    // DEB-9839 (DEB-10103) — the TV and the computer draw the page in tabs under a lean hero; the phone keeps this body (its own round is DEB-10102).
+    if (drawsTitleTabs()) {
+        MovieTabsLoaded(
+            detail = detail, overlay = overlay, onPlay = onPlay, onMarkPlayed = onMarkPlayed, onMarkFavorite = onMarkFavorite,
+            onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onCastSelect = onCastSelect, onGenreSelect = onGenreSelect,
+            onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, onAnother = onAnother,
+            anotherEntryFocus = anotherEntryFocus, onAnotherFocused = onAnotherFocused, returnTarget = returnTarget,
+        )
+        return
+    }
     val colors = RaviloTheme.colors
     val spaceGrotesk = SpaceGrotesk
     // R109: LazyColumn so the below-hero rails (cast, related) compose only when scrolled into view —

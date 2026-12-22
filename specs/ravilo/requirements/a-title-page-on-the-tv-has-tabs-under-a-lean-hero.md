@@ -129,6 +129,9 @@ written that way.
 - **Back** closes an open list or panel first (FR-8, FR-4). Otherwise it leaves the page, from anywhere on it, as today.
 - **Coming back to the page** (from the player, a cast member's page, a related title) opens the same tab with focus on
   the same item: R350 FR-1/FR-2's and DEB-5839's return targets keep working, inside their tab.
+  *Build note (2026-12-22, DEB-10103):* a row's tab is built again each time it is opened, so Down from a tab enters its row on the
+  tile that row was left on (DEB-9984 FR-4), else at its first tile. The page's scroll is not kept across the player on a computer
+  (R350 FR-2's 2026-10-02 amendment): the hero is one screen tall there, Play is where focus lands, and it is scrolled into view.
 
 **FR-7 — The Episodes tab.** Top to bottom:
 
@@ -188,6 +191,11 @@ or more seasons. It does not read as a tab: it is filled, and there is only one.
 - **Right:** **About**, R325 FR-1's grid, unchanged in content.
 - **Down from the Details tab** focuses the first genre chip. With no genre the tab has no focus stop, and its content
   fits the screen.
+- *Build note (2026-12-22, DEB-10103):* **the SDH badge is not drawn.** The title's detail carries language codes only
+  (`audio_languages`, `subtitle_languages`); which subtitle track is SDH is known to the player's track list, not to the page,
+  so a badge here needs a wire field (`subtitle_sdh`, an added list of codes). That is a wire change and goes to the owner as its
+  own piece; until then each language is its flag and its name, as for any track. `player.badge_sdh` is added with the other
+  eight keys, so the badge is a one-line change when the field exists.
 
 **FR-10 — More Like This and Cast & Crew** carry today's related row and cast row, unchanged in content and in what OK
 does. Down from the tab enters the row on its first item.
@@ -251,6 +259,8 @@ rewritten for the tabs:
 | `action.mark_unwatched` | Mark Unwatched | Marker som ikke set | Merk sum ikki sætt |
 | `player.badge_sdh` | SDH | SDH | SDH |
 
+`detail.n_seasons` has its singular as the shipped table's own convention, a sibling key `detail.n_seasons_one` (*1 season*, *1 sæson*,
+*1 sesong*), as `fd.season_one` is to `fd.seasons`; the nine keys above are the nine of the round, the tenth is that sibling.
 The code is never written into a string: the button joins the label, `episodeCode`'s code and the minutes.
 `player.badge_sdh` is the player round's key; whichever lands first adds it.
 

@@ -139,6 +139,10 @@
   "action.resume": "Halt fram",
   "action.play_again": "Spæl aftur",
   "action.mark_watched": "Merk sum sætt",
+  "action.mark_unwatched": {
+    "text": "Merk sum ikki sætt",
+    "note": "Draft Faroese — review before release."
+  },
   "action.watched": "Sætt",
   "action.trailer": "Trailer",
   "action.more": {"text": "Meira", "note": "DEB-5840 FR-7 — draft Faroese, review before release."},
@@ -185,6 +189,38 @@
   "detail.episode": "Partur",
   "detail.episodes": "Partar",
   "detail.cast": "Leikarar og framleiðsla",
+  "detail.in_my_list": {
+    "text": "Í mínum lista",
+    "note": "Draft Faroese — review before release."
+  },
+  "detail.coming_on": {
+    "text": "Kemur {date}",
+    "note": "Draft Faroese — review before release."
+  },
+  "detail.details": {
+    "text": "Smálutir",
+    "note": "Draft Faroese — review before release."
+  },
+  "detail.season_watched": {
+    "text": "{w} av {n} sædd",
+    "note": "Draft Faroese — review before release."
+  },
+  "detail.season_n": {
+    "text": "Sesong {n}",
+    "note": "Draft Faroese — review before release."
+  },
+  "detail.n_seasons_one": {
+    "text": "1 sesong",
+    "note": "Draft Faroese — review before release."
+  },
+  "detail.n_seasons": {
+    "text": "{n} sesongir",
+    "note": "Draft Faroese — review before release."
+  },
+  "detail.resume_episode": {
+    "text": "{resume} · {code} · {n} min eftir",
+    "note": "Draft Faroese — review before release."
+  },
   "detail.another": "Eitt annað",
   "detail.no_episodes": {
     "text": "Eingir tættir at spæla enn.",
@@ -541,6 +577,10 @@
   "player.badge_describes_action": "Sjónlýsing",
   "player.badge_commentary": "Kommentarur",
   "player.badge_dubbed": "Dubbað",
+  "player.badge_sdh": {
+    "text": "SDH",
+    "note": "Draft Faroese — review before release."
+  },
   "player.versions_count": {
     "text": "{n} útgávur",
     "note": "R195 — tveir stig veljari fyri spor á sama máli"

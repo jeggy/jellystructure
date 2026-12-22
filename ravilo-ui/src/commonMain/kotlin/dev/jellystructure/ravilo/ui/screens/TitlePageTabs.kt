@@ -1,0 +1,471 @@
+package dev.jellystructure.ravilo.ui.screens
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import dev.jellystructure.ravilo.ui.components.ChevronGlyph
+import dev.jellystructure.ravilo.ui.components.DetailHeroScrims
+import dev.jellystructure.ravilo.ui.components.GlyphDirection
+import dev.jellystructure.ravilo.ui.components.HeroPictureLayer
+import dev.jellystructure.ravilo.ui.components.HeroTextBlock
+import dev.jellystructure.ravilo.ui.components.heroTextBlock
+import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.playerBackGesture
+import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
+import dev.jellystructure.ravilo.ui.focus.requestFocusRetrying
+import dev.jellystructure.ravilo.ui.i18n.str
+import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
+import dev.jellystructure.ravilo.ui.theme.RaviloDimens
+import dev.jellystructure.ravilo.ui.theme.RaviloTheme
+import dev.jellystructure.ravilo.ui.theme.Sora
+import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
+import dev.jellystructure.ravilo.ui.theme.raviloHPad
+import kotlin.math.ceil
+import kotlinx.coroutines.CoroutineScope
+import org.jetbrains.compose.resources.painterResource
+
+/*
+ * DEB-9839 (DEB-10103) — the film and series page on the TV and the computer: a lean hero, then tabs, one tab's content
+ * at a time. The phone's page (LayoutFamily.PHONE) is the old one and is not drawn from here.
+ */
+
+/** Whether this layout draws the tabs page: every layout but the phone's (a handset is the phone whatever the family says). */
+@Composable
+internal fun drawsTitleTabs(): Boolean = LocalLayoutFamily.current != LayoutFamily.PHONE && !dev.jellystructure.ravilo.ui.theme.LocalHandset.current
+
+/** FR-5 — the four tabs, in the order they are drawn. */
+internal enum class TitleTab(val labelKey: String) {
+    EPISODES("detail.episodes"),
+    RELATED("section.related"),
+    CAST("detail.cast"),
+    DETAILS("detail.details"),
+}
+
+/** FR-5 — a tab with nothing in it is not drawn; *Episodes* is always drawn on a series, and a film with no tab has no row. */
+internal fun titleTabs(series: Boolean, hasRelated: Boolean, hasCast: Boolean, hasDetails: Boolean): List<TitleTab> = buildList {
+    if (series) add(TitleTab.EPISODES)
+    if (hasRelated) add(TitleTab.RELATED)
+    if (hasCast) add(TitleTab.CAST)
+    if (hasDetails) add(TitleTab.DETAILS)
+}
+
+/** FR-4 — the minutes left: the runtime × (1 − progress), rounded up; null when there is no runtime on the wire or nothing is left. */
+internal fun minutesLeft(runtimeMinutes: Int, progress: Float): Int? {
+    if (runtimeMinutes <= 0) return null
+    val left = ceil(runtimeMinutes * (1.0 - progress.coerceIn(0f, 1f))).toInt()
+    return left.takeIf { it > 0 }
+}
+
+/** The test tags `SeriesDetailFocusTest` and `MovieDetailFocusTest` walk the tabs page by. */
+internal object TitleTabsTags {
+    fun tab(tab: TitleTab) = "title-tab-${tab.name.lowercase()}"
+    const val SEASON_CONTROL = "title-season-control"
+    const val SEASON_LIST = "title-season-list"
+    fun seasonRow(listIndex: Int) = "title-season-row-$listIndex"
+    const val SHUFFLE = "title-shuffle"
+    const val MY_LIST = "title-my-list"
+    const val TRAILER = "title-trailer"
+    const val MORE = "title-more"
+    const val MORE_PANEL = "title-more-panel"
+    const val MORE_MARK = "title-more-mark"
+    const val MORE_CONTINUE = "title-more-continue"
+    const val DETAILS = "title-details"
+    const val SYNOPSIS_FULL = "title-synopsis-full"
+    const val STATUS = "title-status"
+    const val COMING = "title-coming-card"
+    const val BAND = "title-folded-band"
+    fun cast(personId: String) = "title-cast-$personId"
+    fun related(cardId: String) = "title-related-$cardId"
+}
+
+/** Where the page lays its overlays: the window position of the page and of the control a panel hangs from. */
+internal class PanelAnchor {
+    var control by mutableStateOf<Rect?>(null)
+    var origin by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+}
+
+/** FR-4 / FR-8 — the opaque surface of a panel and a list: the page's background under a 7 % white lift. */
+@Composable
+private fun Modifier.panelSurface(): Modifier {
+    val colors = RaviloTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    return this.clip(shape).background(colors.background).background(Color.White.copy(alpha = 0.07f))
+        .border(1.dp, colors.fg.copy(alpha = 0.10f), shape)
+}
+
+/**
+ * FR-1, FR-11, FR-13 — the page: a full-screen backdrop; the hero (text, buttons) at the bottom of its first screen; the tab row and
+ * the open tab's content under it. On a TV the hero folds while focus is on a tab or below it: the page is moved up under a band (the
+ * logo and the meta line) with a `translationY` and an `alpha`, 250 ms at most, a cut under reduced motion. On a computer nothing
+ * folds, and the page scrolls as one column.
+ */
+@Composable
+internal fun TitleTabsPage(
+    backdropUrl: String?,
+    topBar: @Composable (Modifier) -> Unit,
+    band: @Composable () -> Unit,
+    heroText: @Composable ColumnScope.() -> Unit,
+    buttons: @Composable () -> Unit,
+    below: @Composable ColumnScope.() -> Unit,
+    anchor: PanelAnchor,
+    overlay: @Composable BoxScope.() -> Unit,
+) {
+    val colors = RaviloTheme.colors
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    var folded by remember { mutableStateOf(false) }
+    val reduced = LocalReducedMotion.current
+    val progress by animateFloatAsState(if (tv && folded) 1f else 0f, if (reduced) snap() else tween(FOLD_MS), label = "titleFold")
+    val textBlock = remember { HeroTextBlock() }
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(colors.background).onGloballyPositioned { anchor.origin = it.positionInWindow() },
+    ) {
+        val heroHeight = (maxHeight - HERO_PEEK).coerceAtLeast(240.dp)
+        val foldPx = with(density) { (heroHeight + FADE_IN - FOLDED_TOP).toPx() }   // the tab row comes to rest at FOLDED_TOP
+        val backdrop: @Composable BoxScope.() -> Unit = {
+            HeroPictureLayer {
+                if (backdropUrl != null) RemoteImage(url = backdropUrl, contentDescription = null, modifier = Modifier.matchParentSize(), alignment = RaviloDimens.heroBackdropAlignment)
+                else Box(Modifier.matchParentSize().background(colors.surfaceVariant))
+                DetailHeroScrims(textBlock)
+            }
+        }
+        val hero: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().padding(bottom = HERO_FOOT).heroTextBlock(textBlock), verticalArrangement = Arrangement.Bottom) {
+                Column(Modifier.fillMaxWidth(0.6f).padding(horizontal = raviloHPad)) { heroText() }
+                Spacer(Modifier.height(18.dp))
+                Box(Modifier.padding(horizontal = raviloHPad)) { buttons() }
+            }
+        }
+        if (tv) {
+            Box(Modifier.fillMaxSize()) { backdrop() }
+            Column(
+                Modifier.fillMaxSize().wrapContentHeight(align = Alignment.Top, unbounded = true)
+                    .graphicsLayer { translationY = -foldPx * progress },
+            ) {
+                // The fold is a `translationY` and an `alpha` and nothing else (FR-11): the hero fades as the page rises under the band.
+                Box(Modifier.fillMaxWidth().height(heroHeight).graphicsLayer { alpha = 1f - progress }, contentAlignment = Alignment.BottomStart) { hero() }
+                // The page's own colour rises under the tab row; below it the page is solid (FR-12: every scrim is the page's background).
+                Box(Modifier.fillMaxWidth().height(FADE_IN).background(Brush.verticalGradient(listOf(Color.Transparent, colors.background))))
+                Column(
+                    Modifier.fillMaxWidth().background(colors.background)
+                        .onFocusChanged { folded = it.hasFocus }.focusGroup(),
+                ) { below() }
+            }
+            // The band is read only while it is drawn: unfolded, the hero's own logo and meta line say it.
+            Box(Modifier.fillMaxWidth().graphicsLayer { alpha = progress }.testTag(TitleTabsTags.BAND).then(if (progress < 0.5f) Modifier.clearAndSetSemantics { } else Modifier)) {
+                Row(Modifier.padding(start = raviloHPad, end = raviloHPad, top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) { band() }
+            }
+            topBar(Modifier.graphicsLayer { alpha = 1f - progress })
+        } else {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Box(Modifier.fillMaxWidth().height(heroHeight)) {
+                    backdrop()
+                    Box(Modifier.align(Alignment.BottomStart)) { hero() }
+                }
+                Column(Modifier.fillMaxWidth().background(colors.background).focusGroup()) { below() }
+            }
+            topBar(Modifier)
+        }
+        overlay()
+    }
+}
+
+private const val FOLD_MS = 250
+internal val HERO_FOOT = 12.dp   // the hero's own bottom padding; the loading shell keeps the same
+internal val HERO_PEEK = 150.dp   // how much of the tabs' content the first screen shows (round 2, frame 1)
+private val FOLDED_TOP = 76.dp   // where the tab row rests while the hero is folded (round 2, frame 2)
+private val FADE_IN = 24.dp
+
+/**
+ * FR-5, FR-6 — a row of words on an underline. Each tab is one focus stop; the open tab has its ink and a bar under the word; the
+ * one that has focus opens (a cut). Left from the first tab and Right from the last do nothing. [onDown] enters the open tab's content.
+ */
+@Composable
+internal fun TitleTabRow(
+    tabs: List<TitleTab>,
+    open: TitleTab,
+    onOpen: (TitleTab) -> Unit,
+    requesters: Map<TitleTab, FocusRequester>,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+) {
+    if (tabs.isEmpty()) return
+    val colors = RaviloTheme.colors
+    Column(Modifier.fillMaxWidth().padding(horizontal = raviloHPad)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEachIndexed { i, tab ->
+                var focused by rememberFocusVisual()
+                val isOpen = tab == open
+                val name = str(tab.labelKey)
+                Column(
+                    Modifier.testTag(TitleTabsTags.tab(tab))
+                        .semantics { selected = isOpen; contentDescription = name }
+                        .dpadFocusable(
+                            focusRequester = requesters[tab],
+                            onFocused = { focused = true; onOpen(tab) },
+                            onBlurred = { focused = false },
+                            onLeft = { tabs.getOrNull(i - 1)?.let { requesters[it]?.let { fr -> runCatching { fr.requestFocus() } } } },
+                            onRight = { tabs.getOrNull(i + 1)?.let { requesters[it]?.let { fr -> runCatching { fr.requestFocus() } } } },
+                            onUp = onUp,
+                            onDown = onDown,
+                            onSelect = { onOpen(tab) },
+                            role = Role.Tab,
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // The focused face is white with a dark label and no ring (the house look); its word sits 14 dp inside the gutter.
+                    Box(
+                        Modifier.clip(RoundedCornerShape(12.dp)).background(if (focused) colors.text else Color.Transparent).padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            name,
+                            color = when { focused -> colors.background; isOpen -> colors.text; else -> colors.textSecondary },
+                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false,
+                        )
+                    }
+                    // State is never colour alone: the open tab has a bar under its word (amber in noir — it is the accent).
+                    Box(Modifier.width(if (isOpen) 44.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (isOpen) colors.accent else Color.Transparent))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.fg.copy(alpha = 0.12f)))
+    }
+}
+
+/** FR-8 — *Season 2 ▾*: one filled pill that opens the list. OK opens; Right reaches Shuffle; Down enters the row; Up returns to the tab. */
+@Composable
+internal fun SeasonControl(
+    label: String,
+    requester: FocusRequester,
+    onOpen: () -> Unit,
+    onUp: () -> Unit,
+    onRight: (() -> Unit)?,
+    onDown: () -> Unit,
+) {
+    val colors = RaviloTheme.colors
+    var focused by rememberFocusVisual()
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.testTag(TitleTabsTags.SEASON_CONTROL).heightIn(min = 40.dp).clip(shape)
+            .background(if (focused) colors.text else colors.surfaceVariant)
+            .semantics { contentDescription = label }
+            .dpadFocusable(
+                focusRequester = requester, onFocused = { focused = true }, onBlurred = { focused = false },
+                onUp = onUp, onRight = onRight, onDown = onDown, onSelect = onOpen,
+            )
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val ink = if (focused) colors.background else colors.text
+        Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
+        Spacer(Modifier.width(8.dp))
+        ChevronGlyph(GlyphDirection.DOWN, ink, 14.dp)
+    }
+}
+
+/** One row of the season list or the More panel. */
+@Composable
+internal fun PanelRow(
+    text: String,
+    secondary: String?,
+    marked: Boolean,
+    requester: FocusRequester,
+    modifier: Modifier = Modifier,
+    onUp: (() -> Unit)?,
+    onDown: (() -> Unit)?,
+    onBack: () -> Unit,
+    onSelect: () -> Unit,
+) {
+    val colors = RaviloTheme.colors
+    var focused by rememberFocusVisual()
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(if (focused) colors.text else Color.Transparent)
+            .dpadFocusable(focusRequester = requester, onFocused = { focused = true }, onBlurred = { focused = false }, onUp = onUp, onDown = onDown, onBack = onBack, onSelect = onSelect)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val ink = if (focused) colors.background else colors.text
+        Text(text, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, softWrap = false)
+        if (secondary != null) {
+            Spacer(Modifier.width(14.dp))
+            Text(secondary, color = if (focused) colors.background else colors.textSecondary, fontSize = 13.sp, fontFamily = Sora, maxLines = 1, softWrap = false)
+        }
+        if (marked) {
+            Spacer(Modifier.weight(1f).widthIn(min = 14.dp))
+            dev.jellystructure.ravilo.ui.components.CheckGlyph(if (focused) colors.background else colors.accent, 16.dp)
+        }
+    }
+}
+
+/** What the season list shows for one season. */
+internal data class SeasonListRow(val listIndex: Int, val name: String, val watched: String?)
+
+/**
+ * FR-8 — the list under the control: one row per season, the shown one marked, focus opening on it. An always-composed column that
+ * scrolls inside itself (14 seasons stay on screen), never a lazy list (the R201 failure). Up and Down stop at its ends; Back closes.
+ */
+@Composable
+internal fun SeasonList(
+    rows: List<SeasonListRow>,
+    shown: Int,
+    onChoose: (Int) -> Unit,
+    onClose: () -> Unit,
+    scope: CoroutineScope,
+    modifier: Modifier = Modifier,
+) {
+    val requesters = remember(rows.size) { List(rows.size) { FocusRequester() } }
+    LaunchedEffect(rows.size) { requesters.getOrNull(shown)?.let { requestFocusRetrying(scope, it) } }
+    Column(
+        modifier.testTag(TitleTabsTags.SEASON_LIST).widthIn(min = 300.dp).heightIn(max = 300.dp).panelSurface()
+            .playerBackGesture(onClose).verticalScroll(rememberScrollState()).padding(6.dp),
+    ) {
+        rows.forEachIndexed { i, row ->
+            PanelRow(
+                text = row.name, secondary = row.watched, marked = i == shown, requester = requesters[i],
+                modifier = Modifier.testTag(TitleTabsTags.seasonRow(i)),
+                onUp = { requesters.getOrNull(i - 1)?.let { runCatching { it.requestFocus() } } },
+                onDown = { requesters.getOrNull(i + 1)?.let { runCatching { it.requestFocus() } } },
+                onBack = onClose, onSelect = { onChoose(i) },
+            )
+        }
+    }
+}
+
+/** One row of the More panel. */
+internal data class MoreRow(val tag: String, val label: String, val onChoose: () -> Unit)
+
+/**
+ * FR-4 — the *More* panel. On a TV it opens above the row anchored to More's right edge, on a computer under the control (FR-13).
+ * Opaque. Focus opens on the first row; Back closes it and focus returns to More (the caller's).
+ */
+@Composable
+internal fun BoxScope.MorePanel(
+    rows: List<MoreRow>,
+    anchor: PanelAnchor,
+    scope: CoroutineScope,
+    onClose: () -> Unit,
+) {
+    val control = anchor.control ?: return
+    val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    val density = LocalDensity.current
+    val requesters = remember(rows.size) { List(rows.size) { FocusRequester() } }
+    LaunchedEffect(rows.size) { requesters.firstOrNull()?.let { requestFocusRetrying(scope, it) } }
+    var window by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val rel = control.translate(-anchor.origin.x, -anchor.origin.y)
+    val place = if (tv) Modifier.align(Alignment.TopStart).offset {
+        // Above the row, the panel's right edge on More's right edge.
+        IntOffset((rel.right - window.width).toInt().coerceAtLeast(0), (rel.top - window.height - with(density) { 8.dp.toPx() }).toInt().coerceAtLeast(0))
+    } else Modifier.align(Alignment.TopStart).offset { IntOffset(rel.left.toInt(), (rel.bottom + with(density) { 8.dp.toPx() }).toInt()) }
+    Column(
+        place.zIndex(5f).onGloballyPositioned { window = it.size }.testTag(TitleTabsTags.MORE_PANEL)
+            .widthIn(min = 300.dp).panelSurface().playerBackGesture(onClose).padding(6.dp),
+    ) {
+        rows.forEachIndexed { i, row ->
+            PanelRow(
+                text = row.label, secondary = null, marked = false, requester = requesters[i],
+                modifier = Modifier.testTag(row.tag),
+                onUp = { requesters.getOrNull(i - 1)?.let { runCatching { it.requestFocus() } } },
+                onDown = { requesters.getOrNull(i + 1)?.let { runCatching { it.requestFocus() } } },
+                onBack = onClose, onSelect = row.onChoose,
+            )
+        }
+    }
+}
+
+/** The More button's place on the page, kept for [MorePanel]. */
+internal fun Modifier.anchoredTo(anchor: PanelAnchor): Modifier = onGloballyPositioned { anchor.control = it.boundsInWindow() }
+
+/** FR-9 — one labelled group of the Details tab. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DetailsGroup(title: String, content: @Composable () -> Unit) {
+    val colors = RaviloTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        Text(title, color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, letterSpacing = 0.8.sp)
+        Spacer(Modifier.height(8.dp))
+        content()
+    }
+}
+
+/** FR-9 — each language as its flag **and** its name in the viewer's language (R247); a code with no name is still listed (R239). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LanguageNames(codes: List<String>) {
+    val colors = RaviloTheme.colors
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        codes.forEach { code ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                dev.jellystructure.ravilo.ui.components.flagFor(code)?.let { res ->
+                    Image(
+                        painter = painterResource(res), contentDescription = null,
+                        modifier = Modifier.size(width = 26.dp, height = 18.dp).clip(RoundedCornerShape(3.dp)).border(0.5.dp, colors.fg.copy(alpha = 0.18f), RoundedCornerShape(3.dp)),
+                    )
+                }
+                Text(dev.jellystructure.ravilo.ui.seams.languageName(code) ?: code.uppercase(), color = colors.text, fontSize = 14.sp, fontFamily = Sora)
+            }
+        }
+    }
+}

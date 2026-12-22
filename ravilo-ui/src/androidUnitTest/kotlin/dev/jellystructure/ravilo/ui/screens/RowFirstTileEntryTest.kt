@@ -112,146 +112,128 @@ class RowFirstTileEntryTest {
         return null
     }
 
-    @Test fun `film — Down from the page's controls lands on the first face, and Down again on the first related title`() {
+    // DEB-9839 (DEB-10103) — the cast row and the related row are no longer stacked on one page: each is the content of its own tab
+    // (*More Like This*, *Cast & Crew*), and only the open tab's row is drawn. The rules of DEB-9895 FR-1 and DEB-9984 FR-4 hold
+    // inside the tabs: a row is entered at its first tile the first time, and a visit that came back from a person's page gives a row
+    // the tile it was left on, though the tab's content was gone in between.
+
+    private fun toTab(isSeries: Boolean, cast: Boolean) {
+        press(Key.DirectionDown)                                   // the open tab: Episodes on a series, More Like This on a film
+        press(Key.DirectionRight, (if (isSeries) 1 else 0) + (if (cast) 1 else 0))
+    }
+
+    private fun render(isSeries: Boolean, film: DetailReturnTarget = DetailReturnTarget(), series: SeriesReturnTarget = SeriesReturnTarget()) =
+        if (isSeries) renderSeries(series) else renderFilm(film)
+
+    private fun enterRow(isSeries: Boolean, cast: Boolean): String? {
+        toTab(isSeries, cast)
+        press(Key.DirectionDown)
+        return focusedTile()
+    }
+
+    private fun backToTab(cast: Boolean) {
+        press(Key.DirectionUp)                                       // the row's own tab
+        press(if (cast) Key.DirectionLeft else Key.DirectionRight)  // the other one
+    }
+
+    @Test fun `film — Down from the Cast tab lands on the first face, and from the Related tab on the first related title`() {
         renderFilm()
-        assertEquals("Person 1", downToARow())
+        assertEquals("Person 1", enterRow(isSeries = false, cast = true))
+        backToTab(cast = true)
+        press(Key.DirectionDown)
+        assertEquals("Title rel1", focusedTile())
+    }
+
+    @Test fun `series — Down from the Cast tab lands on the first face, and from the Related tab on the first related title`() {
+        renderSeries()
+        assertEquals("Person 1", enterRow(isSeries = true, cast = true))
+        backToTab(cast = true)
         press(Key.DirectionDown)
         assertEquals("Title rel1", focusedTile())
     }
 
     @Test fun `film — a row entered again gives back the tile that was left`() {
         renderFilm()
-        assertEquals("Person 1", downToARow())
+        assertEquals("Person 1", enterRow(isSeries = false, cast = true))
         press(Key.DirectionRight, 3)
         assertEquals("Person 4", focusedTile())
+        backToTab(cast = true)
         press(Key.DirectionDown)
         assertEquals("Title rel1", focusedTile())
         press(Key.DirectionRight, 2)
         assertEquals("Title rel3", focusedTile())
-        press(Key.DirectionUp)
+        backToTab(cast = false)
+        press(Key.DirectionDown)
         assertEquals("Person 4", focusedTile())
+        backToTab(cast = true)
         press(Key.DirectionDown)
         assertEquals("Title rel3", focusedTile())
-    }
-
-    @Test fun `film — Back to a face keeps that face, and Down from it enters the related row at its first title`() {
-        val target = DetailReturnTarget()
-        target.remember(DetailReturnFocus.Cast("p9"), ListScroll(1, 0))
-        renderFilm(target)
-        assertEquals("Person 9", focusedTile())
-        press(Key.DirectionDown)
-        assertEquals("Title rel1", focusedTile())
-        press(Key.DirectionUp)
-        assertEquals("Person 9", focusedTile())
-    }
-
-    @Test fun `series — Down from an episode's watched chip lands on the first face, and Down again on the first related title`() {
-        renderSeries()
-        assertEquals("Person 1", downToARow())
-        press(Key.DirectionDown)
-        assertEquals("Title rel1", focusedTile())
-    }
-
-    @Test fun `series — Down from a later episode's watched chip still lands on the first face the first time`() {
-        renderSeries()
-        press(Key.DirectionDown)                 // Play → the rail's first card
-        press(Key.DirectionRight, 2)             // the third episode
-        assertEquals("Person 1", downToARow())
-        press(Key.DirectionRight, 2)
-        press(Key.DirectionDown)
-        assertEquals("Title rel1", focusedTile())
-        press(Key.DirectionUp)
-        assertEquals("Person 3", focusedTile())
     }
 
     // ── FR-4 (DEB-9984) — a page opened from this one and Back is the same visit ────────────────────
 
-    /** DEB-9942's walk: the 4th face, the [title]th related title, Up to the face, OK on it, and Back from the person's page. */
-    private fun walkToATitleThenOpenTheFaceAndComeBack(title: Int) {
-        assertEquals("Person 1", downToARow())
+    /** DEB-9942's walk, by tabs: the 4th face, the [title]th related title, back to the face, OK on it, and Back from the person's page. */
+    private fun walkToATitleThenOpenTheFaceAndComeBack(isSeries: Boolean, title: Int) {
+        assertEquals("Person 1", enterRow(isSeries, cast = true))
         press(Key.DirectionRight, 3)
+        backToTab(cast = true)
         press(Key.DirectionDown)
         assertEquals("Title rel1", focusedTile())
         press(Key.DirectionRight, title - 1)
         assertEquals("Title rel$title", focusedTile())
-        press(Key.DirectionUp)
+        backToTab(cast = false)
+        press(Key.DirectionDown)
         assertEquals("Person 4", focusedTile())
         press(Key.Enter)
         assertEquals(null, focusedTile())            // the person's page is on top
         comeBack()
-        assertEquals("Person 4", focusedTile())      // DEB-5839 FR-1, unchanged
+        assertEquals("Person 4", focusedTile())      // DEB-5839 FR-1, unchanged: Cast & Crew is open, that face focused
     }
 
-    @Test fun `series — Back from a person, and Down from the face lands on the related title that was left`() {
-        renderSeries()
-        walkToATitleThenOpenTheFaceAndComeBack(title = 3)
+    private fun backFromAPersonThenTheRelatedRow(isSeries: Boolean, title: Int) {
+        render(isSeries)
+        walkToATitleThenOpenTheFaceAndComeBack(isSeries, title)
+        backToTab(cast = true)
         press(Key.DirectionDown)
-        assertEquals("Title rel3", focusedTile())
+        assertEquals("Title rel$title", focusedTile())   // the tile that was left, though its tab's row was gone and built again
         press(Key.DirectionUp)
-        assertEquals("Person 4", focusedTile())
+        assertEquals(null, focusedTile())                // the tab
     }
 
-    @Test fun `series — the title that was left is one the row had scrolled to, and Down still lands on it`() {
-        renderSeries()
-        walkToATitleThenOpenTheFaceAndComeBack(title = 10)
-        press(Key.DirectionDown)
-        assertEquals("Title rel10", focusedTile())
-    }
-
-    @Test fun `film — Back from a person, and Down from the face lands on the related title that was left`() {
-        renderFilm()
-        walkToATitleThenOpenTheFaceAndComeBack(title = 3)
-        press(Key.DirectionDown)
-        assertEquals("Title rel3", focusedTile())
-        press(Key.DirectionUp)
-        assertEquals("Person 4", focusedTile())
-    }
-
-    @Test fun `film — the title that was left is one the row had scrolled to, and Down still lands on it`() {
-        renderFilm()
-        walkToATitleThenOpenTheFaceAndComeBack(title = 10)
-        press(Key.DirectionDown)
-        assertEquals("Title rel10", focusedTile())
-    }
+    @Test fun `series — Back from a person, and the related row gives back the title that was left`() = backFromAPersonThenTheRelatedRow(true, 3)
+    @Test fun `series — the title that was left is one the row had scrolled to, and Down still lands on it`() = backFromAPersonThenTheRelatedRow(true, 10)
+    @Test fun `film — Back from a person, and the related row gives back the title that was left`() = backFromAPersonThenTheRelatedRow(false, 3)
+    @Test fun `film — the title that was left is one the row had scrolled to, and Down still lands on it`() = backFromAPersonThenTheRelatedRow(false, 10)
 
     @Test fun `film — a second page opened without the rows being touched keeps both places`() {
         renderFilm()
-        walkToATitleThenOpenTheFaceAndComeBack(title = 3)
+        walkToATitleThenOpenTheFaceAndComeBack(isSeries = false, title = 3)
         press(Key.Enter)                             // the same face again, straight away
         comeBack()
         assertEquals("Person 4", focusedTile())
+        backToTab(cast = true)
         press(Key.DirectionDown)
         assertEquals("Title rel3", focusedTile())
     }
 
-    @Test fun `film — left with Back and opened again is a new visit, both rows are entered at the first tile`() {
-        val target = DetailReturnTarget()
-        renderFilm(target)
-        assertEquals("Person 1", downToARow())
+    private fun aNewVisitEntersAtTheFirstTile(isSeries: Boolean) {
+        render(isSeries)
+        assertEquals("Person 1", enterRow(isSeries, cast = true))
         press(Key.DirectionRight, 3)
+        backToTab(cast = true)
         press(Key.DirectionDown)
         press(Key.DirectionRight, 2)
         assertEquals("Title rel3", focusedTile())
         leave()                                      // Back: nothing was opened, so nothing is held to return to
         comeBack()
-        assertEquals("Person 1", downToARow())
+        assertEquals("Person 1", enterRow(isSeries, cast = true))
+        backToTab(cast = true)
         press(Key.DirectionDown)
         assertEquals("Title rel1", focusedTile())
     }
 
-    @Test fun `series — left with Back and opened again is a new visit, both rows are entered at the first tile`() {
-        renderSeries()
-        assertEquals("Person 1", downToARow())
-        press(Key.DirectionRight, 3)
-        press(Key.DirectionDown)
-        press(Key.DirectionRight, 2)
-        assertEquals("Title rel3", focusedTile())
-        leave()
-        comeBack()
-        assertEquals("Person 1", downToARow())
-        press(Key.DirectionDown)
-        assertEquals("Title rel1", focusedTile())
-    }
+    @Test fun `film — left with Back and opened again is a new visit, both rows are entered at the first tile`() = aNewVisitEntersAtTheFirstTile(false)
+    @Test fun `series — left with Back and opened again is a new visit, both rows are entered at the first tile`() = aNewVisitEntersAtTheFirstTile(true)
 
     // ── FR-3 — Coming Soon and the Request tab ─────────────────────────────────────────────────────
 

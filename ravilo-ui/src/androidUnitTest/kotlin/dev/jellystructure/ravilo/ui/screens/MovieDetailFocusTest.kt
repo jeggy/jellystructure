@@ -1,6 +1,16 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import dev.jellystructure.shared.tv.CardPlayState
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
@@ -21,6 +31,9 @@ import kotlin.test.assertEquals
  * DEB-5839 (FR-1) — Back to a film page lands where it was left. Opening a cast face, a related title, a genre chip or Play
  * records the control and the page's scroll in the store's [DetailReturnTarget]; the page rebuilt on Back puts focus back on
  * it, once. A later arrival, or a control the page no longer holds, focuses Play. A TV-sized configuration.
+ *
+ * DEB-9839 (DEB-10103, FR-15) — the page is a lean hero with *More Like This · Cast & Crew · Details* under it, one tab's content at
+ * a time: the film's paths are the last block of this file. A return to a cast face or a related title opens its tab first.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp")
@@ -62,6 +75,7 @@ class MovieDetailFocusTest {
         target.remember(DetailReturnFocus.Cast("p9"), ListScroll(1, 0))
         render(target)
         focusedInsideText("Person 9")
+        tab(TitleTab.CAST).assertExists()
     }
 
     @Test fun `a related title opened and Back lands on that title`() {
@@ -112,5 +126,116 @@ class MovieDetailFocusTest {
         assertEquals(null, target.take())
         render(target)
         playFocused()
+    }
+
+    // ── DEB-9839 (DEB-10103) — the film in tabs ───────────────────────────────────────────────────────
+
+    private fun renderFilm(d: MovieDetail, overlay: Map<String, CardPlayState> = emptyMap(), played: MutableList<Boolean> = mutableListOf(), hidden: MutableList<Boolean> = mutableListOf()) {
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        rule.setContent {
+            MovieDetailLoaded(
+                detail = d, overlay = overlay, onBack = {}, onPlay = {}, onMarkPlayed = { played += it }, onMarkFavorite = {},
+                onContinueHidden = { hidden += it },
+                onRelatedSelect = {}, onCastSelect = { _, _ -> }, onGenreSelect = null,
+                displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null, onAnother = null,
+                returnTarget = DetailReturnTarget(),
+            )
+        }
+        rule.waitForIdle()
+    }
+
+    private fun press(key: Key) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        rule.waitForIdle()
+    }
+
+    private fun tab(t: TitleTab) = rule.onNodeWithTag(TitleTabsTags.tab(t), useUnmergedTree = true)
+
+    private val bare = MovieDetail(card = card("bare"), synopsis = null, runtime = 100, cast = emptyList(), related = emptyList())
+
+    @Test fun `FR-15 — a film, Down focuses More Like This, the first tab, and Up returns to Play`() {
+        renderFilm(detail)
+        playFocused()
+        tab(TitleTab.EPISODES).assertDoesNotExist()   // a film has no Episodes tab
+        press(Key.DirectionDown)
+        tab(TitleTab.RELATED).assertIsFocused()
+        press(Key.DirectionUp)
+        playFocused()
+    }
+
+    @Test fun `FR-15 — Down from My List is the open tab, and Up returns to My List, the button focus last left`() {
+        renderFilm(detail)
+        press(Key.DirectionRight)
+        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()
+        press(Key.DirectionDown)
+        tab(TitleTab.RELATED).assertIsFocused()
+        press(Key.DirectionUp)
+        rule.onNodeWithTag(TitleTabsTags.MY_LIST, useUnmergedTree = true).assertIsFocused()
+    }
+
+    @Test fun `FR-15 — More opens Mark Watched, Back closes the panel and focus returns to More`() {
+        val played = mutableListOf<Boolean>()
+        renderFilm(detail, played = played)
+        press(Key.DirectionRight); press(Key.DirectionRight)   // My List, More (no trailer on this fixture)
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+        press(Key.Enter)
+        rule.onNodeWithTag(TitleTabsTags.MORE_PANEL, useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag(TitleTabsTags.MORE_MARK, useUnmergedTree = true).assertIsFocused()
+        rule.onNodeWithText("Mark Watched", useUnmergedTree = true).assertExists()
+        press(Key.Back)
+        rule.onNodeWithTag(TitleTabsTags.MORE_PANEL, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+        assertEquals(emptyList<Boolean>(), played)   // Back changed nothing
+    }
+
+    @Test fun `FR-4 — More holds Mark Watched, which writes at once, and Remove from Continue Watching when the playstate gives one`() {
+        val played = mutableListOf<Boolean>(); val hidden = mutableListOf<Boolean>()
+        renderFilm(detail, overlay = mapOf("film" to CardPlayState(resumeMs = 600_000L, inContinue = true)), played = played, hidden = hidden)
+        press(Key.DirectionRight); press(Key.DirectionRight)
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+        press(Key.Enter)
+        rule.onNodeWithTag(TitleTabsTags.MORE_MARK, useUnmergedTree = true).assertIsFocused()
+        rule.onNodeWithTag(TitleTabsTags.MORE_CONTINUE, useUnmergedTree = true).assertExists()
+        press(Key.DirectionDown)
+        rule.onNodeWithTag(TitleTabsTags.MORE_CONTINUE, useUnmergedTree = true).assertIsFocused()
+        press(Key.DirectionUp)
+        press(Key.Enter)
+        assertEquals(listOf(true), played)
+        rule.onNodeWithTag(TitleTabsTags.MORE_PANEL, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertIsFocused()
+    }
+
+    @Test fun `FR-4 — a watched film reads Play again, has no Watched chip, and More offers Mark Unwatched`() {
+        renderFilm(detail, overlay = mapOf("film" to CardPlayState(played = true, playedPct = 1f)))
+        rule.onNodeWithText("Play Again").assertExists()
+        rule.onAllNodesWithText("✓ Watched", useUnmergedTree = true).assertCountEquals(0)
+        press(Key.DirectionRight); press(Key.DirectionRight); press(Key.Enter)
+        rule.onNodeWithText("Mark Unwatched", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun `FR-4 — an unwatched film has no Watched anywhere in the hero, and a resuming one reads minutes left, rounded up, over a progress line`() {
+        // 112 min at 0:41:12 = 70.8 min left → 71.
+        val d = detail.copy(runtime = 112)
+        renderFilm(d, overlay = mapOf("film" to CardPlayState(resumeMs = 2_472_000L)))
+        rule.onNodeWithText("Resume · 71 min left").assertExists()
+        rule.onAllNodesWithText("✓ Watched", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Mark Watched", useUnmergedTree = true).assertCountEquals(0)   // it is in More, closed
+        rule.onNodeWithText("1 h 52 min").assertExists()                                        // the runtime is on the meta line
+    }
+
+    @Test fun `FR-5 — a film with nothing for any tab has no tab row, and with only related titles it has one tab`() {
+        renderFilm(bare)
+        listOf(TitleTab.RELATED, TitleTab.CAST, TitleTab.DETAILS).forEach { tab(it).assertDoesNotExist() }
+        playFocused()
+        press(Key.DirectionDown)                      // no tab to go to: focus stays
+        playFocused()
+    }
+
+    @Test fun `FR-5 — a film with only related titles draws one tab`() {
+        rule.mainClock.autoAdvance = true
+        renderFilm(bare.copy(related = (1..3).map { card("r$it") }))
+        tab(TitleTab.RELATED).assertExists()
+        tab(TitleTab.CAST).assertDoesNotExist()
+        tab(TitleTab.DETAILS).assertDoesNotExist()
     }
 }

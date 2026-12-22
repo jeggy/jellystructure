@@ -139,6 +139,10 @@
   "action.resume": "Fortsæt",
   "action.play_again": "Afspil igen",
   "action.mark_watched": "Marker som set",
+  "action.mark_unwatched": {
+    "text": "Marker som ikke set",
+    "note": "Draft Danish — review before release."
+  },
   "action.watched": "Set",
   "action.trailer": "Trailer",
   "action.more": {"text": "Mere", "note": "DEB-5840 FR-7 — draft Danish, review before release."},
@@ -185,6 +189,38 @@
   "detail.episode": "Episode",
   "detail.episodes": "Episoder",
   "detail.cast": "Medvirkende",
+  "detail.in_my_list": {
+    "text": "På min liste",
+    "note": "Draft Danish — review before release."
+  },
+  "detail.coming_on": {
+    "text": "Kommer {date}",
+    "note": "Draft Danish — review before release."
+  },
+  "detail.details": {
+    "text": "Detaljer",
+    "note": "Draft Danish — review before release."
+  },
+  "detail.season_watched": {
+    "text": "{w} af {n} set",
+    "note": "Draft Danish — review before release."
+  },
+  "detail.season_n": {
+    "text": "Sæson {n}",
+    "note": "Draft Danish — review before release."
+  },
+  "detail.n_seasons_one": {
+    "text": "1 sæson",
+    "note": "Draft Danish — review before release."
+  },
+  "detail.n_seasons": {
+    "text": "{n} sæsoner",
+    "note": "Draft Danish — review before release."
+  },
+  "detail.resume_episode": {
+    "text": "{resume} · {code} · {n} min tilbage",
+    "note": "Draft Danish — review before release."
+  },
   "detail.another": "En mere",
   "detail.no_episodes": {
     "text": "Ingen afsnit at afspille endnu.",
@@ -541,6 +577,10 @@
   "player.badge_describes_action": "Synstolkning",
   "player.badge_commentary": "Kommentar",
   "player.badge_dubbed": "Dubbet",
+  "player.badge_sdh": {
+    "text": "SDH",
+    "note": "Draft Danish — review before release."
+  },
   "player.versions_count": {
     "text": "{n} versioner",
     "note": "R195 — to-niveau vælger for spor på samme sprog"

@@ -14,8 +14,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +54,8 @@ fun RaviloButton(
     modifier: Modifier = Modifier,
     // DEB-4273 — drawn 8 dp before the label, in the label's ink; none by default, so every existing button is unchanged.
     leading: (@Composable (tint: Color) -> Unit)? = null,
+    // DEB-9839 (FR-4) — a thin progress line inside the button, under the label (0..1); none by default.
+    progress: Float? = null,
     onFocused: () -> Unit = {},
     onLeft: (() -> Unit)? = null,
     onRight: (() -> Unit)? = null,
@@ -109,7 +114,7 @@ fun RaviloButton(
                 contentAlignment = Alignment.Center,
             ) {
                 val ink = if (primary) colors.background else colors.text
-                ButtonLabel(label, ink, 13.5.sp, sora, leading)
+                ButtonLabel(label, ink, 13.5.sp, sora, leading, progress)
             }
         }
         return
@@ -168,7 +173,7 @@ fun RaviloButton(
                 focused -> colors.text
                 else -> colors.textSecondary
             },
-            15.sp, sora, leading,
+            15.sp, sora, leading, progress,
         )
     }
     }
@@ -176,7 +181,19 @@ fun RaviloButton(
 
 /** The label, with [leading] (if any) 8 dp before it in the same ink. */
 @Composable
-private fun ButtonLabel(label: String, ink: Color, size: androidx.compose.ui.unit.TextUnit, family: androidx.compose.ui.text.font.FontFamily, leading: (@Composable (Color) -> Unit)?) {
+private fun ButtonLabel(label: String, ink: Color, size: androidx.compose.ui.unit.TextUnit, family: androidx.compose.ui.text.font.FontFamily, leading: (@Composable (Color) -> Unit)?, progress: Float? = null) {
+    if (progress != null) {
+        // The line sits in the button's own padding under the label, so a button with one is as tall as one without: nothing above it moves.
+        Box {
+            ButtonLabel(label, ink, size, family, leading)
+            Box(Modifier.matchParentSize()) {
+                Box(Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).fillMaxWidth().height(3.dp).background(ink.copy(alpha = 0.25f), RoundedCornerShape(2.dp))) {
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(ink, RoundedCornerShape(2.dp)))
+                }
+            }
+        }
+        return
+    }
     @Composable fun text() = Text(
         text = label,
         color = ink,

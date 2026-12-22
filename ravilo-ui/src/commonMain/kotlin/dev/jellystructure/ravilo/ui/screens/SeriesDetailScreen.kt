@@ -227,7 +227,7 @@ internal object SeriesDetailTags {
  * it, reading as if only one episode were showing. Returns the group's (lowest, highest) episode
  * number when [ep] is grouped, else null for the ordinary single-episode case.
  */
-private fun episodeGroupRange(ep: Episode, episodes: List<Episode>): Pair<Int, Int>? {
+internal fun episodeGroupRange(ep: Episode, episodes: List<Episode>): Pair<Int, Int>? {
     if (ep.partCount <= 1 || ep.file.isBlank()) return null
     val nums = episodes.filter { it.file == ep.file }.map { it.episodeNumber }
     val lo = nums.minOrNull() ?: return null
@@ -244,13 +244,13 @@ private fun episodeKicker(sNum: Int, ep: Episode, episodes: List<Episode>): Stri
  * button, the resume kicker): on a newest-first series its *when* (*Mon 23 Nov · 21.00*, DEB-5432), else — no date, a
  * multi-episode file's range, or any other series — [seasonEpisodeCode].
  */
-private fun episodeLabel(newestFirst: Boolean, sNum: Int, ep: Episode, episodes: List<Episode>, lang: String): String =
+internal fun episodeLabel(newestFirst: Boolean, sNum: Int, ep: Episode, episodes: List<Episode>, lang: String): String =
     if (episodeGroupRange(ep, episodes) != null) seasonEpisodeCode(sNum, ep, episodes)
     else episodeName(newestFirst, ep, lang) { seasonEpisodeCode(sNum, ep, episodes) }
 
 /** R309 (FR-R309-4/5) / R346 (FR-R346-5): `S01E01–E03` for a multi-episode file, `S01E04` for a lone
  *  episode — the primary button and the hero's resume line, from the same [episodeGroupRange] the kicker uses. */
-private fun seasonEpisodeCode(sNum: Int, ep: Episode, episodes: List<Episode>): String {
+internal fun seasonEpisodeCode(sNum: Int, ep: Episode, episodes: List<Episode>): String {
     val range = episodeGroupRange(ep, episodes)
     return if (range != null) dev.jellystructure.shared.tv.episodeCode(sNum, range.first, range.second)
     else dev.jellystructure.shared.tv.episodeCode(sNum, ep.episodeNumber)
@@ -337,7 +337,7 @@ internal fun markGroup(group: List<Episode>, entry: Episode, played: Boolean, on
     onMark(entry.id, played, group.map { it.id })
 
 /** Picks the group's natural entry point: in-progress, else first unwatched, else the first episode. */
-private fun groupEntryPoint(group: List<Episode>, overlay: Map<String, CardPlayState>): Episode =
+internal fun groupEntryPoint(group: List<Episode>, overlay: Map<String, CardPlayState>): Episode =
     group.filterNot { it.isCatalogOnly() }.ifEmpty { group }.let { playable ->
         playable.firstOrNull { ep -> overlay[ep.id].let { ps -> ps != null && !ps.played && ps.resumeMs > 0 } }
             ?: playable.firstOrNull { ep -> overlay[ep.id]?.played != true }
@@ -472,6 +472,16 @@ internal fun SeriesDetailLoaded(
     // R350 (FR-R350-2) — the store's, so it outlives this page; null = nothing to come back to.
     returnTarget: SeriesReturnTarget? = null,
 ) {
+    // DEB-9839 (DEB-10103) — the TV and the computer draw the page in tabs under a lean hero; the phone keeps this body (its own round is DEB-10102).
+    if (drawsTitleTabs()) {
+        SeriesTabsLoaded(
+            wireDetail = wireDetail, overlay = overlay, onBack = onBack, onPlay = onPlay, onMarkEpisode = onMarkEpisode, onMarkGroup = onMarkGroup,
+            onMarkFavorite = onMarkFavorite, onContinueHidden = onContinueHidden, onRelatedSelect = onRelatedSelect, onCastSelect = onCastSelect,
+            onGenreSelect = onGenreSelect, onNavSelect = onNavSelect, onProfile = onProfile, onSearch = onSearch, onShuffle = onShuffle,
+            onAnother = onAnother, anotherEntryFocus = anotherEntryFocus, onAnotherFocused = onAnotherFocused, returnTarget = returnTarget,
+        )
+        return
+    }
     val colors = RaviloTheme.colors
     val lang = LocalLang.current  // R309 (FR-R309-5): the player's title for a multi-episode file
     val detail = remember(wireDetail) { wireDetail.forDisplay() }
@@ -1446,7 +1456,7 @@ internal fun EpisodesHeader(
  * state, *New Episode* or *Caught up* (✓), and is absent otherwise. Neither takes focus.
  */
 @Composable
-private fun NewestFirstPills(state: NewestState) {
+internal fun NewestFirstPills(state: NewestState) {
     val colors = RaviloTheme.colors
     val shape = RoundedCornerShape(24.dp)
     val a11y = str("detail.newest_first_a11y")
@@ -1480,7 +1490,7 @@ private fun NewestFirstPills(state: NewestState) {
 
 /** R343 (FR-R343-2) — *✓ All {n} episodes watched*, in the accent line's place on a finished series. */
 @Composable
-private fun FinishedHint(total: Int, modifier: Modifier) {
+internal fun FinishedHint(total: Int, modifier: Modifier) {
     val colors = RaviloTheme.colors
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         CheckGlyph(colors.accent, 14.dp)   // R315 — drawn, not typed

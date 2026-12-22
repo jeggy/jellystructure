@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -94,6 +95,10 @@ fun EpisodeCard(
     val pct by animateFloatAsState(rawPct, label = "epProgressBar")
 
     val upNextGradient = remember(colors.accent, colors.accentSecondary) { colors.accentGradient }
+    // DEB-9839 (FR-7, round 2) — on the TV and the computer a watched card dims its still only, its words keep `textSecondary`
+    // and the ribbon is a solid accent with the accent's own ink; the phone's card is as it was.
+    val tabsPage = dev.jellystructure.ravilo.ui.screens.drawsTitleTabs()
+    val wordInk = if (tabsPage) colors.textSecondary else colors.textDim
 
     // Focusable at a FIXED layout size; the focus scale + glow run draw-only on the inner layer so the
     // episode rail's focused-bounds tracking never chases the scale animation → no viewport jump (R42/R43,
@@ -121,7 +126,7 @@ fun EpisodeCard(
             }
             .background(colors.card)
             .border(borderWidth, colors.focusRing, cardShape)
-            .alpha(if (isWatched) 0.62f else 1f),
+            .alpha(if (isWatched && !tabsPage) 0.62f else 1f),
     ) {
         // Still — full-width 16:9
         Box(
@@ -135,7 +140,7 @@ fun EpisodeCard(
                 RemoteImage(
                     url = stillUrl,
                     contentDescription = episode.title,
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.matchParentSize().alpha(if (isWatched && tabsPage) 0.62f else 1f),
                 )
             }
 
@@ -177,12 +182,12 @@ fun EpisodeCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .background(upNextGradient, RoundedCornerShape(topEnd = 8.dp))
+                        .background(if (tabsPage) SolidColor(colors.accent) else upNextGradient, RoundedCornerShape(topEnd = 8.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = str("player.up_next"),
-                        color = Color.White,
+                        color = if (tabsPage) colors.onAccent else Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = sora,
@@ -261,7 +266,7 @@ fun EpisodeCard(
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = second,
-                        color = colors.textDim,
+                        color = wordInk,
                         fontSize = 13.sp,
                         fontFamily = sora,
                         maxLines = 1,
@@ -274,7 +279,7 @@ fun EpisodeCard(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = aired,
-                    color = colors.textDim,
+                    color = wordInk,
                     fontSize = 13.sp,
                     fontFamily = sora,
                     maxLines = 1,
@@ -284,7 +289,7 @@ fun EpisodeCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = overview,
-                    color = colors.textDim,
+                    color = wordInk,
                     fontSize = 13.sp,
                     fontFamily = sora,
                     maxLines = 2,
@@ -303,8 +308,9 @@ fun EpisodeCard(
 internal fun NewEpisodeRibbon(modifier: Modifier = Modifier) {
     val colors = RaviloTheme.colors
     val gradient = remember(colors.accent, colors.accentSecondary) { colors.accentGradient }
-    Box(modifier = modifier.padding(start = 8.dp, bottom = 8.dp).background(gradient, RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 3.dp)) {
-        Text(str("tile.badge_new"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = Sora, letterSpacing = 0.5.sp)
+    val tabsPage = dev.jellystructure.ravilo.ui.screens.drawsTitleTabs()   // DEB-9839 (FR-7, round 2)
+    Box(modifier = modifier.padding(start = 8.dp, bottom = 8.dp).background(if (tabsPage) SolidColor(colors.accent) else gradient, RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 3.dp)) {
+        Text(str("tile.badge_new"), color = if (tabsPage) colors.onAccent else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = Sora, letterSpacing = 0.5.sp)
     }
 }
 
