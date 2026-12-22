@@ -323,7 +323,8 @@ them. A set that does deliver the key to the window may take the face down; that
 QA of piece B (DEB-10085, `lab-tv`, build `c54742829`) measured the TV taking 0.2–0.5 MB about every 20 s during a rest,
 all of it to the one gateway in front of the backend, in step with the picture changes, and read it against FR-9's
 "makes no new request to the server". Those bytes are the pictures. The face draws the backdrop of every title in Home's
-rows, and Home itself draws those rows as posters, so most of those backdrops are images Home never loaded. FR-9 and its
+rows, and Home draws a portrait row as posters (a landscape row as backdrops), so the backdrops of the portrait rows'
+titles are images Home never loaded. FR-9 and its
 own look ("the next picture is loaded before its fade starts") cannot both mean *no bytes*, so this says which one the
 requirement is. The code is unchanged.
 
