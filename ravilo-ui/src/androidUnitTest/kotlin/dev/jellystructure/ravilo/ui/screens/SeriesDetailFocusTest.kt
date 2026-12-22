@@ -484,6 +484,33 @@ class SeriesDetailFocusTest {
         rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
     }
 
+    // DEB-10240 (FR-6, FR-9; acceptance 1 and 9) — a series in Continue Watching has a More button, and More must not take the page's
+    // opening focus from Play, or from the card the player was left from.
+    @Test fun `DEB-10240 — a series in Continue Watching opens on Play, not on More`() {
+        val d = series(2, 6, shuffle = false)
+        val overlay = watched(d, upToSeason = 0) + ("series" to CardPlayState(inContinue = true, continueEpisodeId = "s2e1"))
+        render(d, overlay)
+        rule.onNodeWithTag(TitleTabsTags.MORE, useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag(SeriesDetailTags.PLAY).assertIsFocused()
+    }
+
+    @Test fun `DEB-10240 — a series in Continue Watching, an episode of Season 1, the player, Back lands on that card and not on More`() {
+        val d = series(2, 6, shuffle = false)
+        val overlay = mapOf("series" to CardPlayState(inContinue = true, continueEpisodeId = "s2e1"))
+        val back = renderLeavingForThePlayer(d, overlay, SeriesReturnTarget())
+        press(Key.DirectionDown); press(Key.DirectionDown)
+        control().assertIsFocused()
+        press(Key.Enter)
+        press(Key.DirectionUp)         // the list opened on Season 2
+        press(Key.Enter)               // choose Season 1
+        press(Key.DirectionDown)
+        focusedInside(SeriesDetailTags.card("s1e1"))
+        press(Key.Enter)
+        rule.onNodeWithTag(SeriesDetailTags.PLAY).assertDoesNotExist()
+        back()
+        focusedInside(SeriesDetailTags.card("s1e1"))
+    }
+
     @Test fun `R350-3 — Resume names an episode in Season 3 — the page opens there, the control says so, and Down enters on that card`() {
         val d = series(3, 13, shuffle = true)
         val overlay = watched(d, upToSeason = 0) + ("series" to CardPlayState(continueEpisodeId = "s3e10")) +

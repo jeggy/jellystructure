@@ -166,7 +166,13 @@ internal fun MovieTabsLoaded(
         add(MoreRow(TitleTabsTags.MORE_MARK, if (played) str("action.mark_unwatched") else str("action.mark_watched")) { moreOpen = false; onMarkPlayed(!played) })
         moreItem?.let { item -> add(MoreRow(TitleTabsTags.MORE_CONTINUE, str(item.labelKey)) { moreOpen = false; onContinueHidden(item.hide) }) }
     }
-    LaunchedEffect(moreOpen) { if (!moreOpen && anchor.control != null) runCatching { moreFR.requestFocus() } }
+    // FR-6, FR-9 — focus goes back to More when its panel CLOSES; first composition is not a close, or More would take the page's opening
+    // focus (Play, or the card just played) whenever it is already laid out by the time this runs.
+    var moreWasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(moreOpen) {
+        if (moreOpen) moreWasOpen = true
+        else if (moreWasOpen) { moreWasOpen = false; if (anchor.control != null) runCatching { moreFR.requestFocus() } }
+    }
     val moreWord = str("action.more")
 
     val navItems = raviloNavItems()
