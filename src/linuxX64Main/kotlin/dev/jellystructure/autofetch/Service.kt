@@ -235,24 +235,19 @@ class AutofetchService(
 
     /**
      * DEB-3613 (FR-3.6, FR-12) — `PUT /api/autofetch/sites/{site}/session`: the admin's own pasted session for [site], kept once for every fetcher on it.
-     * A paste that cannot be read, holds no cookie for the site, or lacks the sign-in cookies the site's reader names (FR-3.6, DEB-9751) is refused (`422`) and nothing is kept. A site stopped because its session ran out
+     * A paste that cannot be read or holds no cookie for the site is refused (`422`) and nothing is kept; so is any paste for a site whose sign-in auto-fetch cannot take (FR-3.6, DEB-10145). A site stopped because its session ran out
      * resumes. The answer never holds the session.
      */
     fun setSession(site0: String, text: String): SessionResult {
         val site = site0.trim().lowercase().removePrefix("www.")
         if (site.isEmpty() || !site.contains('.') || site.any { it == '/' || it.isWhitespace() }) return SessionResult.Refused(422, "That is not a site.")
+        // DEB-10145 (FR-3.6) — a site whose sign-in lives on a host of its own takes no session, whatever the paste holds.
+        if (SiteSessions.takesNoSession(site)) return SessionResult.Refused(422, SiteSessions.cannotSignInTo(site))
         if (text.length > SiteSessions.MAX_PASTE) return SessionResult.Refused(422, SiteSessions.TOO_LARGE)
         val paste = SiteSessions.parse(text, site)
         if (paste is SessionPaste.Refused) return SessionResult.Refused(422, paste.reason)
         paste as SessionPaste.Parsed
         val now = world.nowSec()
-        // DEB-9751 (FR-3.6) — a site whose reader names its sign-in host takes only a paste that holds the cookies that carry it. Only that it was refused is logged.
-        SiteSeeds.signIn(site)?.let { si ->
-            if (!SiteSessions.carriesSignIn(paste.cookies, si.host, si.cookies, now)) {
-                Logger.infoNow("auto-fetch: a session paste for $site was refused: it holds no sign-in cookie for ${si.host}", "autofetch", inActivity = false)
-                return SessionResult.Refused(422, SiteSessions.noSignInCookieFor(si.host, site))
-            }
-        }
         store.putSession(site, SiteSessions.toNetscape(paste.cookies), now, paste.expiresAt)
         // A site stopped because the old session ran out takes the new one; any other stop is the admin's *Resume site* to press.
         if (SiteSessions.isExpiredReason(site, store.get(site).stoppedReason)) store.put(store.get(site).copy(stoppedReason = null, stoppedAt = null, backoffUntil = null, backoffLevel = 0))

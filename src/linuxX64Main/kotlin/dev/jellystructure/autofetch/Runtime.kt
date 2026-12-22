@@ -43,6 +43,7 @@ class AutofetchRuntime(
     fun startTick() {
         runCatching { store.abandonRunning(world.nowSec()) }   // a restart mid-run leaves a `running` record behind
         scope.launch {
+            runCatching { forgetSessionsNoSiteCanTake() }.onFailure { Logger.warn("auto-fetch: forgetting sessions failed: ${it.message}", "autofetch") }
             while (true) {
                 delay(60_000)
                 runCatching {
@@ -52,6 +53,18 @@ class AutofetchRuntime(
                     if (!world.waitForViewers()) engine.queue.recheckDue(world.nowSec())
                 }.onFailure { Logger.warn("auto-fetch: tick failed: ${it.message}", "autofetch") }
             }
+        }
+    }
+
+    /**
+     * DEB-10145 (FR-3.6 *A sign-in auto-fetch cannot take*) — at start, a session stored for a site whose sign-in auto-fetch cannot take is forgotten as *Forget session* forgets it (which
+     * also clears FR-17.14's kept record), and Activity says so once: it is a delete, so the next start finds nothing. A site stopped with the run-out reason resumes. No migration.
+     */
+    suspend fun forgetSessionsNoSiteCanTake() {
+        val sites = (store.sessionSites() + store.sites().filter { SiteSessions.isExpiredReason(it.site, it.stoppedReason) }.map { it.site }).distinct().filter { SiteSessions.takesNoSession(it) }
+        for (site in sites) {
+            if (service.forgetSession(site)) world.activity("info", "Auto-fetch forgot the session stored for $site: it can't sign in to that site.")
+            if (SiteSessions.isExpiredReason(site, store.get(site).stoppedReason)) lanes.forSite(site).resume()
         }
     }
 

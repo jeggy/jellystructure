@@ -72,6 +72,26 @@ class AutofetchInvestigationHtmlTest {
         assertFalse("data-af-session-text" in afNewCard(AfOverview(true, emptyList(), emptyList(), emptyList(), AfGate(true), inv), AfForm(), null, AfSessionDraft("another", "varpid.example.fo")), "a draft for another place is not drawn here")
     }
 
+    // ---- DEB-10145 (DEB-10143, FR-3.6, FR-10.8, Acceptance 30) — a sign-in auto-fetch cannot take ----------------------------------
+
+    private val cannotSentence = "It didn't work: varpid.example.fo lists 3 episodes but plays them only to someone signed in, and auto-fetch can't sign in to varpid.example.fo."
+    private fun cannot() = signIn().copy(reason = cannotSentence, signInHost = "login.varpid.example.fo")
+
+    @Test
+    fun `where signInHost is set the failed state shows the sentence and Dismiss only - no field no hint and no word about cookies`() {
+        val h = card(cannot())
+        assertTrue("<h4>Needs a sign-in</h4>" in h && afEsc(cannotSentence) in h, h)
+        assertTrue("data-af-dismissinv>Dismiss</span>" in h)
+        assertFalse("data-af-usesession" in h || "Give up" in h || "data-af-session-text" in h || "data-af-session-save" in h)
+        assertFalse("cookie" in h.lowercase() || "export" in h.lowercase(), "no cookie or export words: $h")
+        assertTrue("File a bug report" in h, "the bug-report link stays")
+        // An open draft for it draws nothing either.
+        val open = afNewCard(AfOverview(true, emptyList(), emptyList(), emptyList(), AfGate(true), cannot()), AfForm(), null, AfSessionDraft("i1", "varpid.example.fo", text = "s=ok"))
+        assertFalse("data-af-session-text" in open)
+        // With no signInHost it is the state above.
+        assertTrue("data-af-usesession" in card(signIn()))
+    }
+
     // ---- DEB-3592 (FR-2.8, FR-10.7, Acceptance 20) — the robots.txt tick ----------------------------------------------------------
 
     private val robotsHint = "Reads pages this site asks crawlers to leave alone. Requests stay paced and say who is asking. If the site blocks them, every fetcher on this site stops."

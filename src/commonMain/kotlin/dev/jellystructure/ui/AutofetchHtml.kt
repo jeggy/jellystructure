@@ -212,22 +212,22 @@ internal fun afScheduleField(key: String, schedule: String, view: SchedView?): S
 /** The open row: the stop band when the site is stopped, the recipe and its settings, and the last runs (FR-10.6). */
 /**
  * DEB-3613 (FR-3.6, FR-10.8) — the site line when the admin has given the site their own session: when it was saved, when its first cookie runs out,
- * *Replace session* and *Forget session*. Opening *Replace session* shows the paste field in place ([sd] is open for this site).
+ * *Replace session* and *Forget session*. DEB-10145: where [signInHost] is set, auto-fetch cannot sign in to the site and *Replace session* is never offered (*Forget session* stays). Opening *Replace session* shows the paste field in place ([sd] is open for this site).
  */
-internal fun afSessionLine(site: String, s: AfSession, c: AfClock, sd: AfSessionDraft?): String {
+internal fun afSessionLine(site: String, s: AfSession, c: AfClock, sd: AfSessionDraft?, signInHost: String? = null): String {
     val expires = s.expiresAt?.let { "runs out ${c.at(it)}" } ?: "no expiry given"
     val open = sd != null && sd.key == afSiteKey(site)
     return """<div class="af-why" style="margin-bottom:10px" data-af-session-line>Signed in with your session · saved ${afEsc(c.at(s.savedAt))} · ${afEsc(expires)}
-      ${if (open) "" else """<span class="btn sm ghost" data-af-replacesession="${afEsc(site)}">Replace session</span>"""}<span class="btn sm ghost" data-af-forgetsession="${afEsc(site)}">Forget session</span></div>${if (open) afSessionPaste(sd!!, investigateAgain = false) else ""}"""
+      ${if (open || signInHost != null) "" else """<span class="btn sm ghost" data-af-replacesession="${afEsc(site)}">Replace session</span>"""}<span class="btn sm ghost" data-af-forgetsession="${afEsc(site)}">Forget session</span></div>${if (open) afSessionPaste(sd!!, investigateAgain = false) else ""}"""
 }
 
-internal fun afOpenRow(f: AfFetcher, d: AfDraft, c: AfClock, resuming: Boolean, gate: AfGate = AfGate(true), session: AfSession? = null, sd: AfSessionDraft? = null): String {
+internal fun afOpenRow(f: AfFetcher, d: AfDraft, c: AfClock, resuming: Boolean, gate: AfGate = AfGate(true), session: AfSession? = null, sd: AfSessionDraft? = null, signInHost: String? = null): String {
     val dirty = afDirty(f, d) && d.sched?.refused != true
     // DEB-2478 (FR-1.2, FR-4.4) — *Re-investigate page* writes a new recipe beside this one; shown disabled, with the reason, when a new investigation cannot start.
     val reinv = """<span class="btn sm ghost${if (gate.allowed && !f.siteStopped) "" else " af-dis"}" data-af-reinv>Re-investigate page</span>"""
     val reinvWhy = if (!gate.allowed && gate.reason != null) """<div class="af-why" style="margin-top:6px">${afEsc(gate.reason)}</div>""" else ""
     return """<tr class="af-det"><td colspan="7"><div class="af-open" data-fid="${afEsc(f.id)}">${if (f.siteStopped) afStopBand(f, c, resuming) else ""}
-      ${if (session != null) afSessionLine(f.site, session, c, sd) else ""}${afWaitingBand(f, gate)}
+      ${if (session != null) afSessionLine(f.site, session, c, sd, signInHost) else ""}${afWaitingBand(f, gate)}
       <div class="af-det-in"><div><div class="af-h">Recipe</div><pre class="af-script">${afRecipe(f)}</pre>
         <div class="af-cfg">${afScheduleField(afSchedKey(f.id), d.schedule, d.sched)}${afKeepControl(d.retention, d.preview)}
           <div class="field">${afRobotsTick("data-af-robots-row", d.ignoreRobots, false)}</div>
@@ -258,7 +258,7 @@ internal fun afFetchersCard(o: AfOverview, openId: String?, drafts: Map<String, 
     val body = if (o.fetchers.isEmpty()) """<tr><td colspan="7"><div class="af-empty"><b>No auto-fetchers yet</b>A fetcher is saved with a recipe and a schedule; saved ones are listed here.</div></td></tr>"""
     else o.fetchers.joinToString("") { f ->
         val open = f.id == openId
-        afRow(f, open, o.enabled, c) + if (open) afOpenRow(f, drafts[f.id] ?: AfDraft(f.schedule, f.retention), c, f.site in resuming, o.investigate, o.sites.firstOrNull { it.site == f.site }?.session, sd) else ""
+        afRow(f, open, o.enabled, c) + if (open) afOpenRow(f, drafts[f.id] ?: AfDraft(f.schedule, f.retention), c, f.site in resuming, o.investigate, o.sites.firstOrNull { it.site == f.site }?.session, sd, o.sites.firstOrNull { it.site == f.site }?.signInHost) else ""
     }
     return """<div class="card" style="margin-top:16px;"><div class="row center"><h3 style="margin:0;font-size:1.1rem;">Auto-fetchers</h3>
       <span class="badge" style="margin-left:8px;">${o.fetchers.size}</span><span class="spacer"></span>

@@ -314,14 +314,16 @@ class SiteLane private constructor(
      * means the session has run out and the site stops (FR-2.5).
      */
     fun programFailure(message: String, status: Int?, needsLogin: Boolean = false, cookiesUsed: Boolean = false): LaneOutcome {
-        if (cookiesUsed && (needsLogin || status == 401 || status == 403)) return sessionRanOut()
+        if (cookiesUsed && (needsLogin || status == 401 || status == 403)) return sessionRanOut(status)
         // A run (not a proof) that is told to log in has lost its session, or never had one it needs: the site stops until a new one is pasted.
-        if (needsLogin && !proving) return sessionRanOut()
+        if (needsLogin && !proving) return sessionRanOut(status)
         return judgeProgram(status).let { if (it == null || it is LaneOutcome.Failed) LaneOutcome.Failed(message, status, needsLogin) else it }
     }
 
     /** FR-3.6 — the session that was sent is no longer taken: the site stops until a new one is pasted. */
-    private fun sessionRanOut(): LaneOutcome.Stopped {
+    private fun sessionRanOut(status: Int? = null): LaneOutcome {
+        // DEB-10145 (FR-3.6) — a site whose sign-in auto-fetch cannot take: this run fails with the sentence, the site is not stopped (its other fetchers may read pages that play to anyone).
+        if (SiteSessions.takesNoSession(site)) return LaneOutcome.Failed(SignIn.runSentence(site), status, needsLogin = true)
         val reason = SiteSessions.expiredReason(site)
         stop(reason)
         return LaneOutcome.Stopped(store.get(site).stoppedReason ?: reason)
@@ -430,7 +432,7 @@ class SiteLane private constructor(
         if (st == 429 || st == 503) return slow(s, reply)
         if (st == 401 || st == 403) {
             // FR-3.6 — the session was sent and the site still refuses: the session has run out, whether or not this page ever worked.
-            if (sessionSent) return sessionRanOut()
+            if (sessionSent) return sessionRanOut(st)
             if (s.everOk && !proving) {
                 val reason = "the site answered $st on a page that worked before"
                 stop(reason)

@@ -1377,7 +1377,15 @@ object SignIn {
     /** DEB-8850 (FR-17.16) — with a session stored for the site the ending says that it did not open them, and asks for a new one. */
     fun sentence(site: String, count: Int, sessionStored: Boolean = false): String =
         "It didn't work: $site lists $count episode${if (count == 1) "" else "s"} but plays them only to someone signed in" +
-            if (sessionStored) ", and the session stored for $site did not open them. Paste a new one." else ". Auto-fetch cannot sign in by itself."
+            when {
+                // DEB-10145 (FR-3.6) — a site whose sign-in auto-fetch cannot take: never a session to paste, whatever is stored.
+                SiteSessions.takesNoSession(site) -> ", and auto-fetch can't sign in to $site."
+                sessionStored -> ", and the session stored for $site did not open them. Paste a new one."
+                else -> ". Auto-fetch cannot sign in by itself."
+            }
+
+    /** DEB-10145 (FR-3.6) — the same ending for a run, which has no listing count to name: what a fetcher's run fails with on such a site. */
+    fun runSentence(site: String) = "It didn't work: $site plays this only to someone signed in, and auto-fetch can't sign in to $site."
 
     /** The same sentence without the site, for the run line and the bug report (FR-10.4: the report names the host once, in its head). */
     fun plain(count: Int): String = "the site lists $count episode${if (count == 1) "" else "s"} but plays them only to someone signed in"

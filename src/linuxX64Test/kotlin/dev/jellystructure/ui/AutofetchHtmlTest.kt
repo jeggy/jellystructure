@@ -284,6 +284,16 @@ class AutofetchHtmlTest {
     // ---- DEB-3613 (FR-3.6, FR-10.8) — the site line ----
 
     @Test
+    fun `a site whose sign-in auto-fetch cannot take is offered no Replace session and keeps Forget session - DEB-10145`() {
+        val f = fetcher()
+        val kept = afOpenRow(f, AfDraft(f.schedule, f.retention), clock, false, AfGate(true), AfSession(true, 100, null), signInHost = "login.${f.site}")
+        assertTrue("Signed in with your session" in kept && "data-af-forgetsession" in kept)
+        assertFalse("data-af-replacesession" in kept || "Replace session" in kept)
+        val plain = afOpenRow(f, AfDraft(f.schedule, f.retention), clock, false, AfGate(true), AfSession(true, 100, null))
+        assertTrue("data-af-replacesession" in plain)
+    }
+
+    @Test
     fun `a site with a session says so on the open row with Replace session and Forget session - and says when there is no expiry`() {
         val f = fetcher()
         val withExpiry = afOpenRow(f, AfDraft(f.schedule, f.retention), clock, false, AfGate(true), AfSession(true, 100, 200))

@@ -112,7 +112,8 @@ class Investigations(
     }
 
     /** What an unattended repair is for: the run that broke, how it was started (the retry starts the same way), and the repair's own record. */
-    private class Repair(val failure: RunFailure, val trigger: RunTrigger, val recordId: Long)
+    /** [signInWarned]: the fetcher's previous repair already ended *Needs a sign-in* on a site whose sign-in auto-fetch cannot take, so its warning is not written again (DEB-10145, FR-17.16). */
+    private class Repair(val failure: RunFailure, val trigger: RunTrigger, val recordId: Long, val signInWarned: Boolean = false)
 
     private fun launch(first: InvestigationView, fetcher: Fetcher?, repair: Repair?) {
         val id = first.id
@@ -159,7 +160,9 @@ class Investigations(
         val now = world.nowSec()
         // DEB-8850 (FR-17.16) — a repair that ended *Needs a sign-in* waits for a session saved after it began; one saved since repairs at once, whatever is left of the 24 hours.
         val last = store.lastRepair(fetcher.id)
-        val waitingForSession = last != null && last.second == REPAIR_NEEDS_SIGN_IN
+        // DEB-10145 (FR-17.16) — on a site whose sign-in auto-fetch cannot take, no session will ever be saved: the hold does not apply, and the repair keeps its one try a day.
+        val noSession = SiteSessions.takesNoSession(fetcher.site)
+        val waitingForSession = !noSession && last != null && last.second == REPAIR_NEEDS_SIGN_IN
         if (waitingForSession) { if ((store.session(fetcher.site)?.savedAt ?: Long.MIN_VALUE) <= last!!.first) return }
         else if (last?.let { now - it.first < REPAIR_EVERY_SEC } == true) return
         val fresh = store.fetcher(fetcher.id) ?: return
@@ -170,7 +173,7 @@ class Investigations(
             ignoreRobots = fresh.ignoreRobots, steps = Investigator.STEP_LABELS.map { (k, l) -> StepView(k, l) }, startedAt = now,
         )
         current.value = first
-        launch(first, fresh, Repair(failure, trigger, store.startRepair(fresh.id, now)))
+        launch(first, fresh, Repair(failure, trigger, store.startRepair(fresh.id, now), signInWarned = noSession && last?.second == REPAIR_NEEDS_SIGN_IN))
     }
 
     /**
@@ -188,6 +191,11 @@ class Investigations(
             if (outcome?.view?.needsSignIn == true) {
                 val stored = store.session(f.site) != null
                 end(REPAIR_NEEDS_SIGN_IN, outcome.view.reason ?: "needs a sign-in")
+                // DEB-10145 (FR-17.16) — a site whose sign-in auto-fetch cannot take: no session to wait for, and the warning is written once, again only after a repair that ended some other way.
+                if (SiteSessions.takesNoSession(f.site)) {
+                    if (!repair.signInWarned) world.activity("warn", "Auto-fetch could not repair ${f.name}: ${f.site} plays it only to someone signed in, and auto-fetch can't sign in to ${f.site}.")
+                    return
+                }
                 world.activity("warn", if (stored) "Auto-fetch could not repair ${f.name}: the session stored for ${f.site} did not open it. Paste a new one on AI ▸ Fetchers." else "Auto-fetch could not repair ${f.name}: ${f.site} plays it only to someone signed in. Paste a session for ${f.site} on AI ▸ Fetchers.")
                 return
             }
