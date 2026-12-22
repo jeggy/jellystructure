@@ -270,3 +270,21 @@ inputs are [`are-you-still-watching.md`](are-you-still-watching.md) FR-1 to FR-4
 The 2026-11-27 amendment's *"3rd next episode"* now reads *10th*: ten episodes start by themselves, and the countdown
 that would start the 11th asks. The 90-minute TV clock and the 30-minute close are unchanged. See
 [`are-you-still-watching.md`](are-you-still-watching.md), amendment 2026-11-28.
+
+## Amendment 2026-12-22 (DEB-10046) — the card leaves showing the episode it announced
+
+FR-RV-SKIP1-2's Next Episode card says which episode starts. When its countdown runs out the player advances at once, and
+the card slides away over `NEXT_UP_SLIDE_MS` (340 ms) while it does. It used to draw the player's live inputs all the way
+out, and by then those name the episode after the one that is starting: for under a second the card read that episode's
+label and title, with *Afspil om 0s* and then *Afspil om 6s*, on top of the starting episode's loading page (`lab-tv`, a
+screen recording, DEB-9950 line 7).
+
+- **FR-1 — The card closes on what it announced.** From the moment it is told to leave until it is gone, the next-up card
+  draws exactly what it drew when it was last shown: the same mode, episode label, title, still and count. Nothing the player
+  learns about the next item in those 340 ms reaches it. This holds for every way out: the countdown, *Play* (OK), *Watch
+  credits*, and *Continue watching*.
+- **FR-2 — It rises on the live episode.** The next time the card is shown (the new episode's own credits), it draws the
+  player's inputs as they are then, so the card for the episode after next first appears at that episode's own credits.
+
+Tests: `NextUpCardHoldsItsEpisodeTest` (desktop; FR-1 red before the fix, FR-2 alongside). On a device the one check left
+is the recording's: Pioneer One S01E03's countdown running out on `lab-tv`, the frames after *1* show S01E04 until the card is gone.
