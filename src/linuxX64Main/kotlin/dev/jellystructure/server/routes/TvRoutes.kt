@@ -34,6 +34,7 @@ import dev.jellystructure.shared.tv.ViewerSettingsRequest
 import dev.jellystructure.tv.BrowseService
 import dev.jellystructure.tv.ChannelLogoStore
 import dev.jellystructure.tv.DetailService
+import dev.jellystructure.tv.withDownloadPolicy
 import dev.jellystructure.tv.HomeFeedService
 import dev.jellystructure.tv.PlaystateCache
 import dev.jellystructure.tv.RaviloArtworkService
@@ -828,7 +829,9 @@ fun Route.tvRoutes(
         // Phase 269 (FR-269-2) — a Recommended row goes out as CUSTOM: installed apps decode RowKind strictly.
         // DEB-2518 (FR-5) — a hero the device cannot see leaves its copy, display fields included.
         // DEB-4061 (FR-2) — the viewer's own *allow media downloading* value; an unreadable policy sends false (the control stays hidden).
-        val config = raviloConfigService.getConfig(device.jellyfinUserId).forClients().copy(downloads = downloadService?.allowed(device) ?: false)
+        // DEB-10206 — a policy read of false (not null) also sends `downloads_off`, so the phone can say so at launch.
+        val downloadsPolicy = downloadService?.allowed(device)
+        val config = raviloConfigService.getConfig(device.jellyfinUserId).forClients().withDownloadPolicy(downloadsPolicy)
         call.respond(mediaStore?.let { config.withoutHeroesHiddenFrom(device, it.allItems()) } ?: config)
     }
 

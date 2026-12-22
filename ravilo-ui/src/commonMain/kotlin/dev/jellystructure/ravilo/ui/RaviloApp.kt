@@ -618,6 +618,7 @@ fun RaviloApp(
     // operator's per-user switch, false from an older server) decides whether this viewer sees any of it.
     val downloadsController = remember(apiClient) { dev.jellystructure.ravilo.ui.downloads.platformDownloads(apiClient) }
     var downloadsEnabled by remember { mutableStateOf(false) }
+    var downloadsOff by remember { mutableStateOf(false) }
     // DEB-4072 (FR-11) — the last config read found no server at all (no answer, or a bad gateway). Offline, the phone's own downloads are the
     // only page that works, so the Downloads page and its play do not wait on the config's `downloads` flag. [firstConfigRead] is the launch's.
     var serverOffline by remember { mutableStateOf(false) }
@@ -659,6 +660,7 @@ fun RaviloApp(
                 uiScalePct = cfg.uiScalePct   // DEB-3966 (FR-6) — live on the next config rev
                 surpriseMe = cfg.surpriseMe   // DEB-3984 (FR-13) — absent from an older server, so false
                 downloadsEnabled = cfg.downloads   // DEB-4070 (FR-2) — absent from an older server, so false: the control stays hidden
+                downloadsOff = cfg.downloadsOff   // DEB-10206 (FR-2) — the operator switched this viewer off; absent from an older server, so false
                 downloadsController?.let { it.resetAllowed(); it.refresh() }   // a new read of the switch; and the profile may have changed
                 gridColumns = cfg.gridColumns
                 portraitGridColumns = cfg.portrait?.gridColumns ?: 2
@@ -2603,6 +2605,7 @@ fun RaviloApp(
             dev.jellystructure.ravilo.ui.components.LocalBrandHome provides (if (handset) { -> onBottomItem(if (inMusic) BottomNavItem.LISTEN else BottomNavItem.HOME) } else null), LocalCast provides castActive,
             // R380 (FR-R380-6) — the TV app bar's now-playing pill opens Now playing.
             dev.jellystructure.ravilo.ui.downloads.LocalDownloads provides (if (downloadsEnabled) downloadsController else null),
+            dev.jellystructure.ravilo.ui.downloads.LocalDownloadsOff provides (downloadsOff && downloadsController != null),   // DEB-10206
             dev.jellystructure.ravilo.ui.downloads.LocalDownloadedIds provides downloadedIdSet,   // DEB-4071 (FR-8)
             // DEB-4912 (FR-10/FR-12) — Apps: a TV with the hook on. Read on each page and each time the window regains focus, because the
             // viewer may have switched the hook in Android's settings in between. Not offered on Apps itself.

@@ -251,4 +251,19 @@ class DownloadServiceTest {
         assertTrue(on.downloads)
         assertEquals(true, json.decodeFromString(RaviloConfig.serializer(), """{"downloads":true}""").downloads)
     }
+
+    @Test
+    fun `downloads_off is false by default and round-trips and is set only for a policy read of false`() {
+        val json = Json { ignoreUnknownKeys = true }
+        assertFalse(json.decodeFromString(RaviloConfig.serializer(), "{}").downloadsOff)
+        assertEquals(true, json.decodeFromString(RaviloConfig.serializer(), """{"downloads_off":true}""").downloadsOff)
+        val sent = Json.encodeToString(RaviloConfig.serializer(), RaviloConfig())
+        assertFalse(sent.contains("downloads_off"), "omitted at its default: $sent")
+        val on = RaviloConfig().withDownloadPolicy(true)
+        assertTrue(on.downloads && !on.downloadsOff)
+        val off = RaviloConfig().withDownloadPolicy(false)
+        assertTrue(!off.downloads && off.downloadsOff)
+        val unknown = RaviloConfig().withDownloadPolicy(null)
+        assertTrue(!unknown.downloads && !unknown.downloadsOff)
+    }
 }

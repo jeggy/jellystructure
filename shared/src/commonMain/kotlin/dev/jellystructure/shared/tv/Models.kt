@@ -1672,6 +1672,10 @@ data class RaviloConfig(
     // when the server has the download routes AND the operator has not switched this viewer's *allow media downloading* off.
     // An older server never sends it, so the phone's Download control stays hidden.
     @SerialName("downloads") val downloads: Boolean = false,
+    // DEB-10206 (DEB-3995 FR-2, amended) — true only when the server has the download routes AND knows the operator switched this viewer's
+    // *allow media downloading* off, so the phone can say so at launch. [downloads] false alone also means an older server or an unreadable
+    // policy. Omitted at its default like [downloads]; an older app ignores it.
+    @SerialName("downloads_off") val downloadsOff: Boolean = false,
 ) {
     /** The skin actually rendered: the viewer's override when allowed, else the operator default. */
     fun effectiveSkin(): Skin = if (allowSkinOverride) (viewerSkinOverride ?: defaultSkin) else defaultSkin

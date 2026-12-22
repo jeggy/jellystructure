@@ -896,3 +896,29 @@ a phone whose config says `downloads`, and a viewer FR-2 allows.
   - What it does is unchanged.
 - **FR-8, an episode, amended.** The 2026-11-24 amendment's line under a card is **320 × 48 dp**, not 44, so the
   control's hit area meets the 48 dp floor. The control, its phases and the mark are unchanged.
+
+## Amendment 2026-12-22: a viewer who is switched off at launch is told so (DEB-10206)
+
+QA on the title page in tabs (DEB-10200, leg 16) found that FR-2's line, `download.not_allowed`, appears only in a session
+that started while the switch was on: the phone learns *no* from a `403`, and a viewer who is already switched off at
+launch has `downloads: false` in the config, which an older server sends too. The title-page spec's acceptance 16 says
+the film shows the line for such a viewer, so the config has to tell the two apart. Every FR not named here stands as
+written.
+
+- **FR-2, amended.** The config gains one optional field, `downloads_off: Boolean = false`, server-resolved per viewer
+  like `downloads` and omitted at its default. It is `true` only when the server has the download routes **and** knows the
+  operator switched this viewer's *allow media downloading* off. An unreadable policy sends neither field set (the control
+  stays hidden and nothing is said), and an older server never sends it.
+- **The line.** On an Android phone, the film page shows `download.not_allowed` under the primary line when the config says
+  `downloads_off`, as well as after a `403`. It shows no *Download* button. The series page is unchanged: no *Download
+  season*, no control under a card. `downloads` keeps its meaning, so an installed app that does not know
+  `downloads_off` behaves as today.
+
+**Acceptance, added.**
+- **39.** `downloads_off` decodes to `false` from a config without it and round-trips as `true`; the server sets it only
+  when the policy read is `false`.
+- **40.** A phone with no download controller for the signed-in viewer but the config's `downloads_off` shows the film
+  page's `download.not_allowed` line under the primary line and no Download button.
+
+**Proven in CI:** 39 in `DownloadServiceTest` (`:linuxX64Test`); 40 in `PhoneTitlePageTest` (`:ravilo-ui:desktopTest`).
+**QA on the Pixel:** DEB-10200 leg 16 with a viewer whose switch is off before the app starts.

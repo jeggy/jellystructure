@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.jellystructure.ravilo.ui.downloads.DownloadPhase
 import dev.jellystructure.ravilo.ui.downloads.LocalDownloads
+import dev.jellystructure.ravilo.ui.downloads.LocalDownloadsOff
 import dev.jellystructure.ravilo.ui.downloads.PageRig
 import dev.jellystructure.ravilo.ui.i18n.WithLocale
 import dev.jellystructure.ravilo.ui.theme.LocalCompact
@@ -91,8 +92,8 @@ class PhoneTitlePageTest {
         }
     }
 
-    private fun SkikoComposeUiTest.showFilm(w: Int, h: Int, lang: String, d: MovieDetail, overlay: Map<String, CardPlayState>, rig: PageRig? = null, onAnother: (() -> Unit)? = null) = setContent {
-        CompositionLocalProvider(LocalCompact provides true, LocalHandset provides true, LocalDownloads provides rig?.controller) {
+    private fun SkikoComposeUiTest.showFilm(w: Int, h: Int, lang: String, d: MovieDetail, overlay: Map<String, CardPlayState>, rig: PageRig? = null, onAnother: (() -> Unit)? = null, off: Boolean = false) = setContent {
+        CompositionLocalProvider(LocalCompact provides true, LocalHandset provides true, LocalDownloads provides rig?.controller, LocalDownloadsOff provides off) {
             WithLocale(lang) {
                 Box(Modifier.size(w.dp, h.dp)) {
                     MovieDetailLoaded(
@@ -298,6 +299,21 @@ class PhoneTitlePageTest {
         onNodeWithTag(PhoneTitleTags.NOT_ALLOWED, useUnmergedTree = true).assertTextIs("Downloading isn't switched on for your account.")
         assertTrue(bounds(PhoneTitleTags.NOT_ALLOWED).top >= bounds("movie-play").bottom)
         assertTrue(has(PhoneTitleTags.MY_LIST) && has(PhoneTitleTags.MORE))
+    }
+
+    @Test fun `a film for a viewer the config says is switched off has no Download button and says why, with no controller at all`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(360 * 2.625f, 800 * 2.625f), density = Density(2.625f)) {
+        showFilm(360, 800, "en", film(), emptyMap(), rig = null, off = true)
+        waitForIdle()
+        assertTrue(!has(PhoneTitleTags.DOWNLOAD), "no Download button")
+        onNodeWithTag(PhoneTitleTags.NOT_ALLOWED, useUnmergedTree = true).assertTextIs("Downloading isn't switched on for your account.")
+        assertTrue(bounds(PhoneTitleTags.NOT_ALLOWED).top >= bounds("movie-play").bottom)
+        assertTrue(has(PhoneTitleTags.MY_LIST) && has(PhoneTitleTags.MORE))
+    }
+
+    @Test fun `a film with no controller and no switched-off flag says nothing about downloads`() = runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(360 * 2.625f, 800 * 2.625f), density = Density(2.625f)) {
+        showFilm(360, 800, "en", film(), emptyMap())
+        waitForIdle()
+        assertTrue(!has(PhoneTitleTags.DOWNLOAD) && !has(PhoneTitleTags.NOT_ALLOWED))
     }
 
     @Test fun `a series for a viewer who may not download has no Download season and no control under its cards, and Shuffle is the same button`() {

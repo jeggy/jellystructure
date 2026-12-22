@@ -20,6 +20,7 @@ import dev.jellystructure.shared.tv.DownloadOptions
 import dev.jellystructure.shared.tv.DownloadStartRequest
 import dev.jellystructure.shared.tv.DownloadSubtitle
 import dev.jellystructure.shared.tv.DownloadTicket
+import dev.jellystructure.shared.tv.RaviloConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlin.random.Random
@@ -55,6 +56,12 @@ internal fun DownloadOutcome<*>.httpStatus(): io.ktor.http.HttpStatusCode = when
     is DownloadOutcome.Unavailable -> io.ktor.http.HttpStatusCode.ServiceUnavailable
     is DownloadOutcome.Waiting -> io.ktor.http.HttpStatusCode.ServiceUnavailable
 }
+
+/**
+ * DEB-4061 (DEB-3995 FR-2) and DEB-10206 — the viewer's policy read as the config's two flags: `true` allows ([RaviloConfig.downloads]),
+ * `false` says so ([RaviloConfig.downloadsOff]), and an unknown policy (`null`) sets neither, so nothing is shown or said.
+ */
+internal fun RaviloConfig.withDownloadPolicy(policy: Boolean?): RaviloConfig = copy(downloads = policy == true, downloadsOff = policy == false)
 
 private const val DOWNLOAD_TICKET_TTL_MS = 4 * 60 * 60 * 1000L   // a ticket lives 4 h, as a play's does
 private const val POLICY_TTL_MS = 60_000L

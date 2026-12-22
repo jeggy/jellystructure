@@ -66,6 +66,8 @@ internal fun MoviePhoneLoaded(
     // The page's own downloads: the phone's Download button, null on a server whose config does not say `downloads` (FR-19).
     val downloads = dev.jellystructure.ravilo.ui.downloads.LocalDownloads.current
     val downloadsAllowed = downloads?.allowed?.collectAsState()?.value != false
+    // DEB-10206 (FR-2) — the config says this viewer is switched off, so there is no controller but the line still shows.
+    val downloadsOff = dev.jellystructure.ravilo.ui.downloads.LocalDownloadsOff.current
     val downloadPanel = if (downloads != null) dev.jellystructure.ravilo.ui.downloads.rememberTitleDownloadPanel(
         downloads,
         dev.jellystructure.ravilo.ui.downloads.DownloadTarget(itemId = detail.card.id, kind = "movie", title = detail.card.title, runtimeMinutes = detail.runtime),
@@ -168,7 +170,9 @@ internal fun MoviePhoneLoaded(
             }
             // Under the line: the minutes, then a download's percent, wait or failure (FR-19), or that this viewer may not download (FR-2).
             if (showMinutes) PhoneSubline(str("fd.min_left", mapOf("n" to minsLeft.toString())), PhoneTitleTags.MINUTES, Modifier.padding(top = 8.dp))
-            if (downloadPanel != null) {
+            if (downloadPanel == null) {
+                if (downloadsOff) PhoneSubline(str("download.not_allowed"), PhoneTitleTags.NOT_ALLOWED, Modifier.padding(top = 8.dp))
+            } else {
                 if (!downloadsAllowed) PhoneSubline(str("download.not_allowed"), PhoneTitleTags.NOT_ALLOWED, Modifier.padding(top = 8.dp))
                 else downloadPanel.statusText()?.let { PhoneSubline(it, PhoneTitleTags.STATUS, Modifier.padding(top = if (showMinutes) 2.dp else 8.dp), amber = downloadPanel.phaseNow() is dev.jellystructure.ravilo.ui.downloads.DownloadPhase.Failed) }
             }
