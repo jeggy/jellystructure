@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fo">
+<head>
+<meta charset="utf-8">
+<title>TV focus, one look — frames</title>
+<!--
+  frames.html — every still of this round, built from fo-data.js by fo-kit.js.
+
+  The element's id IS the PNG's name (render-design.sh `--all` names each file after it, with the
+  prefix tv-focus-): sheet-<nn>-<group>, today-01-…, screen-<nn>-<where>[-a|-b],
+  theme-<skin>-<nn>-…, floor-<nn>-….
+
+  LINKED, NOT COPIED:
+      ../../ravilo/ravilo.css    the fonts and the reset (no component of it is used — see fo-round.css)
+      ../../ravilo/ravilo-data.js   the stand-in corpus
+  fo-round.css loads last.
+
+  ?set=sheet|today|screen|theme|floor    only that set (default: all)
+  ?id=<frame id>                         one frame
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="fo-round.css">
+</head>
+<body>
+<div class="fo-frames" id="frames"></div>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="fo-data.js"></script>
+<script src="fo-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.FO, K = window.FOKit, q = new URLSearchParams(location.search), set = q.get('set'), id = q.get('id');
+  /* the fixed 1920 × 1080 frames first, the sheets (whose height follows their content) after them,
+     each rounded to a whole pixel so no frame below sits at a fractional offset */
+  var h = '';
+  S.FRAMES.forEach(function (f) { if ((!set || f.set === set) && (!id || f.id === id)) h += K.frame(f); });
+  if (!id && (!set || set === 'sheet')) K.SHEETS.forEach(function (_, i) { h += K.sheet(i); });
+  if (!id && (!set || set === 'today')) h += K.today();
+  var root = document.getElementById('frames');
+  root.innerHTML = h;
+  function whole() { Array.prototype.forEach.call(root.querySelectorAll('.fo-sheet'), function (el) { el.style.height = ''; el.style.height = Math.ceil(el.getBoundingClientRect().height) + 'px'; }); }
+  whole();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(whole);
+})();
+</script>
+</body>
+</html>

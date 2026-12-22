@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="fo">
+<head>
+<meta charset="utf-8">
+<title>TV focus, one look — motion</title>
+<!--
+  motion.html — the round's two motions, on the same DOM and the same rules as the stills
+  (the harness is the player second pass's, unchanged in how it works).
+
+  Nothing animates by itself. A clip is a list of steps — a key at a moment — and a step only moves
+  the `.focused` class, scrolls the page layer, or shows the dialog. Every movement on screen is a CSS
+  transition in fo-round.css timed by fo-data.js MOTION, so what a clip shows IS the motion table.
+
+  ?clip=posters | settings      (default: posters)
+  ?pic=a|b       the picture answer for `posters` (default b)
+  ?capture=1     do not play; motion.mjs steps the clock itself (FOMotion.seek) and photographs it
+  ?reduced=1     the reduced-motion variant: every transition off, each step a cut
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="fo-round.css">
+<style>
+  html, body { margin: 0; background: #0a0c13; }
+  #fo-stage { width: 1920px; height: 1080px; position: relative; }
+  #fo-cap { width: 1920px; height: 120px; box-sizing: border-box; padding: 0 56px; display: flex; align-items: center;
+    background: #0a0c13; color: #f3f4fb; font-family: 'Sora', sans-serif; font-size: 34px; font-weight: 600; white-space: nowrap; }
+  #fo-cap .name { color: #aeb4cb; font-weight: 500; margin-right: 40px; }
+  #fo-cap .key { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 30px; font-weight: 700; padding: 8px 22px; border-radius: 12px;
+    background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 2px rgba(255,255,255,.3); margin-right: 26px; }
+  #fo-cap .key:empty { display: none; }
+  #fo-cap .say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #fo-cap .t { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 30px; color: #aeb4cb; margin-left: 40px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="fo-stage"></div>
+<div id="fo-cap"><span class="name" id="cap-name"></span><span class="key" id="cap-key"></span><span class="say" id="cap-say"></span><span class="t" id="cap-t"></span></div>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="fo-data.js"></script>
+<script src="fo-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.FO, K = window.FOKit, q = new URLSearchParams(location.search);
+  var clipId = q.get('clip') === 'settings' ? 'settings' : 'posters', pic = q.get('pic') === 'a' ? 'a' : 'b';
+  var stage = document.getElementById('fo-stage');
+  var spec = clipId === 'posters' ? { id: 'fo-live', scr: 'grid', f: null, pic: pic, skin: 'aurora' } : { id: 'fo-live', scr: 'settings', f: null, pic: 'b', skin: 'aurora', dialog: true };
+  stage.innerHTML = K.frame(spec);
+  var fr = document.getElementById('fo-live');
+
+  function flush() { return getComputedStyle(fr).opacity; }
+  function focus(name) {
+    Array.prototype.forEach.call(fr.querySelectorAll('.focused'), function (el) { el.classList.remove('focused'); });
+    if (name) fr.querySelector('[data-f="' + name + '"]').classList.add('focused');
+  }
+  function scroll(y) { fr.querySelector('.fo-scroll').style.transform = y ? 'translateY(' + (-y) + 'px)' : ''; }
+  function dialog(on) { fr.classList.toggle('dlg-hidden', !on); }
+
+  var CLIPS = {
+    posters: { name: 'Along a row of posters, then down', dur: 4200, keys: [350, 650, 1000, 1500, 1800, 2250, 2600, 3300],
+      init: function () { focus('g-0'); },
+      steps: [
+        { at: 0, key: '', say: 'Focus on the first poster: it has grown 1.10 from its left edge.' },
+        { at: 500, key: '▶', say: 'Right: the next poster grows as the first settles — 150 ms.', run: function () { focus('g-1'); } },
+        { at: 1300, key: '▶', say: 'Right again: the near-white poster.', run: function () { focus('g-2'); } },
+        { at: 2100, key: '▼', say: 'Down: the page scrolls 300 ms; the focus does not wait for it.', run: function () { focus('g-7'); scroll(560); } },
+        { at: 3100, key: '▶', say: 'Right, in the second row.', run: function () { focus('g-8'); } }
+      ] },
+    settings: { name: 'Down Settings, into a switch, into a dialog', dur: 5600, keys: [300, 700, 1300, 1900, 2500, 3100, 3700, 4400, 5000],
+      init: function () { dialog(false); focus('theme-aurora'); },
+      steps: [
+        { at: 0, key: '', say: 'Focus on the theme that is chosen: a white pill with its tick.' },
+        { at: 400, key: '▼', say: 'Down to the language.', run: function () { focus('lang-fo'); } },
+        { at: 1000, key: '▼', say: 'Down to a switch row: the whole row is the face, the switch turns dark.', run: function () { focus('set-autoplay'); } },
+        { at: 1600, key: '▼', say: 'The next switch: Off is an outline, On a filled pill.', run: function () { focus('set-still'); } },
+        { at: 2200, key: '▼', say: 'Down to Change password.', run: function () { focus('set-pw'); } },
+        { at: 2800, key: '▶', say: 'Right to Sign out.', run: function () { focus('set-signout'); } },
+        { at: 3500, key: 'OK', say: 'The dialog fades in, 200 ms; the focus lands on Stay signed in, already white.', run: function () { dialog(true); focus('dlg-stay'); } },
+        { at: 4600, key: '▶', say: 'Right: Sign out takes the white face; the red rests again.', run: function () { focus('dlg-out'); } }
+      ] }
+  };
+  var clip = CLIPS[clipId];
+  var capKey = document.getElementById('cap-key'), capSay = document.getElementById('cap-say'), capT = document.getElementById('cap-t');
+  document.getElementById('cap-name').textContent = clip.name + (clipId === 'posters' ? ' (' + pic + ')' : '');
+  function caption(st) { if (st.say == null) return; capKey.textContent = st.key || ''; capSay.textContent = st.say; }
+  function stamp(T) { capT.textContent = (T / 1000).toFixed(1) + ' s'; }
+
+  function reset() {
+    fr.className = 'fo-frame sf-tv still ' + (pic === 'a' ? 'pa' : 'pb') + (q.get('reduced') ? ' reduced' : '');
+    if (fr.querySelector('.fo-scroll')) scroll(0);
+    clip.init(); flush(); fr.classList.remove('still'); flush();
+    caption(clip.steps[0]); stamp(0);
+  }
+
+  /* the capture clock: transitions are paused the moment they start and stepped by hand */
+  var known = [], applied = 0;
+  function advance(T) {
+    var live = document.getAnimations();
+    known = known.filter(function (k) {
+      if (live.indexOf(k.a) < 0) return false;
+      var local = T - k.t0, end = k.a.effect.getComputedTiming().endTime;
+      if (local >= end) { k.a.finish(); return false; }
+      k.a.currentTime = local; return true;
+    });
+  }
+  function adopt(t0) {
+    flush();
+    document.getAnimations().forEach(function (a) {
+      for (var i = 0; i < known.length; i++) if (known[i].a === a) return;
+      a.pause(); a.currentTime = 0; known.push({ a: a, t0: t0 });
+    });
+  }
+  function seek(T) {
+    while (applied < clip.steps.length && clip.steps[applied].at <= T) {
+      var st = clip.steps[applied++];
+      advance(st.at); if (st.run) st.run(); caption(st); adopt(st.at);
+    }
+    advance(T); stamp(T);
+    return known.length;
+  }
+  var ready = (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { reset(); });
+  window.FOMotion = { id: clipId, dur: clip.dur, keys: clip.keys, ready: ready, seek: seek, restart: function () { known = []; applied = 0; reset(); } };
+
+  if (!q.get('capture')) {
+    var timers = [];
+    var play = function () {
+      timers.forEach(clearTimeout); timers = []; reset();
+      var t0 = performance.now();
+      clip.steps.forEach(function (st) { timers.push(setTimeout(function () { if (st.run) st.run(); caption(st); }, st.at)); });
+      (function tick() { var T = performance.now() - t0; stamp(Math.min(T, clip.dur)); if (T < clip.dur) timers.push(setTimeout(tick, 100)); })();
+    };
+    ready.then(play);
+    stage.addEventListener('click', play);
+  }
+})();
+</script>
+</body>
+</html>

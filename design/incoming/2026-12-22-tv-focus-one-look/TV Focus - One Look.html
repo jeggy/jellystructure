@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TV focus — one look</title>
+<!--
+  The page to read. The component sheet first, then today beside the rule, the rule on real screens,
+  the themes, the Samsung floor and the motions. Every picture is a PNG from png/, rendered from
+  frames.html; the rule table is written from fo-data.js RULE, the same array the pictures are drawn from.
+-->
+<style>
+  @font-face { font-family: 'Space Grotesk'; src: url('../../app/fonts/space-grotesk.woff2') format('woff2'); font-weight: 300 700; }
+  @font-face { font-family: 'Sora'; src: url('../../app/fonts/sora.woff2') format('woff2'); font-weight: 100 800; }
+  @font-face { font-family: 'JetBrains Mono'; src: url('../../app/fonts/jetbrains-mono.woff2') format('woff2'); font-weight: 100 800; }
+  html, body { margin: 0; background: #d9dbe2; color: #12141b; font-family: 'Sora', sans-serif; font-size: 16px; line-height: 24px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 48px 32px 96px; }
+  h1 { font-family: 'Space Grotesk', sans-serif; font-size: 44px; line-height: 52px; margin: 0 0 12px; letter-spacing: -.5px; }
+  h2 { font-family: 'Space Grotesk', sans-serif; font-size: 28px; line-height: 36px; margin: 56px 0 12px; }
+  h3 { font-size: 18px; margin: 28px 0 8px; }
+  p, li { color: #262a35; max-width: 880px; }
+  .lead { font-size: 19px; line-height: 30px; color: #12141b; }
+  img { display: block; width: 100%; height: auto; border-radius: 10px; margin: 12px 0; background: #0a0c13; }
+  .pair { display: flex; }
+  .pair > div { flex: 1; min-width: 0; }
+  .pair > div + div { margin-left: 16px; }
+  .cap { font-size: 14px; color: #262a35; margin-top: -4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 20px; margin: 12px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #b9bcc8; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #262a35; }
+  code { font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+  .rec { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; background: #12141b; color: #f3f4fb; padding: 2px 10px; border-radius: 10px; margin-left: 8px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TV focus — one look</h1>
+  <p class="lead">The owner's decision, <b>white face, no ring</b>, taken from the player to every other screen of the TV app. In focus a thing's face turns white and its label dark; nothing is drawn round it; nothing glows. A picture, which has no face, takes one of two answers — the one open question here. Everything is drawn from the Kotlin's sizes on the 1920 stage (1 dp = 2 px), in aurora unless the caption says otherwise, in Eyð's language (fo).</p>
+
+  <h2>1 · The component sheet</h2>
+  <p>Every kind of focus stop, at rest · in focus · selected · selected and in focus. A dash: the kind has no selected state.</p>
+  <div id="sheets"></div>
+
+  <h2>2 · The rule, written for the engineer</h2>
+  <div id="rule"></div>
+
+  <h2>3 · Today, and after the rule</h2>
+  <img src="png/tv-focus-today-01-before-after.png" alt="Six kinds as they ship today and under the rule">
+
+  <h2>4 · Pictures: the decision</h2>
+  <p>Same screen, same focus. <b>b · white caption</b> <span class="rec">recommended</span> — the label under the picture becomes the white face, so the rule has no exception and its mark never stands on the artwork; it costs a label that sits 12 px in from the picture's edge, and the one picture with no label (the 40 dp top-bar avatar) becomes a white disc with its initial. <b>a · white edge</b> — one 3 dp line, flush inside the picture; cheapest to build and close to what ships, but it is a ring, and on a near-white poster it is 1.1 : 1 against the picture.</p>
+  <div id="pics"></div>
+
+  <h2>5 · The rule on real screens</h2>
+  <div id="screens"></div>
+
+  <h2>6 · Midnight, noir, graphite</h2>
+  <div id="themes"></div>
+
+  <h2>7 · The Samsung floor</h2>
+  <p>Chromium 47 / old WebKit: no grid, no flex gap, no mask, no blur, no backdrop-filter — and no custom properties, so the floor block writes the rule in literals, as <code>screen.css</code> already does.</p>
+  <div id="floor"></div>
+
+  <h2>8 · Motion</h2>
+  <p>The second pass's numbers: 150 ms on the <i>arrive</i> curve, no spring, for a control and a picture alike. The recordings (<code>.webp</code>, each with its reduced twin) are attached to the task; these are their steps.</p>
+  <img src="png/tv-focus-motion-posters-steps.png" alt="Focus along a row of posters and down, b">
+  <img src="png/tv-focus-motion-posters-a-steps.png" alt="Focus along a row of posters and down, a">
+  <img src="png/tv-focus-motion-settings-steps.png" alt="Focus down Settings into a switch and the Sign out dialog">
+
+  <p>The numbers behind every claim — contrast per theme, the smallest text and target, the spec lines this amends — are in <code>REPORT.md</code> beside this page.</p>
+</main>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="fo-data.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.FO;
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function md(s) { return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*([^*]+)\*/g, '<i>$1</i>'); }
+  function img(id, alt) { return '<img src="png/tv-focus-' + id + '.png" alt="' + esc(alt || id) + '">'; }
+  var names = ['01-buttons', '02-chips', '03-rows', '04-fields', '05-pictures', '06-cards', '07-other'];
+  document.getElementById('sheets').innerHTML = names.map(function (n) { return img('sheet-' + n, 'Component sheet ' + n); }).join('');
+  var g = { pic: '1.10', ctl: '1.05', row: 'none' }, h = '<table><tr><th>Kind</th><th>At rest</th><th>In focus</th><th>Selected</th><th>Selected, in focus</th><th>Grows</th></tr>';
+  S.RULE.forEach(function (r) { h += '<tr><td><b>' + esc(r.name) + '</b></td><td>' + md(r.rest) + '</td><td>' + md(r.focus) + '</td><td>' + (r.sel ? md(r.sel) : '—') + '</td><td>' + (r.sel ? md(r.selFocus) : '—') + '</td><td>' + g[r.grow] + '</td></tr>'; });
+  document.getElementById('rule').innerHTML = h + '</table>';
+  var pairs = [['screen-01-home-poster', 'Home, the near-white poster in the second row'], ['screen-06-film-last-column', 'Film, the near-black poster in the last column'],
+    ['screen-18-series-episode', 'A series page: an episode card'], ['screen-18-series-cast', 'A series page: a cast face'], ['screen-04-home-avatar', 'The top-bar avatar']];
+  document.getElementById('pics').innerHTML = pairs.map(function (p) {
+    return '<h3>' + esc(p[1]) + '</h3><div class="pair"><div>' + img(p[0] + '-b') + '<div class="cap">b · white caption (recommended)</div></div><div>' + img(p[0] + '-a') + '<div class="cap">a · white edge</div></div></div>';
+  }).join('');
+  var shown = {}; pairs.forEach(function (p) { shown[p[0] + '-a'] = shown[p[0] + '-b'] = 1; });
+  document.getElementById('screens').innerHTML = S.FRAMES.filter(function (f) { return f.set === 'screen' && !shown[f.id]; }).map(function (f) { return '<h3>' + esc(f.id.replace(/^screen-/, '')) + '</h3>' + img(f.id); }).join('');
+  document.getElementById('themes').innerHTML = S.FRAMES.filter(function (f) { return f.set === 'theme'; }).map(function (f) { return '<h3>' + esc(f.id.replace(/^theme-/, '')) + '</h3>' + img(f.id); }).join('');
+  document.getElementById('floor').innerHTML = S.FRAMES.filter(function (f) { return f.set === 'floor'; }).map(function (f) { return '<h3>' + esc(f.id.replace(/^floor-/, '')) + '</h3>' + img(f.id); }).join('');
+})();
+</script>
+</body>
+</html>

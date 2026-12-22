@@ -1,0 +1,382 @@
+/* ================================================================================================
+   fo-round.css — TV focus, one look.
+
+   Loads AFTER ../../ravilo/ravilo.css (the fonts, the reset). It takes no component from it: the
+   mockup's own .tile / .btn / .navitem have drifted from the Kotlin, so every control here is drawn
+   from the Kotlin's numbers (fo-data.js) under an `fo-` name, and the theme arrives as custom
+   properties written onto each frame by fo-kit.js from fo-data.js THEMES — aurora, midnight, noir
+   and graphite, the four a TV offers.
+
+   UNITS: stage px. 1 dp = 2 px. A comment that says "dp" gives the Kotlin's number.
+
+   THE RULE IN ONE PLACE. Every focus rule this round draws is in the block headed FOCUS below and
+   nowhere else; the only exception is the TODAY block, which draws what ships now so the strip can
+   put it beside the rule. A resting edge is always an INSET box-shadow, never a border, so focus
+   replaces it by construction — one property, and two strokes cannot be drawn at once.
+
+   CANVAS: no backdrop-filter, no filter: blur, no infinite animation, no content-visibility. No CSS
+   grid and no flex `gap` anywhere (the Samsung floor has neither), so the floor frames differ from the
+   rest only where the FLOOR block says.
+   ================================================================================================ */
+
+html, body { height: auto; overflow: visible; background: #d9dbe2; }
+body { font-family: 'Sora', sans-serif; }
+.fo-frames { display: flex; flex-direction: column; align-items: flex-start; padding: 0; }
+.fo-frames > * + * { margin-top: 40px; }
+
+/* ---- a frame ----------------------------------------------------------------------------------- */
+.fo-frame, .fo-sheet { --face-ink: #0a0c13; --face-soft: rgba(10,12,19,.72); --gut: 96px; }
+.fo-frame { position: relative; overflow: hidden; background: var(--bg); color: var(--ink); font-family: 'Sora', sans-serif; line-height: 1.3; }
+.fo-frame.sf-tv { width: 1920px; height: 1080px; }
+.fo-frame svg { display: block; }
+.fo-frame .hd { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -.01em; }
+.fo-frame .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+/* growth: three amounts where there were nine. Whatever rests ON the gutter grows away from it, so a
+   grown thing never crosses raviloHPad (48 dp): the first of a row from its left edge, the last from its right */
+.g-pic { --grow: 1.10; } .g-ctl { --grow: 1.05; } .g-row { --grow: 1; }
+.fo-frame .edge-l { transform-origin: 0 45%; } .fo-frame .edge-r { transform-origin: 100% 45%; }
+
+/* ================================================================================================
+   RESTING LOOKS — from the Kotlin, with the three changes the rule forces (each says so).
+   ================================================================================================ */
+
+/* ---- the top bar (AppBar.kt: 60 dp tall, 48 dp gutter) ----------------------------------------- */
+.fo-bar { position: absolute; z-index: 20; left: 0; right: 0; top: 0; height: 120px; display: flex; align-items: center; padding: 0 var(--gut);
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg) 62%, rgba(var(--bg-rgb), 0) 100%); }
+.fo-bar.over { background: linear-gradient(180deg, rgba(var(--bg-rgb), .7), rgba(var(--bg-rgb), 0)); }
+.fo-brand { display: flex; align-items: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 38px; letter-spacing: -1px; margin-right: 40px; }
+.fo-brand i { width: 44px; height: 44px; border-radius: 50%; background: var(--grad); margin-right: 14px; display: block; }
+.fo-tabs { display: flex; align-items: center; }
+.fo-tabs > * + * { margin-left: 20px; }
+.fo-bar .sp { flex: 1; }
+.fo-bar .clock { font-size: 30px; color: var(--soft); font-variant-numeric: tabular-nums; margin-right: 28px; }
+.fo-bar .right { display: flex; align-items: center; }
+.fo-bar .right > * + * { margin-left: 20px; }
+
+/* tab — 15 sp, 12 × 6 dp, radius 11 dp. Selected: SemiBold and a 3 dp bar (the bar is new: it is what
+   tells a selected tab from another tab once both can be white) */
+.fo-tab { position: relative; font-size: 30px; font-weight: 400; color: var(--soft); padding: 12px 24px 14px; border-radius: 22px; white-space: nowrap; line-height: 38px; }
+.fo-tab.sel { color: var(--ink); font-weight: 600; }
+.bar-mark { position: absolute; left: 24px; right: 24px; bottom: 4px; height: 6px; border-radius: 3px; background: var(--acc); }
+
+/* round icon button — 40 dp, glyph 22 dp */
+.fo-ib { width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--ink); flex: none; }
+.fo-ib svg { width: 44px; height: 44px; }
+
+/* top-bar avatar — 40 dp; the viewer's picture (a gradient stand-in) with the initial */
+.fo-av { position: relative; width: 80px; height: 80px; border-radius: 50%; flex: none; }
+.fo-av .art { position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 34px; color: #fff; }
+
+/* ---- buttons (RaviloButton.kt: 44 dp min height, 18 × 8 dp padding, radius 10 dp, 15 sp SemiBold) --- */
+.fo-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 88px; padding: 0 36px; border-radius: 20px; font-size: 30px; font-weight: 600;
+  white-space: nowrap; line-height: 38px; flex: none; color: var(--ink); }
+.fo-btn svg { width: 34px; height: 34px; margin-right: 14px; flex: none; }
+.fo-btn.pri { background: var(--acc-dim); color: var(--on-acc-dim); }
+.fo-btn.sec { box-shadow: inset 0 0 0 2px rgba(var(--soft-rgb), .4); }
+.fo-btn.danger { background: #e0393a; color: #fff; }
+.fo-btn.quiet { background: var(--sv); }                 /* the dialog's Cancel, Settings' buttons: surfaceVariant */
+.fo-btn.wide { flex: 1; }
+.fo-btn.sm { min-height: 72px; padding: 0 32px; font-size: 28px; border-radius: 16px; }
+
+/* text link — Search › Clear: 16 sp accent, 8 × 4 dp */
+.fo-link { display: inline-block; font-size: 32px; font-weight: 600; color: var(--acc-text); padding: 8px 16px; border-radius: 16px; line-height: 40px; }
+
+/* ---- chips and pills ----------------------------------------------------------------------------- */
+/* filter chip — radius 18 dp, 14 × 8 dp, 14 sp. SELECTED CHANGES: the solid accent fill becomes the dim
+   accent (a white face beside teal or amber is under 3 : 1, so the accent cannot be the resting fill of
+   something that turns white), and a ✓ joins it, so selected is never colour alone */
+.fo-chip { display: inline-flex; align-items: center; padding: 16px 28px; border-radius: 36px; background: var(--sv); color: var(--soft); font-size: 28px; font-weight: 400;
+  white-space: nowrap; line-height: 36px; flex: none; }
+.fo-chip.sel { background: var(--acc-dim); color: var(--on-acc-dim); font-weight: 600; }
+.fo-frame .tick, .fo-sheet .tick { display: none; width: 28px; height: 28px; margin: 0 10px 0 -4px; flex: none; }
+.fo-frame .sel > .tick, .fo-sheet .sel > .tick { display: block; }
+.fo-chip .n { opacity: .7; margin-left: 8px; }
+
+/* genre chip on a title page — pill, 16 × 9 dp; the lead chip tinted */
+.fo-gchip { display: inline-flex; align-items: center; padding: 18px 32px; border-radius: 40px; background: rgba(var(--fg-rgb), .06); color: var(--soft); font-size: 28px; font-weight: 500; line-height: 36px; flex: none; }
+.fo-gchip.lead { background: rgba(var(--acc-rgb), .22); box-shadow: inset 0 0 0 2px rgba(var(--acc-rgb), .45); color: var(--ink); font-weight: 600; }
+.fo-gchip .go { width: 0; overflow: hidden; opacity: 0; margin-left: 0; font-weight: 700; }
+
+/* season pill — radius 24 dp, 18 × 8 dp. Selected: the dim accent and a bar (which season is shown is a
+   place, like a tab, so it takes the tab's mark — a ✓ on a season already means "watched") */
+.fo-spill { position: relative; display: inline-flex; align-items: center; padding: 16px 36px 18px; border-radius: 48px; background: var(--sv); color: var(--soft); font-size: 28px; font-weight: 500; line-height: 36px; flex: none; }
+.fo-spill.sel { background: var(--acc-dim); color: var(--on-acc-dim); font-weight: 600; }
+.fo-spill .bar-mark { left: 36px; right: 36px; bottom: 6px; height: 5px; background: currentColor; display: none; }
+.fo-spill.sel .bar-mark { display: block; }
+.fo-spill .wck { width: 32px; height: 32px; border-radius: 50%; background: #2dd49a; color: #06281c; display: inline-flex; align-items: center; justify-content: center; margin-left: 12px; }
+.fo-spill .wck svg { width: 20px; height: 20px; }
+
+/* segment strip (Discover) — strip surfaceVariant at 55 %, radius 16 dp, 5 dp padding; segment 14 sp, 16 × 8 dp */
+.fo-segs { display: inline-flex; align-items: center; padding: 10px; border-radius: 32px; background: rgba(var(--sv-rgb), .55); }
+.fo-segs > * + * { margin-left: 10px; }
+.fo-seg { position: relative; padding: 16px 32px 18px; border-radius: 24px; color: var(--soft); font-size: 28px; font-weight: 500; line-height: 36px; white-space: nowrap; }
+.fo-seg.sel { color: var(--ink); font-weight: 600; }
+.fo-seg .bar-mark { left: 32px; right: 32px; bottom: 6px; display: none; }
+.fo-seg.sel .bar-mark, .fo-tab.sel .bar-mark { display: block; }
+.fo-tab .bar-mark { display: none; }
+
+/* date — surfaceVariant, radius 10 dp, 12 × 8 dp; 10 sp / 16 sp Bold / 10 sp / 10 sp */
+.fo-date { display: flex; flex-direction: column; align-items: center; width: 112px; padding: 14px 0 12px; border-radius: 20px; background: var(--sv); flex: none; line-height: 24px; }
+.fo-date .wd, .fo-date .m { font-size: 20px; color: var(--soft); text-transform: lowercase; }
+.fo-date .d { font-size: 32px; font-weight: 700; color: var(--ink); line-height: 40px; }
+.fo-date .c { font-size: 20px; font-weight: 600; color: var(--acc-text); margin-top: 2px; }
+
+/* ---- rows --------------------------------------------------------------------------------------- */
+/* list row — radius 12 dp, 18 × 16 dp; 17 sp SemiBold over 14 sp */
+.fo-row { display: flex; align-items: center; padding: 28px 32px; border-radius: 24px; color: var(--soft); line-height: 36px; }
+.fo-row .ic { width: 40px; height: 40px; margin-right: 24px; flex: none; }
+.fo-row .tx { flex: 1; min-width: 0; }
+.fo-row .t1 { font-size: 32px; font-weight: 600; }
+.fo-row .t2 { font-size: 26px; font-weight: 400; color: var(--soft); opacity: .9; line-height: 34px; }
+.fo-row.sel { color: var(--ink); }
+.radio { width: 44px; height: 44px; border-radius: 50%; box-shadow: inset 0 0 0 4px var(--dim); flex: none; margin-left: 24px; position: relative; }
+.fo-row.sel .radio { box-shadow: inset 0 0 0 4px var(--acc-text); }
+.fo-row.sel .radio::after { content: ''; position: absolute; left: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%; background: var(--acc-text); }
+
+/* toggle row — surfaceVariant, radius 10 dp, 20 × 16 dp, 15 sp. The switch is the shipped word pill
+   with a knob added, so On and Off differ by fill, position and word */
+.fo-trow { display: flex; align-items: center; padding: 32px 40px; border-radius: 20px; background: var(--sv); color: var(--soft); font-size: 30px; line-height: 38px; }
+.fo-trow .lb { flex: 1; min-width: 0; }
+.sw { display: inline-flex; align-items: center; height: 48px; padding: 0 10px; border-radius: 24px; font-size: 24px; font-weight: 700; flex: none; margin-left: 32px; min-width: 112px; }
+.sw .k { width: 28px; height: 28px; border-radius: 50%; flex: none; }
+.sw .w { flex: 1; text-align: center; padding: 0 8px; }
+.sw.on { flex-direction: row-reverse; background: var(--acc-dim); color: var(--on-acc-dim); }
+.sw.on .k { background: var(--on-acc-dim); }
+.sw.off { box-shadow: inset 0 0 0 3px var(--dim); color: var(--soft); }
+.sw.off .k { box-shadow: inset 0 0 0 3px var(--soft); }
+
+/* row with pills — label then pills; pill radius 10 dp, 16 × 11 dp, 18 dp swatch, 14 sp */
+.fo-prow { display: flex; align-items: center; }
+.fo-prow > .lb { font-size: 30px; color: var(--soft); width: 300px; flex: none; }
+.fo-prow .pills { display: flex; align-items: center; }
+.fo-prow .pills > * + * { margin-left: 16px; }
+.fo-pill { display: inline-flex; align-items: center; padding: 22px 32px; border-radius: 20px; background: var(--sv); color: var(--soft); font-size: 28px; line-height: 36px; flex: none; }
+.fo-pill.sel { background: var(--acc-dim); color: var(--on-acc-dim); font-weight: 600; }
+.fo-pill .sw8 { width: 36px; height: 36px; border-radius: 50%; margin-right: 14px; flex: none; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); }
+
+/* row that opens something */
+.fo-orow { display: flex; align-items: center; padding: 32px 40px; border-radius: 20px; background: var(--sv); color: var(--ink); font-size: 30px; line-height: 38px; }
+.fo-orow .lb { flex: 1; }
+.fo-orow .chev { width: 36px; height: 36px; color: var(--soft); }
+
+/* ---- fields (LoginScreen.kt: 52 dp, radius 12 dp, 18 dp padding, 16 sp; Search in-row 48 dp) ---- */
+.fo-field { position: relative; display: flex; align-items: center; height: 104px; padding: 0 36px; border-radius: 24px; background: var(--sv); color: var(--ink); font-size: 32px; line-height: 40px; }
+.fo-field .ph { color: var(--soft); }
+.fo-field .gl { width: 40px; height: 40px; margin-right: 20px; flex: none; color: var(--soft); }
+.fo-field .caret { display: none; width: 4px; height: 44px; margin-left: 2px; background: var(--caret); border-radius: 2px; }
+.fo-field.search { height: 96px; }
+.fo-field .dots { letter-spacing: 6px; }
+.fo-label { font-size: 24px; color: var(--soft); margin: 0 0 12px 4px; line-height: 32px; }
+
+/* ---- pictures --------------------------------------------------------------------------------------
+   .pic is the focus stop; .art is the picture; .cap is the label under it. A picture has no face of
+   its own, so the FOCUS block's face never lands on .pic itself — the frame's .pa / .pb says which
+   answer it takes. In b the label is inset 12 px at rest as well, so the plate never moves it. */
+.pic { position: relative; flex: none; transform-origin: 50% 40%; }
+.pic .art { position: relative; overflow: hidden; border-radius: var(--tr); background: var(--card); }
+.pic .art::after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: inherit; pointer-events: none; }
+.pic .cap { position: relative; z-index: 1; margin-top: 16px; border-radius: 12px; line-height: 44px; }
+.pb .pic .cap { padding: 4px 12px 6px; margin-top: 12px; }
+.pic .cap .t { font-size: 36px; font-weight: 500; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pic .cap .s { font-size: 28px; color: var(--dim); line-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pic .ttl { position: absolute; left: 22px; right: 22px; bottom: 22px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: rgba(255,255,255,.86); font-size: 36px; line-height: 40px; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+.pic .art.light .ttl { color: rgba(20,22,30,.82); text-shadow: none; }
+.poster .art { width: 310px; height: 464px; }
+.poster .cap { width: 310px; }
+.land .art { width: 512px; height: 288px; }
+.land .cap { width: 512px; }
+.square .art { width: 360px; height: 360px; }
+.square .cap { width: 360px; }
+.fo-av.pic .art { position: absolute; width: 80px; height: 80px; border-radius: 50%; }
+.prog { position: absolute; left: 20px; right: 20px; bottom: 18px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.3); }
+.prog i { display: block; height: 100%; border-radius: 4px; background: var(--acc); }
+/* episode card — 320 dp, 16:9, radius 12 dp; 17 sp / 13 sp */
+.ep .art { width: 640px; height: 360px; border-radius: 24px; }
+.ep .cap { width: 640px; }
+.ep .cap .t { font-size: 34px; font-weight: 600; }
+.ep .cap .s { font-size: 26px; }
+.ep .num { position: absolute; left: 24px; top: 16px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 64px; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.6); line-height: 64px; }
+.ep .wck { position: absolute; right: 20px; top: 20px; width: 48px; height: 48px; border-radius: 50%; background: #2dd49a; color: #06281c; display: flex; align-items: center; justify-content: center; }
+.ep .wck svg { width: 28px; height: 28px; }
+/* cast face — 72 dp circle; 13 sp / 11 sp. Profile avatar — 96 dp; 14 sp */
+.round .art { border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; color: rgba(255,255,255,.9); }
+.round .cap { text-align: center; }
+.pb .round .cap { display: table; margin-left: auto; margin-right: auto; }
+.cast .art { width: 144px; height: 144px; font-size: 44px; }
+.cast { width: 220px; display: flex; flex-direction: column; align-items: center; }
+.cast .cap { max-width: 220px; }
+.cast .cap .t { font-size: 26px; font-weight: 600; line-height: 34px; }
+.cast .cap .s { font-size: 22px; line-height: 30px; }
+.prof { width: 260px; display: flex; flex-direction: column; align-items: center; }
+.prof .art { width: 192px; height: 192px; font-size: 72px; }
+.prof .cap .t { font-size: 32px; font-weight: 600; line-height: 40px; }
+/* apps tile — 16:9, radius 8 dp */
+.app .art { width: 400px; height: 225px; border-radius: 16px; display: flex; align-items: center; justify-content: center; }
+.app .art .wm { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 40px; color: #fff; }
+.app .cap { width: 400px; }
+.app .cap .t { font-size: 30px; }
+.app .pinmk { position: absolute; top: 14px; right: 14px; font-size: 20px; font-weight: 700; padding: 2px 12px; border-radius: 12px; background: var(--acc); color: var(--on-acc); line-height: 28px; }
+/* Coming Soon card */
+.upc .art { width: 512px; height: 288px; }
+.upc .cap { width: 512px; }
+
+/* See all tile — a face in a row of pictures */
+.fo-seeall { width: 310px; height: 464px; border-radius: var(--tr); background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; transform-origin: 50% 40%; }
+.fo-seeall .ar { font-size: 52px; color: var(--acc-text); font-weight: 600; line-height: 60px; }
+.fo-seeall .lb { font-size: 28px; font-weight: 600; margin-top: 8px; }
+.fo-seeall .ct { font-size: 24px; color: var(--dim); margin-top: 4px; }
+
+/* channel card — 224 × 94 dp, corner 13 dp, accent 28 % over card */
+.fo-chan { width: 448px; height: 188px; border-radius: 26px; display: flex; align-items: center; padding: 0 32px;
+  background: linear-gradient(135deg, rgba(var(--acc-rgb), .28), rgba(var(--acc-rgb), .06)), var(--card); flex: none; }
+.fo-chan .lg { width: 96px; height: 96px; border-radius: 20px; box-shadow: inset 0 0 0 3px currentColor; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 34px; flex: none; margin-right: 26px; }
+.fo-chan .tx { min-width: 0; }
+.fo-chan .nm { font-size: 32px; font-weight: 600; line-height: 40px; white-space: nowrap; }
+.fo-chan .no { font-size: 24px; opacity: .72; line-height: 32px; }
+
+/* Studios / Networks card — 88 dp, radius 16 dp. PLATE CHANGES: at rest #7e818c, not #e8eaf0 */
+.fo-studio { width: 400px; height: 176px; border-radius: 32px; background: #7e818c; color: #1b1e2b; display: flex; align-items: center; justify-content: center; flex: none;
+  font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 44px; letter-spacing: -.5px; }
+.fo-genre { width: 400px; height: 144px; border-radius: 32px; background: var(--sv); color: var(--ink); display: flex; align-items: center; justify-content: center; flex: none; font-size: 32px; font-weight: 700; }
+
+/* TV guide cell — radius 6 dp, 6 × 8 dp, 78 dp rows; 12 sp / 12 sp */
+.fo-gc { position: absolute; top: 0; bottom: 0; border-radius: 12px; background: var(--sv); padding: 14px 16px; overflow: hidden; line-height: 30px; }
+.fo-gc .t { font-size: 24px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fo-gc .tm { font-size: 24px; color: var(--soft); white-space: nowrap; }
+.fo-gc.now { background: var(--acc-dim); }
+.fo-gc.now .tm { color: var(--on-acc-dim); opacity: .85; }
+.fo-gc.now .t { color: var(--on-acc-dim); }
+.fo-gc .nw { font-weight: 700; margin-right: 10px; }
+.fo-gc .pb2 { position: absolute; left: 16px; right: 16px; bottom: 10px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.22); }
+.fo-gc .pb2 i { display: block; height: 100%; border-radius: 3px; background: var(--acc-text); }
+
+/* synopsis — text that is a focus stop; the face's padding is always there so nothing moves */
+.fo-syn { padding: 16px 24px; margin: 0 -24px; border-radius: 20px; font-size: 30px; line-height: 44px; color: var(--soft); max-width: 1180px; }
+.fo-syn .mo { color: var(--acc-text); font-weight: 600; }
+
+/* a dialog */
+.fo-scrim { position: absolute; z-index: 40; top: 0; left: 0; right: 0; bottom: 0; background: rgba(var(--bg-rgb), .8); display: flex; align-items: center; justify-content: center; }
+.fo-dialog { width: 1000px; padding: 64px; border-radius: 28px; background: var(--surface); box-shadow: 0 40px 120px rgba(0,0,0,.6); }
+.fo-dialog .h { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 44px; line-height: 52px; margin-bottom: 18px; }
+.fo-dialog .b { font-size: 30px; line-height: 44px; color: var(--soft); margin-bottom: 48px; }
+.fo-dialog .acts { display: flex; justify-content: flex-end; }
+.fo-dialog .acts > * + * { margin-left: 24px; }
+
+/* profile menu */
+.fo-pm { position: absolute; z-index: 30; top: 116px; right: 72px; width: 640px; padding: 20px; border-radius: 32px; background: var(--surface); box-shadow: 0 40px 80px -24px rgba(0,0,0,.85), inset 0 0 0 2px rgba(var(--fg-rgb), .08); }
+.fo-pm .head { display: flex; align-items: center; padding: 16px 20px 24px; }
+.fo-pm .head .av { width: 96px; height: 96px; border-radius: 50%; margin-right: 24px; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 40px; color: #fff; }
+.fo-pm .head .nm { font-family: 'Space Grotesk', sans-serif; font-size: 40px; font-weight: 700; line-height: 48px; }
+.fo-pm .head .sb { font-size: 24px; color: var(--soft); line-height: 32px; }
+.fo-pm .div { height: 2px; background: rgba(var(--fg-rgb), .09); margin: 0 12px 12px; }
+
+/* ================================================================================================
+   FOCUS — the whole of it. The face turns white, the label dark; nothing is drawn round a face.
+   One treatment, every screen, every theme. Nothing outside this block draws focus.
+   ================================================================================================ */
+.f { transition: background-color var(--m-focus) var(--c-arrive), color var(--m-focus) var(--c-arrive), box-shadow var(--m-focus) var(--c-arrive), transform var(--m-focus) var(--c-arrive); }
+.f.focused:not(.pic) { background: var(--face); color: var(--face-ink); box-shadow: none; transform: scale(var(--grow)); z-index: 6; }
+.f.focused:not(.pic):not(.fo-gc) { position: relative; }
+/* every part of a face follows its label */
+.f.focused .tick, .f.focused .chev, .f.focused .gl, .f.focused .ph, .f.focused .t2, .f.focused .wd, .f.focused .m, .f.focused .c, .f.focused .d,
+.f.focused .ar, .f.focused .lb, .f.focused .mo, .f.focused .t, .f.focused .tm, .f.focused .ct { color: var(--face-ink); opacity: 1; }
+.f.focused .ph { opacity: .6; }
+.f.focused .bar-mark { background: var(--face-ink); }
+.f.focused .radio { box-shadow: inset 0 0 0 4px var(--face-ink); }
+.f.focused.sel .radio::after { background: var(--face-ink); }
+.f.focused .sw.on { background: var(--face-ink); color: var(--face); }
+.f.focused .sw.on .k { background: var(--face); }
+.f.focused .sw.off { box-shadow: inset 0 0 0 3px var(--face-ink); color: var(--face-ink); }
+.f.focused .sw.off .k { box-shadow: inset 0 0 0 3px var(--face-ink); }
+.f.focused .caret { display: block; }
+.f.focused .pb2 { background: rgba(10,12,19,.18); }
+.f.focused .pb2 i { background: var(--face-ink); }
+.f.focused .lg { color: var(--face-ink); }
+.f.focused .no { color: var(--face-ink); }
+.fo-gchip.f.focused .go { width: auto; opacity: 1; margin-left: 12px; }
+.fo-gc.f.focused { z-index: 6; }
+/* a face standing on a picture (the hero's buttons) carries a shadow — the only shadow a face gets */
+.on-pic .f.focused { box-shadow: 0 24px 48px -12px rgba(0,0,0,.6); }
+
+/* PICTURES — a picture grows by 1.10 and takes the frame's answer */
+.pic.f.focused { transform: scale(var(--grow)); z-index: 6; }
+.pic.f.focused .cap .t { color: var(--ink); font-weight: 600; }
+/* a · one white line, 3 dp, flush inside the picture's own edge; no gap, no glow */
+.pa .pic.f.focused .art::after { box-shadow: inset 0 0 0 6px var(--face); }
+/* b · the picture lifts on a shadow; its label becomes a white plate with dark text */
+.pb .pic.f.focused .art { box-shadow: 0 28px 56px -8px rgba(0,0,0,.7); }
+.pb .pic.f.focused .cap { background: var(--face); }
+.pb .pic.f.focused .cap .t, .pb .pic.f.focused .cap .s { color: var(--face-ink); }
+.pb .pic.f.focused .cap .s { color: var(--face-soft); }
+/* b, with no label (the top-bar avatar): the disc itself becomes the face */
+.pb .fo-av.f.focused .art { background: var(--face) !important; color: var(--face-ink); }
+.pa .fo-av.f.focused .art::after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: 50%; box-shadow: inset 0 0 0 6px var(--face); }
+.fo-av.f.focused { transform: scale(var(--grow)); }
+
+/* ================================================================================================
+   TODAY — what ships now, for the strip only. Values from the Kotlin (the brief's looks 1, 6, 7, 16,
+   18, 20). Drawn so the before and after sit side by side; never used on a screen frame.
+   ================================================================================================ */
+.td.fo-btn.sec { transform: translateY(-6px) scale(1.06); box-shadow: inset 0 0 0 4px var(--acc), 0 0 0 6px var(--bg), 0 0 0 10px var(--ring), 0 16px 32px var(--glow); }
+.td.fo-btn.pri { transform: translateY(-6px) scale(1.06); background: var(--acc); color: var(--on-acc); box-shadow: 0 0 0 6px var(--bg), 0 0 0 10px var(--ring), 0 16px 32px var(--glow); }
+.td.pic { transform: scale(1.10); }
+.td.pic .art { box-shadow: 0 0 48px var(--glow); }
+.td.pic .art::after { box-shadow: inset 0 0 0 6px var(--ring); }
+.td.pic .cap .t { color: var(--ink); font-weight: 600; }
+.td.fo-chip.sel { box-shadow: inset 0 0 0 4px var(--on-acc); background: var(--acc); color: var(--on-acc); }
+.td.fo-trow { box-shadow: inset 0 0 0 4px var(--ring); color: var(--ink); }
+.td.fo-av { box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--ring); }
+/* the today chip rests on the shipped solid accent */
+.td-rest.fo-chip.sel { background: var(--acc); color: var(--on-acc); }
+.td-rest.fo-chip.sel .tick, .td.fo-chip.sel .tick { display: none; }
+
+/* ================================================================================================
+   THE FLOOR — Chromium 47 / old WebKit. Nothing above needs grid, flex gap, mask, blur or
+   backdrop-filter. What the floor cannot do is custom properties (Chromium 49+): screen.css already
+   writes literal aurora values, so the floor frames write the rule the same way — this block is the
+   whole of it, in literals, to show it needs nothing more.
+   ================================================================================================ */
+.floor .f.focused:not(.pic) { background: #f3f4fb; color: #0a0c13; -webkit-transform: scale(1.05); transform: scale(1.05); }
+.floor .g-row.f.focused { -webkit-transform: none; transform: none; }
+.floor .pb .pic.f.focused .cap, .floor.pb .pic.f.focused .cap { background: #f3f4fb; }
+.floor .fo-pm, .floor .fo-dialog { box-shadow: 0 0 0 2px rgba(255,255,255,.1); }
+
+/* the motion page: a page that scrolls, a dialog that arrives (fo-data.js MOTION scroll, dialog-in) */
+.fo-scroll { position: absolute; top: 0; left: 0; right: 0; bottom: 0; transition: transform 300ms var(--c-arrive); }
+.fo-scrim { transition: opacity 200ms var(--c-arrive); }
+.fo-dialog { transition: transform 200ms var(--c-arrive); }
+.dlg-hidden .fo-scrim { opacity: 0; }
+.dlg-hidden .fo-dialog { transform: translateY(12px); }
+
+/* reduced motion and stills: nothing on its way anywhere */
+.still, .still *, .still *::before, .still *::after, .reduced, .reduced *, .reduced *::before, .reduced *::after { transition: none !important; }
+
+/* ================================================================================================
+   THE SHEET — the canvas around the controls. Dark frame, light ink inside it.
+   ================================================================================================ */
+.fo-sheet { width: 1920px; background: var(--bg); color: var(--ink); padding: 72px 96px 88px; box-sizing: border-box; line-height: 32px; }
+.fo-sheet .sh-h { font-family: 'Space Grotesk', sans-serif; font-size: 52px; font-weight: 700; line-height: 60px; letter-spacing: -.5px; }
+.fo-sheet .sh-sub { font-size: 24px; color: var(--soft); margin-top: 10px; line-height: 34px; max-width: 1500px; }
+.sh-tab { margin-top: 40px; }
+.sh-r { display: flex; align-items: stretch; border-top: 2px solid rgba(var(--fg-rgb), .09); }
+.sh-r.hd2 { border-top: none; }
+.sh-r.hd2 > div { font-size: 22px; font-weight: 600; color: var(--soft); text-transform: uppercase; letter-spacing: 1.5px; padding: 0 0 14px; line-height: 28px; }
+.sh-k { width: 360px; flex: none; padding: 28px 24px 28px 0; }
+.sh-k .nm { font-size: 26px; font-weight: 600; line-height: 34px; }
+.sh-k .gw { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 20px; color: var(--soft); margin-top: 8px; line-height: 28px; }
+.sh-c { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 40px 12px; position: relative; }
+.sh-c.empty::after { content: '—'; color: var(--dim); font-size: 26px; }
+.sh-c .lbl { position: absolute; top: 10px; left: 12px; font-size: 20px; color: var(--soft); line-height: 24px; }
+.sh-w { width: 1464px; }
+.pics .sh-c { padding: 56px 12px 44px; }
+.sh-pair { display: flex; align-items: center; }
+.sh-pair > * + * { margin-left: 24px; }
+.sh-col { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+.sh-col > * + * { margin-top: 12px; }
+
+/* the today strip */
+.td-row .sh-c { padding: 48px 12px; }
+.td-row .sh-k .wh { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 18px; color: var(--soft); margin-top: 10px; line-height: 26px; }
+.td-row .sh-k .why { font-size: 22px; color: var(--soft); margin-top: 10px; line-height: 30px; }
