@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
 
 /**
  * DEB-5501 (DEB-3995 FR-5, FR-7, FR-8; acceptance 30 to 37) — one episode downloads from the series page's rail: the icon-only control in each
- * phase, the sheets it opens, the card's second line, a file of two episodes, and the Episodes header's chips on their own row.
+ * phase, the sheets it opens, the card's second line, and a file of two episodes. The season line's two buttons (the old chip row) are PhoneTitlePageTest's (DEB-10127, FR-19).
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 class SeriesEpisodeDownloadsTest {
@@ -233,74 +233,6 @@ class SeriesEpisodeDownloadsTest {
 
     private fun androidx.compose.ui.test.ComposeUiTest.onAllNodesWithContentDescription(d: String) =
         onAllNodes(androidx.compose.ui.test.hasContentDescription(d))
-
-    // ── The Episodes header (acceptance 35, 36) ───────────────────────────────────────────────────────
-
-    private class HeaderCfg(val lang: String, val widthDp: Int, val shuffle: Boolean = true, val download: Boolean = true, val compact: Boolean = true)
-
-    /** One composition, re-driven: [show] swaps the header's inputs and waits for it to settle. */
-    private class HeaderRig(private val t: androidx.compose.ui.test.ComposeUiTest) {
-        private var cfg by mutableStateOf(HeaderCfg("en", 412))
-        init {
-            t.setContent {
-                val c = cfg
-                WithLocale(c.lang) {
-                    Box(Modifier.width(c.widthDp.dp)) {
-                        EpisodesHeader(
-                            watchedLabel = "2 / 8 ${str("action.watched").lowercase()}",
-                            shuffleLabel = if (c.shuffle) str("detail.shuffle") else null, onShuffle = {},
-                            downloadLabel = if (c.download) str("download.season") else null, onDownload = {},
-                            compact = c.compact,
-                        )
-                    }
-                }
-            }
-        }
-        fun show(c: HeaderCfg) { cfg = c; t.waitForIdle() }
-    }
-
-    @Test fun `at 412 and 360 dp in every language the title shows whole and both chips sit on the row below`() = runComposeUiTest {
-        val rig = HeaderRig(this)
-        listOf("en", "da", "fo").forEach { lang ->
-            listOf(412, 360).forEach { w ->
-                rig.show(HeaderCfg(lang, w))
-                val title = onNodeWithText(t("detail.episodes", lang)).fetchSemanticsNode()
-                val box = with(density) { w.dp.toPx() }
-                assertTrue(title.boundsInRoot.right <= box, "$lang $w: the title ends inside the screen")
-                val count = onNodeWithText("2 / 8", substring = true).fetchSemanticsNode()
-                assertTrue(count.boundsInRoot.right <= box, "$lang $w: the count ends inside the screen")
-                val dl = onNodeWithTag(SeriesDetailTags.DOWNLOAD_CHIP).fetchSemanticsNode().boundsInRoot
-                val sh = onNodeWithTag(SeriesDetailTags.SHUFFLE_CHIP).fetchSemanticsNode().boundsInRoot
-                assertTrue(dl.top >= title.boundsInRoot.bottom && sh.top >= title.boundsInRoot.bottom, "$lang $w: the chips are below the title")
-                assertEquals(dl.top, sh.top, "$lang $w: one row")
-                assertEquals(with(density) { 36.dp.toPx() }, dl.height, 1f)
-                assertEquals(with(density) { 8.dp.toPx() }, sh.left - dl.right, 1f, "$lang $w: 8 dp apart, Download season first")
-                assertTrue(sh.right <= box, "$lang $w: both chips fit the row")
-                assertEquals(with(density) { 44.dp.toPx() }, onNodeWithTag(SeriesDetailTags.CHIP_ROW).fetchSemanticsNode().size.height.toFloat(), 1f)
-            }
-        }
-    }
-
-    @Test fun `the row holds the chips the page has, and there is none with neither`() = runComposeUiTest {
-        val rig = HeaderRig(this)
-        rig.show(HeaderCfg("en", 412, download = false))
-        onNodeWithTag(SeriesDetailTags.SHUFFLE_CHIP).assertIsDisplayed()
-        assertTrue(onAllNodesWithTag(SeriesDetailTags.DOWNLOAD_CHIP).isEmpty())
-        rig.show(HeaderCfg("en", 412, shuffle = false))
-        onNodeWithTag(SeriesDetailTags.DOWNLOAD_CHIP).assertIsDisplayed()
-        assertTrue(onAllNodesWithTag(SeriesDetailTags.SHUFFLE_CHIP).isEmpty())
-        rig.show(HeaderCfg("en", 412, shuffle = false, download = false))
-        assertTrue(onAllNodesWithTag(SeriesDetailTags.CHIP_ROW).isEmpty(), "no chips, no row")
-        onNodeWithText("Episodes").assertIsDisplayed()
-    }
-
-    @Test fun `the TV and the desktops keep the one-row header`() = runComposeUiTest {
-        HeaderRig(this).show(HeaderCfg("en", 1280, compact = false, download = false))
-        assertTrue(onAllNodesWithTag(SeriesDetailTags.CHIP_ROW).isEmpty())
-        val title = onNodeWithText("Episodes").fetchSemanticsNode().boundsInRoot
-        val sh = onNodeWithTag(SeriesDetailTags.SHUFFLE_CHIP).fetchSemanticsNode().boundsInRoot
-        assertTrue(sh.left > title.right && kotlin.math.abs((sh.top + sh.bottom) / 2 - (title.top + title.bottom) / 2) < 4f, "Shuffle sits at the title's right")
-    }
 
     private fun androidx.compose.ui.test.ComposeUiTest.onAllNodesWithTag(tag: String) = onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes()
 }

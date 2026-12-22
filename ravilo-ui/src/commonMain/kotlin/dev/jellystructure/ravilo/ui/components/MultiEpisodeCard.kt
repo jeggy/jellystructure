@@ -99,9 +99,7 @@ fun MultiEpisodeCard(
     val groupPct = if (ordered.isNotEmpty()) watchedCount.toFloat() / ordered.size else 0f
     val pct by animateFloatAsState(groupPct, label = "mepProgressBar")
 
-    val upNextGradient = remember(colors.accent, colors.accentSecondary) { colors.accentGradient }
-    val tabsPage = dev.jellystructure.ravilo.ui.screens.drawsTitleTabs()   // DEB-9839 (FR-7, round 2), as EpisodeCard
-    val wordInk = if (tabsPage) colors.textSecondary else colors.textDim
+    val wordInk = colors.textSecondary   // DEB-9839 (FR-7, round 2; the phone too, FR-18): the words keep their contrast, only the still dims
 
     Box(
         modifier = Modifier
@@ -125,8 +123,7 @@ fun MultiEpisodeCard(
                 spotShadowColor = colors.focusGlow
             }
             .background(colors.card)
-            .border(borderWidth, colors.focusRing, cardShape)
-            .alpha(if (allWatched && !tabsPage) 0.62f else 1f),
+            .border(borderWidth, colors.focusRing, cardShape),
     ) {
         // Triptych still — full-width 16:9, up to 3 panels from the group's own episode stills.
         Box(
@@ -139,7 +136,7 @@ fun MultiEpisodeCard(
             EpisodeTriptych(
                 stillUrls = panels.map { it.stillUrl },
                 contentDescriptions = panels.map { it.title },
-                modifier = Modifier.matchParentSize().alpha(if (allWatched && tabsPage) 0.62f else 1f),
+                modifier = Modifier.matchParentSize().alpha(if (allWatched) 0.62f else 1f),
             )
 
             // Duration badge (top-end) — combined runtime.
@@ -151,7 +148,7 @@ fun MultiEpisodeCard(
                         .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                 ) {
-                    Text("${totalRuntime}m", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = sora)
+                    Text("${totalRuntime}m", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = sora)
                 }
             }
 
@@ -159,10 +156,10 @@ fun MultiEpisodeCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .background(if (tabsPage) SolidColor(colors.accent) else upNextGradient, RoundedCornerShape(topEnd = 8.dp))
+                        .background(SolidColor(colors.accent), RoundedCornerShape(topEnd = 8.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
-                    Text(str("player.up_next"), color = if (tabsPage) colors.onAccent else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.5.sp)
+                    Text(str("player.up_next"), color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.5.sp)
                 }
             }
 
@@ -218,7 +215,7 @@ fun MultiEpisodeCard(
                 Text(
                     text = "${cardEpisodeCode(seasonNumber, ep.episodeNumber)} · ${ep.title}",
                     color = wordInk,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontFamily = sora,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

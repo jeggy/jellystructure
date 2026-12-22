@@ -38,7 +38,12 @@ internal class PageRig(var user: String? = "alice", waitingRetryMs: Long = 5_000
         var original: DownloadOption? = null
         /** DEB-4258 — when set, every `start` is answered with it (a waiting 503 and its JSON body). */
         var startError: TvApiError.Http? = null
-        override suspend fun options(itemId: String, mediaSourceId: String?) = DownloadOptions(listOfNotNull(original))
+        /** DEB-10127 (FR-2) — when set, `options` answers with it: a 403 is a viewer who may not download. */
+        var optionsError: TvApiError.Http? = null
+        override suspend fun options(itemId: String, mediaSourceId: String?): DownloadOptions {
+            optionsError?.let { throw it }
+            return DownloadOptions(listOfNotNull(original))
+        }
         override suspend fun start(request: DownloadStartRequest): DownloadTicket {
             startError?.let { throw it }
             return DownloadTicket(

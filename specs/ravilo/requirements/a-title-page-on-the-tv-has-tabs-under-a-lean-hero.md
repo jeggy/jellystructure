@@ -448,6 +448,14 @@ They are drawn only where today's phone draws them: when the phone's config says
 - **Names:** FR-17 holds. Every icon-only control speaks its name.
 - **Motion:** the sheets rise as today's do (220 ms), and are a cut under reduced motion.
 
+*Build note (2026-12-22, DEB-10127):* what the build settled where the lines above left a choice. None changes what the amendment promises.
+
+- **The season sheet is new.** Today's phone page drew season pills, not a sheet, so FR-18 item 5's *today's phone season sheet* is the handset's one bottom sheet (`HandsetSheet`) with the round's rows: one 52 dp row per season, its count at the right, the shown season ticked.
+- **A paused download reads *42 % · Paused*** on the line under the primary line (FR-19): the ring shows the percent and a pause was already worded there. *Queued* and *Downloaded* say nothing there, because the button's glyph and its name already say them.
+- **The tab row sticks by moving with the scroll** (a translation that holds it at the bottom of the top bar), so it is one composable at every scroll position. The top bar turns opaque from the first pixel of scroll.
+- **The loading shell follows the phone's hero** (about 330 dp, its text 6 dp above the foot, the primary line's three shimmer blocks under it), so the title and the year hold still when the detail lands (DEB-6773 FR-4).
+- **The episode card's 13 sp floor holds on every layout**, not only the phone: the runtime badge, the *UP NEXT* ribbon and *NEW* were 12 and 11 sp.
+
 **Acceptance on a phone** (412 dp wide, and 360 dp), aurora, a viewer who may download:
 
 13. A series in progress opens with these all on the first screen:

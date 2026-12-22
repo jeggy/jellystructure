@@ -53,34 +53,7 @@ import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
 
 /** FR-8 — the round's amber for a failure, and its green for *Downloaded*. */
 internal val Amber = Color(0xFFF0C07A)
-private val AmberLine = Color(0x8CF5B542)
-private val AmberFill = Color(0x1FF5B542)
 internal val Good = Color(0xFF7FE4C0)
-private val GoodFill = Color(0x1F2DD49A)
-private val GoodLine = Color(0x852DD49A)
-
-/** The control's label text style: measured and drawn with the same one, so the fixed width is the real one. */
-private fun controlStyle(sora: androidx.compose.ui.text.font.FontFamily) =
-    TextStyle(fontFamily = sora, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-
-/**
- * FR-8, amended — the one width this language's Download control has: the widest of its five short labels, measured in the control's own
- * type, plus its padding and glyph. **Never a function of the state**, which is what keeps Play from moving (acceptance 9).
- */
-@Composable
-fun rememberDownloadControlWidth(): Dp {
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val style = controlStyle(Sora)
-    val strings = mapOf(
-        "download.action" to str("download.action"), "download.queued" to str("download.queued"),
-        "download.downloaded" to str("download.downloaded"), "download.retry" to str("download.retry"),
-    )
-    return remember(strings, style, density) {
-        val labels = DownloadControlLayout.shortLabels { strings.getValue(it) }
-        DownloadControlLayout.controlWidthDp(labels) { with(density) { measurer.measure(it, style).size.width.toDp().value } }.dp
-    }
-}
 
 /** The glyphs of the round: an arrow into a line, a clock and a warning triangle. Drawn, so they take the label's colour. */
 @Composable
@@ -111,65 +84,12 @@ internal fun DownloadGlyph(kind: ControlState, tint: Color, size: Dp = 17.dp) {
     }
 }
 
-/**
- * FR-8 — the Download control, five states, beside Play. [width] is the language's one width ([rememberDownloadControlWidth]); the
- * progress is the control's own fill, left to right, behind the label. A failure shows *Retry* and nothing else: its reason is a
- * message under the row ([DownloadStatusLine]), never inside the control.
- */
-@Composable
-fun DownloadControl(phase: DownloadPhase, width: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = RaviloTheme.colors
-    val state = phase.controlState()
-    val shape = RoundedCornerShape(12.dp)
-    val (tint, fill, line) = when (state) {
-        ControlState.DOWNLOADED -> Triple(Good, GoodFill, GoodLine)
-        ControlState.RETRY -> Triple(Amber, AmberFill, AmberLine)
-        ControlState.QUEUED -> Triple(colors.textSecondary, colors.fg.copy(alpha = 0.07f), colors.fg.copy(alpha = 0.16f))
-        else -> Triple(colors.text, colors.fg.copy(alpha = 0.07f), colors.fg.copy(alpha = 0.16f))
-    }
-    val label = when (state) {
-        ControlState.DOWNLOAD -> str("download.action")
-        ControlState.QUEUED -> str("download.queued")
-        ControlState.PERCENT -> "${phase.percent()} %"
-        ControlState.DOWNLOADED -> str("download.downloaded")
-        ControlState.RETRY -> str("download.retry")
-    }
-    Box(
-        modifier = modifier
-            .width(width).height(44.dp)
-            .clip(shape).background(fill).border(1.dp, line, shape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (state == ControlState.PERCENT) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(phase.percent() / 100f).background(colors.accent.copy(alpha = 0.38f)).align(Alignment.CenterStart))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            DownloadGlyph(state, tint)
-            Text(label, style = controlStyle(Sora), color = tint, maxLines = 1, softWrap = false)
-        }
-    }
-}
-
-/** FR-8 — My List without its label (44 dp): the label stays as the accessibility description. */
-@Composable
-fun MyListIconButton(inList: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = RaviloTheme.colors
-    Box(
-        modifier = modifier.size(DownloadControlLayout.MY_LIST_DP.dp).clip(RoundedCornerShape(12.dp))
-            .background(colors.fg.copy(alpha = 0.13f)).clickable(onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(if (inList) "−" else "+", color = colors.text, fontSize = 22.sp, fontFamily = Sora)
-    }
-}
-
 /** The short message under the row when a download is waiting or failed (FR-6, FR-7, FR-8); nothing otherwise. */
 @Composable
 fun DownloadStatusLine(phase: DownloadPhase, modifier: Modifier = Modifier, wait: WaitInfo? = null) {
     // DEB-4256 FR-7 — a copy that waits for the server reads why; the line wraps on whole words and is never cut.
     val (key, args) = if (phase == DownloadPhase.WaitingServer) waitLine(wait).let { it.key to it.args } else (phase.statusKey() ?: return) to emptyMap()
-    Text(str(key, args), color = if (phase is DownloadPhase.Failed) Amber else RaviloTheme.colors.textSecondary, fontSize = 12.5.sp, fontFamily = Sora, modifier = modifier)
+    Text(str(key, args), color = if (phase is DownloadPhase.Failed) Amber else RaviloTheme.colors.textSecondary, fontSize = 13.sp, fontFamily = Sora, modifier = modifier)
 }
 
 // ─── The quality sheet (FR-3, FR-5) ──────────────────────────────────────────────────────────────────────────────

@@ -295,3 +295,32 @@ fun CollectionClapperGlyph(tint: Color, glyphSize: Dp, modifier: Modifier = Modi
             drawPath(p, tint)
         }
     }
+
+/** DEB-9839 (FR-18) — ＋, the phone's My List icon button when the title is not in the list. */
+@Composable
+fun PlusGlyph(tint: Color, glyphSize: Dp, modifier: Modifier = Modifier, description: String? = null) =
+    GlyphCanvas(glyphSize, description, modifier) {
+        val w = px(0.09f)
+        line(tint, at(0.5f, 0.2f), at(0.5f, 0.8f), w)
+        line(tint, at(0.2f, 0.5f), at(0.8f, 0.5f), w)
+    }
+
+/** DEB-9839 (FR-18) — ⋯, the phone's More icon button: three dots. */
+@Composable
+fun DotsGlyph(tint: Color, glyphSize: Dp, modifier: Modifier = Modifier, description: String? = null) =
+    GlyphCanvas(glyphSize, description, modifier) {
+        val r = px(0.075f)
+        for (x in listOf(0.2f, 0.5f, 0.8f)) drawCircle(tint, r, at(x, 0.5f))
+    }
+
+/** DEB-9839 (FR-19) — the tray under an arrow, *Download season*: deliberately not the episode control's arrow into a line. */
+@Composable
+fun TrayGlyph(tint: Color, glyphSize: Dp, modifier: Modifier = Modifier, description: String? = null) =
+    GlyphCanvas(glyphSize, description, modifier) {
+        val w = px(0.09f)
+        val tray = Path().apply { moveTo(size.width * 0.14f, size.height * 0.58f); lineTo(size.width * 0.14f, size.height * 0.84f); lineTo(size.width * 0.86f, size.height * 0.84f); lineTo(size.width * 0.86f, size.height * 0.58f) }
+        drawPath(tray, tint, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        line(tint, at(0.5f, 0.14f), at(0.5f, 0.64f), w)
+        val head = Path().apply { moveTo(size.width * 0.3f, size.height * 0.46f); lineTo(size.width * 0.5f, size.height * 0.66f); lineTo(size.width * 0.7f, size.height * 0.46f) }
+        drawPath(head, tint, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }

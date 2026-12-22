@@ -232,7 +232,15 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
         // DEB-9839 (DEB-10103) — on the TV and the computer the loaded hero is the lean one (title, meta line, two lines of synopsis, the
         // buttons) a screen's height less the tabs' peek: the shell keeps that shape, so the title and the year hold still when the detail lands.
         val tabsHero = card != null && page != null && dev.jellystructure.ravilo.ui.screens.drawsTitleTabs()
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = if (tabsHero) dev.jellystructure.ravilo.ui.screens.HERO_PEEK + dev.jellystructure.ravilo.ui.screens.HERO_FOOT else 44.dp).heroTextBlock(textBlock)) {
+        // DEB-9839 (DEB-10127, FR-18) — on the phone the loaded hero is about 330 dp tall with its text at the foot, 6 dp up; the primary line is under it.
+        val phoneHero = card != null && page != null && !tabsHero
+        val phoneHeroHeight = dev.jellystructure.ravilo.ui.screens.PhoneLine.HERO.dp
+        Column(
+            (if (phoneHero) Modifier.align(Alignment.TopStart).height(phoneHeroHeight).padding(bottom = 6.dp)
+            else Modifier.align(Alignment.BottomStart).padding(bottom = if (tabsHero) dev.jellystructure.ravilo.ui.screens.HERO_PEEK + dev.jellystructure.ravilo.ui.screens.HERO_FOOT else 44.dp))
+                .fillMaxWidth().heroTextBlock(textBlock),
+            verticalArrangement = if (phoneHero) Arrangement.Bottom else Arrangement.Top,
+        ) {
             Column(Modifier.fillMaxWidth(if (compact) 1f else 0.6f).padding(horizontal = raviloHPad)) {
                 // Title (the loaded title's 40 sp line, or the 80 dp logo's room is the taller of the two)
                 if (card != null) TitleLogoOrText(logoUrl = null, title = card.title, logoModifier = Modifier)
@@ -240,7 +248,7 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
                 Spacer(Modifier.height(8.dp))
                 // Meta line — the card's year as text, the rest (runtime, badges) when the detail lands
                 val year = card?.year
-                if (tabsHero && card != null) {
+                if ((tabsHero || phoneHero) && card != null) {
                     DetailMetaFlow {
                         if (year != null) Text(year.toString(), color = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
                         else ReservedBlock(80.dp, brush) { Text("2001", fontSize = 15.sp, maxLines = 1, softWrap = false) }
@@ -296,8 +304,8 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
                 } else if (year != null) Text(year.toString(), color = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
                 else Box(Modifier.width(240.dp).height(20.dp).skeleton(RoundedCornerShape(10.dp), brush))
             }
-            Spacer(Modifier.height(18.dp))
-            Row(
+            if (!phoneHero) Spacer(Modifier.height(18.dp))
+            if (!phoneHero) Row(
                 modifier = Modifier.padding(horizontal = raviloHPad).testTag(DETAIL_SKELETON_ACTIONS),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -310,6 +318,14 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
                     Box(Modifier.width(140.dp).height(44.dp).skeleton(RoundedCornerShape(12.dp), brush))
                 }
             }
+        }
+        // The phone's primary line, under the hero: the primary at its 52 dp and the icon buttons beside it.
+        if (phoneHero) Row(
+            modifier = Modifier.align(Alignment.TopStart).padding(start = raviloHPad, end = raviloHPad, top = phoneHeroHeight + 18.dp).testTag(DETAIL_SKELETON_ACTIONS),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.weight(1f).height(52.dp).skeleton(RoundedCornerShape(14.dp), brush))
+            repeat(2) { Box(Modifier.size(52.dp).skeleton(RoundedCornerShape(14.dp), brush)) }
         }
     }
 }

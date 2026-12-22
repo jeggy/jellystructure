@@ -70,19 +70,24 @@ class TitleDownloadPanel internal constructor(
         }
     }
 
-    /** The control for the page's action row. [width] is [rememberDownloadControlWidth]. */
+    /** DEB-9839 (FR-19) — where this title's download is: the state the phone's Download button draws. */
     @Composable
-    fun Control(width: Dp, modifier: Modifier = Modifier) {
+    fun phaseNow(): DownloadPhase {
         val phases by controller.phases.collectAsState()
-        DownloadControl(phases[target().itemId] ?: DownloadPhase.None, width, ::onControlClick, modifier)
+        return phases[target().itemId] ?: DownloadPhase.None
     }
 
-    /** The line under the row: why a download is waiting or failed. */
+    /**
+     * DEB-9839 (FR-19) — the line under the primary line: the percent while it runs (the button shows only the ring), a wait's reason, a pause
+     * or a failure. Null when nothing needs saying.
+     */
     @Composable
-    fun StatusLine(modifier: Modifier = Modifier) {
-        val phases by controller.phases.collectAsState()
+    fun statusText(): String? {
+        val phase = phaseNow()
         val waits by controller.waits.collectAsState()
-        DownloadStatusLine(phases[target().itemId] ?: DownloadPhase.None, modifier, waits[target().itemId])
+        val words = listOf("download.paused", "download.waiting_wifi", "download.waiting_network", "download.failed").associateWith { str(it) }
+        val wait = if (phase == DownloadPhase.WaitingServer) waitLine(waits[target().itemId]).let { str(it.key, it.args) } else null
+        return dev.jellystructure.ravilo.ui.screens.phoneDownloadStatus(phase, wait) { words.getValue(it) }
     }
 
     /** The sheets: draw once, at the page's root. */
