@@ -1223,6 +1223,9 @@ internal fun PlayerChrome(
     }
     // DEB-9892 (DEB-9828 FR-12) — on a TV the top bar and the bottom band keep inside the safe area.
     val tv = LocalLayoutFamily.current == LayoutFamily.TV
+    // DEB-10045 (FR-12) — the Episodes pill is the last thing in the band while it is drawn, and rests on the 27 dp line. Without it
+    // the control row is, and play/pause is drawn 3 dp past its rest size with focus, so the row rests 3 dp higher to end on the line.
+    val episodePill = isSeries && !epRailOpen && !pickerOpen && !nextUpVisible
 
     Box(Modifier.fillMaxSize()) {
         // Top gradient
@@ -1268,7 +1271,7 @@ internal fun PlayerChrome(
                 .fillMaxWidth()
                 .onSizeChanged { onTransportBandHeight(it.height) }  // R251 (FR-R251-4)
                 .padding(horizontal = 48.dp)
-                .padding(top = 12.dp, bottom = if (tv) RaviloDimens.tvSafeV else 16.dp),
+                .padding(top = 12.dp, bottom = if (tv) RaviloDimens.tvSafeV + (if (episodePill) 0.dp else TV_FOCUSED_GROWTH) else 16.dp),
         ) {
             // Metadata
             itemKicker?.let {
@@ -1365,7 +1368,7 @@ internal fun PlayerChrome(
             }
 
             // Episode chip (series, only when rail/picker/nextup are closed)
-            if (isSeries && !epRailOpen && !pickerOpen && !nextUpVisible) {
+            if (episodePill) {
                 Spacer(Modifier.height(12.dp))
                 EpisodeChip(colors)
             }
@@ -1559,6 +1562,7 @@ private fun PlayPauseButton(
         modifier = Modifier
             .focusScaleGlow(focused, 50f / 44f, 14.dp, CircleShape, colors.focusGlow)
             .size(size)
+            .testTag(PLAYER_PLAY_TAG)
             .clip(CircleShape)
             .background(if (focused) grad else Brush.linearGradient(listOf(Color.White.copy(0.14f), Color.White.copy(0.14f))))
             .focusRing(focused, CircleShape, colors.focusRing.copy(alpha = 0.6f), 1.dp, resting = Color.White.copy(alpha = 0.22f))
@@ -1661,6 +1665,9 @@ private fun TrackButton(label: String, focused: Boolean, onClick: () -> Unit = {
 
 /** R337 (FR-R337-9) — room for the Mac's traffic lights before the player's Back. A constant, not an expression in the
  *  chrome: that function is near ART's register ceiling (R258). */
+/** DEB-10045 (FR-12) — how far play/pause is drawn past its 44 dp rest size on each side when it has focus (50 dp, DEB-2204 FR-2). */
+private val TV_FOCUSED_GROWTH = 3.dp
+
 private val MAC_LIGHTS_PAD = if (dev.jellystructure.ravilo.ui.isMacPlatform) 44.dp else 0.dp
 
 /** DEB-9892 (DEB-9828 FR-12) — the Skip Intro pill's place: on a TV 48 dp in, and 11 dp higher with the band that grew by as much. */
@@ -1668,6 +1675,7 @@ private fun skipIntroPillEdge(tv: Boolean): Modifier =
     if (tv) Modifier.padding(end = RaviloDimens.screenPadH, bottom = 160.dp + (RaviloDimens.tvSafeV - 16.dp)) else Modifier.padding(end = 28.dp, bottom = 160.dp)
 
 internal const val PLAYER_BACK_TAG = "player-back"
+internal const val PLAYER_PLAY_TAG = "player-play"
 internal const val PLAYER_EPISODES_TAG = "player-episodes"
 internal const val NEXT_UP_CARD_TAG = "next-up-card"
 

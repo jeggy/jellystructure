@@ -93,6 +93,45 @@ class PlayerTvSafeAreaTest {
         assertTrue(back.left >= 48.dp, "Back starts at ${back.left}")
     }
 
+    @Composable
+    private fun FilmChrome(focus: PlFocus) = PlayerChrome(
+        colors = DaylightColors, itemTitle = "Stand-in Title", itemKicker = null,
+        positionMs = 100_000L, durationMs = 3_600_000L, bufferedMs = 0L, scrubbing = false, scrubPos = 0L,
+        isPlaying = true, focus = focus, hasNextEp = false, isSeries = false,
+        epRailOpen = false, pickerOpen = false, nextUpVisible = false,
+        onControlClick = {}, onControlHover = {}, onSeekStart = {}, onSeekDrag = {}, onSeekEnd = {},
+    )
+
+    // DEB-10045 (FR-12) — play/pause is drawn 50 dp for its 44 with focus, a scale about its centre. The test's bounds for a scaled node
+    // keep its 44 dp size and take the scaled top, so what is drawn ends 50 dp under that top.
+    private val focusedDrawnSize = 50.dp
+
+    @Test
+    fun `a film's play pause ends on the 27 dp line with focus, and rests 30 dp up without`() {
+        screen(LayoutFamily.TV, { FilmChrome(PlFocus.PLAY) }) {
+            val play = onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot()
+            assertEquals(513.dp, play.top + focusedDrawnSize)
+            assertTrue(onNodeWithTag(PLAYER_BACK_TAG).getUnclippedBoundsInRoot().top - 1.dp >= 27.dp, "Back grown by 1 dp starts at 27 dp or below")
+        }
+        screen(LayoutFamily.TV, { FilmChrome(PlFocus.SKIP_BACK) }) {
+            val play = onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot()
+            assertEquals(44.dp, play.bottom - play.top)
+            assertEquals(510.dp, play.bottom)
+        }
+    }
+
+    @Test
+    fun `an episode's band with the pill keeps its edge and its focused play pause ends 9 dp above the pill`() = screen(LayoutFamily.TV, { EpisodeChrome() }) {
+        val pill = onNodeWithTag(PLAYER_EPISODES_TAG).getUnclippedBoundsInRoot()
+        assertEquals(513.dp, pill.bottom)
+        assertEquals(pill.top - 9.dp, onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot().top + focusedDrawnSize)
+    }
+
+    @Test
+    fun `a computer's film keeps play pause where it was`() = screen(LayoutFamily.DESKTOP, { FilmChrome(PlFocus.SKIP_BACK) }) {
+        assertEquals(524.dp, onNodeWithTag(PLAYER_PLAY_TAG).getUnclippedBoundsInRoot().bottom)
+    }
+
     @Test
     fun `the film player on a computer keeps its edges`() = screen(LayoutFamily.DESKTOP, { EpisodeChrome() }) {
         assertEquals(524.dp, onNodeWithTag(PLAYER_EPISODES_TAG).getUnclippedBoundsInRoot().bottom)
