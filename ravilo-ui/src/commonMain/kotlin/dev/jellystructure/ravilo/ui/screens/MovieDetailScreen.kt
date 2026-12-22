@@ -85,6 +85,7 @@ import dev.jellystructure.ravilo.ui.components.Tile
 import dev.jellystructure.ravilo.ui.components.TitleLogoOrText
 import dev.jellystructure.ravilo.ui.components.TrailerOverlay
 import dev.jellystructure.ravilo.ui.focus.rememberEdgeBringIntoViewSpec
+import dev.jellystructure.ravilo.ui.focus.restsAboveTvBottomEdge
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.components.castConnectedDeviceName
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
@@ -573,7 +574,7 @@ internal fun MovieDetailLoaded(
                     Spacer(Modifier.height(raviloRowHeadPadB))
                     val castShown = detail.cast.distinctPeople()
                     ArrowRow(
-                        modifier = Modifier.focusRestorerFromFirstTile(castRowFR),
+                        modifier = Modifier.focusRestorerFromFirstTile(castRowFR).restsAboveTvBottomEdge(raviloTrackPadV),   // DEB-9891 (FR-R367-4)
                         state = castRowState,
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
@@ -595,7 +596,7 @@ internal fun MovieDetailLoaded(
                         modifier = Modifier.padding(horizontal = raviloHPad))
                     Spacer(Modifier.height(raviloRowHeadPadB))
                     ArrowRow(
-                        modifier = Modifier.focusRestorerFromFirstTile(relatedRowFR),
+                        modifier = Modifier.focusRestorerFromFirstTile(relatedRowFR).restsAboveTvBottomEdge(raviloTrackPadV),   // DEB-9891 (FR-R367-4)
                         state = relatedRowState,
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),

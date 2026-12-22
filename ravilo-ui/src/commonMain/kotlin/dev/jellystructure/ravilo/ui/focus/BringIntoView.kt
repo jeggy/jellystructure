@@ -4,9 +4,20 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireDensity
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 
 /**
  * Edge-based bring-into-view for **vertical** scroll containers (R45): scroll only enough to reveal
@@ -137,6 +148,50 @@ fun rememberGutterBringIntoViewSpec(gutter: Dp): BringIntoViewSpec {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
                 gutterBringIntoViewDistance(offset, size, containerSize, gutterPx)
+        }
+    }
+}
+
+/** DEB-9891 (R367, FR-R367-4) — the TV's bottom edge: what a title page's row keeps clear under its last line. */
+val TvBottomEdge: Dp = 48.dp
+
+/**
+ * DEB-9891 (R367, FR-R367-4) — the rect a title page's row asks for when something in it takes focus, as a pure rect
+ * (beside [edgeBandScrollDistance]): [target] is the focused tile or chip in the row's coordinates, [rowHeight] the
+ * row's height, [padBelowPx] the track padding under its last line. The rect keeps the target's top and sides and ends
+ * [edgePx] under the row's last line, so a card and the chip under it ask for the same place.
+ */
+fun rowRequestAboveBottomEdge(target: Rect, rowHeight: Float, padBelowPx: Float, edgePx: Float): Rect =
+    Rect(target.left, target.top, target.right, maxOf(target.bottom, rowHeight - padBelowPx) + edgePx)
+
+/**
+ * DEB-9891 (R367, FR-R367-4) — on a row of a title page, in the TV layout: the row's last line (the chips under the
+ * episode cards, a cast member's role, a poster's caption) rests [TvBottomEdge] above the list's bottom while anything
+ * in the row has focus. The detail band has no bottom edge of its own — a target that is wholly on screen never moves —
+ * so the focused tile's request is stretched down instead ([rowRequestAboveBottomEdge]). It stays **one** request per
+ * focus move (R367): nothing is added beside it. [padBelow] is the row's bottom content padding. Phone and desktop: no-op.
+ */
+@Composable
+fun Modifier.restsAboveTvBottomEdge(padBelow: Dp): Modifier =
+    if (LocalLayoutFamily.current == LayoutFamily.TV) this then RowAboveBottomEdgeElement(padBelow, TvBottomEdge) else this
+
+private data class RowAboveBottomEdgeElement(val padBelow: Dp, val edge: Dp) : ModifierNodeElement<RowAboveBottomEdgeNode>() {
+    override fun create() = RowAboveBottomEdgeNode(padBelow, edge)
+    override fun update(node: RowAboveBottomEdgeNode) { node.padBelow = padBelow; node.edge = edge }
+}
+
+private class RowAboveBottomEdgeNode(var padBelow: Dp, var edge: Dp) : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
+        // Hand the request on to the page's list, stretched; read every frame, as the list reads it.
+        bringIntoView {
+            val target = boundsProvider()
+            if (target == null || !isAttached || !childCoordinates.isAttached) return@bringIntoView null
+            val row = requireLayoutCoordinates()
+            val density = requireDensity()
+            rowRequestAboveBottomEdge(
+                target.translate(row.localPositionOf(childCoordinates, Offset.Zero)), row.size.height.toFloat(),
+                padBelowPx = with(density) { padBelow.toPx() }, edgePx = with(density) { edge.toPx() },
+            )
         }
     }
 }

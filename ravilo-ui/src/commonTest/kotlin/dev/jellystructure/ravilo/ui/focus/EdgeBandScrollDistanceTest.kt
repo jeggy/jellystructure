@@ -1,5 +1,6 @@
 package dev.jellystructure.ravilo.ui.focus
 
+import androidx.compose.ui.geometry.Rect
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -102,6 +103,58 @@ class EdgeBandScrollDistanceTest {
         }
         // At 338 the row's top rests at 0, its last caption line inside the list.
         assertEquals(0f, 300f - f(EdgeBand.DISCOVER_REQUEST, 1f, 300f, 357f, 338f), eps)
+    }
+
+    /**
+     * DEB-9891 (FR-R367-4) — a title page's row asks for a rect that ends 48 dp under its last line. Compose re-reads the
+     * rule every frame and stops where it answers 0, so the promise is about **every** offset the rule calls rest: there
+     * the row's last line is clear of the bottom edge and the target's top is not under the bar. The page's rows (dp):
+     * the target's top and height in its row, and the row's height (20 dp of track padding under the last line).
+     */
+    @Test fun aTitlePageRowRestsWithItsLastLineClearOfTheBottomEdge() {
+        data class RowCase(val name: String, val top: Float, val height: Float, val rowHeight: Float)
+        val rows = listOf(
+            RowCase("an episode card", 20f, 239f, 330f), RowCase("the chip under it", 265f, 45f, 330f),
+            RowCase("a cast face", 20f, 150f, 190f), RowCase("a poster", 20f, 275f, 315f),
+        )
+        val band = EdgeBand.DETAIL
+        for (d in densities) for (listDp in listOf(540f, 600f)) {
+            val container = listDp * d
+            val edge = 48f * d
+            for (row in rows) {
+                val asked = rowRequestAboveBottomEdge(Rect(0f, row.top * d, 100f * d, (row.top + row.height) * d), row.rowHeight * d, 20f * d, edge)
+                val lastLine = (row.rowHeight - 20f) * d
+                assertEquals(lastLine + edge, asked.bottom, eps, "${row.name}: the request ends $edge under the last line")
+                assertEquals(row.top * d, asked.top, eps, "${row.name}: the request keeps the target's top")
+                var rowTop = -1.5f * container
+                while (rowTop <= 1.5f * container) {
+                    val distance = f(band, d, rowTop + asked.top, asked.height, container)
+                    val clear = rowTop + lastLine <= container - edge + eps
+                    if (abs(distance) <= eps) {
+                        assertTrue(clear, "${row.name} rests with its last line ${container - rowTop - lastLine} px above the bottom (d=$d list=$listDp)")
+                        assertTrue(rowTop + asked.top >= band.topInsetDp * d - eps, "${row.name} rests with its top under the bar")
+                    } else if (distance > 0f) {
+                        assertTrue(!clear, "${row.name} is clear of the edge and still scrolls down by $distance (d=$d list=$listDp rowTop=$rowTop)")
+                    }
+                    rowTop += 1f
+                }
+                // One step from anywhere is a resting place too (FR-R367-3 holds for the stretched rect).
+                for (start in starts(container)) {
+                    val rest = start - f(band, d, start + asked.top, asked.height, container)
+                    assertEquals(0f, f(band, d, rest + asked.top, asked.height, container), eps, "${row.name} start=$start")
+                }
+            }
+            // A card and the chip under it ask for the same bottom: after the card's reveal the chip asks for nothing.
+            val card = rowRequestAboveBottomEdge(Rect(0f, 20f * d, 100f * d, 259f * d), 330f * d, 20f * d, edge)
+            val chip = rowRequestAboveBottomEdge(Rect(0f, 265f * d, 100f * d, 310f * d), 330f * d, 20f * d, edge)
+            assertEquals(card.bottom, chip.bottom, eps)
+            for (start in starts(container).filter { it + card.bottom > container }) {
+                val rest = start - f(band, d, start + card.top, card.height, container)
+                assertEquals(0f, f(band, d, rest + chip.top, chip.height, container), eps, "the chip moves the page after its card (start=$start)")
+            }
+        }
+        // A target taller than its row's last line (none today) still gets the edge under its own bottom.
+        assertEquals(148f, rowRequestAboveBottomEdge(Rect(0f, 0f, 10f, 100f), 90f, 20f, 48f).bottom, eps)
     }
 
     /** Today's body before R367, frozen here: where it had a resting point, the new rule answers the same. */

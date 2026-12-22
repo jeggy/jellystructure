@@ -99,6 +99,7 @@ import dev.jellystructure.ravilo.ui.components.Tile
 import dev.jellystructure.ravilo.ui.components.TitleLogoOrText
 import dev.jellystructure.ravilo.ui.components.TrailerOverlay
 import dev.jellystructure.ravilo.ui.focus.rememberEdgeBringIntoViewSpec
+import dev.jellystructure.ravilo.ui.focus.restsAboveTvBottomEdge
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.i18n.t
@@ -1140,7 +1141,7 @@ internal fun SeriesDetailLoaded(
                         // R296 — the single-season Up bridge to the hero lives on each card (cardUp below),
                         // not on this row: on the row it also swallowed Up from the Watched toggle under a
                         // card, so the card became unreachable and focusRestorer kept returning to the toggle.
-                        modifier = Modifier.testTag(SeriesDetailTags.RAIL).focusRestorer(),
+                        modifier = Modifier.testTag(SeriesDetailTags.RAIL).focusRestorer().restsAboveTvBottomEdge(raviloTrackPadV),   // DEB-9891 (FR-R367-4)
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                     ) {
@@ -1240,7 +1241,7 @@ internal fun SeriesDetailLoaded(
                     Spacer(Modifier.height(raviloRowHeadPadB))
                     val castShown = detail.cast.distinctPeople()
                     ArrowRow(
-                        modifier = Modifier.focusRestorerFromFirstTile(castRowFR),
+                        modifier = Modifier.focusRestorerFromFirstTile(castRowFR).restsAboveTvBottomEdge(raviloTrackPadV),   // DEB-9891 (FR-R367-4)
                         state = castRowState,
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
@@ -1262,7 +1263,7 @@ internal fun SeriesDetailLoaded(
                         modifier = Modifier.padding(horizontal = raviloHPad))
                     Spacer(Modifier.height(raviloRowHeadPadB))
                     ArrowRow(
-                        modifier = Modifier.focusRestorerFromFirstTile(relatedRowFR),
+                        modifier = Modifier.focusRestorerFromFirstTile(relatedRowFR).restsAboveTvBottomEdge(raviloTrackPadV),   // DEB-9891 (FR-R367-4)
                         state = relatedRowState,
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
