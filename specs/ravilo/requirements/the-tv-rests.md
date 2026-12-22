@@ -317,3 +317,35 @@ either. Ravilo has no other signal for it, and an audio-level observer would not
 the volume (the system bar appears) and the face is still up 2 s later; the next D-pad key takes the face down and does
 nothing else. On the Stue TV or Soveværelse the remote's volume keys give the same result, whichever way the set routes
 them. A set that does deliver the key to the window may take the face down; that is not a failure.
+
+## Amendment 2026-12-22 (DEB-10173): "no new request" means no call to the API — the pictures are fetched
+
+QA of piece B (DEB-10085, `lab-tv`, build `c54742829`) measured the TV taking 0.2–0.5 MB about every 20 s during a rest,
+all of it to the one gateway in front of the backend, in step with the picture changes, and read it against FR-9's
+"makes no new request to the server". Those bytes are the pictures. The face draws the backdrop of every title in Home's
+rows, and Home itself draws those rows as posters, so most of those backdrops are images Home never loaded. FR-9 and its
+own look ("the next picture is loaded before its fade starts") cannot both mean *no bytes*, so this says which one the
+requirement is. The code is unchanged.
+
+**FR-9, read this way.** "No new request" is a rule about **data**, not about image bytes:
+
+- The face makes **no API call of its own.** It never reads `/api/home`, a title's detail, a search, a "recommended" or
+  any other list, and it never asks the server which titles to show. Its titles are the ones in the Home feed the app
+  already holds, in the order FR-9 gives, and nothing outside that feed reaches the face.
+- It **fetches the pictures of those titles** — each title's `backdropUrl`, and the hero's `logoUrl` when it has one —
+  through the app's image loader, the same one Home uses, **one picture ahead** of the fade. A picture it has already
+  fetched is served from the loader's memory or disk cache on the next pass; a repeat of a URL inside a rest is the
+  cache failing, not the design.
+- It fetches **only URLs that are in the feed**, with no `?w=` or other variant the feed does not carry, and it fetches
+  **nothing** once a title has failed to load (it is skipped for the rest, FR-9) or when there is no artwork.
+
+The cost is one backdrop per 23 s, which the owner's picks (a slow change, a full-bright backdrop, rows' backdrops after
+the heroes) already imply. If the owner would rather the face drew only what Home had drawn, that is a new pitch: it
+would drop most row cards from the loop and leave the heroes.
+
+**Acceptance, added for this amendment,** on the TV, with a request log on the viewer or a capture at the gateway:
+
+15. Over ten minutes of the face, the log holds **no API request** (no `/api/...` other than the image proxy's own
+    paths) and no URL that is not a `backdropUrl` or `logoUrl` in the Home feed the app held when the rest began.
+16. Each such picture URL is fetched **at most once** while the cache holds it: in a second pass over the same pictures
+    inside the rest the log shows none of them again.
