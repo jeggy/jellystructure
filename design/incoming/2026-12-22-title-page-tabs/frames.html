@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>The film and series page, tabs under a lean hero — TV and computer frames</title>
+<!--
+  frames.html — every TV frame and the computer frame of this round, built from tp-data.js by
+  tp-kit.js. The Samsung-floor frames (tv-20a, tv-20b) are in frames-floor.html, which loads none of
+  the files below but tp-floor.css; the phone frames are in frames-phone.html.
+
+  The element's id IS the PNG's name (render-design.sh --all, --prefix title-page-tabs-).
+
+  LINKED, NOT COPIED:
+      ../../ravilo/ravilo.css        the TV family's tokens, skins, --ease, fonts
+      ../../flags.css                the language flags
+      ../../ravilo/ravilo-data.js    the corpus
+  tp-round.css loads last. Date.now is pinned before the corpus loads, so a picture does not change
+  with the day it is rendered.
+
+  ?only=<id-prefix>   only the frames whose id starts with it (e.g. ?only=tv- or ?only=desktop-)
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="tp-round.css">
+</head>
+<body>
+<div class="tp-frames" id="frames"></div>
+<script>Date.now = function () { return Date.UTC(2026, 11, 21, 12, 0, 0); };</script>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="tp-data.js"></script>
+<script src="tp-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = window.TPKit, only = new URLSearchParams(location.search).get('only'), h = '';
+  K.FRAMES.forEach(function (f) { if (!f.floor && (!only || f.id.indexOf(only) === 0)) h += K.frame(f); });
+  document.getElementById('frames').innerHTML = h;
+})();
+</script>
+</body>
+</html>

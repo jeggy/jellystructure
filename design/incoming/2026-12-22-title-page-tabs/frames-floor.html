@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The film and series page, tabs — the Samsung floor frames</title>
+<!--
+  frames-floor.html — tv-20a and tv-20b. Loads tp-floor.css ALONE (floor.py writes it from
+  tp-round.css with every value written out) plus ../../flags.css: no ravilo.css, no custom
+  property anywhere, so the picture is what a Chromium 47 page with the same rules would draw.
+-->
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="tp-floor.css">
+</head>
+<body>
+<div class="tp-frames" id="frames"></div>
+<script>Date.now = function () { return Date.UTC(2026, 11, 21, 12, 0, 0); };</script>
+<script src="../../ravilo/ravilo-data.js"></script>
+<script src="tp-data.js"></script>
+<script src="tp-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = window.TPKit, h = '';
+  K.FRAMES.forEach(function (f) { if (f.floor) h += K.frame(f); });
+  document.getElementById('frames').innerHTML = h;
+})();
+</script>
+</body>
+</html>
