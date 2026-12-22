@@ -71,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -615,6 +616,7 @@ private fun PlayerScreenEffects(s: PlayerScreenState) {
     ChromeHideEffect(s.chromeRevision, s.isPlaying) { s.chromeHideTimer() }
     LaunchedEffect(s.epRailOpen, s.chromeRevision) { s.epRailHideTimer() }
     KeyScrubLandingEffect(s.keyScrubRevision) { s.keyScrubTimer() }   // DEB-8849 (FR-1)
+    LaunchedEffect(s.calmHoldRevision) { s.calmHoldTimer() }   // DEB-10069 (DEB-9778 FR-5 rule 4) — the calm panel's 240 ms tick, then it closes
 
     val rawBufferMoment = s.rawBufferMoment
     LaunchedEffect(rawBufferMoment) { s.settleBufferMoment(rawBufferMoment) }
@@ -1074,7 +1076,9 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
                 ),
         )
     }
-    if (!handset) AnimatedVisibility(
+    // DEB-10069 (DEB-9778 FR-5, FR-8) — the calm player's panel: the lists side by side, fading in rising 12 dp (200 ms) and out (160 ms); a cut under reduced motion.
+    if (!handset && calmTv) CalmTrackPanelLayer(s)
+    if (!handset && !calmTv) AnimatedVisibility(
         visible = pickerOpen,
         enter = fadeIn(tween(200)),
         exit = fadeOut(tween(200)),
@@ -1114,6 +1118,36 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
 /** DEB-7956 (FR-R329-5) — the Subtitle size row sits at the foot of the Subtitles list on a handset and on a desktop, never on a TV. */
 internal fun subtitleSizeRowShown(pickerTab: Int, pickerLevel: Int, handset: Boolean, desktop: Boolean): Boolean =
     pickerTab == 1 && pickerLevel == 0 && (handset || desktop)
+
+/** DEB-10069 (FR-5) — [CalmTrackPanel] over [PlayerScreenState]'s picker state, in its own function so [PlayerPickerLayer] does not grow (R258). */
+@Composable
+private fun BoxScope.CalmTrackPanelLayer(s: PlayerScreenState) = with(s) {
+    val colors = RaviloTheme.colors
+    val reduced = LocalReducedMotion.current
+    val risePx = with(LocalDensity.current) { RaviloMotion.CALM_RISE_DP.dp.roundToPx() }
+    val pictureGroups = remember(bk.videoVersions) { pictureVersionGroups(bk.videoVersions) }
+    val soundRow = rememberSoundPickerUi()
+    val nightRow = rememberNightSoundUi()
+    AnimatedVisibility(
+        visible = pickerOpen,
+        enter = if (reduced) EnterTransition.None else fadeIn(tween(RaviloMotion.CALM_PANEL_IN_MS, easing = RaviloMotion.EASE)) +
+            slideInVertically(tween(RaviloMotion.CALM_PANEL_IN_MS, easing = RaviloMotion.EASE)) { risePx },
+        exit = if (reduced) ExitTransition.None else fadeOut(tween(RaviloMotion.CALM_PANEL_OUT_MS, easing = RaviloMotion.EASE)),
+        modifier = Modifier.align(Alignment.BottomEnd),
+    ) {
+        CalmTrackPanel(
+            colors = colors, lit = pickerTab, row = pickerIdx, level = pickerLevel, versionRow = pickerVersionIdx,
+            audioGroups = audioGroups, subGroups = subGroupsWithOff, pictureGroups = pictureGroups,
+            selectedAudio = shownAudioNow, selectedSub = shownSubNow, selectedPicture = bk.videoVersions.indexOfFirst { it.current },
+            picked = calmPicked, tail = audioTail(), soundRow = soundRow, nightRow = nightRow,
+            onTapRow = { list, row -> calmTapRow(list, row) },
+            onTapVersion = { idx -> pickerVersionIdx = idx; pickerSelect() },
+            onTapBack = { pickerBack() },
+            onTapSound = { i -> if (i < 0) pickerIdx = audioTailIndex(AudioTailRow.SOUND_PLAYS_ON) else soundIdx = i; pickerSelect() },
+            onTapNight = { pickerTab = CALM_LIST_AUDIO; pickerIdx = audioTailIndex(AudioTailRow.NIGHT_SOUND); pickerSelect() },
+        )
+    }
+}
 
 /** The size is applied to the caption renderer wherever the row exists. */
 internal fun subtitleSizeApplies(handset: Boolean, desktop: Boolean): Boolean = handset || desktop
@@ -2113,7 +2147,7 @@ internal fun pickerRowName(group: PickerLanguage, lang: String): Pair<String, St
  * applies here). [isOff]/[isUnnamed] groups are named by their caller (str("off")/str("player.unnamed"))
  * — this function is only for a real, language-or-kind-identifiable group.
  */
-private fun groupDisplayName(group: PickerLanguage, lang: String): String {
+internal fun groupDisplayName(group: PickerLanguage, lang: String): String {
     // R206 — a non-null `group.language` unrecognized by BOTH endonym() and languageName() used to
     // fall through to a hardcoded "" here, rendering the row with a glyph and no text at all. Fall
     // through to the same kind-word logic used for a null-language cluster instead, and failing that,
@@ -2351,9 +2385,10 @@ private fun PickerBadgeRow(badges: List<String>, colors: RaviloColors) {
 // Flag / glyph — never a codec or delivery-method cue (FR-RV-ASP1-2). §E — Unnamed gets a neutral
 // globe placeholder where the flag would be, distinct from Off's crossed-out glyph.
 @Composable
-private fun PickerGlyphBox(language: String?, isOff: Boolean, isUnnamed: Boolean, isSubtitle: Boolean = false) {
+internal fun PickerGlyphBox(language: String?, isOff: Boolean, isUnnamed: Boolean, isSubtitle: Boolean = false, boxSize: DpSize = DpSize(40.dp, 30.dp)) {
     val flagRes = if (!isOff && !isUnnamed) flagFor(language) else null
-    Box(modifier = Modifier.size(width = 40.dp, height = 30.dp), contentAlignment = Alignment.Center) {
+    val glyph = boxSize.height * (2f / 3f)   // DEB-10069 — the calm panel's list rows are smaller; the shipped box is 40 × 30, its glyph 20
+    Box(modifier = Modifier.size(boxSize), contentAlignment = Alignment.Center) {
         when {
             flagRes != null -> Image(
                 painter = painterResource(flagRes),
@@ -2372,11 +2407,11 @@ private fun PickerGlyphBox(language: String?, isOff: Boolean, isUnnamed: Boolean
             ) {
                 val tint = Color.White.copy(0.55f)
                 when {
-                    isOff -> PickerGlyphOff(Modifier.size(20.dp), tint)
-                    isUnnamed -> PickerGlyphGlobe(Modifier.size(20.dp), tint)
+                    isOff -> PickerGlyphOff(Modifier.size(glyph), tint)
+                    isUnnamed -> PickerGlyphGlobe(Modifier.size(glyph), tint)
                     // R247 (FR-R247-5) — a subtitle row with no flag says "captions", never "audio".
-                    isSubtitle -> PickerGlyphCaptions(Modifier.size(20.dp), tint)
-                    else -> PickerGlyphMic(Modifier.size(20.dp), tint)
+                    isSubtitle -> PickerGlyphCaptions(Modifier.size(glyph), tint)
+                    else -> PickerGlyphMic(Modifier.size(glyph), tint)
                 }
             }
         }
@@ -3293,7 +3328,7 @@ internal fun buildLanguageGroups(entries: List<PickerEntryInput>): List<PickerLa
 /** R195 §B — the one-sentence plain-language line under a level-2 version row. A specific kind always
  *  wins over region for the sentence (a track can be both, e.g. Brazilian+SDH — region still shows via
  *  its own flag+text on the row per §C, just not duplicated into the sentence too). */
-private fun versionSentence(v: PickerVersion, isUnnamedGroup: Boolean, lang: String): String = when {
+internal fun versionSentence(v: PickerVersion, isUnnamedGroup: Boolean, lang: String): String = when {
     isUnnamedGroup -> t("player.variant_no_distinguishing_data", lang)
     v.kind == VariantKind.SDH -> t("player.variant_sdh", lang)
     v.kind == VariantKind.FORCED -> t("player.variant_forced", lang)

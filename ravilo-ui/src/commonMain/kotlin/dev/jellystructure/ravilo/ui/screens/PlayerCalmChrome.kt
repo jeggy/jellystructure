@@ -174,8 +174,8 @@ internal fun PlayerCalmChrome(
 private val CALM_IDENT_MAX_WIDTH = 240.dp
 private val CALM_IDENT_MAX_HEIGHT = 34.dp
 private val CALM_PLAY_SIZE = 44.dp
-private val CalmFaceWhite = Color(0xFFFFFFFF)
-private val CalmFaceInk = Color(0xFF0A0C13)
+internal val CalmFaceWhite = Color(0xFFFFFFFF)
+internal val CalmFaceInk = Color(0xFF0A0C13)
 private val CalmRestPlay = Color.White.copy(alpha = 0.14f)
 private val CalmRestPill = Color.White.copy(alpha = 0.10f)
 
@@ -183,7 +183,7 @@ internal const val CALM_CLOCK_TAG = "player-clock"
 
 // ─── Motion ───────────────────────────────────────────────────────────────────
 
-private fun <T> calmSpec(reduced: Boolean, ms: Int): FiniteAnimationSpec<T> = if (reduced) snap() else tween(ms, easing = RaviloMotion.EASE)
+internal fun <T> calmSpec(reduced: Boolean, ms: Int): FiniteAnimationSpec<T> = if (reduced) snap() else tween(ms, easing = RaviloMotion.EASE)
 
 /** FR-8 — an arrival: fades in rising [RaviloMotion.CALM_RISE_DP] after [delayMs]; a cut under reduced motion. The chrome's own leaving is its host's 200 ms fade. */
 @Composable

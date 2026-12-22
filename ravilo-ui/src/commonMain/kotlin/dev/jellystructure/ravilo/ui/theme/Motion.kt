@@ -92,6 +92,14 @@ object RaviloMotion {
     /** The bar takes focus — it thickens and the knob grows; the preview fades in over [CALM_PREVIEW_FADE_MS]. */
     const val CALM_BAR_FOCUS_MS = 150
     const val CALM_PREVIEW_FADE_MS = 120
+    /** FR-8 — a panel opens fading in rising [CALM_RISE_DP] from its button, and closes by fading out. */
+    const val CALM_PANEL_IN_MS = 200
+    const val CALM_PANEL_OUT_MS = 160
+    /** FR-8 — Left or Right between lists: one list goes quiet as the other lights, and the heading line follows. */
+    const val CALM_LIST_MS = 150
+    /** FR-8 — a track is chosen: the old tick fades and the new one grows from [CALM_TICK_FROM_SCALE]; then the hold (FR-5 rule 4) and the close. */
+    const val CALM_TICK_MS = 160
+    const val CALM_TICK_FROM_SCALE = 0.6f
 
     // ── Server-message toast (R152) ─────────────────────────────────────────────
     const val TOAST_TRANSITION_MS = 340

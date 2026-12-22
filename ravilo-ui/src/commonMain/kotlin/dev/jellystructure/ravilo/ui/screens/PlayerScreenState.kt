@@ -238,6 +238,10 @@ internal class PlayerScreenState(
     var pickerIdx by mutableIntStateOf(0)
     var pickerLevel by mutableIntStateOf(0)        // 0 = language list, 1 = version list
     var pickerVersionIdx by mutableIntStateOf(0)
+    /** DEB-10069 (DEB-9778 FR-5 rule 4) — the calm panel's chosen row, ticked while the panel holds [CALM_CHOSEN_HOLD_MS]; null otherwise. */
+    var calmPicked by mutableStateOf<CalmPicked?>(null)
+    /** Bumped when a choice is made and when the panel closes; [calmHoldTimer] restarts on it, so a stale hold can never close a reopened panel. */
+    var calmHoldRevision by mutableLongStateOf(0L)
     // DEB-8494 (FR-1, layout B) — the TV's *Sound plays on* row ends the audio list (past the last language and, where it shows, DEB-10059's Night
     // sound: [audioTail]); OK on it opens a second level, whose focused row is soundIdx. Only an Android TV with an engine and a usable speaker has the row.
     var soundLevel by mutableStateOf(false)
@@ -786,6 +790,9 @@ internal class PlayerScreenState(
         pickerOpen = true
         pickerLevel = 0
         soundLevel = false
+        calmPicked = null
+        // DEB-10069 (FR-5 rule 1) — the calm panel always opens in Subtitles, never on the list used last; the row below is then the one that is on.
+        if (calmTv) pickerTab = CALM_LIST_SUBTITLES
         val currentFlat = if (pickerTab == 0) shownAudioNow else shownSubNow
         pickerIdx = pickerGroups.indexOfFirst { g -> g.versions.any { it.flatIndex == currentFlat } }.coerceAtLeast(0)
     }
@@ -797,6 +804,7 @@ internal class PlayerScreenState(
     // nothing on screen distinguishing "applied, still open" from "didn't take", a many-version language felt broken next
     // to a one-version language, which dismisses on the same press).
     fun pickerSelect() {
+        if (calmPicked != null) return   // DEB-10069 (FR-5 rule 4) — the tick is being shown; a second OK is not a second choice
         if (soundLevel) { soundKey(TvKey.OK); wake(); return }
         if (audioTailRowFocused() == AudioTailRow.NIGHT_SOUND) { flipNightSound(); wake(); return }
         if (onSoundRow()) {
@@ -815,16 +823,79 @@ internal class PlayerScreenState(
         }
         if (pickerLevel == 0) pickerVersionIdx = 0
         choosePick()
+        if (calmTv) {
+            // DEB-10069 (FR-5 rule 4) — the tick moves to the row, the panel holds, then [calmHoldTimer] closes it with the focus on Audio & Subs.
+            calmPicked = CalmPicked(pickerTab, pickerIdx, if (pickerLevel == 1) pickerVersionIdx else 0)
+            calmHoldRevision++
+            wake()
+            return
+        }
         pickerOpen = false
         pickerLevel = 0
         wake()
+    }
+
+    /** DEB-10069 (FR-5 rule 4) — after a choice, the 240 ms the tick is seen for, then the panel closes by itself; the focus is already on Audio & Subs. */
+    suspend fun calmHoldTimer() {
+        if (calmPicked == null) return
+        kotlinx.coroutines.delay(CALM_CHOSEN_HOLD_MS)
+        closeCalmPanel()
+    }
+
+    private fun closeCalmPanel() {
+        calmPicked = null
+        pickerOpen = false
+        pickerLevel = 0
+        soundLevel = false
+        focus = PlFocus.TRACKS
+        calmHoldRevision++
+        wake()
+    }
+
+    /** The calm panel's lists as the keys see them (FR-5): the Audio list counts its foot rows, the chosen row is the one that is on. */
+    private fun calmShape(): CalmPanelShape {
+        val chosenAudio = audioGroups.indexOfFirst { g -> g.versions.any { it.flatIndex == shownAudioNow } }
+        val chosenSub = subGroupsWithOff.indexOfFirst { g -> g.versions.any { it.flatIndex == shownSubNow } }
+        val versions = bk.videoVersions
+        return calmPanelShape(
+            CalmListShape(audioGroups.size + audioTail().size, chosenAudio),
+            CalmListShape(subGroupsWithOff.size, chosenSub),
+            CalmListShape(versions.size, versions.indexOfFirst { it.current }),
+            versions.size,
+        )
+    }
+
+    /**
+     * DEB-10069 (FR-5 rule 3) — a direction key in the calm panel. Left and Right change list and land on that list's chosen row; Up and Down stay in
+     * the list and stop at its ends. A versions list (under ›) and the speaker list keep Up and Down for themselves and have no list to change to.
+     */
+    fun calmPanelKey(key: CalmKey) {
+        if (calmPicked != null) return
+        if (soundLevel) { if (key == CalmKey.UP) soundKey(TvKey.UP) else if (key == CalmKey.DOWN) soundKey(TvKey.DOWN); return }
+        if (pickerLevel == 1) {
+            val vsize = pickerGroups.getOrNull(pickerIdx)?.versions?.size ?: 1
+            if (key == CalmKey.UP && pickerVersionIdx > 0) pickerVersionIdx--
+            if (key == CalmKey.DOWN && pickerVersionIdx < vsize - 1) pickerVersionIdx++
+            return
+        }
+        val pos = calmMove(CalmPos(pickerTab, pickerIdx), key, calmShape())
+        pickerTab = pos.list
+        pickerIdx = pos.row
+    }
+
+    /** A touch or a click on a row of any list: that list's row is chosen as OK would on it. */
+    fun calmTapRow(list: Int, row: Int) {
+        if (pickerTab != list) { pickerTab = list; pickerLevel = 0 }
+        pickerIdx = row
+        pickerSelect()
     }
 
     // R195 §D — Back in level 2 returns to level 1 (must NOT close the picker); level 1 closes it, unchanged from
     // pre-R195.
     fun pickerBack() {
         if (soundLevel) soundLevel = false
-        else if (pickerLevel == 1) pickerLevel = 0 else pickerOpen = false
+        else if (pickerLevel == 1) pickerLevel = 0
+        else { pickerOpen = false; if (calmPicked != null) { calmPicked = null; calmHoldRevision++ } }   // DEB-10069 — Back during the hold closes at once
         wake()
     }
 
@@ -1485,6 +1556,7 @@ internal class PlayerScreenState(
             epRailOpen -> focusedEpIdx = (focusedEpIdx - 1).coerceAtLeast(0)
             // R195 §D — switching tab always resets to level 1, focused on whichever group currently contains the live
             // selection.
+            pickerOpen && calmTv -> calmPanelKey(CalmKey.LEFT)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab == 2) 1 else 0)   // phase 314c — Picture sits right of Subtitles
             // DEB-10068 (FR-3) — in the calm player Left and Right on the bar are ◀◀ / ▶▶: 10 s / 30 s, previewed, landing by themselves.
             focus == PlFocus.SEEK_BAR && calmTv -> mediaScrub(-SKIP_BACK_MS)
@@ -1511,6 +1583,7 @@ internal class PlayerScreenState(
         if (!revealOnly) when {
             nextUpVisible -> nuFocus = NuFocus.STAY
             epRailOpen -> episodes?.let { focusedEpIdx = (focusedEpIdx + 1).coerceAtMost(it.size - 1) }
+            pickerOpen && calmTv -> calmPanelKey(CalmKey.RIGHT)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab >= 1 && bk.videoVersions.size >= 2) 2 else 1)   // phase 314c
             focus == PlFocus.SEEK_BAR && calmTv -> mediaScrub(SKIP_FWD_MS)   // DEB-10068 (FR-3)
             focus == PlFocus.SEEK_BAR -> {
@@ -1537,6 +1610,7 @@ internal class PlayerScreenState(
         else if (!revealOnly) when {
             epRailOpen -> { epRailOpen = false; scheduleHide() }
             // R195 §D — Up/Down moves within whichever level is active.
+            pickerOpen && calmTv -> calmPanelKey(CalmKey.UP)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (soundLevel) soundKey(TvKey.UP)
                           else if (pickerLevel == 1) { if (pickerVersionIdx > 0) pickerVersionIdx-- }
                           else { if (pickerIdx > 0) pickerIdx-- }
@@ -1555,6 +1629,7 @@ internal class PlayerScreenState(
         if (!revealOnly) when {
             nextUpVisible -> {}
             epRailOpen -> {}
+            pickerOpen && calmTv -> calmPanelKey(CalmKey.DOWN)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (soundLevel) soundKey(TvKey.DOWN)
             else if (pickerLevel == 1) {
                 val vsize = pickerGroups.getOrNull(pickerIdx)?.versions?.size ?: 1
