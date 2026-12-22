@@ -43,6 +43,7 @@ ALLOWED="
   screens/HomeScreen.kt                         1
   screens/LiveTvPlayerScreen.kt                 1
   screens/PlayerHandsetChrome.kt                33
+  screens/PlayerCalmChrome.kt                   14  # DEB-10068 — the calm TV chrome over the film: the clock, times, labels, glyphs, knob and bar tracks, on the player's fixed dark surface (KeepDark); the focus face is its own #ffffff constant
   screens/PlayerIdent.kt                        1
   screens/RadioNowPlaying.kt                    6   # DEB-2658 — the audio layout draws its own dark gradient in every skin: plate ring and glyph, initials, the LIVE dot and badge on red, the stopped panel's ring
   screens/PlayerScreen.kt                       74
