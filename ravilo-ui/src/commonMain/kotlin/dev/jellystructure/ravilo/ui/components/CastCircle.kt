@@ -43,6 +43,7 @@ fun CastCircle(
     // R190 §A — activating a face opens the person-seeded browse page; null (not offered anywhere
     // this component is reused for a purely decorative credit list) leaves the face inert as before.
     onSelect: (() -> Unit)? = null,
+    onFocused: () -> Unit = {},
 ) {
     val colors = RaviloTheme.colors
     val sora = Sora
@@ -58,7 +59,7 @@ fun CastCircle(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.dpadFocusable(
             focusRequester = focusRequester,
-            onFocused = { isFocused = true },
+            onFocused = { isFocused = true; onFocused() },
             onBlurred = { isFocused = false },
             onSelect = onSelect,
         ),

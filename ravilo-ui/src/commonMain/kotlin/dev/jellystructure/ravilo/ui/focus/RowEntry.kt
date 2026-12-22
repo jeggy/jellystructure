@@ -23,8 +23,16 @@ import androidx.compose.ui.focus.focusRestorer
  *
  * [row] must be this row's own requester. [fromFirstTile] is read on each first entry; a row that keeps the column
  * against its neighbours answers `false` when the viewer comes from one of them (see [RowBand]).
+ *
+ * DEB-9984 (DEB-9895 FR-4) — [leftTile] is the tile this row was left on before the page was built again (a person or
+ * a title opened from it, and Back). The new page's restorer has nothing saved, so that tile is asked first; when it
+ * is not there to take the focus, the entry is a first entry.
  */
-fun Modifier.focusRestorerFromFirstTile(row: FocusRequester, fromFirstTile: () -> Boolean = { true }): Modifier =
+fun Modifier.focusRestorerFromFirstTile(
+    row: FocusRequester,
+    leftTile: () -> FocusRequester? = { null },
+    fromFirstTile: () -> Boolean = { true },
+): Modifier =
     this
         .focusRequester(row)
         // Outside the restorer, so this runs after it and sees its enter rule.
@@ -34,7 +42,10 @@ fun Modifier.focusRestorerFromFirstTile(row: FocusRequester, fromFirstTile: () -
                 val upOrDown = requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down
                 restore()
                 // The restorer does not say whether it restored; asking again is a no-op on the tile it just focused.
-                if (upOrDown && fromFirstTile() && !row.restoreFocusedChild()) row.requestFocus()
+                val left = if (upOrDown) leftTile() else null
+                if (upOrDown && (left != null || fromFirstTile()) && !row.restoreFocusedChild()) {
+                    if (left?.tryRequestFocus() != true && fromFirstTile()) row.requestFocus()
+                }
             }
         }
         .focusRestorer()

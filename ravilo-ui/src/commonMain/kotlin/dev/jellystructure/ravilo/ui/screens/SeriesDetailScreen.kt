@@ -44,6 +44,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -630,8 +631,25 @@ internal fun SeriesDetailLoaded(
     // DEB-5839 (FR-1) — a requester per cast face and related title, and the rails' own scroll, so Back lands on the one opened.
     val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
-    val castRowState = rememberLazyListState()
-    val relatedRowState = rememberLazyListState()
+    // DEB-9984 (DEB-9895 FR-4) — a page opened from this one and Back is the same visit, and this page is built again on
+    // that Back: each rail's left tile and scroll wait in the store, read here (after the take above) and written as
+    // the page goes away. A place whose tile the rail no longer holds is dropped, so that rail starts at its beginning.
+    val rowsBack = remember(detail.card.id) {
+        returnTarget?.rows()?.let { back ->
+            RowPlaces(back.cast?.takeIf { p -> detail.cast.any { it.id == p.tileId } }, back.related?.takeIf { p -> detail.related.any { it.id == p.tileId } })
+        }
+    }
+    val rowsLeft = remember(detail.card.id) { RowsLeft(rowsBack) }
+    val castRowState = rememberLazyListState(rowsBack?.cast?.scroll?.index ?: 0, rowsBack?.cast?.scroll?.offset ?: 0)
+    val relatedRowState = rememberLazyListState(rowsBack?.related?.scroll?.index ?: 0, rowsBack?.related?.scroll?.offset ?: 0)
+    DisposableEffect(returnTarget, rowsLeft) {
+        onDispose {
+            returnTarget?.leaveRows(rowsLeft.places(
+                ListScroll(castRowState.firstVisibleItemIndex, castRowState.firstVisibleItemScrollOffset),
+                ListScroll(relatedRowState.firstVisibleItemIndex, relatedRowState.firstVisibleItemScrollOffset),
+            ))
+        }
+    }
     // DEB-9895 (FR-1) — each rail's own requester: Up or Down into a rail not entered yet lands on its first tile.
     val castRowFR = remember { FocusRequester() }
     val relatedRowFR = remember { FocusRequester() }
@@ -1243,14 +1261,14 @@ internal fun SeriesDetailLoaded(
                     Spacer(Modifier.height(raviloRowHeadPadB))
                     val castShown = detail.cast.distinctPeople()
                     ArrowRow(
-                        modifier = Modifier.focusRestorerFromFirstTile(castRowFR).restsAboveTvBottomEdge(raviloTrackPadV),   // DEB-9891 (FR-R367-4)
+                        modifier = Modifier.focusRestorerFromFirstTile(castRowFR, leftTile = { rowsLeft.cast?.let { castFRs[it] } }).restsAboveTvBottomEdge(raviloTrackPadV),   // DEB-9891 (FR-R367-4)
                         state = castRowState,
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
                     ) {
                         items(castShown.size, key = { i -> castShown[i].id }, contentType = { "tile" }) { i ->
                             val person = castShown[i]
-                            CastCircle(person = person, focusRequester = castFRs[person.id], onSelect = onCastSelect?.let { { returnTarget?.remember(SeriesReturnFocus.Cast(selectedSeasonIdx, person.id, listScrollNow())); it(person, detail.card.title) } })
+                            CastCircle(person = person, focusRequester = castFRs[person.id], onFocused = { rowsLeft.cast = person.id }, onSelect = onCastSelect?.let { { returnTarget?.remember(SeriesReturnFocus.Cast(selectedSeasonIdx, person.id, listScrollNow())); it(person, detail.card.title) } })
                         }
                     }
                 }
@@ -1265,7 +1283,7 @@ internal fun SeriesDetailLoaded(
                         modifier = Modifier.padding(horizontal = raviloHPad))
                     Spacer(Modifier.height(raviloRowHeadPadB))
                     ArrowRow(
-                        modifier = Modifier.focusRestorerFromFirstTile(relatedRowFR).restsAboveTvBottomEdge(raviloTrackPadV),   // DEB-9891 (FR-R367-4)
+                        modifier = Modifier.focusRestorerFromFirstTile(relatedRowFR, leftTile = { rowsLeft.related?.let { relatedFRs[it] } }).restsAboveTvBottomEdge(raviloTrackPadV),   // DEB-9891 (FR-R367-4)
                         state = relatedRowState,
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
@@ -1281,6 +1299,7 @@ internal fun SeriesDetailLoaded(
                                 qualityBadge = card.qualityBadge,   // R325
                                 downloaded = dev.jellystructure.ravilo.ui.downloads.isDownloaded(card.id),   // DEB-4071 (FR-8)
                                 focusRequester = relatedFRs[card.id],
+                                onFocused = { rowsLeft.related = card.id },   // DEB-9984 (DEB-9895 FR-4)
                                 onSelect = { returnTarget?.remember(SeriesReturnFocus.Related(selectedSeasonIdx, card.id, listScrollNow())); onRelatedSelect(card) },
                             )
                         }

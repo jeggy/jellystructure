@@ -1,5 +1,8 @@
 package dev.jellystructure.ravilo.ui.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
@@ -60,12 +63,18 @@ class RowFirstTileEntryTest {
         cast = people, related = related, startOver = false, shuffle = false,
     )
 
+    /** The page as the app shows it: gone while another page is on top, built again from scratch when that page is
+     *  left, with the store's return target surviving in between. OK on a face opens the person's page. */
+    private var shown by mutableStateOf(true)
+    private fun leave() { shown = false; rule.waitForIdle() }
+    private fun comeBack() { shown = true; rule.waitForIdle() }
+
     private fun renderFilm(target: DetailReturnTarget = DetailReturnTarget()) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         rule.setContent {
-            MovieDetailLoaded(
+            if (shown) MovieDetailLoaded(
                 detail = film, overlay = emptyMap(), onBack = {}, onPlay = {}, onMarkPlayed = {}, onMarkFavorite = {},
-                onRelatedSelect = {}, onCastSelect = { _, _ -> }, onGenreSelect = null,
+                onRelatedSelect = {}, onCastSelect = { _, _ -> shown = false }, onGenreSelect = null,
                 displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null, onAnother = null,
                 returnTarget = target,
             )
@@ -73,13 +82,13 @@ class RowFirstTileEntryTest {
         rule.waitForIdle()
     }
 
-    private fun renderSeries() {
+    private fun renderSeries(target: SeriesReturnTarget = SeriesReturnTarget()) {
         dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         rule.setContent {
-            SeriesDetailLoaded(
+            if (shown) SeriesDetailLoaded(
                 wireDetail = series, overlay = mapOf("series" to CardPlayState()), onBack = {}, onPlay = {}, onMarkEpisode = { _, _ -> },
-                onMarkFavorite = {}, onRelatedSelect = {}, onCastSelect = { _, _ -> }, onGenreSelect = null,
-                displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null,
+                onMarkFavorite = {}, onRelatedSelect = {}, onCastSelect = { _, _ -> shown = false }, onGenreSelect = null,
+                displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null, returnTarget = target,
             )
         }
         rule.waitForIdle()
@@ -153,6 +162,95 @@ class RowFirstTileEntryTest {
         assertEquals("Title rel1", focusedTile())
         press(Key.DirectionUp)
         assertEquals("Person 3", focusedTile())
+    }
+
+    // ── FR-4 (DEB-9984) — a page opened from this one and Back is the same visit ────────────────────
+
+    /** DEB-9942's walk: the 4th face, the [title]th related title, Up to the face, OK on it, and Back from the person's page. */
+    private fun walkToATitleThenOpenTheFaceAndComeBack(title: Int) {
+        assertEquals("Person 1", downToARow())
+        press(Key.DirectionRight, 3)
+        press(Key.DirectionDown)
+        assertEquals("Title rel1", focusedTile())
+        press(Key.DirectionRight, title - 1)
+        assertEquals("Title rel$title", focusedTile())
+        press(Key.DirectionUp)
+        assertEquals("Person 4", focusedTile())
+        press(Key.Enter)
+        assertEquals(null, focusedTile())            // the person's page is on top
+        comeBack()
+        assertEquals("Person 4", focusedTile())      // DEB-5839 FR-1, unchanged
+    }
+
+    @Test fun `series — Back from a person, and Down from the face lands on the related title that was left`() {
+        renderSeries()
+        walkToATitleThenOpenTheFaceAndComeBack(title = 3)
+        press(Key.DirectionDown)
+        assertEquals("Title rel3", focusedTile())
+        press(Key.DirectionUp)
+        assertEquals("Person 4", focusedTile())
+    }
+
+    @Test fun `series — the title that was left is one the row had scrolled to, and Down still lands on it`() {
+        renderSeries()
+        walkToATitleThenOpenTheFaceAndComeBack(title = 10)
+        press(Key.DirectionDown)
+        assertEquals("Title rel10", focusedTile())
+    }
+
+    @Test fun `film — Back from a person, and Down from the face lands on the related title that was left`() {
+        renderFilm()
+        walkToATitleThenOpenTheFaceAndComeBack(title = 3)
+        press(Key.DirectionDown)
+        assertEquals("Title rel3", focusedTile())
+        press(Key.DirectionUp)
+        assertEquals("Person 4", focusedTile())
+    }
+
+    @Test fun `film — the title that was left is one the row had scrolled to, and Down still lands on it`() {
+        renderFilm()
+        walkToATitleThenOpenTheFaceAndComeBack(title = 10)
+        press(Key.DirectionDown)
+        assertEquals("Title rel10", focusedTile())
+    }
+
+    @Test fun `film — a second page opened without the rows being touched keeps both places`() {
+        renderFilm()
+        walkToATitleThenOpenTheFaceAndComeBack(title = 3)
+        press(Key.Enter)                             // the same face again, straight away
+        comeBack()
+        assertEquals("Person 4", focusedTile())
+        press(Key.DirectionDown)
+        assertEquals("Title rel3", focusedTile())
+    }
+
+    @Test fun `film — left with Back and opened again is a new visit, both rows are entered at the first tile`() {
+        val target = DetailReturnTarget()
+        renderFilm(target)
+        assertEquals("Person 1", downToARow())
+        press(Key.DirectionRight, 3)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight, 2)
+        assertEquals("Title rel3", focusedTile())
+        leave()                                      // Back: nothing was opened, so nothing is held to return to
+        comeBack()
+        assertEquals("Person 1", downToARow())
+        press(Key.DirectionDown)
+        assertEquals("Title rel1", focusedTile())
+    }
+
+    @Test fun `series — left with Back and opened again is a new visit, both rows are entered at the first tile`() {
+        renderSeries()
+        assertEquals("Person 1", downToARow())
+        press(Key.DirectionRight, 3)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight, 2)
+        assertEquals("Title rel3", focusedTile())
+        leave()
+        comeBack()
+        assertEquals("Person 1", downToARow())
+        press(Key.DirectionDown)
+        assertEquals("Title rel1", focusedTile())
     }
 
     // ── FR-3 — Coming Soon and the Request tab ─────────────────────────────────────────────────────

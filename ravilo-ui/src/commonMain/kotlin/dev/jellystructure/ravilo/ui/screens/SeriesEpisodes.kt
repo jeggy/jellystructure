@@ -165,6 +165,23 @@ internal fun moveOnReturnFocus(
 /** A LazyColumn's scroll: its first visible item and that item's offset. */
 internal data class ListScroll(val index: Int, val offset: Int)
 
+/** DEB-9984 (DEB-9895 FR-4) — where a row of a title page was left: the tile, and the row's own scroll. */
+internal data class RowPlace(val tileId: String, val scroll: ListScroll)
+
+/**
+ * DEB-9984 (DEB-9895 FR-4) — the cast row's and the related row's places. A page opened from a title page and Back is
+ * the same visit, and the page is built again on that Back, so the places wait in the store's return target.
+ */
+internal data class RowPlaces(val cast: RowPlace? = null, val related: RowPlace? = null)
+
+/** DEB-9984 — the tile each row was last on, as the page stands now; it starts from what a return brought back. */
+internal class RowsLeft(from: RowPlaces?) {
+    var cast: String? = from?.cast?.tileId
+    var related: String? = from?.related?.tileId
+    fun places(castScroll: ListScroll, relatedScroll: ListScroll) =
+        RowPlaces(cast?.let { RowPlace(it, castScroll) }, related?.let { RowPlace(it, relatedScroll) })
+}
+
 /**
  * R350 (FR-R350-2) — held by the page's store, which outlives the page (only the top of the navigation stack is
  * composed, so coming back from the player rebuilds the page). Written when a control starts playback, read once
@@ -172,13 +189,17 @@ internal data class ListScroll(val index: Int, val offset: Int)
  */
 class SeriesReturnTarget {
     private var target: SeriesReturnFocus? = null
+    private var rows: RowPlaces? = null
     internal fun remember(focus: SeriesReturnFocus) { target = focus }
-    /** The control to land on, once. Forgets it either way. */
-    internal fun take(): SeriesReturnFocus? = target.also { target = null }
+    /** The control to land on, once. Forgets it either way. With nothing to land on this is a new visit: the rows' places go too. */
+    internal fun take(): SeriesReturnFocus? = target.also { target = null; if (it == null) rows = null }
     /** R365 — what is held, without spending it. */
     internal fun peek(): SeriesReturnFocus? = target
     /** DEB-6771 — an arrival from a tile has nothing to return to: a target never read does not outlive it. */
-    internal fun clear() { target = null }
+    internal fun clear() { target = null; rows = null }
+    /** DEB-9984 (DEB-9895 FR-4) — written as the page goes away, read after [take] when it is built again. */
+    internal fun leaveRows(places: RowPlaces) { rows = places }
+    internal fun rows(): RowPlaces? = rows
 }
 
 /** DEB-5839 (FR-1) — the control the film or series page was left from for a cast face, a related title or a genre chip. */
@@ -196,13 +217,18 @@ internal sealed class DetailReturnFocus {
 class DetailReturnTarget {
     private var focus: DetailReturnFocus? = null
     private var scroll: ListScroll? = null
+    private var rows: RowPlaces? = null
     internal fun remember(focus: DetailReturnFocus, scroll: ListScroll) { this.focus = focus; this.scroll = scroll }
-    /** The control and the page's scroll, once. Forgets them either way. */
+    /** The control and the page's scroll, once. Forgets them either way. With nothing to land on this is a new visit: the rows' places go too. */
     internal fun take(): Pair<DetailReturnFocus, ListScroll>? {
         val f = focus; val sc = scroll
         focus = null; scroll = null
-        return if (f != null && sc != null) f to sc else null
+        if (f == null || sc == null) { rows = null; return null }
+        return f to sc
     }
     /** DEB-6771 — an arrival from a tile has nothing to return to: a target never read does not outlive it. */
-    internal fun clear() { focus = null; scroll = null }
+    internal fun clear() { focus = null; scroll = null; rows = null }
+    /** DEB-9984 (DEB-9895 FR-4) — written as the page goes away, read after [take] when it is built again. */
+    internal fun leaveRows(places: RowPlaces) { rows = places }
+    internal fun rows(): RowPlaces? = rows
 }
