@@ -15,11 +15,11 @@ import org.w3c.dom.HTMLElement
 internal object ScreenLane {
     /** Where the focused row's tiles start, from the top of the screen (Android TV's `EdgeBand.HOME`, 124 dp at scale 2). */
     const val LINE_PX = 248.0
-    /** The left gutter a rail moves a cut tile to: the body's inset. */
+    /**
+     * The gutter a rail keeps beside its focused tile, at the start and at the end (DEB-9862): the body's inset. A grown tile reaches
+     * at most 32 px past its resting edge (an episode card, 640 px at 1.10), so the gutter is room for the grow as well.
+     */
     const val GUTTER_PX = 96.0
-    const val FOCUS_SCALE = 1.10
-    /** DEB-5852 (FR-3): the ring is drawn inside the tile and grows with it, so only the grow itself is room; the glow may be cut at the rail's edge. */
-    private const val RING_PX = 0.0
     private const val TY = "data-ty"
     private const val TX = "data-tx"
 
@@ -87,17 +87,19 @@ internal object ScreenLane {
         trackOf(element)?.let { slide(element, it) }
     }
 
-    /** FR-41: a rail moves only when the new tile would be cut, to the gutter at the start and to just fully visible at the end. */
+    /**
+     * FR-41 (amended, DEB-9862): a rail moves only when the new tile would rest inside a gutter or past it, and then just far enough
+     * to leave the gutter beside it, at the start and at the end alike.
+     */
     fun slide(element: HTMLElement, track: HTMLElement) {
         val rail = track.parentElement as? HTMLElement ?: return
         val width = rail.clientWidth.toDouble()
         val left = (track.offsetLeft + element.offsetLeft).toDouble()
         val size = element.offsetWidth.toDouble()
         val now = committed(track, TX)
-        val reach = size * (FOCUS_SCALE - 1) / 2 + RING_PX
         val next = when {
             left + now < GUTTER_PX -> GUTTER_PX - left
-            left + now + size + reach > width -> width - reach - size - left
+            left + now + size > width - GUTTER_PX -> width - GUTTER_PX - size - left
             else -> now
         }
         move(track, TX, "X", next)

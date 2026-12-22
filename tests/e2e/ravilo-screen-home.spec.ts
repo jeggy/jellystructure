@@ -346,6 +346,10 @@ const layoutLeft = (page: Page, selector: string) => page.locator(selector).eval
   const rect = element.getBoundingClientRect();
   return rect.left + (rect.width - (element as HTMLElement).offsetWidth) / 2;
 });
+const layoutRight = (page: Page, selector: string) => page.locator(selector).evaluate(element => {
+  const rect = element.getBoundingClientRect();
+  return rect.right - (rect.width - (element as HTMLElement).offsetWidth) / 2;
+});
 const trackShift = (page: Page, row: number) => page.locator(`#home-row-${row}-tile-0`).evaluate(
   tile => new DOMMatrix(getComputedStyle(tile.parentElement!).transform).m41);
 async function onTheLine(page: Page, selector: string) {
@@ -405,19 +409,20 @@ test("Tizen the focused tile grows to 1.10 and the tile it left goes back (DEB-5
   expect(await page.locator("#home-row-0-tile-1").evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0.2s");
 });
 
-test("Tizen a rail moves only when the new tile would be cut: to the gutter at the start, just fully visible at the end (DEB-5487, FR-41)", async ({ page }) => {
+// DEB-9862 amended the end: the tile rests with the row's 96 px gutter on its right, as at the start, never against the screen's edge.
+test("Tizen a rail moves only when the new tile would rest in a gutter or past it, and keeps the 96 px gutter beside it at both ends (DEB-5487, FR-41; DEB-9862)", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });   // DEB-5852: the page the widget draws, where five tiles show
   await boot(page, wideFeed(2, 20));
   await page.keyboard.press("ArrowDown");
   const width = page.viewportSize()!.width;
-  // Tiles that are fully visible do not move the rail.
+  // Tiles that rest between the gutters do not move the rail.
   for (let i = 1; i <= 4; i++) {
     await page.keyboard.press("ArrowRight");
     await expect(page.locator(`#home-row-0-tile-${i}`)).toHaveClass(/focused/);
     await page.waitForTimeout(300);
     expect(await trackShift(page, 0)).toBe(0);
   }
-  // Right until a tile is cut at the end: the rail moves, and the grown tile with its ring ends fully on screen.
+  // Right until a tile would rest past the end gutter: the rail moves, and the tile rests with the gutter on its right.
   let tile = 4;
   while (await trackShift(page, 0) === 0 && tile < 19) {
     tile++;
@@ -430,9 +435,9 @@ test("Tizen a rail moves only when the new tile would be cut: to the gutter at t
     const rect = element.getBoundingClientRect();
     return { left: rect.left, right: rect.right };
   });
-  expect(box.right).toBeLessThanOrEqual(width);           // DEB-5852 FR-3: the ring is drawn inside the tile, so the grown tile is all it needs
-  expect(box.right).toBeGreaterThan(width - 20);          // and the rail moved no further than it had to
-  // Left onto a tile that is fully visible: the rail stays where it is.
+  expect(await layoutRight(page, `#home-row-0-tile-${tile}`)).toBeCloseTo(width - 96, 0);   // the rail moved to the gutter and no further
+  expect(box.right).toBeLessThan(width - 64);             // DEB-5852 FR-3: the ring is drawn inside the tile, and the grown tile stays inside the gutter
+  // Left onto a tile that rests between the gutters: the rail stays where it is.
   const shifted = await trackShift(page, 0);
   tile--;
   await page.keyboard.press("ArrowLeft");
@@ -450,6 +455,24 @@ test("Tizen a rail moves only when the new tile would be cut: to the gutter at t
   }
   expect(moved).toBe(true);
   expect(await layoutLeft(page, `#home-row-0-tile-${tile}`)).toBeCloseTo(96, 0);
+});
+
+// DEB-9862 (FR-41 amended) — QA's walk on the lab emulator: the tile at the end of a row was drawn against the right edge of the screen.
+test("Tizen the last tile of a row rests with the row's 96 px gutter on its right, as its first tile does on its left (DEB-9862, FR-41)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await boot(page, wideFeed(2, 20));
+  await page.keyboard.press("ArrowDown");
+  expect(await layoutLeft(page, "#home-row-0-tile-0")).toBeCloseTo(96, 0);
+  for (let tile = 1; tile <= 19; tile++) {
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(`#home-row-0-tile-${tile}`)).toHaveClass(/focused/);
+  }
+  await expect.poll(() => layoutRight(page, "#home-row-0-tile-19"), { timeout: 4000 }).toBeCloseTo(1920 - 96, 0);
+  // The grown tile is drawn inside the gutter, clear of the edge a set's overscan cuts.
+  await expect(page.locator("#home-row-0-tile-19")).toHaveCSS("transform", "matrix(1.1, 0, 0, 1.1, 0, 0)");
+  expect(await page.locator("#home-row-0-tile-19").evaluate(element => element.getBoundingClientRect().right)).toBeLessThan(1920 - 64);
+  // The row under it did not move: each rail rests by its own focus.
+  expect(await trackShift(page, 1)).toBe(0);
 });
 
 // DEB-5852 (FR-1) — every shell length is Android TV's dp at 2 px per dp, on the 1920 x 1080 page.
@@ -938,6 +961,20 @@ test.describe("Tizen a row's See all and its grid (DEB-5685 FR-55)", () => {
     await expect.poll(() => page.locator("#home-row-0-see-all").evaluate(el => getComputedStyle(el).transform)).toMatch(/matrix\(1\.1/);
     await page.keyboard.press("ArrowLeft");
     await expect(page.locator("#home-row-0-tile-8")).toHaveClass(/focused/);
+  });
+
+  // DEB-9862 (FR-41 amended) — the report's tile: See all came to rest with its right edge at 1920 of 1920 px.
+  test("See all rests with the row's 96 px gutter on its right, never against the screen's edge (DEB-9862, FR-41)", async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await open(page, [shelf("a", 9)]);
+    await toEnd(page, 0, 9);
+    const right = () => page.locator("#home-row-0-see-all").evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return { drawn: rect.right, layout: rect.right - (rect.width - (el as HTMLElement).offsetWidth) / 2 };
+    });
+    await expect.poll(async () => (await right()).layout, { timeout: 4000 }).toBeCloseTo(1920 - 96, 0);
+    await expect.poll(() => page.locator("#home-row-0-see-all").evaluate(el => getComputedStyle(el).transform)).toBe("matrix(1.1, 0, 0, 1.1, 0, 0)");
+    expect((await right()).drawn).toBeLessThan(1920 - 64);
   });
 
   test("OK posts the seeded browse with the row's seed and draws the row's title, the count and the whole list; Back lands on the tile", async ({ page }) => {

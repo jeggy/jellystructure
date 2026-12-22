@@ -1174,6 +1174,35 @@ test.describe("DEB-6551 FR-53 — the toggle row and the tile row are one", () =
     expect((await left(page, "detail-ep-toggle-2")) - (await left(page, "detail-ep-2"))).toBe(0);
   });
 
+  // DEB-9862 (FR-41 amended) — QA's walk on the lab emulator: the focused third episode card sat flush with the right edge of the screen.
+  test("an episode card past the end rests with the row's 96 px gutter on its right, its toggle under it, and the season's last card too (DEB-9862, FR-41)", async ({ page }) => {
+    await boot(page, { series: wide(), playstate: { sr1: state() } });
+    await openPage(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator("#detail-ep-0")).toHaveClass(/focused/);
+    /** Where the element is drawn, and where it rests with a focused card's grow undone. */
+    const right = (id: string) => page.locator(`#${id}`).evaluate((e) => {
+      const rect = e.getBoundingClientRect();
+      return { drawn: rect.right, layout: rect.right - (rect.width - (e as HTMLElement).offsetWidth) / 2 };
+    });
+    await settled(page);
+    expect(await left(page, "detail-ep-toggle-0")).toBe(96);   // the margin the row starts with
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#detail-ep-2")).toHaveClass(/focused/);
+    await settled(page);
+    const third = await right("detail-ep-2");
+    expect(third.layout).toBeCloseTo(1920 - 96, 0);
+    expect(third.drawn).toBeLessThanOrEqual(1920 - 96 + 32 + 0.5);   // 640 px at 1.10 reaches 32 px into the gutter, and no further
+    expect((await right("detail-ep-toggle-2")).layout).toBeCloseTo(1920 - 96, 0);
+    for (let n = 3; n <= 19; n++) await page.keyboard.press("ArrowRight");
+    await expect(page.locator("#detail-ep-19")).toHaveClass(/focused/);
+    await settled(page);
+    expect((await right("detail-ep-19")).layout).toBeCloseTo(1920 - 96, 0);
+    expect((await right("detail-ep-toggle-19")).layout).toBeCloseTo(1920 - 96, 0);
+  });
+
   test("Up from the toggle of the last tile focuses that tile, not the one that happens to be above its place on the screen", async ({ page }) => {
     await boot(page, { series: wide(), playstate: { sr1: state() } });
     await toToggle(page);

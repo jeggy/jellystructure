@@ -2734,3 +2734,46 @@ its Back to nobody. Android TV pushes the picker over the page (`push(Dest.Profi
   start keeps its Back.
 - **QA** on the lab emulator, because CI's Chromium is not the TV's engine and the remote's Back is `XF86Back`: the
   report's walk, and the walk through *Add user*.
+
+## Amendment 2026-12-22 (DEB-9862) — a rail keeps its gutter beside the focused tile at the end too
+
+QA on the lab emulator (DEB-9830) went Right to the end of a Home row. The *See all* tile came to rest with its grown
+right edge at 1920 of 1920 px. On a series' page the focused third episode card sat flush with the right edge of the
+screen. Both are what FR-41 asked for: *"A tile cut at the end moves just far enough to be fully visible, including its
+grown size and its ring."* A row starts 96 px in from the left edge, and nothing kept that margin on the right. A set
+that overscans cuts the tile's edge and its ring.
+
+**FR-41, amended · The focused tile keeps the row's gutter on both sides.** This replaces FR-41's first group of
+bullets, *A rail moves only when the newly focused tile would be cut off*. The rest of FR-41 stays.
+
+- **The gutter** is the margin a row's first tile starts with: 96 px, Android TV's `screenPadH` (48 dp) at 2 px per dp.
+  FR-41's *72 px* predates DEB-5852's sizes.
+- **A rail moves only when the newly focused tile would rest inside a gutter or past it.**
+  - At the start, the tile's left edge comes to rest 96 px from the left edge of the screen, as before.
+  - At the end, the tile's right edge comes to rest 96 px from the right edge of the screen. This is for every tile the
+    move would have left nearer the edge, not only the row's last one: a tile in the middle of a row, a row's last
+    tile, and *See all*.
+  - A tile that rests between the two gutters does not move the rail.
+  - The move itself is unchanged: one `translateX` transition of 220 ms on `EASE`, and nothing scrolls natively.
+- **The edges are the tile's resting edges,** before it grows. A grown tile reaches at most 32 px past them (an episode
+  card, 640 px at 1.10), so it stays inside the gutter. FR-41's *No grown tile is clipped* holds with no allowance of
+  its own.
+- **Which rails:** every rail that slides under FR-41. These are Home's channel buttons, the rows of Home and of a
+  collection's page, and on a title's page the episodes, the toggles under them (they follow their tiles, FR-53), the
+  cast and *More like this*.
+- **Not changed:**
+  - The player's episode rail (FR-54) never puts the focused card past the third column, 560 px from the edge.
+  - A grid is not a rail (FR-66).
+  - Android TV. `ContentRow`'s bring-into-view spec reveals a tile cut at the end at the row's edge, and this amendment
+    does not touch it. Whether Android TV should keep the gutter too is its own question.
+- **No wire change and no new string.**
+- **Tests.** Playwright at 1920 × 1080:
+  - `ravilo-screen-home.spec.ts`: Right along a row of 20. A tile between the gutters leaves the rail where it is. The
+    first tile past the end gutter rests with its right edge at 1824 px, and so does the row's last tile. Left to a
+    tile cut at the start rests it at 96 px. A row's *See all* rests at 1824 px, and its grown box ends inside the
+    gutter.
+  - `ravilo-screen-detail.spec.ts`: on a series' page the third episode card rests at 1824 px with its toggle under
+    it, and so does the season's last card.
+- **QA** on the lab emulator, because CI's Chromium is not the TV's engine: the report's two walks (Home to a row's
+  *See all*, and a series' episodes), and the cast row of a title with more than eight faces. The emulator does not
+  overscan, so the check is the margin on the screenshot, not a cut edge.
