@@ -156,7 +156,7 @@ focus from the page.
 | Piece | FRs | Can start | Row |
 |---|---|---|---|
 | **A · behaviour** | FR-1 to FR-7 | at once | DEB-10063 |
-| **B · the resting face** | FR-8, FR-9 | after the owner's pick on the design round, DEB-10064, and after piece A | filed with the amendment for the picked direction |
+| **B · the resting face** | FR-8, FR-9 | after the owner's pick on the design round, DEB-10064 (*B · Caption*, see the amendment below), and after piece A | DEB-10079 |
 
 **Where piece A probably lands:**
 
@@ -221,3 +221,70 @@ face is a later slice, proposed from that result.
 
 None for the build. The two timings are the owner's defaults and are noted above. He may move either one after living
 with it, by an amendment.
+
+## Amendment 2026-12-22 (owner, DEB-10064): the resting face is *B · Caption*, with the date line
+
+The owner answered Rannvá's round in the Decisions tab at 08:06Z. He picked **B · Caption** over the recommended
+*A · Gallery*, and kept the date line. A fixed-corner clock was not offered, because it breaks FR-9's OLED rule, so the
+round's `04-clock-corner` frame is drawn for comparison and is **not** built.
+
+**The frames to build from** are in `design/incoming/2026-12-22-tv-rests/`: `TV Rests - Directions.html` and
+`png/tv-rests-b-01-first.png`, `-b-02-mid`, `-b-03-fallback` and `-b-05-clock-drift`. Their measures are in
+`tr-round.css` (`.dB`, `.clk`, `.hint`, `.sc-none`) and `frames.html` (`function B`). The stage is 1920 × 1080 at 1 dp =
+2 px, so every measure below is the drawing's pixel value halved. Where this text and the drawing differ, this text wins.
+
+**FR-9, made concrete.** Every bullet of FR-9 stands. This adds the look.
+
+- **The picture.** The backdrop fills the screen at full brightness (`ContentScale.Crop`), in FR-9's order: the heroes,
+  then the cards in Home's rows. Each holds for **20 s** with a slow push-in, scaling 1.00 → 1.08 over the hold, then
+  **cross-fades over 3 s** to the next. The next picture is loaded before its fade starts. A title with no
+  `backdrop_url`, or one whose backdrop fails to load, is skipped and never shown as a gap. A poster is never stretched
+  to fill the screen. After the last picture the order starts again.
+- **The floor.** A gradient over the bottom 46 % of the screen, from `#0A0C13` at 86 % alpha at the bottom edge, through
+  50 % at 46 % of its height, to clear at its top. It is drawn on every picture and in the fallback.
+- **The caption,** bottom-left, its bottom edge **64 dp** above the screen's and its left **72 dp** in from the screen's:
+  - **The title:** the hero's logo where the hero has one, through `TitleLogoOrText` (R130), which already falls back to
+    the name when the logo is missing or the proxy 404s. The logo is kept whole and is at most 52 dp tall. A row card
+    carries no logo, so it shows the name. The name is `SpaceGrotesk` Bold, 48 sp, line height 52 sp, ink `#F3F4FB` at
+    90 %, on one line, ellipsised. The caption is at most 560 dp wide, logo included, so it stays clear of the clock
+    (the screen is 960 dp across).
+  - **Under it, 6 dp lower:** the kind and the year, in `Sora` 14 sp, line height 18 sp, ink at 66 %. The kind is the
+    existing `browse.type.movie` / `browse.type.series`, so en reads *Movie · 2021*. The round drew it as *Film*. With no
+    year the line is the kind alone, and no new string is added.
+  - The caption changes with its picture and cross-fades with it over the same 3 s.
+- **The clock,** bottom-right on the caption's baseline, its right edge **72 dp** in, right-aligned:
+  - The time is in `Sora` Light (300), 32 sp, line height 38 sp, ink at 84 %, with tabular figures, in the TV's own
+    12-hour or 24-hour setting (FR-9).
+  - **The date line, kept by the owner,** is under the time in `Sora` 13 sp, line height 18 sp, ink at 62 %. It is the
+    weekday, the day and the month in the app's language (`rest.date` below), with no year.
+- **No artwork** (FR-9's sign-in page, a Home that has not loaded, or every image failing): there is no caption. The
+  clock block is centred across the screen at the same 64 dp from the bottom, with its text centred. The ground is the
+  skin's own background (`--bg`), with two large soft colour pools moving slowly across it: violet `rgba(123,110,240,.20)`
+  around 30 % / 35 % and blue `rgba(63,182,245,.14)` around 75 % / 70 %, as `.sc-none` draws them. The floor is still
+  drawn. There is no error text.
+- **The drift, for FR-9's OLED rule.** The caption and the clock move together as one band, on a smooth closed path
+  over **20 minutes**, at most **±24 dp** across and **±16 dp** up and down from their rest positions. That keeps the
+  band at least 48 dp from every edge, the TV's own gutter, and never into overscan. The speed never exceeds 1 px per
+  2 s. The no-artwork clock drifts on the same path. Nothing else on the face stands still: the picture moves all the
+  time.
+- **The hint.** For the first **5 s** of a rest only, a pill reads `rest.hint` (*"Any button takes you back"*) and then
+  fades out over 1 s. It is centred across the screen with its bottom edge 36 dp above the screen's, 28 dp tall with a
+  14 dp radius, `#06080E` at 62 % behind ink at 86 %, 12 sp, with an outlined circle 15 dp across (1 dp, ink at 70 %)
+  before the words, a 7 dp gap and 13 dp padding at the sides.
+- **The face draws nothing else:** no focus ring, no buttons and no progress.
+
+**New strings** (drafts from the round; the Faroese wants a native reader before it ships):
+
+| Key | en | da | fo |
+|---|---|---|---|
+| `rest.hint` | Any button takes you back | Tryk på en knap for at komme tilbage | Trýst á ein knøtt fyri at koma aftur |
+| `rest.date` | `EEEE d MMMM`, *Tuesday 22 December* | `EEEE d. MMMM`, *tirsdag 22. december* | `EEEE d. MMMM`, *týsdagur 22. desember* |
+
+**Acceptance, added for piece B,** on the TV, after acceptance items 7 to 10:
+
+11. A hero with a logo shows the logo as its caption. A row card's backdrop shows its name. Both show the kind and the
+    year under them, and the clock with the date line sits on the right on the same baseline.
+12. The hint shows at the start of a rest and is gone 6 s later.
+13. A title longer than the caption's width is cut with an ellipsis and never touches the clock.
+14. Compare two screenshots 10 minutes apart: the caption band has moved, and by no more than 24 dp across or 16 dp up
+    and down from where it rests.
