@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,6 +38,7 @@ import dev.jellystructure.shared.tv.SeriesDetail
 import org.junit.Rule
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -767,5 +769,21 @@ class SeriesDetailFocusTest {
         rule.onNodeWithTag(TitleTabsTags.COMING, useUnmergedTree = true).assertExists()
         press(Key.DirectionRight)
         focusedInside(SeriesDetailTags.card("s2e3"))   // it is not a stop
+    }
+
+    // DEB-10241 (FR-3) — a finished series' status line ends with the next airing's date whole. Robolectric's text metrics cannot wrap a
+    // line, so what is held is the shape that keeps it whole: the date is a text of its own that does not wrap, and the episode's title
+    // (the part that gives way, with an ellipsis) is another.
+    @Test fun `DEB-10241 FR-3 — a finished series' status line draws the date apart from the episode's title`() {
+        val base = series(2, 3, shuffle = false)
+        val d = base.copy(nextAiring = dev.jellystructure.shared.tv.NextAiring(season = 3, episode = 1, title = "The Return", airDate = "2027-01-03"))
+        render(d, watched(d, upToSeason = 2))
+        val inStatus = hasAnyAncestor(hasTestTag(TitleTabsTags.STATUS))
+        val title = rule.onNode(hasText("The Return", substring = true) and inStatus, useUnmergedTree = true).fetchSemanticsNode()
+        val date = rule.onNode(hasText("Jan", substring = true) and inStatus, useUnmergedTree = true).fetchSemanticsNode()
+        assertTrue(title.id != date.id, "the date and the episode's title are one text")
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        date.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        assertTrue(!results.single().layoutInput.softWrap, "the date may wrap")
     }
 }

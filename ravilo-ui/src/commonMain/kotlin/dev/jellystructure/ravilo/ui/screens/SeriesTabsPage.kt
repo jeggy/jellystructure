@@ -41,6 +41,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -373,15 +374,17 @@ internal fun SeriesTabsLoaded(
                         FinishedHint(counted.size, Modifier)
                         detail.nextAiring?.let { na ->
                             Text("·", color = colors.textSecondary, fontSize = 15.sp)
+                            // DEB-10241 — the episode's title gives way (an ellipsis); the date is one unbreakable piece, so a narrow line
+                            // never drops its last word ("Ons 23. Dec" read "Ons 23.").
                             Text(
                                 buildString {
                                     append(str("sonarr.next_ep"))
                                     append(" · ").append(dev.jellystructure.shared.tv.episodeCode(na.season, na.episode))
                                     if (!na.title.isNullOrBlank()) append(" · ").append(na.title)
-                                    append(" · ").append(nextAiringText(na.airDate, lang))
                                 },
-                                color = colors.textSecondary, fontSize = 15.sp, maxLines = 1,
+                                color = colors.textSecondary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                             )
+                            Text("· " + nextAiringText(na.airDate, lang), color = colors.textSecondary, fontSize = 15.sp, maxLines = 1, softWrap = false)
                         }
                     } else NewestFirstPills(newestState(detail, overlay))
                 }

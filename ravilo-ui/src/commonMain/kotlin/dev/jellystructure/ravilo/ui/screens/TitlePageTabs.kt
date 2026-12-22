@@ -141,6 +141,7 @@ internal object TitleTabsTags {
     const val DETAILS = "title-details"
     const val SYNOPSIS_FULL = "title-synopsis-full"
     const val STATUS = "title-status"
+    const val BELOW = "title-below"   // the page-coloured column under the hero: tabs and the open tab
     const val COMING = "title-coming-card"
     const val BAND = "title-folded-band"
     fun cast(personId: String) = "title-cast-$personId"
@@ -189,6 +190,7 @@ internal fun TitleTabsPage(
     BoxWithConstraints(
         Modifier.fillMaxSize().background(colors.background).onGloballyPositioned { anchor.origin = it.positionInWindow() },
     ) {
+        val screenHeight = maxHeight
         val heroHeight = (maxHeight - HERO_PEEK).coerceAtLeast(240.dp)
         val foldPx = with(density) { (heroHeight + FADE_IN - FOLDED_TOP).toPx() }   // the tab row comes to rest at FOLDED_TOP
         val backdrop: @Composable BoxScope.() -> Unit = {
@@ -215,8 +217,9 @@ internal fun TitleTabsPage(
                 Box(Modifier.fillMaxWidth().height(heroHeight).graphicsLayer { alpha = 1f - progress }, contentAlignment = Alignment.BottomStart) { hero() }
                 // The page's own colour rises under the tab row; below it the page is solid (FR-12: every scrim is the page's background).
                 Box(Modifier.fillMaxWidth().height(FADE_IN).background(Brush.verticalGradient(listOf(Color.Transparent, colors.background))))
+                // DEB-10241 (FR-12): a short tab must not end the page's colour above the screen's foot, so the backdrop shows below it.
                 Column(
-                    Modifier.fillMaxWidth().background(colors.background)
+                    Modifier.fillMaxWidth().heightIn(min = screenHeight).background(colors.background).testTag(TitleTabsTags.BELOW)
                         .onFocusChanged { folded = it.hasFocus }.focusGroup(),
                 ) { below() }
             }

@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.isTvPlatform
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.shared.tv.TvImdbRating
@@ -89,7 +91,8 @@ fun ImdbChip(rating: TvImdbRating?, modifier: Modifier = Modifier, openable: Boo
         ) {
             StarGlyph(IMDB_INK, 11.dp)   // R315 — drawn, not typed
             Text(
-                " IMDb", color = IMDB_INK, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, fontFamily = sora,
+                " IMDb", color = IMDB_INK, fontWeight = FontWeight.ExtraBold, fontFamily = sora,
+                fontSize = if (LocalLayoutFamily.current == LayoutFamily.TV) 11.sp else 10.sp,   // DEB-10241 (DEB-9839 FR-12): 22 px on the TV stage
             )
         }
         Text(

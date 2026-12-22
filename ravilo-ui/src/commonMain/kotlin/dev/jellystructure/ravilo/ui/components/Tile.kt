@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import dev.jellystructure.ravilo.ui.downloads.DownloadedMark
@@ -511,6 +513,8 @@ private fun CornerBadgeContent(
     colors: RaviloColors,
     sora: FontFamily,
 ) {
+    // DEB-10241 (DEB-9839 FR-12) — on the TV's 2x stage 10 sp is 20 px; the title page's tiles keep the 22 px floor.
+    val badgeSp = if (LocalLayoutFamily.current == LayoutFamily.TV) 11.sp else 10.sp
     when (badge) {
         null -> {}
         // R142: watched ✓.
@@ -524,14 +528,14 @@ private fun CornerBadgeContent(
         CornerBadge.NEW -> Box(
             modifier = modifier.background(colors.accentGradient, RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
         ) {
-            Text(text = str("tile.badge_new"), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = str("tile.badge_new"), color = Color.White, fontSize = badgeSp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // R113: season/episode badge — small dark pill over the image for TV shows in Continue Watching.
         // Neutral translucent black so it reads on any backdrop.
         CornerBadge.EPISODE -> Box(
             modifier = modifier.background(episodeBadgeColor, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
-            Text(text = episodeBadge.orEmpty(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = episodeBadge.orEmpty(), color = Color.White, fontSize = badgeSp, fontWeight = FontWeight.Bold, fontFamily = sora, letterSpacing = 0.3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // R149: "Soon • SxxExx" badge. Solid accent background so it reads on any poster.
         CornerBadge.UPCOMING -> Row(
@@ -540,7 +544,7 @@ private fun CornerBadgeContent(
         ) {
             Box(modifier = Modifier.size(5.dp).background(Color.White, CircleShape))
             Spacer(Modifier.width(4.dp))
-            Text(text = upcomingBadgeText(upcomingLabel.orEmpty(), upcomingAirUtc), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = upcomingBadgeText(upcomingLabel.orEmpty(), upcomingAirUtc), color = Color.White, fontSize = badgeSp, fontWeight = FontWeight.Bold, fontFamily = sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
