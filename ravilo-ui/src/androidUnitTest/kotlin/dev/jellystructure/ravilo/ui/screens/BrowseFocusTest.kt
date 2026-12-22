@@ -527,4 +527,78 @@ class BrowseFocusTest {
         focusedWith("Genre (Drama)")
         assertEquals(gutterPx, focusedSpan().start, 1f)
     }
+
+    // ── DEB-10025 (FR-R362-7) — OK on Reset filters takes the control away; the ring stays on the page ──
+
+    private fun applyDrama() {
+        press(Key.DirectionUp)                        // Genre
+        press(Key.Enter)                              // its popover, first row (Comedy)
+        press(Key.DirectionDown)                      // Drama
+        press(Key.Enter)                              // tick Drama
+        press(Key.Back)                               // close: focus back on the chip
+        focusedWith("Genre (Drama)")
+    }
+
+    private fun rightToReset() {
+        var presses = 0
+        while (!focusedHas("Reset filters")) {
+            check(presses++ < 12) { "Right never reached Reset filters" }
+            press(Key.DirectionRight)
+        }
+        inFacetBar()
+    }
+
+    private fun shows(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun assertResetLeftTheRingOnTheChipBeforeIt() {
+        assertTrue(shows("60 titles"), "the filter is cleared")
+        assertTrue(!shows("Reset filters"), "Reset filters has left the row")
+        inFacetBar()                                  // not Home in the app bar
+        focusedWith("Cast or crew")                   // the chip that was before Reset
+        focusedNode().assertIsDisplayed()
+    }
+
+    @Test fun `DEB-10025 — OK on Reset filters in the row leaves the ring on the chip before it`() {
+        render()
+        applyDrama()
+        rightToReset()
+        press(Key.Enter)
+        assertResetLeftTheRingOnTheChipBeforeIt()
+        press(Key.DirectionUp); press(Key.DirectionDown)   // the row remembers that chip (FR-R362-1), not the one that is gone
+        focusedWith("Cast or crew")
+        press(Key.DirectionRight)
+        focusedWith("Sort")
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w440dp-h540dp")
+    fun `DEB-10025 — with the strip scrolled to its end, the chip the ring moves to rests between the gutters`() {
+        render()
+        applyDrama()
+        rightToReset()
+        assertTrue(stripScroll() != (0 to 0), "the strip has scrolled to reach Reset")
+        press(Key.Enter)
+        assertResetLeftTheRingOnTheChipBeforeIt()
+        val chip = focusedSpan()
+        assertTrue(chip.start >= gutterPx - 0.5f, "the chip starts at or after the left gutter, was ${chip.start}")
+        assertEquals(rightGutter(), chip.endInclusive, 1f)   // the last chip, raviloHPad before Sort (FR-RV-BROWSE1-4a)
+    }
+
+    @Test fun `DEB-10025 — OK on the empty grid's Reset filters leaves the ring on the first title`() {
+        render()
+        press(Key.DirectionUp)                        // Genre
+        // Two facets that no card has together (Drama is the even cards, person 2 an odd one): the grid answers empty.
+        rule.runOnIdle { store.genre = setOf("Drama"); store.people = setOf("2") }
+        rule.waitUntil(5_000) { shows("No titles match these filters.") }
+        rule.waitForIdle()
+        press(Key.DirectionDown)                      // the empty grid's own button (DEB-5837 FR-5)
+        focusedExactly("Reset filters")
+        rule.onNode(isFocused() and androidx.compose.ui.test.hasAnyAncestor(hasTestTag(SEEDED_FACET_BAR_TAG)), useUnmergedTree = true).assertDoesNotExist()
+        press(Key.Enter)
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        assertTrue(shows("60 titles"), "the filter is cleared")
+        focusedExactly("Stand-in 1")
+        press(Key.DirectionUp)                        // and the page is walked from there as on arrival
+        inFacetBar()
+    }
 }

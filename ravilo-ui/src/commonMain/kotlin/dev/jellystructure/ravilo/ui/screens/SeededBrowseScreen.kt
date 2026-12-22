@@ -798,7 +798,12 @@ fun SeededBrowseScreen(
                             onRestoreResolved = { store.focusItemKey = null },
                             // An empty grid on return: the facet bar (the grid's own empty state shows), else the bar.
                             onEmpty = { requestFocusRetrying(scope, if (store.hasActiveFilters) emptyResetFR else if (showFacetBar) firstFacetFR else navBarFR) },
-                            emptyAction = if (store.hasActiveFilters) EmptyAction(str("browse.reset_filters"), emptyResetFR) { store.resetFilters() } else null,
+                            emptyAction = if (store.hasActiveFilters) EmptyAction(str("browse.reset_filters"), emptyResetFR) {
+                                store.resetFilters()
+                                // DEB-10025 (FR-R362-7) — the button goes with the filter, and focus left to that is the app
+                                // bar's first tab's: the first title takes it as on arrival, else the filter row.
+                                if (!handsetLayout) scope.launch { if (!firstCellFR.requestFocusAwaiting()) focusFacetBar() }
+                            } else null,
                             onItemSelect = { card ->
                                 store.focusItemKey = card.id
                                 store.focusItemIndex = filtered.indexOfFirst { it.card.id == card.id }.coerceAtLeast(0)
@@ -942,6 +947,17 @@ internal fun FacetBar(
     // The chip whose ring is drawn, by its item key: never faded, wherever the strip is (mid-scroll, or moved by the wheel).
     val focusDrawn = LocalFocusVisible.current
     var ringedChip by remember { mutableStateOf<String?>(null) }
+    // DEB-10025 (FR-R362-7) — Reset takes itself out of the row, and focus left to that is the app bar's first tab's.
+    // The ring goes to the chip before Reset first (Sort if that chip cannot take it), then the filters are cleared.
+    // Not on a handset, where nothing is selected by focus (FR-R267-6).
+    val scope = rememberCoroutineScope()
+    val handset = LocalHandset.current
+    val resetFromRow: () -> Unit = {
+        if (handset) store.resetFilters() else scope.launch {
+            scrollThenFocus(store.facetBarState, facets.lastIndex, facetChipFRs.getValue(facets.last())) { sortChipFR.tryRequestFocus() }
+            store.resetFilters()
+        }
+    }
     val unfaded = {
         val info = store.facetBarState.layoutInfo
         info.visibleItemsInfo.firstOrNull { focusDrawn && it.key == ringedChip }?.let { chip ->
@@ -1014,7 +1030,7 @@ internal fun FacetBar(
                     Modifier
                         .background(chipIdle, chipShape)
                         .focusRing(focused, chipShape, colors.focusRing, 2.dp)
-                        .dpadFocusable(focusRequester = resetChipFR, onFocused = { focused = true; ringedChip = "reset"; store.lastChipKey = "reset" }, onBlurred = { focused = false; if (ringedChip == "reset") ringedChip = null }, onSelect = { store.resetFilters() }, onUp = onBarUp, onDown = onBarDown)
+                        .dpadFocusable(focusRequester = resetChipFR, onFocused = { focused = true; ringedChip = "reset"; store.lastChipKey = "reset" }, onBlurred = { focused = false; if (ringedChip == "reset") ringedChip = null }, onSelect = resetFromRow, onUp = onBarUp, onDown = onBarDown)
                         .padding(chipPad),
                     contentAlignment = Alignment.Center,
                 ) {
