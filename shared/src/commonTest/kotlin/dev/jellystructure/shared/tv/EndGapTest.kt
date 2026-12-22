@@ -77,7 +77,7 @@ class EndGapTest {
 
     // The reports are 200 ms apart and a queue is about that long: the place they stand still at is in one report, or in none.
     @Test
-    fun `reports that stop one buffer short of the stream's end read the same in every play, whether a report showed the stop or not`() {
+    fun `reports that stop one buffer short of the stream's end read the same in every play - whether a report showed the stop or not`() {
         var shown = 0
         var notShown = 0
         for (seed in 1..60) {
@@ -92,7 +92,7 @@ class EndGapTest {
     }
 
     @Test
-    fun `a FINISHED that says no end is read from where the reports stood still, and not at all when none did`() {
+    fun `a FINISHED that says no end is read from where the reports stood still - and not at all when none did`() {
         var read = 0
         for (seed in 1..60) {
             val s = Speaker(seed)
@@ -111,7 +111,7 @@ class EndGapTest {
     }
 
     @Test
-    fun `the position at the end is the line's, at the clock's rate`() {
+    fun `the position at the end is the line's - at the clock's rate`() {
         val s = Speaker(seed = 4, rate = 1.0002)
         val r = assertIs<EndGapReader.End.Gap>(s.playOut(queue = 180.0))
         assertEquals(180.0, r.gapMs, 5.0)
@@ -127,7 +127,7 @@ class EndGapTest {
     }
 
     @Test
-    fun `a seek, a pause or a stall in the stream's last 2 s leaves nothing to read, and one before that does not matter`() {
+    fun `a seek or a pause or a stall in the stream's last 2 s leaves nothing to read - and one before that does not matter`() {
         for (state in listOf(SyncState.SEEKED, SyncState.PAUSED, SyncState.BUFFERING)) {
             for ((before, reads) in listOf(1_500.0 to false, 4_000.0 to true)) {
                 val s = Speaker(seed = 3)
@@ -171,7 +171,7 @@ class EndGapTest {
     }
 
     @Test
-    fun `one report behind the line with the next one on it again is a late report, not a stop`() {
+    fun `one report behind the line with the next one on it again is a late report - not a stop`() {
         val s = Speaker(seed = 7)
         val told = s.timeOf(END) + 200.0
         val next = s.play(told - 30_000.0, told - 1_000.0)
