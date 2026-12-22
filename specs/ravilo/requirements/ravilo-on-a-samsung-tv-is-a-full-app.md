@@ -2813,3 +2813,44 @@ told the server. Android TV, the phone and the web app draw `uiLanguage` itself,
   server-side language is Danish; the app on *Follow the TV* (English) lists a title's genres in English; *Dansk* in
   Settings turns them Danish on the page under it; a person's biography follows the same way. Android TV as the
   control: its genres follow the app's language as before.
+
+## Amendment 2026-12-22 (DEB-9857) — a press costs what is near focus, not what Home holds
+
+QA on the lab emulator (DEB-9830) timed a press of the D-pad to the ring having moved: 130–300 ms in Home's poster
+rows and 220–330 ms in the bar while Home was shown, against 23–39 ms in the Movies grid, 4–11 ms in Settings and
+about 4 ms in the same bar over a grid. Home was the only page that answered slower than the hand.
+
+The cause is how much a press measured. A layout read (`offsetTop`, `offsetParent`, `getBoundingClientRect`) makes the
+engine check the page before it answers, so what a press costs is how many it makes. A grid draws a window of its
+rows (FR-64). Home draws every row of its feed, and a press there:
+
+- measured every target on the page to find the next one, walking each tile's offset parents up to the shell, so
+  the same rail and the same page were read once per tile;
+- ran FR-42's image pass over every tile's art, on the press and again when the page and the rail came to rest;
+- looked at every target to take the ring off the one that had it.
+
+That is about 12,000 reads for one Down on a Home of eight rows of twenty, and 47,000 on twenty rows of thirty, where
+a grid's Down makes 3,000. A press in the bar measured the whole Home under it too. FR-14 and FR-64 bound what a page
+holds and never said what a press may cost.
+
+**FR-69 · A press measures what is near focus.** FR-14 is amended.
+
+- **Left and Right** measure the focused row's targets and no other row's.
+- **Up and Down** measure each rail of the page as one box, and the tiles of only the rails that can hold the nearest
+  band of targets. A target that is in no rail is measured as before.
+- **FR-42's image pass** measures a rail as one box. It measures the tiles of a rail only when the rail rests within a
+  screen of the focus, rests on screen, or is still drawn on screen while the page moves.
+- **A rail and a page are measured once in a press**, not once for each tile they hold.
+- **The ring** is taken off the target that had it and put on the new one. No other target is touched.
+- **Nothing a viewer sees changes.** Where a press lands (FR-4, FR-40, FR-53, FR-66 and DEB-4888's band), where the
+  page and a rail rest (FR-39, FR-41) and which images are held (FR-42) are as they were.
+- **No wire change and no new string.**
+- **Tests.** Playwright at 1920 × 1080:
+  - `ravilo-screen-home-press-cost.spec.ts` counts the layout reads a press makes on a Home of twenty-four rows of
+    twenty, and the row of each tile they are made on. Down, Up, Right and Left from the eleventh row read no tile
+    more than five rows from the focus and stay under a bound a whole-page pass breaks several times over. A press in
+    the bar reads no tile beyond the first rows.
+  - The landing, resting and image tests of `ravilo-screen-home.spec.ts`, `-browse`, `-detail`, `-search`,
+    `-settings` and `-person-profile` pass unchanged.
+- **QA** on the lab emulator, because CI's Chromium is not the TV's engine and a count of reads is not a time: the
+  report's timings again, Home's rows and the bar over Home beside the Movies grid and the bar over a grid.
