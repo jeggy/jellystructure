@@ -596,11 +596,16 @@ The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-
 - **FR-R343-5, TV bullet.** Shuffle is no longer the last pill after a divider. It sits at the **right end of the
   season line** in the *Episodes* tab, after the season control and the season's watched count, focusable on its own;
   Right from the season control reaches it, Down from it enters the row. A one-season series with 9+ episodes has no
-  *Season 1* control; its line holds the count and Shuffle. The order, the player and the carry-over are unchanged. The
-  phone's chip is unchanged.
+  *Season 1* control; its line holds the count and Shuffle. The order, the player and the carry-over are unchanged.
+- **FR-R343-5, phone bullet (2026-12-22, DEB-10102).** The owner also picked the tabbed title page's phone amendment ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md), FR-18 to FR-20). On the phone,
+  Shuffle is no longer a chip. It is a **44 dp round icon button with a 48 dp hit area** at the right end of the same
+  season line, after *Download season* when downloads are drawn. A screen reader names it by `detail.shuffle`. It is
+  icon-only with or without downloads. When it is drawn (9+ counted episodes, never on a newest-first series), the
+  order, the player and the carry-over are unchanged.
 - **FR-R343-9, the order.** Hero, then the tab row, then the open tab. On a series that is *Episodes*: the season line
   (the *Season 2 ▾* control, the count, Shuffle), then the episode row. The *Episodes* header with its count is gone; the
   tab names the section and the line carries the count. The focus guard holds as written, and the focus-path test walks
-  hero → tab → season control → Shuffle → row → back up (FR-15 there).
+  hero → tab → season control → Shuffle → row → back up (FR-15 there). On the phone the order is the same, and the
+  phone's *Episodes* header goes too; its focus test is not, as the phone has no D-pad.
 - **FR-R343-2** is unchanged in substance. *✓ All {n} episodes watched* is on the hero's status line, and *Start over ·
   S01E01* keeps the house spelling (R346 FR-R346-5).

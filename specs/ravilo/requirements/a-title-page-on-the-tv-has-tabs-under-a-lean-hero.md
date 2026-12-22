@@ -23,8 +23,9 @@ in the Decisions tab on 2026-12-22:
 - **Applies to** every layout that is not the phone's: `LayoutFamily.TV` (Android TV, and Ravilo Web in a computer's
   browser) and `LayoutFamily.DESKTOP` (a desktop window 600 dp and wider). Both pages, `MovieDetailScreen.kt` and
   `SeriesDetailScreen.kt`. FR-13 has what differs on a pointer device.
-- **The phone (`LayoutFamily.PHONE`) is unchanged by this spec.** Round 2 draws B on the phone, and its requirements
-  are added here as a dated amendment before any phone Kotlin.
+- **The phone (`LayoutFamily.PHONE`)** gets the same page in its own shape. The owner picked it on 2026-12-22, from
+  the pictures shown beside today's phone page. Its requirements are FR-18 to FR-20, in the amendment at the end of this
+  file.
 - **The Samsung app** (`ravilo-screen/.../ScreenDetail.kt`, `wgt/screen.css`) draws its own copy of this page. It
   follows as its own build piece, under FR-14.
 - **Not here:** the player (DEB-9778); the focus look, which is already decided (white face, dark label, no ring, on
@@ -32,7 +33,8 @@ in the Decisions tab on 2026-12-22:
 - **No wire change.** Everything drawn is on the wire today: the quality, the season count, the runtime, per-season and
   per-episode watched state and progress, the next air date, About (R325 FR-2).
 - **Amends, in their own files (2026-12-22):** R343 FR-5 and FR-9; R350 FR-1; R325 FR-1; R296 FR-2 and FR-3;
-  Continue Watching (DEB-5840) FR-6; newest-first series (DEB-2916) FR-12.
+  Continue Watching (DEB-5840) FR-6; newest-first series (DEB-2916) FR-12. For the phone (FR-18 to FR-20), those
+  files' amendments carry a phone line, and phone downloads (DEB-3995) FR-5 and FR-8 are amended in their own file.
 - **Supersedes on these layouts, with no amendment of its own:** where R221's genre row, R239's flag strip and the
   hero's watched count are drawn (they move into *Details*, FR-9); the hero's resume line and next-episode line (FR-2,
   FR-3); the film's *✓ Watched* meta chip (FR-4); the synopsis' *▾ more* (FR-1). What each of those shows is unchanged.
@@ -302,9 +304,137 @@ After round 2 is drawn, reviewed and promoted:
 1. Android TV, Ravilo Web and desktop: FR-1 to FR-13, FR-15 to FR-17, in `ravilo-ui`. The tests run under
    `:ravilo-ui:testDebugUnitTest` (Robolectric), so this is not a junior piece.
 2. The Samsung app: FR-14.
-3. The phone, once its amendment is written here.
+3. The phone: FR-18 to FR-20. Before this step, the phone CSS from rounds 2 and 3 is promoted into
+   `design/ravilo/mobile/ravilo-phone.css`. Both rounds' `REPORT.md` files list it under *Phone CSS for promotion*.
 
 Round 2 (`design/incoming/2026-12-22-title-page-tabs/`, DEB-10095) was reviewed on 2026-12-22 and its TV and computer
-frames are adopted, with the lines marked *Round 2* above. Its TV CSS is promoted into the reference before step 1. The
-phone needs one more round: round 2 drew it without downloads, which today's phone page has. After that round, the
-owner looks at the phone as drawn beside today's phone page, and the phone's amendment is written here from the pick.
+frames are adopted, with the lines marked *Round 2* above. Its TV CSS is promoted into the reference before step 1.
+Round 2 drew the phone without downloads, which today's phone page has, so a third round drew them. That round is
+`design/incoming/2026-12-22-title-page-tabs-phone/` (DEB-10102). The owner picked the phone from it, beside today's
+phone page, and the amendment below is written from that pick.
+
+## Amendment 2026-12-22: the phone (DEB-10102)
+
+The owner answered two questions in the Decisions tab on 2026-12-22, after seeing round 3's pictures beside today's
+phone page:
+
+- **The phone as drawn**, not today's page (decision `4bf8125b`).
+- **The season line as one line of icons**, not a second line of words (decision `1adc4dd9`).
+
+The reference is round 2's phone frames 21–24b and round 3's frames 1–6. Each round's `REPORT.md` has the measured
+sizes.
+
+The phone is `LayoutFamily.PHONE`, which includes a desktop window narrower than 600 dp, as today.
+
+- **Applies to the phone, with the differences below:** FR-1 to FR-5, FR-7 to FR-10, FR-16 and FR-17.
+- **Not on the phone:** FR-6, FR-11, FR-12, FR-13 and FR-15. They cover the D-pad, the fold, the TV stage, the pointer
+  and the TV focus tests.
+- **No wire change, and no new string.** Every download word is already shipped in en, da and fo.
+
+**FR-18 — The phone's page.** Top to bottom:
+
+1. **The hero, about 330 dp tall** (today's is a whole screen tall), so the tab row reaches the first screen. It holds
+   FR-1's items in FR-1's order, at the phone's gutter.
+2. **The primary button, full width**: 52 dp tall, radius 14 dp, with FR-4's label and its progress line inside.
+3. **The icon row.** Each item is a 24 dp glyph over its 13 sp word:
+   - a series: *My List · Trailer · More*;
+   - a film: *My List · Trailer · Download · More* (FR-19).
+
+   The items share the row's width, up to 96 dp each, so four fit at 360 dp. *More* is always last.
+   - **My List keeps its word** (FR-4). Today's phone has it as a 44 dp icon-only button beside *Download*
+     (DEB-3995's 2026-11-09 amendment); that button goes.
+   - **More opens today's phone bottom sheet.** It holds FR-4's items: on a film, always *Mark Watched* / *Mark
+     Unwatched*, then the Continue Watching item when there is one. A series with no Continue Watching item has no
+     *More*.
+   - **On a *Surprise me* page**, *Another one* keeps today's phone button, on its own line under the icon row. Neither
+     round drew it.
+4. **The tab row**: FR-5's tabs as words on an underline, 48 dp tall, with a 3 dp accent bar under the open tab.
+   - It scrolls sideways when the tabs don't fit.
+   - It **sticks under the top bar** once the page scrolls past it. The top bar is opaque, so nothing under it reads
+     through.
+   - A tap opens a tab.
+   - The open tab's content is at least one screen tall under the stuck row, so the page does not jump when a short tab
+     opens (round 3, frame 3b).
+5. **The open tab.** The page scrolls as one column, and the hero **does not fold** (FR-11 is not on the phone).
+   - **Episodes:** FR-7, with the season line and the line under each card as FR-19 has them. The card changes from
+     round 2 hold: the still dims, the words take `textSecondary`, and the ribbon is a solid accent. The *Coming* card
+     holds too.
+   - **The season control** (FR-8) opens **today's phone season sheet**, not a list anchored under the control. It has
+     one row per season with its *{w} of {n} watched* (not on a newest-first series), and the shown season is ticked.
+     A tap chooses a season and closes the sheet.
+   - **Details:** FR-9's items in **one column**: the cut synopsis, Genres (each chip opens its genre), Audio,
+     Subtitles, the watched count, then About. The SDH build note in FR-9 applies here too.
+   - **More Like This** and **Cast & Crew:** FR-10, unchanged.
+
+**FR-19 — Downloads on the phone** (DEB-3995).
+
+They are drawn only where today's phone draws them: when the phone's config says `downloads` and the viewer is allowed
+(DEB-3995 FR-2).
+
+- **A film: *Download* is the icon row's third item, before *More*.** It has today's five states, each as a glyph over
+  its word:
+
+  | State | Glyph | Word |
+  |---|---|---|
+  | Not downloaded | the arrow into a line | *Download* |
+  | Queued | a clock | *Queued* |
+  | Downloading | a 28 dp ring filling in the accent, with an 8 dp stop square inside | the percent, *42 %* |
+  | Downloaded | the arrow into a line, in green `#7FE4C0` | *Downloaded* |
+  | Failed | an amber triangle `#F0C07A` | *Retry*, in amber |
+
+  - **Downloaded is the green arrow, not today's tick,** because the tick already means *In My List* in the same row.
+  - A tap does what today's control does in that state.
+  - A wait or a failure keeps **today's status line under the row**, at 13 sp (today's is 12.5 sp).
+  - A viewer who may not download gets no *Download* item. Today's `download.not_allowed` line stays under the row.
+- **A series: the season line** is *Season 2 ▾ · {w} of {n} watched*, then **two round icon buttons at its right
+  end**:
+  - **Download season** first, then **Shuffle**.
+  - Each is a 44 dp circle with a 48 dp hit area, named for a screen reader by `download.season` and `detail.shuffle`.
+  - Download season's glyph is a tray. It is deliberately not the episode control's arrow, so it does not read as a
+    bigger copy of it.
+  - **When the line does not fit, the count gives way.** The season control and both buttons stay. The count is still
+    in the season sheet and in *Details*. An example: *Season 14 · 3 of 10 watched* needs 371 dp, which is too wide at
+    360 dp.
+  - **Shuffle is icon-only on the phone in every case,** with or without downloads, so it has one look. When it is
+    drawn is unchanged: R343 FR-5, 9+ counted episodes, never on a newest-first series.
+  - With no downloads, the line has the season control, the count and Shuffle.
+  - **Today's separate chip row is gone.** Its *Download season* and *Shuffle* chips were a 44 dp row of their own.
+- **Under each episode card**, the line of DEB-3995's 2026-11-24 amendment stays, now **320 × 48 dp** (today's is
+  44 dp):
+  - the Watched toggle is at its start;
+  - the 58 × 44 dp download control is at its end, flush with the card's right edge.
+
+  The control's phases, colours and taps are unchanged. A downloaded still keeps its 18 dp mark at the bottom left,
+  raised above an *UP NEXT* ribbon. With no downloads, the line has the toggle alone, centred under the card.
+
+**FR-20 — Sizes, names and motion on the phone.**
+
+- **Text:** nothing on the page is under **13 sp**.
+- **Targets:** every hit area is at least **48 dp**. The Watched toggle and the genre chips are drawn 36 dp tall, and
+  their hit areas are extended to 48 dp, centred on what is drawn.
+- **Contrast:** text is 4.5 : 1 or more. The rounds measured 4.96 : 1 as the dimmest, the primary's dark ink on the
+  accent.
+- **Names:** FR-17 holds. Every icon-only control speaks its name.
+- **Motion:** the sheets rise as today's do (220 ms), and are a cut under reduced motion.
+
+**Acceptance on a phone** (412 dp wide, and 360 dp), aurora, a viewer who may download:
+
+13. A series in progress opens with these all on the first screen:
+    - the hero;
+    - the full-width *Resume · S02E03 · {n} min left*;
+    - *My List · Trailer · More*;
+    - the tab row;
+    - the season line;
+    - the top of the first card.
+
+    No genre, flag or resume line is in the hero.
+14. At 360 dp in Faroese, the season line fits on one line. On a 14-season series showing Season 14, the count gives
+    way and the two buttons stay.
+15. A film reads *My List · Trailer · Download · More*. Starting a download turns *Download* into the ring and the
+    percent. A finished download shows the green arrow and *Downloaded*. *More* opens the sheet with *Mark Watched*.
+16. A viewer who may not download:
+    - the film has no *Download* item and shows `download.not_allowed` under the row;
+    - the series has no *Download season* and no control under its cards;
+    - Shuffle is the same icon as with downloads.
+17. Scrolling the page sticks the tab row under the top bar. Opening a short tab from there does not move the page.
+18. A tap on *Season 2 ▾* opens the season sheet. A tap on *Season 1* shows Season 1 and closes the sheet.

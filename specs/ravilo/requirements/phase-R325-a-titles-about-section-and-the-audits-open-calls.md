@@ -148,4 +148,7 @@ title (*Web-Slinger Brand* for *Web-Slinger: Brand New Dawn*) find the one film.
 The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md)) for every layout that is not the phone's. There, **FR-R325-1's About
 section sits in the *Details* tab**, as its right-hand column, not after the synopsis and the episodes. Its heading, rows,
 values and the rule that nothing is invented are unchanged. The left column holds the genres, the languages and the
-watched count, and the full synopsis only when the hero cut it to two lines (FR-9 there). The phone is unchanged.
+watched count, and the full synopsis only when the hero cut it to two lines (FR-9 there).
+
+*The phone (2026-12-22, DEB-10102):* the owner also picked the tabbed title page's phone amendment ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md), FR-18 to FR-20). On the phone, *Details* is one column, and
+About comes last in it, after the genres, the languages and the watched count. Its content is unchanged.

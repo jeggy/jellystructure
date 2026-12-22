@@ -239,5 +239,9 @@ changes in three ways:
   behaviour. The Continue Watching item follows it when the playstate gives one.
 - **On a series it is there only with a Continue Watching item,** as today.
 
-The panel's placement, D-pad and Back rules, the item's labels and what pressing it does are unchanged. The phone's
-`⋯` and sheet are unchanged.
+The panel's placement, D-pad and Back rules, the item's labels and what pressing it does are unchanged.
+
+*The phone (2026-12-22, DEB-10102):* the owner also picked the tabbed title page's phone amendment ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md), FR-18 to FR-20). On the phone, *More* is the last item of the
+icon row, a glyph over its word. It opens today's phone bottom sheet, which holds the same items in the same order as
+above: on a film, always *Mark Watched* / *Mark Unwatched*, then the Continue Watching item. A series with no Continue
+Watching item has no *More*.

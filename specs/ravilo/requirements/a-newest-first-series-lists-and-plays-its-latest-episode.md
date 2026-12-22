@@ -452,5 +452,8 @@ with a new app:
 
 The owner picked the tabbed title page ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md)) for every layout that is not the phone's. There, FR-12's *Newest first*
 pill and the state pill sit on the hero's **status line**, under the meta line. FR-11 holds in the tabs: no Shuffle on
-the season line, no count on the line, in the season list or in *Details*, and no *UP NEXT* ribbon. The phone is
-unchanged.
+the season line, no count on the line, in the season list or in *Details*, and no *UP NEXT* ribbon.
+
+*The phone (2026-12-22, DEB-10102):* the owner also picked the tabbed title page's phone amendment ([`a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md`](a-title-page-on-the-tv-has-tabs-under-a-lean-hero.md), FR-18 to FR-20). The same holds on the phone. The pills sit on
+the hero's status line, and there is no Shuffle and no count on the season line or in the season sheet. *Download
+season* stays on the line when downloads are drawn.
