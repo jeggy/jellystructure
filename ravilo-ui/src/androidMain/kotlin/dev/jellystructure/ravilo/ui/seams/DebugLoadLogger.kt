@@ -48,7 +48,18 @@ internal class DebugLoadLogger(private val position: () -> Pair<Long, Long>) : A
         Log.i(TAG, "downstream ${what(mediaLoadData)} ${where()}")
     }
     override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: androidx.media3.common.PlaybackException) {
+        // DEB-10044 — Media3 raises ERROR_CODE_TIMEOUT to its listeners when release() outlasts setReleaseTimeoutMs (10 ms, DEB-4285),
+        // which the player's own listener ignores as a released engine's late error: name it so a log does not read it as a failed play.
+        val releaseTimeout = (error as? androidx.media3.exoplayer.ExoPlaybackException)?.let { (it.cause as? androidx.media3.exoplayer.ExoTimeoutException)?.timeoutOperation == androidx.media3.exoplayer.ExoTimeoutException.TIMEOUT_OPERATION_RELEASE } == true
+        if (releaseTimeout) { Log.i(TAG, "player release timed out (the 10 ms wait, DEB-4285): not a playback error ${where()}"); return }
         Log.w(TAG, "player ERROR ${error.errorCodeName}: ${error.message} cause=${error.cause?.javaClass?.simpleName} ${where()}")
+    }
+    // DEB-10044 — what moves the playhead or empties the buffer without a load: an internal discontinuity or a seek, with where it was and where it went.
+    override fun onPositionDiscontinuity(eventTime: AnalyticsListener.EventTime, oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        Log.i(TAG, "discontinuity ${when (reason) { Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> "auto"; Player.DISCONTINUITY_REASON_SEEK -> "seek"; Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT -> "seek-adjust"; Player.DISCONTINUITY_REASON_SKIP -> "skip"; Player.DISCONTINUITY_REASON_REMOVE -> "remove"; else -> "internal" }} ${oldPosition.positionMs}→${newPosition.positionMs}ms ${where()}")
+    }
+    override fun onTimelineChanged(eventTime: AnalyticsListener.EventTime, reason: Int) {
+        Log.i(TAG, "timeline changed reason=${if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) "playlist" else "source-update"} ${where()}")
     }
     // R379 — which audio decoder took the stream (a platform one, or FFmpeg); passthrough initialises none.
     override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {

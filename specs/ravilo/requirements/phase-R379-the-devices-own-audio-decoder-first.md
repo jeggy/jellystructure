@@ -283,3 +283,63 @@ initial format until the first sample so mapping sees JOC; a track with no early
    Every start after the first shows one failed first player (`ERROR_CODE_DECODER_INIT_FAILED`, no `0x80000000`, no
    `c2.dolby` allocation), a second `Init` and `audio decoder ffmpegLavc…`. A plain E-AC-3 and an AC-3 film in the same
    process still name `c2.dolby.eac3.decoder.*`. This replaces acceptance 5's "no rebuild".
+
+## Amendment (2026-12-22, DEB-10047) — the audio-only re-encode stays in MPEG-TS: Jellyfin's fMP4 is withdrawn for these devices
+
+**What QA found (DEB-10047, `lab-tv`, `1.83-176-gc99461e23-debug`, the lab backend).** *Sintel* (H.264, AC-3 5.1) did
+not start, 3 of 3. The player showed R306's failure and *Try again* gave the same. Media3 refused the first media
+segment: `Unexpected IllegalStateException: Top bit not zero: -2048` from `FragmentedMp4Extractor.parseTfdt`. The lab
+TV is an emulator with no platform AC-3 decoder, so it is the first device on the QA board to take the path the
+2026-10-12 section above could not test. The lab backend has no encoder of its own, so the stream was Jellyfin's.
+
+**Why.** The 2026-10-08 rule turns `hls_hevc` on when the playing track is AC-3 family and the app is
+`hls_hevc_capable`, so Jellyfin answers with fMP4 segments, the picture copied and the audio re-encoded to AAC. Jellyfin
+runs that job with `-copyts -avoid_negative_ts disabled` and the fMP4 fragments keep the encoder's own times. An AAC
+encoder's first packet lies before zero by its priming (libfdk_aac: 2048 samples), so the first audio fragment of a
+job that starts at the file's start carries a decode time (`tfdt`) of −2048. Media3 reads that field as unsigned and
+throws on a value with the top bit set. Measured on 2026-12-22 with Jellyfin's own command line and ffmpeg on the same
+file:
+
+| Job | First fragment's audio `tfdt` (1/48000 s) | Media3 |
+|---|---|---|
+| fMP4 from the file's start | −2048 | refuses the segment |
+| fMP4 from a seek (`-ss`, a resume) | 997 936 for a start at 20.8 s | reads it |
+| MPEG-TS from the file's start | no negative time: the muxer starts its clock at 10 s | reads it |
+
+It does not depend on the picture's codec or on the file: the audio is re-encoded on every play that takes this path,
+so every such play from 0:00, and every seek back to 0:00, fails on a Media3 player. Only an Android app reports
+`platform_audio_decoders`, so only Media3 players take this path. On an installation with its own encoder (phase 313)
+the play is almost always served by that encoder and never reads Jellyfin's answer. Prod's log holds 60 such starts
+between 2026-12-03 and 2026-12-19: 57 on our encoder and 3 on Jellyfin's fMP4, where the copy was kept (DEB-4541
+FR-1). Those 3 were one device resuming one title on one day; the two whose end is in the log started near 1:47 and
+3:32 was reported at the stop, so they played, as the table's second row says a resume does. No start from 0:00 on
+Jellyfin's fMP4 is in that log. The failure is reached where our encoder is absent (the lab) or hands a play from
+0:00 back to Jellyfin.
+
+**Amended rule.** On a device that reports `platform_audio_decoders`, the AC-3 family codecs it lacks leave the declared
+audio codecs, as before. That is all `forPlatformAudio` does. The playing track no longer turns `hls_hevc` on, so the
+negotiation for an Android app always carries the MPEG-TS transcoding profile and Jellyfin's stream has `.ts` segments.
+An H.264 picture is copied in MPEG-TS, as it was in either container. An HEVC picture on Jellyfin's stream is re-encoded
+to H.264: Jellyfin copies HEVC over HLS only in fMP4, which this player cannot start from 0:00. The sentence *"the
+negotiation also offers fMP4 with HEVC first, so an HEVC picture is copied, not re-encoded"* in the 2026-10-08 build
+notes is withdrawn, and the start's log line loses its `, HEVC copied in fMP4` clause.
+
+- **Unchanged:** `hls_hevc_capable` on the wire and what our own encoder does with it (it chooses HEVC rungs from
+  `hls_hevc_capable` and never read the flag this amendment stops setting). Also unchanged: the narrowed audio list at
+  every negotiation (start, R381's prepare, both restreams, Live TV's tune), 314's added AAC copy, and every client that
+  sets `hls_hevc` itself (the Mac's player, the Cast receiver).
+- **Rejected:** keeping fMP4 for an HEVC picture only. The audio is re-encoded there too, so the first fragment is
+  refused the same way. Also rejected: keeping fMP4 for a start that resumes. A seek back to 0:00 or *Start over*
+  would then fail mid-play. Also rejected: rewriting the fragment's time in the app. It would keep the HEVC copy only
+  for a play that has already lost our encoder, at the price of a patched extractor path nothing else uses, and an
+  installed app would still fail until it is updated.
+
+**Tests.** `PlatformAudioTest`: an AC-3 play on an `hls_hevc_capable` device without the decoder negotiates the MPEG-TS
+profile (`"Container":"ts"`, H.264 only) and `hls_hevc` stays off; a client that set `hls_hevc` itself keeps it. Whether
+the player reads the stream is a device fact (Media3 against Jellyfin's real segments), so it is on the QA ticket.
+
+**Acceptance (amendment).**
+
+8. On a device with no platform AC-3 decoder (`lab-tv`), against a backend with no encoder of its own, an H.264 film
+   with an AC-3 track starts from 0:00 and plays with sound; the stream's segments are `.ts`; the backend logs
+   `no platform ac3/eac3 decoder — those are re-encoded (R379)` with no fMP4 clause.
