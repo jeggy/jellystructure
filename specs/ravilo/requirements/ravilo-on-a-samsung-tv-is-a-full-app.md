@@ -2777,3 +2777,39 @@ bullets, *A rail moves only when the newly focused tile would be cut off*. The r
 - **QA** on the lab emulator, because CI's Chromium is not the TV's engine: the report's two walks (Home to a row's
   *See all*, and a series' episodes), and the cast row of a title with more than eight faces. The emulator does not
   overscan, so the check is the margin on the screenshot, not a cut edge.
+
+## Amendment 2026-12-22 (DEB-9863) — what the server words is in the language on screen
+
+QA on the lab emulator (DEB-9830) had the app in English (*Follow the TV*) and read *Animation · Gyser · Komedie* on a
+title's page. The genre names are the server's (271, FR-271-3), and it chose them by the viewer's server-side
+`uiLanguage`, which was Danish, set from another device. DEB-4663 took the TV's language off that setting and nothing
+told the server. Android TV, the phone and the web app draw `uiLanguage` itself, so they never disagree with it.
+
+**FR-68 · The app says which language it is drawn in, and the server answers in it.**
+
+- **Every request** the app makes carries `X-Ravilo-Language` with the language on screen: `ScreenLanguage`'s, so the
+  one Settings picked, else the TV's, else English (FR-11). It is sent beside R252's version and platform headers.
+- **What the server words with it:** genre names, wherever it sends them (a title's page, cards, the Genres wall,
+  search, the upcoming rows, a requestable title), and a person's biography (`the-person-page-shows-who-they-are.md`,
+  FR-3). 271's fallback is unchanged: a language TMDB has no genre names for, Føroyskt today, reads the title's own
+  language and then English.
+- **Changing the language in Settings.** The next request carries the new language. A title's page or a person's page
+  that is under Settings when the language changes reads its facts again when Back shows it. It draws what it holds
+  until the answer comes, and keeps it if none does. Nothing else the app draws today is worded this way: its tiles
+  carry no genre and it has no Genres wall.
+- **The viewer's `uiLanguage` is not written.** Their phone and their Android TV keep the language they had.
+- **The wire is additive:** one request header. A server from before this amendment ignores it, and the page reads as
+  it did. An app from before it sends nothing, and the server answers by `uiLanguage` as it did.
+- **Tests.**
+  - `:shared:desktopTest`: the headers a request identifies itself with carry the language when the client is given
+    one, and none when it is given none or a blank.
+  - Playwright, `ravilo-screen-detail.spec.ts`: the title's read carries `x-ravilo-language: en`, and `da` on a
+    Danish TV; after *Dansk* is picked in Settings with a title's page under it, Back reads the title again with `da`
+    and the page draws the genre names of that answer; Settings left with the language as it was reads nothing; a
+    failed read keeps the page. `ravilo-screen-person-profile.spec.ts`: the same switch over a person's page reads
+    the profile again, and *More* and the biography follow.
+  - The server's half is in 271's amendment of the same date.
+- **QA** on the lab emulator, because the report came from it and CI's Chromium is not the TV's engine: a viewer whose
+  server-side language is Danish; the app on *Follow the TV* (English) lists a title's genres in English; *Dansk* in
+  Settings turns them Danish on the page under it; a person's biography follows the same way. Android TV as the
+  control: its genres follow the app's language as before.

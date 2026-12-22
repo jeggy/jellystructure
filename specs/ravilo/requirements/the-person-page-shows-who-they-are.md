@@ -299,3 +299,16 @@ Taken by the owner on 2026-12-14 in the Decisions tab (bundle `e92abe65`), on th
 - **Clients:** a `:ravilo-ui:desktopTest` that the page renders from the carried-in seed with no profile and does not
   re-lay the grid when the profile lands; the strings in all three languages.
 - **On a device** (QA): Acceptance 1–7 on Android TV and the phone, 9 on Tizen in the lab.
+
+## Amendment 2026-12-22 (DEB-9863) — the biography's language is the one the app is drawn in
+
+FR-3 asks TMDB with `language` = the device's `uiLanguage`. On the Samsung app that is not the language on screen
+(DEB-4663: the TV's own, or the one its Settings picked), so an English app could show a Danish biography under English
+facts.
+
+- **FR-3 (amended).** `language` is the one the asking app says it is drawn in (`X-Ravilo-Language`,
+  `ravilo-on-a-samsung-tv-is-a-full-app.md` FR-68), else the device's `uiLanguage`. The English fallback,
+  `biography_language` and the 7-day keep per person and language are unchanged.
+- An app that sends no header is answered as before.
+- **Tests.** `linuxX64Test`: the language the route asks TMDB in is the header's for a viewer whose `uiLanguage` is
+  Danish, and Danish with no header. Playwright, `ravilo-screen-person-profile.spec.ts`: the Samsung case in FR-68.

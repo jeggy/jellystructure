@@ -6,14 +6,12 @@
 > available), then fallback logic ravilo app -> movie/series resolved language fallback list -> english ->
 > just whatever label is left now etc."*
 
-## Status
+## Scope
 
-`✓ Built` 2026-09-26, **not deployed** (see *Build notes* at the end; acceptance on production waits
-for a release). Written 2026-09-26. Backend (storage, labels, resolution) and every surface
-that shows or filters by a genre. Ravilo's apps need no change: the server hands them labels already
-resolved. **Built together with Phase 269** (owner, 2026-09-26: *"lets make this part of this"*), and
-before it, because 269's recommendations score on genre ids. **Numbering:** verified against
-`STATUS.md` the same day — admin taken through **270**.
+Written 2026-09-26. Backend (storage, labels, resolution) and every surface that shows or filters by a
+genre. Ravilo's apps need no change: the server hands them labels already resolved. **Built together
+with Phase 269** (owner, 2026-09-26: *"lets make this part of this"*), and before it, because 269's
+recommendations score on genre ids.
 
 ## What is wrong, measured on production 2026-09-26
 
@@ -55,7 +53,8 @@ label)`, one row per id and language. It is filled from two sources:
 **FR-271-3 — One label per genre, chosen by one rule.** `GenreLabels.label(genreId, appLanguage,
 titleLanguages)`, in this order:
 
-1. **the viewer's app language**: the per-viewer Ravilo `ui_language`, else the household default;
+1. **the viewer's app language**: the per-viewer Ravilo `ui_language`, else the household default
+   (amended 2026-12-22, DEB-9863: the language the asking app says it is drawn in comes first);
 2. **the title's own languages**: its resolved metadata language, then its original language;
 3. **English**;
 4. **any label the table has.**
@@ -225,3 +224,32 @@ Found on the e2e stack's web app, whose TMDB mock serves no genre lists: the Gen
 admin's Metadata page already fell back to the name the titles store. Any installation whose genre lists
 were never fetched (no TMDB key, TMDB unreachable at every refresh) would have shown the same. The counter
 now keeps the first stored name per id and shows it when there is no label; `GenreIdBrowseTest` holds it.
+
+## Amendment 2026-12-22 (DEB-9863): the app language is the one the app is drawn in
+
+FR-271-3's step 1 read *the per-viewer Ravilo `ui_language`, else the household default*. When it was
+written that was the language every app drew. Since DEB-4663 the Samsung app draws the TV's own language,
+or the one picked in its Settings, and a viewer's `ui_language` does not move it. QA on the lab emulator
+(DEB-9830) saw an app in English list *Animation · Gyser · Komedie* on a title's page: the viewer's
+`ui_language` was Danish, set from another device.
+
+**Step 1 now reads:** the language the asking app says it is drawn in, else the per-viewer Ravilo
+`ui_language`, else the household default.
+
+- **How the app says it.** A request header, `X-Ravilo-Language`, beside R252's `X-Ravilo-Version` and
+  `X-Ravilo-Platform`. Its value is a language tag (`en`, `da`, `en-GB`). The server reads the primary
+  subtag, lower-cased. A value that is not a plausible tag is treated as no header at all.
+- **Who sends it.** An app whose language is not the viewer's `ui_language`: the Samsung app
+  (`ravilo-on-a-samsung-tv-is-a-full-app.md`, FR-68). An app that draws `ui_language` sends nothing, and so
+  does every build from before this amendment. For those, step 1 is what it was.
+- **Where it applies.** Every answer FR-271-5 lists (a title's detail, browse cards, the facets, Home's
+  cards, search) and the two that joined them later: the upcoming rows and a requestable title's detail.
+- **Steps 2 to 4 are unchanged**, and so is FR-271-5's rule that the label is chosen after any cache
+  read. No cache is keyed by language.
+- **Nothing is stored.** The header is read per request. The viewer's `ui_language` is not written by it,
+  and `GET /api/tv/config` answers the same `uiLanguage` as before.
+- **The wire is additive.** No field changes.
+- **Tests.** `linuxX64Test`: a viewer whose `ui_language` is Danish asks with `X-Ravilo-Language: en` and
+  gets English labels on a title's detail, the browse cards and the facets; with no header, Danish; with a
+  malformed one, Danish. The auth plugin puts the header's language on the device for `/api/tv/` and
+  `/api/remote/`.
