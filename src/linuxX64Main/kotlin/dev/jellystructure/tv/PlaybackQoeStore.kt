@@ -119,6 +119,15 @@ class PlaybackQoeStore(
      *  PlayerStore never resets them between posts), so a later post for the same session just advances
      *  this row to its latest cumulative state. */
     fun record(deviceId: String, playSessionId: String, report: PlaybackQoeReport, encoder: String? = null) {
+        // DEB-10001 (DEB-9201, FR-6) — one transaction: what is read back to keep and the row that keeps it are one step. Each request
+        // has its own thread, and a report in flight beside the play's final one wrote back the nulls it had read before that one landed.
+        var warning: String? = null
+        db.transaction { warning = write(deviceId, playSessionId, report, encoder) }
+        warning?.let(warn)
+    }
+
+    /** [record]'s read-back and upsert; the WARN line for a play's first player error, or null. */
+    private fun write(deviceId: String, playSessionId: String, report: PlaybackQoeReport, encoder: String?): String? {
         // INSERT OR REPLACE rewrites the whole row: the encoder's summary, written when its job stopped, is read back and kept.
         val summaryJson = queries.encoderSummaryOf(deviceId, report.itemId, playSessionId).executeAsOneOrNull()?.encoder_summary
             ?: takePending(pendingKey(deviceId, report.itemId, playSessionId))?.toJson()
@@ -182,10 +191,9 @@ class PlaybackQoeStore(
             play_error_recovery_tried = recoveryTried,
             play_error_position_ms = errorPositionMs,
         )
-        if (playError != null && before?.play_error == null) {
-            warn("Playback QoE: device=$deviceId item=${report.itemId} ended on a player error code=$playError recovery_tried=${recoveryTried == 1L} " +
-                "position_ms=${errorPositionMs ?: 0L} direct_play=${report.directPlay} encoder=${encoder ?: "none"}")
-        }
+        if (playError == null || before?.play_error != null) return null
+        return "Playback QoE: device=$deviceId item=${report.itemId} ended on a player error code=$playError recovery_tried=${recoveryTried == 1L} " +
+            "position_ms=${errorPositionMs ?: 0L} direct_play=${report.directPlay} encoder=${encoder ?: "none"}"
     }
 
     /**

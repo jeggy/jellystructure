@@ -2,6 +2,12 @@ package dev.jellystructure.tv
 
 import dev.jellystructure.db.createDatabase
 import dev.jellystructure.shared.tv.PlaybackQoeReport
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.newFixedThreadPoolContext
+import kotlinx.coroutines.runBlocking
 import platform.posix.getpid
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -85,5 +91,36 @@ class PlaybackQoeEndedByTest {
         val line = warnings.single()
         assertTrue("device=tv item=film-id ended on a player error code=PLAYER_ERROR_NOT_SUPPORTED_FILE recovery_tried=false position_ms=1500 direct_play=true encoder=direct" in line, line)
         assertFalse("http" in line)
+    }
+
+    /**
+     * DEB-10001 (DEB-9201, FR-6) — reports for one play that are in flight together. A TV that ends a play on a frozen picture
+     * posts the stall's report and the final one in the same tick, and each request has its own thread: the report without the
+     * fields must not write back the nulls it read before the final one landed.
+     */
+    @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a report without the fields that races the final one leaves them on the row`() {
+        val plays = 150
+        val pool = newFixedThreadPoolContext(4, "deb10001-qoe")
+        try {
+            runBlocking {
+                for (p in 0 until plays) {
+                    (0 until 4).map { t ->
+                        launch(pool) {
+                            repeat(6) { n ->
+                                if (t == 0 && n == 2) store.record("tv", "p$p", PlaybackQoeReport(itemId = "film", perItem = true, endedBy = "viewer"))
+                                else store.record("tv", "p$p", PlaybackQoeReport(itemId = "film", rebufferCount = n, perItem = true))
+                            }
+                        }
+                    }.joinAll()
+                }
+            }
+        } finally {
+            pool.close()
+        }
+        val rows = store.recentForDevice("tv", limit = plays + 10)
+        assertEquals(plays, rows.size)
+        assertEquals(emptyList(), rows.filter { it.endedBy != "viewer" }.map { it.playSessionId }, "plays whose ended_by a racing report erased")
     }
 }
