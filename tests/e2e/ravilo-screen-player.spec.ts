@@ -655,7 +655,8 @@ test.describe("DEB-5078 FR-33 — a start that fails on our encoder is asked onc
         seen.starts.push(JSON.parse(req.postData() ?? "{}"));
         const encoder = encoders[Math.min(n, encoders.length - 1)];
         return json(route, 200, { jellyfin_base_url: API, access_token: "", item_id: "m1", container: "ts", direct_play: false,
-          hls_url: `${API}/hls/m1/${n}/master.m3u8`, start_position_ms: 0, expires_at: 9_999_999_999, ...(encoder ? { encoder } : {}) });
+          hls_url: `${API}/hls/m1/${n}/master.m3u8`, start_position_ms: 0, expires_at: 9_999_999_999, ...(encoder ? { encoder } : {}),
+      ...(twoAudio ? { audio_stream_index: 1, audio: [{ index: 1, language: "eng", label: "English", codec: "aac", channels: 2, is_default: true }, { index: 2, language: "dan", label: "Dansk", codec: "aac", channels: 2 }] } : {}) });
       }
       if (path === "/api/tv/playback/stop") { seen.stops.push(JSON.parse(req.postData() ?? "{}")); return route.fulfill({ status: 204 }); }
       if (path.startsWith("/api/tv/")) return route.fulfill({ status: 204 });
@@ -770,8 +771,8 @@ test.describe("DEB-5685 FR-63 — a play that loses the network picks up where i
    * [qoeStatuses]: the status each successive error report (one with play_error) is answered with (the last repeats). [restreamStatuses] / [stopStatuses]: the status each successive call is answered with (the last repeats); 200 on a restream is a new ticket.
    * [encoder]: the start ticket's encoder (undefined = the field is absent); [directPlay]: the start ticket's direct_play.
    */
-  async function boot(page: Page, opts: { restreamStatuses?: number[]; stopStatuses?: number[]; qoeStatuses?: number[]; encoder?: string; directPlay?: boolean } = {}): Promise<Seen> {
-    const { restreamStatuses = [200], stopStatuses = [204], qoeStatuses = [204], encoder = "ours", directPlay = false } = opts;
+  async function boot(page: Page, opts: { restreamStatuses?: number[]; stopStatuses?: number[]; qoeStatuses?: number[]; encoder?: string; directPlay?: boolean; twoAudio?: boolean } = {}): Promise<Seen> {
+    const { restreamStatuses = [200], stopStatuses = [204], qoeStatuses = [204], encoder = "ours", directPlay = false, twoAudio = false } = opts;
     const seen: Seen = { starts: [], restreams: [], stops: [], qoe: [], progress: [], order: [] };
     const card = { id: "m1", kind: "MOVIE", title: "Paper Moon", year: 2024, genre: null, rating: null, poster_url: "/api/tv/image/m1-poster", backdrop_url: "/api/tv/image/m1-backdrop" };
     const detail = { card, synopsis: "x", runtime: 90, cast: [], related: [], logo_url: null };
@@ -784,7 +785,8 @@ test.describe("DEB-5685 FR-63 — a play that loses the network picks up where i
     await page.clock.install();   // time still flows; `page.clock.runFor` jumps it, firing every timer on the way
     const json = (route: any, status: number, body: object = {}) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     const ticketFor = (n: number) => ({ jellyfin_base_url: API, access_token: "", item_id: "m1", container: "ts", direct_play: directPlay,
-      hls_url: `${API}/hls/m1/${n}/master.m3u8`, start_position_ms: 0, expires_at: 9_999_999_999, ...(encoder ? { encoder } : {}) });
+      hls_url: `${API}/hls/m1/${n}/master.m3u8`, start_position_ms: 0, expires_at: 9_999_999_999, ...(encoder ? { encoder } : {}),
+      ...(twoAudio ? { audio_stream_index: 1, audio: [{ index: 1, language: "eng", label: "English", codec: "aac", channels: 2, is_default: true }, { index: 2, language: "dan", label: "Dansk", codec: "aac", channels: 2 }] } : {}) });
     const nth = (statuses: number[], n: number) => statuses[Math.min(n, statuses.length - 1)];
     await page.route(`${API}/**`, async (route) => {
       const req = route.request();
@@ -1075,6 +1077,22 @@ test.describe("DEB-5685 FR-63 — a play that loses the network picks up where i
     await expect.poll(() => seen.stops.length, { timeout: 10_000 }).toBe(1);
     expect(seen.stops[0].position_ms, "Back stops where it froze").toBe(seen.restreams[0].position_ms);
     await expect.poll(() => finals(seen).map((q) => q.ended_by), { timeout: 10_000 }).toEqual(["viewer"]);
+  });
+
+  test("DEB-10015: an audio change made while the reopened stream has shown no picture asks at the position it was asked for, not at 0", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page, { twoAudio: true });
+    await playPastFirstFrame(page);
+    await page.evaluate(() => { (window as any).__avplay.stuckOpens = 1; });
+    await freezeUntilReopened(page, seen);
+    await stuckStreamPlaying(page);
+    await openPickerFromChrome(page);
+    await expect(page.locator("#picker")).toHaveClass(/\bon\b/);
+    await page.keyboard.press("ArrowDown");   // Dansk
+    await page.keyboard.press("Enter");
+    await expect.poll(() => seen.restreams.length, { timeout: 10_000 }).toBe(2);
+    expect(seen.restreams[1].audio_stream_index, "the pick").toBe(2);
+    expect(seen.restreams[1].position_ms, "asked where the picture froze, not at the new stream's 40 ms").toBe(seen.restreams[0].position_ms);
   });
 
   test("a stop answered 500 twice is sent a third time, 1 s then 2 s apart, with the same position", async ({ page }) => {

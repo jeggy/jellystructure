@@ -1898,7 +1898,7 @@ private class Screen(private val serverUrl: String) {
      */
     private suspend fun restream(subIndex: Int, audioIndex: Int?, thenShow: Int, belowBandwidthBps: Long? = null, atMs: Long? = null, audioHlsOnly: Boolean = false, fallback: Boolean = false): Boolean {
         val id = itemId ?: return true
-        val pos = atMs ?: backend.positionMs()
+        val pos = atMs ?: streamPos()
         val wasPlaying = playing
         val t = runCatching { api.restream(id, subIndex, pos, if (audioHlsOnly || fallback) ladderCapabilities() else backend.capabilities(), audioIndex, belowBandwidthBps = belowBandwidthBps) }.getOrNull()
             ?: run { if (loaded && !buffering && !recovering) show(); sendStatus(); return false }   // FR-32 — a freeze's buffering view must not outlive a restream that never came
