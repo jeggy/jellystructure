@@ -1,11 +1,13 @@
 package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
+import dev.jellystructure.ravilo.ui.focus.tryRequestFocus
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.components.EmptyState
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.components.skeleton
@@ -60,6 +62,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -557,7 +560,15 @@ private fun GuideChannelRow(
     val listState = rememberLazyListState()
     // DEB-9897 — Right from the channel lands on what is on now, not on the row's first (possibly long over) cell.
     val nowFR = nowCellFocusRequester ?: remember { FocusRequester() }
-    val hasNow = remember(programs, nowMs) { programs.any { nowMs in it.startMs until it.endMs } }
+    // DEB-10004 (DEB-9897 FR-3) — Right from the name is decided by this line alone: what is on now, else the line's next
+    // programme, else nothing. It is never left to the focus search, which takes a cell of another line when none of this
+    // one is drawn. The target carries its own requester, so the cell that opened the details still answers to it.
+    val rightTarget = remember(programs, nowMs) {
+        programs.firstOrNull { nowMs in it.startMs until it.endMs } ?: programs.firstOrNull { it.startMs > nowMs }
+    }
+    val rightFR = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    var rightPending by remember { mutableStateOf<Job?>(null) }
     Row(modifier = Modifier.fillMaxWidth().height(78.dp), verticalAlignment = Alignment.CenterVertically) {
         // Sticky-ish channel column (not a true pinned-column grid — see the R177 status note on scope).
         // Its own focus target, independent of the program cells below — selecting it tunes this
@@ -571,8 +582,15 @@ private fun GuideChannelRow(
                 .focusRing(chFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
                 .dpadFocusable(
                     focusRequester = channelFocusRequester,
-                    onFocused = { chFocused = true }, onBlurred = { chFocused = false }, onSelect = onTune,
-                    onRight = if (hasNow) ({ runCatching { nowFR.requestFocus() } }) else null,
+                    onFocused = { chFocused = true }, onBlurred = { chFocused = false; rightPending?.cancel() }, onSelect = onTune,
+                    onRight = {
+                        if (!rightFR.tryRequestFocus()) rightTarget?.let { t ->
+                            // Not drawn — the guide was moved away from it, or it is hours ahead: show it, then take it.
+                            onCellFocused((t.startMs - guideOriginMs) / 60_000f, (t.endMs - guideOriginMs) / 60_000f)
+                            rightPending?.cancel()
+                            rightPending = scope.launch { rightFR.requestFocusAwaiting(maxFrames = 120) }
+                        }
+                    },
                 )
                 .padding(start = if (tv) edgeDp.dp else 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -614,6 +632,7 @@ private fun GuideChannelRow(
                 Modifier.fillMaxSize()
                     .background(colors.accentDim, RoundedCornerShape(6.dp))
                     .focusRing(bFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
+                    .focusRequester(rightFR)
                     .dpadFocusable(onFocused = { bFocused = true }, onBlurred = { bFocused = false }, onSelect = onTune)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -739,6 +758,7 @@ private fun GuideChannelRow(
                             .width(cellWidthDp.dp).fillMaxSize()
                             .background(if (isNow) colors.accentDim else colors.surfaceVariant, RoundedCornerShape(6.dp))
                             .focusRing(pFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
+                            .then(if (p.startMs == rightTarget?.startMs) Modifier.focusRequester(rightFR) else Modifier)
                             .dpadFocusable(
                                 focusRequester = when {
                                     openedCellKey != null && "${p.channelId}-${p.startMs}" == openedCellKey -> openedCellFocusRequester
