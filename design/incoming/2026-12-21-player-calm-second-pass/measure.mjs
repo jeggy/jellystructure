@@ -13,8 +13,8 @@
 // pixel under each run of text is read back: the figure is the WORST pixel under that text. It is read
 // twice — over the round's stand-in picture, and with the picture replaced by plain white, which is the
 // hardest video there is. A text-shadow is never counted. Focus is read the same way: the control is
-// photographed in focus and again with `.focused` taken off, and the mark is compared with the same
-// control at rest and with the page just above it.
+// photographed in focus and again with `.focused` taken off, and the white face is compared with the
+// same control at rest and with the page just above it.
 import { chromium } from '/work/tests/node_modules/playwright/index.mjs';
 
 const BASE = 'file:///work/design/incoming/2026-12-21-player-calm-second-pass/frames.html';
@@ -81,6 +81,15 @@ const read = job => dec.evaluate(job => {
   });
 }, job);
 
+/* a frame is brought into view and given two frames to paint before it is photographed: a control in
+   focus is scaled, so it sits on a layer of its own, and a photograph taken in the same tick as the
+   scroll has come back without that layer (the face in focus read as the page behind it) */
+async function shoot(page, h) {
+  await h.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return h.screenshot();
+}
+
 const lin = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const lum = p => 0.2126 * lin(p[0] / 255) + 0.7152 * lin(p[1] / 255) + 0.0722 * lin(p[2] / 255);
 const ratio = (f, b) => { const x = lum(f) + 0.05, y = lum(b) + 0.05; return x > y ? x / y : y / x; };
@@ -92,7 +101,7 @@ const gather = f => {
   const fr = f.getBoundingClientRect(), cs = e => getComputedStyle(e);
   const rel = r => ({ x: r.left - fr.left, y: r.top - fr.top, w: r.width, h: r.height });
   const nm = e => { const c = e => (e.className && e.className.baseVal === undefined ? '.' + String(e.className).trim().split(/\s+/).filter(k => k !== 'fx' && k !== 'focused').join('.') : e.tagName.toLowerCase()); return c(e) + ' in ' + c(e.parentElement); };
-  const paint = e => { const p = e.closest('.dir-A, .dir-B, .dir-C'); return p ? p.className.match(/dir-(\w)/)[1] : 'A'; };
+  const paint = e => { const p = e.closest('.dir-A, .dir-B'); return p ? p.className.match(/dir-(\w)/)[1] : 'A'; };
   const text = [], seen = new Map();
   const w = document.createTreeWalker(f, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) {
@@ -147,19 +156,19 @@ for (const S of SURFACES) {
         const h = await page.$('#' + id), g = await h.evaluate(gather);
         for (const pass of g.frame ? ['drawn', 'white'] : ['drawn']) {
           await page.evaluate(p => document.documentElement.classList.toggle('m-white', p === 'white'), pass);
-          await load(await h.screenshot());
+          await load(await shoot(page, h));
           const res = await read({ items: g.text });
           g.text.forEach((t, i) => { t[pass] = res[i].worst; t[pass + 'Ground'] = res[i].ground; });
           /* focus: the face in focus (or the ring), then the same control and the page with focus taken off */
           if (S.sf === 'tv' && g.frame && g.focused.length) {
-            const on = await read({ points: g.focused.flatMap(x => [[x.r.x + 8, x.r.y + x.r.h / 2], [x.r.x + (x.row ? 2 : -2), x.r.y + x.r.h / 2]]) });
+            const on = await read({ points: g.focused.flatMap(x => [[x.r.x + 8, x.r.y + x.r.h / 2], [x.r.x + 2, x.r.y + x.r.h / 2]]) });
             await h.evaluate(f => f.querySelectorAll('[data-m]').forEach(e => e.classList.remove('focused')));
             const rest = await h.evaluate(f => { const fr = f.getBoundingClientRect(); return [...f.querySelectorAll('[data-m]')].map(e => { const r = e.getBoundingClientRect(); return { x: r.left - fr.left, y: r.top - fr.top, w: r.width, h: r.height }; }); });
-            await load(await h.screenshot());
+            await load(await shoot(page, h));
             const off = await read({ points: rest.flatMap(r => [[r.x + 8, r.y + r.h / 2], [r.x + r.w / 2, r.y - 8]]) });
             await h.evaluate(f => f.querySelectorAll('[data-m]').forEach(e => e.classList.add('focused')));
             g.focused.forEach((x, i) => {
-              const ind = x.paint === 'C' ? on[i * 2 + 1] : on[i * 2], face = off[i * 2], pg = x.row ? face : off[i * 2 + 1];
+              const ind = on[i * 2], face = off[i * 2], pg = x.row ? face : off[i * 2 + 1];
               focus.push({ id, paint: x.paint, pass, name: x.name, ind, face, page: pg, vsFace: ratio(ind, face), vsPage: x.row ? null : ratio(ind, pg) });
             });
           }
@@ -208,26 +217,26 @@ for (const S of SURFACES) {
       if (S.sf === 'tv') {
         let out = 0;
         for (const g of all.filter(g => g.frame)) {
-          for (const x of g.focused) { const pad = x.paint === 'C' && !x.row ? 4 : 0; if (x.r.x - pad < g.gut - 0.5 || x.r.x + x.r.w + pad > g.W - g.gut + 0.5) { out++; console.log(`     OUTSIDE THE GUTTER in focus: ${x.name} ${x.r.x.toFixed(1)}–${(x.r.x + x.r.w).toFixed(1)} · ${g.id}`); } }
+          for (const x of g.focused) { if (x.r.x < g.gut - 0.5 || x.r.x + x.r.w > g.W - g.gut + 0.5) { out++; console.log(`     OUTSIDE THE GUTTER in focus: ${x.name} ${x.r.x.toFixed(1)}–${(x.r.x + x.r.w).toFixed(1)} · ${g.id}`); } }
           for (const b of g.boxes) if (b.r.x < g.gut - 0.5 || b.r.x + b.r.w > g.W - g.gut + 0.5) { out++; console.log(`     OUTSIDE THE GUTTER: ${b.name} ${b.r.x.toFixed(1)}–${(b.r.x + b.r.w).toFixed(1)} · ${g.id}`); }
         }
         const g0 = all.find(g => g.frame);
-        console.log(`gutter ${g0.gut}px: ${out ? out + ' outside' : 'every panel, the group, the clock, the action slot and every focused control (ring included) is inside it'}`);
+        console.log(`gutter ${g0.gut}px: ${out ? out + ' outside' : 'every panel, the group, the clock, the action slot and every focused control is inside it'}`);
       }
       /* how much of the picture the open panel takes */
       for (const g of all) {
         const p = g.boxes.find(b => b.name.startsWith('.pd-panel') && !/pd-nu/.test(b.name));
-        if (!p || !/06-tracks-open|11-tracks-tabs-subs|04-tracks/.test(g.id)) continue;
+        if (!p || !/07-tracks-open|13-tracks-picture|14-tabs-subs|04-tracks/.test(g.id)) continue;
         console.log(`panel in ${g.id}: ${p.r.w.toFixed(0)} × ${p.r.h.toFixed(0)} at ${p.r.x.toFixed(0)},${p.r.y.toFixed(0)} — ${(p.r.w * p.r.h / (g.W * g.H) * 100).toFixed(0)} % of the screen's area`);
       }
     }
     if (S.sf === 'tv') {
-      console.log(`-- focus on video · ${skin} — the mark (Calm and colour: the face in focus; ring: the ring) against the same face at rest and against the page just above it --`);
-      for (const pass of ['drawn', 'white']) for (const paint of ['A', 'B', 'C']) {
+      console.log(`-- focus on video · ${skin} — the mark (the white face in focus, on Calm and on the title's colour) against the same face at rest and against the page just above it --`);
+      for (const pass of ['drawn', 'white']) for (const paint of ['A', 'B']) {
         const F = focus.filter(x => x.paint === paint && x.pass === pass);
         if (!F.length) continue;
         const loF = [...F].sort((a, b) => a.vsFace - b.vsFace)[0], P = F.filter(x => x.vsPage != null), loP = [...P].sort((a, b) => a.vsPage - b.vsPage)[0];
-        console.log(`${{ A: 'Calm  ', B: 'colour', C: 'ring  ' }[paint]} ${pass === 'drawn' ? 'stand-in' : 'white   '}: ${F.length} focused controls · lowest against its own resting face ${f2(loF.vsFace)}:1 (${hex(loF.ind)} on ${hex(loF.face)}, ${loF.name} · ${loF.id})${loP ? ` · lowest against the page ${f2(loP.vsPage)}:1 (${hex(loP.ind)} on ${hex(loP.page)}, ${loP.name} · ${loP.id})` : ''}`);
+        console.log(`${{ A: 'Calm  ', B: 'colour' }[paint]} ${pass === 'drawn' ? 'stand-in' : 'white   '}: ${F.length} focused controls · lowest against its own resting face ${f2(loF.vsFace)}:1 (${hex(loF.ind)} on ${hex(loF.face)}, ${loF.name} · ${loF.id})${loP ? ` · lowest against the page ${f2(loP.vsPage)}:1 (${hex(loP.ind)} on ${hex(loP.page)}, ${loP.name} · ${loP.id})` : ''}`);
         for (const x of F.filter(x => x.vsFace < 3 || (x.vsPage != null && x.vsPage < 3))) console.log(`     UNDER 3:1 — ${x.name} · ${x.id}: face ${f2(x.vsFace)}${x.vsPage != null ? ', page ' + f2(x.vsPage) : ''}`);
       }
     }

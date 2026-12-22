@@ -13,10 +13,13 @@
    difference between two frames and nothing else. Every duration and curve is a custom property
    written from pd-data.js (MOTION): --m-<id>, --m-<id>-d, --c-arrive, --c-travel.
 
-   PAINT IS A CLASS ON THE CHROME AND, SEPARATELY, ON THE ACTION SLOT:
-       dir-A   Calm           the face in focus inverts: --ink fill, dark ink. No ring.
-       dir-B   title colour   the face fills with the title's colour, lifts and glows. No stroke.
-       dir-C   ring           one ring on the edge, in the skin's --ring.
+   FOCUS IS ONE THING ON EVERY SCREEN (the owner's decision after the first round): the face turns
+   white and its label dark. No ring, no glow, no second treatment anywhere.
+
+   PAINT IS A CLASS ON THE CHROME AND, SEPARATELY, ON THE ACTION SLOT — it never touches focus:
+       dir-A   Calm           the skin's own colours.
+       dir-B   title colour   the bar, the tick, the chosen row, the plates and a glow at the bottom
+                              edge take one colour that belongs to the title.
    A resting edge is always an INSET box-shadow, never a border, so focus replaces it by
    construction: one property, one value, and two strokes cannot be drawn at once.
 
@@ -192,11 +195,8 @@ body { font-family: 'Sora', sans-serif; }
 .sf-ph .pd-bar-wrap::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 48px; margin-top: -24px; }
 .pd-bar-wrap.focused .pd-bar { height: var(--bar-f); }
 .pd-bar-wrap.focused .pd-hdl { width: var(--hdl-f); height: var(--hdl-f); margin: calc(var(--hdl-f) / -2) 0 0 calc(var(--hdl-f) / -2); }
-/* the knob takes the paint's own treatment */
-.dir-A .pd-bar-wrap.focused .pd-hdl { background: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.6); }
-.dir-B .pd-bar-wrap.focused .pd-hdl { background: var(--pc); box-shadow: 0 0 22px 4px rgba(var(--pc-rgb), .85), 0 4px 14px rgba(0,0,0,.5); }
-.dir-B .pd-bar-wrap.focused .pd-hdl::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; margin: -15% 0 0 -15%; border-radius: 50%; background: var(--pc-ink); }
-.dir-C .pd-bar-wrap.focused .pd-hdl { background: var(--dark); box-shadow: 0 0 0 var(--ring-w) var(--ring); }
+/* the knob in focus is the white face, as every control is */
+.pd-bar-wrap.focused .pd-hdl { background: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.6); }
 
 /* scrub preview — the shipped .pl-trick look, at each surface's size */
 .pd-trick { position: absolute; bottom: calc(var(--hdl-f) + 14px); width: var(--tile-w); margin-left: calc(var(--tile-w) / -2); }
@@ -205,7 +205,6 @@ body { font-family: 'Sora', sans-serif; }
 .pd-trick .shot .pd-pic { transform: scale(1.4); transform-origin: 40% 60%; }
 .pd-trick .tc { margin-top: calc(var(--gap) * .4); text-align: center; font-family: var(--mono); font-size: var(--fs-time); font-weight: 700; color: #fff;
   text-shadow: 0 2px 8px rgba(0,0,0,.8); }
-.dir-B .pd-trick .shot { box-shadow: 0 0 0 2px var(--pc), 0 18px 48px rgba(0,0,0,.7); }
 
 /* times: media time is mono, wall-clock time is Sora — two families so 18:42 is never read as a clock */
 .pd-times { position: relative; display: flex; align-items: baseline; justify-content: space-between; margin-top: calc(var(--gap) * -.1); }
@@ -262,9 +261,9 @@ body { font-family: 'Sora', sans-serif; }
   font-size: var(--fs-btn); font-weight: 600; color: var(--ink); white-space: nowrap; flex: none; }
 .pd-btn svg { width: calc(var(--ico) * .86); height: calc(var(--ico) * .86); margin-right: .5em; flex: none; }
 .pd-btn .ct { font-variant-numeric: tabular-nums; }
-/* the countdown is a ring round the button's own glyph: it runs down as the number falls */
+/* Skip Intro on Auto: the countdown is a ring round the pill's own glyph */
 .pd-btn svg.count { width: calc(var(--ico) * 1.08); height: calc(var(--ico) * 1.08); }
-.pd-btn svg.count .run { transition: stroke-dashoffset var(--m-ring) linear; }
+svg.count .run { transition: stroke-dashoffset var(--m-ring) linear; }
 
 /* ---- resting faces, per paint ---------------------------------------------------------------------- */
 /* Calm — translucent white, no edges at all */
@@ -278,46 +277,29 @@ body { font-family: 'Sora', sans-serif; }
 .dir-B .pd-tc { background: linear-gradient(rgba(var(--pc-rgb), .16), rgba(var(--pc-rgb), .16)), rgba(10,12,19,.5); }
 .dir-B .pd-btn.pri { background: rgba(var(--pc-rgb), .24); }
 .dir-B .pd-btn.ghost { background: rgba(10,12,19,.5); box-shadow: inset 0 0 0 1px rgba(var(--pc-rgb), .7); }
-/* ring — a hairline on every face; on focus that hairline is the ring */
-.dir-C .pd-play, .dir-C .pd-ib.disc { background: rgba(10,12,19,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.30); }
-.dir-C .pd-tc { background: rgba(10,12,19,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.26); }
-.dir-C .pd-btn.pri { background: rgba(255,255,255,.18); box-shadow: inset 0 0 0 1px rgba(255,255,255,.34); }
-.dir-C .pd-btn.ghost { background: rgba(10,12,19,.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.30); }
 
 /* the button whose panel is open says so: its face is a step brighter while the focus is in the panel */
 .dir-A .pd-tc.open { background: rgba(255,255,255,.26); }
 .dir-B .pd-tc.open { background: linear-gradient(rgba(var(--pc-rgb), .46), rgba(var(--pc-rgb), .46)), rgba(10,12,19,.5); }
-.dir-C .pd-tc.open { background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(255,255,255,.5); }
 
 /* Skip Intro stands on bare video — no chrome, so no bottom scrim under it. Its resting face is a
    dark plate in every paint: a translucent white face would be a light button on a light scene. */
 .dir-A .pd-btn.pd-skip { background: linear-gradient(rgba(255,255,255,.16), rgba(255,255,255,.16)), rgba(10,12,19,.78); }
 .dir-B .pd-btn.pd-skip { background: linear-gradient(rgba(var(--pc-rgb), .24), rgba(var(--pc-rgb), .24)), rgba(10,12,19,.78); }
-.dir-C .pd-btn.pd-skip { background: rgba(10,12,19,.78); }
 
 /* A pointer has no focus to wait for: on the phone and the desktop the ▶ rests as the primary it is. */
 .sf-ph .dir-A .pd-play, .sf-dk .dir-A .pd-play { background: var(--grad); color: var(--dark); }
 .sf-ph .dir-B .pd-play, .sf-dk .dir-B .pd-play { background: var(--pc); color: var(--pc-ink); }
-.sf-ph .dir-C .pd-btn.pri, .sf-dk .dir-C .pd-btn.pri { background: rgba(255,255,255,.2); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.6); }
 .sf-ph .dir-B .pd-btn.pri, .sf-dk .dir-B .pd-btn.pri { background: var(--pc); color: var(--pc-ink); }
 
 /* ================================================================================================
-   FOCUS — one treatment per paint. Nothing below this block draws a focus edge.
+   FOCUS — the face turns white, the label dark. One treatment, every paint, every screen. Nothing
+   below this block draws a focus edge. (`.dir-A`/`.dir-B` are in the selector only to outrank the
+   resting faces above.)
    ================================================================================================ */
-/* Calm: the face inverts. */
-.dir-A .fx.focused { background: var(--ink); color: var(--dark); box-shadow: none; transform: scale(1.05); }
-.dir-A .pd-play.fx.focused { transform: scale(1.07); }
-.dir-A .fx.row.focused { transform: none; }
-
-/* title colour: the face fills with the colour, lifts, and glows in it. No stroke. */
-.dir-B .fx.focused { background: var(--pc); color: var(--pc-ink); transform: translateY(-3px) scale(1.05);
-  box-shadow: 0 0 26px 3px rgba(var(--pc-rgb), .78), 0 14px 30px rgba(0,0,0,.45); }
-.dir-B .pd-play.fx.focused { transform: translateY(-3px) scale(1.07); }
-.dir-B .fx.row.focused { transform: translateY(-2px); box-shadow: 0 0 22px 1px rgba(var(--pc-rgb), .66), 0 10px 22px rgba(0,0,0,.4); }
-
-/* ring: one ring on the edge. */
-.dir-C .fx.focused { box-shadow: 0 0 0 var(--ring-w) var(--ring); transform: scale(1.05); }
-.dir-C .fx.row.focused { box-shadow: inset 0 0 0 var(--ring-w) var(--ring); transform: none; }
+.dir-A .fx.focused, .dir-B .fx.focused { background: var(--ink); color: var(--dark); box-shadow: none; transform: scale(1.05); }
+.dir-A .pd-play.fx.focused, .dir-B .pd-play.fx.focused { transform: scale(1.07); }
+.dir-A .fx.row.focused, .dir-B .fx.row.focused { transform: none; }
 
 /* ---- phone / desktop top corners -------------------------------------------------------------- */
 .pd-top { position: absolute; z-index: 1; top: var(--top); left: calc(var(--gut) - 12px); right: calc(var(--gut) - 12px); display: flex; align-items: center; }
@@ -374,10 +356,11 @@ body { font-family: 'Sora', sans-serif; }
 .pd-next .l2 { font-size: var(--fs-body); font-weight: 600; color: var(--ink); margin-top: 2px; }
 
 /* ================================================================================================
-   AUDIO & SUBS — the two lists, side by side. Left is what you hear, right is what you read; each
-   list may end in one row that is about the same sense: where the sound plays, which picture.
+   AUDIO & SUBS — the lists, side by side: what you hear, what you read and, on a film that has two,
+   which picture. They are the shipped tabs with every list open at once. The Audio list may end in
+   the one row that is about the same sense: where the sound plays.
    The list the focus is in is lit: its heading in full ink over a line, its rows in full ink. The
-   other is quiet. A flat plate stands in for the live glass.
+   others are quiet. A flat plate stands in for the live glass.
    ================================================================================================ */
 .pd-panel { position: absolute; z-index: 5; border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line), 0 40px 120px rgba(0,0,0,.7);
   background: rgba(14,17,27,.96); color: var(--ink);
@@ -389,6 +372,7 @@ body { font-family: 'Sora', sans-serif; }
 .dir-B .pd-panel { background: linear-gradient(rgba(var(--pc-rgb), .16), rgba(var(--pc-rgb), .07)), rgba(14,17,27,.97);
   box-shadow: inset 0 0 0 1px rgba(var(--pc-rgb), .34), 0 40px 120px rgba(0,0,0,.7); }
 .pd-panel.one { width: calc(var(--panel-w) * .64); }
+.pd-panel.three { width: calc(var(--panel-w) * 1.3); }
 /* phone: a sheet down the right edge, clear of the top strip's buttons */
 .sf-ph .pd-panel { bottom: 10px; top: 10px; right: 10px; margin: 0; padding: 12px; background: #0e111b; }
 .sf-ph .pd-panel.one { width: 380px; }
@@ -396,11 +380,15 @@ body { font-family: 'Sora', sans-serif; }
 .pd-cols { display: flex; align-items: stretch; }
 .pd-cols > .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 .pd-cols > .col + .col { margin-left: calc(var(--gap) * 1.2); }
+.pd-cols > .col.narrow { flex: .62 1 0; }
 .sf-ph .pd-cols { height: 100%; }
 /* a list's heading: a word, and — when the focus is in this list — a line under it */
 .pd-colh { position: relative; display: flex; align-items: center; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: var(--fs-body); color: var(--ink);
   padding: 0 calc(var(--gap) * .3) calc(var(--gap) * .5); margin-bottom: calc(var(--gap) * .35); opacity: .7; transition: opacity var(--m-column) var(--c-arrive); }
-.pd-colh svg { width: calc(var(--ico) * .8); height: calc(var(--ico) * .8); margin-right: calc(var(--gap) * .3); }
+.pd-colh svg { width: calc(var(--ico) * .8); height: calc(var(--ico) * .8); margin-right: calc(var(--gap) * .3); flex: none; }
+/* a language that is open: back, its flag, its name, how many versions */
+.pd-colh .pl-flag { font-size: calc(var(--row) * .36); margin-right: .55em; border-radius: 4px; flex: none; }
+.pd-colh .n { font-family: 'Sora', sans-serif; font-weight: 500; font-size: var(--fs-small); margin-left: .8em; opacity: .8; white-space: nowrap; }
 .pd-colh::after { content: ''; position: absolute; left: calc(var(--gap) * .3); bottom: 0; width: 1.9em; height: 4px; border-radius: 2px; background: var(--accent);
   opacity: 0; transform: scaleX(.4); transform-origin: 0 50%; transition: opacity var(--m-column) var(--c-arrive), transform var(--m-column) var(--c-arrive); }
 .sf-ph .pd-colh::after, .sf-dk .pd-colh::after { height: 3px; }
@@ -420,7 +408,20 @@ body { font-family: 'Sora', sans-serif; }
 .pd-cols .pl-opt .on2 { font-size: var(--fs-body); color: inherit; flex-wrap: nowrap; align-items: center; gap: 0; }
 .pd-cols .pl-opt .on2 .pl-chip { margin-left: .6em; }
 .pd-cols .pl-opt .pl-flag { font-size: calc(var(--row) * .44); }
-.pd-cols .pl-opt .pl-flag.off { font-size: calc(var(--row) * .36); color: var(--ink-soft); }
+.pd-cols .pl-opt .pl-flag.off, .pd-cols .pl-opt .pl-flag.none { font-size: calc(var(--row) * .36); color: var(--ink-soft); }
+/* a row that opens says how many versions are behind it, and points */
+.pd-cols .pl-opt .more { flex: none; font-size: var(--fs-small); font-weight: 500; opacity: .8; white-space: nowrap; }
+.pd-cols .pl-opt svg.go { flex: none; width: calc(var(--ico) * .7); height: calc(var(--ico) * .7); margin-left: calc(var(--gap) * .25); opacity: .8; }
+/* a version: its name, and under it the shipped sentence that says what it is */
+.pd-cols .pl-opt.two { height: auto; min-height: calc(var(--row) * 1.45); padding-top: calc(var(--gap) * .4); padding-bottom: calc(var(--gap) * .4); box-sizing: border-box; }
+.pd-cols .pl-opt .os { font-size: var(--fs-small); font-weight: 500; line-height: 1.3; margin-top: 4px; opacity: .8; }
+/* a list longer than the panel: a window of it. The rows at a cut edge fade, and a thumb says where
+   in the list the window is. Gradients over a flat plate — no mask. */
+.rows.cut { position: relative; padding-right: calc(var(--gap) * .6); }
+.rows.cut .thumb { position: absolute; right: 0; width: 4px; border-radius: 2px; background: rgba(255,255,255,.44); }
+.rows.cut::before, .rows.cut::after { content: ''; position: absolute; z-index: 1; left: 0; right: calc(var(--gap) * .6); height: calc(var(--row) * .5); opacity: 0; }
+.rows.cut.up::before { top: 0; opacity: 1; background: linear-gradient(180deg, rgba(14,17,27,.9), rgba(14,17,27,0)); }
+.rows.cut.down::after { bottom: 0; opacity: 1; background: linear-gradient(0deg, rgba(14,17,27,.9), rgba(14,17,27,0)); }
 .pd-cols .pl-opt .tick { width: calc(var(--ico) * .86); height: calc(var(--ico) * .86); font-size: calc(var(--ico) * .5); border-color: rgba(255,255,255,.34);
   transition: background-color var(--m-tick) var(--c-arrive), border-color var(--m-tick) var(--c-arrive); }
 .pd-cols .pl-opt .tick > span { display: block; opacity: 0; transform: scale(.6); transition: opacity var(--m-tick) var(--c-arrive), transform var(--m-tick) var(--c-arrive); }
@@ -431,11 +432,9 @@ body { font-family: 'Sora', sans-serif; }
 .pd-cols .pl-opt.sel .tick { background: var(--ink); border-color: var(--ink); color: var(--dark); }
 .dir-B .pd-cols .pl-opt.sel:not(.focused) { background: rgba(var(--pc-rgb), .16); }
 .dir-B .pd-cols .pl-opt.sel .tick { background: var(--pc); border-color: var(--pc); color: var(--pc-ink); }
-.dir-C .pd-cols .pl-opt.sel .tick { background: var(--accent); border-color: var(--accent); color: var(--dark); }
 /* the shipped .pl-opt.focused (fill AND ring AND a nudge) loses to the FOCUS block on specificity:
    every row here is `.fx.row`, so it takes its paint's one treatment and nothing else. */
 .pd-cols .pl-opt.focused .pl-chip { color: inherit; background: rgba(10,12,19,.10); box-shadow: inset 0 0 0 1px rgba(10,12,19,.4); }
-.dir-C .pd-cols .pl-opt.focused .pl-chip { color: var(--ink); background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
 .dir-A .pd-cols .pl-opt.focused .tick, .dir-B .pd-cols .pl-opt.focused .tick { border-color: rgba(10,12,19,.5); }
 .dir-A .pd-cols .pl-opt.sel.focused .tick, .dir-B .pd-cols .pl-opt.sel.focused .tick { background: var(--dark); border-color: var(--dark); color: #fff; }
 
@@ -465,36 +464,65 @@ body { font-family: 'Sora', sans-serif; }
 .pd-tab.cur > span { opacity: 1; }
 .pd-tab.cur::after { content: ''; position: absolute; left: calc(var(--gap) * .85); bottom: 2px; width: 1.9em; height: 4px; border-radius: 2px; background: var(--accent); }
 .pd-panel.one .col > .rows, .pd-panel.one .col > .foot { opacity: 1; }
+/* under tabs the open language's heading is a crumb: the tab already carries the line */
+.pd-panel.one .pd-colh::after { display: none; }
+.pd-panel.one .pd-colh { margin-top: calc(var(--gap) * .2); }
 
 /* ================================================================================================
-   THE ACTION SLOT — one place, bottom right: Skip Intro or Next up, never both. WHEN each appears
-   and for how long is the shipped player's rule and is not drawn here; this is how they look,
-   arrive and leave. The slot carries its own paint class.
+   THE ACTION SLOT — one place, above the bar on the right: Skip Intro or the card at the credits,
+   never both. WHEN each appears, for how long, and what its buttons do is the shipped player's and
+   is not drawn here; this is how they look, arrive and leave. The slot carries its own paint class.
+
+   IT STANDS IN ONE PLACE WHETHER THE CONTROLS ARE UP OR NOT (--slot-bot, measured by pd-kit.js from
+   the bar), because the shipped player brings the controls up on any key while a card is showing:
+   the card must not jump, and must not cover the row.
    ================================================================================================ */
 .pd-slotwrap { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.pd-slot { position: absolute; left: 0; top: 0; right: calc(var(--gut) + var(--edge) + var(--ring-w) * 2); bottom: calc(var(--bot) + var(--gap)); z-index: 6; }
-/* the slot brings its own ground: there is no chrome scrim behind Skip Intro or the Next-up card */
-.pd-slot-scrim { position: absolute; right: 0; bottom: 0; width: 60%; height: 50%; opacity: 0; transition: opacity var(--m-skip-out) var(--c-arrive);
-  background: radial-gradient(100% 100% at 100% 100%, rgba(0,0,0,.84) 0%, rgba(0,0,0,.80) 42%, rgba(0,0,0,0) 82%); }
-.st-intro .pd-slot-scrim, .st-nextup .pd-slot-scrim { opacity: 1; transition: opacity var(--m-skip-in) var(--c-arrive); }
+.pd-slot { position: absolute; left: 0; top: 0; right: calc(var(--gut) + var(--edge) + var(--ring-w) * 2); bottom: var(--slot-bot, calc(var(--bot) + var(--gap))); z-index: 6; }
 .pd-arr { position: absolute; right: 0; bottom: 0; opacity: 0; transform: translateY(var(--rise)); }
+/* each brings its own ground: there may be no chrome scrim behind it, and a white face in focus has
+   to be a shape on a bright picture too */
+.pd-arr::before { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: 0; bottom: 0; border-radius: var(--rb);
+  box-shadow: 0 0 calc(var(--gap) * 1.5) calc(var(--gap) * .92) rgba(0,0,0,.64); }
+/* the pill's ground is a shadow in the pill's own shape, tight to it: a wide soft ground read as a
+   smudge on a bright sky, and a narrow one that fades at once leaves a white face in focus under 3:1
+   against white video. A phone's pill is a lifted fill of its own and is never in focus: its shadow
+   only takes the edge off a bright picture. */
+.sf-ph .pd-arr.skip::before { box-shadow: 0 0 16px 4px rgba(0,0,0,.24); }
+.pd-arr.nu::before { left: -24%; right: -24%; top: -34%; bottom: -34%; border-radius: 0; box-shadow: none; background: radial-gradient(closest-side, rgba(0,0,0,.7) 0%, rgba(0,0,0,.6) 55%, rgba(0,0,0,0) 100%); }
 .pd-arr.skip { transition: opacity var(--m-skip-out) var(--c-arrive), transform 0s linear var(--m-skip-out); }
 .st-intro .pd-arr.skip { opacity: 1; transform: none; transition: opacity var(--m-skip-in) var(--c-arrive), transform var(--m-skip-in) var(--c-arrive); }
 .pd-arr.nu { transform: translateY(calc(var(--rise) * 2)); transition: opacity var(--m-nextup-out) var(--c-arrive), transform 0s linear var(--m-nextup-out); }
 .st-nextup .pd-arr.nu { opacity: 1; transform: none; transition: opacity var(--m-nextup-in) var(--c-arrive), transform var(--m-nextup-in) var(--c-arrive); }
 .pd-skip { height: calc(var(--ctl) * 1.06); }
+
+/* the card: the next episode's picture with the countdown ring on it, a kicker, one title line, two
+   buttons — what the shipped card carries, and nothing it is not sent */
 .pd-nu { position: relative; right: auto; bottom: auto; margin: 0; opacity: 1; transform: none; transition: none;
-  width: calc(var(--tile-w) * 2.06); padding: calc(var(--gap) * .8); }
-.sf-ph .pd-nu { position: relative; top: auto; right: auto; bottom: auto; width: 372px; padding: 10px 12px; }
-.pd-nu .row1 { display: flex; align-items: center; }
+  width: max-content; min-width: calc(var(--tile-w) * 1.34); max-width: calc(var(--tile-w) * 2.06); box-sizing: border-box; padding: calc(var(--gap) * .8); }
+.sf-ph .pd-nu { position: relative; top: auto; right: auto; bottom: auto; min-width: 230px; max-width: 330px; padding: 10px 12px; }
+.pd-nu .row1 { display: flex; align-items: center; padding-right: calc(var(--gap) * .5); }
+.pd-nu .tx { min-width: 0; flex: 1; }
 .pd-nu .th { position: relative; width: calc(var(--tile-w) * .62); height: calc(var(--tile-h) * .62); flex: none; border-radius: calc(var(--rb) * .7); overflow: hidden; margin-right: calc(var(--gap) * .8); }
 .sf-ph .pd-nu .th { width: 96px; height: 54px; }
-.pd-nu .k { font-size: var(--fs-small); font-weight: 600; color: var(--ink-soft); }
-.pd-nu .tt { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: var(--fs-h); color: var(--ink); margin-top: 2px; line-height: 1.12; }
-.pd-nu .d { font-size: var(--fs-small); color: var(--ink-soft); margin-top: 4px; }
-.pd-nu .pd-syn { margin-top: calc(var(--gap) * .6); -webkit-line-clamp: 2; text-shadow: none; color: var(--ink-soft); }
+/* the ring: on the picture's bottom corner, on a dark disc so it reads on any still */
+.pd-nu .th svg.count { position: absolute; right: calc(var(--gap) * .3); bottom: calc(var(--gap) * .3); width: calc(var(--tile-h) * .29); height: calc(var(--tile-h) * .29); color: #fff; }
+.pd-nu .th svg.count .bg { fill: rgba(10,12,19,.78); }
+.pd-nu .th svg.count .trk { opacity: .3; }
+.dir-B .pd-nu .th svg.count .run { stroke: var(--pc); }
+.pd-nu .k { font-size: var(--fs-small); font-weight: 600; color: var(--ink-soft); letter-spacing: .04em; }
+.pd-nu .b { font-size: var(--fs-small); font-weight: 600; color: var(--ink); margin-top: 4px; }
+.pd-nu .b > span { margin-right: .4em; }
+.pd-nu .tt { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: var(--fs-h); color: var(--ink); margin-top: 4px; line-height: 1.15;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* "Are you still watching?" is a question to the viewer: it is the card's big line, and what would
+   play is the small one */
+.pd-nu.ask .row1 .tx { display: flex; flex-direction: column; }
+.pd-nu.ask .k { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: var(--fs-h); color: var(--ink); letter-spacing: 0; line-height: 1.15; }
+.pd-nu.ask .tt { font-family: 'Sora', sans-serif; font-weight: 600; font-size: var(--fs-small); color: var(--ink-soft); margin-top: 6px; }
 .pd-nu .acts { display: flex; margin-top: calc(var(--gap) * .8); }
 .pd-nu .acts > * + * { margin-left: calc(var(--gap) * .6); }
+.pd-nu .acts .pd-btn svg { width: calc(var(--ico) * .74); height: calc(var(--ico) * .74); }
 
 /* ================================================================================================
    REDUCED MOTION — the house's three, and here it is nearly always the first: a cut. Focus and the

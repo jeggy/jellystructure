@@ -6,15 +6,22 @@
        sf      'tv' | 'ph' | 'dk'
        title   PD.SERIES | PD.FILM
        chrome, paused, page          the state classes (see pd-round.css)
-       panel   'cols' | 'tabs' | 'more'      col 'audio' | 'subs'      sub 'picture'      tab 'audio' | 'subs' | 'picture'
+       later   seconds gone by on the wall while the film stood still (the page, ten minutes on)
+       panel   'cols' | 'tabs' | 'more'      col 'audio' | 'subs' | 'picture'      tab 'audio' | 'subs' | 'picture'
+               lvl2  the language with two versions is open      long  the title with twenty subtitle rows
        slot    'intro' | 'nextup'            auto   Skip Intro is set to Auto: the pill carries the ring
+               card  'next' | 'scene' | 'end' | 'ask'   the card's four modes, as they ship
+       moment  'intro' | 'credits'           where the film is, when it is not the brief's 18:42 (a slot sets it)
        scrub   the bar is being scrubbed
-       focus   'play' | 'bar' | 'tracks' | 'eps' | 'next' | 'a0' 'a1' 'a-out' | 's0'…'s3' 's-pic' | 'v0' 'v1' | 'skip' | 'nu-play' | 'nu-credits'
-       paint   'A' (Calm) | 'B' (title colour) | 'C' (ring)        slotPaint  'C' | 'B'
+       focus   'play' | 'bar' | 'tracks' | 'eps' | 'next' | 'a0' 'a1' 'a-out' | 's0'…'s19' | 'e0' 'e1' | 'v0' 'v1' | 'skip' | 'nu-play' | 'nu-credits'
+       paint   'A' (Calm) | 'B' (title colour)        slotPaint  'A' | 'B'
        skin, floor
        all     the motion page's stage: every part is in the DOM and the state classes show it
+
+   THE CONTROLS ARE IN EVERY FRAME'S DOM, shown or not: the action slot stands on top of them, and
+   where it stands is measured from them (K.fit), so it is in the same place whether they are up.
    K.setting(spec)          the Settings › Playback excerpt with the new row
-   K.fit(root)              measures the three lengths the paused page travels by (after fonts)
+   K.fit(root)              measures the lengths the paused page travels by, and where the slot stands (after fonts)
    K.motionVars()           pd-data.js MOTION as custom properties, for pd-round.css
 
    Everything that can take focus carries `.fx` and `data-f`; `.focused` on it is the whole of
@@ -59,6 +66,12 @@
       + '<circle class="run" cx="12" cy="12" r="10.5" stroke-dasharray="' + RING.toFixed(2) + ' ' + RING.toFixed(2) + '" style="stroke-dashoffset:' + K.ringOffset(left) + '" transform="rotate(-90 12 12)"/>'
       + '<path d="M9.6 7.6v8.8l7-4.4z" fill="currentColor" stroke="none"/></svg>';
   };
+  /* the same ring with nothing in it, on a dark disc: the countdown on the next episode's picture,
+     where it is today */
+  function ring(left) {
+    return '<svg class="count" viewBox="-3 -3 30 30" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle class="bg" cx="12" cy="12" r="15" stroke="none"/><circle class="trk" cx="12" cy="12" r="10.5"/>'
+      + '<circle class="run" cx="12" cy="12" r="10.5" stroke-linecap="round" stroke-dasharray="' + RING.toFixed(2) + ' ' + RING.toFixed(2) + '" style="stroke-dashoffset:' + K.ringOffset(left) + '" transform="rotate(-90 12 12)"/></svg>';
+  }
   K.I = I;
   function cls(svg, c) { return svg.replace('<svg', '<svg class="' + c + '"'); }
 
@@ -92,7 +105,7 @@
   /* the next episode, one line: only the paused page shows it */
   function nextLine(n) {
     return '<div class="pd-next"><div class="th">' + pic('next') + '</div><div><div class="l1">' + esc(S.t('next_ep')) + '</div><div class="l2">'
-      + esc(S.t('se', { s: n.season, e: n.ep }) + ' · ' + n.title + ' · ' + S.t('min', { n: n.mins })) + '</div></div></div>';
+      + esc(S.t('se', { s: n.season, e: n.ep }) + ' · ' + n.title) + '</div></div></div>';
   }
   /* what is playing: the logo and the episode line; paused, the synopsis; on the page, what is next */
   function ident(spec) {
@@ -102,14 +115,26 @@
     return '<div class="pd-identwrap cp rise"><div class="pd-ident">' + h + '</div></div>';
   }
   /* the wall clock: digits only, never focusable; a screen reader hears "Time 21:14" */
-  function clock(c) {
-    return '<span class="pd-clock' + (c ? ' ' + c : '') + '" role="img" aria-label="' + esc(S.t('time_now', { clock: S.clock() })) + '"><span class="ck">' + I.clock + '<span aria-hidden="true">' + S.clock() + '</span></span></span>';
+  function clock(spec, c) {
+    var now = S.clock(later(spec));
+    return '<span class="pd-clock' + (c ? ' ' + c : '') + '" role="img" aria-label="' + esc(S.t('time_now', { clock: now })) + '"><span class="ck">' + I.clock + '<span aria-hidden="true">' + now + '</span></span></span>';
   }
 
+  /* ---- where the film is, and what the wall says -------------------------------------------------
+     The brief's moment is 18:42 at 21:14. A frame that shows the intro or the credits shows another
+     moment of the same evening: the film is somewhere else, and the wall clock is as much earlier or
+     later, so "Ends at" does not change. */
+  function moment(spec) { return spec.moment || (spec.slot === 'intro' ? 'intro' : spec.slot === 'nextup' ? 'credits' : null); }
+  function head(spec) {
+    var t = spec.title, m = moment(spec);
+    return m === 'intro' && t.introAt != null ? t.introAt : m === 'credits' && t.creditsAt != null ? t.creditsAt : t.at;
+  }
+  function later(spec) { return (spec.later || 0) + head(spec) - spec.title.at; }
+
   /* ---- the bar and its times -------------------------------------------------------------------- */
-  function where(spec) { return spec.scrub ? spec.title.scrubTo : spec.title.at; }
+  function where(spec) { return spec.scrub ? spec.title.scrubTo : head(spec); }
   function seek(spec) {
-    var t = spec.title, p = S.pct(t), h = '';
+    var t = spec.title, p = S.pct(t, head(spec)), h = '';
     var label = S.t('seek_state', { position: S.mmss(where(spec)), duration: S.mmss(t.dur) });
     h += '<div class="pd-seek cp rise"><div class="pd-bar-wrap' + (spec.focus === 'bar' ? ' focused' : '') + '" data-f="bar" role="slider" aria-label="' + esc(label) + '"><div class="pd-bar">';
     h += '<div class="pd-buf" style="width:' + t.buffered + '%"></div><div class="pd-played" style="width:' + p + '%"></div>';
@@ -139,7 +164,7 @@
     var t = spec.title, at = where(spec);
     return '<div class="pd-times cp rise"><span class="pd-t">' + S.mmss(at) + '</span>' + keys(spec)
       + '<span class="pd-t"><span class="rt">' + S.remaining(t, at) + '</span><span class="sep">·</span><span class="ends">'
-      + esc(S.t('ends_at', { time: S.endsAt({ dur: t.dur, at: at }) })) + '</span></span></div>';
+      + esc(S.t('ends_at', { time: S.endsAt({ dur: t.dur, at: at }, later(spec)) })) + '</span></span></div>';
   }
 
   /* ---- controls --------------------------------------------------------------------------------- */
@@ -168,28 +193,56 @@
   }
 
   /* ---- Audio & Subs ----------------------------------------------------------------------------- */
-  function flag(cc) { return '<span class="pl-flag fi fi-' + cc + '" aria-hidden="true"></span>'; }
+  var CAP = '<span class="pl-flag none" aria-hidden="true">' + I.cc + '</span>', OFF = '<span class="pl-flag off" aria-hidden="true">' + I.off + '</span>';
+  /* a language the flag sheet does not carry takes the captions glyph, as it does in the app */
+  function flag(cc) { return cc ? '<span class="pl-flag fi fi-' + cc + '" aria-hidden="true"></span>' : CAP; }
   var TICK = '<span class="tick" aria-hidden="true"><span>✓</span></span>';
-  /* every row leads with a flag and a plain word; the format is a word too, never a codec */
-  function opt(spec, id, on, lead, label, chip) {
-    return '<div class="pl-opt fx row' + (on ? ' sel' : '') + f(spec, id) + '" role="option"' + (on ? ' aria-selected="true"' : '') + '>' + TICK + lead
-      + '<div class="ol"><div class="on2"><span>' + esc(label) + '</span>' + (chip ? '<span class="pl-chip">' + esc(chip) + '</span>' : '') + '</div></div></div>';
+  /* every row leads with a flag and a plain word; the format is a word too, never a codec.
+     o: on, lead, label, chip, more (it opens: "2 versions" and a chevron), sub (a sentence under the name) */
+  function opt(spec, id, o) {
+    return '<div class="pl-opt fx row' + (o.on ? ' sel' : '') + (o.sub ? ' two' : '') + f(spec, id) + '" role="option"' + (o.on ? ' aria-selected="true"' : '') + '>' + TICK + (o.lead || '')
+      + '<div class="ol"><div class="on2"><span>' + esc(o.label) + '</span>' + (o.chip ? '<span class="pl-chip">' + esc(o.chip) + '</span>' : '') + '</div>'
+      + (o.sub ? '<div class="os">' + esc(o.sub) + '</div>' : '') + '</div>'
+      + (o.more ? '<span class="more">' + esc(o.more) + '</span>' + cls(I.chevR, 'go') : '') + '</div>';
   }
   function audioRows(spec) {
     var h = '';
-    S.AUDIO.forEach(function (a, i) { h += opt(spec, 'a' + i, a.sel, flag(a.cc), a.label, S.t(a.fmt)); });
+    S.AUDIO.forEach(function (a, i) { h += opt(spec, 'a' + i, { on: a.sel, lead: flag(a.cc), label: a.label, chip: S.t(a.fmt) }); });
     return h;
   }
+  /* the subtitle list. A list longer than the panel shows a window of it round the row in focus:
+     { html, from, to, of } says which rows, so the box can say there is more above and below */
   function subRows(spec) {
+    var list = spec.long ? S.SUBS_LONG : S.SUBS, n = S.LIST_ROWS[spec.sf], a = 0, b = list.length, h = '';
+    if (b > n) { a = Math.max(0, Math.min(b - n, S.LONG_AT - Math.floor(n / 2))); b = a + n; }
+    for (var i = a; i < b; i++) {
+      var s = list[i];
+      h += opt(spec, 's' + i, { on: s.sel, lead: s.off ? OFF : flag(s.cc), label: s.off ? S.t('off') : s.label, more: s.versions ? S.t('versions_count', { n: s.versions.length }) : '' });
+    }
+    return { html: h, from: a, to: b, of: list.length };
+  }
+  function rowsBox(r) {
+    if (typeof r === 'string') return '<div class="rows">' + r + '</div>';
+    if (r.of <= r.to - r.from) return '<div class="rows">' + r.html + '</div>';
+    return '<div class="rows cut' + (r.from > 0 ? ' up' : '') + (r.to < r.of ? ' down' : '') + '">' + r.html
+      + '<i class="thumb" style="top:' + (r.from / r.of * 100).toFixed(1) + '%;height:' + ((r.to - r.from) / r.of * 100).toFixed(1) + '%"></i></div>';
+  }
+  /* a language with several versions opens: the same language, one row a version, each with the
+     shipped sentence that says what it is */
+  function withVersions() { for (var i = 0; i < S.SUBS.length; i++) if (S.SUBS[i].versions) return S.SUBS[i]; return null; }
+  function lvl2Head(s) {
+    return I.chevL + flag(s.cc) + '<span>' + esc(s.label) + '</span><span class="n">' + esc(S.t('versions_count', { n: s.versions.length })) + '</span>';
+  }
+  function lvl2Rows(spec, s) {
     var h = '';
-    S.SUBS.forEach(function (s, i) {
-      h += opt(spec, 's' + i, s.sel, s.off ? '<span class="pl-flag off" aria-hidden="true">' + I.off + '</span>' : flag(s.cc), s.off ? S.t('off') : s.label, s.sdh ? S.t('sdh_short') : '');
+    s.versions.forEach(function (v, i) {
+      h += opt(spec, 'e' + i, { on: false, label: s.label, chip: v.kind === 'sdh' ? S.t('sound_described') : '', sub: S.t('variant_' + v.kind) });
     });
     return h;
   }
-  function versionRows(spec) {
+  function pictureRows(spec) {
     var h = '';
-    for (var i = 0; i < spec.title.versions; i++) h += opt(spec, 'v' + i, i === 0, '', S.t('version_n', { n: i + 1 }), '');
+    for (var i = 0; i < spec.title.versions; i++) h += opt(spec, 'v' + i, { on: i === 0, label: S.t('version_n', { n: i + 1 }) });
     return h;
   }
   /* a list's last row: what it is about over what it is set to, and a chevron because it opens */
@@ -198,31 +251,35 @@
   }
   /* where the sound plays is the Android TV's own row (it ships at the end of the Audio list today) */
   function audioFoot(spec) { return spec.sf === 'tv' ? foot(spec, 'a-out', S.t('plays_on'), S.t('this_tv')) : ''; }
-  function pictureFoot(spec) { return spec.title.versions >= 2 ? foot(spec, 's-pic', S.t('tab_picture'), S.t('version_n', { n: 1 })) : ''; }
-  function col(id, cur, head, rows, ft) {
-    return '<div class="col' + (cur ? ' cur' : '') + '" data-col="' + id + '" role="listbox" aria-label="' + esc(head.replace(/<[^>]+>/g, '')) + '"><div class="pd-colh">' + head + '</div><div class="rows">' + rows + '</div>' + ft + '</div>';
+  function col(id, cur, head, rows, ft, c) {
+    return '<div class="col' + (cur ? ' cur' : '') + (c ? ' ' + c : '') + '" data-col="' + id + '" role="listbox" aria-label="' + esc(head.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()) + '"><div class="pd-colh">' + head + '</div>' + rowsBox(rows) + (ft || '') + '</div>';
   }
-  /* the two lists, side by side: what you hear, what you see */
+  /* the lists, side by side: what you hear, what you read and — on a film that has two — which
+     picture. They are the shipped tabs with every list open at once. */
   function colsPanel(spec) {
-    var cur = spec.col || 'subs', right;
-    if (spec.sub === 'picture') right = col('subs', cur === 'subs', I.chevL + '<span>' + esc(S.t('tab_picture')) + '</span>', versionRows(spec), '');
-    else right = col('subs', cur === 'subs', esc(S.t('tab_subs')), subRows(spec), pictureFoot(spec));
-    return '<div class="pd-panel" role="dialog" aria-label="' + esc(S.t('audio_subs')) + '"><div class="pd-cols">'
-      + col('audio', cur === 'audio', esc(S.t('tab_audio')), audioRows(spec), audioFoot(spec)) + right + '</div></div>';
+    var cur = spec.col || 'subs', three = spec.title.versions >= 2, sv = withVersions(), subs;
+    if (spec.lvl2) subs = col('subs', cur === 'subs', lvl2Head(sv), lvl2Rows(spec, sv), '', 'lvl2');
+    else subs = col('subs', cur === 'subs', esc(S.t('tab_subs')), subRows(spec), '');
+    return '<div class="pd-panel' + (three ? ' three' : '') + '" role="dialog" aria-label="' + esc(S.t('audio_subs')) + '"><div class="pd-cols">'
+      + col('audio', cur === 'audio', esc(S.t('tab_audio')), audioRows(spec), audioFoot(spec)) + subs
+      + (three ? col('picture', cur === 'picture', esc(S.t('tab_picture')), pictureRows(spec), '', 'narrow') : '') + '</div></div>';
   }
-  /* the alternative: what ships today in this round's paint — one list, the words above it are tabs */
+  /* beside it: what ships today in this round's paint — one list, and the words above it are tabs */
   function tabsPanel(spec) {
-    var tabs = ['audio', 'subs'], cur = spec.tab || 'subs', h = '<div class="pd-panel one" role="dialog" aria-label="' + esc(S.t('audio_subs')) + '"><div class="pd-tabs" role="tablist">';
+    var tabs = ['audio', 'subs'], cur = spec.tab || 'subs', sv = withVersions(), body;
+    var h = '<div class="pd-panel one" role="dialog" aria-label="' + esc(S.t('audio_subs')) + '"><div class="pd-tabs" role="tablist">';
     if (spec.title.versions >= 2) tabs.push('picture');
     tabs.forEach(function (k) { h += '<span class="pd-tab' + (k === cur ? ' cur' : '') + '" role="tab"' + (k === cur ? ' aria-selected="true"' : '') + '><span>' + esc(S.t('tab_' + k)) + '</span></span>'; });
-    h += '</div><div class="pd-cols"><div class="col cur" role="listbox"><div class="rows">' + (cur === 'audio' ? audioRows(spec) : cur === 'subs' ? subRows(spec) : versionRows(spec)) + '</div>'
-      + (cur === 'audio' ? audioFoot(spec) : '') + '</div></div></div>';
-    return h;
+    if (cur === 'subs' && spec.lvl2) body = '<div class="pd-colh">' + lvl2Head(sv) + '</div>' + rowsBox(lvl2Rows(spec, sv));
+    else if (cur === 'subs') body = rowsBox(subRows(spec));
+    else if (cur === 'audio') body = rowsBox(audioRows(spec)) + audioFoot(spec);
+    else body = rowsBox(pictureRows(spec));
+    return h + '</div><div class="pd-cols"><div class="col cur' + (spec.lvl2 ? ' lvl2' : '') + '" role="listbox">' + body + '</div></div></div>';
   }
-  /* the phone's More: what is left once Audio & Subs has its own button */
+  /* the phone's More: Episodes and Next (a series), Lock, Picture in picture */
   function morePanel(spec) {
     var rows = [['lock', I.lock, 'lock'], ['pip', I.pip, 'pip']], h = '';
-    if (spec.title.kind === 'series') rows.unshift(['eps', I.eps, 'episodes']);
+    if (spec.title.kind === 'series') rows.unshift(['eps', I.eps, 'episodes'], ['next', I.next, 'next']);
     rows.forEach(function (r) {
       h += '<div class="pd-mrow fx row' + f(spec, 'm-' + r[0]) + '" role="button">' + cls(r[1], 'lead') + '<span class="lbl">' + esc(S.t(r[2])) + '</span></div>';
     });
@@ -235,7 +292,16 @@
     return '';
   }
 
-  /* ---- the one action slot, bottom right --------------------------------------------------------- */
+  /* ---- the one action slot: Skip Intro or the card at the credits, above the bar on the right ------
+     The card is the shipped card (PlayerScreen.kt CreditsCardMode), in its four modes, and carries what
+     the shipped one carries: a kicker, one title line, the next episode's picture with the countdown
+     ring on it, two buttons. What each mode says and does is the app's; only the look is this round's. */
+  var CARD = {
+    next:  { kicker: 'up_next', thumb: true, ring: true, pri: 'play_in', icon: I.play, sec: 'watch_credits' },
+    scene: { kicker: 'credits_kicker', badge: 'stinger_badge', title: 'stinger_title', pri: 'skip_to_scene', icon: I.skip, sec: 'watch_credits' },
+    end:   { kicker: 'credits_kicker', title: 'end_of_movie', pri: 'skip_credits', icon: I.skip, sec: 'watch_credits' },
+    ask:   { kicker: 'still_watching', thumb: true, pri: 'continue_watching', icon: I.play, sec: 'back' }
+  };
   function slot(spec) {
     var t = spec.title, h = '', n = t.next;
     if (!spec.slot && !spec.all) return '';
@@ -244,20 +310,23 @@
     if (spec.slot === 'intro' || spec.all) {
       h += '<div class="pd-arr skip"><div class="pd-btn pri pd-skip fx' + f(spec, 'skip') + '" role="button">' + (spec.auto ? I.count(t.countdown / t.countdownFrom) : I.skip) + '<span>' + esc(S.t('skip_intro')) + '</span></div></div>';
     }
-    if ((spec.slot === 'nextup' || spec.all) && n) {
-      var left = spec.all ? t.countdownFrom : t.countdown;
-      h += '<div class="pd-arr nu"><div class="pd-panel pd-nu"><div class="row1"><div class="th">' + pic('next') + '</div><div style="min-width:0">'
-        + '<div class="k">' + esc(S.t('up_next')) + '</div><div class="tt">' + esc(S.t('se', { s: n.season, e: n.ep }) + ' · ' + n.title) + '</div>'
-        + '<div class="d">' + esc(S.t('min', { n: n.mins })) + '</div></div></div>' + syn(n.synopsis)
-        + '<div class="acts"><div class="pd-btn pri fx' + f(spec, 'nu-play') + '" role="button">' + I.count(left / t.countdownFrom) + '<span class="ct">' + esc(S.t('play_in', { secs: left })) + '</span></div>'
-        + '<div class="pd-btn ghost fx' + f(spec, 'nu-credits') + '" role="button">' + esc(S.t('watch_credits')) + '</div></div></div></div>';
+    if (spec.slot === 'nextup' || spec.all) {
+      var mode = spec.card || 'next', c = CARD[mode], left = spec.all ? t.countdownFrom : t.countdown;
+      var title = c.title ? S.t(c.title) : S.t('se', { s: n.season, e: n.ep }) + ' · ' + n.title;
+      h += '<div class="pd-arr nu"><div class="pd-panel pd-nu ' + mode + '"><div class="row1">';
+      /* a film has no next picture: the card is the words and the buttons (today it is a grey box) */
+      if (c.thumb) h += '<div class="th">' + pic('next') + (c.ring ? ring(left / t.countdownFrom) : '') + '</div>';
+      h += '<div class="tx"><div class="k">' + esc(S.t(c.kicker)) + '</div>' + (c.badge ? '<div class="b"><span aria-hidden="true">★</span>' + esc(S.t(c.badge)) + '</div>' : '')
+        + '<div class="tt">' + esc(title) + '</div></div></div>'
+        + '<div class="acts"><div class="pd-btn pri fx' + f(spec, 'nu-play') + '" role="button">' + c.icon + '<span class="ct">' + esc(S.t(c.pri, { secs: left })) + '</span></div>'
+        + '<div class="pd-btn ghost fx' + f(spec, 'nu-credits') + '" role="button">' + esc(S.t(c.sec)) + '</div></div></div></div>';
     }
-    return '<div class="pd-slotwrap dir-' + (spec.slotPaint || 'C') + '"><div class="pd-slot-scrim"></div><div class="pd-slot">' + h + '</div></div>';
+    return '<div class="pd-slotwrap dir-' + (spec.slotPaint || 'A') + '"><div class="pd-slot">' + h + '</div></div>';
   }
 
   /* ---- phone / desktop top strip: Back, the clock and, on the phone, the cast button ------------- */
   function top(spec) {
-    return '<div class="pd-top cp">' + iconBtn('back', I.chevL) + '<div class="sp"></div>' + clock() + (spec.sf === 'ph' ? iconBtn('cast', I.cast) : '') + '</div>';
+    return '<div class="pd-top cp">' + iconBtn('back', I.chevL) + '<div class="sp"></div>' + clock(spec) + (spec.sf === 'ph' ? iconBtn('cast', I.cast) : '') + '</div>';
   }
 
   /* ================================================================================================
@@ -278,14 +347,18 @@
     else h += pic(spec.slot === 'nextup' ? 'credits' : t.id);
     h += '<div class="pic-dim"></div>';
 
-    if (spec.chrome || spec.all) {
-      var p = panel(spec), inGroup = spec.sf !== 'ph';
-      h += '<div class="pd-chrome dir-' + (spec.paint || 'A') + '"><div class="pd-scrim cp"></div>';
-      if (spec.page || spec.all) h += '<div class="pd-wash"></div>';
-      h += '<div class="pd-corner cp"></div>' + (spec.sf === 'tv' ? clock('cp') : top(spec)) + ident(spec);
-      h += '<div class="pd-group">' + (inGroup ? p : '') + seek(spec) + times(spec) + trans(spec) + '</div>' + (inGroup ? '' : p) + '</div>';
-    }
+    var p = panel(spec), inGroup = spec.sf !== 'ph';
+    h += '<div class="pd-chrome dir-' + (spec.paint || 'A') + '"><div class="pd-scrim cp"></div>';
+    if (spec.page || spec.all) h += '<div class="pd-wash"></div>';
+    h += '<div class="pd-corner cp"></div>' + (spec.sf === 'tv' ? clock(spec, 'cp') : top(spec)) + ident(spec);
+    h += '<div class="pd-group">' + (inGroup ? p : '') + seek(spec) + times(spec) + trans(spec) + '</div>' + (inGroup ? '' : p) + '</div>';
     return h + slot(spec) + '</div>';
+  };
+
+  /* the motion page moves its one stage to another moment of the film: the bar, its times, the clock */
+  K.moveTo = function (fr, spec) {
+    var swap = function (sel, html) { var el = fr.querySelector(sel); if (el) el.outerHTML = html; };
+    swap('.pd-seek', seek(spec)); swap('.pd-times', times(spec)); swap('.pd-clock', clock(spec, 'cp'));
   };
 
   /* ================================================================================================
@@ -308,10 +381,13 @@
      ================================================================================================ */
   K.fit = function (root) {
     var frames = (root || document).querySelectorAll('.pd-frame');
+    function topIn(fr, el) { var y = 0; while (el && el !== fr) { y += el.offsetTop; el = el.offsetParent; } return y; }
     Array.prototype.forEach.call(frames, function (fr) {
-      var id = fr.querySelector('.pd-ident'); if (!id) return;
+      var id = fr.querySelector('.pd-ident'), gr = fr.querySelector('.pd-group'); if (!id || !gr) return;
       var cs = getComputedStyle(fr), pageTop = parseFloat(cs.getPropertyValue('--page-top')), up = parseFloat(cs.getPropertyValue('--logo-up'));
-      var y = 0, el = id; while (el && el !== fr) { y += el.offsetTop; el = el.offsetParent; }
+      /* the slot stands one gap above the bar, whether the controls are showing or not */
+      fr.style.setProperty('--slot-bot', (fr.offsetHeight - topIn(fr, gr) + parseFloat(cs.getPropertyValue('--gap'))).toFixed(1) + 'px');
+      var y = topIn(fr, id);
       var lg = id.querySelector('.pd-logo'), sy = id.querySelector('.pd-syn');
       fr.style.setProperty('--syn-drop', (sy ? sy.offsetHeight + parseFloat(getComputedStyle(sy).marginTop) : 0) + 'px');
       fr.style.setProperty('--logo-grow', (lg.offsetHeight * (up - 1)).toFixed(1) + 'px');
@@ -334,50 +410,63 @@
     var out = [], s = S.SERIES, fl = S.FILM;
     var up = { chrome: true }, paused = { chrome: true, paused: true };
     function mk(base, more) { var o = {}, k; for (k in base) o[k] = base[k]; for (k in more) o[k] = more[k]; return o; }
+    var cols = mk(up, { title: s, panel: 'cols' }), tabs = mk(up, { title: s, panel: 'tabs' });
     var tv = [
       ['01-playing', mk(up, { title: s, focus: 'play' })],
       ['02-playing-film', mk(up, { title: fl, focus: 'play' })],
       ['03-paused', mk(paused, { title: s, focus: 'play' })],
       ['04-paused-page', mk(paused, { title: s, page: true, focus: 'play' })],
-      ['05-paused-clear', { title: s, paused: true }],
-      ['06-tracks-open', mk(up, { title: s, panel: 'cols', col: 'subs', focus: 's1' })],
-      ['07-tracks-left', mk(up, { title: s, panel: 'cols', col: 'audio', focus: 'a0' })],
-      ['08-tracks-down', mk(up, { title: s, panel: 'cols', col: 'audio', focus: 'a1' })],
-      ['09-tracks-picture', mk(up, { title: fl, panel: 'cols', col: 'subs', focus: 's-pic' })],
-      ['10-tracks-picture-open', mk(up, { title: fl, panel: 'cols', col: 'subs', sub: 'picture', focus: 'v0' })],
-      ['11-tracks-tabs-subs', mk(up, { title: s, panel: 'tabs', tab: 'subs', focus: 's1' })],
-      ['12-tracks-tabs-audio', mk(up, { title: s, panel: 'tabs', tab: 'audio', focus: 'a0' })],
-      ['13-skip-intro', { title: s, slot: 'intro', focus: 'skip' }],
-      ['14-next-up', { title: s, slot: 'nextup', focus: 'nu-play' }],
-      ['15-colour-skip-intro', { title: s, slot: 'intro', focus: 'skip', slotPaint: 'B' }],
-      ['16-colour-next-up', { title: s, slot: 'nextup', focus: 'nu-play', slotPaint: 'B' }],
-      ['17-colour-playing', mk(up, { title: s, focus: 'play', paint: 'B' })],
-      ['18-colour-paused-page', mk(paused, { title: s, page: true, focus: 'play', paint: 'B' })],
-      ['19-colour-tracks', mk(up, { title: s, panel: 'cols', col: 'subs', focus: 's1', paint: 'B' })],
-      ['20-noir-playing', mk(up, { title: s, focus: 'play', skin: 'noir' })],
-      ['21-noir-tracks', mk(up, { title: s, panel: 'cols', col: 'subs', focus: 's1', skin: 'noir' })],
-      ['22-scrub', mk(up, { title: s, scrub: true, focus: 'bar' })],
-      ['23-focus-audio-subs', mk(up, { title: s, focus: 'tracks' })],
-      ['24-floor', mk(up, { title: s, panel: 'cols', col: 'subs', focus: 's1', floor: true })],
-      ['25-ring-playing', mk(up, { title: s, focus: 'play', paint: 'C' })],
-      ['26-ring-tracks', mk(up, { title: s, panel: 'cols', col: 'subs', focus: 's1', paint: 'C' })],
-      ['29-skip-intro-auto', { title: s, slot: 'intro', focus: 'skip', auto: true }]
+      ['05-paused-page-later', mk(paused, { title: s, page: true, focus: 'play', later: S.PAUSED_LATER_S })],
+      ['06-paused-clear', { title: s, paused: true }],
+      /* the lists side by side */
+      ['07-tracks-open', mk(cols, { col: 'subs', focus: 's1' })],
+      ['08-tracks-left', mk(cols, { col: 'audio', focus: 'a0' })],
+      ['09-tracks-down', mk(cols, { col: 'audio', focus: 'a1' })],
+      ['10-tracks-versions', mk(cols, { col: 'subs', lvl2: true, focus: 'e1' })],
+      ['11-tracks-long', mk(cols, { col: 'subs', long: true, focus: 's' + S.LONG_AT })],
+      ['12-tracks-sound', mk(cols, { col: 'audio', focus: 'a-out' })],
+      ['13-tracks-picture', mk(cols, { title: fl, col: 'picture', focus: 'v1' })],
+      /* the shipped model, restyled: one list under tabs */
+      ['14-tabs-subs', mk(tabs, { tab: 'subs', focus: 's1' })],
+      ['15-tabs-audio', mk(tabs, { tab: 'audio', focus: 'a0' })],
+      ['16-tabs-versions', mk(tabs, { tab: 'subs', lvl2: true, focus: 'e1' })],
+      ['17-tabs-long', mk(tabs, { tab: 'subs', long: true, focus: 's' + S.LONG_AT })],
+      ['18-tabs-picture', mk(tabs, { title: fl, tab: 'picture', focus: 'v1' })],
+      /* the slot. While the card is up it has the keys, so the controls under it show no focus. */
+      ['19-skip-intro', { title: s, slot: 'intro', focus: 'skip' }],
+      ['20-skip-intro-auto', { title: s, slot: 'intro', focus: 'skip', auto: true }],
+      ['21-skip-intro-controls', mk(up, { title: s, slot: 'intro', focus: 'play' })],
+      ['22-next-up', { title: s, slot: 'nextup', focus: 'nu-play' }],
+      ['23-next-up-controls', mk(up, { title: s, slot: 'nextup', focus: 'nu-play' })],
+      ['24-next-up-scene', { title: fl, slot: 'nextup', card: 'scene', focus: 'nu-play' }],
+      ['25-next-up-end', { title: fl, slot: 'nextup', card: 'end', focus: 'nu-play' }],
+      ['26-next-up-still-watching', { title: s, slot: 'nextup', card: 'ask', paused: true, focus: 'nu-play' }],
+      /* the title's colour switched on: the same frames as 01, 04, 07 and 22 */
+      ['27-colour-playing', mk(up, { title: s, focus: 'play', paint: 'B' })],
+      ['28-colour-paused-page', mk(paused, { title: s, page: true, focus: 'play', paint: 'B' })],
+      ['29-colour-tracks', mk(cols, { col: 'subs', focus: 's1', paint: 'B' })],
+      ['30-colour-next-up', { title: s, slot: 'nextup', focus: 'nu-play', slotPaint: 'B' }],
+      ['31-noir-playing', mk(up, { title: s, focus: 'play', skin: 'noir' })],
+      ['32-noir-tracks', mk(cols, { col: 'subs', focus: 's1', skin: 'noir' })],
+      ['33-scrub', mk(up, { title: s, scrub: true, focus: 'bar' })],
+      ['34-focus-audio-subs', mk(up, { title: s, focus: 'tracks' })],
+      ['35-floor', mk(cols, { col: 'subs', focus: 's1', floor: true })]
     ];
     var ph = [
       ['01-playing', mk(up, { title: s })],
       ['02-paused', mk(paused, { title: s })],
       ['03-paused-page', mk(paused, { title: s, page: true })],
-      ['04-tracks', mk(up, { title: s, panel: 'cols', col: 'subs' })],
+      ['04-tracks', mk(cols, { col: 'subs' })],
       ['05-more', mk(up, { title: s, panel: 'more' })],
       ['06-skip-intro', { title: s, slot: 'intro' }],
-      ['07-next-up', { title: s, slot: 'nextup' }]
+      ['07-next-up', mk(up, { title: s, slot: 'nextup' })]
     ];
     /* the desktop shows the film where the state allows: a film has no synopsis and no next episode */
     var dk = [
       ['01-playing', mk(up, { title: fl })],
       ['02-paused', mk(paused, { title: s })],
       ['03-paused-page', mk(paused, { title: s, page: true })],
-      ['04-tracks', mk(up, { title: fl, panel: 'cols', col: 'subs' })]
+      ['04-tracks', mk(cols, { title: fl, col: 'subs' })]
     ];
     [['tv', tv], ['ph', ph], ['dk', dk]].forEach(function (g) {
       g[1].forEach(function (r) {
@@ -388,8 +477,8 @@
     });
     K.FRAMES = out;
     K.SETTINGS = [
-      { id: 'tv-27-setting-off', sf: 'tv', on: false, focus: true },
-      { id: 'tv-28-setting-on', sf: 'tv', on: true, focus: true },
+      { id: 'tv-36-setting-off', sf: 'tv', on: false, focus: true },
+      { id: 'tv-37-setting-on', sf: 'tv', on: true, focus: true },
       { id: 'phone-08-setting', sf: 'ph', on: false }
     ];
   })();

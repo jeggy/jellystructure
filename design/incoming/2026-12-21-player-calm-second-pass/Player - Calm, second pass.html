@@ -46,64 +46,78 @@ th { font-weight: 700; color: #12141b; }
 </head>
 <body>
 <h1>The film and episode player — Calm, second pass</h1>
-<p class="lede">The first round drew three directions. The owner picked <b>A · Calm</b> and wrote notes on it. This round is A with every note drawn in, and nothing else changed: the same two stand-in titles, the same shipped tokens, skins, flags and track rows, the same rules for <i>when</i> anything appears. What is new is where things sit, how you get to them, and how they move.</p>
-<p>The stills are in <code>png/</code>. The motion is in <code>motion.html</code> — open it with <code>?clip=pause</code>, <code>settle</code>, <code>clear</code>, <code>tracks</code> or <code>slot</code>; it plays once and plays again on a click.</p>
+<p class="lede">The first round drew three directions. The owner picked <b>A · Calm</b> and wrote notes on it. This round is A with every note drawn in: the same two stand-in titles, the same shipped tokens, skins, flags and track rows, and <b>the same rules for <i>when</i> anything appears</b>. What is new is where things sit, how you get to them, and how they move.</p>
+<p>Every control in focus is a <b>white face with a dark label and no ring</b> — the owner's decision for every screen, taken after the notes. The stills are in <code>png/</code>. The motion is in <code>motion.html</code> — open it with <code>?clip=pause</code>, <code>settle</code>, <code>clear</code>, <code>tracks</code> or <code>slot</code>; it plays once and plays again on a click.</p>
 
 <h2>1 · The time of day, alone, top right</h2>
 <blockquote>“…keep that ‘-33:28 · Ends at 21:48’, but move the current time somewhere else (probably on the top right?).”</blockquote>
 <p>The bottom now holds two times and no more: where you are on the left, and on the right what is left and when it ends. The clock stands by itself in the top right corner, over its own patch of shade so it reads on a bright sky. It comes and goes with the controls. On the phone and the desktop it sits in the top strip beside the buttons that are already there.</p>
-<div class="row" data-shots="tv-01-playing:big|The controls are up: <b>21:14</b> top right, <b>18:42</b> left of the bar, <b>−33:28 · Ends at 21:48</b> right of it.;phone-01-playing|Phone: in the top strip, left of the cast button.;desktop-01-playing|Desktop: top right."></div>
+<p><i>Ends at</i> is the clock plus what is left, rounded up to the whole minute — so a film never ends before the screen said it would — and while the film is paused it moves on with the clock.</p>
+<div class="row" data-shots="tv-01-playing:big|The controls are up: <b>21:14</b> top right, <b>18:42</b> left of the bar, <b>−33:28 · Ends at 21:48</b> right of it.;tv-02-playing-film|A film: no Episodes, no Next.;phone-01-playing|Phone: in the top strip, left of the cast button.;desktop-01-playing|Desktop: top right."></div>
 
-<h2>2 · Audio &amp; Subs is one press from play</h2>
+<h2>2 · Audio &amp; Subs is on the row</h2>
 <blockquote>“I don't like that ‘Audio &amp; Subs’ are hidden under the ‘More’ section … it needs to be more easy to access and not hidden behind two buttons like this.”</blockquote>
-<p>On the TV there is no <i>More</i> any longer. The row is <b>▶</b> in the middle and, to its right, <b>Audio &amp; Subs · Episodes · Next</b> — by name, not by icon. From play it is <kbd>▶</kbd> then <kbd>OK</kbd>. The row loses the two skip buttons: Left and Right on the bar already skip −10 s and +30 s, and the bar says so while it has focus. Speed is gone from the player altogether.</p>
-<p>The phone keeps a small <i>More</i> for the three things that are left once Audio &amp; Subs has its own button: Episodes, Lock, Picture in picture.</p>
-<div class="row" data-shots="tv-23-focus-audio-subs|One press right of play.;phone-01-playing|Phone: Audio &amp; Subs by name, then ⋯.;phone-05-more|Phone: what is left under More.;tv-22-scrub|The bar in focus says what its two arrows do."></div>
+<p>On the TV there is no <i>More</i>. The row is <b>▶</b> in the middle and, to its right, <b>Audio &amp; Subs · Episodes · Next</b> — by name, not by icon. From play it is <kbd>▶</kbd> then <kbd>OK</kbd>: <b>two presses, where today's player takes three</b>. The two skip buttons are off the TV row: Left and Right on the bar already skip −10 s and +30 s, and the bar says so while it has focus. There is no speed control anywhere, as today.</p>
+<p>The phone has <i>Audio &amp; Subs</i> by name on the row — one tap, as its <i>Subtitles</i> button is today — and a small <i>More</i> for what is used less: Episodes, Next, Lock, Picture in picture.</p>
+<div class="row" data-shots="tv-34-focus-audio-subs|One press right of play. Focus is a white face.;tv-33-scrub|The bar in focus says what its two arrows do.;phone-01-playing|Phone: Audio &amp; Subs by name, then ⋯.;phone-05-more|Phone: More."></div>
 
-<h2>3 · Audio and Subtitles side by side — the walk</h2>
+<h2>3 · The Audio &amp; Subs panel — two ways, walked</h2>
 <blockquote>“…where both Audio and Subtitles are shown at the same time beside each other, it feels weird when thinking about the user experience when navigating around here. This might be a good solution, but we just need to be sure that the UX will be perfect if we go this route.”</blockquote>
-<p>What made it uneasy in the first round was that both lists looked equally alive, so it was not clear where a press would go. Four rules settle it:</p>
+<p>Two models are drawn in the same paint, with the same rows, on the same titles: <b>the lists side by side</b>, and <b>today's panel</b> — one list under the tabs <i>Audio · Subtitles · Picture</i> — restyled. Below them is what each costs in presses.</p>
+
+<h3>Side by side</h3>
+<p>What made it uneasy in the first round was that both lists looked equally alive. Four rules settle where a press goes:</p>
 <ul>
-<li><b>One list is lit, the other is quiet.</b> The list the focus is in has its heading in full ink over a line and its rows in full ink; the other is dimmed. You always see which list a press of Up or Down belongs to.</li>
-<li><b>You land where you most likely want to be:</b> in Subtitles, on the subtitle that is on.</li>
-<li><b>Left and Right change list and land on that list's chosen row</b> — never on “the row at the same height”, which would be an accident. Up and Down stay inside a list and stop at its ends.</li>
-<li><b>OK chooses, shows it, and closes.</b> The tick moves to the row you chose, stays for 240 ms so you see it took, and the panel closes by itself with focus back on Audio &amp; Subs. Back closes without choosing.</li>
+<li><b>It always opens in Subtitles, on the row that is on</b> — <i>Off</i> when subtitles are off. Not “where you were last”: the same press always lands in the same place.</li>
+<li><b>One list is lit, the others are quiet.</b> The list the focus is in has its heading in full ink over a line; the others are dimmed, and their chosen row is a quiet lifted fill, so you can read what is on without it looking like the focus.</li>
+<li><b>Left and Right change list and land on that list's chosen row</b> — never on “the row at the same height”. So it does not matter that one list has two rows and the other twenty: Right from any row of Audio lands on the subtitle that is on. Every list always has a chosen row. Left at the first list and Right at the last do nothing. Up and Down stay inside a list and stop at its ends.</li>
+<li><b>OK chooses, shows it, and closes.</b> The tick moves to the row you chose, stays for <span data-v="hold"></span> ms so you see it took, and the panel closes by itself with focus back on Audio &amp; Subs. A row with <i>›</i> opens its versions in place, in its own list, and Back returns to the list. Back from a list closes the panel without choosing.</li>
 </ul>
-<p>So the most common errand — <i>turn the subtitles off</i> — is <kbd>▶</kbd> <kbd>OK</kbd> <kbd>▲</kbd> <kbd>OK</kbd>: four presses, and nothing else on screen had to be read. Both answers — what you hear and what you read — are visible before you press anything; with tabs one of them is always behind the other.</p>
-<div class="row" data-shots="tv-06-tracks-open|OK on Audio &amp; Subs: both lists, focus on the subtitle that is on.;tv-07-tracks-left|Left: Audio, on the track that is playing. Subtitles go quiet.;tv-08-tracks-down|Down: English.;tv-09-tracks-picture|A film with two versions: Picture is the last row of the right-hand list.;tv-10-tracks-picture-open|…and opens in place.;phone-04-tracks|Phone: the same two lists, as a sheet."></div>
-<h3>If the two lists still feel wrong: the same panel, one list at a time</h3>
-<p>This is what ships today in this round's paint — the words above the list are tabs, Left and Right change tab. It costs nothing to fall back to: same rows, same tick, same close.</p>
-<div class="row" data-shots="tv-11-tracks-tabs-subs|Tabs: Subtitles.;tv-12-tracks-tabs-audio|Tabs: Audio."></div>
+<div class="row" data-shots="tv-07-tracks-open:big|OK on Audio &amp; Subs: both lists, focus on the subtitle that is on.;tv-08-tracks-left|Left: Audio, on the track that is playing. Subtitles go quiet.;tv-09-tracks-down|Down: English.;tv-10-tracks-versions|OK on English › : its two versions, in place.;tv-11-tracks-long|A title with twenty subtitle rows: seven show, the list scrolls, the thumb says where you are.;tv-12-tracks-sound|Sound plays on: the foot of the Audio list.;tv-13-tracks-picture|A film with two versions: Picture is a third, narrow list.;phone-04-tracks|Phone: the same lists, as a sheet. A tap chooses.;desktop-04-tracks|Desktop: a film, three lists."></div>
 
-<h2>4 · Paused: first as it is, then the page — and a clean look at the picture</h2>
+<h3>Today's panel, restyled</h3>
+<p>One list at a time. It opens on the tab last used, at the row now playing; Left and Right change tab; choosing a row closes the panel. Nothing about how it works is changed — only its paint, and the white face.</p>
+<div class="row" data-shots="tv-14-tabs-subs:big|Tabs: Subtitles.;tv-15-tabs-audio|Left: Audio.;tv-16-tabs-versions|English › : its two versions.;tv-17-tabs-long|Twenty subtitle rows.;tv-18-tabs-picture|A film with two versions: a third tab."></div>
+
+<h3>What each costs, in presses from ▶</h3>
+<p>Counted from the play button with the controls up, on the stand-in titles. <i>Today</i> is the shipped player, where Audio &amp; Subs is three presses away. For the tabs the first figure is when the panel last showed the tab you want, the second when it last showed another.</p>
+<table id="ladder"></table>
+<p><b>What the ladder says.</b> For subtitles the two are the same, and side by side is never a press longer than tabs on their worse day. For audio, the speaker row and Picture, tabs are one press shorter <i>when the panel happens to be on that tab already</i> and the same when it is not. Side by side costs the same every time, and shows what you hear and what you read before you press anything; with tabs one of them is always behind the other. It takes more of the picture: <span data-v="area"></span>. <b>I would build side by side</b> — but both are drawn so the choice can be made on the pictures and the clip, not on my word.</p>
+
+<h2>4 · Paused: the card at once, the page after a short while</h2>
 <blockquote>“A, but if paused for more than a short while it animates to B. But … in some rare cases people click pause because they need to read something on the screen … So we need some workaround around this as well.”</blockquote>
-<p>Pausing brings the controls up with the synopsis under the title. After <b data-v="settle"></b> seconds of nothing pressed, the same words travel to the top left and grow, the clock grows where it stands, a dark wash comes in behind the words and the next episode joins them. The picture itself does not move or blur.</p>
-<p><b>The clean look is the Back key</b> — it already hides the controls today, and nobody is told. Now the paused row says so, in its left end: <i>Back · Hide controls</i>. One press and everything leaves at once, the dim with it: the frame you paused on, as bright as it was. It stays that way — the page does not come back by itself. OK plays again; any arrow brings the controls back. On the phone it is a tap on the picture, on the desktop Esc.</p>
-<div class="row" data-shots="tv-03-paused|Paused.;tv-04-paused-page|Still paused, a while later: the page.;tv-05-paused-clear|Back: the picture, clean. Still paused.;phone-02-paused|Phone, paused.;phone-03-paused-page|Phone, the page.;desktop-03-paused-page|Desktop, the page."></div>
+<p>Pausing brings the controls up with the synopsis under the title. After <b data-v="settle"></b> seconds of nothing pressed, the same words travel to the top left and grow, the clock grows where it stands, a dark wash comes in behind the words and the next episode joins them. The picture itself does not move or blur. The bar and the row stay where they were, so nothing you might reach for has moved; any key acts exactly as it would have before the page.</p>
+<p><b>Pausing to read something on the screen is the Back key</b> — it already hides the controls today and leaves the picture clean and undimmed; nobody is told. Now the paused row says so, at its left end: <i>Back · Hide controls</i>. One press and everything leaves at once, the dim with it. <b>The page never arrives once the controls were hidden that way.</b> OK plays again; any arrow brings the controls back. On the phone it is a tap on the picture, on the desktop Esc — as today.</p>
+<p><b>After ten minutes</b> the page is the same page: only the clock and <i>Ends at</i> have moved (<span data-v="clockLater"></span>, ends at <span data-v="endsLater"></span>). Nothing else changes, dims or starts to drift.</p>
+<div class="row" data-shots="tv-03-paused:big|Paused.;tv-04-paused-page:big|Still paused, a short while later: the page.;tv-05-paused-page-later|The page ten minutes on.;tv-06-paused-clear|Back: the picture, clean. Still paused.;phone-02-paused|Phone, paused.;phone-03-paused-page|Phone, the page.;desktop-02-paused|Desktop, paused.;desktop-03-paused-page|Desktop, the page."></div>
 
-<h2>5 · Skip Intro and Next up — one corner</h2>
-<blockquote>“Not sure where your 12s is coming from … we keep on using the same logic and when it's shown as it is currently … Let's go with B and C here.”</blockquote>
-<p><b>Nothing about when either appears, or for how long, is changed.</b> The “12” in the first round's picture was a stand-in number on the drawing and never a proposal. The pictures now use the player's own numbers: the wait before the next episode is the viewer's own setting — <span data-v="choices"></span> seconds, <span data-v="skip"></span> unless changed — and is drawn mid-count at <span data-v="count"></span>. Skip Intro appears when the intro begins, as today; where the viewer has set it to skip by itself, the pill carries the same ring.</p>
-<p>Both live in the same place, bottom right, and are never there together. <b>C</b> is the look on every skin: a dark plate, focus as one ring. <b>B</b> is the same slot in the title's own colour — which is the look a title-colour theme would give it.</p>
-<div class="row" data-shots="tv-13-skip-intro|Skip Intro, ring.;tv-29-skip-intro-auto|Skip Intro where it skips by itself: the ring counts.;tv-14-next-up|Next up, ring. The ring on the button is the countdown.;tv-15-colour-skip-intro|Skip Intro, title colour.;tv-16-colour-next-up|Next up, title colour.;phone-07-next-up|Phone."></div>
-<h3>B as a whole theme</h3>
-<p>Yes — B can be a theme of its own: the bar, the control in focus, the chosen rows and the glow at the bottom edge all take one colour that belongs to the title. It needs one thing the app does not have today: a colour per title, which the server would have to send. Without it the theme falls back to the skin's accent.</p>
-<div class="row" data-shots="tv-17-colour-playing|Title colour, playing.;tv-18-colour-paused-page|Title colour, the page.;tv-19-colour-tracks|Title colour, Audio &amp; Subs."></div>
+<h2>5 · Skip Intro and Next up — looks only</h2>
+<blockquote>“Not sure where your 12s is coming from, we just need to make sure we are only doing design changes here, and we keep on using the same logic and when it's shown as it is currently…”</blockquote>
+<p><b>Nothing about when either appears, for how long, or what a key does is changed.</b> The “12” in the first round was a stand-in number on the drawing. The pictures now use the player's own: the wait before the next episode is the viewer's <i>Skip button countdown</i> — <span data-v="choices"></span> seconds, <span data-v="skip"></span> unless changed — drawn mid-count at <span data-v="count"></span>. The card comes at the credits, or one second before the end where the credits are not marked. <b>The controls are not hidden while the card shows</b>: any key brings them up, as today, and the card keeps the keys. Skip Intro carries a ring only where the viewer has set it to skip by itself.</p>
+<p>What is drawn anew: both sit in one place, bottom right, just above where the bar is — so the card does not cover the row when the controls come up — and the button in focus is the white face. The card carries what it carries today: a small line, one title line, the picture with the ring, two buttons.</p>
+<div class="row" data-shots="tv-19-skip-intro|Skip Intro arrives in focus.;tv-20-skip-intro-auto|Set to skip by itself: the ring counts.;tv-21-skip-intro-controls|With the controls up: above the row's right end.;tv-22-next-up:big|Next up. The ring on the picture is the countdown, as today.;tv-23-next-up-controls:big|A key pressed: the controls come up under it. The card has not moved.;tv-24-next-up-scene|A scene after the credits.;tv-25-next-up-end|Nothing follows.;tv-26-next-up-still-watching|Are you still watching?;phone-06-skip-intro|Phone, Skip Intro.;phone-07-next-up|Phone, Next up."></div>
 
-<h2>6 · How it moves</h2>
+<h2>6 · The title's colour, as a switch</h2>
+<blockquote>“Let's go with B and C here. I'm expecting this B version is just a full new theme that we could create?”</blockquote>
+<p>Yes — it can be a theme: the same layout with one colour that belongs to the title switched on. The bar, the chosen rows, the card and the glow at the bottom edge take it; the control in focus stays the white face. Each pair below is the same frame with the switch off and on. It needs one thing the app is not sent today: <b>a colour per title</b>. Without it the theme is the skin's own accent — the left-hand picture.</p>
+<div class="row" data-shots="tv-01-playing|Off.;tv-27-colour-playing|On.;tv-04-paused-page|Off.;tv-28-colour-paused-page|On.;tv-07-tracks-open|Off.;tv-29-colour-tracks|On.;tv-22-next-up|Off.;tv-30-colour-next-up|On: the card in the title's colour."></div>
+
+<h2>7 · How it moves</h2>
 <blockquote>“…small animations are very important here … Not too bouncy or ‘too much’ feeling, but still just about right animations on most or all of the things.”</blockquote>
 <p>Two curves and no spring. Things that <b>arrive</b> ease out (<code data-v="arrive"></code>): fast at first, settling. Things that <b>travel</b> across the screen ease both ways (<code data-v="travel"></code>). Arrivals rise a few pixels as they fade in; leavings only fade, and are always quicker than the arrival. Nothing overshoots, nothing loops, and only position, size and opacity change.</p>
+<p>Five recordings go on the task — pausing, the page arriving, the clean picture, the panel, and Skip Intro into Next up — because stills cannot answer “just about right”.</p>
+<p><b>With the device's reduced-motion setting on</b>, every motion below is a cut or jumps to its end value: nothing slides, grows or fades, and no state is lost. Today the player honours that setting only for the focus mark, the preview over the bar and one fade on the phone.</p>
 <table id="motion"></table>
 
-<h2>7 · The setting</h2>
+<h2>8 · The setting</h2>
 <blockquote>“Let's have it as a user setting for a while, so users will be kept on the current design and then they can enable the experimental new video player.”</blockquote>
-<p>One new row in Settings › Playback, off until the viewer turns it on, marked with the word the app already uses for the Samsung app: <i>Experimental</i>.</p>
+<p>One new row in Settings › Playback, off until the viewer turns it on, <b>kept on the device it was turned on</b> — a problem on one device does not follow the viewer to the others, and the row says so. It is marked with the word the app already uses for the Samsung app: <i>Experimental</i>.</p>
 <div class="row" id="settings"></div>
 
-<h2>8 · Also drawn</h2>
-<div class="row" data-shots="tv-02-playing-film|A film: no Episodes, no Next.;tv-20-noir-playing|Noir.;tv-21-noir-tracks|Noir, Audio &amp; Subs.;tv-24-floor|The oldest television browsers: the same panel with no glass.;tv-25-ring-playing|If focus were a ring instead of a filled face.;tv-26-ring-tracks|…in the panel.;desktop-04-tracks|Desktop, Audio &amp; Subs.;phone-06-skip-intro|Phone, Skip Intro."></div>
+<h2>9 · Also drawn</h2>
+<div class="row" data-shots="tv-31-noir-playing|Noir.;tv-32-noir-tracks|Noir, Audio &amp; Subs.;tv-35-floor|The oldest television browsers: the same panel with no glass."></div>
 
-<h2>9 · Words</h2>
+<h2>10 · Words</h2>
 <table id="strings"></table>
 
 <script src="pd-data.js"></script>
@@ -130,8 +144,35 @@ th { font-weight: 700; color: #12141b; }
     return '<div class="shotw"><div class="shot set">' + K.setting(spec) + '</div><div class="cap">' + (s.on ? 'Turned on.' : 'As every viewer starts: off.') + ' <code>' + s.id + '</code></div></div>';
   }).join('');
   /* the numbers the prose quotes */
-  var v = { settle: S.PAUSE_SETTLE_S, choices: S.SHIPPED.skipSecsChoices.join(', ').replace(/, (\d+)$/, ' or $1'), skip: S.SHIPPED.skipSecs, count: S.SERIES.countdown, arrive: S.CURVE.arrive, travel: S.CURVE.travel };
+  var v = { settle: S.PAUSE_SETTLE_S, hold: S.CHOICE_HOLD_MS, choices: S.SHIPPED.skipSecsChoices.join(', ').replace(/, (\d+)$/, ' or $1'), skip: S.SHIPPED.skipSecs, count: S.SERIES.countdown, arrive: S.CURVE.arrive, travel: S.CURVE.travel,
+    clockLater: S.clock(S.PAUSED_LATER_S), endsLater: S.endsAt(S.SERIES, S.PAUSED_LATER_S),
+    area: 'side by side is 14 % of the screen, 18 % on a film with a Picture list. The tabs are 9 %' /* measure.mjs */ };
   Array.prototype.forEach.call(document.querySelectorAll('[data-v]'), function (e) { e.textContent = v[e.getAttribute('data-v')]; });
+  /* The press ladder. An errand is: which list it is in, how many rows it is from that list's chosen
+     row, and how many presses it takes once you stand on it. Opening the panel is OPEN presses from
+     play (Right, OK); today it is TODAY (Right, Right, OK). Side by side opens in Subtitles, so another
+     list is one Left or Right away. The tabs open where they were last: `far` is how many presses the
+     furthest other tab is away. Row distances are the stand-in titles', from pd-data.js. */
+  var OPEN = 2, TODAY = 3;
+  var subs = S.SUBS, on = 0, eng = 0, i;
+  for (i = 0; i < subs.length; i++) { if (subs[i].sel) on = i; if (subs[i].versions) eng = i; }
+  var errands = [
+    { what: 'Open the panel', open: true },
+    { what: 'Subtitles on, from Off', list: 'subs', d: on, ok: 1 },
+    { what: 'Another subtitle language, the next row', list: 'subs', d: 1, ok: 1, note: 'one more for each row further' },
+    { what: 'Subtitles off', list: 'subs', d: on, ok: 1 },
+    { what: 'Another audio language', list: 'audio', d: 1, ok: 1 },
+    { what: 'A language with several versions: English, Sound described', list: 'subs', d: eng - on, ok: 3, note: 'OK opens the versions, Down, OK' },
+    { what: 'Sound plays on: open the row', list: 'audio', d: S.AUDIO.length, ok: 1, note: 'choosing a speaker there is two more' },
+    { what: 'Picture, on a film with two versions', list: 'picture', d: 1, ok: 1, far: 2 },
+    { what: 'The last of twenty subtitle rows, from the second', list: 'subs', d: S.SUBS_LONG.length - 2, ok: 1, note: 'nothing wraps, in either' }
+  ];
+  document.getElementById('ladder').innerHTML = '<tr><th>To do this</th><th>Today</th><th>Tabs, restyled</th><th>Side by side</th><th></th></tr>' + errands.map(function (e) {
+    if (e.open) return '<tr><td><b>' + e.what + '</b></td><td>' + TODAY + '</td><td>' + OPEN + '</td><td><b>' + OPEN + '</b></td><td></td></tr>';
+    var walk = e.d + e.ok, far = e.far || 1;
+    function tabs(open) { return (open + walk) + ' or ' + (open + walk + 1) + (far > 1 ? ' or ' + (open + walk + far) : ''); }
+    return '<tr><td><b>' + e.what + '</b></td><td>' + tabs(TODAY) + '</td><td>' + tabs(OPEN) + '</td><td><b>' + (OPEN + (e.list === 'subs' ? 0 : 1) + walk) + '</b></td><td>' + (e.note || '') + '</td></tr>';
+  }).join('');
   /* motion: one row per motion, from pd-data.js */
   var red = { cut: 'becomes a cut', end: 'jumps to its end value', none: 'does not run' };
   document.getElementById('motion').innerHTML = '<tr><th>What</th><th>How</th><th>Takes</th><th>Today</th><th>With reduced motion</th></tr>' + S.MOTION.map(function (m) {

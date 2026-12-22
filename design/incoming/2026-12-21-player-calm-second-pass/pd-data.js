@@ -9,6 +9,10 @@
    52:10, the wall clock at 21:14, next up S3 E2 Toka; Cannery Lights (2019) at 0:41:12 of 1:52:00;
    the two audio tracks and four subtitle tracks. Both titles carry a typographic clearlogo stand-in.
 
+   THE CORPUS IS SHOWN THE WAY THE APP GROUPS IT TODAY: the two English subtitle tracks are one row,
+   "English · 2 versions", with the two behind it (TrackVariants.kt groupVersions). The first pass drew
+   them as two rows of one flat list, which is not what ships.
+
    Three kinds of value are marked:
      SHIPPED  the app does this today, and the number is the code's (the file is named beside it).
               This round changes how the player LOOKS; it changes none of these.
@@ -28,10 +32,12 @@
 
   /* The wall clock, from the brief. One evening for both stand-ins. */
   S.CLOCK = 21 * 3600 + 14 * 60;
-  S.clock = function () { var h = Math.floor(S.CLOCK / 3600), m = Math.floor(S.CLOCK % 3600 / 60); return h + ':' + (m < 10 ? '0' : '') + m; };
-  /* "Ends at" rounds UP to the minute: the brief's 21:14 + 33:28 = 21:47:28 reads 21:48. */
-  S.endsAt = function (t) {
-    var end = S.CLOCK + (t.dur - t.at);
+  /* `later` is seconds gone by on the wall while the film stood still: the paused page, ten minutes on */
+  S.clock = function (later) { var c = S.CLOCK + (later || 0), h = Math.floor(c / 3600) % 24, m = Math.floor(c % 3600 / 60); return h + ':' + (m < 10 ? '0' : '') + m; };
+  /* "Ends at" rounds UP to the minute: the brief's 21:14 + 33:28 = 21:47:28 reads 21:48. It is the wall
+     clock plus what is left, so while the film is paused it moves on with the clock. */
+  S.endsAt = function (t, later) {
+    var end = S.CLOCK + (later || 0) + (t.dur - t.at);
     end = Math.ceil(end / 60) * 60;
     var h = Math.floor(end / 3600) % 24, m = Math.floor(end % 3600 / 60);
     return h + ':' + (m < 10 ? '0' : '') + m;
@@ -54,8 +60,9 @@
     logo: { kind: 'word', parts: ['NORD', 'VEST'] },
     colour: '#5b8def',                            /* the title-colour theme: one colour per title (brief) */
     synopsis: 'In a fog-bound Faroese fishing town, a detective returns home to a death that reopens a buried family secret.', /* CORPUS — ravilo-data.js */
-    next: { season: 3, ep: 2, title: 'Toka', mins: 52, synopsis: 'Fog swallows the road north; a routine call goes silent.' },
+    next: { season: 3, ep: 2, title: 'Toka' },      /* the brief also gives it a length and a synopsis; the app is not sent either for the NEXT episode today, so no frame draws them */
     scrubTo: 31 * 60 + 5,                         /* CANVAS */
+    introAt: 105, creditsAt: 50 * 60 + 44,        /* CANVAS: where the intro and the credits are; the wall clock moves with them. Chosen so the clock, what is left and "Ends at" add up at a glance in those frames too (20:57 + 50:25, 21:46 + 1:26) */
     countdown: 4,                                 /* CANVAS: the moment drawn — two seconds into the countdown */
     countdownFrom: S.SHIPPED.skipSecs,            /* SHIPPED: the countdown starts from the viewer's setting, 6 by default */
     buffered: 44                                  /* CANVAS: % buffered */
@@ -68,6 +75,7 @@
     synopsis: null,                               /* the brief gives the film no synopsis; none is written */
     colour: '#2fb89a',
     scrubTo: 58 * 60,                             /* CANVAS */
+    creditsAt: 106 * 60 + 30,                     /* CANVAS */
     buffered: 41,                                 /* CANVAS */
     versions: 2                                   /* CANVAS: a film with two versions, so the Picture list can be drawn */
   };
@@ -81,11 +89,25 @@
     { label: 'English', cc: 'gb', fmt: 'stereo' }
   ];
   S.SUBS = [
-    { label: null, off: true },                   /* "Off" — the shipped word */
+    { label: null, off: true },                   /* "Off" — the shipped word, and always the first row (PlayerScreenState.kt) */
     { label: 'Dansk', cc: 'dk', sel: true },
-    { label: 'English', cc: 'gb' },
-    { label: 'English', cc: 'gb', sdh: true }
+    /* the brief's English and English SDH: one language, two versions — one row that opens (R195) */
+    { label: 'English', cc: 'gb', versions: [{ kind: 'plain' }, { kind: 'sdh' }] }
   ];
+  /* CANVAS — a title with twenty subtitle rows, so a long list can be drawn and its presses counted.
+     The first three rows are the brief's; the other seventeen exist only for this. Endonyms, in the
+     order a file might carry them (the app keeps the file's order). One row has no flag in
+     design/flags.css: the app draws its captions glyph there, and so does this. */
+  S.SUBS_LONG = S.SUBS.concat([
+    { label: 'Føroyskt', cc: 'fo' }, { label: 'Íslenska', cc: 'is' }, { label: 'Norsk', cc: 'no' }, { label: 'Svenska', cc: 'se' },
+    { label: 'Suomi', cc: 'fi' }, { label: 'Deutsch', cc: 'de' }, { label: 'Français', cc: 'fr' }, { label: 'Español', cc: 'es' },
+    { label: 'Italiano', cc: 'it' }, { label: 'Nederlands', cc: 'nl' }, { label: 'Polski', cc: 'pl' }, { label: 'Português', cc: 'pt' },
+    { label: 'Čeština', cc: 'cz' }, { label: 'Magyar', cc: 'hu' }, { label: 'Română', cc: 'ro' }, { label: 'Türkçe', cc: 'tr' },
+    { label: 'Kalaallisut', cc: null }
+  ]);
+  S.LIST_ROWS = { tv: 7, ph: 5, dk: 7 };          /* DRAFT: how many rows of a long list show at once */
+  S.LONG_AT = 9;                                  /* CANVAS: the row the long-list frames stand on (the tenth of twenty) */
+  S.PAUSED_LATER_S = 10 * 60;                     /* CANVAS: the paused page, ten minutes on */
   /* What Left and Right do on a focused bar, and what the phone writes under its arrows. */
   S.SKIP = { back: 10, fwd: 30 };
 
@@ -113,13 +135,13 @@
     { id: 'focus',       ms: 150, curve: 'arrive', what: 'Focus moves', how: 'The face that loses focus fades to its resting colour as the one that takes it fills, and grows 5 %.', was: 'Spring', reduced: 'end' },
     { id: 'panel-in',    ms: 200, curve: 'arrive', what: 'A panel opens', how: 'Fades in, rising 12 px from the button that opened it. The picture dims a little further.', was: 'Fade, 200 ms', reduced: 'cut' },
     { id: 'panel-out',   ms: 160, curve: 'arrive', what: 'A panel closes', how: 'Fades out. Nothing travels.', was: 'Fade, 200 ms', reduced: 'cut' },
-    { id: 'column',      ms: 150, curve: 'arrive', what: 'Left or Right between Audio and Subtitles', how: 'The list that is left goes quiet as the other lights up; the line under its heading goes with the focus.', was: 'The tab changes as a cut', reduced: 'end' },
+    { id: 'column',      ms: 150, curve: 'arrive', what: 'Left or Right between the lists', how: 'The list that is left goes quiet as the other lights up; the line under its heading goes with the focus.', was: 'The tab changes as a cut', reduced: 'end' },
     { id: 'tick',        ms: 160, curve: 'arrive', what: 'A track is chosen', how: 'The old tick fades; the new one grows from 60 %. The panel waits ' + S.CHOICE_HOLD_MS + ' ms, so the tick is seen, then closes.', was: 'The panel closes at once', reduced: 'end' },
     { id: 'skip-in',     ms: 240, curve: 'arrive', what: 'Skip Intro arrives', how: 'Fades in, rising 12 px.', was: 'Fade, 200 ms', reduced: 'cut' },
     { id: 'skip-out',    ms: 200, curve: 'arrive', what: 'Skip Intro leaves', how: 'Fades out.', was: 'Fade, 200 ms', reduced: 'cut' },
-    { id: 'nextup-in',   ms: 340, curve: 'arrive', what: 'Next up arrives', how: 'Fades in, rising 24 px.', was: 'Slides up its whole height with a spring, fading over 340 ms', reduced: 'cut' },
+    { id: 'nextup-in',   ms: 340, curve: 'arrive', what: 'Next up arrives', how: 'Fades in, rising 24 px. It never moves again: the controls come and go under it.', was: 'Slides up its whole height with a spring, fading over 340 ms', reduced: 'cut' },
     { id: 'nextup-out',  ms: 200, curve: 'arrive', what: 'Next up leaves', how: 'Fades out. Nothing travels.', was: 'Slides back down, 340 ms', reduced: 'cut' },
-    { id: 'ring',        ms: 1000, curve: 'linear', what: 'The countdown ring', how: 'Runs down smoothly; the number changes once a second.', was: 'The ring jumps once a second', reduced: 'end' },
+    { id: 'ring',        ms: 1000, curve: 'linear', what: 'The countdown ring', how: 'On the next episode\'s picture, as today. Runs down smoothly; the number on the button changes once a second.', was: 'The ring jumps once a second', reduced: 'end' },
     { id: 'scrub',       ms: 150, curve: 'arrive', what: 'The bar takes focus', how: 'The bar thickens and the knob grows; the preview fades in 120 ms.', was: 'Spring', reduced: 'end' }
   ];
   S.motion = function (id) { for (var i = 0; i < S.MOTION.length; i++) if (S.MOTION[i].id === id) return S.MOTION[i]; return null; };
@@ -135,7 +157,11 @@
     tab_subs:     { src: 'shipped', key: 'player.tab_subtitles', en: 'Subtitles', da: 'Undertekster', fo: 'Undirtekstir' },
     tab_picture:  { src: 'shipped', key: 'player.tab_picture', en: 'Picture', da: 'Billede', fo: 'Mynd' },
     version_n:    { src: 'shipped', key: 'player.version_n', en: 'Version {n}', da: 'Version {n}', fo: 'Útgáva {n}' },
-    off:          { src: 'shipped', key: 'session.subtitles_off', en: 'Off', da: 'Fra', fo: 'Av' },
+    off:          { src: 'shipped', key: 'off', en: 'Off', da: 'Fra', fo: 'Av' },
+    versions_count:{ src: 'shipped', key: 'player.versions_count', en: '{n} versions', da: '{n} versioner', fo: '{n} útgávur' },
+    sound_described:{ src: 'shipped', key: 'player.badge_sound_described', en: 'Sound described', da: 'Lydbeskrevet', fo: 'Ljóðlýsing' },
+    variant_plain:{ src: 'shipped', key: 'player.variant_plain', en: 'The full version of everything spoken.', da: 'Den fulde version af alt det talte.', fo: 'Tann fulla útgávan av øllum, sum verður sagt.' },
+    variant_sdh:  { src: 'shipped', key: 'player.variant_sdh', en: 'Adds speaker names and sound-effect notes.', da: 'Tilføjer talernavne og lydeffektnoter.', fo: 'Vísir, hvør tosar, og hvat hoyrist.' },
     surround51:   { src: 'shipped', key: 'player.badge_surround51', en: 'Surround 5.1', da: 'Surround 5.1', fo: 'Surround 5.1' },
     stereo:       { src: 'shipped', key: 'player.badge_stereo', en: 'Stereo', da: 'Stereo', fo: 'Stereo' },
     episodes:     { src: 'shipped', key: 'pl.episodes', en: 'Episodes', da: 'Afsnit', fo: 'Partar' },
@@ -145,13 +171,22 @@
     play_in:      { src: 'shipped', key: 'player.play_in', en: 'Play in {secs}s', da: 'Afspil om {secs}s', fo: 'Spæl um {secs}s' },
     watch_credits:{ src: 'shipped', key: 'player.watch_credits', en: 'Watch credits', da: 'Se rulletekster', fo: 'Síggj eftirtekstir' },
     skip_intro:   { src: 'shipped', key: 'player.skip_intro', en: 'Skip Intro', da: 'Spring intro over', fo: 'Skip intro' },
+    /* the card at the credits, its four modes (PlayerScreen.kt CreditsCardMode) */
+    up_next:      { src: 'shipped', key: 'player.up_next', en: 'UP NEXT', da: 'NÆSTE', fo: 'NÆSTI' },
+    credits_kicker:{ src: 'shipped', key: 'player.credits_kicker', en: 'Credits', da: 'Rulletekster', fo: 'Eftirtekstir' },
+    stinger_title:{ src: 'shipped', key: 'player.stinger_title', en: 'There\'s a scene after this', da: 'Der er en scene efter dette', fo: 'Ein sena kemur eftir hetta' },
+    stinger_badge:{ src: 'shipped', key: 'player.stinger_badge', en: 'Post-credits scene', da: 'Scene efter rulleteksterne', fo: 'Eftir eftirtekstirnar' },
+    skip_to_scene:{ src: 'shipped', key: 'player.skip_to_scene', en: 'Skip to scene', da: 'Spring til scenen', fo: 'Far til senuna' },
+    end_of_movie: { src: 'shipped', key: 'player.end_of_movie', en: 'End of film', da: 'Slut på filmen', fo: 'Endi á filminum' },
+    skip_credits: { src: 'shipped', key: 'player.skip_credits', en: 'Skip credits', da: 'Spring rulletekster over', fo: 'Skip eftirtekstirnar' },
+    still_watching:{ src: 'shipped', key: 'player.still_watching', en: 'Are you still watching?', da: 'Ser du stadig med?', fo: 'Hyggur tú enn?', note: 'da and fo are marked draft in i18n today' },
+    continue_watching:{ src: 'shipped', key: 'player.continue_watching', en: 'Continue watching', da: 'Fortsæt med at se', fo: 'Halt fram at síggja', note: 'da and fo are marked draft in i18n today' },
     pause:        { src: 'shipped', key: 'player.pause', en: 'Pause', da: 'Pause', fo: 'Steðga' },
     back10:       { src: 'shipped', key: 'player.skip_back_10', en: 'Back 10 seconds', da: 'Tilbage 10 sekunder', fo: 'Aftur 10 sekund' },
     fwd30:        { src: 'shipped', key: 'player.skip_forward_30', en: 'Forward 30 seconds', da: 'Frem 30 sekunder', fo: 'Fram 30 sekund' },
     seek_state:   { src: 'shipped', key: 'player.seek_state', en: '{position} of {duration}', da: '{position} af {duration}', fo: '{position} av {duration}' },
     back:         { src: 'shipped', key: 'player.back', en: 'Back', da: 'Tilbage', fo: 'Aftur' },
     fullscreen:   { src: 'shipped', key: 'desk.fullscreen', en: 'Enter full screen', da: 'Fuld skærm', fo: 'Fullur skermur' },
-    min:          { src: 'shipped', key: 'up.runtime_min', en: '{n} min', da: '{n} min', fo: '{n} min' },
     play:         { src: 'shipped', key: 'action.play', en: 'Play', da: 'Afspil', fo: 'Spæl' },
     volume:       { src: 'shipped', key: 'cast.volume', en: 'Volume', da: 'Lydstyrke', fo: 'Ljóðstyrki' },
     cast:         { src: 'shipped', key: 'screens.title', en: 'Play on a TV', da: 'Spil på et tv', fo: 'Spæl á einum sjónvarpi' },
@@ -167,16 +202,14 @@
     /* ---- the first round's drafts, unchanged --------------------------------------------------- */
     ends_at:      { src: 'round1', key: 'player.ends_at', en: 'Ends at {time}', da: 'Slutter {time}', fo: 'Endar kl. {time}' },
     more:         { src: 'round1', key: 'player.more', en: 'More', da: 'Mere', fo: 'Meira', note: 'the phone only, now' },
-    sdh_short:    { src: 'round1', key: 'player.badge_sdh', en: 'SDH', da: 'SDH', fo: 'SDH' },
     next_ep:      { src: 'round1', key: 'player.next_episode', en: 'Next episode', da: 'Næste afsnit', fo: 'Næsti partur' },
     se:           { src: 'round1', key: 'player.season_episode', en: 'S{s} · E{e}', da: 'S{s} · E{e}', fo: 'S{s} · P{e}' },
-    up_next:      { src: 'round1', key: 'player.up_next_short', en: 'Up next', da: 'Næste', fo: 'Næsti' },
     time_now:     { src: 'round1', key: 'player.clock', en: 'Time {clock}', da: 'Klokken {clock}', fo: 'Klokkan {clock}', note: 'the wall clock\'s screen-reader name' },
 
     /* ---- this round's own ---------------------------------------------------------------------- */
     hide_controls:{ src: 'new', key: 'player.hide_controls', en: 'Hide controls', da: 'Skjul knapper', fo: 'Fjal knøttar', note: 'the hint beside the Back key while paused' },
     new_player:   { src: 'new', key: 'settings.new_player', en: 'New video player', da: 'Ny videoafspiller', fo: 'Nýggjur filmsspælari' },
-    new_player_sub:{ src: 'new', key: 'settings.new_player_sub', en: 'A new look for films and episodes. It is still being tried out: switch back here at any time.', da: 'Et nyt udseende til film og afsnit. Det er stadig på prøve: du kan altid skifte tilbage her.', fo: 'Ein nýggj útsjónd til filmar og partar. Hon er enn á royndarstigi: tú kanst altíð skifta aftur her.' }
+    new_player_sub:{ src: 'new', key: 'settings.new_player_sub', en: 'A new look for films and episodes, on this device only. It is still being tried out: switch back here at any time.', da: 'Et nyt udseende til film og afsnit, kun på denne enhed. Det er stadig på prøve: du kan altid skifte tilbage her.', fo: 'Ein nýggj útsjónd til filmar og partar, bert á hesi eindini. Hon er enn á royndarstigi: tú kanst altíð skifta aftur her.' }
   };
 
   S.LANG = 'en';
