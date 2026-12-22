@@ -407,6 +407,130 @@
   [data-skin="noir"] .mreset{ color:var(--ink); }
   .mreset.armed{ color:var(--ink); }
 
+  /* DEB-9839 FR-18 to FR-20 — the title page in tabs on the phone, as the owner picked it beside today's
+     page on 2026-12-22 (decisions 4bf8125b and 1adc4dd9 on DEB-10102). Hand-edited from the rounds
+     design/incoming/2026-12-22-title-page-tabs/ (tp-phone.css, e7042b2bd) and
+     …-title-page-tabs-phone/ (dl-phone.css, a8ec5829c); both are pruned to their REPORT.md, so read the
+     sources from those commits. The round's ph- prefix is gone: the page's own d* names, and ep-* for the
+     card as on the TV. Floors: nothing under 13 sp, every hit area 48 dp. The two-line season fallback
+     (.ph-sline2) is not promoted — the owner chose the icons. */
+  :root{ --accent-ink:#0a0c13; }
+  html[data-skin="daylight"]{ --accent-ink:#fff; }
+  /* the top bar over the page: today's vignette on the hero, then OPAQUE once scrolled (today's surface at
+     95 % showed the icon row through it — round 2, finding 8) */
+  .dbar{ position:sticky; top:0; z-index:6; height:60px; display:flex; align-items:center; padding:0 20px;
+    background:linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,0)); }
+  .dbar.solid{ background:var(--card); }
+  /* the primary, full width: 52 dp, 14 dp corners, the progress line inside it */
+  .dpri{ position:relative; margin-top:18px; height:52px; border-radius:14px; background:var(--accent); color:var(--accent-ink);
+    display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:600; white-space:nowrap; }
+  .dpri svg{ width:20px; height:20px; margin-right:9px; }
+  .dpri .pg{ position:absolute; left:18px; right:18px; bottom:7px; height:3px; border-radius:2px; overflow:hidden; }
+  .dpri .pgt{ position:absolute; inset:0; background:currentColor; opacity:.26; }
+  .dpri .pg i{ position:absolute; left:0; top:0; bottom:0; background:currentColor; }
+  /* the icon row: My List · Trailer · (Download ·) More, a 24 dp icon over a 13 sp word; three or four
+     items share the width, 96 dp at most each (80 dp at 360) */
+  .dirow{ display:flex; justify-content:space-around; margin-top:8px; }
+  .dib{ flex:1 1 0; max-width:96px; min-width:0; height:62px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; color:var(--ink); font-size:13px; font-weight:500; }
+  .dib svg{ width:24px; height:24px; margin-bottom:6px; }
+  .dib span{ white-space:nowrap; }
+  /* the film's Download in today's five states; Downloaded is the green ARROW (the row's check is In My List) */
+  .dib.dl.queued svg{ color:var(--ink-soft); }
+  .dib.dl.done svg{ color:#7fe4c0; }
+  .dib.dl.failed svg, .dib.dl.failed span{ color:#f0c07a; }
+  .dib .ring{ position:relative; width:28px; height:28px; margin:-2px 0 4px; }
+  .dib .ring svg{ width:28px; height:28px; margin:0; transform:rotate(-90deg); }
+  .dib .ring circle{ fill:none; stroke-width:2.6; }
+  .dib .ring .tr{ stroke:rgba(var(--fg),.22); }
+  .dib .ring .ar{ stroke:var(--accent); stroke-linecap:round; }
+  .dib .ring .sq{ position:absolute; left:10px; top:10px; width:8px; height:8px; border-radius:1.5px; background:var(--ink); }
+  .dib.run span{ font-variant-numeric:tabular-nums; }
+  /* today's status line under the row (12.5 sp today; 13 sp, the floor) */
+  .ddlst{ margin:2px 0 0; font-size:13px; color:var(--ink-soft); text-align:center; }
+  .ddlst.bad{ color:#f0c07a; }
+  /* the tab row: 48 dp, scrolls sideways, sticks under the top bar, a 3 dp accent bar under the open tab */
+  .dtabs{ position:sticky; top:60px; z-index:5; margin-top:10px; height:48px; overflow-x:auto; scrollbar-width:none; background:var(--bg);
+    box-shadow:inset 0 -1px 0 rgba(var(--fg),.12); }
+  .dtabs::-webkit-scrollbar{ display:none; }
+  .dtabs .in{ display:flex; height:48px; padding:0 6px; white-space:nowrap; }
+  .dtab{ position:relative; flex:none; height:48px; padding:0 14px; display:flex; align-items:center; font-size:15px; font-weight:600; color:var(--ink-soft); }
+  .dtab.cur{ color:var(--ink); }
+  .dtab.cur::after{ content:''; position:absolute; left:14px; right:14px; bottom:0; height:3px; border-radius:2px; background:var(--accent); }
+  .dtabbody{ padding:14px 0 40px; }
+  /* the season line: Season 2 ▾ · the count · Download season · Shuffle, one line; the count gives way
+     when the line does not fit (Season 14 · 3 of 10 watched at 360) */
+  .dsline{ display:flex; align-items:center; height:48px; padding:0 20px; }
+  .dsline .sp{ flex:1 1 auto; min-width:12px; }
+  .dsline .cnt{ flex:none; font-size:13px; color:var(--ink-soft); margin-left:12px; white-space:nowrap; }
+  .dsline > .cnt:first-child{ margin-left:0; }
+  .dpill{ flex:none; height:40px; padding:0 14px; border-radius:20px; display:inline-flex; align-items:center; background:rgba(var(--fg),.12);
+    font-size:14px; font-weight:600; white-space:nowrap; }
+  .dpill svg{ width:16px; height:16px; margin-left:6px; }
+  /* the line's trailing controls: a 44 dp round button, a 48 dp hit area, a spoken name */
+  .dicb{ position:relative; flex:none; width:44px; height:44px; border-radius:50%; background:rgba(var(--fg),.12); display:flex; align-items:center; justify-content:center; }
+  .dicb::after{ content:''; position:absolute; inset:-2px; }
+  .dicb svg{ width:22px; height:22px; }
+  .dicb + .dicb{ margin-left:8px; }
+  /* the season list is today's sheet; its rows are .dsrow, not .row (the shipped .row spaced them apart —
+     round 2, finding 7) and not .ph-sub (the profile sheet's own sub line) */
+  .psheet.dssheet{ padding:8px 8px 24px; }
+  .dssheet .dsrow{ display:flex; align-items:center; min-height:52px; padding:0 14px; border-radius:8px; font-size:15px; font-weight:600; }
+  .dssheet .dsrow.sel{ background:rgba(var(--fg),.08); }
+  .dssheet .dsrow .cnt{ margin-left:auto; font-size:13px; font-weight:500; color:var(--ink-soft); }
+  .dssheet .dsrow .ck{ width:18px; height:18px; margin-left:12px; }
+  /* the episode rail: a 320 dp card, and a watched card dims its STILL only — the words keep their contrast */
+  .ep-rail{ display:flex; padding:10px 20px 0; overflow-x:auto; scrollbar-width:none; }
+  .ep-rail::-webkit-scrollbar{ display:none; }
+  .ep-col{ flex:none; width:320px; display:flex; flex-direction:column; align-items:center; }
+  .ep-col + .ep-col{ margin-left:16px; }
+  .ep-card{ width:320px; border-radius:12px; overflow:hidden; background:var(--bg-2); }
+  .ep-card .st{ position:relative; height:180px; }
+  .ep-card.seen .st{ opacity:.62; }
+  .ep-card .num{ position:absolute; left:12px; top:8px; font-family:'Space Grotesk',sans-serif; font-size:30px; font-weight:700; color:rgba(255,255,255,.85); line-height:1; }
+  .ep-card .rt{ position:absolute; right:10px; top:10px; font-size:13px; font-weight:600; padding:3px 7px; border-radius:4px; background:rgba(0,0,0,.55); color:#fff; }
+  .ep-card .rib{ position:absolute; left:0; bottom:0; font-size:13px; font-weight:800; letter-spacing:.04em; padding:4px 10px; border-radius:0 8px 0 0; background:var(--accent); color:var(--accent-ink); }
+  .ep-card .wk{ position:absolute; right:8px; bottom:8px; width:22px; height:22px; border-radius:50%; background:var(--good); color:#06281c; display:flex; align-items:center; justify-content:center; }
+  .ep-card .wk svg{ width:13px; height:13px; }
+  .ep-card .pg{ position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(255,255,255,.3); }
+  .ep-card .pg i{ position:absolute; left:0; top:0; bottom:0; background:var(--accent); }
+  .ep-card .tx{ padding:12px 14px 14px; }
+  .ep-card .et{ font-size:17px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ep-card .em{ font-size:13px; color:var(--ink-soft); margin-top:3px; }
+  .ep-card .eo{ font-size:13px; line-height:18px; color:var(--ink-soft); margin-top:4px; height:36px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  /* the downloaded mark on a still: today's 18 dp light square, bottom left, raised over a ribbon */
+  .ep-dlm{ position:absolute; left:5px; bottom:5px; width:18px; height:18px; border-radius:6px; background:#f3f4fb; color:#0a0c13; display:flex; align-items:center; justify-content:center; }
+  .ep-dlm.up{ bottom:29px; }
+  .ep-dlm svg{ width:12px; height:12px; }
+  /* under the card: the watched toggle alone, centred; with downloads on, the 320 × 48 line — the toggle
+     left, today's 58 × 44 control flush right */
+  .ep-tog{ margin-top:6px; height:36px; padding:0 12px; border-radius:8px; display:inline-flex; align-items:center; font-size:13px; background:rgba(var(--fg),.1); }
+  .ep-tog svg{ width:14px; height:14px; margin-right:6px; color:var(--ink-soft); }
+  .ep-tog.on{ background:rgba(45,212,154,.16); }
+  .ep-tog.on svg{ color:var(--good); }
+  .ep-line{ width:320px; height:48px; margin-top:2px; display:flex; align-items:center; justify-content:space-between; }
+  .ep-line .ep-tog{ margin-top:0; }
+  .ep-dl{ position:relative; overflow:hidden; width:58px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+    background:rgba(var(--fg),.07); box-shadow:inset 0 0 0 1px rgba(var(--fg),.16); color:var(--ink); }
+  .ep-dl svg{ position:relative; width:17px; height:17px; }
+  .ep-dl.done{ background:var(--ink); box-shadow:none; color:var(--bg); }
+  .ep-dl.run i{ position:absolute; left:0; top:0; bottom:0; background:color-mix(in oklch, var(--accent) 38%, transparent); }
+  .ep-dl.run span{ position:relative; font-size:13px; font-weight:600; letter-spacing:-.13px; white-space:nowrap; }
+  /* the Details tab: one column — genres, languages, the count, then About */
+  .ddetails{ padding:4px 20px 0; }
+  .ddetails .dk{ font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-soft); margin:16px 0 8px; }
+  .ddetails .dk:first-child{ margin-top:0; }
+  .ddetails .chips{ display:flex; flex-wrap:wrap; }
+  .ddetails .chip{ height:36px; padding:0 15px; margin:0 8px 6px 0; border-radius:18px; display:inline-flex; align-items:center; font-size:14px; font-weight:500; background:rgba(var(--fg),.1); }
+  .ddetails .lgs{ display:flex; flex-wrap:wrap; }
+  .ddetails .lg{ display:inline-flex; align-items:center; font-size:14px; margin:0 16px 6px 0; white-space:nowrap; }
+  .ddetails .fl{ width:22px; height:16px; border-radius:3px; margin-right:7px; }
+  .ddetails .cnt2{ font-size:14px; font-weight:600; margin-top:16px; }
+  .ddetails h3{ font-family:'Space Grotesk',sans-serif; font-size:18px; font-weight:600; margin:24px 0 6px; }
+  .ddetails .ar{ padding:7px 0; }
+  .ddetails .al{ display:block; font-size:13px; color:var(--ink-soft); }
+  .ddetails .av{ display:block; font-size:15px; margin-top:2px; }
+
   /* Multi-episode files — combined triptych card (Option B) */
   .melist{ display:flex; flex-direction:column; gap:14px; }
   .mecombo{ border:1px solid var(--line); border-radius:14px; overflow:hidden; background:rgba(var(--fg),.03); }

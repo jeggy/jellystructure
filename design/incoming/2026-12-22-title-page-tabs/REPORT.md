@@ -37,6 +37,12 @@ from today, are listed under *Where a frame and the spec or today differ*.
     date, which would have put S03E05 in the future.
 - Nothing dropped from the inputs: no `STATUS.md`, nothing under `specs/` or `scripts/`.
 
+> **Pruned at adoption, 2026-12-22.** The TV half was promoted by hand into `design/ravilo/ravilo.css`
+> in `edec82094` (DEB-10101), and the phone half into `design/ravilo/mobile/ravilo-phone.css` with
+> round 3 (DEB-10126), under the page's own `d*` / `ep-*` names. Every source file and PNG this report
+> names was removed in that second commit, as `PROCESS.md`'s *The archive and the prune at adoption*
+> says. **Read any of them from commit `e7042b2bd`.**
+
 ## The states drawn
 
 | # | Frame | Focus |

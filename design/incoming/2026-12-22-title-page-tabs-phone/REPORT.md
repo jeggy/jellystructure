@@ -4,6 +4,12 @@ Product design. It is built on round 2's phone kit, `../2026-12-22-title-page-ta
 `tp-phone.css` are **linked unchanged**, so every title, count and word matches round 2. Aurora, with Nordvest and
 Cannery Lights.
 
+> **Pruned at adoption, 2026-12-22.** The owner picked the phone as drawn beside today's page and the
+> season line as one line of icons (decisions `4bf8125b` and `1adc4dd9` on DEB-10102). This round's
+> phone CSS and round 2's were promoted by hand into `design/ravilo/mobile/ravilo-phone.css`
+> (DEB-10126); `.ph-sline2` and `.td-*` were not. Every source file and PNG this report names was
+> removed in the same commit. **Read any of them from commit `a8ec5829c`.**
+
 ## What is here
 
 - **9 PNGs** in `png/`, named `title-page-tabs-phone-<nn>-<state>.png` and rendered at 2×. The command is
