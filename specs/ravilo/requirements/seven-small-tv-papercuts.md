@@ -157,6 +157,48 @@ Four pieces with no file shared between them, so they can run in parallel. None 
 4. **Sign-in, Apps and the TV edge:** the other rows of FR-7 and FR-8. `TvSignInScreen.kt`, `AppsScreen.kt`,
    `EmptyState.kt` and `ProfilePickerScreen.kt`.
 
+## Amendment 2026-12-21 — Coming Soon's detail page and the request page draw the top bar (FR-9, FR-10)
+
+> Owner, decision `137a52cc` in the DEB-9828 bundle, 2026-12-21 22:47Z: option **A**, *"Same bar, every layout"* (audit
+> item U10). This replaces the Scope's line that kept U10 out.
+
+Checked against `c71a8afaa`: a film's page draws `AppBar(...)` (`MovieDetailScreen.kt:622`). Neither
+`UpcomingDetailScreen.kt` nor `DiscoverDetailScreen.kt` draws one, and their routes pass only the Back action
+(`RaviloApp.kt:3262-3267`, `:3282-3284`). These are the only two pages reached in the app with no Ravilo bar. On a TV the
+only way out is Back. A phone loses the brand · cast row, and a computer loses the toolbar's Back and Forward. This is
+the same family as [`search-pages-keep-the-top-bar.md`](search-pages-keep-the-top-bar.md) (DEB-9812).
+
+### FR-9 — Both pages draw their layout's bar
+
+Coming Soon's detail page and the request detail page draw the bar a film's page draws, on every layout:
+
+- **TV layout:** the brand, the four tabs with none active, Search and the avatar.
+- **Phone:** the brand · cast row (R267 FR-R267-2).
+- **Computer:** the platform toolbar (R337 FR-R337-5).
+
+Each item does what it does on a film's page. A tab opens its page by the same rule a film page's bar uses (FR-14, on
+the TV), and never by a rule of its own. The page's content starts below the bar, as a film's page does. Nothing else on either page moves or changes.
+
+### FR-10 — The D-pad between the page and the bar (TV layout)
+
+- Arrival is unchanged. Coming Soon's page holds focus as FR-4 says; the request page lands on its request button.
+- **Coming Soon's detail page:** Up at the top of the page (scroll 0) moves focus to the bar's Search. An Up while the page
+  is scrolled keeps scrolling up as FR-4 says. Down from any bar item returns focus to the page, at the scroll it had.
+- **Request detail page:** Up from the request button moves focus to the bar's Search. Down from any bar item returns
+  focus to the request button.
+- Back from the bar leaves the page in one press, as Back from the page does today.
+
+### Acceptance (FR-9, FR-10)
+
+9. A desktop test of each page in the TV layout finds the brand and the four tab labels on screen. With the phone layout
+   it finds the brand row, and with the desktop layout the toolbar.
+10. A D-pad test on each page in the TV layout covers the Up and Down moves of FR-10.
+
+### Build piece 5
+
+FR-9 and FR-10: `UpcomingDetailScreen.kt`, `DiscoverDetailScreen.kt` and their two routes in `RaviloApp.kt`, reusing
+DEB-9812's `SearchPageBar` hand-off. It shares both screens with piece 2, so it waits for piece 2 to land.
+
 ## Amendment 2026-12-22 — A row of tiles keeps its gutter at both ends (FR-11)
 
 > DEB-9886, found on `lab-tv` and the Stue TV in the DEB-9829 D-pad sweep. Tróndur's call on that task, 2026-12-22
@@ -301,3 +343,52 @@ proportion. The radio layout's other lines keep the sizes its design gives them 
 FR-12 and FR-13: `PlayerScreen.kt`, `LiveTvPlayerScreen.kt`, `RadioNowPlaying.kt`, `RadioPlayback.kt` (the orbit's
 lowest step) and `theme/Dimens.kt` (`tvSafeV`). No file is shared with pieces 1 to 6. Each value is chosen by
 `LocalLayoutFamily`, as FR-7's are.
+
+## Amendment 2026-12-22 — On a TV a tab replaces the page, and Back from a tab goes Home (FR-14)
+
+> Owner, decisions in the DEB-9828 bundle, 2026-12-21: `ab9c8b9f` (audit item U1) at 22:49Z, option **A**, *"Back goes
+> to Home"*; and `660af72b` (U6) at 22:48Z, option **A**, *"A tab replaces, on both TVs"*. Both are settled by one rule.
+> FR-9's "the rule a film page's bar uses" is this rule.
+
+Checked against `c71a8afaa`:
+
+- **Back closes the app (U1).** A title page's bar replaces the whole stack with the tab page it opens
+  (`RaviloApp.kt:3328-3330` for films, `:3391-3393` for series). R275's Back-goes-Home is gated on `handset`
+  (`RaviloApp.kt:2640`), so on a TV the next Back reaches Android, and Android finishes the app.
+  [`phase-R275-…`](phase-R275-phone-back-scrolls-to-top-then-goes-home.md) left this open as a non-goal (*"It currently
+  exits; that is a separate question"*). This FR answers that question for the TV. R275's handset rule is unchanged.
+- **Tab hops pile up (U6).** From Movies or Series, Discover is a push (`RaviloApp.kt:3134`), and from Discover, Movies
+  and Series are pushes (`:3209-3210`). So Movies → Discover → Movies → … builds a stack that Back walks one page at a
+  time. On Ravilo Samsung every bar press pushes (`ScreenRouter.kt`), Movies ↔ Series included.
+- The phone's bottom bar (FR-R278-3) and the computer's sidebar already replace the stack, so nothing piles up there.
+
+### FR-14 — A tab sets the stack to Home and that tab
+
+On the TV layout (Android TV, and Ravilo Web in a window that is not phone-sized) **and on Ravilo Samsung**
+(`ravilo-screen`):
+
+- Choosing **Movies**, **Series** or **Discover** in the bar, from any page, leaves the stack as **Home with that tab on
+  top**. It does not push onto what was there. Choosing **Home** leaves Home alone, as it does today.
+- **Back on a tab page goes to Home**, in one press. Where a first Back scrolls a long page to its top today (R55's
+  `backToTopOnBack`), that press is kept, and the next Back goes Home. Home restores its focus as it does when it is
+  returned to (R295).
+- **Back on Home** is unchanged: it leaves the app as it does today. On Samsung it first moves focus to the bar's Home.
+- **Unchanged:** Discover on Discover stepping to the next segment (R170); Search, which keeps its push and its Back to
+  the page it came from (R295, DEB-9812); the avatar's pages; the Live TV guide; a title's page, opened from any page,
+  which still pushes; and the phone and computer layouts.
+
+### Acceptance (FR-14)
+
+15. A desktop test of the app's navigation in the TV layout: open a film's page from Home, choose Movies in its bar,
+    and press Back. Home shows, and one more Back is the app's exit. Home → Movies → Discover → Movies → Discover, then
+    Back, shows Home.
+16. The same two walks in a `ravilo-screen` test of `ScreenRouter`, plus Movies → Series → Back, which shows Home.
+17. **On a TV:** `lab-tv`, then the Stue TV, and the lab Samsung: walk the three cases above with the remote.
+
+### Build pieces 8 and 9
+
+- **Piece 8, FR-14 on Android TV and the TV layout:** one helper that sets the stack to Home plus a tab, used by the bar's
+  handlers in `RaviloApp.kt` (about 9 of its 11 nav handlers), and Back from a lone tab page sent to Home. It shares
+  `RaviloApp.kt` with piece 5's two routes, so it waits for piece 5 to land.
+- **Piece 9, FR-14 on Ravilo Samsung:** `ravilo-screen`'s `ScreenRouter.kt` bar press. No file is shared with any other
+  piece.

@@ -261,3 +261,28 @@ the `buffering && enabled` condition are unchanged.
 Proof: `WaitIndicatorCircleContrastTest` (`:ravilo-ui:desktopTest --tests '*WaitIndicatorCircleContrast*'`) asserts the
 tint is at least 3 : 1 on the circle in all five skins, and that both circles pass it. The measured contrast on a device
 is DEB-6490's mark 2 retest.
+
+## Amendment 2026-12-22 (DEB-9828) — FR-5: an empty My List offers *Browse films*
+
+> Owner, decision `94196f31` in the DEB-9828 bundle, 2026-12-21 22:48Z: option **A**, *"'Browse films' on empty My List"*
+> (TV audit item U13, DEB-9818). Empty Home stays as FR-5 has it.
+
+An empty My List is what every new profile sees. On a TV the remote then sits on the bar above it, and nothing below the
+bar takes focus (`BrowseScreen.kt:359-364`, `:374`). FR-5's table changes in one row:
+
+| Case | Title | Body | Action |
+|---|---|---|---|
+| My List, empty | `browse.mylist_empty_title` | `browse.mylist_empty_hint` (unchanged) | **Browse films**: opens Movies, `browse.mylist_browse_films` |
+
+- The button opens Movies the way the bar's Movies does on that layout. On a TV that is
+  [`seven-small-tv-papercuts.md`](seven-small-tv-papercuts.md) FR-14's rule, Home with Movies on top.
+- On a TV the button takes focus when the list is empty, where `onEmpty` sends it today (the avatar). Up from it reaches
+  the bar, and Back still leaves the page. On a phone and a computer it is an ordinary button.
+- New key `browse.mylist_browse_films`, *Browse films*. It goes into `en.json`, `da.json` and `fo.json` in the same
+  change, with the Danish and Faroese values carrying a `note` marking them a draft for review. Its note names this
+  amendment.
+- The phone's Profile page keeps its own My List block (R304, `profile.mylist_empty`). Every other row of FR-5 is
+  unchanged, Home's included.
+
+Proof: a desktop test of `BrowseScreen` on My List with no titles, in the TV layout, finds *Browse films* focused, and
+selecting it calls the Movies route. `scripts/check-ravilo-strings.sh` stays green.
