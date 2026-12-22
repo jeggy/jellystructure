@@ -16,7 +16,9 @@ import dev.jellystructure.shared.tv.TvApiError
 import dev.jellystructure.shared.tv.TvImdbRating
 import dev.jellystructure.shared.tv.aboutRows
 import dev.jellystructure.shared.tv.airDateText
-import dev.jellystructure.shared.tv.countFlagStrip
+import dev.jellystructure.shared.tv.canonicalLanguage
+import dev.jellystructure.shared.tv.flagCountryFor
+import dev.jellystructure.shared.tv.languageName
 import dev.jellystructure.shared.tv.episodeCode
 import kotlinx.browser.document
 import kotlinx.coroutines.GlobalScope
@@ -88,6 +90,8 @@ internal class ScreenDetail(
     private val tiles: ScreenHome? = null,
     /** DEB-5649 (FR-51) — OK on a *More like this* tile: that card's page, over this one. */
     private val onTitle: (MediaCard) -> Unit = {},
+    /** DEB-10104 (DEB-9839, FR-6) — the page moved focus itself (a tab opened, a list closed): the route's focus id, set before the redraw it asks for. */
+    private val onFocusId: (String) -> Unit = {},
 ) {
     private var movie: MovieDetail? = null
     private var series: SeriesDetail? = null
@@ -98,8 +102,14 @@ internal class ScreenDetail(
     private var season = Int.MIN_VALUE
     private var reading = false
     private var readAgain = false
-    /** DEB-5699 (FR-56) — the overview is open to its full length; the viewer's own, kept across redraws. */
-    private var overviewOpen = false
+    /** DEB-10104 (DEB-9839, FR-5) — the open tab, the viewer's own, kept across redraws and across a page that covers this one; null = the first drawn. */
+    private var tab: DetailTab? = null
+
+    /** FR-8, FR-4 — the one list that is open over the page: [POPUP_SEASONS] or [POPUP_MORE]. */
+    private var popup: String? = null
+
+    /** FR-1, FR-9 — the hero's synopsis was cut by its two lines, so *Details* holds it whole; known once the page is in the DOM. */
+    private var synopsisCut = false
 
     // DEB-5578 (DEB-5576, FR-31) — what the last draw left in the mount, so a redraw keeps the page still (see render).
     private var drawn: HTMLElement? = null
@@ -258,17 +268,145 @@ internal class ScreenDetail(
         when (element.getAttribute("data-action")) {
             "play" -> play(startOver = false)
             "start-over" -> play(startOver = true)
-            "overview" -> { overviewOpen = !overviewOpen; onChange(this) }
             "list" -> write { api.setFavorite(id, overlay[id]?.favorite != true)?.let { mapOf(id to it) } }
-            "watched" -> write { api.setPlayed(id, overlay[id]?.played != true) }
+            // FR-4 — a film's Mark Watched lives in More: the list closes at once and the server's answer redraws the word.
+            "watched" -> { closePopup(MORE_ID); write { api.setPlayed(id, overlay[id]?.played != true) } }
             "watched-ep" -> element.getAttribute("data-episode-id")?.let(::toggleEpisode)
-            "season" -> element.getAttribute("data-season")?.toIntOrNull()?.let { season = it; onChange(this) }
+            "more-open" -> openPopup(POPUP_MORE, "$MORE_ROW_PREFIX${0}")
+            "season-open" -> openPopup(POPUP_SEASONS, "$SEASON_ROW_PREFIX$season")
+            "season" -> element.getAttribute("data-season")?.toIntOrNull()?.let { season = it; closePopup(SEASON_CONTROL_ID, redraw = false); onChange(this) }
             "related" -> element.getAttribute("data-related")?.toIntOrNull()?.let { index -> related().getOrNull(index)?.let(onTitle) }
             "person" -> element.getAttribute("data-person")?.toIntOrNull()?.let { index ->
                 cast().getOrNull(index)?.let { onPerson(it, (movie?.card ?: series?.card)?.title ?: fallbackTitle) }
             }
             "episode" -> element.getAttribute("data-episode-id")?.let { episodeId -> seasonEpisodes().firstOrNull { it.second.id == episodeId }?.let { playEpisode(it.first, it.second, startOver = false) } }
         }
+    }
+
+    // ── Tabs, lists and the fold (DEB-9839, FR-6, FR-8, FR-11) ────────────────
+
+    private fun openPopup(which: String, focus: String) {
+        popup = which
+        onFocusId(focus)
+        onChange(this)
+    }
+
+    /** Closes the open list and puts focus on [opener]; true when one was open. [redraw] false when the caller redraws next anyway. */
+    private fun closePopup(opener: String, redraw: Boolean = true): Boolean {
+        if (popup == null) return false
+        popup = null
+        onFocusId(opener)
+        if (redraw) onChange(this)
+        return true
+    }
+
+    /** FR-4, FR-8 — Back closes an open list first, with focus on its control; any other Back leaves the page. */
+    fun back(): Boolean = when (popup) {
+        POPUP_MORE -> closePopup(MORE_ID)
+        POPUP_SEASONS -> closePopup(SEASON_CONTROL_ID)
+        else -> false
+    }
+
+    /**
+     * FR-6 — the keys that are the page's and not the router's spatial move. [focusId] is where focus is, [rowFocus] the route's last
+     * target per row. Returns true when it handled the key; it has then set the route's focus id ([onFocusId]) and, when the page must be
+     * drawn again, asked for it ([onChange]); the router puts focus on that id.
+     */
+    fun key(key: String, focusId: String, rowFocus: Map<String, String>): Boolean {
+        if (!ready) return false
+        val element = document.getElementById(focusId) as? HTMLElement ?: return false
+        val row = element.getAttribute("data-row")
+        // An open list owns the arrows: Up and Down walk its rows, Left and Right stay in it, and nothing leaves it but Back or OK.
+        if (popup != null) {
+            if (row != "popup") return false
+            val found = element.parentElement?.querySelectorAll(".detail-pop-row")
+            val rows = (0 until (found?.length ?: 0)).mapNotNull { found?.item(it) as? HTMLElement }
+            when (key) {
+                "ArrowDown" -> rows.getOrNull(rows.indexOf(element) + 1)?.let { onFocusId(it.id) }
+                "ArrowUp" -> rows.getOrNull(rows.indexOf(element) - 1)?.let { onFocusId(it.id) }
+                "ArrowLeft", "ArrowRight" -> {}
+                else -> return false
+            }
+            return true
+        }
+        val tabs = tabs()
+        val open = openTab(tabs)
+        when (row) {
+            // Down from any button focuses the OPEN tab, never the first one.
+            "actions" -> when (key) {
+                "ArrowDown" -> if (open != null) { onFocusId("$TAB_PREFIX${open.id}"); return true }
+                // Up leaves for the bar, on the item it last had. It is not left to the spatial move: pressed while the hero is still unfolding (250 ms),
+                // that move measures the tab row where the fold has it, above the button, and goes back to it.
+                "ArrowUp" -> {
+                    val last = rowFocus["bar"]?.takeIf { document.getElementById(it) != null } ?: "nav-home"
+                    if (document.getElementById(last) != null) { onFocusId(last); return true }
+                }
+            }
+            "tabs" -> when (key) {
+                // The tab that has focus opens, as a cut; the ends do nothing.
+                "ArrowLeft", "ArrowRight" -> {
+                    val next = open?.let { neighbourTab(tabs, it, if (key == "ArrowLeft") -1 else 1) }
+                    if (next != null) { tab = next; onFocusId("$TAB_PREFIX${next.id}"); onChange(this) }
+                    return true
+                }
+                // Up returns to the button last left, the primary the first time.
+                "ArrowUp" -> {
+                    val last = rowFocus["actions"]?.takeIf { document.getElementById(it) != null } ?: primaryFocusId
+                    onFocusId(last)
+                    return true
+                }
+                "ArrowDown" -> { contentEntry(open)?.let { onFocusId(it); return true } }
+            }
+            "season-control" -> when (key) {
+                // Down enters the row on the UP NEXT card when the shown season has one, else its first card.
+                "ArrowDown" -> { rowEntry()?.let { onFocusId(it); return true } }
+                "ArrowUp" -> { open?.let { onFocusId("$TAB_PREFIX${it.id}"); return true } }
+            }
+            "episodes" -> if (key == "ArrowUp") {
+                onFocusId(if (document.getElementById(SEASON_CONTROL_ID) != null) SEASON_CONTROL_ID else "$TAB_PREFIX${DetailTab.EPISODES.id}")
+                return true
+            }
+            "related", "cast" -> if (key == "ArrowUp") { open?.let { onFocusId("$TAB_PREFIX${it.id}"); return true } }
+        }
+        return false
+    }
+
+    /** FR-7 — where Down from the Episodes tab goes: the season control, else the row. FR-10 — the other tabs' rows at their first tile. */
+    private fun contentEntry(open: DetailTab?): String? = when (open) {
+        DetailTab.EPISODES -> if (document.getElementById(SEASON_CONTROL_ID) != null) SEASON_CONTROL_ID else rowEntry()
+        DetailTab.RELATED -> "detail-related-0"
+        DetailTab.CAST -> "detail-cast-0"
+        else -> null
+    }
+
+    /** FR-7 — the *UP NEXT* card of the shown season, else its first card. */
+    private fun rowEntry(): String? {
+        val list = seasonEpisodes()
+        val next = overlay[id]?.continueEpisodeId
+        val index = list.indexOfFirst { it.second.id == next }.takeIf { it >= 0 } ?: 0
+        return "detail-ep-$index".takeIf { list.isNotEmpty() }
+    }
+
+    /**
+     * FR-11 — the hero folds while focus is on a tab or below it, and unfolds on a button or in the bar. [row] is the focused target's
+     * `data-row`. The fold is one class on the page: the CSS moves the part under the hero by transform and fades the hero and the band.
+     */
+    fun fold(row: String?) {
+        drawn?.classList?.toggle("folded", foldsFor(row))
+    }
+
+    private fun tabs(): List<DetailTab> = detailTabs(
+        series = series != null, hasRelated = related().isNotEmpty() && tiles != null, hasCast = cast().isNotEmpty(), hasDetails = hasDetails(),
+    )
+
+    private fun openTab(tabs: List<DetailTab> = tabs()): DetailTab? = tabs.firstOrNull { it == tab } ?: tabs.firstOrNull()
+
+    /** FR-5 — *Details* has something when a genre, a language, an About row or a synopsis the hero cut is there. */
+    private fun hasDetails(): Boolean {
+        val facts = (movie?.about ?: series?.about)?.let { aboutRows(it, series != null) { key, vars -> t(key, ScreenLanguage.lang, vars) } }.orEmpty()
+        return (movie?.genres ?: series?.genres.orEmpty()).isNotEmpty() ||
+            (movie?.audioLanguages ?: series?.audioLanguages.orEmpty()).isNotEmpty() || (movie?.subtitleLanguages ?: series?.subtitleLanguages.orEmpty()).isNotEmpty() ||
+            facts.isNotEmpty() || synopsisCut
     }
 
     /** A write-through: the server's answer replaces what was drawn, and a refusal changes nothing. One at a time. */
@@ -351,6 +489,9 @@ internal class ScreenDetail(
      * DEB-5578 (DEB-5576, FR-31 amended) — a redraw of a page that is already in [mount] keeps it still: the backdrop and logo are the
      * same elements (no new fade, no new `load`), the title is hidden at once when the logo has loaded (the head keeps its height),
      * and the body's scroll and the episode rail's place are put back. A season switch starts the rail again at the left.
+     * DEB-10104 (DEB-9839, FR-1 to FR-12, FR-14) — the page is a lean hero (logo, one meta line, the status line, two lines of synopsis,
+     * at most three worded buttons), a row of tabs, and the open tab's content only. The part under the hero is one box, so the fold
+     * (FR-11) is one transform; the hero is a fixed height, so how far it moves is a constant of the stylesheet.
      */
     fun render(mount: HTMLElement, fade: Boolean = false) {
         val previous = drawn?.takeIf { it.parentElement === mount }
@@ -363,6 +504,7 @@ internal class ScreenDetail(
         val keepRail = previous != null && drawnSeason == season
         val keptBackdrop = if (previous != null) backdrop else null
         val keptLogo = if (previous != null) logo else null
+        val wasFolded = previous?.classList?.contains("folded") == true
         drawn = null
         backdrop = null
         logo = null
@@ -383,13 +525,14 @@ internal class ScreenDetail(
             return
         }
         val card = m?.card ?: s!!.card
-        val page = node("div", "detail")
+        val page = node("div", if (wasFolded) "detail folded" else "detail")
         if (fade) ScreenSkeleton.fadeIn(page)
         val backdropBox = keptBackdrop ?: card.backdropUrl?.let(::image)?.let { img ->
             node("div", "detail-backdrop").also { it.appendChild(ScreenSkeleton.fadeOnLoad(img)) }
         }
         backdropBox?.let { page.appendChild(it) }
-        val head = node("div", "detail-head")
+        val hero = node("div", "detail-head detail-hero")
+        val inner = node("div", "detail-hero-in")
         val title = label("h1", "detail-title", card.title)
         titleNode = title
         val logoImage = keptLogo ?: (m?.logoUrl ?: s?.logoUrl)?.let(::image)?.let { img ->
@@ -399,34 +542,43 @@ internal class ScreenDetail(
             img
         }
         if (keptLogo == null) logoLoaded = false
-        logoImage?.let { head.appendChild(it) }
+        logoImage?.let { inner.appendChild(it) }
         if (logoImage != null && logoLoaded) title.classList.add("hidden")
-        head.appendChild(title)
-        val meta = node("div", "detail-meta")
-        card.year?.let { meta.appendChild(label("span", "detail-fact", it.toString())) }
-        if (m != null && m.runtime > 0) meta.appendChild(label("span", "detail-fact", t("up.runtime_min", ScreenLanguage.lang, m.runtime)))
-        (m?.ratingBadge ?: s?.ratingBadge)?.let { meta.appendChild(badge(it)) }
-        // DEB-5699 (FR-56) — Android TV's meta line goes on: the IMDb chip, then the ✓ Watched chip of a film the viewer has played.
-        (m?.imdbRating ?: s?.imdbRating)?.let { meta.appendChild(imdbChip(it)) }
-        if (m != null && overlay[id]?.played == true) meta.appendChild(label("span", "detail-watched-chip", "✓ ${t("action.watched", ScreenLanguage.lang)}"))
-        head.appendChild(meta)
-        genreLine(m?.genres ?: s?.genres.orEmpty())?.let { head.appendChild(it) }
-        s?.nextAiring?.let { head.appendChild(nextAiringLine(it)) }
-        languageLine(m?.audioLanguages ?: s?.audioLanguages.orEmpty(), m?.subtitleLanguages ?: s?.subtitleLanguages.orEmpty())?.let { head.appendChild(it) }
-        val overview = (m?.synopsis ?: s?.synopsis)?.takeIf { it.isNotBlank() }?.let { overview(it) }
-        overview?.let { head.appendChild(it) }
-        head.appendChild(actions(m, s))
-        page.appendChild(head)
-        if (s != null) page.appendChild(episodes(s))
-        aboutBlock(s != null)?.let { page.appendChild(it) }
-        castRow()?.let { page.appendChild(it) }
-        relatedRow()?.let { page.appendChild(it) }
+        inner.appendChild(title)
+        inner.appendChild(metaLine(card, m, s))
+        statusLine(s)?.let { inner.appendChild(it) }
+        // FR-1 — the synopsis: two lines, cut with an ellipsis, not a focus stop and with no *more*; what it cut is in *Details* (FR-9).
+        val synopsis = (m?.synopsis ?: s?.synopsis)?.takeIf { it.isNotBlank() }?.let { label("p", "detail-overview", it) }
+        synopsis?.let { inner.appendChild(it) }
+        inner.appendChild(actions(m, s))
+        hero.appendChild(inner)
+        page.appendChild(hero)
+        page.appendChild(band(card, m, s, (m?.logoUrl ?: s?.logoUrl)))
+        val under = node("div", "detail-under")
+        val tabs = tabs()
+        val open = openTab(tabs)
+        if (open != null) {
+            under.appendChild(tabRow(tabs, open))
+            val body = node("div", "detail-tabbody")
+            when (open) {
+                DetailTab.EPISODES -> s?.let { body.appendChild(episodes(it)) }
+                DetailTab.RELATED -> relatedRow()?.let { body.appendChild(it) }
+                DetailTab.CAST -> castRow()?.let { body.appendChild(it) }
+                DetailTab.DETAILS -> body.appendChild(detailsTab(s != null, s?.let { finished(it) } == true))
+            }
+            under.appendChild(body)
+        }
+        page.appendChild(under)
         if (previous != null) mount.replaceChild(page, previous) else mount.appendChild(page)
         backdrop = backdropBox
         logo = logoImage
         drawn = page
         drawnSeason = season
-        overview?.let(::markTruncation)
+        // FR-9 — the hero cut its synopsis, so *Details* has it whole. Known only once the page is laid out; a change draws once more.
+        synopsis?.let { text ->
+            val cut = text.scrollHeight > text.clientHeight + 1
+            if (cut != synopsisCut) { synopsisCut = cut; GlobalScope.launch { onChange(this@ScreenDetail) } }
+        }
         if (previous != null) {
             mount.scrollTop = scroll
             val track = page.querySelector(".detail-episodes .rail-track") as? HTMLElement
@@ -478,58 +630,156 @@ internal class ScreenDetail(
         return if (trimZero && whole % 10 == 0L) (whole / 10).toString() else "${whole / 10}.${whole % 10}"
     }
 
-    /** DEB-5699 (FR-56) — the genres under the meta line, as text: the first three, then `+N`. Not focus targets. Null with none. */
-    private fun genreLine(genres: List<String>): HTMLElement? {
-        if (genres.isEmpty()) return null
-        val line = node("div", "detail-genres")
-        line.appendChild(label("span", "detail-genre-names", genres.take(3).joinToString(" · ")))
-        if (genres.size > 3) line.appendChild(label("span", "detail-genre-more", "+${genres.size - 3}"))
-        return line
+    /**
+     * FR-2 — the one meta line: year · age rating · IMDb · seasons (a series) or runtime (a film) · the quality badge last. Each piece is
+     * its own box and the line wraps by pieces; a piece with no value is left out with its separator. No genre is ever here.
+     */
+    private fun metaLine(card: MediaCard, m: MovieDetail?, s: SeriesDetail?): HTMLElement {
+        val pieces = listOfNotNull(
+            card.year?.let { label("span", "detail-fact", it.toString()) },
+            (m?.ratingBadge ?: s?.ratingBadge)?.let(::badge),
+            (m?.imdbRating ?: s?.imdbRating)?.let(::imdbChip),
+            (if (s != null) s.seasons.count { it.index >= 1 }.let { n -> if (n == 1) t("detail.n_seasons_one", ScreenLanguage.lang) else if (n > 1) t("detail.n_seasons", ScreenLanguage.lang, n) else null }
+            else m?.runtime?.let(::runtimeText))?.let { label("span", "detail-fact", it) },
+            card.qualityBadge?.takeIf { it.isNotBlank() }?.let { label("span", "detail-quality", it) },
+        )
+        val meta = node("div", "detail-meta")
+        pieces.forEachIndexed { index, piece ->
+            if (index > 0) meta.appendChild(label("span", "detail-meta-dot", "·"))
+            meta.appendChild(piece)
+        }
+        return meta
     }
 
-    /** DEB-5699 (FR-56) — Android TV's next-airing line (R149): `Next episode · S01E04 “Title” · airs 2026-12-01`. */
-    private fun nextAiringLine(next: NextAiring): HTMLElement {
-        val line = node("div", "detail-next")
-        line.appendChild(node("span", "detail-next-dot"))
-        val title = next.title?.takeIf { it.isNotBlank() }?.let { " “$it”" } ?: ""
-        line.appendChild(label("span", "detail-next-text",
-            "${t("sonarr.next_ep", ScreenLanguage.lang)} · ${episodeCode(next.season, next.episode)}$title · ${t("sonarr.airs", ScreenLanguage.lang)} ${airDateText(next.airDate, Date().getUTCFullYear()) { key, vars -> t(key, ScreenLanguage.lang, vars) } ?: next.airDate}"))
-        return line
+    /** FR-2 — a film's runtime as *1 h 52 min* or *48 min*; null when the wire has none. */
+    private fun runtimeText(minutes: Int): String? = when {
+        minutes <= 0 -> null
+        minutes >= 60 -> t("migrate.timeHourMin", ScreenLanguage.lang, mapOf("h" to (minutes / 60).toString(), "m" to (minutes % 60).toString()))
+        else -> t("up.runtime_min", ScreenLanguage.lang, minutes)
+    }
+
+    /** FR-11 — what the folded hero is: the logo (or the title) small, with the meta line beside it. It fades in as the hero fades out. */
+    private fun band(card: MediaCard, m: MovieDetail?, s: SeriesDetail?, logoUrl: String?): HTMLElement {
+        val band = node("div", "detail-band")
+        val mark = logoUrl?.let(::image)?.also { it.className = "detail-band-logo" }
+        if (mark != null) band.appendChild(mark) else band.appendChild(label("div", "detail-band-title", card.title))
+        band.appendChild(metaLine(card, m, s))
+        return band
+    }
+
+    /** A series is finished when every counted episode is watched (R343): the page's overlay says so, and it has to have arrived. */
+    private fun finished(s: SeriesDetail): Boolean {
+        val counted = countedEpisodes(s)
+        return overlay.isNotEmpty() && counted.isNotEmpty() && counted.all { overlay[it.second.id]?.played == true }
     }
 
     /**
-     * DEB-5699 (FR-56) — Android TV's `DetailSynopsis` (R135): the overview is a focus target between the header and the actions. It keeps
-     * the clamp of `.detail-overview`; OK opens it to its full length and OK again closes it. The chevron (`detail.synopsis_more` /
-     * `_less`) is drawn hidden here and shown by [markTruncation] once the page is in the DOM, so a text that fits shows none.
+     * FR-3 — under the meta line, only when it has something to say: a finished series reads *✓ All 14 episodes watched* and, when an air
+     * date is known, *Next episode · S03E01 · {title} · {date}*. Anything else has no line; the next episode that has not aired is a card
+     * at the end of its season's row (FR-7).
      */
-    private fun overview(text: String): HTMLElement {
-        val box = node("div", if (overviewOpen) "shell-target detail-synopsis open" else "shell-target detail-synopsis")
-        box.id = "detail-overview"
-        box.setAttribute("data-row", "synopsis")
-        box.setAttribute("data-action", "overview")
-        box.setAttribute("tabindex", "-1")
-        box.appendChild(label("p", "detail-overview", text))
-        box.appendChild(label("div", "detail-more hidden", t(if (overviewOpen) "detail.synopsis_less" else "detail.synopsis_more", ScreenLanguage.lang)))
+    private fun statusLine(s: SeriesDetail?): HTMLElement? {
+        if (s == null || !finished(s)) return null
+        val line = node("div", "detail-status")
+        line.appendChild(label("span", "detail-status-done", "✓ " + t("detail.all_watched", ScreenLanguage.lang, countedEpisodes(s).map { it.second.id }.distinct().size)))
+        s.nextAiring?.let { next ->
+            line.appendChild(label("span", "detail-meta-dot", "·"))
+            val title = next.title?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
+            line.appendChild(label("span", "detail-status-next",
+                "${t("sonarr.next_ep", ScreenLanguage.lang)} · ${episodeCode(next.season, next.episode)}$title · ${airDateOrRaw(next.airDate)}"))
+        }
+        return line
+    }
+
+    private fun airDateOrRaw(iso: String): String = airDateText(iso, Date().getUTCFullYear()) { key, vars -> t(key, ScreenLanguage.lang, vars) } ?: iso
+
+    /**
+     * FR-5 — the tabs as words on an underline, one focus stop each; the open one is marked by its ink and a bar under the word. The ids
+     * are `detail-tab-<id>`; OK on a tab does nothing (it opened when it took focus).
+     */
+    private fun tabRow(tabs: List<DetailTab>, open: DetailTab): HTMLElement {
+        val row = node("div", "detail-tabs")
+        for (each in tabs) {
+            val word = label("div", if (each == open) "shell-target detail-tab open" else "shell-target detail-tab", t(each.labelKey, ScreenLanguage.lang))
+            word.id = "$TAB_PREFIX${each.id}"
+            word.setAttribute("data-row", "tabs")
+            word.setAttribute("data-action", "tab")
+            word.setAttribute("tabindex", "-1")
+            word.setAttribute("aria-selected", (each == open).toString())
+            if (each == open) word.appendChild(node("i", "detail-tab-bar"))
+            row.appendChild(word)
+        }
+        return row
+    }
+
+    /**
+     * FR-9 — the Details tab, two columns. Left: the whole synopsis when the hero cut it, the genres (each its own chip; the Samsung app has
+     * no genre page to open, so they are text and not focus stops), Audio and Subtitles as flag and name, the watched count of an unfinished
+     * series. Right: About. With nothing focusable in it the tab has no focus stop under it and its content fits the screen.
+     */
+    private fun detailsTab(isSeries: Boolean, finished: Boolean): HTMLElement {
+        val box = node("div", "detail-details")
+        val left = node("div", "details-col")
+        val right = node("div", "details-col")
+        if (synopsisCut) (movie?.synopsis ?: series?.synopsis)?.takeIf { it.isNotBlank() }?.let { left.appendChild(label("p", "details-synopsis", it)) }
+        val genres = movie?.genres ?: series?.genres.orEmpty()
+        if (genres.isNotEmpty()) {
+            val group = detailsGroup(t("detail.genres", ScreenLanguage.lang))
+            val chips = node("div", "details-chips")
+            genres.forEach { chips.appendChild(label("span", "details-chip", it)) }
+            group.appendChild(chips)
+            left.appendChild(group)
+        }
+        languageGroup("fd.audio", movie?.audioLanguages ?: series?.audioLanguages.orEmpty())?.let { left.appendChild(it) }
+        languageGroup("fd.subs", movie?.subtitleLanguages ?: series?.subtitleLanguages.orEmpty())?.let { left.appendChild(it) }
+        val s = series
+        if (isSeries && s != null && !finished && !s.newestFirst && overlay.isNotEmpty()) {
+            val counted = countedEpisodes(s).map { it.second }.distinctBy { it.id }
+            if (counted.isNotEmpty()) left.appendChild(label("div", "details-count",
+                t("detail.episodes_watched", ScreenLanguage.lang, mapOf("watched" to counted.count { overlay[it.id]?.played == true }.toString(), "total" to counted.size.toString()))))
+        }
+        aboutBlock(isSeries)?.let { right.appendChild(it) }
+        box.appendChild(left)
+        box.appendChild(right)
         return box
     }
 
-    /** The chevron is shown when the text is cut by the clamp, and always while it is open (it is how to close it). */
-    private fun markTruncation(box: HTMLElement) {
-        val text = box.querySelector(".detail-overview") as? HTMLElement ?: return
-        val more = box.querySelector(".detail-more") as? HTMLElement ?: return
-        if (overviewOpen || text.scrollHeight > text.clientHeight + 1) more.classList.remove("hidden")
+    private fun detailsGroup(title: String): HTMLElement {
+        val group = node("div", "details-group")
+        group.appendChild(label("div", "details-title", title))
+        return group
     }
 
     /**
-     * DEB-5699 (FR-56) — Android TV's `AboutSection`: *About* and the rows [aboutRows] makes, after the episodes (or the overview) and before
-     * the cast. Text only, so focus skips it. Null with no `about` or no row, so there is no heading either.
+     * FR-9 — *Audio* or *Subtitles*: each distinct language as its flag **and** its name (R247), in the order the wire gives them; a code with
+     * no name is still listed (R239). The flags are PNGs packed in the widget as `flags/<cc>.png`, never fetched from the server. Null with none.
      */
+    private fun languageGroup(titleKey: String, languages: List<String>): HTMLElement? {
+        val codes = languages.distinctBy { canonicalLanguage(it) ?: it.lowercase() }
+        if (codes.isEmpty()) return null
+        val group = detailsGroup(t(titleKey, ScreenLanguage.lang))
+        val list = node("div", "details-langs")
+        codes.forEach { code ->
+            val item = node("span", "details-lang")
+            flagCountryFor(canonicalLanguage(code) ?: code.lowercase())?.let { cc ->
+                val flag = node("img", "lang-flag")
+                flag.setAttribute("src", "flags/$cc.png")
+                flag.setAttribute("alt", "")
+                item.appendChild(flag)
+            }
+            item.appendChild(label("span", "details-lang-name", languageName(code) ?: code.uppercase()))
+            list.appendChild(item)
+        }
+        group.appendChild(list)
+        return group
+    }
+
+    /** About (R325 FR-1): the rows [aboutRows] makes, text only. Null with no `about` or no row, so there is no heading either. */
     private fun aboutBlock(series: Boolean): HTMLElement? {
         val facts = (movie?.about ?: this.series?.about) ?: return null
         val rows = aboutRows(facts, series) { key, vars -> t(key, ScreenLanguage.lang, vars) }
         if (rows.isEmpty()) return null
-        val section = node("div", "detail-about")
-        section.appendChild(label("h2", "home-heading", t("about.title", ScreenLanguage.lang)))
+        val section = detailsGroup(t("about.title", ScreenLanguage.lang))
         val grid = node("div", "about-grid")
         rows.forEach { (name, value) ->
             val row = node("div", "about-row")
@@ -542,84 +792,83 @@ internal class ScreenDetail(
     }
 
     /**
-     * DEB-4893 (DEB-4889, FR-19) — Android TV's `AudioSubtitleFlagLine`: `AUDIO` flags · `SUBTITLES` flags, counted by `:shared`'s
-     * [countFlagStrip] (canonical codes, five flags a group, every other language an honest `+N`). Null — no line, no space —
-     * when neither group has a language. The flags are PNGs packed in the widget as `flags/<cc>.png`, never fetched from the server.
+     * FR-4 — the buttons, each with a word: the primary one (a series: *Resume · S02E03 · 32 min left*, with a thin progress line inside; a
+     * film: as it was), *My List* / *In My List*, and on a film *More*. A series has no *More* here: it holds only the Continue Watching
+     * item and the trailer, and this app has neither.
      */
-    private fun languageLine(audio: List<String>, subtitles: List<String>): HTMLElement? {
-        val groups = listOf("fd.audio" to audio, "fd.subs" to subtitles).map { (key, languages) -> key to countFlagStrip(languages) }
-            .filter { it.second.hasAnyLanguage }
-        if (groups.isEmpty()) return null
-        val line = node("div", "detail-langs")
-        groups.forEachIndexed { index, (key, counts) ->
-            if (index > 0) line.appendChild(label("span", "lang-dot", "·"))
-            val group = node("span", "lang-group")
-            group.appendChild(label("span", "lang-label", t(key, ScreenLanguage.lang)))
-            counts.shown.forEach { cc ->
-                val flag = node("img", "lang-flag")
-                flag.setAttribute("src", "flags/$cc.png")
-                flag.setAttribute("alt", "")
-                group.appendChild(flag)
-            }
-            if (counts.extra > 0) group.appendChild(label("span", "lang-more", "+${counts.extra}"))
-            line.appendChild(group)
-        }
-        return line
-    }
-
     private fun actions(m: MovieDetail?, s: SeriesDetail?): HTMLElement {
         val row = node("div", "detail-actions")
         val state = overlay[id]
+        val resume = t("action.resume", ScreenLanguage.lang)
         if (m != null) {
             val played = state?.played == true
             val resumeMs = state?.resumeMs ?: 0L
             val resuming = resumeMs > 0 && !played
-            val minutesLeft = if (resuming && m.runtime > 0) ((m.runtime.toLong() * 60_000L - resumeMs) / 60_000L).toInt() else 0
+            val progress = if (resuming && m.runtime > 0) (resumeMs.toFloat() / (m.runtime * 60_000f)).coerceIn(0f, 1f) else null
+            // The metadata runtime can understate the file; a negative estimate is dropped rather than shown (as ravilo-ui does).
+            val left = progress?.let { minutesLeft(m.runtime, it) }
             val play = when {
                 played -> t("action.play_again", ScreenLanguage.lang)
-                // The metadata runtime can understate the file; a negative estimate is dropped rather than shown (as ravilo-ui does).
-                resuming && minutesLeft > 0 -> t("action.resume_mins_left", ScreenLanguage.lang, mapOf("resume" to t("action.resume", ScreenLanguage.lang), "n" to minutesLeft.toString()))
-                resuming -> t("action.resume", ScreenLanguage.lang)
+                resuming && left != null -> t("action.resume_mins_left", ScreenLanguage.lang, mapOf("resume" to resume, "n" to left.toString()))
+                resuming -> resume
                 else -> t("action.play", ScreenLanguage.lang)
             }
-            row.appendChild(button("detail-play", "play", play, primary = true))
-            if (resuming) row.appendChild(button("detail-start-over", "start-over", t("detail.start_over", ScreenLanguage.lang)))
+            row.appendChild(button("detail-play", "play", play, primary = true, progress = progress))
         } else if (s != null) {
             val primary = seriesPrimary(s, id, overlay)
             val code = primary?.let { episodeCode(it.season, it.episode.episodeNumber, it.lastPart) }
-            val word = when (primary?.mode) {
-                SeriesPrimaryMode.START_OVER -> t("detail.start_over", ScreenLanguage.lang)
-                SeriesPrimaryMode.RESUME -> t("action.resume", ScreenLanguage.lang)
-                else -> t("action.play", ScreenLanguage.lang)
+            val ps = primary?.let { overlay[it.episode.id] }
+            val inProgress = ps != null && !ps.played && ps.resumeMs > 0
+            // The runtime of the whole file (a multi-episode file is one card) is what the minutes are taken from.
+            val runtime = primary?.let { p -> s.seasons.firstOrNull { it.index == p.season }?.episodes.orEmpty().filter { it.playable() && it.id == p.episode.id }.sumOf { it.runtime } } ?: 0
+            val progress = if (inProgress && ps != null) (if (ps.playedPct > 0f) ps.playedPct else if (runtime > 0) ps.resumeMs / (runtime * 60_000f) else 0f).coerceIn(0f, 1f) else null
+            val left = progress?.let { minutesLeft(runtime, it) }
+            val label = when {
+                primary == null || code == null -> t("action.play", ScreenLanguage.lang)
+                primary.mode == SeriesPrimaryMode.START_OVER -> "${t("detail.start_over", ScreenLanguage.lang)} · $code"
+                primary.mode == SeriesPrimaryMode.RESUME && inProgress && left != null ->
+                    t("detail.resume_episode", ScreenLanguage.lang, mapOf("resume" to resume, "code" to code, "n" to left.toString()))
+                primary.mode == SeriesPrimaryMode.RESUME -> "$resume · $code"
+                else -> "${t("action.play", ScreenLanguage.lang)} · $code"
             }
-            row.appendChild(button("detail-play", "play", if (code != null) "$word · $code" else word, primary = true))
+            row.appendChild(button("detail-play", "play", label, primary = true, progress = progress))
         }
-        val list = t("nav.my_list", ScreenLanguage.lang)
-        row.appendChild(button("detail-list", "list", (if (state?.favorite == true) "− " else "+ ") + list))
+        row.appendChild(button("detail-list", "list", if (state?.favorite == true) "✓ ${t("detail.in_my_list", ScreenLanguage.lang)}" else "+ ${t("nav.my_list", ScreenLanguage.lang)}"))
         if (m != null) {
-            val watched = t("action.watched", ScreenLanguage.lang)
-            row.appendChild(button("detail-watched", "watched", if (state?.played == true) "✓ $watched" else t("action.mark_watched", ScreenLanguage.lang)))
+            val wrap = node("div", "detail-more-wrap")
+            wrap.appendChild(button(MORE_ID, "more-open", "⋯ ${t("action.more", ScreenLanguage.lang)}"))
+            if (popup == POPUP_MORE) {
+                val list = node("div", "detail-popup detail-more-panel")
+                val played = state?.played == true
+                val word = if (played) t("action.mark_unwatched", ScreenLanguage.lang) else t("action.mark_watched", ScreenLanguage.lang)
+                list.appendChild(popupRow("${MORE_ROW_PREFIX}0", "watched", word))
+                wrap.appendChild(list)
+            }
+            row.appendChild(wrap)
         }
         return row
     }
 
+    private fun popupRow(elementId: String, action: String, text: String): HTMLElement {
+        val b = label("div", "shell-target detail-pop-row", text)
+        b.id = elementId
+        b.setAttribute("data-row", "popup")
+        b.setAttribute("data-action", action)
+        b.setAttribute("tabindex", "-1")
+        return b
+    }
+
+    /**
+     * FR-7, FR-8 — the Episodes tab: the season line (the season control, then *{w} of {n} watched*), the row of cards with the *Coming* card
+     * at its end, and the toggle under each card. There is no Shuffle on this app. The control is drawn only with two or more seasons.
+     */
     private fun episodes(s: SeriesDetail): HTMLElement {
         val section = node("div", "detail-episodes")
         val seasons = s.seasons.filter { it.episodes.any { e -> e.playable() } }.sortedBy { it.index }
-        if (seasons.size > 1) {
-            val strip = node("div", "detail-seasons")
-            for (sn in seasons) {
-                val pill = button("detail-season-${sn.index}", "season", sn.name.ifBlank { "${t("detail.season", ScreenLanguage.lang)} ${sn.index}" }, row = "seasons")
-                // DEB-5699 (FR-56) — SeasonPicker's `watchedSeasons`: ✓ when the page's overlay says every episode of the season is watched.
-                val playable = sn.episodes.filter { it.playable() }
-                if (overlay.isNotEmpty() && playable.all { overlay[it.id]?.played == true }) pill.appendChild(label("span", "detail-season-check", "✓"))
-                pill.setAttribute("data-season", sn.index.toString())
-                pill.classList.toggle("cur", sn.index == season)
-                strip.appendChild(pill)
-            }
-            section.appendChild(strip)
-        }
-        seasonLine(s)?.let { section.appendChild(it) }
+        val line = node("div", "detail-season-line")
+        if (seasons.size > 1) line.appendChild(seasonControl(seasons))
+        seasonLine(s)?.let { line.appendChild(it) }
+        if (line.childElementCount > 0) section.appendChild(line)
         val rail = node("div", "detail-rail")
         val lane = node("div", "rail-track")
         rail.appendChild(lane)
@@ -651,6 +900,7 @@ internal class ScreenDetail(
             }
             tile.appendChild(art)
             val last = groups.filter { it.id == episode.id }.maxOfOrNull { it.episodeNumber } ?: episode.episodeNumber
+            // FR-7 — the card's title is *S02E03 · {title}* (R350 FR-R350-10).
             tile.appendChild(label("div", "detail-ep-code", episodeCode(seasonIndex, episode.episodeNumber, last)))
             tile.appendChild(label("div", "tile-title", episode.title))
             // DEB-5651 (FR-53) — the runtime and the date on one line, the overview clamped to two.
@@ -674,24 +924,66 @@ internal class ScreenDetail(
             toggle.setAttribute("data-twin", "detail-ep-$index")
             toggleLane.appendChild(toggle)
         }
+        // FR-7 — the next episode that has not aired, on a series that is not finished: a card at the end of its own season's row (or the last
+        // season's, when its season is not in the library yet). It is text: no focus stop, no toggle, and Right from the last real card skips it.
+        val next = s.nextAiring
+        if (next != null && !finished(s) && comingSeasonIndex(seasons, next.season) == season && list.isNotEmpty()) lane.appendChild(comingCard(next))
         section.appendChild(rail)
         if (list.isNotEmpty()) section.appendChild(toggles)
         return section
     }
 
+    /** FR-7 — *Coming 3 January* over *S03E01 · {title}*, in the row's own size. */
+    private fun comingCard(next: NextAiring): HTMLElement {
+        val card = node("div", "detail-coming")
+        card.appendChild(label("div", "detail-coming-when", t("detail.coming_on", ScreenLanguage.lang, mapOf("date" to airDateOrRaw(next.airDate)))))
+        val name = episodeCode(next.season, next.episode) + (next.title?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+        card.appendChild(label("div", "detail-coming-name", name))
+        return card
+    }
+
     /**
-     * DEB-5651 (FR-53) — the season's line above the rail: watched / total over its counted episodes (R346: season 1 or later with a file),
-     * read from the page's overlay. Every one watched, it reads `detail.all_watched`. No line for the specials, an empty season or a page
-     * whose playstate has not arrived (it would say 0 of N on a guess).
+     * FR-8 — the season control is one filled pill, *Season 2 ▾*, and OK opens an opaque list under it: a row per season in today's order,
+     * each with its *{w} of {n} watched*, the shown season marked with a ✓. The list is a column of rows that is always in the DOM when it
+     * is open (no lazy list); a long one scrolls inside itself.
+     */
+    private fun seasonControl(seasons: List<dev.jellystructure.shared.tv.Season>): HTMLElement {
+        val wrap = node("div", "detail-season-wrap")
+        val pill = label("div", "shell-target detail-season-pill", t("detail.season_n", ScreenLanguage.lang, mapOf("n" to season.toString())))
+        pill.id = SEASON_CONTROL_ID
+        pill.setAttribute("data-row", "season-control")
+        pill.setAttribute("data-action", "season-open")
+        pill.setAttribute("tabindex", "-1")
+        pill.setAttribute("aria-haspopup", "listbox")
+        wrap.appendChild(pill)
+        if (popup == POPUP_SEASONS) {
+            val list = node("div", "detail-popup detail-season-list")
+            for (sn in seasons) {
+                val playable = sn.episodes.filter { it.playable() }.distinctBy { it.id }
+                val count = if (overlay.isNotEmpty() && sn.index >= 1) t("detail.season_watched", ScreenLanguage.lang,
+                    mapOf("w" to playable.count { overlay[it.id]?.played == true }.toString(), "n" to playable.size.toString())) else null
+                val row = popupRow("$SEASON_ROW_PREFIX${sn.index}", "season", "")
+                row.setAttribute("data-season", sn.index.toString())
+                row.appendChild(label("span", "pop-check", if (sn.index == season) "✓" else ""))
+                row.appendChild(label("span", "pop-name", t("detail.season_n", ScreenLanguage.lang, mapOf("n" to sn.index.toString()))))
+                count?.let { row.appendChild(label("span", "pop-count", it)) }
+                list.appendChild(row)
+            }
+            wrap.appendChild(list)
+        }
+        return wrap
+    }
+
+    /**
+     * FR-7 — the season's count, `{w} of {n} watched`, read from the page's overlay (R346: season 1 or later with a file). No line for the
+     * specials, an empty season or a page whose playstate has not arrived (it would say 0 of N on a guess).
      */
     private fun seasonLine(s: SeriesDetail): HTMLElement? {
-        if (season < 1 || overlay.isEmpty()) return null
-        val counted = s.seasons.firstOrNull { it.index == season }?.episodes.orEmpty().filter { it.playable() }
+        if (season < 1 || overlay.isEmpty() || s.newestFirst) return null
+        val counted = s.seasons.firstOrNull { it.index == season }?.episodes.orEmpty().filter { it.playable() }.distinctBy { it.id }
         if (counted.isEmpty()) return null
         val watched = counted.count { overlay[it.id]?.played == true }
-        val text = if (watched == counted.size) t("detail.all_watched", ScreenLanguage.lang, counted.size)
-        else t("detail.episodes_watched", ScreenLanguage.lang, mapOf("watched" to watched.toString(), "total" to counted.size.toString()))
-        return label("div", "detail-ep-count", text)
+        return label("div", "detail-ep-count", t("detail.season_watched", ScreenLanguage.lang, mapOf("w" to watched.toString(), "n" to counted.size.toString())))
     }
 
     private fun cast(): List<Person> = movie?.cast ?: series?.cast.orEmpty()
@@ -705,7 +997,6 @@ internal class ScreenDetail(
         val people = cast()
         if (people.isEmpty()) return null
         val section = node("div", "detail-cast")
-        section.appendChild(label("h2", "home-heading", t("detail.cast", ScreenLanguage.lang)))
         val rail = node("div", "detail-rail")
         val track = node("div", "rail-track")
         rail.appendChild(track)
@@ -742,7 +1033,6 @@ internal class ScreenDetail(
         val maker = tiles
         if (cards.isEmpty() || maker == null) return null
         val section = node("div", "detail-related")
-        section.appendChild(label("h2", "home-heading", t("section.related", ScreenLanguage.lang)))
         val rail = node("div", "detail-rail")
         val track = node("div", "rail-track")
         rail.appendChild(track)
@@ -775,12 +1065,21 @@ internal class ScreenDetail(
         return chip
     }
 
-    private fun button(elementId: String, action: String, text: String, primary: Boolean = false, row: String = "actions"): HTMLElement {
-        val b = label("div", if (primary) "shell-target detail-btn primary" else "shell-target detail-btn", text)
+    /** A worded button of the hero. [progress] is the thin line inside a primary one (a title being resumed), a fraction of its width. */
+    private fun button(elementId: String, action: String, text: String, primary: Boolean = false, row: String = "actions", progress: Float? = null): HTMLElement {
+        val cls = (if (primary) "shell-target detail-btn primary" else "shell-target detail-btn") + (if (progress != null) " has-progress" else "")
+        val b = label("div", cls, text)
         b.id = elementId
         b.setAttribute("data-row", row)
         b.setAttribute("data-action", action)
         b.setAttribute("tabindex", "-1")
+        if (progress != null) {
+            val track = node("div", "detail-btn-progress")
+            val fill = node("i", "")
+            fill.style.width = "${(progress * 100f).roundToLong()}%"
+            track.appendChild(fill)
+            b.appendChild(track)
+        }
         return b
     }
 
@@ -797,4 +1096,14 @@ internal class ScreenDetail(
 
     private fun label(tag: String, className: String, value: String): HTMLElement =
         node(tag, className).also { it.textContent = value }
+
+    private companion object {
+        const val MORE_ID = "detail-more"
+        const val SEASON_CONTROL_ID = "detail-season-control"
+        const val TAB_PREFIX = "detail-tab-"
+        const val MORE_ROW_PREFIX = "detail-more-row-"
+        const val SEASON_ROW_PREFIX = "detail-season-row-"
+        const val POPUP_MORE = "more"
+        const val POPUP_SEASONS = "seasons"
+    }
 }

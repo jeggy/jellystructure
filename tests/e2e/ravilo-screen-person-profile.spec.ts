@@ -61,10 +61,12 @@ async function boot(page: Page, opts: Opts = {}) {
   await expect(page.locator("#home-row-0-tile-0")).toHaveClass(/focused/);
 }
 
-/** Home → the film's page → Down to the cast → OK on the first face: the person page, focus on its grid. */
+/** Home → the film's page → Down to its Cast & Crew tab and the cast → OK on the first face: the person page, focus on its grid. */
 async function openPerson(page: Page) {
   await page.keyboard.press("Enter");
   await expect(page.locator("#detail-play")).toHaveClass(/focused/);
+  await page.keyboard.press("ArrowDown");                                         // DEB-9839 FR-6: the open tab ...
+  while (!(await page.locator("#detail-tab-cast.focused").count())) await page.keyboard.press("ArrowRight");   // ... Cast & Crew, which opens as it takes focus
   await page.keyboard.press("ArrowDown");
   await expect(page.locator(".detail-face.focused")).toHaveCount(1);
   while (!(await page.locator("#detail-cast-0.focused").count())) await page.keyboard.press("ArrowLeft");

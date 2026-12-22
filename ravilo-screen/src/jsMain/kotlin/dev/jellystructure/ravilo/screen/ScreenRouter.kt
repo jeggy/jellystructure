@@ -135,6 +135,7 @@ internal class ScreenShell(
     private val entries = mutableListOf(ScreenRouteEntry("home", "shell-page-target"))
     private val home = ScreenHome(serverUrl) { playback.showProgress }
     private val focus = ScreenFocus({ root }, { entries.last() }) {
+        entries.last().detail?.fold(it.getAttribute("data-row"))   // DEB-10104 (DEB-9839, FR-11) — the title's hero folds while focus is on a tab or below it
         entries.last().browse?.follow(it.id)   // DEB-5698 (FR-64) — a grid draws the rows near the focused one before their images are judged
         home.updateImages(it.id)
         syncHero()
@@ -281,6 +282,8 @@ internal class ScreenShell(
             // DEB-8928 (FR-5a) — the still-watching count is one focus target: Left, Right and the digit keys are its own; Up and Down leave it.
             entries.last().name == ScreenSettings.ROUTE && entries.last().focusId == ScreenSettings.STILL_COUNT_ID && !isBackKey(event) &&
                 ScreenSettings.onCountKey(event, playback) -> {}
+            // DEB-10104 (DEB-9839, FR-6, FR-8) — a title's page owns the tabs' keys and an open list's: the page set the route's focus id, the move is made here.
+            entries.last().detail != null && !isBackKey(event) && event.key != "Enter" && pageKey(event.key) -> {}
             isBackKey(event) -> back()
             event.key == "Enter" -> activate()
             // DEB-8825 (FR-5) — *More* is the profile's one stop and sits alone on its line: sideways stays on it, Down is the grid, Up is the bar.
@@ -310,6 +313,15 @@ internal class ScreenShell(
     }
 
     fun refocus() = focus.refocus()
+
+    /** DEB-10104 (FR-6) — the title's page took [key]; focus goes where the page said. */
+    private fun pageKey(key: String): Boolean {
+        val current = entries.last()
+        val page = current.detail ?: return false
+        if (!page.key(key, current.focusId, current.rowFocus)) return false
+        (document.getElementById(current.focusId) as? HTMLElement)?.let(focus::focus)
+        return true
+    }
 
     /** DEB-5396 (FR-35) — the app was sent to another one (FR-22): the page's warm encode stops at once, and starts its 2 s again on the way back. */
     fun awayFromApp(away: Boolean) {
@@ -697,7 +709,8 @@ internal class ScreenShell(
     /** A title's page over the route: from a tile on Home, a grid, a person's page, or DEB-5649's *More like this* row. */
     private fun openTitle(mediaId: String, kind: MediaKind, title: String) {
         val page = ScreenDetail(api, serverUrl, mediaId, kind, title, onChange = ::detailChanged, onPlay = ::playFromPage, onPerson = ::openPerson,
-            tiles = home, onTitle = { card -> if (visible && !player) openTitle(card.id, card.kind, card.title) })
+            tiles = home, onTitle = { card -> if (visible && !player) openTitle(card.id, card.kind, card.title) },
+            onFocusId = { id -> entries.lastOrNull()?.takeIf { it.detail != null }?.focusId = id })
         push(ScreenRouteEntry("detail", "shell-page-target", title = title, mediaId = mediaId, mediaKind = kind, detail = page))
         render()
     }
@@ -775,6 +788,8 @@ internal class ScreenShell(
 
     private fun back() {
         val current = entries.last()
+        // DEB-10104 (DEB-9839, FR-4, FR-8) — Back closes an open More or season list first, with focus on its control.
+        if (current.detail?.back() == true) return
         // DEB-4662 (FR-8) — Back from the results returns to the field; the typed text is still in it.
         if (current.search != null && ScreenSearch.isResult(current.focusId)) {
             (document.getElementById(ScreenSearch.FIELD_ID) as? HTMLElement)?.let(focus::focus)

@@ -361,14 +361,13 @@
        EASE in and out, while the target scales by transform. No box-shadow, border or size changes on a key (the constitution's draw-only rule).
        A tile's layer sits on .tile-frame (the art holder's parent: the holder clips, and the glow must not be); an episode's on the card, over the
        still's own height; a face's over its photo's circle. A glow inside a clipping parent (the toggles) is cut at its edge, as Android TV's is. */
-    .tile-see-all, .home-channel, .detail-ep, .detail-face, .detail-synopsis, .detail-ep-toggle { position: relative; }
-    .tile-frame::after, .tile-see-all::after, .home-channel::after, .detail-ep::after, .detail-face::after, .detail-synopsis::after, .detail-ep-toggle::after {
+    .tile-see-all, .home-channel, .detail-ep, .detail-face, .detail-ep-toggle { position: relative; }
+    .tile-frame::after, .tile-see-all::after, .home-channel::after, .detail-ep::after, .detail-face::after, .detail-ep-toggle::after {
       content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 24px; pointer-events: none; opacity: 0;
       box-shadow: inset 0 0 0 6px #8e82ff, 0 0 48px rgba(123,110,240,.55); transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
     .home-channel::after { border-radius: 26px; }
     .detail-ep::after { bottom: auto; height: 360px; }
     .detail-face::after { right: auto; bottom: auto; left: 28px; width: 144px; height: 144px; border-radius: 50%; }
-    .detail-synopsis::after { border-radius: 16px; }
     .detail-ep-toggle::after { border-radius: 20px; }
     /* Buttons, settings choices and the avatar keep their own look (a 4 px ring just outside, and the primary's accent fill), and the same rule:
        the ring is an ::after layer and the primary's fill an ::before layer under its label, each shown by a 200 ms opacity fade, nothing else moves. */
@@ -379,7 +378,7 @@
       transition: opacity .2s cubic-bezier(.22,.61,.36,1); }
     .detail-btn.focused::after, .set-choice.focused::after, .set-switch.focused::after, .set-count.focused::after, #nav-profile.focused::after, .detail-btn.primary.focused::before { opacity: 1; }
     .home-tile.focused .tile-frame::after, .home-tile.focused .tile-see-all::after, .home-channel.focused::after, .detail-ep.focused::after,
-    .detail-face.focused::after, .detail-synopsis.focused::after, .detail-ep-toggle.focused::after { opacity: 1; }
+    .detail-face.focused::after, .detail-ep-toggle.focused::after { opacity: 1; }
     .hero-logo { display: block; max-width: 600px; max-height: 160px; object-fit: contain; object-position: left bottom; }
     .hero-badge { display: inline-block; margin-top: 14px; padding: 6px 12px; border-radius: 7px; background: rgba(0,0,0,.62); font-size: 17px; }
     /* DEB-5852 (FR-4) — Tile.kt's progress: 8 px (4 dp) on the foot of the art, the accent over progressBg. It sits after the frame in the DOM and is drawn
@@ -394,12 +393,12 @@
     .home-heading-count { margin-left: 16px; font-size: 26px; font-weight: 500; color: #6B7290; }
     .detail-backdrop:after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(0deg, #0a0c13 4%, rgba(10,12,19,.55) 60%, rgba(10,12,19,.85)); }
     .detail-head { position: relative; z-index: 1; padding-top: 7vh; text-shadow: 0 2px 8px #000; }
-    .detail-head > .detail-synopsis, .detail-head > .detail-meta, .detail-head > .detail-genres, .detail-head > .detail-next { max-width: 62%; }
+    .detail-hero-in > .detail-overview, .detail-hero-in > .detail-meta, .detail-hero-in > .detail-status { max-width: 70%; }
     .detail-logo { display: block; max-width: 520px; max-height: 160px; object-fit: contain; object-position: left bottom; }
     #shell-body .detail-title { font-size: 68px; line-height: 76px; margin: 0; }
     #shell-body .detail-title.hidden { display: none; }
-    .detail-meta { display: flex; align-items: center; min-height: 52px; margin-top: 16px; font-size: 30px; color: #AEB4CB; }
-    .detail-meta > * + * { margin-left: 24px; }
+    .detail-meta { display: flex; flex-wrap: wrap; align-items: center; min-height: 52px; margin-top: 16px; font-size: 30px; color: #AEB4CB; }
+    .detail-meta > * + * { margin-left: 16px; }
     /* DEB-5852 (FR-4) — CertBadge.kt: its tier colours (0 green, 1 blue, 2 amber with dark text, 3 orange, 4 red), 11 / 14 sp at 2 px per dp. */
     .detail-badge { display: inline-flex; border: 2px solid rgba(255,255,255,.18); border-radius: 14px; overflow: hidden; font-size: 28px; font-weight: 800; }
     .detail-badge-region { padding: 4px 16px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); font-size: 22px; font-weight: 700; }
@@ -408,29 +407,14 @@
     .detail-badge-code[data-tier="2"] { background: #d69a2a; color: #1a1204; }
     .detail-badge-code[data-tier="3"] { background: #e0792f; }
     .detail-badge-code[data-tier="4"] { background: #d64541; }
-    .detail-overview { font-size: 28px; line-height: 40px; color: #AEB4CB; margin: 18px 0 0; max-height: 6.1em; overflow: hidden; }
+    .detail-overview { font-size: 28px; line-height: 40px; color: #AEB4CB; margin: 18px 0 0; max-height: 80px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     /* DEB-5699 FR-56 — the rest of Android TV's header: the IMDb chip and the ✓ chip on the meta line, the genres, the next-airing line, and the overview as a
        focus target (the ring is FR-38's: a box-shadow, so the page does not move). Margins, never flex gap (FR-13). */
     .detail-imdb { display: inline-flex; align-items: center; font-size: 30px; }
     .detail-imdb-tag { padding: 4px 16px; border-radius: 10px; background: #f5c518; color: #0a0c13; font-size: 20px; font-weight: 800; }
     .detail-imdb-rating { margin-left: 10px; font-weight: 700; color: #F3F4FB; }
     .detail-imdb-votes { margin-left: 16px; font-size: 26px; color: #6B7290; }
-    .detail-watched-chip { font-size: 28px; font-weight: 600; color: #2dd49a; }
-    .detail-genres { margin-top: 12px; font-size: 20px; color: #AEB4CB; }
-    .detail-genre-more { margin-left: 10px; color: #6B7290; }
-    .detail-next { display: flex; align-items: center; margin-top: 12px; font-size: 19px; color: #AEB4CB; }
-    .detail-next-dot { width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: #7b6ef0; }
-    .detail-synopsis { margin-top: 18px; padding: 6px 10px; margin-left: -10px; border-radius: 8px; }
-    .detail-synopsis .detail-overview { margin: 0; }
-    .detail-synopsis.open .detail-overview { max-height: none; }
-    .detail-synopsis.focused .detail-overview { color: #F3F4FB; }
-    .detail-more { margin-top: 8px; font-size: 22px; font-weight: 600; color: #6B7290; }
-    .detail-synopsis.focused .detail-more { color: #3fb6f5; }
-    .detail-more.hidden { display: none; }
-    .detail-season-check { margin-left: 10px; color: #2dd49a; }
-    .detail-about { position: relative; z-index: 1; margin-top: 30px; }
     .about-grid { display: flex; flex-wrap: wrap; margin-top: 8px; }
-    #shell-body .detail-about .home-heading { font-size: 36px; line-height: 44px; }
     .about-row { box-sizing: border-box; width: 50%; padding: 0 48px 24px 0; }
     .about-label { font-size: 22px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #6B7290; }
     .about-value { margin-top: 4px; font-size: 30px; color: #AEB4CB; }
@@ -451,7 +435,6 @@
     .detail-btn.focused { background: rgba(255,255,255,.22); }
     .detail-btn.primary.focused { background: #3c2c8a; }   /* the accent arrives by the ::before layer's fade, so the fill under it does not change */
     .detail-episodes { position: relative; z-index: 1; margin-top: 30px; }
-    .detail-seasons { display: flex; flex-wrap: wrap; padding: 5px; }
     .detail-ep { box-sizing: border-box; flex: 0 0 640px; min-width: 0; }
     .detail-ep-art { position: relative; width: 100%; height: 360px; border-radius: 24px; background: #202431; overflow: hidden; }
     .detail-ep-art img { width: 100%; height: 100%; object-fit: cover; }
@@ -545,20 +528,12 @@
 
     /* DEB-4893 (DEB-4889 FR-19) — a title's page shows its audio and subtitle languages as flags: Android TV's
        AudioSubtitleFlagLine at this page's scale. Margins between siblings, never flex gap (FR-13). The line is facts, not a target. */
-    .detail-langs { display: flex; align-items: center; margin-top: 18px; max-width: 62%; }
-    .detail-langs > * + * { margin-left: 24px; }
-    .lang-group { display: flex; align-items: center; flex: none; }
-    .lang-group > * + * { margin-left: 12px; }
-    .lang-label { font-size: 18px; font-weight: 600; letter-spacing: 1.6px; color: rgba(255,255,255,.55); }
     .lang-flag { box-sizing: border-box; display: block; width: 52px; height: 36px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); object-fit: cover; }
-    .lang-more { font-size: 20px; font-weight: 600; color: rgba(255,255,255,.7); }
-    .lang-dot { flex: none; font-size: 28px; color: rgba(255,255,255,.35); }
     .search-bar { display: flex; align-items: center; margin-top: 18px; }
     .search-bar .search-field { flex: 1 1 auto; width: auto; margin-top: 0; }
     .search-clear { flex: 0 0 auto; margin: 0 0 0 16px; }
     .search-clear[hidden] { display: none; }
     .search-retry { display: inline-block; margin-top: 18px; }
-    .detail-langs + .detail-synopsis { margin-top: 14px; }
 
     /* DEB-4893 (DEB-4889 FR-20) — every page that loads draws a skeleton, never a word: grey blocks in the places and sizes of
        what replaces them. The whole skeleton is ONE element whose opacity pulses (FR-14: opacity only, one layer, no per-block
@@ -610,3 +585,71 @@
     @keyframes arrive-fade { from { opacity: 0; } to { opacity: 1; } }
     .img-fade { opacity: 0; transition: opacity .22s ease-out; }
     .img-fade.loaded { opacity: 1; }
+
+    /* DEB-10104 (DEB-9839, FR-14) — the title's page as tabs under a lean hero, inside the Chromium 47 floor: no gap, grid, filter, backdrop-filter, mask or
+       custom properties, values written out. The hero is one fixed box (540 px) with its text at its foot, so the part under it (.detail-under) folds by one
+       transform of a constant 410 px (the hero's height less the 130 px band), and its negative bottom margin takes back the room the fold gives up. The fold
+       moves transform and opacity only, in 250 ms, and is a cut where the viewer asks for less motion. The bar is the shell's own and stays drawn (FR-11). */
+    .detail-hero { height: 540px; box-sizing: border-box; padding-top: 0; transition: opacity .25s ease-out; }
+    .detail-hero-in { position: absolute; left: 0; right: 0; bottom: 0; }
+    .detail-under { position: relative; z-index: 1; margin-bottom: -410px; transition: transform .25s ease-out; }
+    .detail.folded .detail-under { transform: translateY(-410px); }
+    .detail.folded .detail-hero { opacity: 0; }
+    .detail-band { position: absolute; top: 0; left: 0; right: 0; height: 130px; z-index: 2; display: flex; align-items: center; opacity: 0; transition: opacity .25s ease-out; pointer-events: none; text-shadow: 0 2px 8px #000; }
+    .detail.folded .detail-band { opacity: 1; }
+    .detail-band-logo { display: block; flex: none; max-width: 300px; max-height: 72px; margin-right: 32px; object-fit: contain; object-position: left center; }
+    .detail-band-title { flex: none; max-width: 640px; margin-right: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Space Grotesk", system-ui, sans-serif; font-size: 44px; font-weight: 700; color: #F3F4FB; }
+    .detail-band .detail-meta { margin-top: 0; min-height: 0; font-size: 26px; }
+    @media (prefers-reduced-motion: reduce) { .detail-hero, .detail-under, .detail-band { transition: none; } }
+    .detail-meta-dot { color: #6B7290; }
+    .detail-quality { padding: 2px 12px; border: 2px solid rgba(174,180,203,.6); border-radius: 10px; font-size: 24px; font-weight: 700; letter-spacing: 1px; color: #F3F4FB; }
+    .detail-status { display: flex; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 26px; color: #AEB4CB; }
+    .detail-status > * + * { margin-left: 16px; }
+    .detail-status-done { font-weight: 600; color: #2dd49a; }
+    /* FR-4 — the primary's thin progress line, inside the button under its label; the button grows 14 px to hold it. */
+    .detail-btn.has-progress { padding-bottom: 32px; }
+    .detail-btn-progress { position: absolute; left: 36px; right: 36px; bottom: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.28); overflow: hidden; }
+    .detail-btn-progress i { display: block; height: 100%; background: #fff; }
+    .detail-more-wrap { position: relative; display: flex; }
+    /* FR-5 — the tabs: words on an underline, one focus stop each. A tab's word sits 26 px inside the gutter, so its focused face begins at the gutter. */
+    .detail-tabs { display: flex; margin: 4px 0 0 -26px; }
+    .detail-tab { position: relative; padding: 14px 26px 22px; margin-right: 8px; border-radius: 22px; font-size: 28px; font-weight: 600; color: #AEB4CB; white-space: nowrap; }
+    .detail-tab.open { color: #F3F4FB; }
+    .detail-tab-bar { position: absolute; left: 26px; right: 26px; bottom: 8px; height: 6px; border-radius: 3px; background: #7b6ef0; }
+    .detail-tab.focused { background: #fff; color: #0a0c13; }
+    .detail-tabbody { margin-top: 24px; padding-bottom: 60px; }
+    .detail-tabbody .detail-episodes, .detail-tabbody .detail-cast, .detail-tabbody .detail-related { margin-top: 0; }
+    .detail-tabbody .detail-related { padding-bottom: 0; }
+    /* FR-7, FR-8 — the season line, the season control (one filled pill, its ▾ drawn: Sora has no U+25BE, DEB-7508) and its opaque list. */
+    .detail-season-line { display: flex; align-items: center; padding: 5px 0 32px; }
+    .detail-season-line .detail-ep-count { padding: 0 0 0 28px; }
+    .detail-season-wrap { position: relative; flex: none; }
+    .detail-season-pill { padding: 12px 28px; border-radius: 26px; background: rgba(255,255,255,.14); font-size: 28px; font-weight: 650; color: #F3F4FB; white-space: nowrap; }
+    .detail-season-pill::after { content: ""; display: inline-block; width: 0; height: 0; margin-left: 14px; vertical-align: middle; border-style: solid; border-width: 9px 7px 0 7px; border-color: currentColor transparent transparent transparent; opacity: .7; }
+    .detail-season-pill.focused { background: #fff; color: #0a0c13; }
+    .detail-popup { position: absolute; z-index: 8; box-sizing: border-box; padding: 10px; border-radius: 20px; background: #1b1d24; box-shadow: 0 18px 60px rgba(0,0,0,.6); }
+    .detail-season-list { top: 100%; left: 0; margin-top: 10px; min-width: 560px; max-height: 520px; overflow-y: auto; }
+    .detail-more-panel { right: 0; bottom: 100%; margin-bottom: 14px; min-width: 420px; }
+    .detail-pop-row { display: flex; align-items: center; padding: 16px 24px; border-radius: 14px; font-size: 28px; font-weight: 600; color: #F3F4FB; white-space: nowrap; }
+    .pop-check { flex: none; width: 44px; color: #2dd49a; }
+    .pop-name { flex: 1 1 auto; }
+    .pop-count { flex: none; margin-left: 32px; font-size: 26px; font-weight: 500; color: #AEB4CB; }
+    .detail-pop-row.focused { background: #fff; color: #0a0c13; }
+    .detail-pop-row.focused .pop-check { color: #0a0c13; }
+    .detail-pop-row.focused .pop-count { color: #2a2f3d; }
+    /* FR-7 — the Coming card ends its season's row: text, not a target, in the cards' own size. */
+    .detail-coming { box-sizing: border-box; flex: 0 0 640px; min-width: 0; height: 360px; padding: 36px; border-radius: 24px; border: 2px solid rgba(255,255,255,.18); background: #141721; display: flex; flex-direction: column; justify-content: center; }
+    .detail-coming-when { font-size: 32px; font-weight: 700; color: #3fb6f5; }
+    .detail-coming-name { margin-top: 10px; font-size: 28px; font-weight: 600; color: #F3F4FB; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* FR-9 — Details, two columns. The genres are text here: this app has no genre page to open. */
+    .detail-details { display: flex; }
+    .details-col { box-sizing: border-box; flex: 1 1 50%; min-width: 0; padding-right: 48px; }
+    .details-group { margin-bottom: 28px; }
+    .details-title { margin-bottom: 10px; font-size: 22px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #6B7290; }
+    .details-synopsis { margin: 0 0 28px; font-size: 28px; line-height: 40px; color: #AEB4CB; }
+    .details-chips, .details-langs { display: flex; flex-wrap: wrap; }
+    .details-chip { margin: 0 12px 12px 0; padding: 8px 22px; border-radius: 22px; background: rgba(255,255,255,.12); font-size: 26px; color: #F3F4FB; }
+    .details-lang { display: inline-flex; align-items: center; margin: 0 28px 12px 0; font-size: 26px; color: #F3F4FB; }
+    .details-lang .lang-flag { width: 44px; height: 30px; margin-right: 12px; }
+    .details-count { font-size: 26px; color: #AEB4CB; }
+    .details-col .about-row { width: 100%; padding: 0 0 20px; }

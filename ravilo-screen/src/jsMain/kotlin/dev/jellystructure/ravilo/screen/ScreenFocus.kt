@@ -21,6 +21,11 @@ internal class ScreenFocus(
             if (moved != null && (moved.classList.contains("rail-track") || moved.classList.contains("lane-page"))) {
                 (document.getElementById(route().focusId) as? HTMLElement)?.let(onFocus)
             }
+            // DEB-10104 (DEB-9839, FR-11): a title's hero folding or unfolding moves everything under it by 410 px over 250 ms, and a focus that scrolled
+            // while it moved judged the old place. Once it has stopped, the focused target is brought into view again, from where it now rests.
+            if (moved != null && moved.classList.contains("detail-under")) {
+                (document.getElementById(route().focusId) as? HTMLElement)?.takeIf { isTarget(it) }?.let(::focus)
+            }
         })
     }
 

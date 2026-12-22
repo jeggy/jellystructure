@@ -31,17 +31,20 @@ internal object ScreenSkeleton {
     fun detail(): HTMLElement {
         val root = node("div", "detail skeleton skeleton-detail")
         root.appendChild(node("div", "detail-backdrop skel-backdrop"))
-        val head = node("div", "detail-head")
-        head.appendChild(node("div", "skel-bar skel-title"))
-        head.appendChild(node("div", "skel-bar skel-meta"))
+        // DEB-10104 (DEB-9839, FR-1) — the shell is the page's hero: the same fixed box, its bars at the same foot, so nothing jumps when the page arrives.
+        val head = node("div", "detail-head detail-hero")
+        val inner = node("div", "detail-hero-in")
+        inner.appendChild(node("div", "skel-bar skel-title"))
+        inner.appendChild(node("div", "skel-bar skel-meta"))
         val lines = node("div", "skel-overview")
         lines.appendChild(node("div", "skel-bar skel-line skel-line-long"))
         lines.appendChild(node("div", "skel-bar skel-line skel-line-short"))
-        head.appendChild(lines)
+        inner.appendChild(lines)
         val actions = node("div", "detail-actions")
         actions.appendChild(target("skel-block detail-btn skel-btn skel-btn-primary", row = "actions"))
         actions.appendChild(node("div", "skel-block detail-btn skel-btn skel-btn-second"))
-        head.appendChild(actions)
+        inner.appendChild(actions)
+        head.appendChild(inner)
         root.appendChild(head)
         return root
     }

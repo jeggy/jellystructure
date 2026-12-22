@@ -232,6 +232,16 @@ custom properties, as `wgt/screen.css` does today. The round measured that B nee
 *Round 2 (2026-12-22):* the Samsung app keeps its own top bar. The reference's `.brand` (`design/ravilo/ravilo.css`)
 uses `gap` and `filter`, so it must not be copied (round 2, frames 20a/20b).
 
+*Build note (2026-12-22, DEB-10104):* what the Samsung build settled where this app has no counterpart. None changes what the page promises; each is something this app cannot draw yet, and none is a wire change.
+
+- **No *Another one*, *Trailer*, *Shuffle* or Continue Watching item.** The app has no *Surprise me*, no trailer player, no shuffle play and no Continue Watching removal, so the hero's row is *Play · My List* and, on a film, *More*, and a series has no *More* at all (FR-4). A film's *More* holds *Mark Watched* / *Mark Unwatched*, which is what it always holds.
+- **Genres in *Details* are text, not focus stops.** The app has no genre page to open (FR-9). *Details* then has no focus stop under it.
+- **The newest-first pills and row order are not drawn.** The app draws every series oldest-first; a newest-first series' primary button still names its newest episode (DEB-4660).
+- **The shell's top bar stays drawn while the hero is folded** (FR-11). The bar belongs to the shell, and the page's body is laid out under it, so drawing the band where the bar is would move the page. The band sits at the top of the page under the bar; the fold, the unfold and what they move are as written.
+- **The season list's rows and the More panel are the page's own focus targets**, one `.shell-target` each. While one is open, Up and Down walk its rows, Left and Right stay in it, and Back closes it with focus on its control (FR-6, FR-8).
+- **Up from a button goes to the bar at once**, on the item it last had, and not by the spatial move. Pressed while the hero is still unfolding (250 ms), the spatial move measures the tab row where the fold has it, above the button, and goes back to it. For the same reason, when a fold or an unfold has finished the focused target is brought into view again from where it now rests.
+- **Tests.** The tab, fold, minutes and Coming-card rules are `ScreenDetailTabsTest` under `:ravilo-screen:jsNodeTest`; the page's DOM and its focus walk need a browser and go to the QA row on the lab Tizen.
+
 **FR-15 — Focus is guarded, and a test walks it.** R343 FR-9's rules carry over: no `FocusRequester` attached inside a
 lazy item that focus is sent to from outside it; the tab row, the season line and the buttons are always composed; the
 row is entered only through its `focusRestorer()`. `SeriesDetailFocusTest` and `MovieDetailFocusTest` gain the paths

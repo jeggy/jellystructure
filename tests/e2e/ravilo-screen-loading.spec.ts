@@ -278,7 +278,7 @@ test.describe("DEB-4893 — a title's page (FR-20)", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.locator("#detail-list")).toHaveClass(/focused/);
     await page.keyboard.press("Enter");
-    await expect(page.locator("#detail-list")).toHaveText("− My List");
+    await expect(page.locator("#detail-list")).toHaveText("✓ In My List");
     expect((await animationOf(page.locator("#shell-body .detail"))).name).toBe("none");
   });
 
@@ -299,11 +299,13 @@ test.describe("DEB-4893 — a title's page (FR-20)", () => {
     const twoSeasons = { ...series, seasons: [...series.seasons, { index: 2, name: "Season 2", episodes: [{ id: "s2e1", episode_number: 1, title: "Return Reel", runtime: 40, overview: null, still_url: null }] }] };
     await openTile(page, "series", async (route) => { await json(route, 200, twoSeasons); });
     await expect(page.locator("#detail-play")).toHaveClass(/focused/);
-    await page.keyboard.press("ArrowDown");
-    await expect(page.locator("#detail-season-1")).toHaveClass(/focused/);
-    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");                              // the open tab (DEB-9839 FR-6)
+    await page.keyboard.press("ArrowDown");                              // the season control
+    await expect(page.locator("#detail-season-control")).toHaveClass(/focused/);
     await page.keyboard.press("Enter");
-    await expect(page.locator("#detail-season-2")).toHaveClass(/cur/);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#detail-season-control")).toHaveText("Season 2");
     expect((await animationOf(page.locator("#shell-body .detail"))).name).toBe("none");
   });
 
