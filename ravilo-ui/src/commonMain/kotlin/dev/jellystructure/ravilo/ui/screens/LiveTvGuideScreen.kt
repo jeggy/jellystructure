@@ -51,11 +51,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.positionInParent
@@ -153,13 +155,23 @@ private fun guideCellKey(p: LiveTvGuideProgram): String = "${p.channelId}-${p.st
 private fun guideChannelKey(channelId: String): String = "ch:$channelId"
 private fun guideLiveBlockKey(channelId: String): String = "live:$channelId"
 
-private fun buildGuideCells(programs: List<LiveTvGuideProgram>, originMs: Long): List<GuideCell> = buildList {
+// DEB-10017 (FR-5) — the line runs to [endMs], the guide's last hour, like every other line: after its last programme
+// it is one more stretch with no listing. A line that stopped at its last programme could not be scrolled past it, so
+// it was held there, under hours it does not belong to, while the ruler and the other lines moved on.
+private fun buildGuideCells(programs: List<LiveTvGuideProgram>, originMs: Long, endMs: Long): List<GuideCell> = buildList {
     var cursor = originMs
     for (p in programs) {
         if (p.startMs > cursor) add(GuideCell.Gap((p.startMs - cursor) / 60_000f))
         add(GuideCell.Prog(p))
         cursor = maxOf(cursor, p.endMs)
     }
+    if (endMs > cursor) add(GuideCell.Gap((endMs - cursor) / 60_000f))
+}
+
+/** DEB-10017 (FR-4) — a move along a line to a programme that is not drawn yet: the control it left, and the wait for the cell. */
+private class GuideLineMove {
+    var from: String? = null
+    var job: Job? = null
 }
 
 // Bug fix: program cells showed only the title, no start/end time at all — reported as "missing
@@ -284,7 +296,18 @@ fun LiveTvGuideScreen(
                     // thing in every row, and the hour ruler below lines up with all of them unconditionally.
                     val guideOriginMs = remember(s.programs) { s.programs.minOfOrNull { it.startMs } ?: nowMs }
                     val maxEndMs = remember(s.programs) { s.programs.maxOfOrNull { it.endMs } ?: (guideOriginMs + 3_600_000L) }
-                    val maxViewportMinutes = remember(guideOriginMs, maxEndMs) { ((maxEndMs - guideOriginMs) / 60_000f).coerceAtLeast(0f) }
+                    val density = LocalDensity.current.density
+                    val screenWidthPx = LocalWindowInfo.current.containerSize.width
+                    val viewportWidthMinutes = remember(screenWidthPx, density, colWidthDp) {
+                        ((screenWidthPx / density) - colWidthDp - CHANNEL_COL_SPACER_DP)
+                            .coerceAtLeast(0f) / PX_PER_MINUTE
+                    }
+                    // DEB-10017 (FR-5) — the furthest the left edge goes is one screen before the guide's last minute, which
+                    // is where the longest line has always stopped: its last programme ends on the screen's right edge.
+                    // It used to be that last minute itself, a screen further than any line could follow.
+                    val maxViewportMinutes = remember(guideOriginMs, maxEndMs, viewportWidthMinutes) {
+                        ((maxEndMs - guideOriginMs) / 60_000f - viewportWidthMinutes).coerceAtLeast(0f)
+                    }
                     val sharedScrollableState = rememberScrollableState { delta ->
                         viewport = GuideViewport(
                             (viewport.minutes - delta / PX_PER_MINUTE).coerceIn(0f, maxViewportMinutes),
@@ -315,12 +338,6 @@ fun LiveTvGuideScreen(
                     // the same "don't move a fully-visible tile, reveal a clipped one at the edge" pattern
                     // StaticContentRow's own BringIntoViewSpec already uses (ContentRow.kt), just computed
                     // in minutes instead of pixels since that's this screen's own canonical unit.
-                    val density = LocalDensity.current.density
-                    val screenWidthPx = LocalWindowInfo.current.containerSize.width
-                    val viewportWidthMinutes = remember(screenWidthPx, density, colWidthDp) {
-                        ((screenWidthPx / density) - colWidthDp - CHANNEL_COL_SPACER_DP)
-                            .coerceAtLeast(0f) / PX_PER_MINUTE
-                    }
                     fun onCellFocused(startMinutes: Float, endMinutes: Float) {
                         if (returning[0]) return   // DEB-10005 — Back to a cell: the grid stays as it was left
                         val visibleStart = viewport.minutes
@@ -348,7 +365,7 @@ fun LiveTvGuideScreen(
                         // DEB-10005 (FR-15) — a return keeps the time the grid was left at; this first run is spent on it.
                         if (keepViewport[0]) { keepViewport[0] = false; return@LaunchedEffect }
                         viewport = GuideViewport(
-                            ((oldestActiveStartMs - guideOriginMs) / 60_000f - 10f).coerceAtLeast(0f),
+                            ((oldestActiveStartMs - guideOriginMs) / 60_000f - 10f).coerceIn(0f, maxViewportMinutes),
                             animate = false,
                         )
                     }
@@ -420,6 +437,7 @@ fun LiveTvGuideScreen(
                                     programs = s.programs.filter { it.channelId == ch.channelId }.sortedBy { it.startMs },
                                     nowMs = nowMs,
                                     guideOriginMs = guideOriginMs,
+                                    guideEndMs = maxEndMs,
                                     viewport = { viewport },
                                     scrollableState = sharedScrollableState,
                                     onTune = { control -> tune(ch, control) },
@@ -563,6 +581,9 @@ private fun GuideTimeRuler(
                     )
                 }
             }
+            // DEB-10017 (FR-5) — one screen of nothing after the last hour, as every line has: the ruler is never the one
+            // that cannot be scrolled to where the lines are.
+            item(key = "__tail") { Spacer(Modifier.fillParentMaxWidth().fillMaxHeight()) }
         }
     }
 }
@@ -582,6 +603,7 @@ private fun GuideChannelRow(
     programs: List<LiveTvGuideProgram>,
     nowMs: Long,
     guideOriginMs: Long,
+    guideEndMs: Long,
     viewport: () -> GuideViewport,
     scrollableState: ScrollableState,
     onTune: (control: String) -> Unit,
@@ -601,13 +623,34 @@ private fun GuideChannelRow(
     val nowFR = nowCellFocusRequester ?: remember { FocusRequester() }
     // DEB-10004 (DEB-9897 FR-3) — Right from the name is decided by this line alone: what is on now, else the line's next
     // programme, else nothing. It is never left to the focus search, which takes a cell of another line when none of this
-    // one is drawn. The target carries its own requester, so the cell that opened the details still answers to it.
+    // one is drawn.
     val rightTarget = remember(programs, nowMs) {
         programs.firstOrNull { nowMs in it.startMs until it.endMs } ?: programs.firstOrNull { it.startMs > nowMs }
     }
-    val rightFR = remember { FocusRequester() }
+    // DEB-10017 (FR-4) — and so are Right and Left from a programme: the line's next and previous one, in order of start
+    // time. The focus search finds only what is drawn, and the cell after one that ends on the screen's edge never is.
+    // Every drawn cell has its own requester, by its programme's start; a programme that has none is not drawn.
+    val nameFR = channelFocusRequester ?: remember { FocusRequester() }
+    val liveFR = remember { FocusRequester() }
+    val cellFRs = remember { HashMap<Long, FocusRequester>() }
     val scope = rememberCoroutineScope()
-    var rightPending by remember { mutableStateOf<Job?>(null) }
+    val move = remember { GuideLineMove() }
+    fun moveTo(target: LiveTvGuideProgram, from: String) {
+        move.job?.cancel()
+        move.from = from
+        if (cellFRs[target.startMs]?.tryRequestFocus() == true) return
+        // Not drawn: show it, as for any cell that takes focus, then take it. A key that comes again meanwhile finds
+        // focus still on [from] and asks for this same programme, so a held key never passes over one.
+        onCellFocused((target.startMs - guideOriginMs) / 60_000f, (target.endMs - guideOriginMs) / 60_000f)
+        move.job = scope.launch {
+            repeat(120) {
+                withFrameNanos {}
+                if (cellFRs[target.startMs]?.tryRequestFocus() == true) return@launch
+            }
+        }
+    }
+    // Focus left [control] by another key before the programme was there to take it: that programme no longer does.
+    fun leaves(control: String) { if (move.from == control) move.job?.cancel() }
     // DEB-9834 (FR-1) / DEB-10005 (FR-15) — the one control Back returns to carries the return requester beside its own.
     fun Modifier.returnsHere(control: String): Modifier =
         if (returnFocusRequester != null && control == returnKey) focusRequester(returnFocusRequester) else this
@@ -622,17 +665,15 @@ private fun GuideChannelRow(
                 // DEB-9897 — the on-now cells are accentDim; a focused channel is a ring on a lifted fill, never the same purple.
                 .background(if (chFocused) colors.surfaceVariant else colors.surface, RoundedCornerShape(6.dp))
                 .focusRing(chFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
+                .then(if (channelFocusRequester == null) Modifier.focusRequester(nameFR) else Modifier)
                 .returnsHere(guideChannelKey(channel.channelId))
                 .dpadFocusable(
                     focusRequester = channelFocusRequester,
-                    onFocused = { chFocused = true }, onBlurred = { chFocused = false; rightPending?.cancel() }, onSelect = { onTune(guideChannelKey(channel.channelId)) },
+                    onFocused = { chFocused = true }, onBlurred = { chFocused = false; leaves(guideChannelKey(channel.channelId)) },
+                    onSelect = { onTune(guideChannelKey(channel.channelId)) },
                     onRight = {
-                        if (!rightFR.tryRequestFocus()) rightTarget?.let { t ->
-                            // Not drawn — the guide was moved away from it, or it is hours ahead: show it, then take it.
-                            onCellFocused((t.startMs - guideOriginMs) / 60_000f, (t.endMs - guideOriginMs) / 60_000f)
-                            rightPending?.cancel()
-                            rightPending = scope.launch { rightFR.requestFocusAwaiting(maxFrames = 120) }
-                        }
+                        if (rightTarget != null) moveTo(rightTarget, guideChannelKey(channel.channelId))
+                        else if (programs.isEmpty() && channel.isRadio) liveFR.tryRequestFocus()
                     },
                 )
                 .padding(start = if (tv) edgeDp.dp else 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp),
@@ -675,9 +716,13 @@ private fun GuideChannelRow(
                 Modifier.fillMaxSize()
                     .background(colors.accentDim, RoundedCornerShape(6.dp))
                     .focusRing(bFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
-                    .focusRequester(rightFR)
+                    .focusRequester(liveFR)
                     .returnsHere(guideLiveBlockKey(channel.channelId))
-                    .dpadFocusable(onFocused = { bFocused = true }, onBlurred = { bFocused = false }, onSelect = { onTune(guideLiveBlockKey(channel.channelId)) })
+                    .dpadFocusable(
+                        onFocused = { bFocused = true }, onBlurred = { bFocused = false }, onSelect = { onTune(guideLiveBlockKey(channel.channelId)) },
+                        // DEB-10017 (FR-4) — the block is its line's only cell: Left is the station's name, Right is nothing.
+                        onLeft = { nameFR.tryRequestFocus() }, onRight = {},
+                    )
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -698,7 +743,7 @@ private fun GuideChannelRow(
             // mark) because of an unaccounted-for gap earlier in its schedule. buildGuideCells turns
             // every gap (including the leading one) into its own spacer cell, so the rendered layout
             // and scrollTarget's position math are always the same list, in the same order.
-            val cells = remember(programs, guideOriginMs) { buildGuideCells(programs, guideOriginMs) }
+            val cells = remember(programs, guideOriginMs, guideEndMs) { buildGuideCells(programs, guideOriginMs, guideEndMs) }
             // Second bug fix: cells used to have a widthIn(min = 90.dp) floor so very short programs
             // stayed legible/tappable — but stretching a cell wider than duration*PX_PER_MINUTE means
             // this row now needs MORE pixels per real minute than every other row, permanently
@@ -787,13 +832,17 @@ private fun GuideChannelRow(
                     val showTimeLabel = cellWidthDp >= TIME_LABEL_MIN_WIDTH_DP
                     val showText = cellWidthDp >= TEXT_MIN_WIDTH_DP
                     // User request: each cell is focusable/selectable again (selecting opens the
-                    // details overlay for this specific program — see onProgramSelect). LEFT/RIGHT is
-                    // deliberately left to Compose's native focus search (moves to the adjacent cell —
-                    // the row's own scroll-into-view is muted above, onCellFocused's animated jump
-                    // handles revealing it instead) — onCellFocused below is what keeps every OTHER
-                    // row's viewport truthful about wherever native search lands, without needing to
-                    // hand-roll the cell-to-cell traversal ourselves.
+                    // details overlay for this specific program — see onProgramSelect). UP/DOWN is left to
+                    // Compose's native focus search (the row's own scroll-into-view is muted above,
+                    // onCellFocused's animated jump handles revealing the cell instead) — onCellFocused
+                    // below is what keeps every OTHER row's viewport truthful about wherever focus lands.
+                    // DEB-10017 (FR-4) — LEFT/RIGHT are not the search's any more: see moveTo above.
                     var pFocused by rememberFocusVisual()
+                    val cellFR = remember { FocusRequester() }
+                    DisposableEffect(p.startMs) {
+                        cellFRs[p.startMs] = cellFR
+                        onDispose { if (cellFRs[p.startMs] === cellFR) cellFRs.remove(p.startMs) }
+                    }
                     var cellLeftPx by remember { mutableStateOf(0f) }
                     val startMinutes = remember(p.startMs, guideOriginMs) { (p.startMs - guideOriginMs) / 60_000f }
                     val endMinutes = remember(p.endMs, guideOriginMs) { (p.endMs - guideOriginMs) / 60_000f }
@@ -802,13 +851,19 @@ private fun GuideChannelRow(
                             .width(cellWidthDp.dp).fillMaxSize()
                             .background(if (isNow) colors.accentDim else colors.surfaceVariant, RoundedCornerShape(6.dp))
                             .focusRing(pFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
-                            .then(if (p.startMs == rightTarget?.startMs) Modifier.focusRequester(rightFR) else Modifier)
+                            .focusRequester(cellFR)
                             .returnsHere(guideCellKey(p))
                             .dpadFocusable(
                                 focusRequester = if (isNow) nowFR else null,
                                 onFocused = { pFocused = true; onCellFocused(startMinutes, endMinutes) },
-                                onBlurred = { pFocused = false },
+                                onBlurred = { pFocused = false; leaves(guideCellKey(p)) },
                                 onSelect = { onProgramSelect(p) },
+                                onRight = { programs.firstOrNull { it.startMs > p.startMs }?.let { moveTo(it, guideCellKey(p)) } },
+                                onLeft = {
+                                    val previous = programs.lastOrNull { it.startMs < p.startMs }
+                                    if (previous != null) moveTo(previous, guideCellKey(p))
+                                    else { move.job?.cancel(); nameFR.tryRequestFocus() }
+                                },
                             )
                             // R259 — where this cell's left edge sits in the row's viewport (negative = scrolled
                             // off to the left). Read in the layout phase only, below.
@@ -849,6 +904,9 @@ private fun GuideChannelRow(
                         }
                     }
                 }
+                // DEB-10017 (FR-5) — one screen of nothing after the guide's last hour, so no line is ever the one that
+                // cannot be scrolled to where the others are: not at the far end, and not after the window has grown.
+                item(key = "__tail") { Spacer(Modifier.fillParentMaxWidth().fillMaxHeight()) }
             }
             }
         }
