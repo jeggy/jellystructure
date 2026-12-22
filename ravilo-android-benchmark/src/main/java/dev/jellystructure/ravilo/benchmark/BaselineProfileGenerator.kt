@@ -435,14 +435,15 @@ class BaselineProfileGenerator {
     }
 
     /**
-     * A series page from the Series tab, preferring one with more than one season so the walk can change season: up to
-     * [MAX_TILES_TRIED] tiles along the first row are opened and the first that draws a second season pill is kept. A
-     * series with no episode has no Play and is passed over. With no second season among them the last page that has a
-     * Play is used and the run goes on without a season change; fails if none of them has a Play.
+     * A series page from the Series tab that has more than one season, so the walk can change season and `SeasonPicker`
+     * enters the profile: up to [MAX_TILES_TRIED] tiles along the first row are opened and the first that draws a second
+     * season pill is kept. A series with no episode has no Play and is passed over. Fails if none of them has a second
+     * season, and names the library as the cause: the guard refuses a profile with no `SeasonPicker` line, and the run
+     * would otherwise run to the end and write a file nobody can use (DEB-10091).
      */
     private fun openSeries(device: UiDevice) {
-        var playable = -1
         var page: String? = null
+        var withPlay = 0
         for (i in 0 until MAX_TILES_TRIED) {
             if (i > 0) {
                 leave(device, page)
@@ -450,7 +451,7 @@ class BaselineProfileGenerator {
             }
             page = openSeriesTile(device, i)
             if (page != SERIES_PLAY_TAG) continue
-            playable = i
+            withPlay++
             // Down from Play is the pill row, which brings it on screen where the hero fills it.
             await(device, UI_WAIT_MS) { it.focusOn(SERIES_PLAY_TAG) }
             press(device) { pressDPadDown() }
@@ -458,14 +459,12 @@ class BaselineProfileGenerator {
             focusPlay(device, SERIES_PLAY_TAG)
             if (several) return
         }
-        if (playable < 0) abort(device, "None of the first $MAX_TILES_TRIED series of the Series tab has an episode to play")
-        if (page == SERIES_PLAY_TAG) return
-        // The last tile had no episode: back along the row to the last one that did.
-        leave(device, page)
-        repeat(MAX_TILES_TRIED - 1 - playable) { press(device) { pressDPadLeft() } }
-        if (openSeriesTile(device, playable) != SERIES_PLAY_TAG) {
-            abort(device, "Tile ${playable + 1} of the Series tab had a Play and has none on a second visit")
-        }
+        if (withPlay == 0) abort(device, "None of the first $MAX_TILES_TRIED series of the Series tab has an episode to play")
+        abort(
+            device,
+            "None of the first $MAX_TILES_TRIED series of the Series tab has a second season, so no season pill row was drawn and SeasonPicker would not be in the profile. " +
+                "Sign in to a library with a series of two or more seasons."
+        )
     }
 
     /** OK on the focused tile of the Series tab: the series page it opens, by its Play or by its no-episodes line. */

@@ -320,3 +320,20 @@ the evidence for this amendment and is reported on that row, not here.
 `ravilo-android/build.gradle.kts` (`mergeIntoMain`), `scripts/check-baseline-profile.sh`, `.gitignore`,
 `ravilo-android-benchmark/README.md`. The generation run needs an `Emulated TV` (API 33 or later) and is a QA seat's, as
 before; the engineer commits the two files it attaches.
+
+## Amendment 2026-12-22 (DEB-10091) — FR-6: a generation run with no series of two seasons fails, and says so
+
+The first generation run under the DEB-9825 journey (DEB-9906, `lab-tv-2`, demo backend) passed both tests and wrote a
+profile with no `SeasonPicker` line: the lab library holds one series, of one season, so the page drew no season pill
+row and the walk never composed the picker. The amendment above let a run without a season change pass and log it; the
+guard it also adds then refuses the file, 39 minutes after the cause was known.
+
+- **The run fails at the Series tab**, names the library, and writes no profile, if none of the first four series draws a
+  second season pill. This replaces the DEB-9825 bullet "Where the library has none, the run passes without it and says
+  so in its log". A series with no episode is still passed over; none of them having an episode is still its own
+  failure.
+- **The library is still not ours to assert** in the sense that nothing is seeded or committed: the run is pointed at a
+  backend that has a series of two or more seasons, which is a choice of server at generation time.
+
+**Build:** `BaselineProfileGenerator.kt` (`openSeries`), `ravilo-android-benchmark/README.md`. The Kotlin is not unit
+testable: the generator is an instrumentation test that needs a TV; its proof is a run, which is the retest on DEB-9906.

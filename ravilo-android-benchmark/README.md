@@ -46,7 +46,7 @@ presses OK on Play, waits for the title page to leave and the player to run for 
 Then one page of each kind from its own tab (DEB-9825), so the profile holds both whatever Home's rows held. It goes up
 to the top bar, along it to **Movies** (`app-bar-tab-1`), OK, and opens the grid's first film; then the same for
 **Series** (`app-bar-tab-2`), where up to four tiles along the first row are opened and the first series with more than
-one season is kept (with none, the last one that has a Play). On the series page it goes down to the season pills,
+one season is kept. On the series page it goes down to the season pills,
 **changes season** if the page draws a second pill (never OK on Shuffle), goes down to the **episode rail**, along it
 (Right ×6, Left ×6), down to an episode's Watched toggle and back up to Play. A kind that has not been played yet in
 the run is played for 10 s. Last it goes along the bar to **Search** (`app-bar-search`), OK, OK on the field, sets
@@ -54,11 +54,11 @@ the one-letter query `a`, presses the keyboard's Search, runs focus along the re
 
 The test **fails**, and no profile is written, if: no Home row opens a title page; Back from a title page does not
 leave it; a tab or Search never takes focus on the bar, or OK on a tab does not put focus in its grid; the Movies
-tab's first tile opens no film page; none of the four series has an episode; the series page draws no episode rail;
+tab's first tile opens no film page; none of the four series has an episode or a second season; the series page draws no episode rail;
 Play never takes focus or the page does not leave on OK; the Search page does not open or its field does not take the
 letter. A season change needs a library with a series of
-more than one season among the Series tab's first four: without one the run still passes, and says
-`no season change` under the `RaviloProfile` log tag.
+more than one season among the Series tab's first four, and without one the test **fails** and names the library
+(DEB-10091): the guard refuses a profile with no `SeasonPicker` line, so the run does not go on to write one.
 
 A second, short test launches to a drawn Home and stops: its rules are the **start-up profile**
 (`includeInStartupProfile`), which R8 uses to put the classes a cold start loads at the front of the DEX. Each test's
