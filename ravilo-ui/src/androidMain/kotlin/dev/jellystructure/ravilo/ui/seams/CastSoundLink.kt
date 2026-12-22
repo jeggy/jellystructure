@@ -4,6 +4,7 @@ import dev.jellystructure.ravilo.castv2.CastDevice
 import dev.jellystructure.ravilo.castv2.CastSession
 import dev.jellystructure.ravilo.castv2.openCastTransport
 import dev.jellystructure.shared.tv.SoundForTvMark
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -28,7 +29,9 @@ internal class CastSoundLink(
         val s = runCatching { CastSession(openCastTransport(device.host, device.port), appId, scope) }.getOrNull() ?: return false
         s.syncSink = { text -> sink?.invoke(text) }
         s.start()
-        if (!s.launchOrJoin()) { s.close("not launched"); return false }
+        // The engine bounds this call: a launch that is given up on closes its connection rather than leaving it to the heartbeat.
+        val joined = try { s.launchOrJoin() } catch (e: CancellationException) { s.close("launch timed out"); throw e }
+        if (!joined) { s.close("not launched"); return false }
         session = s
         return true
     }

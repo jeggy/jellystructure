@@ -70,6 +70,8 @@ internal data class SoundTiming(
     val pingLockedMs: Long = 1_000L,
     val oldReceiverMs: Long = 3_000L,
     val notPlayingMs: Long = 8_000L,
+    /** FR-2, FR-12 — the launch (connect, ask, LAUNCH, join) has this long from the start; a speaker still ending its last receiver can leave it hanging. */
+    val openMs: Long = 8_000L,
     val lockGraceMs: Long = 4_000L,
     val stallDropMs: Long = 10_000L,
     val tickMs: Long = 100L,
@@ -202,7 +204,8 @@ internal class SpeakerSoundEngine(
         link.onSync { onFrame(it) }
         log("SOUND: launch on $speakerName, ${startMs} ms into the film, delay ${delayMs()} ms")
         job = scope.launch {
-            if (!link.open()) return@launch unavailable(UnavailableReason.COULD_NOT_CONNECT)
+            // The watchdog in [tick] only runs once the link is open, so a launch that never answers is bounded here.
+            if (kotlinx.coroutines.withTimeoutOrNull(timing.openMs) { link.open() } != true) return@launch unavailable(UnavailableReason.COULD_NOT_CONNECT)
             link.load(url, startMs / 1000.0, sessionId)
             loadAt = tvNowMs()
             log("SOUND: LOAD sent to $speakerName: $url")

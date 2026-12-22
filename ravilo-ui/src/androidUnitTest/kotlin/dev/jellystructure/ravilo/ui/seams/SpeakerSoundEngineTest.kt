@@ -156,6 +156,17 @@ class SpeakerSoundEngineTest {
         assertEquals(0, link.loads)
     }
 
+    @Test fun `a launch that never answers is unavailable inside the launch bound, not a hang`() {
+        val hung = object : SoundLink by link { override suspend fun open(): Boolean { kotlinx.coroutines.awaitCancellation() } }
+        val e = SpeakerSoundEngine(scope, hung, "Stue", { now }, { delay }, { log += it }, { events += it }, SoundTiming(openMs = 50L, tickMs = 1_000_000L))
+        e.start("http://x/sound.m3u8", 10_000L, "s1")
+        val until = System.currentTimeMillis() + 5_000
+        while (events.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(10)
+        assertEquals(SoundEvent.Unavailable(UnavailableReason.COULD_NOT_CONNECT), events.singleOrNull())
+        assertEquals(0, link.loads)
+        assertTrue(log.any { it.contains("not available") }, "the fallback is logged (FR-13): $log")
+    }
+
     @Test fun `pause holds the picture's place and play locks again from fresh reports`() {
         start(); lock()
         val at = engine.positionMs()!!
