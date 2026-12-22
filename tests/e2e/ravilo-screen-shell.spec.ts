@@ -98,9 +98,7 @@ test("Tizen shell moves spatially across the bar and Back restores each page's f
   await page.keyboard.press("Enter");
   await expect(page.locator("#shell-body .browse-heading")).toHaveText("Series");
   await page.keyboard.press("Escape");
-  await expect(page.locator("#shell-body .browse-heading")).toHaveText("Movies");
-  await expect(focused).toHaveAttribute("id", "nav-series");
-  await page.keyboard.press("Escape");
+  // DEB-9988 (seven-small-tv-papercuts FR-14) — a bar press on a tab sets the stack to Home plus that tab, so Back from Series is Home, not Movies.
   await expect(page.locator("#shell-body > .skeleton-home, #shell-body > .load-failure")).toHaveCount(1);   // Home: its feed is not mocked (FR-20)
   await expect(focused).toHaveAttribute("id", "nav-movies");
   await page.keyboard.press("Escape");
@@ -314,9 +312,7 @@ test.describe("Tizen Back on Who's watching? (DEB-9861, FR-67)", () => {
     await page.keyboard.press("Enter");
     await expect(page.locator("#shell-body .browse-heading")).toHaveText("Series");
     expect(seen.browse.filter(b => b.startsWith("series"))).toEqual(["series Bearer test-token"]);
-    // The stack under the picker was kept: Series, Movies, Home.
-    await page.keyboard.press("Escape");
-    await expect(page.locator("#shell-body .browse-heading")).toHaveText("Movies");
+    // The stack under the picker was kept, and the Series press replaced Movies above Home (DEB-9988, FR-14): Series, Home.
     await page.keyboard.press("Escape");
     await expect(page.locator("#nav-home")).toHaveClass(/\bcur\b/);
     expect(await page.evaluate(() => localStorage.getItem("ravilo.screen.profiles"))).toContain("test-token");
