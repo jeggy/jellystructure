@@ -92,6 +92,7 @@ import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.components.DetailHeroScrims
+import dev.jellystructure.ravilo.ui.components.HeroPictureLayer
 import dev.jellystructure.ravilo.ui.components.heroTextBlock
 import dev.jellystructure.ravilo.ui.theme.LocalCompact
 import dev.jellystructure.ravilo.ui.theme.LocalHandset
@@ -317,18 +318,20 @@ internal fun MovieDetailLoaded(
             // below the fold on a phone. On a TV (no insets) the two heights are the same number.
             Box(modifier = Modifier.fillMaxWidth().fillParentMaxHeight()) {
                 val backdropUrl = detail.card.backdropUrl ?: detail.card.posterUrl
-                if (backdropUrl != null) {
-                    RemoteImage(
-                        url = backdropUrl,
-                        contentDescription = null,
-                        modifier = Modifier.matchParentSize(),
-                        alignment = RaviloDimens.heroBackdropAlignment,
-                    )
-                } else {
-                    Box(modifier = Modifier.matchParentSize().background(colors.surfaceVariant))
-                }
                 val textBlock = remember { dev.jellystructure.ravilo.ui.components.HeroTextBlock() }
-                DetailHeroScrims(textBlock)  // R257 (FR-R257-4) — tint + head band + floor, shared with Home's hero; DEB-5901: a light phone floor starts at the text
+                HeroPictureLayer {   // DEB-9899 — the picture and its scrims are one layer on a TV
+                    if (backdropUrl != null) {
+                        RemoteImage(
+                            url = backdropUrl,
+                            contentDescription = null,
+                            modifier = Modifier.matchParentSize(),
+                            alignment = RaviloDimens.heroBackdropAlignment,
+                        )
+                    } else {
+                        Box(modifier = Modifier.matchParentSize().background(colors.surfaceVariant))
+                    }
+                    DetailHeroScrims(textBlock)  // R257 (FR-R257-4) — tint + head band + floor, shared with Home's hero; DEB-5901: a light phone floor starts at the text
+                }
                 // R306 (FR-R306-1b) — the hero spans the page between nothing but its bottom padding: the
                 // text keeps exactly its column (the inner Column below), and the action row takes the
                 // page's width, as `.dactions` does in the mockup — on a TV every button is on screen.

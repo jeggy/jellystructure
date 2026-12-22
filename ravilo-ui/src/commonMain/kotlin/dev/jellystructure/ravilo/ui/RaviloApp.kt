@@ -2561,12 +2561,16 @@ fun RaviloApp(
             dev.jellystructure.ravilo.ui.downloads.LocalDownloadedIds provides downloadedIdSet,   // DEB-4071 (FR-8)
             // DEB-4912 (FR-10/FR-12) — Apps: a TV with the hook on. Read on each page and each time the window regains focus, because the
             // viewer may have switched the hook in Android's settings in between. Not offered on Apps itself.
+            // DEB-9899 — this and Now playing below read the page on top when they run, and do not close over `dest`: these
+            // locals are static, so a lambda that was new on every navigation recomposed everything under this provider —
+            // the whole of the page that was leaving — in the first frame of every open and every Back.
             dev.jellystructure.ravilo.ui.components.LocalOpenApps provides (if (appsReachable && dest !is Dest.Apps) { ->
-                push(Dest.Apps(destDisplayName(dest), signedOut = dest is Dest.Login || dest is Dest.ProfilePicker))
+                val top = stack.last()
+                push(Dest.Apps(destDisplayName(top), signedOut = top is Dest.Login || top is Dest.ProfilePicker))
             } else null),
             // DEB-3984 (FR-12/13), DEB-4273 — Home's closing Surprise me button: a TV, on a server that sends `surprise_me`.
             dev.jellystructure.ravilo.ui.components.LocalSurpriseMe provides (if (isTvPlatform && surpriseMe) { -> askSurprise(emptyList(), replace = false) } else null),
-            dev.jellystructure.ravilo.ui.music.LocalOpenTvNowPlaying provides (if (isTvPlatform) { -> if (dest !is Dest.TvNowPlaying) push(Dest.TvNowPlaying(MultiTokenStore.getActive()?.displayName.orEmpty())) } else null),
+            dev.jellystructure.ravilo.ui.music.LocalOpenTvNowPlaying provides (if (isTvPlatform) { -> if (stack.last() !is Dest.TvNowPlaying) push(Dest.TvNowPlaying(MultiTokenStore.getActive()?.displayName.orEmpty())) } else null),
             LocalCastHandoff provides (if (castActive != null && dest is Dest.Player) { pos: Long ->
             val d = dest as Dest.Player
             // R343 (FR-R343-8, dev review item 14) — a shuffled player hands over the REST of its plan (this entry

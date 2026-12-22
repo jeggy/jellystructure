@@ -15,9 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
+import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.theme.LocalCompact
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
@@ -105,5 +108,21 @@ fun BoxScope.DetailHeroScrims(textBlock: HeroTextBlock? = null) {
         )
     } else {
         Box(Modifier.matchParentSize().background(s.detailFloor))
+    }
+}
+
+/**
+ * DEB-9899 — a title page's picture and the scrims over it, kept as one layer on a TV. They are four full-screen draws
+ * blended over each other, and every frame of the page's slide redrew all four; as one layer they are drawn once and the
+ * slide moves the result (Stue TV: GPU 20 → 14 ms a frame at p90). The picture is the same: of a 1080p screenshot some twenty
+ * pixels on the scrims' edges come out one level apart in one channel. TV only — it is where the hero is the size of the
+ * screen and where this was measured.
+ */
+@Composable
+fun BoxScope.HeroPictureLayer(content: @Composable BoxScope.() -> Unit) {
+    if (isTvPlatform) {
+        Box(Modifier.matchParentSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }, content = content)
+    } else {
+        content()
     }
 }

@@ -484,15 +484,18 @@ internal fun PageContextLabel(title: String) {
     )
 }
 
-/** R337 — whether this page has somewhere to go back to (the stack is deeper than one), provided by the frame. */
-val LocalDesktopBack = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+/** R337 — whether this page has somewhere to go back to (the stack is deeper than one), provided by the frame.
+ *  DEB-9899 — not a static local, and nor is [LocalDesktopForward]: both change the moment a page is pushed or popped, and a
+ *  static local that changes recomposes everything under it — the whole of the page that is leaving, in the first frame of
+ *  every open and every Back, on platforms where nothing reads them. */
+val LocalDesktopBack = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 /** R337 — the page's name for GNOME's header bar (the sidebar's own name for it), when the page does not give one. */
 val LocalDesktopTitle = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
 /** R337 — room at the toolbar's start for the Mac's traffic lights when no sidebar is there to hold them. */
 val LocalDesktopChromeStart = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
 
 /** R337 — the page Back left, for the toolbar's Forward; null when there is none. */
-val LocalDesktopForward = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalDesktopForward = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
 /**
  * DEB-9791 (R337, FR-R337-7) — the desktop toolbar's height: 52 dp on the Mac, 46 dp on Linux. The one place it is

@@ -219,14 +219,16 @@ fun DetailLoadingShell(card: dev.jellystructure.shared.tv.MediaCard? = null, pag
         // DEB-5839 (FR-4) — opened from a tile: its backdrop (warmed on open, R100), then the loaded hero's own scrims. The card
         // is shown verbatim and draws no Play, progress, watched mark or badge; the detail answer owns those.
         val backdropUrl = card?.let { it.backdropUrl ?: it.posterUrl }
-        if (backdropUrl != null) dev.jellystructure.ravilo.ui.seams.RemoteImage(
-            url = backdropUrl,
-            contentDescription = null,
-            modifier = Modifier.matchParentSize(),
-            alignment = dev.jellystructure.ravilo.ui.theme.RaviloDimens.heroBackdropAlignment,
-        )
         val textBlock = remember { HeroTextBlock() }
-        if (card != null) DetailHeroScrims(textBlock)
+        if (card != null) HeroPictureLayer {   // DEB-9899 — one layer on a TV, as on the loaded page; the shimmer under it stays outside
+            if (backdropUrl != null) dev.jellystructure.ravilo.ui.seams.RemoteImage(
+                url = backdropUrl,
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                alignment = dev.jellystructure.ravilo.ui.theme.RaviloDimens.heroBackdropAlignment,
+            )
+            DetailHeroScrims(textBlock)
+        }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = 44.dp).heroTextBlock(textBlock)) {
             Column(Modifier.fillMaxWidth(if (compact) 1f else 0.6f).padding(horizontal = raviloHPad)) {
                 // Title (the loaded title's 40 sp line, or the 80 dp logo's room is the taller of the two)
