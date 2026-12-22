@@ -238,10 +238,12 @@ internal class PlayerScreenState(
     var pickerIdx by mutableIntStateOf(0)
     var pickerLevel by mutableIntStateOf(0)        // 0 = language list, 1 = version list
     var pickerVersionIdx by mutableIntStateOf(0)
-    // DEB-8494 (FR-1, layout B) — the TV's *Sound plays on* row is one past the audio list's last language (pickerIdx == pickerGroups.size on the Audio tab);
-    // OK on it opens a second level, whose focused row is soundIdx. Only an Android TV with an engine and a usable speaker has the row.
+    // DEB-8494 (FR-1, layout B) — the TV's *Sound plays on* row ends the audio list (past the last language and, where it shows, DEB-10059's Night
+    // sound: [audioTail]); OK on it opens a second level, whose focused row is soundIdx. Only an Android TV with an engine and a usable speaker has the row.
     var soundLevel by mutableStateOf(false)
     var soundIdx by mutableIntStateOf(0)
+    /** DEB-10059 (FR-1, FR-2) — Night sound's switch: the TV's one ([NightSound]); a test hands its own. */
+    var nightSound: NightSoundSwitch = NightSound
     var selectedAudio by mutableIntStateOf(0)
     var selectedSub by mutableIntStateOf(-1) // -1 = off
 
@@ -739,7 +741,30 @@ internal class PlayerScreenState(
     private fun soundLevelRows(): List<SoundChoiceRow> = soundChoiceRows(
         dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.speakers.value, dev.jellystructure.ravilo.ui.seams.TvSpeakerSound.place.value, "")
 
-    private fun onSoundRow(): Boolean = pickerTab == 0 && pickerLevel == 0 && soundRowOn && pickerIdx == pickerGroups.size
+    /** DEB-10059 (FR-1) — the audio list's rows after the tracks: Night sound, then *Sound plays on*, which stays the last. */
+    fun audioTail(): List<AudioTailRow> = audioTailRows(nightSound.rowShown, soundRowOn)
+
+    /** The audio-list index of [row]; -1 when it is not shown. */
+    fun audioTailIndex(row: AudioTailRow): Int = audioTail().indexOf(row).let { if (it < 0) -1 else audioGroups.size + it }
+
+    /** The tail row the D-pad rests on, or null (a track row, another tab, level 2). */
+    fun audioTailRowFocused(): AudioTailRow? =
+        if (pickerTab == 0 && pickerLevel == 0) audioTailRowAt(audioTail(), pickerGroups.size, pickerIdx) else null
+
+    private fun onSoundRow(): Boolean = audioTailRowFocused() == AudioTailRow.SOUND_PLAYS_ON
+
+    /**
+     * DEB-10059 (FR-11) — OK on Night sound: store the flip (FR-2) and, unless the ticket already says the new value, restream at the
+     * playhead with it — the restream an audio pick makes (R284), keeping the audio track, the subtitle and its burn-in, and the picture
+     * version (the store keeps its current one). The panel stays open on the row.
+     */
+    fun flipNightSound() {
+        val flip = nightSoundFlip(nightSound.on.value, (sessionState as? PlayerSessionState.Ready)?.ticket)
+        nightSound.set(flip.on)
+        if (!flip.restream) return
+        bk.rearmResolveOnLoad = true
+        store.restreamWithSub(itemId, bk.burnedSubIndex ?: -1, player.positionMs, restreamAudioIndex(bk.sessionAudioIndex, bk.ticketAudio, selectedAudio))
+    }
 
     private fun soundKey(key: TvKey) {
         val rows = soundLevelRows()
@@ -773,6 +798,7 @@ internal class PlayerScreenState(
     // to a one-version language, which dismisses on the same press).
     fun pickerSelect() {
         if (soundLevel) { soundKey(TvKey.OK); wake(); return }
+        if (audioTailRowFocused() == AudioTailRow.NIGHT_SOUND) { flipNightSound(); wake(); return }
         if (onSoundRow()) {
             soundLevel = true
             soundIdx = soundLevelRows().indexOfFirst { it.selected }.coerceAtLeast(0)
@@ -1534,8 +1560,8 @@ internal class PlayerScreenState(
                 val vsize = pickerGroups.getOrNull(pickerIdx)?.versions?.size ?: 1
                 if (pickerVersionIdx < vsize - 1) pickerVersionIdx++
             } else {
-                // DEB-8494 — one row further than the languages when *Sound plays on* ends the audio list.
-                val last = if (pickerTab == 0 && soundRowOn) pickerGroups.size else pickerGroups.size - 1
+                // DEB-8494, DEB-10059 — further than the languages by the rows that end the audio list (Night sound, *Sound plays on*).
+                val last = if (pickerTab == 0) pickerGroups.size - 1 + audioTail().size else pickerGroups.size - 1
                 if (pickerIdx < last) pickerIdx++
             }
             focus == PlFocus.SEEK_BAR -> {

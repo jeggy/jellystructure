@@ -947,6 +947,8 @@ class PlaybackService(
         handover: Boolean = false,
         /** DEB-3101 (FR-313-5c) — Jellyfin's `BitRate` of each audio stream by stream index, for a copied Dolby track. */
         audioBps: Map<Int, Long> = emptyMap(),
+        /** DEB-10059 (FR-5) — Night sound can apply to this play ([nightSoundFor]): our plan and R291's renditions carry the filter, and the ticket says so. */
+        nightSound: Boolean = false,
     ): StreamTicket {
         val deviceKind = device?.kind ?: "tv"
         // DEB-3642 (FR-2, FR-3) — the streams of this file that hold no packet are no track of the ticket: the client never lists one.
@@ -990,7 +992,8 @@ class PlaybackService(
                 burnSubtitleOrder = burnSubtitleOrder, burnRequested = burnRequested || (ticket.burnedSubtitleIndex != null && burnSubtitleOrder == null),
                 subtitles = encoderSubtitlesOf(ticket, jellyfinBase, jellyfinId, token), platform = device?.platform,
                 forDevice = device?.deviceId, forItem = jellyfinId,
-                belowBandwidthBps = belowBandwidthBps, audioBps = audioBps, stallCapped = stallCappedOf(device), boxLimit = boxLimit, stallHold = stallHold, emptyStreams = ghosts, sourceFrameRate = sourceFrameRate)
+                belowBandwidthBps = belowBandwidthBps, audioBps = audioBps, stallCapped = stallCappedOf(device), boxLimit = boxLimit, stallHold = stallHold, emptyStreams = ghosts, sourceFrameRate = sourceFrameRate,
+                nightSound = nightSound)
             if (plan != null) {
                 val startSegment = (ticket.startPositionMs / ENCODER_SEGMENT_MS).toInt()
                 // 309 (FR-309-6, owner) — the early encode on the detail page becomes this play's own job when it matches.
@@ -1019,6 +1022,7 @@ class PlaybackService(
                     Logger.info("playback: item=$jellyfinId cast receiver offered ${plan.audio.size} audio renditions on our own encoder (R291)", "tv")
                 return measured.copy(hlsUrl = "/api/tv/stream/$id/master.m3u8",
                     audioRenditions = ourCaps.hlsAudioRenditions && plan.audio.size >= 2, adaptive = plan.rungs.size > 1,
+                    nightSound = plan.audio.isNotEmpty() && plan.audio.all { it.nightSound },   // DEB-10059 (FR-5, FR-6)
                     encoder = "ours", startVariantBps = startStream.takeIf { plan.rungs.size > 1 },
                     // 309 (FR-309-2) — the player's estimate seeded so its own rule (× 0.7) lands on the start rung.
                     measuredBandwidthBps = if (plan.rungs.size > 1) (startStream / THROUGHPUT_HEADROOM).toLong() else measuredBps)
@@ -1053,7 +1057,11 @@ class PlaybackService(
             audio = measured.audio, carriedIndex = ticket.audioStreamIndex, expiresAt = ticket.expiresAt,
             filePath = file?.first ?: "", durationMs = file?.second ?: 0L,
             withRenditions = file != null, ladder = ladder, fileTracks = file?.tracks, emptyStreams = ghosts,
+            nightSound = nightSound && file != null,
         ) ?: return measured
+        // DEB-10059 (FR-7) — the ticket says what the composition holds: night-sound renditions only when every track could be placed in the file.
+        val night = nightSound && audioRenditions.isNightSound(id)
+        if (night) Logger.info("playback: item=$jellyfinId night sound on ${measured.audio.size} audio renditions over Jellyfin's ${if (reencodes) "transcode" else "picture copy"} (DEB-10059 FR-7)", "tv")
         val renditions = file != null && measured.audio.size >= 2 && ticket.audioStreamIndex != null && (file.second ?: 0L) > 0L &&
             measured.audio.any { it.index == ticket.audioStreamIndex }
         if (renditions) Logger.info("playback: item=$jellyfinId audio renditions=${measured.audio.size} (R291)", "tv")
@@ -1061,7 +1069,7 @@ class PlaybackService(
             "playback: item=$jellyfinId ladder top=${ladder.topBps / 1000}k ceiling=${ceiling?.let { "${it / 1000}k" } ?: "-"} " +
                 "measured=${measuredBps?.let { "${it / 1000}k" } ?: "none"} (308)", "tv",
         )
-        return measured.copy(hlsUrl = "/api/tv/stream/$id/master.m3u8", audioRenditions = renditions, adaptive = ladder != null,
+        return measured.copy(hlsUrl = "/api/tv/stream/$id/master.m3u8", audioRenditions = renditions || night, adaptive = ladder != null, nightSound = night,
             startVariantBps = if (ladder != null) startBudget else null,
             measuredBandwidthBps = if (ladder != null) (startBudget / THROUGHPUT_HEADROOM).toLong() else measuredBps)
     }
@@ -1143,6 +1151,26 @@ class PlaybackService(
         val ep = mediaStore.allItems().firstNotNullOfOrNull { series -> series.episodes.firstOrNull { it.jellyfinId == jellyfinId } } ?: return null
         return LocalFile(ep.path, ep.tracks.fileDurationMs(), ep.tracks, contentEndOf(ep.path))
     }
+
+    /**
+     * DEB-10059 (Night sound, FR-5) — whether a request that carries `night_sound` can have the filter: a film or an episode whose file is
+     * on this server's disk, for a player that takes audio renditions. Null when it was not asked for, else the reason it cannot (null
+     * reason = it can). Decided before the negotiation, which it turns direct play off for; logged once per request.
+     */
+    private suspend fun nightSoundFor(asked: Boolean, what: String, device: DeviceData, jellyfinId: String, capabilities: ClientCapabilities?): Boolean {
+        if (!asked) return false
+        val why = nightSoundWhyNot(jellyfinId, capabilities)
+        Logger.info("$what: device=${device.deviceId} item=$jellyfinId ${nightSoundWords(true, why)} (DEB-10059 FR-5)", "tv")
+        return why == null
+    }
+
+    /**
+     * FR-5 — why the filter cannot apply, or null when it can. A start, a restream, a prewarm and a prepare are a film's or an episode's:
+     * live TV, radio and music have their own routes, which never read the field. [localFileOf] finds a film or one series' episode in our
+     * store and nothing else.
+     */
+    private suspend fun nightSoundWhyNot(jellyfinId: String, capabilities: ClientCapabilities?): String? =
+        nightSoundUnavailable(filmOrEpisode = true, localFile = localFileOf(jellyfinId) != null, hlsAudioRenditions = capabilities?.hlsAudioRenditions == true)
 
     /** DEB-3642 (FR-7) — where the file's content ends, when its current coverage check found the header claims more (kind E). */
     private fun contentEndOf(path: String): Long? = fileChecks?.coverage(path)?.contentEndMs
@@ -1459,6 +1487,8 @@ class PlaybackService(
         // R343 (FR-R343-4/5) — this start is a finished series' Start over / one entry of a shuffle.
         startOver: Boolean = false,
         shuffle: Boolean = false,
+        /** DEB-10059 (FR-3, FR-5) — the TV's Night sound switch. */
+        nightSound: Boolean = false,
     ): StreamTicket {
         val requestedAtMs = playbackTracker.currentMs()   // DEB-4541 — a stop older than this request is an earlier play's
         var capabilities = capabilitiesForPlatform(capabilities, device.platform, configStore.current.ravilo.samsungDirectPlay)   // DEB-5506 (FR-46)
@@ -1558,11 +1588,14 @@ class PlaybackService(
         // direct-plays. No record: a player that climbs takes files up to 8 Mbps directly; one that can't is not capped.
         val take = takeOf(device)
         val cap = negotiationCap(capabilities.hlsAdaptive, take, device.isTvApp)
-        val playbackInfo = jellyfinClient.getPlaybackInfo(jellyfinBase, token, device.jellyfinUserId, jellyfinId, capabilities = negotiatedCaps, identity = identity, mediaSourceId = mediaSourceId ?: jellyfinId, audioStreamIndex = askedAudio, throughputCapBps = cap, decodeFailed = decodeFailedOf(device), noDirect = ghosts.noDirect)
+        // DEB-10059 (FR-5) — Night sound that can apply turns direct play off, the DEB-3642 FR-4 lever: Jellyfin then copies the picture where it can.
+        val nightWhyNot = if (nightSound) nightSoundWhyNot(jellyfinId, negotiatedCaps) else null
+        val night = nightSound && nightWhyNot == null
+        val playbackInfo = jellyfinClient.getPlaybackInfo(jellyfinBase, token, device.jellyfinUserId, jellyfinId, capabilities = negotiatedCaps, identity = identity, mediaSourceId = mediaSourceId ?: jellyfinId, audioStreamIndex = askedAudio, throughputCapBps = cap, decodeFailed = decodeFailedOf(device), noDirect = ghosts.noDirect || night)
         val source = playbackInfo?.mediaSources?.firstOrNull()
         val needsTranscode = source != null && !source.supportsDirectPlay && source.transcodingUrl != null
         Logger.info("playback start: device=${device.deviceId} item=$jellyfinId takes ${take?.let { "${it / 1000}k" } ?: "no record"}" +
-            "${measuredBps?.let { " (measured ${it / 1000}k)" } ?: ""} → cap ${cap?.let { "${it / 1000}k" } ?: "none"} (309)", "tv")
+            "${measuredBps?.let { " (measured ${it / 1000}k)" } ?: ""} → cap ${cap?.let { "${it / 1000}k" } ?: "none"} (309) ${nightSoundWords(nightSound, nightWhyNot)} (DEB-10059 FR-5)", "tv")
         // Phase 180 (FR-180-2) — Jellyfin's OWN play-session id, distinct from playSessionIdFor()'s
         // bookkeeping id below; this is the one stopActiveEncoding needs. Null when PlaybackInfo itself
         // was unavailable (source == null, plain direct-play-URL fallback) — nothing to ever release.
@@ -1683,7 +1716,7 @@ class PlaybackService(
             sourceWidth = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.width,
             sourceHeight = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.height,
             sourceFrameRate = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.frameRate,
-            audioBps = audioBitratesOf(itemDetail, mediaSourceId))
+            audioBps = audioBitratesOf(itemDetail, mediaSourceId), nightSound = night)
     }
 
     /**
@@ -1698,7 +1731,7 @@ class PlaybackService(
      * is answered `directPlay = false`, no URL: a transcoded next item is not preloaded until 309's early encode or 313's
      * encoder exists (owner, 2026-10-08).
      */
-    suspend fun preparePlayback(device: DeviceData, jellyfinId: String, capabilities: ClientCapabilities): dev.jellystructure.shared.tv.PreparedStream {
+    suspend fun preparePlayback(device: DeviceData, jellyfinId: String, capabilities: ClientCapabilities, nightSound: Boolean = false): dev.jellystructure.shared.tv.PreparedStream {
         val capabilities = capabilitiesForPlatform(capabilities, device.platform, configStore.current.ravilo.samsungDirectPlay)   // DEB-5506 (FR-46)
         requireVisible(device, jellyfinId)
         val jellyfinBase = configStore.current.apiKeys.jellyfinUrl.trimEnd('/')
@@ -1712,9 +1745,11 @@ class PlaybackService(
         val ghosts = ghostFactsOf(jellyfinId)   // DEB-3642 (FR-3, FR-4) — a broken header is not preloaded as a direct play either
         val (pickedCaps, askedAudio) = forAudioPick(capabilities, device, itemDetail, null, ghosts, realAudioFor(jellyfinId, ghosts, null) { buildAudioTracks(itemDetail) })   // DEB-5916, DEB-6101 (FR-44)
         val negotiatedCaps = forPlatformAudio(pickedCaps)
+        // DEB-10059 (FR-4, FR-5) — the start will be negotiated with Night sound's lever, so the preparation is too: a play that becomes a transcode is not preloaded.
+        val night = nightSoundFor(nightSound, "playback prepare", device, jellyfinId, negotiatedCaps)
         val playbackInfo = jellyfinClient.getPlaybackInfo(jellyfinBase, token, device.jellyfinUserId, jellyfinId, capabilities = negotiatedCaps,
             identity = identity, audioStreamIndex = askedAudio, throughputCapBps = negotiationCap(capabilities.hlsAdaptive, takeOf(device), device.isTvApp), decodeFailed = decodeFailedOf(device),   // 309 — the start's own cap
-            noDirect = ghosts.noDirect)
+            noDirect = ghosts.noDirect || night)
         val source = playbackInfo?.mediaSources?.firstOrNull()
         val direct = source != null && (source.supportsDirectPlay || source.transcodingUrl == null)
         Logger.info("playback prepare: device=${device.deviceId} item=$jellyfinId directPlay=$direct from ${startPositionMs}ms (R381, nothing reported)", "tv")
@@ -1831,6 +1866,8 @@ class PlaybackService(
     suspend fun prewarmPlayback(
         device: DeviceData, jellyfinId: String, capabilities: ClientCapabilities,
         audioLanguage: String? = null, audioVariant: String? = null, castDeviceId: String? = null,
+        /** DEB-10059 (FR-4, FR-6) — the warm plan is the play's: with Night sound, its renditions carry the filter, or Play would not adopt it. */
+        nightSound: Boolean = false,
     ): dev.jellystructure.shared.tv.PrewarmResult {
         fun none(why: String) = dev.jellystructure.shared.tv.PrewarmResult("none", why)
         val capabilities = capabilitiesForPlatform(capabilities, device.platform, configStore.current.ravilo.samsungDirectPlay)   // DEB-5506 (FR-46)
@@ -1855,8 +1892,9 @@ class PlaybackService(
         val take = takeOf(target)
         val ghosts = ghostFactsOf(jellyfinId)   // DEB-3642 — the warm plan must be the play's: the same real tracks, the same route
         val (caps, askedAudio) = forAudioPick(baseCaps, target, itemDetail, null, ghosts, realAudioFor(jellyfinId, ghosts, wantedAudioIndex) { audio })   // DEB-5916, DEB-6101 (FR-44)
+        val night = nightSoundFor(nightSound && castDeviceId == null, "playback prewarm", target, jellyfinId, caps)   // DEB-10059 (FR-5) — a cast never carries it
         val playbackInfo = jellyfinClient.getPlaybackInfo(jellyfinBase, token, target.jellyfinUserId, jellyfinId, capabilities = caps, identity = identity,
-            audioStreamIndex = askedAudio, throughputCapBps = negotiationCap(caps.hlsAdaptive, take, target.isTvApp), decodeFailed = decodeFailedOf(target), noDirect = ghosts.noDirect)
+            audioStreamIndex = askedAudio, throughputCapBps = negotiationCap(caps.hlsAdaptive, take, target.isTvApp), decodeFailed = decodeFailedOf(target), noDirect = ghosts.noDirect || night)
         val source = playbackInfo?.mediaSources?.firstOrNull() ?: return none("no PlaybackInfo")
         if (source.supportsDirectPlay || source.transcodingUrl == null) return dev.jellystructure.shared.tv.PrewarmResult("direct")
         val master = source.transcodingUrl
@@ -1879,7 +1917,8 @@ class PlaybackService(
             subtitles = encoderSubtitlesOf(ticketLike, jellyfinBase, jellyfinId, token), platform = target.platform,
             audioBps = audioBitratesOf(itemDetail, null), stallCapped = stallCappedOf(target), stallHold = stallHoldOf(target),
             boxLimit = sizeCapRungBox(master, video?.codec, video?.videoRangeType, video?.width, video?.height, caps.maxH264Width, caps.maxH264Height),
-            evict = false, forDevice = target.deviceId, forItem = jellyfinId, sourceFrameRate = video?.frameRate)   // DEB-5685 (FR-313-23) — a prewarm stops nothing and is never trimmed
+            evict = false, forDevice = target.deviceId, forItem = jellyfinId, sourceFrameRate = video?.frameRate,   // DEB-5685 (FR-313-23) — a prewarm stops nothing and is never trimmed
+            nightSound = night)
         plan ?: return none(why)
         encoder.prewarm(plan, target.deviceId, jellyfinId, (startPositionMs / ENCODER_SEGMENT_MS).toInt(), nowMs() + PREWARM_TTL_MS)
         return dev.jellystructure.shared.tv.PrewarmResult("warm")
@@ -2728,11 +2767,13 @@ class PlaybackService(
         belowBandwidthBps: Long? = null,
         /** DEB-2205 (FR-4) — a hand-over ahead of time: the playhead position the player will switch at (null: restream at [positionMs] now). */
         handoverAtMs: Long? = null,
+        /** DEB-10059 (FR-4, FR-11) — the TV's Night sound switch, carried by every restream (one that forgot it would switch the filter off). */
+        nightSound: Boolean = false,
     ): StreamTicket {
         // DEB-5506 (FR-46) — a null capabilities (the original session's, not on hand) stays null: the burn-in path below forces
         // a transcode whatever the client says, so there is nothing for the switch to turn off there.
         val capabilities = capabilities?.let { capabilitiesForPlatform(it, device.platform, configStore.current.ravilo.samsungDirectPlay) }
-        if (subtitleStreamIndex < 0) return restreamWithoutBurnIn(device, jellyfinId, positionMs, capabilities ?: ClientCapabilities(), audioStreamIndex, mediaSourceId, notOurEncoder, belowBandwidthBps, handoverAtMs)
+        if (subtitleStreamIndex < 0) return restreamWithoutBurnIn(device, jellyfinId, positionMs, capabilities ?: ClientCapabilities(), audioStreamIndex, mediaSourceId, notOurEncoder, belowBandwidthBps, handoverAtMs, nightSound)
         requireVisible(device, jellyfinId)
         val jellyfinBase = configStore.current.apiKeys.jellyfinUrl.trimEnd('/')
         val token = jellyfinClient.tvTokenForClient(jellyfinBase, device)
@@ -2761,6 +2802,7 @@ class PlaybackService(
         val limits = burnInLimits(capabilities?.let { forPlatformAudio(forAudioPick(it, device, itemDetail, chosenSource, ghosts, askedAudio).first) })   // DEB-5916 (FR-44)
         val measuredBps = measuredThroughputOf(device)   // 308 (FR-308-4)
         val take = takeOf(device)   // 309 (FR-309-1)
+        val night = nightSoundFor(nightSound, "playback restream", device, jellyfinId, capabilities)   // DEB-10059 (FR-5) — a burn-in always transcodes
         val playbackInfo = jellyfinClient.getPlaybackInfo(jellyfinBase, token, device.jellyfinUserId, jellyfinId, capabilities = limits, subtitleStreamIndex = subtitleStreamIndex, identity = identity, mediaSourceId = chosenSource ?: jellyfinId, audioStreamIndex = askedAudio, throughputCapBps = negotiationCap(capabilities?.hlsAdaptive == true, take, device.isTvApp), noDirect = ghosts.noDirect)
         val negotiated = playbackInfo?.mediaSources?.firstOrNull()?.transcodingUrl
             ?.let { withChannelLimit(if (it.startsWith("http")) it else "$jellyfinBase$it", limits) }
@@ -2836,7 +2878,7 @@ class PlaybackService(
             sourceVideoBps = playbackInfo?.mediaSources?.firstOrNull()?.videoBitrate(), measuredBps = measuredBps, take = take,
             // 313d (FR-313-6) — the picked image subtitle's place among the file's own subtitle streams.
             burnSubtitleOrder = embeddedSubtitleOrder(itemDetail?.mediaStreams.orEmpty(), subtitleStreamIndex), burnRequested = true,
-            notOurEncoder = notOurEncoder, belowBandwidthBps = belowBandwidthBps, audioBps = audioBitratesOf(itemDetail, chosenSource)) }
+            notOurEncoder = notOurEncoder, belowBandwidthBps = belowBandwidthBps, audioBps = audioBitratesOf(itemDetail, chosenSource), nightSound = night) }
     }
 
     /**
@@ -2857,6 +2899,7 @@ class PlaybackService(
         notOurEncoder: Boolean = false,
         belowBandwidthBps: Long? = null,
         handoverAtMs: Long? = null,
+        nightSound: Boolean = false,
     ): StreamTicket {
         requireVisible(device, jellyfinId)
         val jellyfinBase = configStore.current.apiKeys.jellyfinUrl.trimEnd('/')
@@ -2877,7 +2920,8 @@ class PlaybackService(
         val take = takeOf(device)   // 309 (FR-309-1)
         // DEB-2205 (FR-4) — a ladder that takes the place of a direct play starts within what the path measured, not at the file's own proof.
         val ladderTake = ladderTakeFor(servedByOf(device.deviceId, jellyfinId) == "direct", take, measuredBps)
-        val playbackInfo = jellyfinClient.getPlaybackInfo(jellyfinBase, token, device.jellyfinUserId, jellyfinId, capabilities = negotiatedCaps, identity = identity, mediaSourceId = chosenSource ?: jellyfinId, audioStreamIndex = askedAudio, throughputCapBps = recoveryNegotiationCap(negotiationCap(capabilities.hlsAdaptive, take, device.isTvApp), belowBandwidthBps), decodeFailed = decodeFailedOf(device), noDirect = ghosts.noDirect)
+        val night = nightSoundFor(nightSound, "playback restream", device, jellyfinId, negotiatedCaps)   // DEB-10059 (FR-5, FR-11)
+        val playbackInfo = jellyfinClient.getPlaybackInfo(jellyfinBase, token, device.jellyfinUserId, jellyfinId, capabilities = negotiatedCaps, identity = identity, mediaSourceId = chosenSource ?: jellyfinId, audioStreamIndex = askedAudio, throughputCapBps = recoveryNegotiationCap(negotiationCap(capabilities.hlsAdaptive, take, device.isTvApp), belowBandwidthBps), decodeFailed = decodeFailedOf(device), noDirect = ghosts.noDirect || night)
         val source = playbackInfo?.mediaSources?.firstOrNull()
         val needsTranscode = source != null && !source.supportsDirectPlay && source.transcodingUrl != null
         // 2026-09-24 — this path serves an un-burn AND a plain audio switch (R284), and cannot tell them
@@ -2923,7 +2967,7 @@ class PlaybackService(
             sourceHeight = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.height,
             sourceFrameRate = source?.mediaStreams?.firstOrNull { it.type.equals("Video", ignoreCase = true) }?.frameRate,
             notOurEncoder = notOurEncoder, belowBandwidthBps = belowBandwidthBps, handover = handoverAt != null,
-            audioBps = audioBitratesOf(itemDetail, chosenSource)) }
+            audioBps = audioBitratesOf(itemDetail, chosenSource), nightSound = night) }
     }
 
     /**
@@ -3083,6 +3127,7 @@ internal fun encoderWords(plan: EncoderPlan): String = listOfNotNull(
     "${plan.rungs.size} ${if (plan.rungs.size == 1) "quality" else "qualities"}",
     (if (plan.codec == EncoderCodec.HEVC) "HEVC" else "H.264") + if (plan.keepsHdr) " HDR" else "",
     "burned-in subtitles".takeIf { plan.burnSubtitleOrder != null },
+    "night sound".takeIf { plan.audio.any { it.nightSound } },   // DEB-10059 (FR-5)
 ).joinToString(" · ")
 
 internal fun embeddedSubtitleOrder(streams: List<dev.jellystructure.auth.JellyfinMediaStream>, jellyfinIndex: Int): Int? {

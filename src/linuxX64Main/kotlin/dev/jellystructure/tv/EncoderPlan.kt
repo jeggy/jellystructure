@@ -232,6 +232,13 @@ data class EncoderAudio(
     val copy: Boolean = false,
     /** DEB-3101 (FR-313-5c) — a copied track's real bitrate (Jellyfin's `BitRate`); null = not known, [audioBitrate] assumes. */
     val sourceBps: Long? = null,
+    /**
+     * DEB-10059 (Night sound, FR-6) — this rendition is FR-8's chain over the track, encoded AAC-LC stereo 48 kHz at 192 kb/s (never a
+     * copy). A stored plan without the field means what it meant before: today's sound.
+     */
+    val nightSound: Boolean = false,
+    /** DEB-10059 (FR-8) — the track's own channel count from our scan, which picks the chain's downmix; null = not known. */
+    val sourceChannels: Int? = null,
 )
 
 /**
@@ -372,7 +379,8 @@ internal fun audioBitrate(codec: String, channels: Int): Long = when {
  * the library's 5.1 tracks, 2026-10-30) 768 kb/s for E-AC-3 and 640 kb/s for AC-3; an encoded one at [audioBitrate].
  */
 internal fun audioBitrate(a: EncoderAudio): Long =
-    if (!a.copy) audioBitrate(a.codec, a.channels)
+    if (a.nightSound) NIGHT_SOUND_BPS
+    else if (!a.copy) audioBitrate(a.codec, a.channels)
     else a.sourceBps?.takeIf { it > 0 } ?: if (a.codec == "eac3") 768_000L else if (a.codec == "ac3") 640_000L else audioBitrate(a.codec, a.channels)
 
 /** The name this codec goes by in a master and in `platform_audio_decoders`: `ac3`, `eac3`, or null for any other. */
@@ -399,9 +407,13 @@ internal fun audioFamilyFor(carriedCodec: String?, platformAudioDecoders: List<S
 internal fun audioRenditionFor(
     position: Int, audioOrder: Int, family: String, trackCodec: String?, trackChannels: Int?, maxChannels: Int, sourceBps: Long?,
     language: String?, label: String?, default: Boolean,
+    /** DEB-10059 (FR-6) — the play asked for Night sound and can have it (FR-5). */
+    nightSound: Boolean = false,
 ): EncoderAudio {
     val cap = maxChannels.coerceAtLeast(1)
     val copy = family != "aac" && dolbyFamilyOf(trackCodec) == family && trackChannels != null && trackChannels in 1..cap
+    // DEB-10059 (FR-6) — Night sound: every rendition is the filtered stereo AAC, whatever the family or the device's channels.
+    if (nightSound) return EncoderAudio(position, audioOrder, "aac", 2, language, label, default, nightSound = true, sourceChannels = trackChannels)
     return if (copy) EncoderAudio(position, audioOrder, family, trackChannels!!, language, label, default, copy = true, sourceBps = sourceBps)
     else EncoderAudio(position, audioOrder, family, minOf(trackChannels ?: 2, cap, 6), language, label, default)
 }
@@ -563,6 +575,12 @@ internal fun encoderCommand(plan: EncoderPlan, startSegment: Int, dir: String, f
         // cluster the keyframe sits in, up to 2 s before it, and a copied stream (no decoder to trim it) would start the
         // rendition early and cut every segment off the video's grid (measured on an E-AC-3 input, EncoderAlignmentTest).
         if (a.copy) { enc.append(" -c:a:$j copy -copypriorss:a:$j 0"); continue }
+        // DEB-10059 (FR-6) — Night sound: FR-8's chain on this rendition alone (the picture's graph is untouched), then stereo AAC at 48 kHz.
+        if (a.nightSound) {
+            enc.append(" -filter:a:$j ").append(shq(nightSoundFilter(a.sourceChannels)))
+                .append(" -c:a:$j aac -b:a:$j ").append(NIGHT_SOUND_BPS).append(" -ac:a:$j 2 -ar:a:$j 48000")
+            continue
+        }
         val encoder = when (a.codec) { "ac3" -> "ac3"; "eac3" -> "eac3"; else -> "aac" }
         enc.append(" -c:a:$j ").append(encoder).append(" -b:a:$j ").append(audioBitrate(a)).append(" -ac:a:$j ").append(a.channels)
     }

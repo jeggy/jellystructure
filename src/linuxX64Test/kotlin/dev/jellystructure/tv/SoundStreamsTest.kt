@@ -1,6 +1,7 @@
 package dev.jellystructure.tv
 
 import dev.jellystructure.shared.tv.RaviloWireJson
+import dev.jellystructure.shared.tv.SERVER_FEATURE_NIGHT_SOUND
 import dev.jellystructure.shared.tv.SERVER_FEATURE_SPEAKER_SOUND
 import dev.jellystructure.shared.tv.SessionQueueReport
 import dev.jellystructure.shared.tv.SessionSound
@@ -168,9 +169,10 @@ class SoundStreamsTest {
     // ── FR-12 — the capability ─────────────────────────────────────────────────
 
     @Test fun `speaker_sound is announced only when the bundled receiver answers the sync channel`() {
-        assertEquals(listOf(SERVER_FEATURE_SPEAKER_SOUND), serverFeatures(receiverAnswersSoundSync = true))
-        assertEquals("[\"speaker_sound\"]", serverFeaturesJson(serverFeatures(receiverAnswersSoundSync = true)))
-        assertTrue(serverFeatures(receiverAnswersSoundSync = false).isEmpty())
+        assertEquals(listOf(SERVER_FEATURE_SPEAKER_SOUND, SERVER_FEATURE_NIGHT_SOUND), serverFeatures(receiverAnswersSoundSync = true))
+        assertEquals("[\"speaker_sound\",\"night_sound\"]", serverFeaturesJson(serverFeatures(receiverAnswersSoundSync = true)))
+        // DEB-10059 (FR-3) — Night sound is the server's alone: announced whatever the receiver can do.
+        assertEquals(listOf(SERVER_FEATURE_NIGHT_SOUND), serverFeatures(receiverAnswersSoundSync = false))
         assertEquals("[]", serverFeaturesJson(emptyList()))
         // Slice 4 (the TV's panel) is what announces it: the receiver's half shipped with slice 2.
         assertTrue(BUNDLED_RECEIVER_ANSWERS_SOUND_SYNC)

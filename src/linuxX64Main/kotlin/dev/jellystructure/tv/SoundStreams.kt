@@ -114,9 +114,12 @@ open class SoundSegments(private val make: () -> AudioRenditionJobs = { AudioRen
  */
 internal const val BUNDLED_RECEIVER_ANSWERS_SOUND_SYNC = true
 
-/** DEB-8494 (FR-12) — `/api/health`'s `features`: only what both ends can do. */
+/**
+ * DEB-8494 (FR-12) — `/api/health`'s `features`: only what both ends can do.
+ * DEB-10059 (FR-3) — and `night_sound`: this server filters a film's sound when a stream request carries the field (FR-5 to FR-8).
+ */
 internal fun serverFeatures(receiverAnswersSoundSync: Boolean = BUNDLED_RECEIVER_ANSWERS_SOUND_SYNC): List<String> =
-    if (receiverAnswersSoundSync) listOf(dev.jellystructure.shared.tv.SERVER_FEATURE_SPEAKER_SOUND) else emptyList()
+    listOfNotNull(dev.jellystructure.shared.tv.SERVER_FEATURE_SPEAKER_SOUND.takeIf { receiverAnswersSoundSync }, dev.jellystructure.shared.tv.SERVER_FEATURE_NIGHT_SOUND)
 
 /** [serverFeatures] as the JSON array `/api/health` carries. */
 internal fun serverFeaturesJson(features: List<String> = serverFeatures()): String = features.joinToString(",", "[", "]") { "\"$it\"" }

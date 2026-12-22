@@ -89,4 +89,11 @@ actual object PlaybackPrefsStore {
     actual fun clearProfile(profileId: String) {
         prefs.edit().remove("global_$profileId").remove("series_$profileId").apply()
     }
+
+    // DEB-10059 (FR-2) — the device's own key in the same file: a profile's clear never touches it.
+    actual fun nightSound(): Boolean = prefs.getBoolean("night_sound", false)
+
+    actual fun setNightSound(on: Boolean) {
+        prefs.edit().putBoolean("night_sound", on).apply()
+    }
 }

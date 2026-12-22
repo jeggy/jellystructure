@@ -67,7 +67,9 @@ class AudioRenditions(
     }
 
     private class Entry(val jellyfinMasterUrl: String, val renditions: List<Rendition>, var expiresAt: Long, val filePath: String, val durationMs: Long, val ladder: LadderPlan? = null,
-                        val playSessionId: String = "", var persistedAtMs: Long = 0) {
+                        val playSessionId: String = "", var persistedAtMs: Long = 0,
+                        /** DEB-10059 (FR-7) — Night sound: every rendition is this server's filtered one; this position is the default. Null = a plain stream. */
+                        val nightDefault: Int? = null) {
         // The codec the video variant's own audio is in, read from Jellyfin's master when it is first composed.
         var codec: String = "aac"
         // R291 (FR-R291-12) — the renditions are written in the video's own container.
@@ -102,6 +104,11 @@ class AudioRenditions(
         fileTracks: List<Track>? = null,
         /** DEB-3642 (FR-2) — the file's streams that hold no packet; [audio] has already been cut by them. */
         emptyStreams: Set<Int> = emptySet(),
+        /**
+         * DEB-10059 (FR-7) — Night sound: every track is this server's filtered rendition, with a URI, one-track files too; the carried
+         * track is the default and Jellyfin's muxed audio is never heard. A night-sound stream never shares a job with a plain one.
+         */
+        nightSound: Boolean = false,
     ): String? {
         val carried = audio.indexOfFirst { it.index == carriedIndex }
         // R382 (FR-R382-2/-3) — every rendition needs its place among the file's own audio streams; no confident
@@ -115,7 +122,12 @@ class AudioRenditions(
             audio.map { a -> if (a.external) 0 to sidecars[a.index] else embeddedOrder[e++] to null }
         }
         if (withRenditions && order == null && audio.size >= 2) Logger.info("audio renditions: Jellyfin's audio tracks don't match the file's (${audio.size} vs ${fileTracks?.count { it.kind == TrackKind.AUDIO }}): none offered (R382)", "tv")
-        val renditions = if (!withRenditions || order == null || audio.size < 2 || carriedIndex == null || durationMs <= 0 || carried < 0) emptyList()
+        val night = nightSound && withRenditions && order != null && audio.isNotEmpty() && durationMs > 0
+        val nightDefault = if (!night) null else carried.takeIf { it >= 0 } ?: audio.indexOfFirst { it.isDefault }.coerceAtLeast(0)
+        val renditions = if (night) audio.mapIndexed { pos, a ->
+            Rendition(pos, a.index, a.label, a.language, "audio/$pos/main.m3u8", a.channels, order!![pos].first, order[pos].second)
+        }
+        else if (!withRenditions || order == null || audio.size < 2 || carriedIndex == null || durationMs <= 0 || carried < 0) emptyList()
         else audio.mapIndexed { pos, a ->
             Rendition(pos, a.index, a.label, a.language, if (pos == carried) null else "audio/$pos/main.m3u8", a.channels, order[pos].first, order[pos].second)
         }
@@ -124,7 +136,7 @@ class AudioRenditions(
         mutex.withLock {
             val now = clock()
             entries.entries.removeAll { it.value.expiresAt < now }
-            val e = Entry(jellyfinMasterUrl, renditions, expiresAt, filePath, durationMs, ladder, jellyfinPlaySessionId)
+            val e = Entry(jellyfinMasterUrl, renditions, expiresAt, filePath, durationMs, ladder, jellyfinPlaySessionId, nightDefault = nightDefault)
             entries[id] = e
             streamsByPlay[jellyfinPlaySessionId] = ((streamsByPlay[jellyfinPlaySessionId] ?: emptyList()) + id).distinct()
             persist(id, e, now)
@@ -138,7 +150,7 @@ class AudioRenditions(
         e.ladder?.let { return ladderMaster(id, e, it) }
         val jellyfin = fetchPlaylist(e.jellyfinMasterUrl) ?: return null
         setCodec(id, e, renditionAudioCodec(jellyfin))
-        return composeMaster(jellyfin, variantBaseOf(e.jellyfinMasterUrl), e.renditions)
+        return composeMaster(jellyfin, variantBaseOf(e.jellyfinMasterUrl), e.renditions, e.nightDefault)
     }
 
     /** One rendition's playlist: the whole file in 3 s segments; null for an unknown id or the carried track. */
@@ -152,7 +164,7 @@ class AudioRenditions(
     suspend fun init(id: String, position: Int): ByteArray? {
         val e = entry(id)?.takeIf { it.fmp4 } ?: return null
         val r = e.renditions.getOrNull(position)?.takeIf { it.uri != null } ?: return null
-        return jobs.init("$id:$position", RenditionSource(r.sourcePath ?: e.filePath, r.audioOrder, r.channels, e.durationMs, fmp4 = true), e.codec)
+        return jobs.init(jobKey(id, position, e), RenditionSource(r.sourcePath ?: e.filePath, r.audioOrder, r.channels, e.durationMs, fmp4 = true, nightSound = e.nightDefault != null), e.codec)
     }
 
     /**
@@ -165,6 +177,9 @@ class AudioRenditions(
         return segment == null || (segment >= 0 && segment * RENDITION_SEGMENT_MS < e.durationMs)
     }
 
+    /** DEB-10059 (FR-7) — whether [id]'s renditions are Night sound's filtered ones. */
+    suspend fun isNightSound(id: String): Boolean = mutex.withLock { entries[id]?.nightDefault != null }
+
     /** Whether [id]'s renditions are fMP4 (null: unknown id). */
     suspend fun isFmp4(id: String): Boolean? = entry(id)?.fmp4
 
@@ -173,8 +188,11 @@ class AudioRenditions(
         val e = entry(id) ?: return null
         val r = e.renditions.getOrNull(position)?.takeIf { it.uri != null } ?: return null
         if (segment < 0 || segment * RENDITION_SEGMENT_MS >= e.durationMs) return null
-        return jobs.segment("$id:$position", RenditionSource(r.sourcePath ?: e.filePath, r.audioOrder, r.channels, e.durationMs, e.fmp4), e.codec, segment)
+        return jobs.segment(jobKey(id, position, e), RenditionSource(r.sourcePath ?: e.filePath, r.audioOrder, r.channels, e.durationMs, e.fmp4, nightSound = e.nightDefault != null), e.codec, segment)
     }
+
+    /** DEB-10059 (FR-7) — a night-sound rendition's job is its own: a key no plain job of the same track has (and so its own segments). */
+    private fun jobKey(id: String, position: Int, e: Entry): String = if (e.nightDefault != null) "$id:$position:night" else "$id:$position"
 
     /**
      * 308 (FR-308-1) — the ladder master: the top variant is Jellyfin's negotiated transcode at the ladder's top
@@ -206,7 +224,7 @@ class AudioRenditions(
         }
         val top = l.topMaster ?: return null
         setCodec(id, e, renditionAudioCodec(top))
-        return composeLadderMaster(top, variantBaseOf(e.jellyfinMasterUrl), variants, e.renditions)
+        return composeLadderMaster(top, variantBaseOf(e.jellyfinMasterUrl), variants, e.renditions, e.nightDefault)
     }
 
     /**
@@ -254,7 +272,7 @@ class AudioRenditions(
 
     @Serializable
     private class StoredAudio(val playSessionId: String, val jellyfinMasterUrl: String, val renditions: List<Rendition>, val filePath: String, val durationMs: Long,
-                              val ladder: StoredLadder? = null, val codec: String = "aac")
+                              val ladder: StoredLadder? = null, val codec: String = "aac", val nightDefault: Int? = null)
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -263,7 +281,7 @@ class AudioRenditions(
         val store = plans ?: return
         e.persistedAtMs = now
         val ladder = e.ladder?.let { StoredLadder(it.template, it.jellyfinPlaySessionId, it.topBps, it.ceilingBps, it.budgetBps, it.composed?.size ?: it.variantCount) }
-        val payload = runCatching { json.encodeToString(StoredAudio.serializer(), StoredAudio(e.playSessionId, e.jellyfinMasterUrl, e.renditions, e.filePath, e.durationMs, ladder, e.codec)) }.getOrNull() ?: return
+        val payload = runCatching { json.encodeToString(StoredAudio.serializer(), StoredAudio(e.playSessionId, e.jellyfinMasterUrl, e.renditions, e.filePath, e.durationMs, ladder, e.codec, e.nightDefault)) }.getOrNull() ?: return
         store.put(id, KIND, e.playSessionId, payload, e.expiresAt, now)
     }
 
@@ -273,7 +291,7 @@ class AudioRenditions(
         if (row.expiresAt < now) return null
         val st = runCatching { json.decodeFromString(StoredAudio.serializer(), row.payload) }.getOrNull() ?: return null
         val ladder = st.ladder?.let { LadderPlan(it.template, it.playSessionId, it.topBps, it.ceilingBps, it.budgetBps).also { l -> l.variantCount = it.variantCount } }
-        val e = Entry(st.jellyfinMasterUrl, st.renditions, row.expiresAt, st.filePath, st.durationMs, ladder, st.playSessionId).also { it.codec = st.codec }
+        val e = Entry(st.jellyfinMasterUrl, st.renditions, row.expiresAt, st.filePath, st.durationMs, ladder, st.playSessionId, nightDefault = st.nightDefault).also { it.codec = st.codec }
         entries[id] = e
         streamsByPlay[st.playSessionId] = ((streamsByPlay[st.playSessionId] ?: emptyList()) + id).distinct()
         Logger.info("audio renditions: stream $id restored from the store (DEB-3100 FR-2)", "tv")
@@ -306,14 +324,14 @@ internal fun variantBaseOf(masterUrl: String): String = masterUrl.substringBefor
  * TrackGroup with MIME type audio/ac3"*. Starts whose carried track Jellyfin re-encodes (TrueHD, DTS →
  * `mp4a`) had worked only because they happened to agree.
  */
-internal fun composeMaster(jellyfinMaster: String, variantBase: String, renditions: List<AudioRenditions.Rendition>): String {
+internal fun composeMaster(jellyfinMaster: String, variantBase: String, renditions: List<AudioRenditions.Rendition>, nightDefault: Int? = null): String {
     fun abs(uri: String) = absoluteUri(uri, variantBase)
     val out = StringBuilder("#EXTM3U\n")
-    appendRenditions(out, renditions)
+    appendRenditions(out, renditions, nightDefault)
     for (line in jellyfinMaster.lines()) {
         when {
             line.isBlank() || line == "#EXTM3U" -> continue
-            line.startsWith("#EXT-X-STREAM-INF:") -> out.append(line).append(if (line.contains("AUDIO=")) "" else ",AUDIO=\"aud\"").append('\n')
+            line.startsWith("#EXT-X-STREAM-INF:") -> out.append(nightStreamInf(line, nightDefault)).append(if (line.contains("AUDIO=")) "" else ",AUDIO=\"aud\"").append('\n')
             line.startsWith("#") -> out.append(Regex("URI=\"([^\"]+)\"").replace(line) { m -> "URI=\"${abs(m.groupValues[1])}\"" }).append('\n')
             else -> out.append(abs(line)).append('\n')
         }
@@ -324,14 +342,37 @@ internal fun composeMaster(jellyfinMaster: String, variantBase: String, renditio
 private fun absoluteUri(uri: String, base: String) = if (uri.startsWith("http://") || uri.startsWith("https://")) uri else base + uri.removePrefix("/")
 private fun quoted(s: String) = s.replace('"', '\'').replace('\n', ' ').replace('\r', ' ')
 
-/** R291 — one `EXT-X-MEDIA` per audio track, the carried one (no URI) the only DEFAULT; see [composeMaster]. */
-private fun appendRenditions(out: StringBuilder, renditions: List<AudioRenditions.Rendition>) {
+/**
+ * R291 — one `EXT-X-MEDIA` per audio track, the carried one (no URI) the only DEFAULT; see [composeMaster].
+ * DEB-10059 (FR-7) — with [nightDefault], every track has a URI (this server's filtered rendition, stereo) and that position is the DEFAULT.
+ */
+private fun appendRenditions(out: StringBuilder, renditions: List<AudioRenditions.Rendition>, nightDefault: Int? = null) {
     for (r in renditions) {
         out.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"").append(quoted("a${r.position} ${r.label ?: r.language ?: ""}".trim())).append('"')
         r.language?.takeIf { it.isNotBlank() }?.let { out.append(",LANGUAGE=\"").append(quoted(it)).append('"') }
-        if (r.uri == null) out.append(",DEFAULT=YES,AUTOSELECT=YES")
+        if (nightDefault != null) {
+            out.append(if (r.position == nightDefault) ",DEFAULT=YES,AUTOSELECT=YES" else ",DEFAULT=NO,AUTOSELECT=NO")
+            out.append(",CHANNELS=\"2\"")
+            r.uri?.let { out.append(",URI=\"").append(quoted(it)).append('"') }
+        }
+        else if (r.uri == null) out.append(",DEFAULT=YES,AUTOSELECT=YES")
         else out.append(",DEFAULT=NO,AUTOSELECT=NO,URI=\"").append(quoted(r.uri)).append('"')
         out.append('\n')
+    }
+}
+
+/**
+ * DEB-10059 (FR-7) — on a night-sound master every rendition is AAC, so the variant's `CODECS` names AAC for its audio whatever Jellyfin
+ * muxed: a player takes a rendition's format from the variant (R291, the AC-3 bind failure on the Stue TV), and with every rendition carrying
+ * a URI the muxed audio is never one it plays. A plain master's line is untouched.
+ */
+internal fun nightStreamInf(line: String, nightDefault: Int?): String {
+    if (nightDefault == null) return line
+    return Regex("CODECS=\"([^\"]*)\"").replace(line) { m ->
+        val parts = m.groupValues[1].split(',').map { it.trim() }
+        val audio = setOf("mp4a.40.2", "mp4a.40.5", "mp4a.40.29", "mp4a.40.34", "mp4a.6b", "mp4a", "ac-3", "ec-3", "opus", "flac", "mp3")
+        val video = parts.filter { it.lowercase() !in audio && !it.lowercase().startsWith("mp4a") }
+        "CODECS=\"" + (video + "mp4a.40.2").joinToString(",") + "\""
     }
 }
 
@@ -341,9 +382,10 @@ private fun appendRenditions(out: StringBuilder, renditions: List<AudioRendition
  * [variants]' order — each Jellyfin's own line for that variant, joined to the `aud` group when there are
  * renditions — with every URI made absolute against the base its own master was fetched from.
  */
-internal fun composeLadderMaster(topMaster: String, topBase: String, variants: List<Pair<MasterVariant, String>>, renditions: List<AudioRenditions.Rendition>): String {
+internal fun composeLadderMaster(topMaster: String, topBase: String, variants: List<Pair<MasterVariant, String>>, renditions: List<AudioRenditions.Rendition>,
+                                  nightDefault: Int? = null): String {
     val out = StringBuilder("#EXTM3U\n")
-    appendRenditions(out, renditions)
+    appendRenditions(out, renditions, nightDefault)
     for (line in topMaster.lines()) {
         when {
             line.isBlank() || line == "#EXTM3U" || line.startsWith("#EXT-X-STREAM-INF:") || !line.startsWith("#") -> continue
@@ -351,7 +393,7 @@ internal fun composeLadderMaster(topMaster: String, topBase: String, variants: L
         }
     }
     for ((v, base) in variants) {
-        out.append(v.streamInf)
+        out.append(nightStreamInf(v.streamInf, nightDefault))
         if (renditions.isNotEmpty() && !v.streamInf.contains("AUDIO=")) out.append(",AUDIO=\"aud\"")
         out.append('\n').append(absoluteUri(v.uri, base)).append('\n')
     }

@@ -360,6 +360,9 @@ data class PreparedStream(
 data class PreparePlaybackRequest(
     @SerialName("item_id") val itemId: String,
     val capabilities: ClientCapabilities,
+    /** DEB-10059 (FR-3) — Night sound: the TV's switch at the moment of this request (voices up, loud moments down). Absent (every other
+     *  client, and an app before the switch) is off, and the stream is today's; an older server ignores it. Additive. */
+    @SerialName("night_sound") val nightSound: Boolean = false,
 )
 
 /**
@@ -376,6 +379,9 @@ data class PrewarmRequest(
     @SerialName("audio_language") val audioLanguage: String? = null,
     @SerialName("audio_variant") val audioVariant: String? = null,
     @SerialName("cast_device_id") val castDeviceId: String? = null,
+    /** DEB-10059 (FR-3) — Night sound: the TV's switch at the moment of this request (voices up, loud moments down). Absent (every other
+     *  client, and an app before the switch) is off, and the stream is today's; an older server ignores it. Additive. */
+    @SerialName("night_sound") val nightSound: Boolean = false,
 )
 
 /** 309 — what a prewarm did: `warm` (an encode is running), `direct` (the file plays untouched; nothing to warm) or
@@ -541,6 +547,9 @@ data class StreamTicket(
     /** DEB-5849 (FR-1) — the pictures a scrub can show: where the sheets are and how they are cut. Null when the title has none
      *  (and from an older server); a client then shows the time only. Additive: an older client ignores the key. */
     @SerialName("scrub_previews") val scrubPreviews: ScrubPreviews? = null,
+    /** DEB-10059 (FR-3, FR-5) — this stream's sound carries Night sound's filter. False when it was not asked for, or could not be
+     *  given (FR-10: the TV then says so), and from an older server. An older client ignores the key. Additive. */
+    @SerialName("night_sound") val nightSound: Boolean = false,
 )
 
 /**
@@ -1847,6 +1856,9 @@ data class PlaybackStartRequest(
      *  restores the position the episode had before, so a shuffled play leaves no resume point. Not
      *  music's `shuffle` (286), which reorders a queue. Additive; an older server ignores it. */
     val shuffle: Boolean = false,
+    /** DEB-10059 (FR-3) — Night sound: the TV's switch at the moment of this request (voices up, loud moments down). Absent (every other
+     *  client, and an app before the switch) is off, and the stream is today's; an older server ignores it. Additive. */
+    @SerialName("night_sound") val nightSound: Boolean = false,
 )
 
 @Serializable
@@ -1920,6 +1932,9 @@ data class PlaybackRestreamRequest(
      *  with the ladder's ticket starting at H; the player keeps its direct stream until H. Null = a restream at [positionMs] at
      *  once. A server from before the field ignores it (and the ticket then starts at [positionMs]). */
     @SerialName("handover_at_ms") val handoverAtMs: Long? = null,
+    /** DEB-10059 (FR-3) — Night sound: the TV's switch at the moment of this request (voices up, loud moments down). Absent (every other
+     *  client, and an app before the switch) is off, and the stream is today's; an older server ignores it. Additive. */
+    @SerialName("night_sound") val nightSound: Boolean = false,
 )
 
 /** On-device viewer-tweakable settings (PUT /api/tv/settings). All fields optional = unchanged. */
