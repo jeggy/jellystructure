@@ -63,3 +63,35 @@ lands on the first tile of the first row.
 
 Between two of those rows Up and Down are unchanged: a row not entered before is entered at the tile nearest across,
 so walking down a column of days stays in the column, as it does on Home.
+
+## Amendment 2026-12-22 (DEB-9984): a visit lasts through a page opened from it
+
+The device retest (DEB-9942, step 4, emulated TV, debug build `1.83-176-gc99461e23`) walked a series page to the third
+related title, went Up to a face, opened that person and came Back. The ring was on the face, as FR-2 says. Down from
+it landed on the first related title, not the third.
+
+FR-1 and FR-2 read both ways here. FR-1 counts "since the page was drawn", and the app draws the page again on Back:
+only the top page is kept. FR-2 says "on this visit". The visit is what was meant. A viewer who opens a person and
+comes Back has not left the page.
+
+### FR-4 — Opening something from a film or series page and coming Back is the same visit
+
+A visit to a film page or a series page starts when the page is opened and ends when the viewer leaves it with Back.
+A person, a related title, a genre or the player opened from the page, and Back from it, is the same visit.
+
+So after such a return FR-2 still holds for the cast row and the related row. A row that held the highlight before
+the page was left is entered by Up or Down at the tile that was left, and it is scrolled as it was left. A row the
+highlight was never in is entered at its first tile (FR-1).
+
+In FR-1, "since the page was drawn" is replaced by "on this visit".
+
+When the tile that was left is no longer in the row on the return (the related titles can change between two loads),
+the row is entered at its first tile and starts at its beginning.
+
+Unchanged: where Back itself lands (DEB-5839 FR-1, R350), the episode rail, and the rows of Coming Soon and the
+Request tab.
+
+**Tests.** `RowFirstTileEntryTest` leaves the film page and the series page by OK on a face and builds the page again
+on the same store, as the app does on Back. It then presses Down, for a title on the row's first screen and for one
+the row had to scroll to. It also checks that a page left with Back and opened again enters both rows at the first
+tile. On a TV the walk is the QA row's.
