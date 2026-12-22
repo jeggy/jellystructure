@@ -126,6 +126,17 @@ class AudioRenditionsTest {
         assertTrue(AudioRenditionJobs.RESUME_AHEAD < AudioRenditionJobs.PAUSE_AHEAD)
     }
 
+    @Test
+    fun `a seek back to a segment the job already dropped starts a new job - DEB-10088`() {
+        // A job from 0 that has served 20..30 has deleted 0..10: segment 6 will never appear in it.
+        assertTrue(jobReaches(stopped = false, floor = 11, highest = 39, exited = false, k = 11))
+        assertFalse(jobReaches(stopped = false, floor = 11, highest = 39, exited = false, k = 6))
+        assertTrue(jobReaches(stopped = false, floor = 0, highest = 21, exited = false, k = 26), "forward within the reach: the job goes on")
+        assertFalse(jobReaches(stopped = false, floor = 0, highest = 21, exited = false, k = 32))
+        assertFalse(jobReaches(stopped = false, floor = 0, highest = 39, exited = true, k = 40), "an exited job makes nothing more")
+        assertFalse(jobReaches(stopped = true, floor = 0, highest = 21, exited = false, k = 5))
+    }
+
     // R382 — ffmpeg is given the track's place among the file's own audio streams, never Jellyfin's number.
     private fun ft(index: Int, kind: dev.jellystructure.model.TrackKind, codec: String, lang: String?) =
         dev.jellystructure.model.Track(index, "$index", kind, codec, lang, null, false, false)

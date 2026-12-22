@@ -115,6 +115,21 @@ class SoundStreamsTest {
         assertEquals(listOf("$a:sound"), fake.stopped)
     }
 
+    @Test fun `a restream hands the sound to the new play session and the old one's release leaves it playing - DEB-10088`() = runBlocking {
+        val a = streams.register(source, "ps-old", expiresAt = 1_000_000)
+        val other = streams.register(source, "ps-other", expiresAt = 1_000_000)
+        streams.adopt("ps-old", "ps-new")
+        streams.stopFor("ps-old")   // the superseded stream is released behind the new one
+        assertNotNull(streams.playlist(a), "the speaker is still playing it")
+        assertTrue(fake.stopped.isEmpty())
+        streams.stopFor("ps-new")   // the viewer's own stop of the play that went on
+        assertNull(streams.playlist(a))
+        assertNotNull(streams.playlist(other), "another play's sound is not touched")
+        streams.adopt("", "ps-x"); streams.adopt("ps-other", "ps-other"); streams.adopt("ps-other", "")
+        streams.stopFor("ps-other")
+        assertNull(streams.playlist(other))
+    }
+
     // ── FR-11 — the session's `sound` ──────────────────────────────────────────
 
     @Test fun `sound round-trips on the report and on the view and an old reader ignores it`() {

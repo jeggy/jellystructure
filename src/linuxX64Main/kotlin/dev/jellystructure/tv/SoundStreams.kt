@@ -25,7 +25,7 @@ class SoundStreams(
     @Serializable
     internal data class Source(val path: String, val audioOrder: Int, val channels: Int?, val durationMs: Long)
 
-    private class Entry(val source: Source, var expiresAt: Long, var persistedAtMs: Long, val playSessionId: String)
+    private class Entry(val source: Source, var expiresAt: Long, var persistedAtMs: Long, var playSessionId: String)
 
     private val mutex = Mutex()
     private val entries = mutableMapOf<String, Entry>()
@@ -69,6 +69,21 @@ class SoundStreams(
     suspend fun worthRetry(id: String, segment: Int): Boolean {
         val e = entry(id) ?: return false
         return segment >= 0 && segment * RENDITION_SEGMENT_MS < e.source.durationMs
+    }
+
+    /**
+     * DEB-10088 — a restream, a start over the same item or an un-burn replaced the play session [from] with [to], and the play goes on: its
+     * sound streams follow it. Left under [from], they ended when [from] was released behind the new stream, with the speaker still playing
+     * them (the segment 404, the receiver's ERROR, the TV's FINISHED at an arbitrary place in the film). They now end with [to]'s own stop.
+     */
+    suspend fun adopt(from: String, to: String) {
+        if (from.isEmpty() || to.isEmpty() || from == to) return
+        mutex.withLock {
+            val now = clock()
+            entries.values.filter { it.playSessionId == from }.forEach { it.playSessionId = to }
+            // Rows the process has not read since a restart live in the store only: they move too.
+            plans?.forPlay(from, KIND)?.forEach { plans.put(it.id, KIND, to, it.payload, it.expiresAt, now) }
+        }
     }
 
     /** The play ended: every sound stream of [playSessionId] goes, with its jobs. */

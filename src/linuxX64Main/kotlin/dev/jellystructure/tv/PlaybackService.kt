@@ -2291,6 +2291,8 @@ class PlaybackService(
      */
     private suspend fun deferSupersededRelease(device: DeviceData, jellyfinId: String, old: String?, replacement: String?, why: String) {
         if (old == null) { releaseEncodesOnly(device, jellyfinId, null, why); return }
+        // DEB-10088 — the play goes on under [replacement]: a speaker's sound for it must not end with the stream that is being replaced.
+        if (replacement != null) sounds.adopt(old, replacement)
         val key = replacement ?: "none:${device.deviceId}:$jellyfinId"
         val due = nowMs() + supersedeReleaseDelayMs
         pendingMutex.withLock {

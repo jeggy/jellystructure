@@ -140,6 +140,8 @@ class AudioRenditionJobs(private val root: String = "/tmp/js-renditions") {
         @Volatile var stopped = false
         @Volatile var paused = false
         @Volatile var highest = startSegment - 1
+        /** DEB-10088 — the lowest segment this job still holds: those behind a request by [DROP_BEHIND] are deleted as the player passes. */
+        @Volatile var floor = startSegment
         @Volatile var lastRequest = startSegment
         @Volatile var lastRequestAtMs = nowMs()
         @Volatile var requests = 0
@@ -184,7 +186,10 @@ class AudioRenditionJobs(private val root: String = "/tmp/js-renditions") {
         val deadline = nowMs() + SEGMENT_WAIT_MS
         while (nowMs() < deadline) {
             if (access(file, F_OK) == 0) {
-                if (k - DROP_BEHIND >= job.startSegment) unlink("${job.dir}/s${k - DROP_BEHIND}.${job.ext}")
+                if (k - DROP_BEHIND >= job.startSegment) {
+                    unlink("${job.dir}/s${k - DROP_BEHIND}.${job.ext}")
+                    job.floor = maxOf(job.floor, k - DROP_BEHIND + 1)
+                }
                 return runCatching { FileIo.readBytes(Path(file)) }.getOrNull()?.let { served(job, it) }
             }
             if (job.exited || job.stopped) return if (access(file, F_OK) == 0) runCatching { FileIo.readBytes(Path(file)) }.getOrNull()?.let { served(job, it) } else null
@@ -233,7 +238,7 @@ class AudioRenditionJobs(private val root: String = "/tmp/js-renditions") {
         gone.forEach { stop(it, "playback stopped") }
     }
 
-    private fun Job.reaches(k: Int): Boolean = !stopped && k >= startSegment && k <= highest + REACH_AHEAD && !(exited && k > highest)
+    private fun Job.reaches(k: Int): Boolean = jobReaches(stopped, floor, highest, exited, k)
 
     private fun refresh(j: Job) { while (access("${j.dir}/s${j.highest + 1}.${j.ext}", F_OK) == 0) j.highest++ }
 
@@ -308,6 +313,14 @@ class AudioRenditionJobs(private val root: String = "/tmp/js-renditions") {
  *  an interleaved file is read with the video around it (80 Mbps here), so this is disk, not just CPU. */
 internal fun renditionPauseAhead(requestsServed: Int): Int =
     if (requestsServed < 2) AudioRenditionJobs.WARM_AHEAD else AudioRenditionJobs.PAUSE_AHEAD
+
+/**
+ * Whether a running job can make segment [k] soon: not stopped, not behind what it has already deleted ([floor]: DEB-10088 — a seek back
+ * to a segment the job passed and dropped waited [AudioRenditionJobs.SEGMENT_WAIT_MS] for a file that was never coming), and not further
+ * past what exists than a request may wait for (or at all, once the job has exited).
+ */
+internal fun jobReaches(stopped: Boolean, floor: Int, highest: Int, exited: Boolean, k: Int): Boolean =
+    !stopped && k >= floor && k <= highest + AudioRenditionJobs.REACH_AHEAD && !(exited && k > highest)
 
 /** R291 (FR-R291-12) — the media timescale (units per second) of an fMP4 init segment's first track, from its `mdhd`. */
 internal fun mdhdTimescale(init: ByteArray): Long? {
