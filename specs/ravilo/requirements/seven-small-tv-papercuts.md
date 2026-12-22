@@ -209,3 +209,95 @@ layout:
 FR-11: `components/ContentRow.kt` only. The row's own inline reveal gives way to the shared gutter rule
 (`rememberGutterBringIntoViewSpec(raviloHPad)`, `focus/BringIntoView.kt`), and the test above is added. No file is
 shared with pieces 1 to 5.
+
+## Amendment 2026-12-22 — What the player draws over the picture stays inside the TV's safe area (FR-12, FR-13)
+
+> DEB-9892, measured on `lab-tv` and the Stue TV in the DEB-9829 sweep. FR-7 and FR-8 name sign-in, Apps, the guide,
+> the empty state and the profile picker. Neither names the player, so this adds to both. The numbers below are in dp
+> from the screen's edge on a 960 × 540 dp set.
+
+Checked against `582f73845`: the film player's bottom band ends 16 dp above the screen's edge
+(`PlayerScreen.kt:1269`), so the control row, or the *Episodes* pill under it, sits at 16 dp. The Up Next card is
+28 dp from the right and 24 dp from the bottom (`:2457`). In the live player the *LIVE* badge is 20 dp from the top
+and the left (`LiveTvPlayerScreen.kt:400`), and the channel banner's content is 28 dp from the sides and 18 dp from
+the bottom (`:482`). A set that overscans cuts these. The radio layout scales its design's 1920 × 1080 px to the
+screen, so its key hint is 18 px of 1080, which is 9 sp on the set, 21 dp above the bottom
+(`RadioNowPlaying.kt:118-119`). The burn-in orbit then moves it down by up to 18 dp, to 3 dp.
+
+### FR-12 — The player's overlays sit inside the TV's safe area
+
+**The rule.** In the TV layout, everything the film player, the live player and the radio layout draw over the picture
+for the viewer to read or press is at least **48 dp** from the left and right edges (`RaviloDimens.screenPadH`) and at
+least **27 dp** from the top and bottom edges (new `RaviloDimens.tvSafeV`). That is 5 % of the screen on each side, the
+part a set that overscans may cut. A scrim, a gradient and a panel's own background may still run to the edge.
+
+| What | Edge | Today | After |
+|---|---|---|---|
+| Film player's bottom band: title, seek bar, control row, *Episodes* pill | bottom | 16 dp | 27 dp |
+| Film player's top bar: Back and the title's logo or name | top | Back at 17 dp, the logo from 13 dp | Back at 31 dp, the logo from 27 dp |
+| Skip Intro pill | right | 28 dp | 48 dp |
+| Up Next card, in all of its modes | right, bottom | 28 dp, 24 dp | 48 dp, 27 dp |
+| Live player's *LIVE* badge | left, top | 20 dp, 20 dp | 48 dp, 27 dp |
+| Live player's channel banner: logo, texts and progress line | left and right, bottom | 28 dp, 18 dp | 48 dp, 27 dp |
+| Live player's typed channel number | top | 20 dp | 27 dp |
+| Live player's zap banner | right, top | 20 dp, 20 dp | 48 dp, 27 dp |
+| Live player's Now/Next panel: heading and rows | right, top, bottom | 20 dp each | 48 dp, 27 dp, 27 dp |
+| Radio layout's key hint | bottom | 21 dp at rest, 3 dp at the orbit's lowest step | 27 dp or more at every step of the orbit |
+
+- **The bottom band is 11 dp taller.** The Skip Intro pill rises by the same 11 dp (160 → 171 dp from the bottom), so
+  it keeps the space it has above the band. Subtitles already sit above the band's measured height (R251 FR-R251-4)
+  and follow it.
+- **The Now/Next panel** is 448 dp wide in the TV layout, 28 dp more than today, so its rows keep their width. Its
+  background still reaches the top, right and bottom edges.
+- **The radio key hint** rests 27 dp plus the orbit's lowest step above the bottom, which is 45 dp on a 540 dp set.
+  It still moves with the block (DEB-2628 FR-8). Where the orbit is not run it rests at 27 dp or where the design puts
+  it, whichever is higher.
+- **The radio block and the hint never touch.** The block stays centred. If that would leave less than 12 dp between
+  the block and the hint, the block sits 12 dp above the hint instead. That happens when a stopped station has a
+  two-line programme and a *Next* line.
+- **Already inside, and unchanged:** the bottom band's and the top bar's 48 dp sides, the Audio & Subtitles panel
+  (48 dp, 36 dp), the episode rail (48 dp, 40 dp) and everything the player centres: the loading states, the error
+  page and the radio block's sides.
+- **Phone and computer:** every value stays as it is today. A browser window that draws the TV layout follows the TV
+  values.
+
+### FR-13 — The player's hints are 12 sp on the TV
+
+In the TV layout these lines are no smaller than **12 sp**. Weight and colour are unchanged, and each stays one line.
+
+| Where | Text | Today |
+|---|---|---|
+| `RadioNowPlaying.kt` | the key hint at the foot (`radio.key_hint`) | 9 sp on a 540 dp set |
+| `RadioNowPlaying.kt` | *Press play to tune in again* on a stopped station (`radio.tune_in_again`) | 9 sp on a 540 dp set |
+| `LiveTvPlayerScreen.kt` | the hint under a typed channel number (`livetv.enter_channel`) | 11 sp |
+| `LiveTvPlayerScreen.kt` | the *Next* line of a Now/Next panel row | 11 sp |
+
+The two radio lines are the larger of 12 sp and the design's scaled size, so a bigger screen keeps the design's
+proportion. The radio layout's other lines keep the sizes its design gives them (the owner's pick on DEB-2628): the
+*RADIO* label, the *LIVE* chip, the bar's two times and the *Next* line.
+
+### Acceptance (FR-12, FR-13)
+
+13. Desktop tests draw each overlay in the TV layout at 960 × 540 dp (new `PlayerTvSafeAreaTest`,
+    `:ravilo-ui:desktopTest`):
+    - The film player's chrome for an episode: the *Episodes* pill's bottom is at 513 dp or above, the control row's
+      buttons are above it, Back's top is at 27 dp or below, and each is between 48 dp and 912 dp across.
+    - The Up Next card's right edge is at 912 dp and its bottom at 513 dp.
+    - The *LIVE* badge is at 48 dp and 27 dp, the typed number's box at 27 dp, and the zap banner ends at 912 dp, 27 dp
+      down. The channel banner's texts start at 48 dp or more and its progress line ends at 912 dp and 513 dp. The
+      Now/Next panel's heading is 27 dp from the top, its rows end 48 dp from the right and are as wide as on a
+      computer.
+    - With the orbit run, the radio key hint rests with its bottom at 495 dp: 27 dp and the orbit's lowest step, 18 dp,
+      above the edge. With no orbit it rests at 513 dp. It is set at 12 sp. A stopped station with a two-line
+      programme and a *Next* line keeps 12 dp between the block and the hint.
+    - The same overlays in the computer's layout keep today's numbers.
+14. **On a TV:** `lab-tv`, then the Stue TV. In the UI dump the control row and the *Episodes* pill of an episode, the
+    Up Next card, the *LIVE* badge, the channel banner, the zap banner and the Now/Next panel's rows are 48 dp or
+    more from the sides and 27 dp or more from the top and bottom. On a radio station the key hint reads at viewing
+    distance and is 27 dp or more above the bottom.
+
+### Build piece 7
+
+FR-12 and FR-13: `PlayerScreen.kt`, `LiveTvPlayerScreen.kt`, `RadioNowPlaying.kt`, `RadioPlayback.kt` (the orbit's
+lowest step) and `theme/Dimens.kt` (`tvSafeV`). No file is shared with pieces 1 to 6. Each value is chosen by
+`LocalLayoutFamily`, as FR-7's are.
