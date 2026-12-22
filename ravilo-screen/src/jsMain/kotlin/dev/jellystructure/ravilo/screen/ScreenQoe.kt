@@ -52,7 +52,7 @@ internal fun playErrorCode(detail: String?): String {
     return if (PLAY_ERROR_CODE.matches(code)) code else "unknown"
 }
 
-/** DEB-9201 (FR-4) — the error that ended an item: its [code] (already [playErrorCode]d), whether FR-63's restream was tried, and the position. */
+/** DEB-9201 (FR-4) — the error that ended an item: its [code] (already [playErrorCode]d), whether the stream was asked for again because of it (FR-63's restream, or FR-44's second ask — DEB-10001), and the position. */
 internal class PlayError(val code: String, val recoveryTried: Boolean, val positionMs: Long)
 
 /**
@@ -157,6 +157,9 @@ internal class ScreenQoe(
 
     /** DEB-5503 (FR-44) — this load has shown its first frame: what waits for it (a direct play's sidecar subtitle) may go. */
     val firstFrameShown: Boolean get() = firstFrameAtMs >= 0
+
+    /** DEB-10001 (FR-33, FR-63) — the item has shown a picture, in this load or one before a restream: an error from here on is not a failed start. */
+    val itemFirstFrameShown: Boolean get() = firstFrameMs != null
 
     /** A new item: every count starts from zero. Call as the stream is opened. */
     fun beginItem(itemId: String, startVariantBps: Long?, directPlay: Boolean, linkKind: String, streamBps: Long? = null) {

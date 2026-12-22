@@ -33,6 +33,9 @@ export function fakeAvPlayInitScript() {
   // DEB-5503 (FR-44) — the tracks `getTotalTrackInfo()` lists: `setAudioTracks(n)` is a file with n audio tracks (indexed per type, as the
   // ticket's container order is), the default being none; a test that sets another count is a file the player lists differently.
   let audioTracks = 0;
+  // DEB-10001 — a stream that opened and says PLAYING, has shown no picture and reads 40 ms whatever it was seeked to: a reopened stream
+  // dying before its seek lands, as QA saw it on the lab set (DEB-9991). `stuckOpens = n` makes the next n streams opened that stream.
+  let stuck = false;
   (window as any).__avplay = {
     setAudioTracks(n: number) { audioTracks = n; },
     bufferStart() { buffering = true; listener.onbufferingstart?.(); },
@@ -55,6 +58,7 @@ export function fakeAvPlayInitScript() {
     failPrepareTimesWith: "Unknown error" as string,
     // DEB-5503 (FR-44) — the next n `open()` calls throw PLAYER_ERROR_INVALID_OPERATION, as AVPlay did after a throwing setSelectTrack (QA DEB-5918).
     failOpenTimes: 0,
+    stuckOpens: 0,
   };
   (window as any).webapis = {
     avplay: {
@@ -70,6 +74,8 @@ export function fakeAvPlayInitScript() {
           throw e;
         }
         state = "IDLE";
+        stuck = fakeAv.stuckOpens > 0;
+        if (stuck) fakeAv.stuckOpens--;
       },
       setDisplayRect(...args: number[]) {
         (window as any).__avplayCalls.push(["setDisplayRect", ...args]);
@@ -92,7 +98,7 @@ export function fakeAvPlayInitScript() {
         (window as any).__avplayCalls.push(["play"]);
         state = "PLAYING";
         if (!ticking) ticking = setInterval(() => {
-          if (buffering || held) return;
+          if (buffering || held || stuck) return;
           posMs += Math.round(250 * rate);
           listener.oncurrentplaytime?.(posMs);
         }, 250);
@@ -119,9 +125,10 @@ export function fakeAvPlayInitScript() {
         posMs = 0;
         buffering = false;
         held = false;
+        stuck = false;
       },
       getState() { return state; },
-      getCurrentTime() { return Date.now() - seekedAt < zeroAfterSeekMs ? 0 : posMs; },
+      getCurrentTime() { return stuck ? 40 : Date.now() - seekedAt < zeroAfterSeekMs ? 0 : posMs; },
       getDuration() { return durationMs; },
       getTotalTrackInfo() {
         return [{ index: 0, type: "VIDEO", extra_info: "{}" }, ...Array.from({ length: audioTracks }, (_, i) => ({ index: i, type: "AUDIO", extra_info: "{}" }))];

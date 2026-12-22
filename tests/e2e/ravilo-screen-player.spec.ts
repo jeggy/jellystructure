@@ -764,7 +764,7 @@ test.describe("DEB-5078 FR-33 — a start that fails on our encoder is asked onc
 test.describe("DEB-5685 FR-63 — a play that loses the network picks up where it was", () => {
   const API = "http://app:9505";
 
-  type Seen = { starts: any[]; restreams: any[]; stops: any[]; qoe: any[]; order: string[] };
+  type Seen = { starts: any[]; restreams: any[]; stops: any[]; qoe: any[]; progress: any[]; order: string[] };
 
   /**
    * [qoeStatuses]: the status each successive error report (one with play_error) is answered with (the last repeats). [restreamStatuses] / [stopStatuses]: the status each successive call is answered with (the last repeats); 200 on a restream is a new ticket.
@@ -772,7 +772,7 @@ test.describe("DEB-5685 FR-63 — a play that loses the network picks up where i
    */
   async function boot(page: Page, opts: { restreamStatuses?: number[]; stopStatuses?: number[]; qoeStatuses?: number[]; encoder?: string; directPlay?: boolean } = {}): Promise<Seen> {
     const { restreamStatuses = [200], stopStatuses = [204], qoeStatuses = [204], encoder = "ours", directPlay = false } = opts;
-    const seen: Seen = { starts: [], restreams: [], stops: [], qoe: [], order: [] };
+    const seen: Seen = { starts: [], restreams: [], stops: [], qoe: [], progress: [], order: [] };
     const card = { id: "m1", kind: "MOVIE", title: "Paper Moon", year: 2024, genre: null, rating: null, poster_url: "/api/tv/image/m1-poster", backdrop_url: "/api/tv/image/m1-backdrop" };
     const detail = { card, synopsis: "x", runtime: 90, cast: [], related: [], logo_url: null };
     const feed = { heroes: [], channels: [], rows: [{ id: "new", title: "New Arrivals", kind: "NEWLY_ADDED", items: [card] }], tile_shape: "POSTER", hero_height_pct: 48, focus_detail: "none" };
@@ -814,6 +814,7 @@ test.describe("DEB-5685 FR-63 — a play that loses the network picks up where i
         const status = nth(stopStatuses, n);
         return status < 300 ? route.fulfill({ status }) : json(route, status);
       }
+      if (path === "/api/tv/playback/progress") { seen.progress.push(JSON.parse(req.postData() ?? "{}")); return route.fulfill({ status: 204 }); }
       if (path.startsWith("/api/tv/")) return route.fulfill({ status: 204 });
       return json(route, 404);
     });
@@ -990,6 +991,90 @@ test.describe("DEB-5685 FR-63 — a play that loses the network picks up where i
     await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); document.dispatchEvent(new Event("visibilitychange")); });
     await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(1);
     expect(finals(seen)[0].ended_by).toBe("hidden");
+  });
+
+  // DEB-10001 (DEB-9201 FR-4, amended) — a play that dies while its stream is being opened again: FR-32's freeze asks for the stream, and
+  // the play ends before the new stream has shown a picture.
+  /** Holds the picture until FR-32 asks for the stream again (1 s to call it a freeze, 5 s more to ask), and returns once the answer is opening. */
+  async function freezeUntilReopened(page: Page, seen: Seen) {
+    await page.evaluate(() => (window as any).__avplay.hold());
+    await expect.poll(() => seen.restreams.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);   // a reopen that fails is asked for again at once
+    expect(seen.restreams[0].position_ms, "asked at the position the picture froze at").toBeGreaterThan(1_000);
+    await expect.poll(() => opens(page).then((o: string[]) => o.length), { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+  }
+  /** The reopened stream says PLAYING, shows no picture and reads 40 ms (the fake's `stuckOpens`). */
+  async function stuckStreamPlaying(page: Page) {
+    const calls = await avplayCalls(page);
+    await waitForAvplayCall(page, "play", calls.map((c) => c[0]).lastIndexOf("open"));
+    expect(await page.evaluate(() => (window as any).webapis.avplay.getCurrentTime()), "AVPlay's own position is the new stream's first 40 ms").toBe(40);
+  }
+
+  test("DEB-10001: a reopened stream that fails to prepare twice ends with play_error_recovery_tried true, at the position it was asked for", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page);
+    await playPastFirstFrame(page);
+    await page.evaluate(() => { const av = (window as any).__avplay; av.failPrepareTimes = 2; av.failPrepareTimesWith = "PLAYER_ERROR_CONNECTION_FAILED"; });
+    await freezeUntilReopened(page, seen);
+    await expect(page.locator("#failed")).toHaveClass(/\bon\b/, { timeout: 10_000 });
+    expect(seen.restreams, "FR-32's ask, then FR-44's second one").toHaveLength(2);
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(1);
+    expect(finals(seen)[0]).toMatchObject({ ended_by: "error", play_error: "PLAYER_ERROR_CONNECTION_FAILED", play_error_recovery_tried: true, play_error_position_ms: seen.restreams[0].position_ms });
+    await expect.poll(() => seen.stops.length, { timeout: 10_000 }).toBe(1);
+    expect(seen.stops[0].position_ms, "the stop carries the position").toBe(seen.restreams[0].position_ms);
+    expect(seen.starts, "none of it is a start").toHaveLength(1);
+  });
+
+  test("DEB-10001: a direct play whose reopened stream dies before its picture reports the position it was asked for, then stops there", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page, { directPlay: true, encoder: "direct" });
+    await playPastFirstFrame(page);
+    await page.evaluate(() => { (window as any).__avplay.stuckOpens = 1; });
+    await freezeUntilReopened(page, seen);
+    await stuckStreamPlaying(page);
+    await lose(page);
+    await expect(page.locator("#failed")).toHaveClass(/\bon\b/, { timeout: 10_000 });
+    await expect.poll(() => finals(seen).length, { timeout: 10_000 }).toBe(1);
+    expect(finals(seen)[0]).toMatchObject({ ended_by: "error", play_error: "PLAYER_ERROR_CONNECTION_FAILED", play_error_recovery_tried: false, play_error_position_ms: seen.restreams[0].position_ms });
+    await expect.poll(() => seen.stops.length, { timeout: 10_000 }).toBe(1);
+    expect(seen.stops[0].position_ms, "stopped where it froze, not at the new stream's 40 ms").toBe(seen.restreams[0].position_ms);
+    expect(seen.order.lastIndexOf("qoe"), "the report goes before the stop").toBeLessThan(seen.order.indexOf("stop"));
+    expect(seen.starts, "an error after the play's first picture is not a failed start").toHaveLength(1);
+    expect(seen.restreams, "a direct play is not asked for again").toHaveLength(1);
+  });
+
+  test("DEB-10001: on our encoder the same error is FR-63's — asked again at the position, never a second start", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page);
+    await playPastFirstFrame(page);
+    await page.evaluate(() => { (window as any).__avplay.stuckOpens = 1; });
+    await freezeUntilReopened(page, seen);
+    await stuckStreamPlaying(page);
+    await lose(page);
+    await expect.poll(() => seen.restreams.length, { timeout: 10_000 }).toBe(2);
+    expect(seen.restreams[1].position_ms, "asked again where it froze").toBe(seen.restreams[0].position_ms);
+    await expect.poll(() => opens(page).then((o: string[]) => o.length), { timeout: 10_000 }).toBe(3);
+    await expect.poll(() => page.evaluate(() => (window as any).webapis.avplay.getCurrentTime()), { timeout: 10_000 }).toBeGreaterThan(seen.restreams[0].position_ms);
+    await expect(page.locator("#failed")).not.toHaveClass(/\bon\b/);
+    expect(seen.starts, "FR-33's second start is for a start that showed no picture").toHaveLength(1);
+    expect(finals(seen), "the play goes on, so nothing ended").toHaveLength(0);
+    expect(seen.stops).toHaveLength(0);
+  });
+
+  test("DEB-10001: while the reopened stream has shown no picture, progress and Back's stop carry the position it was asked for", async ({ page }) => {
+    test.setTimeout(60_000);
+    const seen = await boot(page, { directPlay: true, encoder: "direct" });
+    await playPastFirstFrame(page);
+    await page.evaluate(() => { (window as any).__avplay.stuckOpens = 1; });
+    await freezeUntilReopened(page, seen);
+    await stuckStreamPlaying(page);
+    const before = seen.progress.length;
+    await page.clock.runFor(11_000);   // past the 10 s progress tick
+    await expect.poll(() => seen.progress.length, { timeout: 10_000 }).toBeGreaterThan(before);
+    for (const p of seen.progress.slice(before)) expect(p.position_ms, "progress is where it froze").toBe(seen.restreams[0].position_ms);
+    for (let i = 0; i < 3 && !(await page.locator("#idle").evaluate((e) => e.classList.contains("on"))); i++) await page.keyboard.press("Escape");   // the first Back may only hide the controls
+    await expect.poll(() => seen.stops.length, { timeout: 10_000 }).toBe(1);
+    expect(seen.stops[0].position_ms, "Back stops where it froze").toBe(seen.restreams[0].position_ms);
+    await expect.poll(() => finals(seen).map((q) => q.ended_by), { timeout: 10_000 }).toEqual(["viewer"]);
   });
 
   test("a stop answered 500 twice is sent a third time, 1 s then 2 s apart, with the same position", async ({ page }) => {

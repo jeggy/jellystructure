@@ -173,6 +173,8 @@ private class Screen(private val serverUrl: String) {
     private class ReopenAsk(val subIndex: Int, val audioIndex: Int?, val thenShow: Int, val atMs: Long)
     private var reopen = Reopen.NONE
     private var reopenAsk: ReopenAsk? = null
+    /** DEB-10001 (DEB-9201, FR-4) — the position the stream now open was asked for by a restream, until a seek moves it: where the play is while that stream has shown no picture ([streamPos]). */
+    private var reopenedAt: Long? = null
     private var selectedSub = -1
     private var subSize = "M"
     private var ticket: StreamTicket? = null
@@ -288,7 +290,7 @@ private class Screen(private val serverUrl: String) {
                 val failure = HTTP_STATUS.find(detail)?.value?.toIntOrNull() ?: -1
                 val code = playErrorCode(detail)   // DEB-9201 (FR-2) — the code only, never the text
                 if (askAgain(failure, code)) return   // FR-33
-                val pos = backend.positionMs().let { p -> recoveredAt?.takeIf { p <= it } ?: p }   // a stream asked for at recoveredAt that has not moved is still there
+                val pos = streamPos().let { p -> recoveredAt?.takeIf { p <= it } ?: p }   // a stream asked for at recoveredAt that has not moved is still there
                 recoverCode = code
                 if (recoverStream(pos)) return   // FR-63
                 // FR-63 — an error after the first picture ends the play with its stop at the position, which the server's watchdog used to close.
@@ -324,7 +326,7 @@ private class Screen(private val serverUrl: String) {
         leaving = null
         loaded = false; playing = false; buffering = false; itemId = null; title = null; kicker = null; artUrl = null; ticket = null; scrubPreview.release(); scrubMs = null   // DEB-8849 (FR-3) — a pending landing must not seek an idle player
         attempt = null; askingAgain = false; recovering = false; recoveredAt = null
-        reopen = Reopen.NONE; reopenAsk = null
+        reopen = Reopen.NONE; reopenAsk = null; reopenedAt = null
         startedFromTv = false
         seriesName = null; logoUrl = null; logoInk = null   // R303
         segments = null; nextId = null; nextTitle = null; nextKicker = null; following = emptyList()   // R264
@@ -525,7 +527,7 @@ private class Screen(private val serverUrl: String) {
             if (playing && !recovering && now - lastProgressAt >= PROGRESS_EVERY_MS) {
                 lastProgressAt = now
                 val id = itemId ?: continue
-                GlobalScope.launch { runCatching { api.reportProgress(id, backend.positionMs(), !playing) } }
+                GlobalScope.launch { runCatching { api.reportProgress(id, streamPos(), !playing) } }
             }
         }
     }
@@ -644,7 +646,7 @@ private class Screen(private val serverUrl: String) {
         scrubPreview.newPlay(); qoe.scrubStats = scrubPreview.stats   // DEB-8858 (FR-7)
         qoe.beginItem(env.jellyfinId, t.startVariantBps, t.directPlay, backend.capabilities().linkKind, streamBps = t.streamBps.takeIf { t.directPlay })
         qoe.startRequested(startRequestMs)   // DEB-5394 (FR-37)
-        reopen = Reopen.NONE; reopenAsk = null   // a start is not a reopen: the first-start ask (FR-33) is its own
+        reopen = Reopen.NONE; reopenAsk = null; reopenedAt = null   // a start is not a reopen: the first-start ask (FR-33) is its own
         val opened = runCatching { backend.open(t.hlsUrl ?: "", env.startPositionMs.takeIf { it > 0 } ?: t.startPositionMs, t.startVariantBps, t.directPlay) }
         if (opened.isFailure) {
             // DEB-4874 — a start that never opened has played nothing: the server's session for it is closed at 0, never at the
@@ -1098,6 +1100,7 @@ private class Screen(private val serverUrl: String) {
     /** Every seek the viewer or the phone asks for ends here; [forward] is a relative seek known to go forward, which never drops the warm job. */
     private fun seekTo(targetMs: Long, forward: Boolean = false) {
         if (!forward) dropWarmForSeek(targetMs)
+        reopenedAt = null   // DEB-10001 — the stream is where the seek put it
         backend.seekTo(targetMs)
     }
 
@@ -1125,6 +1128,7 @@ private class Screen(private val serverUrl: String) {
     private fun skipIntro() {
         val end = segments?.introEndMs ?: return
         skipIntroDone = true
+        reopenedAt = null
         backend.seekTo(end)
         hideSkip()
         showChrome()
@@ -1490,11 +1494,20 @@ private class Screen(private val serverUrl: String) {
         if (env.destination == "home") stopAndIdle(EndedBy.REMOTE)
     }
 
-    /** FR-63 — the play has shown a picture: QoE's first frame, or a stream asked for again after one (a restream starts QoE's count of its first frame over, and it is not a start). */
-    private fun pastFirstFrame() = qoe.firstFrameShown || recoveredAt != null
+    /** FR-63 — the play has shown a picture. DEB-10001: the item's first one, whichever stream showed it (a restream starts QoE's count of its own first frame over, and it is not a start). */
+    private fun pastFirstFrame() = qoe.itemFirstFrameShown
 
-    /** FR-63 — where the play is: the position it was lost at while its stream is being asked for again (an errored AVPlay answers 0), else AVPlay's. */
-    private fun currentPos(): Long = if (!loaded) 0L else if (recovering) recoveredAt ?: 0L else backend.positionMs()
+    /** FR-63 — where the play is: the position it was lost at while its stream is being asked for again (an errored AVPlay answers 0), else the stream's. */
+    private fun currentPos(): Long = if (!loaded) 0L else if (recovering) recoveredAt ?: 0L else streamPos()
+
+    /**
+     * DEB-10001 (DEB-9201, FR-4) — AVPlay's position, except that a stream opened again which has shown no picture yet is where it was asked for:
+     * until its seek lands AVPlay answers the new stream's first milliseconds, and a play that died there was reported at 40 ms.
+     */
+    private fun streamPos(): Long {
+        val p = backend.positionMs()
+        return reopenedAt?.takeIf { !qoe.firstFrameShown && p <= it } ?: p
+    }
 
     /** DEB-9201 (FR-5) — a report that ends the item on a player error rides the stop's retry (the network is often what died); every other report is posted once. The server's upsert makes a repeat harmless. */
     private suspend fun postQoe(report: PlaybackQoeReport) {
@@ -1898,6 +1911,7 @@ private class Screen(private val serverUrl: String) {
         backend.close()
         qoe.restreamed(t.streamBps.takeIf { t.directPlay })   // FR-25 — the same item again: its counts stay, its own start is not a stall
         reopenAsk = ReopenAsk(subIndex, audioIndex, thenShow, pos)
+        reopenedAt = pos
         reopen = if (fallback) Reopen.FALLBACK_OPENED else Reopen.OPENED
         val opened = runCatching { backend.open(t.hlsUrl ?: "", pos, t.startVariantBps, t.directPlay) }
         if (opened.isFailure) { console.error("Ravilo screen: reopen failed: ${opened.exceptionOrNull()}"); reopenFailed(playErrorCode(opened.exceptionOrNull()?.toString())) }
@@ -1927,7 +1941,7 @@ private class Screen(private val serverUrl: String) {
 
     private fun endFailedReopen(id: String, pos: Long, code: String) {
         reopen = Reopen.NONE; reopenAsk = null
-        qoe.end(failure = -1, endedBy = EndedBy.ERROR, error = PlayError(code, false, pos))
+        qoe.end(failure = -1, endedBy = EndedBy.ERROR, error = PlayError(code, true, pos))   // DEB-10001 (DEB-9201, FR-4) — FR-44's second ask was made for this failure
         failPlay(null)
         GlobalScope.launch { stopWithRetry(id, pos) }
     }
