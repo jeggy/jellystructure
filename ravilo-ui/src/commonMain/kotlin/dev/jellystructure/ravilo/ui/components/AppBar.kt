@@ -472,6 +472,13 @@ fun rememberBarCollapsed(grid: LazyGridState): State<Boolean> {
     return remember(grid, px) { derivedStateOf { pastCollapseLine(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset, px) } }
 }
 
+/** The [ScrollState] form of [rememberBarCollapsed] (Coming Soon's detail page and the request page, DEB-9828 FR-9). */
+@Composable
+fun rememberBarCollapsed(scroll: ScrollState): State<Boolean> {
+    val px = with(LocalDensity.current) { BAR_COLLAPSE_AFTER.toPx() }
+    return remember(scroll, px) { derivedStateOf { pastCollapseLine(0, scroll.value, px) } }
+}
+
 /** R136 — `· {name}`, the page the bar is over (a channel, a collection). One line, ellipsised when the slot is short. */
 @Composable
 internal fun PageContextLabel(title: String) {

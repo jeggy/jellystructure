@@ -1119,11 +1119,21 @@ class SearchPageBar(val onNavSelect: (Int) -> Unit, val onProfile: () -> Unit)
  * DEB-9812 (FR-1, FR-2, FR-3) — a search page's top bar: the phone's brand · cast row and the computer's toolbar always,
  * and on the TV layout the bar a title's page draws (no tab active) when [bar] is given. [searchFR] is the bar's Search,
  * for Up from the page's field; [onDown] is Down from any of the bar's items.
+ *
+ * DEB-9828 (FR-9) — Coming Soon's detail page and the request page draw it too. Their content scrolls under it, so they
+ * pass [scrolled] and [collapsed] as a title's page does.
  */
 @Composable
-internal fun SearchPageTopBar(bar: SearchPageBar?, searchFR: FocusRequester, onDown: () -> Unit, onSearch: () -> Unit) {
+internal fun SearchPageTopBar(
+    bar: SearchPageBar?,
+    searchFR: FocusRequester,
+    onDown: () -> Unit,
+    onSearch: () -> Unit,
+    scrolled: Boolean = false,
+    collapsed: Boolean = false,
+) {
     when {
-        LocalHandset.current || dev.jellystructure.ravilo.ui.theme.isDesktopLayout -> AppBar()
+        LocalHandset.current || dev.jellystructure.ravilo.ui.theme.isDesktopLayout -> AppBar(scrolled = scrolled)
         bar != null -> AppBar(
             navItems = raviloNavItems(),
             activeNav = -1,
@@ -1131,6 +1141,8 @@ internal fun SearchPageTopBar(bar: SearchPageBar?, searchFR: FocusRequester, onD
             onDown = onDown,
             onProfile = bar.onProfile,
             onSearch = onSearch,
+            scrolled = scrolled,
+            collapsed = collapsed,
             searchFocusRequester = searchFR,
         )
     }

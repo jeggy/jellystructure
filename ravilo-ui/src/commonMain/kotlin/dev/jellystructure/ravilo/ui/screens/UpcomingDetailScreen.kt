@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,8 +52,11 @@ import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
+import dev.jellystructure.ravilo.ui.components.rememberBarCollapsed
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.theme.isDesktopLayout
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
@@ -132,7 +136,14 @@ class UpcomingDetailStore(private val apiClient: TvApiClient, private val id: St
 }
 
 @Composable
-fun UpcomingDetailScreen(store: UpcomingDetailStore, onBack: () -> Unit = {}) {
+fun UpcomingDetailScreen(
+    store: UpcomingDetailStore,
+    onBack: () -> Unit = {},
+    /** DEB-9828 (FR-9) — the TV layout's tabs and avatar, as a film's page has them. Null draws no bar on the TV layout. */
+    topBar: SearchPageBar? = null,
+    /** DEB-9828 (FR-9) — the bar's Search. */
+    onSearch: () -> Unit = {},
+) {
     val colors = RaviloTheme.colors
     val state by store.state.collectAsState()
 
@@ -162,17 +173,38 @@ fun UpcomingDetailScreen(store: UpcomingDetailStore, onBack: () -> Unit = {}) {
         scope.launch { scrollState.animateScrollBy(heading.floatValue - scrollState.value) }
     }
 
-    // DEB-2349 (FR-5) — the detail (or the error) fades in once over the spinner. The focus target is outside the fade.
-    Box(
-        Modifier.fillMaxSize().background(colors.background)
-            .dpadFocusable(focusRequester = rootFR, onUp = if (scrolls) ({ scrollBy(-stepPx) }) else null, onDown = if (scrolls) ({ scrollBy(stepPx) }) else null)
-            .fadeInOnLoad(loading = state is UpcomingDetailState.Loading),
-    ) {
-        when (val s = state) {
-            is UpcomingDetailState.Loading -> dev.jellystructure.ravilo.ui.components.DetailLoadingShell()
-            is UpcomingDetailState.Error -> LoadErrorState(s.kind, onRetry = { store.retry() }, onBack = onBack)
-            is UpcomingDetailState.Loaded -> UpcomingDetailContent(s.item, s.genres, s.runtime, s.cast, s.members, scrollState)
+    // DEB-9828 (FR-9, FR-10) — the bar a film's page draws, over the page and its loading view (an error draws none, as
+    // a film's does not). On the TV layout an Up at the top of the page goes to the bar's Search — a scrolled page
+    // scrolls first, FR-4 — and Down from any of the bar's items comes back to the page, which has not moved.
+    val barShown = state !is UpcomingDetailState.Error
+    val tvBar = topBar != null && barShown && !LocalHandset.current && !isDesktopLayout
+    val barSearchFR = remember { FocusRequester() }
+    val barScrolled by remember { derivedStateOf { scrollState.value > 0 } }
+    val barCollapsed by rememberBarCollapsed(scrollState)
+    fun atTop() = scrollState.value == 0 && !(scrollState.isScrollInProgress && heading.floatValue > 0f)
+    val onUp: (() -> Unit)? = when {
+        tvBar -> ({ if (atTop()) { runCatching { barSearchFR.requestFocus() } } else scrollBy(-stepPx) })
+        scrolls -> ({ scrollBy(-stepPx) })
+        else -> null
+    }
+
+    // DEB-2349 (FR-5) — the detail (or the error) fades in once over the spinner.
+    Box(Modifier.fillMaxSize().background(colors.background).fadeInOnLoad(loading = state is UpcomingDetailState.Loading)) {
+        // The page's focus target holds the page and not the bar: an arrow pressed on the bar is never the page's scroll step.
+        Box(Modifier.fillMaxSize().dpadFocusable(focusRequester = rootFR, onUp = onUp, onDown = if (scrolls) ({ scrollBy(stepPx) }) else null)) {
+            when (val s = state) {
+                is UpcomingDetailState.Loading -> dev.jellystructure.ravilo.ui.components.DetailLoadingShell()
+                is UpcomingDetailState.Error -> LoadErrorState(s.kind, onRetry = { store.retry() }, onBack = onBack)
+                is UpcomingDetailState.Loaded -> UpcomingDetailContent(s.item, s.genres, s.runtime, s.cast, s.members, scrollState)
+            }
         }
+        if (barShown) SearchPageTopBar(
+            topBar, barSearchFR,
+            onDown = { runCatching { rootFR.requestFocus() } },
+            onSearch = onSearch,
+            scrolled = barScrolled,
+            collapsed = barCollapsed,
+        )
     }
 }
 

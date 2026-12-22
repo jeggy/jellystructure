@@ -5,8 +5,10 @@ import dev.jellystructure.ravilo.ui.components.ArrowRow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.jellystructure.ravilo.ui.components.LoadErrorState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,14 +30,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -49,7 +54,9 @@ import dev.jellystructure.ravilo.ui.LocalLiveAcquisition
 import dev.jellystructure.ravilo.ui.components.ButtonStyle
 import dev.jellystructure.ravilo.ui.components.RaviloButton
 import dev.jellystructure.ravilo.ui.components.RequestLanguagePicker
+import dev.jellystructure.ravilo.ui.components.rememberBarCollapsed
 import dev.jellystructure.ravilo.ui.focus.focusRing
+import dev.jellystructure.ravilo.ui.focus.rememberBelowBarBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import dev.jellystructure.ravilo.ui.components.requestLanguageFlag
@@ -58,7 +65,9 @@ import dev.jellystructure.ravilo.ui.i18n.LocalLang
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.RemoteImage
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
+import dev.jellystructure.ravilo.ui.theme.LocalHandset
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import dev.jellystructure.ravilo.ui.theme.isDesktopLayout
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.Sora
@@ -74,6 +83,10 @@ fun DiscoverDetailScreen(
     onWatchMovie: (itemId: String, title: String) -> Unit,
     onGoToSeries: (itemId: String) -> Unit,
     onBack: () -> Unit = {},
+    /** DEB-9828 (FR-9) — the TV layout's tabs and avatar, as a film's page has them. Null draws no bar on the TV layout. */
+    topBar: SearchPageBar? = null,
+    /** DEB-9828 (FR-9) — the bar's Search. */
+    onSearch: () -> Unit = {},
 ) {
     val colors = RaviloTheme.colors
     val state by store.state.collectAsState()
@@ -84,9 +97,13 @@ fun DiscoverDetailScreen(
     // DEB-2349 (FR-5) — the detail (or the error) fades in once where the empty loading view was.
     Box(Modifier.fillMaxSize().background(colors.background).fadeInOnLoad(loading = state is DiscoverDetailState.Loading)) {
         when (val s = state) {
-            is DiscoverDetailState.Loading -> dev.jellystructure.ravilo.ui.components.DetailLoadingShell()
+            is DiscoverDetailState.Loading -> {
+                dev.jellystructure.ravilo.ui.components.DetailLoadingShell()
+                // DEB-9828 (FR-9) — the bar, drawn as when loaded (a film's loading view does the same).
+                SearchPageTopBar(topBar, remember { FocusRequester() }, onDown = {}, onSearch = onSearch)
+            }
             is DiscoverDetailState.Error -> LoadErrorState(s.kind, onRetry = { store.load() }, onBack = onBack)
-            is DiscoverDetailState.Loaded -> DetailContent(s.detail, store, onWatchMovie, onGoToSeries)
+            is DiscoverDetailState.Loaded -> DetailContent(s.detail, store, onWatchMovie, onGoToSeries, topBar, onSearch)
         }
     }
 }
@@ -95,12 +112,15 @@ fun DiscoverDetailScreen(
  *  means every "Request"/"Change language" press resolves server-side with no popup at all. */
 private fun DiscoverDetail.hasLanguageChoice(): Boolean = languages.size > 1
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DetailContent(
     detail: DiscoverDetail,
     store: DiscoverDetailStore,
     onWatchMovie: (String, String) -> Unit,
     onGoToSeries: (String) -> Unit,
+    topBar: SearchPageBar?,
+    onSearch: () -> Unit,
 ) {
     val colors = RaviloTheme.colors
     val e = detail.entry
@@ -126,6 +146,20 @@ private fun DetailContent(
         if (detail.hasLanguageChoice()) { popupOpener = actionFR; pendingAction = { lang -> action(lang) } } else action(null)
     }
 
+    // DEB-9828 (FR-9, FR-10) — the bar a film's page draws. On the TV layout Up from the request button goes to the bar's
+    // Search — by way of Change language while that button is above it, which Up reached before the bar was there — and
+    // Down from any of the bar's items comes back to the request button.
+    val tvBar = topBar != null && !LocalHandset.current && !isDesktopLayout
+    val barSearchFR = remember { FocusRequester() }
+    val barScrolled by remember { derivedStateOf { scrollState.value > 0 } }
+    val barCollapsed by rememberBarCollapsed(scrollState)
+    val toBarSearch: (() -> Unit)? = if (tvBar) ({ runCatching { barSearchFR.requestFocus() } }) else null
+    val toChangeLanguage: () -> Unit = { runCatching { changeLanguageFR.requestFocus() } }
+    val changeLanguageShown = a.languageStrictWaiting && detail.hasLanguageChoice()
+    // The page scrolls as it did; a control that takes focus only never rests under the bar. The cast row keeps its own rule.
+    val pageBringIntoView = LocalBringIntoViewSpec.current
+    val bringIntoView = if (tvBar) rememberBelowBarBringIntoViewSpec(pageBringIntoView) else pageBringIntoView
+
     Box(Modifier.fillMaxSize()) {
         // Fixed full-bleed backdrop at top
         Box(Modifier.fillMaxWidth().height(380.dp)) {
@@ -134,6 +168,7 @@ private fun DetailContent(
         }
 
         // Scrollable content overlay
+        CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoView) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -187,9 +222,9 @@ private fun DetailContent(
                 Text(str(it), color = colors.textSecondary, fontSize = 13.sp)
             }
             // Phase 139 §D — switch a still-waiting strict request to a different language.
-            if (a.languageStrictWaiting && detail.hasLanguageChoice()) {
+            if (changeLanguageShown) {
                 Spacer(Modifier.height(8.dp))
-                RaviloButton(str("request.change_language"), focusRequester = changeLanguageFR, style = ButtonStyle.GHOST, onSelect = {
+                RaviloButton(str("request.change_language"), focusRequester = changeLanguageFR, style = ButtonStyle.GHOST, onUp = toBarSearch, onSelect = {
                     popupOpener = changeLanguageFR
                     pendingAction = { lang -> store.changeLanguage(lang) }
                 })
@@ -201,14 +236,30 @@ private fun DetailContent(
             }
 
             // status-driven primary action
-            PrimaryAction(detail, actionFR, store, onWatchMovie, onGoToSeries, requestWithLanguage = ::withLanguage)
+            PrimaryAction(
+                detail, actionFR, store, onWatchMovie, onGoToSeries, requestWithLanguage = ::withLanguage,
+                onUp = if (tvBar && changeLanguageShown) toChangeLanguage else toBarSearch,
+            )
 
             if (detail.cast.isNotEmpty()) {
                 Spacer(Modifier.height(22.dp))
-                CastSection(detail.cast.distinctPeople())
+                CompositionLocalProvider(LocalBringIntoViewSpec provides pageBringIntoView) {
+                    // With the bar above, Up from a face is pinned to the request button it has always reached.
+                    CastSection(detail.cast.distinctPeople(), upTo = if (tvBar) actionFR else null)
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
+        } // CompositionLocalProvider
+
+        // Over the page, under the language popup — the popup holds focus and covers the whole page.
+        SearchPageTopBar(
+            topBar, barSearchFR,
+            onDown = { runCatching { actionFR.requestFocus() } },
+            onSearch = onSearch,
+            scrolled = barScrolled,
+            collapsed = barCollapsed,
+        )
 
         pendingAction?.let { action ->
             RequestLanguagePicker(
@@ -243,6 +294,7 @@ private fun PrimaryAction(
     onWatchMovie: (String, String) -> Unit,
     onGoToSeries: (String) -> Unit,
     requestWithLanguage: ((String?) -> Unit) -> Unit,
+    onUp: (() -> Unit)?,
 ) {
     val a = detail.acquisition
     val itemId = a.itemId
@@ -273,14 +325,14 @@ private fun PrimaryAction(
             RequestButton.REQUEST -> { label = str("action.request"); onSelect = { requestWithLanguage { lang -> store.request(lang) } } }
         }
     }
-    RaviloButton(label, focusRequester = fr, style = style, onSelect = onSelect)
+    RaviloButton(label, focusRequester = fr, style = style, onUp = onUp, onSelect = onSelect)
 }
 
 /** DEB-9828 (FR-5) — a cast face's circle on the request detail page, for the test that reads its ring. */
 internal const val DISCOVER_CAST_FACE_TAG = "discover-cast-face"
 
 @Composable
-private fun CastSection(cast: List<Person>) {
+private fun CastSection(cast: List<Person>, upTo: FocusRequester?) {
     val colors = RaviloTheme.colors
     // DEB-9828 (FR-5) — the faces took focus and drew nothing, so on the TV the highlight seemed to leave the page. A
     // focused face draws the ring there; on a phone and a computer the faces stay as they were.
@@ -298,7 +350,9 @@ private fun CastSection(cast: List<Person>) {
                 val person = cast[i]
                 var focused by rememberFocusVisual()
                 Column(
-                    modifier = Modifier.widthIn(max = 72.dp).onFocusChanged { focused = it.isFocused }.focusable(),
+                    modifier = Modifier.widthIn(max = 72.dp).onFocusChanged { focused = it.isFocused }
+                        .then(if (upTo != null) Modifier.focusProperties { up = upTo } else Modifier)
+                        .focusable(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(

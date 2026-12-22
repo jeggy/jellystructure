@@ -1654,6 +1654,19 @@ fun RaviloApp(
             },
             onProfile = { openProfile() },
         )
+        // DEB-9845 (DEB-9828 FR-9) — a title page's TV-layout bar: a film's page, a series' page, Coming Soon's detail and the
+        // request page all take their tabs and avatar from here, so the rule a tab opens its page by is written once.
+        fun titlePageBar(name: String) = dev.jellystructure.ravilo.ui.screens.SearchPageBar(
+            onNavSelect = { idx ->
+                when (raviloNavTarget(idx)) {
+                    RaviloNavTarget.HOME -> resetTo(Dest.Home(name))
+                    RaviloNavTarget.MOVIES -> resetTo(Dest.Browse(BrowseKind.MOVIES, name))
+                    RaviloNavTarget.SERIES -> resetTo(Dest.Browse(BrowseKind.SERIES, name))
+                    RaviloNavTarget.DISCOVER -> resetTo(Dest.Discover(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                }
+            },
+            onProfile = { openProfile() },
+        )
         // DEB-2482 (FR-R337-6) — leaving Playing pops to the page under it, or goes to the mode's first page when Playing is alone.
         fun leavePlaying() { leavePlayingTarget(stack, inMusic, destDisplayName(stack.lastOrNull()))?.let { resetTo(it) } ?: pop() }
         // R380 (FR-R380-6) — Back on the TV's Now playing only hides it: the music keeps playing and the pill
@@ -3268,6 +3281,8 @@ fun RaviloApp(
                     onWatchMovie = { itemId, title -> push(Dest.Player(itemId, title, displayName = dest.displayName, seriesId = itemId, isFilm = true)) },   // DEB-5841 (FR-1)
                     onGoToSeries = { itemId -> push(Dest.SeriesDetail(itemId, dest.displayName)) },
                     onBack = { pop() },
+                    topBar = titlePageBar(dest.displayName),   // DEB-9828 (FR-9)
+                    onSearch = { push(Dest.Search(dest.displayName)) },
                 )
             }
 
@@ -3285,7 +3300,12 @@ fun RaviloApp(
 
             is Dest.UpcomingDetail -> {
                 val store = remember(dest.id) { UpcomingDetailStore(apiClient, dest.id) }
-                UpcomingDetailScreen(store = store, onBack = { pop() })
+                UpcomingDetailScreen(
+                    store = store,
+                    onBack = { pop() },
+                    topBar = titlePageBar(dest.displayName),   // DEB-9828 (FR-9)
+                    onSearch = { push(Dest.Search(dest.displayName)) },
+                )
             }
 
             is Dest.MovieDetail -> {
@@ -3326,14 +3346,7 @@ fun RaviloApp(
                     onCastSelect = { person, sourceTitle -> openPersonBrowse(person, sourceTitle, dest.displayName) },
                     onGenreSelect = { genres, sourceTitle -> openGenreBrowse(genres, sourceTitle, dest.displayName) },
                     displayName = dest.displayName,
-                    onNavSelect = { idx ->
-                        when (raviloNavTarget(idx)) {
-                            RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
-                            RaviloNavTarget.MOVIES -> resetTo(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                            RaviloNavTarget.SERIES -> resetTo(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> resetTo(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
-                        }
-                    },
+                    onNavSelect = titlePageBar(dest.displayName).onNavSelect,
                     onProfile = { openProfile() },
                     onSearch = { push(Dest.Search(dest.displayName)) },
                     onAnother = if (dest.surpriseShown.isEmpty()) null else { { askSurprise(dest.surpriseShown, replace = true) } },
@@ -3389,14 +3402,7 @@ fun RaviloApp(
                     onCastSelect = { person, sourceTitle -> openPersonBrowse(person, sourceTitle, dest.displayName) },
                     onGenreSelect = { genres, sourceTitle -> openGenreBrowse(genres, sourceTitle, dest.displayName) },
                     displayName = dest.displayName,
-                    onNavSelect = { idx ->
-                        when (raviloNavTarget(idx)) {
-                            RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
-                            RaviloNavTarget.MOVIES -> resetTo(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                            RaviloNavTarget.SERIES -> resetTo(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> resetTo(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
-                        }
-                    },
+                    onNavSelect = titlePageBar(dest.displayName).onNavSelect,
                     onProfile = { openProfile() },
                     onSearch = { push(Dest.Search(dest.displayName)) },
                     onAnother = if (dest.surpriseShown.isEmpty()) null else { { askSurprise(dest.surpriseShown, replace = true) } },

@@ -154,6 +154,31 @@ fun rememberGutterBringIntoViewSpec(gutter: Dp): BringIntoViewSpec {
     }
 }
 
+/**
+ * DEB-9828 (FR-9) — pure distance for [rememberBelowBarBringIntoViewSpec]: [pageDistance] is what the page's own rule
+ * scrolls by for a target whose top is at [offset]. Where that would rest the target with its top above [topPx] — under
+ * an overlay bar — the target rests at the inset instead; any other target moves exactly as the page's rule moves it.
+ */
+fun belowBarScrollDistance(offset: Float, pageDistance: Float, topPx: Float): Float =
+    if (offset - pageDistance < topPx) offset - topPx else pageDistance
+
+/**
+ * DEB-9828 (FR-9) — [page]'s rule for a page that gained an overlay bar and keeps its own scrolling: a focused control
+ * never rests under the bar ([topInset], the detail pages' app bar + 24), and nothing else about the page's scroll changes.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun rememberBelowBarBringIntoViewSpec(page: BringIntoViewSpec, topInset: Dp = EdgeBand.DETAIL.topInsetDp.dp): BringIntoViewSpec {
+    val density = LocalDensity.current
+    return remember(page, density, topInset) {
+        val topPx = with(density) { topInset.toPx() }
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                belowBarScrollDistance(offset, page.calculateScrollDistance(offset, size, containerSize), topPx)
+        }
+    }
+}
+
 /** DEB-9891 (R367, FR-R367-4) — the TV's bottom edge: what a title page's row keeps clear under its last line. */
 val TvBottomEdge: Dp = 48.dp
 
