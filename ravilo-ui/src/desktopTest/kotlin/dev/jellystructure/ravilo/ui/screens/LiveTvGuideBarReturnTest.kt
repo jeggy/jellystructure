@@ -180,7 +180,10 @@ class LiveTvGuideBarReturnTest {
             setContent { LiveTvGuideScreen(store = LiveTvGuideStore(client), displayName = "A", onBack = {}, onTuneChannel = {}) }
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("No channels yet")).fetchSemanticsNodes().isNotEmpty() }
             assertTrue(onAllNodes(hasText("All")).fetchSemanticsNodes().isEmpty(), "no category chips")
-            assertTrue(onAllNodes(SemanticsMatcher("an hour label") { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { Regex("\\d\\d:00").matches(it.text) } == true }).fetchSemanticsNodes().isEmpty(), "no hour ruler")
+            // Below the page's title, that is: the bar's clock, above it, reads HH:00 for the first minute of every hour.
+            val titleTop = onNodeWithText("TV Guide").fetchSemanticsNode().boundsInRoot.top
+            val hours = onAllNodes(SemanticsMatcher("an hour label") { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { Regex("\\d\\d:00").matches(it.text) } == true }).fetchSemanticsNodes()
+            assertTrue(hours.none { it.boundsInRoot.top >= titleTop }, "no hour ruler")
         }
     }
 
