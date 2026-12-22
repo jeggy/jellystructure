@@ -240,3 +240,23 @@ each account's own answer (DEB-1854 FR-2) returns with the next `config_changed`
 **FR-7.** On the TV code screen with no screen beneath it (first run, no `onBack`), one Back must not leave the screen
 without a highlight: the system clears focus on Back, so the screen puts focus back on the password button (or Retry /
 Try again) when the key is up, and the arrows stay alive. Real-set behaviour (the system's own clear) goes to QA.
+
+## Amendment 2026-12-22 (DEB-9965)
+
+Found by QA on DEB-9917: with FR-7 as built, Back on that screen never left the app. Every press was taken, however
+many came. The cause is the same one DEB-9889 reported, read wrongly there: it is not the system that clears focus.
+The screen itself was a focus target, and a Back nobody takes is answered by moving focus from the button to the
+nearest focusable parent, which keeps the key. Putting the highlight back on key-up made every Back a first Back.
+
+**FR-7, replaced.** On the TV code screen with no screen beneath it (first run, no `onBack`), **Back leaves the app on
+the first press**, from whichever button holds the highlight: *Sign in with a password instead*, **Retry**, **Try
+again** or **Apps**. That is one press for one level, and it is what the same screen already does on a server with
+single sign-on only, where nothing holds the highlight (FR-6). The highlight never goes missing, because nothing on
+the screen takes it from the button. With a screen beneath it (*Add user*), Back returns to the profiles as before,
+once, and the app stays open.
+
+- **Covered in CI** (`:ravilo-ui:testDebugUnitTest`, `TvSignInScreenTest`): a Back sent through the Activity closes it
+  on the first press from the password button and from **Retry**; from *Add user* it calls back once and the Activity
+  stays.
+- **Not covered:** that the set's launcher comes to the front. That is the Activity's own finish on a real Android TV,
+  and it goes to QA.
