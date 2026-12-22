@@ -1,7 +1,9 @@
 package dev.jellystructure.ravilo.ui.focus
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -193,5 +195,21 @@ private class RowAboveBottomEdgeNode(var padBelow: Dp, var edge: Dp) : Modifier.
                 padBelowPx = with(density) { padBelow.toPx() }, edgePx = with(density) { edge.toPx() },
             )
         }
+    }
+}
+
+/**
+ * R72 (requirement 3) — a title page back to how it opened when its buttons take focus: the list at its start, the hero
+ * (item 0) whole on screen. `scroll(UserInput)`, so it wins over the focused button's own bring-into-view.
+ *
+ * DEB-9981 — the distance used to be the first visible item's offset, which reaches the start only while the hero is
+ * that item. On a film with an About section the cast row rests with the hero off screen: Up then moved the page by
+ * About's offset, took the scroll from the button's bring-into-view, and left Play under the top bar or above the screen.
+ * Each step is now the first item's offset plus, while the hero is not that item, one screen — until the list is at its start.
+ */
+suspend fun LazyListState.reframeFromItsStart() = scroll(MutatePriority.UserInput) {
+    while (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0) {
+        val step = firstVisibleItemScrollOffset + if (firstVisibleItemIndex > 0) layoutInfo.viewportSize.height else 0
+        if (scrollBy(-step.toFloat()) == 0f) break
     }
 }

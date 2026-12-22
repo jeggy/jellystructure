@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.MutatePriority
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -84,6 +83,7 @@ import dev.jellystructure.ravilo.ui.i18n.t
 import dev.jellystructure.ravilo.ui.components.Tile
 import dev.jellystructure.ravilo.ui.components.TitleLogoOrText
 import dev.jellystructure.ravilo.ui.components.TrailerOverlay
+import dev.jellystructure.ravilo.ui.focus.reframeFromItsStart
 import dev.jellystructure.ravilo.ui.focus.rememberEdgeBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.restsAboveTvBottomEdge
 import dev.jellystructure.ravilo.ui.i18n.str
@@ -438,11 +438,10 @@ internal fun MovieDetailLoaded(
                                 // hero is actually scrolled — on open the list is already at the top (offset 0),
                                 // so skip the competing scroll(UserInput) that otherwise fights bring-into-view
                                 // mid-transition (the open transition was the jankiest pass on-device).
+                                // DEB-9981: scrolled is the hero partly off screen or, under an About section, wholly.
                                 if (it.hasFocus && keepScrollOnPlayFocus) keepScrollOnPlayFocus = false
-                                else if (it.hasFocus && listState.firstVisibleItemScrollOffset > 0) scope.launch {
-                                    listState.scroll(MutatePriority.UserInput) {
-                                        scrollBy(-listState.firstVisibleItemScrollOffset.toFloat())
-                                    }
+                                else if (it.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) scope.launch {
+                                    listState.reframeFromItsStart()
                                 }
                             }
                             // R79/R135: UP from actions → the focusable synopsis if present, else the AppBar.

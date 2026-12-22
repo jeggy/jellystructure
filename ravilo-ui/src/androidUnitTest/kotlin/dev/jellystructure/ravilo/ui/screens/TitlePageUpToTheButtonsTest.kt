@@ -1,0 +1,201 @@
+package dev.jellystructure.ravilo.ui.screens
+
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import dev.jellystructure.shared.tv.AboutFacts
+import dev.jellystructure.shared.tv.CardPlayState
+import dev.jellystructure.shared.tv.Episode
+import dev.jellystructure.shared.tv.MediaCard
+import dev.jellystructure.shared.tv.MediaKind
+import dev.jellystructure.shared.tv.MovieDetail
+import dev.jellystructure.shared.tv.Person
+import dev.jellystructure.shared.tv.Season
+import dev.jellystructure.shared.tv.SeriesDetail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * DEB-9981 (R72, requirement 3) — on the TV's film and series pages, Up from a row back to the buttons puts the page back
+ * as it opened. With an About section between the hero and the cast row, the cast row rests with the hero off screen
+ * altogether; the reframe measured its way to the top by the first visible item's offset, which was then About's and not
+ * the hero's, so Play stayed under the top bar (on a set) or above the screen (here, at -95 dp).
+ *
+ * Each page is walked on a paused clock: Down to a row, Up to the buttons. The buttons' anchor — Play, or the line that
+ * stands in for it on a series with no episodes — must be exactly where it was on arrival, 2 s later too, and the
+ * highlight on screen under the bar. Stand-in titles only. A TV-sized configuration, so the layout family is TV.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp")
+@OptIn(ExperimentalTestApi::class)
+class TitlePageUpToTheButtonsTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val belowBar = 84f  // dp — the detail band's top inset (app bar + 24)
+
+    // ── fixtures ─────────────────────────────────────────────────────────────────────────────
+
+    private fun card(id: String, title: String, kind: MediaKind) = MediaCard(id = id, kind = kind, title = title, year = 2020, genre = null,
+        rating = null, posterUrl = null, backdropUrl = null)
+
+    private val people = (1..8).map { Person(id = "p$it", name = "Person $it", role = "Role $it", imageUrl = null) }
+
+    /** Four lines of two facts: with the cast row under it, taller than the screen. */
+    private val facts = AboutFacts(runtimeMin = 100, released = "2020-01-01", director = "A Director", studioOrNetwork = "A Studio",
+        country = "FO", originalLanguage = "fo", added = 1_700_000_000_000, sizeBytes = 4_000_000_000)
+
+    private fun film(about: AboutFacts?) = MovieDetail(
+        card = card("film", "Stand-in film", MediaKind.MOVIE), synopsis = "A stand-in synopsis that says what the film is about.", runtime = 100,
+        cast = people, related = (1..8).map { card("r$it", "Related $it", MediaKind.MOVIE) }, about = about, genres = listOf("Drama", "Comedy"),
+    )
+
+    private fun series(episodes: Int) = SeriesDetail(
+        card = card("series", "Stand-in series", MediaKind.SERIES), synopsis = null,
+        seasons = if (episodes == 0) emptyList() else listOf(Season(index = 1, name = "Season 1", episodes = (1..episodes).map {
+            Episode(id = "s1e$it", episodeNumber = it, title = "Episode $it", runtime = 11, overview = null, stillUrl = null, file = "/tv/show/S1E$it.mkv")
+        })),
+        cast = people, related = (1..8).map { card("r$it", "Related $it", MediaKind.SERIES) }, startOver = true, shuffle = false, about = facts,
+    )
+
+    private fun renderFilm(about: AboutFacts?) {
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val detail = film(about)
+        rule.setContent {
+            MovieDetailLoaded(
+                detail = detail, overlay = emptyMap(), onBack = {}, onPlay = {}, onMarkPlayed = {}, onMarkFavorite = {},
+                onRelatedSelect = {}, onCastSelect = { _, _ -> }, onGenreSelect = null,
+                displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null, onAnother = null,
+            )
+        }
+        settleOnArrival()
+    }
+
+    private fun renderSeries(episodes: Int) {
+        dev.jellystructure.ravilo.ui.RaviloAppContext.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val detail = series(episodes)
+        rule.setContent {
+            SeriesDetailLoaded(
+                wireDetail = detail, overlay = mapOf(detail.card.id to CardPlayState()), onBack = {}, onPlay = {}, onMarkEpisode = { _, _ -> },
+                onMarkFavorite = {}, onRelatedSelect = {}, onCastSelect = { _, _ -> }, onGenreSelect = null,
+                displayName = "Olivar", onNavSelect = {}, onProfile = null, onSearch = null,
+            )
+        }
+        settleOnArrival()
+    }
+
+    private fun settleOnArrival() {
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(2_000)
+    }
+
+    // ── reading the page (dp, unclipped: a button above the screen reads as above the screen) ──────────────
+
+    private val density: Float get() = rule.onRoot().fetchSemanticsNode().layoutInfo.density.density
+    private val screenH: Float get() = rule.onRoot().fetchSemanticsNode().size.height / density
+
+    private fun SemanticsNode.rect(): Rect = density.let { d ->
+        Rect(positionInRoot.x / d, positionInRoot.y / d, (positionInRoot.x + size.width) / d, (positionInRoot.y + size.height) / d)
+    }
+
+    private fun all(matcher: SemanticsMatcher): List<Rect> = rule.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().map { it.rect() }
+
+    private fun line(prefix: String) = hasText(prefix, substring = true)
+    private fun inside(prefix: String) = line(prefix) or hasAnyAncestor(line(prefix)) or hasAnyDescendant(line(prefix))
+    private val onAFace = inside("Person ")
+    private val onARelatedTitle = inside("Related ")
+    private val onACard = hasTestTag(SeriesDetailTags.card("s1e1")) or hasAnyAncestor(hasTestTag(SeriesDetailTags.card("s1e1")))
+
+    private fun press(key: Key, times: Int = 1) = repeat(times) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        rule.mainClock.advanceTimeBy(2_000)
+    }
+
+    /** One [key] press, and the highlight must be on [stop]. */
+    private fun step(key: Key, what: String, stop: SemanticsMatcher) {
+        press(key)
+        if (all(isFocused() and stop).isEmpty()) fail("$what: the highlight is at ${all(isFocused())}")
+    }
+
+    /**
+     * The page as it opened, then [walk] (which ends on a row under the buttons), then Up [upsToTheButtons] times: the
+     * [anchor] is back exactly where it was, the highlight is on screen under the bar, and neither moves in the next 2 s.
+     * [heroLeavesTheScreen] is checked where the walk ends, so each case keeps walking the page it says it walks.
+     */
+    private fun backAsItOpened(anchor: SemanticsMatcher, heroLeavesTheScreen: Boolean, upsToTheButtons: Int = 1, walk: () -> Unit) {
+        val opened = all(anchor).single()
+        assertTrue(opened.top >= belowBar && opened.bottom <= screenH, "the buttons' anchor opened at $opened, off the screen")
+
+        walk()
+        val heroGone = all(anchor).none { it.bottom > 0f }
+        assertEquals(heroLeavesTheScreen, heroGone, "on the row, the buttons' anchor is at ${all(anchor)}")
+
+        press(Key.DirectionUp, upsToTheButtons)
+        val back = all(anchor).singleOrNull() to all(isFocused()).single()
+        assertEquals(opened, back.first, "Up to the buttons did not put the page back as it opened")
+        assertTrue(back.second.top >= belowBar && back.second.bottom <= screenH, "the highlight is at ${back.second}, off the screen or under the bar")
+        rule.mainClock.advanceTimeBy(2_000)
+        assertEquals(back, all(anchor).singleOrNull() to all(isFocused()).single(), "the page moved after settling")
+    }
+
+    // ── the walks ────────────────────────────────────────────────────────────────────────────
+
+    private val play = hasTestTag("movie-play")
+
+    @Test fun `a film with an About section - Up from the first cast face puts the page back as it opened`() {
+        renderFilm(facts)
+        backAsItOpened(play, heroLeavesTheScreen = true) { step(Key.DirectionDown, "Down to the cast row", onAFace) }
+    }
+
+    @Test fun `a film with an About section - Up from the third cast face too, onto the button above it`() {
+        renderFilm(facts)
+        backAsItOpened(play, heroLeavesTheScreen = true) {
+            step(Key.DirectionDown, "Down to the cast row", onAFace)
+            press(Key.DirectionRight, 2)
+        }
+    }
+
+    @Test fun `a film with an About section - Up from the related row through the cast row`() {
+        renderFilm(facts)
+        backAsItOpened(play, heroLeavesTheScreen = true, upsToTheButtons = 2) {
+            step(Key.DirectionDown, "Down to the cast row", onAFace)
+            step(Key.DirectionDown, "Down to the related row", onARelatedTitle)
+        }
+    }
+
+    @Test fun `a film without one - the hero stays on screen beside the cast row and Up still puts the page back`() {
+        renderFilm(null)
+        backAsItOpened(play, heroLeavesTheScreen = false) { step(Key.DirectionDown, "Down to the cast row", onAFace) }
+    }
+
+    @Test fun `a series with no episodes and an About section - Up from the cast row puts the page back as it opened`() {
+        renderSeries(episodes = 0)
+        backAsItOpened(hasTestTag(SeriesDetailTags.NO_EPISODES), heroLeavesTheScreen = true) { step(Key.DirectionDown, "Down to the cast row", onAFace) }
+    }
+
+    @Test fun `a one-season series with an About section - Up from the cast row through the chip and its card`() {
+        renderSeries(episodes = 6)
+        backAsItOpened(hasTestTag(SeriesDetailTags.PLAY), heroLeavesTheScreen = true, upsToTheButtons = 3) {
+            step(Key.DirectionDown, "Down to the episode cards", onACard)
+            press(Key.DirectionDown)   // the chip under the card
+            step(Key.DirectionDown, "Down to the cast row", onAFace)
+        }
+    }
+}
