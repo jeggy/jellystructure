@@ -198,4 +198,36 @@ class TitlePageUpToTheButtonsTest {
             step(Key.DirectionDown, "Down to the cast row", onAFace)
         }
     }
+
+    // ── DEB-10112: a burst of Down and Up after a walk through the rows (green before the fix too: the in-flight scroll it
+    // guards is a device-timing race the paused clock does not reach; these hold the end state) ─────────
+
+    private fun pressFast(key: Key, gapMs: Long) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        rule.mainClock.advanceTimeBy(gapMs)
+    }
+
+    private fun burstAfterAWalk(gapMs: Long) {
+        renderFilm(facts)
+        val opened = all(play).single()
+        // The ticket's walk (DEB-9986 A1.5): face, poster, back to the face; then from the buttons, the second button and back.
+        step(Key.DirectionDown, "Down to the cast row", onAFace)
+        step(Key.DirectionDown, "Down to the related row", onARelatedTitle)
+        press(Key.DirectionUp, 2)
+        assertEquals(opened, all(play).single(), "the first walk did not come back")
+        press(Key.DirectionDown)
+        press(Key.DirectionRight, 2)
+        press(Key.DirectionUp)
+        press(Key.DirectionDown, 2)
+        press(Key.DirectionUp, 2)
+        assertEquals(opened, all(play).single(), "the second walk did not come back")
+        repeat(3) { pressFast(Key.DirectionDown, gapMs); pressFast(Key.DirectionUp, gapMs) }
+        rule.mainClock.advanceTimeBy(2_000)
+        assertEquals(opened, all(play).single(), "a Down/Up burst ($gapMs ms apart) left the page scrolled")
+    }
+
+    @Test fun `a burst of Down and Up 1 ms apart after the walk leaves Play where it opened`() = burstAfterAWalk(1)
+    @Test fun `a burst of Down and Up 16 ms apart after the walk leaves Play where it opened`() = burstAfterAWalk(16)
+    @Test fun `a burst of Down and Up 100 ms apart after the walk leaves Play where it opened`() = burstAfterAWalk(100)
+    @Test fun `a burst of Down and Up 300 ms apart after the walk leaves Play where it opened`() = burstAfterAWalk(300)
 }

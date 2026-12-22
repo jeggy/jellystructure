@@ -628,6 +628,7 @@ internal fun SeriesDetailLoaded(
     // R350 (FR-R350-2, amended 2026-10-02) — set for the one focus request that brings Play back on a scrolled page (a
     // mouse can press Play with the page scrolled): R72's reframe to the top would undo the restored scroll.
     var keepScrollOnPlayFocus by remember { mutableStateOf(false) }
+    var buttonsTookFocusOnce by remember { mutableStateOf(false) }   // DEB-10112: from the second time the buttons take focus, the reframe always runs
     // DEB-5839 (FR-1) — a requester per cast face and related title, and the rails' own scroll, so Back lands on the one opened.
     val castFRs = remember(detail.card.id) { detail.cast.associate { it.id to FocusRequester() } }
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
@@ -925,8 +926,15 @@ internal fun SeriesDetailLoaded(
                                 // so skip the competing scroll(UserInput) that otherwise fights bring-into-view
                                 // mid-transition (the open transition was the jankiest pass on-device).
                                 // DEB-9981: scrolled is the hero partly off screen or, under an About section, wholly.
+                                // DEB-10112: and always from the second time the buttons take focus. A burst of Down and Up can
+                                // take focus back while the row's own bring-into-view is still in flight, with the offset
+                                // read here still 0; the buttons are on screen so they ask for nothing, the animation
+                                // runs on and leaves the page part-way. The reframe on a page at its start is a no-op
+                                // that still cancels the animation, and it can't fight the open: that is the first focus.
+                                val again = buttonsTookFocusOnce
+                                if (it.hasFocus) buttonsTookFocusOnce = true
                                 if (it.hasFocus && keepScrollOnPlayFocus) keepScrollOnPlayFocus = false
-                                else if (it.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) scope.launch {
+                                else if (it.hasFocus && (again || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) scope.launch {
                                     listState.reframeFromItsStart()
                                 }
                             }

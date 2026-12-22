@@ -264,6 +264,7 @@ internal fun MovieDetailLoaded(
     val castRowFR = remember { FocusRequester() }
     val relatedRowFR = remember { FocusRequester() }
     var keepScrollOnPlayFocus by remember { mutableStateOf(false) }   // R72's reframe stays out of a return's one focus
+    var buttonsTookFocusOnce by remember { mutableStateOf(false) }   // DEB-10112: from the second time the buttons take focus, the reframe always runs
     fun park(focus: DetailReturnFocus) {
         returnTarget?.remember(focus, ListScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset))
     }
@@ -457,8 +458,15 @@ internal fun MovieDetailLoaded(
                                 // so skip the competing scroll(UserInput) that otherwise fights bring-into-view
                                 // mid-transition (the open transition was the jankiest pass on-device).
                                 // DEB-9981: scrolled is the hero partly off screen or, under an About section, wholly.
+                                // DEB-10112: and always from the second time the buttons take focus. A burst of Down and Up can
+                                // take focus back while the row's own bring-into-view is still in flight, with the offset
+                                // read here still 0; the buttons are on screen so they ask for nothing, the animation
+                                // runs on and leaves the page part-way. The reframe on a page at its start is a no-op
+                                // that still cancels the animation, and it can't fight the open: that is the first focus.
+                                val again = buttonsTookFocusOnce
+                                if (it.hasFocus) buttonsTookFocusOnce = true
                                 if (it.hasFocus && keepScrollOnPlayFocus) keepScrollOnPlayFocus = false
-                                else if (it.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) scope.launch {
+                                else if (it.hasFocus && (again || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) scope.launch {
                                     listState.reframeFromItsStart()
                                 }
                             }
