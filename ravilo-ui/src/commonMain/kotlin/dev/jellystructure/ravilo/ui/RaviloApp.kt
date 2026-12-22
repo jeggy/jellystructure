@@ -4312,6 +4312,17 @@ fun RaviloApp(
         Box(Modifier.fillMaxSize().safeAreaPadding()) { FrameTrackerOverlay(fpsOverlay) }  // R94: F5 toggles; no-op when false
         ServerMessageHost()  // R152: floats over every screen incl. the player (reads LocalServerMessages)
         UpdateToast(held = updatePlaying)  // R263 (FR-R263-5): no-op off the web; DEB-5851 (FR-9) not over a play
+        // DEB-10079 (the-tv-rests FR-8, FR-9) — the resting face, above the page, the bar and every overlay; Home's feed as the store holds it, nothing fetched.
+        if (isTvPlatform) {
+            val idle by TvIdle.state.collectAsState()
+            if (idle != IdleState.Awake) {
+                val restFeed = remember {
+                    val loaded = activeUserId?.let { (storeRegistry[homeStoreKey(it)] as? HomeStore)?.state?.value } as? dev.jellystructure.ravilo.ui.screens.HomeState.Loaded
+                    loaded?.feed
+                }
+                RestingFace(restFeed)
+            }
+        }
         dev.jellystructure.ravilo.ui.seams.DesktopWindowFrame()  // R337 — GNOME's undecorated window: resize edges and a border
         } // Box (back-intercept)
         } // CompositionLocalProvider (live config)

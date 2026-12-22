@@ -9,6 +9,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.jellystructure.ravilo.ui.IdleState
+import dev.jellystructure.ravilo.ui.RestKeyGate
 import dev.jellystructure.ravilo.ui.TvIdle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -105,9 +106,14 @@ class MainActivity : FragmentActivity() {
     }
 
     // DEB-10063 (the-tv-rests FR-1, FR-5) — any key, down or up, volume included, resets the idle time; the key is then handled as always.
+    // DEB-10079 (FR-8) — the first key while the resting face is up only takes the face down: the page never sees it. Volume and mute are Android's.
+    private val restKeys = RestKeyGate()
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val volume = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
+        val consumed = restKeys.consume(TvIdle.state.value, event.keyCode, event.action == KeyEvent.ACTION_DOWN, volume)
         TvIdle.activity()
-        return super.dispatchKeyEvent(event)
+        return if (consumed) true else super.dispatchKeyEvent(event)
     }
 
     override fun onStop() {

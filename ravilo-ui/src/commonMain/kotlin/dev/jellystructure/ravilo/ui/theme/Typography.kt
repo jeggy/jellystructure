@@ -37,6 +37,13 @@ val Sora: FontFamily
         return remember(normal, medium, semiBold) { FontFamily(normal, medium, semiBold) }
     }
 
+/** DEB-10079 (the-tv-rests FR-9) — the resting face's clock is Sora Light (300): the same variable file, one more weight. */
+val SoraLight: FontFamily
+    @Composable get() {
+        val light = Font(Res.font.sora, weight = FontWeight.Light)
+        return remember(light) { FontFamily(light) }
+    }
+
 /**
  * R337 (FR-R337-5, Q9) — the desktop's chrome (sidebar, rail, header bars, menus, dialogs) is set in the platform's own
  * UI font in every theme; titles, tiles and the player keep Sora and Space Grotesk. Sora wherever there is no platform

@@ -1698,5 +1698,13 @@
   "samsung_requests.count_rejected": "{n} havna",
   "samsung_requests.count_withdrawn": "{n} tikið aftur",
   "samsung_requests.count_other": "{n} {state}",
-  "samsung_requests.withdrawn_group": "Tikið aftur ({n})"
+  "samsung_requests.withdrawn_group": "Tikið aftur ({n})",
+  "rest.hint": {
+    "text": "Trýst á ein knøtt fyri at koma aftur",
+    "note": "DEB-10079 — the resting face's hint, shown for the first 5 seconds of a rest on the TV. Draft; a native reader is wanted before it ships."
+  },
+  "rest.date": {
+    "text": "EEEE d. MMMM",
+    "note": "DEB-10079 — the resting face's date line: a java.time pattern (weekday, day, month, no year), written in the app's language. Not a sentence: keep the letters EEEE, d and MMMM. Draft; a native reader is wanted before it ships."
+  }
 }

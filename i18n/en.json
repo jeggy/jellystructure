@@ -1777,5 +1777,13 @@
   "samsung_requests.count_rejected": "{n} rejected",
   "samsung_requests.count_withdrawn": "{n} withdrawn",
   "samsung_requests.count_other": "{n} {state}",
-  "samsung_requests.withdrawn_group": "Withdrawn ({n})"
+  "samsung_requests.withdrawn_group": "Withdrawn ({n})",
+  "rest.hint": {
+    "text": "Any button takes you back",
+    "note": "DEB-10079 — the resting face's hint, shown for the first 5 seconds of a rest on the TV."
+  },
+  "rest.date": {
+    "text": "EEEE d MMMM",
+    "note": "DEB-10079 — the resting face's date line: a java.time pattern (weekday, day, month, no year), written in the app's language. Not a sentence: keep the letters EEEE, d and MMMM."
+  }
 }
