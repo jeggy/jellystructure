@@ -495,6 +495,9 @@ private fun GuideChannelRow(
 ) {
     val colors = RaviloTheme.colors
     val listState = rememberLazyListState()
+    // DEB-9897 — Right from the channel lands on what is on now, not on the row's first (possibly long over) cell.
+    val nowFR = remember { FocusRequester() }
+    val hasNow = remember(programs, nowMs) { programs.any { nowMs in it.startMs until it.endMs } }
     Row(modifier = Modifier.fillMaxWidth().height(78.dp), verticalAlignment = Alignment.CenterVertically) {
         // Sticky-ish channel column (not a true pinned-column grid — see the R177 status note on scope).
         // Its own focus target, independent of the program cells below — selecting it tunes this
@@ -503,10 +506,13 @@ private fun GuideChannelRow(
         var chFocused by rememberFocusVisual()
         Row(
             modifier = Modifier.width(CHANNEL_COL_WIDTH_DP.dp).fillMaxSize()
-                .background(if (chFocused) colors.accentDim else colors.surface)
+                // DEB-9897 — the on-now cells are accentDim; a focused channel is a ring on a lifted fill, never the same purple.
+                .background(if (chFocused) colors.surfaceVariant else colors.surface, RoundedCornerShape(6.dp))
+                .focusRing(chFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
                 .dpadFocusable(
                     focusRequester = channelFocusRequester,
                     onFocused = { chFocused = true }, onBlurred = { chFocused = false }, onSelect = onTune,
+                    onRight = if (hasNow) ({ runCatching { nowFR.requestFocus() } }) else null,
                 )
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -673,6 +679,7 @@ private fun GuideChannelRow(
                             .background(if (isNow) colors.accentDim else colors.surfaceVariant, RoundedCornerShape(6.dp))
                             .focusRing(pFocused, RoundedCornerShape(6.dp), colors.focusRing, 2.dp)
                             .dpadFocusable(
+                                focusRequester = if (isNow) nowFR else null,
                                 onFocused = { pFocused = true; onCellFocused(startMinutes, endMinutes) },
                                 onBlurred = { pFocused = false },
                                 onSelect = { onProgramSelect(p) },
