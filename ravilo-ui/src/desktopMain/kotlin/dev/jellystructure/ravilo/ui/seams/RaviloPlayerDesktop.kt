@@ -18,10 +18,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -372,9 +370,9 @@ actual class RaviloPlayer actual constructor() {
     internal fun attachWindow(id: Long) = engine.attachWindow(id)
 
     /** The newest decoded frame for the surface (FR-R329-1 path (b)); [surfaceW]/[surfaceH] in pixels, for a renderer that scales (R335). */
-    internal fun takeFrame(surfaceW: Int = 0, surfaceH: Int = 0): ImageBitmap? {
+    internal fun takeFrame(surfaceW: Int = 0, surfaceH: Int = 0): org.jetbrains.skia.Image? {
         if (surfaceW > 0 && surfaceH > 0) engine.surfaceHint(surfaceW, surfaceH)
-        return engine.takeFrame()?.toComposeImageBitmap()
+        return engine.takeFrame()   // the engine's ring owns it (DEB-10156): drawn as it is, never copied into a bitmap of ours
     }
 }
 
@@ -415,13 +413,13 @@ actual fun PlayerVideoSurface(
         }
         return
     }
-    var frame by remember(player) { mutableStateOf<ImageBitmap?>(null) }
+    var frame by remember(player) { mutableStateOf<SkiaFramePainter?>(null) }
     var cueText by remember(player) { mutableStateOf<String?>(null) }
     var surfacePx by remember(player) { mutableStateOf(0 to 0) }
     LaunchedEffect(player) {
         while (isActive) {
             withFrameNanos { }
-            player.takeFrame(surfacePx.first, surfacePx.second)?.let { frame = it }
+            player.takeFrame(surfacePx.first, surfacePx.second)?.let { frame = SkiaFramePainter(it) }
             val text = activeCueText(player.cues, player.positionMs)
             if (text != cueText) cueText = text
         }

@@ -1,7 +1,5 @@
 package dev.jellystructure.ravilo.ui.desktop
 
-import com.sun.jna.Memory
-import com.sun.jna.Pointer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -11,7 +9,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
-import org.jetbrains.skia.Data
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 
@@ -58,6 +55,7 @@ internal class MacPlayer(private val audioOnly: Boolean) {
     /** The engine goes; this object stays and a later [load] builds a new one (R292's releaseEngine). */
     fun release() {
         ticker?.cancel(); ticker = null
+        frames.close()   // DEB-10156: the ring's memory goes now, not at the next GC
         val h = handle
         handle = 0L
         if (h != 0L) lib?.ravilo_player_release(h)
@@ -99,35 +97,26 @@ internal class MacPlayer(private val audioOnly: Boolean) {
 
     // ── FR-R329-1 path (b): frames copied into memory we own, wrapped by Skia without a second copy ──
 
-    private val ring = arrayOfNulls<Memory>(FRAME_BUFFERS)
-    /** The buffers a resize replaced: an image still on screen may point into them, so they outlive one resize. */
-    private var retired: List<Memory> = emptyList()
-    private var ringAt = 0
+    private val frames = FrameRing()
     private val dims = IntArray(2)
 
     /**
-     * The newest frame as a Skia image, or null when there is none. Three buffers turn in a ring, so the one being
-     * written is never one of the two the screen may still be drawing. Must be called on Compose's thread.
+     * The newest frame as a Skia image, or null when there is none. Three buffers turn in a ring ([FrameRing]), so the
+     * one being written is never one of the two the screen may still be drawing. Must be called on Compose's thread.
      */
     fun takeFrame(): Image? {
         val l = lib ?: return null
         if (handle == 0L || audioOnly) return null
-        val slot = ringAt
-        var buf = ring[slot]
+        var buf = frames.slot()
         var r = l.ravilo_player_copy_frame(handle, buf, buf?.size() ?: 0L, dims)
         if (r == -1 && dims[0] > 0 && dims[1] > 0) {
             // The picture's size changed (or this is the first frame): grow every buffer to it.
-            val bytes = dims[0].toLong() * dims[1] * 4
-            retired = ring.filterNotNull()
-            for (i in ring.indices) ring[i] = Memory(bytes)
-            buf = ring[slot]
+            frames.resize(dims[0].toLong() * dims[1] * 4)
+            buf = frames.slot()
             r = l.ravilo_player_copy_frame(handle, buf, buf!!.size(), dims)
         }
         if (r != 1 || buf == null) return null
-        ringAt = (slot + 1) % FRAME_BUFFERS
-        val w = dims[0]; val h = dims[1]
-        val info = ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
-        return Image.makeRaster(info, Data.makeWithoutCopy(Pointer.nativeValue(buf), w * h * 4, MEMORY_OWNER), w * 4)
+        return frames.publish(ImageInfo(dims[0], dims[1], ColorType.BGRA_8888, ColorAlphaType.OPAQUE))
     }
 
     companion object {
@@ -136,9 +125,6 @@ internal class MacPlayer(private val audioOnly: Boolean) {
         const val NETWORK_ERROR_DOMAIN = "NSURLErrorDomain"
         private const val STATE_TTL_NS = 15_000_000L
         private const val TICK_MS = 50L
-        private const val FRAME_BUFFERS = 3
-        /** Skia keeps a reference to the "owner" of wrapped memory; ours is the ring above, so any object will do. */
-        private val MEMORY_OWNER: Data by lazy { Data.makeEmpty() }
     }
 }
 

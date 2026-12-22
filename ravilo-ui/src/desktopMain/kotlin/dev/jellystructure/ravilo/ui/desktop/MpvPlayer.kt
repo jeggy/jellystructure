@@ -15,7 +15,6 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
-import org.jetbrains.skia.Data
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import java.util.concurrent.atomic.AtomicBoolean
@@ -293,11 +292,7 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
 
     // ── the picture, path (a): FR-R335-3 ──
 
-    private val ring = arrayOfNulls<Memory>(FRAME_BUFFERS)
-    private var retired: List<Memory> = emptyList()
-    private var ringAt = 0
-    private var ringW = 0
-    private var ringH = 0
+    private val frames = FrameRing()
     private val size = Memory(8)
     private val stride = Memory(8)
     private val format = Mpv.cString("bgr0")
@@ -320,13 +315,8 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
             w = (vw * s).roundToInt().coerceAtLeast(2); hh = (vh * s).roundToInt().coerceAtLeast(2)
         }
         w = w and 1.inv(); hh = hh and 1.inv()
-        if (w != ringW || hh != ringH) {
-            retired = ring.filterNotNull()
-            for (i in ring.indices) ring[i] = Memory(w.toLong() * hh * 4)
-            ringW = w; ringH = hh
-        }
-        val slot = ringAt
-        val buf = ring[slot] ?: return null
+        if (frames.bytes != w.toLong() * hh * 4) frames.resize(w.toLong() * hh * 4)
+        val buf = frames.slot() ?: return null
         size.setInt(0, w); size.setInt(4, hh)
         stride.setLong(0, w.toLong() * 4)
         val params = Mpv.params(
@@ -338,13 +328,12 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
         )
         if (l.mpv_render_context_render(ctx, params) < 0) return null
         firstFrame = true
-        ringAt = (slot + 1) % FRAME_BUFFERS
-        val info = ImageInfo(w, hh, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
-        return Image.makeRaster(info, Data.makeWithoutCopy(Pointer.nativeValue(buf), w * hh * 4, MEMORY_OWNER), w * 4)
+        return frames.publish(ImageInfo(w, hh, ColorType.BGRA_8888, ColorAlphaType.OPAQUE))
     }
 
     override fun release() {
         startFailed = false
+        frames.close()   // DEB-10156: the ring's memory goes now, not at the next GC
         val l = lib ?: return
         val h = handle ?: return
         running.set(false)
@@ -362,8 +351,6 @@ internal class MpvPlayer(private val audioOnly: Boolean, private val lib: MpvLib
 
     companion object {
         private const val STATE_TTL_NS = 15_000_000L
-        private const val FRAME_BUFFERS = 3
-        private val MEMORY_OWNER: Data by lazy { Data.makeEmpty() }
         private val json = Json { ignoreUnknownKeys = true }
 
         /** mpv's `track-list` (a JSON array of objects) → typed tracks, in mpv's order. */

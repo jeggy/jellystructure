@@ -35,7 +35,6 @@ object MpvBench {
             if (img != null) {
                 frames++
                 if (firstAt < 0) { firstAt = System.nanoTime(); println("first frame after ${(firstAt - t0) / 1_000_000} ms: ${img.width}x${img.height}") }
-                img.close()
             }
             val s = p.state
             if (s.failed) { println("FAILED: ${p.error()}"); println(p.debug()); p.release(); return 1 }
