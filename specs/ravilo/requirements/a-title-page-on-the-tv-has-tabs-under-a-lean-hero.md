@@ -139,8 +139,9 @@ written that way.
    round drew *3 · {title}*; R350 FR-10 already turned that down.
 3. **Under each card, its Watched toggle, as today** (owner, 2026-12-22). R296 FR-1 holds: Up from a toggle focuses
    its card. Down from a card focuses its toggle.
-4. **The next episode that has not aired** (DEB-7410's pick), when it belongs to the season shown: a card at the end of
-   the row reading *Coming {date}* (`detail.coming_on`). It is **not** focusable, has no toggle, and Right from the last
+4. **The next episode that has not aired** (DEB-7410's pick) on a series that is not finished: a card at the end of
+   its own season's row, or at the end of the last season's row when its season is not in the library yet (the usual
+   case: *S03E01* after two seasons), reading *Coming {date}* (`detail.coming_on`) over *S03E01 · {title}*. It is **not** focusable, has no toggle, and Right from the last
    real card does not land on it.
 
 Focus inside the tab:
