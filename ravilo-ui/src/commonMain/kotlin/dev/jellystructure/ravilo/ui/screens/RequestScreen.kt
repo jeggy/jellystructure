@@ -2,6 +2,8 @@ package dev.jellystructure.ravilo.ui.screens
 
 import dev.jellystructure.ravilo.ui.focus.focusRing
 import dev.jellystructure.ravilo.ui.focus.EdgeBand
+import dev.jellystructure.ravilo.ui.focus.LocalRowBand
+import dev.jellystructure.ravilo.ui.focus.RowBand
 import dev.jellystructure.ravilo.ui.theme.raviloRowGap
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -104,8 +106,11 @@ fun RequestContent(
     // R367 (Fix 2) — inset 0: the 64 dp was Home's (it clears Home's overlay app bar); Discover's list starts below the
     // tab strip and nothing overlays it, so with 64 the row and its tile had no common resting place and the rows bounced.
     val edgeBringIntoViewSpec = rememberEdgeBringIntoViewSpec(EdgeBand.DISCOVER_REQUEST)
+    // DEB-9895 (FR-3) — the tab's rows are one band: Down from the tabs or the search pill lands on a row's first tile,
+    // and between two rows the column is kept.
+    val rowBand = remember { RowBand() }
     @OptIn(ExperimentalFoundationApi::class)
-    CompositionLocalProvider(LocalBringIntoViewSpec provides edgeBringIntoViewSpec) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides edgeBringIntoViewSpec, LocalRowBand provides rowBand) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().focusRequester(columnFR),

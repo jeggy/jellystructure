@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +57,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.jellystructure.ravilo.ui.focus.LocalRowBand
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
+import dev.jellystructure.ravilo.ui.focus.focusRestorerFromFirstTile
 import dev.jellystructure.ravilo.ui.focus.fallbackIndex
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import dev.jellystructure.ravilo.ui.focus.scrollThenFocus
@@ -448,13 +451,21 @@ fun <T> StaticContentRow(
             panelMaxWidthPx = if (clamped < panelWidthPx) clamped else 0f
         }
 
+        // DEB-9895 (FR-3) — in a band (Coming Soon's days, the Request tab's rows) Up or Down into this row from
+        // anything that is not one of the band's rows lands on its first tile the first time; between two of the
+        // band's rows the column is kept. A row in no band (Home, a channel's page) keeps the plain restorer.
+        val band = LocalRowBand.current
+        val bandRowFR = remember { FocusRequester() }
+        if (band != null) DisposableEffect(band) { onDispose { band.rowFocus(bandRowFR, false) } }
+
         @OptIn(ExperimentalFoundationApi::class)
         CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
             ArrowRow(
                 state = listState,
                 modifier = Modifier
+                    .then(if (band != null) Modifier.onFocusChanged { band.rowFocus(bandRowFR, it.hasFocus) } else Modifier)
                     .then(if (rowFocusRequester != null) Modifier.focusRequester(rowFocusRequester) else Modifier)
-                    .focusRestorer()
+                    .then(if (band != null) Modifier.focusRestorerFromFirstTile(bandRowFR) { !band.holdsFocus } else Modifier.focusRestorer())
                     .heightIn(min = heldHeightDp)
                     .then(if (openAfterKey != null) Modifier.onSizeChanged { if (it.height > heldHeightPx) heldHeightPx = it.height } else Modifier),
                 horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),

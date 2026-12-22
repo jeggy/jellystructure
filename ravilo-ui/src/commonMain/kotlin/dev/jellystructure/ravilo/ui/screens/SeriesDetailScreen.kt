@@ -64,6 +64,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRestorer
+import dev.jellystructure.ravilo.ui.focus.focusRestorerFromFirstTile
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -629,6 +630,9 @@ internal fun SeriesDetailLoaded(
     val relatedFRs = remember(detail.card.id) { detail.related.associate { it.id to FocusRequester() } }
     val castRowState = rememberLazyListState()
     val relatedRowState = rememberLazyListState()
+    // DEB-9895 (FR-1) — each rail's own requester: Up or Down into a rail not entered yet lands on its first tile.
+    val castRowFR = remember { FocusRequester() }
+    val relatedRowFR = remember { FocusRequester() }
     fun listScrollNow() = ListScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
     // Scroll the page to where it was, bring the rail's item on screen, then focus it — the scroll-then-focus sequence.
     fun focusAt(at: ListScroll, rail: LazyListState?, railIndex: Int, requester: FocusRequester?) {
@@ -1236,7 +1240,7 @@ internal fun SeriesDetailLoaded(
                     Spacer(Modifier.height(raviloRowHeadPadB))
                     val castShown = detail.cast.distinctPeople()
                     ArrowRow(
-                        modifier = Modifier.focusRestorer(),
+                        modifier = Modifier.focusRestorerFromFirstTile(castRowFR),
                         state = castRowState,
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),
@@ -1258,7 +1262,7 @@ internal fun SeriesDetailLoaded(
                         modifier = Modifier.padding(horizontal = raviloHPad))
                     Spacer(Modifier.height(raviloRowHeadPadB))
                     ArrowRow(
-                        modifier = Modifier.focusRestorer(),
+                        modifier = Modifier.focusRestorerFromFirstTile(relatedRowFR),
                         state = relatedRowState,
                         contentPadding = PaddingValues(horizontal = raviloHPad, vertical = raviloTrackPadV),
                         horizontalArrangement = Arrangement.spacedBy(raviloItemSpacing),

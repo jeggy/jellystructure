@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.LocalLiveConfig
 import dev.jellystructure.ravilo.ui.components.StaticContentRow
 import dev.jellystructure.ravilo.ui.focus.EdgeBand
+import dev.jellystructure.ravilo.ui.focus.LocalRowBand
+import dev.jellystructure.ravilo.ui.focus.RowBand
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.rememberEdgeBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
@@ -202,8 +204,11 @@ fun UpcomingContent(
         // has had since R367. Left to the platform default, Android TV's pivot spec pins BOTH targets' tops to its pivot
         // line; they are ~97 px apart, so the list re-scrolled between them for as long as a card stayed focused.
         val edgeBringIntoViewSpec = rememberEdgeBringIntoViewSpec(EdgeBand.DISCOVER_COMING_SOON)
+        // DEB-9895 (FR-3) — the day rows and the overdue row are one band: Down from the chips or the date strip lands
+        // on a row's first card, and between two days the column is kept.
+        val rowBand = remember { RowBand() }
         @OptIn(ExperimentalFoundationApi::class)
-        CompositionLocalProvider(LocalBringIntoViewSpec provides edgeBringIntoViewSpec) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides edgeBringIntoViewSpec, LocalRowBand provides rowBand) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().focusRequester(columnFR),
