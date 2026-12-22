@@ -421,33 +421,50 @@
   .dbar{ position:sticky; top:0; z-index:6; height:60px; display:flex; align-items:center; padding:0 20px;
     background:linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,0)); }
   .dbar.solid{ background:var(--card); }
-  /* the primary, full width: 52 dp, 14 dp corners, the progress line inside it */
-  .dpri{ position:relative; margin-top:18px; height:52px; border-radius:14px; background:var(--accent); color:var(--accent-ink);
-    display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:600; white-space:nowrap; }
-  .dpri svg{ width:20px; height:20px; margin-right:9px; }
+  /* the primary line (round 4, B — decision 5fcbecb2 on DEB-10128): the primary, then 52 dp icon buttons with
+     no word — My List · More on a series, My List · Download · More on a film; Trailer is More's first row.
+     Hand-edited from design/incoming/2026-12-22-title-page-phone-primary/primary.css (bf4e0c92b). It
+     replaces the full-width primary and the worded icon row (.dirow/.dib) of rounds 2 and 3 */
+  .dpline{ display:flex; align-items:center; margin-top:18px; }
+  /* the primary takes the width the icon buttons leave: 52 dp, 14 dp corners, the progress line inside it.
+     Its label is FR-4's without the minutes (they go on .dmins) */
+  .dpri{ position:relative; flex:1 1 auto; min-width:0; height:52px; padding:0 18px; border-radius:14px; background:var(--accent);
+    color:var(--accent-ink); display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:600; white-space:nowrap; }
+  .dpri svg{ flex:none; width:20px; height:20px; margin-right:9px; }
+  /* a label with no episode code that does not fit cuts its last part, never the verb */
+  .dpri .lb{ min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .dpri .pg{ position:absolute; left:18px; right:18px; bottom:7px; height:3px; border-radius:2px; overflow:hidden; }
   .dpri .pgt{ position:absolute; inset:0; background:currentColor; opacity:.26; }
   .dpri .pg i{ position:absolute; left:0; top:0; bottom:0; background:currentColor; }
-  /* the icon row: My List · Trailer · (Download ·) More, a 24 dp icon over a 13 sp word; three or four
-     items share the width, 96 dp at most each (80 dp at 360) */
-  .dirow{ display:flex; justify-content:space-around; margin-top:8px; }
-  .dib{ flex:1 1 0; max-width:96px; min-width:0; height:62px; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    text-align:center; color:var(--ink); font-size:13px; font-weight:500; }
-  .dib svg{ width:24px; height:24px; margin-bottom:6px; }
-  .dib span{ white-space:nowrap; }
-  /* the film's Download in today's five states; Downloaded is the green ARROW (the row's check is In My List) */
-  .dib.dl.queued svg{ color:var(--ink-soft); }
-  .dib.dl.done svg{ color:#7fe4c0; }
-  .dib.dl.failed svg, .dib.dl.failed span{ color:#f0c07a; }
-  .dib .ring{ position:relative; width:28px; height:28px; margin:-2px 0 4px; }
-  .dib .ring svg{ width:28px; height:28px; margin:0; transform:rotate(-90deg); }
-  .dib .ring circle{ fill:none; stroke-width:2.6; }
-  .dib .ring .tr{ stroke:rgba(var(--fg),.22); }
-  .dib .ring .ar{ stroke:var(--accent); stroke-linecap:round; }
-  .dib .ring .sq{ position:absolute; left:10px; top:10px; width:8px; height:8px; border-radius:1.5px; background:var(--ink); }
-  .dib.run span{ font-variant-numeric:tabular-nums; }
-  /* today's status line under the row (12.5 sp today; 13 sp, the floor) */
-  .ddlst{ margin:2px 0 0; font-size:13px; color:var(--ink-soft); text-align:center; }
+  /* the fallback when the label still does not fit beside the icons (Byrja av nýggjum · S01E01 at 360): the verb
+     at 15 sp over the episode code at 13 sp, the progress line under both. The code is never cut */
+  .dpri.two{ justify-content:flex-start; padding-left:16px; }
+  .dpri.two .lb{ display:flex; flex-direction:column; align-items:flex-start; overflow:visible; }
+  .dpri.two:has(.pg) .lb{ margin-top:-7px; }
+  .dpri.two .v{ line-height:18px; }
+  .dpri.two .l2{ margin-top:1px; font-size:13px; line-height:16px; font-weight:500; }
+  .dpri.two .pg{ bottom:6px; }
+  /* the icon buttons: 52 × 52, 14 dp corners, a 24 dp glyph on a 12 % fill, 8 dp apart, a spoken name each */
+  .dpib{ position:relative; flex:none; width:52px; height:52px; margin-left:8px; border-radius:14px; background:rgba(var(--fg),.12);
+    display:flex; align-items:center; justify-content:center; color:var(--ink); }
+  .dpib svg{ width:24px; height:24px; }
+  .dpib.done svg{ color:#7fe4c0; }
+  /* the film's Download in today's five states, glyph only (FR-19): the arrow into a line; Queued a clock;
+     Downloading the 28 dp accent ring round an 8 dp stop square; Downloaded the arrow in green (.done — the
+     line's tick is In My List); Failed the amber triangle */
+  .dpib.dl.queued svg{ color:var(--ink-soft); }
+  .dpib.dl.failed svg{ color:#f0c07a; }
+  .dpib .ring{ position:relative; width:28px; height:28px; }
+  .dpib .ring svg{ width:28px; height:28px; transform:rotate(-90deg); }
+  .dpib .ring circle{ fill:none; stroke-width:2.6; }
+  .dpib .ring .tr{ stroke:rgba(var(--fg),.22); }
+  .dpib .ring .ar{ stroke:var(--accent); stroke-linecap:round; }
+  .dpib .ring .sq{ position:absolute; left:10px; top:10px; width:8px; height:8px; border-radius:1.5px; background:var(--ink); }
+  /* under the line: the minutes (fd.min_left), then today's status line — the percent, a wait or a failure
+     (12.5 sp today; 13 sp, the floor). Both at the gutter, textSecondary */
+  .dmins{ margin-top:8px; font-size:13px; line-height:18px; color:var(--ink-soft); white-space:nowrap; }
+  .ddlst{ margin-top:2px; font-size:13px; line-height:18px; color:var(--ink-soft); font-variant-numeric:tabular-nums; }
+  .dpline + .ddlst{ margin-top:8px; }
   .ddlst.bad{ color:#f0c07a; }
   /* the tab row: 48 dp, scrolls sideways, sticks under the top bar, a 3 dp accent bar under the open tab */
   .dtabs{ position:sticky; top:60px; z-index:5; margin-top:10px; height:48px; overflow-x:auto; scrollbar-width:none; background:var(--bg);

@@ -4,6 +4,13 @@ Product design, small. The owner picked round 3's phone as drawn, but not its gu
 button. This round draws only that button's width and placement. Everything else on the page is round 3's
 page as picked: aurora, with Nordvest and Cannery Lights.
 
+> **Pruned at adoption, 2026-12-22.** The owner picked **B** (decision `5fcbecb2` on DEB-10128). B's line, its
+> two-line fallback and the minutes line were promoted by hand into `design/ravilo/mobile/ravilo-phone.css`
+> (DEB-10131) as `.dpline`, `.dpri`, `.dpri.two`, `.dpib` and `.dmins`, replacing the full-width `.dpri` and the
+> worded `.dirow`/`.dib`; the film's Download in its five states is `.dpib.dl`, drawn on DEB-10131's strip. A's
+> and C's rules were not promoted. Every source file and PNG this report names was removed in the same commit;
+> the PNGs are on DEB-10128. **Read any of them from commit `bf4e0c92b`.**
+
 ## What is here
 
 - **14 PNGs** in `png/`, named `title-page-phone-primary-<nn>-<direction>-<state>.png` and rendered at 2×.
