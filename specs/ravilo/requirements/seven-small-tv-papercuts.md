@@ -382,6 +382,8 @@ On the TV layout (Android TV, and Ravilo Web in a window that is not phone-sized
 15. A desktop test of the app's navigation in the TV layout: open a film's page from Home, choose Movies in its bar,
     and press Back. Home shows, and one more Back is the app's exit. Home → Movies → Discover → Movies → Discover, then
     Back, shows Home.
+    (DEB-9987: the stack rule is `TvTabStack.kt`'s `tvTabStack` and `isTvTabPage`, which `RaviloApp`'s bar and both Back
+    entrances call; `TvTabStackTest` walks it under `:ravilo-ui:desktopTest`, and the remote walk is Acceptance 17.)
 16. The same two walks in a `ravilo-screen` test of `ScreenRouter`, plus Movies → Series → Back, which shows Home.
     (DEB-9988: the stack rule is `ScreenTabStack.kt`'s `setTab`, tested under Node by `:ravilo-screen:jsNodeTest`, which `ci.yml`'s desktop-test step
     now runs; `ScreenRouter`'s DOM wiring of it is walked on the lab Samsung in Acceptance 17.)

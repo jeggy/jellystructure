@@ -1652,14 +1652,26 @@ fun RaviloApp(
         // R342 — the Mac's running Dock icon follows what the screen shows (a no-op everywhere else).
         LaunchedEffect(inMusic) { dev.jellystructure.ravilo.ui.seams.reportListeningMode(inMusic) }
         fun homeDest(name: String): Dest = if (inMusic) Dest.MusicListen(name) else Dest.Home(name)
+        // DEB-9987 (seven-small-tv-papercuts FR-14) — Movies, Series or Discover in the bar sets the stack to Home and that
+        // tab, from any page, so tab hops never pile up and Back from a tab is Home. Only the TV layout's bar draws the tabs
+        // (the phone's row and the computer's toolbar have none), so every caller is the TV's. From Home alone it is still a
+        // push to the browser's history; from anywhere else the top's entry is replaced.
+        fun openTab(tab: Dest) {
+            val fromHomeAlone = stack.singleOrNull() is Dest.Home
+            avatarReturn.spend(); searchReturn.spend()   // DEB-9887 (FR-4) — the pages they waited on are gone
+            navDir = NavDir.Forward
+            forwardStack = emptyList()
+            stack = tvTabStack(stack, tab, destDisplayName(tab))
+            if (!fromHistory.flag) { if (fromHomeAlone) pushRoute(tab.toRoute()) else replaceRoute(tab.toRoute()) }
+        }
         // DEB-9812 (FR-1, FR-2) — a search page's TV-layout bar: the tabs as a title's page has them, and the avatar.
         fun searchPageBar(name: String) = dev.jellystructure.ravilo.ui.screens.SearchPageBar(
             onNavSelect = { idx ->
                 when (raviloNavTarget(idx)) {
                     RaviloNavTarget.HOME -> resetTo(homeDest(name))
-                    RaviloNavTarget.MOVIES -> push(Dest.Browse(BrowseKind.MOVIES, name))
-                    RaviloNavTarget.SERIES -> push(Dest.Browse(BrowseKind.SERIES, name))
-                    RaviloNavTarget.DISCOVER -> push(Dest.Discover(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                    RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, name))
+                    RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, name))
+                    RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                 }
             },
             onProfile = { openProfile() },
@@ -1670,9 +1682,9 @@ fun RaviloApp(
             onNavSelect = { idx ->
                 when (raviloNavTarget(idx)) {
                     RaviloNavTarget.HOME -> resetTo(Dest.Home(name))
-                    RaviloNavTarget.MOVIES -> resetTo(Dest.Browse(BrowseKind.MOVIES, name))
-                    RaviloNavTarget.SERIES -> resetTo(Dest.Browse(BrowseKind.SERIES, name))
-                    RaviloNavTarget.DISCOVER -> resetTo(Dest.Discover(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                    RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, name))
+                    RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, name))
+                    RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(name, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                 }
             },
             onProfile = { openProfile() },
@@ -2664,7 +2676,11 @@ fun RaviloApp(
         // finish). FR-R275-2 gives them Home instead, scoped by the same bottomItemOf() the bar is drawn
         // from so the two cannot drift — and NOT extended to Login/ProfilePicker, which have no Home to
         // go to and keep the platform default per rememberExitAction's doc comment.
-        val backGoesHome = handset && bottomItemOf(dest) != null && dest !is Dest.Home && dest !is Dest.MusicListen
+        // DEB-9987 (seven-small-tv-papercuts FR-14) — and on the TV layout a tab page alone on the stack goes Home too, where
+        // Android used to finish the app. A tab press leaves Home under the tab, so this is the stack a reset or a restore
+        // left; R275's handset rule is unchanged.
+        val tvBackGoesHome = family == dev.jellystructure.ravilo.ui.theme.LayoutFamily.TV && stack.size == 1 && isTvTabPage(dest)
+        val backGoesHome = (handset && bottomItemOf(dest) != null && dest !is Dest.Home && dest !is Dest.MusicListen) || tvBackGoesHome
         PlatformBackHandler(enabled = !ownsItsOwnBack && (profileMenuOpen || trackSheet != null || stack.size > 1 || backGoesHome || atHomeRoot || dest is Dest.TvNowPlaying)) {
             // FR-R275-4 — one order, stated once, first match wins. backToTop sits above the stack: a
             // scrolled pushed screen goes to its top before it pops, exactly as it does on the TV.
@@ -2675,9 +2691,11 @@ fun RaviloApp(
                 backToTop.consumeBack() -> Unit
                 dest is Dest.TvNowPlaying -> hideTvNowPlaying()   // R380 — hide, never leave the app
                 stack.size > 1 -> if (!isTvPlatform || backGate.accept("dispatcher")) pop()   // DEB-6771
-                backGoesHome -> resetTo(homeDest(destDisplayName(dest)))   // R321 — Listen is music mode's Home
+                // R321 — Listen is music mode's Home. DEB-9987 (FR-14) — gated on the TV as a pop is, so the other entrance's
+                // echo of this press does not reach Home's root below and leave the app.
+                backGoesHome -> if (!isTvPlatform || backGate.accept("dispatcher")) resetTo(homeDest(destDisplayName(dest)))
                 // DEB-4910 (FR-3/FR-4) — with the hook acting, leaving would only bring it back: Back at the top of Home does nothing.
-                atHomeRoot -> if (backAtHomeRootLeavesApp(HomeHook.active())) exitApp()
+                atHomeRoot -> if ((!isTvPlatform || backGate.accept("dispatcher")) && backAtHomeRootLeavesApp(HomeHook.active())) exitApp()
             }
         }
         // R261 (FR-R261-3/5, dev review item 4) — safe-area padding used to be applied here, wrapping
@@ -2717,11 +2735,14 @@ fun RaviloApp(
                             { hideTvNowPlaying(); true }
                         (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.Backspace) && stack.size > 1 ->
                             { if (!isTvPlatform || backGate.accept("key")) pop(); true }   // DEB-6771
+                        // DEB-9987 (FR-14) — a tab page alone on the TV layout's stack goes Home, gated as the handler above.
+                        (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.Backspace) && tvBackGoesHome ->
+                            { if (!isTvPlatform || backGate.accept("key")) resetTo(homeDest(destDisplayName(dest))); true }
                         // Bug fix: same root-exit treatment as PlatformBackHandler above, for the TV
                         // remote's physical Back key (a real Compose KeyEvent, handled here rather than
                         // through PlatformBackHandler's system-gesture bridge).
                         (ev.key == Key.Back || ev.key == Key.Escape || ev.key == Key.Backspace) && atHomeRoot ->
-                            { if (backAtHomeRootLeavesApp(HomeHook.active())) exitApp(); true }   // DEB-4910 (FR-3) — see the handler above
+                            { if ((!isTvPlatform || backGate.accept("key")) && backAtHomeRootLeavesApp(HomeHook.active())) exitApp(); true }   // DEB-4910 (FR-3) — see the handler above
                         else -> false
                     }
                 }
@@ -2961,9 +2982,9 @@ fun RaviloApp(
                     onNavSelect = { idx ->
                         when (raviloNavTarget(idx)) {
                             RaviloNavTarget.HOME -> {} // already home
-                            RaviloNavTarget.MOVIES -> push(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                            RaviloNavTarget.SERIES -> push(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> push(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
+                            RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
+                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onSearch = { openSearchFromBar(dest.displayName) },
@@ -3011,9 +3032,9 @@ fun RaviloApp(
                     onNavSelect = { idx ->   // R136: nav tabs on the channel page
                         when (raviloNavTarget(idx)) {
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
-                            RaviloNavTarget.MOVIES -> push(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                            RaviloNavTarget.SERIES -> push(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> push(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
+                            RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
+                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onProfile = { openProfile() },
@@ -3061,9 +3082,9 @@ fun RaviloApp(
                     onNavSelect = { idx ->
                         when (raviloNavTarget(idx)) {
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
-                            RaviloNavTarget.MOVIES -> push(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                            RaviloNavTarget.SERIES -> push(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> push(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
+                            RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
+                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onProfile = { openProfile() },
@@ -3162,9 +3183,9 @@ fun RaviloApp(
                     onNavSelect = { idx ->
                         when (raviloNavTarget(idx)) {
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
-                            RaviloNavTarget.MOVIES -> replaceTop(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                            RaviloNavTarget.SERIES -> replaceTop(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> push(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
+                            RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
+                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onProfile = { openProfile() },
@@ -3181,9 +3202,9 @@ fun RaviloApp(
                     onNavSelect = { idx ->
                         when (raviloNavTarget(idx)) {
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
-                            RaviloNavTarget.MOVIES -> replaceTop(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                            RaviloNavTarget.SERIES -> replaceTop(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> push(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
+                            RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
+                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onItemSelect = { openDetail(it, dest.displayName) },
@@ -3239,8 +3260,8 @@ fun RaviloApp(
                 val onNav: (Int) -> Unit = { idx ->
                     when (raviloNavTarget(idx)) {
                         RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
-                        RaviloNavTarget.MOVIES -> push(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                        RaviloNavTarget.SERIES -> push(Dest.Browse(BrowseKind.SERIES, dest.displayName))
+                        RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
+                        RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
                         RaviloNavTarget.DISCOVER -> dest.segment?.let { cur -> nextDiscoverSegment(segs, cur) }?.let { replaceTop(Dest.Discover(dest.displayName, it)) } ?: Unit
                     }
                 }
@@ -3657,9 +3678,9 @@ fun RaviloApp(
                     onNavSelect = { idx ->
                         when (raviloNavTarget(idx)) {
                             RaviloNavTarget.HOME -> resetTo(Dest.Home(dest.displayName))
-                            RaviloNavTarget.MOVIES -> push(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                            RaviloNavTarget.SERIES -> push(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                            RaviloNavTarget.DISCOVER -> push(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                            RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
+                            RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
+                            RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                         }
                     },
                     onProfile = { openProfile() },
@@ -3865,9 +3886,9 @@ fun RaviloApp(
                             onNavSelect = { idx ->
                                 when (raviloNavTarget(idx)) {
                                     RaviloNavTarget.HOME -> resetTo(homeDest(dest.displayName))
-                                    RaviloNavTarget.MOVIES -> push(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
-                                    RaviloNavTarget.SERIES -> push(Dest.Browse(BrowseKind.SERIES, dest.displayName))
-                                    RaviloNavTarget.DISCOVER -> push(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
+                                    RaviloNavTarget.MOVIES -> openTab(Dest.Browse(BrowseKind.MOVIES, dest.displayName))
+                                    RaviloNavTarget.SERIES -> openTab(Dest.Browse(BrowseKind.SERIES, dest.displayName))
+                                    RaviloNavTarget.DISCOVER -> openTab(Dest.Discover(dest.displayName, defaultDiscoverSegment(upcomingAvailable, discoverAvailable, taxonomyWalls, upcomingEmpty)))
                                 }
                             },
                         )
