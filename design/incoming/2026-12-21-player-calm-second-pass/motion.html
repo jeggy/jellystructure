@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>The film and episode player — Calm, second pass — motion</title>
+<!--
+  motion.html — the round's motions, played on the same DOM and the same rules as the stills.
+
+  Nothing here animates by itself. A clip is a list of steps — a key or a timer at a moment — and a
+  step only changes the frame's state classes, the focus class, a tick, or the countdown's number.
+  Every movement on screen is a CSS transition in pd-round.css, timed by pd-data.js MOTION. So what
+  a clip shows IS the motion table; there is no second description of it to drift.
+
+  ?clip=pause | settle | clear | tracks | slot      (default: pause)
+  ?capture=1     do not play; motion.mjs steps the clock itself (PDMotion.seek) and photographs it
+  ?reduced=1     the reduced-motion variant: every transition is off, each step is a cut
+
+  Opened by hand it plays once in real time; click the picture to play it again.
+  The strip under the picture is the caption: the key that was pressed, what it did, the time.
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../ravilo/ravilo-player.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="pd-round.css">
+<style>
+  html, body { margin: 0; background: #0a0c13; }
+  #pd-stage { width: 1920px; }
+  #pd-cap { width: 1920px; height: 120px; box-sizing: border-box; padding: 0 56px; display: flex; align-items: center;
+    background: #0a0c13; color: #f3f4fb; font-family: 'Sora', sans-serif; font-size: 34px; font-weight: 600; white-space: nowrap; }
+  #pd-cap .name { color: #aeb4cb; font-weight: 500; margin-right: 40px; }
+  #pd-cap .key { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 30px; font-weight: 700; padding: 8px 22px; border-radius: 12px;
+    background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 2px rgba(255,255,255,.3); margin-right: 26px; }
+  #pd-cap .key:empty { display: none; }
+  #pd-cap .key.timer { background: none; box-shadow: inset 0 0 0 2px rgba(174,180,203,.5); color: #aeb4cb; }
+  #pd-cap .say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #pd-cap .t { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 30px; color: #aeb4cb; margin-left: 40px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="pd-stage"></div>
+<div id="pd-cap"><span class="name" id="cap-name"></span><span class="key" id="cap-key"></span><span class="say" id="cap-say"></span><span class="t" id="cap-t"></span></div>
+<script src="pd-data.js"></script>
+<script src="pd-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.PD, K = window.PDKit, q = new URLSearchParams(location.search);
+  var stage = document.getElementById('pd-stage');
+  stage.innerHTML = K.motionVars() + K.frame({ sf: 'tv', title: S.SERIES, all: true, id: 'pd-live' });
+  var fr = document.getElementById('pd-live');
+  if (q.get('reduced')) fr.classList.add('reduced');
+
+  /* ---- what a step may do: classes, focus, a tick, the countdown ------------------------------- */
+  function flush() { return getComputedStyle(fr).opacity; }
+  function on(c) { fr.classList.add(c); }
+  function off(c) { fr.classList.remove(c); }
+  /* a change nobody sees happen: the state behind a faded-out chrome */
+  function silent(fn) { fr.classList.add('still'); fn(); flush(); fr.classList.remove('still'); flush(); }
+  function focus(name) {
+    Array.prototype.forEach.call(fr.querySelectorAll('.focused'), function (el) { el.classList.remove('focused'); });
+    if (name) fr.querySelector('[data-f="' + name + '"]').classList.add('focused');
+  }
+  function column(id) {
+    Array.prototype.forEach.call(fr.querySelectorAll('.col[data-col]'), function (el) { el.classList.toggle('cur', el.getAttribute('data-col') === id); });
+  }
+  function pick(name) {
+    var row = fr.querySelector('[data-f="' + name + '"]');
+    Array.prototype.forEach.call(row.parentNode.children, function (el) { el.classList.toggle('sel', el === row); });
+  }
+  function tracksOpen(open) { fr.querySelector('[data-f="tracks"]').classList.toggle('open', open); }
+  function picture(kind) {
+    Array.prototype.forEach.call(fr.querySelectorAll('.pd-pic[data-pic]'), function (el) { el.classList.toggle('off', el.getAttribute('data-pic') !== kind); });
+  }
+  var from = S.SERIES.countdownFrom;
+  /* the number is what is left; the ring is already on its way to the next second */
+  function count(left) {
+    fr.querySelector('.pd-nu .ct').textContent = S.t('play_in', { secs: left });
+    fr.querySelector('.pd-nu svg.count .run').style.strokeDashoffset = K.ringOffset(Math.max(left - 1, 0) / from);
+  }
+  function ringFull() { silent(function () { fr.querySelector('.pd-nu svg.count .run').style.strokeDashoffset = K.ringOffset(1); fr.querySelector('.pd-nu .ct').textContent = S.t('play_in', { secs: from }); }); }
+
+  var hideS = (S.SHIPPED.chromeHideTvMs / 1000).toFixed(1), settleS = S.PAUSE_SETTLE_S, hold = S.CHOICE_HOLD_MS + S.motion('tick').ms;
+
+  /* ---- the clips ------------------------------------------------------------------------------- */
+  var CLIPS = {
+    pause: { name: 'Pause and play', dur: 7600, keys: [400, 620, 1000, 3000, 3120, 6900],
+      init: function () { focus('play'); },
+      steps: [
+        { at: 0, key: '', say: 'The film is playing. Nothing is on screen.' },
+        { at: 500, key: 'OK', say: 'Pauses. The controls arrive, the picture dims, the synopsis comes last.', run: function () { silent(function () { on('st-paused'); }); on('st-chrome'); } },
+        { at: 3000, key: 'OK', say: 'Plays. The synopsis leaves and the logo sinks back onto the bar.', run: function () { off('st-paused'); } },
+        { at: 3000 + S.SHIPPED.chromeHideTvMs, key: hideS + ' s', timer: true, say: 'Nothing pressed: the controls fade out together.', run: function () { off('st-chrome'); } }
+      ] },
+    settle: { name: 'Paused for a while', dur: 9400, keys: [1200, 5400, 5650, 5900, 6500, 8000, 8200, 8700],
+      init: function () { focus('play'); },
+      steps: [
+        { at: 0, key: '', say: 'The film is playing.' },
+        { at: 400, key: 'OK', say: 'Paused. For ' + settleS + ' seconds this is all that happens.', run: function () { silent(function () { on('st-paused'); }); on('st-chrome'); } },
+        { at: 400 + settleS * 1000, key: settleS + ' s', timer: true, say: 'Still paused: the same words travel up and become the page.', run: function () { on('st-page'); } },
+        { at: 8000, key: 'OK', say: 'Plays. The same journey back, in half the time.', run: function () { on('was-page'); off('st-paused'); off('st-page'); } },
+        { at: 8500, run: function () { off('was-page'); } }
+      ] },
+    clear: { name: 'A clean look at the picture', dur: 5200, keys: [600, 900, 1100, 2600, 3000, 3400],
+      init: function () { focus('play'); on('st-paused'); on('st-chrome'); on('st-page'); },
+      steps: [
+        { at: 0, key: '', say: 'Paused, on the page.' },
+        { at: 800, key: 'Back', say: 'Everything leaves. Still paused, and nothing is dimmed.', run: function () { off('st-chrome'); } },
+        { at: 1100, run: function () { silent(function () { off('st-page'); }); } },
+        { at: 2900, key: 'OK', say: 'Plays, and the controls are back for a moment — as today.', run: function () { silent(function () { off('st-paused'); }); on('st-chrome'); } }
+      ] },
+    tracks: { name: 'Audio & Subs', dur: 7400, keys: [300, 700, 1500, 2500, 3400, 4400, 5300, 6200],
+      init: function () { focus('play'); on('st-chrome'); column('subs'); },
+      steps: [
+        { at: 0, key: '', say: 'The controls are up, on play.' },
+        { at: 500, key: '▶', say: 'One press to the right: Audio & Subs.', run: function () { focus('tracks'); } },
+        { at: 1300, key: 'OK', say: 'Both lists open. You land on the subtitle that is on.', run: function () { on('st-panel'); tracksOpen(true); focus('s1'); } },
+        { at: 2300, key: '▼', say: 'Down and Up move inside a list.', run: function () { focus('s2'); } },
+        { at: 3200, key: '◀', say: 'Left: Audio, on the track that is playing. Subtitles go quiet.', run: function () { column('audio'); focus('a0'); } },
+        { at: 4200, key: '▼', say: 'Down to English.', run: function () { focus('a1'); } },
+        { at: 5100, key: 'OK', say: 'Chosen: the tick moves, is seen, and the panel closes by itself.', run: function () { pick('a1'); } },
+        { at: 5100 + hold, run: function () { off('st-panel'); tracksOpen(false); focus('tracks'); } }
+      ] },
+    slot: { name: 'One corner', dur: 11600, keys: [300, 800, 2900, 4300, 4700, 6500, 8200, 9100],
+      init: function () { focus('skip'); ringFull(); },
+      steps: [
+        { at: 0, key: '', say: 'The intro is playing.' },
+        { at: 500, key: '', say: 'Skip Intro arrives in the corner, already in focus.', run: function () { on('st-intro'); } },
+        { at: 2600, key: 'OK', say: 'Skipped: it fades, and the corner is empty again.', run: function () { off('st-intro'); } },
+        { at: 3800, key: '', say: 'Later — the credits begin.', run: function () { picture('credits'); focus('nu-play'); } },
+        { at: 4200, key: '', say: 'Next up arrives in the same corner. The ring runs down with the seconds.', run: function () { on('st-nextup'); count(from); } },
+        { at: 5200, run: function () { count(from - 1); } },
+        { at: 6200, run: function () { count(from - 2); } },
+        { at: 7200, run: function () { count(from - 3); } },
+        { at: 7900, key: '▶', say: 'Right: Watch credits.', run: function () { focus('nu-credits'); } },
+        { at: 8200, run: function () { count(from - 4); } },
+        { at: 8900, key: 'OK', say: 'The card fades and the credits play on.', run: function () { off('st-nextup'); } }
+      ] }
+  };
+  var clipId = CLIPS[q.get('clip')] ? q.get('clip') : 'pause', clip = CLIPS[clipId];
+
+  /* ---- the caption ----------------------------------------------------------------------------- */
+  var capKey = document.getElementById('cap-key'), capSay = document.getElementById('cap-say'), capT = document.getElementById('cap-t');
+  document.getElementById('cap-name').textContent = clip.name;
+  function caption(step) {
+    if (step.say == null) return;
+    capKey.textContent = step.key || ''; capKey.className = 'key' + (step.timer ? ' timer' : ''); capSay.textContent = step.say;
+  }
+  function stamp(T) { capT.textContent = (T / 1000).toFixed(1) + ' s'; }
+
+  /* ---- the start state: an end state, nothing on its way ---------------------------------------- */
+  function reset() {
+    fr.className = 'pd-frame pd-shot sf-tv still' + (q.get('reduced') ? ' reduced' : '');
+    picture('series'); tracksOpen(false); column('subs'); pick('a0'); pick('s1'); focus(null);
+    clip.init(); K.fit(stage); flush(); fr.classList.remove('still'); flush();
+    caption(clip.steps[0]); stamp(0);
+  }
+
+  /* ---- the capture clock: transitions are paused the moment they start and stepped by hand ------- */
+  var known = [], applied = 0;
+  function advance(T) {
+    var live = document.getAnimations();
+    known = known.filter(function (k) {
+      if (live.indexOf(k.a) < 0) return false;
+      var local = T - k.t0, end = k.a.effect.getComputedTiming().endTime;
+      if (local >= end) { k.a.finish(); return false; }
+      k.a.currentTime = local; return true;
+    });
+  }
+  function adopt(t0) {
+    flush();
+    document.getAnimations().forEach(function (a) {
+      for (var i = 0; i < known.length; i++) if (known[i].a === a) return;
+      a.pause(); a.currentTime = 0; known.push({ a: a, t0: t0 });
+    });
+  }
+  function seek(T) {
+    while (applied < clip.steps.length && clip.steps[applied].at <= T) {
+      var st = clip.steps[applied++];
+      advance(st.at);
+      if (st.run) st.run();
+      caption(st); adopt(st.at);
+    }
+    advance(T); stamp(T);
+    return known.length;
+  }
+
+  var ready = (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { reset(); });
+  window.PDMotion = { id: clipId, dur: clip.dur, keys: clip.keys, ready: ready, seek: seek, restart: function () { known = []; applied = 0; reset(); } };
+
+  /* ---- by hand: real time, once; click to play again -------------------------------------------- */
+  if (!q.get('capture')) {
+    var timers = [];
+    var play = function () {
+      timers.forEach(clearTimeout); timers = []; reset();
+      var t0 = performance.now();
+      clip.steps.forEach(function (st) { timers.push(setTimeout(function () { if (st.run) st.run(); caption(st); }, st.at)); });
+      (function tick() { var T = performance.now() - t0; stamp(Math.min(T, clip.dur)); if (T < clip.dur) timers.push(setTimeout(tick, 100)); })();
+    };
+    ready.then(play);
+    stage.addEventListener('click', play);
+  }
+})();
+</script>
+</body>
+</html>

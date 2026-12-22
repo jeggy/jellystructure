@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-skin="aurora">
+<head>
+<meta charset="utf-8">
+<title>The film and episode player — Calm, second pass — frames</title>
+<!--
+  frames.html — every still of this round, built from pd-data.js by pd-kit.js.
+
+  The element's id IS the PNG's name (render-design.sh `all` names each file after it, with the
+  prefix player-calm-): <tv|phone|desktop>-<nn>-<state>.
+
+  LINKED, NOT COPIED:
+      ../../ravilo/ravilo.css          the TV family's tokens, its skins, the ease curve
+      ../../ravilo/ravilo-player.css   the player's track rows (.pl-opt, .pl-flag, .pl-chip)
+      ../../flags.css                  the flags those rows lead with
+  pd-round.css loads last: the canvas, the stand-in pictures, and what this round draws.
+
+  ?sf=tv|ph|dk     only that surface's frames (each surface renders at its own viewport)
+  ?set=tv|ph       only the Settings excerpt for that surface
+-->
+<link rel="stylesheet" href="../../ravilo/ravilo.css">
+<link rel="stylesheet" href="../../ravilo/ravilo-player.css">
+<link rel="stylesheet" href="../../flags.css">
+<link rel="stylesheet" href="pd-round.css">
+</head>
+<body>
+<div class="pd-frames still" id="frames"></div>
+<script src="pd-data.js"></script>
+<script src="pd-kit.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = window.PDKit, q = new URLSearchParams(location.search), sf = q.get('sf'), set = q.get('set');
+  var h = K.motionVars();
+  if (!set) K.FRAMES.forEach(function (f) { if (!sf || f.sf === sf) h += K.frame(f); });
+  if (set || !sf) K.SETTINGS.forEach(function (f) { if (!set || f.sf === set) h += K.setting(f); });
+  var root = document.getElementById('frames');
+  root.innerHTML = h;
+  K.fitWhenReady(root);
+})();
+</script>
+</body>
+</html>
