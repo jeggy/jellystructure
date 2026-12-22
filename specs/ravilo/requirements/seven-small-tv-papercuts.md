@@ -394,3 +394,55 @@ On the TV layout (Android TV, and Ravilo Web in a window that is not phone-sized
   `RaviloApp.kt` with piece 5's two routes, so it waits for piece 5 to land.
 - **Piece 9, FR-14 on Ravilo Samsung:** `ravilo-screen`'s `ScreenRouter.kt` bar press. No file is shared with any other
   piece.
+
+## Amendment 2026-12-22 — Back from a channel finds the guide where it was left (FR-15)
+
+> DEB-10005, found on `lab-tv` in the DEB-9953 batch (DEB-9927, step 1), debug build `1.83-176-gc99461e23`. It is the
+> other half of audit item U2: the sweep saw *"Back from channel 8 returns the guide to the top, channel 1
+> highlighted"*. FR-1's words stop at a programme's details, so this adds to FR-1 and changes nothing in it.
+
+Checked against `49d5dfb83`. Only the top page of the stack is composed, so tuning a channel takes the guide away and
+Back builds it again. The guide's store was made with the page (`RaviloApp.kt:3629`), so the page that came back loaded
+the guide again, drew it from the top and put the highlight on channel 1's name. A viewer who zaps from the guide lost
+their place after every channel.
+
+### FR-15 — Back from a channel tuned from the guide returns to the control that tuned it
+
+Three controls of the guide tune a channel: a channel's name, *Watch live* in a programme's details, and the
+*Live radio* block of a station with no guide. Back from the player after any of them shows the guide as it was left:
+
+- The channel list is scrolled as it was. The grid shows the same stretch of time. The same category chip is chosen.
+- The highlight is on the control that tuned: the channel's name, the *Live radio* block, or, after *Watch live*, the
+  cell that opened the details (FR-1's cell). The details are closed.
+- The guide is not loaded again on that Back. There is no skeleton and nothing moves. Which programme is on now is
+  worked out from the clock again.
+- A channel change inside the player (a zap, a typed number) does not move the place. Back returns to where the guide
+  was left.
+- The place is read once. Opening the guide from Home is a new visit: the guide loads and opens at the top with the
+  highlight on channel 1's name, as it does today.
+- If the control cannot take the highlight, the highlight goes to the first channel's name, as in FR-1.
+
+The scroll, the time and the chip come back on every layout. The highlight is the D-pad's and the keyboard's part.
+
+The cell that Back returns to keeps its other job: when it is the on-now cell, Right from that channel's name still
+lands on it ([`tv-guide-right-from-channel.md`](tv-guide-right-from-channel.md) FR-1). Before this, the cell that
+opened the details gave up its on-now requester, and Right from its channel's name did nothing.
+
+### Acceptance (FR-15)
+
+18. `LiveTvGuidePlayerReturnTest` (`:ravilo-ui:desktopTest`) tunes from a guide of 40 channels and builds the page
+    again on the same store, as the app does on Back. After *Watch live* on channel 25's on-now cell, after OK on
+    channel 30's name and after OK on a station's *Live radio* block, the highlight is on that control, the row sits
+    where it sat, and the channels were asked for once. A cell left after the grid had moved on in time comes back at
+    the same place on screen, and so does a programme wider than the window, after Back from its details too. A
+    chosen category chip is still chosen. A page built again on that store without a tune loads and opens on
+    channel 1's name, and so does the second return after one tune. A control that is no longer there gives the
+    highlight to channel 1's name. After a return to an on-now cell, Right from that channel's name lands on it.
+19. **On a TV:** `lab-tv`, then the Stue TV: the finding's steps (channel 6 through the details, channel 8 through its
+    *Live radio* block, a channel's name), then Home, the guide again, which opens at the top. The app keeps the guide's
+    store while the channel plays and drops it when Home opens the guide (`RaviloApp.kt`, two lines). The app shell has
+    no desktop harness, so that wiring is walked here.
+
+### Build piece 10
+
+FR-15: `LiveTvGuideScreen.kt`, `LiveTvGuideStore.kt` and the guide's route in `RaviloApp.kt`. No wire change.
