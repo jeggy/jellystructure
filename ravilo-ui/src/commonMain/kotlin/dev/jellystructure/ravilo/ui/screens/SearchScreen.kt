@@ -806,7 +806,9 @@ fun SearchScreen(
                             focusRequester = clearFR,
                             onFocused = { clearFocused = true }, onBlurred = { clearFocused = false },
                             onSelect = { focusInput(false); query = ""; store.onQuery("") },
-                            onLeft = backToField, onDown = backToField, onUp = {}, onRight = {},
+                            onLeft = backToField, onDown = backToField, onRight = {},
+                            // DEB-9896 — Up from Clear reaches the bar's Search on the TV layout, as it does from the field.
+                            onUp = { if (tvBarShown) barSearchFR.tryRequestFocus() },
                         )
                         .padding(vertical = 4.dp, horizontal = 8.dp)
                     else Modifier
