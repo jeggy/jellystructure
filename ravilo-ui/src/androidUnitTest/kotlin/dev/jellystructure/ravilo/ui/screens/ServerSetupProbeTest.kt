@@ -109,6 +109,17 @@ class ServerSetupProbeTest {
         rule.onNodeWithTag(ServerSetupTags.NOT_FOUND).assertDoesNotExist()
     }
 
+    // DEB-9890 (FR-2)
+    @Test fun `Connect on an empty address says an address is needed and asks nothing`() {
+        render(initial = "")
+        press(Key.DirectionDown)
+        rule.onNodeWithTag(ServerSetupTags.CONNECT).assertIsFocused()
+        press(Key.DirectionCenter)
+        rule.onNodeWithText("Enter your server’s address").assertIsDisplayed()
+        assertEquals(emptyList<String>(), asked)
+        assertEquals(emptyList<String>(), saved)
+    }
+
     @Test fun `with no probe Connect saves at once, as Ravilo Web does`() {
         render(probe = null)
         press(Key.DirectionCenter)

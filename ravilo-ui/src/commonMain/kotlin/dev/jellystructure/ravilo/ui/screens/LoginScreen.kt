@@ -241,6 +241,13 @@ fun LoginScreen(
         }
     }
 
+    // DEB-9890 (FR-1) — Sign in is disabled while it is signing in, so the focus it held is gone by the time the error draws and would fall to *Wrong server?*: a wrong password puts it back on the password, any other error on Sign in.
+    LaunchedEffect(state) {
+        (state as? LoginState.Errored)?.let { e ->
+            runCatching { (if (e.kind == LoginErrorKind.INVALID) passwordFR else signInFR).requestFocus() }
+        }
+    }
+
     val onSsoOnlyRefusal = LocalOnSsoOnlyRefusal.current
     LaunchedEffect(store, onSsoOnlyRefusal) {
         if (onSsoOnlyRefusal != null) store.ssoOnlyRefusals.collect { onSsoOnlyRefusal() }

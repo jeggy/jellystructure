@@ -107,6 +107,15 @@ class KeyboardFormTest {
         focusedAndShown(LoginTags.PASSWORD, label = true)
     }
 
+    // DEB-9890 (FR-1) — after an error the focus is on Sign in, never on the small *Wrong server?* link.
+    @Test fun `an error from Sign in leaves the focus on Sign in`() {
+        render(keyboardDown) { LoginScreen(store = LoginStore(client()), onSignedIn = {}) }
+        rule.onNodeWithTag(LoginTags.SIGN_IN).requestFocus(); rule.waitForIdle()
+        press(Key.DirectionCenter)
+        rule.onNodeWithTag(LoginTags.SIGN_IN).assertIsFocused()
+        rule.onNodeWithTag(LoginTags.CHANGE_SERVER).assertIsNotFocused()
+    }
+
     @Test fun `D-pad walks the sign-in form at both heights`() {
         render(keyboardDown) { LoginScreen(store = LoginStore(client()), onSignedIn = {}) }
         for (h in listOf(keyboardDown, keyboardUp)) {

@@ -187,9 +187,12 @@ fun ServerSetupScreen(
     val scope = rememberCoroutineScope()
     var trying by remember { mutableStateOf(false) }
     var notFound by remember { mutableStateOf(false) }
+    // DEB-9890 (FR-2) — Connect on an empty address says an address is needed, instead of nothing.
+    var needAddress by remember { mutableStateOf(false) }
 
     val connectFR = remember { FocusRequester() }
     val connect: () -> Unit = connect@{
+        if (host.isBlank()) { needAddress = true; return@connect }
         val url = fullUrl ?: return@connect
         if (trying) return@connect
         if (probe == null) { onUrlSaved(url); return@connect }
@@ -279,7 +282,7 @@ fun ServerSetupScreen(
             ) {
             TextField(
                 value = host,
-                onValueChange = { host = it; inviteLine = false; notFound = false },
+                onValueChange = { host = it; inviteLine = false; notFound = false; needAddress = false },
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(fieldFR)
@@ -329,7 +332,8 @@ fun ServerSetupScreen(
                     onFix = { host = warning.fixed; inviteLine = false; notFound = false; connectFR.requestFocus() },
                 )
             }
-            if (notFound) NotFoundNotice()
+            if (notFound) NotFoundNotice("receiver.setup_not_found")
+            if (needAddress) NotFoundNotice("setup.address_required")
             }
 
             Spacer(Modifier.height(4.dp))
@@ -421,13 +425,13 @@ private fun FromInviteNotice() {
  * protocol (R280), and nothing that tells a typo from a server that is off.
  */
 @Composable
-private fun NotFoundNotice() {
+private fun NotFoundNotice(key: String) {
     val colors = RaviloTheme.colors
     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(ServerSetupTags.NOT_FOUND)) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(colors.bad, RoundedCornerShape(2.dp)))
         Spacer(Modifier.width(11.dp))
         Text(
-            str("receiver.setup_not_found"),
+            str(key),
             color = colors.bad,
             fontFamily = Sora,
             fontSize = 13.5.sp,

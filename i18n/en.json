@@ -806,6 +806,10 @@
     "text": "There’s no Ravilo server at that address",
     "note": "R269 — the probe failed. Deliberately does not name a status code or a protocol."
   },
+  "setup.address_required": {
+    "text": "Enter your server’s address",
+    "note": "DEB-9890 — Connect pressed on an empty address field."
+  },
   "receiver.failed": {
     "text": "That didn’t start",
     "note": "R264 — the receiver-only TV app, a title that did not play for a reason R237 has no sentence of its own for (the player itself failed, an unexpected answer). No status code, no product, no protocol."
