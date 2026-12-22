@@ -150,3 +150,66 @@ One build piece across `shared`, the backend (store, migration, admin route), `w
 `ravilo-screen`. It changes the wire, adds a migration and touches the TV's end paths, so it is not a junior piece. The
 wire change needs Sjúrður's OK on the task before the build starts (Tróndur, DEB-9201). Nothing a viewer sees or hears
 changes. The film and the viewer behind the report stay out of the repository.
+
+## Amendment 2026-12-22 (DEB-10001) — a play that dies while its stream is being opened again
+
+QA on the lab Tizen (DEB-9991) cut the stream while the app was opening a new one for a frozen picture (FR-32 of
+`ravilo-on-a-samsung-tv-is-a-full-app.md`). The play's row then said two things that were not so:
+
+- **Our encoder's stream read `play_error_recovery_tried = 0`**, although the app had asked for the stream twice more
+  before it ended the play. The second ask was FR-44's: the new stream did not open, so the app asked once more as
+  `hls_only`. FR-4 counted FR-63's restream and nothing else.
+- **A direct play read `play_error_position_ms = 40`** after freezing more than 15 s into the play, **and the TV sent
+  no stop.** The new stream had begun to play and had shown no picture when the error came. AVPlay had not landed its
+  seek, so its position was the new stream's first 40 ms. The app also took *this stream has shown no picture* for
+  *this play has shown no picture*, so it treated the error as a failed start, which sends no stop. On our encoder's
+  stream that same reading makes FR-33 start the title a second time from where it began.
+
+**FR-4, amended — `play_error_recovery_tried`.** It is true when the app asked for the stream again because of this
+failure before it ended the play:
+
+- FR-63's `recoverStream` began for this play (as before), or
+- FR-44's second ask was made, because a stream the app had asked for again did not open.
+
+This replaces *true when FR-63's `recoverStream` began … else false*. The sentence *A direct play and a stream that is
+not our encoder's are always false* is withdrawn: FR-44's second ask is made for any stream. A restream made earlier
+for another reason (a track change, FR-32's freeze) does not make the field true by itself. A direct play whose
+reopened stream played and then errored reports false, because nothing was tried for that error.
+
+**FR-4, amended — the position.** A stream opened again that has shown no picture yet is at the position it was asked
+for. While that holds, and AVPlay's own position is not past it, the play's position is the one the restream asked
+for. This is the position in:
+
+- `play_error_position_ms`;
+- every stop (FR-63: *every end sends its stop with the position*), whether the error, Back, a remote stop or the next
+  item ends the play;
+- the 10 s progress report, so a set switched off in that moment does not leave the title resuming from its start.
+
+**FR-33 and FR-63, restored — the first picture is the play's.** Both already say *after the first picture* of the
+play. A stream opened again starts the QoE count of its own first frame over (FR-25), and the app read that count.
+It now reads the item's. An error on a reopened stream that has shown no picture yet therefore:
+
+- sends its stop at the position, like any error after the first picture;
+- on our encoder's stream is FR-63's, asked again at the position, and never FR-33's second start.
+
+Nothing on the wire changes: the same four fields, with truer values. Nothing a viewer sees changes, except that our
+encoder's stream is asked for again in that moment instead of starting over.
+
+**Acceptance, added.**
+
+1. Playwright `ravilo-screen-player.spec.ts`, with the fake AVPlay able to open a stream that plays, shows no picture
+   and reads 40 ms:
+   - our encoder's stream freezes, and both the stream asked for and FR-44's second one fail to prepare: the final
+     report carries `play_error_recovery_tried: true` and the position the restream asked for, and the stop follows at
+     that position;
+   - a direct play freezes, the stream asked for plays without a picture and then errors: the final report carries
+     the position the restream asked for and `play_error_recovery_tried: false`, the stop follows the report at that
+     position, and there is no second `/playback/start`;
+   - the same moment on our encoder's stream makes no second `/playback/start` and no report: FR-63 asks again at the
+     same position and the play goes on;
+   - Back in that moment stops at the position the restream asked for, and a progress report in that moment carries it.
+2. **On a set (QA, the lab Tizen).** What AVPlay answers before a seek lands, and a real stream dying while it opens,
+   cannot be had in CI. Our encoder's stream, cut after the first picture: the row reads
+   `play_error_recovery_tried = 1` when the app asked for the stream again before the play ended. A direct play, cut
+   while the app opens a new stream for a frozen picture: `play_error_position_ms` is within a few seconds of where it
+   froze, and the TV's stop follows the report.
