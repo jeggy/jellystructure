@@ -16,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +65,7 @@ import dev.jellystructure.ravilo.ui.focus.fallbackIndex
 import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import dev.jellystructure.ravilo.ui.focus.rightStaysInside
 import dev.jellystructure.ravilo.ui.focus.scrollThenFocus
+import dev.jellystructure.ravilo.ui.focus.focusDetailOpenTileGrownWidthPx
 import dev.jellystructure.ravilo.ui.focus.focusDetailPanelAvailableWidthPx
 import dev.jellystructure.ravilo.ui.focus.focusDetailPanelClampedWidthPx
 import dev.jellystructure.ravilo.ui.focus.focusDetailRowOpenTargetScrollDelta
@@ -174,6 +176,13 @@ fun <T> StaticContentRow(
      *  circular. The caller derives this from the row's own tile variant (`focusDetailPanelWidthFor`),
      *  so this row and the panel it scrolls always agree on one number. */
     openPanelWidth: Dp = 0.dp,
+    /** DEB-9980 — the width the tile at [openAfterKey] has once it has grown. Supplied for the same reason as
+     *  [openPanelWidth]: the tile's measured width is its base width only at rest, and it is often not at rest when its
+     *  panel opens (see `focusDetailOpenTileGrownWidthPx`). 0 ⇒ derived from the measured width, as before. */
+    openTileWidth: Dp = 0.dp,
+    /** DEB-9980 — changes when the panel at [openAfterKey] opens again while the key stays (the same tile, before its
+     *  panel had finished closing): the row works out its place again, as it does when the key changes. */
+    openAgain: Int = 0,
     /** FR-R240-10 — a SECOND, independent panel slot for the tile that just stopped being open, so a
      *  lateral hop from one open tile straight to another in the same row gets a real two-panel
      *  crossfade (the old one shrinking out on its own exit tween, the new one expanding in) instead of
@@ -410,12 +419,13 @@ fun <T> StaticContentRow(
         // depends on the panel having been laid out first.
         val density = LocalDensity.current
         val panelWidthPx = with(density) { openPanelWidth.toPx() }
+        val openTileWidthPx = with(density) { openTileWidth.toPx() }
         val itemSpacingPx = with(density) { raviloItemSpacing.toPx() }
         // R250 (FR-R250-4) — 0 = no clamp (the declared width stands); set from the tile's measured
         // landing once the scroll has settled, and reset the moment another tile opens.
         var panelMaxWidthPx by remember { mutableStateOf(0f) }
         val panelMaxWidthDp = if (panelMaxWidthPx > 0f) with(density) { panelMaxWidthPx.toDp() } else openPanelWidth
-        LaunchedEffect(openAfterKey) {
+        LaunchedEffect(openAfterKey, openAgain) {
             panelMaxWidthPx = 0f
             val key = openAfterKey ?: return@LaunchedEffect
             val info = listState.layoutInfo
@@ -425,23 +435,36 @@ fun <T> StaticContentRow(
             // x = 1920 and left the opening tile short of the content start by exactly the end gutter
             // (the 66 px the stue TV measured, less the tile's own inset). The end gutter is the target.
             val endGutterPx = (info.viewportEndOffset - info.afterContentPadding).toFloat()
+            // DEB-9980 — the grown width is the caller's number, not this tile's width times the scale: the tile may be
+            // part-way through closing, or composed already open, and is then wider than its base.
+            val grownPx = focusDetailOpenTileGrownWidthPx(openTileWidthPx, tile.size.toFloat(), RaviloMotion.ROW_OPEN_WIDTH_SCALE)
             val delta = focusDetailRowOpenTargetScrollDelta(
                 openTileOffsetPx = tile.offset.toFloat(),
-                openTileWidthPx = tile.size.toFloat(),
-                widthScale = RaviloMotion.ROW_OPEN_WIDTH_SCALE,
+                openTileWidthPx = grownPx,
+                widthScale = 1f,   // already the grown width
                 itemSpacingPx = itemSpacingPx,
                 panelWidthPx = panelWidthPx,
                 viewportEndPx = endGutterPx,
             )
             if (delta > 0f) {
-                listState.animateScrollBy(delta, tween(RaviloMotion.ROW_OPEN_TWEEN_MS))
+                val scrolled = listState.animateScrollBy(delta, tween(RaviloMotion.ROW_OPEN_TWEEN_MS))
+                // DEB-9980 — the scroll stops where the row's content ends, and a panel that opens again from part-way
+                // closed can widen behind it. The rest is taken as the panel gives it, frame by frame, from where the
+                // tile is then; bounded, so a row that can never get there is left where it stopped (FR-R250-4 clamps).
+                var frames = 0
+                while (scrolled < delta - 0.5f && frames++ < OPEN_CATCH_UP_FRAMES) {
+                    withFrameNanos { }
+                    val now = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: break
+                    val rest = focusDetailRowOpenTargetScrollDelta(now.offset.toFloat(), grownPx, 1f, itemSpacingPx, panelWidthPx, endGutterPx)
+                    if (rest <= 0.5f) break
+                    listState.scrollBy(rest)
+                }
             }
             // FR-R250-4 — size the panel from where the tile ACTUALLY landed. Measuring here is not the
             // circularity R240 warns about (that was scrolling on a panel that is never placed until it
             // is scrolled to): the tile is always placed, and a clamp only ever narrows.
             val after = listState.layoutInfo
             val landed = after.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
-            val grownPx = maxOf(landed.size.toFloat(), tile.size * RaviloMotion.ROW_OPEN_WIDTH_SCALE)
             val available = focusDetailPanelAvailableWidthPx(
                 landedTileOffsetPx = landed.offset.toFloat(),
                 grownTileWidthPx = grownPx,
@@ -512,6 +535,9 @@ fun <T> StaticContentRow(
         }
     }
 }
+
+/** DEB-9980 — how long a row waits for a panel that is still widening before it leaves the tile where the scroll stopped: twice the open tween at 60 fps. */
+private const val OPEN_CATCH_UP_FRAMES = 30
 
 /**
  * DEB-5839 (FR-2) — a Home row's horizontal scroll: the first visible list index (counting a leading tile), its offset, and

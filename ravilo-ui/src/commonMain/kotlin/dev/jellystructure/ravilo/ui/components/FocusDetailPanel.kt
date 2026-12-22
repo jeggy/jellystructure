@@ -52,6 +52,12 @@ private const val PANEL_GENRE_CAP = 4
  *  as a ransom note. Only reachable on a viewport far smaller than any real TV. */
 private val PANEL_MIN_WIDTH = 280.dp
 
+/** DEB-9980 — how wide a tile of [variant] is once J has opened it (FR-R240-7): the one number the panel's width and
+ *  the row's scroll are both worked out from, so neither reads it off a tile that may be in the middle of its tween. */
+@Composable
+fun focusDetailOpenTileWidthFor(variant: TileVariant): Dp =
+    tileBaseWidth(variant) * LocalTileScale.current * RaviloMotion.ROW_OPEN_WIDTH_SCALE
+
 /**
  * How wide J's panel may actually be, given the row it opens in — **the remaining width after a
  * grown tile of [variant] has taken its share**, never a fixed number.
@@ -70,7 +76,7 @@ private val PANEL_MIN_WIDTH = 280.dp
 @Composable
 fun focusDetailPanelWidthFor(variant: TileVariant): Dp {
     val screenWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val grownTile = tileBaseWidth(variant) * LocalTileScale.current * RaviloMotion.ROW_OPEN_WIDTH_SCALE
+    val grownTile = focusDetailOpenTileWidthFor(variant)
     val gutters = raviloHPad * 2
     return (screenWidth - gutters - grownTile - RaviloDimens.itemSpacing).coerceAtLeast(PANEL_MIN_WIDTH)
 }

@@ -101,6 +101,17 @@ fun focusDetailRowOpenTargetScrollDelta(
 }
 
 /**
+ * DEB-9980 (FR-R250-4, FR-R250-5) — the width the open tile has once it has grown, for the row's scroll target and the
+ * panel's clamp. [declaredPx] is the caller's own number for the row's tile shape and wins when it is given: the tile's
+ * measured width is its base width only while it is at rest. A tile that is opened again before it has finished
+ * closing, or that composes already open (Back to Home), measures wider than its base, and [measuredPx] × [widthScale]
+ * then reserved room for a tile wider than the grown one — the panel was narrowed by the difference and the row's last
+ * tile came to rest that far right of the content start. The measured form is kept for a caller that declares nothing.
+ */
+fun focusDetailOpenTileGrownWidthPx(declaredPx: Float, measuredPx: Float, widthScale: Float): Float =
+    if (declaredPx > 0f) declaredPx else measuredPx * widthScale
+
+/**
  * R250 (FR-R250-4) — how wide the panel may actually be once the opening tile has *landed*: the room
  * between the grown tile's right edge (plus the item gap) and the row's end gutter. Computed from the
  * tile's measured position after the scroll settled, not from where the row intended to put it — the

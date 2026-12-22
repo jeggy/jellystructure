@@ -54,6 +54,13 @@ class FocusDetailController(private val scope: CoroutineScope) {
             _current.value = null
             return
         }
+        // DEB-9980 — the title that is stated takes focus again (Back to Home focuses the tile it left, and the page's
+        // own [reapply] runs as it composes): what is stated stays. Closing it for a second dwell moved the row twice.
+        val stated = _current.value
+        if (stated != null && stated.rowId == rowId && stated.itemKey == itemKey && stated.mode == mode) {
+            _current.value = FocusDetailUi(rowId, itemKey, mode, card, facts)
+            return
+        }
         // FR-R240-6 — while the dwell runs, nothing is stated: not the new title, and never the
         // previous one either. Sweeping a row must stay a plain row.
         _current.value = null

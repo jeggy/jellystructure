@@ -94,3 +94,52 @@ class GutterBringIntoViewTest {
         assertEquals(204f, gutterBringIntoViewDistance(offset = 300f, size = exact, containerSize = container, gutterPx = gutter))
     }
 }
+
+/**
+ * DEB-9980 (FR-R250-4, FR-R250-5) — the room reserved for the open tile is its grown width, whatever the tile measures
+ * when its panel opens. The lab TV's numbers: 1920 px wide, 96 px gutters, a POSTER tile of 254 px that grows to 362.9,
+ * a 32 px gap. Back to the last tile of a row left it 90 and 113 px right of the start gutter there: the tile had been
+ * caught part-way through closing, and its width at that moment was multiplied by the scale again.
+ */
+class FocusDetailOpenTileGrownWidthTest {
+    private val scale = 300f / 210f     // FR-R240-7's ROW_OPEN_WIDTH_SCALE
+    private val endGutter = 1920f - 96f - 96f
+    private val gap = 32f
+    private val base = 254f
+    private val grown = base * scale
+    private val declaredPanel = endGutter - grown - gap
+
+    private fun panelFor(grownTile: Float): Float =
+        focusDetailPanelClampedWidthPx(declaredPanel, focusDetailPanelAvailableWidthPx(0f, grownTile, gap, endGutter), minPx = 560f)
+
+    @Test
+    fun `a tile at rest grows to the declared width, and the measured form agrees`() {
+        assertEquals(grown, focusDetailOpenTileGrownWidthPx(declaredPx = grown, measuredPx = base, widthScale = scale))
+        assertEquals(grown, focusDetailOpenTileGrownWidthPx(declaredPx = 0f, measuredPx = base, widthScale = scale))
+    }
+
+    @Test
+    fun `a tile caught part-way through closing still leaves the panel its declared width`() {
+        val measured = 333f   // 79 px of its 109 still to give back
+        val grownNow = focusDetailOpenTileGrownWidthPx(declaredPx = grown, measuredPx = measured, widthScale = scale)
+        assertEquals(grown, grownNow)
+        assertEquals(declaredPanel, panelFor(grownNow))
+        // What moved the row: the measured form reserves 113 px too many, and the panel and the last tile give them up.
+        val fromMeasured = focusDetailOpenTileGrownWidthPx(declaredPx = 0f, measuredPx = measured, widthScale = scale)
+        assertEquals(113f, declaredPanel - panelFor(fromMeasured), 0.5f)
+    }
+
+    @Test
+    fun `a tile that composes already open leaves the panel its declared width`() {
+        val grownNow = focusDetailOpenTileGrownWidthPx(declaredPx = grown, measuredPx = 363f, widthScale = scale)
+        assertEquals(declaredPanel, panelFor(grownNow))
+    }
+
+    @Test
+    fun `the row's scroll target for a tile that is already grown is the tile's own offset, no further`() {
+        // The last tile, grown, at the row's far end: the panel needs all the room to its left, and no more than that.
+        val offset = endGutter - 363f
+        val delta = focusDetailRowOpenTargetScrollDelta(offset, focusDetailOpenTileGrownWidthPx(grown, 363f, scale), 1f, gap, declaredPanel, endGutter)
+        assertEquals(offset, delta, 0.5f)
+    }
+}

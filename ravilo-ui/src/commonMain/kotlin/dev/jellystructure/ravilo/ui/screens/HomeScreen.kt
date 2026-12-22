@@ -79,6 +79,7 @@ import dev.jellystructure.ravilo.ui.components.FOCUS_DETAIL_LINE_HEIGHT
 import dev.jellystructure.ravilo.ui.components.FocusDetailBackdrop
 import dev.jellystructure.ravilo.ui.components.FocusDetailLine
 import dev.jellystructure.ravilo.ui.components.FocusDetailPanel
+import dev.jellystructure.ravilo.ui.components.focusDetailOpenTileWidthFor
 import dev.jellystructure.ravilo.ui.components.focusDetailPanelWidthFor
 import dev.jellystructure.ravilo.ui.components.HeroCarousel
 import dev.jellystructure.ravilo.ui.components.ButtonStyle
@@ -795,14 +796,21 @@ private fun ContentRowItem(
     // FR-R240-7 — the panel item stays anchored at [panelKey] through its whole exit tween (not
     // immediately reassigned to wherever focus lands next), so leaving the row entirely gets a real
     // narrow-out instead of the node just vanishing.
-    var panelKey by remember(row.id) { mutableStateOf<String?>(null) }
-    var panelVisible by remember(row.id) { mutableStateOf(false) }
+    // DEB-9980 (DEB-5839 FR-2) — a row that composes while its own panel is stated (Back from the title page: the store's
+    // state outlived the page) composes with the panel in place, so its kept scroll is a place the row can be at from its
+    // first measure. Started closed, the last tile's row had no panel to scroll past and opened at its far end. Read off
+    // the flow, not the state: the body must not run on a focus move (DEB-9822).
+    val openAtStart = remember(row.id) { store.focusDetail.current.value?.takeIf { it.rowId == row.id && it.mode == "rowOpen" } }
+    var panelKey by remember(row.id) { mutableStateOf(openAtStart?.itemKey) }
+    var panelVisible by remember(row.id) { mutableStateOf(openAtStart != null) }
     // Kept alive through the exit tween below — [fd] itself may already be null (or about a
     // different row) by the time the panel is merely narrowing out, and the panel must keep showing
     // the title it was open on, not vanish, until FR-R240-7's close animation actually finishes.
     // Updated ONLY inside the effect below (never unconditionally from [fd]) so a lateral hop can
     // still read the PREVIOUS tile's snapshot after [fd] has already moved on to the new one.
-    var panelUi by remember(row.id) { mutableStateOf<dev.jellystructure.ravilo.ui.focus.FocusDetailUi?>(null) }
+    var panelUi by remember(row.id) { mutableStateOf(openAtStart) }
+    // DEB-9980 — counts the times [panelKey]'s panel opened again without the key changing; the row places itself again.
+    var panelOpens by remember(row.id) { mutableStateOf(0) }
 
     // FR-R240-10 — a second, independent slot for the panel that's on its way OUT when a lateral hop
     // within the SAME row swaps which tile is open before the previous panel finished closing: the old
@@ -821,9 +829,18 @@ private fun ContentRowItem(
     OwnScope {
     val fd by fdState
     val rowHasOpen = fd?.rowId == row.id && fd?.mode == "rowOpen"
-    LaunchedEffect(rowHasOpen, fd?.itemKey) {
+    LaunchedEffect(rowHasOpen, fd) {
         val targetKey = if (rowHasOpen) fd?.itemKey else null
-        if (targetKey == panelKey) return@LaunchedEffect
+        if (targetKey == panelKey) {
+            if (targetKey != null) {
+                // DEB-9980 — the same tile, stated again: with what the feed says of it now, and open again if its panel
+                // was on its way out (focus left the row and came back to this tile inside the close). It used to stay
+                // shut beside a grown tile, because nothing here had changed.
+                panelUi = fd
+                if (!panelVisible) { panelVisible = true; panelOpens++ }
+            }
+            return@LaunchedEffect
+        }
         if (targetKey != null && panelKey != null) {
             // Lateral hop: the tile that WAS open moves to the closing slot (its own exit tween, handled
             // by the LaunchedEffect(closingKey) below) while the new tile opens immediately.
@@ -906,7 +923,9 @@ private fun ContentRowItem(
         // Phase R240 (FR-R240-3) — J's panel, spliced in right after [panelKey]'s tile. Deliberately
         // NOT given a FocusRequester anywhere inside it (FR-R240-5) — see FocusDetailPanel's own doc.
         openPanelWidth = panelWidth,
+        openTileWidth = focusDetailOpenTileWidthFor(rowVariant),   // DEB-9980 — the same number the panel's width came from
         openAfterKey = panelKey,
+        openAgain = panelOpens,
         openPanel = if (panelKey != null) ({ maxWidth ->
             // R250 (FR-R250-4) — never wider than the room the landed tile actually left.
             panelUi?.let { FocusDetailPanel(ui = it, visible = panelVisible, width = minOf(panelWidth, maxWidth)) }

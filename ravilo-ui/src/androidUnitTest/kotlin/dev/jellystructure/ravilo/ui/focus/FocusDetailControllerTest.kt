@@ -102,6 +102,31 @@ class FocusDetailControllerTest {
     }
 
     @Test
+    fun `the stated title focused again stays stated, with no second dwell`() = runBlocking {
+        // DEB-9980 — Back to Home focuses the tile it left while the store still states it.
+        val controller = FocusDetailController(this)
+        controller.onFocus("row1", "a", card("a"), mode = "rowOpen", delayMs = 0)
+        controller.onFocus("row1", "a", card("a"), mode = "rowOpen", delayMs = 60)
+        assertEquals("a", controller.current.value?.itemKey)
+        delay(150)
+        assertEquals("a", controller.current.value?.itemKey)
+
+        // What the feed says of it now replaces what was stated, in place.
+        controller.onFocus("row1", "a", card("a").copy(focusDetail = FocusDetailFacts(year = 2021)), mode = "rowOpen", delayMs = 60)
+        assertEquals(2021, controller.current.value?.facts?.year)
+
+        // The same title in the other direction, or in another row, is a new reveal and waits its dwell (FR-R240-6, FR-R240-13).
+        controller.onFocus("row1", "a", card("a"), mode = "line", delayMs = 60)
+        assertNull(controller.current.value)
+        delay(150)
+        assertEquals("line", controller.current.value?.mode)
+        controller.onFocus("row2", "a", card("a"), mode = "line", delayMs = 60)
+        assertNull(controller.current.value)
+        delay(150)
+        assertEquals("row2", controller.current.value?.rowId)
+    }
+
+    @Test
     fun `reapply re-runs the reveal rule for whatever is focused right now`() = runBlocking {
         val controller = FocusDetailController(this)
         controller.onFocus("row1", "a", card("a"), mode = "none", delayMs = 0)
