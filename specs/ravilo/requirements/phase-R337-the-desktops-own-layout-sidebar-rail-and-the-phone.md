@@ -836,3 +836,88 @@ There is no design round. The bar, the ground and both fonts already exist, and 
   height plus today's 24 dp. Read the height from one place, the same 46/52 dp `DesktopToolbar` uses, so the two
   cannot drift apart. The `verticalScroll` column and the lyrics then clip at their own top, which is now the bar's
   foot.
+
+## Amendment 2026-12-22 — a second launch never vanishes: the running Ravilo answers, or it is replaced (DEB-10139)
+
+Owner, 2026-12-22, on DEB-10139: *"Opening Ravilo on KDE crashes."* Tróndur's call the same day: worth doing, next in
+the order. The choice of behaviour was left to this seat. It is not an owner card.
+
+**What happened (Claude Top's diagnosis on the task, the laptop's journal and `ravilo.log`).** A Ravilo started the
+evening before had played films, then sat through a suspend. The next day three launches from the KDE menu each lived
+0.35 s and left no line in `ravilo.log`. Each one found the running Ravilo's socket, wrote `show` and exited. The
+running one never put a window on screen. To the viewer, the app "crashes on opening", and it will do so on every
+launch until the session ends. (The run from the terminal that died a few seconds after it started was a QA loop's
+`flatpak kill`, DEB-10142, not Ravilo. The running instance's 10 GB native peak is DEB-10141. Neither changes this
+amendment: the hand-off has to survive a stuck peer, whatever stuck it.)
+
+**Today (`main` `6be421475`).** Dev review item 12 and the build notes say *"a second launch shows the first and
+exits"*. `SingleInstance.claim()` (`ravilo-ui/…/desktop/SingleInstance.kt`) does exactly that, fire-and-forget. The
+first instance's socket thread reads the request and hands `shown = true; window.toFront()` to the Swing thread
+(`Main.kt:176`). Nothing comes back. If the Swing thread is stuck, or the window never reaches the screen, the new
+launch cannot tell, and neither side logs anything.
+
+**FR-R337-12 is amended: the single instance it relies on.** On Linux (the Mac is unchanged, R328):
+
+1. **The running Ravilo answers twice.** As soon as a request arrives, its socket thread replies with who it is and
+   whether its window exists yet (`starting` or `up`). That reply is written off the Swing thread. Once its window is
+   **showing** again, it replies a second time, saying it is `shown`. *Showing* means the window as the toolkit
+   reports it, visible and not minimised, after the request.
+2. **A second launch exits only on `shown`.** It waits **2 s** for it, or **20 s** when the first reply said `starting`,
+   because a Ravilo that is still starting has no window to show yet. Two quick clicks on the menu entry must not
+   replace a healthy instance.
+3. **No `shown` in time: the new launch takes over.** It asks the running Ravilo to quit, over the same socket. The
+   running one's socket thread ends its own process. It tries a normal exit first, so the shutdown hook still reports
+   the stops (R372). If that has not finished within 3 s, it halts. The new launch waits up to 3 s for the socket to go
+   quiet, then removes it, binds its own and starts normally. If the old process never answers at all, the new launch
+   still takes the socket and starts. The viewer then has a window, and the unreachable process is left as it is.
+4. **Take-over, not a dialog.** A *"Ravilo is already running but not responding — Quit it / Wait"* dialog asks the
+   viewer something they cannot answer better than Ravilo can, and *Wait* on a stuck window never ends. What it costs:
+   music that a stuck instance is still playing with its window hidden stops when the new one starts. That music has
+   no working window to pause or change it, and the viewer has just asked for a window. The new instance starts as
+   any launch does. It does not promise to resume the old one's track.
+5. **An instance from before this amendment** reads the request and closes without a word. A new launch that sees the
+   connection close with no reply at all exits as it does today, and logs that the running Ravilo predates the answer.
+   This covers the first launch after a Flatpak update, while the old version is still running. Both directions keep
+   working: an old launch's bare `show` still shows a new instance's window. The new instance's reply to it simply
+   finds the connection closed.
+6. **Both sides log the hand-off**, with timestamps, through `DesktopLog`. That gives `ravilo.log` and stderr, and the
+   log is already installed before `claim()` runs. The new launch logs `single-instance: asked <peer> to show`, then
+   the outcome: `shown after N ms`, `predates the answer, leaving it`, or `no answer in N ms, taking over`, followed
+   by `peer quit` or `peer did not quit, starting anyway`. The running instance logs `single-instance: show request
+   received (starting|up)`, then `window showing after N ms` or `quit requested by a new launch`. `<peer>` is the
+   running one's pid as it reports itself, plus its Flatpak instance id when `/.flatpak-info` has one. Pids alone
+   name nothing across two Flatpak sandboxes.
+
+**Unchanged:** a stale socket (no process behind it) is removed and taken over, as today. Anything unexpected still
+means *start*: a lock that fails never keeps Ravilo from starting. Nothing new is drawn, so there are no strings and
+no design round. There is no wire change; the socket is local to the session and private to the app.
+
+**Acceptance** (Linux; the tests are the proof, and a device check is QA's):
+
+1. **Healthy.** With Ravilo running and its window closed while music plays, a launch from the menu brings the window
+   back and exits. `ravilo.log` has both sides' lines and `shown after N ms`.
+2. **Stuck.** With a peer that answers `up` and never `shown`, a launch takes over after about 2 s. The old process
+   ends, and the new window opens. `ravilo.log` says `taking over`.
+3. **Starting.** A second launch made while the first is still starting does not replace it, as long as the first
+   shows its window within 20 s.
+4. **Old peer.** A peer that closes without a reply makes the new launch exit, with the line saying so.
+5. **Frozen.** A peer that accepts and sends nothing, ever, is taken over after 2 s, and the new launch starts.
+
+**Build notes** (`main` `6be421475`; `ravilo-ui` desktopMain plus three lines of `ravilo-desktop`'s `Main.kt`):
+
+- **No `kill(pid)`.** Each `flatpak run` gets its own pid namespace (bwrap `--unshare-pid`), so the new launch cannot
+  see the old process. The only reach it has is the shared socket in `$XDG_RUNTIME_DIR/app/net.jebster.Ravilo/`.
+  That is why the quit is a request the old process carries out itself, on its socket thread, which a stuck Swing
+  thread does not block.
+- **The protocol**, one line each way, plain text: the launch sends `show`. The peer replies
+  `ravilo <pid> <instance-id|-> starting|up`, then `shown`. Then a second connection sends `quit`. An unknown line is
+  ignored. Keep a request that is a bare `show` (an old launch) working.
+- **Make the hand-off testable.** Move the client side into a function that takes the socket path and the timeouts,
+  and returns *shown / legacy / took over / no peer*. Keep `claim()` as the thin caller that `Main.kt` uses. Test with
+  a temp-dir socket and a fake peer thread in `:ravilo-ui:desktopTest` (`SingleInstanceTest`). The test covers the
+  five acceptance cases, with the timeouts shortened. The *stuck* case is the one Tróndur named: a fake peer that
+  accepts, answers `up`, never acks, and honours `quit`. The hand-off must come back *took over*, not *exit*.
+- **When to send `shown`.** `DesktopWindow.report(windowVisible = AppHidden.windowVisible(shown, appHidden), …)`
+  (`Main.kt:188`) already runs on every change of `shown`. Send the ack from there, the first time it reports visible
+  after a pending request. A request that arrives while the window is already showing gets the ack at once, after
+  `toFront()`.
