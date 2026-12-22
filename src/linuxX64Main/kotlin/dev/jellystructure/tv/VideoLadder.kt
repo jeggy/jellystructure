@@ -67,12 +67,20 @@ private val VIDEO_REASONS = setOf(
     "VideoRangeTypeNotSupported", "VideoCodecTagNotSupported", "SubtitleCodecNotSupported",
 )
 
-/** 308 (FR-308-1) — does this Jellyfin transcode URL re-encode the picture (so a ladder of encodes is possible)? */
+/**
+ * 308 (FR-308-1) — does this Jellyfin transcode URL re-encode the picture (so a ladder of encodes is possible)?
+ *
+ * DEB-10253 — [sourceHasVideoBitrate] says whether Jellyfin knows the source picture's bitrate (a matroska file often has no
+ * per-stream figure). Jellyfin's stream copy requires it under a `VideoBitrate` bound (`CanStreamCopyVideo`: no source bitrate
+ * is a no, whatever the file's real bitrate), so a URL that bounds the picture of such a source is an encode, whatever
+ * `TranscodeReasons` says. Found on a 515 kbps QA clip: `h264 -> h264_nvenc` at the take's 42 Mbps under a "copy kept" log.
+ */
 internal fun reencodesVideo(
     transcodingUrl: String, sourceCodec: String? = null, sourceRangeType: String? = null,
-    sourceWidth: Int? = null, sourceHeight: Int? = null,
+    sourceWidth: Int? = null, sourceHeight: Int? = null, sourceHasVideoBitrate: Boolean = true,
 ): Boolean {
     if (exceedsSizeCap(transcodingUrl, sourceWidth, sourceHeight)) return true
+    if (!sourceHasVideoBitrate && queryParam(transcodingUrl, "VideoBitrate")?.toLongOrNull()?.let { it > 0 } == true) return true
     val reasons = queryParam(transcodingUrl, "TranscodeReasons")?.replace("%2C", ",", ignoreCase = true)?.split(',')?.map { it.trim() }.orEmpty()
     if (reasons.any { it in VIDEO_REASONS }) return true
     if (queryParam(transcodingUrl, "SubtitleMethod").equals("Encode", ignoreCase = true)) return true

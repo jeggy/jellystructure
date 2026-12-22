@@ -194,6 +194,20 @@ class VideoLadderTest {
         assertFalse(reencodesVideo(dv7, "hevc", null))
     }
 
+    /**
+     * DEB-10253 (DEB-10059 FR-5) — the URL measured on Jellyfin 12.1 for a matroska source with no per-stream video bitrate: reasons
+     * `AudioCodecNotSupported,DirectPlayError`, the codec, level and profile all inside the source, `VideoBitrate` set. Jellyfin's
+     * `CanStreamCopyVideo` refuses to copy a picture it cannot compare to that bound, so it encodes (`h264_nvenc` at the bound).
+     */
+    @Test
+    fun `a bounded picture of a source with no video bitrate is a re-encode whatever the reasons say`() {
+        val url = "x?TranscodeReasons=AudioCodecNotSupported%2CDirectPlayError&VideoCodec=h264&VideoBitrate=42543999&h264-level=31&h264-profile=high&RequireAvc=false"
+        assertTrue(reencodesVideo(url, "h264", "SDR", 1280, 720, sourceHasVideoBitrate = false))
+        assertFalse(reencodesVideo(url, "h264", "SDR", 1280, 720, sourceHasVideoBitrate = true), "a known source bitrate under the bound copies")
+        assertFalse(reencodesVideo(url, "h264", "SDR", 1280, 720), "callers that do not say read as they did")
+        assertFalse(reencodesVideo("x?TranscodeReasons=AudioCodecNotSupported&VideoCodec=h264", "h264", "SDR", 1280, 720, sourceHasVideoBitrate = false), "no bound in the URL: nothing to fail")
+    }
+
     /** DEB-3338 (FR-313-18) — the measured Mac URL: audio and container reasons only, the h264 size cap in the URL, an HEVC source. */
     @Test
     fun `a source larger than the URL's size cap is a re-encode whatever the reasons say`() {

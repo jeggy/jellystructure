@@ -963,7 +963,7 @@ class PlaybackService(
         val master = ticket.hlsUrl ?: return measured
         // Phase 313 (FR-313-10/-12) — our own encoder serves the transcode when it can: one job, every rung, no
         // Jellyfin transcode job (Jellyfin's URL is never handed out, so it never starts one). Otherwise, Jellyfin's.
-        val reencodes = reencodesVideo(master, sourceVideoCodec, sourceVideoRange, sourceWidth, sourceHeight)
+        val reencodes = reencodesVideo(master, sourceVideoCodec, sourceVideoRange, sourceWidth, sourceHeight, sourceHasVideoBitrate = sourceVideoBps != null)   // DEB-10253
         // DEB-4541 (FR-1) — a copied picture goes to our ladder too, for a player that adapts, unless its path is proven.
         val stallHold = stallHoldAfterReports(device)
         var copyToLadder = false
@@ -1899,7 +1899,7 @@ class PlaybackService(
         if (source.supportsDirectPlay || source.transcodingUrl == null) return dev.jellystructure.shared.tv.PrewarmResult("direct")
         val master = source.transcodingUrl
         val video = source.mediaStreams.firstOrNull { it.type.equals("Video", ignoreCase = true) }
-        if (!reencodesVideo(master, video?.codec, video?.videoRangeType, video?.width, video?.height)) {
+        if (!reencodesVideo(master, video?.codec, video?.videoRangeType, video?.width, video?.height, sourceHasVideoBitrate = source.videoBitrate() != null)) {   // DEB-10253
             // DEB-4541 (FR-1) — a copied picture the play would send to our ladder is warmed like any other; a proven path keeps Jellyfin's copy.
             val copyAudioBps = queryParam(master, "AudioBitrate")?.toLongOrNull() ?: 192_000L
             val copy = source.videoBitrate()?.let { it + copyAudioBps }
