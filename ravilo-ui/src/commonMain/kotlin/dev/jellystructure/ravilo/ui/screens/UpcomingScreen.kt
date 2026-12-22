@@ -70,6 +70,7 @@ import dev.jellystructure.ravilo.ui.focus.RowBand
 import dev.jellystructure.ravilo.ui.focus.dpadFocusable
 import dev.jellystructure.ravilo.ui.focus.rememberEdgeBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.rememberGutterBringIntoViewSpec
+import dev.jellystructure.ravilo.ui.focus.requestFocusAwaiting
 import dev.jellystructure.ravilo.ui.focus.scrollThenFocus
 import dev.jellystructure.ravilo.ui.focus.wholeOrGoneScrollDistance
 import dev.jellystructure.ravilo.ui.i18n.LocalLang
@@ -150,6 +151,14 @@ class UpcomingStore(private val apiClient: TvApiClient) {
 private enum class UpcomingFilter { ALL, SERIES, MOVIES }
 
 /**
+ * DEB-9977 (FR-3) — the opened card's key, for the one row that holds it. A row told a key it does not hold reports
+ * it restored at once, which would spend the key before the row that holds the card had focused it; and the key
+ * was never spent at all, so that row focused the card again each time the list scrolled it back in.
+ */
+private fun UpcomingStore.returnKeyIn(row: List<UpcomingEntry>, inMissingRow: Boolean): String? =
+    lastSelectedItemKey?.takeIf { key -> row.any { it.restoreKey(inMissingRow) == key } }
+
+/**
  * R262 — content-only: the frame (`screens/DiscoverScreen.kt`) owns the app bar, the page header
  * (title/subtitle) and the segment bar now; this renders everything below them for the Coming Soon
  * segment, into a [LazyColumn] anchored on the frame's shared [navBarFR]/[columnFR]/[listState] so
@@ -195,6 +204,17 @@ fun UpcomingContent(
     // Item 0 = controls (filter chips/jump pill/date rail). Then either one "empty" placeholder or one
     // item per day. Used to compute the missing-jump-pill's scroll target correctly in both cases.
     val missingHeaderIndex = 1 + (if (filtered.isEmpty()) 1 else days.size)
+    // DEB-9977 (FR-1, FR-2) — a date and the Missing pill scrolled the list and kept the highlight, on a control the
+    // scroll had just taken off the screen. The row they scroll to now takes it: its first card, or the card left there.
+    val dayRowFRs = remember(days) { days.associateWith { FocusRequester() } }
+    val missingRowFR = remember { FocusRequester() }
+    fun jumpTo(index: Int, row: FocusRequester?) {
+        scope.launch {
+            // Sequenced, never raced: a key during the scroll cancels it, and the row is then not asked.
+            listState.animateScrollToItem(index)
+            row?.requestFocusAwaiting()
+        }
+    }
 
     // Bug fix: only default focus to the AppBar on a genuinely fresh entry — when returning from a
     // detail screen we just opened a card from, restoreItemKey (passed to StaticContentRow below)
@@ -241,16 +261,12 @@ fun UpcomingContent(
                             FilterChips(filter, onFilterChange = { filter = it })
                             if (feed.missing.isNotEmpty()) {
                                 Spacer(Modifier.weight(1f))
-                                MissingJumpPill(feed.missing.size) {
-                                    scope.launch { listState.animateScrollToItem(missingHeaderIndex) }
-                                }
+                                MissingJumpPill(feed.missing.size) { jumpTo(missingHeaderIndex, missingRowFR) }
                             }
                         }
                         if (days.isNotEmpty()) {
                             Spacer(Modifier.height(16.dp))
-                            DateRail(days, grouped) { day ->
-                                scope.launch { listState.animateScrollToItem(1 + days.indexOf(day)) }
-                            }
+                            DateRail(days, grouped) { day -> jumpTo(1 + days.indexOf(day), dayRowFRs[day]) }
                         }
                     }
                 }
@@ -264,11 +280,14 @@ fun UpcomingContent(
                 } else {
                     days.forEach { day ->
                         item(key = "up-day:$day") {
+                            val entries = dayEntries[day].orEmpty()
                             StaticContentRow(
                                 title = dayLabel(day),
-                                items = dayEntries[day].orEmpty(),
+                                items = entries,
                                 itemKey = { it.restoreKey(inMissingRow = false) },
-                                restoreItemKey = store.lastSelectedItemKey,
+                                restoreItemKey = store.returnKeyIn(entries, inMissingRow = false),
+                                onRestored = { store.lastSelectedItemKey = null },
+                                rowFocusRequester = dayRowFRs[day],
                             ) { _, entry, fr ->
                                 UpcomingCard(entry, fr, onSelect = { store.lastSelectedItemKey = entry.restoreKey(inMissingRow = false); onItemSelect(entry.opens()) })
                             }
@@ -288,7 +307,9 @@ fun UpcomingContent(
                             title = null,
                             items = missingEntries,
                             itemKey = { it.restoreKey(inMissingRow = true) },
-                            restoreItemKey = store.lastSelectedItemKey,
+                            restoreItemKey = store.returnKeyIn(missingEntries, inMissingRow = true),
+                            onRestored = { store.lastSelectedItemKey = null },
+                            rowFocusRequester = missingRowFR,
                         ) { _, entry, fr ->
                             UpcomingCard(entry, fr, onSelect = { store.lastSelectedItemKey = entry.restoreKey(inMissingRow = true); onItemSelect(entry.opens()) })
                         }
