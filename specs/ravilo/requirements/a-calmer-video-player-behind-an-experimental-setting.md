@@ -1,0 +1,362 @@
+# A calmer video player, behind an experimental setting
+
+Task: DEB-9778
+
+> Owner, on DEB-9778, 2026-12-21: *"Our media player seems a little bit clumsy. Let's try and create some new
+> designs to make it very beautiful and modern and not too clumsy. With focus on colors, simplicity and modern, and
+> features."* Then: *"When something is in focus the border becomes double in a weird not modern and proper design
+> way"*, and *"I would love to keep the logo of the current thing playing and maybe show the current time as well."*
+>
+> On the first round (DEB-9779): *"A, but with the current time somewhere on the top"*; *"'Audio & Subs' are the most
+> common feature, so it needs to be more easy to access"*; *"if paused for more than a short while it animates to
+> B … people click pause because they need to read something on the screen"*; *"we just need to make sure we are only
+> doing design changes here, and we keep on using the same logic"* (Skip Intro and Next up); *"Changin speed is a
+> very uncommon and low priority feature"*; *"small animations are very important … Not too bouncy or 'too much'"*;
+> *"Let's have it as a user setting for a while, so users will be kept on the current design and then they can enable
+> the experimental new video player."*
+
+## Scope
+
+A second video player chrome for the `ravilo-ui` player (Android TV, the phone held sideways, Ravilo Web, desktop
+Mac and Linux), switched on per device by one setting that is off by default. **With the setting off nothing
+changes**: the shipped player and every spec that governs it stay as they are. This spec governs the new player only.
+It amends no shipped spec. When the owner later makes the new player the default, that is a separate piece of work,
+and it carries the amendments that the round's report lists (`REPORT.md` § *The spec lines each change would
+amend*).
+
+- **In:** the chrome's layout, words, focus and motion; the Audio & Subs panel's layout and keys; the paused card and
+  the paused page; the look and place of Skip Intro and the Next-up card; one device-local setting.
+- **Unchanged, everywhere:** what plays and how. That covers the playback engine, delivery, track choosing (which
+  tracks exist, how same-language versions group, burned subtitles, an audio switch by restream), the auto-hide
+  times, when Skip Intro and the card appear, the *Skip button countdown* setting, autoplay, *Are you still
+  watching?*, the speakers, Back leaving the player, and the phone's gestures, lock and picture in picture.
+- **Out:**
+  - a colour per title (the round's "B" theme): it needs a new field from the server, so it is a second step with
+    its own pictures on clearly different titles first;
+  - the Samsung app (`ravilo-screen`) and the Chromecast receiver;
+  - the phone held upright, music, audiobooks, radio and Live TV;
+  - a speed control (the owner: low priority, and the video player has none today);
+  - chapters; the next episode's synopsis and length.
+- **No server change.** No route, no schema, no wire field. The clock and *Ends at* are computed on the device. The
+  synopsis is already on the wire: `Episode.overview` is sent, and the client drops it at `PlayerEpisodeEntry`.
+
+**Design:** `design/incoming/2026-12-21-player-calm-second-pass/` (`6206574e6`, DEB-9779). Read *Player - Calm,
+second pass.html* first, then `REPORT.md`. Every number, word and duration in it comes from `pd-data.js`. The frames
+are named `player-calm-<tv|phone|desktop>-<nn>-<state>.png` and are cited below by surface and number (*tv-07*).
+The first round (`2026-12-21-player-directions/`, `231aa3503`) is background only.
+
+**Decided by the owner, 2026-12-21 and 2026-12-22 (Decisions tab):**
+- focus is a white face with a dark label and no ring;
+- on the phone, *Next* lives in *More*;
+- the Audio & Subs panel shows the lists side by side;
+- this pass is built as the experimental player.
+
+The direction question (A, B or C) was withdrawn: the owner's notes chose A with changes.
+
+## Requirements
+
+### FR-1 — The setting
+
+- One row in Settings › Playback, below the rows that are there: *New video player* with the badge *Experimental*
+  (tv-36, tv-37, phone-08). Help line: `settings.new_player_sub`.
+- **Off by default.** It is kept **on the device**, not on the viewer's server settings, the same way
+  `ListeningMode` is kept (`music/MusicDeviceStore.kt`). The owner read it this way on DEB-9778, 2026-12-21, and
+  answered *build* on the pass that says so.
+- It shows on every client this spec covers (Android TV, phone, Ravilo Web, Mac, Linux), and on no other.
+- **A change takes effect at the next play.** A player that is already open keeps the chrome it opened with.
+- With it off, the shipped `PlayerChrome` / `HandsetPlayerChrome` draw, unchanged. With it on, the new chrome draws
+  over the same `PlayerScreenState`. **One state holder, two chromes:** nothing that plays, reports or chooses is
+  forked.
+- The badge gets its own key, with the words of `samsungtv.experimental`, so the two can later change apart.
+
+### FR-2 — The chrome on the TV (tv-01, tv-02)
+
+- **Bottom left, above the bar:** what is playing, by R303's rule. That is the logo; or the series name on a plate
+  when the logo ink is dark or there is no logo; or for a film with no logo, the title in text. It is drawn at the
+  frames' size (a mark, not a badge). Under it, for an episode, `S{s} · E{e} · {episode title}`
+  (`player.season_episode`); for a film, the year.
+- **Top right, alone:** the device's clock, 24-hour (`21:14`), on its own patch of shade.
+  - It comes and goes with the chrome.
+  - It is never focusable.
+  - Its screen-reader name is `player.clock` (*Time {clock}*).
+  - It is the only thing at the top: there is no Back button on the TV, and nothing to cast to.
+- **The bar** runs full width inside the gutter. Under its left end: the position. Under its right end:
+  `−{left} · Ends at {HH:MM}` (`player.ends_at`).
+  - *Ends at* is the device clock plus the time left, **rounded up to the whole minute**.
+  - It moves on while paused.
+- **The row:** ▶/❚❚ centred, then on its right **Audio & Subs · Episodes · Next**, each by name with its glyph,
+  then **Speakers** last, shown only while `TvSpeakers.shown` (as today).
+  - *Episodes* and *Next* show only for an episode.
+  - *Next* shows only when there is a next episode.
+  - No −10 / +30 buttons on the TV.
+- On a TV that offers them today, picture in picture and full screen stand after *Speakers*, unchanged.
+- Subtitles rise above the chrome while it shows (R251, kept).
+
+### FR-3 — Keys on the TV
+
+The shipped key rules hold, with three changes:
+- **The bar:** with the bar in focus, Left and Right call `mediaScrub` (10 s back, 30 s forward). Each press is
+  previewed with the scrub picture (`seek-previews-on-every-seek-and-every-client.md`) and lands by itself 1.5 s
+  after the last press (tv-33).
+  - Today Left and Right on the bar step by `scrubStep()` and wait for OK. In the new player they take over the
+    removed −10 / +30 buttons' job.
+  - OK on the bar while a scrub is pending lands it at once.
+- **The row:** the order Left to Right is ▶, Audio & Subs, Episodes, Next, Speakers. From ▶, Audio & Subs is
+  Right, OK.
+  - Up from the row goes to the bar.
+  - Down from the row opens the episode rail, as today (`PlayerScreenState.kt:1535`). *Episodes* on the row opens
+    the same rail.
+- **The first focus** when the chrome comes up is ▶.
+
+These are unchanged:
+- the hidden-chrome rules (R251, R350: which first presses act, and which only reveal);
+- Skip Intro reached with Up (R363);
+- Back hiding the chrome, then leaving.
+
+### FR-4 — Focus is a white face
+
+- **What every focusable control in the new player draws in focus:** a white face (`#ffffff`), a dark label
+  (`#0a0c13`), and the control grown by 5 %.
+  - No ring and no second stroke, anywhere in the new chrome or its panels.
+  - The bar's focus is its own: it thickens and the knob grows (tv-33).
+- A control's resting edge, if it has one, does not stay under the face.
+- Phone, mouse and touch show no focus (R298). On the phone the card's button is a lifted grey fill (phone-07).
+- **The floors are measured in `REPORT.md` § Contrast and must hold:**
+  - the face against the control at rest, and against the page beside it: ≥ 3 : 1, over plain white video too;
+  - Skip Intro stands on its own tight shade, which is what makes it pass over a white sky.
+- The rest of the app's focus is DEB-9945's round, not this spec.
+
+### FR-5 — Audio & Subs: the lists side by side
+
+The panel opens bottom right, above the row (tv-07). The rows, their order, their grouping and what choosing one does
+are today's (R180, R195, R197, FR-314-5). The layout and the keys are these:
+
+1. **It always opens in Subtitles, on the row that is on.** That is *Off* when subtitles are off. It never opens
+   on the list used last.
+2. **One list is lit.**
+   - The list the focus is in has its heading in full ink over a line.
+   - The other lists are at 70 % ink, and their chosen row is a quiet lifted fill.
+3. **Left and Right change list and land on that list's chosen row**, never on the row at the same height.
+   - Left at the first list and Right at the last do nothing.
+   - Up and Down stay inside a list and stop at its ends. Nothing wraps.
+4. **OK chooses.**
+   - The tick moves to the row.
+   - The panel holds 240 ms so the tick is seen, then closes by itself, with the focus back on *Audio & Subs*.
+   - A row with › (a language with several versions) opens its versions in place, in its own list (tv-10). Back
+     returns to the list.
+   - Back from a list closes the panel without choosing.
+
+The lists:
+- **Audio, then Subtitles**, left to right. *Sound plays on · This TV ›* is the Audio list's foot row, where it is
+  today (tv-12); it opens today's speaker list.
+- **Picture** is a third, narrow list, only for a title with more than one version (tv-13). It is not a row inside
+  another list.
+- A list longer than seven rows scrolls, with a thumb that shows where you are (tv-11).
+- The panel stays inside the gutter. It covers about 14 % of the screen with two lists, 18 % with three.
+
+On the phone the same lists are a sheet (phone-04), one tap from the row. On the desktop they are three lists in a
+panel (desktop-04). Touch and mouse choose directly; the four key rules are the TV's.
+
+### FR-6 — Paused: the card at once, the page after a while
+
+- **At once (tv-03):**
+  - the chrome comes up;
+  - the dim deepens;
+  - the logo and episode line rise to make room;
+  - the synopsis fades in under them, at most two lines, ellipsized. For an episode the synopsis is
+    `Episode.overview` (carried through `PlayerEpisodeEntry`); for a film it is the film's overview. With none, no
+    line.
+  - The row's left end shows the hint **Back · Hide controls** (`player.hide_controls`). It shows only while paused,
+    on the TV only, and is not a control and takes no focus.
+- **After 5 s with no key pressed (tv-04),** the page:
+  - the logo travels to the top left and grows by half, with the episode line and synopsis;
+  - the clock grows where it stands;
+  - a dark wash comes in behind the words;
+  - for an episode with a next one, its picture and title fade in last (FR-7's picture rule).
+  - The picture does not move, scale or blur.
+  - The bar and the row stay where they were.
+  - After ten minutes the page is unchanged, apart from the clock and *Ends at* (tv-05).
+- **Any key while the page is up acts as it would without it.** Arrows move focus. OK plays, and playing takes the
+  same journey back in half the time.
+- **Back while paused hides everything at once** (tv-06), the dim and the wash with it, as Back does today. Once the
+  chrome was hidden that way, **the page never arrives**.
+  - OK plays.
+  - An arrow brings the chrome back, and with it a new 5 s wait.
+- The page never arrives while a Next-up card is up.
+- The screen is kept awake while paused, as today. This spec changes nothing about sleep.
+- **Phone:** a tap on the picture hides and shows, as today (phone-02, phone-03). **Desktop and web:** Esc does.
+  Neither draws the hint.
+- **5 s is a starting value**, to be tuned on a set in the experimental build. It is one constant.
+
+### FR-7 — Skip Intro and the Next-up card: the look only
+
+Kept exactly from the shipped player:
+- when each appears and for how long (R182 and its 2026-11-08 amendment, R363, R384);
+- the viewer's *Skip button countdown* (4, 6 or 8 s);
+- the four card modes and their words (tv-22, tv-24, tv-25, tv-26), including *Are you still watching?*;
+- the keys the card holds;
+- the card never hiding the chrome.
+
+New:
+- **One place.** Both stand bottom right, one gap above the bar, whether the chrome is up or not (tv-21, tv-23). The
+  card never lies on the row.
+- **The buttons:** the focused one is the white face, the other an outline.
+  - While the card holds the keys, the row under it shows no focus.
+  - Today the last transport button keeps its ring beside the card's.
+- **Skip Intro** stands on its own tight shade. Its ring shows only when the viewer's setting skips by itself (tv-20),
+  and none when it asks (tv-19).
+- **The card's picture is the picture of the episode the card names**, or no picture at all.
+  - It draws no empty box (the two film modes).
+  - Today the picture comes from `episodes[currentEpIndex + 1]` of the current season (`PlayerScreen.kt:1112`).
+    That is empty on a season's last episode and can be the wrong episode in a shuffle.
+- ***Are you still watching?* is the card's big line**, with the title under it (tv-26).
+- **The countdown ring runs down smoothly.** The number changes once a second.
+
+### FR-8 — Motion
+
+Two curves, no spring, no overshoot, nothing loops:
+- arrivals and leavings ease out, `cubic-bezier(.22,.61,.36,1)`;
+- journeys across the screen ease both ways, `cubic-bezier(.45,0,.2,1)`.
+
+Arrivals rise a few dp as they fade in. Leavings only fade, and are always quicker than the arrival. Only position,
+scale and alpha animate. The two exceptions are the colour of a face taking focus and the countdown ring.
+
+| Motion | What happens | Duration |
+|---|---|---|
+| Chrome appears | fade in, rising 12 px: the bar first, the row 40 ms later, the logo 80 ms later | 300 ms |
+| Chrome leaves | fade out together | 200 ms |
+| ▶ / ❚❚ swap | the old glyph fades as the new one grows from 80 % (the centre flash is gone) | 120 ms |
+| Paused: dim, synopsis | the dim deepens; the title rises; the synopsis fades in 80 ms later | 240 ms |
+| The page arrives | the logo travels and grows; the clock grows; the wash comes in | 700 ms |
+| The page: next episode | fade in, rising 12 px, starting 420 ms in | 320 ms |
+| Play from the page | the same journey back | 360 ms |
+| Back while paused | everything fades out, dim and wash with it | 200 ms |
+| Focus moves | the old face fades to rest as the new one fills and grows 5 % | 150 ms |
+| A panel opens / closes | fade in rising 12 px from its button / fade out | 200 / 160 ms |
+| Left or Right between lists | one list goes quiet as the other lights; the heading line follows | 150 ms |
+| A track is chosen | the old tick fades, the new one grows from 60 %; then the 240 ms hold, then close | 160 ms |
+| Skip Intro arrives / leaves | fade in rising 12 px / fade out | 240 / 200 ms |
+| Next-up card arrives / leaves | fade in rising 24 px, then it never moves / fade out | 340 / 200 ms |
+| Countdown ring | runs down linearly | 1000 ms a second |
+| The bar takes focus | the bar thickens and the knob grows; the preview fades in over 120 ms | 150 ms |
+
+- **Reduced motion** (Android *Remove animations*, macOS *Reduce motion*, `prefers-reduced-motion`): every row
+  above is a cut or jumps to its end value, and no state is lost.
+  - The track-chosen 240 ms hold stays.
+  - The ring steps once a second.
+  - Today the player honours the setting only in three places. The new player honours it in every motion.
+- The durations, the 5 s and the 240 ms are starting values. They are tuned on a set in the experimental build,
+  each one a named constant in one place.
+
+### FR-9 — The phone, held sideways (phone-01 … phone-07)
+
+- **Top strip:** Back on the left. On the right, the clock, then *Play on a TV* when there is something to cast to
+  (R360).
+- **Bottom left:** the logo and the episode line. Then the bar with FR-2's times.
+- **The row:** −10 · ▶ · +30 centred, with the amounts under the arrows (R244). On the right, **Audio & Subs** by
+  name (one tap; it opens the FR-5 sheet), then **⋯** (`player.more`).
+  - ⋯ holds *Episodes*, *Next*, *Lock* and *Picture in picture* (phone-05).
+  - *Next* is in ⋯ by the owner's decision of 2026-12-21.
+- The gestures (double tap, brightness, volume, pinch), lock and picture in picture work as today. They are reached
+  from ⋯ instead of the side rail.
+- Targets are ≥ 48 × 48 dp and text ≥ 13 sp, as the house floors require.
+- Held upright, the phone plays as today: this spec draws no upright chrome.
+
+### FR-10 — Desktop and Ravilo Web (desktop-01 … desktop-04)
+
+- **Top strip:** Back on the left (on the Mac after the window buttons, as today), the clock on the right.
+- **Bottom:** the logo and the line under it, the bar, FR-2's times.
+- **The row:** volume on the left. −10 · ▶ · +30 centred. On the right: *Audio & Subs*, then for an episode
+  *Episodes* and *Next*, then picture in picture (web only) and full screen.
+- The keyboard's shortcuts are unchanged (the arrows still seek 10 / 30 s). Esc hides and shows while paused
+  (FR-6).
+- Audio & Subs is FR-5's panel. With a mouse, any list is chosen directly.
+
+### FR-11 — Words and names
+
+New keys, drafted in all three languages. A native speaker checks the da and fo drafts before the setting leaves
+*Experimental*.
+
+| Key | en | da | fo |
+|---|---|---|---|
+| `player.hide_controls` | Hide controls | Skjul knapper | Fjal knøttar |
+| `player.ends_at` | Ends at {time} | Slutter {time} | Endar kl. {time} |
+| `player.clock` | Time {clock} | Klokken {clock} | Klokkan {clock} |
+| `player.more` | More | Mere | Meira |
+| `player.next_episode` | Next episode | Næste afsnit | Næsti partur |
+| `settings.new_player` | New video player | Ny videoafspiller | Nýggjur filmsspælari |
+| `settings.new_player_sub` | A new look for films and episodes, on this device only. It is still being tried out: switch back here at any time. | Et nyt udseende til film og afsnit, kun på denne enhed. Det er stadig på prøve: du kan altid skifte tilbage her. | Ein nýggj útsjónd til filmar og partar, bert á hesi eindini. Hon er enn á royndarstigi: tú kanst altíð skifta aftur her. |
+| `settings.new_player_badge` | Experimental | Eksperimentel | Royndarútgáva |
+
+- Where `player.season_episode` exists, its shipped value wins. Everything else on the frames is a shipped key.
+- **Names:** `REPORT.md` § *Controls with no visible label* has each icon-only control's name. On the TV the only
+  unworded control is ▶ / ❚❚. The bar speaks *{position} of {duration}*. The countdown ring and the clock glyph are
+  decoration, and are hidden from a screen reader. The chrome does not hide while a screen reader is on.
+- **Reading order** is the visual order: what is playing, the clock, the bar and its times, the row.
+
+### FR-12 — Contrast and size floors
+
+- Text ≥ 4.5 : 1, and a focus mark ≥ 3 : 1, against the worst pixel under it, **including over plain white video**,
+  on aurora, midnight and noir. `REPORT.md` § Contrast has the measured values. The thinnest are the desktop clock
+  over white (4.79 : 1) and Skip Intro over white (3.67 : 1); the shades that make them pass are part of the design.
+- On the TV, anything read to act is ≥ 24 px on the 1920 stage, and only captions and chips are 20 px. Every panel
+  and every focused control at its grown size stays inside the gutter.
+- The player stays dark in every skin, including daylight (`KeepDark`).
+
+## Acceptance
+
+1. **The setting.**
+   - With it off, a play on every client draws today's player, pixel for pixel.
+   - With it on, the next play draws the new one.
+   - Turning it off returns today's player at the next play.
+   - It survives an app restart on that device and does not follow the viewer to another device.
+2. **The TV.**
+   - The clock is top right and *−{left} · Ends at {HH:MM}* is right of the bar. *Ends at* rounds up and moves on
+     while paused.
+   - The row is ▶ · Audio & Subs · Episodes · Next (· Speakers), and Audio & Subs is two presses from ▶.
+   - Left and Right on the bar jump 10 s / 30 s with a preview and land after 1.5 s.
+   - No focus anywhere in the new player draws a ring or two strokes.
+3. **The panel.**
+   - It opens in Subtitles on the chosen row.
+   - Right from any Audio row lands on the subtitle that is on.
+   - OK shows the tick, then closes 240 ms later with the focus on Audio & Subs.
+   - Back closes the panel without choosing.
+   - A 20-row list scrolls with a thumb.
+   - A film with two versions shows Picture as a third list.
+4. **Paused.**
+   - The synopsis shows at once.
+   - The page arrives after 5 s.
+   - OK from the page plays.
+   - After Back, the picture is clean and the page never arrives.
+   - An arrow brings the chrome back and restarts the wait.
+5. **Skip Intro and Next up** appear at exactly the times the shipped player shows them, with the same countdown,
+   one gap above the bar. The row shows no focus while the card has the keys. A season's last episode draws no
+   empty picture box.
+6. **Reduced motion on:** every motion in FR-8 is a cut or an end value, and nothing is lost.
+7. **The phone sideways and the desktop/web** match their frames. ⋯ holds Episodes, Next, Lock and Picture in
+   picture.
+8. **Unit tests** cover:
+   - the *Ends at* rounding and the paused-page timer, including that Back cancels it and an arrow re-arms it;
+   - the panel's four key rules on lists of different lengths;
+   - the Next-up picture rule;
+   - the setting's default and its persistence.
+
+   On-device proof goes to the QA queue, TV first.
+
+## Build order
+
+Pieces for one engineer, each `blocked` by the one before. All run behind FR-1's setting, so a piece that lands
+alone ships nothing a viewer sees until the setting is turned on.
+
+1. **The setting, and the new TV chrome:** FR-1, FR-2, FR-3, FR-4, the chrome rows of FR-8, FR-11, FR-12.
+2. **The side-by-side Audio & Subs panel:** FR-5 on the TV, and its FR-8 rows.
+3. **Paused:** FR-6, with the synopsis plumbing through `PlayerEpisodeEntry`.
+4. **Skip Intro and the Next-up card:** FR-7 and its FR-8 rows.
+5. **The phone sideways and the desktop/web:** FR-9, FR-10, and FR-5's sheet and mouse panel.
+
+## Open, not blocking
+
+- *"Let's go with B and C here"* (Skip Intro and Next up, first round): read as the white button now, with the card
+  tinted in the title's colour as part of the later colour step. The owner has not contradicted that reading.
+- The colour per title is its own spec, once the owner has seen it on clearly different titles.
+- When the new player becomes the default: a separate piece, carrying the amendments listed in the round's report.
