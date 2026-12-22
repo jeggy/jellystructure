@@ -100,7 +100,7 @@ Counted over the 853 films and series in the library (537 films, 316 series). Co
 | "Hidden gems": ≥7.3 with under 50 000 votes | 103 (67 series, 36 films) | Holds. Needs a vote **ceiling** on the rating rule (FR-5). |
 | Franchises with ≥2 / ≥3 / ≥4 titles | 35 / 16 / 7 | A 2-title row looks emptier, not newer. A franchise pool with a 3-title floor gives 16 rows, eight days at two a day. |
 | Directors with ≥4 / ≥5 titles | 24 / 5 | A weekly director spotlight at a 4-title floor lasts about half a year. |
-| Actors billed in the top 5 on ≥4 / ≥6 titles | 60 / 14 | An actor spotlight holds at 6. |
+| Actors billed in the top 5 on ≥4 / ≥6 titles | 60 / 14 | Actors join the directors in the one weekly Spotlight, at its 4-title floor: 84 names, over a year and a half before a viewer sees one twice. |
 | Ended series | 120 | *Series to binge* holds, before each viewer's played titles are removed. |
 | Titles added more than a year ago | **59** | **"Watch it again" (finished more than a year ago) is dropped.** At most 59 titles qualify, and for each viewer it is a handful. It would also need a last-played date that `PlaystateCache` does not keep. |
 | Seasonal keywords `christmas` / `holiday` | 23 / 16 | A December row holds. Prod already has a hand-made Christmas row, and it stays as it is (owner, 2026-12-21). FR-9 is there for a new seasonal row the admin adds later. |
@@ -310,9 +310,17 @@ everything else keeps today's relative order. `rotation_days` stays at its defau
 | Directly after Continue Watching | *Featured theme* | pool `Themes` (shows 1, floor 10): one keyword-split template over about 25 hand-picked themes from the FR-4 picker, sorted `rotating` |
 | Directly after Newly Added | *Worth your evening* | rating ≥ 7.5, `played` is `unplayed`, sorted `rotating`, 20 titles |
 | Next | *Discover*, two rows | pool `Discover` (shows 2, floor 10): 80s, 90s, 2000s and 2010s by `year`, *Hidden gems* (rating ≥ 7.3, ≤ 50 000 votes, unplayed), *Series to binge* (series, `ended`, unplayed), *Settle in* (runtime ≥ 140). Only new rows; no existing custom row is in it |
-| Next | *Spotlight* | pool `Spotlight` (shows 1, `every_days` 7, floor 4): a director split, and an actor split at floor 6 if the owner wants actors too. `{name}` titles such as *Directed by {name}* |
+| Next | *Spotlight* | pool `Spotlight` (shows 1, `every_days` 7, floor 4): a director split and an actor split, both at the pool's floor of 4. `{name}` titles such as *Directed by {name}* and *Starring {name}* |
 | Next | *Short tonight* | films, runtime 1–99, unplayed, sorted `rotating` |
 | — | Hero | `hero_daily = 2` in front of the curated heroes |
+
+**Amended 2026-12-22 (DEB-10226, DEB-10227).** The *Spotlight* row used to read *an actor split at floor 6*, and the
+data table said *An actor spotlight holds at 6*. That cannot be built: FR-11 gives `min_titles` to the pool, not to a
+member row, so every member of `Spotlight` is cut at the pool's 4. Viti found it while setting the layout (DEB-10224).
+Tróndur's decision on DEB-10226: the actor split *Starring {name}* joins `Spotlight` at the pool's floor of 4. There is
+still one spotlight row a week, taking turns by FR-11's per-viewer pick across 84 candidates (24 directors and 60 actors,
+see the data table). A second, actor-only pool at floor 6 was not added, because two spotlight rows side by side every
+week would change the shape of Home. No FR changed.
 
 Dropped from Tróndur's order by the owner's answer: moving Recommended to second, a pool of the existing franchise
 split, a weekly pool of the genre rows, existing custom rows in the rotation, and a window on the Christmas row. Each of
