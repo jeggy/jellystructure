@@ -655,8 +655,7 @@ test.describe("DEB-5078 FR-33 — a start that fails on our encoder is asked onc
         seen.starts.push(JSON.parse(req.postData() ?? "{}"));
         const encoder = encoders[Math.min(n, encoders.length - 1)];
         return json(route, 200, { jellyfin_base_url: API, access_token: "", item_id: "m1", container: "ts", direct_play: false,
-          hls_url: `${API}/hls/m1/${n}/master.m3u8`, start_position_ms: 0, expires_at: 9_999_999_999, ...(encoder ? { encoder } : {}),
-      ...(twoAudio ? { audio_stream_index: 1, audio: [{ index: 1, language: "eng", label: "English", codec: "aac", channels: 2, is_default: true }, { index: 2, language: "dan", label: "Dansk", codec: "aac", channels: 2 }] } : {}) });
+          hls_url: `${API}/hls/m1/${n}/master.m3u8`, start_position_ms: 0, expires_at: 9_999_999_999, ...(encoder ? { encoder } : {}) });
       }
       if (path === "/api/tv/playback/stop") { seen.stops.push(JSON.parse(req.postData() ?? "{}")); return route.fulfill({ status: 204 }); }
       if (path.startsWith("/api/tv/")) return route.fulfill({ status: 204 });
