@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -40,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -429,6 +431,7 @@ fun LiveTvPlayerScreen(
         if (guideOpen) {
             NowNextOverlay(
                 channels = lineup,
+                currentChannelId = store.tuningChannelId ?: channelId,
                 onSelect = { ch -> guideOpen = false; scope.launch { store.tune(ch.channelId) } },
                 onDismiss = { guideOpen = false },
             )
@@ -505,8 +508,9 @@ private fun ChannelBar(channel: LiveTvChannel) {
 }
 
 @Composable
-private fun NowNextOverlay(
+internal fun NowNextOverlay(
     channels: List<LiveTvChannel>,
+    currentChannelId: String,
     onSelect: (LiveTvChannel) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -525,9 +529,19 @@ private fun NowNextOverlay(
         ) {
             Text(str("livetv.guide"), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // DEB-9893 (R177) — the panel takes focus on open, on the row of the channel being watched; without
+            // this the focus stays on the player root, which ignores every key while the panel is up.
+            val listState = rememberLazyListState()
+            val currentFR = remember { FocusRequester() }
+            LaunchedEffect(Unit) {
+                val i = channels.indexOfFirst { it.channelId == currentChannelId }.coerceAtLeast(0)
+                listState.scrollToItem(i)
+                // the row is an item of a lazy list: a request before it is attached moves nothing (DEB-9826), so try a few frames
+                repeat(10) { n -> withFrameNanos { }; if (runCatching { currentFR.requestFocus() }.isSuccess) return@LaunchedEffect }
+            }
+            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(channels, key = { it.channelId }) { ch ->
-                    val fr = remember { FocusRequester() }
+                    val fr = if (ch.channelId == currentChannelId) currentFR else remember { FocusRequester() }
                     var focused by rememberFocusVisual()
                     Row(
                         modifier = Modifier.fillMaxWidth()
