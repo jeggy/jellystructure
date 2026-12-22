@@ -177,4 +177,54 @@ class EncoderAlignmentTest {
             sh("rm -rf '$root'")
         }
     }
+
+    /**
+     * DEB-10059 (Night sound, FR-12) — a night-sound rendition of a 5.1 source lines up with the plain one: each segment's first audio
+     * sample is within one AAC frame at 48 kHz (21 ms) of the plain rendition's, for our encoder's job and for R291's rendition job, from 0
+     * and from a seek. The chain (FR-8) must not shift the sound off the picture: `alimiter`'s look-ahead is compensated (`latency=1`).
+     */
+    @Test fun `a night-sound rendition of a 5_1 source lines up with the plain one on both jobs from 0 and from a seek`() {
+        val probe = sh("command -v ffmpeg; command -v ffprobe")
+        if (probe.lines().count { it.endsWith("/ffmpeg") || it.endsWith("/ffprobe") } < 2) return
+        val root = "/tmp/js-night-align-${secureHexId().take(8)}"
+        sh("mkdir -p $root")
+        try {
+            val input = "$root/in.mkv"
+            sh("ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=640x360:rate=24 " +
+                "-f lavfi -i 'aevalsrc=0.3*sin(440*2*PI*t)|0.3*sin(550*2*PI*t)|0.5*sin(330*2*PI*t)*gt(mod(t\\,2)\\,1)|0.1*sin(60*2*PI*t)|0.2*sin(660*2*PI*t)|0.2*sin(770*2*PI*t):c=5.1:s=48000' " +
+                "-t 16 -c:v libx264 -preset ultrafast -g 48 -pix_fmt yuv420p -c:a aac -b:a 384k -shortest -y '$input'")
+            assertEquals(0, access(input, F_OK))
+            assertEquals("6", sh("ffprobe -v error -select_streams a:0 -show_entries stream=channels -of csv=p=0 '$input'").trim().trimEnd(','), "a 5.1 input")
+            fun firstAudio(f: String) = sh("ffprobe -v error -select_streams a:0 -show_entries packet=pts_time -read_intervals '%+#1' -of csv=p=0 '$f' 2>/dev/null").trim().lines().first().trim().trimEnd(',').toDouble()
+            val src = EncoderSource(input, 16_000, "h264", 640, 360, 1_000_000, hdr = false)
+            val plain = EncoderAudio(0, 0, "aac", 2, null, null, true)
+            val night = EncoderAudio(1, 0, "aac", 2, null, null, false, nightSound = true, sourceChannels = 6)
+            // Our encoder: the plain and the night-sound rendition of the same track, from the same job, from 0 and from segment 3.
+            val plan = EncoderPlan(src, EncoderCodec.H264, EncoderMux.TS, listOf(EncoderRung(360, 640, 360, 800_000)), 0, listOf(plain, night), cudaDevice = null)
+            for ((name, start) in listOf("e0" to 0, "e3" to 3)) {
+                val dir = "$root/$name"
+                sh("mkdir -p $dir/0 $dir/1 $dir/2")
+                sh(encoderCommand(plan, start, dir, "ffmpeg") + " >/dev/null 2>$dir/log")
+                for (f in 0..3) {
+                    val a = firstAudio("$dir/1/s$f.ts"); val b = firstAudio("$dir/2/s$f.ts")
+                    assertTrue(abs(a - b) <= 0.021, "encoder $name segment ${start + f}: plain at $a s, night sound at $b s; " + sh("tail -3 $dir/log"))
+                }
+            }
+            // R291's rendition job: a plain and a night-sound job over the same track, from 0 and from segment 3 (9 s).
+            for (start in listOf(0, 3)) {
+                for ((name, s) in listOf("plain" to RenditionSource(input, 0, 6, 16_000), "night" to RenditionSource(input, 0, 6, 16_000, nightSound = true))) {
+                    val dir = "$root/r$start-$name"
+                    sh("mkdir -p $dir")
+                    sh(renditionCommand(s, "aac", start, dir) + " >/dev/null 2>$dir/log")
+                }
+                for (k in start until start + 2) {
+                    val a = firstAudio("$root/r$start-plain/s$k.ts"); val b = firstAudio("$root/r$start-night/s$k.ts")
+                    assertTrue(abs(a - b) <= 0.021, "rendition from $start, segment $k: plain at $a s, night sound at $b s; " + sh("tail -3 $root/r$start-night/log"))
+                }
+                assertEquals("2", sh("ffprobe -v error -select_streams a:0 -show_entries stream=channels -of csv=p=0 '$root/r$start-night/s$start.ts'").trim().lines().first().trim().trimEnd(','), "the night-sound rendition is stereo")
+            }
+        } finally {
+            sh("rm -rf '$root'")
+        }
+    }
 }

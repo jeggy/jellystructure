@@ -174,6 +174,9 @@ data class SoundStream(
 /** DEB-8494 (FR-12) — `/api/health`'s `features` lists this when the server serves FR-3's route and its bundled receiver has FR-4. */
 const val SERVER_FEATURE_SPEAKER_SOUND = "speaker_sound"
 
+/** DEB-10059 (FR-3) — this server filters a film's sound for Night sound when a stream request carries `night_sound`; a client shows the switch only then (FR-1). */
+const val SERVER_FEATURE_NIGHT_SOUND = "night_sound"
+
 /** `GET /api/tv/playback/sessions` — the whole list for this viewer. */
 @Serializable
 data class SessionList(

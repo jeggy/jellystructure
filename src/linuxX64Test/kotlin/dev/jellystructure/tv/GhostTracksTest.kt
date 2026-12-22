@@ -377,4 +377,32 @@ class GhostTracksTest {
         delay(1500)
         assertFalse(userData.any { "\"Played\":true" in it }, "user-data writes: $userData")
     }
+
+    // ── DEB-10059 (Night sound, FR-5, FR-12) — the negotiation ─────────────────────────────────────────────
+
+    @Test
+    fun `Night sound asks Jellyfin with direct play off and without it or without renditions the negotiation is today's`() {
+        rig("night", FakeChecks(empty = emptySet())) { service, bodies, _ ->
+            val tv = device("tv-night")
+            val ticket = service.startPlayback(tv, "film-ghost", caps, nightSound = true)
+            assertTrue(""""EnableDirectPlay":false,"EnableDirectStream":false""" in bodies.last(), bodies.last())
+            assertFalse(ticket.nightSound, "Jellyfin answered direct play anyway (the fake does): the ticket does not claim the filter")
+            service.restream(tv, "film-ghost", -1, 60_000, caps, nightSound = true)
+            assertTrue(""""EnableDirectPlay":false""" in bodies.last(), "a restream keeps it — ${bodies.last()}")
+            service.restream(tv, "film-ghost", -1, 60_000, caps)
+            assertFalse("EnableDirect" in bodies.last(), "switched off: today's negotiation again — ${bodies.last()}")
+            service.preparePlayback(tv, "film-ghost", caps, nightSound = true)
+            assertTrue(""""EnableDirectPlay":false""" in bodies.last(), "a prepare is negotiated as the start will be — ${bodies.last()}")
+        }
+        rig("night-off", FakeChecks(empty = emptySet())) { service, bodies, _ ->
+            service.startPlayback(device("tv-night-off"), "film-ghost", caps)
+            assertFalse("EnableDirect" in bodies.single(), bodies.single())
+        }
+        // No file of ours: [requireVisible] refuses an item outside our store before any negotiation, so that arm is NightSoundTest's
+        // (`nightSoundUnavailable`); a player without renditions is the arm a start can reach.
+        rig("night-no-renditions", FakeChecks(empty = emptySet())) { service, bodies, _ ->
+            service.startPlayback(device("tv-night-norend"), "film-ghost", caps.copy(hlsAudioRenditions = false), nightSound = true)
+            assertFalse("EnableDirect" in bodies.single(), "a player without audio renditions: today's negotiation — ${bodies.single()}")
+        }
+    }
 }

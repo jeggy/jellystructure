@@ -34,7 +34,9 @@ import kotlin.time.Clock
 /** [audioOrder]: the track's place among the file's own audio streams (`-map 0:a:<n>`), never Jellyfin's number (R382). */
 /** [fmp4]: the video variant's segments are fragmented MP4, so the rendition's must be too (see [segmentsAreFmp4]). */
 /** [stereoSound]: DEB-8494 (FR-3) — a speaker's copy of the sound: AAC-LC, always 2 channels (a downmix of 5.1/7.1 with the centre kept) at 48 kHz, MPEG-TS. */
-data class RenditionSource(val path: String, val audioOrder: Int, val channels: Int?, val durationMs: Long, val fmp4: Boolean = false, val stereoSound: Boolean = false)
+/** [nightSound]: DEB-10059 (FR-7) — Night sound: FR-8's chain over the track, AAC-LC stereo 48 kHz at 192 kb/s, on the file's clock like any rendition. */
+data class RenditionSource(val path: String, val audioOrder: Int, val channels: Int?, val durationMs: Long, val fmp4: Boolean = false, val stereoSound: Boolean = false,
+                           val nightSound: Boolean = false)
 
 /** R291 (FR-R291-12, 2026-10-09) — whether a Jellyfin HLS transcode's segments are fragmented MP4, from its URL
  *  (`SegmentContainer=mp4`/`fmp4`, what Jellyfin answers a client that takes HEVC over HLS, phase 253); anything else
@@ -84,17 +86,18 @@ internal fun renditionSegmentName(k: Int, fmp4: Boolean): String = if (fmp4) "$k
 internal fun renditionCommand(src: RenditionSource, codec: String, startSegment: Int, dir: String): String {
     fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
     val channels = when {
-        src.stereoSound -> 2
+        src.stereoSound || src.nightSound -> 2
         codec == "mp3" -> 2
         else -> (src.channels ?: 2).coerceIn(1, 6)
     }
-    val encoder = when (codec) {
+    val encoder = if (src.nightSound) "aac" else when (codec) {
         "ac3" -> "ac3"
         "eac3" -> "eac3"
         "mp3" -> "libmp3lame"
         else -> "aac"
     }
     val bitrate = when {
+        src.nightSound -> "${NIGHT_SOUND_BPS / 1000}k"
         codec == "mp3" -> "320k"
         channels > 2 -> "640k"
         else -> "192k"
@@ -103,7 +106,9 @@ internal fun renditionCommand(src: RenditionSource, codec: String, startSegment:
     return "ffmpeg -nostdin -hide_banner -loglevel error -probesize 50M -analyzeduration 10M " +
         "-ss ${startMs / 1000}.${(startMs % 1000).toString().padStart(3, '0')} -i ${q(src.path)} " +
         "-map 0:a:${src.audioOrder} -sn -dn -vn -map_metadata -1 -map_chapters -1 " +
-        "-c:a $encoder -b:a $bitrate -ac $channels " + (if (src.stereoSound) "-ar 48000 " else "") +
+        // DEB-10059 (FR-7) — Night sound's chain (FR-8) before the encode; the timing arguments below are the plain rendition's.
+        (if (src.nightSound) "-af ${q(nightSoundFilter(src.channels))} " else "") +
+        "-c:a $encoder -b:a $bitrate -ac $channels " + (if (src.stereoSound || src.nightSound) "-ar 48000 " else "") +
         // DEB-8494 (FR-3) — a speaker plays this stream ALONE, so its time must be the film's: no `-copyts` (that keeps the file's own
         // start time) and no `-max_delay 5000000` (the TS muxer adds twice it to every timestamp: measured on ffmpeg 5.1.9, the first
         // packet of a job at 0 s landed at 10 s, and a 10 s container start at 20 s). `-output_ts_offset` puts the job's first sample at

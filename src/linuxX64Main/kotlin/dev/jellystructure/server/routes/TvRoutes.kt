@@ -709,14 +709,14 @@ fun Route.tvRoutes(
         // R291 (FR-R291-13) — the capabilities are the device's own; a cast receiver's rendition offer is decided
         // later, where the encoder plan is known (withReceiverRenditions).
         call.respond(playbackService.startPlayback(device, req.itemId, req.capabilities, req.startPositionMs, req.audioLanguage, req.audioVariant,
-            startOver = req.startOver, shuffle = req.shuffle))   // R292 / R291 / R343
+            startOver = req.startOver, shuffle = req.shuffle, nightSound = req.nightSound))   // R292 / R291 / R343 / DEB-10059 (FR-3)
     }
 
     // R381 (FR-R381-7) — the next item's stream with none of a start's side effects (see preparePlayback's doc).
     post("/tv/playback/prepare") {
         val device = call.attributes[DeviceKey]
         val req = call.receive<dev.jellystructure.shared.tv.PreparePlaybackRequest>()
-        call.respond(playbackService.preparePlayback(device, req.itemId, req.capabilities))
+        call.respond(playbackService.preparePlayback(device, req.itemId, req.capabilities, nightSound = req.nightSound))
     }
 
     post("/tv/playback/progress") {
@@ -761,7 +761,7 @@ fun Route.tvRoutes(
     post("/tv/playback/prewarm") {
         val device = call.attributes[DeviceKey]
         val req = call.receive<dev.jellystructure.shared.tv.PrewarmRequest>()
-        call.respond(playbackService.prewarmPlayback(device, req.itemId, req.capabilities, req.audioLanguage, req.audioVariant, req.castDeviceId))
+        call.respond(playbackService.prewarmPlayback(device, req.itemId, req.capabilities, req.audioLanguage, req.audioVariant, req.castDeviceId, nightSound = req.nightSound))
     }
     // 309 (owner) — the viewer left the page without pressing Play: the warm encode stops at once.
     post("/tv/playback/prewarm/cancel") {
@@ -790,7 +790,7 @@ fun Route.tvRoutes(
     post("/tv/playback/restream") {
         val device = call.attributes[DeviceKey]
         val req = call.receive<PlaybackRestreamRequest>()
-        call.respond(playbackService.restream(device, req.itemId, req.subtitleStreamIndex, req.positionMs, req.capabilities, req.audioStreamIndex, req.mediaSourceId, notOurEncoder = req.notOurEncoder, belowBandwidthBps = req.belowBandwidthBps, handoverAtMs = req.handoverAtMs))
+        call.respond(playbackService.restream(device, req.itemId, req.subtitleStreamIndex, req.positionMs, req.capabilities, req.audioStreamIndex, req.mediaSourceId, notOurEncoder = req.notOurEncoder, belowBandwidthBps = req.belowBandwidthBps, handoverAtMs = req.handoverAtMs, nightSound = req.nightSound))
     }
 
     post("/tv/mark") {

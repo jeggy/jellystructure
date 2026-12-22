@@ -193,6 +193,8 @@ class Encoder(
         evict: Boolean = true,
         /** …and the (device, item) the plan is for: the warm stream it may adopt is not counted against it. */
         forDevice: String? = null, forItem: String? = null,
+        /** DEB-10059 (FR-6) — Night sound: every audio rendition is FR-8's chain, stereo AAC; the master's family is `aac`. */
+        nightSound: Boolean = false,
     ): Pair<EncoderPlan?, String> {
         val source = encoderSourceOf(path, durationMs, tracks, sourceVideoRange, emptyStreams, sourceFrameRate)
         val cards = if (cfg.enabled) cards() else emptyList()
@@ -218,10 +220,10 @@ class Encoder(
         val carried = real.indexOfFirst { it.index == pick.index }.let { if (it < 0) real.indexOfFirst { a -> a.isDefault }.coerceAtLeast(0) else it }
         val positions = if (caps.hlsAudioRenditions) real.indices.toList() else listOf(carried)
         // DEB-3101 (FR-313-5a) — one codec per master: the film's own Dolby codec when this device decodes it, else AAC.
-        val family = audioFamilyFor(real.getOrNull(carried)?.codec, caps.platformAudioDecoders)
+        val family = if (nightSound) "aac" else audioFamilyFor(real.getOrNull(carried)?.codec, caps.platformAudioDecoders)
         val encAudio = positions.filter { it in real.indices }.map { pos ->
             val a = real[pos]
-            audioRenditionFor(pos, order[pos], family, a.codec, a.channels, caps.maxAudioChannels, audioBps[a.index], a.language, a.label, pos == carried)
+            audioRenditionFor(pos, order[pos], family, a.codec, a.channels, caps.maxAudioChannels, audioBps[a.index], a.language, a.label, pos == carried, nightSound = nightSound)
         }
         val audioPeak = encAudio.maxOfOrNull { audioBitrate(it) } ?: 0L
         var rungs = encoderRungs(codec, source.width, source.height, source.videoBps, ceiling, boxLimit = boxLimit,
