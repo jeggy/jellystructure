@@ -67,6 +67,7 @@ import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
+import dev.jellystructure.ravilo.ui.focus.rememberGutterBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
@@ -81,9 +82,9 @@ fun rowHeadingSize(family: LayoutFamily): TextUnit = if (family == LayoutFamily.
  * Focus movement is native Compose traversal — items must not consume directional keys.
  * `Modifier.focusRestorer()` returns focus to the row's last-focused child (composing and
  * scrolling it into view) on re-entry. The bring-into-view spec keeps the focused child visible
- * without re-centring already-visible tiles (R42); a tile that is **clipped at the start** is
- * revealed at the row's `trackPadH` left inset rather than flush to the edge, so returning to the
- * first item restores the original left padding (R45).
+ * without re-centring tiles that are wholly between the two `raviloHPad` gutters (R42); a tile that
+ * reaches into a gutter is revealed at the gutter, so the first and the last item rest at the row's
+ * inset (R45, DEB-9886 FR-11).
  */
 @Composable
 fun <T> StaticContentRow(
@@ -186,22 +187,10 @@ fun <T> StaticContentRow(
     val spaceGrotesk = SpaceGrotesk
     val layoutFamily = LocalLayoutFamily.current
 
-    // R42/R45: reveal off-screen tiles minimally; never move a fully-visible one; reveal a
-    // start-clipped tile at the row's left inset (trackPadH) so item 0 keeps its padding.
-    val insetPx = with(LocalDensity.current) { raviloHPad.toPx() }
+    // R42/R45, DEB-9886 (FR-11): the focused tile is revealed whole between the two `raviloHPad` gutters —
+    // minimally, and never moved when it is already there — so a row's first and last tile rest at the inset.
     @OptIn(ExperimentalFoundationApi::class)
-    val bringIntoViewSpec = remember(insetPx) {
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                val trailing = offset + size
-                return when {
-                    offset < 0f -> offset - insetPx                       // clipped at start → reveal at the left inset
-                    trailing > containerSize -> trailing - containerSize  // clipped at end → reveal
-                    else -> 0f                                            // fully visible → don't move
-                }
-            }
-        }
-    }
+    val bringIntoViewSpec = rememberGutterBringIntoViewSpec(raviloHPad)
 
     val keptLead = if (leadingItem != null) 1 else 0
     val keptStart = remember { resolveKeptRowScroll(keptScroll, items.size, keptLead) { i -> itemKey?.invoke(items[i]) } }
