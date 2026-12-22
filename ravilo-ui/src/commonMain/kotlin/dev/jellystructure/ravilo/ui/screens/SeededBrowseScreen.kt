@@ -42,6 +42,7 @@ import dev.jellystructure.ravilo.ui.components.CloseGlyph
 import dev.jellystructure.ravilo.ui.components.TriangleGlyph
 import dev.jellystructure.ravilo.ui.components.GlyphDirection
 import dev.jellystructure.ravilo.ui.focus.rememberFocusVisual
+import dev.jellystructure.ravilo.ui.focus.keepsItsPlaceWhenResized
 import dev.jellystructure.ravilo.ui.focus.rememberGutterBringIntoViewSpec
 import dev.jellystructure.ravilo.ui.focus.LocalFocusVisible
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
@@ -909,7 +910,7 @@ internal fun Modifier.gutterFade(gutter: androidx.compose.ui.unit.Dp, unfaded: (
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun FacetBar(
+internal fun FacetBar(
     store: SeededBrowseStore,
     all: List<BrowseCard>,
     showTypeFacet: Boolean,
@@ -978,6 +979,9 @@ private fun FacetBar(
                     .background(chipBg, chipShape)
                     .chipFocusRing(focused, active, chipShape, colors)
                     .onGloballyPositioned { store.chipX[key.name] = it.positionInRoot().x }
+                    // DEB-10024 (R187 FR-RV-BROWSE1-4a) — the label is semi-bold with focus, so the chip is wider a frame
+                    // after focus asked for its place; it asks again, or the last chip rests inside the right gutter.
+                    .then(if (tv) Modifier.keepsItsPlaceWhenResized { focused } else Modifier)
                     .dpadFocusable(
                         focusRequester = facetChipFRs[key],
                         onFocused = { focused = true; ringedChip = key.name; store.lastChipKey = key.name },

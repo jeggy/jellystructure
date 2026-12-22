@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireLayoutCoordinates
@@ -17,9 +18,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
+import kotlinx.coroutines.launch
 
 /**
  * Edge-based bring-into-view for **vertical** scroll containers (R45): scroll only enough to reveal
@@ -151,6 +154,30 @@ fun rememberGutterBringIntoViewSpec(gutter: Dp): BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
                 gutterBringIntoViewDistance(offset, size, containerSize, gutterPx)
         }
+    }
+}
+
+/**
+ * DEB-10024 (R187 FR-RV-BROWSE1-4a) — an item whose size changes while it has focus asks for its place again. Focus asks
+ * once, with the size the item has at that moment; a chip whose label goes semi-bold with focus is a few px wider one
+ * frame later, and one that already rested on the end gutter was left that far inside it (Left from Sort onto the last
+ * filter chip: 3.5 dp on the lab TV). [focused] is read only when the size has changed.
+ */
+fun Modifier.keepsItsPlaceWhenResized(focused: () -> Boolean): Modifier = this then ResizedWithFocusElement(focused)
+
+private data class ResizedWithFocusElement(val focused: () -> Boolean) : ModifierNodeElement<ResizedWithFocusNode>() {
+    override fun create() = ResizedWithFocusNode(focused)
+    override fun update(node: ResizedWithFocusNode) { node.focused = focused }
+}
+
+private class ResizedWithFocusNode(var focused: () -> Boolean) : Modifier.Node(), LayoutAwareModifierNode {
+    private var size: IntSize? = null
+
+    override fun onRemeasured(size: IntSize) {
+        val was = this.size
+        this.size = size
+        // The first size is the item being laid out, not a change; the request is the item's own bounds, read every frame.
+        if (was != null && was != size && focused()) coroutineScope.launch { bringIntoView() }
     }
 }
 
