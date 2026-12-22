@@ -578,8 +578,9 @@ private fun GuideChannelRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // User request: channel logos alongside the name.
+            // DEB-10007 (FR-7) — an empty `logo_url` is no logo: no image slot and no gap, so the number starts on the edge.
             val logoUrl = channel.logoUrl
-            if (logoUrl != null) {
+            if (!logoUrl.isNullOrBlank()) {
                 // Bug fix: a fixed square slot squashed a wide wordmark logo (e.g. a 3.2:1
                 // horizontal lockup) down to an illegible sliver — height-constrained, width
                 // follows the image's own aspect ratio (capped to protect this row's layout).
@@ -823,7 +824,7 @@ private fun ProgramDetailsOverlay(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val logoUrl = channel.logoUrl
-                if (logoUrl != null) {
+                if (!logoUrl.isNullOrBlank()) {
                     RemoteImage(
                         url = logoUrl,
                         contentDescription = channel.name,
