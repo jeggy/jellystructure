@@ -498,7 +498,8 @@ internal class PlayerScreenState(
             player.play(); isPlaying = true
             bk.pauseFlashIsPlay = true
         }
-        bk.pauseFlash = true
+        // DEB-10331 (DEB-9778 FR-8) — the calm player draws no centre flash; its ▶/❚❚ swap in the row is the whole acknowledgement.
+        if (!calmTv) bk.pauseFlash = true
         wake()
     }
 

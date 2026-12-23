@@ -143,6 +143,21 @@ class PlayerCalmPausedTest {
         assertTrue(s.calmPage)
     }
 
+    @Test fun `the calm player raises no centre flash on play or on pause, the shipped player still does`() {
+        val calm = state(calm = true)
+        calm.togglePlay()
+        assertTrue(calm.isPlaying); assertFalse(calm.bk.pauseFlash, "play, calm")
+        calm.togglePlay()
+        assertFalse(calm.isPlaying); assertFalse(calm.bk.pauseFlash, "pause, calm")
+        val shipped = state(calm = false)
+        shipped.togglePlay()
+        assertTrue(shipped.bk.pauseFlash, "play, shipped")
+        assertTrue(shipped.bk.pauseFlashIsPlay)
+        shipped.togglePlay()
+        assertTrue(shipped.bk.pauseFlash, "pause, shipped")
+        assertFalse(shipped.bk.pauseFlashIsPlay)
+    }
+
     @Test fun `a Next-up card keeps the page away`() = runComposeUiTest {
         val s = state()
         s.nextUpVisible = true
