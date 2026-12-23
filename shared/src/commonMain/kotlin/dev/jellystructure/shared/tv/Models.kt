@@ -997,6 +997,13 @@ data class TvImdbRating(
     @SerialName("imdb_id") val imdbId: String? = null,
 )
 
+/** DEB-10266 (FR-21) — one subtitle language of a title and whether this entry is its SDH track (a language with both kinds is two entries, plain first). */
+@Serializable
+data class SubtitleVariant(
+    val language: String,
+    val sdh: Boolean = false,
+)
+
 @Serializable
 data class MovieDetail(
     val card: MediaCard,
@@ -1008,6 +1015,8 @@ data class MovieDetail(
     val playback: PlaybackState? = null,
     @SerialName("audio_languages") val audioLanguages: List<String> = emptyList(),
     @SerialName("subtitle_languages") val subtitleLanguages: List<String> = emptyList(),
+    /** DEB-10266 (DEB-9839, FR-21) — [subtitleLanguages], split by SDH. Additive; empty on an older server (draw [subtitleLanguages] then). */
+    @SerialName("subtitle_variants") val subtitleVariants: List<SubtitleVariant> = emptyList(),
     /** R130: clearlogo proxy URL (always set when the item has a Jellyfin id); the app falls back to
      *  the title as text if it's null or the image 404s. */
     @SerialName("logo_url") val logoUrl: String? = null,
@@ -1074,6 +1083,8 @@ data class SeriesDetail(
     val progress: SeriesProgress? = null,
     @SerialName("audio_languages") val audioLanguages: List<String> = emptyList(),
     @SerialName("subtitle_languages") val subtitleLanguages: List<String> = emptyList(),
+    /** DEB-10266 (DEB-9839, FR-21) — as on [MovieDetail]: the series' languages, split by SDH. Additive; empty on an older server. */
+    @SerialName("subtitle_variants") val subtitleVariants: List<SubtitleVariant> = emptyList(),
     /** R130: clearlogo proxy URL; the app falls back to the title as text if null or the image 404s. */
     @SerialName("logo_url") val logoUrl: String? = null,
     /** Phase 232 (FR-232-6) — `"light"` | `"dark"`: the ink the clearlogo is drawn in; absent = not judged yet. */

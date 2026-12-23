@@ -27,6 +27,9 @@ import dev.jellystructure.shared.tv.NextAiring
 import dev.jellystructure.shared.tv.oneIdPerFile
 import dev.jellystructure.shared.tv.RatingBadge
 import dev.jellystructure.shared.tv.SeriesDetail
+import dev.jellystructure.shared.tv.SubtitleVariant
+import dev.jellystructure.shared.tv.VariantKind
+import dev.jellystructure.shared.tv.variantKind
 import dev.jellystructure.shared.tv.TvSegmentMarkers
 import dev.jellystructure.shared.tv.TvStinger
 import dev.jellystructure.shared.tv.TvTrailer
@@ -52,6 +55,33 @@ internal fun unionLanguagesInFirstSeenOrder(episodes: List<Episode>, kind: dev.j
         }
     }
     return seen.toList()
+}
+
+/**
+ * DEB-10266 (DEB-9839, FR-21) — [unionLanguagesInFirstSeenOrder]'s subtitle tracks (same offered-sidecar filter, same
+ * lowercased code) split into one entry per distinct (language, SDH) pair: languages in the union's own order, the plain
+ * entry before the SDH one. A track is SDH by its sidecar marker or by `:shared`'s reading of its title.
+ */
+internal fun subtitleVariantsInFirstSeenOrder(trackLists: List<List<dev.jellystructure.model.Track>>): List<SubtitleVariant> {
+    val plain = LinkedHashSet<String>()
+    val sdh = LinkedHashSet<String>()
+    val order = LinkedHashSet<String>()
+    for (tracks in trackLists) {
+        for (track in tracks) {
+            if (track.kind != dev.jellystructure.model.TrackKind.SUBTITLE) continue
+            if (track.external && !dev.jellystructure.subtitles.SubtitleVerdicts.isOffered(track.externalPath)) continue
+            val lang = track.language?.lowercase()?.takeIf { it.isNotBlank() } ?: continue
+            order.add(lang)
+            val isSdh = track.sdh || variantKind(track.title, track.forced) == VariantKind.SDH
+            (if (isSdh) sdh else plain).add(lang)
+        }
+    }
+    return order.flatMap { lang ->
+        listOfNotNull(
+            if (lang in plain) SubtitleVariant(lang, sdh = false) else null,
+            if (lang in sdh) SubtitleVariant(lang, sdh = true) else null,
+        )
+    }
 }
 
 class DetailService(
@@ -106,6 +136,7 @@ class DetailService(
             playback           = null,  // R83: hydrated by /api/tv/playstate (R84 overlays it)
             audioLanguages     = movieAudioLangs,
             subtitleLanguages  = movieSubLangs,
+            subtitleVariants   = subtitleVariantsInFirstSeenOrder(listOf(item.tracks)),  // DEB-10266 (FR-21)
             logoUrl            = RaviloImageUrl.logo(item.id, artwork.assetVersion(item, "clearlogo")),  // R130/R133/R214
             logoInk = clearlogoInk?.inkFor(item),   // Phase 232 (FR-232-5/6)
             ratingBadge        = item.ratingBadge(),  // Phase 106
@@ -233,6 +264,7 @@ class DetailService(
             progress          = null,  // R83: hydrated by /api/tv/playstate (R84 overlays it)
             audioLanguages    = seriesAudioLangs,
             subtitleLanguages = seriesSubLangs,
+            subtitleVariants  = subtitleVariantsInFirstSeenOrder(episodesInOrder.map { it.tracks }),  // DEB-10266 (FR-21)
             logoUrl           = RaviloImageUrl.logo(item.id, artwork.assetVersion(item, "clearlogo")),  // R130/R133/R214
             logoInk = clearlogoInk?.inkFor(item),   // Phase 232 (FR-232-5/6)
             nextAiring        = nextAiring,
