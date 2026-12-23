@@ -427,6 +427,22 @@ internal class PlayerScreenState(
         val callers = Throwable().stackTraceToString().lines().drop(3).take(5).joinToString(" < ") { it.trim().removePrefix("at ") }
         println("[player] DEB-3693 FR-6: $what $inside ms into a replacement's hold — $callers")
     }
+    /**
+     * DEB-10430 — the Stue TV's release build drew no Skip Intro pill inside an episode's intro, and nothing said whether the markers
+     * had reached the player or the pill was held back. One line when the item is first loaded (the markers and the mode the player
+     * holds) and one when the intro window is entered (what the pill's gate reads), in a separate function so the poll tick stays small.
+     */
+    private var skipIntroNotedForItemId: String? = null
+    private fun noteSkipIntro(what: String) {
+        println("[player] DEB-10430: $what item=$itemId intro=${segments.introStartMs}-${segments.introEndMs} credits=${segments.creditsStartMs} " +
+            "pos=$positionMs mode=${bk.skipIntroMode} countingDown=${bk.skipIntroCountingDown} chrome=$chromeVisible " +
+            "picker=$pickerOpen nextUp=$nextUpVisible rail=$epRailOpen pill=$skipIntroPillVisible")
+    }
+    private fun noteSkipIntroLoaded() {
+        if (skipIntroNotedForItemId == itemId) return
+        skipIntroNotedForItemId = itemId
+        noteSkipIntro("loaded")
+    }
     fun scheduleHide() { chromeRevision++ }
     // Every chrome-hide goes through this single choke point rather than a bare `chromeVisible = false`.
     // R350 (FR-R350-7) — it no longer moves `focus` (R178 FR-RV-SEL1-1 parked it on PLAY): the control the viewer last
@@ -1158,6 +1174,7 @@ internal class PlayerScreenState(
             positionMs = player.positionMs
             durationMs = player.durationMs
             bk.positionKnownForItemId = itemId
+            noteSkipIntroLoaded()   // DEB-10430
             // R218 — same staleness guard as positionMs/durationMs above: only read the live player's signal once it is
             // actually loaded for THIS item, or a stale hasRenderedFirstFrame=true from the outgoing episode could suppress
             // moment B here.
@@ -1327,6 +1344,7 @@ internal class PlayerScreenState(
             bk.skipIntroReturn = null
             bk.skipIntroHadFocus = false
             bk.skipIntroTouchedOther = false
+            noteSkipIntro("armed")   // DEB-10430
         }
         if (!insideIntro && (bk.skipIntroCountingDown || bk.skipIntroCountdownDone)) {
             bk.skipIntroCountingDown = false
