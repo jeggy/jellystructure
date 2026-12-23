@@ -155,11 +155,18 @@ class PlayerCalmChromeTest {
 
     @Test
     fun `on, every client has a surface - the phone's player, the TV, and every other window the desktop's`() {
-        assertEquals(CalmSurface.TV, calmChromeFor(true, handset = false, family = LayoutFamily.TV))
+        assertEquals(CalmSurface.TV, calmChromeFor(true, handset = false, family = LayoutFamily.TV, tvPlatform = true))
         assertEquals(CalmSurface.PHONE, calmChromeFor(true, handset = true, family = LayoutFamily.PHONE))
         assertEquals(CalmSurface.DESKTOP, calmChromeFor(true, handset = false, family = LayoutFamily.DESKTOP))
         // R337 — a desktop window under 600 dp is laid out as a phone but is still the desktop's player (its `handset` is false).
         assertEquals(CalmSurface.DESKTOP, calmChromeFor(true, handset = false, family = LayoutFamily.PHONE))
+    }
+
+    @Test
+    fun `Ravilo Web at a wide window is in the TV family but draws the desktop's chrome - it is never a TV`() {
+        // DEB-10406 — isDesktopPlatform is false on the web, so its wide window has LayoutFamily.TV; only a TV platform draws the TV's chrome.
+        assertEquals(CalmSurface.DESKTOP, calmChromeFor(true, handset = false, family = LayoutFamily.TV, tvPlatform = false))
+        assertEquals(CalmSurface.PHONE, calmChromeFor(true, handset = true, family = LayoutFamily.TV, tvPlatform = false))
     }
 }
 

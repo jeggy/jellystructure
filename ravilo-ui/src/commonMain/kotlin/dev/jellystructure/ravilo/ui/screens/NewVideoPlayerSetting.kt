@@ -2,6 +2,7 @@ package dev.jellystructure.ravilo.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import dev.jellystructure.ravilo.ui.isTvPlatform
 import dev.jellystructure.ravilo.ui.music.MusicDeviceStore
 import dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily
 import dev.jellystructure.ravilo.ui.theme.LayoutFamily
@@ -33,9 +34,10 @@ internal object NewVideoPlayer {
  * FR-1 — which surface a play draws on: the phone's player (`handset`), the TV, and every other window — Ravilo Web, the Mac and Linux, at any width — the desktop's.
  * There is no client of this spec the new chrome does not exist on, so the setting shows everywhere and a surface is always found.
  */
-internal fun calmSurfaceFor(handset: Boolean, family: LayoutFamily): CalmSurface = when {
+internal fun calmSurfaceFor(handset: Boolean, family: LayoutFamily, tvPlatform: Boolean = isTvPlatform): CalmSurface = when {
     handset -> CalmSurface.PHONE
-    family == LayoutFamily.TV -> CalmSurface.TV
+    // Ravilo Web is in LayoutFamily.TV at a wide window (it is not a desktop platform) but is never a TV: it draws the desktop's chrome.
+    family == LayoutFamily.TV && tvPlatform -> CalmSurface.TV
     else -> CalmSurface.DESKTOP
 }
 
@@ -43,7 +45,8 @@ internal fun calmSurfaceFor(handset: Boolean, family: LayoutFamily): CalmSurface
  * FR-1 — which chrome a play opens with. Read once, **at the start of a play**: a player already open keeps the chrome it opened with, so a
  * change in Settings takes effect at the next play. Off draws the shipped player, unchanged; on, the surface of [calmSurfaceFor].
  */
-internal fun calmChromeFor(settingOn: Boolean, handset: Boolean, family: LayoutFamily): CalmSurface? = if (settingOn) calmSurfaceFor(handset, family) else null
+internal fun calmChromeFor(settingOn: Boolean, handset: Boolean, family: LayoutFamily, tvPlatform: Boolean = isTvPlatform): CalmSurface? =
+    if (settingOn) calmSurfaceFor(handset, family, tvPlatform) else null
 
 /** FR-1 — the screen's one read of the setting: at the start of the play, kept for its life. Null draws today's player. */
 @Composable
