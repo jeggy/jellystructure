@@ -38,6 +38,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
@@ -307,17 +309,70 @@ private fun CalmTrackRow(
             group.isUnnamed -> str("player.unnamed") to null
             else -> pickerRowName(group, lang)
         }
-        Text(name, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (code != null) { Spacer(Modifier.width(4.dp)); Text(code, color = ink.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1) }
         val single = group.versions.size <= 1
         // R238 — a row with several versions captions itself with the badges of the one that is playing; with one, of that one.
         val badges = if (group.isOff) emptyList() else languageRowBadges(group, selectedFlat)
-        badges.forEach { Spacer(Modifier.width(6.dp)); CalmChip(it, ink) }
-        if (!single) {
-            Spacer(Modifier.weight(1f))
-            Text(t("player.versions_count", lang, mapOf("n" to group.versions.size.toString())), color = ink.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1)
-            Spacer(Modifier.width(2.dp))
-            DeskIcon(DeskIcon.FORWARD, ink.copy(alpha = 0.8f), 10.dp)
+        CalmLabelRow(
+            Modifier.weight(1f),
+            name = { Text(name, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            code = code?.let { c -> { Text(c, color = ink.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1) } },
+            chips = badges.map { b -> { CalmChip(b, ink) } },
+            tail = if (single) null else ({
+                Text(t("player.versions_count", lang, mapOf("n" to group.versions.size.toString())), color = ink.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1)
+                Spacer(Modifier.width(2.dp))
+                DeskIcon(DeskIcon.FORWARD, ink.copy(alpha = 0.8f), 10.dp)
+            }),
+        )
+    }
+}
+
+/**
+ * DEB-10337 (FR-5: the rows are today's) — a row's label the way the shipped picker lays it out: the name takes its width first, then the
+ * *n versions ›* that follows a language with several versions, then the chips, each whole, for as long as one fits. A chip that does not fit is left
+ * off, never allowed to push the name down to an ellipsis (the chips used to be measured first and the name took what was left). The tail sits at the right end.
+ */
+@Composable
+internal fun CalmLabelRow(
+    modifier: Modifier = Modifier,
+    name: @Composable () -> Unit,
+    code: (@Composable () -> Unit)? = null,
+    chips: List<@Composable () -> Unit> = emptyList(),
+    tail: (@Composable RowScope.() -> Unit)? = null,
+) {
+    Layout(
+        content = {
+            Box { name() }
+            Box { code?.invoke() }
+            Row(verticalAlignment = Alignment.CenterVertically) { tail?.invoke(this) }
+            chips.forEach { chip -> Box { chip() } }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+        val loose = Constraints(maxWidth = maxW)
+        val gapChip = 6.dp.roundToPx()
+        val gapCode = 4.dp.roundToPx()
+        val gapTail = 6.dp.roundToPx()
+        val tailP = if (tail != null) measurables[2].measure(loose) else null
+        val tailW = tailP?.width?.plus(gapTail) ?: 0
+        val nameP = measurables[0].measure(Constraints(maxWidth = if (maxW == Int.MAX_VALUE) maxW else (maxW - tailW).coerceAtLeast(0)))
+        var used = nameP.width
+        val codeP = if (code != null) measurables[1].measure(loose).takeIf { used + gapCode + it.width + tailW <= maxW } else null
+        if (codeP != null) used += gapCode + codeP.width
+        val chipPs = ArrayList<androidx.compose.ui.layout.Placeable>()
+        for (i in chips.indices) {
+            val p = measurables[3 + i].measure(loose)
+            if (used + gapChip + p.width + tailW > maxW) break
+            used += gapChip + p.width; chipPs += p
+        }
+        val width = if (maxW == Int.MAX_VALUE) used + tailW else maxW
+        val height = maxOf(nameP.height, codeP?.height ?: 0, tailP?.height ?: 0, chipPs.maxOfOrNull { it.height } ?: 0)
+        layout(width, height) {
+            var x = 0
+            nameP.placeRelative(x, (height - nameP.height) / 2); x += nameP.width
+            codeP?.let { x += gapCode; it.placeRelative(x, (height - it.height) / 2); x += it.width }
+            chipPs.forEach { x += gapChip; it.placeRelative(x, (height - it.height) / 2); x += it.width }
+            tailP?.let { it.placeRelative(width - it.width, (height - it.height) / 2) }
         }
     }
 }
