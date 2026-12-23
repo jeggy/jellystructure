@@ -285,7 +285,7 @@ class HomeFeedService(
                 } finally { warming.remove(userId) }
             }
         }
-        val done = withTimeoutOrNull(coldWaitMs) { job.await(); true } ?: false
+        val done = dev.jellystructure.ops.boundedOrNull(coldWaitMs, "cold-viewer warm-up") { job.await(); true } ?: false  // phase 310
         if (!done || PlaystateCache.getOrNull(userId) == null || continueListCache[userId] == null) warmFailedAt[userId] = nowMs()
     }
 
