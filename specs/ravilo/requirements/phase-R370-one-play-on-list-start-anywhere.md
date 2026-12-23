@@ -6,8 +6,8 @@ Written 2026-10-03 (design-authored) and dev-reviewed 2026-10-04 (see the end: t
 so only the Android and desktop apps start on one, and the app's own discovery is half the list; books never cast).
 Phase 3 of R368's six. Depends on R368 and R369. Designs: `Playback Sessions - Directions.html` §B3 (one *Play on…*
 list) and §B6 (join-or-new moments). Amended 2026-10-12 (DEB-781, FR-R370-7/8), 2026-11-16 (DEB-4765,
-FR-R370-9/10), 2026-12-07 (DEB-7879, FR-R370-11), 2026-12-08 (DEB-7917, FR-R370-12) and 2026-12-19
-(DEB-9339, FR-R370-13).
+FR-R370-9/10), 2026-12-07 (DEB-7879, FR-R370-11), 2026-12-08 (DEB-7917, FR-R370-12), 2026-12-19
+(DEB-9339, FR-R370-13) and 2026-12-23 (DEB-10345, FR-R370-14).
 
 ## Requirements
 
@@ -737,3 +737,45 @@ next episode from it.
 least three episodes: from the Mac or a phone, *Play on a TV* the first episode, seek to about 30 s before its end.
 *UP NEXT* names episode 2 and autoplay starts it. Then the same for episode 2 to 3. Control: a *Play on…* of a film still
 ends with the last-item card.
+
+## Amendment 2026-12-23 — an episode or film started through *Play on…* offers no Skip Intro (DEB-10345)
+
+Found on DEB-10320, the Soveværelse BRAVIA (Android TV release build from `2f59dd105`, the `.debug` id), viewer
+`qa-viewer-sso`, with *New video player* ON and OFF. An episode whose intro marker is 2.6–129.5 s (the series detail's
+`segments`), started with `POST /api/tv/playback/sessions` (`target_id` the TV, `start_ms` 30000 — inside the intro), shows
+no Skip Intro at all: not in the 6 s window after entering the intro, and not with the controls raised by an arrow key
+inside it. Sampled at 34, 37 and 58 s (ON) and 38 and 48 s (OFF). The same episode opened from its title page shows the
+pill in both players.
+
+Read on `main` `0ce9fabef`: the cause is the one FR-R370-7 named and half-fixed. FR-R370-7's third bullet says `segments`
+is *carried the same way*, but the `session_load` has no `segments` field (`SessionLoadEnvelope`), and FR-R370-7's last
+bullet says the wire does not change. The `session_load` arm in `RaviloApp.kt` therefore builds its `play_item` without
+`segments`, `playerDestForPush` falls back to empty markers, and `Dest.Player.segments` — the one thing both players'
+Skip Intro and credits logic read — is empty. `POST /api/remote/play` and the dashboard's *Play on* already write
+`segments` on their `play_item` (R264 FR-R264-3, `PlayPushResolver`), which is why those roads work. FR-R370-7 and -8's
+"no wire change" held for `next_id`, which the queue gave the app for nothing; it did not hold for the markers, which the
+app has no other way to get. This amendment corrects that sentence for `segments`; the rest of FR-R370-7/-8 stands.
+
+**FR-R370-14 — a video `session_load` carries the markers of the item it opens.**
+
+- **Wire, additive.** `SessionLoadEnvelope` gains `segments`: the same object `play_item`'s `segments` is (R264 FR-R264-3,
+  `TvSegmentMarkers`), the markers of `items[index]`. Written for kind `film` and `episode`, on a start and on a *Move
+  to…*; absent for music and books, for an id the library does not hold, and from a server older than this. Optional,
+  never retyped. An older app ignores it; a newer app on an older server finds it absent and keeps today's no pill.
+- **The server** resolves them as the push road does (`PlayPushResolver`, i.e. the detail payloads' own lookup), so a
+  start from any app offers Skip Intro at exactly the moment the title page does.
+- **The app.** The `session_load` arm hands `segments` on to the `play_item` it opens; one mapping, as FR-R370-8.
+  Nothing in either player changes: both already read the markers off `Dest.Player`.
+- **Not changed:** `next_id`'s source (the queue, FR-R370-7) and the series load (FR-R370-13); advancing inside a
+  handed-over queue picks each next item's markers as the player's own advance does today.
+
+**Tests (CI).**
+- A backend `linuxX64Test`: an episode start on an app target writes `segments` on the `session_load`; a film start with
+  markers does too; an item with none writes no `segments`; a book or music start never does.
+- A `:ravilo-ui:desktopTest` (`PushedEpisodeTest`): the `play_item` the `session_load` arm builds carries the envelope's
+  markers, and `playerDestForPush` puts them on `Dest.Player.segments`.
+- A `:shared:desktopTest` decode: an envelope without `segments` still decodes (an older server).
+
+**Acceptance (devices, on the QA queue, not verified here).** On the BRAVIA (Android TV release build): *Play on a TV* an episode with an intro marker with `start_ms` inside the
+intro; the Skip Intro pill appears within 6 s and OK skips to the marker's end — with *New video player* ON and OFF.
+Control: the same episode from its title page; a *Play on…* of an episode with no markers shows no pill.
