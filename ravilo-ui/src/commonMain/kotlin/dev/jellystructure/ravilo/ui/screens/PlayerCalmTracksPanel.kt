@@ -317,7 +317,7 @@ private fun CalmTick(selected: Boolean, ink: Color) {
 @Composable
 private fun CalmChip(text: String, ink: Color) {
     Box(Modifier.clip(RoundedCornerShape(4.dp)).background(ink.copy(alpha = 0.08f)).border(1.dp, ink.copy(alpha = 0.22f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-        Text(text, color = ink, fontSize = calmSmall(), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = ink, fontSize = calmSmall(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -370,6 +370,8 @@ private fun CalmTrackRow(
     }
 }
 
+private const val MIN_CUT_CHIP_DP = 40
+
 /**
  * DEB-10337 (FR-5: the rows are today's) — a row's label the way the shipped picker lays it out: the name takes its width first, then the
  * *n versions ›* that follows a language with several versions, then the chips, each whole, for as long as one fits. A chip that does not fit is left
@@ -378,6 +380,10 @@ private fun CalmTrackRow(
  * DEB-10390 (R238: a row with several versions captions itself with the badges of the one that is on) — the chip of the version that is on outranks the
  * *n versions* words. When the first chip does not fit beside the whole [tail], the row tries each of [shortTails] (widest first: *2 ›*, then *›*), and
  * only when the chip fits beside none of them is it left off and the whole tail kept.
+ *
+ * DEB-10444 — a chip too wide for the row even beside *›* (*Sound described* on the TV's Subtitles row) is still the version that is on: when [shortTails]
+ * are given and the row has [MIN_CUT_CHIP_DP] or more left beside the narrowest of them, the first chip is shown cut with an ellipsis rather than left off, so
+ * the row never reads like the standard version. Without [shortTails] a chip that does not fit is still left off whole.
  */
 @Composable
 internal fun CalmLabelRow(
@@ -427,11 +433,18 @@ internal fun CalmLabelRow(
         if (chips.isNotEmpty() && best.chipCount == 0) {
             shortMeasurables.firstNotNullOfOrNull { m -> fit(m).takeIf { it.chipCount > 0 } }?.let { best = it }
         }
+        // DEB-10444 — nothing fit whole: cut the first chip to what is left beside the narrowest tail.
+        var cutChipW = 0
+        if (chips.isNotEmpty() && best.chipCount == 0 && shortMeasurables.isNotEmpty() && maxW != Int.MAX_VALUE) {
+            val narrow = fit(shortMeasurables.last())
+            val room = maxW - narrow.tailW - w(measurables[0]).coerceAtMost((maxW - narrow.tailW).coerceAtLeast(0)) - gapChip
+            if (room >= MIN_CUT_CHIP_DP.dp.roundToPx()) { best = Fit(narrow.tailM, narrow.tailW, false, 0); cutChipW = room }
+        }
         val tailP = best.tailM?.measure(loose)
         val tailW = best.tailW
         val nameP = measurables[0].measure(Constraints(maxWidth = if (maxW == Int.MAX_VALUE) maxW else (maxW - tailW).coerceAtLeast(0)))
         val codeP = if (best.showCode) measurables[1].measure(loose) else null
-        val chipPs = chipMeasurables.take(best.chipCount).map { it.measure(loose) }
+        val chipPs = if (cutChipW > 0) listOf(chipMeasurables.first().measure(Constraints(maxWidth = minOf(cutChipW, w(chipMeasurables.first()))))) else chipMeasurables.take(best.chipCount).map { it.measure(loose) }
         val used = nameP.width + (codeP?.let { gapCode + it.width } ?: 0) + chipPs.sumOf { gapChip + it.width }
         val width = if (maxW == Int.MAX_VALUE) used + tailW else maxW
         val height = maxOf(nameP.height, codeP?.height ?: 0, tailP?.height ?: 0, chipPs.maxOfOrNull { it.height } ?: 0)

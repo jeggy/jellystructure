@@ -76,4 +76,22 @@ class CalmLabelRowTest {
         onNodeWithText("Sound described").assertIsDisplayed()
         onNodeWithText("2 versions").assertIsDisplayed()
     }
+
+    /** DEB-10444 — a chip too wide even beside *›* is shown cut, not left off, so the row never reads like the standard version. */
+    @Test fun `a chip too wide for the row beside the narrowest tail is cut rather than left off`() = runComposeUiTest {
+        var chipLines = 0
+        setContent {
+            CalmLabelRow(
+                Modifier.width(150.dp),
+                name = { Text("English", maxLines = 1) },
+                chips = listOf<@androidx.compose.runtime.Composable () -> Unit>({ Text("Sound described and more words", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { chipLines = it.lineCount }) }),
+                tail = { Text("4 versions") },
+                shortTails = listOf<@androidx.compose.runtime.Composable androidx.compose.foundation.layout.RowScope.() -> Unit>({ Text("4 ›") }, { Text("›") }),
+            )
+        }
+        onNodeWithText("English").assertIsDisplayed()
+        onNodeWithText("Sound described and more words").assertIsDisplayed()
+        onNodeWithText("›").assertIsDisplayed()
+        onNodeWithText("4 versions").assertIsNotDisplayed()
+    }
 }
