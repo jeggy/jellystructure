@@ -44,6 +44,7 @@ ALLOWED="
   screens/LiveTvPlayerScreen.kt                 1
   screens/PlayerHandsetChrome.kt                33
   screens/PlayerCalmChrome.kt                   20  # DEB-10068, DEB-10070 — the calm TV chrome over the film: the clock, times, labels, glyphs, knob and bar tracks, and the paused card's hint, key plate and next-episode line and rule, on the player's fixed dark surface (KeepDark); the focus face is its own #ffffff constant
+  screens/PlayerCalmSlot.kt                     8   # DEB-10071 — Skip Intro and the Next-up card over the film: ink, outlines, ring, glyphs and the focus face's counterpart, on the slot's own fixed dark shade and card plate (0xF20E1119), never on a theme surface
   screens/PlayerCalmTracksPanel.kt              10  # DEB-10069 — the calm Audio & Subs panel over the film: headings, ticks, row ink, thumb and the rule, on the panel's own fixed dark plate (0xF50E111B), as the shipped picker's rows are
   screens/PlayerIdent.kt                        1
   screens/RadioNowPlaying.kt                    6   # DEB-2658 — the audio layout draws its own dark gradient in every skin: plate ring and glyph, initials, the LIVE dot and badge on red, the stopped panel's ring
