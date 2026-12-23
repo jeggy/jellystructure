@@ -582,9 +582,11 @@ class SpeakerSoundHostTest {
         assertNull(TvSpeakerSound.delayVote.value, "19 min")
         minutes(2)
         assertEquals(SoundDelayVote("BRAVIA_4K_TEST", "Google Home", autoMs = 120, fineTuneMs = 10), TvSpeakerSound.delayVote.value, "−25 served + 35 chosen from 120")
+        assertEquals(1, logged.count { it == "SOUND: delay settled after 20 min — fine-tune 10 ms from auto 120 ms, reported as a vote for BRAVIA_4K_TEST on Google Home" }, logged.joinToString("\n"))
         host.setDelay(50)
         host.settleTick()
         assertNull(TvSpeakerSound.delayVote.value, "the viewer moved it again")
+        assertEquals(1, logged.count { it.startsWith("SOUND: delay vote withdrawn") })
         host.close("done")
         assertNull(TvSpeakerSound.delayVote.value)
     }

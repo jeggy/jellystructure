@@ -1095,6 +1095,10 @@ FR-17 is built on the TV and on the backend. FR-16's value is unchanged; the cor
 - **The TV.** `SoundStreamRequest` names `tv_model` and `speaker_model` (both or neither); the answer's
   `delay_correction_ms` is clamped to ±150 again on the TV and added to FR-16's value at that start. FR-18's start line gains
   `, correction <c>` when it is not 0; `<n>` stays FR-16's value alone. The Audio delay row still shows the viewer's own value.
+- **The lines.** On the TV (FR-13's log): `SOUND: delay settled after 20 min — fine-tune <f> ms from auto <a> ms, reported as a vote
+  for <tv> on <speaker>` when it settles and `SOUND: delay vote withdrawn …` when the viewer changes it. On the server:
+  `SOUND: delay vote kept — <tv> on <speaker>, auto <a> ms, fine-tune <f> ms (new | replaces <o> ms); correction now <c|not served>`.
+  Models and numbers only, never the device.
 - **Wire.** Three optional fields (`tv_model`, `speaker_model` on the request; `delay_correction_ms` on the answer) and one on
   the report (`sound_delay_vote`). Nothing is removed or retyped; an old TV sends and reads none of them.
 - **CI.** `SoundDelayVotesTest` (`:linuxX64Test`): the median, the 3-vote threshold, the clamp, one vote per device, the models'

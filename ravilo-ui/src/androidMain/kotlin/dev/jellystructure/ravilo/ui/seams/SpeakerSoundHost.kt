@@ -297,7 +297,12 @@ internal class SpeakerSoundHost(
         // One speaker, with a model: a group's delay is its own, and a speaker the record does not name teaches nobody.
         val reading = if (d == null || speakerModel == null || !SpeakerClock.wanted || roomIds.size > 1) null
         else SoundDelaySettle.Reading(tvModel().orEmpty(), speakerModel, autoBaseMs, correctionMs + delayMs, playing = port.exo?.isPlaying == true)
-        TvSpeakerSound.setDelayVote(settle.tick(nowMs().toLong(), reading))
+        val vote = settle.tick(nowMs().toLong(), reading)
+        if (vote != TvSpeakerSound.delayVote.value) {
+            log(if (vote == null) "SOUND: delay vote withdrawn (the delay, the speaker or the sitting changed)"
+                else "SOUND: delay settled after ${SoundDelaySettle.SETTLE_MS / 60_000} min — fine-tune ${vote.fineTuneMs} ms from auto ${vote.autoMs} ms, reported as a vote for ${vote.tvModel} on ${vote.speakerModel}")
+            TvSpeakerSound.setDelayVote(vote)
+        }
     }
 
     // ── the self-check (FR-16, FR-18) ──

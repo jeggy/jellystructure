@@ -34,6 +34,8 @@ class SoundDelayVotes(
             // The TV re-sends an unchanged vote with its report (every 30 s): not a write.
             if (old != null && old.auto_ms == vote.autoMs.toLong() && old.fine_tune_ms == vote.fineTuneMs.toLong()) return@runCatching false
             queries.put(deviceId, tv, speaker, vote.autoMs.toLong(), vote.fineTuneMs.toLong(), clock())
+            // The models and the numbers, never the device (DEB-9814 FR-17): what a QA leg reads to see a vote land.
+            Logger.infoNow("SOUND: delay vote kept — $tv on $speaker, auto ${vote.autoMs} ms, fine-tune ${vote.fineTuneMs} ms (${if (old == null) "new" else "replaces ${old.fine_tune_ms} ms"}); correction now ${correction(tv, speaker) ?: "not served"}", "tv", inActivity = false)
             true
         }.onFailure { Logger.warnNow("sound delay vote not stored: ${it.message}", "tv") }.getOrDefault(false)
     }
