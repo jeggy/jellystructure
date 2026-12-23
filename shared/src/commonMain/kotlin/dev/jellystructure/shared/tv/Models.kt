@@ -1247,6 +1247,9 @@ data class PlayItemEnvelope(
     /** DEB-7879 (R370 FR-R370-11) — the episode's Jellyfin series id, written for `kind` `episode` only. The app loads that
      *  series and advances by the local road's rules; absent, the push keeps its one hop. Additive; an older app ignores it. */
     @SerialName("series_id") val seriesId: String? = null,
+    /** DEB-10314 (DEB-9778 FR-2) — a film's year, for the calm chrome's line under its logo; a pushed play fetches nothing.
+     *  Written for a film with a known year only. Additive; an older app ignores it, an older server writes none. */
+    val year: Int? = null,
 )
 
 /** R155 — a remote playstate command (stop/pause/unpause/seek) for whichever item is currently

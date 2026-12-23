@@ -39,4 +39,15 @@ class PlayItemSeriesIdTest {
     @Test fun `FR-R370-11 an episode with no known series id writes none`() {
         assertFalse(frame("episode", seriesId = null).contains("series_id"))
     }
+
+    @Test fun `DEB-10314 a film push writes year and an episode push or a film with none writes nothing`() {
+        fun f(kind: String, year: Int?) = playItemFrame(
+            jellyfinId = "item-1", kind = kind, title = "T", startPositionMs = 0L, sessionUserId = null, kicker = null,
+            seriesName = null, seriesId = null, logoUrl = null, logoInk = null, segments = null, next = null, shuffled = false, year = year,
+        )
+        val text = f("movie", 2016)
+        assertEquals(2016, RaviloWireJson.decodeFromString(PlayItemEnvelope.serializer(), text).year)
+        assertFalse(f("movie", null).contains("\"year\""))
+        assertFalse(f("episode", 2016).contains("\"year\""))
+    }
 }

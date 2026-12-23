@@ -406,6 +406,7 @@ class JellyfinSessionBridge(
                     kicker = push?.kicker, seriesName = push?.seriesName, logoUrl = push?.logoUrl, logoInk = push?.logoInk,
                     segments = push?.segments, next = push?.next,   // R264
                     seriesId = push?.seriesId,   // DEB-7879
+                    year = push?.year,   // DEB-10314
                 )
             }
             is BridgeCommand.Playstate ->

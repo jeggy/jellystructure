@@ -91,6 +91,10 @@ The direction question (A, B or C) was withdrawn: the owner's notes chose A with
   - No −10 / +30 buttons on the TV.
 - On a TV that offers them today, picture in picture and full screen stand after *Speakers*, unchanged.
 - Subtitles rise above the chrome while it shows (R251, kept).
+- **Amendment 2026-12-23 (DEB-10314, found on DEB-10106):** the film's year is also there when the play was pushed
+  (`POST /api/remote/play`, the Jellyfin dashboard's *Play on*). A pushed play fetches nothing, so the `play_item`
+  frame carries it: an additive `year` (integer), written for a film with a known year and left out otherwise; an
+  older server writes none and an older app ignores it. Without it the line stays empty, as today.
 
 ### FR-3 — Keys on the TV
 

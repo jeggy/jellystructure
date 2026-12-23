@@ -38,6 +38,7 @@ internal fun playerDestForPush(env: PlayItemEnvelope, handover: ServerQueueHando
         serverSessionId = handover?.sessionId,
         shuffledNextUp = env.shuffled,
         isFilm = env.kind == "movie",   // DEB-5841 (FR-1) — a session hand-over of a film
+        year = env.year.takeIf { env.kind == "movie" },   // DEB-10314 (DEB-9778 FR-2) — the calm chrome's line under the film's logo
     )
 }
 

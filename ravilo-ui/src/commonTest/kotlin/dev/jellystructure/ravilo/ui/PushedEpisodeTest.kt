@@ -1,6 +1,7 @@
 package dev.jellystructure.ravilo.ui
 
 import dev.jellystructure.ravilo.ui.screens.advanceSeriesEpisode
+import dev.jellystructure.ravilo.ui.screens.calmEpisodeLine
 import dev.jellystructure.ravilo.ui.sessions.ServerQueueHandover
 import dev.jellystructure.shared.tv.Episode
 import dev.jellystructure.shared.tv.MediaCard
@@ -37,6 +38,15 @@ class PushedEpisodeTest {
         type = "play_item", jellyfinId = id, kind = kind, title = "Episode", seriesName = "Harbor Stories",
         nextId = next, nextTitle = next?.let { "Next" }, nextKicker = next?.let { "S01E02" }, seriesId = seriesId, shuffled = shuffled,
     )
+
+    @Test fun `DEB-9778 FR-2 a pushed film's year reaches the player's chrome line, an older server's push draws none`() {
+        val film = PlayItemEnvelope(type = "play_item", jellyfinId = "f1", kind = "movie", title = "A Film", year = 2016)
+        val dest = playerDestForPush(film, null, "Home")
+        assertEquals(2016, dest.year)
+        assertEquals("2016", calmEpisodeLine(false, null, null, dest.title, dest.year))
+        assertNull(playerDestForPush(film.copy(year = null), null, "Home").year, "an older server writes no year")
+        assertNull(playerDestForPush(push().copy(year = 2016), null, "Home").year, "an episode never takes a year")
+    }
 
     /** What the player does at an episode's end (`onNavigateToEpisode`, local road): the next id, then the one after it. */
     private fun advance(dest: Dest.Player) = advanceSeriesEpisode(dest.seriesEpisodes, dest.nextEpId!!, dest.nothingFollows)

@@ -74,6 +74,8 @@ data class PlayPush(
     val next: NextEpisode? = null,
     /** DEB-7879 (R370 FR-R370-11) — an episode's series, by its Jellyfin id; null for a film and for a series with no Jellyfin id. */
     val seriesId: String? = null,
+    /** DEB-10314 — a film's year, for the calm chrome's line under its logo; null for anything else. */
+    val year: Int? = null,
 )
 
 /** R264 — the next episode as a play push names it: what to play, and what the next-up card says. */
@@ -780,7 +782,8 @@ class MediaStore(
         resolveByJellyfinId(jellyfinId)?.let { item ->
             val kind = if (item.kind == MediaKind.TV_SHOW) "series" else "movie"
             return PlayPush(kind = kind, title = item.title, kicker = null, seriesName = null, logoItem = item,
-                segmentItemId = item.id, legacyStinger = item.segments.stinger)
+                segmentItemId = item.id, legacyStinger = item.segments.stinger,
+                year = if (kind == "movie") item.year else null)
         }
         for (series in allItems()) {
             if (series.kind != MediaKind.TV_SHOW) continue

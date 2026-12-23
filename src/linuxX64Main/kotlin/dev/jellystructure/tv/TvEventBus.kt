@@ -18,6 +18,7 @@ internal fun playItemFrame(
     jellyfinId: String, kind: String, title: String?, startPositionMs: Long, sessionUserId: String?,
     kicker: String?, seriesName: String?, seriesId: String?, logoUrl: String?, logoInk: String?,
     segments: dev.jellystructure.shared.tv.TvSegmentMarkers?, next: dev.jellystructure.media.NextEpisode?, shuffled: Boolean,
+    year: Int? = null,
 ): String = buildString {
     append("""{"type":"play_item","jellyfin_id":"$jellyfinId","kind":"$kind","start_position_ms":$startPositionMs""")
     if (title != null) append(""","title":${title.jsonEsc()}""")
@@ -34,6 +35,7 @@ internal fun playItemFrame(
         next.kicker?.let { append(""","next_kicker":${it.jsonEsc()}""") }
     }
     if (shuffled) append(""","shuffled":true""")
+    if (year != null && kind == "movie") append(""","year":$year""")   // DEB-10314
     append("}")
 }
 
@@ -352,11 +354,13 @@ class TvEventBus(private val scope: CoroutineScope,
         shuffled: Boolean = false,
         // DEB-7879 (R370 FR-R370-11) — an episode's series, so the app loads it and the binge goes past the first hop; additive.
         seriesId: String? = null,
+        // DEB-10314 — a film's year (the calm chrome's line); written for a film only.
+        year: Int? = null,
     ) {
         scope.launch {
             val target = mutex.withLock { targetFor(userId, deviceId) } ?: return@launch
             val msg = playItemFrame(
-                jellyfinId, kind, title, startPositionMs, sessionUserId, kicker, seriesName, seriesId, logoUrl, logoInk, segments, next, shuffled,
+                jellyfinId, kind, title, startPositionMs, sessionUserId, kicker, seriesName, seriesId, logoUrl, logoInk, segments, next, shuffled, year,
             )
             runCatching { target.send(Frame.Text(msg)) }
         }
