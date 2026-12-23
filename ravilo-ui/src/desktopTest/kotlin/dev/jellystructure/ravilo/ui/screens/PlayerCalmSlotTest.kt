@@ -122,19 +122,20 @@ class PlayerCalmSlotTest {
     )
 
     @Test fun `Are you still watching is the big line and what would play is under it`() {
-        val w = calmCardWords(CreditsCardMode.STILL_WATCHING, true, false, "S3 · E2 · Toka") { en.getValue(it) }
+        val w = calmCardWords(CreditsCardMode.STILL_WATCHING, true, false, "S38E02", "Toka") { en.getValue(it) }
         assertEquals("Are you still watching?", w.big)
-        assertEquals("S3 · E2 · Toka", w.under)
+        assertEquals("S38E02 · Toka", w.under)
     }
 
     @Test fun `the other modes keep the shipped words`() {
-        val next = calmCardWords(CreditsCardMode.NEXT_EPISODE, true, false, "S3 · E2 · Toka") { en.getValue(it) }
-        assertEquals(CalmCardWords("UP NEXT", null, "S3 · E2 · Toka", null), next)
-        assertEquals("UP NEXT · SHUFFLED", calmCardWords(CreditsCardMode.NEXT_EPISODE, true, true, null) { en.getValue(it) }.kicker)
-        assertEquals("Episode", calmCardWords(CreditsCardMode.NEXT_EPISODE, true, false, null) { en.getValue(it) }.big)
-        assertEquals(CalmCardWords("Credits", "★ Post-credits scene", "There's a scene after this", null), calmCardWords(CreditsCardMode.STINGER, false, false, null) { en.getValue(it) })
-        assertEquals("End of film", calmCardWords(CreditsCardMode.SKIP_CREDITS, false, false, null) { en.getValue(it) }.big)
-        assertEquals("End of episode", calmCardWords(CreditsCardMode.SKIP_CREDITS, true, false, null) { en.getValue(it) }.big)
+        // DEB-10344 — the code rides the small line and the whole title is the big line: a two-digit season no longer eats the title.
+        val next = calmCardWords(CreditsCardMode.NEXT_EPISODE, true, false, "S38E02", "Diary of a Wimpy Kid") { en.getValue(it) }
+        assertEquals(CalmCardWords("UP NEXT · S38E02", null, "Diary of a Wimpy Kid", null), next)
+        assertEquals("UP NEXT · SHUFFLED", calmCardWords(CreditsCardMode.NEXT_EPISODE, true, true, null, null) { en.getValue(it) }.kicker)
+        assertEquals("Episode", calmCardWords(CreditsCardMode.NEXT_EPISODE, true, false, null, null) { en.getValue(it) }.big)
+        assertEquals(CalmCardWords("Credits", "★ Post-credits scene", "There's a scene after this", null), calmCardWords(CreditsCardMode.STINGER, false, false, null, null) { en.getValue(it) })
+        assertEquals("End of film", calmCardWords(CreditsCardMode.SKIP_CREDITS, false, false, null, null) { en.getValue(it) }.big)
+        assertEquals("End of episode", calmCardWords(CreditsCardMode.SKIP_CREDITS, true, false, null, null) { en.getValue(it) }.big)
     }
 
     @Test fun `the next episode's line is its code and its title, or none`() {

@@ -115,16 +115,23 @@ internal fun calmRingFrom(countdown: Int, totalSecs: Int): Float =
 
 internal fun calmRingTo(countdown: Int, totalSecs: Int): Float = calmRingFrom((countdown - 1).coerceAtLeast(0), totalSecs)
 
-/** FR-7 — what the card says, by mode: the small line, an optional second small line, the big line and the line under it. The words are the shipped player's. */
+/**
+ * FR-7 — what the card says, by mode: the small line, an optional second small line, the big line and the line under it. The words are the shipped
+ * player's: the episode's code (`S38E02`, R346's one spelling) beside the small line and its whole title as the big line, so a two-digit season
+ * and a long title cost the title nothing. The round's `S3 · E2 · Toka` fits only a short title.
+ */
 internal data class CalmCardWords(val kicker: String?, val badge: String?, val big: String, val under: String?)
 
 internal fun calmCardWords(
-    mode: CreditsCardMode, isSeries: Boolean, shuffled: Boolean, nextLine: String?,
+    mode: CreditsCardMode, isSeries: Boolean, shuffled: Boolean, nextCode: String?, nextTitle: String?,
     str: (String) -> String,
 ): CalmCardWords = when (mode) {
-    CreditsCardMode.NEXT_EPISODE -> CalmCardWords(str(if (shuffled) "player.up_next_shuffled" else "player.up_next"), null, nextLine ?: str("detail.episode"), null)
+    CreditsCardMode.NEXT_EPISODE -> CalmCardWords(
+        listOfNotNull(str(if (shuffled) "player.up_next_shuffled" else "player.up_next"), nextCode?.takeIf { it.isNotBlank() }).joinToString(" · "),
+        null, nextTitle?.takeIf { it.isNotBlank() } ?: str("detail.episode"), null,
+    )
     // FR-7 — *Are you still watching?* is the card's big line, with what would play under it: the question is what the viewer has to answer.
-    CreditsCardMode.STILL_WATCHING -> CalmCardWords(null, null, str("player.still_watching"), nextLine ?: str("detail.episode"))
+    CreditsCardMode.STILL_WATCHING -> CalmCardWords(null, null, str("player.still_watching"), calmCardNextLine(nextCode, nextTitle) ?: str("detail.episode"))
     CreditsCardMode.STINGER -> CalmCardWords(str("player.credits_kicker"), "★ ${str("player.stinger_badge")}", str("player.stinger_title"), null)
     CreditsCardMode.SKIP_CREDITS -> CalmCardWords(str("player.credits_kicker"), null, str(if (isSeries) "player.end_of_episode" else "player.end_of_movie"), null)
 }
@@ -216,7 +223,7 @@ internal fun BoxScope.CalmNextUpSlot(visible: Boolean, face: NextUpFace, nuFocus
 @Composable
 internal fun CalmNextUpCard(face: NextUpFace, nuFocus: NuFocus, shuffled: Boolean) {
     val lang = LocalLang.current
-    val words = calmCardWords(face.mode, face.isSeries, shuffled, calmCardNextLine(face.nextEpLabel, face.nextEpTitle)) { t(it, lang) }
+    val words = calmCardWords(face.mode, face.isSeries, shuffled, face.nextEpLabel, face.nextEpTitle) { t(it, lang) }
     val hasPicture = face.nextEpStillUrls.any { it != null }
     val ringed = face.mode == CreditsCardMode.NEXT_EPISODE
     val primary = when (face.mode) {
@@ -257,9 +264,9 @@ internal fun CalmNextUpCard(face: NextUpFace, nuFocus: NuFocus, shuffled: Boolea
                 words.badge?.let { Text(it, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 2.dp)) }
                 Text(
                     words.big, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
                 )
-                words.under?.let { Text(it, color = CalmCardSoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)) }
+                words.under?.let { Text(it, color = CalmCardSoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)) }
             }
             // With no picture to stand on, the ring stands at the text's end instead of an empty box.
             if (ringed && !hasPicture) CalmRingDisc(face.countdown, face.totalSecs, Modifier.padding(start = 8.dp))
