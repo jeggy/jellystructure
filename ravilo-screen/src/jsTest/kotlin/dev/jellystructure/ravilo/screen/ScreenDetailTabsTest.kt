@@ -45,6 +45,12 @@ class ScreenDetailTabsTest {
         assertNull(comingSeasonIndex(emptyList(), 1))
     }
 
+    @Test fun aNewestFirstSeriesRowRunsNewestToOldest() {
+        assertEquals(listOf(1, 2, 3), episodeRowOrder(listOf(1, 2, 3), newestFirst = false))
+        assertEquals(listOf(3, 2, 1), episodeRowOrder(listOf(1, 2, 3), newestFirst = true))
+        assertEquals(emptyList(), episodeRowOrder(emptyList<Int>(), newestFirst = true))
+    }
+
     @Test fun theHeroFoldsOnlyBelowTheButtons() {
         assertFalse(foldsFor("actions"))
         assertFalse(foldsFor("bar"))

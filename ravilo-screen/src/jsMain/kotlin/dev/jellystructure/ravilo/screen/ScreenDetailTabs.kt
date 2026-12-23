@@ -37,6 +37,9 @@ internal fun minutesLeft(runtimeMinutes: Int, progress: Float): Int? {
 internal fun comingSeasonIndex(seasons: List<Season>, nextSeason: Int): Int? =
     seasons.firstOrNull { it.index == nextSeason }?.index ?: seasons.filter { it.index >= 1 }.maxOfOrNull { it.index }
 
+/** FR-7 point 4, round 2 (DEB-10329) — a season's cards left to right: oldest to newest, and on a newest-first series newest to oldest, so the *Coming* card leads. */
+internal fun <T> episodeRowOrder(oldestFirst: List<T>, newestFirst: Boolean): List<T> = if (newestFirst) oldestFirst.asReversed() else oldestFirst
+
 /**
  * FR-11 — the hero folds while focus is on a tab or below it. A target's `data-row` says where it is: the buttons' row and the bar's keep
  * the hero open, so do the loading shell's target and a failure's button (no row). A list's row is `popup`: the season list is under the

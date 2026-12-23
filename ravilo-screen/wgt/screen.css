@@ -639,6 +639,7 @@
     .detail-pop-row.focused .pop-count { color: #2a2f3d; }
     /* FR-7 — the Coming card ends its season's row: text, not a target, in the cards' own size. */
     .detail-coming { box-sizing: border-box; flex: 0 0 640px; min-width: 0; height: 360px; padding: 36px; border-radius: 24px; border: 2px solid rgba(255,255,255,.18); background: #141721; display: flex; flex-direction: column; justify-content: center; }
+    .detail-coming-spacer { box-sizing: border-box; flex: 0 0 640px; min-width: 0; height: 1px; }
     .detail-coming-when { font-size: 32px; font-weight: 700; color: #3fb6f5; }
     .detail-coming-name { margin-top: 10px; font-size: 28px; font-weight: 600; color: #F3F4FB; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* FR-9 — Details, two columns. The genres are text here: this app has no genre page to open. */

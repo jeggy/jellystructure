@@ -235,7 +235,7 @@ uses `gap` and `filter`, so it must not be copied (round 2, frames 20a/20b).
 
 - **No *Another one*, *Trailer*, *Shuffle* or Continue Watching item.** The app has no *Surprise me*, no trailer player, no shuffle play and no Continue Watching removal, so the hero's row is *Play · My List* and, on a film, *More*, and a series has no *More* at all (FR-4). A film's *More* holds *Mark Watched* / *Mark Unwatched*, which is what it always holds.
 - **Genres in *Details* are text, not focus stops.** The app has no genre page to open (FR-9). *Details* then has no focus stop under it.
-- **The newest-first pills and row order are not drawn.** The app draws every series oldest-first; a newest-first series' primary button still names its newest episode (DEB-4660).
+- **The newest-first pills are not drawn.** A newest-first series' primary button still names its newest episode (DEB-4660). Its row order is drawn since 2026-12-23 (DEB-10329, below).
 - **The shell's top bar stays drawn while the hero is folded** (FR-11). The bar belongs to the shell, and the page's body is laid out under it, so drawing the band where the bar is would move the page. The band sits at the top of the page under the bar; the fold, the unfold and what they move are as written.
 - **The season list's rows and the More panel are the page's own focus targets**, one `.shell-target` each. While one is open, Up and Down walk its rows, Left and Right stay in it, and Back closes it with focus on its control (FR-6, FR-8).
 - **Up from a button goes to the bar at once**, on the item it last had, and not by the spatial move. Pressed while the hero is still unfolding (250 ms), the spatial move measures the tab row where the fold has it, above the button, and goes back to it. For the same reason, when a fold or an unfold has finished the focused target is brought into view again from where it now rests.
@@ -561,3 +561,18 @@ date and episode name could not be read (found on DEB-10204, lab Tizen).
 - **It stays text.** Right from the last real card still does not focus it (point 4 holds).
 - **Tests.** `ScreenLaneRailShiftTest` under `:ravilo-screen:jsNodeTest` (in CI) covers the rail's rule; that the card's
   text lies inside 0..1920 is read on the lab Tizen (DEB-10204's *Coming card* leg).
+
+## Amendment 2026-12-23: a newest-first series' row runs newest to oldest on the Samsung app (DEB-10329)
+
+The build note under FR-14 said the Samsung app drew every series oldest-first, which left FR-7 point 4's round 2 (the row runs newest
+to oldest and the *Coming* card leads it) undrawable there. It is drawn now (found on DEB-10293, lab Tizen: the 12-episode newest-first
+series ran S…337 to S…356 left to right and Down landed on the newest card at the row's end). The *Newest first* and state pills stay
+undrawn.
+
+- **The row.** On a newest-first series the season's cards run newest to oldest, left to right, each toggle under its card.
+- **The *Coming* card leads the row**, before the newest card, still text and not a stop; the toggles' rail carries a blank of the
+  card's width so each toggle stays under its card. DEB-10292's second clause (the card's near edge inside the start gutter with
+  focus on the first real card) now has a card to apply to.
+- **Down into the row lands on the first real card** (the newest) on a newest-first series, not on an *UP NEXT* card.
+- **Tests.** `ScreenDetailTabsTest` (`episodeRowOrder`) under `:ravilo-screen:jsNodeTest`; the drawn order and the card's `left >= 96` are
+  read on the lab Tizen (QA row).

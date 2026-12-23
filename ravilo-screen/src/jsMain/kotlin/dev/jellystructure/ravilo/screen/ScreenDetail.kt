@@ -387,7 +387,8 @@ internal class ScreenDetail(
     private fun rowEntry(): String? {
         val list = seasonEpisodes()
         val next = overlay[id]?.continueEpisodeId
-        val index = list.indexOfFirst { it.second.id == next }.takeIf { it >= 0 } ?: 0
+        // A newest-first series has no UP NEXT card (FR-7 point 4): Down lands on the first real card, the newest.
+        val index = if (series?.newestFirst == true) 0 else list.indexOfFirst { it.second.id == next }.takeIf { it >= 0 } ?: 0
         return "detail-ep-$index".takeIf { list.isNotEmpty() }
     }
 
@@ -481,10 +482,14 @@ internal class ScreenDetail(
     private fun countedEpisodes(s: SeriesDetail) = s.seasons.filter { it.index >= 1 }.sortedBy { it.index }
         .flatMap { sn -> sn.episodes.filter { it.playable() }.sortedBy { it.episodeNumber }.map { sn.index to it } }
 
-    /** The chosen season's episodes, one per file: a multi-episode file is one tile that plays once. */
+    /**
+     * The chosen season's episodes, one per file: a multi-episode file is one tile that plays once. DEB-10329 (FR-7 point 4, round 2): the
+     * row of a newest-first series runs newest to oldest, so its *Coming* card leads it.
+     */
     private fun seasonEpisodes(): List<Pair<Int, Episode>> {
         val sn = series?.seasons?.firstOrNull { it.index == season } ?: return emptyList()
-        return sn.episodes.filter { it.playable() }.sortedBy { it.episodeNumber }.distinctBy { it.id }.map { sn.index to it }
+        val list = sn.episodes.filter { it.playable() }.sortedBy { it.episodeNumber }.distinctBy { it.id }.map { sn.index to it }
+        return episodeRowOrder(list, series?.newestFirst == true)
     }
 
     // ── Drawing ───────────────────────────────────────────────────────────────
@@ -936,7 +941,14 @@ internal class ScreenDetail(
         // FR-7 — the next episode that has not aired, on a series that is not finished: a card at the end of its own season's row (or the last
         // season's, when its season is not in the library yet). It is text: no focus stop, no toggle, and Right from the last real card skips it.
         val next = s.nextAiring
-        if (next != null && !finished(s) && comingSeasonIndex(seasons, next.season) == season && list.isNotEmpty()) lane.appendChild(comingCard(next))
+        // On a newest-first series the row runs newest to oldest, so the card leads it, on the future side; the toggles' rail gets a spacer of the
+        // card's width so each toggle stays under its card (the two rails move together, DEB-6551).
+        if (next != null && !finished(s) && comingSeasonIndex(seasons, next.season) == season && list.isNotEmpty()) {
+            if (s.newestFirst) {
+                lane.insertBefore(comingCard(next), lane.firstChild)
+                toggleLane.insertBefore(node("div", "detail-coming-spacer"), toggleLane.firstChild)
+            } else lane.appendChild(comingCard(next))
+        }
         section.appendChild(rail)
         if (list.isNotEmpty()) section.appendChild(toggles)
         return section
