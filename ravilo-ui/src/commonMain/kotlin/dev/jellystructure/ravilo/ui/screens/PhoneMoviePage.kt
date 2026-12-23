@@ -212,7 +212,7 @@ internal fun MoviePhoneLoaded(
                 }
                 TitleTab.DETAILS -> PhoneDetailsTab(
                     synopsis = detail.synopsis.takeIf { synopsisCut },
-                    genres = detail.genres, audio = detail.audioLanguages, subtitles = detail.subtitleLanguages, watchedLine = null,
+                    genres = detail.genres, audio = detail.audioLanguages, subtitles = dev.jellystructure.shared.tv.subtitleEntriesOf(detail.subtitleVariants, detail.subtitleLanguages), watchedLine = null,
                     about = detail.about, series = false,
                     onGenre = onGenreSelect?.let { cb -> { values: List<String> -> park(DetailReturnFocus.Genre); cb(values, detail.card.title) } },
                 )

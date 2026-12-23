@@ -143,6 +143,8 @@ internal object TitleTabsTags {
     const val STATUS = "title-status"
     const val BELOW = "title-below"   // the page-coloured column under the hero: tabs and the open tab
     const val COMING = "title-coming-card"
+    const val LANGUAGE_ENTRY = "title-language-entry"
+    const val SDH_BADGE = "title-sdh-badge"
     const val BAND = "title-folded-band"
     fun cast(personId: String) = "title-cast-$personId"
     fun related(cardId: String) = "title-related-$cardId"
@@ -461,13 +463,24 @@ internal fun DetailsGroup(title: String, content: @Composable () -> Unit) {
 }
 
 /** FR-9 — each language as its flag **and** its name in the viewer's language (R247); a code with no name is still listed (R239). */
+@Composable
+internal fun LanguageNames(codes: List<String>) = LanguageEntries(codes.map { dev.jellystructure.shared.tv.SubtitleVariant(it) })
+
+/**
+ * FR-9, FR-21 — the same, one entry each; an SDH entry carries the *SDH* badge after the name (`player.badge_sdh`) and a screen
+ * reader speaks the name, then the badge. A language with both kinds is two entries, as the server sends it.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LanguageNames(codes: List<String>) {
+internal fun LanguageEntries(entries: List<dev.jellystructure.shared.tv.SubtitleVariant>) {
     val colors = RaviloTheme.colors
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        codes.forEach { code ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        entries.forEach { entry ->
+            val code = entry.language
+            Row(
+                Modifier.testTag(TitleTabsTags.LANGUAGE_ENTRY).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 dev.jellystructure.ravilo.ui.components.flagFor(code)?.let { res ->
                     Image(
                         painter = painterResource(res), contentDescription = null,
@@ -475,6 +488,10 @@ internal fun LanguageNames(codes: List<String>) {
                     )
                 }
                 Text(dev.jellystructure.ravilo.ui.seams.languageName(code) ?: code.uppercase(), color = colors.text, fontSize = 14.sp, fontFamily = Sora)
+                if (entry.sdh) Text(
+                    str("player.badge_sdh"), color = colors.text, fontSize = 14.sp, fontFamily = Sora, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag(TitleTabsTags.SDH_BADGE).clip(RoundedCornerShape(4.dp)).background(colors.fg.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
             }
         }
     }

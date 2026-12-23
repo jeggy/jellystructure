@@ -402,7 +402,7 @@ internal fun SeriesPhoneLoaded(
                 }
                 TitleTab.DETAILS -> PhoneDetailsTab(
                     synopsis = detail.synopsis.takeIf { synopsisCut },
-                    genres = detail.genres, audio = detail.audioLanguages, subtitles = detail.subtitleLanguages,
+                    genres = detail.genres, audio = detail.audioLanguages, subtitles = dev.jellystructure.shared.tv.subtitleEntriesOf(detail.subtitleVariants, detail.subtitleLanguages),
                     watchedLine = if (!nf && !finished && overlayLoaded && counted.isNotEmpty()) str("detail.episodes_watched", mapOf("watched" to watchedCount.toString(), "total" to counted.size.toString())) else null,
                     about = detail.about, series = true,
                     onGenre = onGenreSelect?.let { cb -> { values: List<String> -> returnTarget?.remember(SeriesReturnFocus.Genre(selectedSeasonIdx, here())); cb(values, detail.card.title) } },

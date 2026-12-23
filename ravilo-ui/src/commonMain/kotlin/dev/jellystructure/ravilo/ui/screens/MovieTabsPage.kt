@@ -35,6 +35,7 @@ import dev.jellystructure.ravilo.ui.components.continueMoreItem
 import dev.jellystructure.ravilo.ui.focus.focusRestorerFromFirstTile
 import dev.jellystructure.ravilo.ui.focus.requestFocusRetrying
 import dev.jellystructure.ravilo.ui.i18n.str
+import dev.jellystructure.shared.tv.subtitleEntriesOf
 import dev.jellystructure.shared.tv.CardPlayState
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.MovieDetail
@@ -271,7 +272,7 @@ internal fun MovieTabsLoaded(
                     }
                     TitleTab.DETAILS -> DetailsTab(
                         synopsis = detail.synopsis.takeIf { synopsisCut },
-                        genres = detail.genres, audio = detail.audioLanguages, subtitles = detail.subtitleLanguages,
+                        genres = detail.genres, audio = detail.audioLanguages, subtitles = subtitleEntriesOf(detail.subtitleVariants, detail.subtitleLanguages),
                         watchedLine = null, about = detail.about, series = false, genreFR = genreFR, onUp = focusOpenTab,
                         onGenre = onGenreSelect?.let { cb -> { values: List<String> -> park(DetailReturnFocus.Genre); cb(values, detail.card.title) } },
                     )

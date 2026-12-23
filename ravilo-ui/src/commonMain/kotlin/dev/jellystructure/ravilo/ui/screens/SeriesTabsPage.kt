@@ -75,6 +75,7 @@ import dev.jellystructure.ravilo.ui.theme.Sora
 import dev.jellystructure.ravilo.ui.theme.raviloHPad
 import dev.jellystructure.ravilo.ui.theme.raviloItemSpacing
 import dev.jellystructure.ravilo.ui.theme.raviloTrackPadV
+import dev.jellystructure.shared.tv.subtitleEntriesOf
 import dev.jellystructure.shared.tv.CardPlayState
 import dev.jellystructure.shared.tv.Episode
 import dev.jellystructure.shared.tv.MediaCard
@@ -565,7 +566,7 @@ internal fun SeriesTabsLoaded(
                 }
                 TitleTab.DETAILS -> DetailsTab(
                     synopsis = detail.synopsis.takeIf { synopsisCut },
-                    genres = detail.genres, audio = detail.audioLanguages, subtitles = detail.subtitleLanguages,
+                    genres = detail.genres, audio = detail.audioLanguages, subtitles = subtitleEntriesOf(detail.subtitleVariants, detail.subtitleLanguages),
                     watchedLine = if (!nf && !finished && overlayLoaded && counted.isNotEmpty()) str("detail.episodes_watched", mapOf("watched" to watchedCount.toString(), "total" to counted.size.toString())) else null,
                     about = detail.about, series = true, genreFR = genreFR, onUp = focusOpenTab,
                     onGenre = onGenreSelect?.let { cb -> { values: List<String> -> returnTarget?.remember(SeriesReturnFocus.Genre(selectedSeasonIdx, ListScroll(0, 0))); cb(values, detail.card.title) } },
@@ -667,7 +668,7 @@ internal fun DetailsTab(
     synopsis: String?,
     genres: List<String>,
     audio: List<String>,
-    subtitles: List<String>,
+    subtitles: List<dev.jellystructure.shared.tv.SubtitleVariant>,
     watchedLine: String?,
     about: dev.jellystructure.shared.tv.AboutFacts?,
     series: Boolean,
@@ -692,7 +693,7 @@ internal fun DetailsTab(
                 }
             }
             if (audio.isNotEmpty()) DetailsGroup(str("fd.audio")) { LanguageNames(audio) }
-            if (subtitles.isNotEmpty()) DetailsGroup(str("fd.subs")) { LanguageNames(subtitles) }
+            if (subtitles.isNotEmpty()) DetailsGroup(str("fd.subs")) { LanguageEntries(subtitles) }
             watchedLine?.let { Text(it, color = colors.textSecondary, fontSize = 15.sp) }
         }
         Column(Modifier.weight(1f)) {

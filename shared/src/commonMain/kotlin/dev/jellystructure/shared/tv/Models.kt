@@ -1004,6 +1004,10 @@ data class SubtitleVariant(
     val sdh: Boolean = false,
 )
 
+/** DEB-10266 (FR-21) — what *Details* draws under *Subtitles*: the server's entries, or, from an older server that sends none, [languages] with no badge. */
+fun subtitleEntriesOf(variants: List<SubtitleVariant>, languages: List<String>): List<SubtitleVariant> =
+    variants.ifEmpty { languages.map { SubtitleVariant(it) } }
+
 @Serializable
 data class MovieDetail(
     val card: MediaCard,

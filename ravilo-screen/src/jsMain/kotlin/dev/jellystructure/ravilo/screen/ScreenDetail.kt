@@ -6,6 +6,8 @@ import dev.jellystructure.shared.tv.Episode
 import dev.jellystructure.shared.tv.MediaCard
 import dev.jellystructure.shared.tv.MediaKind
 import dev.jellystructure.shared.tv.MovieDetail
+import dev.jellystructure.shared.tv.SubtitleVariant
+import dev.jellystructure.shared.tv.subtitleEntriesOf
 import dev.jellystructure.shared.tv.NextAiring
 import dev.jellystructure.shared.tv.Person
 import dev.jellystructure.shared.tv.RatingBadge
@@ -732,8 +734,11 @@ internal class ScreenDetail(
             group.appendChild(chips)
             left.appendChild(group)
         }
-        languageGroup("fd.audio", movie?.audioLanguages ?: series?.audioLanguages.orEmpty())?.let { left.appendChild(it) }
-        languageGroup("fd.subs", movie?.subtitleLanguages ?: series?.subtitleLanguages.orEmpty())?.let { left.appendChild(it) }
+        languageGroup("fd.audio", (movie?.audioLanguages ?: series?.audioLanguages.orEmpty()).map { SubtitleVariant(it) })?.let { left.appendChild(it) }
+        // FR-21 — each subtitle entry, an SDH one with the badge; an older server sends none, and today's list is drawn.
+        val subs = movie?.let { subtitleEntriesOf(it.subtitleVariants, it.subtitleLanguages) }
+            ?: series?.let { subtitleEntriesOf(it.subtitleVariants, it.subtitleLanguages) }.orEmpty()
+        languageGroup("fd.subs", subs)?.let { left.appendChild(it) }
         val s = series
         if (isSeries && s != null && !finished && !s.newestFirst && overlay.isNotEmpty()) {
             val counted = countedEpisodes(s).map { it.second }.distinctBy { it.id }
@@ -756,12 +761,13 @@ internal class ScreenDetail(
      * FR-9 — *Audio* or *Subtitles*: each distinct language as its flag **and** its name (R247), in the order the wire gives them; a code with
      * no name is still listed (R239). The flags are PNGs packed in the widget as `flags/<cc>.png`, never fetched from the server. Null with none.
      */
-    private fun languageGroup(titleKey: String, languages: List<String>): HTMLElement? {
-        val codes = languages.distinctBy { canonicalLanguage(it) ?: it.lowercase() }
-        if (codes.isEmpty()) return null
+    private fun languageGroup(titleKey: String, languages: List<SubtitleVariant>): HTMLElement? {
+        val entries = languages.distinctBy { (canonicalLanguage(it.language) ?: it.language.lowercase()) to it.sdh }
+        if (entries.isEmpty()) return null
         val group = detailsGroup(t(titleKey, ScreenLanguage.lang))
         val list = node("div", "details-langs")
-        codes.forEach { code ->
+        entries.forEach { entry ->
+            val code = entry.language
             val item = node("span", "details-lang")
             flagCountryFor(canonicalLanguage(code) ?: code.lowercase())?.let { cc ->
                 val flag = node("img", "lang-flag")
@@ -770,6 +776,7 @@ internal class ScreenDetail(
                 item.appendChild(flag)
             }
             item.appendChild(label("span", "details-lang-name", languageName(code) ?: code.uppercase()))
+            if (entry.sdh) item.appendChild(label("span", "details-lang-sdh", t("player.badge_sdh", ScreenLanguage.lang)))   // FR-21
             list.appendChild(item)
         }
         group.appendChild(list)

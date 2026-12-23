@@ -372,12 +372,12 @@ internal fun PhoneGenreChip(text: String, lead: Boolean, onSelect: (() -> Unit)?
 
 /**
  * FR-18 item 5 — Details in one column: the cut synopsis, Genres (each chip opens its genre), Audio, Subtitles, the watched count, then About.
- * The SDH build note in FR-9 applies: the badge is not drawn.
+ * An SDH entry carries the *SDH* badge after its name (FR-21).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PhoneDetailsTab(
-    synopsis: String?, genres: List<String>, audio: List<String>, subtitles: List<String>, watchedLine: String?,
+    synopsis: String?, genres: List<String>, audio: List<String>, subtitles: List<dev.jellystructure.shared.tv.SubtitleVariant>, watchedLine: String?,
     about: dev.jellystructure.shared.tv.AboutFacts?, series: Boolean, onGenre: ((List<String>) -> Unit)?,
 ) {
     val colors = RaviloTheme.colors
@@ -389,7 +389,7 @@ internal fun PhoneDetailsTab(
             }
         }
         if (audio.isNotEmpty()) DetailsGroup(str("fd.audio")) { LanguageNames(audio) }
-        if (subtitles.isNotEmpty()) DetailsGroup(str("fd.subs")) { LanguageNames(subtitles) }
+        if (subtitles.isNotEmpty()) DetailsGroup(str("fd.subs")) { LanguageEntries(subtitles) }
         watchedLine?.let { Text(it, color = colors.textSecondary, fontSize = 13.sp, fontFamily = Sora) }
         about?.let { AboutSection(it, series = series, twoColumns = false) }
     }

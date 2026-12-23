@@ -651,5 +651,6 @@
     .details-chip { margin: 0 12px 12px 0; padding: 8px 22px; border-radius: 22px; background: rgba(255,255,255,.12); font-size: 26px; color: #F3F4FB; }
     .details-lang { display: inline-flex; align-items: center; margin: 0 28px 12px 0; font-size: 26px; color: #F3F4FB; }
     .details-lang .lang-flag { width: 44px; height: 30px; margin-right: 12px; }
+    .details-lang-sdh { margin-left: 12px; padding: 0 12px; border-radius: 8px; background: rgba(255,255,255,.14); font-size: 26px; font-weight: 700; color: #F3F4FB; }
     .details-count { font-size: 26px; color: #AEB4CB; }
     .details-col .about-row { width: 100%; padding: 0 0 20px; }
