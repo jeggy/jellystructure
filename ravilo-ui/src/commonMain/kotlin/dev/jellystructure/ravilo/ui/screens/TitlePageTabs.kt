@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -391,7 +392,8 @@ internal fun SeasonList(
     val requesters = remember(rows.size) { List(rows.size) { FocusRequester() } }
     LaunchedEffect(rows.size) { requesters.getOrNull(shown)?.let { requestFocusRetrying(scope, it) } }
     Column(
-        modifier.testTag(TitleTabsTags.SEASON_LIST).widthIn(min = 300.dp).heightIn(max = 300.dp).panelSurface()
+        // DEB-10316 — as wide as its longest row: a row's fillMaxWidth() otherwise takes the whole window width.
+        modifier.testTag(TitleTabsTags.SEASON_LIST).widthIn(min = 300.dp).width(IntrinsicSize.Max).heightIn(max = 300.dp).panelSurface()
             .playerBackGesture(onClose).verticalScroll(rememberScrollState()).padding(6.dp),
     ) {
         rows.forEachIndexed { i, row ->
@@ -433,7 +435,7 @@ internal fun BoxScope.MorePanel(
     } else Modifier.align(Alignment.TopStart).offset { IntOffset(rel.left.toInt(), (rel.bottom + with(density) { 8.dp.toPx() }).toInt()) }
     Column(
         place.zIndex(5f).onGloballyPositioned { window = it.size }.testTag(TitleTabsTags.MORE_PANEL)
-            .widthIn(min = 300.dp).panelSurface().playerBackGesture(onClose).padding(6.dp),
+            .widthIn(min = 300.dp).width(IntrinsicSize.Max).panelSurface().playerBackGesture(onClose).padding(6.dp),
     ) {
         rows.forEachIndexed { i, row ->
             PanelRow(
