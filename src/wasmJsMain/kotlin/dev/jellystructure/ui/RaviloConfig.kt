@@ -821,7 +821,11 @@ private fun renderHeroes(container: Element) {
     }
     // DEB-9684 (FR-13) — the number of rotating picks rides the unsaved layout like the hero height; the saved value is checked server-side (0–5).
     sect.querySelector("#hero-daily")?.addEventListener("input") { _ ->
-        val v = (sect.querySelector("#hero-daily") as? HTMLInputElement)?.value?.toIntOrNull()?.coerceIn(0, 5) ?: return@addEventListener
+        val box = sect.querySelector("#hero-daily") as? HTMLInputElement ?: return@addEventListener
+        val typed = box.value.toIntOrNull() ?: return@addEventListener
+        val v = typed.coerceIn(0, 5)
+        // DEB-10360 — the box shows what will be saved: a 6 typed in reads 5, never 6 over a stored 5.
+        if (v != typed) box.value = v.toString()
         currentConfig = currentConfig.copy(heroDaily = v)
     }
     sect.querySelector("#auto-advance")?.addEventListener("change") { _ ->
