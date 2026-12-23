@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -355,6 +357,15 @@ private fun CalmTrackRow(
                 Spacer(Modifier.width(2.dp))
                 DeskIcon(DeskIcon.FORWARD, ink.copy(alpha = 0.8f), 10.dp)
             }),
+            // DEB-10390 — when the chip of the version that is on would not fit beside the whole tail, the tail gives up its words: *2 ›*, then *›*.
+            shortTails = if (single) emptyList() else listOf<@Composable RowScope.() -> Unit>(
+                {
+                    Text(group.versions.size.toString(), color = ink.copy(alpha = 0.8f), fontSize = calmSmall(), maxLines = 1)
+                    Spacer(Modifier.width(2.dp))
+                    DeskIcon(DeskIcon.FORWARD, ink.copy(alpha = 0.8f), 10.dp)
+                },
+                { DeskIcon(DeskIcon.FORWARD, ink.copy(alpha = 0.8f), 10.dp) },
+            ),
         )
     }
 }
@@ -363,6 +374,10 @@ private fun CalmTrackRow(
  * DEB-10337 (FR-5: the rows are today's) — a row's label the way the shipped picker lays it out: the name takes its width first, then the
  * *n versions ›* that follows a language with several versions, then the chips, each whole, for as long as one fits. A chip that does not fit is left
  * off, never allowed to push the name down to an ellipsis (the chips used to be measured first and the name took what was left). The tail sits at the right end.
+ *
+ * DEB-10390 (R238: a row with several versions captions itself with the badges of the one that is on) — the chip of the version that is on outranks the
+ * *n versions* words. When the first chip does not fit beside the whole [tail], the row tries each of [shortTails] (widest first: *2 ›*, then *›*), and
+ * only when the chip fits beside none of them is it left off and the whole tail kept.
  */
 @Composable
 internal fun CalmLabelRow(
@@ -371,6 +386,7 @@ internal fun CalmLabelRow(
     code: (@Composable () -> Unit)? = null,
     chips: List<@Composable () -> Unit> = emptyList(),
     tail: (@Composable RowScope.() -> Unit)? = null,
+    shortTails: List<@Composable RowScope.() -> Unit> = emptyList(),
 ) {
     Layout(
         content = {
@@ -378,6 +394,7 @@ internal fun CalmLabelRow(
             Box { code?.invoke() }
             Row(verticalAlignment = Alignment.CenterVertically) { tail?.invoke(this) }
             chips.forEach { chip -> Box { chip() } }
+            shortTails.forEach { short -> Row(verticalAlignment = Alignment.CenterVertically) { short(this) } }
         },
         modifier = modifier,
     ) { measurables, constraints ->
@@ -386,18 +403,36 @@ internal fun CalmLabelRow(
         val gapChip = 6.dp.roundToPx()
         val gapCode = 4.dp.roundToPx()
         val gapTail = 6.dp.roundToPx()
-        val tailP = if (tail != null) measurables[2].measure(loose) else null
-        val tailW = tailP?.width?.plus(gapTail) ?: 0
-        val nameP = measurables[0].measure(Constraints(maxWidth = if (maxW == Int.MAX_VALUE) maxW else (maxW - tailW).coerceAtLeast(0)))
-        var used = nameP.width
-        val codeP = if (code != null) measurables[1].measure(loose).takeIf { used + gapCode + it.width + tailW <= maxW } else null
-        if (codeP != null) used += gapCode + codeP.width
-        val chipPs = ArrayList<androidx.compose.ui.layout.Placeable>()
-        for (i in chips.indices) {
-            val p = measurables[3 + i].measure(loose)
-            if (used + gapChip + p.width + tailW > maxW) break
-            used += gapChip + p.width; chipPs += p
+        val chipMeasurables = measurables.subList(3, 3 + chips.size)
+        val shortMeasurables = measurables.subList(3 + chips.size, measurables.size)
+
+        // A Measurable is measured once, so the candidates are sized by their intrinsic widths and only the choice is measured.
+        fun w(m: androidx.compose.ui.layout.Measurable) = m.maxIntrinsicWidth(Int.MAX_VALUE)
+        class Fit(val tailM: androidx.compose.ui.layout.Measurable?, val tailW: Int, val showCode: Boolean, val chipCount: Int)
+        fun fit(tailM: androidx.compose.ui.layout.Measurable?): Fit {
+            val tailW = tailM?.let { w(it) + gapTail } ?: 0
+            var used = if (maxW == Int.MAX_VALUE) w(measurables[0]) else minOf(w(measurables[0]), (maxW - tailW).coerceAtLeast(0))
+            val showCode = code != null && used + gapCode + w(measurables[1]) + tailW <= maxW
+            if (showCode) used += gapCode + w(measurables[1])
+            var n = 0
+            for (m in chipMeasurables) {
+                val cw = w(m)
+                if (used + gapChip + cw + tailW > maxW) break
+                used += gapChip + cw; n++
+            }
+            return Fit(tailM, tailW, showCode, n)
         }
+
+        var best = fit(if (tail != null) measurables[2] else null)
+        if (chips.isNotEmpty() && best.chipCount == 0) {
+            shortMeasurables.firstNotNullOfOrNull { m -> fit(m).takeIf { it.chipCount > 0 } }?.let { best = it }
+        }
+        val tailP = best.tailM?.measure(loose)
+        val tailW = best.tailW
+        val nameP = measurables[0].measure(Constraints(maxWidth = if (maxW == Int.MAX_VALUE) maxW else (maxW - tailW).coerceAtLeast(0)))
+        val codeP = if (best.showCode) measurables[1].measure(loose) else null
+        val chipPs = chipMeasurables.take(best.chipCount).map { it.measure(loose) }
+        val used = nameP.width + (codeP?.let { gapCode + it.width } ?: 0) + chipPs.sumOf { gapChip + it.width }
         val width = if (maxW == Int.MAX_VALUE) used + tailW else maxW
         val height = maxOf(nameP.height, codeP?.height ?: 0, tailP?.height ?: 0, chipPs.maxOfOrNull { it.height } ?: 0)
         layout(width, height) {
@@ -440,9 +475,11 @@ private fun CalmVersionRow(group: PickerLanguage, version: PickerVersion, select
         CalmTick(selected, ink)
         Spacer(Modifier.width(7.dp))
         Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, color = ink, fontSize = calmText(), fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                badges.forEach { Spacer(Modifier.width(5.dp)); CalmChip(it, ink) }
+            // DEB-10390 — the chips wrap under the name rather than running off the panel's edge (*Vises nu* was cut to *Vise*).
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = ink, fontSize = calmText(), fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                badges.forEach { CalmChip(it, ink) }
             }
             Text(versionSentence(version, group.isUnnamed, lang), color = ink.copy(alpha = 0.8f), fontSize = calmSmall(), modifier = Modifier.padding(top = 2.dp))
         }

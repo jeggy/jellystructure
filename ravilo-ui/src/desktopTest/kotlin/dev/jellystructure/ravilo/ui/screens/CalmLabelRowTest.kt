@@ -45,4 +45,35 @@ class CalmLabelRowTest {
         onNodeWithText("2 versions").assertIsDisplayed()
         onNodeWithText("Sound described").assertIsNotDisplayed()   // left off whole; not cut
     }
+
+    /** DEB-10390 — R238: a row with several versions captions itself with the chip of the one that is on; the chip outranks the *n versions* words. */
+    @Test fun `a chosen row with versions shortens its tail to make room for the chip of the version that is on`() = runComposeUiTest {
+        setContent {
+            CalmLabelRow(
+                Modifier.width(200.dp),
+                name = { Text("English", maxLines = 1) },
+                chips = listOf<@androidx.compose.runtime.Composable () -> Unit>({ Text("Sound described") }),
+                tail = { Text("2 versions") },
+                shortTails = listOf<@androidx.compose.runtime.Composable androidx.compose.foundation.layout.RowScope.() -> Unit>({ Text("2 ›") }),
+            )
+        }
+        onNodeWithText("English").assertIsDisplayed()
+        onNodeWithText("Sound described").assertIsDisplayed()
+        onNodeWithText("2 ›").assertIsDisplayed()
+        onNodeWithText("2 versions").assertIsNotDisplayed()
+    }
+
+    @Test fun `a chip that fits beside the whole tail keeps the whole tail`() = runComposeUiTest {
+        setContent {
+            CalmLabelRow(
+                Modifier.width(400.dp),
+                name = { Text("English", maxLines = 1) },
+                chips = listOf<@androidx.compose.runtime.Composable () -> Unit>({ Text("Sound described") }),
+                tail = { Text("2 versions") },
+                shortTails = listOf<@androidx.compose.runtime.Composable androidx.compose.foundation.layout.RowScope.() -> Unit>({ Text("2 ›") }),
+            )
+        }
+        onNodeWithText("Sound described").assertIsDisplayed()
+        onNodeWithText("2 versions").assertIsDisplayed()
+    }
 }
