@@ -17,7 +17,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,28 +72,38 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.jellystructure.ravilo.ui.RemoteControl
+import dev.jellystructure.ravilo.ui.RemoteTarget
 import dev.jellystructure.ravilo.ui.i18n.str
 import dev.jellystructure.ravilo.ui.seams.PlayerFullscreen
 import dev.jellystructure.ravilo.ui.theme.LocalReducedMotion
 import dev.jellystructure.ravilo.ui.theme.RaviloColors
 import dev.jellystructure.ravilo.ui.theme.RaviloDimens
 import dev.jellystructure.ravilo.ui.theme.RaviloMotion
+import dev.jellystructure.ravilo.ui.theme.RaviloTheme
 import dev.jellystructure.ravilo.ui.theme.SpaceGrotesk
 import dev.jellystructure.shared.tv.ScrubPreviewFrame
 import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 
 /**
- * DEB-10068 (DEB-9778 FR-2, FR-3, FR-4, FR-8) — the calm TV chrome, drawn over the same [PlayerScreenState] as [PlayerChrome]: what is playing
- * bottom left, the device's clock alone top right, the bar with `−left · Ends at HH:MM`, and the row. Stateless, like the shipped one: it reports
+ * DEB-10068 (DEB-9778 FR-2, FR-3, FR-4, FR-8) — the calm chrome, drawn over the same [PlayerScreenState] as [PlayerChrome]: what is playing
+ * bottom left, the device's clock, the bar with `−left · Ends at HH:MM`, and the row. Stateless, like the shipped one: it reports
  * which control was clicked or hovered and the state holder does the work. Its own file, beside [PlayerChrome] and never inside it (R258: that
  * function sits at ART's register ceiling).
  *
- * Every focus here is one treatment — a white face, a dark label, the control grown by 5 % — and there is no ring and no second stroke, so nothing
- * stands under the face to be drawn twice. Motion is [RaviloMotion]'s calm tokens and a cut under reduced motion.
+ * DEB-10072 (FR-9, FR-10) — one chrome, three [surface]s: the TV (clock alone top right, ▶ and the row's pills), the phone held sideways (Back, the clock
+ * and *Play on a TV* in the top strip; −10 · ▶ · +30, *Audio & Subs* and ⋯) and the desktop and web (Back and the clock; the volume, −10 · ▶ · +30 and the
+ * pills). What is playing, the bar, its times and the paused card and page are the same on all three, so nothing there is written twice.
+ *
+ * On the TV every focus is one treatment — a white face, a dark label, the control grown by 5 % — and there is no ring and no second stroke, so nothing
+ * stands under the face to be drawn twice. The phone and a mouse show no focus (R298): a touch is a touch, and the desktop's hovered control is a lifted
+ * grey fill. Motion is [RaviloMotion]'s calm tokens and a cut under reduced motion.
  */
 @Composable
 internal fun PlayerCalmChrome(
@@ -106,8 +121,9 @@ internal fun PlayerCalmChrome(
     scrubPreview: ((Long) -> ScrubPreviewFrame<ImageBitmap>)?,
     isPlaying: Boolean,
     focus: PlFocus,
-    row: List<PlFocus>,
+    items: List<CalmRowItem>,
     stallActive: Boolean,
+    surface: CalmSurface = CalmSurface.TV,
     /** DEB-10071 (DEB-9778 FR-7) — a Next-up card holds the keys: the bar and the row under it show no focus. */
     focusHidden: Boolean = false,
     /** DEB-10070 (DEB-9778 FR-6) — paused: the synopsis and the hint; [page]: paused for a while, the logo travels to the top left and the clock grows. */
@@ -115,6 +131,15 @@ internal fun PlayerCalmChrome(
     page: Boolean = false,
     synopsis: String? = null,
     pageNext: CalmPageNext? = null,
+    /** FR-9 — *Play on a TV*, in the phone's top strip, only when there is something to cast to (R360). */
+    castSlot: (@Composable () -> Unit)? = null,
+    /** FR-10 — the desktop's volume, 0–1, and whether it is muted. */
+    volume: Float = 1f,
+    muted: Boolean = false,
+    onVolume: (Float) -> Unit = {},
+    onMute: () -> Unit = {},
+    /** FR-9 — ⋯ on the phone's row. */
+    onMore: () -> Unit = {},
     onControlClick: (PlFocus) -> Unit,
     onControlHover: (PlFocus) -> Unit,
     onSeekStart: (Long) -> Unit,
@@ -123,7 +148,9 @@ internal fun PlayerCalmChrome(
     /** The band's measured height in px, so the subtitles rise above it (R251 FR-R251-4); the caller lifts them. */
     onTransportBandHeight: (Int) -> Unit = {},
 ) {
-    val focus = if (focusHidden) NO_CALM_FOCUS else focus
+    // The one control drawn as focused: the TV's focus, the desktop's hovered control; none on the phone, nor while a Next-up card holds the keys.
+    val shown: PlFocus? = if (focusHidden || surface == CalmSurface.PHONE) null else focus
+    val m = calmMetrics(surface)
     val topScrim = remember { Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)) }
     val botScrim = remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))) }
     val position = if (scrubbing) scrubPos else positionMs
@@ -152,8 +179,16 @@ internal fun PlayerCalmChrome(
     var logoHeightPx by remember { mutableIntStateOf(0) }
     var synopsisHeightPx by remember { mutableIntStateOf(0) }
     val showSynopsis = synopsis != null && (paused || pauseT > 0f)
-    val pageTopPx = with(density) { CALM_PAGE_TOP.toPx() }
-    val clockDropPx = with(density) { (CALM_PAGE_TOP - RaviloDimens.tvSafeV).toPx() }
+    val pageTopPx = with(density) { m.pageTop.toPx() }
+    val clockDropPx = with(density) { (m.pageTop - m.padTop).toPx() }
+    // The phone's content keeps inside the notch and the gesture bar; the shade and the wash are the whole window's.
+    val insets = if (surface == CalmSurface.PHONE) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier
+    val bottomInsetPx = if (surface == CalmSurface.PHONE) WindowInsets.safeDrawing.getBottom(density) else 0
+    val clockPage = Modifier.graphicsLayer {
+        transformOrigin = TransformOrigin(1f, 0f)
+        val k = 1f + (RaviloMotion.CALM_PAGE_CLOCK_UP - 1f) * pageT
+        scaleX = k; scaleY = k; translationY = clockDropPx * pageT
+    }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { rootTopPx = it.positionInRoot().y }) {
         Box(Modifier.fillMaxWidth().height(110.dp).align(Alignment.TopCenter).background(topScrim))
@@ -161,113 +196,128 @@ internal fun PlayerCalmChrome(
         // FR-6 — a dark wash behind the words, in with the page; the picture itself does not move, scale or blur.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = pageT }.drawBehind { drawCalmWash() })
 
-        // FR-2 — alone at the top, over its own patch of shade; never focusable. It comes and goes with the chrome. FR-6 — on the page it grows where it stands.
-        CalmClock(
-            Modifier.align(Alignment.TopEnd).padding(top = RaviloDimens.tvSafeV, end = RaviloDimens.screenPadH).calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS)
-                .graphicsLayer {
-                    transformOrigin = TransformOrigin(1f, 0f)
-                    val k = 1f + (RaviloMotion.CALM_PAGE_CLOCK_UP - 1f) * pageT
-                    scaleX = k; scaleY = k; translationY = clockDropPx * pageT
-                },
-            glyphAlpha = (1f - 3f * pageT).coerceIn(0f, 1f),
-        )
+        Box(Modifier.fillMaxSize().then(insets)) {
+            // FR-2 — alone at the top on the TV, over its own patch of shade; never focusable. It comes and goes with the chrome. FR-6 — on the page it grows where it stands.
+            if (surface == CalmSurface.TV) CalmClock(
+                Modifier.align(Alignment.TopEnd).padding(top = RaviloDimens.tvSafeV, end = RaviloDimens.screenPadH).calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS).then(clockPage),
+                glyphAlpha = (1f - 3f * pageT).coerceIn(0f, 1f), fontSize = m.clockText,
+            ) else CalmTopStrip(
+                m, shown, castSlot, onControlClick, onControlHover,
+                clock = { CalmClock(Modifier.calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS).then(clockPage), glyphAlpha = (1f - 3f * pageT).coerceIn(0f, 1f), fontSize = m.clockText) },
+            )
 
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .onSizeChanged { onTransportBandHeight(it.height) }
-                .padding(horizontal = RaviloDimens.screenPadH)
-                .padding(bottom = RaviloDimens.tvSafeV),
-        ) {
-            // FR-2 — what is playing, by R303's rule, then its line. Arrives last of the three (80 ms after the bar).
-            // FR-6 — paused, the synopsis stands under them and they rise to make room; on the page the block travels to the top left and the logo grows by half.
             Column(
                 Modifier
-                    .onGloballyPositioned { identTopPx = it.positionInRoot().y - rootTopPx }
-                    .calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS)
-                    .graphicsLayer {
-                        val drop = if (showSynopsis) (1f - pauseT) * synopsisHeightPx else 0f
-                        translationY = drop - pageT * (identTopPx - pageTopPx).coerceAtLeast(0f)
-                    },
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { onTransportBandHeight(it.height + bottomInsetPx) }
+                    .padding(horizontal = m.padH)
+                    .padding(bottom = m.padBottom),
             ) {
-                Box(
-                    Modifier.onSizeChanged { logoHeightPx = it.height }.graphicsLayer {
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        val k = 1f + (RaviloMotion.CALM_PAGE_LOGO_UP - 1f) * pageT
-                        scaleX = k; scaleY = k
-                    },
+                // FR-2 — what is playing, by R303's rule, then its line. Arrives last of the three (80 ms after the bar).
+                // FR-6 — paused, the synopsis stands under them and they rise to make room; on the page the block travels to the top left and the logo grows by half.
+                Column(
+                    Modifier
+                        .onGloballyPositioned { identTopPx = it.positionInRoot().y - rootTopPx }
+                        .calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS)
+                        .graphicsLayer {
+                            val drop = if (showSynopsis) (1f - pauseT) * synopsisHeightPx else 0f
+                            translationY = drop - pageT * (identTopPx - pageTopPx).coerceAtLeast(0f)
+                        },
                 ) {
-                    PlayerIdentSlot(
-                        logoUrl = logoUrl, logoInk = logoInk, seriesName = seriesName,
-                        maxWidth = CALM_IDENT_MAX_WIDTH, maxHeight = CALM_IDENT_MAX_HEIGHT,
-                        nameFontSize = 28.sp, nameLineHeight = 30.sp,
-                        alignStart = true, fallbackText = itemTitle,
-                    )
-                }
-                val grow = Modifier.graphicsLayer { translationY = logoHeightPx * (RaviloMotion.CALM_PAGE_LOGO_UP - 1f) * pageT }
-                if (episodeLine != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        episodeLine, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = grow,
-                    )
-                }
-                if (showSynopsis && synopsis != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        synopsis, color = CalmSynopsisInk, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(CALM_IDENT_WIDTH_FRACTION).onSizeChanged { synopsisHeightPx = it.height }.testTag(CALM_SYNOPSIS_TAG)
-                            .then(grow).graphicsLayer { alpha = synAlpha },
-                    )
-                }
-                // FR-6 — the next episode, fading in last, under the synopsis; it takes no room, so nothing the viewer might reach for has moved.
-                if (pageNext != null) {
-                    Box(Modifier.overflowBelow().graphicsLayer { alpha = nextT.value; translationY = logoHeightPx * (RaviloMotion.CALM_PAGE_LOGO_UP - 1f) * pageT + (1f - nextT.value) * with(density) { RaviloMotion.CALM_RISE_DP.dp.toPx() } }) {
-                        CalmPageNextRow(pageNext)
+                    Box(
+                        Modifier.onSizeChanged { logoHeightPx = it.height }.graphicsLayer {
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            val k = 1f + (RaviloMotion.CALM_PAGE_LOGO_UP - 1f) * pageT
+                            scaleX = k; scaleY = k
+                        },
+                    ) {
+                        PlayerIdentSlot(
+                            logoUrl = logoUrl, logoInk = logoInk, seriesName = seriesName,
+                            maxWidth = m.identMaxWidth, maxHeight = m.identMaxHeight,
+                            nameFontSize = 28.sp, nameLineHeight = 30.sp,
+                            alignStart = true, fallbackText = itemTitle,
+                        )
+                    }
+                    val grow = Modifier.graphicsLayer { translationY = logoHeightPx * (RaviloMotion.CALM_PAGE_LOGO_UP - 1f) * pageT }
+                    if (episodeLine != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            episodeLine, color = Color.White, fontSize = m.lineText, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = grow,
+                        )
+                    }
+                    if (showSynopsis && synopsis != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            synopsis, color = CalmSynopsisInk, fontSize = m.synopsisText, lineHeight = m.synopsisLine, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(m.identWidthFraction).onSizeChanged { synopsisHeightPx = it.height }.testTag(CALM_SYNOPSIS_TAG)
+                                .then(grow).graphicsLayer { alpha = synAlpha },
+                        )
+                    }
+                    // FR-6 — the next episode, fading in last, under the synopsis; it takes no room, so nothing the viewer might reach for has moved.
+                    if (pageNext != null) {
+                        Box(Modifier.overflowBelow().graphicsLayer { alpha = nextT.value; translationY = logoHeightPx * (RaviloMotion.CALM_PAGE_LOGO_UP - 1f) * pageT + (1f - nextT.value) * with(density) { RaviloMotion.CALM_RISE_DP.dp.toPx() } }) {
+                            CalmPageNextRow(pageNext, m.identWidthFraction)
+                        }
                     }
                 }
-            }
-            Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(10.dp))
 
-            // The bar first, with its times under it.
-            Column(Modifier.calmArrival(0)) {
-                Box(Modifier.fillMaxWidth()) {
-                    CalmSeekBar(
-                        positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
-                        scrubbing = scrubbing, scrubPos = scrubPos, focused = focus == PlFocus.SEEK_BAR,
-                        onSeekStart = onSeekStart, onSeekDrag = onSeekDrag, onSeekEnd = onSeekEnd,
-                    )
-                    if (scrubbing && scrubPreview != null && durationMs > 0) CalmScrubPreview(colors, scrubPreview(scrubPos), scrubPos, durationMs)
+                // The bar first, with its times under it.
+                Column(Modifier.calmArrival(0)) {
+                    Box(Modifier.fillMaxWidth()) {
+                        CalmSeekBar(
+                            positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
+                            scrubbing = scrubbing, scrubPos = scrubPos, focused = shown == PlFocus.SEEK_BAR,
+                            onSeekStart = onSeekStart, onSeekDrag = onSeekDrag, onSeekEnd = onSeekEnd,
+                        )
+                        if (scrubbing && scrubPreview != null && durationMs > 0) CalmScrubPreview(colors, scrubPreview(scrubPos), scrubPos, durationMs)
+                    }
+                    CalmTimes(position = position, durationMs = durationMs, fontSize = m.timesText)
                 }
-                CalmTimes(position = position, durationMs = durationMs)
-            }
-            Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(CALM_ROW_GAP))
 
-            // The row, 40 ms after the bar.
-            Box(Modifier.fillMaxWidth().height(CALM_PLAY_SIZE).calmArrival(RaviloMotion.CALM_ROW_DELAY_MS)) {
-                // FR-6 — the row's left end says what Back does, only while paused; not a control, and it takes no focus.
-                if (paused || synAlpha > 0f) CalmHideHint(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = synAlpha })
-                CalmPlayButton(
-                    isPlaying = isPlaying, buffering = stallActive, focused = focus == PlFocus.PLAY,
-                    onClick = { onControlClick(PlFocus.PLAY) }, onHover = { onControlHover(PlFocus.PLAY) },
-                    modifier = Modifier.align(Alignment.Center),
-                )
-                Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (f in row) if (f != PlFocus.PLAY) CalmPill(f, focus == f, onControlClick, onControlHover)
+                // The row, 40 ms after the bar.
+                Box(Modifier.fillMaxWidth().height(m.play).calmArrival(RaviloMotion.CALM_ROW_DELAY_MS)) {
+                    // FR-6 — the row's left end says what Back does, only while paused, on the TV only; not a control, and it takes no focus.
+                    if (surface == CalmSurface.TV && (paused || synAlpha > 0f)) CalmHideHint(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = synAlpha })
+                    CalmRowContent(
+                        m, surface, items, shown, isPlaying, stallActive, volume, muted, onVolume, onMute, onMore, onControlClick, onControlHover,
+                    )
                 }
             }
         }
     }
 }
 
-private val CALM_IDENT_MAX_WIDTH = 240.dp
-private val CALM_IDENT_MAX_HEIGHT = 34.dp
-/** FR-6 — where the logo and the clock stand on the page: the design's `--page-top` (112 px on the 1920 stage). */
-private val CALM_PAGE_TOP = 56.dp
-/** The calm TV has no Back button, so [PlFocus.BACK] is a value no control of the bar or the row answers to: nothing lit. */
-private val NO_CALM_FOCUS = PlFocus.BACK
-private const val CALM_IDENT_WIDTH_FRACTION = 0.46f
+/** FR-6, FR-9, FR-10 — what differs by [CalmSurface]: the edges, the sizes and the type. The TV's are the design's 1920 stage at half; the phone's and the desktop's are theirs. */
+internal class CalmMetrics(
+    val padH: Dp, val padTop: Dp, val padBottom: Dp, val play: Dp, val target: Dp, val stripHeight: Dp,
+    val identMaxWidth: Dp, val identMaxHeight: Dp, val identWidthFraction: Float, val pageTop: Dp,
+    val clockText: TextUnit, val lineText: TextUnit, val synopsisText: TextUnit, val synopsisLine: TextUnit, val timesText: TextUnit,
+    val pillHeight: Dp, val pillText: TextUnit, val glyph: Dp,
+)
+
+internal fun calmMetrics(surface: CalmSurface): CalmMetrics = when (surface) {
+    CalmSurface.TV -> CalmMetrics(
+        padH = RaviloDimens.screenPadH, padTop = RaviloDimens.tvSafeV, padBottom = RaviloDimens.tvSafeV, play = 44.dp, target = 44.dp, stripHeight = 0.dp,
+        identMaxWidth = 240.dp, identMaxHeight = 34.dp, identWidthFraction = 0.46f, pageTop = 56.dp,
+        clockText = 14.sp, lineText = 13.sp, synopsisText = 12.sp, synopsisLine = 17.sp, timesText = 12.sp, pillHeight = 32.dp, pillText = 12.sp, glyph = 15.dp,
+    )
+    // FR-9 — targets 48 × 48 dp and text 13 sp at the least (the house floors); the shade of the strip is deep enough for the clock over white video.
+    CalmSurface.PHONE -> CalmMetrics(
+        padH = 44.dp, padTop = 10.dp, padBottom = 8.dp, play = 56.dp, target = 48.dp, stripHeight = 48.dp,
+        identMaxWidth = 220.dp, identMaxHeight = 30.dp, identWidthFraction = 0.55f, pageTop = 64.dp,
+        clockText = 14.sp, lineText = 15.sp, synopsisText = 13.sp, synopsisLine = 19.sp, timesText = 13.sp, pillHeight = 48.dp, pillText = 14.sp, glyph = 18.dp,
+    )
+    CalmSurface.DESKTOP -> CalmMetrics(
+        padH = 40.dp, padTop = 16.dp, padBottom = 26.dp, play = 60.dp, target = 44.dp, stripHeight = 48.dp,
+        identMaxWidth = 280.dp, identMaxHeight = 40.dp, identWidthFraction = 0.45f, pageTop = 96.dp,
+        clockText = 17.sp, lineText = 15.sp, synopsisText = 15.sp, synopsisLine = 22.sp, timesText = 13.sp, pillHeight = 44.dp, pillText = 14.sp, glyph = 17.dp,
+    )
+}
+
 private val CalmSynopsisInk = Color(0xFFD5D9E6)
 internal const val CALM_SYNOPSIS_TAG = "player-synopsis"
 internal const val CALM_HINT_TAG = "player-hide-hint"
@@ -280,8 +330,16 @@ internal val CalmFaceWhite = Color(0xFFFFFFFF)
 internal val CalmFaceInk = Color(0xFF0A0C13)
 private val CalmRestPlay = Color.White.copy(alpha = 0.14f)
 private val CalmRestPill = Color.White.copy(alpha = 0.10f)
+/** FR-4 — on a touch screen and under a mouse there is no focus to show: the control a pointer is over is a lifted grey fill. */
+private val CalmLifted = Color.White.copy(alpha = 0.22f)
 
 internal const val CALM_CLOCK_TAG = "player-clock"
+internal const val PLAYER_SKIP_BACK_TAG = "player-skip-back"
+internal const val PLAYER_SKIP_FWD_TAG = "player-skip-fwd"
+internal const val CALM_MORE_TAG = "player-calm-more"
+internal const val CALM_VOLUME_TAG = "player-calm-volume"
+internal const val CALM_MUTE_TAG = "player-calm-mute"
+internal const val CALM_VOLUME_SLIDER_TAG = "player-calm-volume-slider"
 
 // ─── Motion ───────────────────────────────────────────────────────────────────
 
@@ -331,9 +389,9 @@ private fun Modifier.overflowBelow(): Modifier = layout { measurable, constraint
 
 /** FR-6 — one line under the synopsis: the next episode's own picture (none, no box, where it has none), *Next episode* and its line. */
 @Composable
-private fun CalmPageNextRow(next: CalmPageNext) {
+private fun CalmPageNextRow(next: CalmPageNext, widthFraction: Float) {
     Row(
-        Modifier.padding(top = 12.dp).fillMaxWidth(CALM_IDENT_WIDTH_FRACTION).testTag(CALM_PAGE_NEXT_TAG)
+        Modifier.padding(top = 12.dp).fillMaxWidth(widthFraction).testTag(CALM_PAGE_NEXT_TAG)
             .drawBehind { drawLine(Color.White.copy(alpha = 0.18f), Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
             .padding(top = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -360,7 +418,7 @@ private fun rememberNowMs(): Long {
 }
 
 @Composable
-private fun CalmClock(modifier: Modifier, glyphAlpha: Float = 1f) {
+private fun CalmClock(modifier: Modifier, glyphAlpha: Float = 1f, fontSize: TextUnit = 14.sp) {
     val text = clockText(rememberNowMs(), TimeZone.currentSystemDefault())
     val desc = str("player.clock", mapOf("clock" to text))
     Row(
@@ -369,22 +427,22 @@ private fun CalmClock(modifier: Modifier, glyphAlpha: Float = 1f) {
     ) {
         Canvas(Modifier.size(14.dp).graphicsLayer { alpha = glyphAlpha }) { drawClockGlyph(Color.White.copy(alpha = 0.8f)) }
         Spacer(Modifier.width(6.dp))
-        Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+        Text(text, color = Color.White, fontSize = fontSize, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
     }
 }
 
 /** FR-2 — the position under the bar's left end; `−left · Ends at HH:MM` under its right end. */
 @Composable
-private fun CalmTimes(position: Long, durationMs: Long) {
+private fun CalmTimes(position: Long, durationMs: Long, fontSize: TextUnit) {
     val left = (durationMs - position).coerceAtLeast(0L)
     Row(Modifier.fillMaxWidth().heightIn(min = CALM_TIMES_HEIGHT), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(position.coerceAtLeast(0L).calmTimestamp(), color = Color.White, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+        Text(position.coerceAtLeast(0L).calmTimestamp(), color = Color.White, fontSize = fontSize, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
         if (durationMs > 0) {
             val ends = endsAtText(rememberNowMs(), left, TimeZone.currentSystemDefault())
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(timeLeftText(left), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                Text("  ·  ", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-                Text(str("player.ends_at", mapOf("time" to ends)), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(timeLeftText(left), color = Color.White.copy(alpha = 0.7f), fontSize = fontSize, fontFamily = FontFamily.Monospace)
+                Text("  ·  ", color = Color.White.copy(alpha = 0.7f), fontSize = fontSize)
+                Text(str("player.ends_at", mapOf("time" to ends)), color = Color.White, fontSize = fontSize, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -461,21 +519,48 @@ private fun CalmScrubPreview(colors: RaviloColors, frame: ScrubPreviewFrame<Imag
     }
 }
 
+// ─── The top strip (phone, desktop) ───────────────────────────────────────────
+
+/** FR-9, FR-10 — Back on the left (on the Mac after the window buttons, as today), the clock and then *Play on a TV* on the right. [clock] is the one the page grows. */
+@Composable
+private fun BoxScope.CalmTopStrip(
+    m: CalmMetrics, shown: PlFocus?, castSlot: (@Composable () -> Unit)?, onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit, clock: @Composable () -> Unit,
+) {
+    Row(
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = m.padH).padding(start = MAC_LIGHTS_PAD).padding(top = m.padTop).height(m.stripHeight),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val reduced = LocalReducedMotion.current
+        val desc = str("player.back")
+        CalmFace(
+            shown == PlFocus.BACK, Color.Transparent, 1f, CircleShape, Modifier.size(m.target).calmArrival(0).testTag(PLAYER_BACK_TAG).semantics { contentDescription = desc },
+            { onClick(PlFocus.BACK) }, { onHover(PlFocus.BACK) }, pointer = true,
+        ) { ink -> Canvas(Modifier.size(20.dp)) { drawBackGlyph(ink) } }
+        Spacer(Modifier.weight(1f))
+        clock()
+        if (castSlot != null) { Spacer(Modifier.width(12.dp)); Box(Modifier.calmArrival(0)) { castSlot() } }
+    }
+}
+
 // ─── The row ──────────────────────────────────────────────────────────────────
 
 /**
- * FR-4 — the one focus treatment: the face fills white, the label turns dark and the control grows ([grow]); the face that loses it fades back to
- * rest. The colour and the scale are the only things that change, so there is nothing to draw twice.
+ * FR-4 — the one focus treatment on the TV: the face fills white, the label turns dark and the control grows ([grow]); the face that loses it fades back to
+ * rest. The colour and the scale are the only things that change, so there is nothing to draw twice. With a [pointer] (the phone's touch, the desktop's mouse)
+ * there is no focus to show (R298): the hovered control is a lifted grey fill and its label keeps its ink.
  */
 @Composable
 private fun CalmFace(
     focused: Boolean, rest: Color, grow: Float, shape: Shape, modifier: Modifier,
-    onClick: () -> Unit, onHover: () -> Unit, content: @Composable (ink: Color) -> Unit,
+    onClick: () -> Unit, onHover: () -> Unit, pointer: Boolean = false, content: @Composable (ink: Color) -> Unit,
 ) {
     val reduced = LocalReducedMotion.current
-    val face by animateColorAsState(if (focused) CalmFaceWhite else rest, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmFace")
-    val ink by animateColorAsState(if (focused) CalmFaceInk else Color.White, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmInk")
-    val scale by animateFloatAsState(if (focused) grow else 1f, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmScale")
+    val onFace = focused && !pointer
+    val face by animateColorAsState(
+        when { onFace -> CalmFaceWhite; focused -> CalmLifted; else -> rest }, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmFace",
+    )
+    val ink by animateColorAsState(if (onFace) CalmFaceInk else Color.White, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmInk")
+    val scale by animateFloatAsState(if (onFace) grow else 1f, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmScale")
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -487,30 +572,80 @@ private fun CalmFace(
     ) { content(ink) }
 }
 
+/** FR-2, FR-9, FR-10 — what stands on the row, by surface. The TV's ▶ is centred with the pills at the right; the phone and the desktop centre −10 · ▶ · +30. */
+@Composable
+private fun BoxScope.CalmRowContent(
+    m: CalmMetrics, surface: CalmSurface, items: List<CalmRowItem>, shown: PlFocus?, isPlaying: Boolean, stallActive: Boolean,
+    volume: Float, muted: Boolean, onVolume: (Float) -> Unit, onMute: () -> Unit, onMore: () -> Unit,
+    onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit,
+) {
+    val pointer = surface != CalmSurface.TV
+    if (CalmRowItem.VOLUME in items) CalmVolume(m, volume, muted, onVolume, onMute, Modifier.align(Alignment.CenterStart))
+    Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (pointer) 12.dp else 0.dp)) {
+        if (CalmRowItem.SKIP_BACK in items) CalmSkipButton(m, back = true, focused = shown == PlFocus.SKIP_BACK, onClick = { onClick(PlFocus.SKIP_BACK) }, onHover = { onHover(PlFocus.SKIP_BACK) })
+        CalmPlayButton(
+            isPlaying = isPlaying, buffering = stallActive, focused = shown == PlFocus.PLAY, size = m.play, pointer = pointer,
+            onClick = { onClick(PlFocus.PLAY) }, onHover = { onHover(PlFocus.PLAY) }, modifier = Modifier,
+        )
+        if (CalmRowItem.SKIP_FWD in items) CalmSkipButton(m, back = false, focused = shown == PlFocus.SKIP_FWD, onClick = { onClick(PlFocus.SKIP_FWD) }, onHover = { onHover(PlFocus.SKIP_FWD) })
+    }
+    Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (surface == CalmSurface.TV) 8.dp else 10.dp)) {
+        for (item in items) {
+            val f = item.focus
+            when {
+                item == CalmRowItem.MORE -> CalmMoreButton(m, onMore)
+                f == null || item == CalmRowItem.PLAY || item == CalmRowItem.SKIP_BACK || item == CalmRowItem.SKIP_FWD -> Unit
+                else -> CalmPill(m, f, shown == f, pointer, iconOnly = surface == CalmSurface.DESKTOP && (f == PlFocus.PIP || f == PlFocus.FULLSCREEN), onClick, onHover)
+            }
+        }
+    }
+}
+
 /** FR-2 — ▶ / ❚❚, centred; the old glyph fades as the new one grows from 80 % (FR-8: the centre flash is gone). A stall shows the spinner of the shipped button. */
 @Composable
-private fun CalmPlayButton(isPlaying: Boolean, buffering: Boolean, focused: Boolean, onClick: () -> Unit, onHover: () -> Unit, modifier: Modifier) {
+private fun CalmPlayButton(isPlaying: Boolean, buffering: Boolean, focused: Boolean, size: Dp, pointer: Boolean, onClick: () -> Unit, onHover: () -> Unit, modifier: Modifier) {
     val reduced = LocalReducedMotion.current
     val pause by animateFloatAsState(if (isPlaying) 1f else 0f, calmSpec(reduced, RaviloMotion.CALM_PLAY_SWAP_MS), label = "calmPause")
     val desc = str(if (isPlaying) "player.pause" else "action.play")
+    val accent = RaviloTheme.colors.accent
+    val accentS = RaviloTheme.colors.accentSecondary
+    // FR-9, FR-10 — on the phone and the desktop the play button is the accent's gradient (phone-01, desktop-01); the TV's is a quiet disc that takes the white face.
+    val rest = if (pointer) Color.Transparent else CalmRestPlay
     CalmFace(
-        focused, CalmRestPlay, RaviloMotion.CALM_PLAY_FOCUS_SCALE, CircleShape,
-        modifier.size(CALM_PLAY_SIZE).testTag(PLAYER_PLAY_TAG).semantics { contentDescription = desc }, onClick, onHover,
+        focused, rest, RaviloMotion.CALM_PLAY_FOCUS_SCALE, CircleShape,
+        modifier.size(size).then(if (pointer) Modifier.background(Brush.linearGradient(listOf(accent, accentS))) else Modifier).testTag(PLAYER_PLAY_TAG).semantics { contentDescription = desc },
+        onClick, onHover, pointer = pointer,
     ) { ink ->
+        val glyphInk = if (pointer) Color.White else ink
         if (buffering) {
             val rotation by androidx.compose.animation.core.rememberInfiniteTransition(label = "calmBuf")
                 .animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "calmBufRot")
-            Canvas(Modifier.size(CALM_PLAY_SIZE * 0.45f)) { drawArc(ink, rotation, 270f, false, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)) }
+            Canvas(Modifier.size(size * 0.45f)) { drawArc(glyphInk, rotation, 270f, false, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)) }
         } else {
-            Canvas(Modifier.size(CALM_PLAY_SIZE * 0.44f).graphicsLayer { alpha = pause; val k = RaviloMotion.CALM_GLYPH_FROM_SCALE + (1f - RaviloMotion.CALM_GLYPH_FROM_SCALE) * pause; scaleX = k; scaleY = k }) { drawPauseGlyph(ink) }
-            Canvas(Modifier.size(CALM_PLAY_SIZE * 0.44f).graphicsLayer { alpha = 1f - pause; val k = RaviloMotion.CALM_GLYPH_FROM_SCALE + (1f - RaviloMotion.CALM_GLYPH_FROM_SCALE) * (1f - pause); scaleX = k; scaleY = k }) { drawPlayGlyph(ink) }
+            Canvas(Modifier.size(size * 0.44f).graphicsLayer { alpha = pause; val k = RaviloMotion.CALM_GLYPH_FROM_SCALE + (1f - RaviloMotion.CALM_GLYPH_FROM_SCALE) * pause; scaleX = k; scaleY = k }) { drawPauseGlyph(glyphInk) }
+            Canvas(Modifier.size(size * 0.44f).graphicsLayer { alpha = 1f - pause; val k = RaviloMotion.CALM_GLYPH_FROM_SCALE + (1f - RaviloMotion.CALM_GLYPH_FROM_SCALE) * (1f - pause); scaleX = k; scaleY = k }) { drawPlayGlyph(glyphInk) }
+        }
+    }
+}
+
+/** FR-9, FR-10 — −10 and +30: the arrow with its amount under it (R244), a target of [CalmMetrics.target] and no more. */
+@Composable
+private fun CalmSkipButton(m: CalmMetrics, back: Boolean, focused: Boolean, onClick: () -> Unit, onHover: () -> Unit) {
+    val desc = str(if (back) "player.skip_back_10" else "player.skip_forward_30")
+    CalmFace(
+        focused, Color.Transparent, 1f, RoundedCornerShape(12.dp), Modifier.size(m.target + 6.dp).testTag(if (back) PLAYER_SKIP_BACK_TAG else PLAYER_SKIP_FWD_TAG).semantics { contentDescription = desc },
+        onClick, onHover, pointer = true,
+    ) { ink ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            SkipGlyph(back, ink, size = 20.dp)
+            Text(if (back) "−10" else "+30", color = ink, fontSize = 13.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
 
 /** FR-2 — a control with a word and its glyph: Audio & Subs, Episodes, Next, Speakers; picture in picture and full screen, where the host has them. */
 @Composable
-private fun CalmPill(which: PlFocus, focused: Boolean, onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit) {
+private fun CalmPill(m: CalmMetrics, which: PlFocus, focused: Boolean, pointer: Boolean, iconOnly: Boolean, onClick: (PlFocus) -> Unit, onHover: (PlFocus) -> Unit) {
     val label = when (which) {
         PlFocus.TRACKS -> str("player.audio_subs")
         PlFocus.EPISODES -> str("detail.episodes")
@@ -520,27 +655,69 @@ private fun CalmPill(which: PlFocus, focused: Boolean, onClick: (PlFocus) -> Uni
         else -> str(if (PlayerFullscreen.active) "desk.exit_fullscreen" else "desk.fullscreen")
     }
     CalmFace(
-        focused, CalmRestPill, RaviloMotion.CALM_FOCUS_SCALE, RoundedCornerShape(8.dp),
-        Modifier.height(32.dp).then(if (which == PlFocus.EPISODES) Modifier.testTag(PLAYER_EPISODES_TAG) else Modifier),
-        { onClick(which) }, { onHover(which) },
+        focused, if (iconOnly) Color.Transparent else CalmRestPill, RaviloMotion.CALM_FOCUS_SCALE, RoundedCornerShape(if (iconOnly) 10.dp else 8.dp),
+        (if (iconOnly) Modifier.size(m.target) else Modifier.height(m.pillHeight))
+            .then(if (which == PlFocus.EPISODES) Modifier.testTag(PLAYER_EPISODES_TAG) else Modifier)
+            .semantics { contentDescription = label },
+        { onClick(which) }, { onHover(which) }, pointer = pointer,
     ) { ink ->
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(15.dp)) {
+        Row(Modifier.padding(horizontal = if (iconOnly) 0.dp else if (pointer) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(if (iconOnly) 20.dp else m.glyph)) {
                 when (which) {
                     PlFocus.TRACKS -> drawCaptionsGlyph(ink)
                     PlFocus.EPISODES -> drawEpisodesGlyph(ink)
                     PlFocus.NEXT_EP -> drawNextGlyph(ink)
                     PlFocus.SPEAKERS -> drawSpeakerGlyph(ink)
+                    PlFocus.PIP -> drawPipGlyph(ink)
+                    PlFocus.FULLSCREEN -> drawFullscreenGlyph(ink)
                     else -> Unit
                 }
             }
-            if (which in GLYPHED) Spacer(Modifier.width(5.dp))
-            Text(label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1)
+            if (!iconOnly) {
+                if (which in GLYPHED) Spacer(Modifier.width(if (pointer) 8.dp else 5.dp))
+                Text(label, color = ink, fontSize = m.pillText, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1)
+            }
         }
     }
 }
 
 private val GLYPHED = setOf(PlFocus.TRACKS, PlFocus.EPISODES, PlFocus.NEXT_EP, PlFocus.SPEAKERS)
+
+/** FR-9 — ⋯, a round 48 dp button after *Audio & Subs*: it holds what is not worth a place on the row (Episodes, Next, Lock, Picture in picture). */
+@Composable
+private fun CalmMoreButton(m: CalmMetrics, onClick: () -> Unit) {
+    val desc = str("player.more")
+    CalmFace(
+        false, CalmRestPill, 1f, CircleShape, Modifier.size(m.pillHeight).testTag(CALM_MORE_TAG).semantics { contentDescription = desc },
+        onClick, {}, pointer = true,
+    ) { ink -> Canvas(Modifier.size(20.dp)) { drawMoreGlyph(ink) } }
+}
+
+/** FR-10 — the desktop's volume: the speaker (a click mutes), then a 124 × 22 slider that a click or a drag sets. */
+@Composable
+private fun CalmVolume(m: CalmMetrics, volume: Float, muted: Boolean, onVolume: (Float) -> Unit, onMute: () -> Unit, modifier: Modifier) {
+    val level = if (muted) 0f else volume.coerceIn(0f, 1f)
+    val desc = str("cast.volume")
+    Row(modifier.testTag(CALM_VOLUME_TAG), verticalAlignment = Alignment.CenterVertically) {
+        CalmFace(
+            false, Color.Transparent, 1f, CircleShape, Modifier.size(m.target).testTag(CALM_MUTE_TAG).semantics { contentDescription = desc }, onMute, {}, pointer = true,
+        ) { ink -> Canvas(Modifier.size(18.dp)) { drawSpeakerGlyph(ink); if (muted) drawLine(ink, Offset(size.width * 0.1f, size.height * 0.9f), Offset(size.width * 0.9f, size.height * 0.1f), 1.6.dp.toPx(), StrokeCap.Round) } }
+        Spacer(Modifier.width(4.dp))
+        fun at(x: Float, w: Int): Float = if (w <= 0) 0f else (x / w).coerceIn(0f, 1f)
+        Canvas(
+            Modifier.size(width = 124.dp, height = 22.dp).testTag(CALM_VOLUME_SLIDER_TAG)
+                .semantics { contentDescription = desc }
+                .pointerInput(Unit) { detectTapGestures(onTap = { o -> onVolume(at(o.x, size.width)) }) }
+                .pointerInput(Unit) { detectDragGestures(onDragStart = { o -> onVolume(at(o.x, size.width)) }, onDrag = { change, _ -> change.consume(); onVolume(at(change.position.x, size.width)) }) },
+        ) {
+            val h = 4.dp.toPx()
+            val top = center.y - h / 2
+            drawRoundRect(Color.White.copy(alpha = 0.24f), Offset(0f, top), Size(size.width, h), CornerRadius(h / 2))
+            if (level > 0f) drawRoundRect(Color.White, Offset(0f, top), Size(size.width * level, h), CornerRadius(h / 2))
+            drawCircle(Color.White, 5.dp.toPx(), Offset(size.width * level, center.y))
+        }
+    }
+}
 
 // ─── Glyphs: drawn, one stroke weight, tinted by the face's ink ───────────────
 
@@ -569,14 +746,14 @@ private fun DrawScope.drawCaptionsGlyph(c: Color) {
     for (cx in listOf(size.width * 0.34f, size.width * 0.66f)) drawArc(c, 40f, 280f, false, Offset(cx - r, center.y - r), Size(2 * r, 2 * r), style = Stroke(w))
 }
 
-private fun DrawScope.drawEpisodesGlyph(c: Color) {
+internal fun DrawScope.drawEpisodesGlyph(c: Color) {
     val w = 1.3.dp.toPx()
     val k = size.width * 0.66f
     drawRoundRect(c, Offset(size.width - k - w / 2, w / 2), Size(k, k), CornerRadius(2.dp.toPx()), style = Stroke(w))
     drawRoundRect(c, Offset(w / 2, size.height - k - w / 2), Size(k, k), CornerRadius(2.dp.toPx()), style = Stroke(w))
 }
 
-private fun DrawScope.drawNextGlyph(c: Color) {
+internal fun DrawScope.drawNextGlyph(c: Color) {
     drawPath(Path().apply { moveTo(size.width * 0.1f, size.height * 0.18f); lineTo(size.width * 0.72f, size.height / 2); lineTo(size.width * 0.1f, size.height * 0.82f); close() }, c)
     drawRect(c, Offset(size.width * 0.8f, size.height * 0.18f), Size(size.width * 0.12f, size.height * 0.64f))
 }
@@ -588,4 +765,53 @@ private fun DrawScope.drawSpeakerGlyph(c: Color) {
         lineTo(size.width * 0.58f, size.height * 0.84f); lineTo(size.width * 0.32f, size.height * 0.62f); lineTo(size.width * 0.08f, size.height * 0.62f); close()
     }, c)
     drawArc(c, -50f, 100f, false, Offset(size.width * 0.5f, size.height * 0.28f), Size(size.width * 0.44f, size.height * 0.44f), style = Stroke(w, cap = StrokeCap.Round))
+}
+
+private fun DrawScope.drawBackGlyph(c: Color) {
+    val w = 2.dp.toPx()
+    drawPath(Path().apply { moveTo(size.width * 0.66f, size.height * 0.1f); lineTo(size.width * 0.28f, size.height / 2); lineTo(size.width * 0.66f, size.height * 0.9f) }, c, style = Stroke(w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+}
+
+private fun DrawScope.drawMoreGlyph(c: Color) {
+    val r = 1.9.dp.toPx()
+    for (f in listOf(0.14f, 0.5f, 0.86f)) drawCircle(c, r, Offset(size.width * f, size.height / 2))
+}
+
+internal fun DrawScope.drawPipGlyph(c: Color) {
+    val w = 1.5.dp.toPx()
+    drawRoundRect(c, Offset(w / 2, size.height * 0.16f), Size(size.width - w, size.height * 0.68f), CornerRadius(3.dp.toPx()), style = Stroke(w))
+    drawRoundRect(c, Offset(size.width * 0.5f, size.height * 0.46f), Size(size.width * 0.34f, size.height * 0.26f), CornerRadius(1.5.dp.toPx()))
+}
+
+private fun DrawScope.drawFullscreenGlyph(c: Color) {
+    val w = 1.8.dp.toPx()
+    val k = size.width * 0.34f
+    val e = w / 2
+    for ((x, y, dx, dy) in listOf(listOf(e, e, 1f, 1f), listOf(size.width - e, e, -1f, 1f), listOf(e, size.height - e, 1f, -1f), listOf(size.width - e, size.height - e, -1f, -1f))) {
+        drawPath(Path().apply { moveTo(x, y + dy * k); lineTo(x, y); lineTo(x + dx * k, y) }, c, style = Stroke(w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+// ─── The desktop's volume (FR-10) ─────────────────────────────────────────────
+
+/**
+ * DEB-10072 (FR-10) — what the desktop's slider shows and moves: the film player's own level, the one a dashboard's volume command moves too
+ * ([RemoteControl.videoVolume]), so the two never disagree. A change is the viewer's and un-mutes.
+ */
+internal class CalmVolumeState {
+    var level by mutableFloatStateOf(RemoteControl.videoVolume.level)
+        private set
+    var muted by mutableStateOf(RemoteControl.videoVolume.muted)
+        private set
+
+    fun read() { level = RemoteControl.videoVolume.level; muted = RemoteControl.videoVolume.muted }
+    fun set(l: Float) { RemoteControl.videoLevelSet(l.coerceIn(0f, 1f)); read() }
+    fun toggleMute() { RemoteControl.videoMuteSet(!muted); read() }
+}
+
+@Composable
+internal fun rememberCalmVolume(): CalmVolumeState {
+    val state = remember { CalmVolumeState() }
+    LaunchedEffect(Unit) { RemoteControl.volumeChanged.collect { if (it == RemoteTarget.VIDEO) state.read() } }
+    return state
 }

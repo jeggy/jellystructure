@@ -48,7 +48,7 @@ class PlayerCalmPausedTest {
             onBack = {}, onNavigateToEpisode = {}, startAtMs = null, sessionState = ready, serverBaseUrl = "http://127.0.0.1:1",
             handset = false, lang = "en", nothingFollows = false, haptics = NoHaptics, castLink = CastLinkState.NONE, film = film,
         )
-        return PlayerScreenState(inputs, calm).also {
+        return PlayerScreenState(inputs, if (calm) CalmSurface.TV else null).also {
             it.durationMs = 3_600_000L; it.positionMs = 600_000L
             it.bk.latchedForItemId = "ep-1"   // so Back takes the playing path
             it.isPlaying = false
@@ -226,12 +226,12 @@ class PlayerCalmPausedTest {
     // ─── The rule, the synopsis and the next episode ─────────────────────────
 
     @Test fun `the page may arrive only paused on a calm chrome that is up, with no card and no Back`() {
-        assertTrue(calmPageMayArrive(calmTv = true, isPlaying = false, chromeVisible = true, nextUpVisible = false, hushed = false))
-        assertFalse(calmPageMayArrive(calmTv = false, isPlaying = false, chromeVisible = true, nextUpVisible = false, hushed = false))
-        assertFalse(calmPageMayArrive(calmTv = true, isPlaying = true, chromeVisible = true, nextUpVisible = false, hushed = false))
-        assertFalse(calmPageMayArrive(calmTv = true, isPlaying = false, chromeVisible = false, nextUpVisible = false, hushed = false))
-        assertFalse(calmPageMayArrive(calmTv = true, isPlaying = false, chromeVisible = true, nextUpVisible = true, hushed = false))
-        assertFalse(calmPageMayArrive(calmTv = true, isPlaying = false, chromeVisible = true, nextUpVisible = false, hushed = true))
+        assertTrue(calmPageMayArrive(calm = true, isPlaying = false, chromeVisible = true, nextUpVisible = false, hushed = false))
+        assertFalse(calmPageMayArrive(calm = false, isPlaying = false, chromeVisible = true, nextUpVisible = false, hushed = false))
+        assertFalse(calmPageMayArrive(calm = true, isPlaying = true, chromeVisible = true, nextUpVisible = false, hushed = false))
+        assertFalse(calmPageMayArrive(calm = true, isPlaying = false, chromeVisible = false, nextUpVisible = false, hushed = false))
+        assertFalse(calmPageMayArrive(calm = true, isPlaying = false, chromeVisible = true, nextUpVisible = true, hushed = false))
+        assertFalse(calmPageMayArrive(calm = true, isPlaying = false, chromeVisible = true, nextUpVisible = false, hushed = true))
     }
 
     @Test fun `an episode's synopsis is its overview carried through PlayerEpisodeEntry`() {
@@ -274,7 +274,7 @@ class PlayerCalmPausedTest {
         PlayerCalmChrome(
             colors = DaylightColors, itemTitle = "t", episodeLine = "S01E01 · t", logoUrl = null, logoInk = null, seriesName = null,
             positionMs = 600_000L, durationMs = 3_600_000L, bufferedMs = 0L, scrubbing = false, scrubPos = 0L, scrubPreview = null,
-            isPlaying = !paused, focus = PlFocus.PLAY, row = calmRowOrder(isEpisode = true, hasNextEp = true, hasSpeakers = false), stallActive = false,
+            isPlaying = !paused, focus = PlFocus.PLAY, items = calmRowItems(CalmSurface.TV, isEpisode = true, hasNextEp = true), stallActive = false,
             paused = paused, page = page, synopsis = synopsis, pageNext = pageNext,
             onControlClick = {}, onControlHover = {}, onSeekStart = {}, onSeekDrag = {}, onSeekEnd = {},
         )

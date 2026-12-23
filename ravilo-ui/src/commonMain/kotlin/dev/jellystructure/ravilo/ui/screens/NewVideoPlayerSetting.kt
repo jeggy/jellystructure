@@ -30,20 +30,24 @@ internal object NewVideoPlayer {
 }
 
 /**
- * FR-1 — where the new chrome exists. Today the TV only (DEB-10068, piece 1 of 5): the phone held sideways and the desktop and web follow in
- * piece 5, and until then a switch there would change nothing a viewer sees, so Settings does not draw it there either.
+ * FR-1 — which surface a play draws on: the phone's player (`handset`), the TV, and every other window — Ravilo Web, the Mac and Linux, at any width — the desktop's.
+ * There is no client of this spec the new chrome does not exist on, so the setting shows everywhere and a surface is always found.
  */
-internal fun calmChromeAvailable(handset: Boolean, family: LayoutFamily): Boolean = !handset && family == LayoutFamily.TV
+internal fun calmSurfaceFor(handset: Boolean, family: LayoutFamily): CalmSurface = when {
+    handset -> CalmSurface.PHONE
+    family == LayoutFamily.TV -> CalmSurface.TV
+    else -> CalmSurface.DESKTOP
+}
 
 /**
  * FR-1 — which chrome a play opens with. Read once, **at the start of a play**: a player already open keeps the chrome it opened with, so a
- * change in Settings takes effect at the next play. Off draws the shipped player, unchanged.
+ * change in Settings takes effect at the next play. Off draws the shipped player, unchanged; on, the surface of [calmSurfaceFor].
  */
-internal fun calmChromeFor(settingOn: Boolean, handset: Boolean, family: LayoutFamily): Boolean = settingOn && calmChromeAvailable(handset, family)
+internal fun calmChromeFor(settingOn: Boolean, handset: Boolean, family: LayoutFamily): CalmSurface? = if (settingOn) calmSurfaceFor(handset, family) else null
 
-/** FR-1 — the screen's one read of the setting: at the start of the play, kept for its life. */
+/** FR-1 — the screen's one read of the setting: at the start of the play, kept for its life. Null draws today's player. */
 @Composable
-internal fun rememberCalmTv(handset: Boolean): Boolean {
+internal fun rememberCalmSurface(handset: Boolean): CalmSurface? {
     val family = LocalLayoutFamily.current
     return remember { calmChromeFor(NewVideoPlayer.setting.enabled, handset, family) }
 }

@@ -9,11 +9,11 @@ import androidx.compose.runtime.LaunchedEffect
  */
 
 /**
- * FR-6 — the page may arrive only while the film is paused with the calm TV chrome up. **A Next-up card up** keeps it away, and so does a chrome that
+ * FR-6 — the page may arrive only while the film is paused with the calm chrome up. **A Next-up card up** keeps it away, and so does a chrome that
  * Back hid ([hushed]): the page never arrives for that pause, until a key brings the chrome back and re-arms the wait.
  */
-internal fun calmPageMayArrive(calmTv: Boolean, isPlaying: Boolean, chromeVisible: Boolean, nextUpVisible: Boolean, hushed: Boolean): Boolean =
-    calmTv && !isPlaying && chromeVisible && !nextUpVisible && !hushed
+internal fun calmPageMayArrive(calm: Boolean, isPlaying: Boolean, chromeVisible: Boolean, nextUpVisible: Boolean, hushed: Boolean): Boolean =
+    calm && !isPlaying && chromeVisible && !nextUpVisible && !hushed
 
 /**
  * FR-6 — the synopsis under the title while paused: an episode's `overview` or the film's, on one line of whitespace so a stored line break does

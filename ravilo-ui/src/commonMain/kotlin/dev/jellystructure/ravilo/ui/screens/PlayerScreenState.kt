@@ -137,10 +137,19 @@ internal fun backLeavesAtEnd(ended: Boolean): Boolean = ended
 
 internal class PlayerScreenState(
     initial: PlayerScreenInputs,
-    /** DEB-10068 (DEB-9778 FR-1) — this play opened with the calm TV chrome (the setting, read at the start of the play); fixed for the play's life. */
-    val calmTv: Boolean = false,
+    /** DEB-10068 (DEB-9778 FR-1) — the surface this play opened the calm chrome on (the setting, read at the start of the play); null is today's player. Fixed for the play's life. */
+    val calmSurface: CalmSurface? = null,
 ) {
     var inputs by mutableStateOf(initial)
+
+    /** DEB-10072 (FR-9) — the phone is held upright: it plays as today, so a play that opened the calm phone chrome draws the shipped one until it is turned sideways again. Set by the screen. */
+    var upright by mutableStateOf(false)
+
+    /** DEB-10072 (FR-9) — the phone's ⋯ menu is open: it holds the chrome up like a sheet does, and Back closes it. */
+    var calmMoreOpen by mutableStateOf(false)
+
+    /** The calm chrome is what is drawn now: the play opened it, and a phone is not upright. Everything the calm player changes asks this, never [calmSurface] alone. */
+    val calm: Boolean get() = calmSurface != null && !(calmSurface == CalmSurface.PHONE && upright)
 
     // ─── The composition's inputs, read live ─────────────────────────────────
     val itemId: String get() = inputs.itemId
@@ -387,7 +396,7 @@ internal class PlayerScreenState(
     var calmHushed by mutableStateOf(false)
 
     /** FR-6 — the page may arrive now: calm TV, paused, chrome up, no Next-up card, and the chrome was not hidden by Back. A key re-arms the wait through [chromeRevision]. */
-    val calmPageEligible: Boolean get() = calmPageMayArrive(calmTv, isPlaying, chromeVisible, nextUpVisible, calmHushed)
+    val calmPageEligible: Boolean get() = calmPageMayArrive(calm, isPlaying, chromeVisible, nextUpVisible, calmHushed)
 
     /** FR-6 — the paused card's synopsis: the episode's `overview` (carried through [PlayerEpisodeEntry]) or the film's; null when there is none. */
     val calmSynopsis: String? get() = calmSynopsisOf(episodes != null, episodes?.getOrNull(currentEpIndex)?.overview, inputs.film.overview)
@@ -423,7 +432,7 @@ internal class PlayerScreenState(
     // R350 (FR-R350-7) — it no longer moves `focus` (R178 FR-RV-SEL1-1 parked it on PLAY): the control the viewer last
     // focused is still focused when the chrome comes back, and Left/Right move from it. A Select that finds the chrome
     // hidden still never fires that control (R178 FR-RV-SEL1-2, see `dpadRevealsOnly`).
-    fun hideChrome() { if (calmTv && !isPlaying) calmHushed = true; calmPage = false; chromeVisible = false }   // DEB-10070 (FR-6) — hidden while paused (Back, a tap, Esc): the page never arrives until a wake
+    fun hideChrome() { if (calm && !isPlaying) calmHushed = true; calmPage = false; chromeVisible = false }   // DEB-10070 (FR-6) — hidden while paused (Back, a tap, Esc): the page never arrives until a wake
 
     // FR-R244-14 — a light tick on skip, lock and seek release; nothing on play/pause. Compose's own haptic primitive: a
     // no-op on web, so no seam was needed.
@@ -499,7 +508,7 @@ internal class PlayerScreenState(
             bk.pauseFlashIsPlay = true
         }
         // DEB-10331 (DEB-9778 FR-8) — the calm player draws no centre flash; its ▶/❚❚ swap in the row is the whole acknowledgement.
-        if (!calmTv) bk.pauseFlash = true
+        if (!calm) bk.pauseFlash = true
         wake()
     }
 
@@ -819,7 +828,7 @@ internal class PlayerScreenState(
         soundLevel = false
         calmPicked = null
         // DEB-10069 (FR-5 rule 1) — the calm panel always opens in Subtitles, never on the list used last; the row below is then the one that is on.
-        if (calmTv) pickerTab = CALM_LIST_SUBTITLES
+        if (calm) pickerTab = CALM_LIST_SUBTITLES
         val currentFlat = if (pickerTab == 0) shownAudioNow else shownSubNow
         pickerIdx = pickerGroups.indexOfFirst { g -> g.versions.any { it.flatIndex == currentFlat } }.coerceAtLeast(0)
     }
@@ -850,7 +859,7 @@ internal class PlayerScreenState(
         }
         if (pickerLevel == 0) pickerVersionIdx = 0
         choosePick()
-        if (calmTv) {
+        if (calm) {
             // DEB-10069 (FR-5 rule 4) — the tick moves to the row, the panel holds, then [calmHoldTimer] closes it with the focus on Audio & Subs.
             calmPicked = CalmPicked(pickerTab, pickerIdx, if (pickerLevel == 1) pickerVersionIdx else 0)
             calmHoldRevision++
@@ -1344,7 +1353,7 @@ internal class PlayerScreenState(
         // R350 (FR-R350-7) — the TV keeps its chrome while paused (and while scrubbing) too; the film going from
         // paused to playing re-arms the hide by any road (ChromeHideEffect keys on isPlaying as well as the wake).
         val hold = scrubbing || locked || !isPlaying
-        if (!pickerOpen && !nextUpVisible && !epRailOpen && !hold) hideChrome()
+        if (!pickerOpen && !nextUpVisible && !epRailOpen && !calmMoreOpen && !hold) hideChrome()
     }
 
     // R208 — auto-close the episode rail after inactivity. chromeRevision bumps on every D-pad input via wake(), so this
@@ -1549,6 +1558,7 @@ internal class PlayerScreenState(
             backLeavesAtEnd(player.isEnded) -> onBack()
             // DEB-5843 (FR-3) — Back from the ask leaves the player; it neither advances nor just hides the card.
             stillWatchingAsk -> leaveFromAsk()
+            calmMoreOpen -> calmMoreOpen = false   // DEB-10072 (FR-9) — Back out of ⋯ goes back to the picture, as out of a sheet
             // R295 (FR-R295-2) — a phone's sheet sits over the chrome it was opened from; Back out of it goes back to the
             // picture, not to the chrome (which cost a fourth Back to leave from the versions list). The TV keeps its focus on
             // Audio & Subs, as before.
@@ -1566,7 +1576,7 @@ internal class PlayerScreenState(
 
     /** The controls Left and Right walk: the shipped transport, or in the calm player the row of FR-2 (DEB-10068, FR-3 — ▶, Audio & Subs, Episodes, Next, Speakers). */
     private fun rowOrder(): List<PlFocus> =
-        if (calmTv) calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
+        if (calm) calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available, calmSurface ?: CalmSurface.TV)
         else transportOrder(resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available)
 
     fun dpadLeft() {
@@ -1583,10 +1593,10 @@ internal class PlayerScreenState(
             epRailOpen -> focusedEpIdx = (focusedEpIdx - 1).coerceAtLeast(0)
             // R195 §D — switching tab always resets to level 1, focused on whichever group currently contains the live
             // selection.
-            pickerOpen && calmTv -> calmPanelKey(CalmKey.LEFT)   // DEB-10069 (FR-5 rule 3)
+            pickerOpen && calm -> calmPanelKey(CalmKey.LEFT)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab == 2) 1 else 0)   // phase 314c — Picture sits right of Subtitles
             // DEB-10068 (FR-3) — in the calm player Left and Right on the bar are ◀◀ / ▶▶: 10 s / 30 s, previewed, landing by themselves.
-            focus == PlFocus.SEEK_BAR && calmTv -> mediaScrub(-SKIP_BACK_MS)
+            focus == PlFocus.SEEK_BAR && calm -> mediaScrub(-SKIP_BACK_MS)
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos - scrubStep()).coerceAtLeast(0L)
@@ -1610,9 +1620,9 @@ internal class PlayerScreenState(
         if (!revealOnly) when {
             nextUpVisible -> nuFocus = NuFocus.STAY
             epRailOpen -> episodes?.let { focusedEpIdx = (focusedEpIdx + 1).coerceAtMost(it.size - 1) }
-            pickerOpen && calmTv -> calmPanelKey(CalmKey.RIGHT)   // DEB-10069 (FR-5 rule 3)
+            pickerOpen && calm -> calmPanelKey(CalmKey.RIGHT)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (!soundLevel) pickerTapTab(if (pickerTab >= 1 && bk.videoVersions.size >= 2) 2 else 1)   // phase 314c
-            focus == PlFocus.SEEK_BAR && calmTv -> mediaScrub(SKIP_FWD_MS)   // DEB-10068 (FR-3)
+            focus == PlFocus.SEEK_BAR && calm -> mediaScrub(SKIP_FWD_MS)   // DEB-10068 (FR-3)
             focus == PlFocus.SEEK_BAR -> {
                 if (!scrubbing) { scrubbing = true; scrubPos = positionMs }
                 scrubPos = (scrubPos + scrubStep()).coerceAtMost(durationMs)
@@ -1637,7 +1647,7 @@ internal class PlayerScreenState(
         else if (!revealOnly) when {
             epRailOpen -> { epRailOpen = false; scheduleHide() }
             // R195 §D — Up/Down moves within whichever level is active.
-            pickerOpen && calmTv -> calmPanelKey(CalmKey.UP)   // DEB-10069 (FR-5 rule 3)
+            pickerOpen && calm -> calmPanelKey(CalmKey.UP)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (soundLevel) soundKey(TvKey.UP)
                           else if (pickerLevel == 1) { if (pickerVersionIdx > 0) pickerVersionIdx-- }
                           else { if (pickerIdx > 0) pickerIdx-- }
@@ -1656,7 +1666,7 @@ internal class PlayerScreenState(
         if (!revealOnly) when {
             nextUpVisible -> {}
             epRailOpen -> {}
-            pickerOpen && calmTv -> calmPanelKey(CalmKey.DOWN)   // DEB-10069 (FR-5 rule 3)
+            pickerOpen && calm -> calmPanelKey(CalmKey.DOWN)   // DEB-10069 (FR-5 rule 3)
             pickerOpen -> if (soundLevel) soundKey(TvKey.DOWN)
             else if (pickerLevel == 1) {
                 val vsize = pickerGroups.getOrNull(pickerIdx)?.versions?.size ?: 1
@@ -1768,6 +1778,18 @@ internal class PlayerScreenState(
             PlFocus.PIP       -> player.togglePictureInPicture()   // R376 (FR-R376-8)
             PlFocus.FULLSCREEN -> togglePlayerFullscreen()   // R376 (FR-R376-4b)
             else -> {}
+        }
+    }
+
+    /** DEB-10072 (FR-9) — a row of ⋯: the menu closes and the item does what the shipped rail's did (Episodes, Next, Lock) or what the TV's row did (picture in picture). */
+    fun calmMore(item: CalmMoreItem) {
+        calmMoreOpen = false
+        wake()
+        when (item) {
+            CalmMoreItem.EPISODES -> { epRailOpen = true; chromeVisible = true }
+            CalmMoreItem.NEXT -> advanceNext()
+            CalmMoreItem.LOCK -> { locked = true; tick(); hideChrome() }
+            CalmMoreItem.PIP -> player.togglePictureInPicture()
         }
     }
 

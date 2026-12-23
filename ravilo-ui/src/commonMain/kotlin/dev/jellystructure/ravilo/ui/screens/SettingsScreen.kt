@@ -1232,11 +1232,8 @@ private fun SettingsContent(
     val stillSwitchFR = remember { FocusRequester() }
     val stillCountFR = remember { FocusRequester() }
     val stillOn = config.stillWatchingEpisodes > 0
-    // DEB-10068 (DEB-9778 FR-1) — *New video player · Experimental*, the last row of Playback: device-local, drawn only where the new chrome exists.
-    val newPlayerShown = calmChromeAvailable(dev.jellystructure.ravilo.ui.theme.LocalHandset.current, dev.jellystructure.ravilo.ui.theme.LocalLayoutFamily.current)
+    // DEB-10068 (DEB-9778 FR-1) — *New video player · Experimental*, the last row of Playback: device-local. DEB-10072 — every client has the new chrome now.
     val newPlayerFR = remember { FocusRequester() }
-    val stillEntryFR = if (newPlayerShown) newPlayerFR else if (stillOn) stillCountFR else stillSwitchFR
-    val afterStillFR = if (newPlayerShown) newPlayerFR else null
     // DEB-4910 (FR-1) — TV only: the Home screen section sits between Playback and Account. The state is read once per composition
     // and again each time the screen comes back on (the viewer returns from Android's settings: FR-2 shows the true state).
     val hhController = HomeHook.controller.takeIf { HomeHook.sectionShows() }
@@ -1247,7 +1244,7 @@ private fun SettingsContent(
     val hhToggleFR = remember { FocusRequester() }
     val hhActionFR = remember { FocusRequester() }
     val hhHasAction = hhState == HomeHookState.On || hhState == HomeHookState.NeedsAndroidStep || hhState == HomeHookState.NeedsRestart
-    val aboveAccountFR = if (hhController == null) stillEntryFR else if (hhHasAction) hhActionFR else hhToggleFR
+    val aboveAccountFR = if (hhController == null) newPlayerFR else if (hhHasAction) hhActionFR else hhToggleFR
     val changePwFR = remember { FocusRequester() }
     val installFR = remember { FocusRequester() }
     val signInTvFR = remember { FocusRequester() }
@@ -1373,7 +1370,7 @@ private fun SettingsContent(
         focusRequester = stillSwitchFR,
         onToggle = { store.setStillWatchingAsk(!stillOn) },
         onUp = { autoplayFR.requestFocus() },
-        onDown = { (if (stillOn) stillCountFR else afterStillFR ?: belowStillFR).requestFocus() },
+        onDown = { (if (stillOn) stillCountFR else newPlayerFR).requestFocus() },
     )
     if (stillOn) {
         Spacer(Modifier.height(16.dp))
@@ -1385,26 +1382,24 @@ private fun SettingsContent(
             onSet = store::setStillWatchingCount,
             onCommit = store::commitStillWatching,
             onUp = { stillSwitchFR.requestFocus() },
-            onDown = { (afterStillFR ?: belowStillFR).requestFocus() },
+            onDown = { newPlayerFR.requestFocus() },
         )
         Spacer(Modifier.height(6.dp))
         Text(str("settings.still_watching_sub"), color = colors.textSecondary, fontSize = 13.sp)
     }
-    if (newPlayerShown) {
-        Spacer(Modifier.height(16.dp))
-        var calmOn by remember { mutableStateOf(NewVideoPlayer.setting.enabled) }
-        ToggleRow(
-            label = str("settings.new_player"),
-            badge = str("settings.new_player_badge"),
-            checked = calmOn,
-            focusRequester = newPlayerFR,
-            onToggle = { calmOn = !calmOn; NewVideoPlayer.setting.enabled = calmOn },   // FR-1 — takes effect at the next play
-            onUp = { (if (stillOn) stillCountFR else stillSwitchFR).requestFocus() },
-            onDown = { belowStillFR.requestFocus() },
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(str("settings.new_player_sub"), color = colors.textSecondary, fontSize = 13.sp)
-    }
+    Spacer(Modifier.height(16.dp))
+    var calmOn by remember { mutableStateOf(NewVideoPlayer.setting.enabled) }
+    ToggleRow(
+        label = str("settings.new_player"),
+        badge = str("settings.new_player_badge"),
+        checked = calmOn,
+        focusRequester = newPlayerFR,
+        onToggle = { calmOn = !calmOn; NewVideoPlayer.setting.enabled = calmOn },   // FR-1 — takes effect at the next play
+        onUp = { (if (stillOn) stillCountFR else stillSwitchFR).requestFocus() },
+        onDown = { belowStillFR.requestFocus() },
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(str("settings.new_player_sub"), color = colors.textSecondary, fontSize = 13.sp)
     // R322 (FR-R322-9, J6's lean) — Settings ▸ Listening: *Even out volume*, on by default. Wherever music plays
     // and the device is not a TV: the phone, and (R329) the Mac.
     if ((dev.jellystructure.ravilo.ui.theme.LocalHandset.current || !dev.jellystructure.ravilo.ui.isTvPlatform) && dev.jellystructure.ravilo.ui.music.MusicEngine.supported) {
@@ -1477,7 +1472,7 @@ private fun SettingsContent(
                 if (hhController.toggle() == HomeHookToggle.NeedsDisclosure) onHomeHookDisclosure()
                 hhTick++
             },
-            onUp = { stillEntryFR.requestFocus() },
+            onUp = { newPlayerFR.requestFocus() },
             onDown = { (if (hhHasAction) hhActionFR else belowAutoplayFR).requestFocus() },
         )
         Spacer(Modifier.height(6.dp))

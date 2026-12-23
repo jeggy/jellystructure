@@ -48,7 +48,7 @@ class PlayerCalmTracksPanelTest {
         )
         val langs = listOf("da", "en", "sv", "fi", "de", "fr", "es", "it", "nl", "no", "pl", "pt", "cs", "hu", "ro", "tr", "el", "ru", "uk", "ja")
         val subs = langs.mapIndexed { i, l -> PlayerSubtitleTrack(i, l, l) } + PlayerSubtitleTrack(langs.size, "English SDH", "en")
-        return PlayerScreenState(inputs, calm).also {
+        return PlayerScreenState(inputs, if (calm) CalmSurface.TV else null).also {
             it.audioTracks = listOf(PlayerAudioTrack(0, "Faroese", "fo"), PlayerAudioTrack(1, "English", "en"))
             it.subtitleTracks = subs
             it.selectedAudio = audioOn

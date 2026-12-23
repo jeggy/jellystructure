@@ -199,7 +199,7 @@ class PlayerCalmSlotTest {
             onBack = {}, onNavigateToEpisode = {}, startAtMs = null, sessionState = ready, serverBaseUrl = "http://127.0.0.1:1",
             handset = false, lang = "en", nothingFollows = false, haptics = NoHaptics, castLink = CastLinkState.NONE, film = FilmEnd(),
         )
-        return PlayerScreenState(inputs, calm).also {
+        return PlayerScreenState(inputs, if (calm) CalmSurface.TV else null).also {
             it.durationMs = 3_600_000L
             it.bk.skipSecs = skipSecs
             it.bk.skipIntroMode = SkipMode.PROMPT

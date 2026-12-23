@@ -276,6 +276,19 @@ scale and alpha animate. The two exceptions are the colour of a face taking focu
   (FR-6).
 - Audio & Subs is FR-5's panel. With a mouse, any list is chosen directly.
 
+- **Amendment 2026-12-23 (DEB-10072, piece 5)** — what the build settled where the frames and the text above are silent:
+  - **The surface is read once, with the setting.** The phone's player (`handset`), the TV, and every other window — Ravilo Web, the Mac and Linux at any
+    width — are the three surfaces. The Settings row shows on all of them.
+  - **Upright is today's player, mid-play too.** A play that opened the calm phone chrome draws the shipped one while the phone is held upright and the calm
+    one again when it is turned sideways; nothing that plays changes either way.
+  - **No focus on a pointer.** The phone's touch and the desktop's mouse draw no white face (FR-4, R298): the control the mouse is over is a lifted grey fill.
+    The phone's Skip Intro and card buttons are the same lifted grey for the one the card would press, and on the desktop too a click presses them.
+  - **The volume is the film's own level**, the one a dashboard's volume command moves (`RemoteControl.videoVolume`), so the two never disagree; the speaker beside
+    the slider mutes and restores the level it had. The Mac and Linux have no picture in picture, so the desktop row draws none there.
+  - **Esc is Back.** On the desktop and the web it hides the chrome while paused (so the page never arrives for that pause, FR-6) and any key or the mouse brings
+    it back with a new wait; it is the shipped rule, unchanged.
+  - **⋯ closes like a sheet:** Back or a tap outside it closes it, it holds the chrome up while it is open, and a row closes it and does its work.
+
 ### FR-11 — Words and names
 
 New keys, drafted in all three languages. A native speaker checks the da and fo drafts before the setting leaves

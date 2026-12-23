@@ -497,8 +497,10 @@ fun PlayerScreen(
         // position over, stops local playback and swaps straight to the remote.
         castLink = castController?.sender?.link?.collectAsState()?.value ?: CastLinkState.NONE,
     )
-    val calm = rememberCalmTv(inputs.handset)   // DEB-10068 (FR-1) — the setting, read once at the start of the play
-    val s = remember { PlayerScreenState(inputs, calm) }
+    val calmSurface = rememberCalmSurface(inputs.handset)   // DEB-10068 (FR-1) — the setting, read once at the start of the play
+    val portraitNow = LocalPortrait.current
+    val s = remember { PlayerScreenState(inputs, calmSurface).also { it.upright = portraitNow } }
+    LaunchedEffect(portraitNow) { s.upright = portraitNow }   // DEB-10072 (FR-9) — a phone held upright plays as today
     s.inputs = inputs
     s.handsetControls = if (inputs.handset) rememberHandsetPlayerControls() else null
     PlayerScreenEffects(s)
@@ -741,7 +743,7 @@ private fun BoxScope.PlayerStatusLayer(s: PlayerScreenState) = with(s) {
         displayedBufferMoment == PlBufferMoment.STALL && bk.stallDeepened -> 0.55f
         displayedBufferMoment == PlBufferMoment.STALL                 -> 0.38f
         // DEB-10070 (DEB-9778 FR-6) — the paused page lifts the dim so the picture can be read; a panel over it brings some back.
-        calmTv && calmPage && chromeVisible && !isPlaying -> if (pickerOpen) RaviloMotion.CALM_PAGE_PANEL_DIM else RaviloMotion.CALM_PAGE_DIM
+        calm && calmPage && chromeVisible && !isPlaying -> if (pickerOpen) RaviloMotion.CALM_PAGE_PANEL_DIM else RaviloMotion.CALM_PAGE_DIM
         chromeVisible && !isPlaying -> 0.50f
         chromeVisible               -> 0.34f
         else                        -> 0f
@@ -750,12 +752,12 @@ private fun BoxScope.PlayerStatusLayer(s: PlayerScreenState) = with(s) {
     val reduced = LocalReducedMotion.current
     val dimAnimated by animateFloatAsState(
         dimAlpha,
-        if (!calmTv || reduced) snap() else tween(
+        if (!calm || reduced) snap() else tween(
             when { dimAlpha == 0f -> RaviloMotion.CHROME_FADE_OUT_MS; calmPage -> RaviloMotion.CALM_PAGE_MS; else -> RaviloMotion.CALM_PAUSE_MS },
             easing = if (calmPage) RaviloMotion.EASE_JOURNEY else RaviloMotion.EASE),
         label = "calmDim",
     )
-    val dimShown = if (calmTv) dimAnimated else dimAlpha   // the shipped player's dim is drawn the frame it changes, as before
+    val dimShown = if (calm) dimAnimated else dimAlpha   // the shipped player's dim is drawn the frame it changes, as before
     if (dimShown > 0f) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimShown)))
     }
@@ -765,7 +767,7 @@ private fun BoxScope.PlayerStatusLayer(s: PlayerScreenState) = with(s) {
     // before a session is ready.
     if (handset) {
         HandsetGestureLayer(
-            enabled = !locked && !pickerOpen && !epRailOpen && !nextUpVisible && sessionState is PlayerSessionState.Ready,
+            enabled = !locked && !pickerOpen && !epRailOpen && !nextUpVisible && !calmMoreOpen && sessionState is PlayerSessionState.Ready,
             brightness = handsetControls?.brightness, setBrightness = handsetControls?.setBrightness,
             volume = handsetControls?.volume, setVolume = handsetControls?.setVolume,
             fill = fillMode,
@@ -906,11 +908,12 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
             errorCard = sessionState is PlayerSessionState.Error),
         // DEB-10068 (FR-8) — the calm chrome's parts arrive on their own (the bar, the row 40 ms later, the logo 80 ms later), so the host adds no fade
         // to the arrival; its leaving is the same 200 ms fade, and under reduced motion both are cuts.
-        enter = if (calmTv) EnterTransition.None else fadeIn(tween(RaviloMotion.CHROME_FADE_IN_MS)),
-        exit = if (calmTv && LocalReducedMotion.current) ExitTransition.None else fadeOut(tween(RaviloMotion.CHROME_FADE_OUT_MS)),
+        enter = if (calm) EnterTransition.None else fadeIn(tween(RaviloMotion.CHROME_FADE_IN_MS)),
+        exit = if (calm && LocalReducedMotion.current) ExitTransition.None else fadeOut(tween(RaviloMotion.CHROME_FADE_OUT_MS)),
     ) {
         // R244 (FR-R244-1) — the handset gets its own chrome (its own composable, its own file); the TV layout is untouched.
-        if (handset) PlayerHandsetChromeHost(s) else if (calmTv) PlayerCalmTvChromeHost(s) else PlayerTvChromeHost(s)
+        // DEB-10072 (DEB-9778 FR-9, FR-10) — with the setting on, the calm chrome is every surface's; a phone held upright keeps the shipped one.
+        if (calm) PlayerCalmChromeHost(s) else if (handset) PlayerHandsetChromeHost(s) else PlayerTvChromeHost(s)
     }
 
     // ── Skip Intro pill (R182, FR-RV-SKIP1-1) ─────────────────────────────
@@ -918,9 +921,10 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
     // bar/controls — those two never show at once in practice anyway (intro is at the episode's start, the transport padding
     // here is what matters).
     // DEB-10071 (DEB-9778 FR-7) — the calm player draws it in the slot, on its own tight shade; when it appears is the same `skipIntroPillVisible`.
-    if (calmTv) CalmSkipIntroSlot(
+    if (calm) CalmSkipIntroSlot(
         visible = skipIntroPillVisible, countdown = bk.skipIntroCountdownSecs, totalSecs = bk.skipSecs,
         focused = focus == PlFocus.SKIP_INTRO, showRing = skipIntroShowsRing(bk.skipIntroMode),
+        surface = calmSurface ?: CalmSurface.TV, onTap = { skipIntro() },   // DEB-10072 — a touch and a click press it; the TV's OK is the key
     ) else AnimatedVisibility(
         visible = skipIntroPillVisible,
         enter = fadeIn(tween(200)),
@@ -939,6 +943,7 @@ private fun BoxScope.PlayerChromeLayer(s: PlayerScreenState) = with(s) {
             showRing = skipIntroShowsRing(bk.skipIntroMode),   // R363 (FR-R363-5)
         )
     }
+    if (calm && handset) CalmMoreMenuLayer(calmMoreOpen, calmMoreItems(episodes != null, resolvedNextEpisodeId != null, player.pictureInPictureAvailable()), onPick = { calmMore(it) }, onDismiss = { calmMoreOpen = false; wake() })   // DEB-10072 (FR-9)
 }
 
 @Composable
@@ -999,11 +1004,14 @@ private fun PlayerScreenState.rememberScrubSheets(): ScrubPreviewSheets<ImageBit
     return sheets
 }
 
-/** DEB-10068 (DEB-9778 FR-2) — the calm TV chrome over the same state; the shipped [PlayerChrome] is not touched. */
+/** DEB-10068 (DEB-9778 FR-2), DEB-10072 (FR-9, FR-10) — the calm chrome over the same state, on the surface the play opened it on; the shipped [PlayerChrome] and [HandsetPlayerChrome] are not touched. */
 @Composable
-private fun PlayerCalmTvChromeHost(s: PlayerScreenState) = with(s) {
+private fun PlayerCalmChromeHost(s: PlayerScreenState) = with(s) {
+    val surface = calmSurface ?: CalmSurface.TV
     val sheets = rememberScrubSheets()
     val entry = episodes?.getOrNull(currentEpIndex)
+    val castController = LocalCast.current
+    val volume = rememberCalmVolume()
     PlayerCalmChrome(
         colors = RaviloTheme.colors, itemTitle = itemTitle,
         episodeLine = calmEpisodeLine(episodes != null, entry?.kicker, itemKicker, itemTitle, inputs.film.year),
@@ -1011,10 +1019,14 @@ private fun PlayerCalmTvChromeHost(s: PlayerScreenState) = with(s) {
         positionMs = positionMs, durationMs = durationMs, bufferedMs = bufferedMs,
         scrubbing = scrubbing, scrubPos = scrubPos, scrubPreview = sheets?.let { h -> { ms -> h.frameAt(ms) } },
         isPlaying = isPlaying, focus = focus,
-        row = calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available),
-        stallActive = stallActive,
+        items = calmRowItems(surface, episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available),
+        stallActive = stallActive, surface = surface,
         focusHidden = nextUpVisible,   // DEB-10071 (DEB-9778 FR-7) — while the card holds the keys the row under it shows no focus
         paused = !isPlaying, page = calmPage, synopsis = calmSynopsis, pageNext = calmPageNext,   // DEB-10070 (DEB-9778 FR-6)
+        // FR-9 — *Play on a TV*, when there is something to cast to (R360): the shipped phone's button, in the new strip.
+        castSlot = if (surface == CalmSurface.PHONE && castController != null) ({ CastButton(playContext = dev.jellystructure.ravilo.ui.components.ScreenPlayContext(itemId, positionMs)) }) else null,
+        volume = volume.level, muted = volume.muted, onVolume = { volume.set(it); wake() }, onMute = { volume.toggleMute(); wake() },   // FR-10
+        onMore = { wake(); calmMoreOpen = true },   // FR-9
         onControlClick = { clicked -> controlClicked(clicked) },
         onControlHover = { hovered -> focus = hovered },
         onSeekStart = { ms -> beginScrubAt(ms) }, onSeekDrag = { ms -> scrubPos = ms }, onSeekEnd = { commitScrub() },
@@ -1070,7 +1082,7 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
     // still can't diverge in behaviour. No ripple — a screen-spanning tap target shouldn't show one.
     // R244 (FR-R244-10) — on a handset the SAME picker renders inside a bottom sheet, gaining only the Subtitle size row (one
     // component, two destinations — R245's remote opens this too).
-    if (handset) HandsetSheet(visible = pickerOpen, onDismiss = { pickerBack() }) {
+    if (handset && !calm) HandsetSheet(visible = pickerOpen, onDismiss = { pickerBack() }) {
         TrackPicker(
             colors           = colors,
             pickerTab        = pickerTab,
@@ -1092,7 +1104,7 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
             }) else null,
         )
     }
-    if (!handset) AnimatedVisibility(visible = pickerOpen, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+    if (!handset || calm) AnimatedVisibility(visible = pickerOpen, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1104,8 +1116,8 @@ private fun BoxScope.PlayerPickerLayer(s: PlayerScreenState) = with(s) {
         )
     }
     // DEB-10069 (DEB-9778 FR-5, FR-8) — the calm player's panel: the lists side by side, fading in rising 12 dp (200 ms) and out (160 ms); a cut under reduced motion.
-    if (!handset && calmTv) CalmTrackPanelLayer(s)
-    if (!handset && !calmTv) AnimatedVisibility(
+    if (calm) CalmTrackPanelLayer(s)
+    if (!handset && !calm) AnimatedVisibility(
         visible = pickerOpen,
         enter = fadeIn(tween(200)),
         exit = fadeOut(tween(200)),
@@ -1149,6 +1161,7 @@ internal fun subtitleSizeRowShown(pickerTab: Int, pickerLevel: Int, handset: Boo
 /** DEB-10069 (FR-5) — [CalmTrackPanel] over [PlayerScreenState]'s picker state, in its own function so [PlayerPickerLayer] does not grow (R258). */
 @Composable
 private fun BoxScope.CalmTrackPanelLayer(s: PlayerScreenState) = with(s) {
+    val surface = calmSurface ?: CalmSurface.TV
     val colors = RaviloTheme.colors
     val reduced = LocalReducedMotion.current
     val risePx = with(LocalDensity.current) { RaviloMotion.CALM_RISE_DP.dp.roundToPx() }
@@ -1160,10 +1173,10 @@ private fun BoxScope.CalmTrackPanelLayer(s: PlayerScreenState) = with(s) {
         enter = if (reduced) EnterTransition.None else fadeIn(tween(RaviloMotion.CALM_PANEL_IN_MS, easing = RaviloMotion.EASE)) +
             slideInVertically(tween(RaviloMotion.CALM_PANEL_IN_MS, easing = RaviloMotion.EASE)) { risePx },
         exit = if (reduced) ExitTransition.None else fadeOut(tween(RaviloMotion.CALM_PANEL_OUT_MS, easing = RaviloMotion.EASE)),
-        modifier = Modifier.align(Alignment.BottomEnd),
+        modifier = Modifier.align(if (surface == CalmSurface.PHONE) Alignment.CenterEnd else Alignment.BottomEnd),
     ) {
         CalmTrackPanel(
-            colors = colors, lit = pickerTab, row = pickerIdx, level = pickerLevel, versionRow = pickerVersionIdx,
+            surface = surface, colors = colors, lit = pickerTab, row = pickerIdx, level = pickerLevel, versionRow = pickerVersionIdx,
             audioGroups = audioGroups, subGroups = subGroupsWithOff, pictureGroups = pictureGroups,
             selectedAudio = shownAudioNow, selectedSub = shownSubNow, selectedPicture = bk.videoVersions.indexOfFirst { it.current },
             picked = calmPicked, tail = audioTail(), soundRow = soundRow, nightRow = nightRow,
@@ -1195,12 +1208,15 @@ private fun BoxScope.PlayerCardLayer(s: PlayerScreenState) = with(s) {
         // Bug fix: the card's thumbnail was always an empty placeholder box — `episodes` (the same grouped list
         // `currentEpIndex` indexes into) already carries each entry's still(s), so the next episode's is one lookup away
         // rather than needing new plumbing end-to-end. DEB-10071 (FR-7) — the calm card draws the picture of the episode it names instead.
-        nextEpStillUrls = if (calmTv) calmCardStills(creditsCardMode, episodes, resolvedNextEpisodeId)
+        nextEpStillUrls = if (calm) calmCardStills(creditsCardMode, episodes, resolvedNextEpisodeId)
                           else episodes?.getOrNull(currentEpIndex + 1)?.stillUrls ?: emptyList(),
         countdown       = countdown,
         totalSecs       = bk.skipSecs,
     )
-    if (calmTv) CalmNextUpSlot(visible = nextUpVisible, face = cardFace, nuFocus = nuFocus, shuffled = LocalShuffledNextUp.current)
+    if (calm) CalmNextUpSlot(
+        visible = nextUpVisible, face = cardFace, nuFocus = nuFocus, shuffled = LocalShuffledNextUp.current,
+        surface = calmSurface ?: CalmSurface.TV, onPrimaryTap = { creditsPrimary() }, onStayTap = { creditsSecondary() },
+    )
     else NextUpCardSlot(
         visible = nextUpVisible,
         face = cardFace,
@@ -1763,7 +1779,7 @@ private fun TrackButton(label: String, focused: Boolean, onClick: () -> Unit = {
 /** DEB-10045 (FR-12) — how far play/pause is drawn past its 44 dp rest size on each side when it has focus (50 dp, DEB-2204 FR-2). */
 private val TV_FOCUSED_GROWTH = 3.dp
 
-private val MAC_LIGHTS_PAD = if (dev.jellystructure.ravilo.ui.isMacPlatform) 44.dp else 0.dp
+internal val MAC_LIGHTS_PAD = if (dev.jellystructure.ravilo.ui.isMacPlatform) 44.dp else 0.dp
 
 /** DEB-9892 (DEB-9828 FR-12) — the Skip Intro pill's place: on a TV 48 dp in, and 11 dp higher with the band that grew by as much. */
 private fun skipIntroPillEdge(tv: Boolean): Modifier =

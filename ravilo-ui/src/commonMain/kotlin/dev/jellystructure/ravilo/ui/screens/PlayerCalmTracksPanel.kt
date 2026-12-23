@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +50,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.jellystructure.ravilo.ui.components.CheckGlyph
@@ -92,12 +99,17 @@ internal fun CalmTrackPanel(
     onTapBack: () -> Unit,
     onTapSound: (Int) -> Unit,
     onTapNight: () -> Unit,
+    surface: CalmSurface = CalmSurface.TV,
 ) {
     val three = pictureGroups.isNotEmpty()
+    val pm = calmPanelMetrics(surface)
+    CompositionLocalProvider(LocalCalmPanelMetrics provides pm) {
     Box(
         Modifier
-            .padding(end = CALM_PANEL_GUTTER, bottom = CALM_PANEL_BOTTOM)
-            .width(if (three) CALM_PANEL_WIDTH_THREE else CALM_PANEL_WIDTH)
+            .padding(end = pm.gutter, bottom = pm.bottom, top = pm.top)
+            .then(if (surface == CalmSurface.PHONE) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
+            .width(if (three) pm.widthThree else pm.width)
+            .then(if (surface == CalmSurface.PHONE) Modifier.fillMaxHeight() else Modifier)
             .clip(RoundedCornerShape(12.dp))
             .background(CalmPanelPlate)
             .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
@@ -141,14 +153,29 @@ internal fun CalmTrackPanel(
             }
         }
     }
+    }
 }
 
-// The panel stands bottom right, inside the gutter and above the row (tv-07); two lists cover about 14 % of the screen, three 18 %.
-private val CALM_PANEL_GUTTER = 48.dp
-private val CALM_PANEL_BOTTOM = 122.dp
-private val CALM_PANEL_WIDTH = 430.dp
-private val CALM_PANEL_WIDTH_THREE = 559.dp
-private val CALM_ROW_HEIGHT = 34.dp
+/**
+ * The panel stands bottom right on the TV, inside the gutter and above the row (tv-07): two lists cover about 14 % of the screen, three 18 %.
+ * DEB-10072 — on the desktop it stands above the bar (desktop-04), and on the phone it is a sheet down the right edge (phone-04, 560 × 392 dp), with
+ * the phone's floors (rows 48 dp, text 13 sp) and the desktop's (rows 50 px). Every size in this file reads the one [CalmPanelMetrics].
+ */
+internal class CalmPanelMetrics(
+    val gutter: Dp, val bottom: Dp, val top: Dp, val width: Dp, val widthThree: Dp,
+    val row: Dp, val versionRow: Dp, val tailRow: Dp, val text: TextUnit, val small: TextUnit,
+)
+
+internal fun calmPanelMetrics(surface: CalmSurface): CalmPanelMetrics = when (surface) {
+    CalmSurface.TV -> CalmPanelMetrics(48.dp, 122.dp, 0.dp, 430.dp, 559.dp, 34.dp, 49.dp, 41.dp, 12.sp, 10.sp)
+    CalmSurface.PHONE -> CalmPanelMetrics(10.dp, 10.dp, 10.dp, 560.dp, 620.dp, 48.dp, 56.dp, 48.dp, 14.sp, 13.sp)
+    CalmSurface.DESKTOP -> CalmPanelMetrics(40.dp, 153.dp, 0.dp, 600.dp, 780.dp, 50.dp, 58.dp, 50.dp, 14.sp, 13.sp)
+}
+
+internal val LocalCalmPanelMetrics = compositionLocalOf { calmPanelMetrics(CalmSurface.TV) }
+
+@Composable private fun calmText(): TextUnit = LocalCalmPanelMetrics.current.text
+@Composable private fun calmSmall(): TextUnit = LocalCalmPanelMetrics.current.small
 private val CalmPanelPlate = Color(0xF50E111B)
 internal const val CALM_TRACKS_TAG = "player-calm-tracks"
 internal fun calmListTag(list: Int, row: Int) = "player-calm-list-$list-row-$row"
@@ -172,7 +199,7 @@ private fun CalmHeading(text: String, lit: Boolean) {
     val line by animateFloatAsState(if (lit) 1f else 0f, calmSpec(reduced, RaviloMotion.CALM_LIST_MS), label = "calmHeadLine")
     val accent = dev.jellystructure.ravilo.ui.theme.RaviloTheme.colors.accent
     Column(Modifier.padding(start = 4.dp, bottom = 3.dp)) {
-        Text(text, color = Color.White.copy(alpha = ink), fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk, maxLines = 1)
+        Text(text, color = Color.White.copy(alpha = ink), fontSize = calmText(), fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk, maxLines = 1)
         Spacer(Modifier.height(5.dp))
         Box(Modifier.size(width = 23.dp, height = 2.dp).graphicsLayer { alpha = line; scaleX = 0.4f + 0.6f * line; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }.clip(RoundedCornerShape(1.dp)).background(accent))
     }
@@ -245,7 +272,7 @@ private fun Modifier.alpha(a: Float): Modifier = if (a >= 1f) this else this.gra
 /** A row's face: the white face with a dark label when the focus is on it, a quiet lift when it is the one that is on, nothing at rest. One 150 ms fade. */
 @Composable
 private fun CalmRowFace(
-    focused: Boolean, selected: Boolean, modifier: Modifier, onTap: () -> Unit, minHeight: androidx.compose.ui.unit.Dp = CALM_ROW_HEIGHT,
+    focused: Boolean, selected: Boolean, modifier: Modifier, onTap: () -> Unit, minHeight: androidx.compose.ui.unit.Dp = LocalCalmPanelMetrics.current.row,
     content: @Composable RowScope.(ink: Color) -> Unit,
 ) {
     val reduced = LocalReducedMotion.current
@@ -282,7 +309,7 @@ private fun CalmTick(selected: Boolean, ink: Color) {
 @Composable
 private fun CalmChip(text: String, ink: Color) {
     Box(Modifier.clip(RoundedCornerShape(4.dp)).background(ink.copy(alpha = 0.08f)).border(1.dp, ink.copy(alpha = 0.22f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-        Text(text, color = ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = ink, fontSize = calmSmall(), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -299,7 +326,7 @@ private fun CalmTrackRow(
         CalmTick(selected, ink)
         Spacer(Modifier.width(7.dp))
         if (picture) {
-            Text(group.sampleTitle.orEmpty(), color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(group.sampleTitle.orEmpty(), color = ink, fontSize = calmText(), fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis)
             return@CalmRowFace
         }
         PickerGlyphBox(group.language, group.isOff, group.isUnnamed, isSubtitle, boxSize = DpSize(22.dp, 16.dp))
@@ -314,11 +341,11 @@ private fun CalmTrackRow(
         val badges = if (group.isOff) emptyList() else languageRowBadges(group, selectedFlat)
         CalmLabelRow(
             Modifier.weight(1f),
-            name = { Text(name, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            code = code?.let { c -> { Text(c, color = ink.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1) } },
+            name = { Text(name, color = ink, fontSize = calmText(), fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            code = code?.let { c -> { Text(c, color = ink.copy(alpha = 0.8f), fontSize = calmSmall(), maxLines = 1) } },
             chips = badges.map { b -> { CalmChip(b, ink) } },
             tail = if (single) null else ({
-                Text(t("player.versions_count", lang, mapOf("n" to group.versions.size.toString())), color = ink.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1)
+                Text(t("player.versions_count", lang, mapOf("n" to group.versions.size.toString())), color = ink.copy(alpha = 0.8f), fontSize = calmSmall(), maxLines = 1)
                 Spacer(Modifier.width(2.dp))
                 DeskIcon(DeskIcon.FORWARD, ink.copy(alpha = 0.8f), 10.dp)
             }),
@@ -381,15 +408,15 @@ internal fun CalmLabelRow(
 @Composable
 private fun CalmVersionsHeader(group: PickerLanguage, lang: String) {
     Row(Modifier.padding(start = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("‹", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("‹", color = Color.White, fontSize = calmText(), fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(5.dp))
         if (!group.isUnnamed) flagFor(group.language)?.let {
             Image(painterResource(it), null, Modifier.size(width = 16.dp, height = 11.dp).clip(RoundedCornerShape(2.dp)))
             Spacer(Modifier.width(5.dp))
         }
-        Text(if (group.isUnnamed) str("player.unnamed") else groupDisplayName(group, lang), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk, maxLines = 1)
+        Text(if (group.isUnnamed) str("player.unnamed") else groupDisplayName(group, lang), color = Color.White, fontSize = calmText(), fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk, maxLines = 1)
         Spacer(Modifier.width(6.dp))
-        Text(t("player.versions_count", lang, mapOf("n" to group.versions.size.toString())), color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1)
+        Text(t("player.versions_count", lang, mapOf("n" to group.versions.size.toString())), color = Color.White.copy(alpha = 0.8f), fontSize = calmSmall(), maxLines = 1)
     }
 }
 
@@ -403,15 +430,15 @@ private fun CalmVersionRow(group: PickerLanguage, version: PickerVersion, select
         version.region?.name?.takeIf { version.kind == VariantKind.PLAIN || version.region.flag != null },
         if (selected) t("player.now_showing", lang).takeIf { group.isUnnamed || ambiguous } else null,
     )
-    CalmRowFace(focused, selected, Modifier.padding(vertical = 0.dp), onTap, minHeight = 49.dp) { ink ->
+    CalmRowFace(focused, selected, Modifier.padding(vertical = 0.dp), onTap, minHeight = LocalCalmPanelMetrics.current.versionRow) { ink ->
         CalmTick(selected, ink)
         Spacer(Modifier.width(7.dp))
         Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(name, color = ink, fontSize = calmText(), fontWeight = FontWeight.SemiBold, fontFamily = SpaceGrotesk, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 badges.forEach { Spacer(Modifier.width(5.dp)); CalmChip(it, ink) }
             }
-            Text(versionSentence(version, group.isUnnamed, lang), color = ink.copy(alpha = 0.8f), fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(versionSentence(version, group.isUnnamed, lang), color = ink.copy(alpha = 0.8f), fontSize = calmSmall(), modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -428,19 +455,19 @@ private fun CalmTailRowView(
     }
     when (row) {
         AudioTailRow.NIGHT_SOUND -> nightRow?.let {
-            CalmRowFace(rowFocused, false, Modifier.testTag("tv-night-sound"), onTapNight, minHeight = 41.dp) { ink ->
+            CalmRowFace(rowFocused, false, Modifier.testTag("tv-night-sound"), onTapNight, minHeight = LocalCalmPanelMetrics.current.tailRow) { ink ->
                 Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Text(str("sound.night"), color = ink.copy(alpha = 0.8f), fontSize = 12.sp, fontFamily = Sora, maxLines = 1)
-                    Text(str(it.hintKey), color = ink.copy(alpha = 0.8f), fontSize = 10.sp, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(str("sound.night"), color = ink.copy(alpha = 0.8f), fontSize = calmText(), fontFamily = Sora, maxLines = 1)
+                    Text(str(it.hintKey), color = ink.copy(alpha = 0.8f), fontSize = calmSmall(), fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(str(nightSoundValueKey(it.on)), color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1)
+                Text(str(nightSoundValueKey(it.on)), color = ink, fontSize = calmText(), fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1)
             }
         }
         AudioTailRow.SOUND_PLAYS_ON -> soundRow?.let {
-            CalmRowFace(rowFocused, false, Modifier, onTapSound, minHeight = 41.dp) { ink ->
+            CalmRowFace(rowFocused, false, Modifier, onTapSound, minHeight = LocalCalmPanelMetrics.current.tailRow) { ink ->
                 Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Text(str("sound.plays_on"), color = ink.copy(alpha = 0.8f), fontSize = 12.sp, fontFamily = Sora, maxLines = 1)
-                    Text(it.place, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(str("sound.plays_on"), color = ink.copy(alpha = 0.8f), fontSize = calmText(), fontFamily = Sora, maxLines = 1)
+                    Text(it.place, color = ink, fontSize = calmText(), fontWeight = FontWeight.SemiBold, fontFamily = Sora, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 DeskIcon(DeskIcon.FORWARD, ink.copy(alpha = 0.7f), 12.dp)
             }

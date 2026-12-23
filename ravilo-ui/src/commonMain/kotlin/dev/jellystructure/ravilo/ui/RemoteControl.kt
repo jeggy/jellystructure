@@ -110,6 +110,20 @@ object RemoteControl {
         _volumeChanged.tryEmit(RemoteTarget.MUSIC)
     }
 
+    /** DEB-10072 (DEB-9778 FR-10) — the desktop player's own volume slider moved: the level is the viewer's and the film is audible again, and the report carries it as a dashboard's command does. */
+    fun videoLevelSet(level: Float) {
+        videoVolume.sync(level, false)
+        video?.setVolume(videoVolume.level, false)
+        _volumeChanged.tryEmit(RemoteTarget.VIDEO)
+    }
+
+    /** DEB-10072 (FR-10) — the speaker beside the slider: mute, or sound again at the level it had. */
+    fun videoMuteSet(muted: Boolean) {
+        videoVolume.sync(null, muted)
+        video?.setVolume(videoVolume.level, muted)
+        _volumeChanged.tryEmit(RemoteTarget.VIDEO)
+    }
+
     /** The film player is open; returns its detach. A level set earlier from the dashboard applies at once. */
     fun attachVideo(player: RemotePlayer): () -> Unit {
         video = player

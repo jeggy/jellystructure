@@ -20,7 +20,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -47,6 +52,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -86,6 +92,19 @@ private val CALM_SLOT_GAP = 21.dp
  * brings the controls up, and must not cover the row they come up in.
  */
 internal val CALM_SLOT_BOTTOM: Dp = RaviloDimens.tvSafeV + CALM_PLAY_SIZE + CALM_ROW_GAP + CALM_TIMES_HEIGHT + CALM_BAR_BAND / 2 + CALM_SLOT_GAP
+
+/** DEB-10072 — the same line on every surface: the chrome's own foot (its bottom edge and the row's height), then the bar's line and one gap over it. The TV's is [CALM_SLOT_BOTTOM]. */
+internal fun calmSlotBottom(surface: CalmSurface): Dp {
+    val m = calmMetrics(surface)
+    return m.padBottom + m.play + CALM_ROW_GAP + CALM_TIMES_HEIGHT + CALM_BAR_BAND / 2 + CALM_SLOT_GAP
+}
+
+/** DEB-10072 — the slot's place: bottom right, one gap above the bar; on the phone inside the notch and the gesture bar. */
+@Composable
+private fun BoxScope.calmSlotModifier(surface: CalmSurface): Modifier =
+    Modifier.align(Alignment.BottomEnd)
+        .then(if (surface == CalmSurface.PHONE) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
+        .padding(end = calmMetrics(surface).padH + CALM_SLOT_EDGE, bottom = calmSlotBottom(surface))
 
 internal const val CALM_SKIP_INTRO_TAG = "calm-skip-intro"
 internal const val CALM_NEXT_UP_PICTURE_TAG = "calm-next-up-picture"
@@ -147,7 +166,10 @@ internal fun calmCardNextLine(label: String?, title: String?): String? =
  * [visible] is the shipped player's own `skipIntroPillVisible`.
  */
 @Composable
-internal fun BoxScope.CalmSkipIntroSlot(visible: Boolean, countdown: Int, totalSecs: Int, focused: Boolean, showRing: Boolean) {
+internal fun BoxScope.CalmSkipIntroSlot(
+    visible: Boolean, countdown: Int, totalSecs: Int, focused: Boolean, showRing: Boolean,
+    surface: CalmSurface = CalmSurface.TV, onTap: (() -> Unit)? = null,
+) {
     val reduced = LocalReducedMotion.current
     val risePx = with(LocalDensity.current) { RaviloMotion.CALM_RISE_DP.dp.roundToPx() }
     AnimatedVisibility(
@@ -155,9 +177,9 @@ internal fun BoxScope.CalmSkipIntroSlot(visible: Boolean, countdown: Int, totalS
         enter = if (reduced) EnterTransition.None else fadeIn(tween(RaviloMotion.CALM_SKIP_IN_MS, easing = RaviloMotion.EASE)) +
             slideInVertically(tween(RaviloMotion.CALM_SKIP_IN_MS, easing = RaviloMotion.EASE)) { risePx },
         exit = if (reduced) ExitTransition.None else fadeOut(tween(RaviloMotion.CALM_SKIP_OUT_MS, easing = RaviloMotion.EASE)),
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = RaviloDimens.screenPadH + CALM_SLOT_EDGE, bottom = CALM_SLOT_BOTTOM),
+        modifier = calmSlotModifier(surface),
     ) {
-        CalmSkipIntro(countdown, totalSecs, focused, showRing)
+        CalmSkipIntro(countdown, totalSecs, focused, showRing, surface, onTap)
     }
 }
 
@@ -166,22 +188,24 @@ internal fun BoxScope.CalmSkipIntroSlot(visible: Boolean, countdown: Int, totalS
  * shows only where the viewer's setting skips by itself ([showRing]); where it asks there is none, and a skip glyph stands there instead.
  */
 @Composable
-internal fun CalmSkipIntro(countdown: Int, totalSecs: Int, focused: Boolean, showRing: Boolean) {
+internal fun CalmSkipIntro(countdown: Int, totalSecs: Int, focused: Boolean, showRing: Boolean, surface: CalmSurface = CalmSurface.TV, onTap: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(8.dp)
+    val touch = surface != CalmSurface.TV   // a touch screen has no focus to show, and a mouse's click is its press (R298)
     Row(
         Modifier
             .testTag(CALM_SKIP_INTRO_TAG)
             .calmTightShade(8.dp)
-            .calmFocusScale(focused)
+            .calmFocusScale(focused && !touch)
             .clip(shape)
             .background(CalmSlotGround)
-            .calmFace(focused, CalmSkipRest)
-            .height(36.dp)
+            .calmFace(focused, CalmSkipRest, touch)
+            .then(if (onTap != null && touch) Modifier.pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) } else Modifier)
+            .heightIn(min = if (surface == CalmSurface.PHONE) 48.dp else 36.dp)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val ink by animateColorAsState(if (focused) CalmFaceInk else Color.White, calmSpec(LocalReducedMotion.current, RaviloMotion.CALM_FOCUS_MS), label = "calmSkipInk")
+        val ink by animateColorAsState(if (focused && !touch) CalmFaceInk else Color.White, calmSpec(LocalReducedMotion.current, RaviloMotion.CALM_FOCUS_MS), label = "calmSkipInk")
         if (showRing) {
             Box(Modifier.testTag(SKIP_INTRO_RING_TAG).size(18.dp), contentAlignment = Alignment.Center) {
                 CalmCountdownRing(countdown, totalSecs, 18.dp, 1.8.dp, ink)
@@ -202,7 +226,10 @@ internal fun CalmSkipIntro(countdown: Int, totalSecs: Int, focused: Boolean, sho
  * leaves, because the player's own inputs have moved on by then (DEB-10046).
  */
 @Composable
-internal fun BoxScope.CalmNextUpSlot(visible: Boolean, face: NextUpFace, nuFocus: NuFocus, shuffled: Boolean) {
+internal fun BoxScope.CalmNextUpSlot(
+    visible: Boolean, face: NextUpFace, nuFocus: NuFocus, shuffled: Boolean,
+    surface: CalmSurface = CalmSurface.TV, onPrimaryTap: (() -> Unit)? = null, onStayTap: (() -> Unit)? = null,
+) {
     val reduced = LocalReducedMotion.current
     val risePx = with(LocalDensity.current) { RaviloMotion.CALM_NEXT_UP_RISE_DP.dp.roundToPx() }
     // Not state: the slot recomposes when [visible] changes, and a face written while shown is what a recomposition on leaving reads.
@@ -214,14 +241,17 @@ internal fun BoxScope.CalmNextUpSlot(visible: Boolean, face: NextUpFace, nuFocus
         enter = if (reduced) EnterTransition.None else fadeIn(tween(RaviloMotion.CALM_NEXT_UP_IN_MS, easing = RaviloMotion.EASE)) +
             slideInVertically(tween(RaviloMotion.CALM_NEXT_UP_IN_MS, easing = RaviloMotion.EASE)) { risePx },
         exit = if (reduced) ExitTransition.None else fadeOut(tween(RaviloMotion.CALM_NEXT_UP_OUT_MS, easing = RaviloMotion.EASE)),
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = RaviloDimens.screenPadH + CALM_SLOT_EDGE, bottom = CALM_SLOT_BOTTOM),
+        modifier = calmSlotModifier(surface),
     ) {
-        CalmNextUpCard(shown, nuFocus, shuffled)
+        CalmNextUpCard(shown, nuFocus, shuffled, surface, onPrimaryTap, onStayTap)
     }
 }
 
 @Composable
-internal fun CalmNextUpCard(face: NextUpFace, nuFocus: NuFocus, shuffled: Boolean) {
+internal fun CalmNextUpCard(
+    face: NextUpFace, nuFocus: NuFocus, shuffled: Boolean,
+    surface: CalmSurface = CalmSurface.TV, onPrimaryTap: (() -> Unit)? = null, onStayTap: (() -> Unit)? = null,
+) {
     val lang = LocalLang.current
     val words = calmCardWords(face.mode, face.isSeries, shuffled, face.nextEpLabel, face.nextEpTitle) { t(it, lang) }
     val hasPicture = face.nextEpStillUrls.any { it != null }
@@ -273,28 +303,34 @@ internal fun CalmNextUpCard(face: NextUpFace, nuFocus: NuFocus, shuffled: Boolea
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CalmSlotButton(primary, if (playsNext) CalmGlyph.PLAY else CalmGlyph.FORWARD, focused = nuFocus == NuFocus.PLAY)
-            CalmSlotButton(secondary, CalmGlyph.NONE, focused = nuFocus == NuFocus.STAY)
+            CalmSlotButton(primary, if (playsNext) CalmGlyph.PLAY else CalmGlyph.FORWARD, focused = nuFocus == NuFocus.PLAY, surface = surface, onTap = onPrimaryTap)
+            CalmSlotButton(secondary, CalmGlyph.NONE, focused = nuFocus == NuFocus.STAY, surface = surface, onTap = onStayTap)
         }
     }
 }
 
 private enum class CalmGlyph { NONE, PLAY, FORWARD }
 
-/** A button of the card: the white face in focus, an outline at rest — never a ring on the face (FR-4). */
+/**
+ * A button of the card: the white face in focus, an outline at rest — never a ring on the face (FR-4). On the phone (and under a mouse) there is no
+ * focus to show (R298): the button the card would press is a lifted grey fill, white ink, and a tap or a click presses it (phone-07).
+ */
 @Composable
-private fun CalmSlotButton(label: String, glyph: CalmGlyph, focused: Boolean) {
+private fun CalmSlotButton(label: String, glyph: CalmGlyph, focused: Boolean, surface: CalmSurface = CalmSurface.TV, onTap: (() -> Unit)? = null) {
     val reduced = LocalReducedMotion.current
     val shape = RoundedCornerShape(8.dp)
-    val ink by animateColorAsState(if (focused) CalmFaceInk else Color.White, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotInk")
+    val touch = surface != CalmSurface.TV
+    val onFace = focused && !touch
+    val ink by animateColorAsState(if (onFace) CalmFaceInk else Color.White, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotInk")
     val outline by animateColorAsState(if (focused) Color.Transparent else Color.White.copy(alpha = 0.34f), calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotOutline")
     Row(
         Modifier
-            .calmFocusScale(focused)
+            .calmFocusScale(onFace)
             .clip(shape)
-            .calmFace(focused, Color(0x800A0C13))
+            .calmFace(focused, Color(0x800A0C13), touch)
             .border(1.dp, outline, shape)
-            .height(33.dp)
+            .then(if (onTap != null && touch) Modifier.pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) } else Modifier)
+            .heightIn(min = if (surface == CalmSurface.PHONE) 48.dp else 33.dp)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -341,6 +377,7 @@ internal fun CalmCountdownRing(countdown: Int, totalSecs: Int, size: Dp, stroke:
 private val CalmSlotGround = Color(0xC70A0C13)
 private val CalmCardGround = Color(0xF20E1119)
 private val CalmSkipRest = Color.White.copy(alpha = 0.16f)
+private val CalmTouchLifted = Color.White.copy(alpha = 0.26f)
 private val CalmCardSoft = Color(0xFFB4B9CE)
 
 /** FR-4 — the one focus treatment: the control grows [RaviloMotion.CALM_FOCUS_SCALE]; the colour moves with it in [calmFace]. */
@@ -350,10 +387,10 @@ private fun Modifier.calmFocusScale(focused: Boolean): Modifier {
     return graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
-/** The face: white in focus, [rest] otherwise, fading between over [RaviloMotion.CALM_FOCUS_MS]. */
+/** The face: white in focus, [rest] otherwise, fading between over [RaviloMotion.CALM_FOCUS_MS]. [touch]: the one the card would press is a lifted grey instead (no focus on a touch screen). */
 @Composable
-private fun Modifier.calmFace(focused: Boolean, rest: Color): Modifier {
-    val face by animateColorAsState(if (focused) CalmFaceWhite else rest, calmSpec(LocalReducedMotion.current, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotFace")
+private fun Modifier.calmFace(focused: Boolean, rest: Color, touch: Boolean = false): Modifier {
+    val face by animateColorAsState(if (focused) (if (touch) CalmTouchLifted else CalmFaceWhite) else rest, calmSpec(LocalReducedMotion.current, RaviloMotion.CALM_FOCUS_MS), label = "calmSlotFace")
     return background(face)
 }
 

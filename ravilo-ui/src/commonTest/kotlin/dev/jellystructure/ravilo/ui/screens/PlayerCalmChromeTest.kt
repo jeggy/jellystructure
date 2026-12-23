@@ -150,16 +150,16 @@ class PlayerCalmChromeTest {
 
     @Test
     fun `off, a play opens the shipped chrome everywhere`() {
-        for (f in LayoutFamily.values()) for (h in listOf(true, false)) assertFalse(calmChromeFor(false, h, f), "$f handset=$h")
+        for (f in LayoutFamily.values()) for (h in listOf(true, false)) assertNull(calmChromeFor(false, h, f), "$f handset=$h")
     }
 
     @Test
-    fun `on, the calm chrome is the TV's today and nothing else's`() {
-        assertTrue(calmChromeFor(true, handset = false, family = LayoutFamily.TV))
-        assertFalse(calmChromeFor(true, handset = true, family = LayoutFamily.TV))
-        assertFalse(calmChromeFor(true, handset = false, family = LayoutFamily.DESKTOP))
-        assertFalse(calmChromeFor(true, handset = false, family = LayoutFamily.PHONE))
-        assertFalse(calmChromeFor(true, handset = true, family = LayoutFamily.PHONE))
+    fun `on, every client has a surface - the phone's player, the TV, and every other window the desktop's`() {
+        assertEquals(CalmSurface.TV, calmChromeFor(true, handset = false, family = LayoutFamily.TV))
+        assertEquals(CalmSurface.PHONE, calmChromeFor(true, handset = true, family = LayoutFamily.PHONE))
+        assertEquals(CalmSurface.DESKTOP, calmChromeFor(true, handset = false, family = LayoutFamily.DESKTOP))
+        // R337 — a desktop window under 600 dp is laid out as a phone but is still the desktop's player (its `handset` is false).
+        assertEquals(CalmSurface.DESKTOP, calmChromeFor(true, handset = false, family = LayoutFamily.PHONE))
     }
 }
 

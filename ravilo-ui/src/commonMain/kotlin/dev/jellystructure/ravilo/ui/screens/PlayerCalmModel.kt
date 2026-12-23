@@ -11,6 +11,9 @@ import kotlinx.datetime.toLocalDateTime
 
 private const val MINUTE_MS = 60_000L
 
+/** DEB-10072 (FR-1) — the three places the new chrome is drawn: the TV (FR-2), the phone held sideways (FR-9) and the desktop and Ravilo Web (FR-10). */
+internal enum class CalmSurface { TV, PHONE, DESKTOP }
+
 /**
  * FR-2 — *Ends at* is the device clock plus the time left, **rounded up to the whole minute**: a film never ends before the screen said it would.
  * A negative time left (a position past the duration) reads as none.
@@ -39,19 +42,63 @@ internal fun timeLeftText(leftMs: Long): String {
     return "−" + if (h > 0) "$h:${m.toString().padStart(2, '0')}:$tail" else "$m:$tail"
 }
 
+/** DEB-10072 (FR-9, FR-10) — what stands on the row of any surface, left to right as the surface draws it. [VOLUME] and [MORE] are not controls the keys walk. */
+internal enum class CalmRowItem { VOLUME, SKIP_BACK, PLAY, SKIP_FWD, TRACKS, EPISODES, NEXT, SPEAKERS, PIP, FULLSCREEN, MORE }
+
 /**
- * FR-2, FR-3 — the row, left to right: ▶, Audio & Subs, then for an episode *Episodes* and (with a next one) *Next*, then *Speakers* where
- * [TvSpeakers] shows, and last picture in picture and full screen where the host has them. The bar is not in it: Up reaches the bar from the row.
+ * FR-2, FR-9, FR-10 — which controls the row draws, by surface and by what is playing.
+ * - **TV:** ▶, Audio & Subs, then for an episode *Episodes* and (with a next one) *Next*, *Speakers* where [TvSpeakers] shows, and last picture in
+ *   picture and full screen where the host has them. No −10 / +30.
+ * - **Phone:** −10 · ▶ · +30, *Audio & Subs* by name, then ⋯ — which holds the rest ([calmMoreItems]), so nothing else stands on the row.
+ * - **Desktop and web:** the volume, −10 · ▶ · +30, *Audio & Subs*, then for an episode *Episodes* and *Next*, picture in picture (the web) and full screen.
  */
-internal fun calmRowOrder(isEpisode: Boolean, hasNextEp: Boolean, hasSpeakers: Boolean, hasPip: Boolean = false, hasFullscreen: Boolean = false): List<PlFocus> =
-    buildList {
-        add(PlFocus.PLAY); add(PlFocus.TRACKS)
-        if (isEpisode) add(PlFocus.EPISODES)
-        if (isEpisode && hasNextEp) add(PlFocus.NEXT_EP)
-        if (hasSpeakers) add(PlFocus.SPEAKERS)
-        if (hasPip) add(PlFocus.PIP)
-        if (hasFullscreen) add(PlFocus.FULLSCREEN)
+internal fun calmRowItems(
+    surface: CalmSurface, isEpisode: Boolean, hasNextEp: Boolean, hasSpeakers: Boolean = false, hasPip: Boolean = false, hasFullscreen: Boolean = false,
+): List<CalmRowItem> = buildList {
+    when (surface) {
+        CalmSurface.TV -> add(CalmRowItem.PLAY)
+        CalmSurface.PHONE -> { add(CalmRowItem.SKIP_BACK); add(CalmRowItem.PLAY); add(CalmRowItem.SKIP_FWD) }
+        CalmSurface.DESKTOP -> { add(CalmRowItem.VOLUME); add(CalmRowItem.SKIP_BACK); add(CalmRowItem.PLAY); add(CalmRowItem.SKIP_FWD) }
     }
+    add(CalmRowItem.TRACKS)
+    if (surface == CalmSurface.PHONE) { add(CalmRowItem.MORE); return@buildList }
+    if (isEpisode) add(CalmRowItem.EPISODES)
+    if (isEpisode && hasNextEp) add(CalmRowItem.NEXT)
+    if (surface == CalmSurface.TV && hasSpeakers) add(CalmRowItem.SPEAKERS)
+    if (hasPip) add(CalmRowItem.PIP)
+    if (hasFullscreen) add(CalmRowItem.FULLSCREEN)
+}
+
+/** FR-9 — what ⋯ holds on the phone, in the owner's order: *Episodes* (an episode), *Next* (an episode with a next one — by his decision of 2026-12-21), *Lock*, *Picture in picture* (where there is one). */
+internal enum class CalmMoreItem { EPISODES, NEXT, LOCK, PIP }
+
+internal fun calmMoreItems(isEpisode: Boolean, hasNextEp: Boolean, hasPip: Boolean): List<CalmMoreItem> = buildList {
+    if (isEpisode) add(CalmMoreItem.EPISODES)
+    if (isEpisode && hasNextEp) add(CalmMoreItem.NEXT)
+    add(CalmMoreItem.LOCK)
+    if (hasPip) add(CalmMoreItem.PIP)
+}
+
+/**
+ * FR-2, FR-3 — the controls Left and Right walk: [calmRowItems] without the two that no key reaches (the volume, ⋯). On the TV that is ▶, Audio & Subs,
+ * Episodes, Next, Speakers, picture in picture and full screen; on the desktop −10 and +30 stand either side of ▶.
+ */
+internal fun calmRowOrder(
+    isEpisode: Boolean, hasNextEp: Boolean, hasSpeakers: Boolean, hasPip: Boolean = false, hasFullscreen: Boolean = false, surface: CalmSurface = CalmSurface.TV,
+): List<PlFocus> = calmRowItems(surface, isEpisode, hasNextEp, hasSpeakers, hasPip, hasFullscreen).mapNotNull { it.focus }
+
+internal val CalmRowItem.focus: PlFocus? get() = when (this) {
+    CalmRowItem.SKIP_BACK -> PlFocus.SKIP_BACK
+    CalmRowItem.PLAY -> PlFocus.PLAY
+    CalmRowItem.SKIP_FWD -> PlFocus.SKIP_FWD
+    CalmRowItem.TRACKS -> PlFocus.TRACKS
+    CalmRowItem.EPISODES -> PlFocus.EPISODES
+    CalmRowItem.NEXT -> PlFocus.NEXT_EP
+    CalmRowItem.SPEAKERS -> PlFocus.SPEAKERS
+    CalmRowItem.PIP -> PlFocus.PIP
+    CalmRowItem.FULLSCREEN -> PlFocus.FULLSCREEN
+    CalmRowItem.VOLUME, CalmRowItem.MORE -> null
+}
 
 /**
  * FR-2 — the line under what is playing. An episode: its code and its title, by R346's one spelling (`S01E05 · Title`; the house code wins over the
