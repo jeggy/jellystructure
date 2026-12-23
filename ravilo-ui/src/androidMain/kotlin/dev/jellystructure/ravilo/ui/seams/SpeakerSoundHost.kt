@@ -109,6 +109,11 @@ internal class SpeakerSoundHost(
     private val playerNowNs: () -> Long = System::nanoTime,
     /** FR-8 (am. 2026-12-22) — reads the remote's volume keys from the TV's own stream while the sound is on a speaker; null where there is no such road. */
     private val keys: TvVolumeKeyBridge? = null,
+    /** FR-16 — the TV's own model, the key of the P table. */
+    private val tvModel: () -> String? = { android.os.Build.MODEL },
+    /** FR-16 — the two tables; a test brings its own. */
+    private val speakerR: Map<String, Int> = SpeakerSoundDelay.speakerR,
+    private val tvP: Map<String, Int> = SpeakerSoundDelay.tvP,
 ) : TvSpeakerSound.Controls, TvSpeakerSound.Chooser {
     /** This sitting's speaker, or null on *This TV*. It stays across the next episode and ends with the player. */
     @Volatile var device: CastDevice? = null
@@ -120,6 +125,8 @@ internal class SpeakerSoundHost(
         }
     @Volatile var delayMs: Int = 0
         private set(v) { field = v; TvSpeakerSound.setDelayShown(v) }
+    /** FR-16 — the automatic delay (`R − P − 20 ms`, 0 for a speaker or group with no known R). The viewer's [delayMs] is added on top. */
+    @Volatile private var autoDelayMs: Int = 0
     private var soundLink: SoundLink? = null
     private var engine: SpeakerSoundEngine? = null
     /** For a test to drive the engine's own tick. */
@@ -195,6 +202,7 @@ internal class SpeakerSoundHost(
             }
             roomIds = ids
             delayMs = delays.get(delayKeyFor(d.id, ids))
+            if (ids.isEmpty() != before.isEmpty()) setAutoDelay(d)   // a group is its own R entry (leg D): 0 until it has one
             if (ids.isEmpty() && before.isEmpty()) return@post
             engine?.expectMove()
         }
@@ -242,7 +250,8 @@ internal class SpeakerSoundHost(
         val l = soundLink ?: link(d, app).also { soundLink = it }
         endWaitOver()
         engine?.detach()
-        val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { delayMs }, log, ::onEvent, timing, port::droppedVideoFrames, { vsync }, d.model)
+        setAutoDelay(d)
+        val e = SpeakerSoundEngine(scope, l, d.name, nowMs, { autoDelayMs + delayMs }, log, ::onEvent, timing, port::droppedVideoFrames, { vsync }, d.model)
         engine = e
         SpeakerClock.engine = e
         vsync = port.vsyncMs(); vsyncReadAt = nowMs()
@@ -262,6 +271,13 @@ internal class SpeakerSoundHost(
     @Volatile private var vsync = 0.0
     @Volatile private var vsyncReadAt = Double.NEGATIVE_INFINITY
     private val latencyBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** FR-16, FR-18 — the automatic delay for [d] (or the group it leads) at this start, and its `SOUND: delay auto` line. */
+    private fun setAutoDelay(d: CastDevice) {
+        val a = SpeakerSoundDelay.auto(d.model, tvModel(), delayMs, group = roomIds.size > 1, speakers = speakerR, tvs = tvP)
+        autoDelayMs = a.ms
+        log(a.line())
+    }
 
     /** FR-18 — `SOUND: tv audio latency <n> ms` at each start, measured off the application thread (it plays a moment of silence). */
     private fun logTvLatency() {

@@ -515,6 +515,39 @@ class SpeakerSoundHostTest {
         assertEquals(1, logged.count { it == "SOUND: tv audio latency 43 ms" }, logged.joinToString("\n"))
     }
 
+    // ── DEB-8504 slice 6: the automatic delay (FR-16) ──
+
+    private fun hostWithTables(speakers: Map<String, Int>, tvs: Map<String, Int>): SpeakerSoundHost {
+        host.close("replaced by a host with its own tables")
+        return SpeakerSoundHost(port, scope, { now }, { logged += it }, { "RECEIVER" }, { _, _ -> link }, SoundTiming(tickMs = 1_000_000L), delays, { if (it == speaker.id) speaker else null },
+            latency = { 43 }, playerNowNs = { playerNs }, tvModel = { "BRAVIA_4K_TEST" }, speakerR = speakers, tvP = tvs).also { host = it }
+    }
+
+    @Test fun `a speaker whose R is known gets R minus P minus 20 ms, logged at the start, and the engine's delay carries it`() {
+        hostWithTables(mapOf("Google Home" to 210), mapOf("BRAVIA_4K_TEST" to 70))
+        host.choose(speaker); idle()
+        assertEquals(1, logged.count { it == "SOUND: delay auto 120 ms (R 210 ms from table, P 70 ms from table, bias 20, fine-tune 0)" }, logged.joinToString("\n"))
+        assertEquals(120, host.currentEngine!!.delayUsed())
+        assertEquals(0, host.delayMs, "the row still shows the viewer's own Audio delay")
+    }
+
+    @Test fun `the viewer's Audio delay adds on top of the automatic delay`() {
+        hostWithTables(mapOf("Google Home" to 210), mapOf("BRAVIA_4K_TEST" to 70))
+        host.choose(speaker); idle()
+        host.setDelay(35)
+        assertEquals(155, host.currentEngine!!.delayUsed())
+        assertEquals(35, host.delayMs)
+    }
+
+    @Test fun `a speaker with no R gets 0 and says so, with the viewer's delay alone`() {
+        hostWithTables(emptyMap(), mapOf("BRAVIA_4K_TEST" to 70))
+        host.choose(speaker); idle()
+        assertEquals(1, logged.count { it == "SOUND: delay auto 0 ms (R unknown)" }, logged.joinToString("\n"))
+        assertEquals(0, host.currentEngine!!.delayUsed())
+        host.setDelay(35)
+        assertEquals(35, host.currentEngine!!.delayUsed())
+    }
+
     @Test fun `a frame the player releases is measured where the display shows it, on the film's time`() {
         SpeakerClock.windowOffsetUs = 2_000_000L   // the film starts 2 s into its first period
         host.choose(speaker); idle()

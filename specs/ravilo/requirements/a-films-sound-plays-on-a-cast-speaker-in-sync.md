@@ -1033,6 +1033,31 @@ The amendment above is built on the TV as written. The receiver and the wire did
   position is the stream's end and whose `rx` is the moment the end is told. Whether a speaker's PAUSED report is
   that is the leg's to show, from the `end reports` lines.
 
+## Slice 6 as built (2026-12-23, DEB-8504)
+
+FR-16's automatic delay is built on the TV for layer 1: `R − P − 20 ms` for a speaker whose R is in the table, 0 for any
+other. The receiver and the wire did not change. Layer 2 is **not** built (see the last bullet).
+
+- **Where.** `SpeakerSoundDelay` (`:ravilo-ui` common code) holds both tables, the formula and the start line;
+  `SpeakerSoundHost` computes it at each start of the sound and hands the engine `automatic + the viewer's Audio delay`.
+  The panel's Audio delay row still shows the viewer's own value alone.
+- **R table.** `Nest Wifi point` = 277 ms: leg F′'s 10 gaps (DEB-9937, all `held is the stream's end from the end's
+  pause`, median 245.5 ms, furthest 4.4 ms from it) + 31 ms = 276.5. Keys match without case or extra spaces. A speaker
+  whose record names no model has no R.
+- **P table.** Empty. No picture-latency figure outside Game mode was found for the two BRAVIA families in the house
+  (`BRAVIA_4K_VH21`, `BRAVIA_4K_VH2`) that could be checked: published input-lag numbers are Game mode's, and one
+  `Build.MODEL` covers several retail models. So every TV takes the 70 ms default and the start line says `from
+  default`. A model goes in under `SpeakerSoundDelay.tvP` when a figure is found; `_` and space are the same in the key.
+- **Groups.** A group's automatic delay is 0 until leg D (DEB-8502) gives it an R entry. A move onto or off a group
+  logs the line again.
+- **The line.** `SOUND: delay auto <n> ms (R <r> ms from table, P <p> ms from <table|default>, bias 20, fine-tune <f>)`,
+  `SOUND: delay auto 0 ms (R unknown)` when R is not known. `<n>` is the automatic delay alone, without the fine-tune.
+- **`rFromGaps`** is the amendment's median rule as code, for whoever fills the table from the next leg F′.
+- **Layer 2 waits.** No dated decision on leg A′ is in this file, so `SOUND: tv audio latency` still feeds nothing.
+- **CI.** `SpeakerSoundDelayTest` (`:ravilo-ui:desktopTest`): R 210 with P 70 gives +120; no R gives 0 for any P; a
+  fine-tune adds on top of either. `SpeakerSoundHostTest` (`:ravilo-ui:testDebugUnitTest`): the engine's delay carries it.
+  What a viewer hears is leg B′'s and the FR-17 votes' to show.
+
 ## Build slices
 
 1. **Backend:** FR-3's stereo sound route, FR-11's `sound` field, FR-12's capability, and the room-op guard (FR-10's
