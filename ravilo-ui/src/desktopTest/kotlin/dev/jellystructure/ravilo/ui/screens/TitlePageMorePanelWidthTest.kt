@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
@@ -62,4 +65,47 @@ class TitlePageMorePanelWidthTest {
         val list = onNodeWithTag(TitleTabsTags.SEASON_LIST).fetchSemanticsNode().boundsInRoot
         assertTrue(list.width <= 420f * density, "the list is ${list.width / density} dp wide in a 1024 dp window")
     }
+
+    /**
+     * DEB-10389 (DEB-9839, FR-8, FR-13) — 14 seasons, the control near the window's foot: the list never leaves the window, opening above
+     * the control when that side has the room, and the shown row is on screen inside it.
+     */
+    private fun seasonListAt(controlTopDp: Int, shown: Int, check: (list: Rect, row: Rect, window: Int, density: Float) -> Unit) = runComposeUiTest {
+        var density = 1f
+        var window = 0
+        setContent {
+            density = androidx.compose.ui.platform.LocalDensity.current.density
+            window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+            CompositionLocalProvider(LocalLayoutFamily provides LayoutFamily.DESKTOP) {
+                Box(Modifier.fillMaxSize()) {
+                    SeasonList(
+                        rows = List(14) { SeasonListRow(it, "Season ${it + 1}", "3/10") },
+                        shown = shown, onChoose = {}, onClose = {}, scope = rememberCoroutineScope(),
+                        modifier = Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = (controlTopDp + 48).dp),
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        mainClock.advanceTimeBy(1000)
+        waitForIdle()
+        check(
+            onNodeWithTag(TitleTabsTags.SEASON_LIST).fetchSemanticsNode().boundsInRoot,
+            onNodeWithTag(TitleTabsTags.seasonRow(shown)).fetchSemanticsNode().boundsInRoot, window, density,
+        )
+    }
+
+    @Test fun `a long season list opened near the window's foot opens above the control and stays on screen`() =
+        seasonListAt(controlTopDp = 560, shown = 11) { list, row, window, _ ->
+            assertTrue(list.bottom <= window, "the list's bottom ${list.bottom} is inside the ${window} px window")
+            assertTrue(list.top >= 0f, "the list's top ${list.top} is inside the window")
+            assertTrue(row.top >= list.top - 1f && row.bottom <= list.bottom + 1f, "the shown row $row is visible inside the list $list")
+        }
+
+    @Test fun `a long season list with room below stays under the control and scrolls inside itself`() =
+        seasonListAt(controlTopDp = 100, shown = 12) { list, row, window, density ->
+            assertTrue(list.bottom <= window, "the list's bottom ${list.bottom} is inside the ${window} px window")
+            assertTrue(list.height <= 300f * density + 1f, "the list is capped at 300 dp, not ${list.height / density}")
+            assertTrue(row.top >= list.top - 1f && row.bottom <= list.bottom + 1f, "the shown row $row is visible inside the list $list")
+        }
 }

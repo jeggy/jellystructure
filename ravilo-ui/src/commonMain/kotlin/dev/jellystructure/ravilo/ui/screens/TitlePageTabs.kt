@@ -22,11 +22,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +43,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -50,7 +53,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -391,15 +399,40 @@ internal fun SeasonList(
 ) {
     val requesters = remember(rows.size) { List(rows.size) { FocusRequester() } }
     LaunchedEffect(rows.size) { requesters.getOrNull(shown)?.let { requestFocusRetrying(scope, it) } }
+    val tv = titlePageIsTenFoot(LocalLayoutFamily.current, isWebPlatform)
+    val density = LocalDensity.current
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    // DEB-10389 (FR-8, FR-13) — on a pointer layout the list hangs under the control inside a page that scrolls, so its natural place can
+    // be below the window's foot. [top] is where that place is (the window y of the marker below); the list takes the side of the control
+    // with room, and scrolls inside itself in the room there is.
+    var top by remember { mutableStateOf<Float?>(null) }
+    var listHeight by remember { mutableStateOf(0) }
+    val gutter = with(density) { SEASON_LIST_GUTTER.toPx() }
+    val controlSpan = with(density) { SEASON_LIST_CONTROL_SPAN.toPx() }
+    val maxPx = with(density) { SEASON_LIST_MAX_HEIGHT.toPx() }
+    val below = top?.let { windowHeight - it - gutter }
+    val above = top?.let { it - controlSpan - gutter }
+    val flip = !tv && below != null && above != null && listHeight > below && above > below
+    val room = if (tv || below == null || above == null) null else if (flip) above else below
+    val cap = if (room == null) SEASON_LIST_MAX_HEIGHT else with(density) { minOf(maxPx, room).coerceAtLeast(0f).toDp() }
+    val scroll = rememberScrollState()
+    val place = if (flip) Modifier.offset { IntOffset(0, -(listHeight + controlSpan.toInt())) } else Modifier
+    if (!tv) Box(modifier.size(0.dp).onGloballyPositioned { top = it.positionInWindow().y })
     Column(
         // DEB-10316 — as wide as its longest row: a row's fillMaxWidth() otherwise takes the whole window width.
-        modifier.testTag(TitleTabsTags.SEASON_LIST).widthIn(min = 300.dp).width(IntrinsicSize.Max).heightIn(max = 300.dp).panelSurface()
-            .playerBackGesture(onClose).verticalScroll(rememberScrollState()).padding(6.dp),
+        // unbounded: a parent's padding above the list must not shrink the room it is capped to.
+        modifier.then(place).wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { listHeight = it.height }
+            .testTag(TitleTabsTags.SEASON_LIST).widthIn(min = 300.dp).width(IntrinsicSize.Max).heightIn(max = cap).panelSurface()
+            .playerBackGesture(onClose).verticalScroll(scroll).padding(6.dp),
     ) {
         rows.forEachIndexed { i, row ->
+            // FR-8 — the focused row is always on screen: the list scrolls it into view as focus lands (the opening row too).
+            var rowTop by remember { mutableStateOf(0) }
+            var rowHeight by remember { mutableStateOf(0) }
             PanelRow(
                 text = row.name, secondary = row.watched, marked = i == shown, requester = requesters[i],
-                modifier = Modifier.testTag(TitleTabsTags.seasonRow(i)),
+                modifier = Modifier.testTag(TitleTabsTags.seasonRow(i)).onPlaced { rowTop = it.positionInParent().y.toInt(); rowHeight = it.size.height }
+                    .onFocusChanged { if (it.hasFocus) scope.launch { scroll.scrollToShow { rowTop to rowHeight } } },
                 onUp = { requesters.getOrNull(i - 1)?.let { runCatching { it.requestFocus() } } },
                 onDown = { requesters.getOrNull(i + 1)?.let { runCatching { it.requestFocus() } } },
                 onBack = onClose, onSelect = { onChoose(i) },
@@ -407,6 +440,18 @@ internal fun SeasonList(
         }
     }
 }
+
+/** FR-8 — scroll the least that puts the row [top, top + height) inside the viewport. */
+private suspend fun ScrollState.scrollToShow(row: () -> Pair<Int, Int>) {
+    // Focus can land before the list has been measured: wait for a viewport.
+    val viewport = snapshotFlow { viewportSize }.first { it > 0 }
+    val (top, height) = snapshotFlow { row() }.first { it.second > 0 }
+    if (top < value) scrollTo(top) else if (top + height > value + viewport) scrollTo(top + height - viewport)
+}
+
+private val SEASON_LIST_MAX_HEIGHT = 300.dp
+private val SEASON_LIST_GUTTER = 24.dp
+private val SEASON_LIST_CONTROL_SPAN = 56.dp   // the control's row (the list hangs 48 dp under its top) and the 8 dp gap above it
 
 /** One row of the More panel. */
 internal data class MoreRow(val tag: String, val label: String, val onChoose: () -> Unit)
