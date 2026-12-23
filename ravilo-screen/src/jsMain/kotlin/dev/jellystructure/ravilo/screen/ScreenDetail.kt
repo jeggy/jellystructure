@@ -355,7 +355,9 @@ internal class ScreenDetail(
                     onFocusId(last)
                     return true
                 }
-                "ArrowDown" -> { contentEntry(open)?.let { onFocusId(it); return true } }
+                // A tab with nothing under it (Details, FR-14's build note: its genres are text) has no focus stop to go down to; the key is
+                // consumed there, since left to the spatial move it finds no target below and falls back to the page's first one, the primary.
+                "ArrowDown" -> { contentEntry(open)?.let { onFocusId(it) }; return true }
             }
             "season-control" -> when (key) {
                 // Down enters the row on the UP NEXT card when the shown season has one, else its first card.
@@ -392,7 +394,7 @@ internal class ScreenDetail(
      * `data-row`. The fold is one class on the page: the CSS moves the part under the hero by transform and fades the hero and the band.
      */
     fun fold(row: String?) {
-        drawn?.classList?.toggle("folded", foldsFor(row))
+        drawn?.classList?.toggle("folded", foldsFor(row, morePanel = popup == POPUP_MORE))
     }
 
     private fun tabs(): List<DetailTab> = detailTabs(
