@@ -3,6 +3,8 @@ package dev.jellystructure.ravilo.ui.screens
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
@@ -189,13 +191,13 @@ class PlayerCalmTracksPanelTest {
 
     // ── Drawn ────────────────────────────────────────────────────────────────────────
 
-    private fun PlayerScreenState.drawn(row: () -> Int, level: () -> Int = { 0 }, lit: () -> Int = { CALM_LIST_SUBTITLES }): @androidx.compose.runtime.Composable () -> Unit = {
+    private fun PlayerScreenState.drawn(row: () -> Int, level: () -> Int = { 0 }, lit: () -> Int = { CALM_LIST_SUBTITLES }, surface: CalmSurface = CalmSurface.TV): @androidx.compose.runtime.Composable () -> Unit = {
         CalmTrackPanel(
             colors = DaylightColors, lit = lit(), row = row(), level = level(), versionRow = 0,
             audioGroups = audioGroups, subGroups = subGroupsWithOff, pictureGroups = pictureVersionGroups(bk.videoVersions),
             selectedAudio = shownAudioNow, selectedSub = shownSubNow, selectedPicture = bk.videoVersions.indexOfFirst { it.current },
             picked = null, tail = emptyList(), soundRow = null, nightRow = null,
-            onTapRow = { _, _ -> }, onTapVersion = {}, onTapBack = {}, onTapSound = {}, onTapNight = {},
+            onTapRow = { _, _ -> }, onTapVersion = {}, onTapBack = {}, onTapSound = {}, onTapNight = {}, surface = surface,
         )
     }
 
@@ -223,5 +225,23 @@ class PlayerCalmTracksPanelTest {
         onNodeWithTag(calmListTag(CALM_LIST_PICTURE, 0)).assertExists()
         onNodeWithTag(calmListTag(CALM_LIST_PICTURE, 1)).assertExists()
         onNodeWithText("Version 2").assertExists()
+    }
+
+    /** The face of the focused Subtitles row, one pixel in from its left edge, on a [surface]. */
+    private fun androidx.compose.ui.test.ComposeUiTest.focusedFace(s: PlayerScreenState, surface: CalmSurface): androidx.compose.ui.graphics.Color {
+        setContent { s.drawn({ 0 }, surface = surface)() }
+        val pm = onNodeWithTag(calmListTag(CALM_LIST_SUBTITLES, 0)).captureToImage().toPixelMap()
+        return pm[2, pm.height / 2]
+    }
+
+    @Test fun `DEB-10380 - on the phone the focused row is a lifted grey and never the white face`() = runComposeUiTest {
+        val face = focusedFace(state(subsOn = -1), CalmSurface.PHONE)
+        assertTrue(face.red < 0.6f && face.green < 0.6f && face.blue < 0.6f, "a touch draws no white face, got $face")
+        assertTrue(face != androidx.compose.ui.graphics.Color.Transparent)
+    }
+
+    @Test fun `DEB-10380 - the TV still draws the focused row as the white face`() = runComposeUiTest {
+        val face = focusedFace(state(subsOn = -1), CalmSurface.TV)
+        assertTrue(face.red > 0.95f && face.green > 0.95f && face.blue > 0.95f, "the TV's focus is the white face, got $face")
     }
 }

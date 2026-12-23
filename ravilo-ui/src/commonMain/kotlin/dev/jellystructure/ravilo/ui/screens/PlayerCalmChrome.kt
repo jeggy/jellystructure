@@ -331,7 +331,7 @@ internal val CalmFaceInk = Color(0xFF0A0C13)
 private val CalmRestPlay = Color.White.copy(alpha = 0.14f)
 private val CalmRestPill = Color.White.copy(alpha = 0.10f)
 /** FR-4 — on a touch screen and under a mouse there is no focus to show: the control a pointer is over is a lifted grey fill. */
-private val CalmLifted = Color.White.copy(alpha = 0.22f)
+internal val CalmLifted = Color.White.copy(alpha = 0.22f)
 
 internal const val CALM_CLOCK_TAG = "player-clock"
 internal const val PLAYER_SKIP_BACK_TAG = "player-skip-back"

@@ -164,12 +164,14 @@ internal fun CalmTrackPanel(
 internal class CalmPanelMetrics(
     val gutter: Dp, val bottom: Dp, val top: Dp, val width: Dp, val widthThree: Dp,
     val row: Dp, val versionRow: Dp, val tailRow: Dp, val text: TextUnit, val small: TextUnit,
+    /** DEB-10380 — a touch or a mouse (the phone, the desktop) draws no white face (FR-4, R298): the focused row is a lifted grey fill and keeps its ink. */
+    val pointer: Boolean = false,
 )
 
 internal fun calmPanelMetrics(surface: CalmSurface): CalmPanelMetrics = when (surface) {
     CalmSurface.TV -> CalmPanelMetrics(48.dp, 122.dp, 0.dp, 430.dp, 559.dp, 34.dp, 49.dp, 41.dp, 12.sp, 10.sp)
-    CalmSurface.PHONE -> CalmPanelMetrics(10.dp, 10.dp, 10.dp, 560.dp, 620.dp, 48.dp, 56.dp, 48.dp, 14.sp, 13.sp)
-    CalmSurface.DESKTOP -> CalmPanelMetrics(40.dp, 153.dp, 0.dp, 600.dp, 780.dp, 50.dp, 58.dp, 50.dp, 14.sp, 13.sp)
+    CalmSurface.PHONE -> CalmPanelMetrics(10.dp, 10.dp, 10.dp, 560.dp, 620.dp, 48.dp, 56.dp, 48.dp, 14.sp, 13.sp, pointer = true)
+    CalmSurface.DESKTOP -> CalmPanelMetrics(40.dp, 153.dp, 0.dp, 600.dp, 780.dp, 50.dp, 58.dp, 50.dp, 14.sp, 13.sp, pointer = true)
 }
 
 internal val LocalCalmPanelMetrics = compositionLocalOf { calmPanelMetrics(CalmSurface.TV) }
@@ -269,18 +271,22 @@ private fun Modifier.alpha(a: Float): Modifier = if (a >= 1f) this else this.gra
 
 // ─── Rows ─────────────────────────────────────────────────────────────────────
 
-/** A row's face: the white face with a dark label when the focus is on it, a quiet lift when it is the one that is on, nothing at rest. One 150 ms fade. */
+/**
+ * A row's face: the white face with a dark label when the focus is on it, a quiet lift when it is the one that is on, nothing at rest. One 150 ms fade.
+ * DEB-10380 — on a pointer surface the focused row (the sheet opens with it on the chosen row) is the lifted grey and its label keeps its ink.
+ */
 @Composable
 private fun CalmRowFace(
     focused: Boolean, selected: Boolean, modifier: Modifier, onTap: () -> Unit, minHeight: androidx.compose.ui.unit.Dp = LocalCalmPanelMetrics.current.row,
     content: @Composable RowScope.(ink: Color) -> Unit,
 ) {
     val reduced = LocalReducedMotion.current
+    val pointer = LocalCalmPanelMetrics.current.pointer
     val face by animateColorAsState(
-        when { focused -> CalmFaceWhite; selected -> Color.White.copy(alpha = 0.07f); else -> Color.Transparent },
+        when { focused && pointer -> CalmLifted; focused -> CalmFaceWhite; selected -> Color.White.copy(alpha = 0.07f); else -> Color.Transparent },
         calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmRowFace",
     )
-    val ink by animateColorAsState(if (focused) CalmFaceInk else Color.White, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmRowInk")
+    val ink by animateColorAsState(if (focused && !pointer) CalmFaceInk else Color.White, calmSpec(reduced, RaviloMotion.CALM_FOCUS_MS), label = "calmRowInk")
     Row(
         modifier.fillMaxWidth().heightIn(min = minHeight).clip(RoundedCornerShape(8.dp)).background(face).clickable(onClick = onTap).padding(horizontal = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
