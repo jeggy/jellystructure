@@ -100,6 +100,24 @@ object RaviloMotion {
     /** FR-8 — a track is chosen: the old tick fades and the new one grows from [CALM_TICK_FROM_SCALE]; then the hold (FR-5 rule 4) and the close. */
     const val CALM_TICK_MS = 160
     const val CALM_TICK_FROM_SCALE = 0.6f
+    /** FR-6, FR-8 — paused: the dim deepens and the title rises over [CALM_PAUSE_MS], the synopsis and the hint fade in [CALM_SYNOPSIS_DELAY_MS] later; playing takes [CALM_UNPAUSE_MS] to settle back. */
+    const val CALM_PAUSE_MS = 240
+    const val CALM_SYNOPSIS_DELAY_MS = 80
+    const val CALM_SYNOPSIS_OUT_MS = 100
+    const val CALM_UNPAUSE_MS = 360
+    /** FR-6 — [CALM_PAGE_AFTER_MS] of paused with no key, and the page arrives: the logo travels and grows, the clock grows, the wash comes in over [CALM_PAGE_MS]. Starting values, tuned on a set. */
+    const val CALM_PAGE_AFTER_MS = 5_000L
+    const val CALM_PAGE_MS = 700
+    /** FR-8 — play from the page: the same journey back, in half the time. */
+    const val CALM_PAGE_BACK_MS = 360
+    /** FR-8 — the page's next episode fades in rising [CALM_RISE_DP], [CALM_PAGE_NEXT_DELAY_MS] in, over [CALM_PAGE_NEXT_MS]. */
+    const val CALM_PAGE_NEXT_MS = 320
+    const val CALM_PAGE_NEXT_DELAY_MS = 420
+    /** FR-6 — what the page does to the picture's dim: it lifts so the picture can be read (the design's `.10`), and 0.34 with a panel open. */
+    const val CALM_PAGE_DIM = 0.10f
+    const val CALM_PAGE_PANEL_DIM = 0.34f
+    const val CALM_PAGE_LOGO_UP = 1.5f
+    const val CALM_PAGE_CLOCK_UP = 2.6f
 
     // ── Server-message toast (R152) ─────────────────────────────────────────────
     const val TOAST_TRANSITION_MS = 340

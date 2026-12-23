@@ -20,6 +20,7 @@ import dev.jellystructure.ravilo.ui.seams.pictureInPictureAvailable
 import dev.jellystructure.ravilo.ui.seams.togglePictureInPicture
 import dev.jellystructure.ravilo.ui.seams.togglePlayerFullscreen
 import dev.jellystructure.ravilo.ui.isTvPlatform
+import dev.jellystructure.ravilo.ui.theme.RaviloMotion
 import kotlinx.coroutines.delay
 
 /*
@@ -80,7 +81,7 @@ internal data class PlayerScreenInputs(
  * PlayerScreen's note on the dex register cliff). [isFilm] is a play of a `MediaKind.MOVIE`. [onFilmEnded] is set only when
  * [filmEndOpensPage] says a finished film leaves for the after-film page, and null otherwise: then `skipCredits()` closes as before.
  */
-internal class FilmEnd(val isFilm: Boolean = false, val onFilmEnded: (() -> Unit)? = null, val year: Int? = null)   // DEB-10068 (FR-2) — [year] is the calm chrome's line under a film's logo
+internal class FilmEnd(val isFilm: Boolean = false, val onFilmEnded: (() -> Unit)? = null, val year: Int? = null, val overview: String? = null)   // DEB-10068 (FR-2) — [year] is the calm chrome's line under a film's logo · DEB-10070 (FR-6) — [overview] is its paused card's synopsis
 
 internal val LocalFilmEnd = androidx.compose.runtime.staticCompositionLocalOf { FilmEnd() }
 
@@ -378,7 +379,32 @@ internal class PlayerScreenState(
 
     // ─── Chrome ──────────────────────────────────────────────────────────────
 
-    fun wake() { noteInsideReplacementHold("the chrome was raised"); chromeVisible = true; chromeRevision++ }
+    fun wake() { noteInsideReplacementHold("the chrome was raised"); chromeVisible = true; chromeRevision++; calmHushed = false }
+
+    /** DEB-10070 (DEB-9778 FR-6) — the calm player's paused page is up: [CALM_PAGE_AFTER_MS] paused with the chrome up and no key. Cleared by playing, by the chrome leaving and by a Next-up card. */
+    var calmPage by mutableStateOf(false)
+    /** FR-6 — the chrome was hidden while paused (Back, a tap, Esc): the page never arrives for this pause. Any wake (an arrow) clears it and re-arms the wait. */
+    var calmHushed by mutableStateOf(false)
+
+    /** FR-6 — the page may arrive now: calm TV, paused, chrome up, no Next-up card, and the chrome was not hidden by Back. A key re-arms the wait through [chromeRevision]. */
+    val calmPageEligible: Boolean get() = calmPageMayArrive(calmTv, isPlaying, chromeVisible, nextUpVisible, calmHushed)
+
+    /** FR-6 — the paused card's synopsis: the episode's `overview` (carried through [PlayerEpisodeEntry]) or the film's; null when there is none. */
+    val calmSynopsis: String? get() = calmSynopsisOf(episodes != null, episodes?.getOrNull(currentEpIndex)?.overview, inputs.film.overview)
+
+    /** FR-6 — the next episode as the page names it: its line and its picture (null for no next episode). */
+    val calmPageNext: CalmPageNext? get() = calmPageNextOf(episodes, resolvedNextEpisodeId, inputs.nextEpisodeLabel, inputs.nextEpisodeTitle)
+
+    /**
+     * FR-6 — the page's timer, restarted by every key ([chromeRevision]) and every change of [calmPageEligible]. Not eligible: no page. Eligible with
+     * the page already up: a key changes nothing (it acts as it would without the page). Otherwise the page arrives [CALM_PAGE_AFTER_MS] later.
+     */
+    suspend fun calmPageTimer() {
+        if (!calmPageEligible) { calmPage = false; return }
+        if (calmPage) return
+        delay(RaviloMotion.CALM_PAGE_AFTER_MS)
+        if (calmPageEligible) calmPage = true
+    }
 
     /**
      * DEB-3693 (FR-6) — one line when something is drawn inside a replacement's first [REPLACEMENT_HOLD_MS], where nothing may be: the
@@ -397,7 +423,7 @@ internal class PlayerScreenState(
     // R350 (FR-R350-7) — it no longer moves `focus` (R178 FR-RV-SEL1-1 parked it on PLAY): the control the viewer last
     // focused is still focused when the chrome comes back, and Left/Right move from it. A Select that finds the chrome
     // hidden still never fires that control (R178 FR-RV-SEL1-2, see `dpadRevealsOnly`).
-    fun hideChrome() { chromeVisible = false }
+    fun hideChrome() { if (calmTv && !isPlaying) calmHushed = true; calmPage = false; chromeVisible = false }   // DEB-10070 (FR-6) — hidden while paused (Back, a tap, Esc): the page never arrives until a wake
 
     // FR-R244-14 — a light tick on skip, lock and seek release; nothing on play/pause. Compose's own haptic primitive: a
     // no-op on web, so no seam was needed.

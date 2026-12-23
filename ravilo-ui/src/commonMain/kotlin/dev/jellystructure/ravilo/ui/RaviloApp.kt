@@ -393,6 +393,8 @@ internal sealed class Dest {
         val isFilm: Boolean = false,
         /** DEB-8622 (FR-5) — the film's release year, for the card the player's own cast reports. Client-side only; null where the play did not begin on the film's page. */
         val year: Int? = null,
+        /** DEB-10070 (DEB-9778 FR-6) — the film's synopsis, for the calm player's paused card. Client-side only; null where the play did not begin on the film's page. */
+        val overview: String? = null,
         /** DEB-5841 (FR-3) — the related titles the film's own page already held, carried so the after-film page needs no fetch.
          *  Null = unknown (the page fetches). Client-side only: never saved in the resume record. */
         val related: List<MediaCard>? = null,
@@ -3390,6 +3392,7 @@ fun RaviloApp(
                             logoUrl = detail.logoUrl, logoInk = detail.logoInk,  // R303 — a film shows its own logo, no name fallback
                             isFilm = true, related = detail.related, backdropUrl = detail.card.backdropUrl ?: detail.card.posterUrl,   // DEB-5841 (FR-1, FR-3) — the page's own list rides along
                             year = detail.card.year,   // DEB-8622 (FR-5) — for the player's own cast
+                            overview = detail.synopsis,   // DEB-10070 (DEB-9778 FR-6)
                         ))
                     } },
                     onRelatedSelect = { openDetail(it, dest.displayName) },
@@ -3506,6 +3509,7 @@ fun RaviloApp(
                     dev.jellystructure.ravilo.ui.screens.LocalFilmEnd provides dev.jellystructure.ravilo.ui.screens.FilmEnd(
                         isFilm = dest.isFilm,
                         year = dest.year,   // DEB-10068 (FR-2) — the calm chrome's line under a film's logo
+                        overview = dest.overview,   // DEB-10070 (DEB-9778 FR-6)
                         onFilmEnded = if (dev.jellystructure.ravilo.ui.screens.filmEndOpensPage(
                                 dest.isFilm, dest.fromDownload,
                                 picksKnownEmpty = dest.related?.let { dev.jellystructure.ravilo.ui.screens.postFilmPicks(it, dest.itemId).isEmpty() } ?: false,

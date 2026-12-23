@@ -33,6 +33,8 @@ data class PlayerEpisodeEntry(
      *  multi-episode-file group (its [kicker] already reads the range), [airDate] null when the server has none. */
     val episodeNumber: Int? = null,
     val airDate: String? = null,
+    /** DEB-10070 (DEB-9778 FR-6) — the episode's synopsis (`Episode.overview`, already on the wire), for the calm player's paused card; null or blank = no line. */
+    val overview: String? = null,
 )
 
 /**

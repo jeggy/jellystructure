@@ -30,6 +30,8 @@ import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -616,6 +618,7 @@ private fun PlayerScreenEffects(s: PlayerScreenState) {
     ChromeHideEffect(s.chromeRevision, s.isPlaying) { s.chromeHideTimer() }
     LaunchedEffect(s.epRailOpen, s.chromeRevision) { s.epRailHideTimer() }
     KeyScrubLandingEffect(s.keyScrubRevision) { s.keyScrubTimer() }   // DEB-8849 (FR-1)
+    CalmPageEffect(s.chromeRevision, s.calmPageEligible) { s.calmPageTimer() }   // DEB-10070 (DEB-9778 FR-6) — the page after 5 s paused with no key
     LaunchedEffect(s.calmHoldRevision) { s.calmHoldTimer() }   // DEB-10069 (DEB-9778 FR-5 rule 4) — the calm panel's 240 ms tick, then it closes
 
     val rawBufferMoment = s.rawBufferMoment
@@ -731,12 +734,24 @@ private fun BoxScope.PlayerStatusLayer(s: PlayerScreenState) = with(s) {
         // deepen threshold; ~38% before that, per the chosen direction.
         displayedBufferMoment == PlBufferMoment.STALL && bk.stallDeepened -> 0.55f
         displayedBufferMoment == PlBufferMoment.STALL                 -> 0.38f
+        // DEB-10070 (DEB-9778 FR-6) — the paused page lifts the dim so the picture can be read; a panel over it brings some back.
+        calmTv && calmPage && chromeVisible && !isPlaying -> if (pickerOpen) RaviloMotion.CALM_PAGE_PANEL_DIM else RaviloMotion.CALM_PAGE_DIM
         chromeVisible && !isPlaying -> 0.50f
         chromeVisible               -> 0.34f
         else                        -> 0f
     }
-    if (dimAlpha > 0f) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimAlpha)))
+    // FR-6, FR-8 — in the calm player the dim deepens and lifts over the page's own times, and fades with the chrome (200 ms); the shipped player's is a cut.
+    val reduced = LocalReducedMotion.current
+    val dimAnimated by animateFloatAsState(
+        dimAlpha,
+        if (!calmTv || reduced) snap() else tween(
+            when { dimAlpha == 0f -> RaviloMotion.CHROME_FADE_OUT_MS; calmPage -> RaviloMotion.CALM_PAGE_MS; else -> RaviloMotion.CALM_PAUSE_MS },
+            easing = if (calmPage) RaviloMotion.EASE_JOURNEY else RaviloMotion.EASE),
+        label = "calmDim",
+    )
+    val dimShown = if (calmTv) dimAnimated else dimAlpha   // the shipped player's dim is drawn the frame it changes, as before
+    if (dimShown > 0f) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimShown)))
     }
 
     // R244 (FR-R244-4/5/6) — the handset gesture surface, under the chrome so controls take their own taps first. A double-tap
@@ -988,6 +1003,7 @@ private fun PlayerCalmTvChromeHost(s: PlayerScreenState) = with(s) {
         isPlaying = isPlaying, focus = focus,
         row = calmRowOrder(episodes != null, resolvedNextEpisodeId != null, TvSpeakers.shown, player.pictureInPictureAvailable(), PlayerFullscreen.available),
         stallActive = stallActive,
+        paused = !isPlaying, page = calmPage, synopsis = calmSynopsis, pageNext = calmPageNext,   // DEB-10070 (DEB-9778 FR-6)
         onControlClick = { clicked -> controlClicked(clicked) },
         onControlHover = { hovered -> focus = hovered },
         onSeekStart = { ms -> beginScrubAt(ms) }, onSeekDrag = { ms -> scrubPos = ms }, onSeekEnd = { commitScrub() },

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -29,12 +30,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,7 +50,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.Constraints
+import dev.jellystructure.ravilo.ui.components.EpisodeTriptych
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -97,6 +107,11 @@ internal fun PlayerCalmChrome(
     focus: PlFocus,
     row: List<PlFocus>,
     stallActive: Boolean,
+    /** DEB-10070 (DEB-9778 FR-6) — paused: the synopsis and the hint; [page]: paused for a while, the logo travels to the top left and the clock grows. */
+    paused: Boolean = false,
+    page: Boolean = false,
+    synopsis: String? = null,
+    pageNext: CalmPageNext? = null,
     onControlClick: (PlFocus) -> Unit,
     onControlHover: (PlFocus) -> Unit,
     onSeekStart: (Long) -> Unit,
@@ -108,13 +123,50 @@ internal fun PlayerCalmChrome(
     val topScrim = remember { Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)) }
     val botScrim = remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))) }
     val position = if (scrubbing) scrubPos else positionMs
+    val reduced = LocalReducedMotion.current
+    val density = LocalDensity.current
 
-    Box(Modifier.fillMaxSize()) {
+    // FR-6, FR-8 — paused: the title rises and the synopsis and the hint fade in 80 ms later; playing settles back in 360 ms. The page: the logo travels
+    // and grows, the clock grows, the wash comes in (700 ms), and play takes the same journey back in 360 ms. Cuts under reduced motion.
+    val pauseT by animateFloatAsState(if (paused) 1f else 0f, calmSpec(reduced, if (paused) RaviloMotion.CALM_PAUSE_MS else RaviloMotion.CALM_UNPAUSE_MS, travel = false), label = "calmPaused")
+    val synAlpha by animateFloatAsState(
+        if (paused) 1f else 0f,
+        if (reduced) snap() else tween(if (paused) RaviloMotion.CALM_PAUSE_MS else RaviloMotion.CALM_SYNOPSIS_OUT_MS, delayMillis = if (paused) RaviloMotion.CALM_SYNOPSIS_DELAY_MS else 0, easing = RaviloMotion.EASE),
+        label = "calmSynopsis",
+    )
+    val pageT by animateFloatAsState(if (page) 1f else 0f, calmSpec(reduced, if (page) RaviloMotion.CALM_PAGE_MS else RaviloMotion.CALM_PAGE_BACK_MS, travel = true), label = "calmPage")
+    val nextT = remember { Animatable(0f) }
+    LaunchedEffect(page, reduced) {
+        if (reduced) nextT.snapTo(if (page) 1f else 0f)
+        else if (page) { delay(RaviloMotion.CALM_PAGE_NEXT_DELAY_MS.toLong()); nextT.animateTo(1f, tween(RaviloMotion.CALM_PAGE_NEXT_MS, easing = RaviloMotion.EASE)) }
+        else nextT.animateTo(0f, tween(RaviloMotion.CALM_SYNOPSIS_OUT_MS, easing = RaviloMotion.EASE))
+    }
+
+    // The ident block's measured rest: where it stands in the chrome (for the page's journey) and the heights the page's growth moves things by.
+    var rootTopPx by remember { mutableFloatStateOf(0f) }
+    var identTopPx by remember { mutableFloatStateOf(0f) }
+    var logoHeightPx by remember { mutableIntStateOf(0) }
+    var synopsisHeightPx by remember { mutableIntStateOf(0) }
+    val showSynopsis = synopsis != null && (paused || pauseT > 0f)
+    val pageTopPx = with(density) { CALM_PAGE_TOP.toPx() }
+    val clockDropPx = with(density) { (CALM_PAGE_TOP - RaviloDimens.tvSafeV).toPx() }
+
+    Box(Modifier.fillMaxSize().onGloballyPositioned { rootTopPx = it.positionInRoot().y }) {
         Box(Modifier.fillMaxWidth().height(110.dp).align(Alignment.TopCenter).background(topScrim))
         Box(Modifier.fillMaxWidth().height(300.dp).align(Alignment.BottomCenter).background(botScrim))
+        // FR-6 — a dark wash behind the words, in with the page; the picture itself does not move, scale or blur.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = pageT }.drawBehind { drawCalmWash() })
 
-        // FR-2 — alone at the top, over its own patch of shade; never focusable. It comes and goes with the chrome.
-        CalmClock(Modifier.align(Alignment.TopEnd).padding(top = RaviloDimens.tvSafeV, end = RaviloDimens.screenPadH).calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS))
+        // FR-2 — alone at the top, over its own patch of shade; never focusable. It comes and goes with the chrome. FR-6 — on the page it grows where it stands.
+        CalmClock(
+            Modifier.align(Alignment.TopEnd).padding(top = RaviloDimens.tvSafeV, end = RaviloDimens.screenPadH).calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS)
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(1f, 0f)
+                    val k = 1f + (RaviloMotion.CALM_PAGE_CLOCK_UP - 1f) * pageT
+                    scaleX = k; scaleY = k; translationY = clockDropPx * pageT
+                },
+            glyphAlpha = (1f - 3f * pageT).coerceIn(0f, 1f),
+        )
 
         Column(
             Modifier
@@ -125,19 +177,51 @@ internal fun PlayerCalmChrome(
                 .padding(bottom = RaviloDimens.tvSafeV),
         ) {
             // FR-2 — what is playing, by R303's rule, then its line. Arrives last of the three (80 ms after the bar).
-            Column(Modifier.calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS)) {
-                PlayerIdentSlot(
-                    logoUrl = logoUrl, logoInk = logoInk, seriesName = seriesName,
-                    maxWidth = CALM_IDENT_MAX_WIDTH, maxHeight = CALM_IDENT_MAX_HEIGHT,
-                    nameFontSize = 28.sp, nameLineHeight = 30.sp,
-                    alignStart = true, fallbackText = itemTitle,
-                )
+            // FR-6 — paused, the synopsis stands under them and they rise to make room; on the page the block travels to the top left and the logo grows by half.
+            Column(
+                Modifier
+                    .onGloballyPositioned { identTopPx = it.positionInRoot().y - rootTopPx }
+                    .calmArrival(RaviloMotion.CALM_LOGO_DELAY_MS)
+                    .graphicsLayer {
+                        val drop = if (showSynopsis) (1f - pauseT) * synopsisHeightPx else 0f
+                        translationY = drop - pageT * (identTopPx - pageTopPx).coerceAtLeast(0f)
+                    },
+            ) {
+                Box(
+                    Modifier.onSizeChanged { logoHeightPx = it.height }.graphicsLayer {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        val k = 1f + (RaviloMotion.CALM_PAGE_LOGO_UP - 1f) * pageT
+                        scaleX = k; scaleY = k
+                    },
+                ) {
+                    PlayerIdentSlot(
+                        logoUrl = logoUrl, logoInk = logoInk, seriesName = seriesName,
+                        maxWidth = CALM_IDENT_MAX_WIDTH, maxHeight = CALM_IDENT_MAX_HEIGHT,
+                        nameFontSize = 28.sp, nameLineHeight = 30.sp,
+                        alignStart = true, fallbackText = itemTitle,
+                    )
+                }
+                val grow = Modifier.graphicsLayer { translationY = logoHeightPx * (RaviloMotion.CALM_PAGE_LOGO_UP - 1f) * pageT }
                 if (episodeLine != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         episodeLine, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = grow,
                     )
+                }
+                if (showSynopsis && synopsis != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        synopsis, color = CalmSynopsisInk, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(CALM_IDENT_WIDTH_FRACTION).onSizeChanged { synopsisHeightPx = it.height }.testTag(CALM_SYNOPSIS_TAG)
+                            .then(grow).graphicsLayer { alpha = synAlpha },
+                    )
+                }
+                // FR-6 — the next episode, fading in last, under the synopsis; it takes no room, so nothing the viewer might reach for has moved.
+                if (pageNext != null) {
+                    Box(Modifier.overflowBelow().graphicsLayer { alpha = nextT.value; translationY = logoHeightPx * (RaviloMotion.CALM_PAGE_LOGO_UP - 1f) * pageT + (1f - nextT.value) * with(density) { RaviloMotion.CALM_RISE_DP.dp.toPx() } }) {
+                        CalmPageNextRow(pageNext)
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -158,6 +242,8 @@ internal fun PlayerCalmChrome(
 
             // The row, 40 ms after the bar.
             Box(Modifier.fillMaxWidth().height(CALM_PLAY_SIZE).calmArrival(RaviloMotion.CALM_ROW_DELAY_MS)) {
+                // FR-6 — the row's left end says what Back does, only while paused; not a control, and it takes no focus.
+                if (paused || synAlpha > 0f) CalmHideHint(Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = synAlpha })
                 CalmPlayButton(
                     isPlaying = isPlaying, buffering = stallActive, focused = focus == PlFocus.PLAY,
                     onClick = { onControlClick(PlFocus.PLAY) }, onHover = { onControlHover(PlFocus.PLAY) },
@@ -173,6 +259,13 @@ internal fun PlayerCalmChrome(
 
 private val CALM_IDENT_MAX_WIDTH = 240.dp
 private val CALM_IDENT_MAX_HEIGHT = 34.dp
+/** FR-6 — where the logo and the clock stand on the page: the design's `--page-top` (112 px on the 1920 stage). */
+private val CALM_PAGE_TOP = 56.dp
+private const val CALM_IDENT_WIDTH_FRACTION = 0.46f
+private val CalmSynopsisInk = Color(0xFFD5D9E6)
+internal const val CALM_SYNOPSIS_TAG = "player-synopsis"
+internal const val CALM_HINT_TAG = "player-hide-hint"
+internal const val CALM_PAGE_NEXT_TAG = "player-page-next"
 private val CALM_PLAY_SIZE = 44.dp
 internal val CalmFaceWhite = Color(0xFFFFFFFF)
 internal val CalmFaceInk = Color(0xFF0A0C13)
@@ -183,7 +276,8 @@ internal const val CALM_CLOCK_TAG = "player-clock"
 
 // ─── Motion ───────────────────────────────────────────────────────────────────
 
-internal fun <T> calmSpec(reduced: Boolean, ms: Int): FiniteAnimationSpec<T> = if (reduced) snap() else tween(ms, easing = RaviloMotion.EASE)
+internal fun <T> calmSpec(reduced: Boolean, ms: Int, travel: Boolean = false): FiniteAnimationSpec<T> =
+    if (reduced) snap() else tween(ms, easing = if (travel) RaviloMotion.EASE_JOURNEY else RaviloMotion.EASE)   // FR-8 — a journey across the screen eases both ways
 
 /** FR-8 — an arrival: fades in rising [RaviloMotion.CALM_RISE_DP] after [delayMs]; a cut under reduced motion. The chrome's own leaving is its host's 200 ms fade. */
 @Composable
@@ -198,6 +292,54 @@ private fun Modifier.calmArrival(delayMs: Int): Modifier {
     return graphicsLayer { alpha = t.value; translationY = (1f - t.value) * risePx }
 }
 
+// ─── Paused: the hint, the wash and the next episode (FR-6) ───────────────────
+
+/** FR-6 — *Back · Hide controls*: the key as a small plate, then what it does. Shows only while paused, on the TV only; not a control, no focus. */
+@Composable
+private fun CalmHideHint(modifier: Modifier) {
+    Row(modifier.testTag(CALM_HINT_TAG), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            str("player.back"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.14f)).border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(str("player.hide_controls"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** FR-6 — the page's wash: dark behind the words at the top left and the clock at the top right, clear over the middle of the picture. */
+private fun DrawScope.drawCalmWash() {
+    val ink = Color(0xFF06080E)
+    drawRect(Brush.radialGradient(0f to ink.copy(alpha = 0.80f), 0.5f to ink.copy(alpha = 0.66f), 1f to ink.copy(alpha = 0f), center = Offset(size.width, 0f), radius = size.width * 0.56f))
+    drawRect(Brush.horizontalGradient(0f to ink.copy(alpha = 0.95f), 0.40f to ink.copy(alpha = 0.88f), 0.62f to ink.copy(alpha = 0.5f), 0.86f to ink.copy(alpha = 0f)))
+}
+
+/** Lays [this] out at its natural height but reports none, so it hangs below its parent's last child without moving anything under it. */
+private fun Modifier.overflowBelow(): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    layout(p.width, 0) { p.place(0, 0) }
+}
+
+/** FR-6 — one line under the synopsis: the next episode's own picture (none, no box, where it has none), *Next episode* and its line. */
+@Composable
+private fun CalmPageNextRow(next: CalmPageNext) {
+    Row(
+        Modifier.padding(top = 12.dp).fillMaxWidth(CALM_IDENT_WIDTH_FRACTION).testTag(CALM_PAGE_NEXT_TAG)
+            .drawBehind { drawLine(Color.White.copy(alpha = 0.18f), Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+            .padding(top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (next.stillUrls.isNotEmpty()) {
+            EpisodeTriptych(stillUrls = next.stillUrls, modifier = Modifier.size(99.dp, 56.dp).clip(RoundedCornerShape(6.dp)))
+            Spacer(Modifier.width(12.dp))
+        }
+        Column {
+            Text(str("player.next_episode"), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(next.line, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 // ─── The clock and the times ──────────────────────────────────────────────────
 
 /** The wall clock, re-read every second: *Ends at* and the clock move on while the film is paused. */
@@ -209,14 +351,14 @@ private fun rememberNowMs(): Long {
 }
 
 @Composable
-private fun CalmClock(modifier: Modifier) {
+private fun CalmClock(modifier: Modifier, glyphAlpha: Float = 1f) {
     val text = clockText(rememberNowMs(), TimeZone.currentSystemDefault())
     val desc = str("player.clock", mapOf("clock" to text))
     Row(
         modifier.testTag(CALM_CLOCK_TAG).semantics(mergeDescendants = true) { contentDescription = desc },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Canvas(Modifier.size(14.dp)) { drawClockGlyph(Color.White.copy(alpha = 0.8f)) }
+        Canvas(Modifier.size(14.dp).graphicsLayer { alpha = glyphAlpha }) { drawClockGlyph(Color.White.copy(alpha = 0.8f)) }
         Spacer(Modifier.width(6.dp))
         Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
     }

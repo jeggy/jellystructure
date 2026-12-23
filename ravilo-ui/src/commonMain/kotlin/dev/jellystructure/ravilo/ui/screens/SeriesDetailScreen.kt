@@ -354,6 +354,7 @@ private fun playerEntriesForSeason(
             seasonPosterUrl = season.posterUrl,
             seasonNumber = sNum, seasonName = season.name, seasonCustomName = season.customName,
             episodeNumber = if (g.size > 1) null else rep.episodeNumber, airDate = rep.airDate,   // DEB-8622 (FR-5)
+            overview = rep.overview,   // DEB-10070 (DEB-9778 FR-6)
         )
     }
 }
